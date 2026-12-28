@@ -1,4 +1,4 @@
-import {piecePanel} from './stage-model-panel.mjs';
+import {piecePanel,avatarPanel} from './stage-model-panel.mjs';
 import {stageProfile,stageStyles,surfaceModes,intervals} from './stage-style.mjs';
 import {formats,sets,plateModes,lights,marks,finishes,views,sizes,moves,heights,lenses,focusModes} from './stage.mjs';
 import {stageAssignment} from './stage-crew-page.mjs';
@@ -12,7 +12,7 @@ export function stageContent({project,lead,record,plan,history,roles,printing,fi
   const config={base,url,id:record?.id??null,lead,partner,plan,printing,film,projectStyle};
   const options=index=>Object.entries(index).map(([value,label])=>
     `<option value="${value}">${e(Array.isArray(label)?label[0]:label)}</option>`).join('');
-  const slider=(key,label,min,max)=>`<label>${label} <output data-fs-read="${key}"></output>
+  const slider=(key,label,min,max)=>`<label>${label} <span class="fs-reading" aria-hidden="true" data-fs-read="${key}"></span>
     <input type="range" data-fs-adjust="${key}" min="${min}" max="${max}" step="1"></label>`;
   const select=(type,key,label,index)=>`<label>${label}<select data-fs-${type}="${key}">${options(index)}</select></label>`;
   const performance=side=>`<div class="fs-pair">
@@ -85,10 +85,10 @@ export function stageContent({project,lead,record,plan,history,roles,printing,fi
               ${select('shot','lens','Lens',lenses)}
               ${select('shot','focus','Focus',focusModes)}
             </div>
-            <label>Camera angle <output data-fs-value="yaw"></output>
+            <label>Camera angle <span class="fs-reading" aria-hidden="true" data-fs-value="yaw"></span>
               <input type="range" min="-32" max="32" step="1" data-fs-shot="yaw">
             </label>
-            <label>Shot length <output data-fs-value="frames"></output>
+            <label>Shot length <span class="fs-reading" aria-hidden="true" data-fs-value="frames"></span>
               <input type="range" min="3" max="240" step="1" data-fs-shot="frames">
             </label>
             <div class="fs-timing">
@@ -100,8 +100,9 @@ export function stageContent({project,lead,record,plan,history,roles,printing,fi
             <p data-fs-hint></p>
           </div>
           <div data-fs-panel="cast" hidden>
+            <p>To cast your own character, pin a GLB with its animations in the <a href="/studio/library?kind=model" target="_blank" rel="noopener">project Library ↗</a>. Each mark can use its own model.</p>
             <h2>A · ${e(lead.data.name)}</h2>
-            <p>${e(motions[lead.data.motion][0])} · Take v${lead.version}</p>${performance('a')}
+            <p>${e(motions[lead.data.motion][0])} · Take v${lead.version}</p>${avatarPanel(models,plan,'a',e)}${performance('a')}
             <h2>Cast a second actor</h2>
             <label>B · Saved performance
               <select data-fs-partner><option value="">Solo</option>
@@ -110,9 +111,9 @@ export function stageContent({project,lead,record,plan,history,roles,printing,fi
             </label>
             <button data-fs-earlier="${roles.before??''}"${roles.before?'':' hidden'}>Load earlier takes</button>
             <div data-fs-b hidden>
-              <a data-fs-source></a>${performance('b')}
+              <a data-fs-source></a>${avatarPanel(models,plan,'b',e)}${performance('b')}
               ${select('plan','marks','Facing',marks)}
-              <label>Distance apart <output data-fs-value="gap"></output>
+              <label>Distance apart <span class="fs-reading" aria-hidden="true" data-fs-value="gap"></span>
                 <input data-fs-plan="gap" type="range" min="110" max="300" step="1">
               </label>
               <button data-fs-reverse>Cut to B at this frame</button>
@@ -136,7 +137,7 @@ export function stageContent({project,lead,record,plan,history,roles,printing,fi
                 <label>Surface<select data-fs-surface>${options(surfaceModes)}</select></label>
                 <label>Actor timing<select data-fs-rate>${options(intervals)}</select></label>
               </div>
-              <label>Color strength <output data-fs-strength></output>
+              <label>Color strength <span class="fs-reading" aria-hidden="true" data-fs-strength></span>
                 <input data-fs-amount type="range" min="0" max="100" step="1">
               </label>
               <button type="button" aria-pressed="false" data-fs-compare>Compare colors</button>

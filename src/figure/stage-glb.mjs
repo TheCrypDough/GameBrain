@@ -1,4 +1,5 @@
 import {encodeGlbDocument,readGlbDocument} from '../glb-model.mjs';
+import {sceneModels} from './stage.mjs';
 import {dimensions} from '../motion/artwork.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
@@ -170,6 +171,9 @@ export async function stageModel(bytes){
   try{
     check(bytes.length<=maxStageModel);
     const m=await readGlbDocument(bytes,bytes.length);
+    // Keep one optional head marker as an index. Never send user-defined
+    // rig names, project notes or clip labels through to the monitor.
+    const head=m.nodes?.findIndex(n=>typeof n.name==='string'&&/(?:^|[.:_ -]|mixamorig)head$/iu.test(n.name));
     clean(m);
     check((m.extensionsRequired??[]).every(key=>supported.includes(key)));
     m.extensionsUsed=(m.extensionsUsed??[]).filter(key=>supported.includes(key));
@@ -178,17 +182,28 @@ export async function stageModel(bytes){
     const bin=bytes.subarray(start,start+m.buffers[0].byteLength);
     const buffers=readBuffers(m,bin);
     const seen=readScene(m,buffers.accessors);
+    if(seen.has(head))m.nodes[head].name='AimPoint';
     const count=readClips(m,buffers,seen);
     return {bytes:encodeGlbDocument(m,bin),count};
   }catch{throw problem();}
 }
 
-export async function loadStageModel(stage,p,libraryFiles,version,motion=0){
+export async function stageSources(stage,p,libraryFiles,plan){
+  const sources=new Map(),models=new Map();
+  for(const [slot,model] of sceneModels(plan)){
+    if(!sources.has(model.version))sources.set(model.version,await loadStageModel(stage,p,libraryFiles,model.version));
+    const item=sources.get(model.version);
+    if(model.motion>item.count)throw new StudioError('Choose an action that belongs to this model.',409);
+    models.set(slot,item);
+  }
+  return models;
+}
+
+export async function loadStageModel(stage,p,libraryFiles,version){
   if(!libraryFiles)throw new StudioError('Enable the project Library to use 3D models.',409);
   const source=stage.model(p,version),chunks=[];
   for await(const chunk of libraryFiles.archiveChunks(source))chunks.push(chunk);
   const item=await stageModel(Buffer.concat(chunks));
-  if(motion>item.count)throw new StudioError('Choose an action that belongs to this model.',409);
   stage.model(p,version);
   return item;
 }

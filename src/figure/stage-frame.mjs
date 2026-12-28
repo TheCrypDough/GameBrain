@@ -10,6 +10,11 @@ import {timing} from './recipe.mjs';
 import {stageTime,frameAt,poseFrame,fps} from './stage.mjs';
 import {scenery,discard} from './stage-set.mjs';
 
+const angles={inward:60,open:27,forward:0,away:-56};
+function mark(plan,pair,side){
+  return {x:pair?-side*plan.gap/2:0,yaw:pair?angles[plan.marks]*side:0};
+}
+
 function performer(scene,data){
   const rig=buildActor(T,data);
   const group=new T.Group();
@@ -26,15 +31,15 @@ function performer(scene,data){
   function place(plan,n,pair,side){
     const player=side===1?plan.a:plan.b;
     mixer.setTime(poseFrame(data,player,exposure(n,player,plan.style?.step))/fps);
-    const angles={inward:60,open:27,forward:0,away:-56};
-    group.position.x=pair?-side*plan.gap/200:0;
-    group.rotation.y=(pair?angles[plan.marks]*side:0)*Math.PI/180;
+    const {x,yaw}=mark(plan,pair,side);
+    group.position.x=x/100;
+    group.rotation.y=yaw*Math.PI/180;
     // A travel take can enter from one full stride behind its mark.
     // Otherwise keep the action in place, as in Performance Studio.
     rig.base.position.z=player.finish==='enter'?-stride:-rig.frame.position.z;
     rig.head.getWorldPosition(face);
   }
-  return {top,face,headRadius,place,dispose(){
+  return {top,face,headRadius,place,show(visible){group.visible=visible;},dispose(){
     mixer.stopAllAction();mixer.uncacheRoot(rig.base);
     scene.remove(group);discard(group);
   }};
@@ -148,7 +153,7 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
   key.shadow.camera.updateProjectionMatrix();
   rim.position.set(2.38,3.4,-3.67);
   scene.add(key,rim,fill);
-  const model=modelSlot(scene);
+  const models={piece:modelSlot(scene),a:modelSlot(scene),b:modelSlot(scene)};
   const lens=lensPass(renderer);
   let set,environment;
   const actors=figures.map(data=>performer(scene,data));
@@ -163,9 +168,23 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     const [above,below,ambient,main,power,edge,level]=lighting[plan.light];
     fill.color.setHex(above);fill.groundColor.setHex(below);fill.intensity=ambient;
     key.color.setHex(main);key.intensity=power;rim.color.setHex(edge);rim.intensity=level;
-    model.place(n,plan.piece,plan.style?.step);
-    actors.forEach((a,index)=>a.place(plan,n,actors.length===2,index?-1:1));
-    const {distance,strength}=frameCamera(camera,actors,plan,n,w,h);
+    const step=plan.style?.step;
+    models.piece.place(n,plan.piece,step);
+    if(actors.length<2)models.b.place(n,null,step);
+    const subjects=actors.map((actor,index)=>{
+      const slot=index?'b':'a',side=index?-1:1,pair=actors.length===2;
+      const player=plan[slot],{avatar}=player;
+      actor.show(!avatar);
+      if(!avatar){
+        models[slot].place(n,null,step);
+        actor.place(plan,n,pair,side);
+        return actor;
+      }
+      const {x,yaw}=mark(plan,pair,side);
+      models[slot].place(n,{...avatar,x,y:0,z:0,yaw:avatar.yaw+yaw,shadow:true,delay:player.delay,repeat:player.finish==='loop'},step);
+      return models[slot].subject(avatar);
+    });
+    const {distance,strength}=frameCamera(camera,subjects,plan,n,w,h);
     environment.update(n,camera,plan.plate);
     const keyed=plan.set==='key';
     lens.render(scene,camera,w,h,distance,keyed?0:strength,keyed?null:plan.style,compare);
@@ -185,14 +204,15 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     image?.dispose();image=next;
     pendingImage=null;
   };
-  picture.loadModel=model.load;
+  picture.loadModel=(url,slot='piece')=>models[slot].load(url);
   picture.cast=(data)=>{
     while(actors.length>1)actors.pop().dispose();
     if(data)actors.push(performer(scene,data));
   };
   picture.close=()=>{
     for(const a of actors)a.dispose();
-    model.close();abortPhoto();image?.dispose();
+    for(const slot of Object.values(models))slot.close();
+    abortPhoto();image?.dispose();
     lens.dispose();environment?.dispose();key.shadow.dispose();renderer.dispose();
   };
   return picture;

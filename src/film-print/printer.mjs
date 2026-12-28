@@ -70,7 +70,9 @@ async function pageFor(browser,plan,modules,mime='image/jpeg',photo,model){
   await page.route('**/*',async route=>{
     const url=new URL(route.request().url());
     if(url.origin!==origin||url.search)return route.abort();
-    if(model&&url.pathname==='/stage.glb')return route.fulfill({contentType:'model/gltf-binary',body:model.bytes});
+    if(model)for(const [slot,item] of model){
+      if(url.pathname==='/'+slot+'.glb')return route.fulfill({contentType:'model/gltf-binary',body:item.bytes});
+    }
     if(photo&&url.pathname==='/backdrop')return route.fulfill({contentType:photo.type,body:photo.bytes});
     if(url.pathname==='/')return route.fulfill({contentType:'text/html',
       headers:{'Content-Security-Policy':"default-src 'none'; script-src 'self'; base-uri 'none'; form-action 'none'"+(model?"; connect-src 'self' blob:; img-src blob:":photo?"; connect-src 'self'":'')},
@@ -80,13 +82,13 @@ async function pageFor(browser,plan,modules,mime='image/jpeg',photo,model){
     return route.fulfill({contentType:'text/javascript',body:Buffer.isBuffer(file)?file:await readFile(file)});
   });
   await page.goto(origin+'/',{timeout:10000});
-  await page.evaluate(async({plan,mime,background,hasModel})=>{
+  await page.evaluate(async({plan,mime,background,slots})=>{
     const {setup}=await import('/frame.mjs');
     const picture=setup(plan);
-    if(hasModel)await picture.loadModel('/stage.glb');
+    for(const slot of slots)await picture.loadModel('/'+slot+'.glb',slot);
     if(background)await picture.loadImage('/backdrop');
     window.studioFrame=n=>picture(n).toDataURL(mime,.94).split(',')[1];
-  },{plan,mime,background:!!photo,hasModel:!!model});
+  },{plan,mime,background:!!photo,slots:model?[...model.keys()]:[]});
   return page;
 }
 

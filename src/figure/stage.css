@@ -30,7 +30,7 @@
 .film-stage [data-fs-panel=look] p {margin-block:10px}
 .film-stage .fs-tabs { display:flex; flex-wrap:wrap; gap:4px }
 .film-stage .fs-model { min-width:0 }
-.film-stage .fs-model output { margin-inline-start:.25em }
+.film-stage .fs-model .fs-reading { margin-inline-start:.25em }
 .film-stage .fs-tabs button { flex:1 1 auto; font-size:.9rem; padding-inline:6px }
 .film-stage .fs-title,.film-stage .fs-timing { display:flex; gap:5px; align-items:center; justify-content:space-between }
 .film-stage .fs-title button { width:40px }
@@ -40,7 +40,7 @@
 .film-stage .fs-title h2 { margin:0 }
 .film-stage .fs-controls :is(input,select) { display:block; width:100%; margin-top:3px; font-size:.94rem }
 .film-stage .fs-controls label { display:block; font-size:.84rem; color:var(--quiet); margin-block:8px }
-.film-stage .fs-controls output { float:right; font-variant-numeric:tabular-nums; color:var(--mint) }
+.film-stage .fs-controls .fs-reading { float:right; font-variant-numeric:tabular-nums; color:var(--mint) }
 .film-stage .fs-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 12px }
 .film-stage :is(.fs-export,.fs-controls,details) p { color:var(--quiet); font-size:.87rem; margin:11px 0 }
 .film-stage .fs-export,.film-stage details { padding:13px 0 0; margin-top:15px; border-top:1px solid var(--line) }

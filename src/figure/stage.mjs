@@ -38,6 +38,29 @@ export function readPiece(piece){
   return {version:piece.version,...pieceSettings(piece)};
 }
 
+export function avatarFor(version){
+  return {version,height:175,eyes:85,yaw:0,motion:0,speed:100,track:true};
+}
+function readAvatar(value){
+  if(!keys(value,Object.keys(avatarFor('')))||typeof value.version!=='string'||
+     !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(value.version)||
+     !integer(value.height,20,450)||!integer(value.eyes,5,100)||!integer(value.yaw,-180,180)||
+     !integer(value.motion,0,64)||!integer(value.speed,10,300)||typeof value.track!=='boolean')
+    throw new Error('Check the cast model, eye level and motion.');
+  const {version,height,eyes,yaw,motion,speed,track}=value;
+  return {version,height,eyes,yaw,motion,speed,track};
+}
+
+export function sceneModels(plan){
+  return [['piece',plan?.piece],['a',plan?.a?.avatar],['b',plan?.b?.avatar]].filter(([,model])=>model);
+}
+
+export function actorSettings({delay,finish,avatar}){
+  if(!avatar)return {delay,finish};
+  const {height,eyes,yaw,motion,speed,track}=avatar;
+  return {delay,finish,avatar:{height,eyes,yaw,motion,speed,track}};
+}
+
 export const marks={inward:'Face each other',open:'Open to camera',forward:'Face forward',away:'Back to back'};
 export const finishes={hold:'Play once, then hold',loop:'Repeat motion',enter:'Enter on foot, then hold'};
 export const views={stage:'Full stage',a:'Follow A',b:'Follow B'};
@@ -69,10 +92,12 @@ export function readStage(plan,pair){
       !valid(formats,plan.format)||!valid(sets,plan.set)||!valid(lights,plan.light)||!valid(marks,plan.marks)||
       !integer(plan.gap,110,300))throw new Error('Check the set, lighting and marks.');
   function player(d){
-    if(!keys(d,['delay','finish'])||!integer(d.delay,0,maxDuration-1)||!valid(finishes,d.finish)){
+    const imported=d&&Object.hasOwn(d,'avatar');
+    if(!keys(d,['delay','finish',...(imported?['avatar']:[])])||!integer(d.delay,0,maxDuration-1)||!valid(finishes,d.finish)){
       throw new Error('Check when each actor starts and finishes.');
     }
-    return {delay:d.delay,finish:d.finish};
+    if(imported&&(d.finish==='enter'||d===plan.b&&!pair))throw new Error('Use hold or loop and cast an actor on this mark first.');
+    return {delay:d.delay,finish:d.finish,...(imported&&{avatar:readAvatar(d.avatar)})};
   }
   if(!Array.isArray(plan.shots)||!integer(plan.shots.length,1,maxShots))throw new Error('Use 1 to 12 shots.');
   const shots=plan.shots.map(s=>{
@@ -121,7 +146,7 @@ export function shotList(plan,pair){
     ...(plan.style&&{style:publicStyle(plan.style)}),
     ...(plan.plate&&{background:plateSettings(plan.plate)}),
     ...(plan.piece&&{model:pieceSettings(plan.piece)}),
-    marks:marks[plan.marks],spacingCm:plan.gap,A:plan.a,...(pair&&{B:plan.b}),
+    marks:marks[plan.marks],spacingCm:plan.gap,A:actorSettings(plan.a),...(pair&&{B:actorSettings(plan.b)}),
     shots:shots.map(({index,start,end,inMs,outMs})=>({
       number:index+1,firstFrame:start,endExclusive:end,inMs,outMs,...plan.shots[index]
     }))};

@@ -1,8 +1,35 @@
 // The monitor and the printer load a specific project version, independent
 // of later changes to labels or the Library's active version.
+export function avatarPanel(models,plan,side,e){
+  const avatar=plan[side].avatar;
+  const missing=avatar&&!models.some(item=>item.id===avatar.version);
+  const slider=(key,label,min,max)=>`<label>${label} <span class="fs-reading" aria-hidden="true"></span>
+    <input type="range" min="${min}" max="${max}" step="1" data-fs-body="${side}" data-adjust="${key}"></label>`;
+  return `<div class="fs-art">
+    <label>${side.toUpperCase()} · On screen
+      <select data-fs-avatar="${side}">
+        <option value="">Use the saved performance</option>
+        ${missing?`<option value="${avatar.version}" disabled>Missing model · pin the original</option>`:''}
+        ${models.map(v=>`<option value="${v.id}">${e(v.title)} · ${e(v.label)}</option>`).join('')}
+      </select>
+    </label>
+    <div data-fs-role="${side}" hidden>
+      <label>Model action<select data-fs-act="${side}"><option value="0">Rest pose</option></select></label>
+      <div class="fs-pair">
+        ${slider('height','Height',20,450)}${slider('eyes','Eye line',5,100)}
+        ${slider('yaw','Turn',-180,180)}${slider('speed','Speed',10,300)}
+      </div>
+      <label data-fs-follow="${side}">Camera aim
+        <select data-fs-track="${side}"><option value="1">Follow head movement</option><option value="0">Fixed eye line</option></select>
+      </label>
+      <p data-fs-tip="${side}"></p>
+    </div>
+  </div>`;
+}
+
 export function piecePanel(models,plan,e){
   const missing=plan.piece&&!models.some(v=>v.id===plan.piece.version);
-  const slide=(key,label,min,max)=>`<label>${label} <output data-fs-unit="${key}"></output>
+  const slide=(key,label,min,max)=>`<label>${label} <span class="fs-reading" aria-hidden="true" data-fs-unit="${key}"></span>
     <input type="range" min="${min}" max="${max}" step="1" data-fs-place="${key}"></label>`;
   return `<div class="fs-art fs-model" data-fs-panel="model" hidden>
     <h2>3D set piece</h2>

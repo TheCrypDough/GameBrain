@@ -33,7 +33,9 @@ export function cameraBrief(record,index,note){
   const s=plan.shots[index];
   const describe=(r,i)=>{
     const key=i?'b':'a';
-    return key.toUpperCase()+' '+moves[r.data.motion][0]+' +'+plan[key].delay+'f '+plan[key].finish;
+    const avatar=plan[key].avatar;
+    const action=avatar?(avatar.motion?'GLB action '+avatar.motion+' '+avatar.speed+'%':'GLB still'):moves[r.data.motion][0];
+    return key.toUpperCase()+' '+action+' +'+plan[key].delay+'f '+plan[key].finish;
   };
   const start=shots[index].start;
   return [

@@ -1,10 +1,10 @@
-import {pieceFor} from './stage.mjs';
+import {pieceFor,avatarFor} from './stage.mjs';
 
-export function setupPiece({el,all,url,change,state,refresh,release}){
+function setupPiece({el,all,url,change,state,refresh,release}){
   const menu=el('model'),motion=el('motion');
-  let requested,ready,request=0,actions=[],failure=false;
   const units={height:' cm',x:' cm',y:' cm',z:' cm',yaw:'°',delay:' f',speed:'%'};
   const selected=()=>state().plan.piece;
+  const bind=binding({slot:'piece',selected,menu,motion,url,state,refresh});
   menu.onchange=()=>change(n=>{
     if(menu.value)n.plan.piece=pieceFor(menu.value);
     else delete n.plan.piece;
@@ -31,17 +31,26 @@ export function setupPiece({el,all,url,change,state,refresh,release}){
       node.value=piece[key];
       el('unit="'+key+'"').textContent=piece[key]+units[key];
     }
+    const clips=bind.options(piece);
+    el('animated').hidden=!piece.motion;
+    el('shadow').value=piece.shadow?'1':'0';
+    el('repeat').value=piece.repeat?'1':'0';
+    el('model-note').textContent=!state().draw?'The local movie printer can still use a saved pose.':
+      !bind.loaded()?'':!clips.length?'This model has a fixed pose. Adjust its position and watch the contact shadow.':
+      'Try each action with Play. The model keeps moving as you cut between cameras. Set a delay to time it to the cast.';
+  }
+  return {...bind,controls};
+}
+
+function binding({slot,selected,menu,motion,url,state,refresh}){
+  let requested,ready,request=0,actions=[],failure=false;
+  function options(piece){
     const clips=ready===piece.version?actions:[];
     motion.replaceChildren(new Option('Rest pose','0'),...clips.map(({number,frames})=>new Option('Action '+number+' · '+frames+'f',String(number))));
     if(piece.motion>clips.length)motion.add(new Option('Action '+piece.motion,String(piece.motion)));
     motion.value=String(piece.motion);
     motion.disabled=!clips.length;
-    el('animated').hidden=!piece.motion;
-    el('shadow').value=piece.shadow?'1':'0';
-    el('repeat').value=piece.repeat?'1':'0';
-    el('model-note').textContent=!state().draw?'The local movie printer can still use a saved pose.':
-      ready!==piece.version?'':!clips.length?'This model has a fixed pose. Adjust its position and watch the contact shadow.':
-      'Try each action with Play. The model keeps moving as you cut between cameras. Set a delay to time it to the cast.';
+    return clips;
   }
   function load(){
     const version=selected()?.version;
@@ -49,7 +58,7 @@ export function setupPiece({el,all,url,change,state,refresh,release}){
     if(!draw||requested===version)return;
     const token=++request;
     requested=version;ready=null;actions=[];failure=false;
-    draw.loadModel(version?url+'?model='+version:null).then(clips=>{
+    draw.loadModel(version?url+'?model='+version:null,slot).then(clips=>{
       if(token!==request)return;
       ready=version;actions=clips;
       refresh();
@@ -69,5 +78,57 @@ export function setupPiece({el,all,url,change,state,refresh,release}){
     if(ready!==piece.version)return 'Opening the 3D model…';
     return piece.motion>actions.length?'Choose a motion from this model.':'';
   }
-  return {controls,load,message};
+  return {load,message,options,loaded:()=>ready===selected()?.version};
+}
+
+function setupCast(side,{el,all,url,change,state,refresh,release}){
+  const view=key=>el(key+'="'+side+'"');
+  const menu=view('avatar'),motion=view('act');
+  const selected=()=>state().plan[side].avatar;
+  const bind=binding({slot:side,selected,menu,motion,url,state,refresh});
+  function adjust(key,value,source){
+    change(n=>{n.plan[side].avatar[key]=value;},source);
+  }
+  menu.onchange=()=>change(n=>{
+    const player=n.plan[side];
+    if(!menu.value){delete player.avatar;return;}
+    player.avatar=avatarFor(menu.value);
+    if(player.finish==='enter')player.finish='hold';
+  });
+  motion.onchange=()=>adjust('motion',Number(motion.value));
+  view('track').onchange=()=>adjust('track',view('track').value==='1');
+  const slides=all('body="'+side+'"');
+  for(const node of slides){
+    node.oninput=()=>adjust(node.dataset.adjust,node.valueAsNumber,node);
+    node.onchange=node.onblur=release;
+  }
+  function controls(){
+    const avatar=selected();
+    menu.value=avatar?.version??'';
+    view('role').hidden=!avatar;
+    if(!avatar)return;
+    const clips=bind.options(avatar);
+    const head=!!clips[0]?.head;
+    view('follow').hidden=!head;
+    view('track').value=avatar.track?'1':'0';
+    for(const node of slides){
+      const key=node.dataset.adjust;
+      node.value=avatar[key];
+      node.labels[0].querySelector('.fs-reading').textContent=avatar[key]+(key==='yaw'?'°':key==='height'?' cm':'%');
+      node.labels[0].hidden=key==='speed'&&!avatar.motion;
+    }
+    view('tip').textContent=!bind.loaded()?'':!clips.length?'This is a still model. The camera can move around it.':
+      head?'The camera can track head movement. Set the eye line in a close-up.':
+      'Aim follows your eye line at the mark. Check the framing through the whole action.';
+  }
+  return {...bind,controls};
+}
+
+export function stageModels(config){
+  const items=[setupPiece(config),setupCast('a',config),setupCast('b',config)];
+  return {
+    controls(){for(const item of items)item.controls();},
+    load(){for(const item of items)item.load();},
+    message(){return items.map(item=>item.message()).find(Boolean)??'';}
+  };
 }
