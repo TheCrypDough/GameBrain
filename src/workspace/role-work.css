@@ -1,0 +1,22 @@
+[data-person] a.tr-project-jobs {font-size:.9rem;display:block;margin:.4rem 0;color:var(--mint)}
+#team-work summary {cursor:pointer;color:var(--mint);min-height:44px;font-weight:650;padding-block:11px}
+#team-work ul {list-style:none;margin:.25rem 0;padding:0 .25rem;max-height:min(50vh,30rem);overflow:auto}
+#team-work li a {display:flex;align-items:center;flex-wrap:wrap;gap:.15rem .65rem;justify-content:space-between;min-height:44px;padding:.5rem .3rem;border-top:1px solid var(--rule);overflow-wrap:anywhere}
+#team-work a:focus-visible {outline-offset:-2px}
+#team-work li span {color:var(--muted);font-size:.9rem}
+.cw {overflow-wrap:anywhere;scroll-margin-top:1rem}
+.cw header,.cw-title,.cw-meta {display:flex;gap:.35rem .8rem;align-items:baseline;flex-wrap:wrap}
+.cw header,.cw-title {justify-content:space-between}
+.cw header h2 {margin:0}
+.cw ol,.cw ul {list-style:none;margin:.5rem 0;padding:0}
+.cw ol>li {border-top:1px solid #38434b;padding:.95rem 0 .7rem}
+.cw-title {font-weight:650;line-height:1.45}
+.cw-title span {font-size:.87rem;color:#b0d5cf}
+.cw-meta {font-size:.88rem;line-height:1.55;color:#c5cacb;margin:.25rem 0 .55rem}
+.cw summary {color:#a5e1d1;cursor:pointer;padding:.36rem 0;width:fit-content}
+.cw .cw-fields dl,.cw .cw-links ul {border-left:2px solid #546c64;padding-left:.9rem;margin:.5rem 0 .8rem}
+.cw dt {font-weight:650;color:#c4dad4}
+.cw .cw-links p,.cw dd {line-height:1.6;margin:.2rem 0 .75rem;white-space:pre-wrap}
+.cw .cw-links small,.cw .ws-claim {display:block;color:#edc688;margin:.35rem 0}
+.cw .cw-links li+li {margin-top:.8rem}
+@media (max-width:680px){.cw summary,.cw .cw-meta a {padding-block:.68rem}.cw .cw-meta {gap:.15rem .8rem}}

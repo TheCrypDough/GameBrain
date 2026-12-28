@@ -99,8 +99,10 @@ function renderTeam(project, query, { scope, enabled, latest, history, clients }
     return `<li data-person="${id}"${engineReference(role)?' data-research="engine"':deliveryReference(role)?' data-research="delivery"':''}${aliases?` data-terms="${e(aliases)}"`:''}>
       <div>${portable?`<b>${e(name)}</b>`:`<a data-name href="${path}/${id}">${e(name)}</a>`}
         ${portable?'':`<small data-service-for="${id}"${clients?.[id]?'':' hidden'}>${e(clients?.[id]?.service??'')}</small>`}${signals.length?`<small>${e(signals.join(' · '))}</small>`:''}
-        <p>${e(focus)}</p>${methodPreview(id,e)}</div></li>`;
+        ${info?.assignments?`<a href="${path}/${id}#crew-work" class="tr-project-jobs">${info.completed} of ${info.assignments} assignment${info.assignments===1?'':'s'} complete →</a>`:''}<p>${e(focus)}</p>${methodPreview(id,e)}</div></li>`;
   }
+  const assigned=portable?[]:[...activity].filter(([id,row])=>row.assignments&&findSpecialist(id))
+    .sort(([,a],[,b])=>b.recent-a.recent);
   const heads = studioLeadership.filter(visible);
   const groups = specialistTeams.map(({lead,name,specialists})=>{
     const roles=specialists.filter(visible);
@@ -141,7 +143,14 @@ function renderTeam(project, query, { scope, enabled, latest, history, clients }
           <div class="tr-hints">${hints.map(label=>`<a href="${portable?path:path+'?q='+encodeURIComponent(label)}" data-filter="${e(label)}">${e(label)}</a>`).join('')}
           <a href="${path}" data-filter="" id="team-clear"${searching?'':' hidden'}>Clear</a></div>
         </form>
-        ${crewMenu(base)}
+        ${crewMenu(base)}${!assigned.length?'':`
+        <details id="team-work">
+          <summary>Project assignments · ${assigned.length} ${assigned.length===1?'person':'people'}</summary>
+          <p>Open a specialist’s work to see what they received and passed on. Newest assignments first.</p>
+          <ul>${assigned.map(([id,row])=>`<li><a data-work-person="${e(id)}" href="${path}/${e(id)}#crew-work">
+            <strong>${e(findSpecialist(id).name)}</strong><span>${row.completed} of ${row.assignments} complete</span>
+          </a></li>`).join('')}</ul>
+        </details>`}
         <details id="team-compare" data-js hidden>
           <summary>Compare two roles</summary>
           <p>Compare any two roles. Your crew stays as it is.</p>

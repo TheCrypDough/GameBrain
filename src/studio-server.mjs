@@ -396,6 +396,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./production/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./frames/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./rescue-report.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./workspace/role-work.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./team-room.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./screen-practice.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./score.css', import.meta.url), 'utf8');
@@ -8414,7 +8415,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             voice, performance !== undefined ? store.missions.syncReviews.research(projectId, performance, roleId) : undefined,
             enabled ? issueSources(role,store.toolSearch,projectId) : [],
             crewSource && store.missions.researchFromCrew(projectId,crewSource,role),
-            round!==undefined?store.rounds.question(projectId,round,roleId):undefined));
+            round!==undefined?store.rounds.question(projectId,round,roleId):undefined,
+            conversations.assignments(projectId,roleId,url.searchParams.get('workBefore'))));
           }
           if (method === 'POST' && ['issues','discussion'].includes(settings)) {
             const search = settings === 'issues';

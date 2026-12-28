@@ -2455,6 +2455,60 @@ test('a creator challenges a reply without forwarding it or losing fixed fields 
     assert.deepEqual(errors,[]);
   });
 
+test('a specialist can trace the exact inputs and outputs of their own project assignments',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
+    const passes=suggestedPasses(suggestConnections(workflows.get('flyover')));
+    const locks=[['cinematographer','lens','50 mm']];
+    const {s,p,saved,results,scopeId}=await exercise(t,{key:'flyover',ordered:true,limit:5,passes,locks});
+    const person='cinematographer',history=s.missions.consultations;
+    const other=s.createProject({title:'Another world',creator:'Studio',media:'game',description:'A fresh start.'});
+    const trail=history.assignments(p,person);
+    assert.equal(trail.items.length,1);
+    const job=trail.items[0];
+    assert.equal(job.task,results[3].id);
+    assert.deepEqual(job.draft,results[3].contribution);
+    assert.equal(job.incoming.length,3);
+    assert.ok(job.incoming.every(edge=>edge.passed),JSON.stringify(job.incoming));
+    assert.equal(job.outgoing.length,1);
+    assert.equal(job.outgoing[0].task,results[4].id);
+    assert.equal(job.outgoing[0].proposal,'50 mm');
+    assert.equal(history.assignments(other,person).items.length,0);
+    assert.throws(()=>history.assignments(other,person,job.task),{status:404});
+    assert.throws(()=>history.assignments(p,'film-director',job.task),{status:404});
+    assert.ok(!JSON.stringify(trail).includes('Private evidence'));
+    assert.equal(history.directoryHistory(p).activity.get(person).completed,1);
+    const {page,errors}=await visit(t,s,p,saved.id,true);
+    const base=new URL('/studio/projects/'+p,page.url()).href;
+    await page.goto(base+'/team');
+    await page.locator('#team-work > summary').tap();
+    assert.equal(await page.locator('#team-work li').count(),6);
+    const profile=page.locator('[data-work-person=cinematographer]');
+    await profile.tap();
+    await page.waitForURL(/\/team\/cinematographer#crew-work$/);
+    const row=page.locator('[data-crew-job="'+job.task+'"]');
+    assert.ok(await row.isVisible());
+    await row.locator('.cw-fields summary').tap();
+    assert.match(await row.innerText(),/Fixed by you/);
+    await row.locator('.cw-links summary').last().tap();
+    assert.equal(await row.locator('[data-crew-edge=confirmed]').count(),4);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    const source=row.locator('.cw-links').last().locator('a[href*="/missions/"]');
+    await source.tap();
+    await page.waitForURL(/\/missions\/[^/]+#task-/);
+    assert.ok(page.url().endsWith('#task-'+results[4].id));
+    assert.deepEqual(errors,[]);
+    const request='workflow.'+saved.id+'.J3';
+    const draft=studioWorkReview(s,p,request);
+    for(let i=0;i<6;i++)s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+      roleIds:draft.crew,studioWork:request,reviewDraft:draft,question:draft.question},()=>{});
+    const recent=history.assignments(p,person);
+    assert.equal(recent.items.length,5);
+    assert.ok(recent.items.every(row=>row.state==='draft'&&!row.draft));
+    const older=history.assignments(p,person,recent.next);
+    assert.equal(older.items.length,2);
+    assert.equal(older.items[1].task,job.task);
+  });
+
 test('a camera crew can propose a move on a saved landscape without rewriting existing shots',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
     const passes=suggestedPasses(suggestConnections(workflows.get('flyover')));
