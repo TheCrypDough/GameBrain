@@ -3,7 +3,7 @@ import {shotTime} from './shot.mjs';
 
 export const actorModules=new Map([
   ['/frame.mjs',new URL('./shot-frame.mjs',import.meta.url)],
-  ...['shot','viewer','action','mesh','recipe'].map(name=>['/'+name+'.mjs',new URL('./'+name+'.mjs',import.meta.url)]),
+  ...['shot','viewer','action','mesh','drape','recipe'].map(name=>['/'+name+'.mjs',new URL('./'+name+'.mjs',import.meta.url)]),
   ...['look','model'].map(name=>['/cast/'+name+'.mjs',new URL('../cast/'+name+'.mjs',import.meta.url)]),
   ...['three.module.js','three.core.js'].map(name=>['/cast/'+name,new URL('./'+name,import.meta.resolve('three'))])
 ]);

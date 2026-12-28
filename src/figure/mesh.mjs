@@ -1,5 +1,6 @@
 import {makeCharacter} from '../cast/model.mjs';
 import {looks} from '../cast/look.mjs';
+import {dress} from './drape.mjs';
 import {bodies} from './recipe.mjs';
 
 // A rigid-part character in metres, facing +Z. Each articulated joint has a
@@ -8,9 +9,10 @@ export const upperLeg=.412,lowerLeg=.413,sole=.092;
 export function buildActor(T,data){
   const [,size,height,width]=bodies[data.body];
   const suit=data.suit,space=suit==='orbit',formal=suit==='tailor',street=suit==='knit';
+  const cape=suit==='mantle',scarf=suit==='scarf',coat=suit==='mariner';
   const cloth=data.fabric,edge=data.trim,pants=data.pants,ink='#191f30',cream='#faebcf';
   const tone=(c,v)=>new T.Color(c).multiplyScalar(v);
-  const deep=tone(cloth,.53),leather=formal?'#4b2d29':ink,silver=space?'#9fabbe':'#cb8d48';
+  const deep=tone(cloth,.53),leather=formal||cape||coat?'#4b2d29':ink,silver=space?'#9fabbe':'#cb8d48';
   const joint=(parent,name,x=0,y=0,z=0)=>{
     const o=new T.Group();
     o.name=name;o.position.set(x,y,z);
@@ -86,7 +88,32 @@ export function buildActor(T,data){
   if(!formal)band(torso,'WaistPiping',edge,-.132,.171,.126,.01);
   form(neck,'Throat',skin,[[-.1,.083,.082],[-.032,.073,.07],[.027,.06,.062],[.113,.062,.069,.006]]);
   band(torso,'Neckline',street?deep:formal?cream:ink,.243,.103,.097,.072);
-  if(space){
+  if(cape){
+    form(torso,'Mantle',cloth,[[.136,.216,.155],[.17,.201,.159],[.204,.188,.143],
+      [.237,.156,.141],[.267,.11,.112],[.278,.085,.08]]);
+    band(torso,'Braid',edge,.144,.216,.16,.017);
+    for(const s of [-1,1])seam(torso,edge,.007,[[s*.1,.239,.107],[s*.052,.2,.146],[0,.159,.163]]);
+    ball(torso,'Compass',silver,0,.15,.161,.048,.048,.012,.64);
+    ball(torso,'Enamel',deep,0,.15,.171,.037,.037,.008);
+    box(torso,'Needle',edge,0,.15,.181,.025,.04,.007).rotation.z=-.53;
+    seam(torso,leather,.021,[[-.123,.139,.103],[0,-.004,.135],[.113,-.142,.088]]);
+    box(torso,'Buckle',silver,.033,-.052,.132,.043,.036,.009,.5).rotation.z=.68;
+  }else if(scarf){
+    band(torso,'ScarfWrap',edge,.229,.143,.147,.103);
+    band(torso,'ScarfFold',edge,.257,.132,.139,.063).rotation.z=.08;
+    ball(torso,'ScarfKnot',edge,-.085,.226,-.113,.064,.058,.069);
+    seam(torso,cream,.006,[[-.056,-.17,.113],[-.048,-.036,.115],[.032,.082,.143],[.109,.17,.12]]);
+    for(const x of [-.032,.032])box(torso,'Chevron',edge,x,.023,.132,.074,.012,.012).rotation.z=(x>0?1:-1)*.41;
+  }else if(coat){
+    band(torso,'Lapel',deep,.242,.133,.123,.078);
+    band(torso,'Nape',edge,.271,.135,.125,.021);
+    for(const s of [-1,1]){
+      seam(torso,deep,.022,[[.094*s,.218,.099],[.107*s,.156,.122],[.022*s,.02,.132]]);
+      for(const y of [-.102,-.044,.014,.072])ball(torso,'Brass',silver,.058*s,y,y>.03? .14:.116,.014,.014,.01,.65);
+    }
+    band(torso,'Sash',edge,-.15,.174,.129,.055);
+    box(torso,'SashBuckle',silver,0,-.151,.132,.06,.043,.008,.62);
+  }else if(space){
     band(torso,'Seal',edge,.265,.115,.11,.027);
     band(torso,'Collar',silver,.226,.137,.123,.033);
     box(torso,'LifePack',ink,0,.074,-.147,.273,.274,.122);
@@ -110,11 +137,12 @@ export function buildActor(T,data){
     box(torso,'Tab',silver,0,.172,.146,.014,.042,.009,.55);
     for(const i of [-1,1])seam(torso,edge,.009,[[.027*i,.107,.148],[.106*i,.147,.128],[.17*i,.16,.08]]);
   }
+  const panels=dress(T,base,torso,data);
   const sides=[];
   for(const s of [-1,1]){
     const suffix=s>0?'_L':'_R';
     if(formal)seam(torso,deep,.012,[[0,.012,.135],[.074*s,.13,.144],[.105*s,.223,.091]]);
-    if(!space&&!formal){
+    if(!space&&!formal&&!coat&&!cape){
       seam(torso,deep,.008,[[.07*s,-.11,.115],[.106*s,-.063,.1],[.136*s,-.017,.075]]);
     }
     if(space||!street){
@@ -122,6 +150,10 @@ export function buildActor(T,data){
       box(hips,'Latch',silver,.192*s,.036,.035,.011,.034,.028,.6);
     }
     const arm=joint(chest,'UpperArm'+suffix,.192*width*s,.176);
+    if(cape||coat){
+      ball(arm,'Mantlet',cape?cloth:deep,s*.012,.009,0,.103,.087,.107);
+      band(arm,'Piping',edge,-.038,.102,.102,.018);
+    }
     const elbow=joint(arm,'Forearm'+suffix,0,-.282);
     const hand=joint(elbow,'Hand'+suffix,0,-.253);
     const sleeve=formal?cream:cloth;
@@ -141,7 +173,7 @@ export function buildActor(T,data){
       ball(elbow,'Watch',silver,.054,-.226,0,.014,.028,.03,.49);
       ball(elbow,'Crystal',ink,.064,-.226,0,.008,.024,.026);
     }
-    const glove=space?ink:skin;
+    const glove=space?ink:cape||coat?leather:skin;
     ball(hand,'Wrist',glove,0,-.004,0,.034,.043,.039);
     ball(hand,'Palm',glove,0,-.056,0,.032,.063,.05);
     ball(hand,'Thumb',glove,-.017*s,-.069,.043,.017,.045,.02).rotation.x=-.43;
@@ -182,5 +214,5 @@ export function buildActor(T,data){
     }
     sides.push({s,arm,elbow,hand,thigh,shin,foot});
   }
-  return {base,frame,spine,hips,chest,neck,head,lids,sides,opening,lower,lipFrame};
+  return {base,panels,frame,spine,hips,chest,neck,head,lids,sides,opening,lower,lipFrame};
 }

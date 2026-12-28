@@ -41,6 +41,66 @@ async function host(t,options={}){
 
 const payload=(data,previous=null,workflow=null)=>({id:randomUUID(),data,design:null,previous,workflow});
 const point=node=>node.getWorldPosition(new T.Vector3());
+test('draped silhouettes keep continuous skin weights, loop cleanly and answer crosswind and weight',()=>{
+  const {weave,breeze,...classic}=defaultFigure;
+  assert.deepEqual(readFigure(classic),defaultFigure);
+  for(const bad of [{weave:'__proto__'},{breeze:-101},{breeze:101},{breeze:10.1},{breeze:'2'}]){
+    assert.throws(()=>readFigure({...defaultFigure,...bad}));
+  }
+  for(const suit of ['scarf','mantle','mariner']){
+    const data={...defaultFigure,suit,motion:'run',body:'compact',power:125,tempo:150};
+    const rig=buildActor(T,data);
+    const panels=rig.base.children.filter(child=>child.isSkinnedMesh);
+    assert.equal(panels.length,suit==='mantle'?1:2);
+    for(const cloth of panels){
+      const w=cloth.geometry.attributes.skinWeight;
+      for(let i=0;i<w.count;i++)assert.ok(Math.abs(w.getX(i)+w.getY(i)-1)<1e-6);
+    }
+    const channels=(breeze,weave)=>{
+      const clip=action(T,rig,{...data,breeze,weave});
+      const fabric=clip.tracks.slice(28);
+      assert.equal(fabric.length,panels.length*6);
+      for(const {values} of fabric){
+        assert.ok(values.every(Number.isFinite));
+        assert.deepEqual(values.slice(0,4),values.slice(-4));
+      }
+      return fabric[1].values;
+    };
+    const right=channels(100,'silk');
+    assert.notDeepEqual(right,channels(-100,'silk'));
+    assert.notDeepEqual(right,channels(100,'wool'));
+    assert.deepEqual(right,channels(100,'silk'));
+  }
+});
+
+test('a saved coat exports actual deforming fabric for a single performance and all playable actions',async t=>{
+  const {s,p,path,send}=await host(t);
+  const data={...defaultFigure,suit:'mariner',weave:'silk',motion:'jump',breeze:-80};
+  const take=s.actors.save(p,payload(data));
+  assert.deepEqual(s.actors.open(p,take.id).data,data);
+  for(const [suffix,clips] of [['/model',1],['/game/moves.glb',6]]){
+    const result=await send(path+'/'+take.id+suffix);
+    assert.equal(result.status,200);
+    const {scene,animations}=await new GLTFLoader().parseAsync(await result.arrayBuffer(),'');
+    assert.equal(animations.length,clips);
+    assert.ok(animations.every(clip=>clip.tracks.length===40));
+    const panel=scene.getObjectByName('Coat_L_Panel');
+    assert.ok(panel.isSkinnedMesh);
+    const mixer=new T.AnimationMixer(scene);
+    const jump=animations.find(clip=>clip.name==='jump');
+    mixer.clipAction(jump).play();
+    function tip(t){
+      mixer.setTime(t);
+      scene.updateMatrixWorld(true);
+      return panel.getVertexPosition(panel.geometry.attributes.position.count-1,new T.Vector3())
+        .applyMatrix4(panel.matrixWorld);
+    }
+    const start=tip(0),flight=tip(jump.duration*.5);
+    assert.ok(start.distanceTo(flight)>.08);
+    assert.ok(tip(0).distanceTo(start)<1e-5);
+  }
+});
+
 test('the actor keeps a planted foot on the floor while the frame travels forward',()=>{
   for(const body of Object.keys(bodies)){
     const rig=buildActor(T,{...defaultFigure,body});
