@@ -2,24 +2,26 @@ import {StudioError} from '../studio-fields.mjs';
 import {releaseGame} from '../figure/game-release.mjs';
 import {standalone} from '../figure/portable.mjs';
 import {levelContent} from './page.mjs';
-import {readLevel,problem,layout} from './track.mjs';
+import {levelKind,genreOf} from './kinds.mjs';
 
 export async function platformHTML(settings){
+  const {readLevel,problem,layout,player}=levelKind(genreOf(settings));
   const data=readLevel(settings);
   const issue=problem(layout(data));
   if(issue)throw new StudioError(issue,409);
-  return standalone('levels',escape=>levelContent({view:{data},portable:true},escape));
+  return standalone(player,escape=>levelContent({view:{data},portable:true},escape));
 }
 
 export async function serveLevel([,p,id,action,before],tools){
   const {request,response,store,query,page,render,reply,formData,check}=tools;
   const project=store.project(p),book=store.levels,workflow=query.get('from');
-  if(query.size&&(request.method!=='GET'||id||before||workflow===null||query.size!==1))
-    throw new StudioError('Start from a platformer workflow or a saved level.');
+  const genre=query.get('genre');
+  if(query.size&&(request.method!=='GET'||id||before||query.size!==1||workflow===null&&genre!=='stealth'))
+    throw new StudioError('Start from a supported level, workflow or saved version.');
   if(action)return releaseGame(p,id,action,tools,{game:saved=>platformHTML(saved.data),book,filename:'GameBrain-level.html'});
   if(request.method==='GET'){
     if(before)return reply(response,book.page(p,Number(before)));
-    const view=book.view(p,id,workflow);
+    const view=book.view(p,id,workflow,genre??'scroll');
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'");
     view.built=id?book.built(p,id):null;

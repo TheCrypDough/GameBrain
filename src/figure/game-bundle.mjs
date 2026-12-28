@@ -8,6 +8,8 @@ import {rollup} from '@rollup/wasm-node';
 const three=new URL(import.meta.resolve('three'));
 const modules=new Map([
   ...['offline','play','art','track','physics'].map(name=>
+    ['patrol/'+name+'.mjs',new URL('../patrol/'+name+'.mjs',import.meta.url)]),
+  ...['offline','play','play-loop','art','track','physics'].map(name=>
     ['levels/'+name+'.mjs',new URL('../levels/'+name+'.mjs',import.meta.url)]),
   ...['offline','play','paint','player','rival','rules'].map(name=>
     ['encounter/'+name+'.mjs',new URL('../encounter/'+name+'.mjs',import.meta.url)]),
@@ -17,7 +19,7 @@ const modules=new Map([
   ...['three.module.js','three.core.js'].map(file=>['cast/'+file,new URL(file,three)])
 ]);
 const job=await rollup({
-  input:workerData.game==='levels'?'levels/offline.mjs':workerData.game==='encounter'?'encounter/offline.mjs':'figure/game-client.mjs',
+  input:workerData.game==='stealth'?'patrol/offline.mjs':workerData.game==='levels'?'levels/offline.mjs':workerData.game==='encounter'?'encounter/offline.mjs':'figure/game-client.mjs',
   plugins:[{
     name:'movement-player',
     resolveId(id,parent){
@@ -34,6 +36,6 @@ try{
     throw new Error('The game controller requires other files.');
   }
   const license=await readFile(new URL('../LICENSE',three),'utf8');
-  const code=((workerData.game==='levels'?'':'/* Three.js\n'+license+' */\n')+output[0].code).replace(/\r\n?/gu,'\n').replace(/<\/script/giu,'<\\/script');
+  const code=((['levels','stealth'].includes(workerData.game)?'':'/* Three.js\n'+license+' */\n')+output[0].code).replace(/\r\n?/gu,'\n').replace(/<\/script/giu,'<\\/script');
   parentPort.postMessage(code);
 }finally{await job.close();}

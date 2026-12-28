@@ -10,6 +10,7 @@ import {workShape} from './contribution.mjs';
 import {craftId} from './crafts/index.mjs';
 import {trialSeats} from '../encounter/qa-roles.mjs';
 import {earlierPlatform} from '../levels/roles.mjs';
+import {earlierPatrol} from '../patrol/roles.mjs';
 import {earlierEncounter} from '../encounter/roles.mjs';
 import {earlierJobs} from '../figure/roles.mjs';
 import {originalJobs} from '../systems/recipes.mjs';
@@ -90,6 +91,7 @@ export function suggest(value,media,key){
   const standard=Object.fromEntries(source.jobs.map(([id,job])=>[id,{
     job,fields:promised(workShape(primary,id,true)),...(primary==='systems'&&{prior:originalJobs[id]}),
     ...(primary==='scroll'&&{prior:earlierPlatform[id]}),
+    ...(primary==='stealth'&&{prior:earlierPatrol[id]}),
     ...(primary==='combat'&&{prior:earlierEncounter[id]}),
     ...(primary==='debug'&&trialSeats[id]&&{trial:{job:trialSeats[id][1],fields:promised(trialSeats[id][0])}}),
     ...(primary==='animate'&&{prior:earlierJobs[id]})}]));

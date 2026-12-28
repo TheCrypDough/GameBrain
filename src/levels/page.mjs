@@ -1,7 +1,9 @@
 import {crewPanel} from '../figure/crew-page.mjs';
-import {options,brushes,pack} from './track.mjs';
+import * as scroll from './track.mjs';
+import * as patrol from '../patrol/track.mjs';
+import {stealthIcons,patrolControls,patrolPads,patrolKeys,patrolHelp} from '../patrol/page.mjs';
 
-function transport(portable){
+function transport(portable,stealth){
   return `<div class="lv-game" data-lv-input hidden>
     <div class="lv-row lv-between">
       <strong data-lv-signal role="status"></strong>
@@ -13,22 +15,24 @@ function transport(portable){
       </label>
       <button data-lv-take class="ac-main">Take over</button>
     </div>`}
-    <div class="lv-pad" data-lv-padbar aria-label="Touch controls">
+    ${stealth?patrolPads():`<div class="lv-pad" data-lv-padbar aria-label="Touch controls">
       <button data-lv-pad="left" aria-label="Move left">←</button>
       <button data-lv-pad="right" aria-label="Move right">→</button>
       <button data-lv-pad="jump" class="ac-main">Jump</button>
-    </div>
+    </div>`}
     <div class="lv-row">
       ${portable?'':'<button data-lv-back>Back to edit</button>'}
       <button data-lv-pause>Pause</button>
       <button data-lv-restart>Restart</button>
+      ${stealth?'<button data-lv-sound aria-pressed="false">Sound off</button>':''}
       ${portable?'':'<label><input type="checkbox" data-lv-trace> Show path</label>'}
     </div>
-    <p class="ac-hint" id="lv-keys">A / D or arrows to run. Hold Space, W or ↑ for a higher jump. P pauses. Light the flags and reach the gate. Sparks are optional.</p>
+    <p class="ac-hint" id="lv-keys">${stealth?patrolKeys:`A / D or arrows to run. Hold Space, W or ↑ for a higher jump. P pauses. Light the flags and reach the gate. Sparks are optional.`}</p>
   </div>`;
 }
 
-function editor(base,{crew,saved},e){
+function editor(base,{crew,saved},e,stealth){
+  const {options,brushes}=stealth?patrol:scroll;
   const control=key=>{
     const [title,list]=options[key];
     return `<label>${e(title)}<select data-lv-setting="${key}">${list.map(item=>`<option>${e(item)}</option>`).join('')}</select></label>`;
@@ -36,33 +40,33 @@ function editor(base,{crew,saved},e){
   return `<aside class="lv-inspector" data-lv-design>
     <div class="lv-row" aria-label="Level controls">
       <button data-lv-tab="paint" aria-pressed="true">Paint</button>
-      <button data-lv-tab="motion" aria-pressed="false">Movement</button>
+      <button data-lv-tab="motion" aria-pressed="false">${stealth?'Detection':'Movement'}</button>
       <button data-lv-tab="route" aria-pressed="false">Route</button>
     </div>
     <div data-lv-panel="paint">
       <h2>Brush</h2>
       <div class="lv-brushes">
         ${Object.entries(brushes).map(([brush,[title]])=>`<button data-lv-brush="${brush}" aria-pressed="false">
-          <span aria-hidden="true">${e(({'#':'▰','=':'━','~':'↔','+':'⇧','*':'✦','!':'▲',F:'⚑','@':'◉',G:'◈','.':'×',' ':'↶'})[brush])}</span>${e(title)}
+          <span aria-hidden="true">${e((stealth?stealthIcons:({'#':'▰','=':'━','~':'↔','+':'⇧','*':'✦','!':'▲',F:'⚑','@':'◉',G:'◈','.':'×',' ':'↶'}))[brush])}</span>${e(title)}
         </button>`).join('')}
       </div>
       <p class="ac-hint" data-lv-tip></p>
       <div class="lv-row">
         <label><input type="checkbox" checked data-lv-grid> Grid</label>
-        <label><input type="checkbox" data-lv-arc> Jump guide</label>
+        <label><input type="checkbox" data-lv-arc${stealth?' checked':''}> ${stealth?'Sight lines':'Jump guide'}</label>
       </div>
     </div>
     <div data-lv-panel="motion" hidden>
-      <h2>Run &amp; jump</h2>
+      ${stealth?patrolControls(control):`<h2>Run &amp; jump</h2>
       <div class="ac-fields">${['pace','lead','rise','apex','edge','buffer'].map(control).join('')}</div>
       <p data-lv-distance></p>
       <button data-lv-guide>Show jump guide</button>
-      <p class="ac-hint">Each frame is 1/60 second. Late jump gives time after leaving a ledge. Early press remembers a jump just before landing. The guide starts at the selected square. It assumes full speed, a held jump and no obstacles.</p>
+      <p class="ac-hint">Each frame is 1/60 second. Late jump gives time after leaving a ledge. Early press remembers a jump just before landing. The guide starts at the selected square. It assumes full speed, a held jump and no obstacles.</p>`}
     </div>
     <div data-lv-panel="route" hidden>
       <h2>Starting route</h2>
-      ${control('route')}${control('flags')}${control('theme')}
-      <p class="ac-hint">Paint stays on top when you change the route or flags. Restore a tile to uncover the route. The gate and start keep their positions.</p>
+      ${control('route')}${control(stealth?'guards':'flags')}${control('theme')}
+      <p class="ac-hint">${stealth?'Paint stays when you change floor plans. Markers take priority. Place a marker on another to swap them. Restore a tile to uncover the starting layout.':'Paint stays on top when you change the route or flags. Restore a tile to uncover the route. The gate and start keep their positions.'}</p>
       <button data-lv-clear>Clear my paint</button>
       <div class="lv-row">
         <button data-lv-export>Level JSON ↓</button>
@@ -98,18 +102,21 @@ function delivery(view,path,base,e){
 export function levelContent({project,view,portable=false},e){
   const base=portable?'':'/studio/projects/'+project.id,path=base+'/levels';
   const {saved,data,crew,history}=view;
+  const stealth=data.genre==='stealth';
+  const {pack}=stealth?patrol:scroll;
   const current=!saved||saved.latest===saved.id;
   const config=portable?pack(data):{data,previous:saved?.id??null,workflow:crew?.id??null,credits:saved?.credits??[],
     offers:crew?.runs.flatMap(row=>row.people.flatMap(person=>person.settings))??[]};
   return `<section class="ac lv${portable?' lv-portable':''}" inert data-lv-game="${e(JSON.stringify(config))}" data-project="${base}">
-    ${portable?'<h1>Crossing</h1>':`<header class="ac-head">
+    ${portable?(stealth?'<h1>Night watch</h1>':'<h1>Crossing</h1>'):`<header class="ac-head">
       <div>
         <div class="ac-links">
           <a href="${base}/workspace">← Workspace</a>
-          <a href="${base}/workspace${crew?'/'+crew.id:'?job=scroll'}">${crew?'Crew replies':'Platformer team'}</a>
+          <a href="${base}/workspace${crew?'/'+crew.id:stealth?'?job=stealth':'?job=scroll'}">${crew?'Crew replies':stealth?'Stealth team':'Platformer team'}</a>
+          <a href="${path}${stealth?'':'?genre=stealth'}">${stealth?'New platformer':'New stealth level'}</a>
           <a href="#level-versions" data-lv-versions>Versions</a>
         </div>
-        <h1>Level Studio</h1>
+        <h1>Level Studio${stealth?' · Stealth':''}</h1>
       </div>
       <div class="ac-save">
         <label><span class="sr-only">Level name</span><input data-lv-name maxlength="80" dir="auto" value="${e(data.title)}"></label>
@@ -128,7 +135,7 @@ export function levelContent({project,view,portable=false},e){
       <div class="lv-scene">
         ${portable?'':`<div class="lv-row lv-between" data-lv-toolbar>
           <div class="lv-row"><button data-lv-start class="ac-main">Play level ▶</button>
-            <button data-lv-test>Find a route</button>
+            <button data-lv-test>${stealth?'Watch patrol':'Find a route'}</button>
             <button data-lv-undo disabled>Undo</button><button data-lv-redo disabled>Redo</button></div>
           <span class="ac-hint" data-lv-position></span>
         </div>`}
@@ -139,22 +146,22 @@ export function levelContent({project,view,portable=false},e){
             <button data-lv-locate>See last landing</button>
           </div>
         </div>`}
-        <canvas width="960" height="560" tabindex="0" data-lv-screen data-ac-canvas aria-label="Side-scrolling level"
+        <canvas width="960" height="560" tabindex="0" data-lv-screen data-ac-canvas aria-label="${stealth?'Top-down stealth level':'Side-scrolling level'}"
           aria-describedby="${portable?'lv-keys':'lv-help'}"></canvas>
-        ${transport(portable)}
-        ${portable?'':`<canvas class="lv-strip" width="640" height="82" data-lv-map aria-label="Overview of the entire level"></canvas>
+        ${transport(portable,stealth)}
+        ${portable?'':`${stealth?'':`<canvas class="lv-strip" width="640" height="82" data-lv-map aria-label="Overview of the entire level"></canvas>`}
         <div data-lv-navigate>
-          <label>View <input aria-label="Scroll across the level" type="range" min="0" max="40" value="0" data-lv-scroll></label>
-          <p id="lv-help" class="ac-hint">Draw on the level. Tap the map to move the view. On the canvas use arrows and Enter to paint or Delete to erase. Hold Shift to inspect without painting.</p>
+          ${stealth?'':`<label>View <input aria-label="Scroll across the level" type="range" min="0" max="40" value="0" data-lv-scroll></label>`}
+          <p id="lv-help" class="ac-hint">${stealth?patrolHelp:`Draw on the level. Tap the map to move the view. On the canvas use arrows and Enter to paint or Delete to erase. Hold Shift to inspect without painting.`}</p>
           <p data-lv-issue role="status"></p>
         </div>
         ${delivery(view,path,base,e)}`}
       </div>
-      ${portable?'':editor(base,view,e)}
+      ${portable?'':editor(base,view,e,stealth)}
     </div>
     ${portable?'':`<details id="level-versions">
       <summary>Saved levels</summary>
-      <ol data-lv-history>${history.rows.map(item=>`<li><a href="${path}/${item.id}">${e(item.title)} · v${item.version}</a></li>`).join('')}</ol>
+      <ol data-lv-history>${history.rows.map(item=>`<li><a href="${path}/${item.id}">${e(item.title)} · v${item.version} · ${item.genre==='stealth'?'Stealth':'Platformer'}</a></li>`).join('')}</ol>
       ${history.before?`<button data-lv-more="${history.before}">Older levels</button>`:''}
     </details>`}
   </section>${portable?'':'<script type="module" src="/levels/client.mjs"></script>'}`;

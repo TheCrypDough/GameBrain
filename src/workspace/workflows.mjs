@@ -140,15 +140,15 @@ job('scroll','Play','levels','platformer sidescroller side scrolling side scroll
     ['controls-designer','Choose late and buffered jump windows. Give a two-thumb test.']
   ]);
 
-job('stealth','Play','game-design','stealth action infiltration sneak patrol detection alert cover line of sight',
-  'Plan a stealth infiltration','game-systems-lead',
+job('stealth','Play','levels','stealth action infiltration sneak patrol detection alert cover line of sight',
+  'Build a stealth infiltration','game-systems-lead',
   'Make a patrol route that supports a quiet crossing and a recoverable mistake.',
   'Cross unseen, trigger suspicion, break sight and repeat. Check that every change has a cue.',
   [
-    ['stealth-action-specialist','Define hidden, suspicious, alert and searching states with transition cues.'],
-    ['map-designer','Mark two paths, their sight lines, hiding places and a shared exit.'],
-    ['npc-behavior-engineer','Walk the patrol through a missed sighting and a false alarm.'],
-    ['sound-effects-designer','Signal rising suspicion and the return to safety. Provide a visual equivalent.']
+    ['stealth-action-specialist','Set the time to spot the courier and how long to search. Explain the warning and recovery.'],
+    ['map-designer','Choose a floor plan and patrol count. Describe a quiet route through cover to the exit.'],
+    ['npc-behavior-engineer','Choose patrol speed, sight distance and cone width. Propose a false alarm test.'],
+    ['sound-effects-designer','Set the audible radius of running and a warning sound. Explain the visual equivalent.']
   ]);
 
 job('online','Play','workbench','mmorpg multiplayer online co op coop multiplayer servers network database persistent world party',

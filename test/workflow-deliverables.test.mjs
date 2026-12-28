@@ -133,6 +133,23 @@ async function directProduction(t,key='animate',live=false){
   return {s,p,rows:result,packets,saved,reply};
 }
 
+test('the stealth crew can offer nine controls and forward a warning and recovery for playability',async t=>{
+  const {s,p,saved,reply}=await directProduction(t,'stealth');
+  const {data,crew}=s.levels.view(p,null,saved.id);
+  const options=crew.runs[0].people.flatMap(person=>person.settings);
+  assert.equal(options.length,9);
+  assert.equal(data.genre,'stealth');
+  assert.deepEqual(reply.plan.inputs.map(row=>row.field),['alert','recovery']);
+  const proposal={...data,...Object.fromEntries(options.map(o=>[o.control,o.value]))};
+  const body={id:randomUUID(),workflow:saved.id,previous:null,copied:null,data:proposal,sources:options.map(o=>o.token)};
+  const take=s.levels.save(p,body);
+  assert.equal(take.credits.length,9);
+  const changed=proposal.guards==='One'?'Two':'One';
+  assert.throws(()=>s.levels.save(p,{...body,id:randomUUID(),data:{...proposal,guards:changed}}),{status:409});
+  const other=s.levels.view(p,null,null).data;
+  assert.throws(()=>s.levels.save(p,{...body,id:randomUUID(),sources:[],data:other}),{status:400});
+});
+
 test('a level crew proposes bounded settings without taking over painted tiles or creator edits',async t=>{
   const {s,p,saved,reply}=await directProduction(t,'scroll');
   const level=s.levels.view(p,null,saved.id);
