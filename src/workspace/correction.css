@@ -10,6 +10,15 @@
 .ws .ws-correction blockquote {margin:.5rem 0;border-left:1px solid #5c766b;padding-left:.8rem;max-height:12rem;overflow:auto}
 .ws .ws-correction .ws-line {margin-top:.7rem}
 .ws .ws-correction [data-correct-state]:empty {display:none}
+.ws .ws-diff {margin:.5rem 0}
+.ws .ws-diff section {border-top:1px solid #42534d;margin-top:.9rem;padding:.6rem 0 .3rem}
+.ws .ws-diff h4 {display:flex;gap:.5rem;flex-wrap:wrap;align-items:baseline;margin:.2rem 0 .55rem}
+.ws .ws-diff h4 span {color:#b5c6c1;font-size:.85rem;font-weight:500}
+.ws .ws-diff [data-field-change=changed] h4 span {color:#91e5c4}
+.ws .ws-diff-pair {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.65rem}
+.ws .ws-diff-pair > div {background:#252b29;padding:.7rem .85rem;min-width:0}
+.ws .ws-diff-pair > div + div {background:#192f2b}
+.ws .ws-diff-pair p {margin:.35rem 0 0}
 .ws .ws-cut-tally {font-weight:650;letter-spacing:.01em}
 .ws .ws-cut-reply {display:block;cursor:pointer;margin:.28rem 0 .8rem}
 .ws .ws-cut-basis {color:#bcd2cb;line-height:1.55;white-space:pre-line}

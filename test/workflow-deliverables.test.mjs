@@ -2374,7 +2374,7 @@ test('a creator challenges a reply without forwarding it or losing fixed fields 
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
     const passes=suggestedPasses(suggestConnections(workflows.get('habitat')));
     const locks=[['weather-systems-specialist','light','First light']];
-    const {s,p,saved,results}=await exercise(t,{key:'habitat',ordered:true,limit:5,passes,locks,brief:'A single island.'});
+    const {s,p,saved,results,runner,worker,scopeId}=await exercise(t,{key:'habitat',ordered:true,limit:5,passes,locks,brief:'A single island.'});
     const {page,errors}=await visit(t,s,p,saved.id,true);
     const reply=results[1];
     const flag=page.locator('[data-correct-task="'+reply.id+'"]');
@@ -2418,6 +2418,22 @@ test('a creator challenges a reply without forwarding it or losing fixed fields 
     assert.ok(!review.question.includes(reply.id));
     assert.equal(await page.locator('[data-correct-one]').count(),1);
     assert.ok((await page.locator('[data-correct-one]').getAttribute('href')).endsWith(id+'.J1#independent'));
+    assert.equal(await page.locator('[data-correction-diff]').count(),0);
+    const solo=studioWorkReview(s,p,'workflow.'+id+'.J1');
+    const mission=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+      roleIds:solo.crew,studioWork:solo.subject,reviewDraft:solo,question:solo.question},()=>{});
+    s.missions.authorize(p,mission,'mission',s.missions.details(p,mission).reviewKey);
+    for(let i=0;i<4&&await worker.tick();i++)await runner.stop();
+    const detail=s.workflows.details(p,id);
+    assert.equal(detail.comparison?.mission,mission);
+    assert.deepEqual(detail.comparison.prior,reply.contribution);
+    assert.equal(s.workflows.details(p,id,mission).comparison,undefined);
+    await page.reload();
+    const diff=page.locator('[data-correction-diff]');
+    await diff.locator('summary').tap();
+    assert.ok(await diff.locator('[data-field-change=same]').count());
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await diff.locator('summary').tap();
     const amend=page.locator('[data-correction-editor] > summary');
     await amend.tap();
     assert.equal(await form.locator('[name=omit]').inputValue(),'boardwalk, causeway');
