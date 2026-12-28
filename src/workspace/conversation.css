@@ -1,0 +1,66 @@
+.ws .talk { max-width:1100px;margin-inline:auto;overflow-wrap:anywhere; }
+.talk a { color:var(--aqua); }
+.talk h1 { font-size:clamp(1.85rem,4vw,2.8rem);line-height:1.07;letter-spacing:-.04em; }
+.tk-top,.tk-title,.tk-tools,.tk-chat li header { display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap; }
+.tk-top,.tk-title,.tk-chat li header { justify-content:space-between; }
+.tk-top { margin-bottom:18px; }
+.tk-top a,.tk-compose>a { display:inline-flex;align-items:center;min-height:44px; }
+.tk-tools { gap:6px; }
+.ws .tk-tools .quiet { min-height:44px;font-size:.89rem;padding:6px 10px; }
+.tk-state { border-block:1px solid var(--rule);margin:22px 0;display:grid;align-items:center;
+  grid-template-columns:minmax(160px,1fr) minmax(80px,180px) auto;gap:7px 14px;padding:14px 0; }
+.tk-state progress { width:100%;accent-color:#86dbbe;height:10px; }
+.tk-state span:first-child { color:#9ddad2;font-weight:600; }
+.tk-state span:last-child { font-variant-numeric:tabular-nums;font-size:.91rem; }
+.tk-flow { display:grid;gap:clamp(22px,5vw,76px);grid-template-columns:minmax(0,1fr) minmax(265px,31%);align-items:start; }
+.tk-flow>* { min-width:0; }
+.tk-chat>header { background:#202d28;border-left:3px solid #82d4af;padding:14px 19px; }
+.tk-chat>header p { margin:3px 0;white-space:pre-wrap; }
+.tk-chat>header strong { color:#a6e2c5; }
+.ws .tk-chat ol { list-style:none;margin:0;padding:0; }
+.ws .tk-chat li { border-bottom:1px solid var(--rule);display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;padding-block:19px;scroll-margin-block:80px; }
+.tk-badge { background:#223a30;color:#afeacb;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;font-weight:650;font-size:.86rem; }
+.tk-badge.sun { color:#ffd694;background:#392809; }
+.tk-badge.sky { color:#a6d4fa;background:#142e40; }
+.tk-badge.rose { color:#fcbbbc;background:#452226; }
+.tk-chat li :is(p,small) { color:var(--muted);font-size:.9rem; }
+.tk-chat li p { margin:5px 0 8px; }
+.tk-chat .tk-from { display:block;margin-block:6px; }
+.tk-chat li header a { font-size:1.02rem;font-weight:660;text-underline-offset:3px; }
+.tk-chat [data-state=completed] header small { color:#a3dbca; }
+.tk-chat :is([data-state=sending],[data-state=running],[data-state=starting]) header small { color:var(--accent); }
+.tk-chat li summary { min-height:44px;font-size:.9rem;color:var(--muted);padding-block:10px;cursor:pointer; }
+.tk-chat .tk-answer { display:flex;align-items:flex-start;cursor:pointer;gap:10px;min-height:44px;line-height:1.52;
+  padding:10px 12px;margin:6px 0;border:1px solid transparent;background:#1f201f;font-weight:400; }
+.tk-chat .tk-answer:has(:checked) { background:#192d28;border-color:var(--aqua); }
+.tk-answer strong { display:block;color:#ffcf87;font-size:.89rem; }
+.ws .tk-answer input { flex:none;accent-color:#8de0c9;min-height:0;width:19px;height:19px;margin:2px 0; }
+.ws .tk-compose { position:sticky;top:18px;max-height:calc(100dvh - 36px);overflow:auto;padding-right:2px; }
+.tk-compose h2 { margin-block:4px;font-size:1.34rem; }
+.tk-compose p,.tk-picked { margin:6px 0 17px; }
+.tk-compose p:not(.ws-kicker) { font-size:.93rem;color:var(--muted); }
+.tk-compose p[data-tk-maker] { color:#a4dfcc; }
+.tk-compose select { width:100%;min-height:44px;display:block;margin-top:6px; }
+.tk-compose .ws-main { white-space:normal;min-height:46px;width:100%; }
+.tk-picked ul { margin:6px 0;padding:0;list-style:none; }
+.tk-picked li>a { display:flex;align-items:center;min-height:44px;font-size:.9rem;padding:7px 0; }
+.tk-picked strong { line-height:1.4; }
+.tk-chat li>div>div:not(:empty) { font-size:.96rem; }
+.tk-chat li:focus-visible { outline:2px solid var(--aqua); outline-offset:4px; }
+.talk [data-tk-alert] { color:#ffce93; }
+@media(max-width:770px) {
+  .tk-top { margin-bottom:8px; }
+  .tk-state { grid-template-columns:minmax(0,1fr) auto; margin-block:10px; }
+  .tk-state span:first-child { grid-column:1/-1; }
+  .tk-flow { display:flex;flex-direction:column; }
+  .tk-flow>* { width:100%; }
+  .ws .tk-compose { position:static;max-height:none; }
+  .ws .tk-chat li { grid-template-columns:28px minmax(0,1fr);gap:8px; }
+  .tk-badge { font-size:.75rem;width:28px;height:28px; }
+}
+.tk-forward { display:none; }
+@media(max-width:770px) {
+  .talk:has(.tk-answer input:checked) .tk-forward { display:flex;align-items:center;justify-content:center;min-height:44px;
+    position:sticky;top:0;z-index:2;background:#1c352d;color:#b6fbe1;border-bottom:1px solid var(--aqua); }
+  .tk-compose,.tk-answer { scroll-margin-block-start:55px; }
+}

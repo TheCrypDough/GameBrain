@@ -2710,6 +2710,90 @@ test('the creator can take one meeting proposal to an eligible specialist withou
   assert.deepEqual(errors,[]);
 });
 
+test('a conversation room follows only its connected mission and keeps a live selection through later replies',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:40000},async t=>{
+  const {s,p,scopeId,worker,runner}=await localCrewHost(t,'board',false,'mission');
+  const plan={key:'department-call',target:'board',brief:'Find the room <window> shot.',
+    departments:['cinematics-editorial-lead']};
+  const saved=s.workflows.save(p,{request:randomUUID(),parent:null,plan});
+  const subject='workflow.'+saved.id,draft=studioWorkReview(s,p,subject);
+  const ask=(review,group)=>s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+    roleIds:review.crew,...(group&&{handoffLead:review.lead}),studioWork:review.subject,reviewDraft:review,question:review.question},()=>{});
+  const mission=ask(draft,true);
+  assert.equal(s.missions.details(p,mission).meetingRoom,saved.id);
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  const orig=page.url();
+  await page.locator('[data-meeting-room]').tap();
+  const el=k=>page.locator('[data-tk-'+k+']');
+  await el('total').waitFor();
+  assert.equal(await el('status').innerText(),'Waiting for mission approval');
+  let release;
+  const held=new Promise(res=>{release=res;});
+  await page.route(orig+'?updates='+mission,async route=>{
+    await held;
+    await route.fulfill({status:401,body:'Sign in.'});
+  },{times:1});
+  await el('refresh').focus();
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForSelector('[data-tk-refresh][aria-busy=true]');
+  const focused=()=>el('refresh').evaluate(b=>document.activeElement===b);
+  try{assert.equal(await focused(),true);}finally{release();}
+  await el('alert').waitFor();
+  assert.equal(await focused(),true);
+  assert.equal(await el('refresh').getAttribute('aria-busy'),null);
+  assert.equal(await page.locator('.tk-chat header p').first().textContent(),plan.brief);
+  const outcome=await page.request.get(orig+'?updates='+mission);
+  assert.equal(outcome.status(),200);
+  assert.match(outcome.headers()['cache-control'],/no-store/u);
+  assert.doesNotMatch(await outcome.text(),/Private title|Hidden context|"answer"|"result"|"input"|"scope_id"/u);
+  const other=s.workflows.save(p,{request:randomUUID(),parent:null,plan});
+  assert.equal((await page.request.get(orig.replace(saved.id,other.id)+'?updates='+mission)).status(),404);
+  assert.equal((await page.request.get(orig+'?room='+mission+'&updates='+mission)).status(),400);
+  assert.equal(await worker.tick(),false);
+  await el('auto').click();
+  s.missions.authorize(p,mission,'mission',s.missions.details(p,mission).reviewKey);
+  async function refresh(){
+    await Promise.all([page.waitForResponse(r=>r.url()===orig+'?updates='+mission),el('refresh').click()]);
+    await page.waitForFunction(()=>!document.querySelector('[data-tk-refresh]').hasAttribute('aria-busy'));
+  }
+  for(let i=0;i<4;i++){assert.equal(await worker.tick(),true);await runner.stop();}
+  await refresh();
+  assert.equal(await el('total').innerText(),'2 of 5 done');
+  const picked=page.locator('.tk-answer input').first();
+  const choice=await picked.getAttribute('value');
+  await picked.check();
+  await page.locator('.tk-chat details').first().locator('summary').tap();
+  await page.locator('[data-mt-recipient]').selectOption('storyboard-artist');
+  for(let i=0;i<12&&await worker.tick();i++)await runner.stop();
+  await refresh();
+  assert.equal(await el('total').innerText(),'5 of 5 done');
+  assert.equal(await el('status').innerText(),'Meeting complete');
+  assert.equal(await picked.isChecked(),true);
+  assert.equal(await page.locator('.tk-chat details').first().evaluate(item=>item.open),true);
+  await el('latest').click();
+  assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+  const single=studioWorkReview(s,p,subject+'.J1');
+  for(let i=0;i<12;i++){
+    const later=ask(single,false);
+    if(!i){
+      assert.equal((await page.request.get(orig+'?updates='+later)).status(),404);
+      assert.ok(!s.missions.details(p,later).meetingRoom);
+    }
+  }
+  assert.equal(s.workflows.details(p,saved.id).threads.some(th=>th.mission===mission),false);
+  assert.equal((await page.request.get(orig+'?updates='+mission)).status(),200);
+  await page.locator('.tk-compose button').tap();
+  await page.locator('[data-mt-review]').waitFor();
+  assert.equal(await page.locator('[data-ws-line]:checked').getAttribute('value'),choice);
+  await page.locator('form[data-ws-solo] button[value=save]').tap();
+  await page.waitForURL(/\/workspace\/[a-f0-9-]{36}$/u);
+  const child=s.workflows.open(p,page.url().split('/').at(-1));
+  assert.equal(child.plan.inputs.length,1);
+  assert.equal(sourceKey(child.plan.inputs[0]),choice);
+  assert.equal(child.plan.inputs[0].mission,mission);
+  assert.deepEqual(errors,[]);
+});
+
 test('proposal language never grants approval and only selected meeting fields reach the next crew',
  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
   const {s,p,scopeId,runner,worker}=await localCrewHost(t,'board',false,'mission',data=>{

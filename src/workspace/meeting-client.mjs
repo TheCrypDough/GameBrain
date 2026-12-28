@@ -2,12 +2,13 @@
 // Only opaque, stamped field references cross the request boundary.
 // Studio resolves them against a single meeting in the current project.
 export function carryMeeting(form){
-  const fields=[...form.querySelectorAll('input[type=checkbox]')];
   const button=form.querySelector('button'),notice=form.querySelector('[role=status]');
   const selection=form.elements.namedItem('selection');
   const original=new URL(form.action),recipient=form.querySelector('[data-mt-recipient]');
   const hint=form.querySelector('[data-mt-job]'),defaultHint=hint?.textContent;
   function changed(){
+    if(form.dataset.stale)return;
+    const fields=[...form.querySelectorAll('input[type=checkbox]')];
     if(recipient){
       const role=recipient.value;
       const dest=new URL(original);
@@ -33,6 +34,7 @@ export function carryMeeting(form){
     if(button.disabled)event.preventDefault();
   });
   changed();
+  return changed;
 }
 
 export function invite(form,path,request,requestId){

@@ -1,4 +1,5 @@
 import {meetingPreview} from './meeting.mjs';
+import {meetingLog} from './conversation.mjs';
 import {sendSheet} from './sheet.mjs';
 import {draftStep,lineupView} from './lineup-route.mjs';
 import {randomUUID} from 'node:crypto';
@@ -21,6 +22,17 @@ function invalid(){
 export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const {request,response,store,capabilities,query,page,render,reply,check,formData,council}=tools;
   const project=store.project(p),book=store.workflows;
+  if(section&&section!=='lineups'&&(query.has('room')||query.has('updates'))){
+    const focus=query.get('room')??query.get('updates');
+    if(query.size!==1||action||request.method!=='GET'||!focus||focus.length!==36)invalid();
+    const conversation=meetingLog(book.details(p,section,focus),focus,tools.dispatch);
+    check();
+    response.setHeader('Cache-Control','private, no-store');
+    if(query.has('updates'))return reply(response,conversation);
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+      "; script-src 'self'; connect-src 'self'");
+    return page(response,render({project,conversation}));
+  }
   if(query.has('meeting')){
     if(section||query.size!==1||request.method!=='GET')invalid();
     const source=query.get('meeting');
@@ -93,7 +105,12 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     if(!coaching&&query.size!==[key,parent,before,pitch,member,person,keep].filter(k=>k!==null).length||
       key!==null&&!workflows.has(key)||before!==null&&!section&&(!/^[1-9]\d{0,15}$/u.test(before)||key||parent))invalid();
     const details=section?book.details(p,section):null;
-    const origin=parent!==null?book.details(p,parent):null;
+    const payload=carry?await formData(request,3072,['turn','selection']):null;
+    if(carry){
+      check();
+      if(payload.turn.length!==36)invalid();
+    }
+    const origin=parent!==null?book.details(p,parent,payload?.turn??null):null;
     const previous=origin?.entry;
     const copy=!!previous&&!key&&!person;
     if(copy&&previous.plan.meeting?.all)invalid();
@@ -104,8 +121,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     if(carry){
       const invite=previous?.plan.meeting;
       if(!invite||(person?!(invite.jobs??[]).some(([id])=>id===person):invite.target!==key))invalid();
-      const {turn,selection}=await formData(request,3072,['turn','selection']);
-      check();
+      const {turn,selection}=payload;
       let refs;
       try{refs=JSON.parse(selection);}catch{invalid();}
       const thread=origin.threads.find(t=>t.mission===turn);

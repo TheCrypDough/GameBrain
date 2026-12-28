@@ -10540,6 +10540,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.projectTeam ? `<a class="back" href="${projectPath(project.id)}?team=${e(mission.projectTeam)}#project-team">Return to the team discussion</a>` : ''}
       ${mission.fromIdea ? `<a class="back" href="${projectPath(project.id)}/idea${mission.ideaView ? '?view=' + mission.ideaView : ''}">Back to your idea</a>` : ''}
       <h1>${e(mission.title)}</h1>
+      ${mission.meetingRoom?`<a class="action" data-meeting-room href="${projectPath(project.id)}/workspace/${e(mission.meetingRoom)}?room=${e(mission.id)}">Open Studio conversation →</a>`:''}
       ${mission.draftReview?missionCritique(mission.draftReview,projectPath(project.id),e):''}
       <a href="${path}/responsibility">Crew responsibility</a>
       ${replay ? replayDecision(projectPath(project.id), { ...mission, source: comparison }, false)

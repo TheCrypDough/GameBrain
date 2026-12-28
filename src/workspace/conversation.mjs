@@ -1,0 +1,115 @@
+import {findSpecialist} from '../specialist-roster.mjs';
+import {sourceKey,sourceParts} from './handoff.mjs';
+import {approvalWording} from './claims.mjs';
+import {firstMaker,jobOptions} from './meeting-route.mjs';
+import {main,producer,director} from './meeting-roles.mjs';
+import {incoming} from './sequence.mjs';
+import {workflows} from './workflows.mjs';
+import {StudioError} from '../studio-fields.mjs';
+
+const primary={[main]:'route',[producer]:'scope',[director]:'north'};
+const interrupted=new Set(['failed','cancelled','interrupted','needs-evidence']);
+const active=new Set(['starting','sending','running']);
+
+// Only whole, connected meetings have a shared room. A question for an
+// individual or an independent response remains on its own discussion.
+export function roomForMission(db,p,mission){
+  return db.prepare(`SELECT w.id FROM creative_discussion d
+    JOIN crew_workflow w ON d.project_id=w.project_id AND d.subject='workflow.'||w.id
+    JOIN mission_task t ON t.mission_id=d.mission_id AND t.position=2
+    WHERE d.project_id=? AND d.mission_id=? AND w.definition->>'$.meeting.target' IS NOT NULL
+    AND t.input->'$.canvasQuestion.routing' IS NOT NULL`).get(p,mission)?.id;
+}
+
+export function confirmedOrder(entry,thread,assignments){
+  const {plan}=entry;
+  const tasks=thread.tasks;
+  if(!plan.meeting||!plan.sequence||tasks.length!==plan.jobs.length+1||
+    tasks[0].role!==plan.lead||!plan.jobs.every(([id],i)=>tasks[i+1].role===id))return;
+  const rows=assignments&&JSON.parse(assignments)?.delegation;
+  if(!Array.isArray(rows)||rows.length!==plan.jobs.length||
+    !rows.every((row,i)=>row?.id===plan.jobs[i][0]&&typeof row.assignment==='string'&&row.assignment.length<=240))
+    return {jobs:null};
+  return {jobs:rows.map(row=>row.assignment)};
+}
+
+// A small, read-only snapshot. The meeting uses the validated work
+// products, never the mission log, provider transcript or project notes.
+export function meetingLog({entry,threads},mission,dispatch){
+  const row=threads.find(row=>row.mission===mission&&row.connected);
+  if(!row)throw new StudioError('Open a connected meeting in this project.',404);
+  const {plan}=entry;
+  const parts=sourceParts({entry,threads:[row]}).filter(f=>f.mission===mission&&!f.sheet);
+  const jobs=jobOptions(plan.meeting.jobs??[]);
+  const speakers=row.tasks.map((task,i)=>{
+    const seat=plan.sequence[i-1],id=task.role;
+    const fields=parts.filter(f=>f.task===task.id).map(f=>({
+      key:sourceKey(f),label:f.label,value:f.value,fixed:!!f.fixed,
+      check:!f.fixed&&approvalWording(f.value),opening:f.field===primary[id]
+    }));
+    const direction=i?row.connected.jobs?.[i-1]:null;
+    return {id:task.id,role:id,name:findSpecialist(id).name,state:task.state??'waiting',
+      fields,job:direction??(i?plan.jobs[i-1][1]:'Assign one decision to each person.'),
+      assigned:!!direction,receives:seat?.read.length?incoming(seat):null};
+  });
+  const completed=speakers.filter(s=>s.state==='completed').length;
+  const stop=speakers.find(s=>interrupted.has(s.state));
+  const current=speakers.find(s=>active.has(s.state));
+  const isDone=completed===speakers.length;
+  const waiting=speakers.find(s=>s.state!=='completed');
+  const status=isDone?'Meeting complete':row.state==='draft'?'Waiting for mission approval':
+    row.state==='paused'?'Mission paused':stop?stop.name+' needs attention':
+    current?current.name+' is working':!dispatch?'Waiting for a worker':waiting.name+' is next';
+  const route=speakers.find(s=>s.role===main)?.fields.find(f=>f.opening);
+  const owner=route&&firstMaker(route.value,jobs);
+  return {id:entry.id,mission,speakers,completed,status,done:isDone,canRun:row.state==='ready'&&!stop&&dispatch,
+    recommended:owner?.match?.id,outside:owner&&!owner.match?owner.name:undefined,
+    target:plan.meeting.target,title:workflows.get(plan.meeting.target).title,brief:plan.brief,jobs};
+}
+
+export function conversation(view,base,e){
+  const {id,mission,target,title,brief}=view;
+  const path=base+'/workspace/'+id,task=base+'/missions/'+mission;
+  return `<section class="talk" data-room="${e(JSON.stringify(view))}" data-path="${base}">
+    <header class="tk-top">
+      <a href="${path}">← Meeting brief</a>
+      <a href="${task}" data-tk-mission>Review mission ↗</a>
+    </header>
+    <div class="tk-title">
+      <div><p class="ws-kicker">Private · ${view.speakers.length} participants</p><h1>Studio conversation</h1></div>
+      <div class="tk-tools">
+        <button type="button" class="quiet" data-tk-latest>Latest reply</button>
+        <button type="button" class="quiet" data-tk-auto>Pause updates</button>
+        <button type="button" class="quiet" data-tk-refresh>Refresh</button>
+      </div>
+    </div>
+    <div class="tk-state">
+      <span role="status" data-tk-status>${e(view.status)}</span>
+      <progress data-tk-progress max="${view.speakers.length}" value="${view.completed}" aria-label="Meeting progress"></progress>
+      <span data-tk-total></span>
+    </div>
+    <p data-tk-alert hidden role="alert"></p>
+    <a class="tk-forward" href="#take-next" data-tk-skip>Review selection ↓</a>
+    <form data-mt-carry class="tk-flow" method="post" action="${base}/workspace?from=${id}&amp;job=${target}">
+      <input type="hidden" name="turn" value="${mission}">
+      <input type="hidden" name="selection" value="[]">
+      <div class="tk-chat">
+        <header><strong>You</strong><p dir="auto">${e(brief)}</p></header>
+        <ol data-tk-speakers aria-label="Speaking order"></ol>
+      </div>
+      <section class="tk-compose" id="take-next">
+        <p class="ws-kicker">Next step</p><h2>${e(title)}</h2>
+        <p>Pick the lines you want to pass on. They stay proposals until you decide.</p>
+        ${view.jobs.length?`<label>Who gets the request?
+          <select data-mt-recipient><option value="">The whole crew</option>${view.jobs.map(j=>
+            `<option value="${e(j.id)}" data-task="${e(j.task)}">${e(j.name)}</option>`).join('')}</select>
+          </label><p data-mt-job>Select one specialist to see the assignment.</p>`:''}
+        <p data-tk-maker hidden></p>
+        <div class="tk-picked"><strong role="status">No fields selected</strong><ul data-tk-selection></ul></div>
+        <button class="ws-main" disabled>Prepare the next crew →</button>
+        <a href="${base}/workspace?meeting=${id}">Ask another question</a>
+      </section>
+    </form>
+    <noscript><a href="${path}#team-work">Read saved replies in the workflow</a></noscript>
+  </section>`;
+}

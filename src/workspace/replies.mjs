@@ -73,6 +73,7 @@ export function discussions(details,base,e){
       ${threads.map(t=>t.mission?`<details data-thread="${t.mission}" open>
         <summary>${e(t.title)} · ${e(t.state==='ready'?'Approved to run':t.state)}</summary>
         <a href="${base}/missions/${t.mission}">Open mission →</a>
+        ${t.connected?`<a href="${base}/workspace/${entry.id}?room=${t.mission}">Open this conversation →</a>`:''}
         ${t.revision?`<a href="${base}/missions/${t.revision}">Earlier review →</a>`:''}
         <ol>${t.tasks.map(j=>card(j,base,t.mission,e,hints)).join('')}</ol>
       </details>`:`<a href="${base}/canvas?note=${t.brief}#lc-chat">Open direction note →</a>`).join('')}`:

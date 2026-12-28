@@ -72,6 +72,7 @@ import { scoreMissions } from './score-missions.mjs';
 import { effectMissions } from './effect-missions.mjs';
 import { canConsultSpecialists, departmentNominees, findSpecialist, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
 import { creativeGuides, guidedCrewLimit, handoffLeads, transitionTeam } from './creative-guide.mjs';
+import {roomForMission} from './workspace/conversation.mjs';
 import { createRevisionCrew, revisionReviewSource } from './revision-crew.mjs';
 import { createCrewTests } from './crew-tests.mjs';
 import { createTeamChecks } from './team-check.mjs';
@@ -7386,6 +7387,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const input = task.input && JSON.parse(task.input);
           return input?.godotPackage || input?.godotDesktop;
         }),
+        meetingRoom:firstInput?.canvasQuestion?.delegate==='custom'?roomForMission(db,projectId,missionId):undefined,
         draftReview:firstInput?.council?.workflow?firstInput.council:null,
         automaticCouncilScopeId: firstInput?.council?.automaticScopeId, editorRetestOutcomes,
         editorBatchBuild: editorRetests && steps.find(task => task.action === 'build'),
