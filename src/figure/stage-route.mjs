@@ -28,6 +28,7 @@ export async function serveFilmStage([,p,take,id],tools){
         response.setHeader('Content-Disposition','attachment; filename="stage.glb"');
         return response.end(item.bytes);
       }
+      if(query.has('spoken'))return reply(response,shots.history(p,take,Number(query.get('spoken')),true));
       if(query.has('history'))return reply(response,shots.history(p,take,Number(query.get('history'))));
       if(query.has('cast'))return reply(response,store.actors.page(p,Number(query.get('cast'))));
       if(query.has('performer')){
@@ -44,6 +45,7 @@ export async function serveFilmStage([,p,take,id],tools){
       if(b)standby=shots.standIn('b',b);
     }else if(!take&&query.size===1&&query.has('crew')){
       team=store.stageDirection.destination(p,query.get('crew'));
+      if(team.team==='dubbing')panel='voices';
       if(team.link){
         const {take:source,scene}=team.link;
         response.writeHead(303,{Location:'/studio/projects/'+p+'/actors/'+source+'/stage/'+scene+'/crew/'+team.id});
@@ -76,7 +78,7 @@ export async function serveFilmStage([,p,take,id],tools){
       recordable:!!libraryFiles?.retainRecording,
       voices:libraryFiles?shots.voices(p):[],
       plates:libraryFiles?store.motion.images(p).map(({id,title,label})=>({id,title,label})):[],
-      look:store.looks.current(p),roles:store.actors.page(p),history:shots.history(p,take),
+      look:store.looks.current(p),roles:store.actors.page(p),history:shots.history(p,take,undefined,team?.team==='dubbing'),
       assignments:id?store.stageDirection.recent(p,take,id):[],chosen:id?store.stageDirection.chosen(p,take,id):null,
       printing:!!(filmPrinter?.ready&&filmPrinter.stage&&libraryFiles),
       film:id&&libraryFiles?shots.find(p,take,id):null}));

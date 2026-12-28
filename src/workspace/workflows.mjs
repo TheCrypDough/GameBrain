@@ -209,6 +209,18 @@ job('take','Film','content/higgsfield','video prompt ai video higgsfield google 
     ['continuity-editor','List the details to compare across takes and an edit if one drifts.']
   ]);
 
+job('dubbing','Sound','film-stage','voice dialogue dubbing actor voice timing mix lip sync recording scene WAV MP3',
+  'Direct voices on Film stage','audio-performance-lead',
+  'Shape a spoken exchange across camera cuts. Use measurements only. Never claim to hear audio.',
+  'Play both versions from the same frame. Check mouth closure, the pause and line clarity.',
+  [
+    ['dialogue-performance-director','Place the lines around a performance beat without changing the camera cuts.'],
+    ['voice-specialist','Choose a level for each voice and give direction for another reading.'],
+    ['lip-sync-timing-specialist','Propose an offset for the lips and a way to check the onset.'],
+    ['lip-sync-implementation-specialist','Adjust automatic mouth motion around the protected hand-set shapes.'],
+    ['audio-mixer','Decide whether a voice needs extra space during overlap and explain the listening check.']
+  ]);
+
 job('sync','Sound','content/voice','lip sync lipsync voice narration narrator monologue facial animation dubbing phonemes',
   'Sync narration and facial animation','audio-performance-lead',
   'Place the voice, breath and mouth shapes against one locked action.',

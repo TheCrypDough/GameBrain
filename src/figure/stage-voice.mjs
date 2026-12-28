@@ -32,7 +32,7 @@ export function readVoices(sound,pair){
 }
 export function detach(plan,slot){
   if(!plan.sound)return;
-  delete plan.sound[slot];
+  delete plan.sound[slot];delete plan.balance;
   if(!Object.keys(plan.sound).length)delete plan.sound;
 }
 
@@ -75,7 +75,60 @@ export function placeKey(v,at,open,width){
   if(open!==null)v.keys.push([at,open,width]);
   v.keys.sort((x,y)=>x[0]-y[0]);
 }
-export function voiceMix(sound,sources,frames){
+
+// These signal landmarks are estimates, never words or phonemes. Honor
+// trims, the scene ending, muting and shared sources for the two actors.
+export function listeningPoints(plan,sources,frames){
+  const points={},occupied=new Set();
+  for(const slot of ['a','b']){
+    const v=plan.sound?.[slot],take=sources.get(v?.version);
+    if(!v?.volume||!take)continue;
+    const count=Math.min(lengthOf(v,take),frames-v.at);
+    if(count<=0)continue;
+    const name=slot.toUpperCase();
+    const values=take.peaks.slice(v.trim,v.trim+count);
+    const peak=Math.max(...values);
+    if(peak<.005)continue;
+    const gate=Math.max(.005,.06*peak);
+    let strongest=-1,maximum=0;
+    for(let i=0;i<count;i++){
+      const level=values[i];
+      if(level<gate)continue;
+      const n=v.at+i;
+      if(level>maximum){maximum=level;strongest=n;}
+      points[name+' enters']??=n;
+      points[name+' ends']=n;
+      if(occupied.has(n))points.Overlap??=n;
+      occupied.add(n);
+    }
+    if(strongest>=0)points[name+' peak']=strongest;
+  }
+  return points;
+}
+
+// In a two-person exchange, lower the other voice only while the
+// selected voice is audible. Use a gentle attack and a slower release.
+function overlap(sound,sources,frames,balance){
+  const v=sound[balance];
+  if(!v?.volume)return null;
+  const t=sources.get(v.version);
+  if(!t)return null;
+  const curve=new Float32Array(frames*perFrame).fill(1);
+  const count=Math.min(lengthOf(v,t),frames-v.at);
+  let gain=1;
+  for(let n=v.at;n<frames;n++){
+    const i=n-v.at;
+    const active=i<count&&t.peaks[v.trim+i]*v.volume>1;
+    const target=active ? .50 : 1;
+    for(let s=n*perFrame;s<(n+1)*perFrame;s++){
+      gain+=(target-gain)*(active ? .002 : .00025);
+      curve[s]=gain;
+    }
+  }
+  return curve;
+}
+export function voiceMix(sound,sources,frames,balance){
+  const curve=balance&&overlap(sound,sources,frames,balance);
   const mix=new Float32Array(frames*perFrame),mouths={};
   for(const [slot,v] of Object.entries(sound)){
     const t=sources.get(v.version);
@@ -85,7 +138,8 @@ export function voiceMix(sound,sources,frames){
     const count=Math.min(lengthOf(v,t)*perFrame,mix.length-start,t.pcm.length-trim);
     for(let i=0;i<count;i++){
       const ramp=Math.min(1,i/160,(count-i-1)/160);
-      mix[start+i]+=t.pcm[trim+i]*v.volume/100*ramp;
+      const scale=curve&&slot!==balance?curve[start+i]:1;
+      mix[start+i]+=t.pcm[trim+i]*v.volume/100*ramp*scale;
     }
   }
   let peak=0;

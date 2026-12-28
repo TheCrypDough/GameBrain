@@ -42,6 +42,8 @@ const plans={
     'Plan the camera change between the first image and the reveal. Can you understand it on mute?'),
   take:via('storyboard-artist','first','cinematographer','composition move','editor',
     'Mark the first frame where the camera move has told the audience enough to cut.'),
+  dubbing:via('dialogue-specialist','exchange','audio-mixer','duet headroom','editor',
+    'Compare both readings across the cut. Can you hear the reply clearly and tell who starts speaking?'),
   sync:via('dialogue-specialist','exchange','lip-sync-timing-specialist','cue timing','animator',
     'Look for the mouth closure just before a strong consonant and the release after it.'),
   score:via('film-director','intent','score-composer','cue transition','audio-mixer',

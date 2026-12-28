@@ -114,17 +114,21 @@ function availability(){
   button('left',!selected);button('right',selected===plan.shots.length-1);
   button('less',s.frames===3);button('plus',s.frames===240||!remaining);
   for(const node of all('span'))node.disabled=!!busy||+node.dataset.fsSpan>s.frames+remaining;
-  button('save',incomplete()||!!id&&!dirty);button('reset',!dirty);button('undo',!undo.length);button('redo',!redo.length);
+  button('save',incomplete()||!!id&&!dirty||setup.voiceCrew&&!plan.sound);button('reset',!dirty);button('undo',!undo.length);button('redo',!redo.length);
   button('play',!draw||incomplete());button('still',!draw||incomplete());button('back',!frame);button('next',frame===clock.frames-1);
   button('list',false);button('earlier',false);button('older',false);
   time.disabled=el('input').disabled=el('name').disabled=!!busy;
   if(id){
     el('team').hidden=dirty;
+    if(el('ask-sound'))el('ask-sound').hidden=dirty;
     if(el('credits'))el('credits').hidden=dirty;
     button('prepare',incomplete());el('note').disabled=el('department').disabled=!!busy;
     const design=el('department').value==='staging';
-    el('ask').textContent=design?'Design the whole scene':'Direct shot '+(selected+1)+' with the crew';
-    el('description').textContent=design?
+    const voices=el('department').value==='dubbing';
+    el('ask').textContent=voices?'Direct the voices with the crew':design?'Design the whole scene':'Direct shot '+(selected+1)+' with the crew';
+    el('description').textContent=voices?
+      'An audio lead and five specialists propose timing, mouth movement and levels. They receive timing and peak measurements. Your audio stays private.':
+      design?
       'An art lead and six specialists propose staging, performance cues, lighting, color and motion across every shot. Review from shot '+(selected+1)+'.':
       'A cinematics lead and five specialists propose framing, camera motion, focus and cut timing. Light affects the whole scene.';
   }
@@ -482,7 +486,7 @@ el('older').onclick=async e=>{
   const node=e.currentTarget;
   busy='Loading scenes…';availability();
   try{
-    const list=await request(url+'?history='+node.dataset.fsOlder);
+    const list=await request(url+(setup.voiceCrew?'?spoken=':'?history=')+node.dataset.fsOlder);
     for(const r of list.rows){
       const item=document.createElement('li'),a=document.createElement('a');
       a.textContent=(r.title?r.title+' · ':'')+'Scene '+r.number+' · '+r.shots+' shot'+(r.shots===1?'':'s')+' · '+(r.printed?'Movie ready':'Saved');
@@ -513,6 +517,9 @@ el('still').onclick=()=>{
 if(id){
   el('team').addEventListener('toggle',()=>{if(el('team').open){stop();availability();}});
   el('department').onchange=availability;
+  if(el('ask-sound'))el('ask-sound').onclick=()=>{
+    el('department').value='dubbing';availability();el('team').open=true;el('note').focus();
+  };
   el('note').onfocus=()=>{stop();availability();};
   el('prepare').onclick=async()=>{
     if(dirty||busy)return;

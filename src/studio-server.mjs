@@ -402,7 +402,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'encounter/client.mjs','encounter/play.mjs','encounter/player.mjs','encounter/rules.mjs','encounter/paint.mjs','encounter/rival.mjs',
   'figure/atlas-client.mjs','figure/atlas-frame.mjs','figure/atlas.mjs',
   'figure/game-client.mjs','figure/game-motion.mjs','figure/game-scene.mjs','figure/game-garden.mjs',
-  'figure/stage-review.mjs','figure/stage-options.mjs','figure/stage-design.mjs',
+  'figure/stage-review.mjs','figure/stage-options.mjs','figure/stage-dialogue.mjs','figure/stage-design.mjs',
   'figure/stage-recorder.mjs','figure/stage-capture.mjs',
   'figure/stage-voice.mjs','figure/stage-listen.mjs','figure/stage-voice-client.mjs',
   'figure/stage.mjs','figure/stage-client.mjs','figure/stage-frame.mjs','figure/stage-set.mjs','figure/stage-style.mjs','figure/stage-material.mjs','figure/stage-photo.mjs','figure/stage-model.mjs','figure/stage-model-client.mjs',
@@ -2342,7 +2342,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const stageCrew=path.match(stageCrewRoute);
         if(stageCrew){
           back='/studio/projects/'+stageCrew[1]+'/actors/'+stageCrew[2]+'/stage/'+stageCrew[3];
-          return await serveStageCrew(stageCrew,{request,response,store,query:url.searchParams,formData,page,
+          return await serveStageCrew(stageCrew,{request,response,store,query:url.searchParams,formData,page,libraryFiles,
             render:stageCrewPage,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});

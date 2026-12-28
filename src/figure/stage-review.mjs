@@ -1,10 +1,12 @@
 import {listener} from './stage-listen.mjs';
+import {listeningPoints} from './stage-voice.mjs';
+import {dubSettings,dubControl} from './stage-dialogue.mjs';
 import {designSettings,sceneControl} from './stage-design.mjs';
 import {labelFor,limitReason,proposal,timingChange} from './stage-options.mjs';
 import {stageTime,frameAt,sceneModels} from './stage.mjs';
 
 const root=document.querySelector('[data-camera-review]');
-const {current,design,link,runs,url,stage}=JSON.parse(root.dataset.cameraReview);
+const {current,design,dubbing,link,runs,url,stage}=JSON.parse(root.dataset.cameraReview);
 const el=name=>root.querySelector('[data-sc-'+name+']');
 const original=current.plan,clock=stageTime(original),selected=new Map();
 const time=el('time'),play=el('play'),error=el('error');
@@ -14,7 +16,8 @@ const lines=listener(stage,show);
 const display=()=>preview?alternate:original;
 const currentRound=()=>runs[round]?.people??[];
 const valid=()=>currentRound().flatMap(p=>p.settings).filter(v=>!limitReason(current,index,v));
-const existing=k=>sceneControl(k)?designSettings(original)[k]:original.shots[index][k];
+const cues=[];
+const existing=k=>dubControl(k)?dubSettings(original)[k]:sceneControl(k)?designSettings(original)[k]:original.shots[index][k];
 
 function show(){
   const plan=display(),{frames}=stageTime(plan);
@@ -25,8 +28,24 @@ function show(){
   el('next').disabled=frame===frames-1;
   time.max=frames;time.value=frame+1;
   if(draw){
-    const mixed=lines.needed(plan.sound,frames);
+    const mixed=lines.needed(plan.sound,frames,plan.balance);
     play.disabled=el('replay').disabled=!!lines.message();
+    if(dubbing){
+      el('hear-original').disabled=!!lines.message()||!original.sound;
+      el('hear-mix').disabled=el('hear-original').disabled||!selected.size;
+      if(!playing){
+        const points=listeningPoints(plan,lines.sources,frames);
+        for(const {btn,point} of cues){
+          const n=points[point];
+          btn.disabled=n===undefined||!!lines.message();
+          btn.textContent=point+(n===undefined?' · No signal here':' · Hear frame '+(n+1));
+          btn.onclick=()=>{
+            const start=Math.max(0,Math.min(n-12,frames-24));
+            animate(start,Math.min(start+24,frames));
+          };
+        }
+      }
+    }
     if(lines.message())error.textContent=lines.message();
     else if(error.dataset.line)error.textContent='';
     error.dataset.line=lines.message();
@@ -35,6 +54,7 @@ function show(){
 }
 function unavailable(){
   stop();play.disabled=el('replay').disabled=true;
+  if(dubbing)el('hear-original').disabled=el('hear-mix').disabled=true;
   el('off').hidden=false;el('monitor').hidden=true;
 }
 function stop(){
@@ -43,9 +63,8 @@ function stop(){
 function seek(n){
   stop();frame=n;show();
 }
-function animate(n){
+function animate(n,end=stageTime(display()).frames){
   stop();
-  const end=stageTime(display()).frames;
   if(lines.message())return;
   let tick;
   try{tick=lines.clock(n,end);}
@@ -65,7 +84,18 @@ play.onclick=()=>{
   if(playing)stop();
   else animate(frame>=stageTime(display()).frames-1?0:frame);
 };
-el('replay').onclick=()=>animate(design?0:Math.max(0,clock.shots[index].start-12));
+function dialogueStart(){
+  const cue=plan=>Object.values(plan.sound??{}).map(v=>v.at);
+  return Math.max(0,Math.min(clock.frames,...cue(original),...cue(alternate))-6);
+}
+if(dubbing)for(const [name,change] of [['hear-original',false],['hear-mix',true]]){
+  el(name).onclick=()=>{
+    if(!draw||lines.message())return;
+    preview=change;frame=dialogueStart();
+    refresh();animate(frame);
+  };
+}
+el('replay').onclick=()=>animate(dubbing?dialogueStart():design?0:Math.max(0,clock.shots[index].start-12));
 el('prev').onclick=()=>seek(frame-1);el('next').onclick=()=>seek(frame+1);
 time.oninput=()=>seek(time.valueAsNumber-1);
 
@@ -78,9 +108,11 @@ function refresh(){
   el('all').disabled=!valid().length;
   el('compare').disabled=el('save').disabled=!selected.size;
   if(el('clear'))el('clear').disabled=!selected.size;
-  if(design){
+  if(design||dubbing){
     for(const btn of el('cues').querySelectorAll('[data-sc-cue]')){
-      const key=btn.dataset.scCue,offset=display()[key].delay;
+      const key=btn.dataset.scCue,offset=dubbing?display().sound?.[key]?.at:display()[key].delay;
+      btn.hidden=offset===undefined;
+      if(btn.hidden)continue;
       const inside=offset<clock.frames;
       btn.textContent=key.toUpperCase()+' · '+(inside?'frame '+(offset+1):'after scene');
       btn.disabled=!inside;
@@ -111,12 +143,13 @@ function refresh(){
       note+='The preview uses Feature animation as its base color. ';
     if(alternate.style?.mix===0&&(selected.has('finish')||selected.has('texture')))note+='Choose a strength to see the color. ';
   }
+  if(dubbing)note='The creator can hear one second at each suggested cue. Cues are estimated from signal levels. Manual shapes stay in place. A positive line shift starts later. A positive lip lead moves the mouth earlier. ';
   el('note').textContent=note+'Switch views on the same frame. Saving keeps both versions.';
   for(const {btn,choice} of switches)btn.setAttribute('aria-pressed',String(selected.get(choice.control)?.token===choice.token));
   show();
 }
 function audition(){
-  if(frameAt(display(),frame).interval.index!==index)frame=clock.shots[index].start;
+  if(!dubbing&&frameAt(display(),frame).interval.index!==index)frame=clock.shots[index].start;
   preview=selected.size>0;
   refresh();
 }
@@ -128,7 +161,7 @@ function element(tag,text){
 function people(){
   const host=el('people');
   if(!host)return;
-  host.replaceChildren();switches.length=0;
+  host.replaceChildren();switches.length=0;cues.length=0;
   for(const person of currentRound()){
     const card=element('section'),heading=element('h3',person.name);
     card.append(heading);
@@ -140,7 +173,14 @@ function people(){
       advice.append(element('summary','Editing advice'));
       for(const {text} of person.notes)advice.append(element('p',text));
       card.append(advice);
-    }else for(const {text} of person.notes)card.append(element('p',text));
+    }else for(const {label,text} of person.notes){
+      if(dubbing&&label==='Listen at'){
+        const btn=element('button',text);
+        btn.disabled=true;btn.dataset.scPoint=text;
+        cues.push({btn,point:text});card.append(btn);
+        card.append(element('p',person.check));
+      }else card.append(element('p',text));
+    }
     for(const choice of person.settings){
       const {label,held,control:k,value}=choice;
       const before=existing(k),why=limitReason(current,index,choice);
@@ -156,7 +196,8 @@ function people(){
       switches.push({btn,choice});card.append(btn);
     }
     const detail=element('details');
-    detail.append(element('summary','Check and handoff'),element('p',person.check),element('p',person.handoff));
+    if(dubbing)detail.append(element('summary','Handoff'),element('p',person.handoff));
+    else detail.append(element('summary','Check and handoff'),element('p',person.check),element('p',person.handoff));
     card.append(detail);host.append(card);
   }
 }

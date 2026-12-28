@@ -4,6 +4,7 @@ import {inLineup} from '../workspace/lineup-transaction.mjs';
 import {prepared,standard} from '../workspace/store.mjs';
 import {validSelection,proposals,verifyChoices} from './proposals.mjs';
 import {designShapes,designForms,designSetting,designSettings,designBrief} from './stage-design.mjs';
+import {dubShapes,dubForms,dubSetting,dubSettings,dubBrief} from './stage-dialogue.mjs';
 import {cameraShapes,cameraForms,cameraSetting} from './stage-roles.mjs';
 import {limitFor,proposal,labelFor} from './stage-options.mjs';
 import {moves} from './recipe.mjs';
@@ -39,6 +40,24 @@ export function migrateStageTeams(db){
   db.exec('PRAGMA user_version=196;');
 }
 
+// Keep the original rowids. They determine the order of prior discussions.
+export function migrateVoiceTeam(db){
+  db.exec(`
+    CREATE TABLE stage_audio_migration(
+      workflow TEXT PRIMARY KEY REFERENCES crew_workflow(id),scene TEXT NOT NULL REFERENCES performance_scene(id),
+      shot INTEGER NOT NULL,note TEXT NOT NULL,team TEXT NOT NULL CHECK(team IN ('coverage','staging','dubbing')),
+      UNIQUE(scene,shot,note,team)
+    ) STRICT;
+    INSERT INTO stage_audio_migration(rowid,workflow,scene,shot,note,team)
+      SELECT rowid,workflow,scene,shot,note,team FROM stage_assignment ORDER BY rowid;
+    DROP TABLE stage_assignment;
+    ALTER TABLE stage_audio_migration RENAME TO stage_assignment;
+    PRAGMA user_version=198;
+  `);
+}
+
+const teams=['coverage','staging','dubbing'];
+const voiceContract={forms:dubForms,shapes:dubShapes,setting:dubSetting};
 const designContract={forms:designForms,shapes:designShapes,setting:designSetting};
 const contract={forms:cameraForms,shapes:cameraShapes,setting:cameraSetting};
 
@@ -68,9 +87,9 @@ export function cameraBrief(record,index,note){
 }
 
 export function stageDirection(db,write,stage,workflows,project){
-  function prepare(p,take,id,body){
+  function prepare(p,take,id,body,stats){
     const {index,note,team='coverage'}=body??{};
-    check(['coverage','staging'].includes(team)&&Object.keys(body??{}).length===2+Number(Object.hasOwn(body??{},'team'))&&typeof note==='string'&&note.isWellFormed()&&note.length<=132&&
+    check(teams.includes(team)&&Object.keys(body??{}).length===2+Number(Object.hasOwn(body??{},'team'))&&typeof note==='string'&&note.isWellFormed()&&note.length<=132&&
       !/\p{Cc}/u.test(note),'Describe the shot in up to 132 characters.');
     return inLineup(db,write,token=>{
       const record=stage.open(p,take,id);
@@ -78,7 +97,11 @@ export function stageDirection(db,write,stage,workflows,project){
       const text=note.trim();
       const prior=db.prepare('SELECT workflow FROM stage_assignment WHERE scene=? AND shot=? AND note=? AND team=?').get(id,index,text,team);
       if(prior)return workflows.open(p,prior.workflow).id;
-      const brief=(team==='staging'?designBrief:cameraBrief)(record,index,text);
+      if(team==='dubbing'){
+        check(record.plan.sound,'Record or choose a line and save the scene before asking the sound team.');
+        for(const v of Object.values(record.plan.sound))stage.voice(p,v.version);
+      }
+      const brief=team==='dubbing'?dubBrief(record,index,text,stats):(team==='staging'?designBrief:cameraBrief)(record,index,text);
       const plan=prepared(standard(team,brief,project(p).media));
       const workflow=workflows.save(p,{plan,parent:null,request:randomUUID()},token);
       db.prepare('INSERT INTO stage_assignment VALUES(?,?,?,?,?)').run(workflow.id,id,index,text,team);
@@ -112,27 +135,29 @@ export function stageDirection(db,write,stage,workflows,project){
   }
   function destination(p,workflow){
     const {id,plan}=workflows.open(p,workflow);
-    check(['coverage','staging'].includes(plan.key),'Choose a camera or scene design team.',404);
+    check(teams.includes(plan.key),'Choose a camera, scene design or voice team.',404);
     return {id,team:plan.key,title:plan.title,link:anchor(p,workflow)};
   }
   function desk(p,workflow){
     const link=anchor(p,workflow);
+    const dubbing=(link?.team??workflows.open(p,workflow).plan.key)==='dubbing';
     const retained=db.prepare(`SELECT s.take,c.scene,s.number,c.shot FROM stage_choice c
       JOIN performance_scene s ON s.id=c.scene JOIN figure_take t ON t.id=s.take
       WHERE t.project_id=? AND c.workflow=? ORDER BY c.rowid DESC LIMIT 8`).all(p,workflow);
     const candidates=link?[]:db.prepare(`SELECT s.id AS scene,s.number,s.take,t.name,t.version,json_extract(s.settings,'$.title') AS title
       FROM performance_scene s JOIN figure_take t ON t.id=s.take
-      WHERE t.project_id=? ORDER BY s.rowid DESC LIMIT 12`).all(p);
-    return {link,retained,candidates};
+      WHERE t.project_id=? AND (?=0 OR json_type(s.settings,'$.sound')='object')
+      ORDER BY s.rowid DESC LIMIT 12`).all(p,Number(dubbing));
+    return {link,retained,candidates,dubbing};
   }
   function open(p,take,id,workflow){
     const current=stage.open(p,take,id);
     const details=workflows.details(p,workflow);
     const team=details.entry.plan.key;
-    check(['coverage','staging'].includes(team),'Choose the film crew for this scene.',404);
+    check(teams.includes(team),'Choose the film crew for this scene.',404);
     const link=anchor(p,workflow);
     check(!link||link.scene===id&&link.take===take,'This crew was asked about a different saved scene.',409);
-    const runs=proposals(details.threads,team==='staging'?designContract:contract);
+    const runs=proposals(details.threads,team==='dubbing'?voiceContract:team==='staging'?designContract:contract);
     return {current,workflow,team,link,brief:details.entry.plan.brief,runs};
   }
   function apply(p,take,scene,workflow,body){
@@ -156,7 +181,7 @@ export function stageDirection(db,write,stage,workflows,project){
       check(choices.every(Boolean),'A reply is no longer available. Reopen the team.',409);
       let plan;
       try{plan=proposal(current,index,choices);}catch(error){throw new StudioError(error.message);}
-      const credits=verifyChoices(runs,[],sources,{...plan.shots[index],...designSettings(plan)});
+      const credits=verifyChoices(runs,[],sources,{...plan.shots[index],...designSettings(plan),...dubSettings(plan,current.plan)});
       check(!db.prepare('SELECT 1 FROM performance_scene WHERE id=?').get(id),'Save as a new scene.',409);
       stage.save(p,take,{id,plan,partner:current.cast[1]?.id??null},token);
       db.prepare('INSERT INTO stage_choice VALUES(?,?,?,?,?)').run(id,scene,workflow,index,JSON.stringify(credits));

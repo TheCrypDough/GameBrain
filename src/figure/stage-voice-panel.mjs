@@ -38,12 +38,13 @@ function lineBooth(base){
   </dialog>`;
 }
 
-export function voicePanel(voices,plan,e,base){
+export function voicePanel(voices,plan,e,base,savedVoice){
   const tracks=voices.map(({id,title,label})=>`<option value="${id}">${e(title)} · ${e(label)}</option>`);
   const missing=new Set(Object.values(plan.sound??{}).map(v=>v.version).filter(id=>!voices.some(r=>r.id===id)));
   for(const id of missing)tracks.push(`<option value="${id}" disabled>Original pin missing</option>`);
   return `<div data-fs-panel="voices" class="fs-voices" hidden>
     <h2>Direct a line</h2>
+    ${savedVoice?'<button data-fs-ask-sound>Ask the sound crew</button>':''}
     <div class="fs-pair" role="group" aria-label="Speaking role">
       <button data-fs-speaker="a" aria-pressed="true">A</button>
       <button data-fs-speaker="b" aria-pressed="false">B</button>
@@ -68,6 +69,13 @@ export function voicePanel(voices,plan,e,base){
         ${slider('trim','Skip frames',0,1439)}
         ${slider('length','Keep frames',0,576)}
       </div>
+      <label data-fs-two-voices hidden>Overlap focus
+        <select data-fs-focus-line>
+          <option value="even">Keep both levels</option>
+          <option value="a">Favor A when speaking</option>
+          <option value="b">Favor B when speaking</option>
+        </select>
+      </label>
       <div data-fs-mouth>
         <h2>Mouth timing</h2>
         <div class="fs-pair">

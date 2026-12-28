@@ -22,7 +22,7 @@ export const lineups={
   book:        `${opening} lore @character-development-specialist fiction @continuity-editor @prose-writer @publishing-coordinator launch`,
   other:       `${opening} ${first} @overall-design-specialist @independent-evidence-reviewer launch`,
   animation:   `${opening} direction wardrobe board draw cel sound cut ${close}`,
-  feature:     `${opening} direction wardrobe board model creature camera animate staging coverage sound cut ${close}`,
+  feature:     `${opening} direction wardrobe board model creature camera animate staging coverage dubbing sound cut ${close}`,
   filmgame:    `${opening} lore narrative design board @gameplay-designer input layout staging @gameplay-systems-engineer sound cut @playability-specialist ${close}`,
   adaptation:  `${opening} lore fiction adaptation narrative board play @narrative-continuity-specialist @playability-specialist launch`,
   custom:      ''
@@ -61,7 +61,7 @@ const cues=[
   [/\b(?:rpg|role.playing|mmorpg)\b/iu,'quest'],
   [/\b(?:stealth|infiltration)\b/iu,'stealth'],
   [/\b(?:online|multiplayer|mmorpg|mmo)\b/iu,'online'],
-  [/\b(?:lip.?sync|dub\w*)\b/iu,'sync'],
+  [/\b(?:lip.?sync|dub\w*)\b/iu,'sync dubbing'],
   [/\b(?:dialogue|dialog|talking|branching lines)\b/iu,'characters'],
   [/\b(?:vfx|particle\w*|visual effects)\b/iu,'@vfx-artist'],
   [/\b(?:lighting|light rig)\b/iu,'@lighting-artist'],

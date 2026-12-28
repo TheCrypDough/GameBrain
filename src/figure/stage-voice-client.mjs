@@ -40,7 +40,7 @@ export function voiceDesk({url,base,el,all,state,seek,tab,change,refresh,hear,re
   function sync(){
     const {plan,partner,clock,frame,lead,busy}=state(),{sound}=plan;
     if(!partner)side='a';
-    const mixed=player.needed(sound,clock.frames);
+    const mixed=player.needed(sound,clock.frames,plan.balance);
     const v=sound?.[side],take=record();
     const problem=player.message();
     el('lines').hidden=!sound;el('wave').hidden=!mixed;
@@ -66,6 +66,8 @@ export function voiceDesk({url,base,el,all,state,seek,tab,change,refresh,hear,re
     el('empty-line').hidden=!!v;
     el('listen').disabled=pick.disabled=!!busy;
     if(!v)return;
+    el('two-voices').hidden=!(sound.a&&sound.b);
+    el('focus-line').value=plan.balance??'even';
     el('hear').disabled=!!busy||!mixed||v.at>=clock.frames;
     el('window').disabled=!!busy||!mixed;
     el('place-line').disabled=frame===v.at;
@@ -113,6 +115,10 @@ export function voiceDesk({url,base,el,all,state,seek,tab,change,refresh,hear,re
       else (plan.sound??={})[side]=voiceFor(version,frame);
     });
   };
+  el('focus-line').onchange=e=>change(({plan})=>{
+    if(e.target.value==='even')delete plan.balance;
+    else plan.balance=e.target.value;
+  });
   el('detach').onclick=()=>change(({plan})=>detach(plan,side));
   el('place-line').onclick=()=>edit(v=>{v.at=state().frame;});
   el('retry-line').onclick=()=>player.retry();

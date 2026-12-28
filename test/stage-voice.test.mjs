@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {dubBrief} from '../src/figure/stage-dialogue.mjs';
 import {execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {once} from 'node:events';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {analyze,voiceFor,voiceMix,perFrame,shapeAt,placeKey} from '../src/figure/stage-voice.mjs';
+import {analyze,voiceFor,voiceMix,perFrame,shapeAt,placeKey,listeningPoints} from '../src/figure/stage-voice.mjs';
 import {coverage,readStage,shot,shotList} from '../src/figure/stage.mjs';
 import {createFilmPrinter} from '../src/film-print/printer.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
@@ -46,6 +48,59 @@ test('a voice uses project pins, one shape per source frame and the continuous 2
   placeKey(v,4,null);
   assert.deepEqual(shapeAt(v,take,5),[Math.round(take.open[4]*.85),100]);
   assert.deepEqual(shapeAt(v,take,15),[0,100]);
+});
+
+test('a foreground speaker ducks the other only while the line is active',()=>{
+  const a=voiceFor(randomUUID(),2),b=voiceFor(randomUUID(),0);
+  const foreground=new Int16Array(perFrame*3).fill(4000);
+  const background=new Int16Array(perFrame*20).fill(8000);
+  const sources=new Map([[a.version,analyze(foreground)],[b.version,analyze(background)]]);
+  const markers=listeningPoints({sound:{a,b}},sources,20);
+  assert.equal(markers.Overlap,2);
+  assert.equal(markers['A ends'],4);
+  assert.equal(markers['B peak'],0);
+  assert.equal(listeningPoints({sound:{a:{...a,volume:0},b}},sources,20).Overlap,undefined);
+  const clips={a,b},neutral=voiceMix(clips,sources,20);
+  const mix=voiceMix(clips,sources,20,'a');
+  assert.equal(mix.pcm[2000],neutral.pcm[2000]);
+  assert.ok(mix.pcm[7300]<neutral.pcm[7300]*.74);
+  assert.ok(mix.pcm[35000]>neutral.pcm[35000]*.99);
+  assert.deepEqual(mix.mouths,neutral.mouths);
+  a.volume=0;
+  assert.deepEqual(voiceMix(clips,sources,20,'a').pcm,voiceMix(clips,sources,20).pcm);
+  assert.throws(()=>readStage({...coverage(),sound:{a},balance:'a'},false));
+  assert.throws(()=>readStage({...coverage(true),sound:clips,balance:'c'},true));
+  const plan={...coverage(true),sound:clips,balance:'a'};
+  const numbers={duration:576,peak:100};
+  assert.ok(dubBrief({plan,frames:576,shots:[{start:575}]},0,'A'.repeat(132),{a:numbers,b:numbers}).length<=420);
+});
+
+test('schema 197 discussions keep both departments in order through the sound crew migration',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-voice-migration-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
+  const path=join(dir,'studio.sqlite');
+  const s=openStudio(path);
+  const p=s.createProject({title:'Camera',description:'One move',media:'film',creator:'Director'});
+  const {take,id}=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:null,plan:coverage()});
+  const ask=team=>s.stageDirection.prepare(p,take,id,{team,index:1,note:'Listen.'});
+  const camera=ask('coverage'),design=ask('staging');
+  assert.throws(()=>ask('dubbing'),/Record or choose/);
+  s.close();
+  const prior=new DatabaseSync(path);
+  prior.exec(`CREATE TABLE prior_assignment(
+    workflow TEXT PRIMARY KEY REFERENCES crew_workflow(id),scene TEXT NOT NULL REFERENCES performance_scene(id),
+    shot INTEGER NOT NULL,note TEXT NOT NULL,team TEXT NOT NULL CHECK(team IN ('coverage','staging')),
+    UNIQUE(scene,shot,note,team)) STRICT;
+    INSERT INTO prior_assignment SELECT * FROM stage_assignment ORDER BY rowid;
+    DROP TABLE stage_assignment;
+    ALTER TABLE prior_assignment RENAME TO stage_assignment;
+    PRAGMA user_version=197;`);
+  prior.close();
+  const restored=openStudio(path);
+  try{
+    assert.deepEqual(restored.stageDirection.recent(p,take,id).map(r=>r.workflow),[design,camera]);
+    assert.equal(restored.stageDirection.open(p,take,id,design).link.shot,1);
+  }finally{restored.close();}
 });
 
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
