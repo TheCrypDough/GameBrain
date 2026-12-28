@@ -83,7 +83,7 @@ export function projectEntrance(data,e){
       ${link('#project-assets','Project assets')}
       ${href==='/levels'?'':link('/levels','Level Studio')}
       ${href==='/film-stage'?'':link('/film-stage','Film stage')}
-      ${link('/art-direction','Art Direction')}${link('/workspace/lineups','Plan a team')}${link('/tools','Project tools')}
+      ${link('/workspace?meeting=1','Meet the leads')}${link('/art-direction','Art Direction')}${link('/workspace/lineups','Plan a team')}${link('/tools','Project tools')}
     </nav>
     ${(history||listing||play&&activity.play||watch&&activity.watch)?`<div class="pj-release">
       ${play?opener(activity.play,'play','Play'):''}${watch?opener(activity.watch,'preview','Watch'):''}

@@ -1,3 +1,4 @@
+import {meetingEditor,meetingPanel} from './meeting-page.mjs';
 import {stageDesk} from '../figure/stage-crew-page.mjs';
 import {sheetShelf} from './sheet-page.mjs';
 import {lineupsContent,lineupEditor,stageBar} from './lineup-page.mjs';
@@ -28,7 +29,7 @@ const pad=v=>String(v).padStart(2,'0');
 const heading=({project},base,e)=>`<header class="ws-header">
   <div><a href="${base}">← ${e(project.title)}</a><span> / ${kinds[project.media]} workspace</span></div>
   <nav aria-label="Project workspace">
-    <a href="${base}/workspace/lineups">Team lineups</a><a href="${base}/workspace/sheets">Sheets</a><a href="${base}/canvas">Canvas</a><a href="${base}/team">Team</a>
+    <a href="${base}/workspace?meeting=1">Meet the leads</a><a href="${base}/workspace/lineups">Team lineups</a><a href="${base}/workspace/sheets">Sheets</a><a href="${base}/canvas">Canvas</a><a href="${base}/team">Team</a>
     <a href="${base}/missions">Missions</a><a href="${base}/providers">Models</a>
   </nav></header>`;
 
@@ -194,7 +195,7 @@ function composer(view,base,e){
   const {previous}=view;
   const presets=[['design','Design a game'],['board','Direct a film'],['fiction','Write a book'],['narrative','Make a playable movie']];
   const longIdea=view.idea&&view.idea.length>briefLimit;
-  const initial=view.coaching?.brief??view.lineup?.brief??(previous&&!view.key?previous.plan.brief:longIdea?'':view.idea??'');
+  const initial=view.coaching?.brief??view.lineup?.brief??(previous&&(!view.key||previous.plan.meeting?.target===view.key)?previous.plan.brief:longIdea?'':view.idea??'');
   const excerpt=view.idea?`<div class="ws-idea">
     <a href="${base}/idea">← Idea and team</a>
     ${longIdea?`<label>Private idea · highlight up to ${briefLimit} characters to use in the request
@@ -295,6 +296,7 @@ function detail(view,base,e){
       <p>${e(view.replay.proof)}</p>
       <p class="ws-caption">The game ran these trials. Treat team replies as suggestions. Check a timing change in the replay before editing the encounter.</p>
       <a href="${base}/encounters/${view.replay.take}/runs/${view.replay.run}?tick=${view.replay.tick}#guard-trial">Try another tick →</a></div>`:''}
+    ${meetingPanel(details,base,e)}
     ${stageDesk(view.stageDesk,base,id,e)}
     ${trialPanel(view.replay,base,e)}
     ${view.replay?`<details><summary>Full team brief</summary><p class="ws-pre" dir="auto">${e(brief)}</p></details>`:
@@ -318,6 +320,7 @@ function detail(view,base,e){
       <a href="${url}">${plan.locks?plan.sequence?'Edit without connections or fixed fields':'Edit without fixed fields':plan.sequence?'Edit a copy without connections':'Edit a copy'}</a>
       ${details.threads.length?`<a href="#team-work">Crew replies (${details.threads.reduce((n,t)=>n+t.tasks.filter(r=>r.state==='completed').length,0)})</a>`:''}
       ${view.reviews?.length?'<a href="#draft-reviews">Draft reviews</a>':''}
+      ${!plan.meeting?`<a href="${base}/workspace?meeting=${id}">Discuss with department heads</a>`:''}
       <a href="#creator-decision">Record a result</a>
     </div>
     <p class="ws-caption">${plan.sequence&&capabilities.chat?'For a connected handoff, keep the saved message, lead and order in Canvas. Ask separately skips these connections.':single&&capabilities.chat?'Canvas prepares this assignment for one person. Review the message and model before sending.':capabilities.chat?'In order, a lead guides the group through the full brief. Separately, each contributor gets the shared facts and their own assignment if the message is unchanged. Review before sending in Canvas.':
@@ -387,6 +390,9 @@ function lessonHistory(base,{items,before},e){
 export function workspaceContent(view,e){
   const {project,details,key,previous,requestId}=view;
   const base='/studio/projects/'+project.id;
+  if(view.meeting)return `<div class="ws" data-workspace="${base}" data-ws-id="${e(requestId)}">
+    ${heading(view,base,e)}${meetingEditor(view.meeting,base,e)}
+    <script type="module" src="/workspace/client.mjs"></script></div>`;
   if(view.lessons)return lessonHistory(base,view.lessons,e);
   return `<div class="ws" data-workspace="${base}" data-ws-id="${requestId}" data-ws-job="${e(key??'')}"
     ${previous&&!key&&!view.solo?`data-ws-copy="${e(JSON.stringify({...previous.plan,keep:view.confirmed}))}"`:''}>

@@ -1,3 +1,4 @@
+import {inviteDepartments} from './meeting.mjs';
 import {lineupReplies,gather,sheetReplies} from './collect.mjs';
 import {fingerprint} from '../subscriptions/host.mjs';
 import {lineupWriter} from './lineup-transaction.mjs';
@@ -146,7 +147,12 @@ export function projectWorkflows(db,write,project,revision){
       const hasInputs=body.plan&&Object.hasOwn(body.plan,'take');
       const {take,...rest}=hasInputs?body.plan:{};
       let plan;
-      if(body.plan?.key==='decisions'){
+      if(body.plan?.key==='department-call'){
+        fields(body.plan,'key','brief','departments','target');
+        check(!Object.hasOwn(body,'stage'),'Open a separate meeting before the next step.');
+        plan=inviteDepartments(body.plan,project(p).media);
+        check(draft(plan).question.length<=specialistMessageLimit,'Shorten the question for this meeting.');
+      }else if(body.plan?.key==='decisions'){
         fields(body.plan,'key','values');
         check(parent!==null,'Choose a workflow for these decisions.');
         plan=protectFields(open(p,parent).plan,body.plan.values);

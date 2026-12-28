@@ -1,0 +1,34 @@
+.mt-room { margin:clamp(18px,4vw,44px) auto;overflow-wrap:anywhere;max-width:1080px; }
+.mt-room>a,.mt-after a { color:#9ddad2;display:inline-flex;align-items:center;min-height:44px; }
+.mt-room h1 { font-size:clamp(2rem,4vw,3rem);line-height:1.08;letter-spacing:-.04em; }
+.mt-room .mt-intro { color:var(--muted);max-width:68ch;margin:12px 0 30px; }
+.mt-room form { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(22px,4vw,64px);align-items:start; }
+.mt-room label,.mt-room legend { display:block;font-weight:620;margin-bottom:9px;color:var(--ink); }
+.ws .mt-room textarea,.ws .mt-room select { max-width:100%;width:100%;margin:0 0 15px; }
+.mt-room textarea { min-height:116px; }
+.mt-room .ws-main { min-height:46px;max-width:100%;white-space:normal; }
+.mt-room form p,.mt-after p,.mt-room small { color:var(--muted);font-size:.92rem;margin:6px 0 12px; }
+.mt-room fieldset { margin:22px 0 0;padding:0;min-width:0;border:0; }
+.mt-room legend { font-size:1.2rem;padding:0; }
+.mt-room fieldset label { display:flex;align-items:center;gap:12px;margin:0;border-top:1px solid var(--rule);
+  padding-block:10px;cursor:pointer; }
+.mt-room label:has(:checked) { color:#9ddad2; }
+.mt-room fieldset input { min-height:20px;padding:0;margin:0;width:20px;height:20px;flex:none;accent-color:#9ddad2; }
+.mt-room small,.mt-room form ol span { display:block;margin:2px 0;font-weight:400; }
+.mt-review { border-top:2px solid var(--accent);padding-top:12px; }
+.mt-room [data-mt-invited] { color:#9ddad2; }
+.mt-room fieldset summary { min-height:44px;padding-block:10px; }
+.ws .mt-review ol { padding-left:32px; }
+.ws .mt-review li { list-style:decimal-leading-zero; }
+.ws .mt-review li { border-top:1px solid var(--rule);padding:10px 0; }
+.mt-review li::marker { color:var(--accent);font:600 .91rem var(--mono); }
+.mt-review li span { font-size:.97rem; }
+.mt-room form [role=status] { color:var(--accent); }
+.mt-after { margin:18px 0;padding:14px 0;border-block:1px solid var(--rule);max-width:78ch; }
+.mt-after h2 { font-size:1.12rem; }
+.mt-after a { margin-right:22px; }
+@media (max-width:720px) {
+  .mt-room form { grid-template-columns:minmax(0,1fr); }
+  .mt-room .ws-main { width:100%; }
+  .mt-room .mt-intro { margin-bottom:20px; }
+}

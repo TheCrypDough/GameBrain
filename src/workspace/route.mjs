@@ -1,3 +1,4 @@
+import {meetingPreview} from './meeting.mjs';
 import {sendSheet} from './sheet.mjs';
 import {draftStep,lineupView} from './lineup-route.mjs';
 import {randomUUID} from 'node:crypto';
@@ -19,6 +20,15 @@ function invalid(){
 export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const {request,response,store,capabilities,query,page,render,reply,check,formData,council}=tools;
   const project=store.project(p),book=store.workflows;
+  if(query.has('meeting')){
+    if(section||query.size!==1||request.method!=='GET')invalid();
+    const source=query.get('meeting');
+    const prior=source==='1'?null:book.open(p,source);
+    check();
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+      "; script-src 'self'; connect-src 'self'");
+    return page(response,render({project,meeting:{prior},requestId:randomUUID()}));
+  }
   if(query.has('lessons')){
     const before=query.get('before'),inline=query.has('read');
     if(section||request.method!=='GET'||query.get('lessons')!=='1'||inline&&query.get('read')!=='1'||
@@ -114,6 +124,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   let body;
   try{body=JSON.parse(data);}catch{invalid();}
   check();
+  if(section==='suggest'&&body?.key==='department-call')return reply(response,meetingPreview(body,project.media));
   if(section==='combine')return reply(response,{id:book.combine(p,body).id},201);
   if(section==='transfers')return reply(response,store.producer.control(p,body));
   if(section==='production')return reply(response,store.producer.prepare(p,body),201);
