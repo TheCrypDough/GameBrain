@@ -8,7 +8,8 @@ import {briefLimit,leads} from './suggest.mjs';
 import {workflows} from './workflows.mjs';
 import {earlierCelJob,targetLine,validTarget} from '../cels/target.mjs';
 import {returnSource} from './redraft.mjs';
-import {readContribution,workShape} from './contribution.mjs';
+import {readContribution} from './contribution.mjs';
+import {expectedShape} from './deliverable.mjs';
 
 export const workspaceSchema=`
   CREATE TABLE IF NOT EXISTS crew_workflow (
@@ -178,13 +179,7 @@ export const workflowReview={
     const {plan,version}=store.workflows.open(p,id);
     const {title,lead,goal,test}=plan;
     const review=draft(plan);
-    const defaults=new Map(workflows.get(plan.key)?.jobs);
-    // Earlier untouched assignments still need their native delivery form.
-    // A creator's custom wording keeps its open-ended shape.
-    const shapes=Object.fromEntries(plan.jobs.map(([role,job])=>{
-      const earlier=plan.key==='cel'&&role==='cel-animator'&&job===earlierCelJob;
-      return [role,workShape(plan.key,role,earlier||defaults.get(role)===job)];
-    }));
+    const shapes=Object.fromEntries(plan.jobs.map(([role,job])=>[role,expectedShape(plan.key,role,job)]));
     return {title,version,lead,...review,shapes,...(plan.timing&&{timing:plan.timing}),
       link:'/workspace/'+id,reopen:'Return to this workflow',
       assembly:[goal,[lead,...review.crew].map(r=>findSpecialist(r).name).join(' → '),test],

@@ -96,7 +96,7 @@ export function proposals(edition,threads){
   return threads.map(({mission,title,tasks})=>{
     const rows=tasks.filter(t=>t.contribution).map(({id,specialist,revision,contribution:{shape,fields}})=>{
       const values=Object.hasOwn(edition.map,shape)?edition.map[shape](fields):{};
-      const draft=fields.draft??fields.check;
+      const draft=fields.draft??(shape.startsWith('craft-')?Object.values(fields)[0]:fields.check);
       return {id,specialist,shape,values,draft,fields,exact:exactOption(edition,revision,shape,fields,values)};
     });
     return {mission,title,rows};
