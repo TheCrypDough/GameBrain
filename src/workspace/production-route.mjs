@@ -128,6 +128,8 @@ const plans={
 
 // Alternate lineups suggested by the three-step starts for these formats.
 const variants=[
+  ['board',via('narrative-systems-designer','decision','storyboard-artist','turn payoff','gameplay-designer',
+    'Give the film’s turning point to the Gameplay Designer so the player can reach the consequence independently.')],
   ['systems',via('crafting-designer','recipe','crafting-designer','prize cost needed','game-economy-designer',
     'Check the total cost to craft a reward and whether recycling could create free items.')],
   ['board',via('audience-researcher','segment','storyboard-artist','setup payoff','store-copywriter',

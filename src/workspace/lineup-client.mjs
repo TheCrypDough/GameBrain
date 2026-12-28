@@ -1,3 +1,4 @@
+import {positivePitch} from './screen.mjs';
 import {firstPass,startingSteps,startingFormat,stepLimit,labels} from './paths.mjs';
 
 export async function setupLineup({getCatalog,root,path,element,button,filter,clean,request,issue}){
@@ -50,6 +51,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
   try{catalog=await getCatalog();}
   catch(error){issue(info,error);return;}
   const areas=new Map();
+  const members=new Map(catalog.people.map(p=>[p.id,p]));
   const entries=new Map();
   function index(key,area,name,lead,goal,check,words,roles){
     entries.set(key,{name,lead,goal,check,terms:clean([name,lead,area,key,words].join(' ')),roles});
@@ -59,6 +61,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
   for(const w of catalog.workflows){
     index(w.key,w.group,w.title,w.roles[0]+' · '+(w.roles.length-1)+' contributors',w.goal,w.test,
       w.terms+' '+w.roles.join(' '),w.ids);
+    entries.get(w.key).tasks=w.tasks;
   }
   for(const p of catalog.people){
     index('@'+p.id,'Individual · '+p.team,p.name,'Individual assignment',p.purpose,p.check,p.aliases,[p.id]);
@@ -103,6 +106,51 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     info.textContent='Three steps ready. View steps to adjust the order, or undo to bring the earlier lineup back.';
     el('order').focus();
   };
+  const who=el('who'),duties=el('duties');
+  function responsibility(item,id){
+    return item.tasks?.[id]??(item.tasks?'Lead this work. '+item.goal:item.goal);
+  }
+  function overview(){
+    const id=who.value,person=members.get(id);
+    duties.replaceChildren();
+    if(!person)return;
+    el('role').textContent=person.purpose;
+    steps.forEach((key,i)=>{
+      const item=entries.get(key);
+      if(!item.roles.includes(id))return;
+      const target=button('',()=>{
+        const row=list.children[i],details=row.querySelector('details');
+        for(const prior of list.querySelectorAll('[data-ln-found]'))delete prior.dataset.lnFound;
+        details.open=true;
+        const person=Array.from(row.querySelectorAll('[data-ln-person]')).find(slot=>slot.dataset.lnPerson===id);
+        if(person)person.dataset.lnFound='';
+        jump(person??details.querySelector('summary'));
+      });
+      const job=item.roles.length>1&&item.roles[0]===id?' · Lead':'';
+      target.append(element('strong',(i+1)+' · '+item.name+job+' ↓'),element('span',responsibility(item,id)));
+      duties.append(target);
+    });
+  }
+  who.onchange=overview;
+  function follow(roster){
+    const active=who.value;
+    const groups=new Map();
+    for(const id of roster){
+      const p=members.get(id);
+      if(!p)continue;
+      if(!groups.has(p.team)){
+        const group=document.createElement('optgroup');
+        group.label=p.team;
+        groups.set(p.team,group);
+      }
+      const count=steps.filter(key=>entries.get(key).roles.includes(id)).length;
+      groups.get(p.team).append(new Option(p.name+' · '+count,id));
+    }
+    el('people').hidden=!groups.size;
+    who.replaceChildren(...groups.values());
+    if(roster.has(active))who.value=active;
+    overview();
+  }
   function draw(focus,move){
     preview();
     list.replaceChildren();
@@ -111,6 +159,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     el('order').textContent=steps.length?'View '+steps.length+' steps ↓':'Add steps ↓';
     add.disabled=!choices.length||steps.length>=stepLimit;
     const roster=new Set(steps.flatMap(key=>entries.get(key).roles));
+    follow(roster);
     el('total').textContent=steps.length+' steps · '+roster.size+' '+(roster.size===1?'person':'people');
     info.textContent=steps.length?'Check the order and responsibilities. Open each step later to edit the assignment.':
       'Add your first person or workflow below.';
@@ -119,7 +168,21 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
       row.dataset.lnItem=key;
       const role=element('div',undefined,'ln-description');
       const more=element('details'),tools=element('div',undefined,'ws-line');
-      more.append(element('summary','Goal and check'),element('p',item.goal),element('p',item.check));
+      more.append(element('summary',item.roles.length===1?'Goal and check':'People, goal and check'),element('p',item.goal));
+      if(item.roles.length>1){
+        const team=element('ul',undefined,'ln-names');
+        for(const id of item.roles){
+          const person=members.get(id);
+          if(!person)continue;
+          const personLine=element('li');
+          personLine.dataset.lnPerson=id;
+          personLine.tabIndex=-1;
+          personLine.append(element('strong',person.name),element('span',responsibility(item,id)));
+          team.append(personLine);
+        }
+        more.append(team);
+      }
+      more.append(element('p',item.check));
       role.append(element('strong',item.name),element('p',item.lead,'ws-caption'),more);
       function adjust(symbol,name,delta){
         const b=button(symbol,()=>{
@@ -148,19 +211,40 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
   }
   function suggest(record){
     const engines=catalog.workflows.filter(w=>['Engines','Platforms'].includes(w.group));
-    const normalized=' '+clean(brief.value)+' ';
+    const words=positivePitch(brief.value);
+    const normalized=' '+clean(words)+' ';
     const selected=engines.filter(w=>{
       const product=w.key.replace(/(?:-release)?-specialist$/u,'').replaceAll('-',' ');
       return normalized.includes(' '+product+' ')||
         w.key==='linux-release-specialist'&&normalized.includes(' omarchy ')||
-        w.key==='unreal-specialist'&&/\bue\d/iu.test(brief.value)||
-        w.key==='three-js-specialist'&&/\b(?:3|three)\.?js\b/iu.test(brief.value);
+        w.key==='unreal-specialist'&&/\bue\s?\d/iu.test(words)||
+        w.key==='ios-release-specialist'&&/\b(?:iphone|ipad|ipados)\b/iu.test(words)||
+        w.key==='macos-release-specialist'&&/\b(?:mac|macbook|mac os)\b/iu.test(words)||
+        w.key==='desktop-release-specialist'&&/\bpc\b/iu.test(words)||
+        w.key==='playstation-release-specialist'&&/\bps[45]\b/iu.test(words)||
+        w.key==='three-js-specialist'&&/\b(?:3|three)\.?js\b/iu.test(words);
     }).map(w=>w.key);
     const targets=[...new Set([...preferences,...selected])].filter(key=>entries.has(key));
     const order=startingSteps(kind.value,brief.value,targets);
     if(record)change(order);
     else{steps=order;draw();}
     if(record)info.textContent=order.length?'Suggested '+order.length+' steps from the format and request. Undo restores your last order.':'Start adding your own people below.';
+  }
+  if(el('original')){
+    const original=el('original'),hint=el('hint');
+    el('excerpt').onclick=()=>{
+      const words=original.value.slice(original.selectionStart,original.selectionEnd).trim();
+      if(!words||words.length>brief.maxLength){
+        hint.textContent='Select between 1 and '+brief.maxLength+' characters from the idea.';
+        original.focus();
+        return;
+      }
+      if(brief.value.trim()&&brief.value.trim()!==words&&!confirm('Replace the current team request with this excerpt?'))return;
+      brief.value=words;dirty=true;
+      preview();
+      hint.textContent='Only this excerpt is in the request. Check the format and use Suggest steps to update the order.';
+      brief.focus();
+    };
   }
   showName();
   kind.onchange=()=>{showName();suggest(true);};

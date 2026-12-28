@@ -1,7 +1,7 @@
 import test from 'node:test';
 import {StudioError} from '../src/studio-fields.mjs';
 import {firstOutput} from '../src/production/plan.mjs';
-import {firstPass,labels,startingSteps} from '../src/workspace/paths.mjs';
+import {firstPass,labels,startingSteps,startingFormat} from '../src/workspace/paths.mjs';
 import {once} from 'node:events';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdtemp,mkdir,rm} from 'node:fs/promises';
@@ -316,6 +316,79 @@ test('a lineup combines workflows and individuals without authorizing work or lo
   assert.equal(s.missions.list(p,5).length,0);
 });
 
+test('plan a separate film and game without adding a book or confusing frame rates with shooters',()=>{
+  assert.equal(startingFormat('A movie and a game about a storm.','other'),'filmgame');
+  assert.equal(startingFormat('A movie and an MMORPG.','other'),'filmgame');
+  assert.equal(startingFormat('An interactive film.','other'),'interactive');
+  assert.equal(startingFormat('A game, book and film.','other'),'adaptation');
+  assert.equal(startingFormat('A 2D animated short.','other'),'animation');
+  assert.equal(startingFormat('A vertical film at 24 fps about a shooter.','other'),'film');
+  const film=startingSteps('film','A film about a platformer at 24 fps. No multiplayer. Include voice acting, wardrobe, subtitles and VFX.');
+  for(const key of ['online','shooter','scroll'])assert.ok(!film.includes(key),key);
+  for(const key of ['@voice-specialist','wardrobe','languages','@vfx-artist'])assert.ok(film.includes(key),key);
+  const steps=startingSteps('filmgame','Use one set for both.');
+  assert.ok(steps.includes('@gameplay-designer')&&steps.includes('staging')&&!steps.includes('fiction'));
+  assert.ok(!startingSteps('game','An exploration game.').includes('systems'));
+  assert.equal(firstPass('game','An exploration game.').steps[1],'design');
+  assert.ok(startingSteps('game','A game with crafting.').includes('systems'));
+  assert.equal(firstPass('game','Not a platformer. A life simulation.').steps[1],'life');
+  assert.equal(firstPass('game','A 2D platformer.').steps[1],'scroll');
+});
+
+test('follow an individual through the full lineup and save only the selected words',
+  {skip:!browser,timeout:38000},async t=>{
+  const {s,origin,cookie,send}=await host(t);
+  const pitch='Create a cartoon platformer in Godot. Export to iPhone, Android, Steam and Omarchy. No Unreal.';
+  const project=brief=>s.exploreIdea({requestId:randomUUID(),brief});
+  const p=project(pitch),q=project(pitch+' Private story detail.'.repeat(27));
+  const base=id=>'/studio/projects/'+id;
+  const list=base(p)+'/workspace/lineups';
+  for(const query of ['?idea=0','?idea=1&open=1','?idea=1&before=2','?idea=1&idea=1']){
+    assert.equal((await send(list+query)).status,400,query);
+  }
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});t.after(()=>app.close());
+  const ui=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const [name,value]=cookie.split('=');
+  await ui.context().addCookies([{name,value,url:origin}]);
+  const errors=[];ui.on('pageerror',e=>errors.push(e.message));
+  ui.setDefaultTimeout(7500);
+  const el=k=>ui.locator('[data-ln-'+k+']');
+  await ui.goto(origin+base(p)+'/idea');
+  await ui.locator('[data-idea-lineup]').tap();
+  await el('item="godot-specialist"').waitFor();
+  assert.equal(await el('brief').inputValue(),pitch);
+  for(const key of ['scroll','cel','@audience-researcher','godot-specialist','steam-release-specialist','ios-release-specialist',
+    'android-release-specialist','linux-release-specialist','launch']){
+    assert.equal(await el('item="'+key+'"').count(),1,key);
+  }
+  assert.equal(await el('item="unreal-specialist"').count(),0);
+  await el('people').locator('summary').tap();
+  await el('who').selectOption('godot-specialist');
+  const assigned=el('duties').locator('button').first();
+  const job=workflows.get('godot-specialist').jobs.find(r=>r[0]==='godot-specialist')[1];
+  assert.ok((await assigned.innerText()).includes(job));
+  await assigned.tap();
+  assert.ok((await el('found').innerText()).includes(job));
+  assert.equal(await ui.evaluate(()=>document.activeElement.dataset.lnPerson),'godot-specialist');
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),375);
+  assert.equal(s.workflows.lineups.history(p).items.length,0);
+  await ui.goto(origin+base(q)+'/workspace/lineups?idea=1');
+  await el('item').first().waitFor();
+  assert.equal(await el('brief').inputValue(),'');
+  await el('original').evaluate((field,n)=>field.setSelectionRange(0,n),pitch.length);
+  await el('excerpt').tap();
+  assert.equal(await el('brief').inputValue(),pitch);
+  await el('suggest').tap();
+  await el('item="godot-specialist"').waitFor();
+  await el('save').tap();
+  await el('producer').waitFor();
+  const saved=s.workflows.lineups.history(q).items[0];
+  assert.equal(s.workflows.lineups.open(q,saved.id).brief,pitch);
+  assert.equal(s.missions.list(q,5).length,0);
+  assert.deepEqual(errors,[]);
+});
+
 test('a phone lines up a film crew and an individual, then follows an approved result',
   {skip:!browser,timeout:40000},async t=>{
   const {s,p,q,origin,path,cookie,send}=await host(t);
@@ -427,7 +500,7 @@ test('every workflow prepares a private three-step path that fits the longest br
     assert.equal(rows[2].work,undefined);
   }
   for(const kind of Object.keys(labels).filter(k=>k!=='custom')){
-    for(const topic of kind==='game'?['ordinary','stealth','craft','npc','combat','voxel']:['ordinary']){
+    for(const topic of kind==='game'?['ordinary','stealth','craft','npc','combat','voxel','platformer','life simulation']:['ordinary']){
       const {steps}=firstPass(kind,topic);
       const id=s.workflows.lineups.save(p,{request:randomUUID(),title:'First test',brief:'u'.repeat(420),steps,piece:null,kind});
       const {advice}=s.producer.room(p,id,runner);
