@@ -1639,6 +1639,14 @@ test('a mixed lesson gets one local repair for the affected thought and no conne
   })});
   assert.deepEqual(calls[1],['why']);
   assert.deepEqual(good.data.contribution.fields,fields);
+  const more={...mixed,why:fields.why+' Action: Increase the volume.',
+    action:fields.action+' Check: Compare both.',check:fields.check+' Handoff,?',handoff:fields.handoff+' Handoff,?'};
+  const fixed=await produceContribution({...input,model:fixture(async({format})=>{
+    if(format.required.length===5)return respond(more);
+    assert.deepEqual(format.required,['why','action','check','handoff']);
+    return respond(Object.fromEntries(format.required.map(k=>[k,fields[k]])));
+  })});
+  assert.deepEqual(fixed.data.contribution.fields,fields);
   const comparison={...fields,check:'If action > threshold, compare the timing.'};
   const valid=await produceContribution({...input,connected:true,model:fixture(async()=>respond(comparison))});
   assert.equal(valid.data.contribution.fields.check,comparison.check);

@@ -12,11 +12,11 @@ export const lessonFields=[
 ];
 // A small local model can start its next answer inside the current value,
 // for example "Sounds behind the camera feel distant. action> Move ...".
-const marker=/(?:^|[.!?。！？]\s+)(?:<\/?)?(?:answer|why|action|check|handoff)>\s+(?=\p{L})/iu;
+const marker=/(?:^|[.!?。！？]\s+)(?:<\/?)?(?:answer|why|action|check|handoff)(?:[>：:]\s+(?=\S)|,\s*[?？]$)/iu;
 export const mixedLessonField=value=>typeof value==='string'&&marker.test(value.trim());
 
 export function lessonContext(text){
-  const info='You are teaching a beginner. You have no recording, screenshot, game or project. Give a short exercise using the creator’s wording and facts. Change only one thing. Say how to undo it. Give the reason and the action in separate fields without labels. Distinguish an experiment from a claim about the source. Never invent measurements, dialogue, diagnoses or tools.';
+  const info='You are teaching a beginner. You have no recording, screenshot, game or project. Give a short exercise using the creator’s wording and facts. One short sentence per field, no labels inside sentences. Teach a reversible change to one single variable. In action, mention how to reset it. Distinguish an experiment from a claim about the source. Never invent measurements, dialogue, diagnoses or tools.';
   // Treat these as two marks in text, without guessing what either means.
   const marks=[...text.matchAll(/\bframe\s+(\d{1,7})\b(?![.,:/+'’\s–-]\d)/giu)];
   const rates=[...text.matchAll(/(?<![\d.,/:+-])\b(\d{1,3}(?:\.\d{1,3})?)\s*(?:fps\b|frames per second\b)/giu)];
