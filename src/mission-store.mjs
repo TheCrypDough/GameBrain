@@ -4212,6 +4212,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             const part=reviewPart(reviewDraft,goal,role.id);
             if(part&&Object.hasOwn(reviewDraft.shapes,role.id)){
               input.canvasQuestion.contribution={role:role.id,shape:reviewDraft.shapes[role.id],shared:part.shared,ask:part.ask,
+                ...(studioWork.startsWith('workflow.')&&role.id==='cel-animator'&&reviewDraft.timing&&{timing:reviewDraft.timing}),
                 ...(studioWork.startsWith('redraft.')&&{revision:reviewDraft.revision})};
             }
           }

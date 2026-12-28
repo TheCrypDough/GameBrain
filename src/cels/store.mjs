@@ -74,7 +74,7 @@ export function projectCels(db,write,project,workflows){
     const workflow=saved?saved.workflow:from;
     origin(p,workflow);
     const info=workflow?workflows.details(p,workflow):null;
-    const crew=info?{id:workflow,title:info.entry.plan.title,brief:info.entry.plan.brief,
+    const crew=info?{id:workflow,title:info.entry.plan.title,brief:info.entry.plan.brief,timing:info.entry.plan.timing,
       suggestions:info.threads.flatMap(t=>t.tasks.filter(r=>r.contribution?.shape==='animation').map(r=>({
         mission:t.mission,task:r.id,...r.contribution.fields
       })))}:null;

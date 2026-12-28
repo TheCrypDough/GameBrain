@@ -1,3 +1,4 @@
+import {earlierCelJob,targetLine,validTarget} from '../cels/target.mjs';
 import {connectCritique} from './critique-client.mjs';
 import {writeCopy} from './write-copy.mjs';
 import {reviewDeliveries} from './deliveries.mjs';
@@ -147,16 +148,32 @@ async function compose(){
   for(const b of browse)b.onclick=open;
   for(const b of root.querySelectorAll('[data-ws-key]'))b.onclick=()=>void choose(b.dataset.wsKey);
 
+  function drawingPlan(){
+    if(current.key!=='cel'||!$('fixed').checked)return {};
+    const last=$('last').value,frames=$('frames').value;
+    return {timing:{count:Number($('poses').value),fps:Number($('rate').value),last:last===''?null:Number(last),...(frames!==''&&{frames:Number(frames)})}};
+  }
+  function planIssue({timing,jobs}){
+    if(!timing)return '';
+    if(!validTarget(timing))return 'Check the frame rate and allow at least one frame per drawing after reserving any last hold.';
+    const job=new Map(jobs).get('cel-animator');
+    if(![$('timing').dataset.wsTiming,earlierCelJob].includes(job))
+      return 'Use the Cel Animator’s original assignment or turn off the drawing count.';
+    return '';
+  }
   function values(){
-    return {key:current.key,lead:lead.value,brief:field.value.trim(),goal:$('goal').value.trim(),test:$('test').value.trim(),
+    return {...drawingPlan(),key:current.key,lead:lead.value,brief:field.value.trim(),goal:$('goal').value.trim(),test:$('test').value.trim(),
       jobs:[...list.children].map(row=>[row.querySelector('select').value,row.querySelector('textarea').value.trim()])};
   }
   function message(p){
-    return [p.brief,p.goal,p.test,...p.jobs.map(([id,ask])=>person.get(id).name+' · '+ask)].filter(Boolean).join('\n');
+    return [p.brief,targetLine(p.timing),p.goal,p.test,...p.jobs.map(([id,ask])=>person.get(id).name+' · '+ask)].filter(Boolean).join('\n');
   }
   function refresh(){
     if(!current)return;
     const data=values();
+    $('timing').hidden=current.key!=='cel';
+    $('target').hidden=!data.timing;
+    for(const k of ['poses','rate','frames','last'])$(k).disabled=!data.timing;
     const ids=[data.lead,...data.jobs.map(([id])=>id)];
     const queue=current.requested.filter(id=>!ids.includes(id));
     const preview=message(data);
@@ -169,7 +186,7 @@ async function compose(){
     text($('queue'),queue.length?'Not on this step · '+queue.map(id=>person.get(id).name).join(', '):'');
     const problem=count<2?'Add a second person to make a handoff.':new Set(ids).size!==ids.length?
       'Each person can take one seat. Change the repeated name.':
-      preview.length>characters?'Shorten the message by '+(preview.length-characters)+' characters.':'';
+      preview.length>characters?'Shorten the message by '+(preview.length-characters)+' characters.':planIssue(data);
     $('save').disabled=!!problem;
     text($('failure'),problem);
     for(const [i,row] of [...list.children].entries()){
@@ -259,6 +276,11 @@ async function compose(){
       $('alert').append(review);
     }
     lead.value=data.lead;
+    $('fixed').checked=!!data.timing;
+    $('poses').value=data.timing?.count??4;
+    $('rate').value=data.timing?.fps??24;
+    $('last').value=data.timing?.last??'';
+    $('frames').value=data.timing?.frames??'';
     $('goal').value=data.goal;
     $('test').value=data.test;
     list.replaceChildren();
@@ -298,7 +320,7 @@ async function compose(){
     event.preventDefault();
     if(!refresh())return;
     const data={parent,request:root.dataset.wsId,plan:values()};
-    const controls=[...root.querySelectorAll('button,textarea,select')].filter(item=>!item.disabled);
+    const controls=[...root.querySelectorAll('button,textarea,select,input')].filter(item=>!item.disabled);
     for(const el of controls)el.disabled=true;
     text($('save'),'Saving…');
     try{

@@ -1,3 +1,4 @@
+import {poseAssignment} from '../cels/assignment.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {checkProposalVoice} from '../creative-guide.mjs';
 import {skillAdvice} from '../role-skills.mjs';
@@ -156,6 +157,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   const {shape,shared,ask}=approved;
   if(!skill||!ask||!shared||approved.role!==role.id||work.crew)throw invalid();
   const {revision}=approved;
+  const poses=poseAssignment(approved);
   const preserved={};
   if(revision?.field)for(const [key,value] of Object.entries(revision.old)){
     if(key!==revision.field)preserved[key]=value;
@@ -176,6 +178,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
     receiver:next?findSpecialist(next).name:'Creator',brief:shared,assignment:ask,
     fields:Object.fromEntries(fields.map(([key,,limit,description])=>[key,description+' Aim for '+Math.min(36,Math.floor(limit/10))+' words.']))
   };
+  if(poses)packet.fields.timing=poses.instructions;
   const method=skillAdvice(skill,role.id,false,false,ask);
   const system=`You are the ${role.name} in GameBrain. ${role.guidance}${method}
 Write the requested work itself. Respect the creator’s brief, exact assignment and limits. Use specific details. Keep your proposed additions distinct from supplied facts.
@@ -187,7 +190,8 @@ ${shape==='lines'?'Stay in character as the same speaker throughout. In the retu
   for(let attempt=0;attempt<(connected?1:2);attempt++){
     const repair=keep?{...packet,fields:Object.fromEntries(slots.map(([key])=>[key,packet.fields[key]])),
       preserved:keep,request:'Rewrite just the requested fields. Their ends were cut off. Use under ten words each. Do not repeat preserved fields.'}:packet;
-    const result=await model.complete({digest,structured:true,specialistWork:true,format:contract(slots),messages:[
+    const format=poses?poses.format(contract(slots)):contract(slots);
+    const result=await model.complete({digest,structured:true,specialistWork:true,format,messages:[
       {role:'system',content:system+(attempt?' Keep the draft shorter. Give a different useful answer for every field.':'')},
       {role:'user',content:JSON.stringify(repair)}
     ]});
@@ -195,9 +199,10 @@ ${shape==='lines'?'Stay in character as the same speaker throughout. In the retu
     if(result?.message?.tool_calls?.length||result?.message?.function_call)throw invalid();
     if(!result?.complete||result.truncated||result.message?.role!=='assistant')continue;
     try{
-      const raw=JSON.parse(result.message.content);
-      if(!raw||Object.keys(raw).length!==slots.length||!slots.every(([key])=>Object.hasOwn(raw,key)))throw invalid();
-      const clipped=slots.filter(([key,,max])=>key!=='title'&&key!=='name'&&needsEnding(raw[key],max));
+      const sent=JSON.parse(result.message.content);
+      if(!sent||Object.keys(sent).length!==format.required.length||!format.required.every(key=>Object.hasOwn(sent,key)))throw invalid();
+      const raw=poses&&slots.some(([id])=>id==='timing')?poses.read(sent):sent;
+      const clipped=slots.filter(([key,,max])=>!(poses&&key==='timing')&&key!=='title'&&key!=='name'&&needsEnding(raw[key],max));
       const combined={...preserved,...keep,...raw};
       if(revision){
         const values=new Set((shared+' '+ask).match(/\p{N}+(?:[.,]\p{N}+)*/gu));

@@ -1303,7 +1303,9 @@ On 2026-12-05, Windows Chrome at a 390-pixel viewport imported, sought, played, 
 
 ### Cel Studio
 
-Open **Cel Studio** from Content Studio, Look Studio or the project switcher. For a crew first, open **Plan hand-drawn animation** in Workspace. After the Cel Animator responds, open Cel Studio from that workflow and check **Crew notes**. Edit the proposed timing or enter your own, such as `24 fps | 4: Wait | 2: Lift | 6: Land.` Add blank poses to turn those holds into an exposure sheet. Nothing is drawn or approved by opening a reply.
+Open **Cel Studio** from Content Studio, Look Studio or the project switcher. For a crew first, open **Plan hand-drawn animation** in Workspace. For a fixed shot, select **Set the drawing count and rate** before saving the workflow. Choose 2–12 poses, 1–60 fps and optionally the total frame count and length of the final hold. Studio fits the proposed rhythm into that total after reserving the final hold. Keep the Cel Animator’s standard assignment and the saved Canvas message. Each pose has its own slot, and Studio supplies the fixed numbers. For an open request, leave the box clear and check the proposed count against your brief.
+
+After the Cel Animator responds, open Cel Studio from that workflow and check **Crew notes**. Edit the proposed timing or enter your own, such as `24 fps | 4: Wait | 2: Lift | 6: Land.` You can also enter consecutive, inclusive ranges starting at frame 1. Review the count and duration before choosing **Add blank poses**. Nothing is drawn or approved by opening a reply.
 
 Draw on Ink and Color. Use Backdrop for shared scenery. Duplicate a pose, move one layer on the copy, select the earlier pose and add in-betweens. Space plays when the drawing area has focus. A tracing image stays on the device. The stage shows paper behind transparent drawings. Visibility switches, onion skin and guides are for inspection. Export includes every drawn layer, even when hidden.
 

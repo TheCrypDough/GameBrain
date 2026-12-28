@@ -103,6 +103,11 @@
 .ws-editor .ws-preview {border-top:0}
 .ws .ws-exit,.ws .ws-record {padding:21px; border:1px solid var(--edge); border-radius:12px; display:grid; gap:15px; background:var(--panel)}
 .ws .ws-exit {position:sticky;top:20px}
+.ws .ws-cel {border-block:1px solid var(--edge);padding:8px 0}
+.ws .ws-cel label.ws-select {display:flex;align-items:center;gap:9px;min-height:44px;cursor:pointer}
+.ws .ws-cel-numbers {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ws .ws-cel-numbers input {padding:7px}
+.ws .ws-cel .ws-caption {margin:10px 0 4px}
 .ws-exit :is(textarea,input),.ws-record :is(textarea,select) {background:var(--canvas)}
 .ws-exit details p {font-size:.9rem; padding-top:10px}
 .ws-captain {display:flex; gap:16px; align-items:end; padding-block:13px 18px}
