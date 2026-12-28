@@ -229,6 +229,17 @@ job('take','Film','content/higgsfield','video prompt ai video higgsfield google 
     ['continuity-editor','List the details to compare across takes and an edit if one drifts.']
   ]);
 
+job('soundscape','Sound','film-stage','sound effect soundscape foley step wind weather rain latch footsteps impact ambience mix sound cue',
+  'Place a sound cue in the scene','audio-performance-lead',
+  'Give one moment a new effect. Use only timing and the brief. Never claim to hear the scene.',
+  'Compare with and without the cue. Is the action clearer and every line still audible?',
+  [
+    ['sound-effects-designer','Choose one effect that reveals the action or location and explain the choice.'],
+    ['editor','Place the sound against the cut. It may lead the image or follow the action.'],
+    ['immersiveness-specialist','Give the cue enough time to convey distance without masking the next beat.'],
+    ['score-composer','Shape the entrance and exit. Leave room for a score and a moment of silence.'],
+    ['audio-mixer','Choose a level and decide whether the cue should yield to speech.']
+  ]);
 job('dubbing','Sound','film-stage','voice dialogue dubbing actor voice timing mix lip sync recording scene WAV MP3',
   'Direct voices on Film stage','audio-performance-lead',
   'Shape a spoken exchange across camera cuts. Use measurements only. Never claim to hear audio.',

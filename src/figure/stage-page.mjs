@@ -149,7 +149,7 @@ export function stageContent({project,lead,record,plan,start=null,standby=null,t
             <a href="${base}/actors">Direct another performance →</a>
           </div>
           ${voicePanel(voices,plan,e,recordable?base:null,!!record?.plan.sound)}
-          ${cuePanel(voices,e)}
+          ${cuePanel(voices,e,!!record)}
           <div data-fs-panel="look" hidden>
             <h2>Scene look</h2>
             <label>Color and finish

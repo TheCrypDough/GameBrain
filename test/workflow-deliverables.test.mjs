@@ -1,4 +1,5 @@
 import {createLibraryFiles} from '../src/library-files.mjs';
+import {cueFor} from '../src/figure/stage-cues.mjs';
 import {voiceFor} from '../src/figure/stage-voice.mjs';
 import {waveBlob} from '../src/voice-wave.js';
 import {defaultFigure} from '../src/figure/recipe.mjs';
@@ -590,6 +591,71 @@ test('a playable decision uses private settings, six distinct handoffs and only 
   assert.equal(await left.locator('[data-field=gesture]').inputValue(),'guard');
   assert.equal(await ui('notes').isVisible(),false);
   assert.deepEqual(sceneCrew(s,p,record,saved.id).settings,settings);
+  assert.deepEqual(errors,[]);
+});
+
+test('an effects crew can place one cue over a cut, protecting the original scene and reporting only selected credits',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
+  let lead,scene;
+  function makeSource(s,p){
+    const plan={...coverage(true),title:'Private scene name',cues:[cueFor('wind',0,120)]};
+    const place=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
+    lead=place.take;scene=place.id;
+    const body={index:1,team:'soundscape',note:'Hear a latch before we see the key.'};
+    const ask=()=>s.stageDirection.prepare(p,lead,scene,body);
+    const id=ask();
+    assert.equal(ask(),id);
+    assert.notEqual(s.stageDirection.prepare(p,lead,scene,{...body,team:'coverage'}),id);
+    return s.workflows.open(p,id);
+  }
+  const {s,p,saved,packets,results}=await exercise(t,{key:'soundscape',ordered:true,makeSource,
+    passes:[['sound-effects-designer','reason','editor'],['editor','sync','audio-mixer']],
+    locks:[['sound-effects-designer','noise','Latch']]});
+  assert.equal(results.length,6);
+  const review=s.stageDirection.open(p,lead,scene,saved.id);
+  const options=review.runs[0].people.flatMap(person=>person.settings);
+  assert.equal(options.length,7);
+  const sound=options.find(c=>c.control==='noise');
+  assert.ok(sound.held);
+  assert.equal(sound.value,'catch');
+  assert.doesNotMatch(JSON.stringify(packets),/Private scene name|Studio lead|Studio partner|\\.wav/u);
+  assert.ok(!JSON.stringify(packets).includes(scene));
+  assert.ok(limitReason(review.current,0,{control:'spot',value:-12}));
+  const apply=(keys)=>s.stageDirection.apply(p,lead,scene,saved.id,{id:randomUUID(),index:1,sources:keys});
+  assert.throws(()=>apply([options.find(c=>c.control==='dip').token]),/sound itself/u);
+  assert.throws(()=>apply([sound.token+'x']),/no longer available/u);
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  await page.locator('[data-ws-stage]').first().tap();
+  await page.locator('[data-camera-review]:not([inert])').waitFor();
+  const at=k=>page.locator('[data-sc-'+k+']');
+  await at('people').locator('button').filter({hasText:'Duration'}).first().tap();
+  assert.ok(await at('save').isDisabled());
+  await at('all').tap();
+  assert.match(await at('effect').innerText(),/Latch · f25/u);
+  assert.equal(await at('point').count(),2);
+  assert.match(await at('point').first().innerText(),/Picture cut · Hear frame 37/u);
+  await at('point').first().tap();
+  await at('cut-frame').tap();
+  assert.equal(await at('time').inputValue(),'37');
+  await at('onset').tap();
+  assert.equal(await at('time').inputValue(),'25');
+  await at('hear-original').tap();
+  await at('hear-mix').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-sc-time]').valueAsNumber>25);
+  await at('people').locator('button').filter({hasText:'Duration'}).first().tap();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await at('save').tap();
+  await page.locator('[data-fs-credits] summary').tap();
+  const id=page.url().split('/').at(-1);
+  const credits=s.stageDirection.chosen(p,lead,id);
+  assert.equal(credits.credits.length,6);
+  const after=s.filmStage.open(p,lead,id).plan;
+  assert.equal(after.cues[1].kind,'catch');
+  assert.equal(after.cues[1].at,24);
+  assert.equal(after.cues[1].length,7);
+  assert.deepEqual(after.cues.slice(0,-1),review.current.plan.cues);
+  assert.deepEqual(after.shots,review.current.plan.shots);
+  assert.deepEqual(s.filmStage.open(p,lead,scene).plan,review.current.plan);
   assert.deepEqual(errors,[]);
 });
 

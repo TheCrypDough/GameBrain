@@ -1,3 +1,4 @@
+import {effectControl,effectLabel,effectLimit,addEffect} from './stage-effects.mjs';
 import {dubControl,dubLabel,dubLimit,directLine} from './stage-dialogue.mjs';
 import {sceneControl,designLabel,designLimit,directScene} from './stage-design.mjs';
 import {readStage,stageTime,maxDuration,views,heights,sizes,focusModes,lights,moves} from './stage.mjs';
@@ -8,6 +9,7 @@ export function limitFor(plan,index){
   return Math.min(240,maxDuration-stageTime(plan).frames+plan.shots[index].frames);
 }
 export function labelFor(key,value){
+  if(effectControl(key))return effectLabel(key,value);
   if(dubControl(key))return dubLabel(key,value);
   if(sceneControl(key))return designLabel(key,value);
   const values={view:views,size:sizes,height:heights,light:lights,move:moves,focus:focusModes};
@@ -15,6 +17,7 @@ export function labelFor(key,value){
   return value+({yaw:'°',frames:'f',lens:' mm'}[key]??'');
 }
 export function limitReason({plan,cast},index,{control,value}){
+  if(effectControl(control))return effectLimit(plan,index,{control,value});
   if(dubControl(control))return dubLimit(plan,{control,value});
   if(sceneControl(control))return designLimit({plan,cast},{control,value});
   if(control==='view'&&value==='b'&&cast.length<2)return 'Requires a B performance.';
@@ -23,15 +26,17 @@ export function limitReason({plan,cast},index,{control,value}){
   return '';
 }
 export function proposal(record,index,chosen){
-  const plan=structuredClone(record.plan),scene=new Map();
+  const plan=structuredClone(record.plan),scene=new Map(),effects=new Map();
   for(const item of chosen){
     const why=limitReason(record,index,item);
     if(why)throw new Error(why);
-    if(dubControl(item.control))directLine(plan,item);
+    if(effectControl(item.control))effects.set(item.control,item.value);
+    else if(dubControl(item.control))directLine(plan,item);
     else if(sceneControl(item.control))scene.set(item.control,item.value);
     else plan.shots[index][item.control]=item.value;
   }
   directScene(plan,scene);
+  addEffect(plan,index,effects);
   return readStage(plan,record.cast.length===2);
 }
 

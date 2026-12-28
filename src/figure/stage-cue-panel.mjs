@@ -4,9 +4,10 @@ const field=(id,label,min,max)=>`<label>${label}
   <input type="number" min="${min}" max="${max}" step="1" data-fs-cue-field="${id}">
 </label>`;
 
-export function cuePanel(voices,e){
+export function cuePanel(voices,e,saved){
   return `<div data-fs-panel="cues" class="fs-sound" hidden>
     <div class="fs-title"><h2>Sound cues</h2><output data-fs-fx-count></output></div>
+    ${saved?'<button data-fs-ask-cue>Ask the effects crew</button>':'<p>Save the scene to direct a cue with the crew.</p>'}
     <p>Park the picture on a frame. Choose a sound to start there, even if it runs across a cut.</p>
     <label>Sound
       <select data-fs-fx-kind>${Object.entries(cueTypes).map(([kind,[label]])=>

@@ -101,6 +101,8 @@ test('schema 197 discussions keep both departments in order through the sound cr
   try{
     assert.deepEqual(restored.stageDirection.recent(p,take,id).map(r=>r.workflow),[design,camera]);
     assert.equal(restored.stageDirection.open(p,take,id,design).link.shot,1);
+    const sound=restored.stageDirection.prepare(p,take,id,{team:'soundscape',index:1,note:'Listen.'});
+    assert.deepEqual(restored.stageDirection.recent(p,take,id).map(r=>r.workflow),[sound,design,camera]);
   }finally{restored.close();}
 });
 

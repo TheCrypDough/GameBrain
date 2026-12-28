@@ -69,7 +69,9 @@ test('stock crews cover every working role with valid independent orders and ori
   const entries=JSON.parse(gunzipSync(Buffer.from(payload,'base64')));
   const people=new Set();
   assert.equal(entries.length,workflows.size);
-  for(const [key,title,group,terms,lead,goal,check,tasks] of entries){
+  const roles=[...roster].sort();
+  for(const [key,title,group,terms,manager,goal,check,assignments] of entries){
+    const lead=roles[manager],tasks=assignments.map(([seat,job])=>[roles[seat],job]);
     const source=workflows.get(key);
     assert.deepEqual([title,group,terms,lead,goal,check,tasks],
       [source.title,source.group,source.terms,source.lead,source.goal,source.test,source.jobs]);

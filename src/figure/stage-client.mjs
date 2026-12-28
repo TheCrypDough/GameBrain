@@ -123,12 +123,15 @@ function availability(){
   if(id){
     el('team').hidden=dirty;
     if(el('ask-sound'))el('ask-sound').hidden=dirty;
+    if(el('ask-cue'))el('ask-cue').hidden=dirty;
     if(el('credits'))el('credits').hidden=dirty;
     button('prepare',incomplete());el('note').disabled=el('department').disabled=!!busy;
     const design=el('department').value==='staging';
     const voices=el('department').value==='dubbing';
-    el('ask').textContent=voices?'Direct the voices with the crew':design?'Design the whole scene':'Direct shot '+(selected+1)+' with the crew';
-    el('description').textContent=voices?
+    const effects=el('department').value==='soundscape';
+    el('ask').textContent=effects?'Place sound on shot '+(selected+1):voices?'Direct the voices with the crew':design?'Design the whole scene':'Direct shot '+(selected+1)+' with the crew';
+    el('description').textContent=effects?
+      'An audio lead and five specialists propose one new cue, timing, fades and levels. They see frame counts, cue starts and your note. Listen before saving a new scene.':voices?
       'An audio lead and five specialists propose timing, mouth movement and levels. They receive timing and peak measurements. Your audio stays private.':
       design?
       'An art lead and six specialists propose staging, performance cues, lighting, color and motion across every shot. Review from shot '+(selected+1)+'.':
@@ -519,6 +522,9 @@ el('still').onclick=()=>{
 if(id){
   el('team').addEventListener('toggle',()=>{if(el('team').open){stop();availability();}});
   el('department').onchange=availability;
+  if(el('ask-cue'))el('ask-cue').onclick=()=>{
+    el('department').value='soundscape';availability();el('team').open=true;el('note').focus();
+  };
   if(el('ask-sound'))el('ask-sound').onclick=()=>{
     el('department').value='dubbing';availability();el('team').open=true;el('note').focus();
   };

@@ -425,7 +425,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'figure/branch-client.mjs','figure/branch-rules.mjs','figure/branch-memory.mjs',
   'figure/inside-team.mjs','figure/inside-editor.mjs','figure/inside-player.mjs','figure/inside-frame.mjs','figure/inside-rules.mjs',
   'figure/game-client.mjs','figure/game-motion.mjs','figure/game-scene.mjs','figure/game-garden.mjs',
-  'figure/stage-review.mjs','figure/stage-options.mjs','figure/stage-dialogue.mjs','figure/stage-design.mjs',
+  'figure/stage-review.mjs','figure/stage-options.mjs','figure/stage-effects.mjs','figure/stage-dialogue.mjs','figure/stage-design.mjs',
   'figure/stage-recorder.mjs','figure/stage-capture.mjs',
   'figure/stage-cues.mjs','figure/stage-cue-client.mjs',
   'figure/stage-voice.mjs','figure/stage-listen.mjs','figure/stage-voice-client.mjs',

@@ -11,6 +11,7 @@ import {voxelShapes,voxelForms} from '../voxel/roles.mjs';
 import {lifeShapes,lifeForms} from '../life/roles.mjs';
 import {rangeShapes,rangeForms} from '../range/roles.mjs';
 import {encounterShapes,encounterForms} from '../encounter/roles.mjs';
+import {effectAdvice,effectForms,effectShapes} from '../figure/stage-effects.mjs';
 import {dubForms,dubShapes,voiceAdvice} from '../figure/stage-dialogue.mjs';
 import {designForms,designShapes} from '../figure/stage-design.mjs';
 import {cameraShapes,cameraForms} from '../figure/stage-roles.mjs';
@@ -34,6 +35,7 @@ const templates={
   ...recipeForms,
   ...cameraForms,
   ...designForms,
+  ...effectForms,
   ...dubForms,
   ...actorForms,
   ...wardrobeForms,
@@ -142,6 +144,7 @@ const forms={
   systems:makerShapes,
   coverage:cameraShapes,
   staging:designShapes,
+  soundscape:effectShapes,
   dubbing:dubShapes,
   animate:actorShapes,
   wardrobe:wardrobeShapes,
@@ -179,6 +182,7 @@ export function fieldList(shape){
   if(shape==='lesson')return [...lessonFields];
   if(!Object.hasOwn(templates,shape))throw new Error('Unknown contribution format.');
   if(Object.hasOwn(trialForms,shape))return [...trialForms[shape]];
+  if(Object.hasOwn(effectForms,shape))return [...templates[shape],...effectAdvice[shape]];
   if(Object.hasOwn(dubForms,shape))return [...templates[shape],...voiceAdvice(shape)];
   return [...templates[shape],check,pass];
 }
@@ -221,6 +225,7 @@ export function readContribution(row){
     if(Object.hasOwn(patrolForms,saved.shape)&&patrolShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(platformForms,saved.shape)&&platformShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(encounterForms,saved.shape)&&encounterShapes[row.role]!==saved.shape)return null;
+    if(Object.hasOwn(effectForms,saved.shape)&&effectShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(dubForms,saved.shape)&&dubShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(designForms,saved.shape)&&designShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(cameraForms,saved.shape)&&cameraShapes[row.role]!==saved.shape)return null;
@@ -266,6 +271,8 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(platform&&platformShapes[role.id]!==shape)throw invalid();
   const battle=Object.hasOwn(encounterForms,shape);
   if(battle&&encounterShapes[role.id]!==shape)throw invalid();
+  const effects=Object.hasOwn(effectForms,shape);
+  if(effects&&effectShapes[role.id]!==shape)throw invalid();
   const dubbing=Object.hasOwn(dubForms,shape);
   if(dubbing&&dubShapes[role.id]!==shape)throw invalid();
   const designing=Object.hasOwn(designForms,shape);
@@ -295,7 +302,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
     if(key!==revision.field)preserved[key]=value;
   }
   const fields=fieldList(shape).filter(([key])=>!Object.hasOwn(preserved,key)).map(row=>
-    trial||dubbing||!revision||row===check||row===pass?row:[row[0],row[1],row[2],
+    trial||dubbing||effects||!revision||row===check||row===pass?row:[row[0],row[1],row[2],
       'The old field is being replaced. Write the exact proposed correction by itself when it fits. Do not append another instruction. No new rules, counts or timings.']);
   if(revision?.field&&!fields.some(([key])=>key===revision.field))throw invalid();
   function contract(slots){
@@ -337,6 +344,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(patrol)packet.stage='A top-down infiltration on a 24 by 14 map at 60 Hz. Collect every key then leave. Walls block sight. Stop or sneak in reeds to hide. Silent steps travel 2.35 tiles/s, running 4.6. A decoy reaches up to six tiles and can be heard eight tiles away. Contact causes a retry. Use exact options as strings without units. Never claim a playtest.';
   if(platform)packet.stage='Plan a playable 64 by 14 tile platform level at 60 Hz. Choose exact labels and decimal strings without units. The full jump covers run speed times twice time to peak divided by 60 on flat ground. Releasing early gives a shorter jump. Terrain and collision checks happen in the editor. Do not claim a playtest.';
   if(battle)packet.stage='Propose an original fantasy encounter in a three-lane game. Wait for the warning, dodge or guard, then counter after contact. Use exact listed labels. Frame counts are decimal strings without units. Keep explanatory text distinct.';
+  if(effects)packet.stage='Place a single local effect at 24 fps. Use exact menu labels and numbers as strings without units. A timing offset of 0 means the first frame of the shot. No access to media. Do not claim to have heard or seen anything. Use no frame numbers or speaker IDs in prose. Describe what to check relative to the cut.';
   if(dubbing)packet.stage='You have frame and level measurements only. The audio, words and speakers are unknown. Pick a listening point on an existing line and a test the creator can run. A and B are marks, frame numbers start at 1, positive onset shifts move sound later. Positive lip leads move the mouth earlier. Protect manual shapes and keep decisions exact. Imported faces stay fixed. Prefer a mixed level below clipping.';
   if(designing)packet.stage='Design the whole 24 fps scene. A and B are performer marks. Use exact labels and decimal strings without units. Cues start at zero and must be earlier than the total frame count. For solo work B, facing and spacing choices are ignored. Respond to the described action without claiming to have seen the footage.';
   if(directing)packet.stage='Direct only the selected shot at 24 fps. The scene light affects all shots. Other choices affect one shot. A and B are performer marks. A solo has no B. Use the exact listed labels. Numeric choices are decimal strings without units. Give practical advice in other fields and preserve the requested action.';
