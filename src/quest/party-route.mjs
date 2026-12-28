@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 
 const id='[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';
-export const partyRoute=new RegExp(`^/studio/projects/(${id})/parties/(quest|play|work)/(${id})(?:/(live|[1-9][0-9]{0,15}))?$`);
+export const partyRoute=new RegExp(`^/studio/projects/(${id})/parties/(quest|play|work|review)/(${id})(?:/(live|[1-9][0-9]{0,15}))?$`);
 
 function snapshot(room,seats){
   const {id,group,step,feed}=room;
@@ -51,6 +51,19 @@ async function live(p,id,tools){
 
 export async function serveParty([,p,mode,id,part],tools){
   const {store,request,response,formData,check,page,render,redirect,query,seats}=tools;
+  if(mode==='review'&&!part&&request.method==='GET'){
+    let through=null,point=null;
+    if(query.size){
+      if(query.size!==2||!['move','through'].every(k=>/^(?:0|[1-9][0-9]{0,3})$/u.test(query.get(k))))
+        throw new StudioError('Choose one move within the recording.');
+      through=Number(query.get('through'));point=Number(query.get('move'));
+    }
+    const base='/studio/projects/'+p+'/parties';
+    const record=store.parties.recording(p,id,through,point);
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+      "; script-src 'self'; connect-src 'self'; style-src-attr 'none'");
+    return page(response,render({project:store.project(p),base,record}));
+  }
   const from=query.get('from');
   if(query.size&&(mode!=='quest'||request.method!=='GET'||query.size!==1||!from))
     throw new StudioError('Choose one private party.');

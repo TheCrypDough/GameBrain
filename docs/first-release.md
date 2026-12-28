@@ -243,6 +243,10 @@ With the defaults, gather and meet to give supplies to another player. Once anyo
 
 The Studio records up to 4,096 moves per room. A lost connection releases a seat after 18 seconds by default. A director can choose 30 or 45 seconds before starting. Resume from the same saved quest version and choose that seat. Reconnecting does not replay a move if the server already saved it. If the party moved before your choice arrived, read the new position and choose again.
 
+**Replay & ask** opens a read-only copy of accepted moves in another tab. Use the slider, play through or jump between trades, votes and rewards. **Link to this move** keeps this exact point and the original end of the recording, even as the party plays on. The server compares a fresh replay with the saved state first.
+
+**Ask about this move** drafts a question with only the move, rule and player counts. Check it before opening Workspace. Only your message goes into the draft. The playback, project identifiers, custom names and dialogue stay out of the suggested text. Choose an individual engineer or the shared world team. The draft does not start a mission.
+
 ### Build a side-scrolling level
 
 Use Ctrl K or Command K in a project to open **#Level Studio**. Paint over a starting route or choose Empty and build across the gap. Select a brush and drag, or focus the canvas and use the arrow keys and Enter. Erase removes a tile. Restore uncovers the starting route at that square. Tap the overview to reach the far end of the map. Undo covers painting, movement changes and imported levels.

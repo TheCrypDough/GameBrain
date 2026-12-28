@@ -1,3 +1,5 @@
+import {isDeepStrictEqual} from 'node:util';
+import {trace} from './party-review.mjs';
 import {initial} from './track.mjs';
 import {partyContract,defaults,readRules} from './party-roles.mjs';
 import {proposals,verifyChoices,validSelection} from '../figure/proposals.mjs';
@@ -124,5 +126,20 @@ export function questParties(db,write,levels,workflows){
       return open(p,id);
     });
   }
-  return {create,history,open,act,menu,starter,source};
+  function recording(p,id,through=null,point=null){
+    const {step,rules,saved,group}=open(p,id);
+    const limit=through??step;
+    requireThat(Number.isInteger(limit)&&limit>=0&&limit<=step&&
+      (point===null||Number.isInteger(point)&&point>=0&&point<=limit),'Choose a recorded move.');
+    const events=db.prepare('SELECT step,seat,action FROM quest_party_action WHERE room=? ORDER BY step').all(id);
+    let valid=events.length===step&&events.every((event,i)=>event.step===i+1);
+    if(valid){
+      try{valid=isDeepStrictEqual(trace(saved.data,rules,events).state,group);}
+      catch{valid=false;}
+    }
+    requireThat(valid,'The recorded moves do not match the party. Reopen the original room.',409);
+    const moves=events.slice(0,limit).map(({seat,action})=>({seat,action}));
+    return {id,saved,rules,moves,point};
+  }
+  return {create,history,open,act,menu,starter,source,recording};
 }

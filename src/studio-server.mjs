@@ -398,6 +398,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'quest/track.mjs','quest/rules.mjs','quest/rehearse.mjs','quest/atlas.mjs','quest/play.mjs','quest/client.mjs',
   'quest/party-rules.mjs','quest/party-client.mjs',
   'quest/party-roles.mjs','quest/party-setup-client.mjs',
+  'quest/party-review.mjs','quest/party-review-client.mjs','quest/party-markers.mjs',
   'voxel/track.mjs','voxel/walk.mjs','voxel/scene.mjs','voxel/map.mjs','voxel/play.mjs','voxel/client.mjs',
   'life/track.mjs','life/rules.mjs','life/residents.mjs','life/home.mjs','life/scene.mjs','life/play.mjs','life/client.mjs','levels/files.mjs',
   'levels/tile-grid.mjs','range/track.mjs','range/physics.mjs','range/art.mjs','range/palette.mjs',

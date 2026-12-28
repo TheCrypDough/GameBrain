@@ -1,11 +1,11 @@
-import {atlas,tile} from './atlas.mjs';
+import {atlas} from './atlas.mjs';
+import {markPlayers} from './party-markers.mjs';
 import {places} from './track.mjs';
 import {opportunities,directions,tieBreaker} from './party-rules.mjs';
 
 const get=name=>document.querySelector('[data-pq-'+name+']');
 const canvas=get('map'),draw=atlas(canvas);
 const {data,rules,...first}=JSON.parse(get('state').dataset.pqState);
-const colors=['#ffd052','#87edcf','#f899b8','#a8caff'];
 const label=seat=>'P'+(seat+1),set=(name,text)=>{get(name).textContent=text;};
 const url=location.pathname+'/live';
 let room=first,seat=-1,token='',failed=null,pending=false,background=null,timer;
@@ -15,19 +15,6 @@ function actionButton(text,run){
   const b=document.createElement('button');
   b.type='button';b.textContent=text;b.onclick=run;
   return b;
-}
-function map(group,player){
-  draw(data,player,seat<0?-2:-1);
-  const g=canvas.getContext('2d');
-  for(const [at,[u,v]] of data.points.entries()){
-    const present=group.heroes.map((m,i)=>m.here===at?i:-1).filter(i=>i!==-1);
-    for(const [n,i] of present.entries()){
-      const x=u*tile+(n-(present.length-1)/2)*40,y=v*tile-59;
-      g.beginPath();g.arc(x,y,19,0,2*Math.PI);g.fillStyle=colors[i];g.fill();
-      g.lineWidth=4;g.strokeStyle=i===seat?'#fff':'#202824';g.stroke();
-      g.font='bold 20px system-ui';g.textAlign='center';g.fillStyle='#0d1e1d';g.fillText(label(i),x,y+7);
-    }
-  }
 }
 function team({group,occupied}){
   const entries=group.heroes.map((player,i)=>{
@@ -89,7 +76,7 @@ function render(){
   set('line',seat>=0||won?line.text:data.offer);
   set('vote',ending?'Party decision · '+data[ending]:group.finder!==null?
     group.votes.filter(Boolean).length+' / '+group.votes.length+' voted · '+label(tieBreaker(group,rules))+' breaks ties':'');
-  seats();team(room);map(group,player);
+  seats();team(room);draw(data,player,seat<0?-2:-1);markPlayers(canvas,data,group,seat);
   showMoves(seat<0?[]:opportunities(data,group,seat,rules),step);
   get('feed').replaceChildren(...feed.map(entry=>{
     const row=document.createElement('li');
