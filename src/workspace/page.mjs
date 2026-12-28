@@ -1,3 +1,5 @@
+import {choosePerson,chooseParts,showParts} from './handoff-page.mjs';
+import {specialistMessageLimit} from '../specialist-conversations.mjs';
 import {specialty} from './crafts/index.mjs';
 import {individualPlan} from './store.mjs';
 import {expectedShape,promised} from './deliverable.mjs';
@@ -108,21 +110,26 @@ function editor(e){
   </section>`;
 }
 
-function soloBrief({solo,previous,capabilities},base,e){
-  const {title,jobs,test,brief}=individualPlan(solo,previous?.plan.brief??'');
+function soloBrief(view,base,e){
+  const {solo,previous,capabilities,copy}=view;
+  const {title,jobs,test,brief,goal}=individualPlan(solo,copy?previous.plan.brief:'');
+  const fixed=[goal,test,title+' · '+jobs[0][1]].join('\n');
   return `<section class="ws-open ws-solo">
     <div class="ws-brief">
-      <a href="${base}/${previous?'workspace/'+previous.id:'team/'+e(solo)}">← ${previous?'Original assignment':'Profile'}</a>
+      <a href="${base}/${previous?'workspace/'+previous.id:'team/'+e(solo)}">← ${previous?copy?'Original assignment':'Previous workflow':'Profile'}</a>
       <p class="ws-kicker">Individual assignment</p>
       <h1>${e(title)}</h1>
       <p>${e(jobs[0][1])}</p>
-      <form method="post" data-ws-solo="${e(solo)}" data-ws-parent="${previous?.id??''}">
+      ${chooseParts(view,base,e)}
+      <form method="post" data-ws-solo="${e(solo)}" data-ws-parent="${previous?.id??''}" data-ws-max="${specialistMessageLimit}" data-ws-fixed="${e(fixed)}">
         <label for="ws-brief">What would you like back?</label>
         <textarea id="ws-brief" required rows="4" maxlength="${briefLimit}" dir="auto" placeholder="Name the result, the context and one thing to keep fixed.">${e(brief)}</textarea>
         <div class="ws-buttons">
           <button class="ws-main" value="draft">${capabilities.chat?'Save and preview in Canvas':'Save and draft a note'} →</button>
           <button value="save">Save only</button>
         </div>
+        <details class="ws-summary"><summary>Preview message · <span data-ws-size></span></summary>
+          <p class="ws-pre" data-ws-preview dir="auto"></p></details>
         <p role="alert"></p>
       </form>
       <p class="ws-caption">Saving is private. Nothing goes to a model until you send from Canvas.${capabilities.chat?'':' Team chat is off.'}</p>
@@ -153,7 +160,7 @@ function composer(view,base,e){
     ${previous.latest?`<details><summary>Previous creator note · stays private</summary><p dir="auto" class="ws-pre">${e(previous.latest.result)}</p></details>`:''}
     <a href="${base}/workspace">Start separately</a>
   </div>`:'';
-  return `${parent}${excerpt}<section class="ws-open">
+  return `${parent}${chooseParts(view,base,e)}${excerpt}<section class="ws-open">
     <div class="ws-brief">
       <h1>What do you want to make?</h1>
       <form method="post" data-ws-request>
@@ -230,6 +237,7 @@ function detail(view,base,e){
     <span class="ws-kicker">Workflow ${pad(version)} · ${status[latest?.state]??'Planned'}</span>
     <h1>${e(title)}</h1>
     ${brief?`<p class="ws-pre" dir="auto">${e(brief)}</p>`:''}
+    ${showParts(plan,base,e)}
     ${plan.timing?`<p>${e(targetLine(plan.timing))}</p>`:''}
     <div class="ws-line">
       <a class="ws-main" data-ws-canvas href="${base}/canvas?studioWork=workflow.${id}#${single?'independent':'handoff'}">${!capabilities.chat?'Draft a direction note':single?'Prepare assignment':'Prepare ordered handoff'} →</a>
@@ -271,8 +279,9 @@ function detail(view,base,e){
       ${records(details,base,e)}
       <section class="ws-next">
         <h2>Next step</h2>
-        <p>Link another workflow to this one. Your decision stays here unless you choose to share it yourself.</p>
+        <p>Link a team or a specialist. You can choose which draft fields to share before saving. Your decision stays private.</p>
         <a class="ws-run" href="${url}&amp;job=spark#next">Choose a follow-up →</a>
+        ${choosePerson(base,id,e)}
         ${children.length?`<h3>Recent follow-ups</h3>${children.map(c=>`<p><a href="${base}/workspace/${c.id}">${pad(c.version)} · ${e(c.title)}</a></p>`).join('')}`:''}
       </section>
       ${council(view,base,e)}

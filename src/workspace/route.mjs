@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
+import {sourceParts} from './handoff.mjs';
 import {downloadKit} from './dialogue-export.mjs';
 import {workflows} from './workflows.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
@@ -22,14 +23,18 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     if(section==='suggest'||section==='save')invalid();
     if(kit)return downloadKit(response,production.open(p,section,outputId),check);
     const pitch=query.get('idea'),member=query.get('person'),person=query.get('solo');
-    if((pitch!==null||member!==null||person!==null)&&query.size!==1)invalid();
+    if((pitch!==null||member!==null)&&query.size!==1)invalid();
+    if(person!==null&&(key!==null||before!==null))invalid();
     const idea=pitch==='1'?store.studioIdea(p)?.body:null;
     if(pitch!==null&&!idea||member!==null&&!findSpecialist(member)||person!==null&&!findSpecialist(person))invalid();
     if(query.size!==[key,parent,before,pitch,member,person].filter(k=>k!==null).length||
       key!==null&&!workflows.has(key)||before!==null&&!section&&(!/^[1-9]\d{0,15}$/u.test(before)||key||parent))invalid();
     const details=section?book.details(p,section):null;
-    const previous=parent!==null?book.open(p,parent):null;
-    const solo=person??(previous?.plan.key==='solo'&&!key?previous.plan.jobs[0][0]:null);
+    const origin=parent!==null?book.details(p,parent):null;
+    const previous=origin?.entry;
+    const copy=!!previous&&!key&&!person;
+    const parts=origin?sourceParts(origin):[];
+    const solo=person??(copy&&previous.plan.key==='solo'?previous.plan.jobs[0][0]:null);
     const room=store.floor(null,p).rooms.find(r=>r.id===p);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'");
@@ -37,7 +42,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const output=outputId?production.open(p,section,outputId):null;
     const outputs=details&&!action?production.history(p,section,before):null;
     const reviews=details&&!action?store.missions.critiques.recent(p,section):null;
-    const view={project,room,capabilities,key,details,previous,idea,member,solo,requestId:randomUUID(),editor,output,outputs,reviews,council,
+    const view={project,room,capabilities,key,details,previous,idea,member,solo,copy,parts,requestId:randomUUID(),editor,output,outputs,reviews,council,
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
   }

@@ -418,6 +418,111 @@ test('on a phone one crew assignment and one standalone lead each open just one 
   assert.deepEqual(errors,[]);
 });
 
+test('a handoff pins only selected proposals from its own parent, including on a replayed save',async t=>{
+  const {s,p,saved,results,mission,scopeId,worker,runner,packets}=await exercise(t,{key:'layout'});
+  const task=results.at(-1);
+  const take=[task.id+'.route.'+draftStamp(task)];
+  const plan={key:'solo',role:'lighting-artist',brief:'Light this path.',take};
+  const args={parent:saved.id,request:randomUUID(),plan};
+  const save=(changes={})=>s.workflows.save(p,{...args,...changes});
+  const child=save();
+  assert.equal(save().id,child.id);
+  const [part]=child.plan.inputs;
+  assert.equal(part.author,task.specialist);
+  assert.equal(part.mission,mission);
+  assert.equal(part.value,task.contribution.fields.route);
+  const next=studioWorkReview(s,p,'workflow.'+child.id);
+  assert.ok(next.question.includes(part.value));
+  for(const v of ['Private evidence',saved.plan.brief,task.contribution.fields.checkpoint,task.id,mission,results[0].specialist]){
+    assert.ok(!next.question.includes(v));
+  }
+  const solo=s.workflows.save(p,{parent:null,request:randomUUID(),plan:{key:'solo',role:'level-designer',brief:'Quiet crossing.'}});
+  const different=s.createProject({media:'game',title:'Other',creator:'Studio',description:'Other'});
+  assert.throws(()=>s.workflows.save(different,args));
+  assert.throws(()=>save({request:randomUUID(),parent:solo.id}));
+  assert.throws(()=>save({parent:solo.id}));
+  assert.throws(()=>save({request:randomUUID(),parent:null}));
+  for(const refs of [[],null,{},[take[0],take[0]],[take[0].replace('.route.','.missing.')],[take[0]+'0'],[{}]]){
+    assert.throws(()=>save({request:randomUUID(),plan:{...plan,take:refs}}));
+  }
+  assert.throws(()=>save({request:randomUUID(),plan:{...plan,inputs:[part]}}));
+  const taskId=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),roleIds:next.crew,
+    studioWork:next.subject,reviewDraft:next,question:next.question},()=>{});
+  const record=s.missions.details(p,taskId);
+  s.missions.authorize(p,taskId,'mission',record.reviewKey);
+  for(let i=0;i<2;i++){
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+  }
+  const received=JSON.stringify(packets.at(-1));
+  assert.ok(received.includes(part.value));
+  assert.ok(!received.includes(task.contribution.fields.checkpoint));
+  assert.ok(!received.includes(task.id));
+  assert.ok(!received.includes('Private evidence'));
+  assert.equal(s.workflows.details(p,child.id).threads[0].tasks[0].contribution?.shape,craftId(plan.role));
+  // A later step explicitly reuses the original wording and attribution.
+  const grandson=save({parent:child.id,request:randomUUID()});
+  assert.deepEqual(grandson.plan.inputs,child.plan.inputs);
+});
+
+test('a creator can pass one field to a specialist or a crew without copying an earlier brief',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
+  const {s,p,saved,results}=await exercise(t,{key:'layout'});
+  const {page,errors}=await visit(t,s,p,saved.id);
+  const url=page.url();
+  const solo=page.locator('.ws-send-one');
+  await solo.locator('select').selectOption('creative-director');
+  await solo.locator('button').click();
+  await page.locator('[data-ws-solo]').waitFor();
+  const input=page.locator('[data-ws-solo] textarea');
+  assert.equal(await input.inputValue(),'');
+  const fields=page.locator('[data-ws-parts]');
+  const route=fields.locator('[data-ws-line][value*=".route."]');
+  async function choose(){
+    await fields.locator('details>summary').first().click();
+    await fields.locator('details details').filter({has:page.locator('[value*=".route."]')}).locator('summary').click();
+    await route.check();
+    await fields.locator('details>summary').first().click();
+    assert.ok((await page.locator('[data-ws-included]').innerText()).includes(results[1].contribution.fields.route));
+  }
+  await choose();
+  await input.fill('Try this in one unbroken camera move.');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  const sent=await page.locator('[data-ws-preview]').textContent();
+  assert.ok(!sent.includes(saved.plan.brief));
+  await page.locator('[data-ws-solo] [value=save]').click();
+  await page.locator('[data-ws-shared]').waitFor();
+  const id=s.workflows.history(p).items[0].id;
+  assert.equal(sent,studioWorkReview(s,p,'workflow.'+id).question);
+  await page.getByRole('link',{name:'Edit a copy'}).click();
+  await page.locator('[data-ws-solo]').waitFor();
+  assert.ok(await route.isChecked());
+  assert.equal(await page.locator('[data-ws-preview]').textContent(),sent);
+  await page.locator('[data-ws-clear-parts]').click();
+  assert.equal(await route.isChecked(),false);
+  await input.fill('Try a different angle.');
+  await page.locator('[data-ws-solo] [value=save]').click();
+  await page.locator('[data-ws-canvas]').waitFor();
+  assert.equal(await page.locator('[data-ws-shared]').count(),0);
+  await page.goto(url);
+  await page.getByRole('link',{name:/Choose a follow-up/}).click();
+  await page.locator('[data-ws-pick=board]').click();
+  await page.locator('[data-ws-ask]').first().waitFor();
+  await choose();
+  await page.locator('#ws-intent').fill('Frame a dramatic entrance.');
+  const preview=await page.locator('[data-ws-question]').textContent();
+  await page.locator('[data-ws-save]').click();
+  await page.locator('[data-ws-shared]').waitFor();
+  const follow=s.workflows.history(p).items[0];
+  const draft=studioWorkReview(s,p,'workflow.'+follow.id);
+  assert.equal(preview,draft.question);
+  assert.ok(draft.parts.shared.includes(results[1].contribution.fields.route));
+  assert.ok(!preview.includes(saved.plan.brief));
+  assert.equal(s.workflows.open(p,follow.id).parent,saved.id);
+  assert.equal(s.workflows.details(p,follow.id).threads.length,0);
+  assert.deepEqual(errors,[]);
+});
+
 test('every handoff can use a bounded contribution form',()=>{
   for(const w of workflows.values()){
     for(const [id] of w.jobs){
