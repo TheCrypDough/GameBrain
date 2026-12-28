@@ -195,7 +195,7 @@ From a signed-in project page, use **Find in project** or Ctrl K (Command K on a
 
 ### Coordinate departments
 
-1. Open **Team lineups** in the project workspace. Choose a format or arrange your own mix of teams and individual specialists. You can leave later steps open.
+1. Open **Team lineups** in the project workspace. Choose a format or arrange your own mix of teams and individual specialists. **Try a three-step start** previews a smaller group and a question you can test. Apply it to replace the order, or undo to return to the longer version. Your request stays intact. Open the floating **Guide** for a walkthrough on each page.
 2. In **Producer room**, choose the steps that can work independently. Check their assignments, models and permissions. Save draft missions for review or explicitly start the selected work with the available automation controls.
 3. Use **Crew replies** to combine up to six fields from several teams. For example, pass a costume detail and a control binding to the storyboard team. Open the resulting workflow to review the assignment before anyone receives it.
 4. To write or revise the wording yourself, open the workflow’s **Production sheet**. Type details or insert selected fields. Unchanged inserts keep their contributor credits. Reopen any saved version, compare changes, or export Markdown and JSON.

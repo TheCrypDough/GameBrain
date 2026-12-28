@@ -4,6 +4,12 @@
 .ws .ln-overlay>header { position:sticky; top:0; background:var(--low); border-bottom:1px solid var(--edge); padding:10px 0; z-index:2 }
 .ws .ln-editor { display:grid; grid-template-columns:minmax(280px, .78fr) minmax(0,1.22fr); gap:clamp(18px,4vw,52px); align-items:start; padding-top:18px }
 .ws .ln-intent,.ws .ln-order,.ws .ln-description,.ws .ln-tools { display:grid; gap:12px; align-items:start }
+.ws .ln-editor .ln-rehearse,.ws .ln-check { border-block:1px solid var(--edge); line-height:1.5; padding-block:10px }
+.ws .ln-rehearse summary { color:var(--aqua); cursor:pointer; padding-block:6px }
+.ws .ln-rehearse h3,.ws .ln-rehearse p,.ws .ln-rehearse ol { margin:9px 0 }
+.ws .ln-rehearse li { list-style:decimal inside; font-size:.97rem }
+.ws .ln-rehearse li::marker { color:var(--aqua); font-variant-numeric:tabular-nums }
+.ws .ln-check strong { color:var(--aqua); display:block }
 .ws .ln-description { gap:7px; line-height:1.45 }
 .ws .ln-description h3 { font-size:1.15rem; line-height:1.28 }
 .ws .ln-description details p { line-height:1.5; margin-block:7px 13px; max-width:73ch }

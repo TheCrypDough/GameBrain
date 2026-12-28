@@ -217,7 +217,8 @@
 @media(max-width:720px) {
   .ws {padding-top:10px}
   .ws-header {gap:4px; padding-bottom:7px}
-  .ws-header nav {gap:4px 20px; font-size:.9rem}
+  .ws-header nav {display:grid; grid-template-columns:auto auto auto; gap:0 18px; font-size:.9rem}
+  .ws-header nav a {overflow-wrap:anywhere}
   .ws-open {display:block; padding-top:25px}
   .ws-land {margin:10px auto 0; width:min(340px,91%)}
   .ws-composing .ws-land {display:none}

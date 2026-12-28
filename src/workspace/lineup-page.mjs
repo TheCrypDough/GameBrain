@@ -4,7 +4,7 @@ import {findSpecialist} from '../specialist-roster.mjs';
 import {roleSkill} from '../role-skills.mjs';
 import {workflows} from './workflows.mjs';
 import {briefLimit} from './suggest.mjs';
-import {labels,stepLimit} from './paths.mjs';
+import {labels,stepLimit,firstPass} from './paths.mjs';
 
 const number=n=>String(n).padStart(2,'0');
 const path=(base,id)=>base+'/workspace/lineups?open='+id;
@@ -41,6 +41,14 @@ export function lineupEditor(view,base,e){
       <div class="ws-line"><button type="button" data-ln-suggest>Suggest steps</button>
         <button type="button" data-ln-undo disabled>Undo</button>
         <button type="button" data-ln-order>View steps ↓</button></div>
+      <details class="ln-rehearse" data-ln-short hidden>
+        <summary>Try a three-step start</summary>
+        <h3 data-ln-project></h3>
+        <ol data-ln-options></ol>
+        <p data-ln-check></p>
+        <button type="button" data-ln-use>Use these three steps</button>
+        <p class="ws-caption">Replaces the order. Undo restores it. Your request stays as written.</p>
+      </details>
       <p data-ln-info role="status">Loading your roster…</p>
       <button class="ws-main" data-ln-save disabled>Save lineup →</button>
       <p class="ws-caption">Each step opens as a draft. You choose what to share. Saving starts no missions.</p>
@@ -96,6 +104,8 @@ function rowView(lineup,row,base,e,active){
 
 function current(entry,base,e){
   const {id,rows,source,piece}=entry;
+  const pass=firstPass(entry.kind,entry.brief);
+  const rehearsal=pass&&rows.length===pass.steps.length&&rows.every((row,i)=>row.key===pass.steps[i]);
   const complete=rows.filter(r=>r.work?.decision==='complete').length;
   const active=rows.find(r=>r.work?.decision==='changes')??rows.find(r=>r.work?.decision!=='complete');
   const count=new Set(rows.flatMap(row=>{
@@ -115,6 +125,7 @@ function current(entry,base,e){
         ${active?`<a href="#team-step-${active.position}">Next up · ${e(assignment(active).title)}</a>`:'<span>All results recorded</span>'}
         <a href="${base}/workspace/lineups?copy=${id}">Make a fresh copy</a>
       </div>
+      ${rehearsal?`<p class="ln-check" data-ln-proof><strong>${e(pass.title)}</strong> ${e(pass.check)}</p>`:''}
       <p class="ws-caption">Work in any order. Your saved decisions set progress. Drafting, running and publishing are separate.</p>
     </div>
     <ol aria-label="Lineup">${rows.map(row=>rowView(entry,row,base,e,row===active)).join('')}</ol>
