@@ -1,10 +1,12 @@
 import {randomUUID} from 'node:crypto';
+import {serveReel} from './reel-route.mjs';
 import {gameHTML,downloadSystemsKit} from './export.mjs';
 import {workflows} from '../workspace/workflows.mjs';
 import {StudioError,required} from '../studio-fields.mjs';
 
 export async function serveSystems([,p,id,kit,before],tools){
   const {request,response,store,query,page,render,reply,formData,check}=tools;
+  if(kit==='film')return serveReel(p,id,tools);
   const project=store.project(p);
   const from=query.get('from');
   if(query.size&&(id||before||!from||query.size!==1||request.method!=='GET'))
