@@ -387,7 +387,7 @@ const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
-  'patrol/play.mjs','patrol/art.mjs','patrol/track.mjs','patrol/physics.mjs',
+  'patrol/crossing.mjs','patrol/play.mjs','patrol/art.mjs','patrol/track.mjs','patrol/physics.mjs',
   'levels/play-loop.mjs','levels/crossing.mjs','levels/client.mjs','levels/play.mjs','levels/physics.mjs','levels/track.mjs','levels/art.mjs',
   'encounter/clip.mjs','encounter/clip-sound.mjs','encounter/clip-frame.mjs','encounter/clip-client.mjs',
   'encounter/capture.mjs','encounter/replay.mjs','encounter/replay-client.mjs',

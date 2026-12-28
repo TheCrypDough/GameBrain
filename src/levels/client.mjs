@@ -3,6 +3,7 @@ import * as patrol from '../patrol/track.mjs';
 import {arc,clamp} from './physics.mjs';
 import {mapStrip,paint as paintLevel} from './art.mjs';
 import {crossing} from './crossing.mjs';
+import {crossing as infiltrate} from '../patrol/crossing.mjs';
 import {playtest as runLevel} from './play.mjs';
 import {paint as paintPatrol} from '../patrol/art.mjs';
 import {playtest as runPatrol} from '../patrol/play.mjs';
@@ -28,7 +29,8 @@ let current=saved;
 function fail(message){error.textContent=message;error.scrollIntoView({block:'nearest'});}
 function draw(){
   if(game.active())return;
-  paint(screen,data,world,camera,{cursor,grid:el('grid').checked,arcOn:el('arc').checked});
+  paint(screen,data,world,camera,{cursor,grid:el('grid').checked,arcOn:el('arc').checked,
+    hearing:el('noise')?.checked,route:stealth&&el('path').checked&&result?.route});
   if(strip)mapStrip(strip,data,world,camera);
   el('position').textContent='Column '+(cursor.x+1)+' · Row '+(cursor.y+1);
   if(strip)el('scroll').value=camera;
@@ -51,6 +53,7 @@ function sync(){
   }
   issue.textContent=problem(world);
   el('test').disabled=el('start').disabled=!!issue.textContent;
+  if(stealth)el('watch').disabled=!!issue.textContent;
   draw();
 }
 function change(manual=true,clear=false){
@@ -102,6 +105,14 @@ el('clear').onclick=()=>{data.paint=blank();change();};
 el('undo').onclick=()=>recover(undo,redo);
 el('redo').onclick=()=>recover(redo,undo);
 el('grid').onchange=draw;
+if(stealth){
+  el('noise').onchange=draw;
+  el('path').onchange=draw;
+  el('watch').onclick=()=>{
+    endStroke();
+    if(game.start(Array(24*60).fill({})))mode(true);
+  };
+}
 el('arc').onchange=sync;
 el('guide').onclick=()=>{el('arc').checked=!el('arc').checked;sync();screen.focus();};
 
@@ -172,28 +183,27 @@ root.addEventListener('keydown',event=>{
   }
 });
 let active,checked,result;
+const searchName=el('test').textContent;
 function cancelSearch(){
   if(active)cancelAnimationFrame(active.raf);
   active=result=checked=null;
-  el('test').textContent=stealth?'Watch patrol':'Find a route';
+  el('test').textContent=searchName;
   el('finding').hidden=true;
 }
 el('test').onclick=()=>{
   if(active){cancelSearch();return;}
   endStroke();
   if(problem(world))return;
-  if(stealth){
-    if(game.start(Array(24*60).fill({})))mode(true);
-    return;
-  }
   el('test').textContent='Cancel search';
   el('finding').hidden=false;
   el('show').hidden=el('locate').hidden=true;
   const info=el('progress');
-  info.textContent='Checking jumps and landings…';
+  info.textContent=stealth?'Checking sight lines and quiet steps…':'Checking jumps and landings…';
+  if(stealth)el('path-choice').hidden=true;
   checked=current;
   result=null;
-  const search=active={moves:crossing(structuredClone(data))};
+  draw();
+  const search=active={moves:(stealth?infiltrate:crossing)(structuredClone(data))};
   function advance(){
     if(active!==search)return;
     const start=performance.now();
@@ -205,9 +215,17 @@ el('test').onclick=()=>{
     }
     active=null;result=next.value;
     const {controls,ok,stars,jumps,x}=result;
-    el('test').textContent='Find a route';
-    info.textContent=ok?'Gate reached · '+(controls.length/60).toFixed(2)+' s · '+jumps+' jumps · '+stars+' of '+world.total+' sparks':
-      'No crossing found in this search. Try from column '+(Math.floor(x)+1)+' or change the route.';
+    el('test').textContent=searchName;
+    if(stealth){
+      const tally=result.keys+' of '+world.total+' keys';
+      info.textContent=ok?'Unseen · '+(controls.length/60).toFixed(2)+' s · '+tally+' · '+(result.waits/60).toFixed(1)+' s waiting':
+        'No unseen crossing in this search. '+tally+'. Try more cover at the last safe tile or take over the attempt.';
+      el('path-choice').hidden=!controls.length;
+      draw();
+    }else{
+      info.textContent=ok?'Gate reached · '+(controls.length/60).toFixed(2)+' s · '+jumps+' jumps · '+stars+' of '+world.total+' sparks':
+        'No crossing found in this search. Try from column '+(Math.floor(x)+1)+' or change the route.';
+    }
     el('show').hidden=!controls.length;
     el('show').textContent=ok?'Watch route':'Watch attempt';
     el('locate').hidden=ok;
@@ -216,7 +234,7 @@ el('test').onclick=()=>{
 };
 el('locate').onclick=()=>{
   if(!result||checked!==current)return;
-  cursor={x:Math.floor(result.x),y:clamp(Math.floor(result.y-.1),0,height-1)};
+  cursor={x:Math.floor(result.x),y:clamp(Math.floor(result.y-(stealth?0:.1)),0,height-1)};
   scrollToTile(cursor.x-visible/2);
   screen.focus();
 };

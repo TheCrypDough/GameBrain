@@ -19,4 +19,4 @@ export function patrolPads(){
   </div>`;
 }
 export const patrolKeys='Collect every gold key, then reach the green exit. Move with WASD or arrows. Hold Shift or Sneak to move silently. Stop or sneak in reeds to hide. Tap the map to throw a decoy or press Space to throw forward. P pauses.';
-export const patrolHelp='You are cyan. Patrols follow A to B and C to D. Collect gold keys and leave through the green exit. Draw walls to block sight. Hold Shift to inspect the map. Use arrows and Enter to paint, Delete to erase.';
+export const patrolHelp='You are cyan. Patrols follow A to B and C to D. Collect gold keys and leave through the green exit. Walls block sight. With Footstep range on, blue tiles show where a running step can be heard. Hold Shift to inspect. Use arrows and Enter to paint, Delete to erase.';

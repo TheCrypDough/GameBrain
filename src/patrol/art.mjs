@@ -1,4 +1,4 @@
-import {center,columns,height,cell} from './track.mjs';
+import {center,columns,height,cell,distances} from './track.mjs';
 import {begin,ray,hz} from './physics.mjs';
 
 const tile=40,blue='#60f8ef',gold='#ffda74',mint='#90ffb9';
@@ -130,8 +130,30 @@ function pathLines(c,w){
   }
 }
 
+function footstepRange(c,w,cursor,data){
+  if(w.map[cursor.y][cursor.x]==='#')return;
+  const costs=distances(w,cell(cursor.x,cursor.y));
+  for(let i=0;i<costs.length;i++){
+    if(costs[i]<0||costs[i]>data.noise)continue;
+    const x=i%columns*tile,y=Math.floor(i/columns)*tile;
+    c.fillStyle=blue+'36';c.fillRect(x+1,y+1,38,38);
+    if(costs[i]===data.noise)disk(c,x+20,y+20,3,blue);
+  }
+}
+function chart(c,route){
+  const points=route.flatMap(({x,y})=>[x*tile,y*tile]);
+  c.save();c.lineJoin='round';c.lineCap='round';
+  line(c,'#092338aa',7,...points);
+  c.setLineDash([8,6]);line(c,blue,3,...points);
+  c.restore();
+  for(const {x,y,wait,picked} of route){
+    if(wait){disk(c,x*tile,y*tile,6,blue);disk(c,x*tile,y*tile,3,'#123148');}
+    if(picked)label(c,String(picked),x*tile,y*tile,gold,undefined,15);
+  }
+}
+
 const cache=new WeakMap();
-export function paint(canvas,data,w,camera,{run,trace=false,cursor,grid=false,arcOn=true}={}){
+export function paint(canvas,data,w,camera,{run,trace=false,cursor,grid=false,arcOn=true,hearing=false,route=null}={}){
   const c=canvas.getContext('2d'),p=lights[data.theme],r=run??begin(data,w);
   let bg=cache.get(canvas);
   if(!bg||bg.w!==w||bg.p!==p){
@@ -145,7 +167,9 @@ export function paint(canvas,data,w,camera,{run,trace=false,cursor,grid=false,ar
   }
   if(run||arcOn)for(const g of r.guards)cone(c,g,r,guardColor(g));
   if(!run||trace)pathLines(c,w);
+  if(cursor&&hearing)footstepRange(c,w,cursor,data);
   objects(c,r,!run);
+  if(route?.length)chart(c,route);
   if(run&&r.wave){
     const {at,radius,x,y,lure,costs}=r.wave,age=(r.tick-at)/29;
     c.fillStyle=(lure?gold:blue)+'19';
