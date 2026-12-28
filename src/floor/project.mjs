@@ -1,0 +1,102 @@
+import { cutaway } from './art.mjs';
+
+const start={
+  film:['Block a film scene','Cast two performers, choose a set and cut between cameras.','Film stage','/film-stage'],
+  game:['Make a playable level','Choose a game type, shape the space and play it here.','Level Studio','/levels'],
+  content:['Start a new piece','Combine footage, plan a launch clip or draw an animation.','Content Studio','/content']
+};
+const taskPath=t=>'/missions/'+encodeURIComponent(t.mission)+'#task-'+encodeURIComponent(t.id);
+const count=(n,one,many=one+'s')=>n+' '+(n===1?one:many);
+const ends=(job)=>job.paused&&job.status!=='Paused'?' · Mission paused':'';
+
+// Return a suggestion, never a command. Opening a project does not spend a
+// credit, submit a decision, arrive as a player or resume held work.
+function next({project,idea,activity,workingRevision,pinned,listing}){
+  const {recent=[],tasks=[],alerts={}}=activity;
+  const job=tasks.find(t=>t.attention);
+  const total=Object.values(alerts).reduce((n,m)=>n+m,0);
+  if(listing?.held)return ['Check the release hold','This release is on moderation hold.','Review moderation','/studio/moderation'];
+  if(job)return [job.specialist+' needs a check',job.title+' · '+job.status+ends(job),'Check task',taskPath(job)];
+  if(total)return ['Check in with your crew',[alerts.blocker&&count(alerts.blocker,'blocker'),
+    alerts['expired-check']&&count(alerts['expired-check'],'expired check'), alerts.due&&count(alerts.due,'check')+' due']
+    .filter(Boolean).join(' · '),'Review responsibilities','/responsibilities'];
+  if(workingRevision&&!workingRevision.decision)return ['Review '+workingRevision.label,
+    (pinned?'Pinned revision':'Latest revision')+' · Decide what to keep or send back for changes.',
+    'Review revision','#revision-'+workingRevision.id];
+  if(recent.length)return ['Continue in '+recent[0].label,'Return to your last save in this tool.','Resume work',recent[0].path];
+  const unfinished=tasks.find(t=>t.active||['Paused','Draft','Waiting'].includes(t.status));
+  if(unfinished)return [unfinished.specialist,unfinished.title+' · '+unfinished.status+ends(unfinished),'Open task',taskPath(unfinished)];
+  if(idea)return ['Explore your idea','Review your pitch and the team picked for it.','Idea and team','/idea'];
+  return start[project.media];
+}
+
+function work(activity,path,e){
+  const {tasks=[],recent=[]}=activity;
+  const link=(href,label,note)=>`<li><a href="${path}${e(href)}"><span>${e(label)}</span>
+    <small>${e(note)} <span aria-hidden="true">↗</span></small></a></li>`;
+  const section=(heading,items,all)=>items.length?`<section><h2>${heading}${all||''}</h2>
+    <ul>${items.slice(0,3).join('')}</ul>
+    ${items.length>3?`<details><summary>Show ${items.length-3} more</summary><ul>${items.slice(3).join('')}</ul></details>`:''}</section>`:'';
+  const activityLink=t=>link(taskPath(t),t.specialist+' · '+t.title,t.status+ends(t));
+  const saved=recent.map(item=>link(item.path,item.label,item.saved.slice(0,10)));
+  return !tasks.length&&!recent.length?'':`<div class="pj-activity">
+    ${section('Return to',saved)}
+    ${section('Crew activity',tasks.map(activityLink),`<a href="${path}/missions">All missions →</a>`)}
+  </div>`;
+}
+
+export function projectEntrance(data,e){
+  const {project,media,path,idea,productionOrigin,conversation,activity={},dispatch=true,
+    play,watch,listing,release,creator,history,restore}=data;
+  const [title,explanation,action,href]=next({...data,activity});
+  const home=`/studio/floor?room=${encodeURIComponent(project.id)}`;
+  const url=relative=>relative.startsWith('#')||relative.startsWith('/studio/')?relative:path+relative;
+  const link=(to,label)=>`<a href="${e(url(to))}">${e(label)}</a>`;
+  const opener=(r,target,verb)=>r?link('/revisions/'+encodeURIComponent(r.id)+'/'+target,verb+' · '+r.label):'';
+  const groups={
+    Create:[['/film-stage','Film stage'],['/levels','Level Studio'],['/content','Content Studio'],['/cels','Cel Studio'],
+      ['/actors','Performance Studio'],['/encounters','Encounter Studio'],['/systems','Systems lab']],
+    Direction:[['/manuscript','Manuscript'],['/story-lab','Story lab'],['/look','Look Studio'],
+      ['/street','Street set'],...(project.media==='game'?[['/harbor','Shared world']]:[])],
+    Production:[['/production','Production plan'],['/workspace/lineups','Team lineups'],['/responsibilities','Crew responsibilities'],
+      ['/missions','Missions'],['/workbench','Workbench']],
+    Audience:[['/marketing','Marketing'],[creator,'Creator profile'],['#audience-feedback','Audience feedback']]
+  };
+  return `<section class="pj-home" data-media="${e(project.media)}" aria-labelledby="pj-name">
+    <div class="pj-bread"><a href="/studio">← Studio</a><a href="${home}">Studio floor</a>
+      ${dispatch?'':'<span>Mission dispatch held</span>'}</div>
+    <div class="pj-lead">
+      <div class="pj-head"><p>${e(media)} · ${e(project.creator)}</p><h1 id="pj-name">${e(project.title)}</h1></div>
+      <div class="pj-art" aria-hidden="true">${cutaway({media:project.media,number:1+(parseInt(project.id.slice(0,2),16)||0)%6})}</div>
+      <div class="pj-action">
+        <span>Up next</span><h2>${e(title)}</h2><p>${e(explanation)}</p>
+        <div class="pj-row"><a class="action" href="${e(url(href))}">${e(action)} <span aria-hidden="true">→</span></a>
+          <a class="quiet" href="${path}/workspace">Open workspace</a>
+          <a class="quiet" href="${path}/canvas">Open live Canvas</a></div>
+      </div>
+    </div>
+    <nav class="pj-jump" aria-label="Project shortcuts">
+      ${link('/team','Team')}${conversation.team?link('#project-team',conversation.team.title):''}
+      ${conversation.guestReview?.link??''}
+      ${idea&&href!=='/idea'?link('/idea','Idea and team'):''}
+      ${productionOrigin?link('/studio/projects/'+productionOrigin.owner+'/production/'+productionOrigin.plan+'/'+productionOrigin.output,'Original production · v'+productionOrigin.version):''}
+      ${link('#project-assets','Project assets')}
+      ${href==='/levels'?'':link('/levels','Level Studio')}
+      ${href==='/film-stage'?'':link('/film-stage','Film stage')}
+      ${link('/art-direction','Art Direction')}${link('/workspace/lineups','Plan a team')}${link('/tools','Project tools')}
+    </nav>
+    ${(history||listing||play&&activity.play||watch&&activity.watch)?`<div class="pj-release">
+      ${play?opener(activity.play,'play','Play'):''}${watch?opener(activity.watch,'preview','Watch'):''}
+      ${history?link('/release-history','Release history'):''}
+      ${listing?`${listing.held?'<a href="/studio/moderation">Current release on moderation hold</a>'
+        :`<a href="${e(release)}">View public release ↗</a>`}
+        <form method="post" action="${path}/withdraw"><input type="hidden" name="releaseId" value="${e(listing.release_id)}">
+        <input type="hidden" name="expectedRestoreId" value="${e(restore)}">
+        <button class="quiet">Withdraw listing</button></form>`:''}
+    </div>`:''}
+    ${work(activity,path,e)}
+    <details class="pj-index"><summary>All project tools</summary>
+      <div>${Object.entries(groups).map(([name,items])=>`<section><h2>${name}</h2>${items.map(args=>link(...args)).join('')}</section>`).join('')}</div>
+    </details>
+  </section>`;
+}

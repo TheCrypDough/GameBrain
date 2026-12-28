@@ -2,6 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import {initial} from '../src/levels/track.mjs';
+import {newClip} from '../src/cels/model.mjs';
+import {defaultFigure} from '../src/figure/recipe.mjs';
+import {coverage} from '../src/figure/stage.mjs';
+import {firstShot} from '../src/figure/shot.mjs';
 import { mkdtemp,realpath,rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -40,6 +45,64 @@ async function withClaim(t){
   const record=()=>db.prepare('SELECT * FROM mission_run').all();
   return {studio,project,id,at,claim,record,folder};
 }
+
+test('project home returns to the right take, scene and draft without starting a mission',async t=>{
+  const s=open(t),p=s.createProject(sample('North < Bay','film'));
+  const q=s.createProject(sample('Another room'));
+  const actor=s.actors.save(p,{id:randomUUID(),data:defaultFigure,design:null,previous:null,workflow:null});
+  const level=data=>s.levels.save(p,{id:randomUUID(),previous:null,copied:null,workflow:null,data,sources:[]});
+  const first=level(initial),second=level({...initial,route:'Islands'});
+  const cel=s.cels.save(p,{id:randomUUID(),previous:null,workflow:null,clip:newClip()});
+  const shot=randomUUID();
+  s.actorShots.save(p,actor.id,{id:shot,shot:firstShot});
+  const scene=s.filmStage.save(p,actor.id,{id:randomUUID(),partner:null,plan:coverage()});
+  const m=s.missions.create(p,brief);
+  s.missions.addTask(p,m,task);
+  const activity=s.projectActivity(p);
+  assert.equal(activity.tasks[0].status,'Draft');
+  assert.equal(activity.tasks[0].mission,m);
+  assert.deepEqual(activity.recent,s.floor().rooms[0].recent);
+  assert.deepEqual(activity.recent.map(r=>r.path).sort(),[
+    '/levels/'+second.id,'/actors/'+actor.id,'/cels/'+cel.id,
+    '/actors/'+actor.id+'/stage/'+scene,'/actors/'+actor.id+'/film/'+shot
+  ].sort());
+  assert.equal(s.projectActivity(q).recent.length,0);
+  assert.throws(()=>s.projectActivity(randomUUID()),{status:404});
+  const {enter}=await serving(t,s);
+  const get=await enter(),base='/studio/projects/'+p;
+  const html=await (await get(base)).text();
+  const home=html.split('id="canvas"')[0];
+  assert.ok(home.includes('Mission dispatch held'));
+  assert.ok(home.includes('North &lt; Bay'));
+  assert.ok(home.includes('Resume work'));
+  assert.ok(home.includes('/missions/'+m+'#task-'+activity.tasks[0].id));
+  assert.equal(home.includes(first.id),false);
+  assert.doesNotMatch(home,/Only the private direction|Another room/);
+  for(const item of activity.recent){
+    assert.ok(home.includes('href="'+base+item.path+'"'));
+    const response=await get(base+item.path);
+    assert.equal(response.status,200,item.label);
+    await response.text();
+  }
+  assert.deepEqual(s.projectActivity(p),activity);
+  const id=s.addRevision(p,{...revision,url:'https://example.org/build'});
+  assert.ok((await (await get(base)).text()).includes('href="#revision-'+id+'">Review revision'));
+});
+
+test('a held task needing a decision outranks a newer draft or revision',async t=>{
+  const {studio,project,at,claim}=await withClaim(t);
+  const {enter}=await serving(t,studio);
+  const get=await enter();
+  assert.ok(studio.missions.confirmSend(claim,at));
+  assert.ok(studio.missions.record(claim,{state:'running',attentionCount:1,deliveryId:'private-key',nextAt:at+50},at+1));
+  studio.addRevision(project,{...revision,url:'https://example.org/build'});
+  studio.cels.save(project,{id:randomUUID(),previous:null,workflow:null,clip:newClip()});
+  const page=await (await get('/studio/projects/'+project)).text();
+  assert.ok(page.includes('Mission dispatch held'));
+  assert.ok(page.includes('NPC Writer needs a check'));
+  assert.ok(page.includes('Check task'));
+  assert.ok(!page.includes('private-key'));
+});
 
 test('rooms have fixed numbers across new arrivals and levels, with a bounded projection',t=>{
   const studio=open(t);

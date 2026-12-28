@@ -350,6 +350,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./figure/stage.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/shot.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/style.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./floor/project.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/lineup.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/producer.css',import.meta.url),'utf8') + '\n' +
@@ -9298,6 +9299,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               ['test', 'build'].every(action => scope.actions.includes(action))
               ? runner.networkBuildOptions?.(scope.workspace, scope.agents) ?? [] : [];
             return page(response, projectPage(details, store.missions.list(projectId), conversation, {
+              activity:store.projectActivity(projectId), dispatch:missionDispatch, play:Boolean(webBuilds), watch:Boolean(reviewMedia),
               voice: enableDictation(response),
               canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport, canUploadWeb: Boolean(webBuilds),
               canImportAndroidApk: androidApks?.canImport, canImportAndroidBundle: androidBundles?.canImport,

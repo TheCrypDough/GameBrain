@@ -140,6 +140,7 @@ import { teaserFormats } from './playable-film-teaser.mjs';
 import { momentPath } from './scene-teaser.mjs';
 import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
 import { spotlightNoteLimit } from './spotlight-store.mjs';
+import { projectEntrance } from './floor/project.mjs';
 import { briefLimit, destinations, feedbackKinds, feedbackLimits, mediaTypes } from './studio-store.mjs';
 import { actionLabels, adviceExcerpt, productionActions } from './dispatch-task.mjs';
 import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats, councilScoreLine, councilScorePairs } from './review-council.mjs';
@@ -4993,7 +4994,7 @@ export function projectPage({ project, idea, productionOrigin, creatorProfileId,
     androidBundleStartupAvailable, canRunAndroidStartup,
     productionScopeId, releaseRoundtable, canConveneGodotWeb, canConveneBrowserPlaytest,
     canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid, roundtableCuts = [], networkStartupWorkers,
-    hasFilmScreeningDraft } = {}) {
+    hasFilmScreeningDraft, activity, dispatch, play, watch } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
@@ -5010,32 +5011,10 @@ export function projectPage({ project, idea, productionOrigin, creatorProfileId,
   });
   const downloads = { choices, selected: listedTargets, releaseId: listing?.release_id, lastRestoreId };
   return layout(project.title, `
-    <div class="hero"><a class="back" href="/studio">← Studio</a>
-      <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)} · <a href="/studio/floor?room=${e(project.id)}">Studio floor</a></p>
-      <div class="row"><a class="action" href="${path}/workspace">Open workspace</a>
-      <a class="quiet" href="${path}/canvas">Open live Canvas</a>
-      ${conversation.team ? `<a class="quiet" href="#project-team">${e(conversation.team.title)}</a>` : ''}
-      ${conversation.guestReview?.link ?? ''}
-      ${idea ? `<a class="quiet" href="${path}/idea">Idea and team</a>` : ''}
-      <a class="quiet" href="${path}/production">Production plan</a>
-      <a class="quiet" href="${path}/responsibilities">Crew responsibilities</a>
-      <a class="quiet" href="${path}/manuscript">Manuscript</a>
-      <a class="quiet" href="${path}/story-lab">Story lab</a>
-      <a class="quiet" href="${path}/street">Street set</a>
-      ${project.media==='game'?`<a class="quiet" href="${path}/harbor">Shared world</a>`:''}
-      ${productionOrigin?`<a class="quiet" href="/studio/projects/${productionOrigin.owner}/production/${productionOrigin.plan}/${productionOrigin.output}">Original production · v${productionOrigin.version}</a>`:''}
-      <a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/look">Look Studio</a><a class="quiet" href="${path}/art-direction">Art Direction</a><a class="quiet" href="${path}/content">Content Studio</a>
-      <a class="quiet" href="${path}/team">Team</a><a class="quiet" href="${path}/tools">Project tools</a><a class="quiet" href="${path}/workbench">Workbench</a>
-      <a class="quiet" href="${path}/marketing">Marketing</a>
-      <a class="quiet" href="/studio${creatorPath(creatorProfileId)}">Creator profile</a>
-      <a class="quiet" href="#audience-feedback">Audience feedback</a>
-      ${revisions.some(revision => revision.published) ? `<a class="quiet" href="${path}/release-history">Release history</a>` : ''}
-      ${listing ? `${listing.held ? '<a class="quiet" href="/studio/moderation">Current release on moderation hold</a>'
-        : `<a class="quiet" href="${releasePath(listing.release_id)}">View public release ↗</a>`}
-      <form method="post" action="${path}/withdraw"><input type="hidden" name="releaseId" value="${e(listing.release_id)}">
-      <input type="hidden" name="expectedRestoreId" value="${e(lastRestoreId)}">
-      <button class="quiet">Withdraw listing</button></form>` : ''}</div>
-    </div>
+    ${projectEntrance({ project, media:mediaTypes[project.media], path, idea, productionOrigin, conversation,
+      workingRevision, pinned, activity, dispatch, play, watch, listing, restore:lastRestoreId,
+      creator:'/studio'+creatorPath(creatorProfileId), history:revisions.some(item=>item.published),
+      release:listing&&releasePath(listing.release_id) },e)}
     ${projectCanvas(path, conversation, missions, workingRevision, { workingHistory, pinned, leadReviewConfigured, roundtableConfigured, modelTrialConfigured, toolSuggestionScopeId, productionScopeId,
       gameProject: project.media === 'game', filmProject: project.media === 'film', voice,
       canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid,
