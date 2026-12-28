@@ -26,6 +26,7 @@ import { councilSkillIds, reviewSkillAdvice, skillAdvice } from './role-skills.m
 import { assertSubscriptionScope } from './subscriptions/registry.mjs';
 import { sharedPitch } from './production/story-meeting.mjs';
 import { proposeScene } from './manuscript/scene-crew.mjs';
+import { produceContribution } from './workspace/contribution.mjs';
 import { isSubscription, ProviderError } from './subscriptions/host.mjs';
 import { panelPlan } from './panel-pair.mjs';
 import { shortReplyPrompt, shortReply } from './short-replies.mjs';
@@ -311,6 +312,10 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const guideReferences = input.specialistGuides ?? [];
     if ((guideReferences.length || work?.reference) && !loadReference) throw new Error('Library references are unavailable on this host.');
     const guides = await Promise.all(guideReferences.map(async guide => ({ title: guide.title, version: guide.label, text: await loadReference(guide) })));
+    if(input.contribution&&work){
+      return produceContribution({approved:input.contribution,role,skill:input.specialistSkill,work,guides,
+        model:selected,digest:input.digest,connected:isSubscription(provider)});
+    }
     if (consultation?.opinion) {
       return secondOpinion({ role, method, input, guides, complete, completeAnswer, installedDigest });
     }
@@ -914,6 +919,9 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         qaPlanning: request.input?.qaPlanning, artInspection: request.input?.artInspection, editInspection: request.input?.editInspection,
         projectDecisions: request.input?.projectDecisions, sourceCoordination: request.input?.sourceCoordination,
         ...(part && { addressedReview: ['cut','reading','mix'].includes(part.kind) ? part.kind : true }),
+        ...(request.input?.reviewOnly && request.input.canvasQuestion?.contribution && {
+          contribution:request.input.canvasQuestion.contribution
+        }),
         ...(part?.mixCheck && { mixCheck: part.mixCheck }),
         ...(part?.listening && { cutListening: part.listening }),
         ...(part?.timer && { cutTimer: part.timer }),

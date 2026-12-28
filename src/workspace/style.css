@@ -145,6 +145,19 @@
 .ws .ws-replies {margin-top:24px}
 .ws-replies li a {display:flex; gap:10px; justify-content:space-between; align-items:center; border-top:1px solid var(--edge); text-decoration:none}
 .ws-replies li span {color:var(--muted); font-size:.9rem}
+.ws .ws-replies {scroll-margin-top:20px}
+.ws .ws-deliveries {margin:16px 0; padding:16px; border:1px solid var(--edge); border-left:3px solid var(--accent)}
+.ws .ws-replies [data-notice]:empty {display:none}
+.ws .ws-replies [data-delivery] {padding-bottom:22px}
+.ws .ws-replies [data-delivery]>a {padding-top:15px;font-size:1.05rem;font-weight:590}
+.ws .ws-replies .ws-select {display:flex;align-items:center;gap:9px;font-weight:515;cursor:pointer;min-height:44px}
+.ws .ws-select input {appearance:auto;display:inline-block;min-height:0;width:18px;height:18px;padding:0;accent-color:var(--accent)}
+.ws .ws-replies dl {margin:3px 0 15px}
+.ws .ws-replies dt {font-weight:590;color:var(--accent);font-size:.9rem;padding-top:10px}
+.ws .ws-replies dd {margin:2px 0 4px;line-height:1.55;max-width:66ch}
+.ws .ws-replies .ws-line a {border-top:0;font-size:.93rem}
+.ws .ws-replies .ws-line button {font-weight:550}
+.ws .ws-replies>details>summary {font-weight:650;color:var(--ink)}
 @media(max-width:900px) {
   .ws-preview {grid-template-columns:minmax(0,1fr); gap:24px}
   .ws .ws-exit {position:static}
