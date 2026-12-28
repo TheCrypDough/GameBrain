@@ -13,7 +13,9 @@ import {createOllamaBackend} from '../src/ollama-runner.mjs';
 import {createOpenBotTextBackend} from '../src/openbot-text-backend.mjs';
 import {createProductionRunner} from '../src/production-runner.mjs';
 import {studioWorkReview} from '../src/creative-review.mjs';
-import {findSpecialist,specialistConsultant} from '../src/specialist-roster.mjs';
+import {craftId,craftFields,specialty} from '../src/workspace/crafts/index.mjs';
+import {expectedShape} from '../src/workspace/deliverable.mjs';
+import {findSpecialist,specialistConsultant,specialistTeams,studioLeadership} from '../src/specialist-roster.mjs';
 import {roleSkill} from '../src/role-skills.mjs';
 import {targetLine} from '../src/cels/target.mjs';
 import {timingPlan} from '../src/cels/model.mjs';
@@ -252,6 +254,64 @@ test('a locally clipped answer gets one repair for just the unfinished field bef
   const legacy={state:'completed',shape:'character',result:JSON.stringify({contribution:{edition:1,shape:'character',fields:bad}}),
     answer:fieldList('character').map(([k,label])=>label+' · '+bad[k]).join('\n')};
   assert.deepEqual(readContribution(legacy).fields,bad);
+});
+
+test('every roster member has an individual delivery, linked to the right role and usable by the council',async()=>{
+  const roster=[...studioLeadership,...specialistTeams.flatMap(t=>[t.lead,...t.specialists])];
+  assert.deepEqual(Object.keys(craftFields).sort(),roster.map(x=>'craft-'+x.id).sort());
+  for(const role of roster){
+    const shape=craftId(role.id),columns=specialty(role.id);
+    assert.equal(columns.length,3,role.id);
+    assert.equal(expectedShape('spark',role.id,roleSkill(role.id).purpose),shape);
+    const fields=fieldList(shape);
+    assert.equal(new Set(fields.map(f=>f[0])).size,5);
+    assert.ok(columns.reduce((n,row)=>n+row[2],0)*6<=4700);
+    const output=await produceContribution({approved:{role:role.id,shape,ask:'Design a return visit.',shared:'A quiet harbor.'},
+      role,skill:roleSkill(role.id).pin,work:{roleId:role.id},guides:[],digest:fingerprint,connected:true,
+      model:fixture(async({format,messages})=>{
+        const {fields:guidance}=JSON.parse(messages[1].content);
+        assert.deepEqual(format.required,fields.map(f=>f[0]));
+        for(const [id,label,size,guide] of fields){
+          assert.match(id,/^[a-z][A-Za-z]+$/u);
+          assert.ok(label&&guide.length>24);
+          assert.equal(format.properties[id].maxLength,size);
+          assert.ok(guidance[id].includes(guide));
+        }
+        return respond(Object.fromEntries(fields.map(([id])=>[id,'A proposed '+id+'.'])));
+      })});
+    const row={shape,role:role.id,state:'completed',result:JSON.stringify(output.data),answer:output.answer};
+    assert.equal(readContribution(row)?.shape,shape);
+    assert.equal(readContribution({...row,role:'someone-else'}),null);
+  }
+  for(const w of workflows.values())for(const [role,task] of w.jobs){
+    assert.notEqual(expectedShape(w.key,role,task),'piece');
+    assert.equal(expectedShape(w.key,role,'Give me my own format.'),'piece');
+  }
+});
+
+test('independent roles have distinct questions, and the preview follows a change in assignment',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:25000},async t=>{
+  const {s,p,saved,results}=await exercise(t,{key:'layout',limit:5,brief:'A climbing route with a shortcut.'});
+  const keys=results.map(r=>Object.keys(r.contribution.fields).slice(0,3));
+  assert.deepEqual(keys.slice(0,2),[['graph','legend','orientation'],['route','checkpoint','read']]);
+  const {page,errors}=await visit(t,s,p,saved.id);
+  const url=page.url();
+  await page.goto(url.replace(/workspace\/[^/]+$/u,'team/level-designer'));
+  await page.locator('[data-specialty] summary').click();
+  assert.match(await page.locator('[data-specialty]').innerText(),/Level route/);
+  await page.goto(url);
+  const fields=page.locator('[data-ws-return]');
+  assert.match(await fields.nth(1).innerText(),/Level route · Checkpoint/);
+  await page.getByRole('link',{name:'Edit a copy'}).click();
+  const job=page.locator('[data-ws-ask]').nth(1);
+  await job.waitFor();
+  assert.match(await fields.nth(1).innerText(),/Level route/);
+  await job.fill('Just write a sign.');
+  assert.match(await fields.nth(1).innerText(),/Open draft/);
+  await job.fill(saved.plan.jobs[1][1]);
+  assert.match(await fields.nth(1).innerText(),/Level route/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  assert.deepEqual(errors,[]);
 });
 
 test('every handoff can use a bounded contribution form',()=>{

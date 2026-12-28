@@ -1,3 +1,4 @@
+import {craftId,craftFields} from './crafts/index.mjs';
 import {poseAssignment} from '../cels/assignment.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {checkProposalVoice} from '../creative-guide.mjs';
@@ -8,6 +9,7 @@ import {skillAdvice} from '../role-skills.mjs';
 const check=['check','Try this',185,'A repeatable check and what the creator should look or listen for.'];
 const pass=['handoff','Handoff',165,'The next decision or risk for the receiver. Respect the approved assignment.'];
 const templates={
+  ...craftFields,
   piece:[
     ['draft','Draft',640,'Write the actual piece, spec or concrete worked example requested by the creator.'],
     ['reason','Why it works',175,'Explain one creative or technical tradeoff in beginner language.']
@@ -110,7 +112,9 @@ const forms={
 // Use flexible fields for a rewritten assignment or an added contributor.
 // Ordinary, edited Canvas messages retain their normal conversation format.
 export function workShape(workflow,id,original){
-  return original&&Object.hasOwn(forms,workflow)&&Object.hasOwn(forms[workflow],id)?forms[workflow][id]:'piece';
+  if(!original)return 'piece';
+  if(Object.hasOwn(forms,workflow)&&Object.hasOwn(forms[workflow],id))return forms[workflow][id];
+  return craftId(id)??'piece';
 }
 
 export function fieldList(shape){
@@ -141,6 +145,7 @@ export function readContribution(row){
   try{
     const saved=JSON.parse(row.result)?.contribution;
     if(saved?.edition!==1||saved.shape!==row.shape)return null;
+    if(typeof saved.shape==='string'&&saved.shape.startsWith('craft-')&&saved.shape!==craftId(row.role))return null;
     const check=answer(saved.shape,saved.fields);
     if(check.answer!==row.answer)return null;
     return check.data.contribution;
@@ -157,6 +162,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   const {shape,shared,ask}=approved;
   if(!skill||!ask||!shared||approved.role!==role.id||work.crew)throw invalid();
   const {revision}=approved;
+  if(typeof shape==='string'&&shape.startsWith('craft-')&&shape!==craftId(role.id))throw invalid();
   const poses=poseAssignment(approved);
   const preserved={};
   if(revision?.field)for(const [key,value] of Object.entries(revision.old)){

@@ -28,6 +28,7 @@ import { moveEditor, shelfLinks } from './moves/page.mjs';
 import { referencePage } from './references/page.mjs';
 import { shotContent } from './shot-review/page.mjs';
 import {coverFeedbackContent} from './covers/feedback-page.mjs';
+import {specialty} from './workspace/crafts/index.mjs';
 import {celContent} from './cels/page.mjs';
 import {lookContent,artworkDirection} from './look/page.mjs';
 import {missionCritique} from './workspace/critique-page.mjs';
@@ -8695,6 +8696,11 @@ export function specialistConversationPage(project, role, history, scope, guides
       ${musicRole ? `<a class="quiet" href="${base}/content/score">Compose a score sketch</a><a class="quiet" href="${base}/content/music">Generate music</a>` : ''}
       ${['3d-modeler', 'art-assets-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/tripo">Generate a 3D model</a>` : ''}</div></div>
     ${researchPanel(base, role, scope, performance, trackers, crew)}
+    ${specialty(role.id)?`<details class="panel" data-specialty>
+      <summary>What this person can deliver</summary>
+      <p>With this person’s usual brief, expect the following, a practical check and a next step. An editor or custom assignment can call for a different format.</p>
+      <dl>${specialty(role.id).map(([,label,,guide])=>`<dt><strong>${e(label)}</strong></dt><dd>${e(guide)}</dd>`).join('')}</dl>
+    </details>`:''}
     ${specialistSkillPanel(base, role)}
     ${skillWorksheet(role)}
     ${screenPractice(role.id)}

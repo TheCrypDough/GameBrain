@@ -192,6 +192,10 @@ From a signed-in project page, use **Find in project** or Ctrl K (Command K on a
 
 ### Collect drafts from the crew
 
+Open **What this person can deliver** on any Studio team profile to see their typical work. Each of the 184 people has a distinct set of questions to answer when contributing. Leads who run an ordered handoff assign the work first. An editor-specific form takes priority when a workflow needs a particular format. The crew editor shows the fields expected for each assignment, so you can see what will change before sending.
+
+For example, in **Block out a playable level**, the map designer describes connected places, a map key and a way to get oriented. The level designer gives the playable route, checkpoint and navigation cue. The encounter designer works out pressure and reset. Lighting and playability each check a different part of the experience.
+
 Send the saved request unchanged. A specialist with a matching assignment can return a draft, a practical check and a handoff. For example the NPC Writer drafts the persona and knowledge boundaries. The Dialogue Specialist writes the greeting, refusal, earlier choice and return line. An ordered exchange also passes along the previous contribution. Editing an assignment in the workspace gives that person an open format. Changing the message in Canvas uses a regular conversation.
 
 Open **Crew replies** in the saved workflow. Refresh to update tasks without replacing a decision you are writing. Select the drafts you want and choose **Save text** or **Save JSON**. These files label the entries as proposed. Check the actual words for sensitive details before sharing. **Use draft in my note** fills an editable result and does not save a decision. A returned plan is never evidence that an engine ran or a release succeeded.

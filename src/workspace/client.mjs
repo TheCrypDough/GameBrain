@@ -191,6 +191,11 @@ async function compose(){
     text($('failure'),problem);
     for(const [i,row] of [...list.children].entries()){
       const role=person.get(data.jobs[i][0]);
+      const job=data.jobs[i][1];
+      const usual=current.standard[role.id];
+      const earlier=data.key==='cel'&&role.id==='cel-animator'&&job===earlierCelJob;
+      const fields=usual&&(earlier||job===usual.job)?usual.fields:job===role.purpose?role.fields:'Open draft · Why it works';
+      text($('return',row),fields);
       text($('counter',row),String(i+1).padStart(2,'0'));
       $('up',row).disabled=i===0;
       $('down',row).disabled=i===count-1;
@@ -247,7 +252,9 @@ async function compose(){
     remove.dataset.wsRemove='';
     const bar=element('div',undefined,'ws-tools');
     bar.append(note,up,down,remove);
-    body.append(member,work,bar);
+    const delivery=element('p','','ws-delivery');
+    delivery.dataset.wsReturn='';
+    body.append(member,work,delivery,bar);
     row.append(counter,body);
     list.append(row);
     return member;

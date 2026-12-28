@@ -5,6 +5,9 @@ import {specialistTeams,studioLeadership,findSpecialist} from '../specialist-ros
 import {specialistMessageLimit} from '../specialist-conversations.mjs';
 import {roleSkill} from '../role-skills.mjs';
 import {StudioError} from '../studio-fields.mjs';
+import {promised} from './deliverable.mjs';
+import {workShape} from './contribution.mjs';
+import {craftId} from './crafts/index.mjs';
 import {workflows} from './workflows.mjs';
 
 export const briefLimit=420;
@@ -30,7 +33,7 @@ const index=Array.from(workflows.values(),w=>{
 export function roster(){
   return people.map(({id,name,team})=>{
     const {title,purpose,check}=roleSkill(id);
-    return {id,name,team,aliases:roleAliases(findSpecialist(id)),lead:leads.has(id),title,purpose,check};
+    return {id,name,team,aliases:roleAliases(findSpecialist(id)),lead:leads.has(id),title,purpose,check,fields:promised(craftId(id))};
   });
 }
 
@@ -79,7 +82,8 @@ export function suggest(value,media,key){
   const order=[...jobs].sort(([a],[b])=>
     (planned.has(a)?source.jobs.findIndex(j=>j[0]===a):99)-(planned.has(b)?source.jobs.findIndex(j=>j[0]===b):99));
   const alternatives=[...new Set([...ranked.map(x=>x.key),'spark','board','design','launch'])].filter(k=>k!==primary).slice(0,3);
-  return {key:primary,lead,jobs:order,requested,omitted,reviews,alternatives,
+  const standard=Object.fromEntries(source.jobs.map(([id,job])=>[id,{job,fields:promised(workShape(primary,id,true))}]));
+  return {key:primary,lead,jobs:order,requested,omitted,reviews,alternatives,standard,
     fallback:!key&&!ranked.length,tool:source.tool};
 }
 

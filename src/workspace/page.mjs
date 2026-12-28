@@ -1,3 +1,4 @@
+import {expectedShape,promised} from './deliverable.mjs';
 import {targetLine} from '../cels/target.mjs';
 import {panorama} from './panorama.mjs';
 import {makeLink,outputHistory,outputContent} from './output-page.mjs';
@@ -223,6 +224,7 @@ function detail(view,base,e){
         return `<li><span class="ws-counter">${pad(i+1)}</span><div>
           <a href="${base}/team/${e(role)}">${e(findSpecialist(role).name)} ↗</a>
           <p class="ws-pre" dir="auto">${e(ask)}</p>
+          <p class="ws-delivery" data-ws-return>${e(promised(expectedShape(key,role,ask)))}</p>
           <details><summary>${e(skill.title)}</summary><p>${e(skill.check)}</p></details>
         </div></li>`;
       }).join('')}</ol>
