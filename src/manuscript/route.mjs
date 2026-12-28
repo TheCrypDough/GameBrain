@@ -9,6 +9,7 @@ import {readingCopy,verifyCopy} from './reading-copy.mjs';
 import {epub,readingHtml} from './formats.mjs';
 import {crewOffer,serveCrew} from './crew-route.mjs';
 import {filmFields} from './film.mjs';
+import {previousFilm} from './rework.mjs';
 import {affectedWork,reviewImpact} from './impact.mjs';
 import {comparePassage} from './compare.mjs';
 import {isPierBoard} from '../first-hour.mjs';
@@ -123,7 +124,8 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
   const selecting=['film','play'].includes(format)&&(query.size===1||
     (query.size===4&&['start','end','decision'].every(k=>query.has(k))));
   const resume=query.size===1&&['take','crew','filmCrew'].some(k=>query.has(k));
-  if(query.size&&!(get&&revision&&!op&&(selecting||resume)))
+  const rework=query.size===2&&query.has('source')&&(query.has('take')||query.has('board'));
+  if(query.size&&!(get&&revision&&!op&&(selecting||resume||rework)))
     throw new StudioError('Open one chapter at a time.');
   if(reading)return readingDesk(p,step,{root,base,project},tools);
   if(get&&(!op||op==='edit')){
@@ -131,10 +133,14 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     if(!revision&&!blank&&items.length)return redirect(response,base+'/'+items[0].id);
     const chapter=revision?book.open(p,revision):null;
     if(op==='edit'&&chapter.latest!==revision)throw new StudioError('Open the latest draft to make changes.',409);
+    if(rework&&(chapter.accepted?.revision!==revision||chapter.accepted.id!==query.get('source')))
+      throw new StudioError('Reopen the chapter map to choose the current approval.',409);
+    const earlier=rework&&query.has('board')?previousFilm(store,p,chapter,query.get('board')):null;
     const prior=query.has('take')?lab.open(p,query.get('take')):null;
+    if(rework&&prior&&!prior.passage?.changed)throw new StudioError('Choose a take from an earlier approval.',409);
     const crewId=query.get('crew')??query.get('filmCrew');
     if(crewId!==null&&!new RegExp('^'+id+'$').test(crewId))throw new StudioError('Choose a saved crew discussion.');
-    const film=format==='film'||query.has('filmCrew');
+    const film=!!earlier||format==='film'||query.has('filmCrew');
     if(selecting&&chapter.accepted?.revision!==revision)throw new StudioError('Open the approved chapter first.',409);
     const selection=selecting&&query.size===4?{decision:query.get('decision'),start:offset(query.get('start')),end:offset(query.get('end'))}:null;
     if(selection&&(chapter.accepted.id!==selection.decision||book.passage(p,selection).changed))
@@ -148,7 +154,7 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     return page(response,render({base,root,project,items,chapter,edit:!chapter||op==='edit',prior,rule,offer,crewId,
       affected:!op?affectedWork(book,p,chapter):null,
       hasPitch:!!store.studioIdea(p),
-      film,selection,films:chapter&&!op?store.chapterFilms.list(p,revision):[],
+      film,rework,previousFilm:earlier,selection,films:chapter&&!op?store.chapterFilms.list(p,revision):[],
       lines:!chapter||op==='edit'?proposedLines(store,p):null,
       facts:prior?.source?lab.sources(p):[],takes:chapter?book.takes(p,revision):[],next:randomUUID(),approval:randomUUID()}));
   }

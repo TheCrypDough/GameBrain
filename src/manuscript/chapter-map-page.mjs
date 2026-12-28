@@ -20,7 +20,14 @@ function selection(base,root,chapter,passage,index,e){
   const link=(row,film)=>{
     const target=film?root+'/content/storyboards/'+row.id+'/'+row.version:root+'/story-lab/'+row.id;
     const label=film?'Board v'+row.version:'Take '+row.version;
-    return `<a href="${target}"><span>${label}</span> <bdi>${e(row.title)}</bdi></a>`;
+    const original=`<a href="${target}"><span>${label}</span> <bdi>${e(row.title)}</bdi></a>`;
+    if(active||!chapter.source)return original;
+    const kind=film?'board':'take';
+    const action=film?'Rework film':'Rework scene';
+    const url=base+'/'+chapter.source+'?source='+chapter.decision+'&amp;'+kind+'='+row.id;
+    return `<div class="mp-redo">${original}
+      <a href="${url}#adapt" data-rework-${kind} aria-label="${action} · ${e(row.title)}">${action} →</a>
+    </div>`;
   };
   const screening=screeningLabel(passage);
   return `<section class="mp-passage" data-passage-group>

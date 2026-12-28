@@ -1,3 +1,4 @@
+import {chooseReplacement} from './rework-client.mjs';
 import {scenePanel} from './crew-client.mjs';
 import {changeText,openText} from './file-client.mjs';
 const desk=document.querySelector('[data-manuscript]');
@@ -55,7 +56,7 @@ function selectPassage(form){
     event.preventDefault();
     event.stopImmediatePropagation();
   });
-  function choose(start,end,manual){
+  function choose(start,end,manual,exact=false){
     const raw=source.slice(start,end);
     if(!raw.trim()){
       form.elements.start.value=form.elements.end.value='';
@@ -66,8 +67,10 @@ function selectPassage(form){
       form.dispatchEvent(new Event('passagechange'));
       return;
     }
-    start+=raw.length-raw.trimStart().length;
-    end=start+raw.trim().length;
+    if(!exact){
+      start+=raw.length-raw.trimStart().length;
+      end=start+raw.trim().length;
+    }
     cursor=Math.max(0,paragraphs.findLastIndex(m=>m.index<=start));
     const size=end-start;
     valid=size<=limit&&source.slice(start,end).isWellFormed();
@@ -85,7 +88,8 @@ function selectPassage(form){
     const m=paragraphs[i];
     if(m)choose(m.index,m.index+m[0].length,false);
   }
-  if(form.elements.end.value)choose(Number(form.elements.start.value),Number(form.elements.end.value),true);
+  if(form.querySelector('[data-rework]'))chooseReplacement(form,source,choose);
+  else if(form.elements.end.value)choose(Number(form.elements.start.value),Number(form.elements.end.value),true);
   else selectParagraph(0);
   if(mine){
     const screen=preparePreview(form);
@@ -108,7 +112,7 @@ function selectPassage(form){
     if(area.selectionStart!==area.selectionEnd)choose(area.selectionStart,area.selectionEnd,true);
   });
   prev.addEventListener('click',()=>selectParagraph(cursor-1));
-  next.addEventListener('click',()=>selectParagraph(cursor+1));
+  next.addEventListener('click',()=>selectParagraph(form.elements.start.value?cursor+1:0));
 }
 function preparePreview(form){
   const dialog=document.querySelector('[data-preview]');
