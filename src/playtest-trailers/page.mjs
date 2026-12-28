@@ -1,3 +1,4 @@
+import { trailerPicker } from '../workspace/trailer-use.mjs';
 import { promoFormats, promoFraming, promoSizes } from '../promo.mjs';
 import { audio, seconds } from './plan.mjs';
 
@@ -5,7 +6,7 @@ const media = item => '/studio/library/assets/' + item.asset_id + '/versions/' +
 const preview = item => media(item) + '/preview';
 const colors = { citrus: 'Lime', frost: 'Sky', coral: 'Coral' };
 
-function editView({ input: { source, extras, voices }, fields: f, base, issue }, e) {
+function editView({ project, cards, input: { source, extras, voices }, fields: f, base, issue }, e) {
   const line = (name, title, limit, hint = '') => `<label>${title}<input name="${name}" required maxlength="${limit}"
     value="${e(f[name])}" placeholder="${hint}"></label>`;
   const time = (name, label) => `<label>${label}<input name="${name}" min="0" step=".001" value="${e(f[name])}" required
@@ -39,6 +40,7 @@ function editView({ input: { source, extras, voices }, fields: f, base, issue },
     </section>
     <section class="pt-edit">
       <h2>Write the invitation</h2>
+      ${trailerPicker(project,cards,e)}
       ${line('hook','Opening hook',54,'What will the player have to do?')}
       ${line('title','Game title',48)}
       <div class="pt-line">${line('action','Closing invitation',32)}${line('brand','Creator credit',40)}</div>

@@ -146,6 +146,10 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
       "; script-src 'self'; connect-src 'self'");
     const editor=['make','sheet'].includes(action)?production.start(p,details,action==='sheet'):null;
     const output=outputId?production.open(p,section,outputId):null;
+    if(output?.kind==='trailer')output.footage={
+      cuts:capabilities.video?store.content.recentGameCuts(p):[],
+      gameplay:capabilities.library?store.trailers.recentFootage(p):[]
+    };
     const outputs=details&&!action?production.history(p,section,before):null;
     const reviews=details&&!action?store.missions.critiques.recent(p,section):null;
     const replay=details&&!action?store.replays.focus(p,section,details):null;

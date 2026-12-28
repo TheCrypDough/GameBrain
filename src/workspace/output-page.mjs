@@ -1,3 +1,4 @@
+import {footageLinks} from './trailer-use.mjs';
 import {cardDeck} from './card-page.mjs';
 import {sheetFields,sheetView} from './sheet-page.mjs';
 import {characterRoom} from './dialogue.mjs';
@@ -112,7 +113,7 @@ function saved({output},base,path,e){
     </div>
     <p>This copy stays as saved. ${kind==='characters'?'Character studio uses the latest card. ':''}Only unchanged inserts link back to crew drafts. Later edits happen in the project editor.</p>
   </section>
-  ${kind==='trailer'?cardDeck(e,fields):''}
+  ${kind==='trailer'?footageLinks(output,base,e)+cardDeck(e,fields):''}
   ${kind==='characters'?characterRoom(output,path,e):''}
   <dl class="ws-output">${edition.fields.map(({key,label,options,choices,heading})=>{
     const value=fields[key],link=links[key];
