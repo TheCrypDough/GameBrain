@@ -6,14 +6,18 @@ import {workflows} from './workspace/workflows.mjs';
 // stand-alone planner. Keep the live project and roster searches local.
 // Every role is already present in this same document. Encode indexes
 // into the sorted set of stable IDs, independent of the page's locale.
-const roles=[...studioLeadership,...specialistTeams.flatMap(t=>[t.lead,...t.specialists])].map(p=>p.id).sort();
+const people=[...studioLeadership,...specialistTeams.flatMap(t=>[t.lead,...t.specialists])];
+const focus=new Map(people.map(p=>[p.id,p.focus]));
+const roles=[...focus.keys()].sort();
 function role(id){
   const index=roles.indexOf(id);
   if(index<0)throw Error('Unknown workflow role '+id);
   return index;
 }
+// An engine's assignment often repeats the role description in this same
+// document. Only omit exact matches. The reader recovers them by role ID.
 const rows=[...workflows.values()].map(({key,title,group,terms,lead,goal,test,jobs})=>
-  [key,title,group,terms,role(lead),goal,test,jobs.map(([id,text])=>[role(id),text])]);
+  [key,title,group,terms,role(lead),goal,test,jobs.map(([id,text])=>[role(id),focus.get(id)===text?null:text])]);
 // Smaller deflate buffers let these short assignments use local Huffman
 // trees. Preserve the exact catalog and the browser's standard gzip reader.
 const data=gzipSync(JSON.stringify(rows),{level:9,memLevel:6}).toString('base64');

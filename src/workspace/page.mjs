@@ -358,7 +358,7 @@ function detail(view,base,e){
       ${['animate','wardrobe','drape','characters','model','portrait'].includes(key)||single&&!plan.teach&&['animator','character-modeler','rigging-specialist','fashion-and-costume-designer'].includes(plan.jobs[0][0])?
         `<a class="ws-run" href="${base}/actors?from=${id}">Performance Studio →</a>`:''}
       <a class="ws-run" data-sheet-link href="${base}/workspace/${id}/sheet">Production sheet →</a>
-      ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${['cel','systems','scroll','stealth','shooter','life','voxel','quest','habitat','flyover'].includes(key)?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
+      ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${['cel','systems','scroll','stealth','shooter','life','voxel','quest','habitat','flyover','lookdev'].includes(key)?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
       ${!plan.meeting?.all&&canRepeat(plan)?`<a href="${url}&amp;keep=1" data-ws-repeat>Edit a copy with fixed choices${plan.sequence?' and no connections':''}</a>`:''}
       ${plan.meeting?.all?`<a href="${base}/workspace?meeting=${id}">Edit the meeting question</a>`:
         `<a href="${url}">${plan.locks?plan.sequence?'Edit without connections or fixed fields':'Edit without fixed fields':plan.sequence?'Edit a copy without connections':'Edit a copy'}</a>`}

@@ -478,6 +478,18 @@ job('drape','Cast','actors','cloth drape wind physics garment hem fabric movemen
     ['animator','Choose the action and speed. Mark the pose where follow-through should be clearest at 24 fps.']
   ]);
 
+job('lookdev','Visuals','look','project look style transfer swatches palette art team visual treatment',
+  'Build a project look','art-assets-lead',
+  'Create a reusable visual direction for films and games.',
+  'Compare the same frame at phone size. Check the focal color, silhouette and highlight detail.',
+  [
+    ['styling-specialist','Choose a style, world and pixel size for one readable silhouette.'],
+    ['color-direction-specialist','Pick five colors and a temperature to draw the eye.'],
+    ['color-gradients-specialist','Set the palette strength, shading and grain.'],
+    ['colorist','Balance exposure, saturation and highlight glow.'],
+    ['input-and-readability-specialist','Set contrast and outlines for the smallest screen.']
+  ]);
+
 job('grade','Visuals','look','color gradients palette grading look art direction styling grade contrast saturation tones colorist',
   'Design a color script','creative-direction-lead',
   'Let a shift in color signal a change of feeling while keeping the action easy to read.',

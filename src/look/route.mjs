@@ -3,15 +3,19 @@ import {StudioError} from '../studio-fields.mjs';
 export async function serveLook([,p,version,entry,before],tools){
   const {request,response,store,libraryFiles,query,page,render,reply,check,formData}=tools;
   const project=store.project(p),book=store.looks;
-  if(query.size)throw new StudioError('Open a look from the project.');
+  const from=query.get('from');
+  if(query.size&&(!from||query.size!==1||entry||before||request.method!=='GET'))
+    throw new StudioError('Open a look from the project.');
   if(request.method==='GET'){
-    if(entry)return reply(response,book.open(p,entry));
+    if(entry)return reply(response,book.inspect(p,entry));
     if(before)return reply(response,book.page(p,Number(before)));
     const view=book.view(p,version);
+    const id=from??view.selected?.team?.workflow;
+    const crew=id?book.crew(p,id):null;
     const images=libraryFiles?store.coverTrials.options(p):[];
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'; img-src 'self' blob:; media-src blob:");
-    return page(response,render({project,view,images}));
+    return page(response,render({project,view,images,crew,from}));
   }
   if(version||entry||before||request.method!=='POST')throw new StudioError('Save as a new look.',405);
   const {data}=await formData(request,16384,['data']);

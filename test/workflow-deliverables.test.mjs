@@ -2606,6 +2606,88 @@ test('a specialist can invite anyone to work from selected fields of an archived
     assert.deepEqual(errors,[]);
   });
 
+test('a creator compares a look crew, keeps exact artist credits and takes the grade to a landscape',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:37000},async t=>{
+    const passes=suggestedPasses(suggestConnections(workflows.get('lookdev')));
+    const locks=[['styling-specialist','primary','Anime'],['color-direction-specialist','ramp','Garden shade']];
+    const {s,p,saved}=await exercise(t,{key:'lookdev',ordered:true,limit:5,passes,locks});
+    const {page,errors}=await visit(t,s,p,saved.id,true);
+    const base=new URL('/studio/projects/'+p,page.url()).href;
+    const desk=base+'/look?from='+saved.id;
+    assert.equal(workDestination(s.project(p),'lookdev',saved.id).path,'/look?from='+saved.id);
+    await page.locator('a[href$="/look?from='+saved.id+'"]').first().tap();
+    await page.waitForURL(desk);
+    const el=k=>page.locator('[data-'+k+']');
+    await el('ac-group').first().waitFor();
+    assert.equal(await el('ac-try').count(),14);
+    assert.equal(await el('ac-chosen').locator('a').count(),0);
+    await el('ac-group').tap();
+    assert.equal(await el('primary').inputValue(),'anime');
+    assert.equal(await el('swatch="0"').inputValue(),'#101f28');
+    assert.equal(await el('ac-chosen').locator('a').count(),13);
+    assert.equal(s.looks.current(p),null);
+    await el('ac-undo').tap();
+    assert.equal(await el('ac-chosen').locator('a').count(),0);
+    assert.equal(await el('primary').inputValue(),'feature');
+    await el('ac-group').tap();
+    await el('name').fill('A private ink test');
+    await el('use').tap();
+    await page.waitForURL(/\/look\/[a-f0-9-]{36}\?from=/u);
+    const original=s.looks.current(p),full=s.looks.inspect(p,original.id);
+    assert.equal(full.team.workflow,saved.id);
+    assert.equal(full.team.credits.length,13);
+    assert.equal(full.team.credits.filter(item=>item.held).length,2);
+    assert.ok(!Object.hasOwn(original,'team'));
+    const forged={action:'save',base:s.looks.view(p).base,source:null,
+      look:{...original.look,primary:'feature'},team:{workflow:saved.id,sources:full.team.credits.map(item=>item.token)}};
+    assert.throws(()=>s.looks.save(p,forged),{status:409});
+    const other=s.createProject({title:'Elsewhere',media:'film',creator:'A',description:'Other.'});
+    assert.throws(()=>s.looks.save(other,{...forged,base:null,look:original.look}),{status:404});
+    assert.equal((await page.request.get(desk+'&from='+saved.id)).status(),400);
+    await page.reload();
+    await el('ac-chosen').locator('a').first().waitFor();
+    await el('pane=technique').tap();
+    await el('swatch="0"').fill('#123456');
+    assert.equal(await el('ac-chosen').locator('a').count(),12);
+    await el('ac-group').tap();
+    assert.equal(await el('swatch="0"').inputValue(),'#123456');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const previous=page.url();
+    await el('save').tap();
+    await page.waitForURL(u=>u.href!==previous);
+    const next=s.looks.inspect(p,new URL(page.url()).pathname.split('/').at(-1));
+    assert.equal(next.team.credits.length,12);
+    assert.ok(!next.team.credits.some(row=>row.control==='ramp'));
+    assert.equal(s.looks.current(p).id,original.id);
+    await el('current').tap();
+    await page.waitForURL(previous);
+    assert.equal(await el('ac-chosen').locator('a').count(),13);
+    assert.equal(await el('swatch="0"').inputValue(),'#101f28');
+    await page.goto(base+'/landscape');
+    await page.waitForSelector('[data-landscape]:not([inert])');
+    const ref=JSON.parse(await page.locator('[data-landscape]').getAttribute('data-ls-source'));
+    assert.equal(ref.projectStyle.look,original.id);
+    assert.deepEqual(ref.projectStyle.palette,original.look.palette);
+    assert.ok(!JSON.stringify(ref).includes(full.team.credits[0].token));
+    assert.deepEqual(errors,[]);
+  });
+
+test('a visual direction crew hands palette and lighting choices between independent artists',async t=>{
+  const passes=suggestedPasses(suggestConnections(workflows.get('lookdev')));
+  const locks=[['styling-specialist','primary','Anime'],['color-direction-specialist','ramp','Garden shade']];
+  const {s,p,saved,results,packets}=await exercise(t,{key:'lookdev',ordered:true,limit:5,passes,locks,
+    brief:'A quiet courtyard. Keep the character visible on a small screen.'});
+  assert.equal(results.length,6);
+  assert.deepEqual(results.slice(1).map(row=>row.contribution.shape),
+    ['paintStyle','paintPalette','paintRamp','paintLight','paintEdge']);
+  assert.deepEqual(packets.slice(-5).map(row=>row.handoff.read.length),[0,3,3,3,3]);
+  assert.equal(results[1].contribution.fields.primary,'Anime');
+  assert.equal(results[2].contribution.fields.ramp,'Garden shade');
+  assert.ok(packets.at(-2).handoff.read.some(row=>row.proposal==='Garden shade'));
+  assert.equal(s.workflows.open(p,saved.id).plan.lead,'art-assets-lead');
+  assert.ok(!JSON.stringify(packets).includes('Hidden context'));
+});
+
 test('a camera crew can propose a move on a saved landscape without rewriting existing shots',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
     const passes=suggestedPasses(suggestConnections(workflows.get('flyover')));

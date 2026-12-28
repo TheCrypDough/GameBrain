@@ -336,7 +336,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-import {lookSchema,projectLooks} from './look/store.mjs';
+import {lookSchema,lookAssignmentSchema,projectLooks} from './look/store.mjs';
 import {workspaceSchema,projectWorkflows} from './workspace/store.mjs';
 
 import {workSchema,workflowOutputs} from './workspace/output-store.mjs';
@@ -366,7 +366,7 @@ import {visitSchema,characterVisits} from './figure/visit-store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 205;
+export const studioSchemaVersion = 206;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -614,6 +614,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 202) db.exec(landscapeSchema);
       if (version <= 203) db.exec(landscapeBuildSchema);
       if (version <= 204) db.exec(landscapeMovieSchema);
+      if (version <= 205) db.exec(lookAssignmentSchema);
     });
   } catch (error) {
     db.close();
@@ -935,7 +936,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const npcCards = createNpcStore(db, write, project);
   const workflows=projectWorkflows(db,write,project,revision);
   const outputs=workflowOutputs(db,write,{project,workflows,storyboards,manuscript,npcCards,gameDesign});
-  const looks=projectLooks(db,write,project);
+  const looks=projectLooks(db,write,project,workflows);
   const landscapes=landscapeStudio(db,write,project,workflows,insertRevision,looks);
   const levels=levelStudio(db,write,project,workflows,insertRevision);
   // Each stage direction refers to the exact saved scene that prompted the brief.

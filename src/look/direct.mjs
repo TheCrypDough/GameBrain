@@ -13,7 +13,7 @@ export function direct(root,get,look,download){
   for(const [key,pass] of Object.entries(productions))choice.add(new Option(pass.title,key));
   choice.onchange=()=>{
     chosen=choice.value||undefined;
-    if(location.hash)history.replaceState(null,'',location.pathname);
+    if(location.hash)history.replaceState(null,'',location.pathname+location.search);
     update(record);
   };
   function select(key){

@@ -18,6 +18,7 @@ import { lineups } from '../src/team-directory.mjs';
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 const people=[...studioLeadership,...specialistTeams.flatMap(group=>[group.lead,...group.specialists])];
 const roster=new Set(people.map(person=>person.id));
+const peopleByRole=new Map(people.map(r=>[r.id,r]));
 const leaders=new Set(handoffLeads.map(person=>person.id));
 const read=bytes=>readLineup(bytes,roster,leaders,guidedCrewLimit);
 
@@ -71,7 +72,8 @@ test('stock crews cover every working role with valid independent orders and ori
   assert.equal(entries.length,workflows.size);
   const roles=[...roster].sort();
   for(const [key,title,group,terms,manager,goal,check,assignments] of entries){
-    const lead=roles[manager],tasks=assignments.map(([seat,job])=>[roles[seat],job]);
+    const lead=roles[manager],tasks=assignments.map(([seat,job])=>[roles[seat],
+      job===null?peopleByRole.get(roles[seat]).focus:job]);
     const source=workflows.get(key);
     assert.deepEqual([title,group,terms,lead,goal,check,tasks],
       [source.title,source.group,source.terms,source.lead,source.goal,source.test,source.jobs]);
@@ -159,6 +161,11 @@ test('an offline creator can find each craft, arrange handoffs and round-trip a 
   await fit();
   assert.equal(await page.locator('[data-person]').count(),people.length);
   await at('jobs').locator('summary').tap();
+  for(const [key,job] of workflows)if(job.group==='Engines'||key==='lookdev'){
+    await at('job-list').selectOption(key);
+    const labels=await at('job-order').locator('li').evaluateAll(nodes=>nodes.slice(1).map(li=>li.lastChild.textContent));
+    assert.deepEqual(labels,job.jobs.map(([,label])=>label));
+  }
   await at('job-query').fill('anime');
   assert.ok((await at('job-list').locator('option').allTextContents()).some(label=>label.endsWith(workflows.get('cel').title)));
   await at('job-query').fill('no such unmatched workflow');

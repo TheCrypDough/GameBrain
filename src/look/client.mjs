@@ -1,6 +1,7 @@
 import {techniques,startingLook,readLook,mixGrade,visualPlan,lookBrief} from './profiles.mjs';
 import {colorCube} from './grade.mjs';
 import {monitor} from './monitor.mjs';
+import {tryDirection} from './try.mjs';
 import {direct} from './direct.mjs';
 
 const root=document.querySelector('[data-look-studio]');
@@ -60,7 +61,8 @@ function status(){
   get('generate').textContent=active?'Generate with '+label(active):'Open artwork generation';
   revise(dirty?null:selected);
 }
-function changed(){
+function changed(manual=true){
+  if(manual)art.edited();
   if(!dirty){dirty=true;status();message('Unsaved changes');}
 }
 function reset(){
@@ -88,6 +90,7 @@ function show(record,local){
   Object.assign(look,structuredClone(local??record?.look??startingLook()));
   if(!look.name)look.name=techniques[look.primary].name;
   dirty=!!local;
+  art.restore(record);
   versions();status();populate();
   message(local?'Imported on this device. Save to keep a copy here.':record?
     label(record)+(active?.id===record.id?' · Project look':' · Saved version'):
@@ -121,8 +124,8 @@ async function attempt(work){
   }
 }
 function address(){
-  const value=selected?endpoint+'/'+selected.id:endpoint;
-  if(location.pathname!==value)history.replaceState(null,'',value);
+  const value=(selected?endpoint+'/'+selected.id:endpoint)+location.search;
+  if(location.pathname+location.search!==value)history.replaceState(null,'',value);
 }
 function switchTo(id){
   get('versions').value=selected?.id??'';
@@ -145,6 +148,8 @@ function save(action,source=selected?.id??null){
     if(action!=='choose'){
       look.name=look.name.trim();
       payload.look=readLook(look);
+      const team=art.choices();
+      if(team)payload.team=team;
     }
     message('Saving…');
     const reply=await request('',payload);
@@ -214,5 +219,9 @@ get('copy').onclick=async()=>{
   catch{get('prompt').select();message('Copy the selected text.');}
 };
 const revise=direct(root,get,look,download);
+const art=tryDirection(root,get,look,()=>{
+  changed(false);populate();revise(null);
+  message('Preview only. Save a version to keep the settings or use the look for this project.');
+});
 get('save-crew').onclick=()=>save('save');
 show(selected);
