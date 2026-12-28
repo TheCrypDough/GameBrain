@@ -103,6 +103,8 @@ const plans={
     'View the sprite at its actual display size and check the pose against the busiest background.'),
   realism:via('cinematographer','composition','lighting-artist','light response','compositor',
     'Compare the direction and softness of contact shadows between the subject and its surroundings.'),
+  drape:via('film-director','intent','cloth-and-deformation-specialist','weight bend clearance','blender-build-specialist',
+    'Bring the weight, bend and contact check to the same pose in Blender. Check clearance before a close shot.'),
   wardrobe:via('character-development-specialist','drive','fashion-and-costume-designer','costume motion','cloth-and-deformation-specialist',
     'Test a turn, a reach and a seated pose for clipping while preserving the silhouette.'),
   narrative:via('storyline-specialist','causality','storyboard-artist','turn exit','playable-film-assembly-specialist',

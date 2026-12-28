@@ -60,7 +60,11 @@ function describe(key,value){
   const option=field?.options&&[...field.options].find(node=>node.value===value);
   return option?.textContent??String(value);
 }
-const team=directTeam({root,data,saved:credits,offers,describe,refresh(){
+function usable(item,candidates){
+  if(!['weave','breeze'].includes(item.control))return true;
+  return draped(candidates.find(row=>row.control==='suit')?.value??data.suit);
+}
+const team=directTeam({root,data,saved:credits,offers,usable,describe,refresh(){
   for(const field of root.querySelectorAll('[data-actor]')){
     const key=field.dataset.actor;
     if(Object.hasOwn(camera,key))continue;

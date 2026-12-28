@@ -25,6 +25,7 @@ export function crewPanel(crew,saved,base,e,{object='actor',back='See actor'}={}
   return `<details class="ac-crew" data-ac-team>
     <summary>Team directions · <span data-ac-summary>${crew.runs[0]?.people.length??0} replies</span></summary>
     <p class="ac-hint">Try settings on this ${e(object)}. You can mix replies or change any control before saving. Exact matches keep their source. A fixed field is marked as yours.</p>
+    ${crew.drape?'<p class="ac-hint">Choose a mantle, scarf or coat to try fabric weight and wind. Switching to a jacket, vest, knit or suit removes both credits.</p>':''}
     <div class="ac-links"><button type="button" data-ac-undo disabled>Undo</button>
       <button type="button" data-ac-clear disabled>Clear credits</button>
       <button type="button" data-ac-return>${e(back)} ↑</button></div>

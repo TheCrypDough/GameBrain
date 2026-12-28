@@ -7,7 +7,7 @@ import {fingerprint} from '../subscriptions/host.mjs';
 export function workDestination(project,key,id){
   const edition=editionFor(project,{plan:{key}});
   if(edition)return {label:edition.title+' editor',path:'/workspace/'+id+'/make'};
-  if(['animate','model','portrait','wardrobe','@animator','@character-modeler','@rigging-specialist',
+  if(['animate','model','portrait','wardrobe','drape','@animator','@character-modeler','@rigging-specialist',
     '@fashion-and-costume-designer'].includes(key))return {label:'Performance Studio',path:'/actors?from='+id};
   if(['coverage','staging','dubbing'].includes(key))return {label:'Review on Film stage',path:'/film-stage?crew='+id};
   if(key==='quest')return {label:'Play the quest',path:'/levels?from='+id};

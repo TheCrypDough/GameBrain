@@ -130,7 +130,8 @@ export function actorContent({project,view},e){
           <div class="ac-links"><button class="ac-main" data-ac-fit>Costume sheet · PNG ↓</button></div>
           <p class="ac-hint">Use this frame to check front, side, back, face, silhouette and color. The sheet includes no private title, notes or credits.</p>
           <p class="ac-hint">Rotate to inspect the back. Try Guard or Jump before deciding whether the silhouette works.</p>
-          <a href="${base}/workspace?job=wardrobe">Work with the wardrobe team →</a>
+          <div class="ac-links"><a href="${base}/workspace?job=wardrobe">Wardrobe team →</a>
+            <a href="${base}/workspace?job=drape">Fabric in motion team →</a></div>
         </div>
         <div id="ac-view" data-ac-panel hidden>
           <h2>Framing &amp; light</h2>

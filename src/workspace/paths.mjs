@@ -65,6 +65,7 @@ const cues=[
   [/\b(?:dialogue|dialog|talking|branching lines)\b/iu,'characters'],
   [/\b(?:vfx|particle\w*|visual effects)\b/iu,'@vfx-artist'],
   [/\b(?:lighting|light rig)\b/iu,'@lighting-artist'],
+  [/\b(?:draping|drape|mantle|cape|crosswind|scarves|scarf|cloth physics|moving fabric)\b/iu,'drape'],
   [/\b(?:cloth|clothing|costume\w*|makeup|fashion)\b/iu,'wardrobe'],
   [/\b(?:rigging|mocap|motion capture)\b/iu,'@rigging-specialist animate'],
   [/\b(?:narrat\w*|voice[- ]?(?:acting|over)|casting)\b/iu,'@casting-director @voice-specialist'],
