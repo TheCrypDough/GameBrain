@@ -42,7 +42,7 @@ test('landscape film is private, pinned once, cut on cumulative frames and recov
   function project(title){return s.createProject({title,media:'film',creator:'Studio',description:'Opening'});}
   const p=project('Private'),q=project('Other');
   const save=shots=>s.landscapes.save(p,{id:randomUUID(),previous:null,copied:null,workflow:null,
-    sources:[],title:'Flight',data:{kind:landKind,land:originalLand,...(shots.length&&{style:preset('anime')}),frame:{turn:46,distance:211,tilt:17,clock:1},shots}});
+    sources:[],title:'Flight',data:{kind:landKind,land:originalLand,...(shots.length&&{style:preset('anime'),surface:'alpine'}),frame:{turn:46,distance:211,tilt:17,clock:1},shots}});
   const plain=save([]),take=save([shot,{start:end,frames:13,motion:'ease'}]);
   assert.throws(()=>s.landscapeMovies.record(q,take.id),{status:404});
   assert.throws(()=>s.landscapeMovies.record(p,plain.id),{status:409});

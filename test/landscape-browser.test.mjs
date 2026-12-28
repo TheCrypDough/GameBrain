@@ -122,6 +122,13 @@ test('the landscape editor keeps an orbit and a weather beat from phone through 
     assert.equal(still.readUInt32BE(20),648);
     assert.ok(still.length>20000);
     assert.ok(still.equals(storm),'returning from Above restores the same shoreline and reflection');
+    assert.equal(file.surface,'grove');
+    await el('tab=Terrain').tap();
+    await el('surface').selectOption('autumn');
+    assert.ok(!(await download('still')).equals(still));
+    await el('surface').selectOption('grove');
+    assert.ok((await download('still')).equals(still));
+    await el('tab=Sky').tap();
     await el('style').selectOption('comic');
     await el('mix').fill('76');
     await el('texture').selectOption('hatch');

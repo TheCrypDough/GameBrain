@@ -1,6 +1,7 @@
 import * as T from '../cast/three.module.js';
 import {lensPass} from '../figure/stage-material.mjs';
-import {uniforms,light,skyDome,groundShader,seaShader,plantShader} from './light.mjs';
+import {canopy} from './canopy.mjs';
+import {uniforms,light,terrainPaint,skyDome,groundShader,seaShader,plantShader} from './light.mjs';
 import {relief,woodland,rainfall,shadows} from './mesh.mjs';
 
 export const frames={
@@ -39,6 +40,10 @@ function eye(view,grid,plan){
 export function landscapeScene(canvas){
   const gpu=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true});
   // Landscape shaders already return display RGB. Film stage supplies linear light.
+  // A failed program normally logs to the console and skips a draw. Never
+  // encode the remaining layers as if they were the complete landscape.
+  let failed=false;
+  gpu.debug.onShaderError=()=>{failed=true;};
   const grade=lensPass(gpu,true);
   const camera=new T.PerspectiveCamera(48,16/9,.25,2600);
   const scene=new T.Scene(),u=uniforms(),rain=rainfall(),sky=skyDome(u);
@@ -58,12 +63,13 @@ export function landscapeScene(canvas){
       land.geometry=relief(grid);
       sea.geometry=land.geometry;
     },
-    setPlants(plants){
+    setPlants(plants,surface='classic'){
+      terrainPaint(u,surface);
       shadeAt=null;
       roots=plants;
       trees.geometry.dispose();
       trees.visible=plants.length>0;
-      trees.geometry=trees.visible?woodland(plants):new T.BufferGeometry();
+      trees.geometry=!trees.visible?new T.BufferGeometry():surface==='classic'?woodland(plants):canopy(plants,surface);
     },
     render({data,plan,grid,state,view,style,compare=false}){
       light(u,data,plan,state);
@@ -101,6 +107,7 @@ export function landscapeScene(canvas){
         u.reflected.value=0;
       }
       grade.render(scene,camera,canvas.width,canvas.height,1,0,style,compare);
+      if(failed)throw new Error('This graphics device could not render all landscape layers.');
     },
     dispose(){
       const resources=new Set();

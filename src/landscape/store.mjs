@@ -2,6 +2,7 @@ import {StudioError,required} from '../studio-fields.mjs';
 import {validSelection,verifyChoices} from '../figure/proposals.mjs';
 import {landKind,readLand,readView} from './plan.mjs';
 import {readMove} from './move-design.mjs';
+import {surfaceData} from './surfaces.mjs';
 import {landDirection} from './direction.mjs';
 import {stageProfile,sameGrade} from '../figure/stage-style.mjs';
 import {shotData} from './shots.mjs';
@@ -39,7 +40,7 @@ function frameOf(data){
     const land=readLand(data);
     const {clock,position}=readView(data);
     if(!position)throw new Error('Choose a camera position.');
-    return {kind:landKind,land,frame:{...position,clock},...shotData(data),...landDirection(data)};
+    return {kind:landKind,land,frame:{...position,clock},...shotData(data),...surfaceData(data),...landDirection(data)};
   }catch(error){throw new StudioError(error.message);}
 }
 const labels='id,series,title,version,created_at';

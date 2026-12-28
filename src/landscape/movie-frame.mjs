@@ -13,7 +13,7 @@ export function setup({recipe,width,height}){
   const frames=cameraFrames(recipe,{water:plan.water,ground:(x,y)=>floorAt(grid,x,y)});
   const scene=landscapeScene(canvas);
   scene.setGrid(grid);
-  scene.setPlants(landscapePlants(grid,plan));
+  scene.setPlants(landscapePlants(grid,plan),recipe.surface);
   let valid=true;
   canvas.addEventListener('webglcontextlost',()=>{valid=false;});
   return index=>{

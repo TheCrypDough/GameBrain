@@ -158,10 +158,16 @@ export function fieldTrip(root,recording){
     mapView=trailMap(map,site);
     scene??=landscapeScene(screen);
     scene.setGrid(grid);
-    scene.setPlants(plants);
+    scene.setPlants(plants,recipe.surface);
     opened=true;
     reset();
-    draw();
+    try{draw();}
+    catch(error){
+      close();
+      scene.dispose();
+      scene=null;
+      throw error;
+    }
     if(!portable)root.showModal();
     screen.focus({preventScroll:true});
     if(design&&shots)shots.plan();
