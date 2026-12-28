@@ -1,10 +1,10 @@
 import {atlas,tile} from './atlas.mjs';
 import {places} from './track.mjs';
-import {opportunities,directions} from './party-rules.mjs';
+import {opportunities,directions,tieBreaker} from './party-rules.mjs';
 
 const get=name=>document.querySelector('[data-pq-'+name+']');
 const canvas=get('map'),draw=atlas(canvas);
-const {data,...first}=JSON.parse(get('state').dataset.pqState);
+const {data,rules,...first}=JSON.parse(get('state').dataset.pqState);
 const colors=['#ffd052','#87edcf','#f899b8','#a8caff'];
 const label=seat=>'P'+(seat+1),set=(name,text)=>{get(name).textContent=text;};
 const url=location.pathname+'/live';
@@ -77,7 +77,7 @@ function render(){
   const {step,group,feed}=room;
   const player=group.heroes[Math.max(0,seat)];
   const won=group.heroes.every(m=>m.finished);
-  const {line,goal}=directions(data,group,Math.max(0,seat));
+  const {line,goal}=directions(data,group,Math.max(0,seat),rules);
   set('who',seat<0?'Watching':label(seat)+' · '+data[places[player.here]]);
   set('step','Move '+step);
   set('goal',won?'Party across the pass':seat<0?'Choose a free seat':goal);
@@ -88,9 +88,9 @@ function render(){
   set('speaker',seat>=0||won?line.speaker:'Party quest');
   set('line',seat>=0||won?line.text:data.offer);
   set('vote',ending?'Party decision · '+data[ending]:group.finder!==null?
-    group.votes.filter(Boolean).length+' / '+group.votes.length+' voted · '+label(group.finder)+' breaks ties':'');
+    group.votes.filter(Boolean).length+' / '+group.votes.length+' voted · '+label(tieBreaker(group,rules))+' breaks ties':'');
   seats();team(room);map(group,player);
-  showMoves(seat<0?[]:opportunities(data,group,seat),step);
+  showMoves(seat<0?[]:opportunities(data,group,seat,rules),step);
   get('feed').replaceChildren(...feed.map(entry=>{
     const row=document.createElement('li');
     row.textContent=entry.step+' · '+label(entry.seat)+' · '+entry.label;

@@ -141,6 +141,53 @@ async function directProduction(t,key='animate',live=false){
   return {s,p,rows:result,packets,saved,reply};
 }
 
+test('select a team in the phone lobby, preserve a private rule and start with six credited settings',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
+  const {s,p,saved}=await directProduction(t,'online');
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  await page.getByText('Set up party play →').tap();
+  await page.getByText('Save a new quest and set up play').tap();
+  await page.locator('[data-ac-team] summary').first().tap();
+  await page.locator('select[name="hold"]').selectOption('45');
+  await page.locator('[data-ac-group]').first().tap();
+  const selected=page.locator('[data-ac-chosen] a');
+  assert.equal(await selected.count(),6);
+  assert.ok((await selected.first().getAttribute('href')).startsWith('/studio/projects/'+p+'/missions/'));
+  assert.equal(await page.locator('select[name="hold"]').inputValue(),'45');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.getByText('Start private party').tap();
+  await page.waitForURL('**/parties/play/*');
+  const room=s.parties.open(p,page.url().split('/').at(-1));
+  assert.equal(room.rules.hold,45);
+  assert.equal(room.credits.length,6);
+  assert.equal(room.workflow,saved.id);
+  assert.deepEqual(errors,[]);
+});
+
+test('online lead and five specialties direct a playable party and pass receipt semantics to testing',async t=>{
+  const {s,p,saved,reply}=await directProduction(t,'online');
+  assert.deepEqual(reply.plan.inputs.map(v=>v.field),['record','write']);
+  const {runs}=s.parties.source(p,saved.id);
+  const entries=runs[0].people.flatMap(v=>v.settings);
+  assert.equal(runs[0].people.length,5);
+  assert.equal(entries.length,7);
+  const data=Object.fromEntries(entries.map(({control,value})=>[control,value]));
+  const take=s.parties.starter(p,saved.id,randomUUID());
+  assert.equal(s.parties.menu(p,saved.id).rows[0].id,take.id);
+  const proposal={workflow:saved.id,data,sources:entries.map(row=>row.token)};
+  const make=(id,body)=>s.parties.create(p,take.id,id,data.size,body);
+  const id=randomUUID(),room=make(id,proposal);
+  assert.equal(room.credits.length,7);
+  assert.equal(room.rules.hold,data.hold);
+  const changed={...proposal,data:{...data,hold:data.hold===18?45:18}};
+  assert.throws(()=>make(id,changed),/different settings/);
+  assert.throws(()=>make(randomUUID(),changed),/matching contributor/);
+  assert.throws(()=>make(randomUUID(),{...proposal,workflow:null}),/reply changed/);
+  assert.throws(()=>s.parties.source(p,reply.id),/shared world/);
+  changed.sources=entries.filter(r=>r.control!=='hold').map(r=>r.token);
+  assert.equal(make(randomUUID(),changed).credits.length,6);
+});
+
 test('five first-person specialists propose an editable course and pass aiming guidance to accessibility QA',async t=>{
   const {s,p,saved,reply}=await directProduction(t,'shooter');
   const {data,crew}=s.levels.view(p,null,saved.id);

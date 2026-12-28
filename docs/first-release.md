@@ -237,9 +237,11 @@ To film the level, keep a GLB set in the project Library and open it on **Film s
 
 Save an RPG quest and choose **Play together**. Set two, three or four seats. Each signed-in Studio window can control one seat at a time. Click **New window** to play in another tab, or **Switch seats** to rehearse alone. This is a private rehearsal. Keep Studio access private. Offline and published versions remain single-player.
 
-Gather and meet to give supplies to another player. Once anyone recovers the relic, bring everyone to the tower and vote. Every seat gets one vote and can change it until the last player votes. The finder breaks ties. Return for individual rewards and earn any missing XP before crossing the pass. The entire party must cross to finish.
+Start with the defaults or ask **Keep a shared world consistent** in Workspace. Choose **Set up party play** from the workflow to bring the replies to a saved quest or a new editable map. The MMORPG Specialist sets the seats and starting supplies. The Multiplayer Engineer sets trading distance and the tie-break. Online Services chooses how long to hold a disconnected seat. The Database Engineer sizes the visible journal. The Test Engineer picks the rehearsal. Try a group, keep individual settings or change them. **Rehearsal** in the room shows the final rules and their contributors.
 
-The Studio records up to 4,096 moves per room. A lost connection releases a seat after 18 seconds. Resume from the same saved quest version and choose that seat. Reconnecting does not replay a move if the server already saved it. If the party moved before your choice arrived, read the new position and choose again.
+With the defaults, gather and meet to give supplies to another player. Once anyone recovers the relic, bring everyone to the tower and vote. Every seat gets one vote and can change it until the last player votes. The finder breaks ties. Return for individual rewards and earn any missing XP before crossing the pass. The entire party must cross to finish.
+
+The Studio records up to 4,096 moves per room. A lost connection releases a seat after 18 seconds by default. A director can choose 30 or 45 seconds before starting. Resume from the same saved quest version and choose that seat. Reconnecting does not replay a move if the server already saved it. If the party moved before your choice arrived, read the new position and choose again.
 
 ### Build a side-scrolling level
 
