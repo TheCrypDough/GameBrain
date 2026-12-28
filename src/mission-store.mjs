@@ -61,6 +61,8 @@ import { canConveneLeads, canPlanCanvasReply, leadReviewTeam, leadScopeMessage, 
 import { councilSkillIds, roleSkill, skillPlanningWork } from './role-skills.mjs';
 import { isSubscription, ProviderError } from './subscriptions/host.mjs';
 import { assertSubscriptionScope, canvasTextSource } from './subscriptions/registry.mjs';
+import {crewCritiques} from './workspace/critique-store.mjs';
+import {priorReadings} from './workspace/critique.mjs';
 import { canConveneCouncil, councilScorePairs, councilSeats, councilSpecialist } from './review-council.mjs';
 import { confirmedReplyServiceSql, createSpecialistConversations, specialistMessageLimit } from './specialist-conversations.mjs';
 import { selectedReply } from './crew-clarification.mjs';
@@ -245,7 +247,7 @@ const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('te
   inputs?.every(input => scope.agents.includes(input?.desktopStartupAssignment?.agentId ?? desktopStartupSpecialist.id));
 
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards, designs, storyBible, manuscript, {storyLab, firstReaders, chapterReels}) {
+  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards, designs, storyBible, manuscript, {storyLab, firstReaders, chapterReels, workflows}) {
   const teamChecks = createTeamChecks(db, canvasOption, browserReports);
   const revisionCrew = createRevisionCrew(db, canvas, playableFilms, canvasOption);
   const crewTests = createCrewTests(db, write, canvasOption, revisionCrew);
@@ -1012,7 +1014,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       throw new StudioError('The art mission keeps the selected specialist and source image.', 409);
     }
     if (consultations.byMission(missionId)) throw new StudioError('Use the specialist conversation to send another question.', 409);
-    if (db.prepare('SELECT 1 FROM revision_council WHERE mission_id = ?').get(missionId)) {
+    if (db.prepare('SELECT 1 FROM revision_council WHERE mission_id = ?').get(missionId)||
+        db.prepare('SELECT 1 FROM workflow_review WHERE mission = ?').get(missionId)) {
       throw new StudioError('The review council keeps its judges and improvement handoff in order.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.leadReview') IS NOT NULL").get(missionId)) {
@@ -6674,6 +6677,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
+    critiques:crewCritiques({db,write,scope,workflows,create,insertTask,startReady}),
     revisionCouncils(projectId, revisionId) {
       return db.prepare(`
         SELECT m.id, m.state, m.created_at,
@@ -7354,6 +7358,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const input = task.input && JSON.parse(task.input);
           return input?.godotPackage || input?.godotDesktop;
         }),
+        draftReview:firstInput?.council?.workflow?firstInput.council:null,
         automaticCouncilScopeId: firstInput?.council?.automaticScopeId, editorRetestOutcomes,
         editorBatchBuild: editorRetests && steps.find(task => task.action === 'build'),
         browserQa: steps.some(task => task.agent_id === browserQaSpecialist.id),
@@ -7571,6 +7576,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           if (input?.canvasReplyRequest && input.canvasReplyRequest.scopeId !== current.id) {
             throw new StudioError('The project scope changed. Open the Canvas reply to draft a new plan.', 409);
+          }
+          if (input?.council?.reviewScope && input.council.reviewScope !== current.id) {
+            throw new StudioError('Review permissions changed. Create another draft review from the workflow.',409);
           }
           if (input?.council?.automaticScopeId && input.council.automaticScopeId !== current.id) {
             throw new StudioError('The scope changed after the automatic review was drafted. Open the revision to draft another review.', 409);
@@ -8260,6 +8268,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         SELECT t.specialist, r.answer, json_extract(t.input, '$.leadReview.roleId') AS department,
           json_extract(j.result, '$.departmentAdvice.nominee') AS nominee,
           json_extract(t.input, '$.council.seat') AS council_seat,
+          CASE WHEN j.answer=r.answer THEN json_extract(j.result,'$.workflowVerdict') END AS workflow_verdict,
           json_extract(j.result, '$.councilJudgment') AS council_judgment
         FROM mission_task t JOIN mission_run r ON r.task_id = t.id
         LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama' AND j.status = 'completed'
@@ -8267,7 +8276,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           AND (NOT ? OR t.position = 1)
         ORDER BY t.position DESC LIMIT ?
       `).all(claim.mission_id, claim.position, useLaunchLead ? 1 : 0, priorLimit + (carryBrief ? 1 : 0));
-      if (input?.council?.seat==='improvement') {
+      if (input?.council?.seat==='improvement'&&input.council.workflow) {
+        const judges=priorReadings(input.council.packet,prior.toReversed());
+        if(!judges)return {blockedReason:'Start a new draft review with two complete independent readings.'};
+        input.council.judges=judges;
+      } else if (input?.council?.seat==='improvement') {
         const readings=prior.toReversed().map(row=>({
           seat:row.council_seat, ratings:row.council_judgment && JSON.parse(row.council_judgment)
         }));

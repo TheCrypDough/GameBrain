@@ -15,6 +15,8 @@ import {createProductionRunner} from '../src/production-runner.mjs';
 import {studioWorkReview} from '../src/creative-review.mjs';
 import {findSpecialist,specialistConsultant} from '../src/specialist-roster.mjs';
 import {roleSkill} from '../src/role-skills.mjs';
+import {draftStamp} from '../src/workspace/critique-store.mjs';
+import {councilSpecialist} from '../src/review-council.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
 import {produceContribution,fieldList,readContribution,workShape} from '../src/workspace/contribution.mjs';
 
@@ -36,6 +38,7 @@ async function exercise(t,{key='characters',ordered=false,live=false,replace=fal
   const configured=live?createOllamaBackend({model:process.env.GAMEBRAIN_TEST_IDEA_OPENBOT}):fixture(async({messages,format})=>{
     const packet=JSON.parse(messages[1].content);
     packets.push(packet);
+    if(packet.sources)return answers(format,packet);
     const data=Object.fromEntries(format.required.map((id,i)=>[id,packet.crew?
       ['Propose one motive for the clerk.','Write a response grounded in that motive.'][i]:textFor(id)]));
     return respond(data);
@@ -46,7 +49,7 @@ async function exercise(t,{key='characters',ordered=false,live=false,replace=fal
     localText:createLocalTextRunner({jobs:s.ollamaJobs,backend})});
   const worker=createMissionWorker({missions:s.missions,runner,interval:0});
   t.after(async()=>{await worker.stop();await runner.stop();s.close();await rm(root,{recursive:true,force:true,maxRetries:3});});
-  const scopeId=s.missions.saveScope(p,{workspace:root,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id]});
+  const scopeId=s.missions.saveScope(p,{workspace:root,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id,councilSpecialist.id]});
   const {lead,goal,test,jobs}=workflows.get(key);
   const plan={key,lead,goal,test,brief:brief??'A station clerk promised to hold a parcel until midnight. A stranger wants it.',
     jobs:structuredClone(jobs.slice(0,limit))};
@@ -78,7 +81,7 @@ async function exercise(t,{key='characters',ordered=false,live=false,replace=fal
     if(live)t.diagnostic(r.specialist+' · '+r.answer);
   }
   assert.doesNotMatch(JSON.stringify(packets),/Private evidence|Private title|Hidden context/);
-  return {s,p,plan,mission,saved,packets,results,draft};
+  return {s,p,plan,mission,saved,packets,results,draft,runner,worker,scopeId};
 }
 
 test('independent specialists receive only shared facts and their assigned question, with a separate usable draft',async t=>{
@@ -353,6 +356,118 @@ test('a phone creator fills an NPC from a crew, undoes an insert and edits befor
   const result=await Promise.all([page.waitForNavigation(),native.click()]);
   assert.equal(result[0].status(),200);
   assert.match(page.url(),new RegExp('/characters/'+entity+'/studio$'));
+  assert.deepEqual(errors,[]);
+});
+
+function answers(format,packet){
+  const output={at:'D1.loop',against:packet.brief?'brief':'D2.systems',
+    why:'It obscures the moment of control.',test:'Release once and compare the landing.'};
+  const owns=format.required.includes('owner');
+  return respond(owns?{...output,owner:'Gameplay Designer',change:'Close the sail on release.'}:
+    {...output,finding:'The action could need two different inputs.'});
+}
+
+function pick(s,p,workflow,scope){
+  const tasks=s.workflows.details(p,workflow).threads[0].tasks.filter(t=>t.contribution).slice(0,2);
+  return {request:randomUUID(),scope,includeBrief:false,focus:'Do these actions agree?',
+    drafts:tasks.map(task=>({id:task.id,stamp:draftStamp(task)}))};
+}
+
+async function judge(t,{s,p,mission,worker,runner,live=false}){
+  const review=s.missions.details(p,mission);
+  assert.deepEqual(review.tasks.map(task=>task.specialist),['Audience Experience Judge','Production Evidence Judge','Improvement Council']);
+  if(review.state==='draft'){
+    assert.equal(await worker.tick(),false);
+    s.missions.authorize(p,mission,'mission',review.reviewKey);
+  }
+  for(const task of review.tasks){
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+    const current=s.missions.details(p,mission).tasks.find(row=>row.id===task.id);
+    assert.equal(current.run_state,'completed',current.last_error??current.answer);
+    if(live)t.diagnostic(task.specialist+' · '+current.answer);
+  }
+  assert.ok(s.missions.details(p,mission).complete);
+}
+
+test('independent local judges get selected fields only and the council compares both before suggesting a change',async t=>{
+  const ctx=await exercise(t,{key:'design',limit:4});
+  const {s,p,saved,packets,scopeId}=ctx;
+  const jury=s.missions.critiques,body=pick(s,p,saved.id,scopeId);
+  const mission=jury.request(p,saved.id,body);
+  assert.equal(jury.request(p,saved.id,body),mission);
+  assert.throws(()=>jury.request(p,saved.id,{...body,includeBrief:true}),{status:409});
+  const q=s.createProject({media:'game',title:'Other',description:'Hidden context',creator:'Studio'});
+  assert.throws(()=>jury.recent(q,saved.id),{status:404});
+  const revised={...body,request:randomUUID()};
+  const first=body.drafts[0];
+  assert.throws(()=>jury.request(p,saved.id,{...revised,drafts:[first,first]}),{status:400});
+  assert.throws(()=>jury.request(p,saved.id,{...revised,drafts:[{...first,stamp:'1'.repeat(64)}]}),{status:409});
+  assert.throws(()=>jury.request(p,saved.id,{...revised,drafts:[{...first,id:randomUUID()}]}),{status:409});
+  assert.throws(()=>jury.request(p,saved.id,{...revised,scope:randomUUID()}),{status:409});
+  assert.equal(jury.recent(p,saved.id).length,1);
+  const prior=packets.length;
+  await judge(t,{...ctx,mission});
+  const messages=packets.slice(prior);
+  assert.equal(messages.length,3);
+  for(const message of messages){
+    assert.equal(message.focus,body.focus);
+    assert.equal(message.sources['D1.loop'].text,textFor('loop'));
+    assert.equal(message.sources['D2.systems'].text,textFor('systems'));
+    assert.doesNotMatch(JSON.stringify(message),/Private evidence|Hidden context|station clerk|earlier promise|Proposal for controls|stamp is visible|Ask again after|PRIVATE/);
+  }
+  assert.equal(messages[0].judges,undefined);
+  assert.deepEqual(messages[0],messages[1]);
+  assert.deepEqual(messages[2].judges.map(row=>row.seat),['experience','evidence']);
+  const report=jury.recent(p,saved.id)[0];
+  assert.equal(report.readings.length,3);
+  assert.equal(report.readings[2].state,'completed');
+  assert.match(report.readings[2].answer,/Close the sail/);
+  assert.equal(s.workflows.open(p,saved.id).latest.result,'Private evidence');
+  assert.equal(s.gameDesign.latest(p),null);
+  const {workspace}=s.missions.scope(p);
+  const automatic=s.missions.saveScope(p,{workspace,mode:'yolo',actions:['plan'],agentIds:[councilSpecialist.id]});
+  const second=jury.request(p,saved.id,{...revised,scope:automatic,includeBrief:true});
+  const info=s.missions.details(p,second);
+  assert.equal(info.state,'ready');
+  assert.equal(info.draftReview.packet.brief,saved.plan.brief);
+});
+
+test('a phone creator chooses draft material before preparing a review, then copies an improvement into a private unsaved note',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+  const ctx=await exercise(t,{key:'design',limit:3});
+  const {s,p,saved}=ctx;
+  const {page,errors}=await visit(t,s,p,saved.id);
+  const url=page.url();
+  const rows=page.locator('[data-delivery]');
+  const plan=page.locator('[data-request-review]');
+  assert.equal(await plan.isDisabled(),true);
+  for(const i of [0,1])await rows.nth(i).getByRole('checkbox').check();
+  await plan.click();
+  const dialog=page.locator('[data-critique]');
+  assert.equal(await dialog.locator('input[name=brief]').isChecked(),false);
+  assert.equal(await dialog.locator('[data-selected-text] dd').count(),4);
+  await dialog.locator('[name=brief]').check();
+  await dialog.locator('[name=question]').fill('Do the inputs agree?');
+  await dialog.locator('[type=submit]').click();
+  const link=dialog.locator('[data-created] a');
+  await link.waitFor();
+  const path=await link.getAttribute('href'),mission=path.split('/').at(-1);
+  assert.equal(s.missions.details(p,mission).state,'draft');
+  const [review]=await Promise.all([page.waitForEvent('popup'),link.click()]);
+  review.setDefaultTimeout(4000);
+  const back=review.getByRole('link',{name:/Back to draft reviews/});
+  await back.waitFor();
+  assert.equal(await review.getByText('Add specialist task',{exact:true}).count(),0);
+  await judge(t,{...ctx,mission});
+  await back.click();
+  await review.locator('[data-use-reading]').last().click();
+  assert.equal(review.url(),url+'#draft-reviews');
+  assert.match(await review.locator('[name=result]').inputValue(),/Close the sail/);
+  assert.equal(s.workflows.open(p,saved.id).latest.result,'Private evidence');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
   assert.deepEqual(errors,[]);
 });
 

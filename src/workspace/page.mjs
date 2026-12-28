@@ -1,5 +1,6 @@
 import {panorama} from './panorama.mjs';
 import {makeLink,outputHistory,outputContent} from './output-page.mjs';
+import {critiqueForm,critiqueShelf} from './critique-page.mjs';
 import {discussions} from './replies.mjs';
 import {workflows} from './workflows.mjs';
 import {destinations} from './directory.mjs';
@@ -192,6 +193,7 @@ function detail(view,base,e){
       ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}">Open ${e(tool.name)}</a>`:''}
       <a href="${url}">Edit a copy</a>
       ${details.threads.length?`<a href="#team-work">Crew replies (${details.threads.reduce((n,t)=>n+t.tasks.filter(r=>r.state==='completed').length,0)})</a>`:''}
+      ${view.reviews?.length?'<a href="#draft-reviews">Draft reviews</a>':''}
       <a href="#creator-decision">Record a result</a>
     </div>
     <p class="ws-caption">${capabilities.chat?'In order, a lead guides the group through the full brief. Separately, each contributor gets the shared facts and their own assignment if the message is unchanged. Review before sending in Canvas.':
@@ -212,6 +214,8 @@ function detail(view,base,e){
       }).join('')}</ol>
       <h3>Check the result</h3><p>${e(test)}</p>
       ${discussions(details,base,e)}
+      ${critiqueForm(details,base,view.council,e)}
+      ${critiqueShelf(view.reviews,base,e)}
     </div>
     <div>
       ${outputHistory(view,base,e)}

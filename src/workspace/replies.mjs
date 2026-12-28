@@ -1,3 +1,4 @@
+import {draftStamp} from './critique-store.mjs';
 import {fieldList} from './contribution.mjs';
 
 function card(task,base,id,e){
@@ -9,7 +10,7 @@ function card(task,base,id,e){
   }
   const {shape,fields}=task.contribution;
   return `<li data-task="${task.id}" data-delivery="${task.id}">${open}
-    <label class="ws-select"><input type="checkbox" data-piece="${e(JSON.stringify({role:task.specialist,shape,fields}))}"> Include in export</label>
+    <label class="ws-select"><input type="checkbox" data-piece="${e(JSON.stringify({role:task.specialist,shape,fields}))}" data-stamp="${draftStamp(task)}"> Select draft</label>
     <dl>${fieldList(shape).map(([key,name])=>`<div>
       <dt>${e(name)}</dt><dd dir="auto">${e(fields[key])}</dd>
     </div>`).join('')}</dl>
@@ -28,8 +29,9 @@ export function discussions(details,base,e){
     <p role="status" data-notice></p>
     ${ready.length?`<div class="ws-deliveries">
       <h3>${ready.length} draft${ready.length===1?'':'s'} from the crew</h3>
-      <p>Review each proposal against the work. Select the drafts to take with you. Your request, decisions, files and account details are excluded. The text may quote your brief.</p>
-      <div class="ws-line"><button type="button" data-export="text" disabled>Save text</button>
+      <p>Review each proposal against the work. Select drafts to compare or export. Your request, decisions, files and account details are excluded. The text may quote your brief.</p>
+      <div class="ws-line"><button type="button" data-request-review disabled>Review selected</button>
+        <button type="button" data-export="text" disabled>Save text</button>
         <button type="button" data-export="json" disabled>Save JSON</button>
         <span data-selected role="status">None selected</span></div>
       <p role="alert" data-export-error></p>

@@ -340,7 +340,9 @@ import {workspaceSchema,projectWorkflows} from './workspace/store.mjs';
 
 import {workSchema,workflowOutputs} from './workspace/output-store.mjs';
 
-export const studioSchemaVersion = 174;
+import {critiqueSchema} from './workspace/critique-store.mjs';
+
+export const studioSchemaVersion = 175;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -559,6 +561,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 171) db.exec(lookSchema);
       if (version <= 172) db.exec(workspaceSchema);
       if (version <= 173) db.exec(workSchema);
+      if (version <= 174) db.exec(critiqueSchema);
     });
   } catch (error) {
     db.close();
@@ -881,7 +884,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const firstReaders=createFirstReaders(db,write,storyPaths,webBuild,npcCards,storyLab);
   const designs = characterDesigns(db, write, { library, npcCards, content });
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards, designs, storyBible, manuscript, {storyLab, firstReaders, chapterReels});
+    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards, designs, storyBible, manuscript, {storyLab, firstReaders, chapterReels, workflows});
   const teamRetests = createTeamRetests(db, write, missions.teamChecks);
   const feedbackFollowups = createFeedbackFollowupStore(db, write, workbench, insertFeedback);
 

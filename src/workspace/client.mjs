@@ -1,3 +1,4 @@
+import {connectCritique} from './critique-client.mjs';
 import {writeCopy} from './write-copy.mjs';
 import {reviewDeliveries} from './deliveries.mjs';
 
@@ -338,6 +339,7 @@ writeCopy(root,request);
 if($('decision')){
   record($('decision'));
   reviewDeliveries(root);
+  connectCritique(root,request);
 }
 if($('tools'))toolSearch($('tools'));
 if($('request'))void compose();

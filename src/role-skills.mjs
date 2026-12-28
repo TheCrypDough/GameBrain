@@ -5,7 +5,7 @@ import { asksForContribution } from './skill-contributions.mjs';
 import { assignmentAdvice, matchesRelatedCheck } from './skill-first-check-topics.mjs';
 
 // These seats have a different evidence boundary from conversations. They
-// participate only in revision review and cannot be added to a creator's crew.
+// participate in revision and draft review and cannot be added to a creator's crew.
 export const councilSkillIds = Object.freeze({
   experience: 'audience-experience-judge',
   evidence: 'production-evidence-judge',
