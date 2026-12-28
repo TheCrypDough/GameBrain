@@ -27,7 +27,7 @@ function passOptions(row,e){
         <select data-pr-after><option value="">Independently</option></select>
       </label>
       <div data-pr-pass hidden>
-        <p>${row.work?'A new version will keep your assignments. ':''}Share these answers with everyone in this step. Choose up to three. They stay proposals unless already fixed by you.</p>
+        <p>${row.plan.locks?'A new version will keep your assignments and fixed choices. ':row.work?'A new version will keep your assignments. ':''}Share these answers with everyone in this step. Choose up to three. They stay proposals unless already fixed by you.</p>
         <div data-pr-fields></div>
         <p data-pr-problem role="alert"></p>
       </div>

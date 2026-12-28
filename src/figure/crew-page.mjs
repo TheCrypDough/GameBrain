@@ -32,6 +32,7 @@ export function crewPanel(crew,saved,base,e,{object='actor',back='See actor'}={}
     <div data-ac-chosen aria-live="polite"></div>
     ${crew.runs.map(({mission,people},i)=>`<details${i===0?' open':''} class="ac-run">
       <summary>${i===0?'Latest replies':'Earlier replies '+i} · ${people.length}</summary>
+      ${people.flatMap(p=>p.differences??[]).map(d=>`<p class="ac-hint" data-check-brief><strong>Compare ${e(d.label)}</strong> · Request mentions ${e(d.request)} · Proposed ${e(d.proposal)}</p>`).join('')}
       ${comparison(people,e)}
       <div class="ac-links"><button type="button" data-ac-group data-ac-try="${people.flatMap(p=>p.settings.map(s=>s.token)).join(' ')}">Try this group</button>
         <a href="${base}/missions/${mission}">Mission →</a></div>

@@ -7,6 +7,8 @@ import {roleSkill} from '../role-skills.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {promised} from './deliverable.mjs';
 import {workShape} from './contribution.mjs';
+import {choiceFields} from './decisions.mjs';
+import {menuHints} from './menu-hints.mjs';
 import {craftId} from './crafts/index.mjs';
 import {trialSeats} from '../encounter/qa-roles.mjs';
 import {earlierPlatform} from '../levels/roles.mjs';
@@ -39,7 +41,8 @@ const intent={
 };
 const index=Array.from(workflows.values(),w=>{
   const ids=[w.lead,...w.jobs.map(([id])=>id)];
-  return {w,ids,terms:tokens(w.title+' '+w.terms)};
+  const options=choiceFields(w).filter(f=>f.options);
+  return {w,ids,options,terms:tokens(w.title+' '+w.terms)};
 });
 
 export function roster(){
@@ -58,6 +61,7 @@ function score(entry,input,requested,split,media){
   const hits=requested.filter(id=>ids.includes(id));
   let value=hits.length*10+Number(product)*4;
   if(requested.length===1&&intent[requested[0]]===w.key)value+=4;
+  if(w.key==='drape'&&input.has('cloth')&&input.has('physics'))value+=14;
   if(w.key==='board'&&(input.has('film')||input.has('movie')))value+=2;
   for(const t of terms)if(input.has(t))value+=2;
   if(split&&['narrative','adaptation','play'].includes(w.key))value+=7;
@@ -82,7 +86,12 @@ export function pitchSuggestion(value,media,key){
   const {matches,namedLeads,omitted,reviews,split}=matchBrief(text);
   const requested=[...namedLeads,...matches];
   const input=tokens(text);
-  const ranked=index.map(row=>({key:row.w.key,points:score(row,input,requested,split,media)}))
+  const ranked=index.map(row=>{
+    // Several matching menu items are a stronger clue than a single
+    // generic term such as "gameplay" in a request about cloth movement.
+    const matched=row.options.length&&!key?menuHints(text,row.options).length:0;
+    return {key:row.w.key,points:score(row,input,requested,split,media)+(matched>1?Math.min(matched,4)*7:0)};
+  })
     .filter(x=>x.points>0).sort((a,b)=>b.points-a.points);
   const primary=key??ranked[0]?.key??'spark';
   const source=workflows.get(primary);

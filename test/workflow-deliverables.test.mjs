@@ -109,13 +109,16 @@ async function producer(t,mode='yolo',live=false){
   return {s,p,scopeId,packets,worker,room,run,submit,control,request};
 }
 
-async function directProduction(t,key='animate',live=false){
+async function directProduction(t,key='animate',live=false,{brief,keep,followup}={}){
   const {s,p,runner,worker,packets}=await localCrewHost(t,key,live,'yolo');
   const {lead,goal,test:check,jobs}=workflows.get(key);
   const plan={key,lead,goal,test:check,jobs,brief:'A courier gives a silent signal for help. The camera must see the gesture, then the hesitation.'};
+  if(brief)plan.brief=brief;
+  if(keep)plan.keep=keep;
   plan.goal+=' Show the change in posture.';
   const prepared={request:randomUUID(),plan};
   const {id,workflow}=s.producer.prepare(p,prepared);
+  if(followup)s.workflows.save(p,{request:randomUUID(),parent:null,plan:followup,stage:{id,position:3,base:null}});
   const room=()=>s.producer.room(p,id,runner);
   const {rows,advice}=room();
   const teams=rows.map(({position,lead,stamp},i)=>({position,stamp,method:lead?'ordered':'separate',...(i&&{after:advice.links[i-1]})}));
@@ -1869,6 +1872,28 @@ test('bring a saved performer to another crew, carry only matching credits and k
   assert.throws(()=>s.actors.save(p,{...bad,fittedFrom:foreign.id}),{status:404});
   assert.throws(()=>s.actors.save(p,{...bad,previous:first.id}));
   assert.deepEqual(errors,[]);
+});
+
+test('a linked team keeps creator choices through the first handoff, flags differences and preserves attribution',async t=>{
+  const brief='Courier mantle. Twill. Strong right crosswind. Run in place. Speed 100%.';
+  const keep=[['rigging-specialist','travel','In place'],['cloth-and-deformation-specialist','weight','Twill']];
+  const followup={key:'solo',role:'blender-build-specialist',brief:'Check the fabric without applying the stack.',
+    keep:[['blender-build-specialist','stack','Leave the armature modifier editable.']]};
+  const {s,p,saved,reply}=await directProduction(t,'drape',false,{brief,keep,followup});
+  assert.deepEqual(reply.plan.locks.map(({role,key,value})=>[role,key,value]),followup.keep);
+  const response=s.workflows.details(p,reply.id).threads.flatMap(t=>t.tasks).find(row=>row.contribution);
+  assert.deepEqual(response.contribution.held,['stack']);
+  assert.equal(response.contribution.fields.stack,followup.keep[0][2]);
+  assert.deepEqual(saved.plan.locks.map(({role,key,value})=>[role,key,value]),keep);
+  assert.equal(reply.plan.inputs[0].value,'Twill');
+  assert.equal(reply.plan.inputs[0].fixed,true);
+  const {crew}=s.actors.view(p,null,null,saved.id);
+  const team=crew.runs[0].people;
+  const opinions=team.flatMap(a=>a.settings);
+  assert.deepEqual(opinions.filter(c=>c.held).map(c=>c.control).sort(),['travel','weave']);
+  const wind=team.flatMap(p=>p.differences).find(d=>d.label==='Crosswind');
+  assert.deepEqual(wind,{label:'Crosswind',request:'Strong right',proposal:'Strong left'});
+  assert.equal(team.flatMap(p=>p.differences).some(d=>d.label==='Travel'),false);
 });
 
 test('a cloth crew proposes seven controls and passes only the specified checks on to Blender',async t=>{

@@ -311,3 +311,17 @@
 .ws .ws-critique p {margin-block:10px}
 .ws-critique button {min-height:42px}
 .ws-source dd {white-space:pre-wrap;overflow-wrap:anywhere}
+.ws .ws-keep {margin:16px 0;padding:0 0 8px;border-bottom:1px solid var(--edge);min-width:0}
+.ws .ws-keep :is(h3,p) {margin-block:6px}
+.ws .ws-keep :is(details,label)[hidden],.ws .ws-keep .ws-line:empty {display:none}
+.ws .ws-keep .ws-line {margin-top:10px;gap:8px}
+.ws .ws-keep button {max-width:100%;min-height:40px;white-space:normal;overflow-wrap:anywhere;text-align:start}
+.ws .ws-keep button[aria-pressed=true] {color:#101917;background:var(--aqua)}
+.ws [data-keep-all] {color:var(--aqua);border-color:var(--aqua)}
+.ws .ws-keep button[aria-pressed=true]::before {content:'✓ ';font-weight:700}
+.ws [data-keep-selected] button {font-size:.86rem;background:transparent;padding:5px 9px;color:var(--aqua)}
+.ws [data-keep-roles] {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));align-items:start;gap:6px 20px}
+.ws [data-keep-roles] details {min-width:0}
+.ws [data-keep-roles] label {margin:0 0 12px}
+.ws [data-keep-roles] :is(input,select){max-width:100%;min-width:0;width:100%}
+.ws .ws-check-brief {border-inline-start:3px solid #ffc867;padding:6px 12px;color:#ffe1a5;overflow-wrap:anywhere}

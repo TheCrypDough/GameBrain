@@ -1,3 +1,4 @@
+import {choiceEditor} from './choice-client.mjs';
 import {combineReplies} from './collect-client.mjs';
 import {producerRoom} from './producer-client.mjs';
 import {setupLineup} from './lineup-client.mjs';
@@ -79,6 +80,11 @@ function assignOne(form){
   const text=form.querySelector('textarea');
   const max=Number(form.dataset.wsMax);
   const purpose=form.querySelector('[data-ws-purpose]');
+  const panel=$('keep',form);
+  const {settings,limit,confirmed}=JSON.parse($('choices',form).dataset.wsChoices);
+  const kept=choiceEditor(panel,refresh);
+  kept.mount(settings,limit,confirmed);
+  const jobs=[[form.dataset.wsSolo,settings[0]?.job]];
   const teaching=()=>purpose?.value==='teach';
   function refresh(){
     const teach=teaching();
@@ -86,35 +92,39 @@ function assignOne(form){
       $(name+'-work').hidden=teach;
       $(name+'-teach').hidden=!teach;
     }
-    const msg=[text.value.trim(),...earlier(),teach?purpose.dataset.teaching:form.dataset.wsFixed].filter(Boolean).join('\n');
+    const problem=teach?'':kept.refresh(text.value.trim(),jobs);
+    if(teach)panel.hidden=true;
+    $('leave',form).hidden=!teach||!kept.lines().length;
+    const msg=[text.value.trim(),...earlier(),...(teach?[]:kept.lines()),teach?purpose.dataset.teaching:form.dataset.wsFixed].filter(Boolean).join('\n');
     $('preview').textContent=msg;
     $('size').textContent=msg.length+' / '+max;
-    for(const b of form.querySelectorAll('button'))b.disabled=msg.length>max;
-    form.querySelector('[role=alert]').textContent=msg.length>max?'Remove a field or shorten the request by '+(msg.length-max)+' characters.':'';
-    return msg.length<=max;
+    for(const b of form.querySelectorAll('button[value]'))b.disabled=!!problem||msg.length>max;
+    form.querySelector('[role=alert]').textContent=problem||(msg.length>max?'Remove a field or shorten the request by '+(msg.length-max)+' characters.':'');
+    return !problem&&msg.length<=max;
   }
   watchParts(refresh);
-  text.oninput=refresh;
+  form.oninput=refresh;
   if(purpose)purpose.onchange=refresh;
   refresh();
-  const controls=[text,...form.querySelectorAll('button,select')];
+  const controls=()=>[text,...form.querySelectorAll('input,button,select')];
   let saved=false;
   window.addEventListener('beforeunload',event=>{
-    if(!saved&&(text.value!==text.defaultValue||purpose&&!purpose.selectedOptions[0].defaultSelected||[...root.querySelectorAll('[data-ws-line]')].some(el=>el.checked!==el.defaultChecked))){event.preventDefault();event.returnValue=true;}
+    if(!saved&&(JSON.stringify(kept.selection().keep??[])!==JSON.stringify(confirmed??[])||text.value!==text.defaultValue||purpose&&!purpose.selectedOptions[0].defaultSelected||[...root.querySelectorAll('[data-ws-line]')].some(el=>el.checked!==el.defaultChecked))){event.preventDefault();event.returnValue=true;}
   });
   window.addEventListener('pageshow',event=>{
     if(!event.persisted)return;
     if(saved){location.reload();return;}
     lockParts(false);
-    for(const node of controls)node.disabled=false;
+    for(const node of controls())node.disabled=false;
+    refresh();
   });
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     if(text.disabled||!refresh())return;
     const draft=event.submitter?.value==='draft';
-    const plan={key:'solo',role:form.dataset.wsSolo,brief:text.value,...(teaching()&&{teach:true}),...handoff()};
+    const plan={key:'solo',role:form.dataset.wsSolo,brief:text.value,...(teaching()?{teach:true}:kept.selection()),...handoff()};
     lockParts(true);
-    for(const node of controls)node.disabled=true;
+    for(const node of controls())node.disabled=true;
     try{
       const {id}=await request(path+'/save',{request:root.dataset.wsId,parent:form.dataset.wsParent||null,plan,...attached});
       saved=true;
@@ -122,7 +132,8 @@ function assignOne(form){
     }catch(error){
       issue(form.querySelector('[role=alert]'),error);
       lockParts(false);
-      for(const node of controls)node.disabled=false;
+      for(const node of controls())node.disabled=false;
+      refresh();
     }
   });
 }
@@ -298,6 +309,7 @@ async function compose(){
   const parent=$('parent')?.dataset.wsParent??null;
   // Keep edited lineups local to this tab. Refinding a crew for the same
   // brief, even after exploring another workflow, must not erase them.
+  const kept=choiceEditor($('keep'),changed);
   const drafts=new Map();
   const draftId=key=>JSON.stringify([key,field.value.trim()]);
   let current=null,serial=0,dirty=false;
@@ -355,11 +367,11 @@ async function compose(){
     return '';
   }
   function values(){
-    return {...drawingPlan(),...handoff(),key:current.key,lead:lead.value,brief:field.value.trim(),goal:$('goal').value.trim(),test:$('test').value.trim(),
+    return {...drawingPlan(),...kept.selection(),...handoff(),key:current.key,lead:lead.value,brief:field.value.trim(),goal:$('goal').value.trim(),test:$('test').value.trim(),
       jobs:[...list.children].map(row=>[row.querySelector('select').value,row.querySelector('textarea').value.trim()])};
   }
   function message(p){
-    return [p.brief,targetLine(p.timing),...earlier(),p.goal,p.test,...p.jobs.map(([id,ask])=>person.get(id).name+' · '+ask)].filter(Boolean).join('\n');
+    return [p.brief,targetLine(p.timing),...earlier(),...kept.lines(),p.goal,p.test,...p.jobs.map(([id,ask])=>person.get(id).name+' · '+ask)].filter(Boolean).join('\n');
   }
   function refresh(){
     if(!current)return;
@@ -369,7 +381,15 @@ async function compose(){
     for(const k of ['poses','rate','frames','last'])$(k).disabled=!data.timing;
     const ids=[data.lead,...data.jobs.map(([id])=>id)];
     const queue=current.requested.filter(id=>!ids.includes(id));
+    const invalidChoice=kept.refresh(data.brief,data.jobs);
     const preview=message(data);
+    const space=current.space;
+    const more=space?Math.max(preview.length-space.team,data.brief.length-space.brief):0;
+    const lacks=space&&!data.jobs.some(([role,job])=>role===space.role&&job===space.job);
+    $('space').hidden=!space||!lacks&&more<=0;
+    if(!$('space').hidden)text($('space'),lacks?'A task needed for the suggested handoff changed. Choose the connection in Producer room.':
+      'The suggested handoff needs room for the full reply. Shorten the brief or team instructions by '+more+
+      ' characters here, or plan the steps independently.');
     const count=data.jobs.length;
     add.disabled=count>=limit;
     $('lead-link').href=base+'/team/'+lead.value;
@@ -379,7 +399,7 @@ async function compose(){
     text($('queue'),queue.length?'Not on this step · '+queue.map(id=>person.get(id).name).join(', '):'');
     const problem=count<2?'Add a second person to make a handoff.':new Set(ids).size!==ids.length?
       'Each person can take one seat. Change the repeated name.':
-      preview.length>characters?'Shorten the message by '+(preview.length-characters)+' characters.':planIssue(data);
+      invalidChoice?invalidChoice:preview.length>characters?'Shorten the message by '+(preview.length-characters)+' characters.':planIssue(data);
     $('save').disabled=!!problem;
     $('prepare').disabled=!!problem;
     text($('failure'),problem);
@@ -484,6 +504,7 @@ async function compose(){
       const review=$('council').firstElementChild.cloneNode(true);
       $('alert').append(review);
     }
+    kept.mount(choice.settings,choice.lockLimit,data.keep);
     lead.value=data.lead;
     $('fixed').checked=!!data.timing;
     $('poses').value=data.timing?.count??4;
