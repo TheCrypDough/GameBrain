@@ -1,3 +1,4 @@
+import {context,occurrences} from './occurrences.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
 export function affectedWork(book,p,chapter){
@@ -6,22 +7,9 @@ export function affectedWork(book,p,chapter){
   return work.passages.length?work:null;
 }
 
-// Only the selected words and a nearby fragment on the same line belong
-// on the review page. Preserve UTF-16 positions from the saved LF draft.
-function context(body,start,end){
-  const left=body.slice(Math.max(0,start-85),start).split('\n').at(-1);
-  const right=body.slice(end,end+85).split('\n')[0];
-  return {
-    before:left.isWellFormed()?left:left.slice(1),
-    text:body.slice(start,end),
-    after:right.isWellFormed()?right:right.slice(0,-1)
-  };
-}
-
 function matches(body,text,at){
   if(!text)throw new StudioError('Choose a nonempty passage.');
-  const positions=[];
-  for(let pos=body.indexOf(text);pos!==-1;pos=body.indexOf(text,pos+1))positions.push(pos);
+  const positions=occurrences(body,text);
   const index=at===null?0:positions.indexOf(at);
   if(index<0)throw new StudioError('Choose a match in this draft.');
   if(!positions.length)return null;

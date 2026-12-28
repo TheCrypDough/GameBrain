@@ -3,6 +3,7 @@ import {sceneFields} from '../story-lab/scene.mjs';
 import {readingPage} from './reading-page.mjs';
 import {crewPanel} from './crew-page.mjs';
 import {stage} from '../story-lab/page.mjs';
+import {reworkPage} from './rework.mjs';
 import {impactLink,impactPage} from './impact-page.mjs';
 import {chapterMapPage} from './chapter-map-page.mjs';
 import {comparisonPage} from './compare-page.mjs';
@@ -112,11 +113,11 @@ function screens(){
     </fieldset>`).join('')}</div></section>
     <p>Studio sets reading time and starts with text cards. You can change the staging, timing and story details in Story lab.</p>`;
 }
-function relink({prior,facts},e){
+function relink({prior,facts,rework},e){
   const current=facts.some(f=>prior.source?.id===f.id&&prior.source?.version===f.version);
   return `<input type="hidden" name="parent" value="${prior.id}">
-    <h3>Compare with the previous source</h3>
-    <p class="ms-quote">${e(prior.passage.text)}</p>
+    ${rework?'':`<h3>Compare with the previous source</h3>
+    <p class="ms-quote">${e(prior.passage.text)}</p>`}
     ${prior.source?`<label>Story bible fact<select name="fact" required>
       ${!current?'<option value="" disabled selected>Choose again after a source change</option>':''}
       <option value="none">Continue without a fact</option>
@@ -131,18 +132,18 @@ function adapt(view,e){
     <input type="hidden" name="id" value="${next}"><input type="hidden" name="decision" value="${c.accepted.id}">
     <input type="hidden" name="start" value="${selection?.start??''}"><input type="hidden" name="end" value="${selection?.end??''}">
     <p class="ms-kicker">Source · v${c.version}</p>
-    <h2>${prior?'Update the source for '+e(prior.scene.title):'Adapt a passage'}</h2>
-    ${prior?'':formatChoice(view)}
+    <h2>${prior?'Update the source for '+e(prior.scene.title):view.previousFilm?'Rework '+e(view.previousFilm.board.title):'Adapt a passage'}</h2>
+    ${view.rework?reworkPage(view,e):prior?'':formatChoice(view)}
     <p>Choose a paragraph or highlight up to 1,100 characters in the chapter.</p>
     <div class="ms-line"><button type="button" class="quiet" data-previous>Previous</button>
       <span data-index></span><button type="button" class="quiet" data-next>Next</button></div>
     <p class="ms-quote" data-excerpt></p>
     <p data-selected aria-live="polite"></p>
     <noscript>Enable JavaScript to select a passage.</noscript>
-    ${prior?relink(view,e):film?filmFieldsPage(crewPanel(view,e)):crewPanel(view,e)+screens()}
+    ${prior?relink(view,e):film?filmFieldsPage(crewPanel(view,e),view.previousFilm,e):crewPanel(view,e)+screens()}
     <div class="ms-line">
       ${prior||film?'':'<button type="button" class="quiet" data-preview-mine disabled>Preview my scene</button>'}
-      <button class="action" type="submit" disabled>${prior?'Save another take':film?'Save storyboard':'Watch and play this scene'}</button>
+      <button class="action" type="submit" disabled>${prior?'Save another take':view.previousFilm?'Save new storyboard':film?'Save storyboard':'Watch and play this scene'}</button>
     </div>
     <p role="status"></p>
   </form>`;

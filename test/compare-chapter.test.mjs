@@ -43,6 +43,52 @@ async function setup(t){
   return {...ctx,store,origin,key,send};
 }
 
+test('reworking an adaptation starts from the earlier board or latest take under a new approval',async t=>{
+  const {p,q,pin,v,book,store,game,board,decision,send,home}=await setup(t);
+  const id=board(pin,'When & <where>'),take=game(pin,{title:'When she waves'});
+  const current=game(pin,{title:'Second tide'},take.id);
+  const standalone=store.chapterFilms.saveShort(p,{id:uuid(),format:'portrait',title:'Unrelated',intent:'Private.',
+    name1:'First',picture1:'Up',notes1:'',frames1:'50',name2:'Two',picture2:'The pier',notes2:'',frames2:'20',
+    name3:'Three',picture3:'Down',notes3:'',frames3:'38'});
+  const seq=store.storyboards.get(p,id);
+  store.storyboards.update(p,id,'up',seq.shots[2].id,{expected:'1'});
+  const update=book.save(p,{id:uuid(),parent:v.id,title:'New crossing',body:'New route.\n\n'+passage});
+  const now=uuid(),draft=home.replace(v.id,update.id),path=draft+'?source='+now;
+  const film=path+'&board='+id,play=path+'&take='+current.id;
+  assert.equal((await send(film)).status,409);
+  book.decide(p,{id:now,prior:decision,revision:update.id,action:'approve'});
+  const map=await (await send('/studio/projects/'+p+'/manuscript/map')).text();
+  assert.ok(map.includes(film.replace('&','&amp;')+'#adapt'));
+  assert.ok(map.includes(play.replace('&','&amp;')+'#adapt'));
+  const answer=await send(film);
+  assert.equal(answer.status,200);
+  const text=await answer.text();
+  assert.ok(text.includes('data-rework')&&text.includes('When &amp; &lt;where&gt;'));
+  assert.ok(text.includes('Board v1')&&text.includes('Board v2')&&text.includes('Save new storyboard'));
+  assert.match(text,/Keep this intention private/);
+  assert.doesNotMatch(text,/Secret introduction|Private interval|Excluded ending|Private casting note|<where>|A separate project/);
+  assert.equal((await send(play)).status,200);
+  assert.equal((await send(path+'&take='+take.id)).status,409);
+  assert.equal((await send(film+'&take='+current.id)).status,400);
+  assert.equal((await send(film+'&board='+id)).status,400);
+  assert.equal((await send(film.replace(p,q))).status,404);
+  assert.notEqual((await send(film,undefined,false)).status,200);
+  assert.equal((await send(path+'&board='+standalone)).status,404);
+  const another=book.save(p,{id:uuid(),parent:null,title:'Another chapter',body:'A separate project'});
+  const later=uuid();
+  book.decide(p,{id:later,prior:null,action:'approve',revision:another.id});
+  assert.equal((await send(film.replace(update.id,another.id).replace(now,later))).status,409);
+  assert.equal(store.storyboards.list(p).length,2);
+  assert.equal(store.missions.list(p).length,0);
+  assert.equal(store.storyLab.open(p,current.id).latest,current.id);
+  const withdrawn=uuid();
+  book.decide(p,{id:withdrawn,prior:now,revision:update.id,action:'withdraw'});
+  assert.equal((await send(film)).status,409);
+  book.decide(p,{id:uuid(),prior:withdrawn,revision:update.id,action:'approve'});
+  assert.equal((await send(film)).status,409);
+  assert.equal((await send(play)).status,409);
+});
+
 test('source review follows only work that would lose the current approval, without changing it',async t=>{
   const {p,q,pin,other,decision,v,game,board,book,send,home,store}=await setup(t);
   const next=book.save(p,{id:uuid(),parent:v.id,title:'Over the rail',body:'A later draft.'});
@@ -279,6 +325,137 @@ test('review preserves earlier decisions, blocks invalid scenes and keeps the or
 });
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('reworking from the chapter map preserves the chosen repeated occurrence for a new board and take',
+  {skip:!chrome,timeout:65000},async t=>{
+  const {p,v,decision,pin,game,board,book,store,lab,origin,key}=await setup(t);
+  const film=board(pin,'The first light'),take=game(pin,{title:'The dawn ferry'});
+  const before=store.storyboards.get(p,film,1);
+  const next=book.save(p,{id:uuid(),parent:v.id,title:'The harbour',
+    body:'On the first boat.\n\nIn the east. '+passage+' Wait.\n\nIn the west. '+passage+' Now.'});
+  const active=uuid(),base='/studio/projects/'+p+'/manuscript';
+  book.decide(p,{id:active,prior:decision,revision:next.id,action:'approve'});
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:320,height:762},hasTouch:true,isMobile:true});
+  ui.setDefaultTimeout(9000);
+  const errors=[],writes=[],el=s=>ui.locator(s);
+  ui.on('pageerror',e=>errors.push(e.message));
+  await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  ui.on('request',r=>{if(r.method()!=='GET'||!r.url().startsWith(origin+'/'))writes.push([r.method(),new URL(r.url()).pathname])});
+  const fits=async()=>assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const input=name=>el('[data-adapt] [name="'+name+'"]').first();
+  const choose=async kind=>{
+    await ui.goto(origin+base+'/map?show=changed');
+    await el('[data-rework-'+kind+']').first().tap();
+    await el('[data-rematch]').waitFor();
+    assert.equal(await el('[data-adapt] button[type=submit]').isDisabled(),true);
+    assert.equal(await input('start').inputValue(),'');
+    assert.match(await el('[data-rematch]').innerText(),/In the east/);
+    await el('[data-match-next]').tap();
+    assert.match(await el('[data-rematch]').innerText(),/In the west/);
+    assert.equal(await input('start').inputValue(),'');
+    await el('[data-match-use]').tap();
+    assert.equal(await input('start').inputValue(),String(next.body.lastIndexOf(passage)));
+    assert.equal(await input('end').inputValue(),String(next.body.lastIndexOf(passage)+passage.length));
+    assert.equal(await input('decision').inputValue(),active);
+    await fits();
+  };
+  await choose('board');
+  for(const width of [320,375,768,1280]){
+    await ui.setViewportSize({width,height:762});
+    await fits();
+  }
+  await ui.setViewportSize({width:320,height:762});
+  assert.equal(await input('picture1').inputValue(),before.shots[0].picture);
+  assert.equal(await input('title').inputValue(),before.title);
+  assert.equal(await input('notes1').inputValue(),before.shots[0].notes);
+  assert.equal(await input('intent').inputValue(),before.intent);
+  assert.equal(await input('format').inputValue(),before.format);
+  await input('title').fill('The last light');
+  await input('picture3').fill('The shadow of the boat crosses the clock.');
+  await input('frames3').fill('42');
+  await el('[data-reel-open]:enabled').tap();
+  await el('[data-film-dialog] [data-cut="2"]').tap();
+  assert.match(await el('[data-film-dialog] [data-clock]').innerText(),/^F120 \/ 161/);
+  await ui.keyboard.press('Escape');
+  assert.deepEqual(writes,[]);
+  await el('[data-adapt] button[type=submit]').tap();
+  await el('[data-saved-film][open]').waitFor();
+  const fresh=store.chapterFilms.list(p,next.id)[0];
+  assert.notEqual(fresh.id,film);
+  const revised=store.storyboards.get(p,fresh.id,1);
+  assert.equal(revised.title,'The last light');
+  assert.equal(revised.shots[2].picture,'The shadow of the boat crosses the clock.');
+  assert.deepEqual(store.chapterFilms.origin(p,fresh.id,1).frames,[48,72,42]);
+  assert.equal(store.chapterFilms.origin(p,fresh.id,1).start,next.body.lastIndexOf(passage));
+  assert.deepEqual(store.storyboards.get(p,film,1),before);
+  await choose('take');
+  await el('[data-adapt] button[type=submit]').tap();
+  await el('[data-passage]').waitFor();
+  const current=lab.open(p,lab.open(p,take.id).latest);
+  assert.equal(current.version,2);
+  assert.deepEqual(current.scene,take.scene);
+  assert.equal(current.passage.start,next.body.lastIndexOf(passage));
+  assert.equal(current.passage.decision,active);
+  assert.equal(current.status,'draft');
+  assert.equal(lab.open(p,take.id).passage.decision,decision);
+  await ui.goto(origin+base+'/map');
+  const link=el('[data-chapter-compare][href*="'+fresh.id+'"]');
+  assert.equal(await link.getAttribute('href'),base+'/'+next.id+'/compare?board='+fresh.id+'&take='+current.id);
+  await link.tap();
+  await el('[data-scene-screen]').waitFor({state:'attached'});
+  assert.equal(await el('[data-book-screen] blockquote').textContent(),passage);
+  assert.deepEqual(writes,[['POST',base+'/'+next.id+'/film'],['POST',base+'/'+next.id+'/relink']]);
+  assert.deepEqual(errors,[]);
+});
+test('reworking a portrait film can use different words and a stale save keeps the edit on screen',
+  {skip:!chrome,timeout:55000},async t=>{
+  const {p,pin,v,book,store,decision,origin,key}=await setup(t);
+  const film=store.chapterFilms.save(p,v.id,pin,{
+    id:uuid(),format:'portrait',title:'A bell & a boat',intent:'No signal.\nA second try.',
+    name1:'Look up',picture1:'<Near the roof>',notes1:'Pause & wait',frames1:'40',
+    name2:'Tide',picture2:'A rope drops.',notes2:'',frames2:'51',
+    name3:'The bell',picture3:'Cut to the bell.',notes3:'',frames3:'34'});
+  const next=book.save(p,{id:uuid(),parent:v.id,title:'A changed chapter',
+    body:'The bell is still.\n\nThe island is empty.\n\nThen the rope jumps.'});
+  const active=uuid(),base='/studio/projects/'+p+'/manuscript';
+  book.decide(p,{id:active,prior:decision,revision:next.id,action:'approve'});
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:375,height:742},hasTouch:true,isMobile:true});
+  ui.setDefaultTimeout(9000);
+  const el=s=>ui.locator(s),input=name=>el('[data-adapt] [name="'+name+'"]').first();
+  await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await ui.goto(origin+base+'/'+next.id+'?source='+active+'&board='+film+'#adapt');
+  await el('[data-match-status]').filter({hasText:'No exact match'}).waitFor();
+  assert.ok(await el('[data-match-use]').isHidden());
+  assert.ok(await el('[data-adapt] button[type=submit]').isDisabled());
+  assert.equal(await input('format').inputValue(),'portrait');
+  assert.equal(await input('frames2').inputValue(),'51');
+  assert.equal(await input('picture1').inputValue(),'<Near the roof>');
+  assert.equal(await input('intent').inputValue(),'No signal.\nA second try.');
+  await ui.getByRole('button',{name:'Open Studio guide'}).tap();
+  assert.match(await el('dialog.gb-tutor').innerText(),/Choose the new words/);
+  await ui.keyboard.press('Escape');
+  await el('[data-adapt] [data-next]').tap();
+  assert.equal(await input('start').inputValue(),'0');
+  await el('[data-adapt] [data-next]').tap();
+  assert.equal(await input('start').inputValue(),String(next.body.indexOf('The island')));
+  const start=next.body.indexOf('rope');
+  await el('[data-body]').evaluate((text,pos)=>text.setSelectionRange(pos,pos+4),start);
+  await el('[data-excerpt]').filter({hasText:'rope'}).waitFor();
+  assert.equal(await input('start').inputValue(),String(start));
+  await input('picture3').fill('Author edit');
+  const withdrawn=uuid();
+  book.decide(p,{id:withdrawn,revision:next.id,prior:active,action:'withdraw'});
+  book.decide(p,{id:uuid(),revision:next.id,prior:withdrawn,action:'approve'});
+  await el('[data-adapt] button[type=submit]').tap();
+  await el('[data-adapt] [role=status]').filter({hasText:'Your entries are still here'}).waitFor();
+  assert.equal(await input('picture3').inputValue(),'Author edit');
+  assert.equal(store.chapterFilms.list(p,next.id).length,0);
+  assert.equal(store.storyboards.get(p,film).version,1);
+});
+
 test('source review on a phone compares each occurrence, returns to the decision and keeps an unsaved scene',
   {skip:!chrome,timeout:60000},async t=>{
   const {p,v,decision,pin,other,game,board,book,home,key,origin}=await setup(t);

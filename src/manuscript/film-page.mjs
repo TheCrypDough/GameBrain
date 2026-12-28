@@ -9,22 +9,29 @@ export function formatChoice({base,chapter,film}){
   </nav>`;
 }
 
-export function filmFieldsPage(crew){
+export function filmFieldsPage(crew,prior,e){
+  const {board}=prior??{};
+  const field=(name,max,value='')=>{
+    const attrs=`name="${name}" required maxlength="${max}"`;
+    const text=prior?e(value):value;
+    return value.includes('\n')?`<textarea rows="2" ${attrs}>${text}</textarea>`:
+      `<input ${attrs} value="${text}">`;
+  };
   return `<section>
     <h3>Direct three shots</h3>
     <p>Describe the pictures and any sounds. Try the timing here, then add footage or more shots in Storyboards. Only your directions go on the board.</p>
-    <label>Frame shape<select name="format"><option value="landscape">Landscape 16:9</option><option value="portrait">Portrait 9:16</option></select></label>
+    <label>Frame shape<select name="format"><option value="landscape">Landscape 16:9</option><option value="portrait"${board?.format==='portrait'?' selected':''}>Portrait 9:16</option></select></label>
     ${crew}
-    <label>Film title<input name="title" required maxlength="100"></label>
-    <label>What should we feel by the end?<textarea rows="2" name="intent" required maxlength="1400"></textarea></label>
+    <label>Film title${field('title',100,board?.title)}</label>
+    <label>What should we feel by the end?<textarea rows="2" name="intent" required maxlength="1400">${board?e(board.intent):''}</textarea></label>
     ${filmShots.map(({name,hint,frames},i)=>`<fieldset class="ms-shot">
       <legend>Shot 0${i+1}</legend>
       <div class="ms-pair">
-        <label>Shot name<input name="name${i+1}" value="${name}" required maxlength="80"></label>
-        <label>Frames at 24 fps<input type="number" inputmode="numeric" name="frames${i+1}" value="${frames}" min="1" max="1440" step="1" required></label>
+        <label>Shot name${field('name'+(i+1),80,board?.shots[i].title??name)}</label>
+        <label>Frames at 24 fps<input type="number" inputmode="numeric" name="frames${i+1}" value="${prior?.frames[i]??frames}" min="1" max="1440" step="1" required></label>
       </div>
-      <label>Picture<textarea name="picture${i+1}" rows="2" required maxlength="380" placeholder="${hint}"></textarea></label>
-      <label>Sound or transition · Optional<textarea name="notes${i+1}" rows="2" maxlength="240"></textarea></label>
+      <label>Picture<textarea name="picture${i+1}" rows="2" required maxlength="380" placeholder="${hint}">${board?e(board.shots[i].picture):''}</textarea></label>
+      <label>Sound or transition · Optional<textarea name="notes${i+1}" rows="2" maxlength="240">${board?e(board.shots[i].notes):''}</textarea></label>
     </fieldset>`).join('')}
     <p data-film-total>24 frames make one second.</p>
     <button type="button" class="quiet" data-reel-open disabled>Preview timing</button>

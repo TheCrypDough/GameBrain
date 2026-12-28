@@ -678,3 +678,18 @@
   .mi .mi-selections strong { flex-basis:100%; }
   .mi .mi-selections:has(a) { padding-top:.7rem; }
 }
+
+.mp-redo { display:grid; padding-bottom:.5rem; }
+.mp-redo a+a { color:var(--source); font-size:.93rem; }
+.ms-adapt .ms-rework { padding-top:1rem; }
+.ms-rework h3 { margin:1.1rem 0 .3rem; font-size:1.05rem; }
+.ms-rework [hidden],.ms-adapt[data-exact-choice] [data-excerpt],.ms-adapt[data-unpicked] :is([data-previous],[data-index],[data-excerpt]) { display:none; }
+.ms-rework [data-match-status] { color:var(--source); font-size:.93rem; margin-bottom:.3rem; }
+.ms-rework [data-match-context] { margin:.45rem 0 1rem; font:normal 1.14rem/1.57 Georgia,serif; max-height:14rem; overflow:auto; white-space:pre-wrap; }
+.ms-rework mark { color:var(--ink); text-decoration:underline var(--source); text-underline-offset:.22em; background:transparent; }
+.ms-rework [aria-pressed=true] { background:var(--source); }
+.ms-rework .ms-line { justify-content:flex-start; }
+@media(max-width:540px) {
+  .ms-rework .ms-line { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ms-rework [data-match-use] { grid-column:1/-1; }
+}

@@ -4756,6 +4756,23 @@ or moves an adaptation. On the approved version, **Change approval** offers
 the same check before a withdrawal. With an unsaved scene, that review opens
 in another tab to keep your edit. The review stays in private Studio.
 
+### Rework a film or scene after a rewrite
+
+After approving the new chapter, open **Chapter map → Source changed**.
+Under the old selection choose **Rework film** or **Rework scene**. Read
+each occurrence in context and choose **Use this match**, browse paragraphs
+or highlight the new words yourself. Simply looking at a match selects
+nothing. You can choose a different paragraph if you rewrote the line.
+
+- A new film starts with the three directions, frame shape and timing from
+  board v1. Try **Preview timing** before **Save new storyboard**. Later
+  edits, footage, rendered rehearsals and reviews stay on the original.
+- A new take carries the previous scene and choices for review. It starts
+  as a draft. The previous approval stays with the earlier take.
+
+Use the same occurrence in both to compare them from the chapter map. A
+withdrawn approval has no current replacement until you approve a version.
+
 ### Turn the words into a scene
 
 1. Write a chapter or paste up to 60,000 characters. **Save private draft** adds a version. Revising it keeps earlier words available under **Versions**.
