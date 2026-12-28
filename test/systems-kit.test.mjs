@@ -12,6 +12,9 @@ import yauzl from 'yauzl';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {openStudio} from '../src/studio-store.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
+import {createWebBuilds} from '../src/web-build.mjs';
+import {DatabaseSync} from 'node:sqlite';
+import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {systemKit,gameHTML} from '../src/systems/export.mjs';
 import {starter} from '../src/systems/starters.mjs';
 import {readRules,act,start} from '../src/systems/rules.mjs';
@@ -35,10 +38,10 @@ function crew(s,p,key='systems'){
   return s.workflows.save(p,{plan:{key,lead,jobs,goal,test,brief:'A private request.'},request:randomUUID(),parent:null}).id;
 }
 
-async function visit(t,s,p,id){
+async function visit(t,s,p,id,webBuilds){
   const {chromium}=await import('playwright-core');
   const key=randomUUID();
-  const server=createStudioServer({store:s,accessKey:key,missionDispatch:false,
+  const server=createStudioServer({store:s,webBuilds,accessKey:key,missionDispatch:false,
     runner:{validateTask(){},localTextConfigured:true}}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(()=>{server.closeAllConnections();server.close();});
@@ -68,6 +71,82 @@ test('a rules kit is deterministic, carries no run and treats titles and item na
   assert.doesNotMatch(files['index.html'],/<script>alert|<img src|<iframe|sessionStorage/iu);
   assert.deepEqual(readRules(JSON.parse(files['godot/rules.json'])),rules);
   await assert.rejects(gameHTML({...rules,script:'bad'}));
+});
+
+test('from saved rules to private Canvas play, a separate release decision and a relocated build',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:32000},async t=>{
+  const root=await folder(t),dir=join(root,'original'),to=join(root,'restored'),archive=join(root,'backup');
+  await mkdir(join(dir,'library'),{recursive:true});
+  const file=join(dir,'studio.sqlite');
+  const initial=openStudio(file),p=create(initial),q=create(initial,'film'),workflow=crew(initial,p);
+  const rules=starter('craft');
+  const original=initial.systems.save(p,{id:randomUUID(),previous:null,workflow,rules,steps:[1]});
+  initial.close();
+  const pre=new DatabaseSync(file);
+  pre.exec('DROP TABLE system_build; PRAGMA user_version=179;');pre.close();
+  const s=openStudio(file);
+  let closed=false;
+  t.after(()=>{if(!closed)s.close();});
+  const builds=createWebBuilds({storageDirectory:join(dir,'web-builds')});
+  const {page,errors}=await visit(t,s,p,workflow,builds);
+  const origin=new URL(page.url()).origin;
+  const base=project=>origin+'/studio/projects/'+project;
+  const path=project=>base(project)+'/systems/'+original.id;
+  const post=(id,payload)=>page.request.post(path(id)+'/build',{form:{data:JSON.stringify(payload)},headers:{origin}});
+  const label='Rainy workshop';
+  assert.ok(!(await post(q,{label})).ok());
+  assert.ok(!(await post(p,{label,include:'private'})).ok());
+  assert.ok(!(await page.request.get(path(p)+'/build')).ok());
+  assert.equal(s.systems.built(p,original.id),null);
+  await page.goto(path(p));
+  const at=key=>page.locator('[data-sy="'+key+'"]');
+  await at('build').click();
+  await at('label').fill(label);
+  await page.getByText('Create private revision').click();
+  await at('review').waitFor();
+  const href=await at('review').getAttribute('href');
+  const rid=s.systems.built(p,original.id);
+  assert.equal(href,'/studio/projects/'+p+'/canvas?revision='+rid);
+  assert.equal(s.systems.built(q,original.id),null);
+  const review=await at('release').getAttribute('href');
+  assert.equal(review,'/studio/projects/'+p+'#revision-'+rid);
+  assert.equal((await post(p,{label})).status(),200);
+  assert.equal((await post(p,{label:'Alternate'})).status(),409);
+  assert.equal(s.latestRevision(p).id,rid);
+  const {build}=s.revisionWebBuild(p,rid);
+  assert.equal(build.files.length,1);
+  const html=await readFile(join(dir,'web-builds',build.id,'index.html'),'utf8');
+  assert.equal(html,await gameHTML(rules));
+  assert.doesNotMatch(html,/private request|Rainy workshop/iu);
+  assert.throws(()=>s.publish(p,rid),/acceptance/);
+  await page.goto(origin+href);
+  const player=page.frameLocator('iframe.web-player');
+  await player.locator('#round').waitFor();
+  assert.equal(await player.locator('#round').textContent(),'Turn 0');
+  for(const i of [1,0,1,2])await player.locator('[data-move="'+i+'"]').click();
+  assert.match(await player.getByRole('status').textContent(),/Goal reached/);
+  await page.goto(origin+review);
+  await page.getByRole('link',{name:'Open the source rules in Systems lab'}).click();
+  assert.equal(page.url(),path(p));
+  await at('build').click();
+  assert.equal(await at('review').getAttribute('href'),href);
+  assert.equal(await at('make-revision').isHidden(),true);
+  assert.deepEqual(errors,[]);
+  await page.close();
+  s.review(p,rid,{decision:'accepted',reviewer:'QA',evidence:'Synthetic four turn route reviewed.'});
+  const release=s.publish(p,rid);
+  assert.ok(release);
+  s.close();closed=true;
+  await backupStudio(dir,archive);
+  await restoreStudioBackup(archive,to);
+  const copy=openStudio(join(to,'studio.sqlite'));
+  try{
+    assert.equal(copy.systems.built(p,original.id),rid);
+    assert.deepEqual(copy.systems.open(p,original.id),original);
+    const restored=copy.revisionWebBuild(p,rid).build;
+    assert.deepEqual(restored,build);
+    await createWebBuilds({storageDirectory:join(to,'web-builds')}).verify(restored);
+  }finally{copy.close();}
 });
 
 test('the downloaded game plays offline on a phone with no Studio or private state',

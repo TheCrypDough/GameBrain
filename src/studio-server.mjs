@@ -495,7 +495,7 @@ const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(vers
 const iconRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/icons(?:/(image))?$`);
 const openProjectRoute = new RegExp(`^/studio/projects/(${uuid})(?:/|$)`);
 const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(catalog|suggest|save|${uuid})(?:/(decide|make|review|output/(${uuid})(?:/(kit))?))?)?$`);
-const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit))?|/history/([1-9][0-9]{0,15}))?$`);
+const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build))?|/history/([1-9][0-9]{0,15}))?$`);
 const celRoute = new RegExp(`^/studio/projects/(${uuid})/cels(?:/(${uuid})(?:/(movie))?|/history/([1-9][0-9]{0,15}))?$`);
 const lookRoute = new RegExp(`^/studio/projects/(${uuid})/look(?:/(${uuid})|/version/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
 const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(?:/(draft|inspect|replace))?)?$`);
@@ -2226,7 +2226,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const systems=path.match(systemsRoute);
         if(systems){
           back='/studio/projects/'+systems[1]+'/systems';
-          return await serveSystems(systems,{request,response,store,query:url.searchParams,formData,page,
+          return await serveSystems(systems,{request,response,store,webBuilds,query:url.searchParams,formData,page,
             render:systemsPage,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});

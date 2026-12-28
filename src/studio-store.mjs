@@ -347,7 +347,7 @@ import {celSchema,projectCels} from './cels/store.mjs';
 
 import {movieSchema as celMovieSchema,celMovies} from './cels/movie-store.mjs';
 
-export const studioSchemaVersion = 179;
+export const studioSchemaVersion = 180;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -569,7 +569,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 174) db.exec(critiqueSchema);
       if (version <= 175) db.exec(celSchema);
       if (version <= 176) db.exec(celMovieSchema);
-      if (version <= 178) db.exec(systemSchema);
+      if (version <= 179) db.exec(systemSchema);
     });
   } catch (error) {
     db.close();
@@ -1401,7 +1401,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     roomMovies,
     looks:projectLooks(db,write,project),
     cels,celMovies:celMovies(db,write,cels,library),
-    systems:projectSystems(db,write,project,workflows),
+    systems:projectSystems(db,write,project,workflows,insertRevision),
     workflows,
     workflowOutputs:workflowOutputs(db,write,{project,workflows,storyboards,manuscript,npcCards,gameDesign}),
     coverTrials:coverTrials(db,write,artDirection),
@@ -1772,6 +1772,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
              WHERE r.revision_id = v.id ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS play_checked_at,
             (SELECT json_extract(b.build, '$.provenance') FROM revision_web_build b WHERE b.revision_id = v.id) AS browser_build,
             (SELECT json_extract(b.build, '$.modelTrial') FROM revision_web_build b WHERE b.revision_id = v.id) AS model_trial,
+            (SELECT version_id FROM system_build WHERE revision_id = v.id) AS system_version,
             (SELECT json_extract(b.build, '$.playableFilm.screening.draftVersion') FROM revision_web_build b WHERE b.revision_id = v.id) AS screened_draft,
             (SELECT json_object('total', count(*), 'average', avg(a.score)) FROM release_rating a
              WHERE a.revision_id = v.id GROUP BY a.revision_id) AS public_rating,

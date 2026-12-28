@@ -3051,6 +3051,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
         `<p>${revision.browserBuild.node ? `Node ${e(revision.browserBuild.node)} · ` : ''}${e(revision.browserBuild.sourceFiles)} source files</p>`}
       <p>Source SHA-256 <code class="preview-hash">${e(revision.browserBuild.sourceSha256)}</code></p>
       ${revision.browserBuild.libraryAssets?.length ? browserAssetEvidence(revision.browserBuild.libraryAssets) : ''}</details>` : ''}
+    ${revision.system_version ? `<p><a href="${path}/systems/${e(revision.system_version)}">Open the source rules in Systems lab</a></p>` : ''}
     ${revision.modelTrial ? modelTrialEvidence(path, revision.modelTrial) : ''}
     ${revision.filmScreening ? `<p>Film draft ${e(revision.filmScreening.version)} ·
       ${revision.filmScreening.retest
