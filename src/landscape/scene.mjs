@@ -16,7 +16,10 @@ export function landscapeScene(canvas){
   const gpu=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true});
   const camera=new T.PerspectiveCamera(48,16/9,.25,2600);
   const scene=new T.Scene(),u=uniforms(),rain=rainfall(),sky=skyDome(u);
-  const land=new T.Mesh(undefined,groundShader(u)),sea=new T.Mesh(undefined,seaShader(u));
+  const mirror=new T.WebGLRenderTarget(576,324);
+  const reflector=camera.clone(),projector=new T.Matrix4();
+  const land=new T.Mesh(undefined,groundShader(u)),sea=new T.Mesh(undefined,seaShader(u,mirror.texture,projector));
+  land.material.side=T.DoubleSide;
   const trees=new T.Mesh(undefined,plantShader(u));
   sea.frustumCulled=false;
   scene.add(sky,land,trees,sea,rain.lines);
@@ -58,6 +61,23 @@ export function landscapeScene(canvas){
       camera.position.set(x,y,z);
       camera.lookAt(0,target,0);
       rain.update(camera,state);
+      // Mirror across the current waterline. Exclude the water and foreground
+      // rain from this pass so neither is reflected back into itself.
+      if(!u.overhead.value){
+        reflector.position.set(x,2*plan.water-y,z);
+        reflector.up.set(0,-1,0);
+        reflector.lookAt(0,2*plan.water-target,0);
+        reflector.updateMatrixWorld();
+        projector.multiplyMatrices(reflector.projectionMatrix,reflector.matrixWorldInverse);
+        u.reflected.value=1;
+        sea.visible=rain.lines.visible=false;
+        gpu.setRenderTarget(mirror);
+        gpu.render(scene,reflector);
+        gpu.setRenderTarget(null);
+        sea.visible=true;
+        rain.lines.visible=state.rain>0;
+        u.reflected.value=0;
+      }
       gpu.render(scene,camera);
     },
     dispose(){
@@ -67,6 +87,7 @@ export function landscapeScene(canvas){
         resources.add(object.material);
       }
       for(const item of resources)item.dispose();
+      mirror.dispose();
       gpu.dispose();
     }
   };
