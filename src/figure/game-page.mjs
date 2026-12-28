@@ -1,8 +1,8 @@
 import {moves} from './recipe.mjs';
 import {tests,movement,gestures} from './game-motion.mjs';
 
-export function actorGameContent({project,take},e){
-  const back='/studio/projects/'+project.id+'/actors/'+take.id;
+export function actorGameContent({project,take,portable=false},e){
+  const back=portable?'':'/studio/projects/'+project.id+'/actors/'+take.id;
   const clips=movement(take.data);
   const saved=take.data.motion;
   const list=Object.entries(moves).map(([key,[name]])=>{
@@ -16,11 +16,14 @@ export function actorGameContent({project,take},e){
     `<button data-game-act="${key}">${moves[key][0]} <kbd>${['Space','E','Q'][i]}</kbd></button>`).join('');
   return `<section class="ac ag" data-actor-game="${e(JSON.stringify(take.data))}">
     <header class="ac-head">
-      <div><div class="ac-links">
+      ${portable?'<h1>Movement range</h1>':`<div><div class="ac-links">
         <a href="${back}">← ${e(take.name)} · Take v${take.version}</a>
         <a href="${back}/film">Film this take</a>
       </div><h1>Play this actor</h1></div>
-      <div class="ac-links"><a data-game-model href="${back}/game/moves.glb" download>Six moves · GLB ↓</a></div>
+      <div class="ac-links">
+        <a data-game-model href="${back}/game/moves.glb" download>Six moves · GLB ↓</a>
+        <a data-game-kit href="${back}/game/moves.zip" download>Web &amp; Godot kit ↓</a>
+      </div>`}
     </header>
     <div class="ag-body">
       <div class="ag-main">
@@ -52,12 +55,13 @@ export function actorGameContent({project,take},e){
         <div class="ag-readout"><span data-game-state></span><span data-game-metres>0.0 m</span></div>
         <ul class="ag-table">${list}</ul>
         <p class="ac-hint">The game moves the actor by the length of each step. The six clips play in place, so an engine can control position.</p>
-        <p class="ac-hint">To change the pace or stride, <a href="${back}">edit the performance</a> and save a new version.</p>
+        ${portable?'':`<p class="ac-hint">To change the pace or stride, <a href="${back}">edit the performance</a> and save a new version.</p>
         <details>
           <summary>What’s in the GLB?</summary>
           <p>Your saved model with six named actions. The game camera, course, controller and private project notes stay here. For a single clip with authored travel, use the take’s own GLB.</p>
         </details>
+        <p class="ac-hint">The kit includes an offline player, the six moves, movement data and an editable Godot 4 project. It leaves out private names, notes and crew replies.</p>`}
       </aside>
     </div>
-  </section><script type="module" src="/figure/game-client.mjs"></script>`;
+  </section>${portable?'':'<script type="module" src="/figure/game-client.mjs"></script>'}`;
 }

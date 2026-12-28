@@ -126,7 +126,8 @@
     ['Choose a view', 'Try Side view for a platformer. Switch to Overhead to see more of the course. Each view starts a fresh run.', '[data-game-modes]'],
     ['Feel the stride', 'Hold a direction. Turn on Run and check how long it takes to reach the gold marker. To slow down without shortening a step, edit Tempo on the take.', '[data-game-pad]'],
     ['Time a jump', 'Hold a direction, then jump. Watch the crouch, the movement in the air and the landing. The legs push off before you travel.', '[data-game-act="jump"]'],
-    ['Use it in a game', 'The GLB includes all six actions in place. Your controller supplies the travel so it can respond to walls and turns.', '[data-game-model]']
+    ['Use it in a game', 'The GLB includes all six actions in place. Your controller supplies the travel so it can respond to walls and turns.', '[data-game-model]'],
+    ['Take the controls with you', 'Download the kit and unzip it. Open index.html offline to share the playtest, or import project.godot in Godot 4 to edit the controller.', '[data-game-kit]']
   ]);
   if (find('[data-actor-shot]')) add('Film a performance', [
     ['Frame the action', 'Use a wide view for a running start or vertical for a close gesture. Choose a backdrop that separates the outline from the scene.', '[data-shot-option="frame"]'],
