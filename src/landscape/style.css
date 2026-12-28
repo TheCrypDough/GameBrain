@@ -42,6 +42,19 @@
 .ls .ls-view canvas:active {cursor:grabbing}
 .ls .ls-view [data-ls-fallback] {position:absolute;inset:12% 8% auto}
 .ls .ls-bug {position:absolute;pointer-events:none;bottom:12px;left:14px;background:#111617cf;color:#fff;font-size:.8rem;letter-spacing:.03em;padding:.35em .75em;border-radius:5px}
+.ls .ls-grade {border-block:1px solid #36413e;padding:.64rem 0;margin:.8rem 0;color:var(--ink);font-size:.93rem}
+.ls .ls-grade [hidden] {display:none}
+.ls .ls-graderow,.ls .ls-graderow label {display:flex;gap:.5rem .72rem;align-items:center;flex-wrap:wrap;min-width:0}
+.ls .ls-graderow label {flex:1 1 15rem;flex-wrap:nowrap}
+.ls .ls-graderow :is(select,input) {margin:0;min-width:0;width:0;flex:1;min-height:44px;accent-color:#f8c678;font-size:1rem}
+.ls .ls-graderow select {max-width:24rem;text-overflow:ellipsis;background:#192220;color:#eff5f3;border-radius:6px;border:1px solid #4a5957;padding:.4rem}
+.ls .ls-graderow a {display:inline-flex;min-height:44px;align-items:center;color:var(--mint)}
+.ls .ls-graderow button {min-height:44px}
+.ls .ls-palette {width:clamp(64px,9vw,119px);height:20px;border-radius:5px}
+.ls .ls-graderow button[aria-pressed=true] {border-color:#fac06c;color:#fac06c;background:#382c1c}
+.ls .ls-finish-row {margin-top:.45rem}
+.ls .ls-grade output {min-width:4ch;text-align:right;font-variant-numeric:tabular-nums}
+.ls .ls-grade p {font-size:.9rem;line-height:1.45;margin:.3rem 0 0}
 .ls .ls-transport {margin:.8rem 0 0;gap:14px;flex-wrap:nowrap}
 .ls .ls-transport input {flex:1 1 0;width:0;min-width:35px;margin:0;padding:0;accent-color:#fac06c;cursor:pointer}
 .ls .ls-time,.ls .ls-readout {font-variant-numeric:tabular-nums;font-size:.9rem}

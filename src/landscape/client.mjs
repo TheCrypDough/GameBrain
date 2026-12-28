@@ -1,3 +1,5 @@
+import {finishControls} from './finish-client.mjs';
+import {landDirection,portableDirection} from './direction.mjs';
 import {cameraProposals} from './camera-proposals.mjs';
 import {movieControls} from './movie-client.mjs';
 import {mountShots} from './shot-desk.mjs';
@@ -51,6 +53,11 @@ let plan,grid,plants,second=0,last,request=0;
 let generation=0;
 const edited=()=>{generation++;};
 const camera=cameraControl(root,()=>{edited();queue();});
+const finish=finishControls(el,ref,()=>{
+  edited();
+  queue();
+  notice('Look changed. Save a version to keep it with your camera shots.');
+},queue);
 for(const field of fields)field.addEventListener('input',edited);
 function queue(){if(!request)request=requestAnimationFrame(draw);}
 function stop(){
@@ -66,7 +73,7 @@ function draw(now){
     else queue();
   }
   const state=sampleEnvironment(plan.profile,second);
-  scene?.render({data,plan,grid,state,view:camera.current()});
+  scene?.render({data,plan,grid,state,view:camera.current(),...finish.monitor()});
   scrub.value=String(second);
   el('time').textContent=second.toFixed(1)+' / '+duration+' s';
   el('report').textContent=`${plants.length} plants  ·  Wind ${Math.hypot(state.windEast,state.windNorth).toFixed(1)} m/s  ·  Rain ${Math.round(state.rain)} mm/h  ·  Waves ${state.waveHeight.toFixed(2)} m`;
@@ -139,7 +146,7 @@ function take(list){
     'Step inside to frame a camera move or cut between views.';
 }
 take(readShots(ref.data??{}));
-const snapshot=()=>({kind:landKind,land:data,frame:{...camera.current(),clock:second},...(shots.length&&{shots})});
+const snapshot=()=>({kind:landKind,land:data,frame:{...camera.current(),clock:second},...(shots.length&&{shots}),...finish.save()});
 const trip=root.querySelector('[data-trip]');
 const moves=cameraProposals(root,ref.moves,()=>{
   edited();
@@ -159,7 +166,8 @@ el('direct').onclick=el('trip').onclick=event=>{
 };
 el('save').onclick=()=>{
   stop();
-  json('recipe',snapshot());
+  const {style,...file}=snapshot();
+  json('recipe',{...file,...portableDirection(style)});
   notice('Recipe download requested. Reopen it here to edit the land, sky and shore.');
 };
 el('open').onclick=()=>el('file').click();
@@ -175,7 +183,9 @@ el('file').onchange=async event=>{
     if(token!==generation)return;
     const {clock,position}=readView(recipe);
     const list=readShots(recipe);
+    const {style}=landDirection(recipe,true);
     Object.assign(data,readLand(recipe));
+    finish.restore(style);
     take(list);
     second=clock;
     camera.restore(position);
@@ -187,8 +197,9 @@ el('file').onchange=async event=>{
 el('still').onclick=()=>{
   stop();
   if(!scene)return;
-  scene.render({data,plan,grid,state:sampleEnvironment(plan.profile,second),view:camera.current()});
+  scene.render({data,plan,grid,state:sampleEnvironment(plan.profile,second),view:camera.current(),...finish.save()});
   canvas.toBlob(blob=>blob?download('frame.png',blob):notice('Could not prepare this still.'));
+  if(finish.monitor().compare)queue();
 };
 play.onclick=()=>{
   edited();

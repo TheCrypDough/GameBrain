@@ -28,12 +28,12 @@ function requireStyle(ok){
   if(!ok)throw new Error('Use a Film stage look, valid color controls and a supported pose rate.');
 }
 const bounded=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
-export function readStyle(style){
+export function readStyle(style,{allowPalette=false}={}){
   const project=style?.source==='project';
   const keys=['source','grade','palette','texture','step','mix',...(project?['look','version']:[])];
   requireStyle(style&&typeof style==='object'&&keys.length===Object.keys(style).length&&keys.every(k=>Object.hasOwn(style,k)));
   const {source,grade,palette,texture,step,mix}=style;
-  requireStyle(typeof source==='string'&&(project||Object.hasOwn(stageStyles,source))&&
+  requireStyle(typeof source==='string'&&(project||Object.hasOwn(stageStyles,source)||allowPalette&&source==='palette')&&
     typeof texture==='string'&&Object.hasOwn(surfaceModes,texture)&&bounded(step,1,4)&&bounded(mix,0,100));
   if(project)requireStyle(typeof style.look==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(style.look)&&
     Number.isSafeInteger(style.version)&&style.version>0);

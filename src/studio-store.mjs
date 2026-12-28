@@ -935,11 +935,11 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const npcCards = createNpcStore(db, write, project);
   const workflows=projectWorkflows(db,write,project,revision);
   const outputs=workflowOutputs(db,write,{project,workflows,storyboards,manuscript,npcCards,gameDesign});
-  const landscapes=landscapeStudio(db,write,project,workflows,insertRevision);
+  const looks=projectLooks(db,write,project);
+  const landscapes=landscapeStudio(db,write,project,workflows,insertRevision,looks);
   const levels=levelStudio(db,write,project,workflows,insertRevision);
   // Each stage direction refers to the exact saved scene that prompted the brief.
   const actors=actorStudio(db,write,project,workflows);
-  const looks=projectLooks(db,write,project);
   const scenes=filmStage(db,write,actors,library,looks,motion.images);
   const encounters=encounterStudio(db,write,project,workflows,actors,insertRevision);
   const replays=playtestReplays(db,write,project,encounters,workflows);

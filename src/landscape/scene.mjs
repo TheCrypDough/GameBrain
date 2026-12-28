@@ -1,4 +1,5 @@
 import * as T from '../cast/three.module.js';
+import {lensPass} from '../figure/stage-material.mjs';
 import {uniforms,light,skyDome,groundShader,seaShader,plantShader} from './light.mjs';
 import {relief,woodland,rainfall,shadows} from './mesh.mjs';
 
@@ -37,6 +38,8 @@ function eye(view,grid,plan){
 
 export function landscapeScene(canvas){
   const gpu=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true});
+  // Landscape shaders already return display RGB. Film stage supplies linear light.
+  const grade=lensPass(gpu,true);
   const camera=new T.PerspectiveCamera(48,16/9,.25,2600);
   const scene=new T.Scene(),u=uniforms(),rain=rainfall(),sky=skyDome(u);
   const mirror=new T.WebGLRenderTarget(576,324);
@@ -62,7 +65,7 @@ export function landscapeScene(canvas){
       trees.visible=plants.length>0;
       trees.geometry=trees.visible?woodland(plants):new T.BufferGeometry();
     },
-    render({data,plan,grid,state,view}){
+    render({data,plan,grid,state,view,style,compare=false}){
       light(u,data,plan,state);
       u.overhead.value=view.tilt>=78?1:0;
       if(data.light!==shadeAt){
@@ -97,7 +100,7 @@ export function landscapeScene(canvas){
         rain.lines.visible=state.rain>0;
         u.reflected.value=0;
       }
-      gpu.render(scene,camera);
+      grade.render(scene,camera,canvas.width,canvas.height,1,0,style,compare);
     },
     dispose(){
       const resources=new Set();
@@ -106,6 +109,7 @@ export function landscapeScene(canvas){
         resources.add(object.material);
       }
       for(const item of resources)item.dispose();
+      grade.dispose();
       mirror.dispose();
       gpu.dispose();
     }
