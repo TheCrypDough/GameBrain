@@ -1,9 +1,11 @@
+import {cardDeck} from './card-page.mjs';
 import {sheetFields,sheetView} from './sheet-page.mjs';
 import {characterRoom} from './dialogue.mjs';
 import {fieldList} from './contribution.mjs';
 import {editionFor} from './workbench.mjs';
 
 function destination(base,{kind,entity,version}){
+  if(kind==='trailer')return base+'/workspace/'+entity+'/make';
   if(kind==='design')return base+'/game-design/'+version;
   if(kind==='board')return base+'/content/storyboards/'+entity+'/'+version;
   if(kind==='fiction')return base+'/manuscript/'+entity;
@@ -23,7 +25,7 @@ export function outputHistory(view,base,e){
   const {items,before}=outputs;
   return `<section id="outputs" class="ws-saved">
     <div class="ws-line ws-between"><h2>Created here</h2>
-    ${editionFor(view.project,details.entry)?`<a href="${base}/workspace/${details.entry.id}/make">Make another</a>`:'<a href="'+base+'/workspace/'+details.entry.id+'/sheet">Edit sheet</a>'}</div>
+    ${editionFor(view.project,details.entry)?`<a href="${base}/workspace/${details.entry.id}/make">${details.entry.plan.key==='trailer'?'Edit latest cards':'Make another'}</a>`:'<a href="'+base+'/workspace/'+details.entry.id+'/sheet">Edit sheet</a>'}</div>
     <ol>${items.map(item=>`<li>
       <a href="${job(base,item)}">${item.kind==='sheet'?'Sheet · ':''}${e(item.title)} · v${item.version}</a>
       <span>${e(item.created_at.slice(0,16).replace('T',' '))} UTC</span>
@@ -41,7 +43,7 @@ function control(field,value,e){
     <div class="ws-line">${Object.entries(choices).map(([id,name])=>`<label>
       <input type="checkbox" name="${key}" value="${id}"${value?.includes(id)?' checked':''}>${e(name)}</label>`).join('')}</div>
   </details>`;
-  const input=options?`<select ${attrs}>${Object.entries(options).map(([id,name])=>
+  const input=options?`<select ${attrs}>${field.prompt?`<option value="">${e(field.prompt)}</option>`:''}${Object.entries(options).map(([id,name])=>
     `<option value="${id}"${id===value?' selected':''}>${e(name)}</option>`).join('')}</select>`:
     rows===1?`<input dir="auto" ${attrs} maxlength="${max}" value="${e(value)}">`:
       `<textarea dir="auto" ${attrs} rows="${rows}" maxlength="${max}">${e(value)}</textarea>`;
@@ -61,6 +63,7 @@ function proposals(editor,e){
   const {edition,source}=editor;
   if(!source.length)return `<p>No specialist drafts yet. Write your own version now or ask the crew from the workflow.</p>`;
   const labels=Object.fromEntries(edition.fields.map(f=>[f.key,f.label]));
+  const display=(key,value)=>edition.fields.find(f=>f.key===key)?.options?.[value]??value;
   for(const [key,name] of Object.entries({setup:'opening',turn:'turn',payoff:'consequence'})){
     labels[key]=name+' image';
     labels[key+'Cut']=name+' cut';
@@ -79,7 +82,7 @@ function proposals(editor,e){
           return `<details data-proposal="${id}" data-specialist="${e(specialist)}"${has?' open':''}>
             <summary>${e(specialist)}</summary>
             ${Object.entries(values).map(([k,v])=>`<div class="ws-suggestion">
-              ${fixed?.includes(k)?'<span class="ws-kicker">Includes creator wording</span>':''}<p dir="auto" class="ws-pre">${e(v)}</p>
+              ${fixed?.includes(k)?'<span class="ws-kicker">Includes creator wording</span>':''}<p dir="auto" class="ws-pre">${e(display(k,v))}</p>
               <button type="button" data-offer="${k}" data-value="${e(v)}">Use for ${e(labels[k])}</button>
             </div>`).join('')}
             ${exact?`<div class="ws-suggestion" data-proposal="${exact.id}" data-specialist="${e(exact.specialist)}">
@@ -109,6 +112,7 @@ function saved({output},base,path,e){
     </div>
     <p>This copy stays as saved. ${kind==='characters'?'Character studio uses the latest card. ':''}Only unchanged inserts link back to crew drafts. Later edits happen in the project editor.</p>
   </section>
+  ${kind==='trailer'?cardDeck(e,fields):''}
   ${kind==='characters'?characterRoom(output,path,e):''}
   <dl class="ws-output">${edition.fields.map(({key,label,options,choices,heading})=>{
     const value=fields[key],link=links[key];
@@ -131,7 +135,7 @@ export function outputContent(view,base,e){
     <a href="${path}">← ${e(plan.title)}</a>
     <span class="ws-kicker">Workflow ${version} · Private</span>
     <h1>${edition.title}</h1><p>${edition.intro}</p>
-    ${editor.prior?`<p>Editing a copy of <a target="_blank" rel="noopener" href="${path}/output/${editor.prior}">sheet v${previous} ↗</a>. Review and save the next version here.</p>`:previous?`<p>Starting from <a target="_blank" rel="noopener" href="${base}/game-design/${previous}">game design v${previous} ↗</a>. Its fields stay in place until you change them.</p>`:''}
+    ${editor.prior?`<p>Editing a copy of <a target="_blank" rel="noopener" href="${path}/output/${editor.prior}">${editor.kind==='trailer'?'cards':'sheet'} v${previous} ↗</a>. Review and save the next version here.</p>`:previous?`<p>Starting from <a target="_blank" rel="noopener" href="${base}/game-design/${previous}">game design v${previous} ↗</a>. Its fields stay in place until you change them.</p>`:''}
     <div class="ws-line">
       <a class="ws-run" href="#fields">${source.length?'Write my own':'Start writing'}</a>
       <button type="button" data-next-missing hidden>Next empty field</button>
@@ -149,8 +153,10 @@ export function outputContent(view,base,e){
       ${source.length?'<a href="#fields">Review fields</a>':''}
     </section>
     <form method="post" data-write="${previous}" id="fields">
+      ${editor.kind==='trailer'?cardDeck(e,initial,editor.links):''}
       ${edition.sheet?sheetFields(editor,e,control):edition.fields.map(field=>control(field,initial[field.key]??field.initial??'',e)).join('')}
       <div class="ws-finish" id="finish">
+        ${editor.kind==='trailer'?'<a href="#compare">Check both openings ↑</a>':''}
         <p>${edition.consequence}</p>
         <div class="ws-line">
           <button type="submit" class="ws-main">${edition.action} →</button>

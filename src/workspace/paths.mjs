@@ -17,7 +17,7 @@ export const lineups={
   series:      `${opening} lore @storyline-specialist @narrative-continuity-specialist ${film} ${close}`,
   interactive: `${opening} narrative board play input sound cut @playability-specialist ${close}`,
   ad:          `@audience-researcher campaign board take sound cut ${close}`,
-  trailer:     `@audience-researcher campaign @asset-rights-specialist score cut ${close}`,
+  trailer:     `@audience-researcher campaign @asset-rights-specialist score cut trailer ${close}`,
   short:       `${opening} ${film} ${close}`,
   book:        `${opening} lore @character-development-specialist fiction @continuity-editor @prose-writer @publishing-coordinator launch`,
   other:       `${opening} ${first} @overall-design-specialist @independent-evidence-reviewer launch`,
@@ -79,7 +79,8 @@ const cues=[
   [/\b(?:hud|menu\w*|ui|user interface)\b/iu,'interface'],
   [/\b(?:gdd|game design document)\b/iu,'design'],
   [/\b(?:playtest|testers?|testing|qa)\b/iu,'proof'],
-  [/\b(?:trailer|marketing campaign|social campaign)\b/iu,'campaign']
+  [/\b(?:trailers?|teasers?|title cards?)\b/iu,'trailer'],
+  [/\b(?:marketing campaign|social campaign)\b/iu,'campaign']
 ];
 
 export function startingSteps(kind,brief,recommended=[]){
@@ -97,7 +98,7 @@ export function startingSteps(kind,brief,recommended=[]){
   const words=formatHints(positivePitch(brief));
   for(const [match,steps] of cues)if(match.test(words))for(const key of steps.split(' ')){
     const art=['direction','grade','wardrobe','@casting-director','@rigging-specialist'];
-    const late=['languages','campaign','proof'];
+    const late=['languages','campaign','trailer','proof'];
     const anchors=late.includes(key)?finish:art.includes(key)?['wardrobe','board','draw','model',...build]:build;
     insert(key,anchors);
   }

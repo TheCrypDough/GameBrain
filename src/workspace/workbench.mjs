@@ -1,3 +1,4 @@
+import {trailerEdition} from './trailer-cards.mjs';
 import {sheetMapper} from './sheet.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {cutFormats} from '../content-store.mjs';
@@ -13,6 +14,7 @@ const marker=beats.flatMap((beat,i)=>[
 ]);
 
 const editions={
+  trailer:trailerEdition,
   board:{
     title:'Storyboard',action:'Create storyboard',destination:'Open storyboard',
     intro:'Arrange the opening, the change and the consequence. Begin with words. Add pictures and timing in the storyboard.',
