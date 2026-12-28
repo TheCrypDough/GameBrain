@@ -141,5 +141,14 @@ export function design(root,initial,apply,announce){
   };
   $('discard').onclick=()=>{reset(active);announce('Draft discarded. The playtest is unchanged.');};
   reset(initial);
-  return {changed,reset};
+  function stage({index,resource,value}){
+    if(changed()&&!confirm('Replace your unapplied rule edits with this suggested change?'))return;
+    model=structuredClone(active);
+    model.moves[index].gain[resource]=value;
+    render('recipe',index);
+    const field=panel.querySelectorAll('[data-input=Receive]')[resource];
+    field.focus();field.scrollIntoView({block:'center'});
+    announce('Proposed return highlighted. Apply and restart to test the change or discard the draft.');
+  }
+  return {changed,reset,stage};
 }

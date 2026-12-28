@@ -2,16 +2,19 @@ import {readRules,replay} from './rules.mjs';
 import {starter} from './starters.mjs';
 import {tag} from './pieces.mjs';
 import {play} from './play.mjs';
+import {rebalance} from './rebalance.mjs';
 import {design} from './design.mjs';
 
 const root=document.querySelector('[data-systems]');
 const $=name=>root.querySelector('[data-sy="'+name+'"]');
 const url=root.dataset.systems;
-const {saved,history,workflow,requestId}=JSON.parse(root.dataset.init);
+const {saved,history,workflow,requestId,follow}=JSON.parse(root.dataset.init);
 let previous=saved?.id??null,model=readRules(saved?.rules??starter('craft')),dirty=false,busy=false,leaving=false;
 let stamp=saved?.origin?.stamp??null;
 const announce=msg=>{$('note').textContent=msg;};
-const player=play(root,()=>{dirty=true;announce('Turn history changed. Save to keep this run.');},announce);
+const draft=rebalance(root,follow,ask);
+const player=play(root,()=>{dirty=true;announce('Turn history changed. Save to keep this run.');},announce,draft,
+  fix=>editor.stage(fix));
 const editor=design(root,model,next=>{
   open(next,[],false);
   announce('New rules applied. Playtest restarted.');

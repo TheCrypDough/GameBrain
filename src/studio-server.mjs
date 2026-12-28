@@ -362,7 +362,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
   'workspace/client.mjs','workspace/deliveries.mjs','workspace/write-copy.mjs','workspace/reading.js','workspace/critique-client.mjs',
-  'systems/client.mjs','systems/rules.mjs','systems/starters.mjs','systems/search.mjs','systems/check.mjs',
+  'systems/client.mjs','systems/rules.mjs','systems/starters.mjs','systems/search.mjs','systems/loops.mjs','systems/rebalance.mjs','systems/check.mjs',
   'systems/pieces.mjs','systems/design.mjs','systems/play.mjs',
   'cels/client.mjs','cels/movie.mjs','cels/target.mjs','cels/model.mjs','cels/paint.mjs','cels/draw.mjs','cels/project.mjs','cels/timeline.mjs','cels/export.mjs',
   'look/client.mjs','look/profiles.mjs','look/grade.mjs','look/monitor.mjs','look/study.mjs','look/artwork.mjs','look/passes.mjs','look/direct.mjs',

@@ -1,7 +1,8 @@
 import {act,describe,met,replay,limits} from './rules.mjs';
+import {chargeTrade} from './loops.mjs';
 import {tag,gem,button} from './pieces.mjs';
 
-export function play(root,changed,announce){
+export function play(root,changed,announce,draft,stage){
   const $=name=>root.querySelector('[data-sy="'+name+'"]');
   let rules,steps=[],states=[],guide=null,worker=null,items=[],buttons=[];
   function goal(){return describe(rules,rules.goal.items,rules.goal.xp);}
@@ -69,6 +70,7 @@ export function play(root,changed,announce){
     }
     const end=guide&&guide.steps.length===now.turn;
     $('last').textContent=won?'Goal reached in '+now.turn+' turn'+(now.turn===1?'':'s')+'.':
+      end&&guide.loop?'Earned '+guide.loop.xp+' XP on the highlighted exchange without using up any items.':
       end&&guide.trap?'This inventory cannot reach the goal. Try undoing the last turn.':
       steps.length===limits.history?'500 turns recorded. Undo or restart to continue.':
       !buttons.some(b=>!b.disabled)?'No available actions. Try different costs or starting amounts.':
@@ -76,8 +78,8 @@ export function play(root,changed,announce){
     $('step').hidden=!guide||end;
     if(guide&&!end)$('step').textContent='Next · '+rules.moves[guide.steps[now.turn]].name;
   }
-  function trace(path,trap){
-    guide={steps:path,trap};
+  function trace(path,trap,loop){
+    guide={steps:path,trap,loop};
     steps=[];states=replay(rules,steps);change();
     const destination=path.length?$('step'):$('last');
     destination.scrollIntoView({block:'center'});
@@ -119,7 +121,25 @@ export function play(root,changed,announce){
     if(trap)display(trap,true);
     else if(partial)board.append(tag('p','','The search ended before every choice was checked. Recovery remains unknown.'));
     else if(route?.length)board.append(tag('p','','Every reachable inventory can still finish.'));
-    if(route?.length||trap)board.append(tag('p','sy-caption','Trying a route restarts the current playtest. Save any turns you want to keep first.'));
+    const {loop}=data;
+    if(loop){
+      const list=path=>path.map(i=>rules.moves[i].name).join(' → ');
+      const block=tag('div','sy-path sy-risk');
+      block.append(tag('strong','','XP without a net cost'));
+      if(loop.entry.length)block.append(tag('p','','First · '+list(loop.entry)));
+      block.append(tag('p','',list(loop.steps)+' gives '+describe(rules,loop.gain,loop.xp)+' without losing items.'),
+        button('Try this exchange',()=>trace([...loop.entry,...loop.steps],false,loop)));
+      const fix=chargeTrade(rules,loop);
+      if(fix){
+        const {index,resource,value}=fix;
+        block.append(tag('p','',rules.moves[index].name+' could return '+value+' '+rules.stock[resource].name+
+          ' instead of '+rules.moves[index].gain[resource]+'. Check the path again after applying.'),
+          button('Preview lower return',()=>stage(fix)));
+      }
+      board.append(block);
+    }
+    board.append(button('Rebalance with a crew',()=>draft(rules,data)));
+    if(route?.length||trap||loop)board.append(tag('p','sy-caption','Trying a route restarts the current playtest. Save any turns you want to keep first.'));
     result();
   }
   $('check').onclick=()=>{
