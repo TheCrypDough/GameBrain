@@ -379,7 +379,8 @@ async function compose(){
       const job=data.jobs[i][1];
       const usual=current.standard[role.id];
       const earlier=data.key==='cel'&&role.id==='cel-animator'&&job===earlierCelJob;
-      const fields=usual&&(earlier||job===usual.job)?usual.fields:job===role.purpose||job===usual?.prior?role.fields:'Open draft · Why it works';
+      const fields=job===usual?.trial?.job?usual.trial.fields:
+        usual&&(earlier||job===usual.job)?usual.fields:job===role.purpose||job===usual?.prior?role.fields:'Open draft · Why it works';
       text($('return',row),fields);
       text($('counter',row),String(i+1).padStart(2,'0'));
       $('up',row).disabled=i===0;

@@ -40,7 +40,7 @@ const textFor=id=>({
   check:'Ask again after leaving the counter.',handoff:'Give the receiver a different reply for a broken promise.'
 })[id]??'Proposal for '+id+'.';
 
-async function exercise(t,{key='characters',ordered=false,live=false,replace=false,brief,limit=2,timing,passes,stopAfter,locks}={}){
+async function exercise(t,{makeSource,key='characters',ordered=false,live=false,replace=false,brief,limit=2,timing,passes,stopAfter,locks}={}){
   const root=await mkdtemp(join(tmpdir(),'gb-workflow-'));
   const s=openStudio(':memory:');
   const p=s.createProject({media:key==='board'?'film':'game',title:'Private title',creator:'Studio',description:'Hidden context'});
@@ -69,7 +69,7 @@ async function exercise(t,{key='characters',ordered=false,live=false,replace=fal
   const plan={key,lead,goal,test,...(timing&&{timing}),brief:brief??'A station clerk promised to hold a parcel until midnight. A stranger wants it.',
     jobs:structuredClone(jobs.slice(0,limit))};
   if(replace)plan.jobs[0][1]='Propose an alternate cost for this promise.';
-  const original=s.workflows.save(p,{plan,request:randomUUID(),parent:null});
+  const original=makeSource?makeSource(s,p):s.workflows.save(p,{plan,request:randomUUID(),parent:null});
   const linked=passes?s.workflows.save(p,{plan:{key:'sequence',passes},request:randomUUID(),parent:original.id}):original;
   const saved=locks?s.workflows.save(p,{plan:{key:'decisions',values:locks},request:randomUUID(),parent:linked.id}):linked;
   const subject='workflow.'+saved.id;
@@ -105,6 +105,62 @@ async function exercise(t,{key='characters',ordered=false,live=false,replace=fal
   assert.doesNotMatch(JSON.stringify(packets),/Private evidence|Private title|Hidden context/);
   return {s,p,plan,mission,saved,packets,results,draft,runner,worker,scopeId};
 }
+
+test('recorded QA separates predictions and contact and previews a window only on request',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:42000},async t=>{
+  let game,run;
+  function makeSource(s,p){
+    game=s.encounters.save(p,{id:randomUUID(),actor:null,previous:null,copied:null,workflow:null,sources:[],
+      data:{title:'Private test run',creature:'Lantern moth',glow:'Ice',warning:36,impact:10,guard:22,recovery:54,
+        pose:'Gather',pattern:'Follow',goal:2}});
+    run=s.replays.save(p,game.id,{id:randomUUID(),data:{rules:1,last:80,actions:[[41,'guard']]}});
+    return s.workflows.open(p,s.replays.prepare(p,game.id,run,{team:'debug',tick:42}));
+  }
+  const {s,p,saved,mission,packets}=await exercise(t,{key:'debug',ordered:true,makeSource,
+    passes:[['debugging-specialist','press','test-engineer']],
+    locks:[['debugging-specialist','window','Saved window']]});
+  const details=s.workflows.details(p,saved.id);
+  const focus=s.replays.focus(p,saved.id,details);
+  const {trials}=focus;
+  assert.equal(focus.tick,42);
+  assert.equal(focus.run,run);
+  assert.equal(s.replays.focus(p,saved.parent).run,run);
+  assert.deepEqual(trials.items.find(r=>r.fields.press==='Last early tick').fixed,['window']);
+  const {jobs,goal,lead,key,test}=saved.plan;
+  const unrelated=s.workflows.save(p,{request:randomUUID(),parent:saved.id,
+    plan:{key,goal,lead,jobs,test,brief:'Review a different piece of work.'}});
+  assert.equal(s.replays.focus(p,unrelated.id),null);
+  assert.equal(trials.items.length,4);
+  assert.equal(trials.sweep.help,30);
+  assert.deepEqual(trials.sweep.trials.map(r=>r.result),['Hit','Hit','Hit','Guarded']);
+  assert.ok(trials.items.every(item=>item.mission===mission&&item.fields.prediction==='Guarded'));
+  const trace=trials.items.find(item=>item.fields.press==='Last early tick');
+  assert.equal(trace.trial.result,'Hit');
+  assert.equal(trace.matched,false);
+  assert.doesNotMatch(JSON.stringify(packets),/Private test run/);
+  const {page,errors}=await visit(t,s,p,saved.id);
+  assert.equal(await page.locator('[data-trial-result]').count(),4);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const preview=page.getByRole('link',{name:/Try 10 ticks in play/});
+  await preview.click();
+  await page.locator('[data-encounter]:not([inert])').waitFor();
+  const el=k=>page.locator('[data-ec-'+k+']');
+  const window=el('setting="guard"');
+  assert.equal(await window.inputValue(),'22');
+  await el('alternate').click();
+  assert.equal(await window.inputValue(),'10');
+  assert.equal(await el('record').isVisible(),false);
+  await el('revert').click();
+  assert.equal(await window.inputValue(),'22');
+  await el('alternate').click();
+  await el('fork').click();
+  await page.getByRole('link',{name:'Copied from'}).waitFor();
+  const copy=s.encounters.open(p,s.encounters.page(p).rows[0].id);
+  assert.equal(copy.copied,game.id);
+  assert.equal(copy.data.guard,10);
+  assert.equal(s.replays.open(p,game.id,run).game.data.guard,22);
+  assert.deepEqual(errors,[]);
+});
 
 test('a complete crew makes one versionable ruleset with fixed values, costs, credits and a goal',async t=>{
   const locks=[['crafting-designer','raw','Scrap'],['crafting-designer','cost','2'],['crafting-designer','needed','2']];

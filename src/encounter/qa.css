@@ -1,0 +1,19 @@
+.qa-trials { min-width:0; margin:10px 0 8px; text-align:left }
+.qa-trials h2 { font-size:1.13rem; margin:6px 0 }
+.qa-trials .qa-sweep { display:grid; gap:12px 20px; grid-template-columns:minmax(0,1fr) minmax(236px,31%);
+  max-width:910px; padding:6px 0 12px }
+.qa-trials .qa-sweep p { margin:5px 0; font-size:.93rem }
+.qa-trials .qa-sweep ul { display:grid; gap:4px; list-style:none; margin:0; padding:0 }
+.qa-trials .qa-sweep li { display:flex; justify-content:space-between; gap:6px; border-bottom:1px solid var(--line);
+  font-size:.89rem; font-variant-numeric:tabular-nums }
+@media(max-width:760px){ .qa-trials .qa-sweep { grid-template-columns:minmax(0,1fr) } }
+.qa-trials .qa-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,258px),1fr)); gap:14px }
+.qa-trials .qa-result { padding:14px 0; border-block:1px solid var(--line); font-size:.89rem; line-height:1.44; overflow-wrap:anywhere }
+.qa-trials .qa-result p { margin:6px 0; font-size:inherit }
+.qa-trials .qa-case { display:grid; gap:3px; font-variant-numeric:tabular-nums }
+.qa-trials .qa-verdict { padding:9px; border-left:3px solid #ffbe6a; background:#311f11; color:#ffe0bc; margin:8px 0 }
+.qa-trials [data-verified="true"] { background:#143333; border-left-color:#6de8cc; color:#d8fff2 }
+.qa-trials .qa-result a { display:inline-block; font-weight:600 }
+.qa-trials .qa-case span { color:#bcc7c2 }
+.ec .ec-alternate { padding:10px 0; margin-bottom:10px; border-block:1px solid var(--line) }
+.ec .ec-alternate p { margin:6px 0; font-size:.91rem }

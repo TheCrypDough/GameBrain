@@ -107,6 +107,14 @@ export function encounterContent({project,view,portable=false},e){
       </div>
       <span data-ec-delivery role="status"></span>
     </div>`:''}
+    ${view.alternative?`<section class="ec-alternate">
+      <div class="ac-links">
+        <strong>Guard window · saved ${data.guard} ticks</strong>
+        <button data-ec-alternate="${view.alternative}">Try ${view.alternative} ticks</button>
+        <button data-ec-revert="${data.guard}">Use saved timing</button>
+      </div>
+      <p>Each change restarts the encounter. Save as new to keep a separate version. As with any manual edit, changing the window releases its credit.</p>
+    </section>`:''}
     <div class="ec-body">
       <div class="ec-playtest">
         <div class="ec-action">

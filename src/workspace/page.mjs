@@ -16,6 +16,7 @@ import {workflows} from './workflows.mjs';
 import {destinations} from './directory.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {roleSkill} from '../role-skills.mjs';
+import {trialPanel} from '../encounter/qa-page.mjs';
 import {briefLimit} from './suggest.mjs';
 
 const status={complete:'Completed',changes:'Needs changes',continue:'In progress'};
@@ -252,6 +253,7 @@ function detail(view,base,e){
       <p>${e(view.replay.proof)}</p>
       <p class="ws-caption">The game ran these trials. Treat team replies as suggestions. Check a timing change in the replay before editing the encounter.</p>
       <a href="${base}/encounters/${view.replay.take}/runs/${view.replay.run}?tick=${view.replay.tick}#guard-trial">Try another tick →</a></div>`:''}
+    ${trialPanel(view.replay,base,e)}
     ${view.replay?`<details><summary>Full team brief</summary><p class="ws-pre" dir="auto">${e(brief)}</p></details>`:
       brief?`<p class="ws-pre" dir="auto">${e(brief)}</p>`:''}
     ${showParts(plan,base,e)}

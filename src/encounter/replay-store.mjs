@@ -3,6 +3,8 @@ import {StudioError} from '../studio-fields.mjs';
 import {inLineup} from '../workspace/lineup-transaction.mjs';
 import {prepared,standard} from '../workspace/store.mjs';
 import {record,replay,briefAt,teams,guardProof} from './replay.mjs';
+import {testingPlan} from './qa-roles.mjs';
+import {teamTrials} from './qa.mjs';
 import {labels} from './rules.mjs';
 
 export const replaySchema=`
@@ -80,19 +82,29 @@ export function playtestReplays(db,write,project,battles,workflows){
       if(prior)return workflows.open(p,prior.workflow).id;
       const brief=briefAt(game.data,run,tick,team);
       const plan=prepared(standard(team,brief,project(p).media));
-      const workflow=workflows.save(p,{plan,parent:null,request:randomUUID()},transaction);
+      const workflow=workflows.save(p,{plan:team==='debug'?testingPlan(plan):plan,parent:null,request:randomUUID()},transaction);
       db.prepare('INSERT INTO encounter_focus VALUES(?,?,?,?)').run(id,tick,team,workflow.id);
       return workflow.id;
     });
   }
-  function focus(p,workflow){
-    const row=db.prepare(`SELECT f.tick,f.run,r.number,r.take FROM encounter_focus f
-      JOIN crew_workflow w ON w.id=f.workflow JOIN encounter_replay r ON r.id=f.run
-      JOIN encounter_take t ON t.id=r.take WHERE f.workflow=? AND t.project_id=? AND w.project_id=t.project_id`)
-      .get(workflow,p);
+  function focus(p,workflow,details){
+    // Protected fields and connected handoffs are new workflow versions.
+    // Follow only the same project and the same underlying brief and jobs.
+    // A changed assignment, request or target breaks the association.
+    const row=db.prepare(`WITH RECURSIVE lineage(id,parent,version,source) AS (
+      SELECT id,parent,version,json_remove(definition,'$.locks','$.sequence')
+        FROM crew_workflow WHERE project_id=? AND id=?
+      UNION ALL
+      SELECT w.id,w.parent,w.version,d.source FROM lineage d JOIN crew_workflow w ON w.id=d.parent
+        WHERE w.project_id=? AND w.version<d.version AND json_remove(w.definition,'$.locks','$.sequence')=d.source
+    )
+    SELECT f.tick,f.run,r.number,r.take FROM lineage d JOIN encounter_focus f ON f.workflow=d.id
+      JOIN encounter_replay r ON r.id=f.run JOIN encounter_take t ON t.id=r.take
+      WHERE t.project_id=? ORDER BY d.version DESC LIMIT 1`).get(p,workflow,p,p);
     if(!row)return null;
     const {game,run}=open(p,row.take,row.run);
-    return {...row,proof:guardProof(game.data,run,row.tick).text};
+    const trials=details?.entry.id===workflow?teamTrials(game,run,row.tick,details):null;
+    return {...row,proof:guardProof(game.data,run,row.tick).text,trials};
   }
   return {save,open,history,prepare,focus};
 }
