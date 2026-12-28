@@ -1,5 +1,6 @@
 import {roleSkill} from '../role-skills.mjs';
 import {trialShape} from '../encounter/qa-roles.mjs';
+import {earlierPlatform} from '../levels/roles.mjs';
 import {earlierEncounter} from '../encounter/roles.mjs';
 import {earlierJobs} from '../figure/roles.mjs';
 import {originalJobs} from '../systems/recipes.mjs';
@@ -13,6 +14,7 @@ export function expectedShape(key,id,job){
   const stock=workflows.get(key)?.jobs.find(([role])=>role===id)?.[1];
   if(key==='debug'&&trialShape(id,job))return trialShape(id,job);
   const old=key==='cel'&&id==='cel-animator'&&job===earlierCelJob;
+  if(key==='scroll'&&Object.hasOwn(earlierPlatform,id)&&job===earlierPlatform[id])return craftId(id)??'piece';
   if(key==='combat'&&Object.hasOwn(earlierEncounter,id)&&job===earlierEncounter[id])return craftId(id)??'piece';
   if(key==='animate'&&Object.hasOwn(earlierJobs,id)&&job===earlierJobs[id])return craftId(id)??'piece';
   if(key==='systems'&&Object.hasOwn(originalJobs,id)&&job===originalJobs[id])return craftId(id)??'piece';

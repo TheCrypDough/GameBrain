@@ -129,15 +129,15 @@ job('life','Play','game-design','3d sims life simulation life sim relationships 
     ['database-engineer','List the clock, relationship and occupancy data to persist together.']
   ]);
 
-job('scroll','Play','game-design','platformer sidescroller side scrolling side scroller jumps 2d platform game',
+job('scroll','Play','levels','platformer sidescroller side scrolling side scroller jumps 2d platform game',
   'Build a side-scrolling level','game-systems-lead',
   'Teach a movement rule with a safe landing before testing it under pressure.',
   'Try the shortest and longest jumps, miss a moving platform and resume from a checkpoint.',
   [
-    ['sidescroller-specialist','Define the jump arc, early release and camera lead at running speed.'],
-    ['physics-engineer','Map the arc to collision bounds and a stable simulation step.'],
-    ['level-designer','Draw three gaps using those bounds, with a safe retry near the third.'],
-    ['controls-designer','Set a forgiving input buffer and a way to measure late presses.']
+    ['sidescroller-specialist','Choose running speed and camera lead. Teach a landing and recovery.'],
+    ['physics-engineer','Choose jump height and time to the peak. Propose a collision check.'],
+    ['level-designer','Choose the route, checkpoint density and landscape. Give a navigation cue.'],
+    ['controls-designer','Choose late and buffered jump windows. Give a two-thumb test.']
   ]);
 
 job('stealth','Play','game-design','stealth action infiltration sneak patrol detection alert cover line of sight',

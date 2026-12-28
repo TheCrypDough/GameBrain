@@ -1,0 +1,36 @@
+import {StudioError} from '../studio-fields.mjs';
+import {releaseGame} from '../figure/game-release.mjs';
+import {standalone} from '../figure/portable.mjs';
+import {levelContent} from './page.mjs';
+import {readLevel,problem,layout} from './track.mjs';
+
+export async function platformHTML(settings){
+  const data=readLevel(settings);
+  const issue=problem(layout(data));
+  if(issue)throw new StudioError(issue,409);
+  return standalone('levels',escape=>levelContent({view:{data},portable:true},escape));
+}
+
+export async function serveLevel([,p,id,action,before],tools){
+  const {request,response,store,query,page,render,reply,formData,check}=tools;
+  const project=store.project(p),book=store.levels,workflow=query.get('from');
+  if(query.size&&(request.method!=='GET'||id||before||workflow===null||query.size!==1))
+    throw new StudioError('Start from a platformer workflow or a saved level.');
+  if(action)return releaseGame(p,id,action,tools,{game:saved=>platformHTML(saved.data),book,filename:'GameBrain-level.html'});
+  if(request.method==='GET'){
+    if(before)return reply(response,book.page(p,Number(before)));
+    const view=book.view(p,id,workflow);
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+      "; script-src 'self'; connect-src 'self'");
+    view.built=id?book.built(p,id):null;
+    view.canBuild=!!tools.webBuilds;
+    return page(response,render({project,view}));
+  }
+  if(request.method!=='POST'||id||before)throw new StudioError('Save a draft in Level Studio.',405);
+  const {data}=await formData(request,16384,['data']);
+  let body;
+  try{body=JSON.parse(data);}catch{throw new StudioError('Check the level settings.');}
+  check();
+  const saved=book.save(p,body);
+  return reply(response,{id:saved.id,version:saved.version},201);
+}

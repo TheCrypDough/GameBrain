@@ -34,6 +34,7 @@ import {systemsContent} from './systems/page.mjs';
 import {atlasContent} from './figure/atlas-page.mjs';
 import {highlightContent} from './encounter/clip-page.mjs';
 import {replayContent} from './encounter/replay-page.mjs';
+import {levelContent} from './levels/page.mjs';
 import {encounterContent} from './encounter/page.mjs';
 import {actorGameContent} from './figure/game-page.mjs';
 import {crewCameraContent} from './figure/stage-crew-page.mjs';
@@ -1286,6 +1287,9 @@ export function replayPage(view){
   return layout('Review a playtest',replayContent(view,e),'studio');
 }
 
+export function levelPage(view){
+  return layout('Level Studio',levelContent(view,e),'studio');
+}
 export function encounterPage(view){
   return layout('Encounter Studio',encounterContent(view,e),'studio');
 }
@@ -3101,6 +3105,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
         `<p>${revision.browserBuild.node ? `Node ${e(revision.browserBuild.node)} · ` : ''}${e(revision.browserBuild.sourceFiles)} source files</p>`}
       <p>Source SHA-256 <code class="preview-hash">${e(revision.browserBuild.sourceSha256)}</code></p>
       ${revision.browserBuild.libraryAssets?.length ? browserAssetEvidence(revision.browserBuild.libraryAssets) : ''}</details>` : ''}
+    ${revision.level_version ? `<p><a href="${path}/levels/${e(revision.level_version)}">Open the source in Level Studio</a></p>` : ''}
     ${revision.encounter_version ? `<p><a href="${path}/encounters/${e(revision.encounter_version)}">Open the source in Encounter Studio</a></p>` : ''}
     ${revision.system_version ? `<p><a href="${path}/systems/${e(revision.system_version)}">Open the source rules in Systems lab</a></p>` : ''}
     ${revision.modelTrial ? modelTrialEvidence(path, revision.modelTrial) : ''}

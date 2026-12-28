@@ -133,6 +133,12 @@
     ['Stay on the evidence', 'Choose the closest moment. The brief shows the lanes, timing, last inputs and result at this tick. Pause to keep it still.', '[data-er-time]'],
     ['Invite the right crew', 'Pick a team and read exactly what they will receive. Prepare a workflow, then decide whether to start a mission.', '[data-er-team]']
   ]);
+  if (find('[data-lv-game]')) add('Build a platform level', [
+    ['Try a crossing', 'Press Play level. Hold Space or Jump for height. Touch a flag before trying a risky move. Reach the gate with as many sparks as you can.', '[data-lv-start], [data-lv-screen]'],
+    ['Draw the route', 'Back in edit mode, choose Stone or Ledge and draw. Erase clears a square. Restore reveals the original route beneath your paint. Tap the map to move.', '[data-lv-brush], [data-lv-map]'],
+    ['Tune a jump', 'In Movement try a different speed or peak and turn on the jump guide. The dotted arc assumes a full jump with no obstacles. Test the real landing.', '[data-lv-tab="motion"], [data-lv-screen]'],
+    ['Work with a team', 'Use Platformer team to ask for a route, physics and controls. Keep the proposals that play well. Save the level for an offline game or a private revision.', '[data-ac-team] summary, [data-lv-save], [data-lv-fork]']
+  ]);
   if (find('[data-encounter]')) add('Teach an encounter', [
     ['Start slowly', 'Choose Half speed and press Play. Moving arrows show which lanes are about to be hit. The first warning gives you 30 extra frames.', '[data-ec-speed]'],
     ['Dodge or guard', 'Change lanes before the signal reaches you, or guard during the last part of the warning. A lit counter button means you can answer the attack.', '[data-ec-buttons]'],

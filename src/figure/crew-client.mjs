@@ -59,7 +59,15 @@ export function directTeam({root,data,saved,offers,refresh}){
     el('canvas').scrollIntoView({block:'center'});
   };
   display();
-  return {selected,changed(){
+  return {selected,changed(tokens){
+    // A map undo can also restore credits from its local snapshot.
+    if(tokens){
+      chosen.clear();
+      for(const token of tokens){
+        const row=catalog.get(token);
+        if(row)chosen.set(row.control,row);
+      }
+    }
     // An edit outside this panel must survive. Discard prior undo snapshots
     // instead of restoring an unrelated name, costume or facial change.
     history.length=0;
