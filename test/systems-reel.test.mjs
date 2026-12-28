@@ -63,7 +63,7 @@ test('private edits and film history restore against their own recorded playtest
   const saved=original.systems.save(p,game()),other=original.systems.save(p,game());
   original.close();
   const prior=new DatabaseSync(file);
-  prior.exec('DROP TABLE system_reel; PRAGMA user_version=180;');prior.close();
+  prior.exec('DROP TABLE system_movie; DROP TABLE system_reel; PRAGMA user_version=180;');prior.close();
   const s=openStudio(file);
   const payload={id:randomUUID(),settings:direction()};
   const film=s.systemReels.save(p,saved.id,payload);
@@ -79,6 +79,71 @@ test('private edits and film history restore against their own recorded playtest
   await restoreStudioBackup(archive,to);
   const copy=openStudio(join(to,'studio.sqlite'));
   try{assert.deepEqual(copy.systemReels.open(p,saved.id,film.id),film);}finally{copy.close();}
+});
+
+test('a saved playthrough becomes a private 24 fps portrait movie and one editable clip per shot',
+ {skip:!browser||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:85000},async t=>{
+  const temp=await mkdtemp(join(tmpdir(),'gb-play-film-'));
+  t.after(()=>rm(temp,{recursive:true,force:true,maxRetries:3}));
+  const storageDirectory=join(temp,'library'),scratchRoot=join(temp,'work');
+  const libraryFiles=createLibraryFiles({storageDirectory});
+  const filmPrinter=createFilmPrinter({browser,scratchRoot,enabled:true});
+  const {s,p,q,cookie,origin,path,send}=await host(t,{libraryFiles,filmPrinter});
+  const source=s.systems.save(p,game());
+  const settings={...direction(),last:2,hold:18,format:'portrait'};
+  const saved=s.systemReels.save(p,source.id,{id:randomUUID(),settings});
+  const url=path+'/'+source.id+'/film?film='+saved.id,post=action=>send(url,{action});
+  assert.equal((await post('cut')).status,409);
+  assert.equal((await send(url.replace(p,q),{action:'print'})).status,404);
+  assert.equal((await send(url,{action:'print'},'https://example.org')).status,403);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true,acceptDownloads:true});
+  page.setDefaultTimeout(46000);
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{url:origin,name,value}]);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin+url);
+  const at=k=>page.locator('[data-rl="'+k+'"]');
+  await at('title').fill('New words');
+  assert.equal(await at('print').isDisabled(),true);
+  await at('title').fill('Go');
+  await at('print').click({timeout:4000});
+  try{await at('download').waitFor();}catch(err){t.diagnostic(await at('render-status').innerText());throw err;}
+  const movie=s.systemMovies.find(p,source.id,saved.id);
+  const file=join(storageDirectory,movie.id);
+  await libraryFiles.verify(movie);
+  assert.equal(movie.pinned,1);
+  assert.equal(s.systemMovies.find(q,source.id,saved.id),null);
+  const {streams:[video]}=await inspectMedia(file,{formatWhitelist:'mov'});
+  assert.deepEqual([video.width,video.height,video.frameCount,video.frameRate],[720,1280,114,'24/1']);
+  const {stdout}=await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',
+    ['-nostdin','-v','error','-i',file,'-vf','scale=16:16','-f','rawvideo','-pix_fmt','gray','pipe:1'],
+    {encoding:'buffer',timeout:14000,windowsHide:true});
+  assert.equal(stdout.length,114*256);
+  const frame=i=>stdout.subarray(i*256,(i+1)*256);
+  assert.notDeepEqual(frame(2),frame(44));
+  assert.notDeepEqual(frame(49),frame(70));
+  assert.equal((await (await post('print')).json()).id,movie.id);
+  await at('cut').click();
+  await at('edit').waitFor({timeout:3500});
+  const cut=s.systemMovies.find(p,source.id,saved.id).cut;
+  assert.equal((await (await post('cut')).json()).cut,cut);
+  const detail=s.content.details(p,cut);
+  assert.deepEqual(detail.clips.map(x=>[x.start_ms,x.end_ms]),[[0,2000],[2000,2750],[2750,4750]]);
+  assert.ok(detail.clips.every(x=>x.version_id===movie.id));
+  assert.equal(detail.sourceFrameRate,24);
+  const link=await at('edit').getAttribute('href');
+  assert.equal(link,path.replace('/systems','/content/cuts/'+cut));
+  assert.equal((await send(link)).status,200);
+  s.library.unpin(p,movie.id);
+  assert.equal((await post('cut')).status,409);
+  assert.equal((await (await post('pin')).json()).pinned,1);
+  const other=s.systemReels.save(p,source.id,{id:randomUUID(),settings:{...settings,title:'New'}});
+  assert.equal(s.systemMovies.find(p,source.id,other.id),null);
+  assert.deepEqual(await readdir(scratchRoot),[]);
+  assert.deepEqual(errors,[]);
 });
 
 test('a phone creator can frame recorded choices, move by shot and keep a private film, frame and captions',

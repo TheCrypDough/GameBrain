@@ -363,7 +363,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
   'workspace/client.mjs','workspace/deliveries.mjs','workspace/write-copy.mjs','workspace/reading.js','workspace/critique-client.mjs',
-  'systems/reel-client.mjs','systems/reel.mjs','systems/reel-frame.mjs',
+  'systems/reel-client.mjs','systems/reel-finish.mjs','systems/reel.mjs','systems/reel-frame.mjs',
   'systems/client.mjs','systems/rules.mjs','systems/starters.mjs','systems/search.mjs','systems/loops.mjs','systems/rebalance.mjs','systems/check.mjs',
   'systems/pieces.mjs','systems/design.mjs','systems/play.mjs','systems/compare.mjs','systems/changes.mjs',
   'cels/client.mjs','cels/movie.mjs','cels/target.mjs','cels/model.mjs','cels/paint.mjs','cels/draw.mjs','cels/project.mjs','cels/timeline.mjs','cels/export.mjs',
@@ -2228,7 +2228,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const systems=path.match(systemsRoute);
         if(systems){
           back='/studio/projects/'+systems[1]+'/systems';
-          return await serveSystems(systems,{request,response,store,webBuilds,query:url.searchParams,formData,page,
+          return await serveSystems(systems,{request,response,store,webBuilds,filmPrinter,libraryFiles,query:url.searchParams,formData,page,
             render:systemsPage,renderReel:reelPage,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});

@@ -225,12 +225,13 @@ export function createContentStore(db, write, project, storyboards, library, can
     // Fresh cuts can inherit a rate from pinned Studio renders. Leave
     // mixed or unmeasured sources at the standard preview setting.
     const rates = db.prepare(`SELECT DISTINCT COALESCE(j.result ->> '$.frameRate', j.result ->> '$.blender.fps',
-        j.result ->> '$.shotPreview.rate', p.receipt ->> '$.fps', s.settings ->> '$.plan.fps', m.report ->> '$.fps') AS rate
+        j.result ->> '$.shotPreview.rate', p.receipt ->> '$.fps', s.settings ->> '$.plan.fps', m.report ->> '$.fps', g.report ->> '$.fps') AS rate
       FROM content_clip c LEFT JOIN library_render r ON r.version_id = c.version_id
       LEFT JOIN recording_print p ON p.version_id = c.version_id
       LEFT JOIN frame_output o ON o.version_id = c.version_id
       LEFT JOIN frame_sheet s ON s.id = o.sheet_id
       LEFT JOIN cel_movie m ON m.version_id = c.version_id
+      LEFT JOIN system_movie g ON g.version_id = c.version_id
       LEFT JOIN local_job j ON j.id = r.render_id AND j.status = 'completed'
       WHERE c.cut_id = ?`).all(id);
     if (rates.length === 1 && [24, 30].includes(rates[0].rate)) return rates[0].rate;
@@ -582,6 +583,23 @@ export function createContentStore(db, write, project, storyboards, library, can
         ORDER BY c.created_at DESC, c.rowid DESC`).all(projectId);
     },
     create,
+    fromPlaythrough(projectId, film) {
+      return write(() => {
+        const movie = db.prepare(`SELECT m.version_id, m.cut_id, m.report,
+          r.settings ->> '$.title' AS title, r.settings ->> '$.format' AS format
+          FROM system_movie m JOIN system_reel r ON r.id=m.film JOIN system_version s ON s.id=r.source
+          JOIN project_library_version p ON p.version_id=m.version_id AND p.project_id=s.project_id
+          WHERE s.project_id=? AND m.film=?`).get(projectId, film);
+        if (!movie) throw new StudioError('Pin this exact playthrough movie first.', 409);
+        if (movie.cut_id) return movie.cut_id;
+        const { boundaries, fps } = JSON.parse(movie.report);
+        const ms = boundaries.map(frame => Math.round(frame * 1000 / fps));
+        const id = create(projectId, { title: movie.title, format: movie.format });
+        for (let i = 1; i < ms.length; i++) insertClip(id, movie.version_id, i, ms[i-1], ms[i]);
+        db.prepare('UPDATE system_movie SET cut_id=? WHERE film=?').run(id, film);
+        return id;
+      });
+    },
     fromCel(projectId, source) {
       return write(() => {
         const movie = db.prepare(`SELECT m.version_id, m.cut_id, s.name, s.frames, s.fps,
