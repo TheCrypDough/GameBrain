@@ -22,6 +22,7 @@ import {workflows} from './workflows.mjs';
 import {earlierCelJob,targetLine,validTarget} from '../cels/target.mjs';
 import {returnSource} from './redraft.mjs';
 import {readContribution} from './contribution.mjs';
+import {projectProposals} from './role-work.mjs';
 import {lessonJob,lessonGoal,lessonTest,lessonFields} from './teaching.mjs';
 import {expectedShape} from './deliverable.mjs';
 
@@ -526,7 +527,8 @@ export function projectWorkflows(db,write,project,revision){
       AND w.definition->'$.directions' IS NOT NULL`).get(p,mission);
     if(row)check(!changed(db,p,JSON.parse(row.definition)),changeMessage,409);
   }
-  return {checkDecisions,save,planVisit,planCut,planStage,planReturn,open,history,decide,details,lineups,replies,sheetBrief,combine,lessons};
+  const proposals=(p,before=null)=>projectProposals(db,p,before);
+  return {proposals,checkDecisions,save,planVisit,planCut,planStage,planReturn,open,history,decide,details,lineups,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.

@@ -1,9 +1,10 @@
 import {StudioError} from '../studio-fields.mjs';
 import {findSpecialist,specialistConsultant} from '../specialist-roster.mjs';
 import {draftStamp} from './critique-store.mjs';
-import {readContribution} from './contribution.mjs';
+import {approvalWording} from './claims.mjs';
+import {readContribution,fieldList} from './contribution.mjs';
 
-// Only the signed-in Team room reads these projections. Individual chat,
+// Only the signed-in Team room and Studio guide read these projections. Individual chat,
 // planner exports and future assignments do not inherit project work.
 const linked=`FROM creative_discussion d
   JOIN mission m ON m.id=d.mission_id AND m.project_id=d.project_id
@@ -60,6 +61,42 @@ function handoffs(tasks,selected){
 }
 
 const pageSize=5;
+// Group by an exact run, including separate corrections on one assignment.
+// Only project members can read this page. Neither briefs nor raw responses
+// belong in the floating editor. Keep the verified fields and their source.
+export function projectProposals(db,p,before){
+  const args=[p,specialistConsultant.id];
+  const recent=linked+` AND t.input->>'$.canvasQuestion.contribution.shape'<>'lesson'
+    AND r.state='completed'`;
+  let limit=null;
+  if(before!==null){
+    const at=db.prepare('SELECT m.rowid AS n '+recent+' AND m.id=?').get(...args,before);
+    if(!at)throw new StudioError('Open earlier replies from this project.',404);
+    limit=at.n;
+  }
+  const groups=db.prepare(`SELECT w.id,w.version,w.definition->>'$.title' AS name,
+    m.id AS mission,m.created_at AS created,rev.mission IS NOT NULL AS revision
+    ${recent} AND (? IS NULL OR m.rowid<?)
+    GROUP BY m.id,w.id ORDER BY m.rowid DESC LIMIT 6`).all(...args,limit,limit);
+  const query=participants(db);
+  const items=groups.slice(0,5).map(run=>{
+    const proposals=[];
+    for(const task of query.all(p,run.mission,specialistConsultant.id)){
+      const contribution=readContribution(task);
+      if(!contribution||contribution.shape==='lesson')continue;
+      const stamp=draftStamp({id:task.id,specialist:task.specialist,contribution});
+      const steps=fieldList(contribution.shape).map(([key,label])=>{
+        const value=contribution.fields[key];
+        if(contribution.held?.includes(key))return [label+' · Creator',value];
+        return [approvalWording(value)?label+' · Mentions approval, check your decisions':label,value];
+      });
+      proposals.push({task:task.id,name:task.specialist,stamp,steps});
+    }
+    return {...run,proposals};
+  });
+  return {items,before:groups.length>5?items.at(-1).mission:null};
+}
+
 export function roleAssignments(db,p,role,before){
   if(!findSpecialist(role))throw new StudioError('Choose a Studio specialist.',404);
   const args=[p,specialistConsultant.id,role];

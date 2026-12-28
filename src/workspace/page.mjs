@@ -419,6 +419,24 @@ function detail(view,base,e){
   </div>`;
 }
 
+function proposalHistory(base,{items,before},e){
+  return `<section class="ws">
+    <a href="${base}/workspace">← Workspace</a>
+    <h1>Team replies</h1>
+    <p>These are proposals. Check them against your current work before you make a change.</p>
+    ${items.length?items.map(run=>`<article class="ws-entry">
+      <h2><a href="${base}/workspace/${run.id}">${e(run.name)} · v${run.version} →</a></h2>
+      <p>${run.revision?'Revision · ':''}${e(run.created)}</p>
+      ${run.proposals.length?run.proposals.map(reply=>`<details>
+        <summary>${e(reply.name)}</summary>
+        ${reply.steps.map(([label,value])=>`<strong>${e(label)}</strong><p dir="auto">${e(value)}</p>`).join('')}
+        <a href="${base}/missions/${run.mission}#task-${reply.task}">Original reply →</a>
+      </details>`).join(''):'<p>Open the assignment to check this run.</p>'}
+    </article>`).join(''):'<p>Choose a specialist or crew and send an assignment to see replies here.</p>'}
+    ${before?`<a href="${base}/workspace?proposals=1&amp;before=${before}">Earlier replies →</a>`:''}
+  </section>`;
+}
+
 function lessonHistory(base,{items,before},e){
   return `<section class="ws">
     <a href="${base}/workspace">← Workspace</a>
@@ -441,6 +459,7 @@ export function workspaceContent(view,e){
   if(view.meeting)return `<div class="ws" data-workspace="${base}" data-ws-id="${e(requestId)}">
     ${heading(view,base,e)}${meetingEditor(view.meeting,base,e)}
     <script type="module" src="/workspace/client.mjs"></script></div>`;
+  if(view.proposals)return proposalHistory(base,view.proposals,e);
   if(view.lessons)return lessonHistory(base,view.lessons,e);
   return `<div class="ws" data-workspace="${base}" data-ws-id="${requestId}" data-ws-job="${e(key??'')}"
     ${previous&&!key&&!view.solo?`data-ws-copy="${e(JSON.stringify({...previous.plan,keep:view.confirmed}))}"`:''}>
