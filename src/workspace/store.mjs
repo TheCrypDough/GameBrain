@@ -169,8 +169,13 @@ export const workflowReview={
     const {title,lead,goal,test}=plan;
     const review=draft(plan);
     const defaults=new Map(workflows.get(plan.key)?.jobs);
-    const shapes=Object.fromEntries(plan.jobs.map(([role,job])=>
-      [role,workShape(plan.key,role,defaults.get(role)===job)]));
+    // Earlier untouched assignments still need their native delivery form.
+    // A creator's custom wording keeps its open-ended shape.
+    const shapes=Object.fromEntries(plan.jobs.map(([role,job])=>{
+      const earlier=plan.key==='cel'&&role==='cel-animator'&&
+        job==='Number key drawings, breakdowns and holds. Specify the total frames and contact drawing.';
+      return [role,workShape(plan.key,role,earlier||defaults.get(role)===job)];
+    }));
     return {title,version,lead,...review,shapes,
       link:'/workspace/'+id,reopen:'Return to this workflow',
       assembly:[goal,[lead,...review.crew].map(r=>findSpecialist(r).name).join(' → '),test],

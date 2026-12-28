@@ -1,0 +1,161 @@
+import {layout,deliver,readFile} from './export.mjs';
+import {readClip,addTiming,timingPlan,exposures} from './model.mjs';
+
+async function call(url,body){
+  const response=await fetch(url,{signal:AbortSignal.timeout(30000),headers:{accept:'application/json'},
+    ...(body?{method:'POST',body:new URLSearchParams({data:JSON.stringify(body)})}:{})});
+  if(response.redirected||response.status===401)throw new Error('Sign in again. Download the editable file first to protect your drawings.');
+  if(!response.ok)throw new Error(response.status===409?
+    'A different version was saved. Choose Save a copy in Actions and versions.':
+    'Could not open or save the action. Keep an editable file while you check the connection.');
+  return response.json();
+}
+
+function requestId(){
+  // Paired hosts can run over a private LAN without the secure-context UUID helper.
+  const bytes=crypto.getRandomValues(new Uint8Array(16));
+  bytes[6]=(bytes[6]&15)|64;
+  bytes[8]=(bytes[8]&63)|128;
+  return [...bytes].map((n,i)=>([4,6,8,10].includes(i)?'-':'')+n.toString(16).padStart(2,'0')).join('');
+}
+
+export function projectPanel({root,get,info,state,apply,importClip,notice,stop,drawing}){
+  const base=root.dataset.root,url=base+'/cels';
+  let selected=info.saved,historyPage=info.history,busy=false,reading=0;
+  let last=selected?.clip??state().clip,request=null;
+  const dirty=()=>last!==state().clip;
+  function pending(){
+    return ['name','note','fps','hold'].some(k=>get(k).value!==get(k).defaultValue);
+  }
+  window.addEventListener('beforeunload',event=>{
+    if(dirty()||busy||pending()||drawing()){event.preventDefault();event.returnValue=true;}
+  });
+  function update(){
+    const {clip}=state();
+    get('version').textContent=(selected?'v'+selected.version:'New')+(dirty()?' · Edited':'');
+    const latest=selected?.latest===selected?.id;
+    get('save').textContent=!latest?'Save a copy':selected?'Save version':'Save action';
+    const atlas=layout(clip,Number(get('resolution').value));
+    get('format').textContent=`${atlas.frameWidth} × ${atlas.frameHeight} each · ${atlas.width} × ${atlas.height} sheet`;
+  }
+  function historyList(reset=true){
+    if(reset)get('history').replaceChildren();
+    if(!historyPage.rows.length&&reset)get('history').textContent='Your first save will appear here.';
+    for(const item of historyPage.rows){
+      const row=document.createElement('a');
+      row.href=url+'/'+item.id;
+      row.textContent=`${item.name} · v${item.version} · ${item.frames}f / ${item.fps} fps`;
+      if(item.id===selected?.id)row.setAttribute('aria-current','page');
+      get('history').append(row);
+    }
+    get('older').hidden=!historyPage.before;
+  }
+  historyList();
+  get('older').onclick=async function(){
+    if(busy||this.disabled)return;
+    this.disabled=true;
+    const target=historyPage;
+    try{
+      const page=await call(url+'/history/'+target.before);
+      if(target===historyPage){historyPage=page;historyList(false);}
+    }catch(err){notice(err.message);}
+    finally{this.disabled=false;}
+  };
+  async function save(fork){
+    if(busy||drawing())return;
+    reading++;
+    stop();
+    const {clip}=state();
+    const previous=fork||!selected||selected.latest!==selected.id?null:selected.id;
+    try{
+      readClip(clip);
+      busy=true;root.inert=true;
+      notice('Saving this action…');
+      if(request?.clip!==clip||request?.previous!==previous){
+        request={id:requestId(),workflow:info.crew?.id??null,previous,clip};
+      }
+      const head=await call(url,request);
+      selected=head;last=clip;request=null;
+      history.replaceState(null,'',url+'/'+head.id);
+      const rows=Array.from(get('history').children);
+      get('history').replaceChildren();
+      const cached=historyPage;
+      historyPage={rows:[head],before:cached.before};
+      historyList();
+      for(const a of rows){
+        a.removeAttribute('aria-current');
+        if(a.href!==location.href)get('history').append(a);
+      }
+      update();
+      notice('Saved version '+head.version+'. Earlier drawings stay in Actions and versions.');
+    }catch(err){notice(err.message);}
+    finally{busy=false;root.inert=false;}
+  }
+  get('save').onclick=()=>save(false);
+  get('fork').onclick=()=>save(true);
+  get('new').onclick=()=>location.assign(url+(info.crew?'?from='+info.crew.id:''));
+  get('resolution').onchange=update;
+  for(const btn of root.querySelectorAll('[data-file]'))btn.onclick=async()=>{
+    stop();
+    try{
+      const {clip,index}=state();
+      await deliver(clip,index,btn.dataset.file,Number(get('resolution').value));
+      notice('Download prepared from the current drawings.');
+    }catch(err){notice(err.message);}
+  };
+  get('file').onchange=async function(){
+    const file=this.files[0],token=++reading;
+    if(!file||busy||drawing())return;
+    const prior=state().clip;
+    this.value='';
+    stop();
+    try{
+      const clip=await readFile(file);
+      if(token!==reading||busy)return;
+      if(drawing())return notice('Finish drawing and choose the file again.');
+      if((dirty()||pending()||prior!==state().clip)&&!confirm('Replace unsaved changes with the imported action?'))return;
+      selected=null;last=null;request=null;
+      history.replaceState(null,'',url+(info.crew?'?from='+info.crew.id:''));
+      get('history').querySelector('[aria-current]')?.removeAttribute('aria-current');
+      importClip(clip);
+      notice('Opened on this device. Save to keep a new action in the project.');
+    }catch(err){if(token===reading)notice(err.message);}
+  };
+  function inspect(){
+    const text=get('plan').value;
+    if(!text.trim()){get('timing').textContent='';return;}
+    try{
+      const plan=timingPlan(text);
+      const {frames,poses}=exposures(plan);
+      get('timing').textContent=`${poses.length} drawings · ${frames} frames · ${plan.fps} fps · ${(frames/plan.fps).toFixed(2)} s. `+
+        (plan.ranges?'Read as consecutive ranges from frame 1. ':'Read as hold lengths. ')+
+        'Check this count against the brief. Only these timings set the poses.';
+    }catch(err){get('timing').textContent=err.message;}
+  }
+  get('plan').oninput=inspect;
+  const proposals=info.crew?.suggestions??[];
+  if(proposals.length){
+    get('take').onchange=()=>{
+      const chosen=proposals[Number(get('take').value)];
+      get('keys').textContent=chosen.keys;
+      get('cleanup').textContent=chosen.cleanup;
+      get('plan').value=chosen.timing;inspect();
+      get('mission').href=base+'/missions/'+chosen.mission+'#task-'+chosen.task;
+    };
+    get('take').onchange();
+  }
+  get('apply').onclick=()=>{
+    stop();
+    try{
+      const {clip}=state();
+      const next=addTiming(clip,get('plan').value);
+      apply(next,next.poses.length===clip.poses.length?0:next.poses[0]===clip.poses[0]?clip.poses.length:0);
+      notice('Timing added. Select a pose and draw into it.');
+    }catch(err){notice(err.message);}
+  };
+  for(const link of root.querySelectorAll('a[href^="#"]'))link.onclick=()=>{
+    const panel=document.querySelector(link.hash);
+    (panel.matches('details')?panel:panel.querySelector('details')).open=true;
+  };
+  return {update,locked:()=>busy};
+}

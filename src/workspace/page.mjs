@@ -190,7 +190,7 @@ function detail(view,base,e){
       ${capabilities.chat?`<a class="ws-run" data-ws-parallel href="${base}/canvas?studioWork=workflow.${id}#independent">Ask separately</a>`:
         `<a class="ws-run" href="${base}/missions?agents=1#scope">Set up crew permissions</a>`}
       ${makeLink(view,base)}
-      ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}">Open ${e(tool.name)}</a>`:''}
+      ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${key==='cel'?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
       <a href="${url}">Edit a copy</a>
       ${details.threads.length?`<a href="#team-work">Crew replies (${details.threads.reduce((n,t)=>n+t.tasks.filter(r=>r.state==='completed').length,0)})</a>`:''}
       ${view.reviews?.length?'<a href="#draft-reviews">Draft reviews</a>':''}

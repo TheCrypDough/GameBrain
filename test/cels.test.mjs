@@ -1,0 +1,270 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
+import {once} from 'node:events';
+import {mkdtemp,mkdir,rm,readFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createStudioServer} from '../src/studio-server.mjs';
+import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
+import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
+import {newClip,readClip,freshPose,reframe,exposures,addTiming,moveMarks,between} from '../src/cels/model.mjs';
+import {layout} from '../src/cels/export.mjs';
+import {workflowReview} from '../src/workspace/store.mjs';
+import {workflows} from '../src/workspace/workflows.mjs';
+
+const project=(s,media)=>s.createProject({media,title:'Animation',creator:'Crew',description:'A moment in motion'});
+const payload=(clip=newClip(),previous=null,workflow=null)=>({id:randomUUID(),previous,workflow,clip});
+const pose=()=>({...freshPose(3),ink:[{tool:'line',color:'#123456',width:4,xy:[100,500,2000,2750]}]});
+function savePlan(s,p,key){
+  const {lead,jobs,goal,test}=workflows.get(key);
+  return s.workflows.save(p,{plan:{key,lead,jobs,goal,test,brief:'Time a lift.'},request:randomUUID(),parent:null}).id;
+}
+
+test('an earlier saved animation job keeps its delivery form and a custom request remains open',t=>{
+  const studio=openStudio(':memory:'),p=project(studio,'game');
+  t.after(()=>studio.close());
+  const {lead,jobs,goal,test}=workflows.get('cel');
+  function reply(text){
+    const plan={key:'cel',lead,goal,test,brief:'Change direction at the corner.',
+      jobs:jobs.map(([role,job])=>[role,role==='cel-animator'?text:job])};
+    const {id}=studio.workflows.save(p,{plan,request:randomUUID(),parent:null});
+    return workflowReview.view(studio,p,id).shapes['cel-animator'];
+  }
+  const previous='Number key drawings, breakdowns and holds. Specify the total frames and contact drawing.';
+  assert.equal(reply(previous),'animation');
+  assert.equal(reply(previous+' Include an alternate treatment.'),'piece');
+});
+
+test('the animator’s timing becomes editable exposures and movement in one pose leaves another intact',()=>{
+  const input=newClip();
+  const a=addTiming(input,'24 fps | 4: Ready | 2: Lift | 6: Settle.');
+  assert.equal(input.poses.length,1);
+  assert.equal(exposures(a).frames,12);
+  assert.deepEqual(exposures(a).poses.map(x=>x.start),[0,4,6]);
+  assert.equal(a.poses[1].note,'Lift');
+  const b=addTiming(a,'24 fps\n5: Look back.');
+  assert.equal(exposures(b).frames,17);
+  assert.throws(()=>addTiming(a,'12 fps | 4: Quiet.'),/Match/);
+  assert.throws(()=>addTiming(a,'24 fps | no hold'),/hold/);
+  const ranges=addTiming(input,'24 fps | 1: Ready | 2: Lean | 3-6: Lift | 7–12: Settle.');
+  assert.deepEqual(ranges.poses.map(x=>x.hold),[1,1,4,6]);
+  assert.throws(()=>addTiming(input,'24 fps | 1-4: Wait | 4-5: Lift'),/overlaps/);
+  assert.throws(()=>addTiming(input,'24 fps | 1: Wait | 3-5: Lift'),/gaps/);
+  const c=pose(),other={...c,ink:moveMarks(c.ink,6000,300)};
+  const result=between(c,other,3,'smooth');
+  assert.deepEqual(result[1].ink[0].xy,[3100,650,5000,2900]);
+  assert.equal(result[0].hold,1);
+  assert.ok(result[0].ink[0].xy[0]<1600);
+  assert.equal(c.ink[0].xy[0],100);
+  assert.throws(()=>between(c,freshPose(),3,'smooth'),/matching/);
+  const clip=readClip({...newClip(),poses:[c,...result,other]});
+  const square=readClip(reframe(clip,'square'));
+  assert.equal(square.poses[0].ink[0].xy[0],100);
+  assert.equal(square.poses[0].ink[0].xy[1],2469);
+  assert.equal(exposures(square).frames,9);
+  const sheet=layout(clip,256);
+  assert.equal(sheet.poses[1].start,3);
+  assert.equal(sheet.frameHeight,144);
+  assert.doesNotMatch(JSON.stringify(sheet),/note|ink|paper/);
+  for(const size of ['square','scope','portrait','sprite','wide']){
+    const big=layout({...input,size,poses:Array.from({length:48},()=>freshPose())},1920);
+    assert.ok(big.width<=4096&&big.height<=4096&&big.width*big.height<=15000000);
+    assert.equal(new Set(big.poses.map(x=>[x.x,x.y].join(','))).size,48);
+  }
+});
+
+test('an upgraded and relocated project keeps drawings, version parents and the linked animation crew',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-cel-'));
+  t.after(()=>rm(root,{force:true,recursive:true,maxRetries:3}));
+  const from=join(root,'source'),to=join(root,'destination'),archive=join(root,'backup'),path=join(from,'studio.sqlite');
+  await mkdir(join(from,'library'),{recursive:true});
+  const old=openStudio(path),p=project(old,'film'),other=project(old,'game');
+  const workflow=savePlan(old,p,'cel'),another=savePlan(old,other,'cel');
+  old.close();
+  const prior=new DatabaseSync(path);
+  prior.exec('DROP TABLE cel_version; PRAGMA user_version=175;');prior.close();
+  const studio=openStudio(path);
+  const {cels}=studio;
+  const first=payload({...newClip(),poses:[pose()]},null,workflow);
+  const one=cels.save(p,first);
+  assert.equal(cels.view(p,one.id,null).crew.brief,'Time a lift.');
+  const two=cels.save(p,payload({...first.clip,name:'Later'},one.id,workflow));
+  assert.equal(cels.save(p,first).latest,two.id);
+  assert.equal(two.action_id,one.id);assert.equal(two.version,2);
+  assert.throws(()=>cels.save(p,payload(first.clip,one.id,workflow)),{status:409});
+  assert.throws(()=>cels.save(p,payload(first.clip,two.id)),{status:400});
+  assert.throws(()=>cels.save(p,{...first,clip:newClip()}),{status:409});
+  assert.throws(()=>cels.save(p,payload(first.clip,null,another)),{status:404});
+  assert.throws(()=>cels.save(other,payload(first.clip,one.id)),{status:404});
+  assert.throws(()=>cels.open(other,one.id),{status:404});
+  assert.equal(cels.page(p).rows.length,2);
+  studio.close();
+  assert.equal((await backupStudio(from,archive)).schema,studioSchemaVersion);
+  await restoreStudioBackup(archive,to);
+  const copy=openStudio(join(to,'studio.sqlite'));
+  try{
+    assert.deepEqual(copy.cels.open(p,two.id),two);
+    assert.deepEqual(copy.cels.open(p,two.previous).clip,first.clip);
+    assert.equal(copy.cels.view(p,two.id,null).crew.id,workflow);
+  }finally{copy.close();}
+});
+
+async function host(t){
+  const s=openStudio(':memory:'),p=project(s,'game'),q=project(s,'film'),key=randomUUID();
+  const server=createStudioServer({store:s,accessKey:key,missionDispatch:false}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(()=>{server.closeAllConnections();server.close();s.close();});
+  const origin='http://127.0.0.1:'+server.address().port;
+  let cookie='';
+  const send=(path,body,from=origin)=>fetch(origin+path,{redirect:'manual',
+    headers:{cookie,origin:from,accept:'application/json'},...(body?{method:'POST',body:new URLSearchParams(body)}:{})});
+  cookie=(await send('/studio/sign-in',{key})).headers.get('set-cookie').split(';')[0];
+  return {s,p,q,cookie,origin,send,path:'/studio/projects/'+p+'/cels'};
+}
+test('the desk accepts only private same-origin, bounded drawing versions linked to the correct crew',async t=>{
+  const {s,p,q,path,origin,send}=await host(t);
+  assert.equal((await fetch(origin+path,{redirect:'manual'})).status,303);
+  const submit=obj=>({data:JSON.stringify(obj)});
+  const data=payload();
+  assert.equal((await send(path,submit(data),'https://example.org')).status,403);
+  for(const patch of [{size:'__proto__'},{name:'\u0000'},{name:' '},{fps:61},{fps:1.5},{src:'file'},
+    {poses:[freshPose(0)]},{poses:Array.from({length:49},()=>freshPose())},{poses:Array.from({length:7},()=>freshPose(240))},
+    {back:[{...pose().ink[0],xy:[1,2,3]}]},{back:[{...pose().ink[0],tool:'pen',xy:Array(80002).fill(0)}]},
+    {paper:'red'},{transparent:0},{poses:[{...pose(),ref:'https://example.org'}]}]){
+    const changed=payload({...newClip(),...patch});
+    assert.equal((await send(path,submit(changed))).status,400);
+  }
+  assert.equal((await send(path+'?from='+savePlan(s,p,'characters'))).status,400);
+  assert.equal((await send(path+'?from='+savePlan(s,q,'cel'))).status,404);
+  assert.equal(s.cels.page(p).rows.length,0);
+  const response=await send(path,submit(data));
+  assert.equal((await response.json()).id,data.id);
+  for(let i=1;i<=26;i++)s.cels.save(p,payload());
+  const page=s.cels.page(p);
+  assert.equal(page.rows.length,24);
+  const older=await (await send(path+'/history/'+page.before)).json();
+  assert.equal(older.rows.length,3);assert.equal(older.rows.at(-1).id,data.id);
+  assert.equal((await send(path+'/'+data.id)).status,200);
+  assert.equal((await send(path.replace(p,q)+'/'+data.id)).status,404);
+});
+
+const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('draw, duplicate, animate, reopen and export exact transparent pixels and timing across desktop and phone',
+  {skip:!browser,timeout:36000},async t=>{
+  const {s,p,cookie,origin,path}=await host(t);
+  const from=savePlan(s,p,'cel');
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:1360,height:850},hasTouch:true,acceptDownloads:true});
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{url:origin,name,value}]);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(4800);
+  const el=k=>page.locator('[data-cel="'+k+'"]');
+  const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const drag=async(tool,x0,y0,x1,y1)=>{
+    await page.locator('[data-tool="'+tool+'"]').click();
+    const b=await el('pad').boundingBox();
+    await page.mouse.move(b.x+b.width*x0,b.y+b.height*y0);
+    await page.mouse.down();
+    await page.mouse.move(b.x+b.width*x1,b.y+b.height*y1,{steps:6});
+    await page.mouse.up();
+  };
+  const download=async key=>{
+    const item=page.waitForEvent('download');
+    await page.locator('[data-file="'+key+'"]').click();
+    return readFile(await (await item).path());
+  };
+  await page.goto(origin+path.replace('/cels','/workspace/')+from);
+  await page.getByRole('link',{name:'Open Cel Studio'}).click();
+  await page.waitForURL(origin+path+'?from='+from);
+  await fits();
+  await el('name').fill('Line of action');await el('name').blur();
+  await drag('fillOval',.19,.38,.31,.62);
+  await el('copy').click();await drag('move',.25,.5,.75,.5);
+  await el('prev').click();
+  await page.locator('.ce-tween summary').click();
+  await el('count').fill('3');await el('tween').click();
+  const count=async n=>assert.equal(await el('strip').locator('button').count(),n);
+  await count(5);await el('undo').click();await count(2);await el('redo').click();await count(5);
+  await el('play').click();await page.waitForFunction(()=>document.querySelector('[data-cel=seek]').value!=='1');
+  await el('play').click();
+  await el('save').click();
+  await page.waitForURL(/cels\/[^/]{36}$/);
+  const saved=s.cels.open(p,page.url().split('/').at(-1));
+  assert.equal(saved.frames,7);assert.equal(saved.workflow,from);
+  assert.equal(saved.clip.name,'Line of action');
+  await page.reload();await el('strip').locator('button').first().waitFor();
+  await count(5);
+  await el('grid').click();
+  await page.locator('#export summary').click();
+  const file=await download('editable');
+  assert.deepEqual(JSON.parse(file),saved.clip);
+  const atlas=JSON.parse(await download('atlas'));
+  assert.deepEqual(atlas.poses.map(x=>x.hold),[2,1,1,1,2]);
+  const png=await download('sheet');
+  const result=await page.evaluate(async({data,atlas})=>{
+    const image=await createImageBitmap(new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt())]));
+    const sheet=document.createElement('canvas');sheet.width=image.width;sheet.height=image.height;
+    const ctx=sheet.getContext('2d');ctx.drawImage(image,0,0);
+    const alpha=(i,x)=>ctx.getImageData(atlas.poses[i].x+x,atlas.poses[i].y+72,1,1).data[3];
+    return [image.width,image.height,alpha(0,64),alpha(0,128),alpha(2,128),alpha(4,192),alpha(4,64)];
+  },{data:png.toString('base64'),atlas});
+  assert.deepEqual(result,[atlas.width,atlas.height,255,0,255,255,0]);
+  await page.setViewportSize({width:375,height:812});
+  await fits();
+  await el('focus').click();
+  await page.locator('[data-tool=pen]').click();
+  await el('pad').tap();
+  await el('undo').click();
+  await el('focus').click();
+  await el('crew').click();
+  await el('plan').fill('24 fps | 6: Arc | 4: Settle');
+  assert.match(await el('timing').innerText(),/2 drawings · 10 frames/);
+  await el('apply').click();await count(7);
+  assert.equal(await el('note').inputValue(),'Arc');
+  await el('hold').fill('9');await el('hold').blur();
+  await el('save').click();
+  await page.waitForURL(u=>u.pathname.startsWith(path+'/')&&!u.pathname.endsWith(saved.id));
+  assert.equal(s.cels.open(p,page.url().split('/').at(-1)).frames,20);
+  await el('file').setInputFiles({name:'action.cels.json',mimeType:'application/json',buffer:file});
+  await page.waitForFunction(()=>document.querySelector('[data-cel=strip]').children.length===5);
+  await el('save').click();
+  await page.waitForURL(/cels\/[^/]{36}$/);
+  assert.equal(s.cels.page(p).rows[0].version,1);
+  await fits();
+
+  // Late imports cannot replace a more recent save or erase active work.
+  await page.evaluate(()=>{
+    const read=File.prototype.text;
+    File.prototype.text=function(){
+      if(this.name!=='slow.json')return read.call(this);
+      return new Promise(resolve=>{
+        window.resumeRead=()=>read.call(this).then(value=>{
+          resolve(value);
+          return new Promise(done=>requestAnimationFrame(()=>done()));
+        });
+      });
+    };
+  });
+  const open=async(name,caption)=>el('file').setInputFiles({name,mimeType:'application/json',
+    buffer:Buffer.from(JSON.stringify({...newClip(),name:caption}))});
+  await open('slow.json','Stale import');
+  await open('fast.json','Selected action');
+  await page.waitForFunction(()=>document.querySelector('[data-cel=name]').value==='Selected action');
+  await el('save').click();await page.waitForURL(/cels\/[^/]{36}$/);
+  await page.evaluate(()=>window.resumeRead());
+  assert.equal(await el('name').inputValue(),'Selected action');
+  let prompts=0;
+  page.on('dialog',async dialog=>{prompts++;await dialog.dismiss();});
+  await open('slow.json','Second stale import');
+  await el('name').fill('Keep typing');
+  await page.evaluate(()=>window.resumeRead());
+  assert.equal(prompts,1);
+  assert.equal(await el('name').inputValue(),'Keep typing');
+  assert.deepEqual(errors,[]);
+});
