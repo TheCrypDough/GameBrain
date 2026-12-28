@@ -1,3 +1,4 @@
+import {reviewPage} from './party-review-page.mjs';
 import {pickQuest,controls,guide,teamOptions} from './party-setup.mjs';
 
 function lobby(view,e){
@@ -45,10 +46,12 @@ function table({saved,live,room,project},e){
       <p>Choose your class. Gather at ${e(saved.data.mine)}, ${rules.share==='Meet'?'meet to pass supplies':'trade at any distance'}, craft a tool or recruit an ally. One person can recover ${e(saved.data.item)} for everyone. All players vote at ${e(saved.data.tower)}. ${rules.tie==='Finder'?'The finder':'Player one'} breaks a tie.</p>
       <p>Everyone collects their own reward from ${e(saved.data.keeper)}. Earn extra XP by crafting and recruiting. Cross ${e(saved.data.gate)} together. The room remembers up to 4,096 moves.</p>
     </details></div>
-    <section class="pq-history"><h2>Recent moves</h2><ol data-pq-feed></ol></section>
+    <section class="pq-history"><div class="pq-row"><h2>Recent moves</h2>
+      <a href="/studio/projects/${project.id}/parties/review/${room.id}" target="_blank" rel="noopener">Replay &amp; ask ↗</a></div><ol data-pq-feed></ol></section>
   </div><script type="module" src="/quest/party-client.mjs"></script>`;
 }
 export function partyContent(view,e){
+  if(view.record)return reviewPage(view,e);
   if(view.menu)return pickQuest(view,e);
   const {project,base,saved,live}=view;
   return `<div class="pq">

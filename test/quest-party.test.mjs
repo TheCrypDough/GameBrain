@@ -8,6 +8,7 @@ import {join} from 'node:path';
 import {openStudio} from '../src/studio-store.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {initial} from '../src/quest/track.mjs';
+import {trace,brief} from '../src/quest/party-review.mjs';
 import {earlierOnline,defaults,partyShapes,readRules} from '../src/quest/party-roles.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
 import {expectedShape} from '../src/workspace/deliverable.mjs';
@@ -148,6 +149,32 @@ test('live seat keys are temporary and bound to the signed-in session',async t=>
   assert.equal(s.parties.open(p,id).step,1);
 });
 
+test('replays reconstruct an exact turn across checkpoints and leave out private and authored text',t=>{
+  const s=openStudio(':memory:');t.after(()=>s.close());
+  const {p,take}=create(s),other=create(s),key=randomUUID();
+  s.parties.create(p,take,key,2);
+  let step=0;
+  const play=(seat,action)=>s.parties.act(p,key,{message:randomUUID(),seat,action,expect:step++});
+  play(0,'maker');play(1,'envoy');
+  for(let i=0;i<35;i++)play(0,i%2?'go0':'go1');
+  play(0,'gather');play(1,'go1');
+  const current=play(0,'give1');
+  const {moves,rules,saved}=s.parties.recording(p,key);
+  const replay=trace(saved.data,rules,moves);
+  assert.equal(replay.at(32).heroes[0].here,0);
+  assert.equal(replay.at(39).heroes[0].stock,2);
+  assert.deepEqual(replay.at(40),current.group);
+  assert.equal(replay.at(40).heroes[1].stock,1);
+  const handoff=brief(replay,rules,40);
+  assert.match(handoff,/Total supplies stayed/);
+  for(const text of [key,p,take,'Find <maps>','Amber','Briar Quay','Lost lights'])assert.ok(!handoff.includes(text));
+  assert.throws(()=>s.parties.recording(other.p,key),/this project/);
+  assert.throws(()=>s.parties.recording(p,key,42,41),/recorded/);
+  assert.throws(()=>s.parties.recording(p,key,38,39),/recorded/);
+  play(1,'gather');
+  assert.deepEqual(s.parties.recording(p,key,40,39).moves,moves);
+});
+
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
 test('two signed-in windows play, trade, rejoin and see one decision on a narrow screen',
  {skip:!browser,timeout:73000},async t=>{
@@ -193,6 +220,29 @@ test('two signed-in windows play, trade, rejoin and see one decision on a narrow
     await page.getByText('Party across the pass').waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   }
-  assert.equal(s.parties.open(p,url.split('/').at(-1)).step,step);
+  const id=url.split('/').at(-1);
+  const recording=await screen(375);
+  await recording.goto(base+'/parties/review/'+id);
+  const el=name=>recording.locator('[data-rp-'+name+']');
+  await el('result').filter({hasText:'earned'}).waitFor();
+  await recording.locator('[data-rp-jump="Trade"]').tap();
+  await el('result').filter({hasText:'Total supplies'}).waitFor();
+  const link=await el('pin').getAttribute('href');
+  await recording.getByText('Ask about this move').tap();
+  const draft=recording.locator('textarea');
+  assert.match(await draft.inputValue(),/Total supplies/);
+  await draft.fill('Why did the supplies move here?');
+  await recording.locator('[data-rp-jump="Ballot"]').tap();
+  assert.match(await draft.inputValue(),/second/);
+  await recording.locator('[data-rp-jump="Trade"]').tap();
+  assert.equal(await draft.inputValue(),'Why did the supplies move here?');
+  assert.ok(await recording.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const [target]=await Promise.all([recording.context().waitForEvent('page'),
+    recording.getByText('Open draft in Workspace ↗').tap()]);
+  assert.equal(await target.locator('#ws-brief').inputValue(),'Why did the supplies move here?');
+  assert.match(link,/through=\d+&move=\d+$/);
+  await recording.goto(new URL(link,origin).href);
+  await el('result').filter({hasText:'Total supplies'}).waitFor();
+  assert.equal(s.parties.open(p,id).step,step);
   assert.deepEqual(errors,[]);
 });
