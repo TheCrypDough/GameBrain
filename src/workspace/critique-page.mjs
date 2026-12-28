@@ -3,8 +3,8 @@ export function critiqueSource(packet,e){
     <summary>Review materials · ${Object.keys(packet.links).length} drafts</summary>
     ${packet.focus?`<p><strong>Question</strong> · ${e(packet.focus)}</p>`:''}
     ${packet.brief?`<p class="ws-pre" dir="auto"><strong>Brief</strong> · ${e(packet.brief)}</p>`:''}
-    <dl>${Object.entries(packet.sources).map(([key,{role,text}])=>
-      `<div><dt>${e(key)} · ${e(role)}</dt><dd class="ws-pre" dir="auto">${e(text)}</dd></div>`).join('')}</dl>
+    <dl>${Object.entries(packet.sources).map(([key,{role,text,fixed}])=>
+      `<div><dt>${e(key)} · ${e(role)}${fixed?' · Fixed by creator':''}</dt><dd class="ws-pre" dir="auto">${e(text)}</dd></div>`).join('')}</dl>
   </details>`;
 }
 

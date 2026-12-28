@@ -36,7 +36,7 @@ function wrap({entry,threads},order,includeBrief,focus){
     links[draft]=id;
     for(const [k,text] of Object.entries(task.contribution.fields)){
       if(k==='check'||k==='handoff')continue;
-      sources[draft+'.'+k]={role:task.specialist,text};
+      sources[draft+'.'+k]={role:task.specialist,text,...(task.contribution.held?.includes(k)&&{fixed:true})};
       size+=text.length;
     }
   }

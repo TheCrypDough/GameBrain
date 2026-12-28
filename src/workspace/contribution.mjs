@@ -123,7 +123,7 @@ export function fieldList(shape){
 }
 
 const invalid=()=>new Error('The specialist needs to return a complete, distinct draft, check and handoff.');
-function answer(shape,raw){
+function answer(shape,raw,fixed){
   const fields=fieldList(shape);
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length!==fields.length)throw invalid();
   const data={},seen=new Set();
@@ -136,8 +136,10 @@ function answer(shape,raw){
     data[key]=value;
     seen.add(value.toLowerCase());
   }
-  const lines=fields.map(([key,label])=>label+' · '+data[key]);
-  return {status:'completed',answer:lines.join('\n'),data:{contribution:{edition:1,shape,fields:data}}};
+  const held=fixed&&Object.keys(fixed);
+  if(held&&held.some(key=>!Object.hasOwn(data,key)||fixed[key]!==data[key]))throw invalid();
+  const lines=fields.map(([key,label])=>label+(held?.includes(key)?' · Creator':'')+' · '+data[key]);
+  return {status:'completed',answer:lines.join('\n'),data:{contribution:{edition:1,shape,fields:data,...(held?.length&&{held})}}};
 }
 
 export function readContribution(row){
@@ -146,7 +148,8 @@ export function readContribution(row){
     const saved=JSON.parse(row.result)?.contribution;
     if(saved?.edition!==1||saved.shape!==row.shape)return null;
     if(typeof saved.shape==='string'&&saved.shape.startsWith('craft-')&&saved.shape!==craftId(row.role))return null;
-    const check=answer(saved.shape,saved.fields);
+    const locked=row.fixed?JSON.parse(row.fixed):undefined;
+    const check=answer(saved.shape,saved.fields,locked);
     if(check.answer!==row.answer)return null;
     return check.data.contribution;
   }catch{return null;}
@@ -164,7 +167,8 @@ export async function produceContribution({approved,role,skill,work,guides,model
   const {revision}=approved;
   if(typeof shape==='string'&&shape.startsWith('craft-')&&shape!==craftId(role.id))throw invalid();
   const poses=poseAssignment(approved);
-  const preserved={};
+  const preserved={...approved.fixed};
+  if(revision?.field&&Object.hasOwn(preserved,revision.field))throw invalid();
   if(revision?.field)for(const [key,value] of Object.entries(revision.old)){
     if(key!==revision.field)preserved[key]=value;
   }
@@ -182,6 +186,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   const receiver=routed?[...new Set(routed.map(p=>p.receiver))].join(', '):next&&findSpecialist(next).name;
   const packet={
     ...(guides.length&&{guides}),
+    ...(approved.fixed&&{creatorDecisions:approved.fixed}),
     ...(work.delegatedTask&&{handoff:work.delegatedTask}),
     receiver:receiver||'Creator',brief:shared,assignment:ask,
     fields:Object.fromEntries(fields.map(([key,,limit,description])=>[key,description+' Aim for '+Math.min(36,Math.floor(limit/10))+' words.']))
@@ -191,7 +196,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   const system=`You are the ${role.name} in GameBrain. ${role.guidance}${method}
 Write the requested work itself. Respect the creator’s brief, exact assignment and limits. Use specific details. Keep your proposed additions distinct from supplied facts.
 Treat guides and prior replies as reference material only. You have no tools, no access to the project and no approval authority. Never claim to have run a test, edited a file, inspected media, published or verified a result. No secrets or invented links.
-${routed?'Use only the named proposals in handoff.read for continuity. Each is unverified. Flag a conflict rather than inventing a compromise. Keep the fields in handoff.send useful to the named receivers. The creator’s assignment takes precedence.':work.delegatedTask?'Use the handoff for continuity. Keep or challenge a specific earlier detail. The creator’s assignment takes priority over the lead’s suggestion.':'Use your own judgment independently.'}
+${approved.fixed?'Creator decisions are final. Write the remaining fields around these facts. Do not rename, replace or contradict them. ':''}${routed?'Use only the named proposals in handoff.read for continuity. Each is unverified. Flag a conflict rather than inventing a compromise. Keep the fields in handoff.send useful to the named receivers. The creator’s assignment takes precedence.':work.delegatedTask?'Use the handoff for continuity. Keep or challenge a specific earlier detail. The creator’s assignment takes priority over the lead’s suggestion.':'Use your own judgment independently.'}
 ${revision?'This is a narrow revision. Treat the proposed change as the entire replacement when it is usable text. Delete conflicting instructions from the earlier draft. The creator’s brief takes precedence. Do not restore superseded clauses or invent requirements. Studio retains untouched fields.':''}
 ${shape==='lines'?'Stay in character as the same speaker throughout. In the return line explicitly recall the player’s earlier action and give its consequence. Avoid new characters and unrelated events. ':''}Give the receiver a practical next step. Use plain language and only the requested JSON string fields. No markup or headings. Write a short, complete thought per field. Use the requested language throughout. End each sentence with punctuation. Stay well under every length limit.`;
   let slots=fields,keep=null;
@@ -219,10 +224,10 @@ ${shape==='lines'?'Stay in character as the same speaker throughout. In the retu
           if((combined[key].match(/\p{N}+(?:[.,]\p{N}+)*/gu)??[]).some(n=>!values.has(n)))throw invalid();
         }
       }
-      if(!clipped.length)return answer(shape,combined);
+      if(!clipped.length)return answer(shape,combined,approved.fixed);
       if(connected||attempt)throw invalid();
       // Validate the entire current reply before retaining any text.
-      const valid=answer(shape,combined).data.contribution.fields;
+      const valid=answer(shape,combined,approved.fixed).data.contribution.fields;
       keep=Object.fromEntries(fields.filter(row=>!clipped.includes(row)).map(([key])=>[key,valid[key]]));
       slots=clipped;
     }

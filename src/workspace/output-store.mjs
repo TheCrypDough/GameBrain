@@ -35,7 +35,7 @@ export function credits(edition,details,picks,fields){
     if(!role){
       throw new StudioError('This proposal changed or is no longer visible. Keep your edits and remove the links to the drafts.',409);
     }
-    list[key]={id,mission:role.mission,name:role.specialist};
+    list[key]={id,mission:role.mission,name:role.fixed?.includes(key)?'Creator with '+role.specialist:role.specialist};
   }
   return list;
 }

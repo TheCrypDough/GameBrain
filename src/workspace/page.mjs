@@ -1,3 +1,4 @@
+import {decisionsPanel} from './decisions-page.mjs';
 import {sequencePanel} from './sequence-page.mjs';
 import {choosePerson,chooseParts,showParts} from './handoff-page.mjs';
 import {specialistMessageLimit} from '../specialist-conversations.mjs';
@@ -239,6 +240,7 @@ function detail(view,base,e){
     <h1>${e(title)}</h1>
     ${brief?`<p class="ws-pre" dir="auto">${e(brief)}</p>`:''}
     ${showParts(plan,base,e)}
+    ${plan.locks?`<p class="ws-caption"><a href="#creator-fields">${plan.locks.length} fixed by you</a> · Shared with every recipient</p>`:''}
     ${plan.timing?`<p>${e(targetLine(plan.timing))}</p>`:''}
     <div class="ws-line">
       <a class="ws-main" data-ws-canvas href="${base}/canvas?studioWork=workflow.${id}#${single?'independent':'handoff'}">${!capabilities.chat?'Draft a direction note':single?'Prepare assignment':plan.sequence?'Prepare connected handoff':'Prepare ordered handoff'} →</a>
@@ -246,7 +248,7 @@ function detail(view,base,e){
         `<a class="ws-run" href="${base}/missions?agents=1#scope">Set up crew permissions</a>`}
       ${makeLink(view,base)}
       ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${key==='cel'?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
-      <a href="${url}">${plan.sequence?'Edit a copy without connections':'Edit a copy'}</a>
+      <a href="${url}">${plan.locks?plan.sequence?'Edit without connections or fixed fields':'Edit without fixed fields':plan.sequence?'Edit a copy without connections':'Edit a copy'}</a>
       ${details.threads.length?`<a href="#team-work">Crew replies (${details.threads.reduce((n,t)=>n+t.tasks.filter(r=>r.state==='completed').length,0)})</a>`:''}
       ${view.reviews?.length?'<a href="#draft-reviews">Draft reviews</a>':''}
       <a href="#creator-decision">Record a result</a>
@@ -256,6 +258,7 @@ function detail(view,base,e){
   </div>
   <div class="ws-preview">
     <div class="ws-list">
+      ${decisionsPanel(details,e)}
       ${!single?sequencePanel(entry,e):''}
       <h2>${single?'Individual assignment':'Team handoff'}</h2>
       <p>${e(goal)}</p>
@@ -265,7 +268,7 @@ function detail(view,base,e){
         return `<li><span class="ws-counter">${pad(i+1)}</span><div>
           <a href="${base}/team/${e(role)}">${e(findSpecialist(role).name)} ↗</a>
           <p class="ws-pre" dir="auto">${e(ask)}</p>
-          <p class="ws-delivery" data-ws-return>${e(promised(plan.sequence?.[i].shape??expectedShape(key,role,ask)))}</p>
+          <p class="ws-delivery" data-ws-return>${e(promised(plan.locks?.find(f=>f.role===role)?.shape??plan.sequence?.[i].shape??expectedShape(key,role,ask)))}</p>
           <details><summary>${e(skill.title)}</summary><p>${e(skill.check)}</p></details>
           ${!single&&capabilities.chat?`<a data-ws-one href="${base}/canvas?studioWork=workflow.${id}.J${i+1}#independent"
             aria-label="Ask just this person · ${e(findSpecialist(role).name)}">Ask just this person →</a>`:''}

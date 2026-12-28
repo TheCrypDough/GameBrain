@@ -8,7 +8,7 @@ import {readContribution} from './contribution.mjs';
 export function revisionTargets(packet,{at,against,owner}){
   const matches=Object.keys(packet.sources).filter(key=>packet.sources[key].role===owner);
   const cited=[at,against].filter(k=>matches.includes(k));
-  return [...new Set((cited.length?cited:matches).map(k=>k.split('.')[0]))];
+  return [...new Set((cited.length?cited:matches).filter(k=>!packet.sources[k].fixed).map(k=>k.split('.')[0]))];
 }
 
 function requestInfo(db,p,mission){
@@ -49,7 +49,8 @@ export function returnSource(db,p,reference){
   const source=packet.links[prefix];
   if(!source)return;
   const target=db.prepare(`SELECT t.specialist,t.input->>'$.specialistWork.roleId' AS role,
-    t.input->>'$.canvasQuestion.contribution.shape' AS shape,t.mission_id AS mission,
+    t.input->'$.canvasQuestion.contribution.fixed' AS fixed,
+      t.input->>'$.canvasQuestion.contribution.shape' AS shape,t.mission_id AS mission,
     r.state,r.answer,j.result FROM mission_task t
     JOIN creative_discussion d ON d.mission_id=t.mission_id AND d.project_id=?
     JOIN mission_run r ON r.task_id=t.id AND r.state='completed'
@@ -57,17 +58,18 @@ export function returnSource(db,p,reference){
     WHERE t.id=?`).get(p,source);
   const data=target&&readContribution(target);
   if(!data||target.specialist!==owner||!findSpecialist(target.role))return;
-  const old={};
+  const old={},fixed={};
   for(const [key,value] of Object.entries(packet.sources)){
     if(!key.startsWith(prefix+'.'))continue;
     const field=key.slice(prefix.length+1);
     if(value.role!==owner||!Object.hasOwn(data.fields,field)||data.fields[field]!==value.text)return;
     old[field]=value.text;
+    if(data.held?.includes(field))fixed[field]=value.text;
   }
   if(!Object.keys(old).length)return;
-  const cited=[suggestion.at,suggestion.against].find(k=>k.startsWith(prefix+'.'));
+  const cited=[suggestion.at,suggestion.against].find(k=>k.startsWith(prefix+'.')&&!packet.sources[k].fixed);
   const field=cited?.split('.')[1];
-  return {workflow:row.workflow,version:row.version,role:target.role,owner,shape:target.shape,old,field,verdict:row.verdict,
+  return {workflow:row.workflow,version:row.version,role:target.role,owner,shape:target.shape,old,field,...(Object.keys(fixed).length&&{fixed}),verdict:row.verdict,
     brief:packet.brief,change,source,mission:target.mission,review:mission};
 }
 
@@ -83,7 +85,7 @@ export const revisionRequest={
     const draft=reviewQuestions(lines,{[role]:ask});
     if(draft.question.length>specialistMessageLimit)throw new StudioError('Open the workflow to prepare a shorter revision.',409);
     const revision={old,...(item.field&&{field:item.field})};
-    return {title:'Revise with '+owner,version,...draft,revision,shapes:{[role]:shape},link:'/workspace/'+workflow+'#team-work',
+    return {title:'Revise with '+owner,version,...draft,revision,...(item.fixed&&{locked:{[role]:item.fixed}}),shapes:{[role]:shape},link:'/workspace/'+workflow+'#team-work',
       reopen:'Return to crew drafts',assembly:['Workflow '+version,'Suggested owner · '+owner,'Proposed change · '+change],
       disclosure:'The prepared message includes only the selected specialist’s draft fields, the proposed change and any brief included in that review. Edit before sending. The original stays available. An edited question starts an open conversation.'};
   }

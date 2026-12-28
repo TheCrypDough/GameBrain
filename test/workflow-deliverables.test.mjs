@@ -37,7 +37,7 @@ const textFor=id=>({
   check:'Ask again after leaving the counter.',handoff:'Give the receiver a different reply for a broken promise.'
 })[id]??'Proposal for '+id+'.';
 
-async function exercise(t,{key='characters',ordered=false,live=false,replace=false,brief,limit=2,timing,passes,stopAfter}={}){
+async function exercise(t,{key='characters',ordered=false,live=false,replace=false,brief,limit=2,timing,passes,stopAfter,locks}={}){
   const root=await mkdtemp(join(tmpdir(),'gb-workflow-'));
   const s=openStudio(':memory:');
   const p=s.createProject({media:key==='board'?'film':'game',title:'Private title',creator:'Studio',description:'Hidden context'});
@@ -67,7 +67,8 @@ async function exercise(t,{key='characters',ordered=false,live=false,replace=fal
     jobs:structuredClone(jobs.slice(0,limit))};
   if(replace)plan.jobs[0][1]='Propose an alternate cost for this promise.';
   const original=s.workflows.save(p,{plan,request:randomUUID(),parent:null});
-  const saved=passes?s.workflows.save(p,{plan:{key:'sequence',passes},request:randomUUID(),parent:original.id}):original;
+  const linked=passes?s.workflows.save(p,{plan:{key:'sequence',passes},request:randomUUID(),parent:original.id}):original;
+  const saved=locks?s.workflows.save(p,{plan:{key:'decisions',values:locks},request:randomUUID(),parent:linked.id}):linked;
   const subject='workflow.'+saved.id;
   s.workflows.decide(p,saved.id,{base:null,state:'continue',result:'Private evidence',revisionId:null});
   const draft=studioWorkReview(s,p,subject);
@@ -282,6 +283,107 @@ test('on a phone a connected crew shows who receives each field before the Canva
   assert.equal(report.tasks.length,4);
   assert.deepEqual(JSON.parse(report.tasks[3].input).canvasQuestion.routing.take.map(t=>t.task),
     report.tasks.slice(1,3).map(r=>r.id));
+  assert.deepEqual(errors,[]);
+});
+
+test('fixed creator fields bypass the model, follow an exact connection and keep credit into production',async t=>{
+  const locks=[['npc-writer','name','Iris'],['dialogue-specialist','choice','Return the cracked lens.']];
+  const ctx=await exercise(t,{locks,ordered:true,passes:[['npc-writer','name','dialogue-specialist']]});
+  const {s,p,packets,results,draft,saved,scopeId}=ctx;
+  assert.equal(packets[1].fields.name,undefined);
+  assert.equal(packets[1].creatorDecisions.name,'Iris');
+  assert.equal(packets[2].handoff.read[0].proposal,'Iris');
+  assert.equal(packets[2].fields.choice,undefined);
+  assert.equal(results[1].contribution.fields.name,'Iris');
+  assert.deepEqual(results[1].contribution.held,['name']);
+  assert.equal(results[2].contribution.fields.choice,locks[1][2]);
+  assert.ok(packets[2].brief.includes('Iris'));
+  const item=contributions(s,p,saved.id);
+  const id=s.workflowOutputs.save(p,saved.id,item);
+  const actual=s.workflowOutputs.open(p,saved.id,id);
+  assert.equal(actual.fields.name,'Iris');
+  assert.equal(actual.links.name.name,'Creator with NPC Writer');
+  assert.equal(actual.links.persona.name,'NPC Writer');
+  const one=studioWorkReview(s,p,draft.subject+'.J2');
+  assert.ok(one.question.includes('Iris'));
+  const child=s.workflows.save(p,{parent:saved.id,request:randomUUID(),
+    plan:{key:'solo',role:'casting-director',brief:'Make a casting call.',
+      take:[results[1].id+'.name.'+draftStamp(results[1])]}});
+  assert.match(studioWorkReview(s,p,'workflow.'+child.id).question,/Creator wording via NPC Writer · Character · Iris/);
+  assert.throws(()=>s.missions.draftCanvasQuestion(p,{kind:'direct',requestId:randomUUID(),scopeId,
+    roleIds:draft.crew,reviewDraft:draft,studioWork:draft.subject,question:draft.question+' New.'},()=>{}),/fixed fields/);
+  const save=values=>s.workflows.save(p,{plan:{key:'decisions',values},parent:saved.id,request:randomUUID()});
+  for(const bad of [[locks[0],locks[0]],[['npc-writer','name','  new ']],
+    [['npc-writer','name','Name\nother']],[['npc-writer','name','n'.repeat(65)]],
+    [['npc-writer','name','']], [['npc-writer','check','My rule.']], [['npc-writer','__proto__','X']],
+    [['npc-writer','x','Name']],[['npc-writer','choice','Name']], [['not-present','name','Sam']],null]){
+    assert.throws(()=>save(bad));
+  }
+  const reset=save([]);
+  assert.equal(reset.plan.locks,undefined);
+  assert.deepEqual(reset.plan.sequence,saved.plan.sequence);
+  assert.equal(s.workflows.open(p,saved.id).plan.locks.length,2);
+});
+
+test('the improvement council cannot replace creator wording, including on a targeted revision',async t=>{
+  const play='gameplay-designer';
+  const ctx=await exercise(t,{key:'design',locks:[[play,'loop','Tap once to glide.']]});
+  const {s,p,saved,scopeId}=ctx;
+  const mission=s.missions.critiques.request(p,saved.id,pick(s,p,saved.id,scopeId));
+  await judge(t,{...ctx,mission});
+  const [review]=s.missions.critiques.recent(p,saved.id);
+  assert.equal(review.packet.sources['D1.loop'].fixed,true);
+  assert.deepEqual(review.revise.targets,[]);
+  assert.throws(()=>studioWorkReview(s,p,'redraft.'+mission),{status:404});
+  const other=await exercise(t,{key:'design',locks:[[play,'fantasy','Glide above a valley.']]});
+  const jury=other.s.missions.critiques;
+  const id=jury.request(other.p,other.saved.id,pick(other.s,other.p,other.saved.id,other.scopeId));
+  await judge(t,{...other,mission:id});
+  const draft=studioWorkReview(other.s,other.p,'redraft.'+id);
+  assert.deepEqual(draft.locked[play],{fantasy:'Glide above a valley.'});
+  assert.equal(draft.revision.field,'loop');
+  const post=other.s.missions.draftCanvasQuestion(other.p,{kind:'direct',scopeId:other.scopeId,requestId:randomUUID(),
+    roleIds:draft.crew,studioWork:draft.subject,reviewDraft:draft,question:draft.question},()=>{});
+  other.s.missions.authorize(other.p,post,'mission',other.s.missions.details(other.p,post).reviewKey);
+  for(let i=0;i<2;i++){assert.equal(await other.worker.tick(),true);await other.runner.stop();}
+  const task=other.s.workflows.details(other.p,other.saved.id).threads[0].tasks[0];
+  assert.equal(task.contribution.fields.fantasy,'Glide above a valley.');
+  assert.deepEqual(task.contribution.held,['fantasy']);
+  assert.equal(task.contribution.fields.loop,'Release once to land.');
+});
+
+test('a phone creator locks a name and previews the exact approved fields before sending',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:25000},async t=>{
+  const {s,p,saved}=await exercise(t);
+  const {page,errors}=await visit(t,s,p,saved.id);
+  const form=page.locator('[data-ws-protect]');
+  await page.locator('.ws-fixed>details>summary').click();
+  await form.locator('summary').first().click();
+  const name=form.locator('[data-lock=name]');
+  await name.fill('Iris  Bell');
+  assert.equal(await form.locator('[type=submit]').isDisabled(),true);
+  await name.fill('Iris Bell');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await form.locator('[type=submit]').click();
+  await page.locator('[data-ws-protected]').waitFor();
+  const id=s.workflows.history(p).items[0].id;
+  const current=s.workflows.open(p,id);
+  assert.equal(current.parent,saved.id);
+  assert.equal(current.plan.locks[0].value,'Iris Bell');
+  assert.equal(s.workflows.open(p,saved.id).plan.locks,undefined);
+  await page.locator('[data-ws-parallel]').click();
+  const team=page.getByRole('dialog',{name:'Ask the team'});
+  await team.waitFor();
+  assert.match(await page.locator('#lc-text').inputValue(),/Keep · NPC Writer · Character · Iris Bell/);
+  assert.equal(s.workflows.details(p,id).threads.length,0);
+  await team.locator('[data-apply]').click();
+  const response=page.waitForResponse(r=>r.request().method()==='POST');
+  await page.locator('[data-send]').click();
+  assert.equal((await response).status(),201);
+  const thread=s.workflows.details(p,id).threads[0];
+  const report=s.missions.details(p,thread.mission);
+  assert.equal(JSON.parse(report.tasks[0].input).canvasQuestion.contribution.fixed.name,'Iris Bell');
+  assert.equal(JSON.parse(report.tasks[1].input).canvasQuestion.contribution.fixed,undefined);
   assert.deepEqual(errors,[]);
 });
 

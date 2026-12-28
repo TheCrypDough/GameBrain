@@ -1,3 +1,4 @@
+import {protectFields,instruction,lockedValues} from './decisions.mjs';
 import {sequencePlan,incoming} from './sequence.mjs';
 import {passage,sourceParts,selectedParts} from './handoff.mjs';
 import {randomUUID} from 'node:crypto';
@@ -49,7 +50,7 @@ function clean(raw,label,limit){
 
 function draft(plan){
   const {goal,brief,test,jobs}=plan;
-  return reviewQuestions([brief,targetLine(plan.timing),...(plan.inputs??[]).map(passage),goal,test].filter(Boolean),
+  return reviewQuestions([brief,targetLine(plan.timing),...(plan.inputs??[]).map(passage),...(plan.locks??[]).map(instruction),goal,test].filter(Boolean),
     Object.fromEntries(jobs.map(([id,work])=>[id,findSpecialist(id).name+' · '+work])));
 }
 
@@ -119,7 +120,12 @@ export function projectWorkflows(db,write,project,revision){
       const hasInputs=body.plan&&Object.hasOwn(body.plan,'take');
       const {take,...rest}=hasInputs?body.plan:{};
       let plan;
-      if(body.plan?.key==='sequence'){
+      if(body.plan?.key==='decisions'){
+        fields(body.plan,'key','values');
+        check(parent!==null,'Choose a workflow for these decisions.');
+        plan=protectFields(open(p,parent).plan,body.plan.values);
+        check(draft(plan).question.length<=specialistMessageLimit,'Shorten a decision to fit the shared message.');
+      }else if(body.plan?.key==='sequence'){
         fields(body.plan,'key','passes');
         check(parent!==null,'Open the workflow before choosing connections.');
         plan=sequencePlan(open(p,parent).plan,body.plan.passes);
@@ -179,6 +185,7 @@ export function projectWorkflows(db,write,project,revision){
       ORDER BY d.rowid DESC LIMIT 12`).all(p,subject,subject+'.J[1-6]',p,id);
     const tasks=db.prepare(`SELECT t.id,t.specialist,r.state,r.answer,
       t.input->>'$.specialistWork.roleId' AS role,
+      t.input->'$.canvasQuestion.contribution.fixed' AS fixed,
       t.input->>'$.canvasQuestion.contribution.shape' AS shape,j.result
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id=t.id
       LEFT JOIN local_job j ON j.task_id=t.id AND j.id=r.delivery_id AND j.provider='ollama'
@@ -189,7 +196,7 @@ export function projectWorkflows(db,write,project,revision){
       if(revision)row.revision=revision.review;
       delete row.subject;
       row.tasks=row.mission?tasks.all(row.mission).map(task=>{
-        const {result,shape,...item}=task;
+        const {result,shape,fixed,...item}=task;
         const contribution=readContribution(task);
         const compare=revision&&revision.role===task.role&&revision.shape===contribution?.shape;
         return {...item,contribution,...(compare&&{revision})};
@@ -200,7 +207,7 @@ export function projectWorkflows(db,write,project,revision){
     const children=db.prepare(`SELECT id,version,definition->>'$.title' AS title FROM crew_workflow
       WHERE project_id=? AND parent=? ORDER BY version DESC LIMIT 12`).all(p,id);
     const revisions=db.prepare('SELECT id,label FROM revision WHERE project_id=? ORDER BY rowid DESC LIMIT 40').all(p);
-    return {entry,threads,decisions,children,revisions};
+    return {entry,threads,decisions,children,revisions,room:specialistMessageLimit-draft({...entry.plan,locks:[]}).question.length};
   }
   return {save,open,history,decide,details};
 }
@@ -229,14 +236,14 @@ export const workflowReview={
     const review=draft(plan);
     const sequence=lead&&plan.sequence;
     const shapes=Object.fromEntries(plan.jobs.map(([role,job])=>[role,
-      source.sequence?.find(s=>s.id===role)?.shape??expectedShape(plan.key,role,job)]));
+      source.locks?.find(f=>f.role===role)?.shape??source.sequence?.find(s=>s.id===role)?.shape??expectedShape(plan.key,role,job)]));
     const steps=sequence?sequence.slice(1).map(row=>findSpecialist(row.id).name+' receives · '+incoming(row)):[];
-    return {title,version,lead,...review,shapes,...(sequence&&{sequence}),...(plan.timing&&{timing:plan.timing}),
+    return {title,version,lead,...review,shapes,...(plan.locks&&{locked:lockedValues(plan.locks)}),...(sequence&&{sequence}),...(plan.timing&&{timing:plan.timing}),
       link:'/workspace/'+id,reopen:'Return to this workflow',
-      assembly:[goal,[lead,...review.crew].filter(Boolean).map(r=>findSpecialist(r).name).join(' → '),...steps,test],
-      disclosure:sequence?'The lead sees the complete request. In order, the team shares only the listed draft fields alongside the brief and lead assignments. A reply can repeat earlier details. Separate replies omit these connections. Review every recipient and model.':
+      assembly:[goal,...(plan.locks??[]).map(instruction),[lead,...review.crew].filter(Boolean).map(r=>findSpecialist(r).name).join(' → '),...steps,test],
+      disclosure:(plan.locks?'All recipients see the creator’s fixed fields. Keep this message to preserve them. ':'')+(sequence?'The lead sees the complete request. In order, the team shares only the listed draft fields alongside the brief and lead assignments. A reply can repeat earlier details. Separate replies omit these connections. Review every recipient and model.':
         plan.inputs?'The selected proposal fields are shared with every recipient. Check the message before sending. Unselected replies and private decisions stay here.':
         !lead?'This draft includes the request, shared instructions and one assignment. Earlier replies and private decisions stay in the workflow. Check the recipient and model before sending.':
-        'Check the request and assignments before sending. Ordered handoffs share the whole message. Private results, linked revisions and earlier workflows stay here.'};
+        'Check the request and assignments before sending. Ordered handoffs share the whole message. Private results, linked revisions and earlier workflows stay here.')};
   }
 };

@@ -33,12 +33,12 @@ function card(task,base,id,e){
     return `<li data-task="${task.id}">${open}${task.state==='completed'&&task.answer?`<details>
       <summary>Read reply</summary><p dir="auto" class="ws-pre">${e(task.answer)}</p></details>`:''}</li>`;
   }
-  const {shape,fields}=task.contribution;
+  const {shape,fields,held}=task.contribution;
   return `<li data-task="${task.id}" data-delivery="${task.id}">${open}
     ${changed(task,base,e)}
-    <label class="ws-select"><input type="checkbox" data-piece="${e(JSON.stringify({role:task.specialist,shape,fields}))}" data-stamp="${draftStamp(task)}"> Select draft</label>
+    <label class="ws-select"><input type="checkbox" data-piece="${e(JSON.stringify({role:task.specialist,shape,fields,held}))}" data-stamp="${draftStamp(task)}"> Select draft</label>
     <dl>${fieldList(shape).map(([key,name])=>`<div>
-      <dt>${e(name)}</dt><dd dir="auto">${e(fields[key])}</dd>
+      <dt>${e(name)}${held?.includes(key)?' · Fixed by creator':''}</dt><dd dir="auto">${e(fields[key])}</dd>
     </div>`).join('')}</dl>
     <div class="ws-line">
       <button type="button" data-append>Use draft in my note</button>
