@@ -4,9 +4,9 @@ function teamPanel(base,crew,e){
   if(!crew)return `<a href="${base}/workspace?job=systems" target="_blank" rel="noopener">Plan with a crew ↗</a>`;
   return `<a href="${base}/workspace/${crew.id}">Crew workflow</a>`;
 }
-export function systemsContent({project,saved,crew,history,requestId,follow},e){
+export function systemsContent({project,saved,crew,history,requestId,follow,canBuild,built},e){
   const base='/studio/projects/'+project.id;
-  const init={saved,history,workflow:crew?.id??null,requestId,follow};
+  const init={saved,history,workflow:crew?.id??null,requestId,follow,built};
   return `<div class="sy" data-systems="${base}/systems" data-init="${e(JSON.stringify(init))}">
     <header class="sy-toolbar">
       <div class="sy-line"><a href="${base}/workspace">← Workspace</a><h1>Systems lab</h1></div>
@@ -79,6 +79,17 @@ export function systemsContent({project,saved,crew,history,requestId,follow},e){
       <div class="sy-line sy-spread"><h2 id="sy-build-heading">Build game</h2><button data-close>Close</button></div>
       <p data-sy="build-info"></p>
       <section data-sy="build-ready" hidden>
+        ${saved?`<h3>Play and review in Studio</h3>
+        <p>Build a private browser revision from these rules. Review it on Canvas before you choose whether to share.</p>
+        ${canBuild?`<form data-sy="make-revision">
+          <label>Revision name<input data-sy="label" required maxlength="80" value="${e(saved.title.slice(0,60).toWellFormed()+' · v'+saved.version)}"></label>
+          <button class="sy-main" type="submit">Create private revision</button>
+        </form>`:'<p>Enable browser builds on this host to make a Studio revision.</p>'}
+        <p data-sy="build-status" role="status"></p>
+        <div class="sy-line" data-sy="revision" hidden>
+          <a data-sy="review" target="_blank" rel="noopener">Play on Canvas ↗</a>
+          <a data-sy="release" target="_blank" rel="noopener">Review and release ↗</a>
+        </div>`:''}
         <h3>Play outside Studio</h3>
         <p>Your ZIP includes a standalone browser game, Godot project, Unity preview component, C# rules and JSON.</p>
         <p class="sy-caption">Open index.html to play offline. Players start at turn zero. The title and names are included. Crew replies and your recorded turns stay in Studio.</p>

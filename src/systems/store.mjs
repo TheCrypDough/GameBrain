@@ -18,14 +18,18 @@ export const systemSchema=`
     stamp TEXT NOT NULL, proposal TEXT NOT NULL CHECK(json_valid(proposal))
   ) STRICT;
   CREATE INDEX IF NOT EXISTS system_origins_by_stamp ON system_origin(stamp);
-  PRAGMA user_version = 179;
+  CREATE TABLE IF NOT EXISTS system_build(
+    version_id TEXT PRIMARY KEY REFERENCES system_version(id),
+    revision_id TEXT UNIQUE NOT NULL REFERENCES revision(id)
+  ) STRICT;
+  PRAGMA user_version = 180;
 `;
 const uuid=id=>typeof id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(id);
 const columns='id,system_id,version,previous,workflow,title,reached,created_at';
 function check(ok,msg='Check the selected system and project.',status=400){
   if(!ok)throw new StudioError(msg,status);
 }
-export function projectSystems(db,write,project,workflows){
+export function projectSystems(db,write,project,workflows,insertRevision){
   function source(p,workflow){
     if(workflow===null)return;
     check(uuid(workflow)&&workflows.open(p,workflow).plan.key==='systems','Choose a crafting and progression workflow.');
@@ -104,10 +108,25 @@ export function projectSystems(db,write,project,workflows){
     const crew=info?{id:workflow,brief:info.entry.plan.brief,playable:playable(info.threads),
       proposals:info.threads.flatMap(thread=>thread.tasks.filter(t=>t.contribution)
         .map(t=>({task:t.id,mission:thread.mission,role:t.specialist,answer:t.answer})))}:null;
-    return {saved,crew,history:history(p)};
+    return {saved,crew,history:history(p),built:saved?built(p,id):null};
   }
   function recent(p,id){
     return db.prepare(`SELECT ${columns} FROM system_version WHERE project_id=? AND workflow=? ORDER BY rowid DESC LIMIT 6`).all(p,id);
   }
-  return {open,save,history,view,recent};
+  function built(p,id){
+    return db.prepare(`SELECT b.revision_id FROM system_build b
+      JOIN system_version s ON s.id=b.version_id JOIN revision r ON r.id=b.revision_id
+      WHERE s.project_id=? AND r.project_id=s.project_id AND b.version_id=?`).get(p,id)?.revision_id??null;
+  }
+  function build(p,id,label,files){
+    return write(()=>{
+      const saved=open(p,id);
+      check(!built(p,id),'This version has a build. Reopen it from Build game.',409);
+      const notes='Systems lab · '+saved.title+' · v'+saved.version+'. Starts at turn zero. Test the route and inventory limits before release.';
+      const revision=insertRevision(p,{label,destination:'browser',notes},null,null,files);
+      db.prepare('INSERT INTO system_build VALUES(?,?)').run(id,revision);
+      return revision;
+    });
+  }
+  return {open,save,history,view,recent,built,build};
 }

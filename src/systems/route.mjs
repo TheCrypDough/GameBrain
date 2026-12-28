@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
-import {downloadSystemsKit} from './export.mjs';
+import {gameHTML,downloadSystemsKit} from './export.mjs';
 import {workflows} from '../workspace/workflows.mjs';
-import {StudioError} from '../studio-fields.mjs';
+import {StudioError,required} from '../studio-fields.mjs';
 
 export async function serveSystems([,p,id,kit,before],tools){
   const {request,response,store,query,page,render,reply,formData,check}=tools;
@@ -9,6 +9,33 @@ export async function serveSystems([,p,id,kit,before],tools){
   const from=query.get('from');
   if(query.size&&(id||before||!from||query.size!==1||request.method!=='GET'))
     throw new StudioError('Open a system or choose a crew from this project.');
+  if(kit==='build'){
+    if(request.method!=='POST')throw new StudioError('Choose Build game from a saved version.',405);
+    const {webBuilds}=tools;
+    if(!webBuilds)throw new StudioError('Enable browser builds on this Studio host.',409);
+    const {data}=await formData(request,2048,['data']);
+    let input;
+    try{input=JSON.parse(data);}catch{throw new StudioError('Check your revision name.');}
+    if(!input||Object.keys(input).length!==1||typeof input.label!=='string'||!input.label.isWellFormed()||/\p{Cc}/u.test(input.label))
+      throw new StudioError('Give the revision a short name on one line.');
+    const label=required(input.label,'Revision name',80);
+    check();
+    const saved=store.systems.open(p,id);
+    const prior=store.systems.built(p,id);
+    if(prior){
+      const previous=store.revisionWebBuild(p,prior);
+      if(previous.label!==label)throw new StudioError('This version already has a build. Reopen it from Build game.',409);
+      await webBuilds.verify(previous.build);
+      check();
+      return reply(response,{id:prior});
+    }
+    const content=Buffer.from(await gameHTML(saved.rules));
+    const revision=await webBuilds.assemble([{path:'index.html',content}],build=>{
+      check();
+      return store.systems.build(p,id,label,build);
+    });
+    return reply(response,{id:revision},201);
+  }
   if(request.method==='GET'){
     if(kit)return downloadSystemsKit(response,store.systems.open(p,id),check);
     if(before)return reply(response,store.systems.history(p,Number(before)));
@@ -18,7 +45,7 @@ export async function serveSystems([,p,id,kit,before],tools){
     const {lead,jobs,goal,test}=workflows.get('systems');
     const follow={path:'/studio/projects/'+p+'/workspace',parent:view.crew?.id??null,request:randomUUID(),
       plan:{key:'systems',lead,jobs,goal,test}};
-    return page(response,render({project,...view,follow,requestId:randomUUID()}));
+    return page(response,render({project,...view,canBuild:!!tools.webBuilds,follow,requestId:randomUUID()}));
   }
   if(request.method!=='POST'||id||before)throw new StudioError('Save a version from the Systems lab.',405);
   const {data}=await formData(request,128*1024,['data']);

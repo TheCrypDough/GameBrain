@@ -103,6 +103,9 @@
 .sy-authors strong{color:#fff}
 .sy-crew p{white-space:pre-line;line-height:1.7}
 .sy dialog{max-height:86vh;overflow:auto;width:min(590px,94vw);padding:23px;background:#1c201e;color:inherit;border:1px solid #69756e;border-radius:12px}
+.sy [data-sy=make-revision]:not([hidden]){display:flex;flex-wrap:wrap;align-items:end;gap:10px}
+.sy [data-sy=make-revision] label{display:grid;gap:5px;flex:1 1 220px}
+.sy [data-sy=build-ready] h3{margin-block:22px 4px}
 .sy dialog::backdrop{background:#050907b8}
 .sy dialog :is(h3,.sy-line,p,ol){margin-block:14px}
 .sy-starters{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}

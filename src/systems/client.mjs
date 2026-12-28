@@ -8,7 +8,7 @@ import {design} from './design.mjs';
 const root=document.querySelector('[data-systems]');
 const $=name=>root.querySelector('[data-sy="'+name+'"]');
 const url=root.dataset.systems;
-const {saved,history,workflow,requestId,follow}=JSON.parse(root.dataset.init);
+const {saved,history,workflow,requestId,follow,built}=JSON.parse(root.dataset.init);
 let previous=saved?.id??null,model=readRules(saved?.rules??starter('craft')),dirty=false,busy=false,leaving=false;
 let stamp=saved?.origin?.stamp??null;
 const announce=msg=>{$('note').textContent=msg;};
@@ -69,6 +69,32 @@ async function save(fork){
 $('save').onclick=()=>save(false);$('fork').onclick=()=>save(true);
 
 const builds=$('build-game');
+const projectPath=url.slice(0,-'/systems'.length);
+function revision(id){
+  if($('make-revision'))$('make-revision').hidden=true;
+  $('revision').hidden=false;
+  $('review').href=projectPath+'/canvas?revision='+id;
+  $('release').href=projectPath+'#revision-'+id;
+  $('build-status').textContent='Revision ready. Check its review and release status in the project.';
+}
+if(built)revision(built);
+if($('make-revision'))$('make-revision').onsubmit=async event=>{
+  event.preventDefault();
+  if(busy||!previous)return;
+  busy=true;
+  const form=$('make-revision');
+  const close=builds.querySelector('[data-close]');
+  form.inert=true;close.disabled=true;
+  builds.oncancel=e=>e.preventDefault();
+  $('build-status').textContent='Preparing a private game…';
+  try{
+    const result=await ask(url+'/'+previous+'/build',{label:$('label').value});
+    revision(result.id);
+    $('review').focus();
+  }catch(error){
+    $('build-status').textContent=error.message||'Could not create the revision.';
+  }finally{busy=false;form.inert=false;close.disabled=false;builds.oncancel=null;}
+};
 $('build').onclick=()=>{
   const ready=previous&&JSON.stringify(model)===JSON.stringify(saved?.rules)&&!editor.changed();
   $('build-ready').hidden=!ready;
