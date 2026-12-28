@@ -197,6 +197,12 @@ Try “Give an NPC a memory that changes the second conversation.” The NPC Wri
 
 From a signed-in project page, use **Find in project** or Ctrl K (Command K on a Mac). Start the search with `@` for a person, `>` for a workflow or `#` for a tool. Open results in a fresh tab to preserve the page you are editing. From a profile choose **Give an individual assignment** for a saved, structured draft or **Workflows with this person** to assemble a team. You can assign a lead individually too. On an existing workflow, **Ask just this person** prepares that contributor’s assignment with the shared instructions. Only that person is selected. The reply stays with the original workflow for comparison and council review. Check what you share if you change the recipients or text in Canvas. From an original pitch use **Find a crew for this idea** and choose a passage when the idea exceeds 420 characters.
 
+### Dress an actor for a scene and a game
+
+Ask **Cast and dress the character** in Workspace. The Character Development Specialist sets the gesture and gaze, Casting directs the expression and tempo, Fashion chooses a garment and two colors, and Makeup sets a treatment and preview light. The production sheet keeps their acting notes. The Cloth and Deformation Specialist can receive the exact costume and movement notes through the Producer room.
+
+Open **Performance Studio → Team directions**. Try the group or mix individual choices. Manual changes stay protected from group previews. Hair, complexion, facial features and body shape remain your decisions. Use **Close-up** to inspect the makeup. Step to a moment where a hand crosses the clothing. **Wardrobe → Costume sheet** downloads a 2,400 × 1,500 PNG of this pose from the front, side and back, with a face view, silhouettes and color samples. Save the take to reuse the same actor on Film stage, in a playable scene, in a sprite sheet or as an animated GLB.
+
 ### Direct a full-body performance
 
 Use **Find in project** and search for **Performance Studio**, or open **Animate saved look** from a saved character design. This carries the face and colors forward. The source portrait, dialogue and voice stay unchanged. You can also open the stage from an animation, character, portrait, wardrobe or modeling workflow.

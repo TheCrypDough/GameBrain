@@ -6,7 +6,7 @@ export function directTeam({root,data,saved,offers,refresh,describe=(_,value)=>S
   const chosen=new Map(saved.map(option=>[option.control,option]));
   const selected=()=>[...chosen.values()].map(row=>row.token);
   const initial=JSON.stringify(selected());
-  const current=key=>key==='look.expression'?data.look.expression:data[key];
+  const current=key=>key.startsWith('look.')?data.look[key.slice(5)]:data[key];
   // Guards apply across rounds, including the earlier replies folded below.
   // They belong to this editing session. The Studio persists only real
   // choices and verified credits, never these temporary checkboxes.
@@ -78,7 +78,7 @@ export function directTeam({root,data,saved,offers,refresh,describe=(_,value)=>S
     if(!rows.length)return;
     remember();
     for(const row of rows){
-      if(row.control==='look.expression')data.look.expression=row.value;
+      if(row.control.startsWith('look.'))data.look[row.control.slice(5)]=row.value;
       else data[row.control]=row.value;
       chosen.set(row.control,row);
     }

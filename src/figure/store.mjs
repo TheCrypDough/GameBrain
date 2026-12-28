@@ -2,6 +2,7 @@ import {lineupWriter} from '../workspace/lineup-transaction.mjs';
 import {proposals,validSelection,verifyChoices} from './proposals.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {defaultFigure,fromPortrait,readFigure} from './recipe.mjs';
+import {wardrobeContract} from './wardrobe.mjs';
 
 export const actorCreditSchema=`
   CREATE TABLE IF NOT EXISTS figure_direction(
@@ -47,7 +48,9 @@ export function actorStudio(db,write,project,workflows){
       .all(p,workflow);
   }
   function choices(p,workflow){
-    return workflow?proposals(workflows.details(p,workflow).threads):[];
+    if(!workflow)return [];
+    const {entry,threads}=workflows.details(p,workflow);
+    return proposals(threads,entry.plan.key==='wardrobe'?wardrobeContract:undefined);
   }
   function open(p,id){
     check(uuid(id));

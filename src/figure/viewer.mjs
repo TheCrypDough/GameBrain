@@ -100,7 +100,7 @@ export function viewer(canvas){
     span=top+(data.motion==='jump' ? .45 : data.motion==='run' ? .17 : .09);
     target=span*.463;
   }
-  function draw(data,{time,yaw,pitch,zoom,guides,ink,shift=0,rise=0,sprite=false},size,transparent=false){
+  function draw(data,{time,yaw,pitch,zoom,guides,ink,shift=0,rise=0,sprite=false,portrait=false},size,transparent=false){
     const w=size?.w??Math.max(1,Math.round(canvas.clientWidth*Math.min(2,devicePixelRatio)));
     const h=size?.h??Math.max(1,Math.round(canvas.clientHeight*Math.min(2,devicePixelRatio)));
     if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false);
@@ -119,6 +119,24 @@ export function viewer(canvas){
     const theta=yaw*Math.PI/180,angle=pitch*Math.PI/180;
     camera.position.set(r*Math.sin(theta)*Math.cos(angle),focus+r*Math.sin(angle),r*Math.cos(theta)*Math.cos(angle));
     camera.lookAt(0,focus,0);
+    if(portrait){
+      // The glance, hair and headwear all change the limits of a close view.
+      // Keep the eight corners of the head bounds inside the camera frustum.
+      const bounds=new T.Box3().setFromObject(rig.head,true);
+      const center=bounds.getCenter(new T.Vector3());
+      center.y-=(bounds.max.y-bounds.min.y)*.075;
+      const inverse=camera.quaternion.clone().invert();
+      const slope=Math.tan(camera.fov*Math.PI/360);
+      let distance=.1;
+      for(const x of [bounds.min.x,bounds.max.x])for(const y of [bounds.min.y,bounds.max.y]){
+        for(const z of [bounds.min.z,bounds.max.z]){
+          const offset=new T.Vector3(x,y,z).sub(center).applyQuaternion(inverse);
+          const reach=Math.max(Math.abs(offset.y),Math.abs(offset.x)/camera.aspect);
+          distance=Math.max(distance,offset.z+1.15*reach/slope);
+        }
+      }
+      camera.position.set(0,0,distance).applyQuaternion(camera.quaternion).add(center);
+    }
     if(shift||rise)camera.setViewOffset(w,h,-w*shift,-h*rise,w,h);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();

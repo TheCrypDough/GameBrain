@@ -39,7 +39,7 @@ export function verifyChoices(runs,prior,keys,data){
   for(const token of keys){
     const option=sources.get(token);
     if(!option)throw new StudioError('This reply changed or is no longer visible. Reopen the team or clear credits to keep your edits.',409);
-    const current=option.control==='look.expression'?data.look.expression:data[option.control];
+    const current=option.control.startsWith('look.')?data.look[option.control.slice(5)]:data[option.control];
     if(controls.has(option.control)||current!==option.value){
       throw new StudioError('Keep just one matching contributor per setting. Clear credits to keep your edits.',409);
     }

@@ -1,4 +1,5 @@
 import {productions} from '../look/passes.mjs';
+import {fittingJobs} from '../figure/wardrobe.mjs';
 import {engineReference,findSpecialist,specialistTeams} from '../specialist-roster.mjs';
 
 // Jobs are deliberately short. Together they must fit one inspectable Canvas
@@ -437,7 +438,10 @@ const passes={
   deliver:['Release','content','release export video distribution film delivery master store'],
   campaign:['Release','marketing','ad trailer cut marketing short social clip commercial promo teaser']
 };
-for(const [key,details] of Object.entries(passes))add(key,...details,productions[key]);
+for(const [key,details] of Object.entries(passes)){
+  const source=productions[key];
+  add(key,...details,key==='wardrobe'?{...source,jobs:fittingJobs}:source);
+}
 
 // Use each engine's own review instructions. A crew can plan a target even
 // when no native editor, build runner or platform account is connected.

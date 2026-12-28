@@ -14,6 +14,7 @@ import {dubForms,dubShapes,voiceAdvice} from '../figure/stage-dialogue.mjs';
 import {designForms,designShapes} from '../figure/stage-design.mjs';
 import {cameraShapes,cameraForms} from '../figure/stage-roles.mjs';
 import {actorShapes,actorForms} from '../figure/roles.mjs';
+import {wardrobeShapes,wardrobeForms} from '../figure/wardrobe.mjs';
 import {poseAssignment} from '../cels/assignment.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {checkProposalVoice} from '../creative-guide.mjs';
@@ -30,6 +31,7 @@ const templates={
   ...designForms,
   ...dubForms,
   ...actorForms,
+  ...wardrobeForms,
   ...platformForms,
   ...patrolForms,
   ...questForms,
@@ -133,6 +135,7 @@ const forms={
   staging:designShapes,
   dubbing:dubShapes,
   animate:actorShapes,
+  wardrobe:wardrobeShapes,
   scroll:platformShapes,
   stealth:patrolShapes,
   quest:questShapes,
@@ -208,6 +211,8 @@ export function readContribution(row){
     if(Object.hasOwn(dubForms,saved.shape)&&dubShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(designForms,saved.shape)&&designShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(cameraForms,saved.shape)&&cameraShapes[row.role]!==saved.shape)return null;
+    if(Object.hasOwn(wardrobeForms,saved.shape)&&wardrobeShapes[row.role]!==saved.shape)return null;
+    if(Object.hasOwn(partyForms,saved.shape)&&partyShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(actorForms,saved.shape)&&actorShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(recipeForms,saved.shape)&&makerShapes[row.role]!==saved.shape)return null;
     const locked=row.fixed?JSON.parse(row.fixed):undefined;
@@ -250,6 +255,9 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(designing&&designShapes[role.id]!==shape)throw invalid();
   const directing=Object.hasOwn(cameraForms,shape);
   if(directing&&cameraShapes[role.id]!==shape)throw invalid();
+  const fitting=Object.hasOwn(wardrobeForms,shape);
+  const online=Object.hasOwn(partyForms,shape);
+  if(fitting&&wardrobeShapes[role.id]!==shape||online&&partyShapes[role.id]!==shape)throw invalid();
   const acting=Object.hasOwn(actorForms,shape);
   if(acting&&actorShapes[role.id]!==shape)throw invalid();
   const numeric=Object.hasOwn(recipeForms,shape);
@@ -282,6 +290,8 @@ export async function produceContribution({approved,role,skill,work,guides,model
     fields:Object.fromEntries(fields.map(([key,,limit,description])=>[key,choicesFor(shape,key)?description:description+(limit<95?' Use a short label or phrase.':limit<200?' One short sentence.':' One or two concise sentences.')]))
   };
   if(shape==='lesson')packet.stage=lessonContext(shared);
+  if(fitting)packet.stage='Choose settings for the same stylized actor in a film and a game. Use the exact menu labels. Keep their face, complexion and hair unchanged. Do not infer physical identity. Focus on a visible choice the creator can check in the moving pose.';
+  if(online)packet.stage='Direct a private co-op rehearsal. Every hero votes. One person finds the relic. Supply transfers move one unit. A repeated request cannot collect twice. Choose exact menu labels. Honor explicit seating, trading and tie-break instructions.';
   if(numeric)packet.rules='A turn may gather material, refine material into one part for XP, recycle one part or finish an item. XP is earned only by refining and is never spent. If any cost, unlock or capacity check fails, nothing changes. Nothing is discarded automatically. For quantities return one of the allowed decimal strings, without units. Counts may match. Write names without punctuation.';
   if(trial)packet.stage='Choose a concrete timing experiment. The selected press is always relative to the original guard window, including when changing its duration. A press inside the final window blocks the hit. Outside the window, a clear lane dodges and a marked lane is hit. Predict the main trial only. The Studio independently runs it and the control. Use the exact options in the format.';
   if(quest)packet.stage='An RPG keeper needs a relic for two competing causes. The player may refuse, craft a tool or recruit an ally, obtain the relic and spend it on one cause. Choice one helps the town, choice two the camp. The keeper remembers the decision and pays XP once. Craft and recruit each grant 2 XP once. The other skill remains available. The pass shows the later consequence. Use decimal strings for numbers. Write original lines and button labels ready for players, no headings or surrounding quotes. Follow the request. Keep names generic unless supplied.';

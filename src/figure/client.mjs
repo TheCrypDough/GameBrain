@@ -1,4 +1,5 @@
 import {directTeam} from './crew-client.mjs';
+import {fittingSheet} from './fitting-sheet.mjs';
 import {readFigure,timing,moves} from './recipe.mjs';
 
 const root=document.querySelector('[data-performance]');
@@ -163,6 +164,18 @@ canvas.onkeydown=event=>{
   event.preventDefault();
   view({yaw:turn(camera.yaw+delta[0]),pitch:tilt(camera.pitch+delta[1])});
 };
+$('fit').onclick=()=>{
+  if(!stage)return;
+  stop();issue();
+  try{
+    const sheet=fittingSheet(stage,canvas,data,index);
+    const a=document.createElement('a');
+    a.download='gamebrain-fitting-'+(index+1)+'.png';
+    a.href=sheet.toDataURL('image/png');
+    a.click();
+  }catch{issue(new Error('Could not prepare the costume sheet. Check graphics memory.'));}
+  finally{show();}
+};
 $('still').onclick=()=>{
   if(!stage)return;
   stop();
@@ -239,5 +252,5 @@ try{
 }catch{
   stage?.close();stage=null;
   $('fallback').textContent='The preview needs WebGL 2. You can still edit, save and export the animated GLB.';
-  for(const key of ['play','still'])$(key).disabled=true;
+  for(const key of ['play','still','fit'])$(key).disabled=true;
 }

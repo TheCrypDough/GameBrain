@@ -101,6 +101,8 @@ export function actorContent({project,view},e){
           <div class="ac-colors">${[['fabric','Fabric'],['trim','Accent'],['pants','Trousers']].map(([id,label])=>
             `<label>${label}<input type="color" data-actor="${id}" value="${d[id]}"></label>`).join('')}</div>
           <button data-ac-reset>Restore opening colors</button>
+          <div class="ac-links"><button class="ac-main" data-ac-fit>Costume sheet · PNG ↓</button></div>
+          <p class="ac-hint">Use this frame to check front, side, back, face, silhouette and color. The sheet includes no private title, notes or credits.</p>
           <p class="ac-hint">Rotate to inspect the back. Try Guard or Jump before deciding whether the silhouette works.</p>
           <a href="${base}/workspace?job=wardrobe">Work with the wardrobe team →</a>
         </div>

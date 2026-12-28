@@ -23,6 +23,7 @@ import {createProductionRunner} from '../src/production-runner.mjs';
 import {studioWorkReview} from '../src/creative-review.mjs';
 import {craftId,craftFields,specialty} from '../src/workspace/crafts/index.mjs';
 import {expectedShape} from '../src/workspace/deliverable.mjs';
+import {earlierWardrobe,wardrobeShapes} from '../src/figure/wardrobe.mjs';
 import {findSpecialist,specialistConsultant,specialistTeams,studioLeadership} from '../src/specialist-roster.mjs';
 import {roleSkill} from '../src/role-skills.mjs';
 import {targetLine} from '../src/cels/target.mjs';
@@ -1817,6 +1818,61 @@ test('five separate specialties can propose one actor without silently editing a
   assert.equal(s.actors.save(p,fork).id,copy.id);
   assert.throws(()=>s.actors.save(p,{...fork,copyOf:null}),{status:409});
   assert.throws(()=>s.actors.save(p,{...fork,id:randomUUID(),previous:take.id}));
+});
+
+test('a fitting crew dresses the moving actor and hands two notes to cloth without inferring identity',async t=>{
+  const {s,p,saved,reply}=await directProduction(t,'wardrobe');
+  for(const [id,job] of workflows.get('wardrobe').jobs){
+    assert.equal(expectedShape('wardrobe',id,job),wardrobeShapes[id]);
+    assert.equal(expectedShape('wardrobe',id,earlierWardrobe[id]),craftId(id));
+  }
+  const {initial,crew}=s.actors.view(p,null,null,saved.id);
+  const group=crew.runs[0].people;
+  assert.equal(group.length,4);
+  const choices=group.flatMap(person=>person.settings);
+  assert.equal(choices.length,9);
+  assert.deepEqual(reply.plan.inputs.map(v=>v.field),['costume','motion']);
+  const data=structuredClone(initial);
+  for(const {control,value} of choices){
+    if(control.startsWith('look.'))data.look[control.slice(5)]=value;
+    else data[control]=value;
+  }
+  const payload={id:randomUUID(),data,previous:null,design:null,workflow:saved.id,sources:choices.map(row=>row.token)};
+  const dressed=s.actors.save(p,payload);
+  for(const name of ['skin','eyes','cut','beard','hair','face'])assert.equal(dressed.data.look[name],initial.look[name]);
+  assert.equal(dressed.credits.length,9);
+  data.look.makeup=data.look.makeup==='line'?'salt':'line';
+  assert.throws(()=>s.actors.save(p,{...payload,id:randomUUID()}),/matching contributor/);
+});
+
+test('a creator keeps their own makeup, prints the fitted costume and reopens the selected team',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:42000},async t=>{
+  const {s,p,saved}=await directProduction(t,'wardrobe');
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  await page.locator('a[href$="/actors?from='+saved.id+'"]').tap();
+  const ac=key=>page.locator('[data-ac-'+key+']');
+  await ac('fallback').waitFor({state:'hidden'});
+  await ac('tab=body').tap();
+  await page.locator('[data-actor="look.makeup"]').selectOption('line');
+  await ac('team').locator('summary').first().tap();
+  await ac('group').first().tap();
+  assert.equal(await page.locator('[data-actor="look.makeup"]').inputValue(),'line');
+  assert.equal(await ac('chosen').locator('a').count(),8);
+  await ac('return').tap();
+  await ac('tab=wardrobe').tap();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const [download]=await Promise.all([page.waitForEvent('download'),ac('fit').tap()]);
+  const png=await readFile(await download.path());
+  assert.equal(png.toString('ascii',1,4),'PNG');
+  assert.equal(png.readUInt32BE(16),2400);
+  assert.equal(png.readUInt32BE(20),1500);
+  assert.ok(png.length>100000);
+  await ac('save').tap();
+  await ac('model').waitFor();
+  const dressed=s.actors.open(p,s.actors.page(p).rows[0].id);
+  assert.equal(dressed.credits.length,8);
+  assert.equal(dressed.data.look.makeup,'line');
+  assert.deepEqual(errors,[]);
 });
 
 test('a creator auditions a team, undoes a pass and keeps exact credits after a manual edit',

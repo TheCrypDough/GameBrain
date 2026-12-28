@@ -4,6 +4,7 @@ import {trialShape} from '../encounter/qa-roles.mjs';
 import {earlierPlatform} from '../levels/roles.mjs';
 import {earlierPatrol} from '../patrol/roles.mjs';
 import {earlierQuest} from '../quest/roles.mjs';
+import {earlierWardrobe} from '../figure/wardrobe.mjs';
 import {earlierOnline} from '../quest/party-roles.mjs';
 import {earlierVoxel} from '../voxel/roles.mjs';
 import {earlierLife} from '../life/roles.mjs';
@@ -23,6 +24,7 @@ export function expectedShape(key,id,job){
   if(key==='debug'&&trialShape(id,job))return trialShape(id,job);
   const old=key==='cel'&&id==='cel-animator'&&job===earlierCelJob;
   if(key==='quest'&&Object.hasOwn(earlierQuest,id)&&job===earlierQuest[id])return craftId(id)??'piece';
+  if(key==='wardrobe'&&Object.hasOwn(earlierWardrobe,id)&&job===earlierWardrobe[id])return craftId(id)??'piece';
   if(key==='online'&&Object.hasOwn(earlierOnline,id)&&job===earlierOnline[id])return craftId(id)??'piece';
   if(key==='voxel'&&Object.hasOwn(earlierVoxel,id)&&job===earlierVoxel[id])return craftId(id)??'piece';
   if(key==='life'&&Object.hasOwn(earlierLife,id)&&job===earlierLife[id])return craftId(id)??'piece';
