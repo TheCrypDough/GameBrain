@@ -141,6 +141,10 @@ export function projectWorkflows(db,write,project,revision){
   function save(p,body,transaction){
     return writePlan(p,body,transaction);
   }
+  function planStage(p,request,brief,inside,passes){
+    const {key,lead,goal,test,jobs}=workflows.get('takeover');
+    return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{inside,passes});
+  }
   function planCut(p,request,brief,cut,passes){
     const {key,lead,goal,test,jobs}=workflows.get('intercut');
     return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{cut,passes});
@@ -171,7 +175,7 @@ export function projectWorkflows(db,write,project,revision){
         check(parent!==null,'Open the workflow before choosing connections.');
         plan=sequencePlan(open(p,parent).plan,body.plan.passes);
       }else plan=definition(hasInputs?rest:body.plan);
-      if(cinema)plan=sequencePlan({...plan,cut:cinema.cut},cinema.passes);
+      if(cinema)plan=sequencePlan({...plan,...(cinema.cut?{cut:cinema.cut}:{inside:cinema.inside})},cinema.passes);
       if(plan.teach)check(!Object.hasOwn(body,'stage'),'Save this lesson outside the production lineup.');
       if(hasInputs){
         check(parent!==null,'Choose a previous workflow.');
@@ -317,7 +321,7 @@ export function projectWorkflows(db,write,project,revision){
     });
     return {items,before:rows.length>8?items.at(-1).version:null};
   }
-  return {save,planCut,open,history,decide,details,lineups,replies,sheetBrief,combine,lessons};
+  return {save,planCut,planStage,open,history,decide,details,lineups,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.

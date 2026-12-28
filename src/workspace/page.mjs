@@ -1,3 +1,4 @@
+import {teamLink} from '../figure/inside-crew-page.mjs';
 import {intercutPanel} from '../levels/intercut-page.mjs';
 import {meetingEditor,meetingPanel} from './meeting-page.mjs';
 import {stageDesk} from '../figure/stage-crew-page.mjs';
@@ -297,6 +298,7 @@ function detail(view,base,e){
       <p>${e(view.replay.proof)}</p>
       <p class="ws-caption">The game ran these trials. Treat team replies as suggestions. Check a timing change in the replay before editing the encounter.</p>
       <a href="${base}/encounters/${view.replay.take}/runs/${view.replay.run}?tick=${view.replay.tick}#guard-trial">Try another tick →</a></div>`:''}
+    ${teamLink(details,base)}
     ${intercutPanel(base,view.intercut,e)}
     ${meetingPanel(details,base,e)}
     ${stageDesk(view.stageDesk,base,id,e)}

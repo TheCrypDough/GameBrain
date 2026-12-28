@@ -1,3 +1,4 @@
+import {invitation,privateCredits} from './inside-crew-page.mjs';
 import {displayClock,reactions,sides} from './inside-rules.mjs';
 import {stageTime} from './stage.mjs';
 
@@ -52,8 +53,9 @@ function packagePanel(base,url,scene,pack,e){
     ${previous?`<section class="ip-saved"><strong>${e(previous.label)}</strong>
       <div class="ip-files"><a href="${build}/export?format=html" data-ip-download download>Download offline HTML ↓</a>
       <a href="${base}/canvas?revision=${e(previous.id)}">Play on Canvas →</a></div>
-      <p>These links open the saved copy. Build again to include edits.</p></section>`:''}
-    <form data-ip-build>
+      <p>These links open the saved copy. Build again to include edits.</p>
+      ${privateCredits(base,previous.crew,e)}</section>`:''}
+    <form data-ip-build method="post">
       <label>Private revision name<input name="label" required maxlength="80" placeholder="First playable cut" autocomplete="off"></label>
       <p>The single HTML file includes both outcomes, the cast and all shot settings. Anyone with a copy can extract the contents.</p>
       ${media.length?`<label class="ip-consent"><input type="checkbox" name="include" required>
@@ -67,15 +69,16 @@ function packagePanel(base,url,scene,pack,e){
   </details>`;
 }
 
-export function insideContent({base,url,record,settings,pack},e){
+export function insideContent({base,url,record,settings,pack,team},e){
   const {id,cast,plan}=record;
   const clock=stageTime(plan);
-  const spec={source:url,base,figures:cast.map(r=>r.data),plan,settings};
+  const spec={source:url,base,figures:cast.map(r=>r.data),plan,settings,team};
   return `<section class="ip ip-studio" data-ip-editor data-ip="${e(JSON.stringify(spec))}">
     <header class="ip-top">
       <div><a href="${url}/${id}">← Film stage · Scene ${record.number}</a>
         <h1>Make it playable</h1></div>
       <div class="ip-files">
+        <button data-ip-crew>Direct with crew</button>
         <button data-ip-open>Open choices</button>
         <input type="file" accept=".json,application/json" data-ip-file hidden>
         <button data-ip-save>Save choices ↓</button>
@@ -95,6 +98,8 @@ export function insideContent({base,url,record,settings,pack},e){
         </details>
       </div>
       <div class="ip-fields">
+        <aside data-ip-notes class="ip-notes" aria-label="Direction checks" hidden></aside>
+        ${invitation(base,team,e)}
         ${packagePanel(base,url,id,pack,e)}
         <label>Title<input data-edit="name" required maxlength="72" value="${e(settings.name)}"></label>
         <fieldset><legend>Hand over control</legend>

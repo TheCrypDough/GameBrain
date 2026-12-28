@@ -39,6 +39,19 @@
 .ip-strip button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
 .ip-strip canvas{width:auto;height:69px;min-width:80px;background:#080b0a;margin:0 auto 4px;border-radius:3px;touch-action:auto}
 .ip-studio[data-ip-mode=move] .ip-reel,.ip-studio[data-ip-mode=ending] .ip-reel{display:none}
+.ip-notes{padding:12px 0;border-top:2px solid var(--gold);border-bottom:1px solid var(--edge)}
+.ip-notes p{color:var(--gold);overflow-wrap:anywhere}
+.ip-notes>*+*{margin-top:8px}
+.ip-team{padding:12px 14px;border:1px solid var(--edge);background:#131918;border-radius:8px;scroll-margin-top:16px}
+.ip-team summary{color:var(--gold);cursor:pointer;font-size:1.05rem}
+.ip-team form,.ip-proposal{display:grid;gap:10px;padding:12px 0 0}
+.ip-team summary~*,.ip-team form{margin-top:10px}
+.ip-team form p,.ip-team>p,.ip-proposal small{font-size:.94rem;color:var(--dim)}
+.ip-team button{justify-self:start}
+.ip-team [role=status]{color:var(--sea)}
+.ip-proposal,.ip-team>details+form{border-top:1px solid var(--edge);margin-top:16px}
+.ip-team [hidden]{display:none}
+.ip-team .ip-proposal p{overflow-wrap:anywhere;font-size:1.08rem;line-height:1.36}
 .ip-package{margin:0;padding:12px 14px;border:1px solid var(--edge);background:#131918;border-radius:8px}
 .ip-package form,.ip-saved{display:grid;gap:12px;padding:14px 0}
 .ip-package summary{color:var(--sea);cursor:pointer;font-size:1.05rem}

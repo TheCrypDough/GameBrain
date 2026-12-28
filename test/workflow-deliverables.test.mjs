@@ -2,6 +2,9 @@ import {createLibraryFiles} from '../src/library-files.mjs';
 import {voiceFor} from '../src/figure/stage-voice.mjs';
 import {waveBlob} from '../src/voice-wave.js';
 import {defaultFigure} from '../src/figure/recipe.mjs';
+import {firstPlay} from '../src/figure/inside-rules.mjs';
+import {insideLinks} from '../src/figure/inside-roles.mjs';
+import {cameraOrder,sceneCrew,castCredits,buildTeam} from '../src/figure/inside-crew.mjs';
 import {coverage,shot} from '../src/figure/stage.mjs';
 import {limitReason,proposal} from '../src/figure/stage-options.mjs';
 import {workDestination} from '../src/workspace/pulse.mjs';
@@ -492,6 +495,69 @@ async function exercise(t,{makeSource,key='characters',ordered=false,live=false,
   assert.doesNotMatch(JSON.stringify(packets),/Private evidence|Private title|Hidden context/);
   return {s,p,plan,mission,saved,packets,results,draft,runner,worker,scopeId};
 }
+
+test('a playable decision uses private settings, six distinct handoffs and only matching crew credits',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:60000},async t=>{
+  const plan={...coverage(true),title:'Private scene'};
+  const settings={...firstPlay(plan),name:'Private scratch',question:'Private choice'};
+  let record;
+  function makeSource(s,p){
+    const {take,id}=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
+    record=s.filmStage.open(p,take,id);
+    return s.workflows.planStage(p,randomUUID(),'Two paths.\n'+cameraOrder(record,settings),{take,scene:id,settings},insideLinks);
+  }
+  const {s,p,saved,mission,results,packets}=await exercise(t,{key:'takeover',makeSource,ordered:true});
+  const team=sceneCrew(s,p,record,saved.id);
+  assert.equal(team.groups.length,1);
+  const {items}=team.groups[0];
+  assert.equal(items.length,10);
+  assert.equal(new Set(items.map(i=>i.role)).size,6);
+  assert.deepEqual([...new Set(items.map(i=>i.role))],results.slice(1).map(r=>r.role));
+  assert.doesNotMatch(JSON.stringify(packets),/Private scene|Private scratch|Private choice|Studio partner/);
+  assert.deepEqual(packets.at(-1).handoff.read.map(r=>r.proposal),[textFor('left'),textFor('right'),textFor('shift')]);
+  assert.throws(()=>sceneCrew(s,p,{...record,id:randomUUID()},saved.id),{status:409});
+  const {task,key,value}=items[0];
+  const credit={id:saved.id,mission,items:[{task,key}]};
+  const proposal={...settings,name:value};
+  const earned=castCredits(s,p,record,proposal,credit);
+  assert.equal(earned.items[0].role,'film-director');
+  const source={id:randomUUID(),settings:proposal,crew:earned};
+  const again={...credit,basis:source.id};
+  const inherited=buildTeam(source);
+  assert.equal(inherited.groups[0].items[0].word,value);
+  assert.deepEqual(castCredits(s,p,record,proposal,again,source),{...earned,basis:source.id});
+  assert.throws(()=>castCredits(s,p,record,settings,again,source),{status:409});
+  assert.throws(()=>castCredits(s,p,record,proposal,{...again,basis:randomUUID()},source),{status:409});
+  assert.throws(()=>castCredits(s,p,record,settings,credit),{status:409});
+  assert.throws(()=>castCredits(s,p,record,proposal,{...credit,mission:randomUUID()}),{status:409});
+  assert.throws(()=>castCredits(s,p,record,proposal,{...credit,items:[{task,key},{task,key}]}),{status:409});
+  assert.throws(()=>castCredits(s,p,record,proposal,{...credit,items:[{task,key:'shift'}]}),{status:409});
+
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  await page.locator('[data-ws-inside]').tap();
+  const ui=k=>page.locator('[data-ip-'+k+']');
+  const name=page.locator('[data-edit=name]');
+  await ui('all').tap();
+  assert.equal(await name.inputValue(),value);
+  await ui('undo').tap();
+  assert.equal(await name.inputValue(),settings.name);
+  await ui('group-rows').locator('summary').tap();
+  await ui('item').first().tap();
+  assert.equal(await name.inputValue(),value);
+  await name.fill('');
+  assert.equal(await ui('undo').isEnabled(),false);
+  await name.fill('Own version');
+  assert.equal(await ui('item').first().isEnabled(),true);
+  assert.equal(await ui('undo').isEnabled(),false);
+  const left=page.locator('[data-ip-side=left]');
+  await left.locator('[data-field=label]').fill('Guard the pier');
+  assert.equal(await left.locator('[data-field=gesture]').inputValue(),'greet');
+  await ui('notes').locator('button').tap();
+  assert.equal(await left.locator('[data-field=gesture]').inputValue(),'guard');
+  assert.equal(await ui('notes').isVisible(),false);
+  assert.deepEqual(sceneCrew(s,p,record,saved.id).settings,settings);
+  assert.deepEqual(errors,[]);
+});
 
 test('a voice crew hears no media and returns selectable timing, mix and lip settings on the saved exchange',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:65000},async t=>{

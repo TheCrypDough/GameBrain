@@ -1,3 +1,4 @@
+import {insideJobs} from '../figure/inside-roles.mjs';
 import {intercutJobs} from '../levels/intercut-roles.mjs';
 import {meeting} from './meeting-roles.mjs';
 import {productions} from '../look/passes.mjs';
@@ -191,6 +192,10 @@ job('sourcing','Visuals','content/materials','assets free assets poly haven text
     ['asset-import-and-performance-specialist','Check scale, orientation, texture sizes and runtime cost on import.']
   ]);
 
+job('takeover','Film','film-stage','playable film interactive cinema decision choice choose your own adventure acting handover control branching shot',
+  'Direct a playable scene','cinematics-editorial-lead',
+  'Give the audience two distinct actions and put the consequence of each on screen.',
+  'Try both actions after watching the opening and after skipping it. Can you tell what changed?',insideJobs);
 job('intercut','Film','levels','cutscene interactive cutaway trigger cutscenes scene interruption',
   'Choose when to cut from play to film','cinematics-editorial-lead',
   'Compare two events A and B for one scene. Give a reason to cut or keep playing.',
