@@ -182,6 +182,18 @@ job('online','Play','workbench','mmorpg multiplayer online co op coop multiplaye
     ['test-engineer','Choose a rehearsal and compare what two players see after it.']
   ]);
 
+job('habitat','Worlds','landscape','3d landscape coast mountain ridge storm wind trees sea foliage terrain tide hills',
+  'Direct a 3D landscape','environment-simulation-lead',
+  'Shape a 512 m exterior, its light and a 16-second weather change.',
+  'Compare Above and Low. Can you still read the route at the worst moment?',
+  [
+    ['terrain-generation-specialist','Choose the landform, spacing and elevation range.'],
+    ['weather-systems-specialist','Direct light and visibility through the take.'],
+    ['wind-systems-specialist','Give the air a force and a heading.'],
+    ['water-simulation-specialist','Stage the shoreline, surface and current.'],
+    ['foliage-physics-specialist','Protect the view with open ground or a moving canopy.']
+  ]);
+
 job('voxel','Worlds','levels','voxel blocks procedural terrain destructible chunks meshing island trail',
   'Make an editable voxel world','environment-simulation-lead',
   'Change a block on a boundary and preserve the edit across travel and reload.',

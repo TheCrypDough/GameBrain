@@ -52,6 +52,7 @@ const cues=[
   [/\b(?:blender|3d animat\w*)\b/iu,'model camera'],
   [/\b(?:cities|city|street view|google earth)\b/iu,'city'],
   [/\b(?:weather|water|foliage|terrain)\b/iu,'world'],
+  [/\b(?:3d landscape|coastal terrain|stormy shore|moving forest|shape a landscape)\b/iu,'habitat'],
   [/\bvoxel\w*\b/iu,'voxel'],
   [/\b(?:npc behavio[u]?r|companion|playable npc|npc visit|keep a promise)\b/iu,'companion'],
   [/\b(?:npc|npcs)\b/iu,'characters'],
@@ -134,6 +135,7 @@ const topics=[
   [/\b(?:craft\w*|recipes?|economy|progression)\b/iu,take('Play a recipe','@crafting-designer systems @game-economy-designer','Can you craft the item and still finish? Repeat the trade to check for free rewards.')],
   [/\b(?:stealth|infiltration)\b/iu,take('Cross one sightline','@level-designer stealth @playability-specialist','Can you predict when the guard will spot you and recover after a mistake?')],
   [/\b(?:combat|shooter|enemies|boss)\b/iu,take('Read an attack','@encounter-designer combat @playability-specialist','Mute the sound. Can a new player see the warning, respond in time and try again?')],
+  [/\b(?:3d landscape|coastal terrain|stormy shore|moving forest|shape a landscape)\b/iu,take('Test a landscape','@concept-artist habitat @cinematographer','Which low viewpoint keeps the subject clear through the weather change?')],
   [/\b(?:voxel|voxels)\b/iu,take('Change one block','@level-designer voxel @test-engineer','Remove a block at a chunk boundary. Does the path stay open after a reload?')]
 ];
 export function firstPass(kind,brief){

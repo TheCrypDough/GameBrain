@@ -28,6 +28,16 @@
 .ls .ls-exports {border-top:1px solid #38413e;padding:1.1rem 0}
 .ls .ls-exports summary {font-weight:700;cursor:pointer}
 .ls [data-ls-notice] {color:#f8d69b}
+.ls .ls-crew {margin:0 0 1rem}
+.ls .ls-ask {font-size:.94rem;margin-bottom:.86rem}
+.ls .ls-ask summary {cursor:pointer;padding:.45em 0;color:#a9dfd6;font-weight:650}
+.ls .ls-ask :is(label,textarea,select,button,a) {display:block;max-width:100%;margin:.45rem 0}
+.ls .ls-ask :is(select,textarea) {width:100%}
+.ls .ls-ask p {line-height:1.4;margin:.65rem 0;font-size:.88rem}
+.ls .ls-hints button {min-height:40px;margin:.3rem 0;padding:.35rem .6rem;text-align:left}
+@media(min-width:811px) and (min-height:730px){
+  .ls-grid:has(.ls-crew details[open]) .ls-main {position:sticky;top:.65rem}
+}
 @media(max-width:810px){
   .ls {margin-top:.8rem}
   .ls .ls-grid {display:block}

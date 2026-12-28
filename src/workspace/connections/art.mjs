@@ -151,6 +151,17 @@ export const art={
     'makeup-designer':['Keep the face readable next to the wardrobe in the chosen light.',
       ['casting-director','expression'],['fashion-and-costume-designer','fabric','trim']]
   },
+  habitat:{
+    'weather-systems-specialist':['Light the chosen landform and keep its silhouettes legible.',
+      ['terrain-generation-specialist','landform','relief']],
+    'wind-systems-specialist':['Choose a wind that works with the exposure and terrain.',
+      ['terrain-generation-specialist','footing'],['weather-systems-specialist','weather']],
+    'water-simulation-specialist':['Coordinate the waterline and swell with the ground and gusts.',
+      ['terrain-generation-specialist','relief'],['weather-systems-specialist','weather'],
+      ['wind-systems-specialist','wind']],
+    'foliage-physics-specialist':['Protect the sight line at the shoreline as the wind changes.',
+      ['terrain-generation-specialist','footing'],['wind-systems-specialist','movement'],['water-simulation-specialist','tide']]
+  },
   world:{
     'weather-systems-specialist':['Choose a weather change visible across the terrain.',
       ['terrain-generation-specialist','terrain','tiles']],
