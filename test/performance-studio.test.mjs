@@ -85,7 +85,7 @@ test('a project upgraded from 184 keeps exact previous takes, role links and iso
   const workflow=savePlan(old,p,'animate'),other=savePlan(old,q,'model');
   old.close();
   const prior=new DatabaseSync(db);
-  prior.exec('DROP TABLE encounter_clip; DROP TABLE encounter_focus; DROP TABLE encounter_replay; DROP TABLE figure_atlas; DROP TABLE encounter_build; DROP TABLE encounter_take; DROP TABLE figure_shot; DROP TABLE figure_direction; DROP TABLE figure_take; PRAGMA user_version=184;');
+  prior.exec('DROP TABLE performance_scene; DROP TABLE encounter_clip; DROP TABLE encounter_focus; DROP TABLE encounter_replay; DROP TABLE figure_atlas; DROP TABLE encounter_build; DROP TABLE encounter_take; DROP TABLE figure_shot; DROP TABLE figure_direction; DROP TABLE figure_take; PRAGMA user_version=184;');
   prior.close();
   const s=openStudio(db);
   const first=payload(defaultFigure,null,workflow);

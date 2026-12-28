@@ -153,6 +153,12 @@
     ['Use it in a game', 'The GLB includes all six actions in place. Your controller supplies the travel so it can respond to walls and turns.', '[data-game-model]'],
     ['Take the controls with you', 'Download the kit and unzip it. Open index.html offline to share the playtest, or import project.godot in Godot 4 to edit the controller.', '[data-game-kit]']
   ]);
+  if (find('[data-film-stage]')) add('Direct a scene', [
+    ['Choose your cast', 'Open Cast to bring in another saved performance. Delay the second actor by 24 frames for a one-second pause.', '[data-fs-tab="cast"]'],
+    ['Plan the reaction', 'Play the scene and pause before the reaction. Choose Cut here, then follow the actor who reacts. Both performances keep their timing.', '[data-fs-split]'],
+    ['Direct the light', 'Try the same camera on different sets. Shallow focus softens a distracting background. Deep focus shows the space around the actor.', '[data-fs-tab="set"]'],
+    ['Keep an editable cut', 'Save the scene and render its MP4. Start rough cut gives each camera shot its own clip for editing, sound and captions.', '[data-fs-save]']
+  ]);
   if (find('[data-actor-shot]')) add('Film a performance', [
     ['Frame the action', 'Use a wide view for a running start or vertical for a close gesture. Choose a backdrop that separates the outline from the scene.', '[data-shot-option="frame"]'],
     ['Direct the camera', 'Set the first angle. Choose End camera and ease closer to a reaction. Play it once. To keep the composition still, stop on a favorite frame and choose Hold this angle.', '[data-shot-point="end"]'],

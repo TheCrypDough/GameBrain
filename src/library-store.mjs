@@ -515,6 +515,14 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       pinVersion(projectId,pin.versionId);
       return pin;
     },
+    saveStageMovie(projectId,record,file){
+      if(!db.isTransaction)throw new Error('Keep the movie with the saved scene.');
+      const label=`Scene ${record.number} · ${record.shots.length} shots · ${record.frames} frames · 24 fps`;
+      const pin=saveVersion(null,{title:record.cast[0].data.name,label,tool:'GameBrain · Film stage',
+        credit:'Film stage · Character animation',rights:'Private scene. Review both character and costume rights before sharing.'},file);
+      pinVersion(projectId,pin.versionId);
+      return pin;
+    },
     saveHighlight(projectId,record,file){
       if(!db.isTransaction)throw new Error('Keep the highlight with the original replay.');
       const label=`Run ${record.no} · Clip ${record.number} · ${record.frames} frames · ${record.fps} fps`;

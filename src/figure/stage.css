@@ -1,0 +1,59 @@
+.ac.film-stage .fs-screen {
+  display:grid; place-items:center; background:#080b0b; overflow:hidden; border-radius:9px;
+}
+.ac.film-stage canvas, .ac.film-stage canvas:active {
+  position:static; height:auto; max-height:54dvh; width:100%; object-fit:contain; cursor:auto; touch-action:auto;
+}
+.film-stage .fs-screen p { padding:40px 18px; text-align:center; color:var(--quiet) }
+.film-stage .fs-transport { display:grid; grid-template-columns:73px 42px 1fr 42px; gap:10px; margin-block:12px 6px }
+.film-stage .fs-transport input { width:100% }
+.film-stage .ac-under { justify-content:space-between; font:500 .84rem/1.5 ui-monospace,monospace; color:var(--quiet) }
+.film-stage .fs-strip { display:flex; gap:4px; overflow-x:auto; padding:5px 3px; margin:7px 0; scrollbar-color:#75837d var(--deep) }
+.film-stage .fs-strip button {
+  flex:1 0 125px; display:block; border-radius:5px; text-align:left; background:#262d2a;
+  border-color:#49534f; font-weight:650; min-height:55px; font-size:.91rem; padding:6px 10px;
+}
+.film-stage .fs-strip button[aria-pressed=true] { background:#24463d; border-color:#81dfbf; color:#dcffed }
+.film-stage .fs-strip span { display:block; color:#c4cfc7; font-size:.8rem; font-weight:450 }
+.film-stage .fs-edit { gap:7px }
+.film-stage .fs-edit button,.film-stage .fs-actions button { font-size:.84rem; padding:7px 10px }
+.film-stage .fs-tabs { display:flex; gap:4px }
+.film-stage .fs-tabs button { flex:1 1 auto; font-size:.9rem; padding-inline:6px }
+.film-stage .fs-title,.film-stage .fs-timing { display:flex; gap:5px; align-items:center; justify-content:space-between }
+.film-stage .fs-title button { width:40px }
+.film-stage .fs-timing button { flex:1; padding-inline:2px; font-size:.88rem }
+.film-stage .fs-controls { padding:0; margin:12px 0; border:0; min-inline-size:0 }
+.film-stage h2 { font-size:1.04rem; margin-block:12px 6px }
+.film-stage .fs-title h2 { margin:0 }
+.film-stage .fs-controls :is(input,select) { display:block; width:100%; margin-top:3px; font-size:.94rem }
+.film-stage .fs-controls label { display:block; font-size:.84rem; color:var(--quiet); margin-block:8px }
+.film-stage .fs-controls output { float:right; font-variant-numeric:tabular-nums; color:var(--mint) }
+.film-stage .fs-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 12px }
+.film-stage :is(.fs-export,.fs-controls,details) p { color:var(--quiet); font-size:.87rem; margin:11px 0 }
+.film-stage .fs-export,.film-stage details { padding:13px 0 0; margin-top:15px; border-top:1px solid var(--line) }
+.film-stage details summary { cursor:pointer; color:var(--mint); font-weight:550; padding-block:7px }
+.film-stage ol { list-style:none }
+.film-stage ol a { display:block }
+.film-stage video { width:100%; max-height:56dvh; background:#0a0b0a; border-radius:8px }
+.ac.film-stage .ac-under [data-fs-pose] { display:block; font-size:.8rem; margin:0 }
+.film-stage .fs-strip:has(:nth-child(3):last-child) button { flex-basis:0; min-width:0; padding-inline:6px }
+@media(min-width:901px){.ac.film-stage .ac-preview { top:14px; position:sticky }}
+@media(max-width:900px) and (min-height:620px){
+  .ac.film-stage .ac-desk:has([data-fs-video][hidden]) { display:block }
+  .ac.film-stage .ac-desk:has([data-fs-video][hidden]) .ac-preview { display:contents }
+  .ac.film-stage .ac-desk:has([data-fs-video][hidden]) .fs-screen {
+    position:sticky; top:0; z-index:2; max-height:34dvh; box-shadow:0 4px 9px #0a0b0a55;
+  }
+  .ac.film-stage .fs-screen canvas { max-height:34dvh }
+  .ac.film-stage .fs-edit { margin-bottom:16px }
+  .ac.film-stage .ac-desk :is(button,select,input,summary,a) { scroll-margin-top:36dvh }
+}
+@media(max-width:900px){.ac.film-stage .ac-desk { grid-template-columns:minmax(0,1fr); gap:18px } .ac.film-stage .ac-preview { position:static }}
+@media(max-width:520px){
+  .film-stage .fs-transport { grid-template-columns:62px 40px 1fr 40px; gap:5px }
+  .film-stage .fs-pair { gap:0 7px }
+  .film-stage .fs-controls :is(select,input) { font-size:16px; padding-inline:6px }
+  .film-stage .fs-transport button { padding-inline:5px }
+  .film-stage .fs-controls input[type=range] { padding:0 }
+  .film-stage .fs-edit { gap:5px }
+}

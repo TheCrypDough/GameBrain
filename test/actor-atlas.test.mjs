@@ -46,7 +46,7 @@ test('a private actor makes an editable transparent sheet with timing, retries, 
   await mkdir(dir);
   openStudio(file).close();
   const prior=new DatabaseSync(file);
-  prior.exec('DROP TABLE encounter_clip; DROP TABLE encounter_focus; DROP TABLE encounter_replay; DROP TABLE figure_atlas; PRAGMA user_version=188;');
+  prior.exec('DROP TABLE performance_scene; DROP TABLE encounter_clip; DROP TABLE encounter_focus; DROP TABLE encounter_replay; DROP TABLE figure_atlas; PRAGMA user_version=188;');
   prior.close();
   const storageDirectory=join(dir,'library'),libraryFiles=createLibraryFiles({storageDirectory});
   const filmPrinter=createFilmPrinter({browser,scratchRoot:join(tmp,'print'),enabled:true});

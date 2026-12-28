@@ -352,11 +352,12 @@ import {movieSchema as celMovieSchema,celMovies} from './cels/movie-store.mjs';
 import {lineupSchema} from './workspace/lineup-store.mjs';
 import {producerSchema,producerDesk} from './workspace/producer-store.mjs';
 import {figureSchema,actorCreditSchema,actorStudio} from './figure/store.mjs';
+import {stageSchema,filmStage} from './figure/stage-store.mjs';
 import {actorFilmSchema,actorShots} from './figure/shot-store.mjs';
 import {highlightSchema,highlights} from './encounter/clip-store.mjs';
 import {replaySchema,playtestReplays} from './encounter/replay-store.mjs';
 import {encounterSchema,encounterStudio} from './encounter/store.mjs';
-export const studioSchemaVersion = 191;
+export const studioSchemaVersion = 192;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -590,6 +591,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 188) db.exec(actorAtlasSchema);
       if (version <= 189) db.exec(replaySchema);
       if (version <= 190) db.exec(highlightSchema);
+      if (version <= 191) db.exec(stageSchema);
     });
   } catch (error) {
     db.close();
@@ -1426,7 +1428,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     roomMovies,
     looks:projectLooks(db,write,project),
     cels,celMovies:celMovies(db,write,cels,library),
-    actors,actorShots:actorShots(db,write,actors,library),
+    actors,actorShots:actorShots(db,write,actors,library),filmStage:filmStage(db,write,actors,library),
     encounters,replays,highlights:highlights(db,write,replays,actors,library),
     systems,systemReels:systemFilms,systemMovies:playthroughMovies(db,write,systemFilms,library),
     workflows,

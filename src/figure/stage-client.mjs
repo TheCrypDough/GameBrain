@@ -1,0 +1,380 @@
+import {stageTime,frameAt,poseFrame,readStage,shotList,shot,views,sizes,maxShots,maxDuration} from './stage.mjs';
+import {moves as motions,timing} from './recipe.mjs';
+
+const root=document.querySelector('[data-film-stage]');
+const setup=JSON.parse(root.dataset.filmStage);
+const {id,base,url,lead,printing}=setup;
+const el=k=>root.querySelector('[data-fs-'+k+']');
+const all=k=>root.querySelectorAll('[data-fs-'+k+']');
+const canvas=el('view'),time=el('time'),play=el('play'),error=el('error'),video=el('video');
+const undo=[],redo=[];
+let plan=structuredClone(setup.plan),partner=setup.partner,clock=stageTime(plan),film=setup.film;
+let frame=0,selected=-1,draw,playing=false,raf,dirty=false,busy='',leaving=false,pending;
+const selectedShot=()=>plan.shots[selected];
+const button=(name,flag)=>{el(name).disabled=!!busy||flag;};
+const settings=()=>({plan,partner:partner?.id??null});
+const original=JSON.stringify(settings());
+
+function availability(){
+  const s=selectedShot(),local=frame-clock.shots[selected].start;
+  const full=plan.shots.length>=maxShots,remaining=maxDuration-clock.frames;
+  dirty=JSON.stringify(settings())!==original;
+  el('status').textContent=busy||`${dirty?'Unsaved · ':''}${clock.width} × ${clock.height} · 24 fps · ${(clock.frames/24).toFixed(2)} s · ${partner?'Two performances':'Solo'}`;
+  for(const node of all('jump'))node.disabled=!!busy;
+  const split=full||local<3||s.frames-local<3;
+  button('split',split);button('reverse',!partner||split);
+  button('add',full||remaining<3);button('copy',full||remaining<s.frames);
+  button('remove',plan.shots.length===1);
+  button('left',!selected);button('right',selected===plan.shots.length-1);
+  button('less',s.frames===3);button('plus',s.frames===240||!remaining);
+  for(const node of all('span'))node.disabled=!!busy||+node.dataset.fsSpan>s.frames+remaining;
+  button('save',!!id&&!dirty);button('reset',!dirty);button('undo',!undo.length);button('redo',!redo.length);
+  button('play',!draw);button('still',!draw);button('back',!frame);button('next',frame===clock.frames-1);
+  button('list',false);button('earlier',false);button('older',false);
+  time.disabled=el('input').disabled=!!busy;
+  el('export').hidden=!id||dirty;
+  const show=!!film?.pinned&&!!id&&!dirty;
+  for(const k of ['render','cut','pin'])button(k,false);
+  el('render').hidden=!!film||!printing;
+  el('pin').hidden=!film||show;
+  el('cut').hidden=!show||!!film.cut;
+  el('edit').hidden=!show||!film.cut;
+  el('download').hidden=video.hidden=!show;
+  if(show){
+    const asset='/studio/library/assets/'+film.asset+'/versions/'+film.id;
+    el('download').href=asset+'/download';
+    if(video.getAttribute('src')!==asset+'/preview')video.src=asset+'/preview';
+    if(film.cut)el('edit').href=base+'/content/cuts/'+film.cut;
+  }
+  el('message').textContent=show?'The rough cut opens each camera shot separately. Add sound and captions in the editor.':
+    film?'Pin the saved movie to use it again.':printing?'Render a silent picture master and keep it in the project Library.':
+    'Enable the Library and local movie rendering on the Studio host to finish the MP4.';
+}
+
+function controls(){
+  const s=selectedShot();
+  el('title').textContent='Shot '+(selected+1)+' of '+plan.shots.length;
+  for(const node of all('shot')){
+    const key=node.dataset.fsShot;
+    if(key==='view')node.querySelector('[value="b"]').disabled=!partner;
+    if(key==='frames')node.max=Math.min(240,maxDuration-clock.frames+s.frames);
+    node.value=s[key];
+  }
+  for(const node of all('plan'))node.value=plan[node.dataset.fsPlan];
+  for(const node of all('delay'))node.value=plan[node.dataset.fsDelay].delay;
+  for(const node of all('finish')){
+    const key=node.dataset.fsFinish,actor=key==='a'?lead:partner;
+    node.querySelector('[value="enter"]').disabled=!actor||!timing(actor.data).stride;
+    node.value=plan[key].finish;
+  }
+  el('partner').value=partner?.id??'';
+  el('b').hidden=!partner;el('cast').hidden=!!partner;
+  if(partner){
+    const source=el('source');
+    source.href=base+'/actors/'+partner.id;
+    source.textContent=motions[partner.data.motion][0]+' · '+partner.data.name+' v'+partner.version+' →';
+  }
+  el('value="frames"').textContent=s.frames+'f · '+(s.frames/24).toFixed(2)+' s';
+  el('value="yaw"').textContent=s.yaw+'°';
+  el('value="gap"').textContent=(plan.gap/100).toFixed(2)+' m';
+  el('hint').textContent=plan.shots.length>=maxShots?'This scene has 12 shots. Remove a shot to add another.':
+    clock.frames>=maxDuration?'The scene is 24 seconds long. Shorten a shot to make room.':
+    s.view==='stage'&&partner?'Full stage keeps both actors in view. Choose Follow A or B to see a reaction.':
+    'Move inside a shot to cut here. Keep at least 3 frames on both sides of the cut.';
+  const host=el('strip');
+  for(const node of all('jump')){
+    const active=Number(node.dataset.fsJump)===selected;
+    node.setAttribute('aria-pressed',String(active));
+    if(active){
+      const viewport=host.getBoundingClientRect(),bounds=node.getBoundingClientRect();
+      if(bounds.left<viewport.left)host.scrollLeft+=bounds.left-viewport.left-3;
+      else if(bounds.right>viewport.right)host.scrollLeft+=bounds.right-viewport.right+3;
+    }
+  }
+}
+function strip(){
+  const host=el('strip');
+  host.replaceChildren();
+  plan.shots.forEach((s,i)=>{
+    const b=document.createElement('button');
+    b.dataset.fsJump=i;b.style.flexGrow=s.frames;
+    b.textContent=(i+1)+' · '+(s.view==='stage'?'Stage':s.view.toUpperCase());
+    const detail=document.createElement('span');
+    detail.textContent=sizes[s.size]+' · '+s.frames+'f';
+    b.append(detail);
+    b.onclick=()=>{if(!busy)seek(clock.shots[i].start);};
+    b.disabled=!!busy;
+    b.setAttribute('aria-label','Shot '+(i+1)+', '+views[s.view]+', '+sizes[s.size]+', '+s.frames+' frames');
+    host.append(b);
+  });
+}
+function paint(force=false){
+  const {interval,local}=frameAt(plan,frame);
+  const changed=selected!==interval.index;
+  selected=interval.index;
+  if(force||changed)controls();
+  time.max=clock.frames;time.value=frame+1;
+  el('clock').textContent=`Frame ${frame+1} / ${clock.frames} · Shot ${selected+1} +${local}`;
+  const cue=(who,data,key)=>key+' '+(frame<who.delay?'waiting':(poseFrame(data,who,frame)+1)+'f');
+  el('pose').textContent=cue(plan.a,lead.data,'A')+(partner?' · '+cue(plan.b,partner.data,'B'):'');
+  if(draw){
+    try{draw(frame,plan);}
+    catch{disableMonitor();}
+  }
+  if(changed||force||!playing)availability();
+  else{
+    const blocked=plan.shots.length>=maxShots||local<3||interval.end-frame<3;
+    button('split',blocked);button('reverse',!partner||blocked);button('back',!frame);button('next',frame===clock.frames-1);
+  }
+}
+function disableMonitor(){
+  draw?.close();draw=null;
+  el('off').hidden=false;canvas.hidden=true;
+  stop();
+}
+function stop(){
+  playing=false;cancelAnimationFrame(raf);play.textContent='Play';
+}
+function seek(n){
+  stop();video.pause();frame=Math.max(0,Math.min(clock.frames-1,n));paint();
+}
+function fail(msg){
+  error.textContent=msg;error.scrollIntoView({block:'nearest'});
+}
+function tab(panel){
+  for(const b of all('tab'))b.setAttribute('aria-pressed',String(panel===b.dataset.fsTab));
+  for(const box of all('panel'))box.hidden=panel!==box.dataset.fsPanel;
+}
+el('cast').onclick=()=>{tab('cast');el('partner').focus();};
+for(const b of all('tab'))b.onclick=()=>tab(b.dataset.fsTab);
+el('input').addEventListener('pointerdown',()=>{if(playing){stop();availability();}});
+video.onplay=()=>{stop();availability();};
+play.onclick=()=>{
+  if(playing){stop();availability();return;}
+  if(frame===clock.frames-1)seek(0);
+  video.pause();
+  const start=performance.now()-frame*1000/24;
+  playing=true;play.textContent='Pause';
+  function step(now){
+    if(!playing)return;
+    const n=Math.max(0,Math.floor((now-start)*24/1000));
+    if(n>=clock.frames){seek(clock.frames-1);return;}
+    if(n!==frame){frame=n;paint();}
+    raf=requestAnimationFrame(step);
+  }
+  raf=requestAnimationFrame(step);
+};
+time.oninput=()=>seek(time.valueAsNumber-1);
+el('back').onclick=()=>seek(frame-1);
+el('next').onclick=()=>seek(frame+1);
+
+const current=()=>({plan,partner,frame});
+function apply(next){
+  stop();video.pause();
+  if(partner?.id!==next.partner?.id){
+    try{draw?.cast(next.partner?.data);}catch{disableMonitor();}
+  }
+  partner=next.partner;plan=next.plan;clock=stageTime(plan);
+  frame=Math.max(0,Math.min(clock.frames-1,next.frame));
+  error.textContent='';
+  strip();paint(true);
+}
+let drag;
+function change(mutate,source){
+  if(busy)return;
+  const prior=current();
+  const next={...prior,plan:structuredClone(plan)};
+  mutate(next,next.plan.shots[selected]);
+  try{next.plan=readStage(next.plan,!!next.partner);}
+  catch(e){fail(e.message);controls();return;}
+  if(JSON.stringify({plan:next.plan,partner:next.partner?.id??null})===JSON.stringify(settings())){
+    if(next.frame!==frame)seek(next.frame);
+    return;
+  }
+  if(!source||drag!==source){
+    undo.push(prior);
+    if(undo.length>60)undo.shift();
+  }
+  drag=source;redo.length=0;
+  apply(next);
+}
+function back(from,to){
+  if(busy||!from.length)return;
+  drag=null;to.push(current());apply(from.pop());
+}
+el('undo').onclick=()=>back(undo,redo);
+el('redo').onclick=()=>back(redo,undo);
+el('reset').onclick=()=>change(n=>Object.assign(n,{plan:setup.plan,partner:setup.partner,frame:0}));
+function length(next,s,n){
+  s.frames=n;
+  next.frame=Math.min(frame,clock.shots[selected].start+n-1);
+}
+for(const b of all('span'))b.onclick=()=>change((n,s)=>length(n,s,+b.dataset.fsSpan));
+el('less').onclick=()=>change((n,s)=>length(n,s,s.frames-1));
+el('plus').onclick=()=>change((n,s)=>length(n,s,s.frames+1));
+for(const node of [...all('plan'),...all('shot')]){
+  node.oninput=()=>change((n,s)=>{
+    const k=node.dataset.fsShot||node.dataset.fsPlan;
+    const value=node.tagName==='INPUT'||k==='lens'?Number(node.value):node.value;
+    if(k==='frames')length(n,s,value);
+    else (node.dataset.fsPlan?n.plan:s)[k]=value;
+  },node.type==='range'?node:null);
+  node.onchange=node.onblur=()=>{drag=null;};
+}
+for(const node of all('delay'))node.onchange=()=>change(n=>{n.plan[node.dataset.fsDelay].delay=node.valueAsNumber;});
+for(const node of all('finish'))node.onchange=()=>change(n=>{n.plan[node.dataset.fsFinish].finish=node.value;});
+
+function cut(reverse){
+  change((n,s)=>{
+    const split=frame-clock.shots[selected].start;
+    const tail={...s,frames:s.frames-split};
+    if(reverse)Object.assign(tail,{view:'b',size:'close',lens:65,focus:'shallow',yaw:0,move:'fixed'});
+    s.frames=split;
+    n.plan.shots.splice(selected+1,0,tail);
+  });
+  tab('camera');
+}
+el('split').onclick=()=>cut(false);
+el('reverse').onclick=()=>cut(true);
+function insert(duplicate){
+  change((n,s)=>{
+    const extra=duplicate?{...s}:shot(s.view==='a'&&partner?'b':'a',Math.min(48,maxDuration-clock.frames));
+    n.plan.shots.splice(selected+1,0,extra);
+    n.frame=clock.shots[selected].end;
+  });
+  tab('camera');
+}
+el('copy').onclick=()=>insert(true);
+el('add').onclick=()=>insert(false);
+el('remove').onclick=()=>change(n=>{
+  n.plan.shots.splice(selected,1);
+  n.frame=clock.shots[selected].start;
+});
+function reorder(offset){
+  change(n=>{
+    const shots=n.plan.shots;
+    shots.splice(selected+offset,0,shots.splice(selected,1)[0]);
+    n.frame=stageTime(n.plan).shots[selected+offset].start;
+  });
+}
+el('left').onclick=()=>reorder(-1);
+el('right').onclick=()=>reorder(1);
+
+async function request(path,values){
+  const response=await fetch(path,{headers:{accept:'application/json'},
+    ...(values&&{method:'POST',body:new URLSearchParams(values)})});
+  if(!response.headers.get('content-type')?.includes('application/json'))throw new Error('Sign in again to continue.');
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error??'Reopen the stage.');
+  return data;
+}
+el('partner').onchange=async()=>{
+  if(busy)return;
+  stop();
+  const value=el('partner').value;
+  busy='Loading performance…';availability();
+  try{
+    const next=value?await request(url+'?performer='+value):null;
+    busy='';
+    change(n=>{
+      n.partner=next;
+      if(!next)for(const s of n.plan.shots)if(s.view==='b')s.view='a';
+      if(n.plan.b.finish==='enter'&&(!next||!timing(next.data).stride))n.plan.b.finish='hold';
+    });
+  }catch(e){fail(e.message);controls();}
+  finally{busy='';availability();}
+};
+el('earlier').onclick=async e=>{
+  if(busy)return;
+  stop();
+  const node=e.currentTarget;
+  busy='Loading cast…';availability();
+  try{
+    const list=await request(url+'?cast='+node.dataset.fsEarlier);
+    const select=el('partner'),known=new Set([...select.options].map(v=>v.value));
+    for(const r of list.rows){
+      if(r.id!==lead.id&&!known.has(r.id))select.add(new Option(r.name+' · v'+r.version,r.id));
+    }
+    node.hidden=!list.before;node.dataset.fsEarlier=list.before;
+  }catch(err){fail(err.message);}
+  finally{busy='';availability();}
+};
+el('older').onclick=async e=>{
+  if(busy)return;
+  stop();
+  const node=e.currentTarget;
+  busy='Loading scenes…';availability();
+  try{
+    const list=await request(url+'?history='+node.dataset.fsOlder);
+    for(const r of list.rows){
+      const item=document.createElement('li'),a=document.createElement('a');
+      a.textContent='Scene '+r.number+' · '+r.shots+' shot'+(r.shots===1?'':'s')+' · '+(r.printed?'Movie ready':'Saved');
+      a.href=url+'/'+r.id;item.append(a);el('history').append(item);
+    }
+    node.hidden=!list.before;node.dataset.fsOlder=list.before;
+  }catch(err){fail(err.message);}
+  finally{busy='';availability();}
+};
+
+function download(blob,name){
+  if(!blob){fail('Unable to export this frame.');return;}
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(blob);link.download=name;link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+}
+el('list').onclick=()=>download(new Blob([JSON.stringify(shotList(plan,!!partner),null,2)],{type:'application/json'}),'scene-shots.json');
+el('still').onclick=()=>{
+  stop();availability();
+  if(!draw)return;
+  const name='scene-frame-'+(frame+1)+'.png';
+  try{
+    draw(frame,plan,1).toBlob(blob=>download(blob,name),'image/png');
+  }catch{fail('The full size frame could not be captured.');}
+  finally{paint();}
+};
+el('save').onclick=async()=>{
+  if(busy)return;
+  stop();video.pause();
+  busy='Saving scene…';root.inert=true;error.textContent='';availability();
+  try{
+    const body=settings(),key=JSON.stringify(body);
+    if(key!==pending?.key)pending={key,id:crypto.randomUUID()};
+    const saved=await request(url,{data:JSON.stringify({id:pending.id,...body})});
+    leaving=true;location.assign(url+'/'+saved.id);
+  }catch(err){fail(err.message);busy='';root.inert=false;availability();}
+};
+async function finish(action){
+  if(!id||dirty||busy)return;
+  stop();video.pause();error.textContent='';
+  const printing=action==='print',path=url+'/'+id;
+  busy=printing?'Rendering on the Studio host…':'Updating project…';availability();
+  let timer,watching=true;
+  async function watch(){
+    try{
+      const job=await request(path,{action:'progress'});
+      if(watching&&job.total){
+        busy='Rendering · '+job.done+' / '+job.total+' frames';availability();
+      }
+    }catch{ /* The print response carries any error. */ }
+    if(watching)timer=setTimeout(watch,1400);
+  }
+  try{
+    if(printing)timer=setTimeout(watch,850);
+    const movie=await request(path,{action});
+    if(movie.scene!==id)throw new Error('Reopen this scene before continuing.');
+    film=movie;
+  }catch(err){fail(err.message);}
+  finally{watching=false;clearTimeout(timer);busy='';availability();}
+}
+for(const [k,v] of [['render','print'],['cut','cut'],['pin','pin']])el(k).onclick=()=>finish(v);
+window.addEventListener('beforeunload',event=>{
+  if(!leaving&&(dirty||busy)){event.preventDefault();event.returnValue=true;}
+});
+window.addEventListener('pageshow',event=>{if(event.persisted&&busy)location.reload();});
+window.addEventListener('pagehide',event=>{stop();if(!event.persisted)draw?.close();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();availability();}});
+try{
+  const {setup:preview}=await import('./stage-frame.mjs');
+  draw=preview({figures:partner?[lead.data,partner.data]:[lead.data],plan},canvas,.75);
+}catch{disableMonitor();}
+strip();paint(true);root.inert=false;

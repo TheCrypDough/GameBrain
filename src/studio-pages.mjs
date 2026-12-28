@@ -36,6 +36,7 @@ import {highlightContent} from './encounter/clip-page.mjs';
 import {replayContent} from './encounter/replay-page.mjs';
 import {encounterContent} from './encounter/page.mjs';
 import {actorGameContent} from './figure/game-page.mjs';
+import {stageContent} from './figure/stage-page.mjs';
 import {actorShotContent} from './figure/shot-page.mjs';
 import {actorContent} from './figure/page.mjs';
 import {celContent} from './cels/page.mjs';
@@ -1290,6 +1291,10 @@ export function encounterPage(view){
 
 export function actorGamePage(view){
   return layout('Play this actor',actorGameContent(view,e),'studio');
+}
+
+export function filmStagePage(view){
+  return layout('Film stage',stageContent(view,e),'studio');
 }
 
 export function actorShotPage(view){
@@ -7301,7 +7306,7 @@ function listenToCut(path, render, trials, scopeId, automatic, canCompare) {
   </section>`;
 }
 
-export function cutPage(project, { cut, feedback, highlight, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions, sourceFrameRate,
+export function cutPage(project, { cut, feedback, scene, highlight, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions, sourceFrameRate,
   cueTrials = [], canCompare, changedTiming }, renders,
   { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots, renderAccess,
     transcripts = [], canTranscribe, canRecord, canUseInGame } = {}) {
@@ -7336,6 +7341,7 @@ export function cutPage(project, { cut, feedback, highlight, experiment, cueRevi
   return layout(cut.title, `
     <div class="${experiment ? 'experiment-heading' : 'hero'}"><a class="back" href="${base}/content">← Content Studio</a><h1>${e(cut.title)}</h1>
       <p>${e(cutFormats[cut.format])}</p>
+      ${scene ? `<a href="${base}/actors/${e(scene.take)}/stage/${e(scene.id)}">Source scene · Scene ${scene.number}</a>` : ''}
       ${highlight ? `<a href="${base}/encounters/${e(highlight.take)}/runs/${e(highlight.run)}/clips/${e(highlight.id)}">Source highlight · Clip ${highlight.number}</a>` : ''}
       ${storyboard ? `<a href="${storyboardPath(project.id, storyboard.id, storyboard.version)}">Source storyboard · Version ${storyboard.version}</a>` : ''}</div>
     ${experiment ? `<section class="panel film-direction" id="screening-copy">
