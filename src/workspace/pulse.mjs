@@ -13,6 +13,7 @@ export function workDestination(project,key,id){
   if(key==='companion')return {label:'Review NPC choices',path:'/workspace/'+id+'#npc-team'};
   if(key==='quest')return {label:'Play the quest',path:'/levels?from='+id};
   if(key==='online')return {label:'Set up party play',path:'/parties/work/'+id};
+  if(key==='lookdev')return {label:'Try the art direction',path:'/look?from='+id};
   if(key==='flyover')return {label:'Try the camera plan',path:'/landscape?from='+id};
   if(key==='habitat')return {label:'Try the landscape',path:'/landscape?from='+id};
   if(key==='voxel')return {label:'Open voxel island',path:'/levels?from='+id};

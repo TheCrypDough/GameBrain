@@ -61,6 +61,16 @@ export const art={
     'animator':['Find a movement that shows weight and wind together.',
       ['cloth-and-deformation-specialist','weight'],['wind-systems-specialist','wind'],['rigging-specialist','travel']]
   },
+  lookdev:{
+    'color-direction-specialist':['Anchor the focal color in the chosen world.',
+      ['styling-specialist','primary','world','shape']],
+    'color-gradients-specialist':['Protect the accent through the value ramp.',
+      ['styling-specialist','primary'],['color-direction-specialist','ramp','accent']],
+    colorist:['Balance the light against the chosen colors and shading.',
+      ['color-direction-specialist','ramp','warmth'],['color-gradients-specialist','bands']],
+    'input-and-readability-specialist':['Preserve edges through the brightest part of the shot.',
+      ['styling-specialist','shape'],['color-gradients-specialist','mapping'],['colorist','detail']]
+  },
   grade:{
     'color-direction-specialist':['Set a palette that respects the intended look and its limits.',
       ['styling-specialist','language','avoid']],

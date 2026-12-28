@@ -8,6 +8,7 @@ import {patrolShapes,patrolForms} from '../patrol/roles.mjs';
 import {questShapes,questForms} from '../quest/roles.mjs';
 import {partyShapes,partyForms} from '../quest/party-roles.mjs';
 import {moveForms,moveShapes} from '../landscape/move-roles.mjs';
+import {paletteForms,paletteShapes,ramps} from '../look/palette-roles.mjs';
 import {landForms,landShapes} from '../landscape/roles.mjs';
 import {voxelShapes,voxelForms} from '../voxel/roles.mjs';
 import {lifeShapes,lifeForms} from '../life/roles.mjs';
@@ -54,6 +55,7 @@ const templates={
   ...patrolForms,
   ...questForms,
   ...partyForms,
+  ...paletteForms,
   ...landForms,
   ...moveForms,
   ...voxelForms,
@@ -153,6 +155,7 @@ const forms={
   systems:makerShapes,
   coverage:cameraShapes,
   staging:designShapes,
+  lookdev:paletteShapes,
   habitat:landShapes,
   flyover:moveShapes,
   trailer:trailerShapes,
@@ -289,6 +292,8 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(platform&&platformShapes[role.id]!==shape)throw invalid();
   const battle=Object.hasOwn(encounterForms,shape);
   if(battle&&encounterShapes[role.id]!==shape)throw invalid();
+  const palette=Object.hasOwn(paletteForms,shape);
+  if(palette&&paletteShapes[role.id]!==shape)throw invalid();
   const flyover=Object.hasOwn(moveForms,shape);
   if(flyover&&moveShapes[role.id]!==shape)throw invalid();
   const habitat=Object.hasOwn(landForms,shape);
@@ -328,7 +333,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
     if(key!==revision.field)preserved[key]=value;
   }
   const fields=fieldList(shape).filter(([key])=>!Object.hasOwn(preserved,key)).map(row=>
-    trial||dubbing||effects||visit||trailer||habitat||flyover||!revision||row===check||row===pass?row:[row[0],row[1],row[2],
+    trial||dubbing||effects||visit||trailer||habitat||flyover||palette||!revision||row===check||row===pass?row:[row[0],row[1],row[2],
       'The old field is being replaced. Write the exact proposed correction by itself when it fits. Do not append another instruction. No new rules, counts or timings.']);
   if(revision?.field&&!fields.some(([key])=>key===revision.field))throw invalid();
   function contract(slots){
@@ -371,6 +376,10 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(patrol)packet.stage='A top-down infiltration on a 24 by 14 map at 60 Hz. Collect every key then leave. Walls block sight. Stop or sneak in reeds to hide. Silent steps travel 2.35 tiles/s, running 4.6. A decoy reaches up to six tiles and can be heard eight tiles away. Contact causes a retry. Use exact options as strings without units. Never claim a playtest.';
   if(platform)packet.stage='Plan a playable 64 by 14 tile platform level at 60 Hz. Choose exact labels and decimal strings without units. The full jump covers run speed times twice time to peak divided by 60 on flat ground. Releasing early gives a shorter jump. Terrain and collision checks happen in the editor. Do not claim a playtest.';
   if(battle)packet.stage='Propose an original fantasy encounter in a three-lane game. Wait for the warning, dodge or guard, then counter after contact. Use exact listed labels. Frame counts are decimal strings without units. Keep explanatory text distinct.';
+  if(palette){
+    packet.stage='Design a visual treatment for the same movie or game frame. Use exact setting labels. You have no image or measurements. Propose a check the creator can try and avoid claiming that a frame passes. The five colors run from shadow to highlight.';
+    if(['paintPalette','paintRamp','paintLight'].includes(shape))packet.ramps=ramps;
+  }
   if(flyover)packet.stage='Plan one camera shot in a 512 metre landscape. Arrival is the start. Low stop, High stop and Far stop are three ordered route targets. The camera aims above one target. Direction is where the lens looks. Open view scores terrain, trees and sky. A wider lens has a smaller number. Movement and zoom are independent. Choose exact menu labels. You have no footage or measurements. Describe a check to try. Never claim to have watched or rendered it.';
   if(habitat)packet.stage='Landscape is a 512 metre square with a 16-second take. The three views are Vista, Low and Above. Wind blows toward the chosen compass point. The seed stays with the creator. Use exact menu labels. You have no rendered picture or measurements. Give a specific check to try, never a claim that a view is clear or a route is passable.';
   if(trailer)packet.stage='Two alternate openings for the same trailer or Short. The opening lasts 1.6 seconds and the invitation lasts 2.2. You only have the brief and selected handoffs. Do not claim to have watched the footage. No unverified facts, dates, availability, awards, links, numbers or testimonials. Keep card copy short and use exact menu labels.';

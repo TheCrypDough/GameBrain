@@ -20,8 +20,8 @@ function comparison(people,e){
   </details>`;
 }
 
-export function crewPanel(crew,saved,base,e,{object='actor',back='See actor'}={}){
-  if(!crew||!crew.runs.length&&!saved?.credits?.length)return '';
+export function crewPanel(crew,saved,base,e,{object='actor',back='See actor',persistent=false}={}){
+  if(!crew||!persistent&&!crew.runs.length&&!saved?.credits?.length)return '';
   return `<details class="ac-crew" data-ac-team>
     <summary>Team directions · <span data-ac-summary>${crew.runs[0]?.people.length??0} replies</span></summary>
     <p class="ac-hint">Try settings on this ${e(object)}. You can mix replies or change any control before saving. Exact matches keep their source. A fixed field is marked as yours.</p>
@@ -43,6 +43,6 @@ export function crewPanel(crew,saved,base,e,{object='actor',back='See actor'}={}
         <details><summary>Check &amp; handoff</summary><p>${e(person.check)}</p><p>${e(person.handoff)}</p></details>
       </article>`).join('')}
     </details>`).join('')}
-    <a href="${base}/workspace/${crew.id}">Review the workflow →</a>
+    ${crew.id?`<a href="${base}/workspace/${crew.id}">Review the workflow →</a>`:''}
   </details>`;
 }

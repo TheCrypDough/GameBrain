@@ -57,7 +57,7 @@ test('an upgrade, a separate saved look and a relocated backup preserve the crea
   await mkdir(join(from,'library'),{recursive:true});
   const old=openStudio(path),p=project(old,'film'),other=project(old,'game');old.close();
   const prior=new DatabaseSync(path);
-  prior.exec('DROP TABLE project_look_choice; DROP TABLE project_look; PRAGMA user_version=171;');prior.close();
+  prior.exec('DROP TABLE project_look_assignment; DROP TABLE project_look_choice; DROP TABLE project_look; PRAGMA user_version=171;');prior.close();
   const studio=openStudio(path);
   const {looks}=studio;
   assert.equal(looks.current(p),null);

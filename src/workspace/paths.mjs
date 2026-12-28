@@ -46,6 +46,7 @@ export function startingFormat(brief,fallback){
 }
 
 const cues=[
+  [/\b(?:project look|palette team|make a look|visual treatment|look development)\b/iu,'lookdev'],
   [/\b(?:anime|cartoon|2d animat\w*|hand.drawn|cel animation)\b/iu,'draw cel'],
   [/\b(?:hyper.?real\w*|photoreal\w*|live action)\b/iu,'realism portrait'],
   [/\b(?:futuris\w*|sci.fi|art direction)\b/iu,'direction grade'],
@@ -136,6 +137,7 @@ const topics=[
   [/\b(?:craft\w*|recipes?|economy|progression)\b/iu,take('Play a recipe','@crafting-designer systems @game-economy-designer','Can you craft the item and still finish? Repeat the trade to check for free rewards.')],
   [/\b(?:stealth|infiltration)\b/iu,take('Cross one sightline','@level-designer stealth @playability-specialist','Can you predict when the guard will spot you and recover after a mistake?')],
   [/\b(?:combat|shooter|enemies|boss)\b/iu,take('Read an attack','@encounter-designer combat @playability-specialist','Mute the sound. Can a new player see the warning, respond in time and try again?')],
+  [/\b(?:project look|palette team|make a look|visual treatment|look development)\b/iu,take('Build a project look','@concept-artist lookdev @cinematographer','Does the same figure read on both a large and a small screen?')],
   [/\b(?:flyover|drone shot|film a landscape|aerial reveal|landscape camera)\b/iu,take('Film a landscape','@concept-artist flyover @continuity-editor','Does the camera keep the route legible through the cut?')],
   [/\b(?:3d landscape|coastal terrain|stormy shore|moving forest|shape a landscape)\b/iu,take('Test a landscape','@concept-artist habitat @cinematographer','Which low viewpoint keeps the subject clear through the weather change?')],
   [/\b(?:voxel|voxels)\b/iu,take('Change one block','@level-designer voxel @test-engineer','Remove a block at a chunk boundary. Does the path stay open after a reload?')]

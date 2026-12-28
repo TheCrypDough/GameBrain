@@ -1,11 +1,11 @@
-export function directTeam({root,scope=root,data,saved,offers,refresh,usable=()=>true,describe=(_,value)=>String(value)}){
+export function directTeam({root,scope=root,data,saved,offers,refresh,blockedReason='need moving fabric',usable=()=>true,describe=(_,value)=>String(value)}){
   const el=name=>(name==='canvas'?root:scope)?.querySelector('[data-ac-'+name+']');
   const panel=el('team');
   if(!panel)return {selected:()=>[],changed(){},dirty:()=>false};
   const catalog=new Map([...saved,...offers].map(item=>[item.token,item]));
   const chosen=new Map(saved.map(option=>[option.control,option]));
   const selected=()=>[...chosen.values()].map(row=>row.token);
-  const initial=JSON.stringify(selected());
+  let initial=JSON.stringify(selected());
   const current=key=>key.startsWith('look.')?data.look[key.slice(5)]:data[key];
   // Guards apply across rounds, including the earlier replies folded below.
   // They belong to this editing session. The Studio persists only real
@@ -49,7 +49,7 @@ export function directTeam({root,scope=root,data,saved,offers,refresh,usable=()=
       }
       box.querySelector('[data-ac-difference]').textContent=different+' would change'+(kept?' · '+kept+' kept':'');
       const blocked=rows.length-available.length-kept;
-      if(blocked)box.querySelector('[data-ac-difference]').textContent+=' · '+blocked+' need moving fabric';
+      if(blocked)box.querySelector('[data-ac-difference]').textContent+=' · '+blocked+' '+blockedReason;
       button.disabled=!available.length;
       button.textContent=kept||blocked?'Try group · '+available.length+' of '+rows.length:'Try this group';
     }
@@ -109,7 +109,18 @@ export function directTeam({root,scope=root,data,saved,offers,refresh,usable=()=
     el('canvas').scrollIntoView({block:'center'});
   };
   display();
-  return {selected,changed(tokens,manual=tokens===undefined){
+  function restore(credits){
+    catalog.clear();
+    for(const item of [...credits,...offers])catalog.set(item.token,item);
+    chosen.clear();
+    for(const item of credits)chosen.set(item.control,item);
+    initial=JSON.stringify(selected());
+    keep.clear();
+    last.clear();
+    history.length=0;
+    display();
+  }
+  return {selected,restore,changed(tokens,manual=tokens===undefined){
     // A map undo can also restore credits from its local snapshot.
     if(tokens){
       chosen.clear();

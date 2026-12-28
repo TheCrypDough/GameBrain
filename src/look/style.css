@@ -39,6 +39,15 @@
 .lk-more details[open] { flex-basis:100% }
 .look summary { font-size:.92rem; padding:8px 0; color:var(--ink); min-height:42px }
 .lk-edit { background:var(--panel); padding:0 clamp(14px,1.5vw,22px) 15px; border:1px solid var(--rule); border-radius:9px }
+.lk-next {display:flex;gap:0 1rem;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--lk-line)}
+.lk-next a {display:inline-flex;align-items:center;min-height:44px;font-size:.9rem;color:var(--lk-light)}
+.lk-next a:first-child {margin-right:auto}
+.look .lk-art .ac {padding:0;margin:.55rem 0;max-width:100%}
+.look .lk-art .ac-crew {margin:.35rem 0}
+.look .lk-art :is(summary,[data-ac-keep]) {cursor:pointer}
+.look .lk-art input[data-ac-keep] {width:20px;height:20px;min-height:20px;flex:none;accent-color:var(--accent)}
+.look .lk-art button[aria-pressed=true] {border-color:var(--mint);background:#17302a;color:#bcf1d9}
+.look .lk-art .lk-accent {color:var(--accent)}
 .lk-tabs { display:flex; justify-content:space-between; border-bottom:1px solid var(--lk-line); margin-bottom:15px }
 .lk-tabs button { flex:1 0 auto; padding:15px 4px; background:none; border:none; border-bottom:2px solid transparent; border-radius:0; color:var(--muted) }
 .lk-tabs button[aria-pressed=true] { color:var(--accent); border-bottom-color:var(--accent) }

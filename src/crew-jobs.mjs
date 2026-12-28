@@ -16,7 +16,10 @@ export async function jobPicker(members,name,apply){
     const roster=[...members.keys()].sort();
     const role=id=>Number.isInteger(id)?roster[id]:id;
     jobs=items.map(([key,title,group,terms,manager,goal,test,assignments])=>{
-      const lead=role(manager),tasks=assignments.map(([id,job])=>[role(id),job]);
+      const lead=role(manager),tasks=assignments.map(([seat,job])=>{
+        const id=role(seat);
+        return [id,job??members.get(id).querySelector(':scope > div > p').textContent];
+      });
       const ids=[lead,...tasks.map(([id])=>id)];
       const words=[title,key,terms,group,goal,...ids.map(id=>members.get(id).dataset.terms)].join(' ');
       return {key,title,group,lead,goal,test,tasks,ids,words};

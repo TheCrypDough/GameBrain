@@ -1,11 +1,29 @@
 import {controls,stops,techniques,worlds} from './profiles.mjs';
+import {crewPanel} from '../figure/crew-page.mjs';
 import {crewNotes} from './crew.mjs';
 
-export function lookContent({project,images,view},e){
+function artTeam(path,crew,from,e){
+  const offers=crew?.runs.flatMap(run=>run.people.flatMap(p=>p.settings))??[];
+  const context={workflow:crew?.id,offers,from};
+  return `<div class="lk-art" data-art="${e(JSON.stringify(context))}">
+    <div class="lk-next">
+      <a href="${path}/workspace?job=lookdev" target="_blank" rel="noopener">Brief the art team ↗</a>
+      <a href="${path}/landscape" target="_blank" rel="noopener">Landscape ↗</a>
+      <a href="${path}/film-stage" target="_blank" rel="noopener">Film stage ↗</a>
+    </div>
+    ${crew&&!offers.length?`<p>Waiting for the artists. <a href="${path}/workspace/${crew.id}">Review the workflow →</a></p>`:''}
+    <div class="ac" data-artist-choices hidden>
+      <p class="lk-accent" hidden data-collision>Set the style mix to zero or choose a different accent to try this style.</p>
+      ${crewPanel(crew??{runs:[]},null,path,e,{object:'look',back:'See frame',persistent:true})}
+    </div>
+  </div>`;
+}
+
+export function lookContent({project,images,view,crew,from},e){
   const path='/studio/projects/'+project.id;
   const keys=Object.entries(techniques).map(([id,t])=>`<option value="${id}">${t.name}</option>`).join('');
   const swatches=stops.map((s,i)=>`<label><input type="color" data-swatch="${i}">${s}</label>`).join('');
-  return `<div class="look" data-look-studio="${e(JSON.stringify(view))}" data-root="${path}/look">
+  return `<div class="look" data-look-studio="${e(JSON.stringify(view))}" data-root="${path}/look" data-project="${path}">
     <div class="lk-heading">
       <div><a class="lk-back" href="${path}">← ${e(project.title)}</a> · <a class="lk-back" href="${path}/cels">Cel Studio</a><h1>Look Studio</h1></div>
       <div class="lk-switch">
@@ -25,7 +43,7 @@ export function lookContent({project,images,view},e){
           <input type="file" hidden data-file accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime">
         </div>
         <div class="lk-stage">
-          <canvas data-display width="960" height="540" aria-label="Look comparison"></canvas>
+          <canvas data-display tabindex="-1" data-ac-canvas width="960" height="540" aria-label="Look comparison"></canvas>
           <video data-clip muted playsinline hidden></video>
         </div>
         <label data-seek-row hidden>Choose a frame <output data-time></output><input type="range" data-seek min="0" max="0" step="0.01" value="0"></label>
@@ -56,6 +74,7 @@ export function lookContent({project,images,view},e){
         </div>
       </div>
       <div class="lk-edit">
+        ${artTeam(path,crew,from,e)}
         <div class="lk-tabs" role="group" aria-label="Look controls">
           <button data-pane="technique" aria-pressed="true">Style</button>
           <button data-pane="grade" aria-pressed="false">Color</button>
