@@ -17,6 +17,7 @@ import {workflows} from './workflows.mjs';
 import {earlierCelJob,targetLine,validTarget} from '../cels/target.mjs';
 import {returnSource} from './redraft.mjs';
 import {readContribution} from './contribution.mjs';
+import {lessonJob,lessonGoal,lessonTest} from './teaching.mjs';
 import {expectedShape} from './deliverable.mjs';
 
 export const workspaceSchema=`
@@ -59,9 +60,11 @@ function draft(plan){
     Object.fromEntries(jobs.map(([id,work])=>[id,findSpecialist(id).name+' · '+work])));
 }
 
-export function individualPlan(role,brief){
+export function individualPlan(role,brief,teach=false){
   const member=findSpecialist(role);
   check(member,'Choose someone from the Studio team.');
+  if(teach)return {key:'solo',title:member.name,lead:null,jobs:[[role,lessonJob]],brief,
+    goal:lessonGoal,test:lessonTest,teach:true};
   const skill=roleSkill(role);
   return {key:'solo',title:member.name,lead:null,jobs:[[role,skill.purpose]],brief,
     goal:'Give me one usable proposal for this request.',test:skill.check};
@@ -74,15 +77,15 @@ export function standard(key,brief,media){
   return {key,title,lead,jobs,brief,goal,test};
 }
 export function prepared(plan){
-  if(!plan.lead)return {key:'solo',role:plan.jobs[0][0],brief:plan.brief};
+  if(!plan.lead)return {key:'solo',role:plan.jobs[0][0],brief:plan.brief,...(plan.teach&&{teach:true})};
   const {title,...fields}=plan;
   return fields;
 }
 
 function definition(data){
   if(data?.key==='solo'){
-    fields(data,'key','role','brief');
-    const plan=individualPlan(data.role,clean(data.brief,'Request',briefLimit));
+    fields(data,'key','role','brief',...(data.teach===true?['teach']:[]));
+    const plan=individualPlan(data.role,clean(data.brief,'Request',briefLimit),data.teach);
     check(draft(plan).question.length<=specialistMessageLimit,'Shorten the request to fit one Canvas message.');
     return plan;
   }
@@ -148,6 +151,7 @@ export function projectWorkflows(db,write,project,revision){
         check(parent!==null,'Open the workflow before choosing connections.');
         plan=sequencePlan(open(p,parent).plan,body.plan.passes);
       }else plan=definition(hasInputs?rest:body.plan);
+      if(plan.teach)check(!Object.hasOwn(body,'stage'),'Save this lesson outside the production lineup.');
       if(hasInputs){
         check(parent!==null,'Choose a previous workflow.');
         // Retried saves must work even when a newer mission has pushed

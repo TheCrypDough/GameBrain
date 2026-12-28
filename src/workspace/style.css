@@ -109,6 +109,8 @@
 .ws-parts .ws-pre,.ws-shared .ws-pre,.ws-summary .ws-pre {overflow-wrap:anywhere; font-weight:400}
 .ws .ws-summary {margin:6px 8px}
 .ws-solo {align-items:start}
+.ws .ws-solo .ws-purpose {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:8px 12px 16px}
+.ws .ws-purpose select {min-height:44px;min-width:0;max-width:100%}
 .ws-solo h1 {margin-bottom:14px}
 .ws .ws-solo .ws-kicker {margin-top:24px}
 .ws-solo .ws-brief>p {margin-top:12px}

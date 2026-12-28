@@ -32,6 +32,7 @@ import {editionFor} from '../src/workspace/workbench.mjs';
 import {revisionTargets} from '../src/workspace/redraft.mjs';
 import {draftStamp} from '../src/workspace/critique-store.mjs';
 import {councilSpecialist} from '../src/review-council.mjs';
+import {lessonContext} from '../src/workspace/teaching.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
 import {originalJobs} from '../src/systems/recipes.mjs';
 import {explore} from '../src/systems/search.mjs';
@@ -56,6 +57,10 @@ async function localCrewHost(t,key,live,mode){
     const packet=JSON.parse(messages[1].content);
     packets.push(packet);
     if(packet.sources)return answers(format,packet);
+    if(packet.assignment?.includes('Teach one technique')){
+      assert.ok(messages[0].content.includes(roleSkill('lip-sync-timing-specialist').purpose));
+      assert.ok(!messages[0].content.includes('undefined'));
+    }
     const data=Object.fromEntries(format.required.map((id,i)=>[id,packet.crew?
       ['Propose one motive for the clerk.','Write a response grounded in that motive.','Use the code word at the gate.','Remember which counter was visited first.','Keep the hand visible against the sky.','Check the hold before a change in pose.'][i]:format.properties[id]?.enum?.[0]??textFor(id)]));
     if(Object.hasOwn(data,'pose1')){
@@ -1269,6 +1274,44 @@ test('independent roles have distinct questions, and the preview follows a chang
   assert.match(await fields.nth(1).innerText(),/Level route/);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
   assert.deepEqual(errors,[]);
+});
+
+test('lesson arithmetic stays out of ambiguous timecodes and grouped numbers',()=>{
+  assert.match(lessonContext('At 24 fps compare frame 1000 and frame 1025.'),/25 frames \(about 1042 ms/);
+  assert.match(lessonContext('At 23.976 fps, frame 7 vs frame 6.'),/1 frame \(about 42 ms/);
+  for(const text of ['frame 1,000 and frame 1,025','frame 1 000 and frame 1010',
+    'frame 1.4 and frame 9','frame 1:00 and frame 2:15','frame 9 and frame 1 and frame 15']){
+    assert.doesNotMatch(lessonContext(text),/The gap/);
+  }
+});
+
+test('each specialist can teach or produce and a lesson keeps the selected role through approval',async t=>{
+  const {s,p,packets,worker,runner,scopeId}=await localCrewHost(t,'board',false,'mission');
+  const brief='At 24 fps, my mouth opens on frame 12 and I hear the voice on frame 15. How do I compare them?';
+  const save=(role,teach,request=randomUUID())=>s.workflows.save(p,{request,parent:null,plan:{key:'solo',role,brief,teach}});
+  for(const {id} of [...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])]){
+    const task=save(id,true);
+    const draft=studioWorkReview(s,p,'workflow.'+task.id);
+    assert.deepEqual(draft.crew,[id]);
+    assert.deepEqual(draft.shapes,{[id]:'lesson'});
+    assert.match(draft.question,/Teach one technique/);
+  }
+  const role='lip-sync-timing-specialist',request=randomUUID();
+  const saved=save(role,true,request);
+  assert.equal(save(role,true,request).id,saved.id);
+  for(const invalid of [1,'yes',false,null])assert.throws(()=>save(role,invalid),{status:400});
+  const subject='workflow.'+saved.id,draft=studioWorkReview(s,p,subject);
+  const mission=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),roleIds:draft.crew,
+    studioWork:subject,reviewDraft:draft,question:draft.question},()=>{});
+  assert.equal(await worker.tick(),false);
+  assert.deepEqual(packets,[]);
+  s.missions.authorize(p,mission,'mission',s.missions.details(p,mission).reviewKey);
+  for(let i=0;i<2;i++){assert.equal(await worker.tick(),true);await runner.stop();}
+  assert.equal(packets.length,1);
+  assert.match(packets[0].stage,/gap is 3 frames \(about 125 ms at 24 fps\)/);
+  const lesson=s.workflows.details(p,saved.id).threads[0].tasks[0].contribution;
+  assert.equal(lesson.shape,'lesson');
+  assert.deepEqual(Object.keys(lesson.fields),['answer','why','action','check','handoff']);
 });
 
 test('individual assignments cover the entire roster and a crew seat cannot cross projects or include other jobs',t=>{
