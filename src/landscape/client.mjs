@@ -1,3 +1,4 @@
+import {readSurface,surfaceData} from './surfaces.mjs';
 import {finishControls} from './finish-client.mjs';
 import {landDirection,portableDirection} from './direction.mjs';
 import {cameraProposals} from './camera-proposals.mjs';
@@ -49,6 +50,8 @@ catch{unavailable();}
 canvas.addEventListener('webglcontextlost',unavailable);
 const ref=JSON.parse(root.dataset.lsSource);
 const data={...(ref.data?.land??originalLand)};
+let surface=ref.data?readSurface(ref.data):'grove',applied;
+el('surface').value=surface;
 let plan,grid,plants,second=0,last,request=0;
 let generation=0;
 const edited=()=>{generation++;};
@@ -64,6 +67,17 @@ function stop(){
   playing=false;
   play.textContent='Play';
 }
+function renderFrame(state,finish){
+  if(!scene)return false;
+  try{
+    scene.render({data,plan,grid,state,view:camera.current(),...finish});
+    return true;
+  }catch{
+    unavailable();
+    notice('The preview could not draw every layer. Save a recipe and reopen it on a WebGL 2 device.');
+    return false;
+  }
+}
 function draw(now){
   request=0;
   if(playing){
@@ -73,7 +87,7 @@ function draw(now){
     else queue();
   }
   const state=sampleEnvironment(plan.profile,second);
-  scene?.render({data,plan,grid,state,view:camera.current(),...finish.monitor()});
+  renderFrame(state,finish.monitor());
   scrub.value=String(second);
   el('time').textContent=second.toFixed(1)+' / '+duration+' s';
   el('report').textContent=`${plants.length} plants  ·  Wind ${Math.hypot(state.windEast,state.windNorth).toFixed(1)} m/s  ·  Rain ${Math.round(state.rain)} mm/h  ·  Waves ${state.waveHeight.toFixed(2)} m`;
@@ -89,7 +103,10 @@ function refresh(){
   }
   if(replant){
     plants=landscapePlants(grid,plan);
-    scene?.setPlants(plants);
+  }
+  if(replant||applied!==surface){
+    scene?.setPlants(plants,surface);
+    applied=surface;
   }
   el('label').textContent=landFields.landform[1][data.landform];
   el('dim').textContent=`${plan.samples} × ${plan.samples} samples · north at top · ${grid.step} m spacing · black ${grid.min} m · white ${grid.max} m · water at ${Number(plan.water.toFixed(3))} m`;
@@ -119,6 +136,13 @@ for(const field of fields)field.onchange=()=>{
   data[field.dataset.landKey]=field.type==='number'?field.valueAsNumber:field.value;
   changed();
 };
+el('surface').onchange=event=>{
+  surface=event.target.value;
+  edited();
+  stop();
+  refresh();
+  notice('Surface changed. The ground height, plant roots and route are unchanged.');
+};
 el('vary').onclick=()=>{
   data.seed=crypto.getRandomValues(new Uint32Array(1))[0]>>>1;
   changed();
@@ -146,7 +170,7 @@ function take(list){
     'Step inside to frame a camera move or cut between views.';
 }
 take(readShots(ref.data??{}));
-const snapshot=()=>({kind:landKind,land:data,frame:{...camera.current(),clock:second},...(shots.length&&{shots}),...finish.save()});
+const snapshot=()=>({kind:landKind,land:data,frame:{...camera.current(),clock:second},...(shots.length&&{shots}),...surfaceData({surface}),...finish.save()});
 const trip=root.querySelector('[data-trip]');
 const moves=cameraProposals(root,ref.moves,()=>{
   edited();
@@ -184,7 +208,10 @@ el('file').onchange=async event=>{
     const {clock,position}=readView(recipe);
     const list=readShots(recipe);
     const {style}=landDirection(recipe,true);
+    const material=readSurface(recipe);
     Object.assign(data,readLand(recipe));
+    surface=material;
+    el('surface').value=surface;
     finish.restore(style);
     take(list);
     second=clock;
@@ -197,7 +224,7 @@ el('file').onchange=async event=>{
 el('still').onclick=()=>{
   stop();
   if(!scene)return;
-  scene.render({data,plan,grid,state:sampleEnvironment(plan.profile,second),view:camera.current(),...finish.save()});
+  if(!renderFrame(sampleEnvironment(plan.profile,second),finish.save()))return;
   canvas.toBlob(blob=>blob?download('frame.png',blob):notice('Could not prepare this still.'));
   if(finish.monitor().compare)queue();
 };

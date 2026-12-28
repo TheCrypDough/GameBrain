@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {surfaces} from './surfaces.mjs';
 import {stageStyles,surfaceModes} from '../figure/stage-style.mjs';
 import {totalFrames} from './shots.mjs';
 import {tripPanel} from './trip-page.mjs';
@@ -149,6 +150,9 @@ export function landscapeContent({project,crew,moves,saved,history,apply,built,c
     ...(moves&&{moves:{workflow:moves.id,choices:saved?.camera?.choices,credits:saved?.camera?.credits??[]}})};
   const base='/studio/projects/'+e(project.id);
   const offers=crew?.runs.flatMap(run=>run.people.flatMap(person=>person.settings))??[];
+  const surface=`<label>Ground and canopy<select data-ls-surface>
+    ${Object.entries(surfaces).map(([id,title])=>`<option value="${id}">${e(title)}</option>`).join('')}
+  </select></label>`;
   const field=key=>{
     const [title,values]=landFields[key];
     return `<label>${title}${values
@@ -206,7 +210,7 @@ export function landscapeContent({project,crew,moves,saved,history,apply,built,c
         <div class="ls-tabs" role="group" aria-label="Edit landscape">
           ${landGroups.map(([name],i)=>`<button class="quiet" type="button" data-ls-tab="${name}" aria-controls="ls-${name}" aria-pressed="${i===0}">${name}</button>`).join('')}
         </div>
-        ${landGroups.map(([name,keys],i)=>`<div id="ls-${name}" class="ls-inputs"${i?' hidden':''}>${keys.map(field).join('')}</div>`).join('')}
+        ${landGroups.map(([name,keys],i)=>`<div id="ls-${name}" class="ls-inputs"${i?' hidden':''}>${keys.map(field).join('')}${name==='Terrain'?surface:''}</div>`).join('')}
         <p class="ls-tip" data-ls-tip></p>
       </div>
     </div>

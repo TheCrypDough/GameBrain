@@ -13,6 +13,20 @@ import {stageProfile,stageStyles} from '../src/figure/stage-style.mjs';
 import {landDirection,portableDirection,preset} from '../src/landscape/direction.mjs';
 import {walkHTML} from '../src/landscape/portable.mjs';
 
+test('surface selection is repeatable, isolated from height and rejects unrecognized material names',t=>{
+  const s=openStudio(':memory:');
+  t.after(()=>s.close());
+  const p=s.createProject({media:'game',title:'Forest',creator:'Studio',description:'Changing seasons.'});
+  const put=data=>s.landscapes.save(p,{id:randomUUID(),title:'Test',previous:null,copied:null,workflow:null,sources:[],
+    data:{kind:landKind,land:originalLand,frame:{turn:0,tilt:19,distance:311,clock:1},...data}}).data;
+  const before=put({});
+  assert.deepEqual(put({surface:'classic'}),before);
+  for(const surface of ['grove','autumn','alpine','mesa','lunar']){
+    assert.deepEqual(put({surface}),{...before,surface});
+  }
+  for(const surface of ['void','constructor',['grove'],null,42])assert.throws(()=>put({surface}),{status:400});
+});
+
 test('a saved landscape pins an exact project look and shares only its portable surface',async t=>{
   const studio=openStudio(':memory:');
   t.after(()=>studio.close());
@@ -48,10 +62,11 @@ test('a saved landscape pins an exact project look and shares only its portable 
     assert.deepEqual(landDirection(portableDirection(finish),true).style,finish);
     assert.throws(()=>landDirection({style:{...finish,palette:Array(5).fill('#abcdef')}}));
   }
-  const walk=await walkHTML(saved.data);
+  const walk=await walkHTML({...saved.data,surface:'grove'});
   const html=walk.toString();
   assert.ok(!html.includes(active.id)&&!html.includes('Keep this direction private.'));
   assert.ok(html.includes(style.palette[0]));
+  assert.ok(html.includes('surface&quot;:&quot;grove'));
 });
 
 test('landscape versions migrate, preserve the camera, prevent stale edits and support isolated copies',async t=>{

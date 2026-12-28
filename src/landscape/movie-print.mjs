@@ -5,7 +5,7 @@ const modules=new Map([
   ['/figure/stage-material.mjs',new URL('../figure/stage-material.mjs',import.meta.url)],
   ['/look/profiles.mjs',new URL('../look/profiles.mjs',import.meta.url)],
   ['/frame.mjs',new URL('./movie-frame.mjs',import.meta.url)],
-  ...['plan','grid','traversal','shots','scene','mesh','light'].map(name=>
+  ...['plan','grid','traversal','shots','scene','mesh','light','canopy','surfaces'].map(name=>
     ['/landscape/'+name+'.mjs',new URL('./'+name+'.mjs',import.meta.url)]),
   ['/environment/sampler.mjs',new URL('../environment-sampler.mjs',import.meta.url)],
   ['/environment-plants.mjs',new URL('../environment-plants.mjs',import.meta.url)],

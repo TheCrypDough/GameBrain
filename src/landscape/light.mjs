@@ -1,4 +1,5 @@
 import * as T from '../cast/three.module.js';
+import {habitat} from './surfaces.mjs';
 import {environmentWaves} from '../environment/sampler.mjs';
 
 const moods={
@@ -14,6 +15,8 @@ export function uniforms(){
   const values=Object.fromEntries(vectors.map(k=>[k,{value:new T.Vector3()}]));
   for(const k of ['energy','rain','visibility','time','level','seed','overhead'])values[k]={value:0};
   values.bands={value:[new T.Vector4(),new T.Vector4(),new T.Vector4()]};
+  for(const k of ['terrainMode','snowLine','strata','luminous'])values[k]={value:0};
+  values.geology={value:Array.from({length:5},()=>new T.Vector3())};
   values.reflected={value:0};
   return values;
 }
@@ -111,31 +114,87 @@ export function skyDome(u){
   return dome;
 }
 
+export function terrainPaint(u,key){
+  const data=habitat[key];
+  u.terrainMode.value=data?1:0;
+  u.luminous.value=0;
+  if(!data)return;
+  for(let i=0;i<5;i++)u.geology.value[i].copy(tone(data[i]));
+  u.snowLine.value=data[9];
+  u.strata.value=data[10];
+  u.luminous.value=key==='lunar'?1:0;
+}
+
+const cover=`
+  uniform float terrainMode,snowLine,strata;
+  uniform vec3 geology[5];
+  varying vec3 groundPoint,ink;
+  varying float exposed;
+`;
+
 export function groundShader(u){
   return new T.ShaderMaterial({uniforms:u,
-    vertexShader:air+`
+    vertexShader:air+cover+`
       attribute float detail,shade;
-      varying vec3 groundPoint,ink;
       void main(){
         groundPoint=position;
         float steep=1.-normal.y;
         float height=position.y-level;
-        float band=smoothstep(1.,6.8,height+detail*1.4);
-        vec3 sand=vec3(1.,.84,.55),rock=mix(vec3(.31,.34,.48),vec3(.72,.59,.48),detail);
-        vec3 moss=mix(vec3(.16,.47,.39),vec3(.86,.84,.33),detail);
-        vec3 color=mix(sand,moss,band);
-        color=mix(color,rock,smoothstep(.11,.37,steep+.06*detail));
-        color=mix(color,vec3(.98,.98,1.),smoothstep(62.,83.,height+detail*20.-steep*26.));
-        ink=haze(position,lit(color,normal,(.88+detail*.37)*shade));
+        exposed=0.;
+        if(terrainMode<.5){
+          float band=smoothstep(1.,6.8,height+detail*1.4);
+          vec3 sand=vec3(1.,.84,.55),rock=mix(vec3(.31,.34,.48),vec3(.72,.59,.48),detail);
+          vec3 moss=mix(vec3(.16,.47,.39),vec3(.86,.84,.33),detail);
+          vec3 color=mix(sand,moss,band);
+          color=mix(color,rock,smoothstep(.11,.37,steep+.06*detail));
+          color=mix(color,vec3(.98,.98,1.),smoothstep(62.,83.,height+detail*20.-steep*26.));
+          ink=haze(position,lit(color,normal,(.88+detail*.37)*shade));
+        }else{
+          // Low frequencies set the habitat. Break their direction at
+          // every octave to avoid parallel stripes across different hills.
+          vec2 p=position.xz+vec2(seed,-.56*seed);
+          float broad=noise2d(p*.043);
+          float dapple=noise2d(p*.119+vec2(broad,-broad)*2.1);
+          float grain=noise2d(p*.235+position.y*.07);
+          float growth=smoothstep(.18,.89,broad*.57+dapple*.34+grain*.09+normal.z*.11);
+          exposed=smoothstep(.054,.25,steep+.12*(dapple-.5)+.14*(grain-.5));
+          vec3 greens=mix(geology[1],geology[2],growth);
+          vec3 rock=mix(geology[3],geology[4],.34*dapple+.66*grain);
+          float dry=smoothstep(.66,5.2,height+grain*1.5-1.);
+          vec3 color=mix(geology[0],greens,dry);
+          color=mix(color,rock,exposed);
+          float high=height+dapple*8.+grain*7.-steep*34.;
+          float snow=smoothstep(snowLine-2.,snowLine+7.,high);
+          color=mix(color,vec3(.97,.985,1.05),snow);
+          exposed*=1.-snow;
+          ink=haze(position,lit(color,normal,shade*(.85+.24*dapple+.21*grain)));
+        }
         gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
       }`,
-    fragmentShader:air+`
-      varying vec3 groundPoint,ink;
+    fragmentShader:air+cover+`
       void main(){
         if(reflected>.5&&groundPoint.y<level)discard;
         if(overhead>.5&&max(abs(groundPoint.x),abs(groundPoint.z))>256.)discard;
         float fleck=noise2d(groundPoint.xz*1.67);
-        gl_FragColor=vec4(ink*(.95+fleck*.10),1.);
+        if(terrainMode<.5){
+          gl_FragColor=vec4(ink*(.95+fleck*.10),1.);
+          return;
+        }
+        vec2 p=groundPoint.xz+vec2(seed,-seed);
+        float nearEye=1.-smoothstep(90.,360.,distance(groundPoint,cameraPosition));
+        float height=groundPoint.y-level;
+        float warp=noise2d(p*.325);
+        float layer=groundPoint.y*.66+warp*.73+p.x*.026;
+        float stone=noise2d(vec2(groundPoint.x*.31+groundPoint.z*.18,layer*3.));
+        float seam=1.-smoothstep(.02,.19,abs(fract(layer)-.5));
+        float strataShade=(stone-.57)*.5-seam*.34;
+        float soil=(fleck-.47)*.19+(warp-.5)*.23;
+        float wet=1.-smoothstep(.12,1.17,height+warp*.33);
+        float wash=(1.-smoothstep(.0,.7,abs(height-.56+warp*.4)))*.18;
+        float value=mix(soil,strataShade*strata,exposed);
+        vec3 grain=ink*(1.+value*nearEye-.23*wet);
+        grain+=sunColor*energy*wash*(.21+fleck*.38);
+        gl_FragColor=vec4(grain,1.);
       }`});
 }
 
@@ -230,6 +289,7 @@ export function seaShader(u,mirror,projector){
 export function plantShader(u){
   return new T.ShaderMaterial({uniforms:u,vertexColors:true,
     vertexShader:air+`
+      uniform float luminous;
       attribute vec2 root;
       attribute float reach;
       varying vec3 ink;
@@ -245,7 +305,8 @@ export function plantShader(u){
         float sideways=.24*scale*surge*sin(eddy);
         vec2 local=breeze.xz*(1.+surge*scale)+vec2(breeze.z,-breeze.x)*sideways;
         p.xz+=local*.012*reach;
-        ink=haze(p,lit(color,normal,.71+min(1.,reach)*.29));
+        float glow=luminous*(1.-smoothstep(.32,1.,energy))*.88*smoothstep(.12,.8,reach);
+        ink=haze(p,lit(color,normal,.71+min(1.,reach)*.29)+color*glow);
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`varying vec3 ink;
