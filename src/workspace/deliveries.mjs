@@ -32,7 +32,7 @@ export function reviewDeliveries(root){
     const count=selected(section).length;
     const label=section.querySelector('[data-selected]');
     if(label)label.textContent=count+' selected';
-    for(const b of section.querySelectorAll('[data-export]'))b.disabled=!count;
+    for(const b of section.querySelectorAll('[data-export],[data-request-review]'))b.disabled=!count;
   }
   root.addEventListener('change',event=>{
     if(event.target.matches('[data-piece]'))update(event.target.closest('[data-replies]'));

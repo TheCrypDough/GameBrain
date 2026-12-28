@@ -240,3 +240,20 @@
   .ws .ws-desk.ws-manual #options {order:2}
   .ws-top [data-progress] {display:block;width:100%}
 }
+
+.ws .ws-verdict {color:var(--ink);padding:0;width:min(600px,94vw);border-radius:12px;background:#1c201d;border:1px solid var(--edge);max-height:90dvh;overflow:auto}
+.ws-verdict::backdrop {background:#080c0acd}
+.ws .ws-verdict form {display:grid;gap:14px;padding:clamp(15px,3vw,24px)}
+.ws .ws-verdict p,.ws .ws-verdict label {font-size:.96rem;line-height:1.55}
+.ws-verdict [data-original] {color:var(--muted);padding-inline:12px;border-left:2px solid var(--edge)}
+.ws-verdict [data-selection],.ws-verdict [data-created] {color:var(--aqua)}
+.ws-verdict [role=alert]:empty {display:none}
+.ws-verdict summary,.ws-critique summary {padding:12px 0;line-height:1.4;cursor:pointer}
+.ws-verdict dd,.ws-source dd {margin:6px 0 16px}
+.ws-verdict dt,.ws-source dt {font:550 .85rem/1.5 var(--mono);color:var(--accent)}
+.ws-reviews,.ws-critique {border-top:1px solid var(--edge);padding:16px 0;scroll-margin:60px}
+.ws-critique a {color:var(--aqua)}
+.ws-critique>div {padding:12px 0 20px;border-top:1px solid var(--edge)}
+.ws .ws-critique p {margin-block:10px}
+.ws-critique button {min-height:42px}
+.ws-source dd {white-space:pre-wrap;overflow-wrap:anywhere}

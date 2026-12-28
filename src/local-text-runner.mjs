@@ -72,6 +72,7 @@ import { reviewStory, storyReviewer } from './story-review.mjs';
 import { inspectShots, storyboardArtist } from './edit-inspection.mjs';
 import { checkLaunchAngles, launchAngleFormat, launchCopyFormat, launchQuestion, launchQuestionFormat, launchQuestionGuidance, marketingChannels, readLaunchCopy } from './marketing-store.mjs';
 import { steamMetricEntries } from './steam-campaign.mjs';
+import {reviewWork} from './workspace/critique.mjs';
 import { councilRubric, councilSeats, councilSpecialist, councilChoice, simulationReview, judgment, judgmentFormat } from './review-council.mjs';
 import { departmentNominees, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { voiceScriptLimit } from './voice-runner.mjs';
@@ -239,6 +240,10 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       return proposeScene({...input.sceneRequest,role,craftAdvice,model:selected,connected:isSubscription(provider),digest:input.digest});
     }
     const method = craftAdvice();
+    if(council?.workflow){
+      if(isSubscription(provider))throw new Error('Use the local model for draft review.');
+      return reviewWork({council,role,method,model:selected,digest:input.digest});
+    }
     const marketingAdvice = work?.invitationReview ? invitationAdvice(work.invitationReview, role.name, input.context.reports)
       : work?.teaserReview ? teaserAdvice(work.teaserReview, role.name, input.context.previousReport)
       : work?.releaseObservation ? observationAdvice(work.releaseObservation, role.name, input.context.previousReport)

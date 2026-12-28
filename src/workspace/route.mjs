@@ -11,13 +11,13 @@ function invalid(){
 }
 
 export async function serveWorkspace([,p,section,action,outputId,kit],tools){
-  const {request,response,store,capabilities,query,page,render,reply,check,formData}=tools;
+  const {request,response,store,capabilities,query,page,render,reply,check,formData,council}=tools;
   const project=store.project(p),book=store.workflows;
   const key=query.get('job'),parent=query.get('from'),before=query.get('before');
   const production=store.workflowOutputs;
   if(action&&['catalog','suggest','save'].includes(section)||outputId&&request.method!=='GET')invalid();
   if(request.method==='GET'){
-    if(section&&query.size&&(before===null||action||section==='catalog')||action==='decide')invalid();
+    if(section&&query.size&&(before===null||action||section==='catalog')||action==='decide'||action==='review')invalid();
     if(section==='catalog')return reply(response,catalog??=workflowCatalog());
     if(section==='suggest'||section==='save')invalid();
     if(kit)return downloadKit(response,production.open(p,section,outputId),check);
@@ -35,7 +35,8 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const editor=action==='make'?production.start(p,details):null;
     const output=outputId?production.open(p,section,outputId):null;
     const outputs=details&&!action?production.history(p,section,before):null;
-    const view={project,room,capabilities,key,details,previous,idea,member,requestId:randomUUID(),editor,output,outputs,
+    const reviews=details&&!action?store.missions.critiques.recent(p,section):null;
+    const view={project,room,capabilities,key,details,previous,idea,member,requestId:randomUUID(),editor,output,outputs,reviews,council,
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
   }
@@ -46,6 +47,11 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   let body;
   try{body=JSON.parse(data);}catch{invalid();}
   check();
+  if(action==='review'){
+    if(!council)throw new StudioError('Check local model and review council permissions.',409);
+    const mission=store.missions.critiques.request(p,section,body);
+    return reply(response,{id:mission,nextRequest:randomUUID()},201);
+  }
   if(action==='make')return reply(response,{id:production.save(p,section,body)},201);
   if(action==='decide')return reply(response,book.decide(p,section,body));
   if(section==='save')return reply(response,{id:book.save(p,body).id},201);
