@@ -28,6 +28,33 @@ export const meetingJobs={
   [main]:'Resolve one tension. Name the first specialist, their output and who checks it.'
 };
 
+
+export const studioTable=[
+  [director,'Pitch two treatments. Pick one.'],
+  ['narrative-worlds-lead','Find the beat that changes a choice.'],
+  ['art-assets-lead','Pick a defining shape and material.'],
+  ['audio-performance-lead','Cue the reveal with sound or voice.'],
+  ['game-systems-lead','Set a player choice and its cost.'],
+  ['environment-simulation-lead','Show a change in the world.'],
+  ['technical-art-lead','Find a cheaper way to show it.'],
+  ['ui-ux-accessibility-lead','Plan a second way to read a cue.'],
+  ['qa-playtest-lead','Name a likely failure and a check.'],
+  ['marketing-audience-lead','Find an audience and a hook.'],
+  ['cinematics-editorial-lead','Cut the beat, asset and cue together.',
+    ['narrative-worlds-lead','art-assets-lead','audio-performance-lead']],
+  ['engineering-lead','Connect play, world and visuals.',
+    ['game-systems-lead','environment-simulation-lead','technical-art-lead']],
+  ['release-distribution-lead','Weigh access, risk and audience.',
+    ['ui-ux-accessibility-lead','qa-playtest-lead','marketing-audience-lead']],
+  ['creative-direction-lead','Keep the promise in film and play.',
+    [director,'cinematics-editorial-lead','engineering-lead']],
+  [producer,'Scope one small test for release.',
+    ['cinematics-editorial-lead','engineering-lead','release-distribution-lead']],
+  [main,'Settle a tradeoff. Pick a next step.',
+    ['release-distribution-lead','creative-direction-lead',producer]]
+];
+export const tableJobs=Object.fromEntries(studioTable);
+
 export const meeting={
   title:'Meet the department heads',lead:chair,
   goal:'Compare directions and agree on one piece to try first.',

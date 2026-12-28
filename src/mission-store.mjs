@@ -3870,9 +3870,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         // The creator's handoff order is part of the question signature. The
         // lead can assign each task once and cannot add or swap recipients.
         const lead = handoffLeads.find(role => role.id === handoffLead);
+        // Only the server-resolved all-department agenda gets extra seats.
+        // The sequence check above pins its exact subject, text and order.
+        const crewLimit = sequence && reviewDraft.fullStudio ? sequence.length : guidedCrewLimit;
         if (kind !== 'direct' || delegate !== undefined || crewReview || comparison || transition || impressions ||
             review || checkAdvice || compareAction || ideaMeeting || filmFindingId || cueRequest || screening ||
-            !lead || roles.includes(lead) || roles.length !== roleIds.length || roles.length < 2 || roles.length > guidedCrewLimit) {
+            !lead || roles.includes(lead) || roles.length !== roleIds.length || roles.length < 2 || roles.length > crewLimit) {
           throw new StudioError('Choose a separate lead and two to six people for the handoff.');
         }
         delegate = 'custom';

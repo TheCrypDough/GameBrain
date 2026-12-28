@@ -244,11 +244,15 @@ export function workingPanel(projectId, working, selectedId) {
   </div>`;
 }
 
-function teamPicker(chat, target, saved, clients) {
+function teamPicker(chat, target, saved, clients, review) {
+  const chain=review?.sequence&&review.lead&&{
+    lead:review.lead,people:review.crew,
+    reads:review.sequence.map(turn=>turn.read.map(({from,label})=>findSpecialist(from).name+' · '+label).join(', '))
+  };
   const destination = id => `<span data-service-for="${e(id)}" data-label="true"${clients?.[id]?'':' hidden'}>${clients?.[id]?' · '+e(clients[id].service):''}</span>`;
   const member = (role, group = '') => `<label data-terms="${e(roleTerms(role))}"><input type="checkbox" data-member="${e(role.id)}" data-group="${group}">${e(role.name)}${destination(role.id)}</label>`;
   return `<dialog class="lc-picker" aria-labelledby="lc-team-title" data-scope="${e(chat.scopeId)}" data-mode="${e(chat.mode)}"
-      data-limit="${maxMissionTasks}" data-length="${specialistMessageLimit}" data-crew-limit="${guidedCrewLimit}">
+      data-limit="${maxMissionTasks}" data-length="${specialistMessageLimit}" data-crew-limit="${guidedCrewLimit}"${chain?' data-saved-order="'+e(JSON.stringify(chain))+'"':''}>
     <div class="row"><h2 id="lc-team-title">Ask the team</h2><button type="button" class="quiet" data-cancel>Cancel</button></div>
     <p class="muted" data-team-mode></p>
     <input type="search" aria-label="Find a role or department" placeholder="Find a role or department" autofocus>
@@ -270,12 +274,12 @@ function teamPicker(chat, target, saved, clients) {
       <p hidden data-no-match>No matching roles</p>
     </div>
     <button type="button" class="lc-arrange" data-arrange hidden>Set a lead and handoff order →</button>
-    <section class="lc-order" aria-label="Handoff order" hidden>
+    <section class="lc-order" aria-label="Handoff order" tabindex="-1" hidden>
       <label>Who assigns the work?
         <select data-lead>${handoffLeads.map(lead => `<option value="${lead.id}" data-name="${e(lead.name)}">${e(lead.name)}${clients?.[lead.id]?' · '+e(clients[lead.id].service):''}</option>`).join('')}</select>
       </label>
-      <p>Each person builds on the last reply. The final person gives you a test.</p>
-      <label class="lc-split"><input type="checkbox" data-watch-play>Give separate film and gameplay advice</label>
+      <p>${chain?'Saved order · Everyone gets your brief. Each person sees only the earlier proposal fields listed under their name. To change the connections, reopen the workflow.':'Each person builds on the last reply. The final person gives you a test.'}</p>
+      <label class="lc-split"${chain?' hidden':''}><input type="checkbox" data-watch-play>Give separate film and gameplay advice</label>
       <div data-handoff-cues hidden>
         <p>Choose what triggers each version.</p>
         <label>Film cue<input data-film-cue maxlength="72" placeholder="At the film cue"></label>
@@ -1028,6 +1032,6 @@ export function liveCanvasPage(project, settings) {
         <section class="lc-queue"><header><h2>Recent missions</h2><span data-state>Connecting…</span>
           <a ${open} href="${base}/missions">All missions</a></header><ul data-queue>${feed.queue}</ul></section>
       </div>
-      ${feed.chat ? teamPicker(feed.chat, selected ? target+'/council' : base+'#revisions', Boolean(selected),settings.clients) + adviceDialog() : ''}
+      ${feed.chat ? teamPicker(feed.chat, selected ? target+'/council' : base+'#revisions', Boolean(selected),settings.clients,settings.referenceFrame) + adviceDialog() : ''}
     </section><script type="module" src="/live-canvas.js"></script>`, 'studio', undefined, true);
 }

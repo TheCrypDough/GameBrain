@@ -96,6 +96,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const origin=parent!==null?book.details(p,parent):null;
     const previous=origin?.entry;
     const copy=!!previous&&!key&&!person;
+    if(copy&&previous.plan.meeting?.all)invalid();
     if(keep&&(!copy||!canRepeat(previous.plan)))invalid();
     const confirmed=keep?triples(previous.plan.locks):undefined;
     const parts=origin?sourceParts(origin):[];

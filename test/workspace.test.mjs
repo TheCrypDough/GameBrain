@@ -391,6 +391,77 @@ test('follow an individual through the full lineup and save only the selected wo
   assert.deepEqual(errors,[]);
 });
 
+test('a full studio meeting connects every department, keeps large handoffs scoped and supports the last solo seat',async t=>{
+  const {s,p,q,path,send}=await host(t);
+  const plan={key:'department-call',brief:'Choose a direction. '+'A'.repeat(400),target:'takeover',departments:'all'};
+  const preview=await (await send(path+'/suggest',plan)).json();
+  assert.deepEqual([...preview.selected].sort(),specialistTeams.map(team=>team.lead.id).sort());
+  for(const brief of ['skip marketing','no engineering lead']){
+    assert.equal((await send(path+'/suggest',{...plan,brief})).status,400);
+    assert.throws(()=>s.workflows.save(p,{request:randomUUID(),parent:null,plan:{...plan,brief}}),{status:400});
+  }
+  const {id}=s.workflows.save(p,{request:randomUUID(),parent:null,plan});
+  const subject='workflow.'+id;
+  const review=studioWorkReview(s,p,subject);
+  assert.equal(review.fullStudio,true);
+  assert.equal(review.question.length<=1600,true);
+  assert.equal(review.crew.length,16);
+  assert.deepEqual(review.crew,preview.turns.map(turn=>turn.id));
+  assert.deepEqual(studioWorkReview(s,p,subject+'.J16').crew,['main-studio-agent']);
+  assert.throws(()=>studioWorkReview(s,p,subject+'.J17'));
+  assert.throws(()=>studioWorkReview(s,q,subject+'.J16'));
+  const heard=new Set(['main-studio-agent']);
+  for(const seat of review.sequence.toReversed()){
+    assert.ok(heard.has(seat.id),seat.id);
+    assert.equal(seat.shape,'craft-'+seat.id);
+    assert.ok(seat.read.length<=3);
+    for(const part of seat.read)heard.add(part.from);
+  }
+  const scoped=(patch={})=>s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId:s.missions.scope(p).id,
+    requestId:randomUUID(),roleIds:review.crew,handoffLead:review.lead,studioWork:subject,
+    reviewDraft:review,question:review.question,...patch},()=>{});
+  assert.throws(()=>scoped({roleIds:review.crew.toReversed()}),{status:409});
+  assert.throws(()=>scoped({question:'Replace this.'}),{status:409});
+  assert.throws(()=>scoped({reviewDraft:undefined,studioWork:undefined}),{status:400});
+  assert.equal(s.missions.list(p,10).length,0);
+  const mission=scoped();
+  assert.equal(s.missions.details(p,mission).tasks.length,17);
+  assert.equal(s.workflows.details(p,id).threads[0].tasks.length,17);
+});
+
+test('a full studio meeting previews the connected order in Canvas and stays private until asked',
+  {skip:!browser,timeout:30000},async t=>{
+    const {s,p,origin,path,cookie}=await host(t);
+    const {chromium}=await import('playwright-core');
+    const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});t.after(()=>app.close());
+    const ui=await app.newPage({viewport:{width:360,height:780},hasTouch:true});
+    ui.setDefaultTimeout(6000);
+    const [name,value]=cookie.split('='),errors=[];
+    ui.on('pageerror',error=>errors.push(error.message));
+    await ui.context().addCookies([{name,value,url:origin}]);
+    const el=k=>ui.locator('[data-mt-'+k+']');
+    await ui.goto(origin+path+'?meeting=1');
+    await el('topic').fill('Can we make the city playable from the first shot?');
+    await el('all').tap();
+    await ui.waitForFunction(()=>document.querySelector('[data-mt-turns]').childElementCount===16);
+    await el('agenda').locator('summary').tap();
+    assert.equal(await ui.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+    await el('pick').tap();await el('choices').waitFor();
+    await el('all').tap();await el('choices').waitFor({state:'hidden'});
+    await el('save').tap();await ui.waitForURL('**/workspace/*');
+    await ui.locator('[data-ws-canvas]').tap();
+    const picker=ui.locator('.lc-picker');
+    await picker.locator('[data-apply]').waitFor();
+    assert.equal(await picker.locator('[data-lead]').isDisabled(),true);
+    assert.equal(await picker.locator('[data-order] li').count(),16);
+    assert.equal(await picker.locator('[data-order] button').count(),0);
+    assert.match(await picker.locator('[data-order] li').last().innerText(),/Receives.*Producer/u);
+    await picker.locator('[data-apply]').tap();
+    assert.match(await ui.locator('[data-send]').textContent(),/17/u);
+    assert.equal(s.missions.list(p,3).length,0);
+    assert.deepEqual(errors,[]);
+  });
+
 test('department meetings keep ordered proposals private and follow the selected work',async t=>{
   const {s,p,q,path,send}=await host(t);
   const topic={key:'department-call',brief:'Use the storm once. Should the player hear it before the cut?',target:'board',departments:null};

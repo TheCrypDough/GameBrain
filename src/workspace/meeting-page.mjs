@@ -26,8 +26,11 @@ export function meetingEditor({prior},base,e){
           ${Array.from(groups,([group,rows])=>`<optgroup label="${e(group)}">${rows.map(w=>
             `<option value="${e(w.key)}"${w.key===first?' selected':''}>${e(w.title)}</option>`).join('')}</optgroup>`).join('')}
         </select>
-        <button class="ws-main" type="button" data-mt-pick>Suggest departments →</button>
-        <p>Uses the local roster. No model call.</p>
+        <div class="mt-size">
+          <button class="ws-main" type="button" data-mt-pick>Suggest departments →</button>
+          <button type="button" class="quiet" data-mt-all>Invite all ${Object.keys(departmentJobs).length} heads</button>
+        </div>
+        <p>Start with a few departments or involve the whole studio. Both previews use the local roster. No model calls.</p>
         <fieldset data-mt-choices hidden>
           <legend>Invite 1–3 departments</legend>
           <p data-mt-invited></p><details><summary data-mt-options>Change departments</summary>
@@ -42,7 +45,10 @@ export function meetingEditor({prior},base,e){
         <p class="ws-kicker">Meeting order</p>
         <h2 data-mt-name>One brief, different perspectives</h2>
         <p data-mt-heading>The project lead chairs the discussion. You choose what moves into production.</p>
-        <ol data-mt-turns></ol>
+        <details data-mt-agenda open>
+          <summary hidden>See all assignments and connections</summary>
+          <ol data-mt-turns></ol>
+        </details>
         <p role="status" aria-live="polite" data-mt-status></p>
         <button class="ws-main" data-mt-save disabled>Save meeting for review →</button>
         <p>Saving makes a private workflow. Review the message, recipients and models in Canvas before sending.</p>

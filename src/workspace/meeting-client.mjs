@@ -42,6 +42,7 @@ export function invite(form,path,request,requestId){
     save.disabled=true;
     options.hidden=true;
     pick('turns').replaceChildren();
+    pick('agenda').querySelector('summary').hidden=true;
     pick('name').textContent='Choose a team for this question';
     pick('heading').textContent='Suggest departments to review the next step.';
     status.textContent='';
@@ -55,7 +56,12 @@ export function invite(form,path,request,requestId){
   function show(view){
     selected=[...view.selected];
     pick('name').textContent=view.targetName;
-    pick('heading').textContent='The Project Lead opens the meeting. When connected in Canvas, everyone sees the request and assignments. Each speaker also receives the proposal fields listed below.';
+    const agenda=pick('agenda');
+    agenda.open=!view.all;
+    agenda.querySelector('summary').hidden=!view.all;
+    pick('heading').textContent=view.all?
+      '17 participants · The Project Lead assigns the work and the Director proposes a direction. Nine departments respond. Four more compare their proposals, then the Producer and Main recommend a first step. Everyone receives your question and assignments. Only the listed fields pass between roles. Review models and usage before sending.':
+      'The Project Lead opens the meeting. When connected in Canvas, everyone sees the request and assignments. Each speaker also receives the proposal fields listed below.';
     pick('turns').replaceChildren();
     for(const turn of view.turns){
       const item=output('li','',pick('turns'));
@@ -70,12 +76,13 @@ export function invite(form,path,request,requestId){
       field.closest('label').querySelector('small').textContent=(place>=0?(place+1)+' · ':'')+(view.reasons[field.value]??'Excluded in your question');
     }
     pick('invited').textContent=selected.map(id=>view.turns.find(t=>t.id===id).author).join(' → ');
-    options.hidden=false;
-    review={stamp:stamp(),plan:{key:'department-call',brief:topic.value,target:view.target,departments:[...selected]}};
+    options.hidden=!!view.all;
+    review={stamp:stamp(),plan:{key:'department-call',brief:topic.value,target:view.target,departments:view.all?'all':[...selected]}};
     save.disabled=false;
     status.textContent='Ready to review with '+(1+view.turns.length)+' people. Nothing sent.';
+    if(view.all&&window.matchMedia('(max-width:720px)').matches)pick('name').scrollIntoView({block:'center'});
   }
-  async function preview(auto){
+  async function preview(auto,all=false){
     if(saving)return;
     const seq=++serial;
     review=null;
@@ -92,10 +99,17 @@ export function invite(form,path,request,requestId){
       status.textContent='Choose at least one department.';
       return;
     }
+    if(all||auto||selected.length>3){
+      pick('turns').replaceChildren();
+      pick('agenda').querySelector('summary').hidden=true;
+      options.hidden=true;
+      pick('name').textContent='Checking the roster…';
+      pick('heading').textContent='';
+    }
     status.textContent='Checking the roster…';
     try{
       const reply=await request(path+'/suggest',{key:'department-call',brief:topic.value,
-        target:target.value||null,departments:auto?null:selected});
+        target:target.value||null,departments:all?'all':auto?null:selected});
       if(seq===serial)show(reply);
     }catch(error){
       if(seq===serial)status.textContent=error.message;
@@ -104,6 +118,7 @@ export function invite(form,path,request,requestId){
   topic.addEventListener('input',stale);
   target.addEventListener('change',stale);
   pick('pick').onclick=()=>preview(true);
+  pick('all').onclick=()=>preview(true,true);
   for(const input of inputs)input.onchange=()=>{
     if(input.checked&&selected.length>=3){
       input.checked=false;

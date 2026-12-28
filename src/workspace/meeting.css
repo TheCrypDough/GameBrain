@@ -6,6 +6,9 @@
 .mt-room label,.mt-room legend { display:block;font-weight:620;margin-bottom:9px;color:var(--ink); }
 .ws .mt-room textarea,.ws .mt-room select { max-width:100%;width:100%;margin:0 0 15px; }
 .mt-room textarea { min-height:116px; }
+.mt-size { display:flex;flex-wrap:wrap;gap:10px; }
+.mt-size .quiet { min-height:46px;color:#9ddad2; }
+.mt-review summary { min-height:44px;padding-block:10px;color:#9ddad2;cursor:pointer; }
 .mt-room .ws-main { min-height:46px;max-width:100%;white-space:normal; }
 .mt-room form p,.mt-after p,.mt-room small { color:var(--muted);font-size:.92rem;margin:6px 0 12px; }
 .mt-room fieldset { margin:22px 0 0;padding:0;min-width:0;border:0; }
@@ -44,7 +47,11 @@
 .mt-after h2 { font-size:1.12rem; }
 .mt-after a { margin-right:22px; }
 @media (max-width:720px) {
+  .ws:has(.mt-room) .ws-header nav { display:flex;flex-wrap:nowrap;overflow:auto;width:100%;gap:18px; }
+  .ws:has(.mt-room) .ws-header nav a { min-width:max-content;min-height:44px; }
+  .mt-room { margin-top:6px; }
+  .mt-room h1 { font-size:clamp(1.56rem,6vw,2rem); }
   .mt-room form { grid-template-columns:minmax(0,1fr); }
-  .mt-room .ws-main { width:100%; }
+  .mt-room .ws-main,.mt-size .quiet { width:100%; }
   .mt-room .mt-intro { margin-bottom:20px; }
 }
