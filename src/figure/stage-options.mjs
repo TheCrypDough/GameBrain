@@ -1,29 +1,33 @@
+import {sceneControl,designLabel,designLimit,directScene} from './stage-design.mjs';
 import {readStage,stageTime,maxDuration,views,heights,sizes,focusModes,lights,moves} from './stage.mjs';
 
-// Compare named camera choices. The only scene-wide control is light.
+// Compare one camera or a whole-scene design pass at the chosen shot.
 // Keep these rules identical in the review player and in the save transaction.
 export function limitFor(plan,index){
   return Math.min(240,maxDuration-stageTime(plan).frames+plan.shots[index].frames);
 }
 export function labelFor(key,value){
+  if(sceneControl(key))return designLabel(key,value);
   const values={view:views,size:sizes,height:heights,light:lights,move:moves,focus:focusModes};
   if(Object.hasOwn(values,key))return values[key][value];
   return value+({yaw:'°',frames:'f',lens:' mm'}[key]??'');
 }
 export function limitReason({plan,cast},index,{control,value}){
+  if(sceneControl(control))return designLimit({plan,cast},{control,value});
   if(control==='view'&&value==='b'&&cast.length<2)return 'Requires a B performance.';
   if(control==='frames'&&value>limitFor(plan,index))return 'Longer than the remaining scene time.';
   if(control==='focus'&&plan.set==='key'&&value!=='deep')return 'Green screen uses deep focus.';
   return '';
 }
 export function proposal(record,index,chosen){
-  const plan=structuredClone(record.plan);
+  const plan=structuredClone(record.plan),scene=new Map();
   for(const item of chosen){
     const why=limitReason(record,index,item);
     if(why)throw new Error(why);
-    if(item.control==='light')plan.light=item.value;
+    if(sceneControl(item.control))scene.set(item.control,item.value);
     else plan.shots[index][item.control]=item.value;
   }
+  directScene(plan,scene);
   return readStage(plan,record.cast.length===2);
 }
 

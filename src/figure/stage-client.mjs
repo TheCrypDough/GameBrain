@@ -104,8 +104,12 @@ function availability(){
   if(id){
     el('team').hidden=dirty;
     if(el('credits'))el('credits').hidden=dirty;
-    button('prepare',waitingForImage());el('note').disabled=!!busy;
-    el('ask').textContent='Direct shot '+(selected+1)+' with the crew';
+    button('prepare',waitingForImage());el('note').disabled=el('department').disabled=!!busy;
+    const design=el('department').value==='staging';
+    el('ask').textContent=design?'Design the whole scene':'Direct shot '+(selected+1)+' with the crew';
+    el('description').textContent=design?
+      'An art lead and six specialists propose staging, performance cues, lighting, color and motion across every shot. Review from shot '+(selected+1)+'.':
+      'A cinematics lead and five specialists propose framing, camera motion, focus and cut timing. Light affects the whole scene.';
   }
   el('export').hidden=!id||dirty;
   const show=!!film?.pinned&&!!id&&!dirty;
@@ -467,13 +471,14 @@ el('still').onclick=()=>{
 };
 if(id){
   el('team').addEventListener('toggle',()=>{if(el('team').open){stop();availability();}});
+  el('department').onchange=availability;
   el('note').onfocus=()=>{stop();availability();};
   el('prepare').onclick=async()=>{
     if(dirty||busy)return;
     stop();video.pause();busy='Preparing crew brief…';availability();
     error.textContent='';
     try{
-      const result=await request(url+'/'+id+'/crew',{data:JSON.stringify({index:selected,note:el('note').value})});
+      const result=await request(url+'/'+id+'/crew',{data:JSON.stringify({index:selected,note:el('note').value,team:el('department').value})});
       leaving=true;
       location.assign(base+'/workspace/'+result.id);
     }catch(e){busy='';availability();fail(e.message);}

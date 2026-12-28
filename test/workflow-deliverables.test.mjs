@@ -53,7 +53,7 @@ async function localCrewHost(t,key,live,mode){
     packets.push(packet);
     if(packet.sources)return answers(format,packet);
     const data=Object.fromEntries(format.required.map((id,i)=>[id,packet.crew?
-      ['Propose one motive for the clerk.','Write a response grounded in that motive.','Use the code word at the gate.','Remember which counter was visited first.','Keep the hand visible against the sky.'][i]:format.properties[id]?.enum?.[0]??textFor(id)]));
+      ['Propose one motive for the clerk.','Write a response grounded in that motive.','Use the code word at the gate.','Remember which counter was visited first.','Keep the hand visible against the sky.','Check the hold before a change in pose.'][i]:format.properties[id]?.enum?.[0]??textFor(id)]));
     if(Object.hasOwn(data,'pose1')){
       Object.assign(data,{pose1:'Ready',hold1:2,pose2:'Reach',hold2:1,pose3:'Contact',hold3:3,pose4:'Lift'});
       assert.ok(!Object.hasOwn(format.properties,'hold4'));
@@ -347,6 +347,77 @@ async function exercise(t,{makeSource,key='characters',ordered=false,live=false,
   assert.doesNotMatch(JSON.stringify(packets),/Private evidence|Private title|Hidden context/);
   return {s,p,plan,mission,saved,packets,results,draft,runner,worker,scopeId};
 }
+
+test('a design crew previews the whole film without changing cameras or copying source names',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:52000},async t=>{
+  const source={...coverage(true),title:'Private master'};
+  let lead,scene,original;
+  function makeSource(s,p){
+    const result=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan:source});
+    lead=result.take;scene=result.id;
+    const ask=team=>s.stageDirection.prepare(p,lead,scene,{team,index:1,note:'Make the response easy to read.'});
+    const camera=ask('coverage');
+    original=ask('staging');
+    assert.notEqual(original,camera);
+    assert.equal(ask('staging'),original);
+    assert.throws(()=>ask('other'));
+    assert.equal(s.stageDirection.recent(p,lead,scene).length,2);
+    return s.workflows.open(p,original);
+  }
+  const {s,p,saved,packets,results}=await exercise(t,{key:'staging',ordered:true,makeSource,
+    passes:[['blender-camera-and-shots-specialist','axis','animation-layout-artist'],
+      ['lighting-artist','detail','colorist'],['colorist','reason','compositor']],
+    locks:[['colorist','finish','Anime']]});
+  const review=s.stageDirection.open(p,lead,scene,saved.id);
+  assert.equal(results.length,7);
+  assert.equal(review.team,'staging');
+  assert.equal(review.link.scene,scene);
+  assert.equal(review.runs[0].people.length,6);
+  assert.doesNotMatch(JSON.stringify(packets),/Private master|Studio partner|Studio lead/);
+  const settings=review.runs[0].people.flatMap(r=>r.settings);
+  assert.equal(settings.length,9);
+  const comparison=proposal(review.current,1,settings);
+  assert.deepEqual(comparison.shots,source.shots);
+  assert.equal(comparison.style.source,'anime');
+  assert.equal(comparison.style.mix,20);
+  assert.equal(comparison.b.delay,0);
+  assert.deepEqual(proposal(review.current,1,settings.filter(c=>c.control==='gap')),{...source,gap:110});
+  assert.throws(()=>proposal({plan:coverage(),cast:[{}]},0,[{control:'gap',value:130}]),/Requires/);
+  assert.throws(()=>proposal({plan:coverage(),cast:[{}]},0,[{control:'cueA',value:120}]),/last frame/);
+  assert.throws(()=>proposal({plan:{...source,set:'key'},cast:[{},{}]},1,settings),/Green screen/);
+  assert.throws(()=>s.stageDirection.apply(p,lead,scene,saved.id,{id:randomUUID(),index:0,sources:[settings[0].token]}),{status:409});
+
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  await page.locator('[data-ws-stage]').tap();
+  await page.locator('[data-camera-review]:not([inert])').waitFor();
+  const at=k=>page.locator('[data-sc-'+k+']');
+  assert.equal(await at('off').isVisible(),false);
+  await at('all').tap();
+  assert.equal(await at('people').locator('button[aria-pressed=true]').count(),9);
+  await at('time').fill('39');
+  const current=()=>at('monitor').evaluate(c=>c.toDataURL());
+  const after=await current();
+  await at('original').tap();
+  assert.ok(await current()!==after);
+  assert.equal(await at('time').inputValue(),'39');
+  await at('compare').tap();
+  await at('save').tap();
+  const credits=page.locator('[data-fs-credits]');
+  await credits.locator('summary').tap();
+  const copy=page.url().split('/').at(-1);
+  assert.equal(s.stageDirection.chosen(p,lead,copy).credits.length,9);
+  assert.equal(s.stageDirection.chosen(p,lead,copy).credits.find(c=>c.control==='finish').held,true);
+  assert.deepEqual(s.filmStage.open(p,lead,copy).plan,comparison);
+  assert.deepEqual(s.filmStage.open(p,lead,scene).plan,source);
+  await page.locator('[data-fs-ask]').tap();
+  await page.locator('[data-fs-department]').selectOption('staging');
+  await page.locator('[data-fs-prepare]').tap();
+  await page.waitForURL('**/workspace/*');
+  const next=page.url().split('/').at(-1);
+  assert.equal(s.workflows.open(p,next).plan.key,'staging');
+  assert.equal(s.workflows.details(p,next).threads.length,0);
+  assert.deepEqual(errors,[]);
+});
 
 test('film crew directions follow their exact source and only chosen settings reach a fresh scene',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:55000},async t=>{

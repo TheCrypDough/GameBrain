@@ -72,7 +72,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const replay=details&&!action?store.replays.focus(p,section,details):null;
     const levels=details?.entry.plan.key==='scroll'&&!action?store.levels.recent(p,section):[];
     const encounters=details?.entry.plan.key==='combat'&&!action?store.encounters.recent(p,section):[];
-    const stageDesk=details?.entry.plan.key==='coverage'&&!action?store.stageDirection.desk(p,section):null;
+    const stageDesk=['coverage','staging'].includes(details?.entry.plan.key)&&!action?store.stageDirection.desk(p,section):null;
     const takes=details&&!action?store.actors.recent(p,section):[];
     const systems=details?.entry.plan.key==='systems'&&!action?store.systems.recent(p,section):[];
     const lineup=step??(details?book.lineups.locate(p,section):null);

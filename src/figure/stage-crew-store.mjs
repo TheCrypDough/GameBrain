@@ -3,6 +3,7 @@ import {StudioError} from '../studio-fields.mjs';
 import {inLineup} from '../workspace/lineup-transaction.mjs';
 import {prepared,standard} from '../workspace/store.mjs';
 import {validSelection,proposals,verifyChoices} from './proposals.mjs';
+import {designShapes,designForms,designSetting,designSettings,designBrief} from './stage-design.mjs';
 import {cameraShapes,cameraForms,cameraSetting} from './stage-roles.mjs';
 import {limitFor,proposal,labelFor} from './stage-options.mjs';
 import {moves} from './recipe.mjs';
@@ -20,6 +21,25 @@ export const stageCrewSchema=`
   CREATE INDEX IF NOT EXISTS stage_choice_workflow ON stage_choice(workflow);
   PRAGMA user_version=193;
 `;
+// Each scene and reference shot may have independent camera and design
+// discussions, even if the creator gives both departments the same note.
+export function migrateStageTeams(db){
+  if(!db.prepare('PRAGMA table_info(stage_assignment)').all().some(f=>f.name==='team')){
+    db.exec(`
+      CREATE TABLE stage_team_migration(
+        workflow TEXT PRIMARY KEY REFERENCES crew_workflow(id),scene TEXT NOT NULL REFERENCES performance_scene(id),
+        shot INTEGER NOT NULL,note TEXT NOT NULL,team TEXT NOT NULL CHECK(team IN ('coverage','staging')),
+        UNIQUE(scene,shot,note,team)
+      ) STRICT;
+      INSERT INTO stage_team_migration SELECT workflow,scene,shot,note,'coverage' FROM stage_assignment ORDER BY rowid;
+      DROP TABLE stage_assignment;
+      ALTER TABLE stage_team_migration RENAME TO stage_assignment;
+    `);
+  }
+  db.exec('PRAGMA user_version=196;');
+}
+
+const designContract={forms:designForms,shapes:designShapes,setting:designSetting};
 const contract={forms:cameraForms,shapes:cameraShapes,setting:cameraSetting};
 
 function check(ok,why='Check this scene, shot and team.',status=400){
@@ -49,19 +69,19 @@ export function cameraBrief(record,index,note){
 
 export function stageDirection(db,write,stage,workflows,project){
   function prepare(p,take,id,body){
-    const {index,note}=body??{};
-    check(Object.keys(body??{}).length===2&&typeof note==='string'&&note.isWellFormed()&&note.length<=132&&
+    const {index,note,team='coverage'}=body??{};
+    check(['coverage','staging'].includes(team)&&Object.keys(body??{}).length===2+Number(Object.hasOwn(body??{},'team'))&&typeof note==='string'&&note.isWellFormed()&&note.length<=132&&
       !/\p{Cc}/u.test(note),'Describe the shot in up to 132 characters.');
     return inLineup(db,write,token=>{
       const record=stage.open(p,take,id);
       target(record,index);
       const text=note.trim();
-      const prior=db.prepare('SELECT workflow FROM stage_assignment WHERE scene=? AND shot=? AND note=?').get(id,index,text);
+      const prior=db.prepare('SELECT workflow FROM stage_assignment WHERE scene=? AND shot=? AND note=? AND team=?').get(id,index,text,team);
       if(prior)return workflows.open(p,prior.workflow).id;
-      const brief=cameraBrief(record,index,text);
-      const plan=prepared(standard('coverage',brief,project(p).media));
+      const brief=(team==='staging'?designBrief:cameraBrief)(record,index,text);
+      const plan=prepared(standard(team,brief,project(p).media));
       const workflow=workflows.save(p,{plan,parent:null,request:randomUUID()},token);
-      db.prepare('INSERT INTO stage_assignment VALUES(?,?,?,?)').run(workflow.id,id,index,text);
+      db.prepare('INSERT INTO stage_assignment VALUES(?,?,?,?,?)').run(workflow.id,id,index,text,team);
       return workflow.id;
     });
   }
@@ -75,12 +95,12 @@ export function stageDirection(db,write,stage,workflows,project){
       SELECT w.id,w.parent,w.version,d.source FROM lineage d JOIN crew_workflow w ON w.id=d.parent
         WHERE w.project_id=? AND w.version<d.version AND json_remove(w.definition,'$.locks','$.sequence')=d.source
     )
-    SELECT a.scene,a.shot,s.take,s.number FROM lineage d JOIN stage_assignment a ON a.workflow=d.id
+    SELECT a.scene,a.shot,a.team,s.take,s.number FROM lineage d JOIN stage_assignment a ON a.workflow=d.id
       JOIN performance_scene s ON s.id=a.scene JOIN figure_take t ON t.id=s.take
       WHERE t.project_id=? ORDER BY d.version DESC LIMIT 1`).get(p,workflow,p,p);
   }
   function recent(p,take,id){
-    return db.prepare(`SELECT a.workflow,a.shot,a.note FROM stage_assignment a JOIN crew_workflow w ON w.id=a.workflow
+    return db.prepare(`SELECT a.workflow,a.shot,a.note,a.team FROM stage_assignment a JOIN crew_workflow w ON w.id=a.workflow
       JOIN performance_scene s ON s.id=a.scene JOIN figure_take t ON t.id=s.take
       WHERE w.project_id=? AND t.project_id=? AND s.take=? AND s.id=? ORDER BY a.rowid DESC LIMIT 12`).all(p,p,take,id);
   }
@@ -103,11 +123,12 @@ export function stageDirection(db,write,stage,workflows,project){
   function open(p,take,id,workflow){
     const current=stage.open(p,take,id);
     const details=workflows.details(p,workflow);
-    check(details.entry.plan.key==='coverage','Choose the film crew that directed a shot here.',404);
+    const team=details.entry.plan.key;
+    check(['coverage','staging'].includes(team),'Choose the film crew for this scene.',404);
     const link=anchor(p,workflow);
     check(!link||link.scene===id&&link.take===take,'This crew was asked about a different saved scene.',409);
-    const runs=proposals(details.threads,contract);
-    return {current,workflow,link,brief:details.entry.plan.brief,runs};
+    const runs=proposals(details.threads,team==='staging'?designContract:contract);
+    return {current,workflow,team,link,brief:details.entry.plan.brief,runs};
   }
   function apply(p,take,scene,workflow,body){
     const {id,index,sources}=body??{};
@@ -130,7 +151,7 @@ export function stageDirection(db,write,stage,workflows,project){
       check(choices.every(Boolean),'A reply is no longer available. Reopen the team.',409);
       let plan;
       try{plan=proposal(current,index,choices);}catch(error){throw new StudioError(error.message);}
-      const credits=verifyChoices(runs,[],sources,{...plan.shots[index],light:plan.light});
+      const credits=verifyChoices(runs,[],sources,{...plan.shots[index],...designSettings(plan)});
       check(!db.prepare('SELECT 1 FROM performance_scene WHERE id=?').get(id),'Save as a new scene.',409);
       stage.save(p,take,{id,plan,partner:current.cast[1]?.id??null},token);
       db.prepare('INSERT INTO stage_choice VALUES(?,?,?,?,?)').run(id,scene,workflow,index,JSON.stringify(credits));

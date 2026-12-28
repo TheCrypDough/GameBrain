@@ -4,12 +4,19 @@ export function stageAssignment({base,url,record,assignments,chosen},e){
   if(!record)return `<p class="sc-help">Save a scene to ask the film crew about a specific shot.</p>`;
   return `<details class="sc-ask" data-fs-team>
     <summary data-fs-ask>Direct this shot with the crew</summary>
-    <p>Five specialists can try a new camera, lighting and cut. They receive the shot settings, cues and your note. You decide when to send the work.</p>
+    <label>Department
+      <select data-fs-department>
+        <option value="coverage">Camera crew · this shot</option>
+        <option value="staging">Scene design · all shots</option>
+      </select>
+    </label>
+    <p data-fs-description></p>
+    <p>The team receives settings, cues and your note. You decide when to send the work.</p>
     <label>What should the audience notice?
       <input type="text" maxlength="132" data-fs-note placeholder="Optional direction">
     </label>
     <button data-fs-prepare>Prepare crew brief</button>
-    ${assignments.length?`<ol>${assignments.map(a=>`<li><a href="${url}/${record.id}/crew/${a.workflow}">Review shot ${a.shot+1} · ${e(a.note||'Camera and timing')}</a></li>`).join('')}</ol>`:''}
+    ${assignments.length?`<ol>${assignments.map(a=>`<li><a href="${url}/${record.id}/crew/${a.workflow}">${a.team==='staging'?'Scene design':'Review shot '+(a.shot+1)} · ${e(a.note||(a.team==='staging'?'All shots':'Camera and timing'))}</a></li>`).join('')}</ol>`:''}
   </details>
   ${chosen?`<details class="sc-credits" data-fs-credits>
     <summary>Shot ${chosen.shot+1} · ${chosen.credits.length} credited choices</summary>
@@ -23,8 +30,8 @@ export function stageDesk(desk,base,workflow,e){
   const {link,retained,candidates}=desk;
   const review=c=>base+'/actors/'+c.take+'/stage/'+c.scene+'/crew/'+workflow;
   return `<div class="ws-next">
-    ${link?`<a class="ws-run" data-ws-stage href="${review(link)}">Review scene ${link.number} · Shot ${link.shot+1} →</a>
-      <p>After the team replies, compare camera choices on the original performance and keep the version you prefer.</p>`:
+    ${link?`<a class="ws-run" data-ws-stage href="${review(link)}">Review scene ${link.number} · ${link.team==='staging'?'Scene design':'Shot '+(link.shot+1)} →</a>
+      <p>After the team replies, compare its choices on the original performance and keep the version you prefer.</p>`:
     `<details><summary>Try replies on a saved scene</summary>
       <p>This request has no assigned shot. Choose a scene, then select a shot in the review.</p>
       ${candidates.map(c=>`<p><a data-ws-stage href="${review(c)}">${e(c.name)} v${c.version} · Scene ${c.number} →</a></p>`).join('')}
@@ -34,15 +41,16 @@ export function stageDesk(desk,base,workflow,e){
   </div>`;
 }
 
-export function crewCameraContent({project,current,link,workflow,brief,runs},e){
+export function crewCameraContent({project,current,link,workflow,team,brief,runs},e){
+  const design=team==='staging';
   const base='/studio/projects/'+project.id,stage=base+'/actors/'+current.take+'/stage',original=stage+'/'+current.id;
   const desk=base+'/workspace/'+workflow;
-  const config={current,link,runs,url:original+'/crew/'+workflow,stage};
+  const config={current,design,link,runs,url:original+'/crew/'+workflow,stage};
   return `<section class="ac film-stage sc-review" data-camera-review="${e(JSON.stringify(config))}" inert>
     <header class="ac-head">
       <div><div class="ac-links"><a href="${desk}">← Crew discussion</a>
         <a href="${original}">Scene ${current.number} · Original</a></div>
-        <h1>${link?'Direct shot '+(link.shot+1):'Direct a shot'}</h1>
+        <h1>${design?'Design the scene':link?'Direct shot '+(link.shot+1):'Direct a shot'}</h1>
       </div>
       <div class="ac-save">
         <button data-sc-all>Try crew choices</button>
@@ -51,7 +59,7 @@ export function crewCameraContent({project,current,link,workflow,brief,runs},e){
     </header>
     <div class="ac-status"><span data-sc-status role="status"></span><span data-sc-error role="alert"></span></div>
     <div class="ac-desk">
-      <section class="ac-preview" aria-label="Compare cameras">
+      <section class="ac-preview" aria-label="${design?'Compare scene design':'Compare cameras'}">
         <div class="fs-screen">
           <canvas data-sc-monitor width="1280" height="720" aria-label="Camera review"></canvas>
           <p data-sc-off hidden>Preview needs WebGL 2. You can review the settings and open the scene on a compatible host.</p>
@@ -66,9 +74,9 @@ export function crewCameraContent({project,current,link,workflow,brief,runs},e){
         <div class="ac-save sc-switch">
           <button data-sc-original aria-pressed="true">Original</button>
           <button data-sc-compare aria-pressed="false">With choices</button>
-          <button data-sc-replay>Replay cut</button>
+          <button data-sc-replay>${design?'Replay scene':'Replay cut'}</button>
         </div>
-        ${link?'':`<label>Target shot<select data-sc-target>
+        ${link?'':`<label>${design?'Start comparison at':'Target shot'}<select data-sc-target>
           ${current.plan.shots.map((shot,i)=>`<option value="${i}">Shot ${i+1} · ${e(views[shot.view])}</option>`).join('')}
         </select></label>`}
         <div class="sc-change" data-sc-change hidden>

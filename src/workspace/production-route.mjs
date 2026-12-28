@@ -64,6 +64,8 @@ const plans={
     'Repeat a collision at a slower frame rate. Look for tunneling or a different outcome.'),
   model:via('art-assets-lead','hero','blender-build-specialist','build export','rigging-specialist',
     'Check scale, pivots and deformation on the exported mesh before refining the surface.'),
+  staging:via('cinematographer','composition','colorist','finish mix reason','film-director',
+    'Review the proposed treatment against the gesture that carries the scene in both wide and close framing.'),
   coverage:via('film-director','intent','cinematographer','lens move path','editor',
     'Compare the proposed lens and camera movement against the instant the audience needs to see the reaction.'),
   animate:via('rigging-specialist','limits','animator','motion tempo timingNote','cinematographer',
