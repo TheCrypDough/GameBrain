@@ -83,7 +83,7 @@ job('characters','Cast','characters','npc npcs live ai character dialogue conver
     ['test-engineer','Challenge the boundary and compare the offline and live outcomes.']
   ]);
 
-job('systems','Play','game-design','crafting gathering recipes loot crafting progression resources crafting economy inventory',
+job('systems','Play','systems','crafting gathering recipes loot crafting progression resources crafting economy inventory',
   'Balance crafting and progression','game-systems-lead',
   'Make the next upgrade a choice while preserving a path out of a bad purchase.',
   'Spend every resource the wrong way. Verify recovery and check for infinite resale.',
