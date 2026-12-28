@@ -58,7 +58,9 @@ export function stageStart(idea,media){
   if(/\b(?:side by side|face forward)\b/iu.test(text))plan.marks='forward';
   const motion=match(text,action)??'greet';
   const body=['realism','cinema'].includes(style)?'study':style==='anime'?'line':style==='cartoon'?'compact':'story';
-  const a={body,motion,suit:style==='neon'?'orbit':'rally',face:motion==='still'?'scan':'listen'};
+  const garment=match(text,[[/\b(?:cloaks?|capes?|mantles?)\b/iu,'mantle'],[/\b(?:scarves|scarfs?)\b/iu,'scarf'],
+    [/\b(?:mariner|pea[- ]?coat|long coat|overcoat|trench[- ]?coat)s?\b/iu,'mariner']]);
+  const a={body,motion,suit:garment??(style==='neon'?'orbit':'rally'),face:motion==='still'?'scan':'listen'};
   const b=pair?{body,motion:motion==='greet'?'still':motion==='guard'?'guard':'greet',suit:'tailor',face:'nod'}:null;
   const single=/\b(?:one|1|single|continuous)[- ](?:shot|take)\b/iu.test(text);
   const two=/\b(?:two|2) shots\b/iu.test(text);

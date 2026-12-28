@@ -1,6 +1,6 @@
 import {directTeam} from './crew-client.mjs';
 import {fittingSheet} from './fitting-sheet.mjs';
-import {readFigure,timing,moves} from './recipe.mjs';
+import {readFigure,timing,moves,draped} from './recipe.mjs';
 
 const root=document.querySelector('[data-performance]');
 const $=key=>root.querySelector('[data-ac-'+key+']');
@@ -87,6 +87,8 @@ function readout(input){
 }
 function display(){
   for(const node of root.querySelectorAll('[data-ac-move]'))node.setAttribute('aria-pressed',node.dataset.acMove===data.motion);
+  $('weave').hidden=!draped(data.suit);
+  $('static').hidden=draped(data.suit);
   $('tip').textContent=moves[data.motion][2];
   $('mark').textContent=moves[data.motion][0]+'   /   24 fps';
   $('travel').hidden=!travel();
@@ -132,7 +134,7 @@ function update(change,reset=false){
   const progress=index/clock.frames;
   clock=timing(data);
   index=reset?0:Math.min(clock.frames-1,Math.round(progress*clock.frames));
-  if(['tempo','power','face','motion','travel'].includes(change))stage?.retime(data);
+  if(['tempo','power','face','motion','travel','weave','breeze'].includes(change))stage?.retime(data);
   else if(change!=='light')stage?.build(data);
   if(onPair)fitReference();
   changed();display();show();
@@ -162,6 +164,10 @@ for(const node of root.querySelectorAll('[data-ac-move]'))node.onclick=()=>{
   team.changed();
   update('motion',true);
   if(!playing&&!matchMedia('(prefers-reduced-motion: reduce)').matches)play();
+};
+$('calm').onclick=()=>{
+  const input=control('breeze');
+  input.value='0';input.dispatchEvent(new Event('input'));
 };
 for(const input of root.querySelectorAll('[data-actor]')){
   const key=input.dataset.actor;

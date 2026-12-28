@@ -86,6 +86,7 @@ export function playStage(canvas,figure){
     mixer.stopAllAction();
     const items=new Set();
     scene.traverse(item=>{
+      if(item.isSkinnedMesh)items.add(item.skeleton);
       if(item.geometry)items.add(item.geometry);
       if(item.material)items.add(item.material);
       if(item.isInstancedMesh)items.add(item);

@@ -7,6 +7,7 @@ import {household,mark} from './home.mjs';
 function release(root){
   const items=new Set();
   root.traverse(node=>{
+    if(node.isSkinnedMesh)items.add(node.skeleton);
     if(node.geometry)items.add(node.geometry);
     if(node.isInstancedMesh)items.add(node);
     for(const material of [node.material].flat())if(material){

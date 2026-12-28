@@ -12,6 +12,7 @@ export const lighting={
 function dispose(root){
   const materials=new Set(),geometry=new Set();
   root.traverse(node=>{
+    if(node.isSkinnedMesh)node.skeleton.dispose();
     if(node.material)materials.add(node.material);
     if(node.geometry)geometry.add(node.geometry);
   });

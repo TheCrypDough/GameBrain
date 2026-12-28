@@ -1,4 +1,5 @@
 import {upperLeg,lowerLeg,sole} from './mesh.mjs';
+import {settle} from './drape.mjs';
 import {timing} from './recipe.mjs';
 
 const {PI,sin,cos,atan2,acos,sqrt,max,min}=Math;
@@ -97,7 +98,7 @@ function pose(T,rig,d,t,stride){
 // the game kit and the editor can play this without the procedural solver.
 export function action(T,rig,data){
   const {frames,seconds,stride}=timing(data);
-  const times=[],channels=[];
+  const times=[],channels=[],motion=[];
   const track=(node,property)=>channels.push({node,property,values:[]});
   track(rig.frame,'position');
   track(rig.hips,'position');
@@ -112,6 +113,8 @@ export function action(T,rig,data){
   for(let sample=0;sample<=samples;sample++){
     const t=sample/samples;
     pose(T,rig,data,t,stride);
+    if(rig.panels.length)motion.push({x:rig.hips.position.x,y:rig.hips.position.y,
+      turn:rig.spine.rotation.y+rig.chest.rotation.y,lean:rig.spine.rotation.x+rig.chest.rotation.x});
     times.push(t*seconds);
     for(const {node,property,values} of channels)values.push(...node[property].toArray());
   }
@@ -120,5 +123,6 @@ export function action(T,rig,data){
     const Track=property==='quaternion'?T.QuaternionKeyframeTrack:T.VectorKeyframeTrack;
     return new Track(node.name+'.'+property,times,values);
   });
+  if(rig.panels.length)tracks.push(...settle(T,rig.panels,data,seconds,stride,motion,times));
   return new T.AnimationClip(data.motion,seconds,tracks);
 }

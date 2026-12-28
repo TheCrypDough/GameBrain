@@ -98,7 +98,7 @@ export function actorStudio(db,write,project,workflows){
       const existing=db.prepare('SELECT * FROM figure_take WHERE id=?').get(id);
       if(existing){
         check(existing.project_id===p&&existing.previous===previous&&existing.workflow===workflow&&
-          existing.design===design&&existing.settings===settings&&
+          existing.design===design&&JSON.stringify(readFigure(JSON.parse(existing.settings)))===settings&&
           source(id).copyOf===copyOf&&JSON.stringify(source(id).credits.map(c=>c.token))===JSON.stringify(sources),'This save was already used. Make a separate take.',409);
         return open(p,id);
       }

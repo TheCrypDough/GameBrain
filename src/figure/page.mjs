@@ -1,6 +1,6 @@
 import {crewPanel} from './crew-page.mjs';
 import {looks} from '../cast/look.mjs';
-import {bodies,suits,faces,moves,lights,labels} from './recipe.mjs';
+import {bodies,suits,weaves,draped,faces,moves,lights,labels} from './recipe.mjs';
 
 const icon=path=>`<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"
   fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
@@ -119,6 +119,13 @@ export function actorContent({project,view},e){
           ${select('suit','Outfit',suits)}
           <div class="ac-colors">${[['fabric','Fabric'],['trim','Accent'],['pants','Trousers']].map(([id,label])=>
             `<label>${label}<input type="color" data-actor="${id}" value="${d[id]}"></label>`).join('')}</div>
+          <div data-ac-weave${draped(d.suit)?'':' hidden'}>
+            ${select('weave','Fabric weight',weaves)}
+            ${range('breeze','Crosswind · left to right',-100,100,d.breeze,'%')}
+            <button data-ac-calm>Still air</button>
+            <p class="ac-hint">Turn the actor sideways. Step through a jump and watch the free edge catch up after landing. Wind follows the actor. The GLB keeps this motion.</p>
+          </div>
+          <p class="ac-hint" data-ac-static${draped(d.suit)?' hidden':''}>For moving fabric, try the Courier mantle, Wind scarf or Mariner coat.</p>
           <button data-ac-reset>Restore opening colors</button>
           <div class="ac-links"><button class="ac-main" data-ac-fit>Costume sheet · PNG ↓</button></div>
           <p class="ac-hint">Use this frame to check front, side, back, face, silhouette and color. The sheet includes no private title, notes or credits.</p>

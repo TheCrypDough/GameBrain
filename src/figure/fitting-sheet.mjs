@@ -1,5 +1,5 @@
 import {looks} from '../cast/look.mjs';
-import {bodies,lights,suits,moves} from './recipe.mjs';
+import {bodies,lights,suits,moves,draped,weaves} from './recipe.mjs';
 
 // Render the same instant through each camera. Keep project names and
 // private source references out of a sheet intended to pass between teams.
@@ -44,7 +44,8 @@ export function fittingSheet(stage,canvas,data,index){
     type(caption,27,x+176,1343,'#486060');
     type(data[kind].toUpperCase(),38,x+176,1403);
   }
-  type('CHECK THE FIT',27,1656,1343,'#486060');
-  type('Compare seams at motion extremes.',34,1656,1403,678,500);
+  type(draped(data.suit)?'DRAPE & CROSSWIND':'CHECK THE FIT',27,1656,1343,'#486060');
+  type(draped(data.suit)?weaves[data.weave]+'   /   '+(data.breeze?Math.abs(data.breeze)+'% '+(data.breeze<0?'left':'right'):'Still air'):
+    'Compare seams at motion extremes.',34,1656,1403,678,500);
   return paper;
 }

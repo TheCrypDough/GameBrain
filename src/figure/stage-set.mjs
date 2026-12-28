@@ -5,6 +5,7 @@ export function discard(root){
   root.traverse(node=>{
     if(node.geometry)geos.add(node.geometry);
     if(node.material)mats.add(node.material);
+    if(node.isSkinnedMesh)node.skeleton.dispose();
     if(node.isInstancedMesh)node.dispose();
   });
   for(const g of geos)g.dispose();

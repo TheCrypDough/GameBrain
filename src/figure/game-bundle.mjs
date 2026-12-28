@@ -23,7 +23,7 @@ const modules=new Map([
     ['levels/'+name+'.mjs',new URL('../levels/'+name+'.mjs',import.meta.url)]),
   ...['offline','play','paint','player','rival','rules'].map(name=>
     ['encounter/'+name+'.mjs',new URL('../encounter/'+name+'.mjs',import.meta.url)]),
-  ...['game-client','game-scene','game-motion','game-garden','viewer','recipe','mesh','action']
+  ...['game-client','game-scene','game-motion','game-garden','viewer','recipe','mesh','drape','action']
     .map(name=>['figure/'+name+'.mjs',new URL('./'+name+'.mjs',import.meta.url)]),
   ...['look','model'].map(name=>['cast/'+name+'.mjs',new URL('../cast/'+name+'.mjs',import.meta.url)]),
   ...['three.module.js','three.core.js'].map(file=>['cast/'+file,new URL(file,three)])
