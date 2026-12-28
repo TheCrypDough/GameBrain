@@ -150,5 +150,5 @@ export function design(root,initial,apply,announce){
     field.focus();field.scrollIntoView({block:'center'});
     announce('Proposed return highlighted. Apply and restart to test the change or discard the draft.');
   }
-  return {changed,reset,stage};
+  return {changed,reset,stage,preview:()=>readRules(model)};
 }

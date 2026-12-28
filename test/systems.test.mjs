@@ -14,6 +14,7 @@ import {act,readRules,met,start,replay,resize} from '../src/systems/rules.mjs';
 import {starter} from '../src/systems/starters.mjs';
 import {chargeTrade} from '../src/systems/loops.mjs';
 import {balanceBrief} from '../src/systems/rebalance.mjs';
+import {changes,followRun,compareRequest} from '../src/systems/changes.mjs';
 import {explore} from '../src/systems/search.mjs';
 
 const create=(s,media='game')=>s.createProject({title:'Play lab',creator:'Studio',media,description:'Private'});
@@ -97,6 +98,27 @@ test('XP gains need a legal inventory and the proposed return change is data onl
   const known=balanceBrief(craft,{route:Array(100).fill(0),trap:null,partial:true});
   assert.ok(known.length<=420);
   assert.match(known,/Known path/);
+});
+
+test('replay maps named actions across reordering, a missing step, early completion and a blocked action',()=>{
+  const rules=starter('craft'),data={rules,steps:[1,0,1,2]};
+  const model=structuredClone(rules);
+  model.moves.reverse();
+  const ok=followRun(data,model);
+  assert.deepEqual(ok,{path:[2,3,2,1],won:true,reason:null});
+  assert.deepEqual(changes(rules,model),[]);
+  model.moves[3].name='Collect';
+  assert.match(followRun(data,model).reason,/No action named Gather/);
+  model.moves[3].name='Gather';
+  model.moves[2].pay[0]=3;
+  assert.equal(changes(rules,model).length,1);
+  assert.match(followRun(data,model).reason,/Need 1 more Ore/);
+  model.goal.items=[2,0,0];
+  assert.deepEqual(followRun(data,model).path,[]);
+  assert.equal(followRun(data,model).won,true);
+  const msg=compareRequest(explore(rules),explore(model),followRun(data,model),'6');
+  assert.match(msg,/shortest path of 6 turns/);
+  assert.match(msg,/Earlier game · 4 turns. Active draft · 0 turns/);
 });
 
 test('invalid rule files cannot change resource identity, bypass stock limits or evaluate code',()=>{
@@ -213,6 +235,44 @@ test('a creator replays an XP exchange, saves a private follow-up and stages one
   await at('report').getByText(/Shortest route/).waitFor();
   assert.equal(await page.getByText('Try this exchange').count(),0);
   assert.deepEqual(s.systems.open(p,item.id).rules,rules);
+  assert.deepEqual(errors,[]);
+});
+
+test('compare uses the pending editor, protects recorded turns and prepares an unsent target on a phone',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:20000},async t=>{
+  const s=openStudio(':memory:'),p=create(s),q=create(s),workflow=crew(s,p);
+  t.after(()=>s.close());
+  const record=s.systems.save(p,{id:randomUUID(),previous:null,workflow,rules:starter('craft'),steps:[1,0,1,2]});
+  const {page,errors}=await visit(t,s,p,workflow);
+  const origin=new URL(page.url()).origin;
+  const comparePath=project=>origin+'/studio/projects/'+project+'/systems/'+record.id+'/compare';
+  assert.equal((await page.request.get(comparePath(q))).status(),404);
+  assert.deepEqual(Object.keys(await (await page.request.get(comparePath(p))).json()),['version','rules','steps']);
+  await page.getByRole('link',{name:/Open Systems lab/}).click();
+  const at=name=>page.locator('[data-sy="'+name+'"]');
+  async function compare(){
+    await at('versions').click();
+    await page.getByRole('button',{name:'Compare Workshop v1'}).click();
+    await page.getByRole('table',{name:'Routes from turn zero'}).waitFor();
+  }
+  await page.getByLabel('Spend · Ore').fill('3');
+  await compare();
+  assert.match(await at('measure').textContent(),/Edited rules/);
+  assert.match(await at('measure').textContent(),/Need 1 more Ore/);
+  await at('measure').locator('summary').click();
+  assert.match(await at('measure').textContent(),/3 Ore/);
+  assert.ok(await at('compare').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await at('measure').getByRole('spinbutton').fill('8');
+  await page.getByText('Prepare crew request').click();
+  assert.match(await at('team-brief').inputValue(),/shortest path of 8 turns/);
+  await at('team').getByText('Close').click();
+  assert.equal(await page.getByLabel('Spend · Ore').inputValue(),'3');
+  await at('discard').click();
+  await compare();
+  page.once('dialog',dialog=>dialog.accept());
+  await page.getByText('Replay 4 turns').click();
+  assert.match(await at('last').textContent(),/Goal reached/);
+  assert.deepEqual(s.systems.open(p,record.id),record);
   assert.deepEqual(errors,[]);
 });
 
