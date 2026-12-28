@@ -118,15 +118,15 @@ job('shooter','Play','levels','fps first person shooter shooting aim camera reco
     ['accessibility-specialist','Choose a camera comfort setting and an alternative control setup.']
   ]);
 
-job('life','Play','game-design','3d sims life simulation life sim relationships schedule household daily routines social needs',
+job('life','Play','levels','3d sims life simulation life sim relationships schedule household daily routines social needs',
   'Simulate everyday lives','game-systems-lead',
   'Let a relationship and a daily need compete for the same hour.',
   'Advance time through a missed meeting, save and reload. Check both people’s schedules.',
   [
-    ['3d-life-simulation-specialist','Propose two routines, their shared space and one conflicting need.'],
-    ['npc-behavior-engineer','Resolve a blocked route and a missed reservation without freezing either actor.'],
-    ['character-development-specialist','Give each person a distinct reaction to the same setback.'],
-    ['database-engineer','List the clock, relationship and occupancy data to persist together.']
+    ['3d-life-simulation-specialist','Select two routines and a meeting hour. Explain the conflict and recovery.'],
+    ['npc-behavior-engineer','Choose a room reservation rule, a delay after missing a meeting and an interruption.'],
+    ['character-development-specialist','Choose how A and B each respond when they miss an appointment.'],
+    ['database-engineer','Set the rewind interval and give a specific check for replayed occupancy after loading.']
   ]);
 
 job('scroll','Play','levels','platformer sidescroller side scrolling side scroller jumps 2d platform game',

@@ -133,7 +133,27 @@
     ['Stay on the evidence', 'Choose the closest moment. The brief shows the lanes, timing, last inputs and result at this tick. Pause to keep it still.', '[data-er-time]'],
     ['Invite the right crew', 'Pick a team and read exactly what they will receive. Prepare a workflow, then decide whether to start a mission.', '[data-er-team]']
   ]);
-  if (find('[data-lv-game]')) add('Build a platform level', [
+  if (find('[data-life-hour]')) add('Direct a household', [
+    ['Watch their intentions', 'Auto shows what each person wants and why. Choose Next hour to see the result. Direct just one resident and leave the other on Auto to see how they adapt.', '[data-life-action], [data-life-step]'],
+    ['Share the workbench', 'Ask both to Make in the same hour. Check the daybook to see who got the room and what the other person did. Undo the hour, change Room priority and try again.', '[data-life-key="priority"], [data-life-log]'],
+    ['Miss a meeting', 'At the meeting hour, send one person to Rest. Look for a new appointment. Try a different response in Edit household and notice how the next decisions change.', '[data-life-meet], [data-life-key="moodA"]'],
+    ['Keep your place', 'Save level keeps the household rules. Save progress downloads the choices that recreate this day. Use Load progress with the same household. Both files can contain the character names.', '[data-life-save]'],
+    ['Invite the crew', 'Ask the Household team for routines, reservation rules, reactions and a rewind interval. Compare their choices to yours before saving a version.', 'a[href$="?job=life"], [data-ac-team] summary, .ac-head a[href*="/workspace/"]']
+  ]);
+  else if (find('[data-lv-game] [data-rg-view]')) add('Build a first-person course', [
+    ['Aim at a beacon', 'Choose Play level. Move with WASD or the left stick, aim with a drag or the right stick, then click or use Pulse. The green exit opens after every light is on.', '[data-lv-start], [data-rg-pulse]'],
+    ['Set a clear sight line', 'Try a fence between the player and a beacon. It stops movement but you can still aim over it. Replace it with a wall and compare.', '[data-lv-brush="="], [data-lv-screen]'],
+    ['Follow the route', 'Choose Rehearse course and watch the result. Drag to a tricky turn and take over. If the camera feels too quick, try Steady and a smaller turn angle.', '[data-lv-test], [data-lv-seek]'],
+    ['Tune the controls', 'During play, open Controls & comfort. Remap a key or swap sticks. These personal preferences last for this visit. Save the level to keep the course settings.', '[data-rg-options], [data-lv-tab="motion"], [data-lv-pause]'],
+    ['Continue outside Studio', 'A saved version offers an offline game and an editable Godot project. Take the 3D set into Film stage to plan a shot on the same course.', '[data-lv-kit], [data-lv-save], [data-lv-fork]']
+  ]);
+  else if (find('[data-lv-game] [data-lv-watch]')) add('Build a stealth level', [
+    ['Read the patrol', 'Watch the patrol before moving a wall. Notice where the view narrows. Crates block sight. Sound can travel around a corner.', '[data-lv-watch], [data-lv-screen]'],
+    ['Cross quietly', 'Choose Play level. Hold Shift to move quietly. Stand still or move quietly in cover to hide. Try a decoy to send a guard toward a sound.', '[data-lv-start], [data-lv-screen]'],
+    ['Compare routes', 'Collect the keys and find the exit. Try Find a quiet route to see when to wait. Pause or drag the slider and take over to test an alternate path.', '[data-lv-test], [data-lv-seek]'],
+    ['Keep your work', 'Save the level. Try the web game offline, edit the Godot project or take the model into Film stage. Each new version keeps its own settings.', '[data-lv-kit], [data-lv-save], [data-lv-fork]']
+  ]);
+  else if (find('[data-lv-game]')) add('Build a platform level', [
     ['Try a crossing', 'Press Play level. Hold Space or Jump for height. Touch a flag before trying a risky move. Reach the gate with as many sparks as you can.', '[data-lv-start], [data-lv-screen]'],
     ['Draw the route', 'Back in edit mode, choose Stone or Ledge and draw. Erase clears a square. Restore reveals the original route beneath your paint. Tap the map to move.', '[data-lv-brush], [data-lv-map]'],
     ['Try the crossing', 'Find a route tests real moves at 60 steps per second. Watch the run, pause or drag the tick slider, then take over at a difficult landing. A short search can miss other paths.', '[data-lv-test], [data-lv-seek], [data-lv-screen]'],

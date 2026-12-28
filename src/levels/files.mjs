@@ -1,0 +1,98 @@
+// The map editors and the household share the same version and release path.
+export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,before,pause,imported,carry}){
+  const path=root.dataset.project+'/levels';
+  const el=key=>root.querySelector('[data-lv-'+key+']');
+  const status=el('status'),error=el('error');
+  const life=data.genre==='life',shooter=data.genre==='shooter',stealth=data.genre==='stealth';
+  let busy=false,pending,leaving=false;
+  async function request(url,body){
+    const res=await fetch(url,{redirect:'error',headers:{accept:'application/json'},
+      ...(body&&{method:'POST',body:new URLSearchParams({data:JSON.stringify(body)})})});
+    const result=await res.json();
+    if(!res.ok)throw new Error(result.error||'Reopen this project.');
+    return result;
+  }
+  async function save(fork){
+    if(busy)return;
+    before?.();
+    try{
+      const draft={previous:fork?null:previous,copied:fork?previous:null,workflow,sources:team.selected(),data:readLevel(data)};
+      const key=JSON.stringify(draft);
+      if(key!==pending?.key)pending={key,id:crypto.randomUUID()};
+      busy=true;root.inert=true;pause();
+      status.textContent='Saving…';error.textContent='';
+      const result=await request(path,{id:pending.id,...draft});
+      carry?.(result.id);
+      leaving=true;
+      location.assign(path+'/'+result.id);
+    }catch(e){busy=false;root.inert=false;sync();fail(e.message);}
+  }
+  if(el('save'))el('save').onclick=()=>save(false);
+  if(el('fork'))el('fork').onclick=()=>save(true);
+  if(el('pin'))el('pin').onclick=async()=>{
+    if(busy||dirty()||!previous)return;
+    busy=true;root.inert=true;pause();
+    const note=el('set-status');
+    note.textContent='Keeping the 3D set in the private Library…';
+    try{
+      await request(path+'/'+previous+'/set',{level:previous});
+      el('pin').remove();el('stage').hidden=false;
+      note.textContent='Set pinned. Start a film with the saved geometry and a stand-in.';
+    }catch(error){note.textContent=error.message;}
+    finally{busy=false;root.inert=false;if(!el('stage').hidden)el('stage').focus();}
+  };
+  if(el('build'))el('build').onsubmit=async event=>{
+    event.preventDefault();
+    if(busy||dirty()||!previous)return;
+    root.inert=true;busy=true;pause();
+    el('delivery').textContent='Making a private revision…';
+    try{
+      const result=await request(path+'/'+previous+'/build',{label:el('label').value});
+      el('canvas').href=root.dataset.project+'/canvas?revision='+result.id;
+      el('revision').href=root.dataset.project+'#revision-'+result.id;
+      el('build').remove();el('review').hidden=false;
+      el('delivery').textContent='Ready for your review.';
+    }catch(e){el('delivery').textContent=e.message;}
+    finally{busy=false;root.inert=false;if(!el('review').hidden)el('canvas').focus();}
+  };
+  el('versions').onclick=()=>{document.getElementById('level-versions').open=true;};
+  const more=el('more');
+  if(more)more.onclick=async()=>{
+    more.disabled=true;
+    try{
+      const result=await request(path+'/history/'+more.dataset.lvMore);
+      for(const item of result.rows){
+        const a=document.createElement('a'),li=document.createElement('li');
+        a.textContent=item.title+' · v'+item.version+' · '+(item.genre==='life'?'Household':item.genre==='shooter'?'First person':item.genre==='stealth'?'Stealth':'Platformer');a.href=path+'/'+item.id;
+        li.append(a);el('history').append(li);
+      }
+      if(result.before)more.dataset.lvMore=result.before;
+      else more.hidden=true;
+    }catch(e){fail(e.message);}
+    finally{more.disabled=false;}
+  };
+  el('export').onclick=()=>{
+    try{
+      const url=URL.createObjectURL(new Blob([JSON.stringify(pack(data),null,2)],{type:'application/json'}));
+      const link=document.createElement('a');link.href=url;link.download=life?'GameBrain-household.json':shooter?'GameBrain-beacons.json':stealth?'GameBrain-patrol.json':'GameBrain-level.json';link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),10000);
+    }catch(e){fail(e.message);}
+  };
+  el('import').onclick=()=>el('file').click();
+  el('file').onchange=async()=>{
+    const file=el('file').files[0];
+    if(!file||busy)return;
+    el('file').value='';busy=true;root.inert=true;
+    try{
+      if(file.size>16384)throw new Error('size');
+      const raw=JSON.parse(await file.text());
+      Object.assign(data,unpack(raw,data.title));
+      imported();
+    }catch{fail('Choose a valid GameBrain '+(life?'household':shooter?'first-person':stealth?'patrol':'platformer')+' JSON up to 16 KiB. Your draft is unchanged.');}
+    finally{busy=false;root.inert=false;}
+  };
+  window.addEventListener('beforeunload',event=>{
+    if(!leaving&&dirty()){event.preventDefault();event.returnValue=true;}
+  });
+  window.addEventListener('pageshow',event=>{if(event.persisted&&busy)location.reload();});
+}

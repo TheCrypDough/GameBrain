@@ -53,7 +53,7 @@ export function levelStudio(db,write,project,workflows,insertRevision){
     check(uuid(workflow));
     const {plan}=workflows.open(p,workflow);
     const kind=levelKind(plan.key);
-    check(kind,'Choose a platformer or stealth workflow.');
+    check(kind,'Choose a Level Studio workflow.');
     return {id:workflow,genre:plan.key,title:plan.title,runs:proposals(workflows.details(p,workflow).threads,kind.contract)};
   }
   function save(p,payload){

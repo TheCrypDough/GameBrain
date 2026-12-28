@@ -1,3 +1,5 @@
+import {householdPage} from '../life/page.mjs';
+import * as life from '../life/track.mjs';
 import {crewPanel} from '../figure/crew-page.mjs';
 import * as scroll from './track.mjs';
 import * as range from '../range/track.mjs';
@@ -102,7 +104,7 @@ function delivery(view,path,base,e){
   return `<section data-lv-deliver class="lv-deliver" aria-label="Export the saved level">
     <div class="lv-row">
       <a data-lv-html href="${path}/${saved.id}/play.html" download>Offline game ↓</a>
-      <a data-lv-kit href="${path}/${saved.id}/course.zip" download>Web + Godot project ↓</a>
+      ${saved.genre==='life'?'':`<a data-lv-kit href="${path}/${saved.id}/course.zip" download>Web + Godot project ↓</a>`}
       <div class="lv-row" data-lv-review${built?'':' hidden'}>
         <a data-lv-canvas href="${base}/canvas?revision=${built??''}">Review on Canvas →</a>
         <a data-lv-revision href="${base}#revision-${built??''}">Revision and release</a>
@@ -112,30 +114,31 @@ function delivery(view,path,base,e){
         <button type="submit">Build for review</button>
       </form>`:''}
     </div>
-    <p class="ac-hint" data-lv-delivery>The game includes your layout and movement. Your draft name, team and notes stay private.</p>
+    <p class="ac-hint" data-lv-delivery>${saved.genre==='life'?'The game includes the household rules and both character names. Play progress is separate.':'The game includes your layout and movement.'} Your draft name, team and notes stay private.</p>
   </section>`;
 }
 
 export function levelContent({project,view,portable=false},e){
   const base=portable?'':'/studio/projects/'+project.id,path=base+'/levels';
   const {saved,data,crew,history}=view;
-  const stealth=data.genre==='stealth',shooter=data.genre==='shooter';
-  const {pack}=shooter?range:stealth?patrol:scroll;
+  const home=data.genre==='life',stealth=data.genre==='stealth',shooter=data.genre==='shooter';
+  const {pack}=home?life:shooter?range:stealth?patrol:scroll;
   const current=!saved||saved.latest===saved.id;
   const config=portable?pack(data):{data,previous:saved?.id??null,workflow:crew?.id??null,credits:saved?.credits??[],
     offers:crew?.runs.flatMap(row=>row.people.flatMap(person=>person.settings))??[]};
   return `<section class="ac lv${portable?' lv-portable':''}" inert data-lv-game="${e(JSON.stringify(config))}" data-project="${base}">
-    ${portable?(shooter?'<h1>Beacon run</h1>':stealth?'<h1>Night watch</h1>':'<h1>Crossing</h1>'):`<header class="ac-head">
+    ${portable?(home?'<h1>Household</h1>':shooter?'<h1>Beacon run</h1>':stealth?'<h1>Night watch</h1>':'<h1>Crossing</h1>'):`<header class="ac-head">
       <div>
         <div class="ac-links">
           <a href="${base}/workspace">← Workspace</a>
-          <a href="${base}/workspace${crew?'/'+crew.id:shooter?'?job=shooter':stealth?'?job=stealth':'?job=scroll'}">${crew?'Crew replies':shooter?'First-person team':stealth?'Stealth team':'Platformer team'}</a>
-          ${stealth||shooter?`<a href="${path}">New platformer</a>`:''}
+          <a href="${base}/workspace${crew?'/'+crew.id:home?'?job=life':shooter?'?job=shooter':stealth?'?job=stealth':'?job=scroll'}">${crew?'Crew replies':home?'Household team':shooter?'First-person team':stealth?'Stealth team':'Platformer team'}</a>
+          ${home||stealth||shooter?`<a href="${path}">New platformer</a>`:''}
           ${stealth?'':`<a href="${path}?genre=stealth">New stealth level</a>`}
           ${shooter?'':`<a href="${path}?genre=shooter">New first-person level</a>`}
+          ${home?'':`<a href="${path}?genre=life">New household</a>`}
           <a href="#level-versions" data-lv-versions>Versions</a>
         </div>
-        <h1>Level Studio${shooter?' · First person':stealth?' · Stealth':''}</h1>
+        <h1>Level Studio${home?' · Household':shooter?' · First person':stealth?' · Stealth':''}</h1>
       </div>
       <div class="ac-save">
         <label><span class="sr-only">Level name</span><input data-lv-name maxlength="80" dir="auto" value="${e(data.title)}"></label>
@@ -150,7 +153,7 @@ export function levelContent({project,view,portable=false},e){
       ${saved?.copied?`<a href="${path}/${saved.copied}">Copied from</a>`:''}
       <span role="alert" data-lv-error></span>
     </div>`}
-    <div class="lv-body">
+    ${home?householdPage(view,base,e,portable,portable?'':setTools(view,path,base)+delivery(view,path,base,e)):`<div class="lv-body">
       <div class="lv-scene">
         ${portable?'':`<div class="lv-row lv-between" data-lv-toolbar>
           <div class="lv-row"><button data-lv-start class="ac-main">Play level ▶</button>
@@ -188,11 +191,11 @@ export function levelContent({project,view,portable=false},e){
         ${delivery(view,path,base,e)}`}
       </div>
       ${portable?'':editor(base,view,e,stealth,shooter)}
-    </div>
+    </div>`}
     ${portable?'':`<details id="level-versions">
       <summary>Saved levels</summary>
-      <ol data-lv-history>${history.rows.map(item=>`<li><a href="${path}/${item.id}">${e(item.title)} · v${item.version} · ${item.genre==='shooter'?'First person':item.genre==='stealth'?'Stealth':'Platformer'}</a></li>`).join('')}</ol>
+      <ol data-lv-history>${history.rows.map(item=>`<li><a href="${path}/${item.id}">${e(item.title)} · v${item.version} · ${item.genre==='life'?'Household':item.genre==='shooter'?'First person':item.genre==='stealth'?'Stealth':'Platformer'}</a></li>`).join('')}</ol>
       ${history.before?`<button data-lv-more="${history.before}">Older levels</button>`:''}
     </details>`}
-  </section>${portable?'':'<script type="module" src="/levels/client.mjs"></script>'}`;
+  </section>${portable?'':home?'<script type="module" src="/life/client.mjs"></script>':'<script type="module" src="/levels/client.mjs"></script>'}`;
 }
