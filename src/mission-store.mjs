@@ -4200,6 +4200,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             ...(teamPlan && { teamPlan: true, planningFocus }) }) };
           if (reviewOnly && direct && !postId && !delegate && !handoffLead && !suggestCrew)
             input.canvasQuestion.part = reviewPart(reviewDraft, goal, role.id);
+          // Use the creator's assignment only on an unchanged saved request.
+          // More specialized exercises, extra recipients and edited messages
+          // keep their existing Canvas contracts.
+          if(reviewOnly&&direct&&!postId&&!watchPlay&&!practice&&!clarification&&!suggestCrew&&
+             (!delegate||handoffLead&&index>0)&&reviewDraft?.subject===studioWork&&studioWork?.startsWith('workflow.')){
+            const part=reviewPart(reviewDraft,goal,role.id);
+            if(part&&Object.hasOwn(reviewDraft.shapes,role.id)){
+              input.canvasQuestion.contribution={role:role.id,shape:reviewDraft.shapes[role.id],shared:part.shared,ask:part.ask};
+            }
+          }
           if (delegate && !index) {
             if (moment && study) input.canvasQuestion.study = study;
             if (cueEdit) input.canvasQuestion.cueEdit = cueEdit;
@@ -4224,6 +4234,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               source.experimentNoteId && index === 1 ? 'Propose one small change on a copy. Explain what it should help the creator notice.' :
               source.experimentNoteId && index === roles.length - 1 ? 'Check the previous suggestion against the unchanged version. Teach the creator what to look or listen for before editing.' :
               source.experimentNoteId && index > 1 ? `Review the ${roles[index - 1].name}’s suggestion from your craft. Pass a risk and a way to isolate it to the ${roles[index + 1].name}.` :
+              input.canvasQuestion.contribution ? 'Write a draft from your saved assignment, a concrete check and a handoff. The creator makes the decision.' :
               delegate && !index ? `Give each person a specific planning assignment in order. Team: ${roles.slice(1).map(member => member.name).join(' → ')}.` :
               delegate ? `Use the assignment from the ${roles[0].name}.${index > 1 ? ' Build on the reply from the ' + roles[index - 1].name + '.' : ''} ${roles[index + 1] ? 'Pass a concrete decision to the ' + roles[index + 1].name + '.' : 'Explain how the creator can test the combined advice.'}` :
               input.canvasQuestion.part?.kind === 'mix' ? 'Choose one way to test the sound comparison. Studio supplies the exact frames and mix order.' :

@@ -1,3 +1,5 @@
+import {reviewDeliveries} from './deliveries.mjs';
+
 const root=document.querySelector('[data-workspace]');
 const $=(label,parent=root)=>parent.querySelector('[data-ws-'+label+']');
 const base=root.dataset.workspace;
@@ -331,6 +333,9 @@ async function compose(){
   else if(root.dataset.wsJob)await choose(root.dataset.wsJob,undefined,false);
 }
 
-if($('decision'))record($('decision'));
+if($('decision')){
+  record($('decision'));
+  reviewDeliveries(root);
+}
 if($('tools'))toolSearch($('tools'));
 if($('request'))void compose();

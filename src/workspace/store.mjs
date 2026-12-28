@@ -6,6 +6,7 @@ import {specialistMessageLimit} from '../specialist-conversations.mjs';
 import {reviewQuestions} from '../review-questions.mjs';
 import {briefLimit,leads} from './suggest.mjs';
 import {workflows} from './workflows.mjs';
+import {readContribution,workShape} from './contribution.mjs';
 
 export const workspaceSchema=`
   CREATE TABLE IF NOT EXISTS crew_workflow (
@@ -129,9 +130,19 @@ export function projectWorkflows(db,write,project,revision){
     const threads=db.prepare(`SELECT d.mission_id AS mission,d.brief_id AS brief,m.title,m.state
       FROM creative_discussion d LEFT JOIN mission m ON m.project_id=d.project_id AND m.id=d.mission_id
       WHERE d.project_id=? AND d.subject=? ORDER BY d.rowid DESC LIMIT 12`).all(p,subject);
-    const tasks=db.prepare(`SELECT t.id,t.specialist,r.state FROM mission_task t
-      LEFT JOIN mission_run r ON r.task_id=t.id WHERE t.mission_id=? ORDER BY t.position`);
-    for(const row of threads)row.tasks=row.mission?tasks.all(row.mission):[];
+    const tasks=db.prepare(`SELECT t.id,t.specialist,r.state,r.answer,
+      t.input->>'$.specialistWork.roleId' AS role,
+      t.input->>'$.canvasQuestion.contribution.shape' AS shape,j.result
+      FROM mission_task t LEFT JOIN mission_run r ON r.task_id=t.id
+      LEFT JOIN local_job j ON j.task_id=t.id AND j.id=r.delivery_id AND j.provider='ollama'
+        AND j.status='completed' AND j.answer=r.answer
+      WHERE t.mission_id=? ORDER BY t.position`);
+    for(const row of threads){
+      row.tasks=row.mission?tasks.all(row.mission).map(task=>{
+        const {result,shape,...item}=task;
+        return {...item,contribution:readContribution(task)};
+      }):[];
+    }
     const decisions=db.prepare(`SELECT d.state,d.result,d.created_at,d.revision,r.label FROM workflow_decision d
       LEFT JOIN revision r ON r.id=d.revision WHERE d.workflow=? ORDER BY d.rowid DESC LIMIT 20`).all(id);
     const children=db.prepare(`SELECT id,version,definition->>'$.title' AS title FROM crew_workflow
@@ -149,7 +160,10 @@ export const workflowReview={
     const {plan,version}=store.workflows.open(p,id);
     const {title,lead,goal,test}=plan;
     const review=draft(plan);
-    return {title,version,lead,...review,
+    const defaults=new Map(workflows.get(plan.key)?.jobs);
+    const shapes=Object.fromEntries(plan.jobs.map(([role,job])=>
+      [role,workShape(plan.key,role,defaults.get(role)===job)]));
+    return {title,version,lead,...review,shapes,
       link:'/workspace/'+id,reopen:'Return to this workflow',
       assembly:[goal,[lead,...review.crew].map(r=>findSpecialist(r).name).join(' → '),test],
       disclosure:'Check the request and assignments before sending. Ordered handoffs share the whole message. Private results, linked revisions and earlier workflows stay here.'};

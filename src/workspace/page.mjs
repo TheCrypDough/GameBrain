@@ -1,4 +1,5 @@
 import {panorama} from './panorama.mjs';
+import {discussions} from './replies.mjs';
 import {workflows} from './workflows.mjs';
 import {destinations} from './directory.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
@@ -148,19 +149,6 @@ function directory({project,capabilities},base,e){
   </section>`;
 }
 
-function discussions({threads},base,e){
-  return `<section class="ws-replies">
-    <div class="ws-line ws-between"><h2>Work in Canvas</h2><a href="">Refresh</a></div>
-    ${threads.length?`<p>Up to 12 recent notes and missions linked to this workflow</p>
-      ${threads.map(t=>t.mission?`<details open>
-        <summary>${e(t.title)} · ${e(t.state==='ready'?'Approved':t.state)}</summary>
-        <a href="${base}/missions/${t.mission}">Open mission →</a>
-        <ol>${t.tasks.map(j=>`<li><a href="${base}/missions/${t.mission}#task-${j.id}">${e(j.specialist)} <span>${e(j.state??'Not started')}</span></a></li>`).join('')}</ol>
-      </details>`:`<a href="${base}/canvas?note=${t.brief}#lc-chat">Open direction note →</a>`).join('')}`:
-      '<p>No Canvas note or mission is linked yet. Start a draft above when you’re ready.</p>'}
-  </section>`;
-}
-
 function records(details,base,e){
   const {entry,decisions,revisions}=details;
   const last=entry.latest;
@@ -200,7 +188,9 @@ function detail(view,base,e){
       ${capabilities.chat?`<a class="ws-run" data-ws-parallel href="${base}/canvas?studioWork=workflow.${id}#independent">Ask separately</a>`:
         `<a class="ws-run" href="${base}/missions?agents=1#scope">Set up crew permissions</a>`}
       ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}">Open ${e(tool.name)}</a>`:''}
-      <a href="${url}">Edit a copy</a><a href="#creator-decision">Record a result</a>
+      <a href="${url}">Edit a copy</a>
+      ${details.threads.length?`<a href="#team-work">Crew replies (${details.threads.reduce((n,t)=>n+t.tasks.filter(r=>r.state==='completed').length,0)})</a>`:''}
+      <a href="#creator-decision">Record a result</a>
     </div>
     <p class="ws-caption">${capabilities.chat?'In order, a lead guides the group through the full brief. Separately, each contributor gets the shared facts and their own assignment if the message is unchanged. Review before sending in Canvas.':
       'Team chat is off. Enable Plan for Local specialist conversations and check Models before asking the team. You can still write a note in Canvas.'}</p>

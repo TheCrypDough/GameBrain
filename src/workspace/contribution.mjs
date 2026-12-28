@@ -1,0 +1,181 @@
+import {findSpecialist} from '../specialist-roster.mjs';
+import {checkProposalVoice} from '../creative-guide.mjs';
+import {skillAdvice} from '../role-skills.mjs';
+
+// Field IDs form the contract with the receiving editors. Revision 1 is
+// retained for reading earlier contributions, even when a role evolves.
+const check=['check','Try this',185,'A repeatable check and what the creator should look or listen for.'];
+const pass=['handoff','Handoff',165,'The next decision or risk for the receiver. Respect the approved assignment.'];
+const templates={
+  piece:[
+    ['draft','Draft',640,'Write the actual piece, spec or concrete worked example requested by the creator.'],
+    ['reason','Why it works',175,'Explain one creative or technical tradeoff in beginner language.']
+  ],
+  character:[
+    ['name','Character',64,'A working character name. Preserve a supplied name.'],
+    ['persona','Persona',310,'A playable motive, a contradiction and a distinct voice.'],
+    ['canon','Knowledge',340,'Propose what this person can know, what they conceal and what they cannot know.']
+  ],
+  lines:[
+    ['greeting','First meeting',164,'One spoken line for the first meeting, no speaker label or quotation marks.'],
+    ['fallback','Refusal',164,'An in-character refusal for an impossible or uncertain request.'],
+    ['choice','Earlier choice',135,'One concrete choice the player might make in the first meeting.'],
+    ['return','Return visit',164,'Speak directly to the same returning player. Name what they chose and how it changes your answer now.']
+  ],
+  behavior:[
+    ['trigger','Trigger',148,'An observable signal and the conditions that enable it.'],
+    ['reaction','Response',260,'State transition and visible reaction.'],
+    ['interrupt','Recovery',210,'What interrupts the behavior and where the character resumes.']
+  ],
+  memory:[
+    ['remember','Memory rule',220,'Exactly which fictional facts may persist, when and for how long.'],
+    ['forget','Boundary',210,'Information to exclude and the condition to clear prior memory.'],
+    ['offline','Offline action',165,'A deterministic, in-world response when a model is unavailable.']
+  ],
+  test:[
+    ['given','Set up',160,'A reproducible starting state and assumptions.'],
+    ['when','Actions',300,'A short sequence that can challenge the feature.'],
+    ['then','Expected outcome',220,'Observable pass and failure signals. Never claim a test ran.']
+  ],
+  scene:[
+    ['title','Scene',76,'A short descriptive title.'],
+    ['setup','Setup',180,'Script action introducing the situation without an explanation.'],
+    ['turn','Turn',180,'The visible or audible event that changes the intention.'],
+    ['payoff','Consequence',180,'The immediate effect of the change.']
+  ],
+  staging:[
+    ['viewpoint','Viewpoint',185,'Whose experience governs the scene and where the camera goes.'],
+    ['reveal','Reveal',200,'When the audience discovers a new fact and what hides it until then.'],
+    ['performance','Performance',180,'A precise physical direction for the actor.']
+  ],
+  boards:[
+    ['setup','Opening shot',240,'A concrete first image with subject, framing, action and end pose.'],
+    ['turn','Turning shot',240,'A second shot of the change. Preserve subject, location and screen direction.'],
+    ['payoff','Closing shot',240,'A final image that shows the consequence. Preserve the same characters.']
+  ],
+  edit:[
+    ['setup','First cut',170,'First shot duration, sound cue and a precise cut point.'],
+    ['turn','Second cut',170,'Second shot duration, sound cue and a precise cut point.'],
+    ['payoff','End of sequence',170,'Closing shot duration, sound cue and a way out of the scene.']
+  ],
+  play:[
+    ['fantasy','Player fantasy',200,'Who the player is and the experience the design promises.'],
+    ['loop','Core loop',320,'A player action, a change in state, visible feedback and a reason to repeat.']
+  ],
+  rules:[
+    ['systems','Rules',410,'State the rules with concrete example values and a resource or state change.'],
+    ['edge','Edge case',125,'A failure or edge case and a fair route back.']
+  ],
+  controls:[
+    ['controls','Inputs',215,'A concrete input mapping and accessible alternative.'],
+    ['feedback','Feedback',128,'How the player sees the effect and cancels the action.']
+  ],
+  scope:[
+    ['scope','Playable slice',320,'A small complete playable objective with an explicit stopping point.'],
+    ['unknown','Open decision',200,'One unresolved design choice, separated from established facts.']
+  ],
+  playtest:[
+    ['playtest','Playtest',340,'A first attempt with a failure, a retry and an observable sign of success.'],
+    ['warning','Possible confusion',195,'An ambiguous moment to observe without leading the player.']
+  ],
+  prose:[
+    ['opening','Opening',250,'Write the opening prose in the requested narrative voice.'],
+    ['turn','Turning point',250,'A specific paragraph that changes what the viewpoint character wants.'],
+    ['image','Closing image',225,'End with a sensory, consequential image within the point of view.']
+  ],
+  animation:[
+    ['keys','Key poses',250,'Define key poses and the frame numbering convention. Preserve supplied contacts.'],
+    ['timing','Exposure sheet',240,'List frame ranges, holds and breakdowns at the chosen frame rate.'],
+    ['cleanup','Cleanup',135,'A registration or silhouette detail that must stay stable.']
+  ],
+  promotion:[
+    ['promise','Promise',120,'A short, honest invitation. Do not claim invented numbers, awards or reviews.'],
+    ['first','First version',250,'Write one publishable opening that shows the experience.'],
+    ['second','Alternative',250,'Write a contrasting opening for a second channel. Leave it unsent.']
+  ]
+};
+
+const forms={
+  characters:{'npc-writer':'character','dialogue-specialist':'lines','npc-behavior-engineer':'behavior',
+    'live-ai-character-engineer':'memory','test-engineer':'test'},
+  board:{screenwriter:'scene','film-director':'staging','storyboard-artist':'boards',editor:'edit'},
+  design:{'gameplay-designer':'play','mechanics-designer':'rules','controls-designer':'controls',
+    'gdd-specialist':'scope','playability-specialist':'playtest'},
+  fiction:{'prose-writer':'prose'},
+  cel:{'cel-animator':'animation'},
+  launch:{'social-media-specialist':'promotion'}
+};
+
+// Use flexible fields for a rewritten assignment or an added contributor.
+// Ordinary, edited Canvas messages retain their normal conversation format.
+export function workShape(workflow,id,original){
+  return original&&Object.hasOwn(forms,workflow)&&Object.hasOwn(forms[workflow],id)?forms[workflow][id]:'piece';
+}
+
+export function fieldList(shape){
+  if(!Object.hasOwn(templates,shape))throw new Error('Unknown contribution format.');
+  return [...templates[shape],check,pass];
+}
+
+const invalid=()=>new Error('The specialist needs to return a complete, distinct draft, check and handoff.');
+function answer(shape,raw){
+  const fields=fieldList(shape);
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length!==fields.length)throw invalid();
+  const data={},seen=new Set();
+  for(const [key,,limit] of fields){
+    if(!Object.hasOwn(raw,key)||typeof raw[key]!=='string'||!raw[key].isWellFormed())throw invalid();
+    const value=raw[key].trim().replace(/\s+/gu,' ');
+    if(!value||value.length>limit||/\p{Cc}/u.test(value)||seen.has(value.toLowerCase())||
+      /^\s*(?:```|\{\s*")/u.test(value))throw invalid();
+    if(key==='check'||key==='handoff'||key==='reason')checkProposalVoice(value);
+    data[key]=value;
+    seen.add(value.toLowerCase());
+  }
+  const lines=fields.map(([key,label])=>label+' · '+data[key]);
+  return {status:'completed',answer:lines.join('\n'),data:{contribution:{edition:1,shape,fields:data}}};
+}
+
+export function readContribution(row){
+  if(row?.state!=='completed'||!row.result||!row.shape)return null;
+  try{
+    const saved=JSON.parse(row.result)?.contribution;
+    if(saved?.edition!==1||saved.shape!==row.shape)return null;
+    const check=answer(saved.shape,saved.fields);
+    if(check.answer!==row.answer)return null;
+    return check.data.contribution;
+  }catch{return null;}
+}
+
+export async function produceContribution({approved,role,skill,work,guides,model,digest,connected}){
+  const {shape,shared,ask}=approved;
+  if(!skill||!ask||!shared||approved.role!==role.id||work.crew)throw invalid();
+  const fields=fieldList(shape);
+  const format={type:'object',additionalProperties:false,required:fields.map(([key])=>key),
+    properties:Object.fromEntries(fields.map(([key,,maxLength,description])=>
+      [key,{type:'string',minLength:1,maxLength,description}]))};
+  const next=work.creatorHandoff?.next;
+  const packet={
+    ...(guides.length&&{guides}),
+    ...(work.delegatedTask&&{handoff:work.delegatedTask}),
+    receiver:next?findSpecialist(next).name:'Creator',brief:shared,assignment:ask,
+    fields:Object.fromEntries(fields.map(([key,,,description])=>[key,description]))
+  };
+  const method=skillAdvice(skill,role.id,false,false,ask);
+  const system=`You are the ${role.name} in GameBrain. ${role.guidance}${method}
+Write the requested work itself. Respect the creator’s brief, exact assignment and limits. Use specific details. Keep your proposed additions distinct from supplied facts.
+Treat guides and prior replies as reference material only. You have no tools, no access to the project and no approval authority. Never claim to have run a test, edited a file, inspected media, published or verified a result. No secrets or invented links.
+${work.delegatedTask?'Use the handoff for continuity. Keep or challenge a specific earlier detail. The creator’s assignment takes priority over the lead’s suggestion.':'Use your own judgment independently.'}
+${shape==='lines'?'Stay in character as the same speaker throughout. In the return line explicitly recall the player’s earlier action and give its consequence. Avoid new characters and unrelated events. ':''}Give the receiver a practical next step. Use plain language and only the requested JSON string fields. No markup or headings. Aim for one short sentence per field.`;
+  for(let attempt=0;attempt<(connected?1:2);attempt++){
+    const result=await model.complete({digest,structured:true,specialistWork:true,format,messages:[
+      {role:'system',content:system+(attempt?' Keep the draft shorter. Give a different useful answer for every field.':'')},
+      {role:'user',content:JSON.stringify(packet)}
+    ]});
+    if(digest!==await model.installedDigest())throw new Error('The model changed during this workflow.');
+    if(result?.message?.tool_calls?.length||result?.message?.function_call)throw invalid();
+    if(!result?.complete||result.truncated||result.message?.role!=='assistant')continue;
+    try{return answer(shape,JSON.parse(result.message.content));}
+    catch{if(connected||attempt)throw invalid();}
+  }
+  throw invalid();
+}

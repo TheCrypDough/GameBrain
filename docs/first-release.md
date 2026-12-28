@@ -188,6 +188,14 @@ Try “Give an NPC a memory that changes the second conversation.” The NPC Wri
 4. Open the corresponding creative tool. Return to the saved workflow for recent linked missions and notes. Open a task for its status and reply. **Save decision** records your observation and an optional revision, independently of review or release approval. Choose a follow-up to link the next workflow. A private result stays out of the next request.
 5. For independent review open the councils on a particular revision. Use the original version for comparisons. Creator decisions remain separate from agent suggestions.
 
+From a signed-in project page, use **Find in project** or Ctrl K (Command K on a Mac). Start the search with `@` for a person, `>` for a workflow or `#` for a tool. Open results in a fresh tab to preserve the page you are editing. From a specialist’s profile use **Workflows with this person**. From an original pitch use **Find a crew for this idea** and choose a passage when the idea exceeds 420 characters.
+
+### Collect drafts from the crew
+
+Send the saved request unchanged. A specialist with a matching assignment can return a draft, a practical check and a handoff. For example the NPC Writer drafts the persona and knowledge boundaries. The Dialogue Specialist writes the greeting, refusal, earlier choice and return line. An ordered exchange also passes along the previous contribution. Editing an assignment in the workspace gives that person an open format. Changing the message in Canvas uses a regular conversation.
+
+Open **Crew replies** in the saved workflow. Refresh to update tasks without replacing a decision you are writing. Select the drafts you want and choose **Save text** or **Save JSON**. These files label the entries as proposed. Check the actual words for sensitive details before sharing. **Use draft in my note** fills an editable result and does not save a decision. A returned plan is never evidence that an engine ran or a release succeeded.
+
 Studio schema 173 adds the saved crew plans and creator decisions. Preserve a stopped backup before upgrading. Restoring older software requires the matching older database. [Workspace checks](../test/workspace.test.mjs) exercise upgrade, recovery, handoff order, independent questions, privacy and revision links.
 
 ### Studio work overview
