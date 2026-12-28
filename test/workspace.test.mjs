@@ -408,6 +408,105 @@ const startLineup=(s,p)=>s.workflows.lineups.save(p,{request:randomUUID(),kind:'
 const roomRequest=({lineup,rows})=>({lineup:lineup.id,request:randomUUID(),
   teams:rows.slice(0,2).map(({position,lead,stamp})=>({position,stamp,method:lead?'ordered':'separate'}))});
 
+test('every workflow prepares a private three-step path that fits the longest brief',async t=>{
+  const {p,s}=await host(t);
+  const runner={localTextConfigured:true,validateTask(){}};
+  for(const [key] of workflows){
+    const {request,plan}=payload(key,'u'.repeat(420));
+    const response=s.producer.prepare(p,{request,plan});
+    const {id,workflow}=response;
+    assert.deepEqual(s.producer.prepare(p,{request,plan}),response);
+    const {advice,rows}=s.producer.room(p,id,runner);
+    assert.equal(rows[1].work.id,workflow);
+    assert.equal(rows[1].key,key);
+    assert.ok(advice?.why&&advice.links,key);
+    assert.equal(advice.links.length,2);
+    assert.ok(advice.links.every((after,n)=>after.position===n+1&&after.fields.every(pair=>
+      rows[n].options.some(item=>item.role===pair.role&&item.field===pair.field))));
+    assert.equal(rows[0].work,undefined);
+    assert.equal(rows[2].work,undefined);
+  }
+  for(const kind of Object.keys(labels).filter(k=>k!=='custom')){
+    for(const topic of kind==='game'?['ordinary','stealth','craft','npc','combat','voxel']:['ordinary']){
+      const {steps}=firstPass(kind,topic);
+      const id=s.workflows.lineups.save(p,{request:randomUUID(),title:'First test',brief:'u'.repeat(420),steps,piece:null,kind});
+      const {advice}=s.producer.room(p,id,runner);
+      assert.ok(advice?.links,kind+' · '+topic);
+    }
+  }
+  assert.equal(s.missions.list(p,10).length,0);
+});
+
+test('a failed linked preparation rolls back, and fresh edits never redirect a queued answer',async t=>{
+  const {p,s,path,send}=await host(t),runner={localTextConfigured:true,validateTask(){}};
+  const {request,plan}=payload('board','Frame a reveal.');
+  assert.equal((await send(path+'/production')).status,400);
+  assert.equal((await send(path+'/production',{request,plan},'https://example.org')).status,403);
+  const invalid=structuredClone(plan);
+  invalid.jobs[0][0]=invalid.lead;
+  assert.equal((await send(path+'/production',{request,plan:invalid})).status,400);
+  assert.equal(s.workflows.lineups.history(p).items.length,0);
+  assert.equal(s.workflows.history(p).items.length,0);
+  const custom=structuredClone(plan);
+  custom.jobs.find(([role])=>role==='storyboard-artist')[1]='Sketch the change from above.';
+  const changed=s.producer.prepare(p,{request:randomUUID(),plan:custom});
+  assert.equal(s.producer.room(p,changed.id,runner).advice?.links,undefined);
+  const {id,workflow}=s.producer.prepare(p,{request,plan});
+  const room=()=>s.producer.room(p,id,runner);
+  const {advice,rows}=room();
+  assert.ok(advice.links);
+  const teams=rows.map(({position,stamp,lead},n)=>({position,stamp,method:lead?'ordered':'separate',
+    ...(n&&{after:advice.links[n-1]})}));
+  const attempt=()=>s.producer.submit(p,{request:randomUUID(),lineup:id,teams},runner);
+  s.workflows.decide(p,workflow,{base:null,state:'continue',result:'My private note',revisionId:null});
+  assert.throws(attempt,{status:409});
+  assert.equal(room().rows[1].receive,false);
+  teams[1].stamp=room().rows[1].stamp;
+  assert.throws(attempt,{status:400});
+  assert.equal(s.missions.list(p,10).length,0);
+});
+
+test('a phone creator keeps their assignments while reviewing an editable suggested handoff',
+  {skip:!browser,timeout:40000},async t=>{
+  const {p,s,origin,cookie,path}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const ui=await app.newPage({viewport:{width:320,height:812},hasTouch:true});
+  const [name,value]=cookie.split('='),errors=[];
+  await ui.context().addCookies([{name,value,url:origin}]);
+  ui.on('pageerror',err=>errors.push(err.message));
+  ui.setDefaultTimeout(6000);
+  const el=k=>ui.locator('[data-pr-'+k+']'),ws=k=>ui.locator('[data-ws-'+k+']');
+  await ui.goto(origin+path+'?job=board');
+  await ws('prepare').waitFor();
+  await ws('prepare').tap();
+  assert.equal(await ui.evaluate(()=>document.activeElement.id),'ws-intent');
+  await ui.locator('#ws-intent').fill('One friend recognizes another at a crowded station.');
+  await ws('goal').fill('Show only the eye contact.');
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
+  await ws('prepare').tap();
+  await el('clear').waitFor();
+  assert.equal(s.missions.list(p,10).length,0);
+  const id=await el('form').getAttribute('data-pr-form');
+  const {rows}=s.workflows.lineups.open(p,id);
+  assert.equal(rows[1].work.goal,'Show only the eye contact.');
+  assert.equal(await ui.locator('[data-pr-pick]:checked').count(),3);
+  assert.match(await el('linked').textContent(),/Opening shot/);
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
+  await el('clear').tap();
+  assert.equal(await ui.locator('[data-pr-pick]:checked').count(),0);
+  assert.ok(await el('send').isDisabled());
+  await el('recommend').tap();
+  await el('after').nth(1).selectOption('');
+  assert.doesNotMatch(await el('linked').textContent(),/Opening shot/);
+  await el('send').tap();
+  await ui.locator('[data-pr-transfer="waiting"]').waitFor();
+  assert.equal(s.missions.list(p,10).length,2);
+  assert.ok(s.missions.list(p,10).every(m=>m.state==='draft'));
+  assert.deepEqual(errors,[]);
+});
+
 test('the Producer binds each model and saves the complete selection or nothing',async t=>{
   const {p,q,s,state}=await host(t),id=startLineup(s,p),calls=[];
   const runner={localTextConfigured:true,validateTask(task,input){calls.push(input.specialistWork.roleId);}};

@@ -76,6 +76,37 @@ export function producerRoom(root,path,request,issue){
     }
   };
 
+  const recommend=el('recommend'),clear=el('clear');
+  function selectRoute(){
+    if(selected().length)return;
+    const steps=JSON.parse(recommend.dataset.prRecommend);
+    for(const row of pending)el('pick',row).checked=true;
+    draw();
+    steps.forEach((after,n)=>{el('after',pending[n+1]).value=after.position;});
+    draw();
+    for(const [n,after] of steps.entries()){
+      const row=pending[n+1];
+      const fields=row.querySelectorAll('[data-pr-field]');
+      fields.forEach(node=>{node.value='';});
+      after.fields.forEach((entry,i)=>{fields[i].value=JSON.stringify(entry);});
+    }
+    draw();
+    if(!steps.every((after,n)=>JSON.stringify(passes(pending[n+1]))===JSON.stringify(after))){
+      clear.onclick();
+      el('alert').textContent='These fields changed. Choose the teams and answers again.';
+    }
+  }
+  if(recommend){
+    recommend.onclick=()=>{selectRoute();jump(clear.hidden?recommend:clear);};
+    clear.onclick=()=>{
+      for(const row of pending){
+        el('pick',row).checked=false;
+        if(el('after',row))el('after',row).value='';
+      }
+      draw();
+      recommend.focus();
+    };
+  }
   function draw(){
     for(const row of pending){
       const separate=mode(row)==='separate';
@@ -88,11 +119,19 @@ export function producerRoom(root,path,request,issue){
     }
     if(!send)return;
     const current=selected();
+    if(recommend){recommend.hidden=!!current.length;clear.hidden=!current.length;}
     const problems=pending.map(row=>connect(row,
       current.filter(source=>Number(source.dataset.prStage)<Number(row.dataset.prStage)),current.includes(row))).filter(Boolean);
     const summaries=current.filter(row=>passes(row)).map(row=>{
       const from=passes(row).position;
-      const items=[...row.querySelectorAll('[data-pr-field]')].filter(n=>n.value).map(n=>n.selectedOptions[0].textContent);
+      const picks=[...row.querySelectorAll('[data-pr-field]')].filter(n=>n.value);
+      const items=[];
+      let previous;
+      for(const pick of picks){
+        const [name,...parts]=pick.selectedOptions[0].textContent.split(' · ');
+        items.push((previous===name?'':name+' · ')+parts.join(' · '));
+        previous=name;
+      }
       return 'Step '+from+' → '+row.dataset.prStage+' · '+items.join(', ');
     });
     el('linked').textContent=problems.length?'Finish the highlighted handoffs below.':
@@ -143,6 +182,10 @@ export function producerRoom(root,path,request,issue){
     }else el('alert').textContent='The assignments changed. Choose the remaining steps again.';
   }
   draw();
+  if(recommend&&location.hash==='#linked'&&!draft){
+    if(!selected().length)selectRoute();
+    history.replaceState(history.state,'',location.pathname+location.search);
+  }
   if(!send)return;
   el('return').onclick=()=>jump(send.disabled?el('jump'):send);
   let pendingRequest=false;
