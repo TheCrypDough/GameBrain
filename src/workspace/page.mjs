@@ -304,7 +304,8 @@ function detail(view,base,e){
   return `<div class="ws-top">
     <a href="${base}/workspace">← Workspace</a>
     ${view.replay?`<a href="${base}/encounters/${view.replay.take}/runs/${view.replay.run}?tick=${view.replay.tick}">Review run ${view.replay.number} · tick ${view.replay.tick} →</a>`:''}
-    ${entry.parent?`<a href="${base}/workspace/${entry.parent}">Previous step</a>`:''}
+    ${plan.discussion?`<a data-room-parent href="${base}/workspace/${plan.discussion.workflow}?room=${plan.discussion.turn}">← Earlier conversation</a>`:
+      entry.parent?`<a href="${base}/workspace/${entry.parent}">Previous step</a>`:''}
     <span class="ws-kicker">Workflow ${pad(version)} · ${status[latest?.state]??'Planned'}</span>
     <h1>${e(title)}</h1>
     ${view.replay?`<div class="ws-next"><strong>Game clock · tick ${view.replay.tick}</strong>

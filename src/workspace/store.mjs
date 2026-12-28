@@ -1,4 +1,5 @@
 import {inviteDepartments} from './meeting.mjs';
+import {matchBrief} from '../crew-vocabulary.mjs';
 import {confirmedOrder} from './conversation.mjs';
 import {lineupReplies,gather,sheetReplies} from './collect.mjs';
 import {fingerprint} from '../subscriptions/host.mjs';
@@ -154,6 +155,46 @@ export function projectWorkflows(db,write,project,revision){
     const {key,lead,goal,test,jobs}=workflows.get('intercut');
     return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{cut,passes});
   }
+  function followMeeting(p,parent,data){
+    fields(data,'key','turn','who','brief','selected','teach');
+    const {turn,who,selected,teach}=data;
+    check(uuid(parent)&&uuid(turn)&&typeof teach==='boolean'&&Array.isArray(selected)&&
+      (who===null?!teach:typeof who==='string'),'Choose this meeting or one of its speakers.');
+    const brief=clean(data.brief,'Question',briefLimit);
+    const source=details(p,parent,turn);
+    const thread=source.threads.find(item=>item.mission===turn&&item.connected);
+    check(thread&&source.entry.plan.meeting,'Open the connected meeting before continuing.',404);
+    const previous=source.entry.plan;
+    let plan;
+    if(who){
+      check(thread.tasks.some(item=>item.role===who),'Choose one person from this conversation.');
+      check(!matchBrief(brief).omitted.includes(who),'Choose a speaker you have not excluded.');
+      plan=individualPlan(who,brief,teach);
+    }else{
+      const departments=previous.meeting.all?'all':previous.jobs.slice(1,-2).map(([role])=>role);
+      plan=inviteDepartments({target:previous.meeting.target,departments,brief},project(p).media);
+      const pool=previous.meeting.jobs;
+      if(pool){
+        plan.meeting.jobs=plan.meeting.jobs.filter(([role])=>pool.some(([id])=>role===id));
+        check(plan.meeting.jobs.length,'The follow-up excludes all remaining makers. Start a new meeting to change the roster.');
+      }
+      check(plan.lead===previous.lead&&previous.jobs.length===plan.jobs.length&&
+        previous.jobs.every(([role],i)=>role===plan.jobs[i][0]),'The agenda changed. Open a new meeting.',409);
+      // Reuse just the saved routes. Never forward a hidden field, previous
+      // decision or original request to a participant of this next turn.
+      const passes=previous.sequence.flatMap(seat=>seat.read.map(item=>[item.from,item.key,seat.id]));
+      plan=sequencePlan(plan,passes);
+    }
+    if(selected.length){
+      const pool=sourceParts(source).filter(part=>!part.sheet&&part.mission===turn&&
+        thread.tasks.some(task=>task.id===part.task&&task.contribution));
+      plan.inputs=selectedParts(pool,selected);
+    }
+    plan.discussion={workflow:parent,turn};
+    const excess=draft(plan).question.length-specialistMessageLimit;
+    check(excess<=0,'Shorten the question or remove at least '+excess+' characters of selected replies.');
+    return plan;
+  }
   function writePlan(p,body,transaction,cinema){
     return lineupWriter(db,write,transaction)(()=>{
       project(p);
@@ -165,7 +206,10 @@ export function projectWorkflows(db,write,project,revision){
       const hasInputs=body.plan&&Object.hasOwn(body.plan,'take');
       const {take,...rest}=hasInputs?body.plan:{};
       let plan;
-      if(body.plan?.key==='department-call'){
+      if(body.plan?.key==='follow-meeting'){
+        check(!Object.hasOwn(body,'stage'),'Save a follow-up outside the production lineup.');
+        plan=followMeeting(p,parent,body.plan);
+      }else if(body.plan?.key==='department-call'){
         fields(body.plan,'key','brief','departments','target');
         check(!Object.hasOwn(body,'stage'),'Open a separate meeting before the next step.');
         plan=inviteDepartments(body.plan,project(p).media);
@@ -336,7 +380,10 @@ export function projectWorkflows(db,write,project,revision){
     const children=db.prepare(`SELECT id,version,definition->>'$.title' AS title FROM crew_workflow
       WHERE project_id=? AND parent=? ORDER BY version DESC LIMIT 12`).all(p,id);
     const revisions=db.prepare('SELECT id,label FROM revision WHERE project_id=? ORDER BY rowid DESC LIMIT 40').all(p);
-    return {entry,threads,decisions,children,revisions,room:specialistMessageLimit-draft({...entry.plan,locks:[]}).question.length};
+    const followups=only&&entry.plan.meeting?db.prepare(`SELECT id,version,definition->>'$.title' AS title,
+      definition->>'$.brief' AS brief FROM crew_workflow WHERE project_id=? AND parent=?
+      AND definition->>'$.discussion.turn'=? ORDER BY version DESC LIMIT 6`).all(p,id,only):null;
+    return {entry,threads,decisions,children,revisions,...(followups&&{followups}),room:specialistMessageLimit-draft({...entry.plan,locks:[]}).question.length};
   }
   function lessons(p,before=null){
     check(before===null||Number.isSafeInteger(before)&&before>0);

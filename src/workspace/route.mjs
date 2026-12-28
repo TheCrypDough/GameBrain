@@ -31,7 +31,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     if(query.has('updates'))return reply(response,conversation);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'");
-    return page(response,render({project,conversation}));
+    return page(response,render({project,conversation:{...conversation,request:randomUUID()}}));
   }
   if(query.has('meeting')){
     if(section||query.size!==1||request.method!=='GET')invalid();

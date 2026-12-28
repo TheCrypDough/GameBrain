@@ -2782,7 +2782,7 @@ test('a conversation room follows only its connected mission and keeps a live se
   }
   assert.equal(s.workflows.details(p,saved.id).threads.some(th=>th.mission===mission),false);
   assert.equal((await page.request.get(orig+'?updates='+mission)).status(),200);
-  await page.locator('.tk-compose button').tap();
+  await page.locator('[data-mt-submit]').tap();
   await page.locator('[data-mt-review]').waitFor();
   assert.equal(await page.locator('[data-ws-line]:checked').getAttribute('value'),choice);
   await page.locator('form[data-ws-solo] button[value=save]').tap();
@@ -2791,6 +2791,69 @@ test('a conversation room follows only its connected mission and keeps a live se
   assert.equal(child.plan.inputs.length,1);
   assert.equal(sourceKey(child.plan.inputs[0]),choice);
   assert.equal(child.plan.inputs[0].mission,mission);
+  assert.deepEqual(errors,[]);
+});
+
+test('a reply from a conversation quotes exact proposal fields and preserves an editable question on a phone',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
+  const {s,p,scopeId,runner,worker}=await localCrewHost(t,'board',false,'mission');
+  const plan={key:'department-call',target:'board',brief:'The original question excludes the Editor. Skip the Editor.',
+    departments:['cinematics-editorial-lead']};
+  const saved=s.workflows.save(p,{request:randomUUID(),parent:null,plan});
+  const draft=studioWorkReview(s,p,'workflow.'+saved.id);
+  function start(){
+    const turn=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+      roleIds:draft.crew,handoffLead:draft.lead,studioWork:draft.subject,reviewDraft:draft,question:draft.question},()=>{});
+    s.missions.authorize(p,turn,'mission',s.missions.details(p,turn).reviewKey);
+    return turn;
+  }
+  const turn=start();
+  for(let i=0;i<15&&await worker.tick();i++)await runner.stop();
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  await page.locator('[data-meeting-room]').tap();
+  const el=k=>page.locator('[data-tk-'+k+']');
+  const director=el('speakers').locator('li').nth(1);
+  await director.locator('.tk-answer input').first().check();
+  await director.locator('button.tk-direct').tap();
+  assert.equal(await el('who').inputValue(),'creative-director');
+  await el('wish').selectOption('learn');
+  await el('quote').tap();
+  assert.equal(await el('text').inputValue(),plan.brief);
+  const brief='Explain how to hold the reveal without losing momentum.';
+  await el('text').fill(brief);
+  await el('refresh').tap();
+  await el('next').tap();
+  await el('answer').tap();
+  assert.equal(await el('text').inputValue(),brief);
+  assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+  await el('save').tap();
+  await page.waitForURL(/\/workspace\/[a-f0-9-]{36}$/u);
+  const savedReply=s.workflows.open(p,page.url().split('/').at(-1));
+  assert.ok(savedReply.plan.teach);
+  assert.equal(savedReply.plan.jobs[0][0],'creative-director');
+  assert.equal(savedReply.plan.inputs.length,1);
+  const ref=sourceKey(savedReply.plan.inputs[0]);
+  const note=studioWorkReview(s,p,'workflow.'+savedReply.id);
+  assert.ok(!note.question.includes(plan.brief));
+  assert.ok(note.question.includes(brief));
+  assert.equal(s.missions.list(p,10).length,1);
+  await page.locator('[data-room-parent]').tap();
+  assert.match(await el('history').textContent(),/Explain how to hold/u);
+  const data={key:'follow-meeting',turn,who:null,brief:'Make this readable on a phone.',teach:false,selected:[ref]};
+  const save=(plan,request=randomUUID())=>s.workflows.save(p,{request,parent:saved.id,plan});
+  const request=randomUUID();
+  const group=save(data,request);
+  assert.equal(save(data,request).id,group.id);
+  assert.deepEqual(group.plan.sequence,saved.plan.sequence);
+  assert.ok(!group.plan.meeting.jobs.some(([id])=>id==='editor'));
+  assert.equal(group.plan.inputs.length,1);
+  assert.deepEqual(group.plan.discussion,{workflow:saved.id,turn});
+  assert.throws(()=>save({...data,brief:'Different'},request),{status:409});
+  for(const patch of [{who:'editor'},{who:'creative-director',brief:'Skip the Creative Director.'},
+    {turn:randomUUID()},{turn:start()},{teach:true},{selected:[ref,ref]},{take:[ref]},{selected:['unrelated']}]){
+    assert.throws(()=>save({...data,...patch}));
+  }
+  assert.equal(save({...data,who:'producer-coordinator',selected:[]}).plan.inputs,undefined);
   assert.deepEqual(errors,[]);
 });
 
