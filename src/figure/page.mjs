@@ -32,7 +32,8 @@ export function actorContent({project,view},e){
       <div class="ac-save">
         <label class="ac-name"><span class="sr-only">Take name</span><input data-actor="name" maxlength="80" required value="${e(d.name)}" dir="auto"></label>
         <button class="ac-main" data-ac-save${historic?' hidden':''}>${saved?'Save v'+(saved.version+1):'Save take'}</button>
-        ${saved?`<button data-ac-fork>Save as new</button>`:''}
+        ${saved?`<a href="${studio}/${saved.id}/film" data-ac-film>Film this take →</a>
+        <button data-ac-fork>Save as new</button>`:''}
       </div>
     </header>
     <div class="ac-status">

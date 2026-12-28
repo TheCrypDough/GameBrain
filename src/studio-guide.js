@@ -122,6 +122,12 @@
     ['Look for a trap', 'Even when one route works, a different purchase might strand the player. Check both and try the proposed turns.', '[data-sy="check"]'],
     ['Keep a version', 'Save the rules and this run together. New & files can export an editable copy for another project.', '[data-sy="save"]']
   ]);
+  if (find('[data-actor-shot]')) add('Film a performance', [
+    ['Frame the action', 'Use a wide view for a running start or vertical for a close gesture. Choose a backdrop that separates the outline from the scene.', '[data-shot-option="frame"]'],
+    ['Direct the camera', 'Set the first angle. Choose End camera and ease closer to a reaction. Play it once. To keep the composition still, stop on a favorite frame and choose Hold this angle.', '[data-shot-point="end"]'],
+    ['Keep both versions', 'Save a shot, then try a new framing. Each shot remembers this performance and its own camera settings.', '[data-shot-save]'],
+    ['Finish the shot', 'On a host with movie rendering, render the saved shot. Open a rough cut to add a voice or cut to the next shot.', '[data-shot-render]:not([hidden]), [data-shot-editor]:not([hidden]), [data-shot-cut]:not([hidden]), [data-shot-save]']
+  ]);
   if (find('[data-performance]')) add('Direct a full-body performance', [
     ['Start with the gesture', 'Watch the walk from the side. Scrub until the heel lands. Test the weight shift in silhouette before adding detail.', '[data-ac-side]'],
     ['Dress the actor', 'Under Actor choose proportions and a face. Wardrobe changes the outfit and fabric colors. Look for hands or pockets disappearing during the motion.', '[data-ac-tab="body"]'],

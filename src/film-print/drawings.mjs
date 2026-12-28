@@ -9,7 +9,7 @@ export async function printDrawings(job,host,sequence){
   const {record,check,save}=job;
   const {progress,scratchRoot,pageFor,executable,probe,browser,env}=host;
   const {modules,plan,width,height,frames,fps,exposures,filename}=sequence;
-  const budget=60000+180*frames;
+  const budget=60000+(sequence.webgl?620:180)*frames;
   let work,engine,timer;
   try{
     check();
@@ -43,6 +43,7 @@ export async function printDrawings(job,host,sequence){
       {id:record.id,frames,fps,width,height,bytes:output.bytes,runtime});
   }catch(error){
     if(error instanceof StudioError)throw error;
+    if(sequence.webgl)throw new StudioError('Check WebGL 2 in local Chromium, FFmpeg and ffprobe. The saved shot is unchanged.',409);
     throw new StudioError('Could not finish the movie. Check local Chromium, FFmpeg and ffprobe. Your saved work is unchanged.',409);
   }finally{
     clearTimeout(timer);
