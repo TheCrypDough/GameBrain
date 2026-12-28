@@ -116,6 +116,8 @@ import { moveRoute } from './moves/route.mjs';
 import { referenceRoute } from './references/route.mjs';
 import { serveShotReview,shotRoute as sourceShotRoute } from './shot-review/route.mjs';
 import { sourceShotPage } from './studio-pages.mjs';
+import {serveLook} from './look/route.mjs';
+import {lookPage} from './studio-pages.mjs';
 import {serveCoverTrials} from './covers/route.mjs';
 import { serveFrameNotes } from './frame-notes/route.mjs';
 import { serveRecordingEdit } from './edits/route.mjs';
@@ -315,6 +317,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./motion/launch.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./shot-review/shots.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./edits/editor.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./look/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./covers/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./frame-notes/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./auditions/auditions.css', import.meta.url), 'utf8') + '\n' +
@@ -349,6 +352,7 @@ const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
+  'look/client.mjs','look/profiles.mjs','look/grade.mjs','look/monitor.mjs','look/study.mjs','look/artwork.mjs',
   'covers/client.mjs','covers/model.mjs','covers/picture.mjs','covers/feedback.mjs','covers/feedback-client.mjs','covers/compose-feedback.mjs',
   'frame-notes/client.mjs','frame-notes/notes.mjs','frame-notes/draw.mjs','frame-notes/transport.mjs','frame-notes/exchange.mjs','frame-notes/cover-still.mjs','frame-notes/match.mjs',
   'edits/editor.js','edits/timeline.mjs','edits/labels.mjs','edits/lettering.mjs','edits/label-editor.mjs','edits/monitor.js','edits/pauses.mjs',
@@ -476,6 +480,7 @@ const castingRoute = new RegExp(`^/studio/projects/(${uuid})/casting(?:/(${uuid}
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const iconRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/icons(?:/(image))?$`);
+const lookRoute = new RegExp(`^/studio/projects/(${uuid})/look(?:/(${uuid})|/version/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
 const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(?:/(draft|inspect|replace))?)?$`);
 const artGenerationRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/generate(?:/([a-f0-9]{64})/(preview|library))?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
@@ -2178,6 +2183,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }
+        const look=path.match(lookRoute);
+        if(look){
+          back='/studio/projects/'+look[1]+'/look';
+          return await serveLook(look,{request,response,store,libraryFiles,query:url.searchParams,formData,page,
+            render:lookPage,reply:canvasReply,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
         const coverTest=path.match(coverTrialRoute);
         if(coverTest){
           back='/studio/projects/'+coverTest[1]+'/content/covers';
@@ -3572,10 +3585,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const projectUrl = `/studio/projects/${projectId}`;
           back = projectUrl + '/art-direction/generate';
           if (method === 'GET' && !action) {
-            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
+            const activeLook=store.looks.current(projectId);
+            const script=activeLook?"; script-src 'self'":"";
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'${script}`);
             const [sorceressReady, googleReady] = libraryFiles ? await Promise.all([runner.sorceressReady?.(), runner.googleImageReady?.()]) : [];
             return page(response, artGenerationPage(project, { sorceress: sorceressReady, google: googleReady },
-              store.content.generatedArt(projectId), store.missions.scope(projectId)));
+              store.content.generatedArt(projectId), store.missions.scope(projectId), activeLook));
           }
           if (!libraryFiles) throw new StudioError('Generated image storage is unavailable on this host.', 409);
           if (method === 'POST' && !action) {

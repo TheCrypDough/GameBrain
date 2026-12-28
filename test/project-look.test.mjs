@@ -1,0 +1,182 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
+import {once} from 'node:events';
+import {mkdtemp,mkdir,rm,readFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createStudioServer} from '../src/studio-server.mjs';
+import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
+import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
+import {createLibraryFiles} from '../src/library-files.mjs';
+import {googleImageSpecialist} from '../src/google-image-runner.mjs';
+import {lookBrief,mixGrade,startingLook,techniques,worlds,readLook} from '../src/look/profiles.mjs';
+import {colorCube,gradePixels} from '../src/look/grade.mjs';
+
+const project=(s,media)=>s.createProject({title:'Untitled',creator:'Team',description:'Compare lighting',media});
+const proposal=()=>({...startingLook('anime'),name:'Paper lights',world:'future',direction:'Focus on the hand.'});
+const first=()=>({action:'adopt',source:null,base:null,look:proposal()});
+
+test('techniques, worlds and palette combinations make portable, bounded, original directions',()=>{
+  const colors=new Uint8ClampedArray([0,255,120,30,112,82,67,0,77,211,54,255,13,0,124,170]);
+  const results=new Set();
+  for(const name of Object.keys(techniques)){
+    const look={...startingLook(name),name};
+    const output=gradePixels(colors,2,2,look);
+    results.add([...output].join(','));
+    assert.deepEqual(output.filter((v,i)=>i%4===3),colors.filter((v,i)=>i%4===3));
+    for(const accent of Object.keys(techniques)){
+      for(const world of Object.keys(worlds)){
+        const mixed={...look,accent,mix:accent===name?0:50,world,direction:'a'.repeat(480),avoid:'x'.repeat(240),...mixGrade(name,accent,50)};
+        assert.deepEqual(readLook(mixed),mixed);
+        assert.ok(lookBrief(mixed).length<1800);
+      }
+    }
+  }
+  assert.equal(results.size,Object.keys(techniques).length);
+  const plain=startingLook('custom');
+  assert.deepEqual(gradePixels(colors,2,2,plain),colors);
+  const table=colorCube(plain).trim().split('\n').slice(5);
+  assert.equal(table.length,33**3);
+  assert.equal(table[32],'1.000000 0.000000 0.000000');
+  assert.equal(table.at(-1),'1.000000 1.000000 1.000000');
+  assert.throws(()=>readLook({...proposal(),primary:['anime']}));
+  assert.throws(()=>readLook({...proposal(),palette:['#ab']}));
+});
+
+test('an upgrade, a separate saved look and a relocated backup preserve the creator’s project choice',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-look-'));
+  t.after(()=>rm(root,{force:true,recursive:true}));
+  const from=join(root,'source'),to=join(root,'destination'),archive=join(root,'backup'),path=join(from,'studio.sqlite');
+  await mkdir(join(from,'library'),{recursive:true});
+  const old=openStudio(path),p=project(old,'film'),other=project(old,'game');old.close();
+  const prior=new DatabaseSync(path);
+  prior.exec('DROP TABLE project_look_choice; DROP TABLE project_look; PRAGMA user_version=171;');prior.close();
+  const studio=openStudio(path);
+  const {looks}=studio;
+  assert.equal(looks.current(p),null);
+  const one=looks.save(p,first());
+  const two=looks.save(p,{action:'save',source:one.active.id,base:one.base,look:{...proposal(),name:'Ink'}});
+  assert.equal(two.selected.version,2);
+  assert.deepEqual(two.active,one.active);
+  assert.throws(()=>looks.save(other,{...first(),source:one.active.id}),{status:404});
+  assert.throws(()=>looks.save(p,first()),{status:409});
+  const choose={action:'choose',source:two.selected.id,base:two.base};
+  const three=looks.save(p,choose);
+  assert.throws(()=>looks.save(p,choose),{status:409});
+  assert.equal(three.active.source,one.active.id);
+  studio.close();
+  assert.equal((await backupStudio(from,archive)).schema,studioSchemaVersion);
+  await restoreStudioBackup(archive,to);
+  const copy=openStudio(join(to,'studio.sqlite'));
+  try{
+    assert.deepEqual(copy.looks.current(p),two.selected);
+    assert.deepEqual(copy.looks.open(p,two.selected.source),one.active);
+    assert.equal(copy.looks.current(other),null);
+    assert.equal(copy.looks.save(p,{action:'choose',source:null,base:three.base}).active,null);
+    assert.equal(copy.looks.page(p).rows.length,2);
+  }finally{copy.close();}
+});
+
+async function host(t){
+  const state=await mkdtemp(join(tmpdir(),'gb-look-host-'));
+  const s=openStudio(':memory:'),p=project(s,'game'),q=project(s,'film'),key=randomUUID();
+  const libraryFiles=createLibraryFiles({storageDirectory:state});
+  s.missions.saveScope(p,{workspace:state,mode:'mission',agentIds:[googleImageSpecialist.id],actions:['build']});
+  const server=createStudioServer({store:s,accessKey:key,libraryFiles,missionDispatch:false,
+    runner:{validateTask(){},googleImageReady:()=>true}}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(async()=>{server.closeAllConnections();server.close();s.close();await rm(state,{recursive:true,force:true,maxRetries:3});});
+  const origin='http://127.0.0.1:'+server.address().port;
+  let cookie='';
+  const send=(path,body,from=origin)=>fetch(origin+path,{redirect:'manual',
+    headers:{cookie,origin:from,accept:'application/json'},...(body?{method:'POST',body:new URLSearchParams(body)}:{})});
+  cookie=(await send('/studio/sign-in',{key})).headers.get('set-cookie').split(';')[0];
+  return {s,p,q,cookie,origin,send,path:'/studio/projects/'+p+'/look'};
+}
+test('only signed-in same-origin creators can choose a validated look on a project',async t=>{
+  const {path,origin,send,q}=await host(t);
+  assert.equal((await fetch(origin+path,{redirect:'manual'})).status,303);
+  const submit=body=>({data:JSON.stringify(body)});
+  assert.equal((await send(path,submit(first()),'https://example.org')).status,403);
+  for(const patch of [{name:' '},{mix:51},{primary:'__proto__'},{direction:'x'.repeat(481)},
+    {grade:{...proposal().grade,ink:500}},{world:null},{ref:'private'},{asset:randomUUID()}]){
+    assert.equal((await send(path,submit({...first(),look:{...proposal(),...patch}}))).status,400);
+  }
+  const res=await send(path,submit(first()));
+  assert.equal(res.status,200);
+  const {active}=await res.json();
+  assert.equal(active.version,1);
+  assert.equal((await send(path+'/'+active.id)).status,200);
+  assert.equal((await send('/studio/projects/'+q+'/look/'+active.id)).status,404);
+  assert.doesNotMatch(await (await send('/')).text(),/Paper lights/);
+  assert.equal((await send(path,submit(first()))).status,409);
+});
+
+const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('adjust a private frame, save, export, reopen and explicitly add the brief to artwork',{skip:!browser,timeout:35000},async t=>{
+  const {s,p,cookie,origin,path}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true,acceptDownloads:true});
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{url:origin,name,value}]);
+  const errors=[],posts=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{
+    if(!r.url().startsWith(origin)&&!r.url().startsWith('blob:'))errors.push(r.url());
+    if(r.method()==='POST')posts.push(r.postData());
+  });
+  page.setDefaultTimeout(5500);
+  const el=k=>page.locator('[data-'+k+']');
+  const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.goto(origin+path);
+  await el('primary').selectOption('anime');
+  await el('world').selectOption('future');
+  await el('accent').selectOption('gouache');
+  await el('mix').fill('18');
+  await fits();
+  const capture=()=>el('display').evaluate(c=>c.toDataURL());
+  await el('before').click();
+  const original=await capture();
+  await el('after').click();
+  assert.notEqual(await capture(),original);
+  const open=async data=>el('file').setInputFiles({name:'private-frame.png',mimeType:'image/png',buffer:Buffer.from(data.split(',')[1],'base64')});
+  await open(original);
+  await page.getByText(/Local image · 960/).waitFor();
+  await page.locator('[data-pane=grade]').click();
+  await page.locator('[data-grade=ink]').fill('88');
+  await page.locator('[data-pane=brief]').click();
+  await el('name').fill('Ink & fire');
+  await el('direction').fill('Keep the face visible.');
+  assert.equal(posts.length,0);
+  await el('use').click();
+  await page.waitForURL(origin+path+'/*');
+  const current=s.looks.current(p);
+  assert.equal(current.look.grade.ink,88);
+  assert.equal(current.look.world,'future');
+  assert.equal(posts.length,1);
+  assert.doesNotMatch(posts.join(''),/private-frame|data%3A|base64/);
+  await page.setViewportSize({width:1280,height:820});
+  await page.getByText('Export or import').click();
+  const output=async kind=>{
+    const [file]=await Promise.all([page.waitForEvent('download'),el(kind).click()]);
+    return readFile(await file.path());
+  };
+  assert.equal((await output('png')).readUInt32BE(16),960);
+  const recipe=await output('recipe');
+  assert.deepEqual(JSON.parse(recipe).look,current.look);
+  await fits();
+  await page.reload();
+  assert.equal(await el('name').inputValue(),'Ink & fire');
+  await page.locator('[data-pane=brief]').click();
+  await el('generate').click();
+  const prompt=page.locator('textarea[name=prompt]');
+  await prompt.fill('The first landing.');
+  await page.getByRole('button',{name:'Add project look'}).click();
+  assert.equal(await prompt.inputValue(),'The first landing.\n\n'+lookBrief(current.look));
+  assert.equal(posts.length,1);
+  assert.deepEqual(errors,[]);
+});

@@ -335,7 +335,9 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 171;
+import {lookSchema,projectLooks} from './look/store.mjs';
+
+export const studioSchemaVersion = 172;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -551,6 +553,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         ) STRICT;
         PRAGMA user_version = 171;
       `);
+      if (version <= 171) db.exec(lookSchema);
     });
   } catch (error) {
     db.close();
@@ -1378,6 +1381,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     scoutFilms:scoutFilms(db,write,locations,library),
     blocks:blockStore(db,write,library),
     roomMovies,
+    looks:projectLooks(db,write,project),
     coverTrials:coverTrials(db,write,artDirection),
     frameNotes:frameNotebook(db,write,library,roomMovies),
     angles:angleBook(db,write,library.places.rooms),

@@ -1,0 +1,104 @@
+import {controls,stops,techniques,worlds} from './profiles.mjs';
+
+export function lookContent({project,images,view},e){
+  const path='/studio/projects/'+project.id;
+  const keys=Object.entries(techniques).map(([id,t])=>`<option value="${id}">${t.name}</option>`).join('');
+  const swatches=stops.map((s,i)=>`<label><input type="color" data-swatch="${i}">${s}</label>`).join('');
+  return `<div class="look" data-look-studio="${e(JSON.stringify(view))}" data-root="${path}/look">
+    <div class="lk-heading">
+      <div><a class="lk-back" href="${path}">← ${e(project.title)}</a><h1>Look Studio</h1></div>
+      <div class="lk-switch">
+        <button data-current title="Return to the project look"></button>
+        <label>Versions<select data-versions aria-label="Saved looks"></select></label>
+      </div>
+    </div>
+    <noscript>Enable JavaScript to compare looks and save a visual direction.</noscript>
+    <div class="lk-grid">
+      <div class="lk-monitor">
+        <div class="lk-source">
+          <select data-source aria-label="Preview source">
+            <option value="">Light and material study</option>
+            ${images.map(i=>`<option value="/studio/library/assets/${i.asset_id}/versions/${i.id}/preview">${e(i.title+' · '+i.label)}</option>`).join('')}
+          </select>
+          <button data-import>Open image or clip</button>
+          <input type="file" hidden data-file accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime">
+        </div>
+        <div class="lk-stage">
+          <canvas data-display width="960" height="540" aria-label="Look comparison"></canvas>
+          <video data-clip muted playsinline hidden></video>
+        </div>
+        <label data-seek-row hidden>Choose a frame <output data-time></output><input type="range" data-seek min="0" max="0" step="0.01" value="0"></label>
+        <div class="lk-wipe">
+          <button data-before>Original</button>
+          <input aria-label="Original on the left, treatment on the right" type="range" min="0" max="100" value="0" data-wipe>
+          <button data-after>Graded</button>
+        </div>
+        <p data-image-line></p>
+        <div class="lk-name">
+          <input aria-label="Look name" maxlength="64" placeholder="Name your look" data-name>
+          <button data-save>Save version</button><button class="lk-use" data-use>Use for project</button>
+        </div>
+        <p data-notice role="status"></p>
+        <div class="lk-more">
+          <details><summary>Export or import</summary>
+            <div class="lk-actions">
+              <button data-png>Graded PNG</button><button data-cube>Color LUT</button>
+              <button data-recipe>Look file</button><button data-read>Import look</button>
+              <input type="file" hidden data-recipe-file accept=".json,application/json">
+            </div>
+            <p>The PNG includes every effect at the preview size. The 33³ .cube file carries the display RGB grade. Ink, glow, grain and pixel size need the look file, which includes your written direction.</p>
+          </details>
+          <details><summary>Project settings</summary>
+            <p>Use a look to make it available to this project’s crew. Existing art, conversations and releases stay as they are.</p>
+            <button data-clear>Clear project look</button>
+          </details>
+        </div>
+      </div>
+      <div class="lk-edit">
+        <div class="lk-tabs" role="group" aria-label="Look controls">
+          <button data-pane="technique" aria-pressed="true">Style</button>
+          <button data-pane="grade" aria-pressed="false">Color</button>
+          <button data-pane="brief" aria-pressed="false">Crew brief</button>
+        </div>
+        <section data-panel="technique">
+          <label>Technique<select data-primary>${keys}</select></label>
+          <div class="lk-rail" aria-label="Technique previews">
+            ${Object.entries(techniques).map(([id,t])=>`<button type="button" data-preset="${id}"><canvas width="144" height="81" aria-hidden="true"></canvas>${t.name}</button>`).join('')}
+          </div>
+          <label>World design<select data-world>${Object.entries(worlds).map(([id,[name]])=>`<option value="${id}">${name}</option>`).join('')}</select></label>
+          <div class="lk-mix">
+            <label>Blend with<select data-accent>${keys}</select></label>
+            <label>Mix <output data-percent></output><input type="range" data-mix min="0" max="50"></label>
+          </div>
+          <div class="lk-stops">${swatches}</div>
+          <p class="lk-guide" data-shape></p>
+          <p>Blend two approaches, then tune Color. Changing the mix resets the palette and grade. World design guides the crew.</p>
+        </section>
+        <section data-panel="grade" hidden>
+          <div class="lk-controls">${Object.entries(controls).map(([id,[label,min,max]])=>
+            `<label>${label} <output data-value="${id}"></output><input data-grade="${id}" type="range" min="${min}" max="${max}"></label>`).join('')}
+          </div>
+          <button data-reset>Reset color to style</button>
+        </section>
+        <section data-panel="brief" hidden>
+          <label>Your direction<textarea data-direction rows="3" maxlength="480" placeholder="What should the audience notice first?"></textarea></label>
+          <label>Avoid<textarea data-avoid rows="2" maxlength="240" placeholder="Details that would break the illusion"></textarea></label>
+          <div data-plan></div>
+          <details><summary>Artwork prompt</summary>
+            <textarea aria-label="Artwork prompt" data-prompt rows="7" readonly></textarea>
+            <button data-copy>Copy direction</button>
+          </details>
+          <p><a data-generate href="${path}/art-direction/generate">Generate artwork</a> · <a href="${path}/team">Meet the crew</a></p>
+        </section>
+      </div>
+    </div>
+    <p class="lk-footer">The preview changes color and texture. The brief covers shape, lighting and animation. Local images and video frames stay on this device.</p>
+    </div><script type="module" src="/look/client.mjs"></script>`;
+}
+
+export function artworkDirection(current,e){
+  return current?`<aside class="lk-art" data-saved-look="${e(JSON.stringify(current.look))}">
+    <strong>${e(current.look.name)} · v${current.version}</strong>
+    <span>Review the visual direction before adding it to a prompt.</span>
+    <a href="../look">Open Look Studio</a></aside><script type="module" src="/look/artwork.mjs"></script>`:'';
+}

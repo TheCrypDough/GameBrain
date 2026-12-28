@@ -66,6 +66,12 @@
   const settings = ['Find a working client', 'Open Providers & models from the project team. Check ChatGPT through Codex, Claude through Claude Code or Google through Antigravity. Refresh after signing in on the host. A listed model still needs a successful reply.', '.provider-strip, a[href$="/providers"], a[href$="/team"]'];
   const scope = ['Choose one owner', 'Give one person the decision and a second person the test. Name the revision, what must stay the same and when to stop. Check whether dispatch is held.', '#scope, #organization, a[href$="/team"], a[href$="/missions"]'];
 
+  if (find('[data-look-studio]')) add('Set the visual direction', [
+    ['Choose a technique', 'Start with shape and movement. Mix in a second style at a smaller weight. A future city can use ink, physical miniatures or realistic materials.', '[data-primary]'],
+    ['Check a real frame', 'Open an image or clip on this device. Move the comparison line across the face or player target. Look for details that vanish in the shadows.', '[data-wipe]'],
+    ['Explain what matters', 'Open Crew brief. Describe one detail the audience should notice and one thing to avoid. Only the written direction describes changes to acting and shapes.', '[data-pane="brief"]'],
+    ['Keep an alternative', 'Save a version for comparison. Use for project chooses the direction for future work. Earlier versions remain available.', '[data-use]']
+  ]);
   if (find('[data-steam-review]')) add('Rehearse a Steam release', [
     ['Choose a promise', 'Write down one feeling and three connected actions. Compare your description to the first thing another player does.', '[data-step="idea"]'],
     ['Check the player’s experience', 'Separate development tools, player content made ahead of time and generation during play. Include translations. Review each source and safeguard.', '[data-step="inventory"]'],
