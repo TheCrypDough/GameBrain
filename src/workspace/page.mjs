@@ -2,6 +2,7 @@ import {payoffLink} from '../figure/payoff-crew.mjs';
 import {teamLink} from '../figure/inside-crew-page.mjs';
 import {intercutPanel} from '../levels/intercut-page.mjs';
 import {meetingEditor,meetingPanel} from './meeting-page.mjs';
+import {conversation} from './conversation.mjs';
 import {stageDesk} from '../figure/stage-crew-page.mjs';
 import {sheetShelf} from './sheet-page.mjs';
 import {lineupsContent,lineupEditor,stageBar} from './lineup-page.mjs';
@@ -408,6 +409,8 @@ function lessonHistory(base,{items,before},e){
 export function workspaceContent(view,e){
   const {project,details,key,previous,requestId}=view;
   const base='/studio/projects/'+project.id;
+  if(view.conversation)return `<div class="ws">${conversation(view.conversation,base,e)}
+    <script type="module" src="/workspace/conversation-client.mjs"></script></div>`;
   if(view.meeting)return `<div class="ws" data-workspace="${base}" data-ws-id="${e(requestId)}">
     ${heading(view,base,e)}${meetingEditor(view.meeting,base,e)}
     <script type="module" src="/workspace/client.mjs"></script></div>`;

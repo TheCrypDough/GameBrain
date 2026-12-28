@@ -1,4 +1,5 @@
 import {inviteDepartments} from './meeting.mjs';
+import {confirmedOrder} from './conversation.mjs';
 import {lineupReplies,gather,sheetReplies} from './collect.mjs';
 import {fingerprint} from '../subscriptions/host.mjs';
 import {lineupWriter} from './lineup-transaction.mjs';
@@ -188,7 +189,7 @@ export function projectWorkflows(db,write,project,revision){
         check(parent!==null,'Choose a previous workflow.');
         // Retried saves must work even when a newer mission has pushed
         // this task out of the live list. The request and parent still bind.
-        const choices=prior?JSON.parse(prior.definition).inputs??[]:sourceParts(details(p,parent));
+        const choices=prior?JSON.parse(prior.definition).inputs??[]:availableParts(p,parent,take);
         plan.inputs=selectedParts(choices,take);
         check(draft(plan).question.length<=specialistMessageLimit,'Remove a field or shorten the request to fit one Canvas message.');
       }
@@ -277,10 +278,30 @@ export function projectWorkflows(db,write,project,revision){
     const last=items.at(-1)?.version;
     return {items,before:last>1?last:null};
   }
+  // A meeting stays addressable after later notes fill the recent list.
+  // Only dereference an older task when it belongs to this exact meeting.
+  function availableParts(p,id,take){
+    const current=details(p,id);
+    const choices=sourceParts(current);
+    if(!current.entry.plan.meeting||!Array.isArray(take)||take.length>6)return choices;
+    const seen=new Set(current.threads.map(row=>row.mission));
+    const lookup=db.prepare(`SELECT d.mission_id AS turn FROM creative_discussion d
+      JOIN mission_task t ON d.mission_id=t.mission_id
+      WHERE d.project_id=? AND d.subject=? AND t.id=?`);
+    for(const ref of take){
+      if(typeof ref!=='string'||ref[36]!=='.')continue;
+      const {turn}=lookup.get(p,'workflow.'+id,ref.slice(0,36))??{};
+      if(!turn||seen.has(turn))continue;
+      seen.add(turn);
+      const previous=details(p,id,turn);
+      if(previous.threads[0]?.connected)choices.push(...sourceParts(previous).filter(part=>part.mission===turn&&!part.sheet));
+    }
+    return choices;
+  }
   function details(p,id,only=null){
     const entry=open(p,id);
     const subject='workflow.'+id;
-    const threads=db.prepare(`SELECT d.mission_id AS mission,d.brief_id AS brief,m.title,m.state,d.subject
+    const threads=db.prepare(`SELECT d.mission_id AS mission,d.brief_id AS brief,m.title,m.state,d.subject,m.goal AS submitted
       FROM creative_discussion d LEFT JOIN mission m ON m.project_id=d.project_id AND m.id=d.mission_id
       WHERE d.project_id=? AND (? IS NULL OR d.mission_id=?) AND (d.subject=? OR d.subject GLOB ? OR d.subject GLOB ? OR (d.subject LIKE 'redraft.%' AND substr(d.subject,9,36) IN
         (SELECT mission FROM workflow_review WHERE project_id=? AND workflow=?)))
@@ -288,7 +309,8 @@ export function projectWorkflows(db,write,project,revision){
     const tasks=db.prepare(`SELECT t.id,t.specialist,r.state,r.answer,
       t.input->>'$.specialistWork.roleId' AS role,
       t.input->'$.canvasQuestion.contribution.fixed' AS fixed,
-      t.input->>'$.canvasQuestion.contribution.shape' AS shape,j.result
+      t.input->>'$.canvasQuestion.contribution.shape' AS shape,j.result,
+      t.input->'$.canvasQuestion.routing' IS NOT NULL AS connected
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id=t.id
       LEFT JOIN local_job j ON j.task_id=t.id AND j.id=r.delivery_id AND j.provider='ollama'
         AND j.status='completed' AND j.answer=r.answer
@@ -296,13 +318,18 @@ export function projectWorkflows(db,write,project,revision){
     for(const row of threads){
       const revision=row.subject.startsWith('redraft.')?returnSource(db,p,row.subject.slice('redraft.'.length)):null;
       if(revision)row.revision=revision.review;
+      const verify=entry.plan.meeting&&row.subject===subject&&row.mission&&
+        row.submitted?.replaceAll('\r\n','\n')===draft(entry.plan).question;
       delete row.subject;
-      row.tasks=row.mission?tasks.all(row.mission).map(task=>{
-        const {result,shape,fixed,...item}=task;
+      delete row.submitted;
+      const rows=row.mission?tasks.all(row.mission):[];
+      row.tasks=rows.map(task=>{
+        const {result,shape,fixed,connected,...item}=task;
         const contribution=readContribution(task);
         const compare=revision&&revision.role===task.role&&revision.shape===contribution?.shape;
         return {...item,contribution,...(compare&&{revision})};
-      }):[];
+      });
+      if(verify&&rows.slice(1).every(r=>r.connected))row.connected=confirmedOrder(entry,row,rows[0]?.result);
     }
     const decisions=db.prepare(`SELECT d.state,d.result,d.created_at,d.revision,r.label FROM workflow_decision d
       LEFT JOIN revision r ON r.id=d.revision WHERE d.workflow=? ORDER BY d.rowid DESC LIMIT 20`).all(id);

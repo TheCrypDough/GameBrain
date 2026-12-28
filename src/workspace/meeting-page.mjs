@@ -128,7 +128,9 @@ export function meetingPanel(details,base,e){
   const contributions=sourceParts(details).filter(part=>!part.sheet);
   const ready=threads.filter(t=>t.mission&&t.tasks.some(task=>task.contribution));
   const active=ready[0];
+  const live=threads.find(t=>t.connected);
   return `<section class="mt-after" data-mt-after>
+    ${live?`<a class="ws-main" data-meeting-room href="${base}/workspace/${id}?room=${live.mission}">Open Studio conversation →</a>`:''}
     ${!active&&plan.meeting.jobs?.length?`<details><summary>Who can Main recommend for ${e(job.title)}?</summary>
       <dl>${jobOptions(plan.meeting.jobs).map(({name,task})=>`<dt>${e(name)}</dt><dd>${e(task)}</dd>`).join('')}</dl>
     </details>`:''}
