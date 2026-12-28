@@ -1,0 +1,28 @@
+.lv .rg-scene {position:relative;isolation:isolate;overflow:hidden;border-radius:10px}
+.lv .rg-scene [data-rg-view] {position:absolute;inset:0;pointer-events:none;z-index:-1}
+.lv .rg-scene [data-lv-screen] {background:transparent;touch-action:none}
+.lv .rg-scene [data-lv-screen]:focus-visible {outline-offset:-3px}
+.lv .rg-scene:has([data-rg-view]:not([hidden])) [data-lv-screen] {cursor:crosshair}
+.lv [data-rg-error] {color:#ffb399}
+.lv [data-rg-error]:empty {display:none}
+.lv .rg-pads {display:grid;grid-template-columns:max-content 1fr max-content;gap:12px;align-items:center;max-width:470px;width:100%;justify-self:center}
+.lv .rg-pads button {touch-action:none;user-select:none;font-weight:700;min-width:0}
+.lv .rg-pads [data-rg-stick] {
+  width:clamp(70px,21vw,95px);height:clamp(70px,21vw,95px);border-radius:50%;padding:0;
+  background:radial-gradient(circle,#263843 0 38%,#152329 40% 66%,#2d444b 68%);border-color:#547275
+}
+.lv .rg-pads [data-rg-stick]:active {outline:2px solid var(--mint)}
+.lv .rg-pads [data-rg-pulse] {min-height:55px;justify-self:stretch;font-size:1.12rem;padding-inline:4px}
+.lv .rg-left [data-rg-stick="walk"] {grid-area:1 / 3}
+.lv .rg-left [data-rg-stick="aim"] {grid-area:1 / 1}
+@media(hover:none) and (pointer:coarse){.lv .rg-game [data-rg-lock] {display:none}}
+.lv .rg-game summary {cursor:pointer;min-height:44px;display:list-item;line-height:2.2}
+.lv .rg-game input[type="range"] {max-width:100%}
+.lv .rg-bindings {display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:6px;margin:8px 0}
+.lv .rg-game p {line-height:1.42}
+@media(orientation:landscape) and (max-height:540px) and (min-width:620px){
+  .lv .rg-pads {gap:4px}
+  .lv .rg-pads [data-rg-stick] {width:69px;height:69px}
+  .lv .rg-pads [data-rg-pulse] {font-size:.9rem;padding:3px}
+  .lv .rg-scene {align-self:start}
+}

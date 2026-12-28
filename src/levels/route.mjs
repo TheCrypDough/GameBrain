@@ -16,7 +16,7 @@ export async function serveLevel([,p,id,action,before],tools){
   const {request,response,store,query,page,render,reply,formData,check}=tools;
   const project=store.project(p),book=store.levels,workflow=query.get('from');
   const genre=query.get('genre');
-  if(query.size&&(request.method!=='GET'||id||before||query.size!==1||workflow===null&&genre!=='stealth'))
+  if(query.size&&(request.method!=='GET'||id||before||query.size!==1||workflow===null&&!['stealth','shooter'].includes(genre)))
     throw new StudioError('Start from a supported level, workflow or saved version.');
   if(action)return releaseGame(p,id,action,tools,{game:saved=>platformHTML(saved.data),book,filename:'GameBrain-level.html'});
   if(request.method==='GET'){

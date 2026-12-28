@@ -133,6 +133,22 @@ async function directProduction(t,key='animate',live=false){
   return {s,p,rows:result,packets,saved,reply};
 }
 
+test('five first-person specialists propose an editable course and pass aiming guidance to accessibility QA',async t=>{
+  const {s,p,saved,reply}=await directProduction(t,'shooter');
+  const {data,crew}=s.levels.view(p,null,saved.id);
+  assert.equal(data.genre,'shooter');
+  assert.equal(crew.runs[0].people.length,5);
+  const entries=crew.runs[0].people.flatMap(person=>person.settings);
+  assert.equal(entries.length,9);
+  assert.deepEqual(reply.plan.inputs.map(v=>v.field),['sight','camera']);
+  const settings={...data,...Object.fromEntries(entries.map(item=>[item.control,item.value]))};
+  const body={id:randomUUID(),workflow:saved.id,previous:null,copied:null,sources:entries.map(o=>o.token),data:settings};
+  const level=s.levels.save(p,body);
+  assert.equal(level.credits.length,9);
+  const fov=settings.fov===70?85:70;
+  assert.throws(()=>s.levels.save(p,{...body,id:randomUUID(),data:{...settings,fov}}),{status:409});
+});
+
 test('the stealth crew can offer nine controls and forward a warning and recovery for playability',async t=>{
   const {s,p,saved,reply}=await directProduction(t,'stealth');
   const {data,crew}=s.levels.view(p,null,saved.id);

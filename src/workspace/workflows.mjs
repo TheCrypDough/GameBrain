@@ -106,16 +106,16 @@ job('combat','Play','game-design','monsters enemies enemy attacks weaponry weapo
     ['encounter-designer','Choose the lane pattern and counters to win. Teach a safe introduction before the variation.']
   ]);
 
-job('shooter','Play','game-design','fps first person shooter shooting aim camera recoil crosshair controller',
-  'Tune first-person aiming and movement','game-systems-lead',
+job('shooter','Play','levels','fps first person shooter shooting aim camera recoil crosshair controller',
+  'Build a first-person beacon course','game-systems-lead',
   'Connect player input to aim, movement and readable game feedback.',
   'Repeat a moving-target drill with pointer and stick, with camera shake disabled.',
   [
-    ['first-person-shooter-specialist','Specify movement speed, field of view and target travel for a practice room.'],
-    ['controls-designer','Compare turn curves and propose an adjustable sensitivity range.'],
-    ['fictional-attacks-and-weaponry-designer','Define the fictional tool’s recharge and feedback states.'],
-    ['menu-and-hud-specialist','Distinguish ready, hit and empty states without relying on color.'],
-    ['accessibility-specialist','Provide an equivalent low-motion and remappable control option.']
+    ['first-person-shooter-specialist','Set movement, viewing angle and beacon drift. Teach the player how to line up a light pulse.'],
+    ['controls-designer','Set turn speed and stick response for a moving target drill.'],
+    ['fictional-attacks-and-weaponry-designer','Choose the light projector recharge and explain what to do after missing.'],
+    ['menu-and-hud-specialist','Choose an aim mark and indicators. Check readiness without relying on color.'],
+    ['accessibility-specialist','Choose a camera comfort setting and an alternative control setup.']
   ]);
 
 job('life','Play','game-design','3d sims life simulation life sim relationships schedule household daily routines social needs',

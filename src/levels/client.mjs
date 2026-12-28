@@ -1,4 +1,7 @@
 import * as scroll from './track.mjs';
+import * as range from '../range/track.mjs';
+import {paint as paintRange} from '../range/art.mjs';
+import {rehearsal} from '../range/guide.mjs';
 import * as patrol from '../patrol/track.mjs';
 import {arc,clamp} from './physics.mjs';
 import {mapStrip,paint as paintLevel} from './art.mjs';
@@ -11,9 +14,10 @@ import {directTeam} from '../figure/crew-client.mjs';
 
 const root=document.querySelector('[data-lv-game]'),path=root.dataset.project+'/levels';
 const setup=JSON.parse(root.dataset.lvGame),data=structuredClone(setup.data);
-const stealth=data.genre==='stealth';
-const {options,brushes,columns,visible,height,mark,layout,blank,readLevel,pack,unpack,problem}=stealth?patrol:scroll;
-const paint=stealth?paintPatrol:paintLevel,playtest=stealth?runPatrol:runLevel;
+const stealth=data.genre==='stealth',shooter=data.genre==='shooter';
+const {options,brushes,columns,visible,height,mark,layout,blank,readLevel,pack,unpack,problem}=shooter?range:stealth?patrol:scroll;
+const paint=shooter?paintRange:stealth?paintPatrol:paintLevel;
+const playtest=shooter?(await import('../range/play.mjs')).playtest:stealth?runPatrol:runLevel;
 const el=key=>root.querySelector('[data-lv-'+key+']');
 const nodes=key=>root.querySelectorAll('[data-lv-'+key+']');
 const screen=el('screen'),strip=el('map'),issue=el('issue'),status=el('status'),error=el('error');
@@ -44,7 +48,10 @@ function sync(){
   el('undo').disabled=!undo.length;el('redo').disabled=!redo.length;
   el('name').value=data.title;
   for(const node of fields)node.value=data[node.dataset.lvSetting];
-  if(stealth){
+  if(shooter){
+    el('distance').textContent=world.total+' beacons · '+data.turn+'° per 100 px · '+data.recharge+' s between pulses';
+    el('guide').textContent=el('arc').checked?'Hide starting view':'Show starting view';
+  }else if(stealth){
     el('distance').textContent=world.total+' keys · '+world.paths.map((path,i)=>(i?'C–D':'A–B')+' '+(Math.max(0,path.length-1)*2/data.pace).toFixed(1)+' s').join(' · ')+' per round trip';
     el('guide').textContent=el('arc').checked?'Hide sight lines':'Show sight lines';
   }else{
@@ -136,7 +143,7 @@ function paintTo(point){
   const {x,y}=cursor;
   const count=Math.max(1,Math.abs(point.x-x),Math.abs(point.y-y));
   for(let i=1;i<=count;i++){
-    if(stealth&&'@GABCD'.includes(stroke.brush)&&i!==count)continue;
+    if((shooter||stealth)&&'@GABCD'.includes(stroke.brush)&&i!==count)continue;
     mark(data,Math.round(x+(point.x-x)*i/count),Math.round(y+(point.y-y)*i/count),stroke.brush);
   }
   cursor=point;world=layout(data);draw();
@@ -198,12 +205,13 @@ el('test').onclick=()=>{
   el('finding').hidden=false;
   el('show').hidden=el('locate').hidden=true;
   const info=el('progress');
-  info.textContent=stealth?'Checking sight lines and quiet steps…':'Checking jumps and landings…';
+  info.textContent=shooter?'Checking beacons and the exit…':stealth?'Checking sight lines and quiet steps…':'Checking jumps and landings…';
   if(stealth)el('path-choice').hidden=true;
   checked=current;
   result=null;
   draw();
-  const search=active={moves:(stealth?infiltrate:crossing)(structuredClone(data))};
+  const copy=structuredClone(data);
+  const search=active={moves:shooter?rehearsal(copy,world):(stealth?infiltrate:crossing)(copy)};
   function advance(){
     if(active!==search)return;
     const start=performance.now();
@@ -216,7 +224,10 @@ el('test').onclick=()=>{
     active=null;result=next.value;
     const {controls,ok,stars,jumps,x}=result;
     el('test').textContent=searchName;
-    if(stealth){
+    if(shooter){
+      const count=result.hits+' of '+world.total+' lit · '+result.shots+' pulses';
+      info.textContent=(ok?'Exit reached in '+(controls.length/60).toFixed(2)+' s':'Practice ended at 120 seconds')+' · '+count;
+    }else if(stealth){
       const tally=result.keys+' of '+world.total+' keys';
       info.textContent=ok?'Unseen · '+(controls.length/60).toFixed(2)+' s · '+tally+' · '+(result.waits/60).toFixed(1)+' s waiting':
         'No unseen crossing in this search. '+tally+'. Try more cover at the last safe tile or take over the attempt.';
@@ -234,7 +245,7 @@ el('test').onclick=()=>{
 };
 el('locate').onclick=()=>{
   if(!result||checked!==current)return;
-  cursor={x:Math.floor(result.x),y:clamp(Math.floor(result.y-(stealth?0:.1)),0,height-1)};
+  cursor={x:Math.floor(result.x),y:clamp(Math.floor(result.y-(stealth||shooter?0:.1)),0,height-1)};
   scrollToTile(cursor.x-visible/2);
   screen.focus();
 };
@@ -304,7 +315,7 @@ if(more)more.onclick=async()=>{
     const result=await request(path+'/history/'+more.dataset.lvMore);
     for(const item of result.rows){
       const a=document.createElement('a'),li=document.createElement('li');
-      a.textContent=item.title+' · v'+item.version+' · '+(item.genre==='stealth'?'Stealth':'Platformer');a.href=path+'/'+item.id;
+      a.textContent=item.title+' · v'+item.version+' · '+(item.genre==='shooter'?'First person':item.genre==='stealth'?'Stealth':'Platformer');a.href=path+'/'+item.id;
       li.append(a);el('history').append(li);
     }
     if(result.before)more.dataset.lvMore=result.before;
@@ -315,7 +326,7 @@ if(more)more.onclick=async()=>{
 el('export').onclick=()=>{
   try{
     const url=URL.createObjectURL(new Blob([JSON.stringify(pack(data),null,2)],{type:'application/json'}));
-    const link=document.createElement('a');link.href=url;link.download=stealth?'GameBrain-patrol.json':'GameBrain-level.json';link.click();
+    const link=document.createElement('a');link.href=url;link.download=shooter?'GameBrain-beacons.json':stealth?'GameBrain-patrol.json':'GameBrain-level.json';link.click();
     setTimeout(()=>URL.revokeObjectURL(url),10000);
   }catch(e){fail(e.message);}
 };
@@ -330,7 +341,7 @@ el('file').onchange=async()=>{
     Object.assign(data,unpack(raw,data.title));
     change(true,true);
     scrollToTile(0);
-  }catch{fail('Choose a valid GameBrain '+(stealth?'patrol':'platformer')+' JSON up to 16 KiB. Your draft is unchanged.');}
+  }catch{fail('Choose a valid GameBrain '+(shooter?'first-person':stealth?'patrol':'platformer')+' JSON up to 16 KiB. Your draft is unchanged.');}
   finally{busy=false;root.inert=false;}
 };
 window.addEventListener('pagehide',()=>{if(active)cancelSearch();});
