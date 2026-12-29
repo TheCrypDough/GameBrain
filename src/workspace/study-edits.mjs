@@ -1,3 +1,4 @@
+import {editCheck} from './edit-check.mjs';
 import {editorReferences} from './editor-references.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {specialistMessageLimit} from '../specialist-conversations.mjs';
@@ -128,7 +129,8 @@ export function studyEdits(db,write,{rules,exposure,open,details,lineups,insert,
   }
   function replies(p,{entry,data}){
     const {plan}=entry;
-    const threads=entry.revised?[]:details(p,entry.id).threads.filter(row=>row.sameOptions);
+    const work=entry.revised?null:details(p,entry.id);
+    const threads=work?.threads.filter(row=>row.sameOptions)??[];
     return plan.jobs.map(([role])=>{
       const who={role,author:findSpecialist(role).name,focus:plan.focus?.find(([id])=>role===id)?.[1]};
       // A new assignment to one person cannot erase another person's
@@ -145,7 +147,12 @@ export function studyEdits(db,write,{rules,exposure,open,details,lineups,insert,
       if(correction)return {...who,correction:correction.id};
       const action=data.actions.find(a=>a.code===code);
       if(!action||action.text!==fields.pick)return {...who,pick:fields.pick};
-      return {...who,pick:action.text,patch:action.patch,basis:fields.basis,cost:fields.cost,test:fields.check,
+      const reply={basis:fields.basis,cost:fields.cost,test:fields.check};
+      let measured;
+      try{measured=editCheck(data,action.patch,reply);}
+      catch{return {...who,pick:fields.pick,unavailable:true};}
+      const reading={...measured,author:who.author,...(work.correctable?.space>0&&{ref:task.id+'.'+stamp})};
+      return {...who,pick:action.text,patch:action.patch,...reply,reading,
         receipt:fingerprint([entry.id,thread.mission,role,task.id,stamp])};
     });
   }
@@ -156,10 +163,10 @@ export function studyEdits(db,write,{rules,exposure,open,details,lineups,insert,
     const results=replies(p,binding);
     const {need}=entry.plan;
     const card={source,editor,id,menu:need.menu.split(' | '),start:need.start};
-    const [{pick,receipt,correction}]=results;
-    if(results.length===1)return {...card,pick,receipt,correction};
+    const [{pick,receipt,correction,reading,unavailable}]=results;
+    if(results.length===1)return {...card,pick,receipt,correction,reading,unavailable};
     const {pairs,together}=choices(data,need,results);
-    return {...card,people:results.map(({author,focus,pick,receipt,correction})=>({author,focus,pick,receipt,correction})),
+    return {...card,people:results.map(({author,focus,pick,receipt,correction,reading,unavailable})=>({author,focus,pick,receipt,correction,reading,unavailable})),
       pairs:pairs.map(({left,right,compare,mix,reason})=>({left:left[0].pick,right:right[0].pick,compare,mix,reason})),
       all:together?.receipt};
   }
@@ -179,14 +186,14 @@ export function studyEdits(db,write,{rules,exposure,open,details,lineups,insert,
       const combo=combination(choices(data,entry.plan.need,results),receipt);
       if(combo){
         const {pair,proof}=studyFacts(key,{A:{...A,...combo.A},B:{...A,...combo.B}});
-        const authors=combo.authors.map(({role,author,pick,basis,cost,test,side})=>({role,author,pick,basis,cost,test,side}));
+        const authors=combo.authors.map(({role,author,pick,basis,cost,test,side,reading})=>({role,author,pick,basis,cost,test,side,reading}));
         return {baseline,reopen:{id,pair,proof,brief:entry.plan.brief,proposal:entry.plan.need,kind:combo.kind,authors}};
       }
     }
     check(result,'This proposal is out of date. Review the latest answer.',409);
     const {pair,proof}=studyFacts(key,{A,B:{...A,...result.patch}});
     return {baseline,reopen:{id,pair,proof,brief:entry.plan.brief,proposal:entry.plan.need,
-      answer:{pick:'B',role:result.role,author:result.author,change:result.pick,basis:result.basis,test:result.test,cost:result.cost}}};
+      answer:{pick:'B',role:result.role,author:result.author,change:result.pick,reading:result.reading,basis:result.basis,test:result.test,cost:result.cost}}};
   }
   return {inspect,fields,save,inherit,summary,restore,list:(p,source,editor)=>recent.all(source,editor,p)};
 }

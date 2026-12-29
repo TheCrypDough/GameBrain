@@ -4318,6 +4318,12 @@ From a game rule, animation or 3D set editor, choose **Ask for an edit**. Open *
 
 Review the exact wording and credits under the picker. Every invited specialist sees those lines, the goal, the starting summary and their choices when you send the request. A checked field may quote something else. Leave out any information you want to keep private. Changing a sheet or replacing a step before saving can require a fresh selection. Saving makes a private assignment and preserves the original copy. Use **Shared details** or **Shared proposals** on the new assignment to compare the sources with your brief.
 
+#### Check what an edit changes
+
+Expand **Check the edit** under a specialist’s proposal. Studio compares that proposal with the original settings. It checks individual changes even when several people recommend the same one or you try their changes together. A test or cost estimate might refer to an alternative version.
+
+**Check the numbers** shows selected figures with explicit units from the reason, trade-off or test that differ from both sets of values. Read the wording alongside the controls. This is a limited comparison. It cannot verify every number, the creative judgment or an estimate of real production costs. **Question this reply** opens the matching correction form when there is space. You choose what to write and whether to send it.
+
 #### Clarify an answer with the same people
 
 Open a finished crew handoff and choose **Clarify with this crew** under the reply that misunderstood you. Revise the full question. The lead, handoff order, original revision and any film and player cues stay fixed. You can clarify the lead’s assignments too.
