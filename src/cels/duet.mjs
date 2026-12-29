@@ -73,7 +73,7 @@ export function together(desk,row,take,{frame,stance}){
     x:positions[i]+scale*(pair[i].flip?-1:1)*(arm[4]+13),
     y:scale*(arm[5]-11)
   }));
-  const middle={x:((hands[0].x+hands[1].x)/2-positions[0])/scale,y:(hands[0].y+hands[1].y)/2/scale-22};
+  const middle={x:((hands[0].x+hands[1].x)/2-positions[0])/scale,y:(hands[0].y+hands[1].y)/2/scale-5};
   const result={hold:row.hold,note:row.note,ink:[],paint:[]};
   for(const [i,pose] of pair.entries()){
     const side=i?'partner':'lead';

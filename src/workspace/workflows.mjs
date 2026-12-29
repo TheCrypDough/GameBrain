@@ -150,6 +150,18 @@ job('life','Play','levels','3d sims life simulation life sim relationships sched
     ['database-engineer','Set the rewind interval and give a specific check for replayed occupancy after loading.']
   ]);
 
+job('duet','Visuals','cels','duet two drawn actors animated pair handoff prop partner reaction close-up',
+  'Animate two performers','cinematics-editorial-lead',
+  'Show a change between two characters without words. Pass the actual gestures to the editor.',
+  'Watch the hand, then the other face. Does the cut reveal the response at the right time?',
+  [
+    ['film-director','Stage the change. Decide when the action turns and who holds any object.'],
+    ['casting-director','Assign the two roles in order.'],
+    ['color-gradients-specialist','Separate the figures from the background.'],
+    ['cel-animator','Time the first performance with a short exposure sheet.'],
+    ['animator','Answer the first performer with a timed reaction.'],
+    ['editor','Choose who is on screen before, during and after the turn.']
+  ]);
 job('sprites','Play','levels','playable drawing hero player sprites run cycle takeoff landing',
   'Draw a playable character','art-assets-lead',
   'Make an original player readable at game size. Direct four actions for the same character.',

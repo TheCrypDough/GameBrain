@@ -16,6 +16,7 @@ import {rangeShapes,rangeForms} from '../range/roles.mjs';
 import {encounterShapes,encounterForms} from '../encounter/roles.mjs';
 import {trailerForms,trailerShapes} from './trailer-cards.mjs';
 import {visitForms,visitShapes} from '../figure/visit-roles.mjs';
+import {duetForms,duetShapes,readPairSheet} from '../cels/duet-roles.mjs';
 import {playerForms,playerShapes} from '../levels/player-roles.mjs';
 import {scoutForms,scoutShapes} from '../figure/stage-scout-roles.mjs';
 import {effectAdvice,effectForms,effectShapes} from '../figure/stage-effects.mjs';
@@ -45,6 +46,7 @@ const templates={
   ...designForms,
   ...trailerForms,
   ...visitForms,
+  ...duetForms,
   ...playerForms,
   ...scoutForms,
   ...effectForms,
@@ -164,6 +166,7 @@ const forms={
   flyover:moveShapes,
   trailer:trailerShapes,
   companion:visitShapes,
+  duet:duetShapes,
   sprites:playerShapes,
   scouting:scoutShapes,
   soundscape:effectShapes,
@@ -227,6 +230,7 @@ function answer(shape,raw,fixed){
     data[key]=value;
     if(!choices)seen.add(value.toLowerCase());
   }
+  if(shape==='pairMotion')readPairSheet(data.timing);
   const held=fixed&&Object.keys(fixed);
   if(held&&held.some(key=>!Object.hasOwn(data,key)||fixed[key]!==data[key]))throw invalid();
   const lines=fields.map(([key,label])=>label+(held?.includes(key)?' · Creator':'')+' · '+data[key]);
@@ -251,6 +255,7 @@ export function readContribution(row){
     if(Object.hasOwn(landForms,saved.shape)&&landShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(trailerForms,saved.shape)&&trailerShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(visitForms,saved.shape)&&visitShapes[row.role]!==saved.shape)return null;
+    if(Object.hasOwn(duetForms,saved.shape)&&duetShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(playerForms,saved.shape)&&playerShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(scoutForms,saved.shape)&&scoutShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(effectForms,saved.shape)&&effectShapes[row.role]!==saved.shape)return null;
@@ -310,6 +315,8 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(trailer&&trailerShapes[role.id]!==shape)throw invalid();
   const visit=Object.hasOwn(visitForms,shape);
   if(visit&&visitShapes[role.id]!==shape)throw invalid();
+  const duet=Object.hasOwn(duetForms,shape);
+  if(duet&&duetShapes[role.id]!==shape)throw invalid();
   const drawing=Object.hasOwn(playerForms,shape);
   if(drawing&&playerShapes[role.id]!==shape)throw invalid();
   const scouting=Object.hasOwn(scoutForms,shape);
@@ -345,7 +352,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
     if(key!==revision.field)preserved[key]=value;
   }
   const fields=fieldList(shape).filter(([key])=>!Object.hasOwn(preserved,key)).map(row=>
-    trial||dubbing||effects||scouting||drawing||visit||trailer||habitat||flyover||palette||!revision||row===check||row===pass?row:[row[0],row[1],row[2],
+    trial||dubbing||effects||scouting||drawing||duet||visit||trailer||habitat||flyover||palette||!revision||row===check||row===pass?row:[row[0],row[1],row[2],
       'The old field is being replaced. Write the exact proposed correction by itself when it fits. Do not append another instruction. No new rules, counts or timings.']);
   if(revision?.field&&!fields.some(([key])=>key===revision.field))throw invalid();
   function contract(slots){
@@ -397,6 +404,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(habitat)packet.stage='Landscape is a 512 metre square with a 16-second take. The three views are Vista, Low and Above. Wind blows toward the chosen compass point. The seed stays with the creator. Use exact menu labels. You have no rendered picture or measurements. Give a specific check to try, never a claim that a view is clear or a route is passable.';
   if(trailer)packet.stage='Two alternate openings for the same trailer or Short. The opening lasts 1.6 seconds and the invitation lasts 2.2. You only have the brief and selected handoffs. Do not claim to have watched the footage. No unverified facts, dates, availability, awards, links, numbers or testimonials. Keep card copy short and use exact menu labels.';
   if(visit)packet.stage='A private scripted 3D meeting. A player can choose a promise, leave and return. Choices can be forgotten. If an errand is chosen, a beacon must be reached before returning. Gap and catch-up apply only to walking together. Deliver menu choices, one observable check and a handoff. You have no private dialogue, locations or stored memories. Do not invent them or claim to have played.';
+  if(duet)packet.stage='One silent drawn scene with two roles. The first actor starts on the left. The partner answers from the right. Preserve named roles, props and light. An exchange passes the prop at the turn. A two shot shows both actors.';
   if(drawing)packet.stage='Draw one original side-scrolling player. Match the species in the brief independently of the job or costume. Standing and running loop. Jump and fall hold the last pose. Settings affect appearance, never physics. Use the supplied handoffs and exact menu labels. State what to check. You have no screen or footage. Never claim to have played.';
   if(scouting)packet.stage='Use the survey and any prior choices provided. You have no pictures. Do not invent measurements, weather or observations. Explain checks and handoffs without numbers or compass directions. Use exact menu labels and numbers as strings without units. Stop, direction and light affect all shots. Other settings affect one shot.';
   if(effects)packet.stage='Place a single local effect at 24 fps. Use exact menu labels and numbers as strings without units. A timing offset of 0 means the first frame of the shot. No access to media. Do not claim to have heard or seen anything. Use no frame numbers or speaker IDs in prose. Describe what to check relative to the cut.';

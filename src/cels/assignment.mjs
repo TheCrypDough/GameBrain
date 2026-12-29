@@ -1,10 +1,11 @@
 import {targetLine,validTarget,matched,fitHolds} from './target.mjs';
+import {movementNames,readPairSheet} from './duet-roles.mjs';
 import {timingPlan,maxPoses} from './model.mjs';
 
 // With no fixed counts, the animator proposes a rhythm. Keep numbers out of
 // the drawing names and never concatenate competing time bases. Downstream
 // editors and receivers still get the same ordinary, editable exposure sheet.
-function suggestedSheet(limit){
+function suggestedSheet(limit,duet=false){
   const instructions='Propose one timing object for the whole action. Supply one fps and an ordered poses array. '+
     'Respect requested drawing counts, rates and holds. For an open brief prefer 4–8 key drawings. Use one or two words per name. ' +
     'The entire sheet must fit '+limit+' characters. Use very short labels for a long sequence. '+
@@ -15,10 +16,10 @@ function suggestedSheet(limit){
     'Do not copy the previous hold lengths and call that a variation. Use spaces within a movement label.';
   const format=(base,local)=>{
     if(!base.required.includes('timing'))return base;
-    const label={type:'string',minLength:1,maxLength:40,...(local?{pattern:'^[^"\\\\0-9:|\\r\\n,{}]{1,40}$'}:{})};
+    const label=duet?{type:'string',enum:movementNames}:{type:'string',minLength:1,maxLength:40,...(local?{pattern:'^[^"\\\\0-9:|\\r\\n,{}]{1,40}$'}:{})};
     const timing={type:'object',additionalProperties:false,required:['fps','poses'],properties:{
       fps:{type:'integer',minimum:1,maximum:60},
-      poses:{type:'array',minItems:1,maxItems:maxPoses,items:{
+      poses:{type:'array',minItems:duet?3:1,maxItems:duet?12:maxPoses,items:{
         type:'object',additionalProperties:false,required:['name','hold'],
         properties:{name:label,hold:{type:'integer',minimum:1,maximum:240}}
       }}
@@ -40,14 +41,17 @@ function suggestedSheet(limit){
     let timing=parts.join(' | ');
     if(timing.length>limit)timing=parts.join('|').replaceAll(': ',':');
     if(timing.length>limit||timingPlan(timing).fps!==t.fps)throw new Error('Check this proposed exposure sheet.');
+    if(duet)readPairSheet(timing);
     return {...raw,timing};
   }
-  return {format,read,instructions};
+  return {format,read,instructions:duet?instructions+
+    ' Use 3 to 12 drawings of the FIRST actor only. Each name must be an exact movement from the menu. For a handoff, place Reach near the turn.':instructions};
 }
 
 // Keep the persisted delivery as the same readable "timing" field. Only
 // the new request is structured, one name and a length for each drawing.
 export function poseAssignment(approved){
+  if(approved.shape==='pairMotion'&&approved.role==='cel-animator'&&!approved.timing)return suggestedSheet(240,true);
   if(!approved.timing){
     if(approved.role!=='cel-animator'||approved.revision)return;
     if(approved.shape==='animation')return suggestedSheet(240);

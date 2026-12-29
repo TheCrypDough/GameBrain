@@ -37,6 +37,10 @@ export function startingTeams(workflows){
     'Who is the actor playing and what has just happened to them?',
     'Check the silhouette and face in a wide shot and a close shot.');
   group='Film & animation';
+  team('duet','animation','Animate an exchange between two characters',
+    '@storyboard-artist board @animation-layout-artist duet @continuity-editor',
+    'Who acts first? How should the partner respond, and when should the camera catch it?',
+    'In Cel Studio try the team performance. Pause at the change, adjust the reaction and add the drawings.');
   team('cel','animation','Animate a cartoon or anime beat',
     '@storyboard-artist board draw cel @cel-animator',
     'What changes between the first and last pose? Name the drawing style.',

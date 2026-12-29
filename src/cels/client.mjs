@@ -190,4 +190,5 @@ root.addEventListener('keydown',event=>{
 show(clip,index);
 if(info.study)notice('Editable stand-in · Play to check the motion. Select a drawing to change its lines or hold.');
 if(info.saved)notice(info.saved.latest!==info.saved.id?'Earlier version. Your next save makes a separate action.':'Saved action · draw to continue this version.');
-if(info.crew?.suggestions.length)notice('Cel Animator proposed timing. Open Crew notes to review the sheet before adding poses.');
+if(info.crew?.suggestions[0]?.pair)notice('Try the team performance to see both actors. Crew notes lists completed takes.');
+else if(info.crew?.suggestions.length)notice('Cel Animator proposed timing. Open Crew notes to review the sheet before adding poses.');

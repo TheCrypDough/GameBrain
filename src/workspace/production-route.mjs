@@ -95,6 +95,8 @@ const plans={
     'Keep the same dramatic turn in the text, the shot and the first moment of player control.'),
   sprites:via('character-development-specialist','drive','sidescroller-specialist','stride takeoff','playability-specialist',
     'Test a short hop and a long jump. Watch where the character changes from rising to falling.'),
+  duet:via('animation-layout-artist','layout','cel-animator','keys timing','continuity-editor',
+    'Open Direct poses. Watch the reaction once in a two shot, then try a close-up.'),
   cel:via('animation-layout-artist','layout','cel-animator','keys timing','editor',
     'Watch the poses at speed. Give the audience time to read the intention before the movement.'),
   portrait:via('casting-director','brief','character-modeler','forms deform','makeup-designer',

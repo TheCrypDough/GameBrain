@@ -91,6 +91,17 @@ export const art={
     'playability-specialist':['Distinguish the fall from the rise against the chosen background.',
       ['sidescroller-specialist','takeoff','rhythm'],['color-gradients-specialist','contrast']]
   },
+  duet:{
+    'casting-director':['Cast the instigator first, then the receiver.',['film-director','change','possession']],
+    'color-gradients-specialist':['Check both silhouettes and the object.',
+      ['casting-director','first','second'],['film-director','prop']],
+    'cel-animator':['Time the first performance around the planned turn.',
+      ['film-director','change','turn'],['casting-director','first']],
+    animator:['Time the partner’s reaction against the first gestures.',
+      ['cel-animator','timing'],['film-director','turn','change']],
+    editor:['Cut to a face when the reaction can be read.',
+      ['cel-animator','timing'],['animator','reaction','delay']]
+  },
   cel:{
     '2d-artist':['Separate the moving layers inside the planned frame.',
       ['animation-layout-artist','layout','limits']],

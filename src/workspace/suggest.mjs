@@ -64,6 +64,9 @@ function score(entry,input,requested,split,media){
   const hits=requested.filter(id=>ids.includes(id));
   let value=hits.length*10+Number(product)*4;
   if(requested.length===1&&intent[requested[0]]===w.key)value+=4;
+  if(w.key==='duet'&&['animated','anime','cartoon','2d','drawn'].some(t=>input.has(t))&&
+    (['pair','duet','handoff','exchange','partners'].some(t=>input.has(t))||
+      (input.has('two')||input.has('2'))&&['actors','characters','performers'].some(t=>input.has(t))))value+=22;
   if(w.key==='sprites'&&((input.has('player')||input.has('animated'))&&(input.has('sprites')||input.has('sprite'))||
     (input.has('playable')||input.has('platformer'))&&['anime','cartoon','drawing'].some(word=>input.has(word))||
     input.has('run')&&input.has('cycle')))value+=19;
@@ -97,7 +100,7 @@ export function pitchSuggestion(value,media,key){
     // Several matching menu items are a stronger clue than a single
     // generic term such as "gameplay" in a request about cloth movement.
     const matched=row.options.length&&!key?menuHints(text,row.options).length:0;
-    return {key:row.w.key,points:score(row,row.w.key==='sprites'?positive:input,requested,split,media)+(matched>1?Math.min(matched,4)*7:0)};
+    return {key:row.w.key,points:score(row,['sprites','duet'].includes(row.w.key)?positive:input,requested,split,media)+(matched>1?Math.min(matched,4)*7:0)};
   })
     .filter(x=>x.points>0).sort((a,b)=>b.points-a.points);
   const primary=key??ranked[0]?.key??'spark';
