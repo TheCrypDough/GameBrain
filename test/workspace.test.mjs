@@ -879,6 +879,93 @@ test('a phone lines up a film crew and an individual, then follows an approved r
   assert.deepEqual(errors,[]);
 });
 
+test('lineup editors save the chosen blank steps atomically without asking anyone',async t=>{
+  const {s,p,q,send,path}=await host(t);
+  const steps=['@npc-writer','characters','animecut','tactics','futurekit','@npc-writer','@editor'];
+  const make=(where,brief)=>s.workflows.lineups.save(where,{request:randomUUID(),kind:'custom',
+    title:'One world <several forms>',brief,piece:null,steps});
+  const id=make(p,'Keep a quiet fall between action and contact.');
+  const page=path+'/lineups?editors='+id;
+  const get=async()=>{
+    const res=await send(page);
+    assert.equal(res.status,200);
+    return res.text();
+  };
+  const html=await get();
+  assert.match(html,/One world &lt;several forms&gt;/);
+  assert.doesNotMatch(html,/data-sheet-link/);
+  const rows=s.producer.editors(p,id).rows;
+  const pair=n=>[n,rows[n-1].stamp];
+  for(const [i,row] of rows.entries()){
+    assert.match(html,new RegExp('data-le-pick="'+(i+1)+'" value="'+row.stamp+'"'));
+  }
+  const post=(chosen,extra={})=>send(path+'/lineups',{kind:'editor-drafts',lineup:id,steps:chosen,...extra});
+  assert.equal((await send(page+'&room='+id)).status,400);
+  assert.equal((await send(page.replace(p,q))).status,404);
+  assert.equal((await post([pair(1)],{plan:{}})).status,400);
+  assert.equal((await post([pair(2),pair(2)])).status,400);
+  assert.equal((await post([pair(1),[6,rows[0].stamp]])).status,409);
+  const assigned=()=>s.workflows.lineups.open(p,id).rows.map(r=>r.work?.id??null);
+  assert.ok(assigned().every(i=>i===null));
+  const other=make(q,'Keep a quiet fall between action and contact.');
+  assert.equal((await post([pair(1)],{lineup:other})).status,404);
+  const excluded=make(p,'Skip the Editor.');
+  assert.ok(!s.producer.editors(p,excluded).rows.at(-1).stamp);
+  assert.equal((await post([pair(1)])).status,201);
+  assert.equal((await post([pair(2),pair(1)])).status,409);
+  assert.equal(assigned()[1],null);
+  assert.equal((await post([2,3,4,5,6].map(pair))).status,201);
+  const [npc,cast,animation,rules,set,again,last]=assigned();
+  assert.equal(last,null);
+  assert.notEqual(npc,again);
+  const ready=await get();
+  for(const id of assigned().filter(Boolean)){
+    assert.ok(ready.includes(path+'/'+id+'/sheet'));
+  }
+  assert.match(ready,/data-le-pick="7"/);
+  assert.doesNotMatch(ready,/data-le-pick="[1-6]"/);
+  for(const suffix of [cast+'/make',animation+'/exposure',rules+'/rules',set+'/exposure']){
+    assert.ok(ready.includes(path+'/'+suffix),suffix);
+    assert.equal((await send(path+'/'+suffix)).status,200,suffix);
+  }
+  const {edition}=s.workflowOutputs.start(p,s.workflows.details(p,npc),true);
+  const fields=Object.fromEntries(edition.fields.map(f=>[f.key,f.choices?[]:f.initial??'']));
+  fields.purpose='Inspect the first greeting.';
+  fields[edition.sections[0].fields[0].key]='Keep the line short.';
+  const write=(previous,title)=>s.workflowOutputs.save(p,npc,{request:randomUUID(),previous,
+    fields:{...fields,title},sources:{}},true);
+  const old=write(0,'First line');
+  const latest=write(1,'Second line');
+  const after=await get();
+  assert.ok(after.includes(path+'/'+npc+'/output/'+latest));
+  assert.ok(!after.includes(old));
+  assert.ok(after.includes(path+'/'+npc+'#outputs'));
+  assert.equal(s.missions.list(p,10).length,0);
+});
+
+test('lineup editors give each workflow and independent specialist a private starting point',t=>{
+  const s=openStudio(':memory:'),p=create(s,'film');
+  t.after(()=>s.close());
+  const roles=[...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])];
+  const all=[...workflows.keys(),...roles.map(role=>'@'+role.id)];
+  for(let i=0;i<all.length;i+=32){
+    const steps=all.slice(i,i+32);
+    const lineup=s.workflows.lineups.save(p,{request:randomUUID(),piece:null,kind:'custom',
+      steps,title:'New lineup',brief:'Keep it readable.'});
+    const {rows}=s.producer.editors(p,lineup);
+    for(const row of rows)assert.ok(row.stamp,row.key+' · '+row.issue);
+    const {created}=s.producer.saveEditorDrafts(p,{kind:'editor-drafts',lineup,steps:rows.map(r=>[r.position,r.stamp])});
+    const stored=s.producer.editors(p,lineup).rows;
+    assert.equal(stored.length,steps.length);
+    for(const [n,row] of stored.entries()){
+      assert.deepEqual(row.entry.plan,rows[n].plan,row.key);
+      assert.equal(row.entry.id,created[n].id);
+      assert.ok(!row.stamp);
+    }
+  }
+  assert.equal(s.missions.list(p,10).length,0);
+});
+
 const startLineup=(s,p)=>s.workflows.lineups.save(p,{request:randomUUID(),kind:'interactive',
   title:'First scene',brief:'Begin with a faded sign.',piece:null,steps:['board','@dreamer','play']});
 const roomRequest=({lineup,rows})=>({lineup:lineup.id,request:randomUUID(),

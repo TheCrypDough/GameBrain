@@ -214,6 +214,7 @@ export function producerContent(desk,base,e){
       <h1>Producer room</h1>
       <div class="ws-line"><a href="${base}/providers">Models</a>
         ${active.length?`<a class="ws-main" data-pr-replies href="?replies=${lineup.id}">Crew replies →</a>`:''}
+        <a class="ws-run" data-ln-editors href="?editors=${lineup.id}">Open editors</a>
         <a href="${base}/missions">Missions</a><a data-pr-refresh href="?room=${lineup.id}">Refresh</a></div>
     </div>
     <p class="ws-pre" dir="auto">${e(lineup.brief)}</p>

@@ -27,11 +27,11 @@ import {individualPlan} from './store.mjs';
 import {expectedShape,promised} from './deliverable.mjs';
 import {targetLine} from '../cels/target.mjs';
 import {panorama} from './panorama.mjs';
-import {makeLink,outputHistory,outputContent} from './output-page.mjs';
+import {outputHistory,outputContent} from './output-page.mjs';
 import {critiqueForm,critiqueShelf} from './critique-page.mjs';
 import {discussions} from './replies.mjs';
 import {workflows} from './workflows.mjs';
-import {rehearsal} from '../figure/performance-notes.mjs';
+import {workLinks} from './workflow-tools.mjs';
 import {destinations} from './directory.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {roleSkill} from '../role-skills.mjs';
@@ -329,8 +329,6 @@ function detail(view,base,e){
   const {plan,id,latest,version}=entry;
   const {lead,key,jobs,brief,title,goal,test}=plan;
   const round=key==='edit-round',single=key==='solo'||round;
-  const stage=rehearsal(plan);
-  const tool=destinations(project.media,capabilities.library).find(item=>item.path===workflows.get(key)?.tool);
   const url=base+'/workspace?from='+id;
   return `<div class="ws-top">
     <a href="${base}/workspace">← Workspace</a>
@@ -377,16 +375,7 @@ function detail(view,base,e){
       ${single&&capabilities.chat?'':capabilities.chat?`<a class="ws-run" data-ws-parallel href="${base}/canvas?studioWork=workflow.${id}#independent">Ask separately</a>`:
         `<a class="ws-run" href="${base}/missions?agents=1#scope">Set up crew permissions</a>`}
       `}
-      ${makeLink(view,base)}
-      ${key==='combat'||stage==='creaturemotion'&&!tool?`<a class="ws-run" href="${base}/encounters?from=${id}">Encounter Studio →</a>`:''}
-      ${key==='online'?`<a class="ws-run" href="${base}/parties/work/${id}">Set up party play →</a>`:''}
-      ${stage==='acting'||['animate','wardrobe','drape','characters','model','portrait'].includes(key)||single&&!plan.teach&&!plan.need&&['animator','character-modeler','rigging-specialist','fashion-and-costume-designer'].includes(plan.jobs[0][0])?
-        `<a class="ws-run" href="${base}/actors?from=${id}">Performance Studio →</a>`:''}
-      <a class="ws-run" data-sheet-link href="${base}/workspace/${id}/sheet">Production sheet →</a>
-      ${single&&!plan.teach&&!plan.need&&jobs[0][0]==='cel-animator'?`<a class="ws-run" href="${base}/cels?from=${id}">Open Cel Studio</a>`:''}
-      ${single&&!plan.teach&&!plan.need?['finishcel','multiplane'].filter(job=>
-        workflows.get(job).jobs.some(([id])=>id===jobs[0][0])).map(job=>`<a class="ws-run" href="${base}/${workflows.get(job).tool}?notes=${id}">Open ${job==='finishcel'?'Cel Studio':'Multiplane Studio'}</a>`).join(''):''}
-      ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${key==='miniature'&&plan.motionTake?'/'+e(plan.motionTake):''}${['finishcel','multiplane','framecamera'].includes(key)?'?notes='+id:['cel','duet','miniature','systems','sprites','scroll','stealth','shooter','life','voxel','quest','habitat','flyover','lookdev','designsheet','soundpost','creaturemotion','posecrew'].includes(key)?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
+      ${workLinks(view,base,e)}
       ${!plan.meeting?.all&&canRepeat(plan)?`<a href="${url}&amp;keep=1" data-ws-repeat>Edit a copy with fixed choices${plan.sequence?' and no connections':''}</a>`:''}
       ${view.editorProposal?'':plan.meeting?.all?`<a href="${base}/workspace?meeting=${id}">Edit the meeting question</a>`:
         `<a href="${url}">${plan.need?.type==='compare'?'Edit a copy of these options':plan.need?.type==='review'?'Edit a copy of this case':plan.locks?plan.sequence?'Edit without connections or fixed fields':'Edit without fixed fields':plan.sequence?'Edit a copy without connections':'Edit a copy'}</a>`}

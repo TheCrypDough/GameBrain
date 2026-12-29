@@ -195,9 +195,20 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
         return reply(response,store.castRehearsals.preview(p,query.get('rehearse')));
       }
       if((query.has('room')||query.has('replies')||query.has('watch'))&&query.size!==1)invalid();
-      if(query.has('call')&&query.size!==1)invalid();
+      if((query.has('call')||query.has('editors'))&&query.size!==1)invalid();
       if(query.has('watch'))return reply(response,store.producer.updates(p,query.get('watch')));
-      const lineups=query.has('call')?{call:{...store.producer.call.open(p,query.get('call'),tools.runner),dispatch:tools.dispatch}}:
+      function editorView(){
+        const {lineup,rows}=store.producer.editors(p,query.get('editors'));
+        return {lineup,project,capabilities,rows:rows.map(row=>{
+          const {entry}=row;
+          if(!entry)return row;
+          const outputs=production.history(p,entry.id).items;
+          const study=!entry.revised&&!book.playReviews.has(entry.id);
+          return {...row,latest:outputs[0],more:outputs.length>1,
+            rule:study?book.rules.card(entry):null,exposure:study?book.exposure.card(entry):null};
+        })};
+      }
+      const lineups=query.has('editors')?{editors:editorView()}:query.has('call')?{call:{...store.producer.call.open(p,query.get('call'),tools.runner),dispatch:tools.dispatch}}:
         query.has('replies')?{collected:{...book.replies(p,query.get('replies')),council,
         reviews:store.missions.critiques.forLineup(p,query.get('replies'))}}:query.has('room')?{desk:{...store.producer.room(p,query.get('room'),tools.runner),
         parent:book.staff.parent(p,query.get('room'))??book.desk.heads.parent(p,query.get('room')),
@@ -309,6 +320,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   if(section==='rehearse')return reply(response,store.castRehearsals.save(p,body),201);
   if(section==='produce'&&body?.kind==='studio-call')return reply(response,store.producer.call.send(p,body,tools.runner),201);
   if(section==='produce')return reply(response,store.producer.submit(p,body,tools.runner),201);
+  if(section==='lineups'&&!comparing&&body?.kind==='editor-drafts')return reply(response,store.producer.saveEditorDrafts(p,body),201);
   if(section==='lineups'&&!comparing&&body?.kind==='crew-history')return reply(response,book.staff.browse(p,body));
   if(section==='lineups'&&!comparing&&body?.kind==='heads-preview')return reply(response,book.desk.heads.preview(p,body));
   if(section==='lineups'&&!comparing&&body?.kind==='heads-save')return reply(response,book.desk.heads.save(p,body),201);

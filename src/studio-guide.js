@@ -82,6 +82,20 @@
     ['Add a specialist', 'Search by a craft like lighting. Pick a whole workflow or an individual. Add puts the choice at the end. Move it earlier if someone else needs that work.', '[data-ln-search]'],
     ['Keep the plan', 'Save the lineup to open each step, edit assignments or choose a few missions in the Producer room. Saving here starts no work.', '[data-ln-save]']
   ]);
+  if (find('[data-ln-editors]')) add('Work without sending a request', [
+    ['Open editors', 'Save several assignments privately. You can write a production sheet or try timing, game rules and 3D staging on compatible steps.', '[data-ln-editors]']
+  ]);
+  if (find('[data-le-lineup]')) add('Make something with this team', [
+    ['Read the assignment', 'Check Who does what. Each person has a job, and each step has a result to look for. Jump to a step for a long order.', '[data-le-jump], [data-le-row] summary, [data-le-row]'],
+    ...(find('[data-le-pick]') ? [
+      ['Choose blank steps', 'Choose the work you want to start. Use Customize first for a different assignment. A step waiting for a handoff stays with that team.', '[data-le-pick]'],
+      ['Save privately', 'Saving opens up the matching editors. It keeps the request here without asking a model or running a mission.', '[data-le-save]']
+    ] : []),
+    ...(find('[data-le-work]') ? [
+      ['Try an idea', 'Open an editor or use a sheet to write your own version. Return here for the latest work linked to the assignment. Record decisions on the assignment itself.', '[data-le-row] .rl-entry a, [data-le-row] [data-sheet-link], [data-le-work]']
+    ] : []),
+    ['Invite the crew when ready', 'In the Producer room, check each request and model before sending. You choose which replies to take into another step.', '[data-le-lineup] a[href*="?room="]']
+  ]);
   if (find('[data-ln-producer]')) add('Run your lineup', [
     ['Choose the first decision', 'Open a step to tailor the assignment. Work in any order. Use the Producer room when several people can start independently.', '[data-ln-start]'],
     ['Start independent work', 'In the Producer room check who will receive your request and which model they use. Leave any step that needs a reply unselected.', '[data-ln-producer]'],

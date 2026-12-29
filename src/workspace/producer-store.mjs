@@ -1,3 +1,4 @@
+import {matchBrief} from '../crew-vocabulary.mjs';
 import {producerUpdates} from './pulse.mjs';
 import {savedComparison} from './lead-comparison.mjs';
 import {studioCall} from './studio-call.mjs';
@@ -114,6 +115,64 @@ export function producerDesk(db,write,project,workflows,missions){
     return {lineup,rows,batches,advice,configured,allowed,scopeId:scope?.id,mode:scope?.mode};
   }
 
+
+  // No runner, mission, permission or routing required. The work stays
+  // private until the creator explicitly asks for a reply elsewhere.
+  function editors(p,id){
+    const {media}=project(p),lineup=workflows.lineups.open(p,id);
+    const {waiting}=pendingTransfers(db,p,id);
+    const options=workflows.staff.options(p,id);
+    const {omitted}=matchBrief(lineup.brief);
+    const rows=lineup.rows.map(row=>{
+      const {position,key,work}=row;
+      if(work)return {...row,entry:workflows.open(p,work.id)};
+      const title=key.startsWith('@')?findSpecialist(key.slice(1)).name:templates.get(key).title;
+      const blocked=issue=>({...row,title,issue});
+      if(waiting.has(position))return blocked('Waiting for a connected handoff in the Producer room.');
+      if(options)return blocked('Keep both options together. Prepare this comparison from the lineup.');
+      try{
+        const plan=standard(key,lineup.brief,media);
+        if(omitted.includes(plan.lead)||plan.jobs.some(([role])=>omitted.includes(role)))
+          return blocked('Your brief excludes someone in this assignment. Review the team.');
+        if(plan.lead&&plan.jobs.length<2||workflowMessage(plan).question.length>specialistMessageLimit)
+          return blocked('Adjust the team or shorten the request first.');
+        return {...row,plan,stamp:fingerprint([p,id,position,key,plan])};
+      }catch(error){
+        if(error instanceof StudioError)return blocked(error.message);
+        throw error;
+      }
+    });
+    return {lineup,rows};
+  }
+
+  function saveEditorDrafts(p,body){
+    exact(body,'kind','lineup','steps');
+    const {lineup,steps}=body;
+    requireThat(body.kind==='editor-drafts'&&uuid(lineup)&&Array.isArray(steps)&&steps.length>0&&steps.length<=stepLimit);
+    const seen=new Set();
+    for(const pair of steps){
+      requireThat(Array.isArray(pair)&&pair.length===2);
+      const [position,stamp]=pair;
+      requireThat(Number.isInteger(position)&&position>0&&position<=stepLimit&&!seen.has(position)&&
+        typeof stamp==='string'&&/^[a-f0-9]{64}$/u.test(stamp));
+      seen.add(position);
+    }
+    return inLineup(db,write,token=>{
+      const {rows}=editors(p,lineup);
+      const selected=steps.map(([position,stamp])=>{
+        const row=rows[position-1];
+        requireThat(row?.stamp===stamp,'This lineup changed. Refresh the editors and check the assignments.',409);
+        return row;
+      });
+      const created=selected.map(({position,plan})=>{
+        const {id}=workflows.save(p,{request:randomUUID(),parent:null,plan:prepared(plan),
+          stage:{id:lineup,position,base:null}},token);
+        return {position,id};
+      });
+      return {created};
+    });
+  }
+
   function dispatch(p,call,position,method,runner,row,current,token){
     const lineup=current.lineup.id,ordered=method==='ordered';
     const models=clientAssignments(p,missions.consultations.routing(p))??{};
@@ -182,6 +241,7 @@ export function producerDesk(db,write,project,workflows,missions){
     });
   }
   return {call:studioCall(db,write,workflows.staff,room,dispatch),
+    editors,saveEditorDrafts,
     room:(p,id,runner)=>room(p,id,runner),updates:producerUpdates(db,project,workflows,missions),submit,prepare,
     control:(p,body)=>controlTransfers(db,write,p,body),
     advance:runner=>advanceTransfer(db,write,workflows,room,dispatch,runner)};
