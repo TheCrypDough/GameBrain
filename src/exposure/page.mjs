@@ -58,7 +58,28 @@ function pinnedDesk(base){
   </details>`;
 }
 
-function artDesk(base){
+function savedShots(base,title,e){
+  if(!base)return '';
+  return `<details class="xs-pins" data-art-shot-panel>
+    <summary>Editable project shots</summary>
+    <p>Keep every picture, phase and adjustment in this project. Two different timings save together.
+      Earlier versions stay available. A project take for the Light table is a separate, flattened copy.</p>
+    <label>Shot name<input type="text" maxlength="64" placeholder="${e(title)}" data-art-shot-name autocomplete="off"></label>
+    <div class="xs-buttons"><button type="button" disabled data-art-save-shot>Save editable version in project</button></div>
+    <small role="status" data-art-shot-status></small>
+    <div data-art-shot-list hidden>
+      <label>Saved versions for this animation style<select data-art-versions-shot></select></label>
+      <div class="xs-buttons">
+        <button type="button" disabled data-art-open-shot>Review saved shot</button>
+        <button type="button" hidden data-art-more-shot>Load older versions</button>
+      </div>
+    </div>
+    <small data-art-empty-shot hidden>No project versions yet. Add drawings to save the first one.</small>
+    <button type="button" data-art-refresh-shot>Refresh versions</button>
+  </details>`;
+}
+
+function artDesk(base,title,e){
   return `<details class="xs-art" data-art>
     <summary>Use your own artwork <span data-art-count></span></summary>
     <p>Set the timing with your own drawings, renders or photos. Add them in numbered order to the whole shot or a single phase. A phase takes priority. The backdrop fills the screen.</p>
@@ -108,6 +129,7 @@ function artDesk(base){
       <button type="button" data-art-both hidden>Save both timings</button>
       <button type="button" data-art-read>Open shot</button>
     </div>
+    ${savedShots(base,title,e)}
     <div data-art-review hidden>
       <strong>Replace pictures in this sheet?</strong>
       <p data-art-preview></p>
@@ -118,7 +140,7 @@ function artDesk(base){
       </div>
     </div>
     <p role="status" data-art-message></p>
-    <small>Pictures stay in this tab until you export or save a project take. An editable .gbshot includes all loaded pictures, even unused ones, framing and the active timing settings including text. Both A and B use the same pictures. Choose Save both timings to include both sets of controls and text. The team gets no pictures.</small>
+    <small>Pictures stay in this tab until you save or export them. An editable .gbshot includes all loaded pictures, even unused ones, framing and the active timing settings including text. Both A and B use the same pictures. Choose Save both timings to include both sets of controls and text. The team gets no pictures.</small>
   </details>`;
 }
 
@@ -152,7 +174,7 @@ export function motionDesk(info,base,e){
         </div>
         </div>
         <div class="xs-files">
-        ${artDesk(info.library&&base)}
+        ${artDesk(info.library&&base,sheet.title,e)}
         <details>
           <summary>Inspect the exposures</summary>
           <p class="rl-note">The first frame is zero. A held picture counts once even when it stays on screen for several frames.</p>

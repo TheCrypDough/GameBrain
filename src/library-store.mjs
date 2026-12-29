@@ -557,6 +557,11 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       return saveVersion(null,{title:'Design sources · '+name,label:'Pictures and ink · layout in Design sheets',
         tool:'GameBrain · Design sheets',rights:'Private study. Verify image rights before sharing.'},file);
     },
+    saveMotionPictures(name,count,file) {
+      if(!db.isTransaction)throw new Error('Keep the pictures with the shot.');
+      return saveVersion(null,{title:'Motion drawings · '+name,label:`${count} source pictures · placement and timing in Motion`,
+        tool:'GameBrain · Motion',rights:'Private prepared pictures. Verify rights before sharing.'},file);
+    },
     saveLightPictures(projectId,name,count,file) {
       if(!db.isTransaction)throw new Error('Keep the pictures with the take.');
       return saveVersion(null,{title:'Light table sources · '+name,label:`${count} source pictures · timing in Light table`,

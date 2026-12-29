@@ -66,7 +66,7 @@ async function firstPictureChange(key,a,b,cancelled,art){
   }finally{left.clear();right.clear();}
 }
 
-export function editMotion(root,{review,keepTake,guide,projectDrawings}){
+export function editMotion(root,{review,keepTake,guide,projectDrawings,projectShots}){
   const info=JSON.parse(root.dataset.exposure);
   const {key,saved}=info,study=sheets[key];
   const get=name=>root.querySelector(`[data-rl="${name}"]`);
@@ -75,7 +75,7 @@ export function editMotion(root,{review,keepTake,guide,projectDrawings}){
   let trial,position=0,cell,handle=null;
   const keep=get('keep');
   const form=review(root,info,()=>trial,'exposure');
-  const pictures=artDesk(root,{key,pause,jump,projectDrawings,download,written:form.written,read:()=>trial,refresh,
+  const pictures=artDesk(root,{key,pause,jump,projectDrawings,projectShots,download,written:form.written,read:()=>trial,refresh,
     alternate:()=>versions.alternate(),apply(next,other){
     if(other)versions.restorePair(next,other);
     for(const f of study.fields)input(f.name).value=next[f.name];

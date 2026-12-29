@@ -30,7 +30,7 @@ const sortFiles=new Intl.Collator('en',{numeric:true,sensitivity:'base'});
 const center=()=>({x:0,y:0,zoom:100});
 const firstUse=(pose,trial,art)=>trial.cells.find(cell=>sampleArt(art,trial,cell)?.pose===pose);
 
-export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written,alternate,projectDrawings}){
+export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written,alternate,projectDrawings,projectShots}){
   const at=name=>root.querySelector('[data-art-'+name+']');
   const shell=root.querySelector('[data-rl=shell]');
   const art=artwork(),track=at('track'),tray=at('tray'),image=at('image'),message=at('message');
@@ -69,6 +69,14 @@ export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written
       }
       changed();
     });
+  }
+  const syncProject=projectShots?.(at,{busy,inspect,prepare:inspectFile,remember,dismiss});
+  function inspect(){
+    const trial=read();
+    if(!trial||!art.tracks.size)return null;
+    const other=alternate();
+    return {state:JSON.stringify([revision,trial.settings,other]),both:!!other,other,
+      file:()=>packShot(key,trial.settings,art,other??undefined)};
   }
   function dismiss(){
     pending=null;
@@ -111,6 +119,7 @@ export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written
       Array.from(thumbs.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
     }
     syncPins?.({bg,count:items.length,index});
+    syncProject?.();
     preview();
   }
   function showSelected(){
@@ -236,19 +245,21 @@ export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written
     const input=file.files?.[0];
     file.value='';
     if(!input)return;
-    busy(async()=>{
-      dismiss();
-      message.textContent='';
-      pending=await readShot(input,key);
-      const {settings,tracks,pictures}=pending;
-      at('apply').textContent=pending.alternate?'Restore both timings':'Use pictures and timing';
-      at('preview').textContent=pictures.length+' pictures · '+tracks.length+' sequences · '+
-        settings.total+' frames at '+settings.fps+' fps. Loading replaces all pictures for both versions. '+
-        (pending.alternate?'Restoring both timings replaces A and B, including text. '+pending.alternate.side+' will open first.':
-          'You can keep the timing or replace the active version’s settings, including text.');
-      at('review').hidden=false;
-    });
+    busy(()=>inspectFile(input));
   };
+  async function inspectFile(input,label){
+    dismiss();
+    message.textContent='';
+    pending=await readShot(input,key);
+    const {settings,tracks,pictures}=pending;
+    at('apply').textContent=pending.alternate?'Restore both timings':'Use pictures and timing';
+    at('preview').textContent=(label?label+' · ':'')+pictures.length+' pictures · '+tracks.length+' sequences · '+
+      settings.total+' frames at '+settings.fps+' fps. Loading replaces all pictures for both versions. '+
+      (pending.alternate?'Restoring both timings replaces A and B, including text. '+pending.alternate.side+' will open first.':
+        'You can keep the timing or replace the active version’s settings, including text.');
+    at('review').hidden=false;
+    at('review').scrollIntoView({block:'nearest'});
+  }
   at('cancel').onclick=()=>{dismiss();at('read').focus();};
   async function load(settings){
     const {tracks,plan,pictures,alternate:other}=pending;

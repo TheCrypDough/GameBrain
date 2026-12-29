@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {encodePng} from '../src/png.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {once} from 'node:events';
 import {mkdtemp,mkdir,rm,readFile,writeFile} from 'node:fs/promises';
@@ -14,7 +15,7 @@ import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
 import {styleTeams} from '../src/workspace/style-teams.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
-import {artwork,sampleArt,readShot,trackNames} from '../src/exposure/art-model.mjs';
+import {artwork,sampleArt,readShot,packShot,trackNames} from '../src/exposure/art-model.mjs';
 import {drawingHandoff,drawingReport} from '../src/exposure/drawing-notes.mjs';
 import {unpack} from '../src/light-table/file.mjs';
 import {timeline} from '../src/light-table/sequence.mjs';
@@ -110,19 +111,90 @@ test('changing the anchor requires confirmation, keeps earlier choices and makes
   assert.ok(next.connected);
 });
 
-async function host(t,options={}){
-  const s=openStudio(':memory:'),p=project(s,'game'),q=project(s,'film'),key=randomUUID();
+async function host(t,options={},database=':memory:'){
+  const s=openStudio(database),p=project(s,'game'),q=project(s,'film'),key=randomUUID();
   const server=createStudioServer({store:s,accessKey:key,missionDispatch:false,...options}).listen(0,'127.0.0.1');
   await once(server,'listening');
-  t.after(()=>{server.closeAllConnections();server.close();s.close();});
+  let closed=false;
+  const close=()=>{if(!closed){closed=true;server.closeAllConnections();server.close();s.close();}};
+  t.after(close);
   const origin='http://127.0.0.1:'+server.address().port;
   let cookie='';
   const send=(path,body,from=origin)=>fetch(origin+path,{redirect:'manual',
     headers:{cookie,origin:from,accept:'application/json'},...(body?{method:'POST',body:new URLSearchParams(body)}:{})});
   cookie=(await send('/studio/sign-in',{key})).headers.get('set-cookie').split(';')[0];
-  return {s,p,q,cookie,origin,send,path:'/studio/projects/'+p+'/workspace/'};
+  return {s,p,q,cookie,origin,send,close,path:'/studio/projects/'+p+'/workspace/'};
 }
 
+
+test('editable Motion shots reuse clean pictures, protect versions and recover both timings after relocation',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-shot-project-'));
+  const hosts=[];
+  t.after(async()=>{
+    hosts.forEach(close=>close());
+    await rm(root,{recursive:true,force:true,maxRetries:3});
+  });
+  const home=join(root,'home'),storageDirectory=join(home,'library'),db=join(home,'studio.sqlite');
+  await mkdir(storageDirectory,{recursive:true});
+  const original=openStudio(db);
+  original.close();
+  const previous=new DatabaseSync(db);
+  try{previous.exec('DROP TABLE exposure_shot; PRAGMA user_version=230;');}finally{previous.close();}
+  const {s,p,q,close,send,cookie,origin}=await host(t,{libraryFiles:createLibraryFiles({storageDirectory})},db);
+  hosts.push(close);
+  function shelf(target,key){
+    const workflow=s.workflows.save(target,save(plan(key))).id;
+    return '/studio/projects/'+target+'/workspace/'+workflow+'/exposure?shot=';
+  }
+  const own=shelf(p,'spritegrid'),other=shelf(q,'spritegrid'),style=shelf(p,'titlemove');
+  const bytes=encodePng(1,1,Buffer.from([0,0,90,180,255]),4);
+  const one=(x=0,png=bytes)=>({x,y:0,zoom:125,picture:{width:1,height:1,png:new Blob([png])}});
+  const blob=(dx=13,png=bytes)=>{
+    const art=artwork();
+    art.tracks.set('shot',[one(),one(dx,png)]);
+    art.tracks.set('background',[one()]);
+    const base=initial('spritegrid');
+    return packShot('spritegrid',{...base,first:3},art,{side:'A',other:{...base,first:7}});
+  };
+  const put=(id,body,shelf=own,site=origin)=>fetch(origin+shelf+'save',{method:'POST',redirect:'manual',headers:{
+    cookie,origin:site,'content-type':'application/octet-stream',accept:'application/json',
+    'x-gamebrain-shot':encodeURIComponent(JSON.stringify({id,name:'Private run'}))},body});
+  const id=randomUUID(),next=randomUUID();
+  assert.equal((await put(id,blob(),own,'https://example.invalid')).status,403);
+  assert.equal((await put(id,blob(),style)).status,400);
+  const damaged=Buffer.from(bytes);
+  damaged[damaged.length-1]^=1;
+  assert.equal((await put(id,blob(13,damaged))).status,400);
+  assert.equal((await put(id,blob())).status,201);
+  assert.deepEqual(await (await put(id,blob())).json(),{id});
+  assert.equal((await put(id,blob(11))).status,409);
+  assert.equal((await put(id,blob(),other)).status,409);
+  assert.equal((await put(next,blob(10))).status,201);
+  assert.equal((await send(other+id)).status,404);
+  assert.equal((await send(style+id)).status,404);
+  assert.equal((await send(own+'list&before=0')).status,400);
+  const items=async url=>(await (await send(url+'list')).json()).items;
+  assert.deepEqual((await items(own)).map(x=>x.id),[next,id]);
+  assert.deepEqual(await items(other),[]);
+  const stock=s.motionShots.open(p,'spritegrid',id).version;
+  assert.equal(stock.id,s.motionShots.open(p,'spritegrid',next).version.id);
+  close();
+  const to=join(root,'restored'),backup=join(root,'backup');
+  assert.equal((await backupStudio(home,backup)).schema,studioSchemaVersion);
+  await restoreStudioBackup(backup,to);
+  const relocated=await host(t,{libraryFiles:createLibraryFiles({storageDirectory:join(to,'library')})},join(to,'studio.sqlite'));
+  hosts.push(relocated.close);
+  const reply=await relocated.send(own+id);
+  assert.equal(reply.status,200);
+  const row=await readShot(await reply.blob(),'spritegrid');
+  assert.deepEqual(row.tracks,[['shot',2],['background',1]]);
+  assert.deepEqual(row.plan.rows.map(item=>item.x),[0,13,0]);
+  assert.equal(row.settings.first,3);
+  assert.equal(row.alternate.other.first,7);
+  assert.equal(row.alternate.side,'A');
+  assert.deepEqual(Buffer.from(await row.pictures[1].png.arrayBuffer()),bytes);
+  assert.equal(relocated.s.motionShots.open(p,'spritegrid',id).version.sha256,stock.sha256);
+});
 
 test('a variable pivot stays at the center without clipping any source cell',()=>{
   const s=initial('spritegrid');
@@ -507,6 +579,34 @@ test('project drawings enter a phase or a backdrop, replace one pose and keep th
   await art('versions').selectOption(newPin);
   await art('append').tap();
   await page.waitForFunction(()=>document.querySelector('[data-art-count]').textContent.includes('4'));
+  const timing=root.locator('[data-xs-field=first]');
+  await timing.fill('3');
+  await root.locator('[data-vr=start]').tap();
+  await timing.fill('6');
+  await art('shot-panel').locator('summary').tap();
+  await art('shot-name').fill('Private beat');
+  await art('save-shot').tap();
+  await art('versions-shot').locator('option').first().waitFor({state:'attached'});
+  assert.match(await art('versions-shot').innerText(),/Private beat.*A \+ B/);
+  assert.equal(await art('save-shot').isDisabled(),true);
+  await timing.fill('4');
+  await art('save-shot').tap();
+  await art('versions-shot').locator('option').nth(1).waitFor({state:'attached'});
+  await page.reload();
+  await root.locator('[data-art]>summary').tap();
+  await art('shot-panel').locator('summary').tap();
+  await art('versions-shot').selectOption({index:1});
+  const before=await timing.inputValue();
+  await art('open-shot').tap();
+  await art('apply').waitFor();
+  assert.equal(await timing.inputValue(),before);
+  assert.match(await art('preview').textContent(),/Private beat.*Restoring both/);
+  await art('apply').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-xs-field=first]').value==='6');
+  assert.equal(await art('count').textContent(),' · 4');
+  await root.locator('[data-vr=A]').tap();
+  assert.equal(await timing.inputValue(),'3');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
   assert.ok(requests().every(r=>r.method()==='GET'&&r.url().startsWith(origin)));
   assert.deepEqual(errors,[]);
 });

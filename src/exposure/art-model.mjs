@@ -3,6 +3,7 @@ import {ensure} from '../light-table/sequence.mjs';
 import {initial,sheets,verify} from './sheets.mjs';
 
 const magic='GameBrain Motion Artwork 1\n',headerLimit=8192;
+export const maxShot=maxFile+magic.length+4+headerLimit;
 const invalid='Open a complete editable shot from GameBrain Motion.';
 
 export function trackNames(key){
@@ -66,7 +67,7 @@ function validateTracks(key,tracks,count){
 }
 
 export async function readShot(file,key){
-  ensure(file.size<=maxFile+magic.length+4+headerLimit&&file.size>magic.length+4,invalid);
+  ensure(file.size<=maxShot&&file.size>magic.length+4,invalid);
   const start=await file.slice(0,magic.length+4).arrayBuffer();
   ensure(new TextDecoder().decode(start.slice(0,-4))===magic,invalid);
   const length=new DataView(start).getUint32(magic.length),offset=start.byteLength+length;

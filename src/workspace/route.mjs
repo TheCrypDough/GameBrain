@@ -1,6 +1,7 @@
 import {sets} from '../set-lab/plan.mjs';
 import {setGlb} from '../set-lab/model.mjs';
 import {offlineTiming} from '../exposure/portable.mjs';
+import {serveShot} from '../exposure/shot-route.mjs';
 import {serveChallenge} from '../rule-lab/play-route.mjs';
 import {preciseJob} from './precise.mjs';
 import {sendTiming} from './timing-kit.mjs';
@@ -66,6 +67,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   if(action==='rules'||action==='exposure'){
     const bookForStudy=action==='rules'?book.rules:book.exposure;
     if(!['GET','POST'].includes(request.method)||!/^[a-f0-9-]{36}$/u.test(section))invalid();
+    if(action==='exposure'&&query.has('shot'))return serveShot(p,section,tools);
     if(action==='exposure'&&request.method==='GET'&&query.size===1&&query.get('pictures')==='1'){
       check();
       if(!capabilities.library||Object.hasOwn(sets,bookForStudy.inspect(p,section).key))invalid();
