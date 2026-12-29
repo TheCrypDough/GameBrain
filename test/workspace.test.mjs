@@ -760,6 +760,13 @@ test('extended production plans cover all formats, people and teams with real ba
     const {rows,advice}=s.producer.room(p,lineup,{localTextConfigured:true,validateTask(){}});
     const links=advice?.links;
     assert.equal(links?.length,steps.length-1,steps.join(' '));
+    for(const row of rows){
+      if(row.lead){
+        const seats=row.connected.sequence;
+        assert.equal(seats.length,row.crew.length);
+        assert.ok(seats.slice(1).every(seat=>seat.read.length));
+      }else assert.equal(row.connected,undefined);
+    }
     for(const [i,{position,fields}] of links.entries()){
       assert.ok(position>=1&&position<i+2);
       assert.ok(fields.length>=1&&fields.length<=3);
@@ -808,6 +815,18 @@ test('review and change the handoffs in a full production from a phone',
     await el('clear').tap();
     assert.equal(await ui.locator('[data-pr-pick]:checked').count(),0);
     await el('recommend').tap();
+    await el('apply').tap();
+    const method=ui.locator('[data-pr-stage="2"] [data-pr-method]');
+    assert.equal(await method.inputValue(),'connected');
+    const inside=ui.locator('[data-pr-stage="2"] [data-pr-handoffs]');
+    await inside.locator('summary').tap();
+    assert.match(await inside.innerText(),/NPC Writer · Knowledge/u);
+    assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await el('revert').tap();
+    assert.equal(await method.inputValue(),'ordered');
+    await method.selectOption('separate');
+    await el('apply').tap();
+    assert.equal(await method.inputValue(),'separate');
     const end=ui.locator('[data-pr-stage="4"]');
     await end.locator('[data-pr-after]').selectOption('');
     assert.equal(s.missions.list(p,10).length,0);

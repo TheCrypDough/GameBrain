@@ -81,6 +81,25 @@ function recommendation(desk,e){
   </section>`;
 }
 
+function inside(row,e){
+  const saved=row.plan.sequence;
+  const seats=saved??row.connected?.sequence;
+  if(!seats)return '';
+  const count=seats.reduce((n,r)=>n+r.read.length,0);
+  const label=saved?'Who receives what inside this team':'Preview specialist handoffs';
+  return `<details data-pr-handoffs data-pr-fields-total="${count}">
+    <summary><span data-pr-flow>${label}</span> · ${count} fields</summary>
+    <p class="ws-caption">The lead sees all assignments. These specialists get the shared brief and anything sent from an earlier step. A reply can quote an earlier answer.</p>
+    <dl>${seats.map((seat,i)=>{
+      const reason=row.connected?.why[i-1];
+      return `<dt>${e(findSpecialist(seat.id).name)}</dt>
+        <dd>${seat.read.length?e(incoming(seat)):'Starts with the brief and the lead’s direction'}
+          ${reason?`<small>${e(reason)}</small>`:''}
+        </dd>`;
+    }).join('')}</dl>
+  </details>`;
+}
+
 function team(row,desk,base,e){
   const {lead,crew,title,position,work,plan,stamp,progress,issue,finished}=row;
   const link=base+'/workspace'+(work?'/'+work.id:'?stage='+desk.lineup.id+'.'+position);
@@ -99,7 +118,7 @@ function team(row,desk,base,e){
   const separate=!lead||lead.missing&&!plan.sequence;
   const blocked=crew.some(m=>m.missing)||lead?.missing&&plan.sequence;
   const available=desk.allowed&&desk.configured&&!blocked;
-  return `<li class="pr-item" id="assignment-${position}" data-pr-stage="${position}" data-pr-stamp="${stamp}">
+  return `<li class="pr-item" id="assignment-${position}" data-pr-stage="${position}" data-pr-stamp="${stamp}"${row.connected?` data-pr-alternate="${row.connected.stamp}"`:''}>
     <label class="pr-choose">
       <input type="checkbox" data-pr-pick ${available?'':'disabled'}>
       <span class="ws-counter">${tag}</span><strong>${e(title)}</strong>
@@ -108,22 +127,20 @@ function team(row,desk,base,e){
     <div class="ws-line ws-between">
       ${lead&&!plan.sequence?`<select aria-label="How to ask team ${position}" data-pr-method>
         <option value="ordered"${lead.missing?' disabled':''}>Lead the team in order</option>
+        ${row.connected?`<option value="connected"${lead.missing?' disabled':''}>Pass named fields between specialists</option>`:''}
         <option value="separate"${separate?' selected':''}>Ask separately without a lead</option>
       </select>`:`<span class="pr-tag">${lead?'Connected handoff':'Individual assignment'}</span>`}
       ${detail}
     </div>
     ${people(row,base,e)}
-    ${plan.sequence?`<details data-pr-handoffs>
-      <summary>Who receives what inside this team</summary>
-      <dl>${plan.sequence.map(seat=>`<dt>${e(findSpecialist(seat.id).name)}</dt><dd>${e(incoming(seat))}</dd>`).join('')}</dl>
-      <p class="ws-caption">Everyone gets the brief and any answers shared from the previous step. Inside this team, only the fields shown above pass between contributors.</p>
-    </details>`:''}
+    ${inside(row,e)}
     ${passOptions(row,e)}
     ${blocked?`<a href="${base}/providers">Check missing models →</a>`:''}
     <details><summary>Read the request and sharing details</summary>
       <p class="ws-pre" dir="auto">${e(row.message.question)}</p>
       ${lead?`<p data-pr-ordered>${plan.sequence?'The lead sees all assignments. Each person gets the shared brief and the connected fields you chose. A reply can repeat an earlier detail.':
         'The lead sees all assignments. Each specialist can build on the previous reply.'}</p>`:''}
+      ${row.connected?'<p data-pr-specific hidden>The lead sees all assignments. See the named fields above for exactly which answers each specialist receives.</p>':''}
       <p data-pr-separate>Each person gets the shared instructions and their assignment. The other replies stay separate.</p>
       <p class="ws-caption">${work?'Uses the assignments in workflow '+work.version+'. A linked step adds your selected answers.':'Creates a private workflow with your lineup request, standard assignments and any answers you select above.'}
         Your decision notes stay private.</p>
@@ -175,6 +192,11 @@ export function producerContent(desk,base,e){
               'Selected teams can start automatically. Check the recipients and requests before sending.'}</p>
             ${!dispatch?'<p>Dispatch is off on this host. Missions wait for a worker.</p>':''}
             <strong data-pr-count role="status">No steps selected</strong>
+            ${rows.some(r=>r.connected)?`<div data-pr-inner hidden>
+              <p data-pr-inventory></p>
+              <button type="button" data-pr-apply>Use specialist handoffs</button>
+              <button type="button" data-pr-revert hidden>Restore team order</button>
+            </div>`:''}
             <div data-pr-picks class="pr-picks"></div>
             <p data-pr-dest></p>
             <div data-pr-linked aria-live="polite"></div>

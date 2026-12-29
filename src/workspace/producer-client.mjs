@@ -9,6 +9,7 @@ export function producerRoom(root,path,request,issue){
   el('jump').onclick=()=>jump(el('heading'));
   const pending=[...form.querySelectorAll('[data-pr-stamp]')];
   const mode=row=>el('method',row)?.value??(el('lead',row)?'ordered':'separate');
+  const choice=(row,method=mode(row))=>method==='connected'?row.dataset.prAlternate:row.dataset.prStamp;
   const selected=()=>pending.filter(row=>el('pick',row).checked&&!el('pick',row).disabled);
   function passes(row){
     const source=el('after',row)?.value;
@@ -73,7 +74,7 @@ export function producerRoom(root,path,request,issue){
     try{
       await request(path+'/transfers',{action:button.dataset.prAction,batch:group.dataset.prBatch,stamp:group.dataset.prVersion});
       // Remember only control choices, never reply text or a provider receipt.
-      const draft=selected().map(row=>({stamp:row.dataset.prStamp,method:mode(row),after:passes(row)}));
+      const draft=selected().map(row=>({stamp:choice(row),method:mode(row),after:passes(row)}));
       try{history.replaceState({...history.state,prDraft:draft},'');}catch{}
       location.reload();
     }catch(error){
@@ -112,12 +113,28 @@ export function producerRoom(root,path,request,issue){
       recommend.focus();
     };
   }
+  const inner=el('inner');
+  const connectable=rows=>rows.filter(row=>row.dataset.prAlternate&&mode(row)!=='separate');
+  if(inner){
+    const change=method=>{
+      for(const row of connectable(selected()))el('method',row).value=method;
+      draw();
+      el(el('apply').hidden?'revert':'apply').focus({preventScroll:true});
+    };
+    el('apply').onclick=()=>change('connected');
+    el('revert').onclick=()=>change('ordered');
+  }
   function draw(){
     for(const row of pending){
       const separate=mode(row)==='separate';
       if(el('lead',row)){
         el('lead',row).hidden=separate;
-        el('ordered',row).hidden=separate;
+        const named=mode(row)==='connected';
+        el('ordered',row).hidden=separate||named;
+        if(row.dataset.prAlternate){
+          el('specific',row).hidden=!named;
+          el('flow',row).textContent=named?'Selected specialist handoffs':'Preview specialist handoffs';
+        }
       }
       el('separate',row).hidden=!separate;
       row.toggleAttribute('data-pr-on',el('pick',row).checked);
@@ -125,6 +142,17 @@ export function producerRoom(root,path,request,issue){
     if(!send)return;
     const current=selected();
     if(recommend){recommend.hidden=!!current.length;clear.hidden=!current.length;}
+    if(inner){
+      const teams=connectable(current);
+      const active=teams.filter(row=>mode(row)==='connected');
+      const count=active.reduce((n,row)=>n+Number(el('handoffs',row).dataset.prFieldsTotal),0);
+      inner.hidden=!teams.length;
+      el('inventory').textContent=active.length?count+' named fields across '+active.length+' of '+teams.length+
+        ' eligible '+(teams.length===1?'team.':'teams.'):
+        'Pass named fields inside the selected teams. Preview the recipients in each assignment.';
+      el('apply').hidden=teams.length===active.length;
+      el('revert').hidden=!active.length;
+    }
     const problems=pending.map(row=>connect(row,
       current.filter(source=>Number(source.dataset.prStage)<Number(row.dataset.prStage)),current.includes(row))).filter(Boolean);
     const summaries=current.filter(row=>passes(row)).map(row=>{
@@ -169,7 +197,7 @@ export function producerRoom(root,path,request,issue){
   const draft=history.state?.prDraft;
   if(Array.isArray(draft)){
     history.replaceState({...history.state,prDraft:null},'');
-    const rows=draft.map(entry=>pending.find(row=>row.dataset.prStamp===entry.stamp&&!el('pick',row).disabled));
+    const rows=draft.map(entry=>pending.find(row=>entry.stamp&&choice(row,entry.method)===entry.stamp&&!el('pick',row).disabled));
     // Never silently turn a deferred selection into an independent mission.
     for(const row of pending)el('pick',row).checked=false;
     if(rows.every(Boolean)&&draft.every(r=>!r.after||rows.some(s=>Number(s.dataset.prStage)===r.after.position))){
@@ -197,7 +225,7 @@ export function producerRoom(root,path,request,issue){
   form.onsubmit=async event=>{
     event.preventDefault();
     if(pendingRequest||send.disabled)return;
-    const teams=selected().map(row=>({position:Number(row.dataset.prStage),stamp:row.dataset.prStamp,method:mode(row),
+    const teams=selected().map(row=>({position:Number(row.dataset.prStage),stamp:choice(row),method:mode(row)==='connected'?'ordered':mode(row),
       ...(passes(row)&&{after:passes(row)})}));
     if(!teams.length)return;
     pendingRequest=true;
