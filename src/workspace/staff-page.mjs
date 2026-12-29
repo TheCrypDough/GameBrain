@@ -1,6 +1,7 @@
 import {findSpecialist} from '../specialist-roster.mjs';
 import {briefTerms,roleAliases} from '../crew-vocabulary.mjs';
 import {connectedPlans} from './crew-work-page.mjs';
+import {crewStatus,teamStatus,assignmentStatus} from './crew-history-page.mjs';
 import {departments} from './staff-store.mjs';
 import {promised} from './deliverable.mjs';
 import {craftId} from './crafts/index.mjs';
@@ -83,25 +84,27 @@ export function assemble({copy},base,e){
   </form>`;
 }
 
-export function crewBoard(crew,base,e,links){
+export function crewBoard(crew,base,e,links,progress){
   const {id,parts,reviews,brief,title}=crew;
   const size=parts.reduce((n,part)=>n+part.steps.length,0);
   const homePath=base+'/workspace/lineups';
   return `<section class="sc-desk">
-    <div class="ws-line ws-between">${home(base)}<a href="?staff=${id}">Restaff a copy →</a></div>
+    <div class="ws-line ws-between">${home(base)}<a href="?crews=1">Saved crews</a><a href="?staff=${id}">Restaff a copy →</a></div>
     <div><p class="ws-kicker">Saved crew · ${size} individual ${size===1?'assignment':'assignments'}</p>
       <h1 dir="auto">${e(title)}</h1></div>
     <p class="sc-brief" dir="auto">${e(brief)}</p>
+    ${crewStatus(crew,progress,base)}
     ${connectedPlans(crew,links,base,e)}
     <p>Use Studio call to ask people across departments for independent proposals. Plan a collaboration for connected work. In Crew desk, compare their replies and bring the parts you choose to a lead.</p>
     ${reviews.length?`<p class="sc-tip">Review plan · ${councils.filter(c=>reviews.includes(c.id)).map(c=>c.name).join(' + ')}.
       In Crew replies, select the answers to judge. You can ask for improvements after a judgment.</p>`:''}
-    <div class="sc-parts">${parts.map(({id,department,steps})=>`<article>
+    <div class="sc-parts">${parts.map(({id,department,steps},index)=>`<article>
       <h2>${e(department)} <span>${steps.length}</span></h2>
+      ${teamStatus(progress.groups[index])}
       <details><summary>Individual assignments</summary>
         <ol>${steps.map((k,i)=>`<li><a href="${homePath}?open=${id}#team-step-${i+1}">${e(findSpecialist(k.slice(1)).name)}</a>
-          <small>${e(promised(craftId(k.slice(1))))}</small></li>`).join('')}</ol></details>
-      <div class="ws-line"><a href="?room=${id}" class="ws-main">Producer room</a>
+          <small>${e(promised(craftId(k.slice(1))))}</small>${assignmentStatus(progress.groups[index],i,base)}</li>`).join('')}</ol></details>
+      <div class="ws-line"><a href="?room=${id}" class="ws-run">Producer room</a>
         <a href="?open=${id}">Lineup</a><a href="?replies=${id}">Crew replies</a></div>
     </article>`).join('')}</div>
   </section>`;

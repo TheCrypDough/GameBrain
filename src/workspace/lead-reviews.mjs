@@ -144,7 +144,7 @@ export function leadReviews(db,write,{open,lineups,individualPlan,draft,insert,c
       return {id,request};
     });
   }
-  return {board,preview,save,parent:(p,id)=>{
+  return {board,preview,save,recent:(p,id)=>history.all(p,id),parent:(p,id)=>{
     const crew=linked.get(p,id);
     return crew&&{...crew,reviews:JSON.parse(crew.reviews)};
   }};

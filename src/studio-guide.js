@@ -87,6 +87,14 @@
     ['Start independent work', 'In the Producer room check who will receive your request and which model they use. Leave any step that needs a reply unselected.', '[data-ln-producer]'],
     ['Bring results together', 'Use Crew replies to share exact fields, or edit the result in a Production sheet first. Recording a decision in the workflow updates progress.', 'a[href*="?replies="], [data-ln-completed]']
   ]);
+  if (find('[data-ch]')) add('Find a saved crew', [
+    ['Look up a specialty', 'Search this project by crew title, department or specialty. The search leaves private requests and replies alone.', '[data-ch-input]'],
+    ['Continue with this team', 'Open a result to see individual assignments and the most recent lead review. You can restaff a copy without changing the original.', '[data-ch-results], [data-ch-find]']
+  ]);
+  if (find('[data-ch-progress]')) add('Pick up with the team', [
+    ['Find the next decision', 'Review holds and drafts first. Open a ready assignment for the reply. Refresh status after work finishes.', '[data-ch-progress]'],
+    ['Compare the work', 'Open Crew desk to choose ideas or ask for lead reviews. You choose which proposals move forward.', '[data-ch-next]']
+  ]);
   if (find('[data-lr]')) add('Ask department heads', [
     ['Pick the evidence', 'Choose one idea or check from each proposal worth carrying forward. Change the menu to omit anything private. Each assignment stays with its named reviewer.', '[data-lr-group], [data-lr] nav'],
     ['Give them one question', 'For example, which idea would you try with the sound off? Choose Use my original brief to share it, or write a new question.', '[data-lr-question]'],
@@ -1054,7 +1062,7 @@
         reserved.push(part.getBoundingClientRect());
       // At phone widths the corner of a wrapped link can fall between
       // sample points. Reserve its entire hit target, including the edge.
-      for (const el of main.querySelectorAll('.studio-entry a, .studio-entry button, #idea-note, #idea-brief'))
+      for (const el of main.querySelectorAll('.studio-entry a, .studio-entry button, #idea-note, #idea-brief, [data-ch-progress], [data-ch-state], .sc-desk h1, .sc-parts h2, .sc-desk .sc-brief'))
         reserved.push(el.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();

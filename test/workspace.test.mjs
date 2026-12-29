@@ -471,7 +471,7 @@ test('a phone prepares a private crew, recovers a lost receipt and restaffs a se
   assert.equal((await send(url.replace(p,q)+'?crew='+id)).status,404);
   assert.equal(s.workflows.staff.open(p,id).parts.length,3);
   assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await ui.locator('.sc-parts a.ws-main').first().click();
+  await ui.locator('.sc-parts').getByRole('link',{name:'Producer room',exact:true}).first().tap();
   await ui.locator('[data-pr-council]').waitFor();
   await ui.locator('a[href="?crew='+id+'"]').click();
   await ui.locator('a[href="?staff='+id+'"]').click();

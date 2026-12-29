@@ -44,8 +44,8 @@ export function collaborationPage(crew,base,e){
 
 export function connectedPlans(crew,links,base,e){
   return `<div class="cw-links">
-    <a class="ws-main" href="?call=${crew.id}">Studio call →</a>
-    <a class="ws-main" href="?connect=${crew.id}">Plan a collaboration →</a>
+    <a class="ws-run" href="?call=${crew.id}">Studio call →</a>
+    <a class="ws-run" href="?connect=${crew.id}">Plan a collaboration →</a>
     <a class="ws-run" href="?desk=${crew.id}">Crew desk →</a>
     ${links.length?`<details open><summary>Recent collaborations</summary>
       ${links.map(({id,title,version})=>`<a href="${base}/workspace/${id}">v${version} · ${e(title)}</a>`).join('')}

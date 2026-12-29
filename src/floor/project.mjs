@@ -58,7 +58,7 @@ export function projectEntrance(data,e){
       ['/actors','Performance Studio'],['/encounters','Encounter Studio'],['/systems','Systems lab']],
     Direction:[['/manuscript','Manuscript'],['/story-lab','Story lab'],['/look','Look Studio'],
       ['/street','Street set'],...(project.media==='game'?[['/harbor','Shared world']]:[])],
-    Production:[['/production','Production plan'],['/workspace/lineups','Team lineups'],['/responsibilities','Crew responsibilities'],
+    Production:[['/production','Production plan'],['/workspace/lineups','Team lineups'],['/workspace/lineups?crews=1','Saved crews'],['/responsibilities','Crew responsibilities'],
       ['/missions','Missions'],['/workbench','Workbench']],
     Audience:[['/marketing','Marketing'],[creator,'Creator profile'],['#audience-feedback','Audience feedback']]
   };
@@ -80,6 +80,7 @@ export function projectEntrance(data,e){
       ${conversation.guestReview?.link??''}
       ${idea&&href!=='/idea'?link('/idea','Idea and team'):''}
       ${productionOrigin?link('/studio/projects/'+productionOrigin.owner+'/production/'+productionOrigin.plan+'/'+productionOrigin.output,'Original production · v'+productionOrigin.version):''}
+      ${activity.lastCrew?link('/workspace/lineups?crew='+activity.lastCrew,'Latest crew'):''}
       ${link('#project-assets','Project assets')}
       ${href==='/levels'?'':link('/levels','Level Studio')}
       ${href==='/film-stage'?'':link('/film-stage','Film stage')}

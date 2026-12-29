@@ -88,6 +88,7 @@ const alertsByKind=`SELECT kind,count(*) AS n FROM (${flags}) WHERE project_id=?
 export function projectActivity(db,id){
   return {
     recent:recentWork(db.prepare(recentDesks),id),
+    lastCrew:db.prepare('SELECT id FROM crew_call WHERE project_id=? ORDER BY rowid DESC LIMIT 1').get(id)?.id,
     alerts:Object.fromEntries(db.prepare(alertsByKind).all(id).map(row=>[row.kind,row.n])),
     tasks:db.prepare(jobs).all(id,visibleTasks).map(task),
     play:revisions(db,'JOIN revision_web_build b ON b.revision_id=v.id').get(id),

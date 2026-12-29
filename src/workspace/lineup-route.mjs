@@ -6,6 +6,7 @@ import {openingCrew} from './opening-crew.mjs';
 import {formatHints,positivePitch} from './screen.mjs';
 import {workflows} from './workflows.mjs';
 import {startingTeams} from './starting-teams.mjs';
+import {crewProgress} from './crew-progress.mjs';
 
 function valid(ok){
   if(!ok)throw new StudioError('Choose a team lineup in this project.');
@@ -13,6 +14,10 @@ function valid(ok){
 
 export function lineupView(store,project,query){
   const {lineups,staff}=store.workflows,p=project.id;
+  if(query.has('crews')){
+    valid(query.size===1&&query.get('crews')==='1');
+    return {archive:staff.browse(p,{kind:'crew-history',query:'',before:null})};
+  }
   if(query.has('leads')){
     valid(query.size===1);
     return {reviews:store.workflows.desk.heads.board(p,query.get('leads'))};
@@ -29,7 +34,7 @@ export function lineupView(store,project,query){
     valid(query.size===1);
     if(query.has('crew')){
       const crew=staff.open(p,query.get('crew'));
-      return {crew,links:store.workflows.collaborations.list(p,crew.id)};
+      return {crew,progress:crewProgress(store,p,crew),links:store.workflows.collaborations.list(p,crew.id)};
     }
     const version=query.get('staff');
     return {assemble:{copy:version==='1'?null:staff.open(p,version)}};
