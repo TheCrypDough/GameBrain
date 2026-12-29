@@ -1,5 +1,6 @@
 import {identifySpecialists} from '../crew-matches.mjs';
-import {positivePitch} from './screen.mjs';
+import {styleTeams,styleRoles,requestedStyles} from './style-teams.mjs';
+import {formatHints,positivePitch} from './screen.mjs';
 import {genreTeams,requestedGenres,genreRoles} from './genre-teams.mjs';
 import {stepLimit} from './paths.mjs';
 
@@ -64,7 +65,8 @@ const goals={
   launch:'marketing|social media|promotion|campaign|community|launch|market my game|distribution'
 };
 const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-const phrases=[...genreTeams.map(({key,terms})=>[key,terms]),
+const namedTeams=[...genreTeams,...styleTeams];
+const phrases=[...namedTeams.map(({key,terms})=>[key,terms]),
   ...Object.entries(goals).map(([key,v])=>[key,v.split('|')])];
 const game=new Set(['game','ar','vr','mmo']);
 const film=new Set(['film','feature','animation','stopmotion','series','interactive','short']);
@@ -74,6 +76,8 @@ export function matchingTeams(text,teams,{requested,excluded},entries){
   if(!input)return [];
   const words=' '+input+' ';
   const hit=term=>words.includes(' '+term+' ');
+  const format=' '+norm(formatHints(positivePitch(text)))+' ';
+  const styleHit=term=>format.includes(' '+term+' ');
   const evidence=new Map();
   function add(key,terms,points){
     const pick=teams.get(key);
@@ -83,9 +87,11 @@ export function matchingTeams(text,teams,{requested,excluded},entries){
   }
   for(const [key,tags] of phrases){
     if(genreRoles.has(key)&&!requested.has(genreRoles.get(key)))continue;
+    if(styleRoles.has(key)&&!requested.has(styleRoles.get(key)))continue;
     if(key==='mobile'&&['ios-release-specialist','android-release-specialist'].some(id=>requested.has(id)))continue;
     if(key==='steam'&&hit('steam')&&!requested.has('steam-release-specialist'))continue;
-    const terms=tags.filter(t=>t!=='score'||requested.has('score-composer')).filter(hit).filter(t=>!tags.some(s=>s!==t&&s.includes(t)&&hit(s)));
+    const has=styleRoles.has(key)||['cel','feature','miniature','real','sprites','look'].includes(key)?styleHit:hit;
+    const terms=tags.filter(t=>t!=='score'||requested.has('score-composer')).filter(has).filter(t=>!tags.some(s=>s!==t&&s.includes(t)&&has(s)));
     if(terms.length)add(key,terms,Math.max(...terms.map(t=>t.split(' ').length))*8+Math.min(6,terms.length*2));
   }
   const drawn=['cartoon','anime','animated','hand drawn','2d','drawn'].find(hit);
@@ -101,7 +107,25 @@ export function matchingTeams(text,teams,{requested,excluded},entries){
     evidence.delete('camera');
     if(['model','3d model','models','free assets','assets'].some(hit))add('assets',['blender'],10);
   }
-  if(evidence.has('duet')||evidence.has('playhero'))evidence.delete('cel');
+  if(evidence.has('duet')||evidence.has('playhero')){
+    evidence.delete('cel');
+    // A style adjective alone should not add a second animation crew.
+    for(const key of ['toonacting','animecut']){
+      const terms=evidence.get(key)?.terms;
+      if(terms?.length===1&&['cartoon','anime'].includes(terms[0]))evidence.delete(key);
+    }
+  }
+  // Do not duplicate a broad suggestion based only on words already
+  // covered by the specific team. Keep extra requests like a tile set.
+  for(const [key,broader] of [
+    ['featurepose','cel'],['claytake','cel'],['toonacting','cel'],['animecut','cel'],['paperjoint','cel'],['titlemove','cel'],
+    ['spritegrid','sprites'],['featurepose','feature'],['claytake','miniature'],
+    ['platefit','real'],['futurekit','look']
+  ]){
+    const selected=evidence.get(key);
+    const generic=evidence.get(broader);
+    if(selected&&generic?.terms.every(t=>selected.terms.some(s=>s.includes(t))))evidence.delete(broader);
+  }
   if(evidence.has('playhero'))evidence.delete('scroll');
   if(evidence.has('feature')||evidence.has('miniature'))evidence.delete('cel');
   if(evidence.has('mmo')&&hit('online rpg')&&!hit('quest'))evidence.delete('quest');
@@ -164,7 +188,7 @@ export function combinedPlan(selected,targets,entries,brief,individual=[],curren
 }
 export function matchPeople(brief,catalog){
   const result=identifySpecialists(brief,catalog.briefTerms);
-  const requested=new Set([...requestedGenres(brief,result.matches),...result.namedLeads]);
+  const requested=new Set([...requestedStyles(brief,requestedGenres(brief,result.matches)),...result.namedLeads]);
   const excluded=new Set(result.omitted);
   return {requested,excluded,reviews:result.reviews};
 }

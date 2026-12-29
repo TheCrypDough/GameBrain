@@ -7,9 +7,10 @@ import {quality,release,platforms,marketing} from './distribution.mjs';
 
 import {finishing} from './finish.mjs';
 import {genres} from './genres.mjs';
+import {styles} from './styles.mjs';
 
 const contracts=new Map();
-for(const group of [direction,play,story,art,technical,environment,cinematics,sound,interaction,acting,finishing,genres,
+for(const group of [direction,play,story,art,technical,environment,cinematics,sound,interaction,acting,finishing,genres,styles,
   engineering,engines,quality,release,platforms,marketing]){
   for(const [id,fields] of Object.entries(group)){
     if(contracts.has(id))throw new Error('Duplicate specialist delivery '+id);

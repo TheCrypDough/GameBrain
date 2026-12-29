@@ -1,12 +1,13 @@
 // Keep each starting order tied to real catalog IDs. Selecting one only
 // edits the private lineup. The creator supplies every production brief.
+import {styleTeams} from './style-teams.mjs';
 import {genreTeams} from './genre-teams.mjs';
 
 export function startingTeams(workflows){
   const choices=[];
   let group;
-  function team(key,kind,title,order,ask,check){
-    choices.push({key,kind,title,group,steps:order.split(' '),ask,check});
+  function team(key,kind,title,order,ask,check,terms=[]){
+    choices.push({key,kind,title,group,steps:order.split(' '),ask,check,terms});
   }
 
   group='Story & cast';
@@ -198,6 +199,9 @@ export function startingTeams(workflows){
     '@2d-artist draw pixel @icon-artist @menu-and-hud-specialist',
     'What must still be readable at the smallest size?',
     'Compare a sprite in motion and a transparent icon over light and dark backgrounds.');
+  group='Visual styles';
+  for(const row of styleTeams)team(row.key,row.kind,row.title,row.order,row.ask,row.check,row.terms);
+
   group='Production & release';
   team('studio','other','Run a production meeting',
     '@main-studio-agent meeting @producer-coordinator schedule @project-lead',

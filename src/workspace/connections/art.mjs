@@ -1,4 +1,114 @@
 export const art={
+  toonacting:{
+    'cel-animator':['Reserve the reaction frames.',
+      ['cartoon-performance-animator','distort','hold']],
+    'inbetween-artist':['Keep the anchored point still.',
+      ['cartoon-performance-animator','setup'],['cel-animator','keys','timing']],
+    '2d-effects-animator':['Keep the strongest outline visible.',
+      ['cel-animator','timing'],['inbetween-artist','arc','contact']],
+    'animation-checker':['Check the hold and effect exit.',
+      ['cartoon-performance-animator','hold'],['inbetween-artist','contact'],['2d-effects-animator','clear']]
+  },
+  animecut:{
+    'animation-layout-artist':['Place the turn in frame.',
+      ['anime-episode-director','layout','accent']],
+    'cel-animator':['Reconcile the drawing budget.',
+      ['anime-episode-director','cells','accent'],['animation-layout-artist','layout']],
+    '2d-effects-animator':['Clear the last expression.',
+      ['animation-layout-artist','depth'],['cel-animator','keys','timing']],
+    'editor':['Verify the hold before cutting.',
+      ['anime-episode-director','accent'],['cel-animator','timing'],['2d-effects-animator','clear']]
+  },
+  featurepose:{
+    'rigging-specialist':['Protect the planted side.',
+      ['feature-animation-director','want','weight']],
+    'animator':['Carry the support through the transfer.',
+      ['feature-animation-director','weight','settle'],['rigging-specialist','limits']],
+    'facial-animator':['Time the eyes against the body.',
+      ['feature-animation-director','want'],['animator','poses','spacing']],
+    'cinematographer':['Watch for an obscured turn.',
+      ['feature-animation-director','settle'],['animator','poses'],['facial-animator','gaze']]
+  },
+  platefit:{
+    'blender-camera-and-shots-specialist':['Check scale and parallax.',
+      ['photoreal-integration-supervisor','plate','ground']],
+    'lighting-artist':['Ground the object at the chosen lens.',
+      ['photoreal-integration-supervisor','ground','match'],['blender-camera-and-shots-specialist','camera']],
+    'compositor':['Match the sampled plate.',
+      ['photoreal-integration-supervisor','match'],['blender-camera-and-shots-specialist','keys'],['lighting-artist','response']],
+    'colorist':['Keep the black level and contrast consistent.',
+      ['photoreal-integration-supervisor','match'],['lighting-artist','light'],['compositor','edge']]
+  },
+  futurekit:{
+    'prop-artist':['Make the mechanism understandable.',
+      ['futurist-designer','need','kit']],
+    'texture-and-materials-artist':['Show wear from the owner’s hand.',
+      ['futurist-designer','kit','break'],['prop-artist','fit']],
+    'environment-artist':['Scale up the working form.',
+      ['futurist-designer','kit'],['prop-artist','pivot'],['texture-and-materials-artist','variant']],
+    'lighting-artist':['Keep the exception visible from a distance.',
+      ['futurist-designer','break'],['texture-and-materials-artist','stack'],['environment-artist','masses']]
+  },
+  claytake:{
+    'rigging-specialist':['Guard the widest practical pose.',
+      ['stop-motion-animator','stage','increments']],
+    'cinematographer':['Give the animator access to the puppet.',
+      ['stop-motion-animator','stage','pickup'],['rigging-specialist','limits']],
+    'lighting-artist':['Keep hands and supports from changing the light.',
+      ['stop-motion-animator','stage'],['rigging-specialist','skeleton'],['cinematographer','composition']],
+    'animation-checker':['Check the return after a pause.',
+      ['stop-motion-animator','increments','pickup'],['lighting-artist','light']]
+  },
+  vstage:{
+    'world-model-and-backdrop-specialist':['Maintain scale through the join.',
+      ['virtual-production-supervisor','join','coverage']],
+    'lighting-artist':['Protect foreground edges.',
+      ['virtual-production-supervisor','join'],['world-model-and-backdrop-specialist','world','parallax']],
+    'rendering-and-shader-specialist':['Compare motion and rest.',
+      ['virtual-production-supervisor','coverage','sync'],['lighting-artist','budget']],
+    'compositor':['Keep a fallback if tracking slips.',
+      ['virtual-production-supervisor','join','sync'],['rendering-and-shader-specialist','render']]
+  },
+  spritegrid:{
+    '2d-artist':['Protect the gesture at one pixel per cell unit.',
+      ['pixel-artist','grid','cluster']],
+    'gameplay-animator':['Align the pivot on every frame.',
+      ['pixel-artist','grid','loop'],['2d-artist','construction']],
+    'color-direction-specialist':['Check silhouettes at the action marker.',
+      ['pixel-artist','cluster'],['2d-artist','scale'],['gameplay-animator','marker']],
+    'rendering-and-shader-specialist':['Look for shimmer or inconsistent pixels.',
+      ['pixel-artist','grid'],['gameplay-animator','resume'],['color-direction-specialist','read']]
+  },
+  lowmesh:{
+    '3d-modeler':['Keep geometry on the outline.',
+      ['low-poly-artist','outline','lod']],
+    'texture-and-materials-artist':['Protect the intentional plane breaks.',
+      ['low-poly-artist','planes'],['3d-modeler','build','surface']],
+    'rendering-and-shader-specialist':['Look for changes to normals.',
+      ['low-poly-artist','planes'],['3d-modeler','surface'],['texture-and-materials-artist','stack']],
+    'asset-import-and-performance-specialist':['Confirm the distance switch after import.',
+      ['low-poly-artist','lod'],['3d-modeler','delivery'],['rendering-and-shader-specialist','profile']]
+  },
+  paperjoint:{
+    '2d-artist':['Cover the joints through the gesture.',
+      ['paper-cutout-animator','parts','hinge']],
+    'rigging-specialist':['Carry the underlap into the rig.',
+      ['paper-cutout-animator','hinge'],['2d-artist','construction','layers']],
+    'animator':['Time the front-to-back swap.',
+      ['paper-cutout-animator','swap'],['rigging-specialist','skeleton','limits']],
+    'compositor':['Inspect the extreme in motion.',
+      ['paper-cutout-animator','swap'],['2d-artist','layers'],['animator','poses']]
+  },
+  titlemove:{
+    'ui-ux-designer':['Keep the words clear of the interface.',
+      ['motion-graphics-designer','copy','safe']],
+    'color-direction-specialist':['Protect legibility during movement.',
+      ['motion-graphics-designer','copy'],['ui-ux-designer','flow','states']],
+    'compositor':['Check that the reading interval stays still.',
+      ['motion-graphics-designer','window','safe'],['color-direction-specialist','read']],
+    'film-delivery-specialist':['Check the final crop and copy.',
+      ['motion-graphics-designer','copy','safe'],['compositor','delivery']]
+  },
   sourcing:{
     'free-asset-scout':['Find a reusable asset that fits the intended silhouette.',
       ['concept-artist','frame','model']],

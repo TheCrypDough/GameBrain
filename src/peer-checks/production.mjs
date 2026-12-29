@@ -1,4 +1,92 @@
 export default [
+  ['cartoon-performance-animator', ['animation-checker', [
+    {theme:"contact", question:"Does the anchor drift?",
+      attempt:"Pin the planted point and flip between extremes."},
+    {theme:"volume", question:"Do we lose the character at the accent?",
+      attempt:"Compare the outline immediately before and after the widest shape."},
+    {theme:"laugh", question:"Can the viewer catch the joke?",
+      attempt:"Play silently once and name the first expression after impact."}
+  ]]],
+  ['anime-episode-director', ['film-director', [
+    {theme:"line", question:"Can we follow the gaze?",
+      attempt:"Cover the action layer and check the eye line against the layout."},
+    {theme:"cost", question:"How many drawings must be made?",
+      attempt:"Mark every repeated cell and count the remaining unique images by layer."},
+    {theme:"turn", question:"Does the edit keep the turn?",
+      attempt:"Play the last hold into the next cut with the effect hidden."}
+  ]]],
+  ['feature-animation-director', ['animation-supervisor', [
+    {theme:"acting", question:"Did the thought precede the action?",
+      attempt:"Hide sound and identify exactly when the intention changes."},
+    {theme:"support", question:"Does a foot drift in the breakdown?",
+      attempt:"Trace its contact from the approved camera and a side view."},
+    {theme:"curve", question:"Does smoothing weaken the pose?",
+      attempt:"Flip between stepped and smooth playback on the silhouette change."}
+  ]]],
+  ['photoreal-integration-supervisor', ['compositor', [
+    {theme:"solve", question:"Does the insert drift against the set?",
+      attempt:"Loop the camera move and check a near contact against a far landmark."},
+    {theme:"shadow", question:"Does light connect the object to the scene?",
+      attempt:"Compare shadow softness and bounce to the nearest photographed surface."},
+    {theme:"edge", question:"Does the matte give it away?",
+      attempt:"Inspect moving occlusions at delivery size and then at full resolution."}
+  ]]],
+  ['futurist-designer', ['environment-artist', [
+    {theme:"logic", question:"What does the new object do?",
+      attempt:"Show the unlit shape and ask a viewer to point to the working part."},
+    {theme:"scale", question:"Can the environment team reuse the rule?",
+      attempt:"Sketch the repeated part at street, room and hand scale."},
+    {theme:"path", question:"Does the exception help navigation?",
+      attempt:"Remove signs and glow. Follow the landmark from two approaches."}
+  ]]],
+  ['stop-motion-animator', ['continuity-editor', [
+    {theme:"lock", question:"Did the set move under the actor?",
+      attempt:"Compare two immobile corners and the light reference on adjacent captures."},
+    {theme:"swap", question:"Is a part missing for an exposure?",
+      attempt:"Step through the swap and reconcile the part IDs with the exposure list."},
+    {theme:"resume", question:"Could a second animator finish the shot?",
+      attempt:"Reconstruct the last pose from the log and compare with the reference frame."}
+  ]]],
+  ['virtual-production-supervisor', ['cinematographer', [
+    {theme:"parallax", question:"Does the extension stay attached?",
+      attempt:"Move from one boundary to the other while watching a crossing edge."},
+    {theme:"delay", question:"Does the seam lag on a reversal?",
+      attempt:"Compare the same position at rest and in both directions."},
+    {theme:"frame", question:"Does the set cover the shot?",
+      attempt:"Inspect all four corners at the widest lens and each travel limit."}
+  ]]],
+  ['pixel-artist', ['2d-artist', [
+    {theme:"grid", question:"Does the planted foot slip?",
+      attempt:"Overlay successive cells using the proposed pivot at native resolution."},
+    {theme:"read", question:"Which cluster tells us the action?",
+      attempt:"View the sprite on both backdrops and hide the identifying color."},
+    {theme:"shimmer", question:"Does motion change the outline?",
+      attempt:"Compare the same scroll at 1x and an integer multiple."}
+  ]]],
+  ['low-poly-artist', ['rendering-and-shader-specialist', [
+    {theme:"mass", question:"Is the object clear without color?",
+      attempt:"View the nearest and farthest silhouette in profile."},
+    {theme:"plane", question:"Does light travel predictably?",
+      attempt:"Rotate a single light across the prescribed shading boundaries."},
+    {theme:"switch", question:"Does a level change pop?",
+      attempt:"Compare adjacent distance steps during a representative camera move."}
+  ]]],
+  ['paper-cutout-animator', ['rigging-specialist', [
+    {theme:"pivot", question:"Does each child follow its parent?",
+      attempt:"Move only the root and compare the hinge locations with the neutral pose."},
+    {theme:"hole", question:"Does a seam open at the widest reach?",
+      attempt:"Check joint coverage over a bright contrasting surface."},
+    {theme:"order", question:"Can the pose run in reverse?",
+      attempt:"Scrub backward through the crossing and check every front part."}
+  ]]],
+  ['motion-graphics-designer', ['accessibility-specialist', [
+    {theme:"read", question:"Can someone read every word in one viewing?",
+      attempt:"Play once at the smallest size and ask for the exact wording."},
+    {theme:"crop", question:"Do captions or controls hide any type?",
+      attempt:"Compare the longest line with overlays enabled in both shapes."},
+    {theme:"still", question:"Is any meaning conveyed by movement alone?",
+      attempt:"Show the static version and compare the order of emphasis."}
+  ]]],
   ['real-time-strategy-specialist', ['npc-behavior-engineer', [
     {theme:"intent", question:"Did the order reach the intended group?",
       attempt:"Select a subset and issue two different orders. Compare the target markers before movement."},

@@ -2,7 +2,7 @@
 const terms={
   '6':4,six:4,'8':3,eight:3,'12':2,twelve:2,'24':1,'twenty four':1,'twenty-four':1
 };
-const rates=/\b(\d+|six|eight|twelve|twenty[- ]four)[- ]*(?:fps|(?:poses?|frames?)(?:\/s| (?:per|a) second)?)\b/iu;
+export const rates=/\b(\d+|six|eight|twelve|twenty[- ]four)[- ]*(?:fps|(?:poses?|frames?)(?:\/s| (?:per|a) second)?)\b/iu;
 export function holdFor(text){
   const explicit=text.match(/\bon (ones|twos|threes|fours)\b/iu);
   if(explicit)return ['ones','twos','threes','fours'].indexOf(explicit[1].toLowerCase())+1;

@@ -1,3 +1,4 @@
+import {styleTeams} from './style-teams.mjs';
 import {genreTeams} from './genre-teams.mjs';
 import {paintedCameraJobs} from './crafts/finish.mjs';
 import {postMix} from './crafts/performance.mjs';
@@ -748,6 +749,7 @@ const passes={
   deliver:['Release','content','release export video distribution film delivery master store'],
   campaign:['Release','marketing','ad trailer cut marketing short social clip commercial promo teaser']
 };
+for(const {key,terms} of styleTeams)passes[key]=['Visuals','look',terms.join(' ')];
 for(const [key,details] of Object.entries(passes)){
   const source=productions[key];
   add(key,...details,key==='wardrobe'?{...source,jobs:fittingJobs}:source);

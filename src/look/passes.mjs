@@ -1,7 +1,14 @@
+import {styleTeams} from '../workspace/style-teams.mjs';
+
 // Each pass starts with a concrete creative decision and ends in a check.
 // The creator can change recipients and handoff order in Canvas before sending.
 function pass(title,lead,goal,test,jobs){
   return {title,lead,goal,test,jobs};
+}
+
+function treatment(key,lead,goal,prompt,jobs){
+  const {title,role,check}=styleTeams.find(row=>row.key===key);
+  return pass(title,lead,goal,check,[[role,prompt],...jobs]);
 }
 
 export const productions={
@@ -241,6 +248,105 @@ export const productions={
       ['trailer-and-shorts-producer','Outline the reveal, proof and end frame for two aspect ratios.'],
       ['store-copywriter','Pair the image with a truthful short line and one action.'],
       ['campaign-analyst','Define a fair comparison and the signal that would change the cut.']
+    ]),
+  toonacting:treatment('toonacting','technical-art-lead',
+    'Make a visual joke land with readable extremes and a held reaction.',
+    'Set the windup, most distorted shape and held reaction.',
+    [
+      ['cel-animator','Assign the keys and frame counts around the accent.'],
+      ['inbetween-artist','Draw a path from the planted pose through the stretch.'],
+      ['2d-effects-animator','Give the accent an optional trail that clears the expression.'],
+      ['animation-checker','Catch lost frames or a smear that covers the stare.']
+    ]),
+  animecut:treatment('animecut','cinematics-editorial-lead',
+    'Carry one emotional turn across a short layered cut on a drawing budget.',
+    'Choose the held layout, layer exposures and one moving accent.',
+    [
+      ['animation-layout-artist','Stage the eye line, moving layer and safe camera border.'],
+      ['cel-animator','Map held and changing drawings onto the exposure sheet.'],
+      ['2d-effects-animator','Time one foreground effect and its exit from the face.'],
+      ['editor','Set the out point and an alternate cut that keeps the accent.']
+    ]),
+  featurepose:treatment('featurepose','cinematics-editorial-lead',
+    'Stage one decision through gaze, support and a staggered settle.',
+    'Choose a silent pose change, weight transfer and delayed settle.',
+    [
+      ['rigging-specialist','Set the support controls and the safe range for the breakdown.'],
+      ['animator','Block the main poses and offset the recovery.'],
+      ['facial-animator','Make the gaze lead the body and soften into the final pose.'],
+      ['cinematographer','Check the eyes and silhouette through the camera move.']
+    ]),
+  platefit:treatment('platefit','technical-art-lead',
+    'Match a rendered object to a real shot through a camera move.',
+    'Choose camera evidence, ground contact and an image comparison.',
+    [
+      ['blender-camera-and-shots-specialist','Derive a candidate lens and move from the plate markers.'],
+      ['lighting-artist','Match the nearest real shadow, bounce and highlight.'],
+      ['compositor','Plan matte edges, depth and motion softness at the crossing.'],
+      ['colorist','Compare the insert with a photographed surface across the cut.']
+    ]),
+  futurekit:treatment('futurekit','art-assets-lead',
+    'Build one design rule into a prop, a room and a distant landmark.',
+    'Trace a daily habit into a repeated form and one visible exception.',
+    [
+      ['prop-artist','Show which piece someone would grasp, replace or repair.'],
+      ['texture-and-materials-artist','Choose the repeated finish and its worn state.'],
+      ['environment-artist','Repeat the part in a room and on the skyline.'],
+      ['lighting-artist','Make one landmark read with its lights off.']
+    ]),
+  claytake:treatment('claytake','technical-art-lead',
+    'Prepare a miniature gesture that another animator could resume.',
+    'Record the stage, pose increments and a safe place to restart.',
+    [
+      ['rigging-specialist','Plan support, travel limits and removable parts.'],
+      ['cinematographer','Frame the swaps and a static reference outside the action.'],
+      ['lighting-artist','Choose a constant lighting reference for the restart.'],
+      ['animation-checker','Count holds, identify a bad pickup and name the frame to retake.']
+    ]),
+  vstage:treatment('vstage','cinematics-editorial-lead',
+    'Rehearse a camera move across a practical foreground and a virtual extension.',
+    'Bound the seam, lens, tracked move and fallback plate.',
+    [
+      ['world-model-and-backdrop-specialist','Place the virtual extension and cover both camera extremes.'],
+      ['lighting-artist','Match the practical light and flag unwanted screen spill.'],
+      ['rendering-and-shader-specialist','Identify the timing and display checks for the reversal.'],
+      ['compositor','Specify the offline replacement and its alignment check.']
+    ]),
+  spritegrid:treatment('spritegrid','art-assets-lead',
+    'Hold a readable sprite silhouette and pivot through a moving loop.',
+    'Set the cell, protected cluster and motion offsets.',
+    [
+      ['2d-artist','Construct a sprite and backdrop at the native size.'],
+      ['gameplay-animator','Choose the action frame and a return to idle with no slide.'],
+      ['color-direction-specialist','Separate the action from light and dark backgrounds.'],
+      ['rendering-and-shader-specialist','Specify sampling, scaling and a scroll comparison.']
+    ]),
+  lowmesh:treatment('lowmesh','art-assets-lead',
+    'Keep an object recognizable when the lighting, angle or detail level changes.',
+    'Choose outline breaks, flat planes and the first distant simplification.',
+    [
+      ['3d-modeler','Place the edges that preserve the profile at two distances.'],
+      ['texture-and-materials-artist','Align material boundaries with the facets.'],
+      ['rendering-and-shader-specialist','Set shading boundaries and test the model under side light.'],
+      ['asset-import-and-performance-specialist','Check the exported model at both detail levels.']
+    ]),
+  paperjoint:treatment('paperjoint','technical-art-lead',
+    'Build a hinged gesture that can play forward and back without a gap.',
+    'Set a part hierarchy, hidden joint coverage and the crossing frame.',
+    [
+      ['2d-artist','Separate pieces and extend hidden material behind each hinge.'],
+      ['rigging-specialist','Place pivots, parent links and rotation stops.'],
+      ['animator','Block a hand crossing and the return to the neutral pose.'],
+      ['compositor','Check seams and layer order at each crossing.']
+    ]),
+  titlemove:treatment('titlemove','cinematics-editorial-lead',
+    'Leave room to read a title in a wide frame and a vertical cut.',
+    'Set line breaks, readable hold and a reduced-motion layout.',
+    [
+      ['ui-ux-designer','Reserve caption space and the area used by controls.'],
+      ['color-direction-specialist','Choose a contrast treatment for two background extremes.'],
+      ['compositor','Set entry and exit motion around a steady reading interval.'],
+      ['film-delivery-specialist','Compare wide, portrait and reduced-motion versions.']
     ])
 };
 

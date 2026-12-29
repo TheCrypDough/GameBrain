@@ -180,7 +180,7 @@ The private relay check connects to the same HTTPS origin a phone will use. In t
 
 Choose **Guide → Ask a specialist or crew** from a project editor. Review a private draft in a separate tab. A single person can **Teach me** with a short answer and an exercise, or **Make a proposal** in their regular format. Saving that draft keeps it private. Check the recipient and model in Canvas before sending. After the reply, choose **Guide → My lessons** in the original tab. **Try beside editor** displays a movable step while the editor stays active. Some pages open the list separately. The specialist receives the question you send. Describe what you saw or heard without assuming they can see your screen.
 
-Open **Workspace** beside your project. Describe the next result and choose **Find my crew**, or browse **All 121 workflows**. Choose **Crew** to preview the team. Pick someone to read their assignment, follow a field to the person who supplies or uses it, or browse their **Other workflows**. **Workflows** or Escape takes you back to your search. **Use workflow** opens the editable proposal. You can start without a saved look, media, model or sample project. Suggestions use local role names and craft terms. Check the match, especially if a word has several meanings.
+Open **Workspace** beside your project. Describe the next result and choose **Find my crew**, or browse **All 132 workflows**. Choose **Crew** to preview the team. Pick someone to read their assignment, follow a field to the person who supplies or uses it, or browse their **Other workflows**. **Workflows** or Escape takes you back to your search. **Use workflow** opens the editable proposal. You can start without a saved look, media, model or sample project. Suggestions use local role names and craft terms. Check the match, especially if a word has several meanings.
 
 Open **Producer room** from a saved lineup. Expand **Proposed handoffs** to trace a longer production before connecting any models. The preview shows who writes each answer, which team gets it and where two teams can use the same source. Select a step to inspect its assignments. **Suggest handoffs** fills in the choices for review. You can replace the fields or set a step to start independently. When a full field would exceed the request limit, the Producer suggests fewer complete fields. A choice travels with its return. Earlier steps that are already in progress keep their original instructions.
 
@@ -498,7 +498,7 @@ For a new visual direction choose **Design a character, set and prop**. Describe
 
 For a practical exercise, use a different lighting angle to see whether a material or the light changed. Keep the camera and display settings fixed. Compare [Blender Studio’s design examples](https://studio.blender.org/blog/sprite-fright-the-illusion-of-simplicity/) and [set dressing notes](https://studio.blender.org/blog/sprite-fright-set-dressing-tips/) with the [Blender color management manual](https://docs.blender.org/manual/en/4.5/render/color_management.html) and [Unreal material concepts](https://dev.epicgames.com/documentation/unreal-engine/essential-unreal-engine-material-concepts). Use the manual for the version in your project.
 
-In **Team lineups → Start with a result**, search by craft, goal, engine or platform. Browse the order, assignment count and a check you can perform on the finished work. The 96 starting teams cover all 212 people and all 121 team workflows. For example, **Meet a character who remembers you** lines up an NPC writer, a character team, a companion team and a playability specialist. Choose the team, write your own request and use **Save and review in Producer room** to check the proposed handoffs. You can change the order or undo a switch before saving. The questions and checks are private prompts for you. Only your request and explicitly selected answers go to the assigned teams. Engine and release plans still need real tools, devices and delivery approvals.
+In **Team lineups → Start with a result**, search by craft, goal, engine or platform. Browse the order, assignment count and a check you can perform on the finished work. The 107 starting teams cover all 223 people and all 132 team workflows. For example, **Meet a character who remembers you** lines up an NPC writer, a character team, a companion team and a playability specialist. Choose the team, write your own request and use **Save and review in Producer room** to check the proposed handoffs. You can change the order or undo a switch before saving. The questions and checks are private prompts for you. Only your request and explicitly selected answers go to the assigned teams. Engine and release plans still need real tools, devices and delivery approvals.
 
 1. Open **Team lineups** in the project workspace. Choose a format or arrange your own mix of teams and individual specialists. **Try a three-step start** previews a smaller group and a question you can test. Apply it to replace the order, or undo to return to the longer version. Your request stays intact. Open the floating **Guide** for a walkthrough on each page.
 2. In **Producer room**, choose which teams can start. Each unstarted step can work independently or wait for one earlier selected team. Pick up to three answers for everyone in the receiving step, including anyone assigned a subscription. For instance, the storyboard team can receive a costume silhouette and the editor can then receive the opening shot. Check the models, requests and permissions before you send. With dispatch enabled, each linked mission is created after the previous mission has completed. Drafts need approval one by one. Scoped YOLO can run permitted work automatically. Pause, resume or stop pending steps as a group. Existing missions have their own controls. Changed permissions, models, assignments or missing fields can hold a handoff for review.
@@ -550,6 +550,28 @@ Review the suggested fixed wording. It keeps the moves, observations or teaching
 
 **Save assignment** records the chosen prefix and creates private work without dispatching it. Open **Replay this playtest** to inspect each step, or watch from the beginning. The replay checks the moves against that version’s rules. It cannot prove what an outside player saw, why they chose a move or whether a team’s suggestions will work. Downloaded games contain no review channel.
 
+#### Choose a visual style team
+
+In **Workspace**, try “Direct an anime cut”, “Design a future city” or “Animate a paper cutout”. Choose **Crew** to inspect the five assignments and their lead. In **Team lineups → Start with a result**, look under **Visual styles** to add someone upstream and a reviewer at the end. To work one-on-one, find the individual in **Studio team** or type **@** followed by their name in project search.
+
+| Specialist | First decision | Who checks the result |
+| --- | --- | --- |
+| [Cartoon Performance Animator](../src/skills/gamebrain-cartoon-performance-animator/SKILL.md) | Anchor a comic stretch and count the recovery frames | Animation Checker |
+| [Anime Episode Director](../src/skills/gamebrain-anime-episode-director/SKILL.md) | Budget drawings across the held and moving layers | Film Director |
+| [Feature Animation Director](../src/skills/gamebrain-feature-animation-director/SKILL.md) | Match a glance and a weight shift to a change of mind | Animation Supervisor |
+| [Photoreal Integration Supervisor](../src/skills/gamebrain-photoreal-integration-supervisor/SKILL.md) | Place the contact and occlusion against a real plate | Compositor |
+| [Futurist Designer](../src/skills/gamebrain-futurist-designer/SKILL.md) | Express one altered daily habit at three scales | Environment Artist |
+| [Stop-Motion Animator](../src/skills/gamebrain-stop-motion-animator/SKILL.md) | Record the supports and exact pose for a restart | Continuity Editor |
+| [Virtual Production Supervisor](../src/skills/gamebrain-virtual-production-supervisor/SKILL.md) | Limit a tracked camera move across a physical and virtual join | Cinematographer |
+| [Pixel Artist](../src/skills/gamebrain-pixel-artist/SKILL.md) | Set a shared pivot and a readable action cluster | 2D Artist |
+| [Low-Poly Artist](../src/skills/gamebrain-low-poly-artist/SKILL.md) | Keep the outline across a change in detail | Rendering and Shader Specialist |
+| [Paper Cutout Animator](../src/skills/gamebrain-paper-cutout-animator/SKILL.md) | Cover moving hinges and plan a layer swap | Rigging Specialist |
+| [Motion Graphics Designer](../src/skills/gamebrain-motion-graphics-designer/SKILL.md) | Protect the reading window and static alternative | Accessibility Specialist |
+
+The right column names a colleague available for **Get a second opinion**. The workflow can involve a different final reviewer. For example, the Cartoon Performance Animator can ask the Animation Checker to spot a slipping contact. The full starting team ends with the Animation Supervisor comparing the performance to its intention.
+
+Try “A paper child passes a kite string to the other hand in 24 frames.” In **Rig a paper cutout**, pass **Joint coverage** to the 2D Artist and the Rigging Specialist. The Animator can read the crossing frame and the joint limits. The Compositor can check the layers at the extreme pose. Change any of these connections before starting work. A plan still needs a drawing or render to judge the seam.
+
 #### Try a genre team
 
 Open **Team lineups → Start with a result**. Pick the decision you need help with. You can also ask one specialist directly from the Team directory. Start with a single level, encounter or rule. Keep the larger project intact.
@@ -567,7 +589,7 @@ Each team brings five contributors together under the Game Systems Lead. Review 
 
 ### Collect drafts from the crew
 
-Open **What this person can deliver** on any Studio team profile to see their typical work. Each of the 212 people has a distinct set of questions to answer when contributing. Leads who run an ordered handoff assign the work first. An editor-specific form takes priority when a workflow needs a particular format. The crew editor shows the fields expected for each assignment, so you can see what will change before sending.
+Open **What this person can deliver** on any Studio team profile to see their typical work. Each of the 223 people has a distinct set of questions to answer when contributing. Leads who run an ordered handoff assign the work first. An editor-specific form takes priority when a workflow needs a particular format. The crew editor shows the fields expected for each assignment, so you can see what will change before sending.
 
 For example, in **Block out a playable level**, the map designer describes connected places, a map key and a way to get oriented. The level designer gives the playable route, checkpoint and navigation cue. The encounter designer works out pressure and reset. Lighting and playability each check a different part of the experience.
 

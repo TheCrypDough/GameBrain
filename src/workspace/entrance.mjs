@@ -1,6 +1,6 @@
 import {workflowCatalog} from './suggest.mjs';
 import {workflows} from './workflows.mjs';
-import {positivePitch} from './screen.mjs';
+import {positivePitch,formatHints,rates} from './screen.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {openDirectory} from './entrance-client.mjs';
@@ -15,9 +15,9 @@ export function pitchDestination(key){
   return '/workspace?idea=1&'+(solo?'solo':'job')+'='+encodeURIComponent(id);
 }
 
-export function rankDirectory({people,workflows},text,solo,group,usePitch,positive){
+export function rankDirectory({people,workflows,styleRoutes=[]},text,solo,group,usePitch,positive){
   const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-  const clean=usePitch?positive(text).replace(/\b\d+\s*fps\b/giu,' '):text;
+  const clean=usePitch?formatHints(positive(text)):text;
   const ignore=new Set('a an the of on for with without your make give me please thing it this we my you and to all game games making use build want create is have from in story like i can as that who how help film some first do style'.split(' '));
   const phrase=norm(clean);
   const query=[...new Set(phrase.split(' ').filter(k=>k&&(!usePitch||!ignore.has(k))))];
@@ -28,13 +28,19 @@ export function rankDirectory({people,workflows},text,solo,group,usePitch,positi
     [/\b2d platformer\b/u,'scroll','sidescroller-specialist',57],
     [/\b(?:playable (?:cartoon|anime|drawing|sprite)|(?:player|animated) sprites?|(?:cartoon|anime) platformer|run cycle)\b/u,'sprites','cel-animator',62],
     [/\b(?:metal gear solid|tactical espionage)\b/u,'stealth','stealth-action-specialist'],
-    [/\b(?:pixar|stylized 3d|feature animation)\b/u,'animate','animator'],
     [/\b(?:cutscenes?|cinematics?)\b/u,'intercut','cutaway-and-sequence-planner'],
     [/\b(?:online (?:rpg|role playing)|mmo ?rpg)\b/u,'online','mmorpg-specialist',98],
     [/\b(?:rpg|role playing game)s?\b(?! maker)/u,'quest','rpg-specialist'],
     [/^(?:npc|npcs)$/u,'characters','npc-behavior-engineer'],
     [/\b(?:qa|quality assurance)\b/u,'debug','qa-playtest-lead']
   ];
+  const styles=new Map();
+  const padded=' '+phrase+' ';
+  for(const [job,person,terms] of styleRoutes){
+    const id=solo?person:job;
+    if(terms.includes(phrase))styles.set(id,80);
+    else if(terms.some(term=>padded.includes(' '+term+' ')))styles.set(id,26);
+  }
   const names=new Map(people.map(person=>[person.id,person.name]));
   const result=[];
   for(const item of solo?people:workflows){
@@ -64,7 +70,8 @@ export function rankDirectory({people,workflows},text,solo,group,usePitch,positi
     if(usePitch&&headline&&(' '+phrase+' ').includes(' '+headline+' '))points+=48;
     const direct=priorities.find(([pattern,job,person])=>id===(solo?person:job)&&pattern.test(phrase));
     if(direct)points+=direct[3]??30;
-    if(!query.length||direct||(usePitch?hits>0:hits===query.length))result.push({item,points,hits});
+    points+=styles.get(id)??0;
+    if(!query.length||direct||styles.has(id)||(usePitch?hits>0:hits===query.length))result.push({item,points,hits});
   }
   return result.sort((a,b)=>b.points-a.points||b.hits-a.hits).map(r=>r.item);
 }
@@ -73,9 +80,10 @@ export function rankDirectory({people,workflows},text,solo,group,usePitch,positi
 // The catalog and search functions are identical across projects. Neither
 // pitch text nor any project work is used to create this resource.
 export function entranceScript(){
-  const {people,workflows}=workflowCatalog();
-  const listing={people,workflows:workflows.map(({roles,...item})=>item)};
-  return Buffer.from(`(${openDirectory.toString()})(${JSON.stringify(listing)},${rankDirectory.toString()},${positivePitch.toString()});\n`);
+  const {people,workflows,styleRoutes}=workflowCatalog();
+  const listing={people,styleRoutes,workflows:workflows.map(({roles,...item})=>item)};
+  // Supply the same frame-rate and subject parser to the offline home picker.
+  return Buffer.from(`(()=>{const rates=${rates};\n${formatHints.toString()}\n(${openDirectory.toString()})(${JSON.stringify(listing)},${rankDirectory.toString()},${positivePitch.toString()});\n})();\n`);
 }
 
 export function pitchPicker(){

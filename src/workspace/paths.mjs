@@ -1,3 +1,4 @@
+import {styleCues} from './style-teams.mjs';
 import {genres} from './genre-teams.mjs';
 import {formatHints,positivePitch} from './screen.mjs';
 import {formats,pictureKinds,suggestOutputs} from '../production/plan.mjs';
@@ -49,6 +50,7 @@ export function startingFormat(brief,fallback){
 
 const cues=[
   ...genres.map(([pattern,row])=>[pattern,row.key]),
+  ...styleCues.map(([pattern,row])=>[pattern,row.key]),
   [/\b(?:project look|palette team|make a look|visual treatment|look development)\b/iu,'lookdev'],
   [/\b(?:animation clean ?up|cel clean ?up|clean ?up (?:animation|drawings)|inbetween(?:s|ing)?|ink and paint|hand drawn effects|2d effects|animation check(?:er|ing)?|animation retake\w*)\b/iu,'finishcel'],
   [/\b(?:camera key(?:frame)?s?|key (?:a |the )?camera|camera team|lens and focus|truck and dolly|dolly and focus)\b/iu,'framecamera'],
@@ -164,5 +166,9 @@ export function firstPass(kind,brief){
     const words=formatHints(positivePitch(brief));
     for(const [pattern,pass] of topics)if(pattern.test(words))return pass;
   }
+  const subject=formatHints(positivePitch(brief)).replace(/\banime layout\b/giu,'');
+  const style=styleCues.find(([pattern])=>pattern.test(subject))?.[1];
+  if(style&&[style.kind,'film','short','animation','feature','interactive','stopmotion'].includes(kind))
+    return take(style.title,style.order,style.check);
   return focus[kind];
 }

@@ -11,10 +11,10 @@ export function results({el,catalog,entries,element,filter,clean,kind,use,target
     if(steps.some(step=>!step))continue;
     const names=steps.map(step=>step.name);
     const roles=steps.flatMap(step=>step.roles);
-    const terms=clean([plan.title,plan.group,plan.ask,plan.check,plan.key,...names,...roles].join(' '));
+    const terms=clean([plan.title,plan.group,plan.ask,plan.check,plan.key,...plan.terms,...names,...roles].join(' '));
     const core=clean([plan.title,plan.key,...names].join(' '));
     const summary=plan.steps.length+' steps · '+new Set(roles).size+' people · '+roles.length+' assignments';
-    const choice={...plan,names,summary,terms,core};
+    const choice={...plan,names,summary,terms,core,aliases:plan.terms.map(clean)};
     teams.set(plan.key,choice);
   }
   function show(){
@@ -45,7 +45,8 @@ export function results({el,catalog,entries,element,filter,clean,kind,use,target
       rows.length+(rows.length===1?' starting team':' starting teams'):
       'No match. Try a shorter word or search for one person in Order of work.';
     if(rows.length){
-      const selected=search.value.trim()?rows.find(t=>accepts(t.core)):
+      const selected=search.value.trim()?
+        rows.find(t=>t.aliases.includes(clean(search.value)))||rows.find(t=>accepts(t.core)):
         rows.find(t=>t.key===prior)||rows.find(t=>t.kind===kind.value);
       select.value=(selected||rows[0]).key;
     }
