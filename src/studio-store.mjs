@@ -373,7 +373,7 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 213;
+export const studioSchemaVersion = 214;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -631,6 +631,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       // Older readers reject pose keys in figure_take.settings. Keep
       // existing takes byte-identical and keep older writers out.
       if (version <= 212) db.exec('PRAGMA user_version=213;');
+      // A transfer can now reference several upstream missions in outputs.
+      // Older workers must not mistake every field for the first source.
+      if (version <= 213) db.exec('PRAGMA user_version=214;');
     });
   } catch (error) {
     db.close();

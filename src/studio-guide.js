@@ -99,7 +99,7 @@
     ['Compare what came back', 'Open Crew desk to compare proposals. Choose the details you want to put to a lead or the department heads.', '[data-dc] nav a[href*="?desk="]']
   ]);
   if (find('[data-pr-form]')) add('Direct the Producer room', [
-    ['Connect steps', 'Use Suggest handoffs if available, or pick two steps. On the second, choose an earlier team and up to three answers. For example, send a costume silhouette to the storyboard artist. Leave other steps independent.', '[data-pr-pick], [data-pr-form] aside a, [data-pr-heading]'],
+    ['Connect steps', 'Pick an earlier step and a receiving team. For example, send a costume silhouette to the storyboard artist. To compare results from several teams, choose After several steps. Every named source must finish first.', '[data-pr-pick], [data-pr-form] aside a, [data-pr-heading]'],
     ['Choose who sees what', 'Everyone on a receiving team sees the fields you choose. Inside that team, keep replies separate or let the lead coordinate an ordered handoff.', '[data-pr-method], [data-pr-stage]'],
     ['Check the mode', 'Read the model names, shared text and mode. Draft missions wait for approval. Scoped YOLO can start permitted work as soon as it is queued.', '.pr-tag, [data-pr-form] aside'],
     ['Use the replies', 'Track each specialist below. When a mission finishes, open the editor to try its proposals. Pause updates stops the display only. Pause handoffs keeps later teams from starting.', '[data-pr-replies], [data-pr-refresh]']

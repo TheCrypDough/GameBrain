@@ -717,6 +717,108 @@ test('a phone plays a crew proposal before creating a character and a landscape 
     assert.deepEqual(errors,[]);
   });
 
+async function mergeFixture(t,mode='mission',roles=['animator','editor','producer-coordinator']){
+  const ctx=await localCrewHost(t,'board',false,mode);
+  const {s,p,runner,worker}=ctx;
+  const lineup=s.workflows.lineups.save(p,{request:randomUUID(),kind:'custom',piece:null,
+    title:'Two perspectives',brief:'How do we see a signal?',steps:roles.map(r=>'@'+r)});
+  const room=()=>s.producer.room(p,lineup,runner);
+  const initial=room();
+  const field=(position,i=0)=>{
+    const {role,field}=initial.rows[position-1].options[i];
+    return {position,role,field};
+  };
+  const sources=[field(2),field(1)];
+  const teams=initial.rows.map(({position,stamp})=>({position,stamp,method:'separate'}));
+  const key=randomUUID();
+  const submit=(values=sources)=>s.producer.submit(p,{request:key,lineup,
+    teams:teams.map((team,i)=>i!==2?team:{...team,after:{sources:values}})},runner);
+  const run=async mission=>{
+    if(mission)s.missions.authorize(p,mission,'mission',s.missions.details(p,mission).reviewKey);
+    for(let i=0;i<18&&await worker.tick();i++)await runner.stop();
+  };
+  return {...ctx,room,run,submit,field,sources,lineup};
+}
+
+test('a Producer waits for every selected team in the same call, then receives the exact fields in creator order',async t=>{
+  const {s,p,room,run,submit,sources,field,lineup,packets}=await mergeFixture(t);
+  for(const bad of [[],[field(1)],[field(1),field(1,1)],[...sources,field(1)],
+    [field(2),field(3)],[field(1),{...field(2),position:0}],[{...field(1),private:'no'},field(2)],
+    [field(2),{...field(1),role:'editor'}],[field(2),field(1),field(1,1),field(1,2),field(1,3)]]){
+    assert.throws(()=>submit(bad),{status:400});
+    assert.equal(s.missions.list(p,10).length,0);
+  }
+  const result=submit(),[first,second]=result.created;
+  assert.equal(result.created.length,2);
+  assert.throws(()=>submit([...sources].reverse()),{status:409});
+  const steps=()=>s.producer.updates(p,lineup).steps;
+  assert.deepEqual(steps()[2].transfer.sources.map(r=>r.mission),[second.mission,first.mission]);
+  await run(second.mission);
+  assert.equal(steps()[2].transfer.state,'waiting');
+  assert.ok(!room().rows[2].work);
+  const control=action=>{
+    const {batch,stamp}=room().batches[0];
+    s.producer.control(p,{action,batch,stamp});
+  };
+  control('pause');await run(first.mission);
+  assert.equal(steps()[2].transfer.state,'paused');
+  control('resume');await run();
+  const last=steps()[2];
+  assert.equal(last.state,'draft');
+  assert.deepEqual(last.incoming.sources.map(r=>r.position),[2,1]);
+  const next=s.workflows.open(p,last.workflow);
+  assert.equal(next.parent,second.workflow);
+  assert.deepEqual(next.plan.inputs.map(r=>[r.mission,r.source.workflow,r.field]),
+    [[second.mission,second.workflow,sources[0].field],[first.mission,first.workflow,sources[1].field]]);
+  assert.deepEqual(submit(),result);
+  await run(last.mission);
+  for(const input of next.plan.inputs)assert.ok(packets.at(-1).brief.includes(input.author+' · '+input.label+' · '+input.value));
+  assert.equal(s.missions.list(p,10).length,3);
+});
+
+test('a second source sent back for changes puts the combined request on hold',async t=>{
+  const {s,p,submit,room,run}=await mergeFixture(t);
+  const {created:[first,second]}=submit();
+  await run(first.mission);
+  s.workflows.decide(p,first.workflow,{base:null,state:'changes',result:'Change this take.',revisionId:null});
+  await run(second.mission);
+  assert.equal(room().rows[2].transfer.state,'held');
+  assert.equal(s.missions.list(p,10).length,2);
+});
+
+test('the same contributor in two steps keeps distinct credit in a combined handoff',async t=>{
+  const {s,p,submit,room,run}=await mergeFixture(t,'yolo',['editor','editor','producer-coordinator']);
+  const {created:[a,b]}=submit();
+  await run();
+  const {plan}=s.workflows.open(p,room().rows[2].work.id);
+  assert.deepEqual(plan.inputs.map(i=>i.mission),[b.mission,a.mission]);
+  assert.equal(new Set(plan.inputs.map(i=>i.task)).size,2);
+});
+
+test('a phone can combine fields across two teams without silently dropping an absent source',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
+  const {s,p,lineup,sources,run,runner}=await mergeFixture(t,'yolo');
+  const {page,errors}=await visit(t,s,p,'lineups?room='+lineup,true,undefined,runner);
+  const el=key=>page.locator('[data-pr-'+key+']');
+  for(const item of await el('pick').all())await item.check();
+  await el('after').last().selectOption('several');
+  for(const [i,source] of sources.entries())await el('field').nth(i).selectOption(JSON.stringify(source));
+  assert.ok(!await el('send').isDisabled());
+  await el('pick').first().uncheck();
+  assert.ok(await el('send').isDisabled());
+  assert.match(await el('problem').last().innerText(),/removed/);
+  await el('pick').first().check();
+  assert.ok(!await el('send').isDisabled());
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await el('send').tap();
+  await page.getByText('Waiting for steps 2, 1',{exact:true}).waitFor();
+  await run();
+  await page.reload();
+  await page.getByRole('link',{name:'From step 1',exact:true}).waitFor();
+  await page.getByRole('link',{name:'From step 2',exact:true}).waitFor();
+  assert.deepEqual(errors,[]);
+});
+
 async function producer(t,mode='yolo',live=false){
   const {s,p,packets,runner,worker,scopeId}=await localCrewHost(t,'board',live,mode);
   const lineup=s.workflows.lineups.save(p,{kind:'film',piece:null,request:randomUUID(),
@@ -4410,11 +4512,11 @@ test('every handoff can use a bounded contribution form',()=>{
     }
   }
 });
-async function visit(t,s,p,id,hasTouch=false,libraryFiles){
+async function visit(t,s,p,id,hasTouch=false,libraryFiles,runner){
   const {chromium}=await import('playwright-core');
   const key=randomUUID();
   const server=createStudioServer({store:s,accessKey:key,missionDispatch:false,libraryFiles,
-    runner:{validateTask(){},localTextConfigured:true}}).listen(0,'127.0.0.1');
+    runner:runner??{validateTask(){},localTextConfigured:true}}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(()=>{server.closeAllConnections();server.close();});
   const origin='http://127.0.0.1:'+server.address().port;
