@@ -1,12 +1,12 @@
 import {direction} from './direction.mjs';
 import {play,story} from './play.mjs';
 import {art,technical,environment} from './art.mjs';
-import {cinematics,sound,interaction} from './performance.mjs';
+import {cinematics,sound,interaction,acting} from './performance.mjs';
 import {engineering,engines} from './engineering.mjs';
 import {quality,release,platforms,marketing} from './distribution.mjs';
 
 const contracts=new Map();
-for(const group of [direction,play,story,art,technical,environment,cinematics,sound,interaction,
+for(const group of [direction,play,story,art,technical,environment,cinematics,sound,interaction,acting,
   engineering,engines,quality,release,platforms,marketing]){
   for(const [id,fields] of Object.entries(group)){
     if(contracts.has(id))throw new Error('Duplicate specialist delivery '+id);

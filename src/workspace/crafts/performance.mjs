@@ -1,3 +1,44 @@
+export const actingNotes=Object.freeze({
+  'craft-animation-supervisor':'Choose a pose everyone must protect. Preserve a private intention until the visible turn.',
+  'craft-movement-director':'Direct the center of weight, support, leading action and last quiet contact. Avoid prescribing emotions alone.',
+  'craft-motion-capture-specialist':'Offer editable keys first. No recording exists here. Compare a planted contact against its original surface before and after transfer.',
+  'craft-facial-animator':'Act through the gaze and one expression change. Respect existing lines and intentional silence. Keep the eyes readable on a phone.',
+  'craft-gameplay-animator':'Condition the response on an accepted action. Give a recovery for cancellation or film skip and avoid firing an event twice.',
+  'craft-creature-animator':'Fit the stated anatomy. State assumptions for missing details. Preserve contact order and separate intent from follow-through.'
+});
+export const acting={
+  'animation-supervisor':[
+    ['want','Playable intention','What does the character want, and what change should be readable before speech? Preserve ambiguity if requested.'],
+    ['anchor','Protected pose','Describe the held contact, orientation or pose the next department should protect.'],
+    ['pass','Next pass','Choose one adjustment and the camera or play view where it is easiest to judge.']
+  ],
+  'movement-director':[
+    ['support','Starting support','Place the weight and choose an object or surface that anchors the opening pose.'],
+    ['lead','Physical verb','Describe one playable gesture. Say what leads, what follows and what stays quiet.'],
+    ['release','Return to rest','Describe the last stable contact, facing and support before the next action.']
+  ],
+  'motion-capture-specialist':[
+    ['basis','Source or fallback','Say what reference is actually available. For an absent take, propose a hand-keyed alternative.'],
+    ['alignment','Alignment plan','Identify the reference pose or event, axis, scale or clock to align before transfer. Avoid guessed numbers.'],
+    ['drift','Drift check','Compare the same point against the same surface. Describe a visible slip without inventing a contact.']
+  ],
+  'facial-animator':[
+    ['gaze','Target of attention','Name the visible target or direction of attention and when the head should follow.'],
+    ['expression','Expression change','Describe one change around the eyes or jaw. Keep the mouth shapes and held action clear.'],
+    ['distance','Distant read','Choose a head or shoulder cue that carries the thought when the face is small.']
+  ],
+  'gameplay-animator':[
+    ['entry','Entry and travel','Name the accepted game event and the system that should own movement.'],
+    ['marker','Visible event','Connect a readable pose to one event that fires only once. Say what happens on a missed attempt.'],
+    ['resume','Interruption and return','Keep the final facing and contacts. Describe how to resume input after interruption or skip.']
+  ],
+  'creature-animator':[
+    ['balance','Body and balance','Name the approved anatomy, or state a working assumption. Explain which contacts or lift support the body.'],
+    ['gait','Gait and transfer','Describe the order of contacts and how weight moves. Name a delayed secondary part.'],
+    ['signal','Warning and recovery','Choose the first readable sign of intent and a credible interrupted or completed recovery.']
+  ],
+};
+
 export const cinematics={
   'film-director':[
     ['intent','Dramatic intention','Describe what the audience should infer and what each performer is trying to obtain in the decisive moment.'],

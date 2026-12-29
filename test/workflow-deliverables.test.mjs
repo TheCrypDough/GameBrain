@@ -3674,7 +3674,7 @@ test('a specialist can invite anyone to work from selected fields of an archived
     const choose=job.locator('[name=solo]');
     const options=await choose.locator('option[value]:not([value=""])').evaluateAll(el=>el.map(o=>o.value));
     assert.equal(new Set(options).size,options.length);
-    assert.ok(options.length>=194);
+    assert.ok(options.length>=200);
     assert.equal(options[0],results[4].role);
     assert.ok(options.includes('cinematographer'));
     assert.ok(options.includes('creative-director'));
@@ -3717,6 +3717,27 @@ test('a specialist can invite anyone to work from selected fields of an archived
     assert.equal((await page.request.get(url.href.replace(saved.id,latest))).status(),409);
     assert.deepEqual(errors,[]);
   });
+
+for(const [key,person,field,event] of [
+  ['acting','movement-director','release','Stay turned toward the door with the right hand on the rail.'],
+  ['creaturemotion','creature-animator','signal','Drop the crest before changing direction.']
+])test(key+' keeps the physical cue through independent animation assignments',async t=>{
+  const team=workflows.get(key),passes=suggestedPasses(suggestConnections(team));
+  const {results,packets}=await exercise(t,{key,ordered:true,limit:5,passes,locks:[[person,field,event]]});
+  const proposals=results.slice(1).map(r=>r.contribution);
+  assert.deepEqual(proposals.map(c=>c.shape),team.jobs.map(([role])=>'craft-'+role));
+  assert.equal(proposals[1].fields[field],event);
+  const tasks=packets.filter(packet=>packet.assignment&&!packet.crew&&!packet.sources);
+  assert.deepEqual(tasks.map(r=>r.handoff?.read?.length??0),[0,2,3,3,3]);
+  assert.equal(tasks[1].fields[field],undefined);
+  const handoff=tasks[4].handoff.read;
+  assert.equal(handoff[0].fixed,true);
+  assert.equal(handoff[0].proposal,event);
+  assert.ok(tasks[4].stage.includes('accepted action'));
+  assert.match(tasks[4].boundary,/body part, side, surface and facing/);
+  if(key==='acting')assert.equal(tasks[2].handoff.read.find(r=>r.fixed)?.proposal,event);
+  assert.equal(handoff[2].proposal,proposals[3].fields[key==='acting'?'distance':'contact']);
+});
 
 test('the sound team protects dialogue through Foley, spatial placement and the listening check',async t=>{
   const key='soundpost',passes=suggestedPasses(suggestConnections(workflows.get(key)));

@@ -53,6 +53,12 @@ const blender = { product: 'Blender', docs: 'https://docs.blender.org/manual/en/
 export const engineReference = role => engines.get(role.name) ??
   (['Blender Build Specialist', 'Blender Camera and Shots Specialist'].includes(role.name) ? blender : undefined);
 const roleFocus = new Map([
+  ['Animation Supervisor', 'Choose a single intention, a readable pose and a comparison for the next pass. Keep the shot and its interactive version recognizably the same performance.'],
+  ['Movement Director', 'Translate the intention into physical behavior. Define the habitual center of weight, the body part that leads the change and a way to interrupt it.'],
+  ['Motion Capture Specialist', 'Separate recorded evidence from proposed motion. Set a reference pose, clock and contact check before transferring a take to a new skeleton.'],
+  ['Facial Animator', 'Direct a facial performance around the approved thought. Coordinate the eyes and head with the body while keeping the spoken mouth shapes readable.'],
+  ['Gameplay Animator', 'Set the pose and input conditions at the boundaries of an action. Keep the visible contact aligned with the accepted game event, including a skipped film.'],
+  ['Creature Animator', 'Translate an original body plan into a sequence of supports and transfers. Let the creature show intent before a camera cut or a player response.'],
   ['Supervising Sound Editor', 'Decide what the audience must hear first. Spot the turning point, assign the layers and identify a cue to leave out.'],
   ['Dialogue Editor', 'Preserve the original reading through edits. Choose a join, bridge the room tone and isolate anything that still needs a pickup.'],
   ['ADR Supervisor', 'Prepare a short pickup with the actor, the exact approved words, a lead-in, a sync point and a comparison with the source.'],
