@@ -2,6 +2,8 @@ import {optionSummary} from './precise-page.mjs';
 import {localDefaultName,specialistModelName} from '../subscriptions/page.mjs';
 import {promised} from './deliverable.mjs';
 import {craftId} from './crafts/index.mjs';
+import {comparisonPractice} from './contribution.mjs';
+import {findSpecialist} from '../specialist-roster.mjs';
 
 function status(job,base,e){
   const {progress:p,workflow,issue}=job;
@@ -14,11 +16,12 @@ function status(job,base,e){
   return issue?`<span>${e(issue)}</span>`:'';
 }
 
-function assignment(job,enabled,base,e){
+function assignment(job,enabled,base,e,compare){
   const {index,name,person,role,stamp,lead,question,duty}=job;
   const online=person?.online;
   const model=person?.model?specialistModelName(person.model):person&&!person.missing?localDefaultName(person.defaultModel):'';
   const selectable=enabled&&stamp;
+  const practice=compare&&comparisonPractice(findSpecialist(role));
   return `<li data-dc-job="${index}" data-dc-step="${job.position}" data-dc-name="${e(name)}" data-dc-model="${e(model)}"
       ${lead?'data-dc-lead':''} ${online?'data-dc-online':''} ${job.progress?'data-dc-started':''}>
     <div class="dc-top">
@@ -28,8 +31,10 @@ function assignment(job,enabled,base,e){
       </label>
       <div>${model?`<span class="${online?'dc-cloud':'dc-local'}">${e(model)}</span>`:''}${status(job,base,e)}</div>
     </div>
-    <p>${e(promised(craftId(role)))}</p>
+    <p>${practice?e(practice.areas.join(' · ')):e(promised(craftId(role)))}</p>
     ${question?`<details><summary>Assignment &amp; request</summary>
+      ${practice?`<p data-dc-practice><strong>Specialty</strong> ${e(practice.practice)}</p>
+        <p><strong>Example check</strong> ${e(practice.example)}</p>`:''}
       <p>${e(duty)}</p><p class="ws-pre" dir="auto">${e(question)}</p>
       <a href="${base}/team/${role}" target="_blank" rel="noopener">View ${e(name)} skills in a new tab ↗</a>
     </details>`:''}
@@ -98,7 +103,7 @@ export function callContent(desk,base,e){
             <div class="ws-line"><a href="?room=${id}">Producer room</a>
               ${ready&&jobs.length>1&&jobs.some(j=>j.stamp)?`<button type="button" data-dc-select aria-label="Select visible roles in ${e(department)}">Select</button>`:''}</div>
           </div>
-          <ul>${jobs.map(job=>assignment(job,ready,base,e)).join('')}</ul>
+          <ul>${jobs.map(job=>assignment(job,ready,base,e,!!crew.options)).join('')}</ul>
         </section>`).join('')}
         <p hidden data-dc-none>No matching assignments. Change the filter or clear the search.</p>
       </div>

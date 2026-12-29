@@ -340,6 +340,29 @@ function needsEnding(raw,max){
   return typeof raw==='string'&&raw.length>=max-2&&!/[.?!。！？…][”’"')\]]*$/u.test(raw.trimEnd());
 }
 
+
+export function comparisonPractice(role){
+  const skill=roleSkill(role.id);
+  const areas=fieldList(craftId(role.id)).slice(0,3).map(([,label])=>label);
+  return {name:role.name,areas,practice:skill.purpose,example:skill.check};
+}
+
+// Use only the assigned specialist's own production criteria. Never send
+// other replies or team names implicitly. Explicit handoffs stay separate.
+function craftReview(packet,role){
+  packet.specialty=comparisonPractice(role);
+  const {areas}=packet.specialty;
+  packet.stage='Choose the alternative that meets the stated goal. If an essential fact could reverse the choice, select Need input and ask one question. Otherwise choose A or B. Explain why the option you chose would work. Focus on your specialty. Its check is an example to adapt, never evidence about the project. Use only details relevant to this request. Keep each field under 20 words.';
+  const guidance={
+    basis:'Which effect on '+areas.join(', ')+' favors one option? Give one concrete reason or one missing fact. Avoid restating the goal.',
+    pick:'Decide from the reason. Choose A or B. Choose Need input only if a missing fact could change the answer.',
+    cost:'What specific effort or lost opportunity in your specialty would your choice cost?',
+    check:'As '+role.name+', use the example’s technique where it fits the brief. Vary one detail and name the failure. Write the test itself without introducing the example.',
+    handoff:'Give a collaborator one related detail to check. Do not assign a role to itself.'
+  };
+  for(const field of Object.keys(packet.fields))if(guidance[field])packet.fields[field]=guidance[field];
+}
+
 export async function produceContribution({approved,role,skill,work,guides,model,digest,connected}){
   const {shape,shared,ask}=approved;
   if(!skill||!ask||!shared||approved.role!==role.id||work.crew)throw invalid();
@@ -477,10 +500,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(design)packet.stage=designCues[shape]+' Design for the given action only. No invented names, history or events.';
   if(shape==='craft-photoreal-integration-supervisor')packet.stage='Give a visual comparison. If no plate is provided, ask for one still or a short loop and state the assumption you used. For check, tell the creator where to look, which edge or patch to compare and which visible difference would signal a mismatch. You have no access to any image, moving footage or recording.';
   if(shape==='lesson')packet.stage=lessonContext(shared);
-  if(focus==='compare'&&packet.creatorBrief&&packet.fields.basis){
-    packet.fields.basis='As '+role.name+', explain how one shared detail changes the result in your discipline. Avoid repeating the goal. If blocked, ask for one fact.';
-  }
-  if(focus==='compare')packet.stage='Compare alternatives.A with alternatives.B against the stated goal. Start with the fact that decides the choice. If one meets a requirement and the other fails it, select the one that meets it. Recommend a specific option even if both have a cost. Choose Need input only if an essential missing fact could change the choice. Then ask for that fact in one question.';
+  if(focus==='compare')craftReview(packet,role);
   else if(focus==='review')packet.stage='The creatorDecisions.reference field is the entire fixed case. Do not restate it. Review the most important risk and suggest how to observe it. Do not assign build versions, assume tools, add measurements or claim a result. Only repeat numerals from the case. Treat the stated outcomes as expected behavior. A risk is a possible deviation from an expected behavior. Avoid claiming you know the actual result. For paired cues use the labels A and B.';
   else if(focus)packet.stage=frame?frame.range+' The first frame is 0. Follow the creator’s timing rule exactly. Use their names for actions. Keep the same event in the cue, response and test. A buffered input waits for the specified event. Describe when it takes effect and how to clear it. Never add unrelated actions. Use digits only for frame. If the request cannot fit, return Need input and explain in cue.':
     'Recommend one concrete option within your specialty. Ground it in a detail from the brief. Explain the cost. If essential information is missing, identify it first. Return the answer itself in each field. Never copy field instructions into a reply.';
