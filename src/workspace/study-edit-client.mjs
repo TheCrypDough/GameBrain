@@ -1,6 +1,81 @@
 import {requestId} from '../studio-request.mjs';
 import {submit} from './study-crew-client.mjs';
 
+// The extra invitations are a draft. Each person gets an independent
+// assignment after the creator sees the complete request in Canvas.
+function invitations(at,first,update){
+  const extra=at('invite'),list=at('people'),status=at('cast');
+  const add=at('add');
+  let people=[];
+  const area=at('focuses'),chosen=new Map();
+  let choices=[];
+  function focus(roles){
+    area.hidden=roles.length===1||choices.length<2;
+    for(const [id,name] of chosen)if(!roles.includes(id)||!choices.some(c=>c.id===name))chosen.delete(id);
+    area.replaceChildren();
+    if(area.hidden){chosen.clear();return;}
+    for(const id of roles){
+      const label=document.createElement('label');
+      const select=document.createElement('select');
+      select.dataset.edFocus=id;
+      select.append(new Option('Any available change',''));
+      for(const choice of choices)select.append(new Option(choice.label,choice.id));
+      select.value=chosen.get(id)??'';
+      select.onchange=()=>{
+        if(select.value)chosen.set(id,select.value);
+        else chosen.delete(id);
+        update();
+      };
+      label.append(Array.from(first.options).find(o=>o.value===id).text,select);
+      area.append(label);
+    }
+  }
+
+  function draw(){
+    const roles=[first.value,...people];
+    focus(roles);
+    list.replaceChildren(...people.map(id=>{
+      const name=Array.from(extra.options).find(option=>option.value===id).text;
+      const item=document.createElement('li');
+      const remove=document.createElement('button');
+      remove.type='button';
+      remove.textContent='Remove '+name;
+      remove.onclick=()=>{
+        people=people.filter(who=>who!==id);
+        draw();update();
+        extra.focus({preventScroll:true});
+      };
+      item.append(remove);
+      return item;
+    }));
+    for(const option of first.options)option.disabled=people.includes(option.value);
+    for(const option of extra.options)option.disabled=roles.includes(option.value);
+    const count=roles.length;
+    extra.disabled=count===4;
+    if(roles.includes(extra.value))extra.value='';
+    add.disabled=!extra.value||extra.disabled;
+    status.textContent=count===1?'One independent reply':count+' independent replies. Try changes separately or together.';
+  }
+  first.addEventListener('change',draw);
+  extra.onchange=draw;
+  add.onclick=()=>{
+    if(!extra.value||people.length>=3||people.includes(extra.value)||extra.value===first.value)return;
+    people.push(extra.value);
+    extra.value='';
+    draw();update();
+    if(extra.disabled)at('goal').focus();
+    else extra.focus({preventScroll:true});
+  };
+  return {start(){
+    extra.append(new Option('Choose another specialist…',''));
+    extra.append(...Array.from(first.children,node=>node.cloneNode(true)));
+    draw();
+  },people:()=>[...people],fields:()=>[...chosen],limit(next){
+    choices=next;
+    focus([first.value,...people]);
+  }};
+}
+
 export function editRequest(root,info,read,markSaved){
   const group=root.querySelector('[data-edit]'),shell=root.querySelector('[data-rl=shell]');
   const at=name=>group.querySelector('[data-ed="'+name+'"]');
@@ -28,7 +103,9 @@ export function editRequest(root,info,read,markSaved){
   function update(){
     save.disabled=!goal.value.trim()||!role.value;
   }
-  setup.oninput=()=>{dirty=true;update();};
+  const changed=()=>{dirty=true;update();};
+  const invitationsList=invitations(at,role,changed);
+  setup.oninput=event=>{if(event.target!==at('invite'))changed();};
   at('cancel').onclick=()=>{hide();status.textContent='';open.focus({preventScroll:true});};
   async function perform(button,message,work){
     if(busy||shell.disabled)return;
@@ -60,15 +137,17 @@ export function editRequest(root,info,read,markSaved){
         if(list.children.length)role.append(list);
       }
       role.value=data.role;
+      invitationsList.start();
       goal.maxLength=data.briefLimit;
       goal.value=data.question;
     }
-    const offers=[{label:'Any checked edit',need:data.need},...data.variants];
+    const offers=[{label:'Any checked edit',need:data.need,focus:data.focus},...data.variants];
     filter.replaceChildren(...offers.map(({label},i)=>new Option(label[0].toUpperCase()+label.slice(1),String(i))));
     shown=JSON.stringify(current);
     at('now').textContent=data.need.start;
     filter.onchange=()=>{
       need=offers[filter.selectedIndex].need;
+      invitationsList.limit(offers[filter.selectedIndex].focus);
       at('menu').replaceChildren(...need.menu.split(' | ').map(line=>{
         const row=document.createElement('li');
         row.textContent=line.slice(3);
@@ -88,6 +167,10 @@ export function editRequest(root,info,read,markSaved){
   save.onclick=()=>perform(save,'Preparing the assignment…',async()=>{
     if(!shown||shown!==JSON.stringify(settings()))throw new Error('Reopen the editor choices before continuing.');
     const plan={kind:'edit-request',settings:settings(),need,question:goal.value.trim(),role:role.value};
+    const others=invitationsList.people();
+    if(others.length)plan.invite=others;
+    const fields=invitationsList.fields();
+    if(fields.length)plan.focus=fields;
     const text=JSON.stringify(plan);
     if(retry?.text!==text)retry={text,request:requestId()};
     const {request}=retry;

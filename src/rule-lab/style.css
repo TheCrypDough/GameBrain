@@ -110,6 +110,17 @@
 .rl-entry { padding:12px 0 }
 .studio-measure {border-inline-start:2px solid #9ddacb;margin:10px 0;padding:4px 11px;color:#c8e3d7;font-size:.93rem;line-height:1.44;overflow-wrap:anywhere}
 .studio-measure .studio-flag {color:#ffcc91}
+.rl [data-combined-edit] {display:grid;grid-template-columns:1fr 1fr;gap:6px 20px}
+.rl [data-combined-edit] .studio-measure {margin:0}
+.rl [data-combined-edit] details {grid-column:1/-1}
+.rl .rl-saved:has([data-combined-edit]) {max-width:100%}
+.rl [data-ed=focuses]:not([hidden]) {padding:0 0 12px;border-block:1px solid var(--rim)}
+.rl [data-ed=setup] summary {cursor:pointer;color:var(--sea);padding-block:10px}
+.rl [data-ed=people] {list-style:none;padding-left:0}
+.rl [data-ed=people] li {margin-top:6px}
+@media(max-width:590px) {
+  .rl [data-combined-edit] {grid-template-columns:1fr;gap:2px}
+}
 .rl #rl-preview {scroll-margin-top:12px}
 .rl .rl-saved {border-inline-start:2px solid var(--sea);margin:16px 0;padding:5px 14px;max-width:78ch}
 .rl .rl-saved-from,.rl [data-ask=saved] {display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}

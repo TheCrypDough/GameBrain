@@ -8,13 +8,32 @@ export function previewSwitch(){
   </div>`;
 }
 
+function combinedReview(data,e){
+  if(!data?.authors)return '';
+  const comparing=data.kind==='compare';
+  const {start:optionA,menu:optionB}=data.proposal;
+  const options={optionA,optionB,brief:data.brief};
+  return `<section data-combined-edit>
+    ${['A','B'].map(side=>`<div><p><strong>${side} · ${comparing?e(data.authors.find(a=>a.side===side).pick):side==='A'?'Original':'Combined changes'}</strong></p>
+      ${studioCheck(data.proof,side,options,'',e)}</div>`).join('')}
+    <details>
+      <summary>Read the individual proposals</summary>
+      ${data.authors.map(row=>`<p><strong>${row.side?row.side+' · ':''}${e(row.author)} · ${e(row.pick)}</strong></p>
+        <p dir="auto">${e(row.basis)}</p>
+        <p dir="auto"><strong>Trade-off</strong> ${e(row.cost)}</p>
+        <p dir="auto"><strong>Try this</strong> ${e(row.test)}</p>`).join('')}
+      <p>Each person considered the original separately. The Studio checked these two versions.</p>
+    </details>
+  </section>`;
+}
+
 export function comparisonHistory(info,base,e){
   if(!base||!info.comparisons?.length&&!info.reopen&&!info.baseline&&!info.proposals?.length)return '';
   const desk=id=>base+'/workspace/lineups?desk='+id;
   const data=info.reopen,answer=data?.answer;
   return `<aside class="rl-saved">
     ${info.baseline?`<div class="rl-saved-from">
-      <span>${data?'A · Original / B · Proposal':'Original controls for '+e(info.baseline.name)}</span>
+      <span>${data?.kind==='mix'?'A · Original / B · Combined':data?.kind==='compare'?'Compare two independent proposals':data?'A · Original / B · Proposal':'Original controls for '+e(info.baseline.name)}</span>
       <a href="${base}/workspace/${info.baseline.id}">Assignment →</a>
     </div>`:''}
     ${data?`<div class="rl-saved-from">
@@ -27,6 +46,7 @@ export function comparisonHistory(info,base,e){
         ${answer.cost?`<p dir="auto"><strong>Trade-off</strong> ${e(answer.cost)}</p>`:''}
         <p dir="auto"><strong>Try this</strong> ${e(answer.test)}</p>
       </details>`:''}
+      ${combinedReview(data,e)}
       <p data-rc-state role="status"></p>
       <details>
         <summary>Settings shared as text</summary>

@@ -18,7 +18,7 @@ export function correctionNote(entry,base,chat,e,comparison){
     <p class="ws-caption">This applies to this version. The earlier reply stays here. Editing a separate copy starts without the correction.</p>
     ${revised||!chat?'':`<div class="ws-line">
       ${i>=0&&role&&plan.key!=='solo'?`<a data-correct-one href="${review}.J${i+1}#independent">Ask only ${e(role.name)} →</a>`:''}
-      <a data-correct-team href="${review}#${plan.key==='solo'?'independent':'handoff'}">${plan.key==='solo'?'Review assignment':'Review team message'} →</a>
+      <a data-correct-team href="${review}#${plan.lead?'handoff':'independent'}">${plan.key==='solo'?'Review assignment':'Review team message'} →</a>
     </div>`}
   </section>`;
 }

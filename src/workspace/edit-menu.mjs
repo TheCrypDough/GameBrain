@@ -2,7 +2,7 @@ import {studies,verify as ruleTrial} from '../rule-lab/checks.mjs';
 import {sheets,verify as motionTrial} from '../exposure/sheets.mjs';
 import {sets,improvements,rehearse} from '../set-lab/plan.mjs';
 import {StudioError} from '../studio-fields.mjs';
-import {preciseJob} from './precise.mjs';
+import {preciseJob,requiredEdit} from './precise.mjs';
 
 // Proposals contain control patches, never script or generated instructions.
 // Rehearse every change locally before including it in the agent's menu.
@@ -227,6 +227,30 @@ function requirements(key,original){
       break;
   }
   return rules;
+}
+
+// A focus is a set of real controls, not text supplied by a model.
+// A change that moves two controls is offered under its own joint label.
+export function focusChoices(key,original,actions){
+  const def=studies[key]??sheets[key]??sets[key];
+  const groups=new Map();
+  for(const {text,patch} of actions){
+    const fields=def.fields.filter(f=>Object.hasOwn(patch,f.name)&&patch[f.name]!==original[f.name]);
+    const id=fields.map(f=>f.name).join('+');
+    if(!id)continue;
+    const choice=groups.get(id)??{id,label:fields.map(f=>f.label).join(' + '),items:[]};
+    choice.items.push(text);
+    groups.set(id,choice);
+  }
+  return [...groups.values()].map(({id,label,items})=>({
+    id,label,menu:items.map((text,index)=>(index+1)+'. '+text).join(' | ')
+  }));
+}
+
+export function meetsGoal(key,original,need,trial){
+  if(!requiredEdit(need))return true;
+  return requirements(key,original).some(({label,pass})=>
+    need.start.startsWith('Require '+label+'. ')&&pass(trial.settings,trial));
 }
 
 function offer(current,list,label){

@@ -622,6 +622,118 @@ test('a crew comparison on a phone keeps private sources behind and brings indep
   assert.deepEqual(errors,[]);
 });
 
+test('edit round previews original and combined, keeps each contribution and revokes only affected links',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
+  const {s,p,runner,worker,scopeId,packets}=await localCrewHost(t,'board',false,'mission');
+  const key='animecut',book=s.workflows;
+  const {lead,jobs,goal,test:check}=workflows.get(key);
+  const {id:source}=book.save(p,{request:randomUUID(),parent:null,
+    plan:{key,lead,jobs,goal,test:check,brief:'Private blocking notes.'}});
+  const {page,errors}=await visit(t,s,p,source,true,undefined,runner);
+  const url=page.url()+'/exposure';
+  const at=k=>page.locator('[data-ed="'+k+'"]');
+  const v=k=>page.locator('[data-vr="'+k+'"]');
+  await page.goto(url);
+  await at('open').tap();
+  await at('setup').waitFor();
+  const leadRole=await at('role').inputValue();
+  await at('require').selectOption({label:'Same duration and frame rate'});
+  await at('setup').locator('summary').tap();
+  for(const who of ['animator','editor','producer-coordinator']){
+    await at('invite').selectOption(who);
+    await at('add').tap();
+  }
+  assert.ok(await at('invite').isDisabled());
+  await at('people').locator('button').last().tap();
+  assert.ok(await at('invite').isEnabled());
+  const roles=[leadRole,'animator','editor'];
+  for(const [i,field] of ['first','second','drawings'].entries()){
+    await page.locator('[data-ed-focus="'+roles[i]+'"]').selectOption(field);
+  }
+  await at('save').tap();
+  await page.locator('[data-edit-team]').waitFor();
+  const path=page.url(),id=new URL(path).pathname.split('/').at(-1);
+  const reviewDraft=studioWorkReview(s,p,'workflow.'+id);
+  assert.deepEqual(reviewDraft.crew,roles);
+  assert.match(reviewDraft.locked.animator.menu,/Motion burst/);
+  assert.doesNotMatch(reviewDraft.locked.animator.menu,/Opening hold/);
+  await page.locator('[data-ws-canvas]').tap();
+  await page.waitForURL(u=>u.hash==='#independent');
+  const turn=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+    roleIds:roles,studioWork:reviewDraft.subject,reviewDraft,question:reviewDraft.question},()=>{});
+  s.missions.authorize(p,turn,'mission',s.missions.details(p,turn).reviewKey);
+  for(let i=0;i<9&&await worker.tick();i++)await runner.stop();
+  assert.equal(packets.length,3);
+  assert.doesNotMatch(JSON.stringify([reviewDraft,packets]),/Private blocking notes/);
+  const card=book.edits.summary(p,id);
+  assert.equal(card.pairs.length,3);
+  assert.ok(card.all&&card.people.every(row=>row.receipt));
+  const reopen=receipt=>book.edits.restore(p,source,'exposure',id,receipt).reopen;
+  const all=reopen(card.all);
+  assert.equal(all.kind,'mix');
+  assert.deepEqual(all.authors.map(a=>a.author),roles.map(r=>findSpecialist(r).name));
+  assert.deepEqual(all.pair.B,{...all.pair.A,first:10,second:10,drawings:5});
+  const [first]=card.pairs;
+  const duel=reopen(first.compare);
+  assert.equal(duel.kind,'compare');
+  assert.deepEqual(duel.pair.A,{...all.pair.A,first:10});
+  assert.deepEqual(duel.pair.B,{...all.pair.A,second:10});
+  const duo=reopen(first.mix);
+  assert.deepEqual(duo.pair.B,{...all.pair.A,first:10,second:10});
+  await page.goto(path);
+  const action=kind=>page.locator('[data-try-'+kind+']').first();
+  await action('pair').tap();
+  await v('A').waitFor();
+  assert.equal(await v('A').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('[data-combined-edit] [data-checked-result]').count(),2);
+  await page.goto(path);
+  await action('all').tap();
+  await v('B').waitFor();
+  assert.equal(await v('B').getAttribute('aria-pressed'),'true');
+  assert.equal(await v('rows').locator('tr').count(),3);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await page.locator('[data-rl=save]').tap();
+  await page.waitForURL(u=>!u.pathname.endsWith('/exposure'));
+  const child=new URL(page.url()).pathname.split('/').at(-1);
+  assert.equal(book.open(p,child).parent,source);
+  assert.deepEqual(book.exposure.inspect(p,child).saved.settings,all.pair.B);
+  const task=book.details(p,id).threads[0].tasks.find(row=>row.role===leadRole);
+  const correction=book.save(p,{parent:id,request:randomUUID(),
+    plan:{key:'correct',task:task.id,stamp:draftStamp(task),text:'Reconsider the opening hold.'}});
+  const updated=book.edits.summary(p,id);
+  assert.equal(updated.people[0].correction,correction.id);
+  for(const receipt of [card.all,first.compare,first.mix,card.people[0].receipt]){
+    assert.throws(()=>reopen(receipt),{status:409});
+  }
+  assert.equal(updated.pairs.length,1);
+  assert.deepEqual(reopen(card.pairs.at(-1).mix).pair.B,{...all.pair.A,second:10,drawings:5});
+  assert.deepEqual(book.edits.restore(p,source,'exposure',correction.id,null).baseline.settings,all.pair.A);
+  const corrected=path.slice(0,-id.length)+correction.id;
+  await page.goto(corrected);
+  await page.locator('[data-correction]').waitFor();
+  const one=page.locator('[data-correct-one]');
+  const only=new URL(await one.getAttribute('href'),url);
+  assert.equal(only.searchParams.get('studioWork'),'workflow.'+correction.id+'.J1');
+  assert.match(await page.locator('[data-correct-team]').getAttribute('href'),/#independent$/u);
+  const again=studioWorkReview(s,p,only.searchParams.get('studioWork'));
+  assert.deepEqual(again.crew,[leadRole]);
+  assert.deepEqual(again.locked,{[leadRole]:reviewDraft.locked[leadRole]});
+  assert.doesNotMatch(again.question,/Motion burst|Drawing budget 7/);
+  assert.match(again.question,/Reconsider the opening hold/);
+  const ask=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+    roleIds:again.crew,studioWork:again.subject,reviewDraft:again,question:again.question},()=>{});
+  s.missions.authorize(p,ask,'mission',s.missions.details(p,ask).reviewKey);
+  for(let i=0;i<4&&await worker.tick();i++)await runner.stop();
+  await page.reload();
+  await action('edit').waitFor();
+  const next=book.edits.summary(p,correction.id);
+  assert.ok(next.people[0].receipt);
+  assert.equal(next.people.filter(row=>row.receipt).length,1);
+  assert.ok(book.details(p,correction.id).comparison.prior);
+  assert.throws(()=>reopen(card.all),{status:409});
+  assert.deepEqual(errors,[]);
+});
+
 test('editor proposals let every specialist name an exact change or stop without inventing controls',async()=>{
   const {initial}=await import('../src/exposure/sheets.mjs');
   const {editMenu}=await import('../src/workspace/edit-menu.mjs');
