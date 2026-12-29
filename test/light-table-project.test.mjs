@@ -101,6 +101,66 @@ test('an explicit private save reuses sources, protects other projects and keeps
   assert.equal(s.lightTakes.list(p).length,2);
 });
 
+test('each prepared PNG filter recovers exact colors and straight alpha',async()=>{
+  const {unfilter}=await import('../src/light-table/unfilter.mjs');
+  const first=[20,60,40,255,40,50,45,128],last=[18,60,55,244,38,49,44,125];
+  const encoded=[
+    [...last],
+    [18,60,55,244,20,245,245,137],
+    [254,0,15,245,254,255,255,253],
+    [8,30,35,117,9,250,250,195],
+    [254,0,15,245,254,255,245,253]
+  ];
+  for(const [filter,row] of encoded.entries())
+    assert.deepEqual([...unfilter(new Uint8Array([0,...first,filter,...row]),2,2,4)],[...first,...last],String(filter));
+});
+
+test('the exact photographed action and its background choice can share a level with a drawing',async t=>{
+  const {p,q,s,post,origin,url,cookie,libraryFiles}=await host(t);
+  const {initial}=await import('../src/levels/track.mjs');
+  const {newClip,freshPose}=await import('../src/cels/model.mjs');
+  const {gameArt}=await import('../src/levels/actor.mjs');
+  const {platformHTML}=await import('../src/levels/route.mjs');
+  const {inflateSync}=await import('node:zlib');
+  const {boardFiles}=await import('../src/levels/board-kit.mjs');
+  const {takeKey}=await import('../src/levels/action-id.mjs');
+  const {id}=info();
+  const colored=rgba=>({width:2,height:1,png:new Blob([encodePng(2,1,Buffer.from([0,0,255,0,255,...rgba]),4)])});
+  const plan=sample().plan;
+  const file=pack({plan,pictures:[colored([220,0,40,255]),colored([50,30,190,128])]});
+  assert.equal((await post({...info(),id},file)).status,200);
+  const key=takeKey(id,'green');
+  const pose=freshPose(5,'not in the game');
+  pose.ink=[{tool:'fillBox',color:'#1b3785',xy:[1400,600,9600,7800],width:5}];
+  const drawing=s.cels.save(p,{id:randomUUID(),previous:null,workflow:null,clip:{...newClip(),name:'Drawing',poses:[pose]}});
+  const actor={idle:key,run:takeKey(id),jump:drawing.id,fall:null};
+  const draft={id:randomUUID(),data:initial,workflow:null,copied:null,previous:null,sources:[],actor};
+  const level=s.levels.save(p,draft);
+  assert.deepEqual(level.actor,actor);
+  assert.throws(()=>s.levels.save(q,{...draft,id:randomUUID()}),{status:404});
+  assert.throws(()=>s.levels.save(p,{...draft,id:randomUUID(),actor:{...actor,idle:takeKey(id,'red')}}));
+  const get=path=>fetch(path,{headers:{cookie,accept:'application/json'},redirect:'manual'});
+  assert.equal((await get(url+'/'+id+'/sprite?key=bad')).status,400);
+  assert.equal((await get(url.replace(p,q)+'/'+id+'/sprite?key=green')).status,404);
+  const art=await gameArt(s,p,actor,libraryFiles);
+  const sprite=await (await get(url+'/'+id+'/sprite?key=green')).json();
+  assert.deepEqual(sprite,art.actions[0]);
+  assert.equal(sprite.fps,12);
+  assert.deepEqual(sprite.holds,[2,2,4]);
+  const pixels=inflateSync(Buffer.from(sprite.pixels,'base64'));
+  const read=(x,y)=>[...pixels.subarray((x+y*96)*4,(x+y*96+1)*4)];
+  assert.deepEqual(read(48,50),[220,0,40,255]);
+  assert.deepEqual(read(48,146),[50,30,190,128]);
+  assert.notEqual(art.actions[1].pixels,sprite.pixels);
+  const result=await platformHTML(level.data,art);
+  const {profile,assets}=boardFiles({genre:'scroll',art},{map:[['.']],total:0,ferries:[]},{});
+  assert.deepEqual(profile.actor.slots,{idle:0,run:1,jump:2,fall:-1});
+  assert.equal(assets['godot/player_1.png'].readUInt32BE(16),288);
+  for(const secret of [id,drawing.id,level.id,p,'not in the game','Wind & rain',origin])
+    assert.equal((result+JSON.stringify(profile)).includes(secret),false);
+  await assert.rejects(gameArt(s,p,actor,null),/Library/);
+});
+
 test('a phone edit opens a pinned movie and private cut that recover with the exact source pictures',
   {skip:!browser||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:60000},async t=>{
   const {p,q,s,root,home,storageDirectory,stop,url,origin,cookie}=await host(t,true);

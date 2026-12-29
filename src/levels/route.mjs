@@ -33,17 +33,17 @@ export async function serveLevel([,p,id,action,before],tools){
   if(action==='course.zip'){
     if(request.method!=='GET')throw new StudioError('Download the kit from a saved level.',405);
     const take=book.open(p,id);
-    const art=await gameArt(store,p,take.actor);
+    const art=await gameArt(store,p,take.actor,tools.libraryFiles);
     return downloadCourse(response,{...take,art},await platformHTML(take.data,art),check);
   }
-  if(action)return releaseGame(p,id,action,tools,{game:async saved=>platformHTML(saved.data,await gameArt(store,p,saved.actor)),book,filename:'GameBrain-level.html'});
+  if(action)return releaseGame(p,id,action,tools,{game:async saved=>platformHTML(saved.data,await gameArt(store,p,saved.actor,tools.libraryFiles)),book,filename:'GameBrain-level.html'});
   if(request.method==='GET'){
     if(before)return reply(response,book.page(p,Number(before)));
     const start=pitch?levelStart(store.studioIdea(p),project.media):null;
     const view=book.view(p,id,workflow,start?.genre??genre??'scroll');
     if(start){view.data=start.data;view.hints=start.labels;}
     if(genreOf(view.data)==='scroll'){
-      const first=cast!==null?store.players.open(p,cast).actor:drawing===null?null:readActor(p,'scroll',{idle:drawing,run:null,jump:null,fall:null},store.cels);
+      const first=cast!==null?store.players.open(p,cast).actor:drawing===null?null:readActor(p,'scroll',{idle:drawing,run:null,jump:null,fall:null},store.cels,store.lightTakes);
       view.casting=castingOptions(store,p,view.saved?.actor??first);
       view.casting.sets=store.players.choices(p);
       view.fromDrawing=!!first;
@@ -60,7 +60,7 @@ export async function serveLevel([,p,id,action,before],tools){
   const {data}=await formData(request,32768,['data']);
   let body;
   try{body=JSON.parse(data);}catch{throw new StudioError('Check the level settings.');}
-  if(body?.actor)await gameArt(store,p,readActor(p,genreOf(body.data),body.actor,store.cels));
+  if(body?.actor)await gameArt(store,p,readActor(p,genreOf(body.data),body.actor,store.cels,store.lightTakes),tools.libraryFiles);
   check();
   const saved=book.save(p,body);
   return reply(response,{id:saved.id,version:saved.version},201);

@@ -43,7 +43,7 @@ function transport(portable,stealth){
 
 function playerTools(base){
   return `<div data-lv-panel="player" data-lv-player hidden>
-    <h2>Play as a drawing</h2>
+    <h2>Player actions</h2>
     <a href="${base}/levels?designer=new">Direct four actions together →</a>
     <div data-lv-player-sets hidden>
       <label>Saved players<select data-lv-set-choice><option value="">Choose a set of actions</option></select></label>
@@ -59,10 +59,11 @@ function playerTools(base){
     <div class="lv-row">
       <button data-lv-older hidden>Older actions</button>
       <a href="${base}/cels">Draw in Cel Studio →</a>
+      <a href="${base}/content/frames/animate">Animate pictures →</a>
       <a data-lv-edit-action hidden>Open this action →</a>
     </div>
-    <p class="ac-hint">Draw facing right. Standing and running loop. Jump and fall hold their last pose. Ink and Color travel with the game. Backgrounds and notes stay here.</p>
-    <p class="ac-hint">Each save keeps these exact drawings. Choose Studio runner to clear them. Level JSON carries only the map and movement.</p>
+    <p class="ac-hint">Draw facing right. Standing and running loop. Jump and fall hold their last pose. Drawings use Ink and Color. Light table actions include visible backgrounds. Check each cutout before sharing.</p>
+    <p class="ac-hint">Each save keeps these exact actions. Choose Studio runner to clear them. Level JSON carries only the map and movement.</p>
   </div>`;
 }
 function editor(base,{crew,saved,casting},e,stealth,shooter){
@@ -148,7 +149,7 @@ function delivery(view,path,base,e){
         <button type="submit">Build for review</button>
       </form>`:''}
     </div>
-    <p class="ac-hint" data-lv-delivery>${saved.genre==='quest'?'The quest includes your character names, all dialogue and outcomes, roads and rules. Progress is separate.':saved.genre==='life'?'The game includes the household rules and both character names. Play progress is separate.':saved.actor?'The game includes your layout, movement and the visible player drawings.':'The game includes your layout and movement.'} Your draft name, team and notes stay private.</p>
+    <p class="ac-hint" data-lv-delivery>${saved.genre==='quest'?'The quest includes your character names, all dialogue and outcomes, roads and rules. Progress is separate.':saved.genre==='life'?'The game includes the household rules and both character names. Play progress is separate.':saved.actor?Object.values(saved.actor).some(id=>id?.startsWith('take.'))?'The game includes your layout, movement and visible pictures, including any background left in the sprite.':'The game includes your layout, movement and the visible player drawings.':'The game includes your layout and movement.'} Your draft name, team and notes stay private.</p>
   </section>`;
 }
 

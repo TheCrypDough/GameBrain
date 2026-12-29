@@ -1,4 +1,5 @@
 import {loadDrawing,frameAt} from './player-drawing.mjs';
+import {actionId,takeKey,takePart,cutouts} from './action-id.mjs';
 
 const moves={idle:'Standing',run:'Running',jump:'Jumping',fall:'Falling'};
 export function drawingDesk(root,{actor,rows,before,sets},changed,fail){
@@ -7,6 +8,7 @@ export function drawingDesk(root,{actor,rows,before,sets},changed,fail){
   const preview=el('preview'),caption=el('action'),edit=el('edit-action'),more=el('older');
   const players=new Map(),setChoice=el('set-choice'),moreSets=el('more-sets');
   const choices=new Map(),items=new Map(),cache=new Map();
+  const backgrounds=new Map(),table=root.dataset.project+'/content/frames/animate/';
   let selected=actor,cast=null,current='idle',loading=false,frame,start;
   function list(data){
     for(const item of data){
@@ -29,7 +31,12 @@ export function drawingDesk(root,{actor,rows,before,sets},changed,fail){
   function refresh(){
     stop();
     for(const [key,select] of choices){
-      select.value=selected?.[key]??'';
+      const photo=takePart(selected?.[key]);
+      select.value=actionId(selected?.[key])??'';
+      const mask=backgrounds.get(key);
+      mask.parentElement.hidden=!photo;
+      mask.disabled=!photo;
+      mask.value=photo?.key??'keep';
       select.disabled=key!=='idle'&&!selected;
     }
     const match=selected&&[...players.values()].find(row=>Object.keys(moves).every(key=>row.actor[key]===selected[key]));
@@ -37,11 +44,12 @@ export function drawingDesk(root,{actor,rows,before,sets},changed,fail){
     el('set-link').hidden=!match;
     if(match)el('set-link').href=root.dataset.project+'/levels?designer='+match.id;
     if(!selected?.[current])current='idle';
-    const info=items.get(selected?.[current]);
+    const info=items.get(actionId(selected?.[current]));
     preview.hidden=el('replay').hidden=!cast;
     edit.hidden=!info;
     if(info){
-      edit.href=path+'/'+info.id;
+      const photo=takePart(info.id);
+      edit.href=photo?table+photo.id:path+'/'+info.id;
       caption.textContent=moves[current]+' · '+info.frames+' frames at '+info.fps+' fps';
       if(cast)paint(0);
     }else caption.textContent='Choose one action to play. Add other movements whenever you like.';
@@ -78,7 +86,9 @@ export function drawingDesk(root,{actor,rows,before,sets},changed,fail){
         const ids=[...new Set(Object.values(next).filter(Boolean))],actions=[];
         for(const id of ids){
           if(!cache.has(id)){
-            const image=await loadDrawing(await request(path+'/'+id+'/sprite'));
+            const photo=takePart(id);
+            const url=photo?table+photo.id+'/sprite?key='+photo.key:path+'/'+id+'/sprite';
+            const image=await loadDrawing(await request(url));
             if(cache.size>=8)cache.delete(cache.keys().next().value);
             cache.set(id,image);
           }
@@ -111,7 +121,17 @@ export function drawingDesk(root,{actor,rows,before,sets},changed,fail){
       if(await choose(next.idle?next:null,key))changed();
     };
     choices.set(key,select);
-    box.append(label,select);controls.append(box);
+    const field=document.createElement('label'),mask=document.createElement('select');
+    mask.dataset.lvMask=key;field.hidden=true;
+    for(const [value,title] of Object.entries(cutouts))mask.add(new Option(title,value));
+    backgrounds.set(key,mask);
+    mask.onfocus=()=>show(key);
+    mask.onchange=async()=>{
+      const photo=takePart(selected?.[key]);
+      if(photo&&await choose({...selected,[key]:takeKey(photo.id,mask.value)},key))changed();
+    };
+    field.append(label+' background',mask);
+    box.append(label,select);controls.append(box,field);
   }
   more.onclick=async()=>{
     more.disabled=true;

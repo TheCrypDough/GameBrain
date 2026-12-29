@@ -2,6 +2,8 @@ import {StudioError} from '../studio-fields.mjs';
 import {maxFile} from './file.mjs';
 import {sourcePictures,restoreTake} from './stock.mjs';
 import {fromCrew} from './crew.mjs';
+import {spriteFor} from '../levels/actor.mjs';
+import {takeKey,cutouts} from '../levels/action-id.mjs';
 
 const busy=new WeakSet();
 const bad=()=>new StudioError('Send one complete Light table take.');
@@ -34,6 +36,12 @@ export async function serveLightTable([,p,save,id,action],tools){
   function check(){
     tools.check();
     if(response.destroyed||request.aborted)throw new StudioError('The Light table disconnected.',409);
+  }
+  if(action==='sprite'){
+    const key=query.get('key');
+    if(!get||query.size!==1||!Object.hasOwn(cutouts,key))throw new StudioError('Choose a player background.');
+    const actor=await spriteFor(store,p,takeKey(id,key),libraryFiles);
+    check();return json(actor);
   }
   if(query.size&&(!get||action||save||query.size!==1||!query.has('from')))
     throw new StudioError('Choose one miniature assignment.');

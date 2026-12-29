@@ -87,20 +87,26 @@ export function rasterAction(value){
   const {fps,size,poses}=readClip(value);
   const [width,height]=formats[size],scale=side/Math.max(width,height);
   const w=Math.round(width*scale),h=Math.round(height*scale),layer=sheet(w,h);
-  let left=w,top=h,right=-1,bottom=-1;
-  const drawings=poses.map(({paint,ink},index)=>{
+  const drawings=poses.map(({paint,ink})=>{
     const visible=layer(paint).slice(),lines=layer(ink);
+    for(let i=0;i<visible.length;i++)if(lines[i])visible[i]=lines[i];
+    return visible;
+  });
+  return fitPlayer(drawings,w,h,poses,fps,'Draw the player in Ink or Color on every pose.');
+}
+
+export function fitPlayer(drawings,w,h,poses,fps,help){
+  let left=w,top=h,right=-1,bottom=-1;
+  for(const [index,pixels] of drawings.entries()){
     let any=false;
-    for(let i=0;i<visible.length;i++){
-      if(lines[i])visible[i]=lines[i];
-      if(!visible[i])continue;
+    for(let i=0;i<pixels.length;i++){
+      if(!pixels[i])continue;
       const x=i%w,y=Math.floor(i/w);
       left=Math.min(x,left);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
       any=true;
     }
-    if(!any)throw new Error('Pose '+(index+1)+' is empty. Draw the player in Ink or Color on every pose.');
-    return visible;
-  });
+    if(!any)throw new Error('Pose '+(index+1)+' is empty. '+help);
+  }
   // A common crop across the whole action preserves squash, steps and arcs.
   const ratio=Math.max(right-left+1,bottom-top+1)/(edge-2);
   const x0=(right+left+1-edge*ratio)/2,y0=bottom+1-(edge-1)*ratio;
@@ -114,11 +120,12 @@ export function rasterAction(value){
         if(a<0||a>=w||b<0||b>=h)continue;
         const c=drawing[b*w+a];
         if(!c)continue;
-        red+=c>>16&255;green+=c>>8&255;blue+=c&255;count++;
+        const alpha=c>>>24;
+        red+=(c>>16&255)*alpha;green+=(c>>8&255)*alpha;blue+=(c&255)*alpha;count+=alpha;
       }
       if(count){
         rgba[at]=Math.round(red/count);rgba[at+1]=Math.round(green/count);
-        rgba[at+2]=Math.round(blue/count);rgba[at+3]=Math.round(255*count/16);
+        rgba[at+2]=Math.round(blue/count);rgba[at+3]=Math.round(count/16);
       }
       at+=4;
     }

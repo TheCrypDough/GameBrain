@@ -31,6 +31,7 @@ export function projectDesk(run,load,getState){
     const ready=original===state,short=controls.dataset.short==='yes',enabled=controls.dataset.printer==='yes';
     get('version').textContent=ready?'Saved version':'Earlier saved version';
     get('print').hidden=!ready||!!movie||!enabled;
+    get('play-level').hidden=!ready;
     get('pin').hidden=!movie||movie.pinned;
     get('cut').hidden=!movie?.pinned||short||!!movie.cut;
     get('edit').hidden=!movie?.cut;

@@ -945,7 +945,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const outputs=workflowOutputs(db,write,{project,workflows,storyboards,manuscript,npcCards,gameDesign});
   const looks=projectLooks(db,write,project,workflows);
   const cels=projectCels(db,write,project,workflows);
-  const levels=levelStudio(db,write,project,workflows,insertRevision,cels);
+  const pictures=lightTakes(db,write,project,library,workflows);
+  const levels=levelStudio(db,write,project,workflows,insertRevision,cels,pictures);
   const players=playerSets(db,write,project,workflows);
   // Each stage direction refers to the exact saved scene that prompted the brief.
   const actors=actorStudio(db,write,project,workflows);
@@ -1468,7 +1469,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     roomMovies,
     looks,
     cels,celMovies:celMovies(db,write,cels,library),
-    lightTakes:lightTakes(db,write,project,library,workflows),
+    lightTakes:pictures,
     actors,actorShots:actorShots(db,write,actors,library),filmStage:scenes,
     stageDirection:stageDirection(db,write,scenes,workflows,project),
     landscapes,landscapeMovies:landscapeMovies(db,write,landscapes,library),
