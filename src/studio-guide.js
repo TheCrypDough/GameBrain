@@ -66,6 +66,11 @@
   const settings = ['Find a working client', 'Open Providers & models from the project team. Check ChatGPT through Codex, Claude through Claude Code or Google through Antigravity. Refresh after signing in on the host. A listed model still needs a successful reply.', '.provider-strip, a[href$="/providers"], a[href$="/team"]'];
   const scope = ['Choose one owner', 'Give one person the decision and a second person the test. Name the revision, what must stay the same and when to stop. Check whether dispatch is held.', '#scope, #organization, a[href$="/team"], a[href$="/missions"]'];
 
+  if (find('[data-edit]')) add('Ask for one change', [
+    ['Start with a choice', 'Set the controls first. Ask for an edit shows changes the editor can try. A specialist can choose one or ask for input.', '[data-ed=open], [data-ed=role]'],
+    ['Bring a detail', 'With a saved sheet or crew reply, open Use a crew reply or sheet. Check only the lines each invited person should see. The credits travel with them.', '[data-ed=references]:not([hidden]) summary, [data-ed=goal], [data-ed=open]'],
+    ['Review the request', 'Set a goal and a required outcome. Check the recipients, shared wording and model in Canvas before sending. You decide which changes to keep.', '[data-ed=save], [data-ed=open]']
+  ]);
   if (find('[data-ws-request]')) add('Choose a crew', [
     ['Describe the outcome', 'Try “Give an NPC a memory that changes the next conversation” or “Turn a chapter into an animated scene.” Name a tool or target if it matters. Find my crew uses a local suggestion.', '#ws-intent'],
     ['Explore the jobs', 'Open the workflow list to search by role, activity or department. Try “cel”, “Unreal” or “Steam”. Pick the outcome that sounds closest. Save and review three steps adds an opening specialist and someone to check or build on the work.', '[data-ws-browse]'],

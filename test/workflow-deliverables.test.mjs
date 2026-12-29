@@ -638,7 +638,7 @@ test('edit round previews original and combined, keeps each contribution and rev
   await at('setup').waitFor();
   const leadRole=await at('role').inputValue();
   await at('require').selectOption({label:'Same duration and frame rate'});
-  await at('setup').locator('summary').tap();
+  await at('setup').getByText('Invite up to three more people',{exact:true}).tap();
   for(const who of ['animator','editor','producer-coordinator']){
     await at('invite').selectOption(who);
     await at('add').tap();
@@ -4251,10 +4251,10 @@ test('a handoff pins only selected proposals from its own parent, including on a
   assert.deepEqual(grandson.plan.inputs,child.plan.inputs);
 });
 
-async function twoReplies(t){
+async function twoReplies(t,final='board'){
   const {s,p,runner,worker,packets}=await exercise(t,{key:'layout'});
   const lineup=s.workflows.lineups.save(p,{request:randomUUID(),piece:null,title:'A playable moment',
-    kind:'interactive',brief:'Never repeat this request.',steps:['@fashion-and-costume-designer','@controls-designer','board']});
+    kind:'interactive',brief:'Never repeat this request.',steps:['@fashion-and-costume-designer','@controls-designer',final]});
   const teams=s.producer.room(p,lineup,runner).rows.slice(0,2).map(({position,stamp})=>({position,stamp,method:'separate'}));
   const {created}=s.producer.submit(p,{request:randomUUID(),lineup,teams},runner);
   async function run(mission){
@@ -4274,6 +4274,71 @@ async function twoReplies(t){
   const take=groups.map(g=>sourceKey(g.parts[0]));
   return {s,p,runner,created,packets,groups,lineup,take,run};
 }
+
+test('editor references keep only chosen proposals and exact sheet fields in every specialist request',async t=>{
+  const {s,p,created,groups,lineup,take,runner}=await twoReplies(t,'animecut');
+  const book=s.workflows,host=book.edits;
+  const {initial}=await import('../src/exposure/sheets.mjs');
+  const {rows}=s.producer.editors(p,lineup);
+  const {created:[{id:source}]}=s.producer.saveEditorDrafts(p,{kind:'editor-drafts',lineup,steps:[[3,rows[2].stamp]]});
+  const earlier=created[0].workflow,controls=created[1].workflow,settings=initial('animecut');
+  const material=from=>host.fields(p,source,'exposure',{kind:'edit-fields',from});
+  const write=(previous,text)=>{
+    const first=contributions(s,p,earlier,true);
+    first.fields.title='Private wardrobe label';
+    first.fields.purpose='Secret purpose';
+    first.fields.seat1_costume=text;
+    delete first.sources.seat1_costume;
+    return s.workflowOutputs.save(p,earlier,{...first,previous},true);
+  };
+  const sheet=write(0,'White gloves at the turn.');
+  const {sources,need,role}=host.inspect(p,source,'exposure',{kind:'edit-preview',settings});
+  assert.deepEqual(sources.map(o=>[o.id,o.position]),[[controls,2],[earlier,1]]);
+  const {fields}=material(earlier);
+  const glove=fields.find(f=>f.text.includes('White gloves'));
+  assert.equal(glove.version,1);
+  assert.ok(fields.some(f=>f.ref===take[0]));
+  assert.doesNotMatch(JSON.stringify(fields),/Secret purpose|Private wardrobe label|Private production notes|Never repeat/);
+  const references=[[earlier,glove.ref],[controls,take[1]]];
+  const input={request:randomUUID(),kind:'edit-request',role,invite:['animator'],settings,
+    need,question:'Let the gesture land first.',references};
+  const save=patch=>host.save(p,source,'exposure',{...input,...patch});
+  assert.throws(()=>save({references:[]}),{status:400});
+  assert.throws(()=>save({references:[references[0],references[0]]}),{status:400});
+  assert.throws(()=>save({references:[[earlier,take[1]]]}),{status:409});
+  assert.throws(()=>save({references:[[source,take[0]]]}),{status:409});
+  assert.throws(()=>save({references:[[controls,take[1]+'a']]}),{status:409});
+  assert.throws(()=>save({references:[[controls,take[1],'new wording']]}),{status:400});
+  assert.throws(()=>material(randomUUID()),{status:409});
+  const {id}=save();
+  const entry=book.open(p,id);
+  const {inputs}=entry.plan;
+  assert.deepEqual(inputs.map(sourceKey),[glove.ref,take[1]]);
+  assert.equal(inputs[0].sheet.id,sheet);
+  assert.equal(inputs[1].author,groups[1].parts[0].author);
+  const draft=studioWorkReview(s,p,'workflow.'+id);
+  assert.deepEqual(draft.crew,[role,'animator']);
+  assert.ok(draft.question.includes(glove.text));
+  assert.ok(draft.question.includes(groups[1].parts[0].value));
+  assert.doesNotMatch(JSON.stringify(draft),/Secret purpose|Private wardrobe label|Private production notes|Never repeat/);
+  assert.ok(!draft.question.includes(take[1]));
+  const mission=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId:s.missions.scope(p).id,requestId:randomUUID(),
+    roleIds:draft.crew,studioWork:draft.subject,reviewDraft:draft,question:draft.question},(task,body)=>runner.validateTask(task,body));
+  assert.equal(s.missions.details(p,mission).tasks.length,2);
+  const child=book.save(p,{request:randomUUID(),parent:id,plan:{key:'review-inputs',drop:[glove.ref],direction:''}});
+  assert.deepEqual(child.plan.inputs.map(sourceKey),[take[1]]);
+  assert.equal(host.summary(p,child.id).source,source);
+  const revised=book.save(p,{request:randomUUID(),parent:child.id,
+    plan:{key:'correct',task:null,stamp:null,text:'Ease into it.'}});
+  assert.equal(host.summary(p,revised.id).source,source);
+  assert.doesNotMatch(studioWorkReview(s,p,'workflow.'+revised.id).question,/White gloves/);
+  write(1,'Black gloves at the turn.');
+  assert.ok(!material(earlier).fields.some(f=>f.ref===glove.ref));
+  assert.deepEqual(save(),{id,request:input.request});
+  assert.throws(()=>save({request:randomUUID()}),{status:409});
+  assert.throws(()=>save({references:[references[0]]}),{status:409});
+  assert.ok(studioWorkReview(s,p,'workflow.'+id).question.includes(glove.text));
+});
 
 test('a cross-team handoff pins only the chosen fields and original attribution',async t=>{
   const {s,p,runner,created,packets,groups,lineup,take,run}=await twoReplies(t);

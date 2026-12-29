@@ -1,3 +1,4 @@
+import {editorReferences} from './editor-references.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {specialistMessageLimit} from '../specialist-conversations.mjs';
 import {fingerprint} from '../subscriptions/host.mjs';
@@ -30,7 +31,8 @@ function signature(p,entry,source,editor,snapshot){
   return fingerprint([p,entry.id,entry.parent,entry.plan,source,editor,snapshot]);
 }
 
-export function studyEdits(db,write,{rules,exposure,open,details,insert,individualPlan,draft,clean,uuid}){
+export function studyEdits(db,write,{rules,exposure,open,details,lineups,insert,individualPlan,draft,clean,uuid}){
+  const references=editorReferences(db,{open,details,lineups});
   const previous=db.prepare('SELECT id FROM crew_workflow WHERE project_id=? AND request=?');
   const one=db.prepare(`SELECT e.* FROM study_edit e JOIN crew_workflow a ON a.id=e.workflow
     JOIN crew_workflow w ON w.id=e.source WHERE a.project_id=? AND w.project_id=? AND e.workflow=?`);
@@ -52,12 +54,18 @@ export function studyEdits(db,write,{rules,exposure,open,details,insert,individu
     const {need,question,variants,original,actions}=editMenu(key,body.settings);
     const focus=list=>focusChoices(key,original,list).map(({id,label})=>({id,label}));
     const {team,roster}=casting(key);
-    return {role,need,question,team,roster,briefLimit,focus:focus(actions),
+    return {role,need,question,team,roster,briefLimit,focus:focus(actions),sources:references.list(p,source),
       variants:variants.map(({label,need,actions:list})=>({label,need,focus:focus(list)}))};
   }
+  function fields(p,source,editor,body){
+    check(exact(body,'from kind')&&body.kind==='edit-fields'&&uuid(body.from));
+    lookup(p,source,editor);
+    return references.preview(p,source,body.from);
+  }
   function save(p,source,editor,body){
-    check((exact(body,'kind need question request role settings')||exact(body,'invite kind need question request role settings')||
-      exact(body,'focus invite kind need question request role settings'))&&
+    const selected=body&&Object.hasOwn(body,'references');
+    const keys='kind need question '+(selected?'references ':'')+'request role settings';
+    check((exact(body,keys)||exact(body,'invite '+keys)||exact(body,'focus invite '+keys))&&
       body.kind==='edit-request'&&uuid(body.request));
     const {request,question,role}=body;
     return write(()=>{
@@ -87,9 +95,11 @@ export function studyEdits(db,write,{rules,exposure,open,details,insert,individu
         jobs:ids.map(id=>[id,chosen.has(id)?'Focus on '+chosen.get(id).label+'.':'Propose one edit from your specialty.']),
         ...(chosen.size&&{focus:ids.filter(id=>chosen.has(id)).map(id=>[id,chosen.get(id).label])}),
         locks:people.flatMap(person=>person.locks)};
-      check(draft(plan).question.length<=specialistMessageLimit,'Shorten the goal to fit this assignment.');
-      const snapshot=JSON.stringify({key,original,actions});
       const old=previous.get(p,request);
+      if(selected)plan.inputs=references.read(p,source,body.references,old&&open(p,old.id).plan);
+      check(draft(plan).question.length<=specialistMessageLimit,selected?
+        'Leave out a field or shorten the goal to fit this assignment.':'Shorten the goal to fit this assignment.');
+      const snapshot=JSON.stringify({key,original,actions});
       if(old){
         const row=one.get(p,p,old.id),entry=open(p,old.id);
         check(entry.parent===source&&equal(entry.plan,plan)&&row?.editor===editor&&row.source===source&&
@@ -109,7 +119,8 @@ export function studyEdits(db,write,{rules,exposure,open,details,insert,individu
     check(stamp===signature(p,entry,source,editor,snapshot),'The saved proposal changed. Restore the original.',409);
     return {entry,source,editor,snapshot,data:JSON.parse(snapshot)};
   }
-  // A correction never mutates the previous question or reuses its reply.
+  // Changing references or correcting an assignment keeps the exact controls.
+  // Each new version gets its own replies.
   function inherit(p,entry){
     const {source,editor,snapshot,entry:parent}=read(p,entry.parent);
     check(equal(entry.plan.need,parent.plan.need));
@@ -177,5 +188,5 @@ export function studyEdits(db,write,{rules,exposure,open,details,insert,individu
     return {baseline,reopen:{id,pair,proof,brief:entry.plan.brief,proposal:entry.plan.need,
       answer:{pick:'B',role:result.role,author:result.author,change:result.pick,basis:result.basis,test:result.test,cost:result.cost}}};
   }
-  return {inspect,save,inherit,summary,restore,list:(p,source,editor)=>recent.all(source,editor,p)};
+  return {inspect,fields,save,inherit,summary,restore,list:(p,source,editor)=>recent.all(source,editor,p)};
 }

@@ -22,6 +22,44 @@ function setup(s,p,key){
   return s.workflows.save(p,{plan,parent:null,request:randomUUID()}).id;
 }
 
+test('a rule, animation or set editor can use a sheet here without reading later steps or other projects',t=>{
+  const s=openStudio(':memory:'),p=project(s),other=project(s),book=s.workflows;
+  t.after(()=>s.close());
+  const write=(p,workflow)=>{
+    const {edition}=s.workflowOutputs.start(p,book.details(p,workflow),true);
+    const fields=Object.fromEntries(edition.fields.map(f=>[f.key,f.choices?[]:f.initial??'']));
+    fields.purpose='Keep this private.';
+    fields.title='Title for the owner.';
+    fields[edition.sections[0].fields[0].key]='One clear landmark.';
+    return s.workflowOutputs.save(p,workflow,{request:randomUUID(),previous:0,fields,sources:{}},true);
+  };
+  const unrelated=setup(s,p,'puzzle'),separate=setup(s,other,'puzzle');
+  write(p,unrelated);
+  write(other,separate);
+  const steps=['animecut','survival','vstage','@animator'];
+  const lineup=book.lineups.save(p,{request:randomUUID(),steps,kind:'custom',brief:'One location.',title:'Take one',piece:null});
+  const items=s.producer.editors(p,lineup).rows;
+  const {created}=s.producer.saveEditorDrafts(p,{kind:'editor-drafts',lineup,steps:items.map(r=>[r.position,r.stamp])});
+  for(const {id} of created)write(p,id);
+  for(const [i,{id}] of created.slice(0,3).entries()){
+    const key=steps[i],editor=studies[key]?'rules':'exposure';
+    const settings=studies[key]?rule(key):sets[key]?defaults(key):initial(key);
+    const {role,need,question,sources}=book.edits.inspect(p,id,editor,{kind:'edit-preview',settings});
+    assert.deepEqual(sources.map(r=>r.id),created.slice(0,i+1).reverse().map(r=>r.id));
+    const fields=from=>book.edits.fields(p,id,editor,{kind:'edit-fields',from}).fields;
+    for(const blocked of [unrelated,separate,created.at(-1).id])assert.throws(()=>fields(blocked),{status:409});
+    const [{ref,text}]=fields(id);
+    const request={kind:'edit-request',role,need,question,settings,request:randomUUID(),references:[[id,ref]]};
+    const saved=book.edits.save(p,id,editor,request);
+    const review=studioWorkReview(s,p,'workflow.'+saved.id);
+    assert.ok(review.question.includes(text));
+    assert.doesNotMatch(review.question,/Title for the owner|Keep this private/);
+    assert.equal(book.open(p,saved.id).plan.inputs[0].source.position,i+1);
+    assert.throws(()=>book.edits.save(p,id,editor,{...request,request:randomUUID(),references:[[unrelated,ref]]}),{status:409});
+  }
+  assert.equal(s.missions.list(p,10).length,0);
+});
+
 test('edit round scopes come from the actual controls and cannot add a person or a control on retry',t=>{
   const s=openStudio(':memory:'),p=project(s),host=s.workflows.edits;
   t.after(()=>s.close());

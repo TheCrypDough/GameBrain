@@ -17,22 +17,28 @@ export function exactComparison({entry,correctable},thread,task){
 
 // Each slot contributes the most recent structured response per specialist
 // in the workflow's recent discussions. Forwarded inputs are not new work.
+export function recentContributions({threads}){
+  const delivered=new Set(),groups=[];
+  for(const thread of threads){
+    for(const task of thread.tasks){
+      if(!task.contribution||delivered.has(task.role))continue;
+      const fields=sourceParts({entry:{plan:{}},threads:[{...thread,tasks:[task]}]});
+      if(!fields.length)continue;
+      delivered.add(task.role);
+      groups.push({thread,task,fields});
+    }
+  }
+  return groups;
+}
 export function lineupReplies(lineup,details){
   const groups=[];
   for(const {position,work} of lineup.rows){
     if(!work?.mission)continue;
-    const {entry,threads,correctable}=details(work.id);
-    const delivered=new Set();
-    for(const thread of threads){
-      for(const task of thread.tasks){
-        if(!task.contribution||delivered.has(task.role))continue;
-        const fields=sourceParts({entry:{plan:{}},threads:[{...thread,tasks:[task]}]});
-        if(!fields.length)continue;
-        delivered.add(task.role);
-        groups.push({position,title:work.title,workflow:work.id,role:task.role,
-          ...exactComparison({entry,correctable},thread,task),
-          parts:fields.map(part=>({...part,source:{lineup:lineup.id,position,workflow:work.id}}))});
-      }
+    const current=details(work.id);
+    for(const {thread,task,fields} of recentContributions(current)){
+      groups.push({position,title:work.title,workflow:work.id,role:task.role,
+        ...exactComparison(current,thread,task),
+        parts:fields.map(part=>({...part,source:{lineup:lineup.id,position,workflow:work.id}}))});
     }
   }
   return {lineup,groups};

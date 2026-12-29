@@ -185,6 +185,14 @@
 .rl .rl-edit [data-ed=menu] li {padding:4px}
 .rl .rl-edit [data-ed=now] {border-inline-start:2px solid var(--sea);padding-left:.7em}
 .rl .rl-edit [data-ed=status]:empty {display:none}
+.rl .rl-edit [data-ed=fields] {max-height:min(36vh,340px);overflow:auto}
+.rl .rl-edit [data-ed=fields] label {display:flex;gap:10px;min-height:44px}
+.rl .rl-edit [data-ed=fields] input {flex:none;width:20px;height:20px;accent-color:var(--sea)}
+.rl .rl-edit :is([data-ed=fields],[data-ed=shared]) span {display:block;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.rl .rl-edit [data-ed=shared]>span {color:var(--sea);font-weight:600}
+.rl .rl-edit [data-ed=shared]>div {margin:10px 0;padding-block-start:8px;border-block-start:1px solid var(--rim)}
+.rl .rl-edit [data-ed=shared] button {margin-block-start:6px}
+.rl .rl-edit [data-ed=from] {min-width:0;max-width:100%}
 .rl .rl-edit [data-ed=cancel] {border:0;background:none;text-decoration:underline}
 @media(max-width:430px){
   .rl .rl-versions [data-vr=start],.rl .rl-edit [data-ed=open] {display:block;width:100%;margin-bottom:8px}

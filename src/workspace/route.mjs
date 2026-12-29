@@ -76,6 +76,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
       try{body=JSON.parse(data);}catch{invalid();}
       check();
       if(body?.kind==='edit-preview')return reply(response,book.edits.inspect(p,section,action,body),200);
+      if(body?.kind==='edit-fields')return reply(response,book.edits.fields(p,section,action,body),200);
       if(body?.kind==='edit-request')return reply(response,book.edits.save(p,section,action,body),201);
       if(body?.kind==='study-preview')return reply(response,book.comparisons.preview(p,section,action,body),200);
       if(body?.kind==='study-crew')return reply(response,book.comparisons.save(p,section,action,body),201);

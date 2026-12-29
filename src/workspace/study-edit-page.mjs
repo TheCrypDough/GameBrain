@@ -88,6 +88,15 @@ export function editorRequest(){
         <ul data-ed="people"></ul>
       </details>
       <small data-ed="cast" role="status"></small>
+      <details data-ed="references" hidden>
+        <summary>Use a crew reply or sheet</summary>
+        <p>Choose up to six fields from this assignment or earlier steps. Everyone you invite sees the selected wording and credit.</p>
+        <label>Source step<select data-ed="from"></select></label>
+        <button type="button" data-ed="load">Show available fields</button>
+        <small data-ed="progress" role="status"></small>
+        <div data-ed="fields"></div>
+      </details>
+      <div data-ed="shared" class="rl-excerpts" hidden></div>
       <label>Your goal<textarea rows="3" dir="auto" data-ed="goal"></textarea></label>
       <label>Required outcome<select data-ed="require"></select></label>
       <div data-ed="focuses" hidden></div>

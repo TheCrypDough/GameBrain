@@ -435,7 +435,8 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
     });
   }
   function insert(p,request,parent,plan,body,fromEditor=false){
-    if(plan.need?.type==='edit')check(fromEditor||body.plan?.key==='correct','Start an editor proposal from your original controls.');
+    const inheritedEdit=plan.need?.type==='edit'&&['correct','review-inputs'].includes(body.plan?.key);
+    if(plan.need?.type==='edit')check(fromEditor||inheritedEdit,'Start an editor proposal from your original controls.');
     const payload=JSON.stringify(plan);
     const version=db.prepare('SELECT coalesce(max(version),0)+1 AS n FROM crew_workflow WHERE project_id=?').get(p).n;
     const id=randomUUID();
@@ -443,7 +444,7 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
       .run(id,p,version,request,parent,payload,new Date().toISOString());
     const saved=open(p,id);
     link(p,body,saved,false);
-    if(body.plan?.key==='correct'&&plan.need?.type==='edit')edits.inherit(p,saved);
+    if(inheritedEdit)edits.inherit(p,saved);
     return saved;
   }
 
@@ -685,7 +686,7 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
   const rules=ruleTrials(db,write,open,writePlan,choices);
   const exposure=exposureSheets(db,write,open,writePlan,choices);
   const comparisons=studyComparisons(db,write,{rules,exposure,staff,desk});
-  const edits=studyEdits(db,write,{rules,exposure,open,details,individualPlan,draft,clean,uuid,
+  const edits=studyEdits(db,write,{rules,exposure,open,details,lineups,individualPlan,draft,clean,uuid,
     insert:(p,request,parent,plan)=>insert(p,request,parent,plan,{plan},true)});
   const games=ruleGames(db,write,project,rules.inspect,insertRevision);
   const playtest=playReviews(db,write,games,open,writePlan,definition,draft);
