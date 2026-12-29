@@ -2,7 +2,10 @@
 // share this code. Seeking, importing a save and editing do not fire events.
 const cinema=()=>globalThis.GameBrainCinematics;
 export const screening=()=>Boolean(cinema()?.active);
-export function playEvents(events,after){
+let hear;
+export function listenForActions(listener){hear=listener;}
+export function playEvents(events,after,sounds=events){
+  if(sounds.length)hear?.(sounds);
   const player=cinema();
   if(!player||player.active)return false;
   // Two things can happen on one tick, e.g. the first pulse lights the
@@ -28,10 +31,10 @@ export function move(action,result){
 // Observe the result of one accepted tick, never raw controls. A clip
 // interrupts the fixed-step loop before it can consume another tick.
 export function stepWithFilm(step,run,input,after,auto){
-  if(!cinema()){step(run,input);return false;}
-  const {flag,retries,alerts,shots}=run;
+  if(!cinema()&&!hear){step(run,input);return false;}
+  const {flag,retries,alerts,shots,onFloor,won}=run;
   const stars=run.stars?.size,keys=run.keys?.size,lit=run.lit?.size;
-  step(run,input);
+  const jumped=step(run,input);
   const events=[];
   if(stars===0&&run.stars.size)events.push('star');
   if(keys===0&&run.keys.size)events.push('key');
@@ -45,5 +48,20 @@ export function stepWithFilm(step,run,input,after,auto){
   const action=input.press?(run.keys?'Use decoy':'Jump'):run.shots>shots?'Pulse':
     input.axis||input.vertical||input.forward||input.strafe?'Move':input.turn||input.tilt?'Aim':null;
   if(!auto&&action)move(action,events.join(', ')||'In play');
-  return events.length>0&&playEvents(events,after);
+  if(!hear)return events.length>0&&playEvents(events,after);
+  // A later leap or pickup can sound again even when the matching
+  // introduction has already screened. Never send these to the film.
+  const sounds=[];
+  if(stars!=null){
+    if(jumped)sounds.push('jump');
+    if(!onFloor&&run.onFloor&&retries===run.retries)sounds.push('land');
+    if(run.stars.size>stars)sounds.push('collect');
+  }
+  if(keys!=null&&run.keys.size>keys)sounds.push('pickup');
+  if(run.alerts>alerts)sounds.push('spotted');
+  if(run.shots>shots)sounds.push('fire');
+  if(lit!=null&&run.lit.size>lit)sounds.push('beacon');
+  for(const event of events)if(['checkpoint','caught','retry','ready'].includes(event))sounds.push(event);
+  if(!won&&run.won)sounds.push('won');
+  return (events.length>0||sounds.length>0)&&playEvents(events,after,sounds);
 }

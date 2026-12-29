@@ -831,6 +831,10 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         });
       });
     },
+    soundEditCatalog(projectId){
+      return db.prepare(`${pinnedAssets} AND v.preview='audio/wav' AND v.tool=? ORDER BY p.rowid DESC`)
+        .all(projectId,'GameBrain · Sound edit');
+    },
     soundEditSource(projectId,versionId){
       const asset=db.prepare(`${pinnedAssets} AND v.id=? AND v.preview='audio/wav' AND v.tool=?`)
         .get(projectId,versionId,'GameBrain · Sound edit');

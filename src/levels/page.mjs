@@ -1,3 +1,4 @@
+import {cueControls} from './cue-page.mjs';
 import {trialContent} from './team-play-page.mjs';
 import {playerContent} from './player-page.mjs';
 import {questPage} from '../quest/page.mjs';
@@ -149,7 +150,7 @@ function delivery(view,path,base,e){
         <button type="submit">Build for review</button>
       </form>`:''}
     </div>
-    <p class="ac-hint" data-lv-delivery>${saved.genre==='quest'?'The quest includes your character names, all dialogue and outcomes, roads and rules. Progress is separate.':saved.genre==='life'?'The game includes the household rules and both character names. Play progress is separate.':saved.actor?Object.values(saved.actor).some(id=>id?.startsWith('take.'))?'The game includes your layout, movement and visible pictures, including any background left in the sprite.':'The game includes your layout, movement and the visible player drawings.':'The game includes your layout and movement.'} Your draft name, team and notes stay private.</p>
+    <p class="ac-hint" data-lv-delivery>${saved.genre==='quest'?'The quest includes your character names, all dialogue and outcomes, roads and rules. Progress is separate.':saved.genre==='life'?'The game includes the household rules and both character names. Play progress is separate.':saved.actor?Object.values(saved.actor).some(id=>id?.startsWith('take.'))?'The game includes your layout, movement and visible pictures, including any background left in the sprite.':'The game includes your layout, movement and the visible player drawings.':'The game includes your layout and movement.'}${saved.sounds?.length?' Exports include each assigned stereo recording in full and its event caption. Check voice permission, rights and credits.':''} Your draft name, team and notes stay private.</p>
   </section>`;
 }
 
@@ -197,6 +198,7 @@ export function levelContent({project,view,portable=false},e){
       <span role="alert" data-lv-error></span>
       ${view.hints?`<span data-lv-hints>${view.hints.length?'Suggested starting settings · '+e(view.hints.join(' / ')):'Starter layout · change any setting'}</span>`:''}
     </div>`}
+    ${cueControls(view,base,portable,e)}
     ${rpg||island||home?(rpg?questPage:island?islandPage:householdPage)(view,base,e,portable,portable?'':setTools(view,path,base)+delivery(view,path,base,e)):`<div class="lv-body">
       <div class="lv-scene">
         ${portable?'':`<div class="lv-row lv-between" data-lv-toolbar>

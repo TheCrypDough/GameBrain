@@ -1,6 +1,8 @@
 import {playtest} from './play.mjs';
 import {unpack} from './track.mjs';
 const root=document.querySelector('[data-lv-game]');
+import {playSounds} from '../levels/cue-player.mjs';
+playSounds(root);
 import {rehearsal} from './guide.mjs';
 import {layout} from './track.mjs';
 import {watch} from '../levels/watch.mjs';

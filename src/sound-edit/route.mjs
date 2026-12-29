@@ -75,7 +75,7 @@ export async function serveSoundEdit(match,context){
     response.setHeader('Permissions-Policy','microphone=(self), camera=(), display-capture=()');
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; worker-src 'self'; media-src 'self' blob:; connect-src 'self'");
-    return page(response,render({project,team,audio,video,guide,canPin:!!libraryFiles,canPrint:!!filmPrinter?.soundMovie}));
+    return page(response,render({project,team,audio,video,guide,levels:store.levels.page(p).rows,canPin:!!libraryFiles,canPrint:!!filmPrinter?.soundMovie}));
   }
   if(request.method!=='POST'||!save)throw new StudioError('Open Sound edit in this project.',405);
   if(!libraryFiles)throw new StudioError('Connect Library storage first.',409);
