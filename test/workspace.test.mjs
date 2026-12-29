@@ -187,7 +187,7 @@ test('handoff recommendations follow the assignment and actual order without rep
 test('suggestions use the brief and respect named departments, literal products and exclusions',()=>{
   for(const [request,job] of [
     ['two cartoon characters','duet'],['a platformer','scroll'],['a 2D platformer','scroll'],['No anime. A platformer','scroll'],['an anime platformer','sprites'],['playable cartoon','sprites'],
-    ['Make a cartoon','cel'],['animate an anime scene','cel'],['stealth action','stealth'],
+    ['Make a cartoon','toonacting'],['animate an anime scene','animecut'],['stealth action','stealth'],
     ['a 3d sims style game','life'],['a sidescroller','scroll'],['unreal 5.9','unreal-specialist'],
     ['ship on Steam','steam-release-specialist'],['Build an MMORPG','online'],['An NPC with memory','characters'],
     ['I need an editor macro','automate'],['game design document','design'],['score music and sound effects','score'],
@@ -910,7 +910,7 @@ test('extended production plans cover all formats, people and teams with real ba
   const roles=[...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])];
   const teams=startingTeams(workflows.values()),catalog=workflowCatalog();
   assert.deepEqual(teams,startingTeams(catalog.workflows));
-  assert.equal(teams.length,96);
+  assert.equal(teams.length,107);
   assert.deepEqual(teams.find(t=>t.key==='playhero').steps.slice(1,4),['draw','sprites','scroll']);
   assert.ok(teams.find(t=>t.key==='sprites').steps.includes('pixel'));
   assert.equal(new Set(teams.map(t=>t.key)).size,teams.length);
@@ -1089,11 +1089,11 @@ test('choose a starting team on a phone, undo a change and review before dispatc
     await el('title').fill('Cast and crew');
     const browse=()=>el('results').locator('summary').tap();
     await browse();
-    assert.equal(await el('result').locator('option').count(),96);
+    assert.equal(await el('result').locator('option').count(),107);
     await el('find').fill('no-such-result-in-the-roster');
     assert.ok(await el('example').isHidden());
     await el('find').fill('anime');
-    assert.equal(await el('result').inputValue(),'cel');
+    assert.equal(await el('result').inputValue(),'animecut');
     await el('apply').tap();
     assert.equal(await el('kind').inputValue(),'animation');
     assert.equal(await el('brief').inputValue(),request);
@@ -1841,13 +1841,13 @@ test('the entrance directory ranks a pitch without confusing a genre with an eng
     ['RPG Maker','rpg-maker-specialist','rpg-maker-specialist'],
     ['NPCs','characters','npc-behavior-engineer'],
     ['cutscenes','intercut','cutaway-and-sequence-planner'],
-    ['feature animation','animate','animator'],
+    ['feature animation','featurepose','feature-animation-director'],
     ['tactical espionage','stealth','stealth-action-specialist']
   ]){
     assert.equal(first(words).key,job,words);
     assert.equal(first(words,true).id,person,words);
   }
-  assert.equal(first('A cartoon at 24 fps without a shooter').key,'cel');
+  assert.equal(first('A cartoon at 24 fps without a shooter').key,'toonacting');
   assert.equal(pitchDestination(undefined),'/idea');
   for(const {id} of catalog.people)assert.equal(pitchDestination('@'+id),'/workspace?idea=1&solo='+id);
   for(const {key} of catalog.workflows)assert.equal(pitchDestination(key),'/workspace?idea=1&job='+key);
@@ -1980,7 +1980,7 @@ test('find jobs, people and tools across editors without losing a draft or trans
   assert.equal(await input.inputValue(),'Untouched draft');
   await trigger.click();
   await search.fill('>cartoon');
-  assert.equal(await first.getAttribute('href'),path+'?job=cel');
+  assert.equal(await first.getAttribute('href'),path+'?job=toonacting');
   assert.equal(await first.getAttribute('target'),'_blank');
   await search.fill('#Council');
   assert.equal(await first.getAttribute('href'),'/studio/projects/'+p+'#revisions');

@@ -1,5 +1,6 @@
+import {styleTeams,styleRoles} from './style-teams.mjs';
 import {genreTeams,genreRoles} from './genre-teams.mjs';
-import {positivePitch} from './screen.mjs';
+import {formatHints,positivePitch} from './screen.mjs';
 import {briefTerms,matchBrief,roleAliases} from '../crew-vocabulary.mjs';
 import {normalized} from '../crew-search.mjs';
 import {handoffLeads,guidedCrewLimit} from '../creative-guide.mjs';
@@ -37,6 +38,7 @@ const common=new Set('a an and the of to from on i in for with make build create
 const tokens=value=>new Set(normalized(value).trim().split(/\s+/u).filter(t=>t&&!common.has(t)));
 const intent={
   ...Object.fromEntries(genreTeams.map(({role,key})=>[role,key])),
+  ...Object.fromEntries(styleTeams.map(({role,key})=>[role,key])),
   'inbetween-artist':'finishcel','animation-cleanup-artist':'finishcel','ink-and-paint-artist':'finishcel',
   '2d-effects-animator':'finishcel','animation-checker':'finishcel','background-painter':'multiplane',
   'animation-supervisor':'acting','movement-director':'acting','facial-animator':'acting',
@@ -70,6 +72,7 @@ function score(entry,input,requested,split,media){
   const {w,terms,ids}=entry;
   const target=groupIds.has(w.group);
   if(genreRoles.has(w.key)&&!requested.includes(genreRoles.get(w.key)))return 0;
+  if(styleRoles.has(w.key)&&!requested.includes(styleRoles.get(w.key)))return 0;
   const product=target&&requested.includes(w.key);
   // Avoid dozens of identical engine matches for "test" or "editor".
   if(target&&!product&&!(w.key==='linux-release-specialist'&&input.has('omarchy')))return 0;
@@ -107,12 +110,12 @@ export function pitchSuggestion(value,media,key){
   const text=value.trim();
   const {matches,namedLeads,omitted,reviews,split}=matchBrief(text);
   const requested=[...namedLeads,...matches];
-  const input=tokens(text),positive=tokens(positivePitch(text));
+  const input=tokens(text),positive=tokens(formatHints(positivePitch(text)));
   const ranked=index.map(row=>{
     // Several matching menu items are a stronger clue than a single
     // generic term such as "gameplay" in a request about cloth movement.
     const matched=row.options.length&&!key?menuHints(text,row.options).length:0;
-    return {key:row.w.key,points:score(row,genreRoles.has(row.w.key)||['sprites','duet'].includes(row.w.key)?positive:input,requested,split,media)+(matched>1?Math.min(matched,4)*7:0)};
+    return {key:row.w.key,points:score(row,genreRoles.has(row.w.key)||styleRoles.has(row.w.key)||['cel','sprites','duet'].includes(row.w.key)?positive:input,requested,split,media)+(matched>1?Math.min(matched,4)*7:0)};
   })
     .filter(x=>x.points>0).sort((a,b)=>b.points-a.points);
   const primary=key??ranked[0]?.key??'spark';
@@ -160,7 +163,8 @@ function overview(plan){
   }));
 }
 export function workflowCatalog(){
-  return {people:roster(),briefTerms,limit:guidedCrewLimit,characters:specialistMessageLimit,briefLimit,
+  const styleRoutes=styleTeams.map(({key,role,terms})=>[key,role,terms]);
+  return {people:roster(),briefTerms,styleRoutes,limit:guidedCrewLimit,characters:specialistMessageLimit,briefLimit,
     workflows:index.map(({w,ids})=>({key:w.key,title:w.title,group:w.group,goal:w.goal,
       tasks:Object.fromEntries(w.jobs),terms:w.terms,test:w.test,ids,roles:ids.map(id=>findSpecialist(id).name),
       lead:w.lead,seats:overview(w)}))};

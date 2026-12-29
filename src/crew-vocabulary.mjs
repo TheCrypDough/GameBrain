@@ -1,4 +1,5 @@
 import { engineReference, specialistTeams, studioLeadership } from './specialist-roster.mjs';
+import {styleTeams,requestedStyles} from './workspace/style-teams.mjs';
 import {genreTeams,requestedGenres} from './workspace/genre-teams.mjs';
 import { normalized } from './crew-search.mjs';
 import {identifySpecialists} from './crew-matches.mjs';
@@ -15,6 +16,7 @@ const councils = [
 // Match a whole phrase so "unrealistic" and "community" aren't engine names.
 const aliases = {
   ...Object.fromEntries(genreTeams.map(({role,terms})=>[role,terms])),
+  ...Object.fromEntries(styleTeams.map(({role,terms})=>[role,terms])),
   'three-js-specialist':['threejs','3js','3.js'],
   'unreal-specialist':['UE5','UE4','ue 5'],
   'godot-specialist':['godot4','godot3'],
@@ -145,9 +147,9 @@ const aliases = {
   'adr-supervisor':['adr','additional dialogue recording','automated dialogue replacement','dialogue replacement','line pickup','dialogue pickups','re-recording dialogue'],
   'foley-artist':['foley','foley performance','footstep recording','prop sounds','footsteps and cloth','cloth rustle','performed effects'],
   'spatial-audio-designer':['spatial audio','3d audio','positional audio','positional sound','binaural audio','sound occlusion','audio attenuation','distance falloff'],
-  'animation-layout-artist':['anime','anime layout','animation layout','layout artist','background layout','multiplane'],
+  'animation-layout-artist':['anime layout','animation layout','layout artist','background layout','multiplane'],
   'character-modeler':['character modeling','character modelling','character sculpt','facial topology','character mesh'],
-  'cel-animator':['cel animation','2d animation','hand drawn animation','cartoon animation','inbetweens','traditional animation','anime animation'],
+  'cel-animator':['cel animation','2d animation','hand drawn animation','inbetweens','traditional animation'],
   'cinematographer':['cinematography','director of photography','lensing','camera department'],
   'compositor':['compositing','green screen','roto','rotoscoping','matte edge','keying','alpha compositing'],
   'colorist':['color grading','colour grading','shot matching','di colorist','creative lut','grade footage'],
@@ -214,6 +216,6 @@ export const briefTerms={phrases,leadIds:[...leaders],councilIds:councils.map(c=
 
 export function matchBrief(brief) {
   const response=identifySpecialists(brief,briefTerms);
-  response.matches=requestedGenres(brief,response.matches);
+  response.matches=requestedStyles(brief,requestedGenres(brief,response.matches));
   return response;
 }

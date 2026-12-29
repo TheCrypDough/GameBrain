@@ -3,6 +3,17 @@ import { rolePractice } from './role-skills.mjs';
 // Only the private role page offers an external link. Nothing is fetched when
 // a lesson opens. The selected project may use a different engine release.
 const manuals = new Map([
+  ['cartoon-performance-animator', ['OpenToonz · Drawing levels','https://opentoonz.readthedocs.io/en/latest/drawing_animation_levels.html']],
+  ['anime-episode-director', ['OpenToonz · Xsheet and timeline','https://opentoonz.readthedocs.io/en/latest/working_in_xsheet.html']],
+  ['feature-animation-director', ['Blender · In-betweens','https://docs.blender.org/manual/en/latest/animation/in_betweens.html']],
+  ['photoreal-integration-supervisor', ['Blender · Camera solve','https://docs.blender.org/manual/en/3.6/movie_clip/tracking/clip/toolbar/solve.html']],
+  ['futurist-designer', ['Unreal Engine · Material instances','https://dev.epicgames.com/documentation/en-us/unreal-engine/instanced-materials-in-unreal-engine']],
+  ['stop-motion-animator', ['Dragonframe · Animation tools','https://www.dragonframe.com/dragonframe-software/']],
+  ['virtual-production-supervisor', ['Unreal Engine · In-camera VFX','https://dev.epicgames.com/documentation/en-us/unreal-engine/incamera-vfx-quick-start-for-unreal-engine']],
+  ['pixel-artist', ['Godot · Multiple resolutions','https://docs.godotengine.org/en/stable/tutorials/rendering/multiple_resolutions.html']],
+  ['low-poly-artist', ['Blender · Mesh shading','https://docs.blender.org/manual/en/latest/scene_layout/object/editing/shading.html']],
+  ['paper-cutout-animator', ['OpenToonz · Cutout animation','https://opentoonz.readthedocs.io/en/latest/creating_cutout_animation.html']],
+  ['motion-graphics-designer', ['Remotion · Interpolation','https://www.remotion.dev/docs/interpolate']],
   ['real-time-strategy-specialist', ['Godot · Navigation agents','https://docs.godotengine.org/en/stable/tutorials/navigation/navigation_using_navigationagents.html']],
   ['turn-based-tactics-specialist', ['Godot · AStarGrid2D','https://docs.godotengine.org/en/stable/classes/class_astargrid2d.html']],
   ['puzzle-designer', ['Godot · UndoRedo','https://docs.godotengine.org/en/stable/classes/class_undoredo.html']],

@@ -20,6 +20,17 @@ function offer(row){
 // earlier decision even when the step directly above it belongs elsewhere.
 // Lists run in priority order. A group name refers to its most recent crew.
 const sources={
+  toonacting:'@character-designer direction',
+  animecut:'@storyboard-artist direction',
+  featurepose:'@character-development-specialist direction',
+  platefit:'@cinematographer direction',
+  futurekit:'@production-designer direction',
+  claytake:'@prop-artist direction',
+  vstage:'@film-director direction',
+  spritegrid:'@character-designer direction',
+  lowmesh:'@concept-artist direction',
+  paperjoint:'@character-designer direction',
+  titlemove:'@editor direction',
   squad:'@map-designer design',
   tactics:'@level-designer design',
   puzzle:'@gameplay-designer design',

@@ -53,6 +53,17 @@ const blender = { product: 'Blender', docs: 'https://docs.blender.org/manual/en/
 export const engineReference = role => engines.get(role.name) ??
   (['Blender Build Specialist', 'Blender Camera and Shots Specialist'].includes(role.name) ? blender : undefined);
 const roleFocus = new Map([
+  ['Cartoon Performance Animator', 'Stage a joke with anticipation, a sharp change of shape and a clear recovery. Keep the character recognizable at the most extreme pose.'],
+  ['Anime Episode Director', 'Choose which drawings carry a performance, where to hold and when to spend motion. Coordinate the layout, layered effects and edit.'],
+  ['Feature Animation Director', 'Direct an original stylized 3D performance from the character’s intention through a weight shift, eye lead and final settle.'],
+  ['Photoreal Integration Supervisor', 'Fit an original rendered element into a photographed space. Separate camera error from lighting, surface response and edge mismatch.'],
+  ['Futurist Designer', 'Design future objects and spaces from a change in everyday life. Carry a clear function, construction rule and exception across scales.'],
+  ['Stop-Motion Animator', 'Plan a practical puppet move one exposure at a time. Keep supports, replacement parts and repeatable handling in the shot record.'],
+  ['Virtual Production Supervisor', 'Connect a physical camera and foreground to a virtual set. Design a move that exposes parallax, synchronization and display issues early.'],
+  ['Pixel Artist', 'Build readable sprites on an intentional grid. Keep clusters, pivots and value separation stable through a loop and its display scales.'],
+  ['Low-Poly Artist', 'Spend polygons where the silhouette or moving planes change. Give the mesh and its lighting a visible design at the intended camera distance.'],
+  ['Paper Cutout Animator', 'Animate overlapping flat parts without revealing unwanted gaps. Preserve the hinge, paper edge and front-to-back order through a gesture.'],
+  ['Motion Graphics Designer', 'Time original titles, graphics and overlays around a clear reading window. Adapt the layout and movement across delivery formats.'],
   ['Real-Time Strategy Specialist', 'Turn a selection into a readable order for several units. Preserve control when the group splits, a route closes or a new command interrupts.'],
   ['Turn-Based Tactics Specialist', 'Design a turn with limited movement, a visible opponent plan and a meaningful choice between positions. Check costs, occupancy and end-of-turn consequences.'],
   ['Puzzle Designer', 'Build a puzzle around a discoverable rule. Prove a solution, distinguish a mistake from a dead end and offer a hint that preserves the discovery.'],
