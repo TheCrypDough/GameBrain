@@ -351,6 +351,7 @@ import {celSchema,projectCels} from './cels/store.mjs';
 import {movieSchema as celMovieSchema,celMovies} from './cels/movie-store.mjs';
 
 import {lineupSchema} from './workspace/lineup-store.mjs';
+import {castRehearsals} from './workspace/rehearsal.mjs';
 import {producerSchema,producerDesk} from './workspace/producer-store.mjs';
 import {figureSchema,actorCreditSchema,actorStudio} from './figure/store.mjs';
 import {transferSchema} from './workspace/transfers.mjs';
@@ -1469,6 +1470,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     systems,systemReels:systemFilms,systemMovies:playthroughMovies(db,write,systemFilms,library),
     workflows,
     producer:producerDesk(db,write,project,workflows,missions),
+    castRehearsals:castRehearsals(db,write,{workflows,outputs,visits,stage:scenes}),
     workflowOutputs:outputs,
     visits,
     coverTrials:coverTrials(db,write,artDirection),

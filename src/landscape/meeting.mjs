@@ -23,6 +23,7 @@ export function meeting(root,act){
     if(lastOptions===key)return;
     lastOptions=key;
     const prior=options.contains(document.activeElement)?document.activeElement.dataset.reply:null;
+    find('who').hidden=!rows.some(row=>row.id==='choose');
     options.replaceChildren(...rows.map(({id,label})=>{
       const b=document.createElement('button');
       b.type='button';

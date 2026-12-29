@@ -8,6 +8,16 @@
 @media(max-width:745px){
   .ws .ws-route:not([hidden]) {grid-template-columns:minmax(0,1fr);gap:13px}
 }
+.ws .pr-cast {margin:16px 0;padding:2px 0 8px 16px;border-left:2px solid var(--aqua);line-height:1.5;min-width:0;overflow-wrap:anywhere}
+.ws .pr-cast h2 {margin:0;font-size:1.15rem}
+.ws .pr-cast p {margin:7px 0}
+.ws .pr-cast label,.ws .pr-cast select {min-width:0;max-width:100%;text-overflow:ellipsis}
+.ws .pr-cast label {font-size:.9rem;display:grid;gap:3px}
+.ws .pr-cast .ws-line {align-items:end}
+.ws .pr-cast select,.ws .pr-cast button {min-height:44px}
+.ws .pr-cast summary {min-height:44px;cursor:pointer;padding-block:9px;color:var(--aqua)}
+.ws .pr-cast dt {color:var(--aqua);font-size:.92rem}
+.ws .pr-cast dd {margin:5px 0 16px;white-space:pre-line}
 .ws .pr-trace {min-width:0;border-block:1px solid var(--edge);margin:16px 0;overflow-wrap:anywhere}
 .ws .pr-trace summary {font-weight:700;padding:14px 2px;cursor:pointer}
 .ws .pr-trace summary span {font-size:.88rem;color:var(--aqua);margin-left:.7rem;font-weight:500}

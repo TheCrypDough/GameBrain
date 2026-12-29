@@ -1,8 +1,10 @@
+import {rehearsal} from './rehearsal-client.mjs';
 import {watchProducer} from './pulse-client.mjs';
 
 export function producerRoom(root,path,request,issue){
   const form=root.querySelector('[data-pr-form]');
   if(!form)return;
+  rehearsal(root,path,request,issue);
   const el=(key,node=form)=>node.querySelector('[data-pr-'+key+']');
   const send=el('send'),error=el('error');
   const jump=node=>{node.focus({preventScroll:true});node.scrollIntoView({block:'start'});};

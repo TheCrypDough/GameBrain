@@ -1,4 +1,5 @@
 import {incoming} from './sequence.mjs';
+import {tripPanel} from '../landscape/trip-page.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {localDefaultName,specialistModelName} from '../subscriptions/page.mjs';
 
@@ -148,6 +149,33 @@ function team(row,desk,base,e){
   </li>`;
 }
 
+function sceneOptions(desk,base,e){
+  const entries=desk.rows.filter(row=>row.key==='characters'||row.key==='companion'&&
+    desk.rows.some(earlier=>earlier.key==='characters'&&earlier.position<row.position));
+  if(!entries.length)return '';
+  const choices=[...entries].sort((a,b)=>Number(b.key==='companion')-Number(a.key==='companion'));
+  return `<section class="pr-cast" data-cast-run="${base}" aria-label="Try the character replies">
+    <h2>Play the crew’s scene</h2>
+    <p>After the character team finishes, try the conversation on the starter island. For crew-directed behavior, pass the same choice and return line to the companion team.</p>
+    <div class="ws-line">
+      <label>Rehearse
+        <select data-cr-source>${choices.map(row=>`<option value="${desk.lineup.id}.${row.position}">Step ${row.position} · ${row.key==='characters'?'Conversation with standard behavior':'Conversation and companion team'}</option>`).join('')}</select>
+      </label>
+      <button type="button" data-cr-try class="ws-run">Try scene</button>
+    </div>
+    <p role="status" data-cr-report></p>
+    <div data-cr-review hidden>
+      <h3 dir="auto" data-cr-heading></h3>
+      <p data-cr-credit></p>
+      <details><summary>Character and private notes</summary><div data-cr-card></div></details>
+      <details><summary>Behavior in play</summary><div data-cr-rules></div></details>
+      <p>Save these replies as a private character card and visit. The island opens for editing. No landscape version or release is created.</p>
+      <button type="button" class="ws-main" data-cr-save disabled>Save visit and open Landscape →</button>
+    </div>
+    ${tripPanel(e,null,true)}
+  </section>`;
+}
+
 export function producerContent(desk,base,e){
   const {lineup,rows,allowed,configured,mode,dispatch,pulse}=desk;
   const left=rows.filter(entry=>entry.stamp).length;
@@ -162,6 +190,7 @@ export function producerContent(desk,base,e){
         <a href="${base}/missions">Missions</a><a data-pr-refresh href="?room=${lineup.id}">Refresh</a></div>
     </div>
     <p class="ws-pre" dir="auto">${e(lineup.brief)}</p>
+    ${sceneOptions(desk,base,e)}
     ${preview(desk,e)}
     <form method="post" data-pr-form="${lineup.id}" class="pr-room">
       <aside>

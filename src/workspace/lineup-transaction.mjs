@@ -1,4 +1,4 @@
-// Only a workflow save and its Canvas discussion can join the same lineup
+// Workflow saves, discussions and a linked rehearsal can join a lineup
 // write. A request body can never supply an active transaction token.
 const active=new WeakMap();
 

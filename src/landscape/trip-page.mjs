@@ -64,17 +64,17 @@ function previewBar(){
   </div>`;
 }
 
-export function tripPanel(escape,data=null){
+export function tripPanel(escape,data=null,rehearsing=false){
   const portable=data!==null;
   const tag=portable?'main':'dialog';
   const attr=portable?' data-trip-data="'+escape(JSON.stringify(data))+'"':'';
   return `<${tag} class="ls-trip" data-trip${attr} aria-label="Explore landscape">
     <div class="tr-body">
       <div class="tr-line">
-        <h2>Field trip</h2>
+        <h2>${rehearsing?'Rehearsal':'Field trip'}</h2>
         <button type="button" data-tr-reset>Restart</button>
         <button type="button" data-tr-time>Pause</button>
-        ${portable?'':'<button type="button" data-tr-exit>Back to editor</button>'}
+        ${portable?'':`<button type="button" data-tr-exit>Back to ${rehearsing?'crew':'editor'}</button>`}
       </div>
       <div class="tr-window">
         <canvas width="960" height="540" data-tr-screen tabindex="0" aria-label="First person view. Drag to look around." aria-describedby="tr-controls"></canvas>
@@ -82,13 +82,14 @@ export function tripPanel(escape,data=null){
         <div class="tr-card"><strong data-tr-goal></strong><br><span data-tr-range></span></div>
         <div class="tr-cross" aria-hidden="true"></div>
       </div>
-      ${portable?'':previewBar()}
+      ${portable||rehearsing?'':previewBar()}
       <section class="tr-partner" aria-label="Conversation" data-partner-panel hidden>
         <div>
           <bdi data-partner-name></bdi>
           <span data-partner-state></span>
           <p data-partner-text role="status" aria-atomic="true" dir="auto"></p>
         </div>
+        <small data-partner-who hidden>Your reply</small>
         <div class="tr-line" data-partner-options role="group" aria-label="Your reply"></div>
       </section>
       <div class="tr-dock">
@@ -118,7 +119,7 @@ export function tripPanel(escape,data=null){
         </div>
       </div>
       <div class="tr-log"><span data-tr-state></span> <span data-tr-note role="status"></span></div>
-      ${portable?'':cameraDesk()}
+      ${portable||rehearsing?'':cameraDesk()}
       <details class="tr-help"><summary>How to explore</summary>
         <p id="tr-controls">Reach the three gold stops or roam freely. Hold the direction buttons or use W A S D. Drag the view or use the arrow keys to look. Fly with F and change height with E and Q. Hold Shift for speed. Press P to pause. A movement control resumes travel.</p>
         <p data-tr-actor-help hidden>Switch between Follow, Portrait and First person. Drag to orbit. Perform plays the saved action in place. Move to take control again.</p>
