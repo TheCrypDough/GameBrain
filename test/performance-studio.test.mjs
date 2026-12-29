@@ -20,6 +20,7 @@ import {workflows} from '../src/workspace/workflows.mjs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {buildActor,sole} from '../src/figure/mesh.mjs';
+import {poseTarget,poseBaseline} from '../src/figure/pose-focus.mjs';
 import {channels,keysAt,poseAt} from '../src/figure/poses.mjs';
 import {action} from '../src/figure/action.mjs';
 import {defaultFigure,readFigure,moves,timing,bodies} from '../src/figure/recipe.mjs';
@@ -187,6 +188,95 @@ test('the single take and six game clips carry an independent gaze before the he
       assert.equal(iris.position.x,0);
     }
   }
+});
+
+test('an unsent pose question follows a saved take and an interrupted receipt safely retries',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:42000},async t=>{
+  const {s,p,cookie,origin,path}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,
+    chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},reducedMotion:'reduce',hasTouch:true});
+  const [name,value]=cookie.split('='),errors=[];
+  page.setDefaultTimeout(6500);
+  await page.context().addCookies([{name,value,url:origin}]);
+  page.on('pageerror',error=>errors.push(error.message));
+  const el=k=>page.locator('[data-'+k+']'),hit=k=>el(k).tap();
+  const range=(key,value)=>el(key).evaluate((input,v)=>{
+    input.value=v;
+    for(const type of ['input','change'])input.dispatchEvent(new Event(type,{bubbles:true}));
+  },value);
+  const original=s.actors.save(p,payload({...defaultFigure,motion:'still'}));
+  const question='Have the eyes lead into the turn.';
+  const calls=[],dialogs=[];
+  page.on('dialog',d=>{dialogs.push(d.type());return d.accept();});
+  await page.route('**/pose-brief',async route=>{
+    const response=await route.fetch();
+    calls.push(await response.json());
+    await route.fulfill(calls.length===1?{response,json:{}}:{response});
+  });
+  await page.goto(origin+path+'/'+original.id);
+  await el('ac-fallback').waitFor({state:'hidden'});
+  await hit('ac-tab="poses"');
+  await range('ac-time',35);
+  await page.locator('[data-pt-ask] summary').tap();
+  await el('pt-question').fill(question);
+  assert.ok(await page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true}))));
+  await range('pt-channel="turn"',18);
+  assert.ok(await el('pt-prepare').isDisabled());
+  await hit('ac-save');
+  await page.waitForURL(u=>!u.pathname.endsWith(original.id));
+  await el('pt-question').waitFor();
+  assert.equal(await el('pt-question').inputValue(),question);
+  assert.equal(await el('ac-code').textContent(),'35 / 96');
+  const take=new URL(page.url()).pathname.split('/').at(-1);
+  assert.ok(!JSON.stringify(s.actors.open(p,take)).includes(question));
+  assert.deepEqual(calls,[]);
+  await hit('pt-prepare');
+  await page.getByText('Missing crew receipt.',{exact:false}).waitFor();
+  assert.equal(await el('pt-question').inputValue(),question);
+  await hit('pt-prepare');
+  await page.waitForURL('**/workspace/'+calls[0].id);
+  assert.equal(calls.length,2);
+  assert.ok(calls[0].request);
+  assert.deepEqual(calls[0],calls[1]);
+  assert.equal(s.workflows.open(p,calls[0].id).plan.poseTake,take);
+  assert.deepEqual(dialogs,[]);
+  assert.deepEqual(errors,[]);
+});
+
+test('asking about a saved key shares only the reviewed settings and opens the exact source on retry',async t=>{
+  const {s,p,q,send,path}=await host(t);
+  const actor=s.actors.save(p,payload({...defaultFigure,name:'Hidden name',motion:'still',poses:glance()}));
+  const route=path+'/'+actor.id+'/pose-brief';
+  const baseline=poseBaseline(actor.data,poseTarget(actor.data,34));
+  const body={request:randomUUID(),question:'Keep the arm relaxed.',frame:34,baseline};
+  const post=(changes={},url=route)=>send(url,{data:JSON.stringify({...body,...changes})});
+  assert.equal((await send(route)).status,405);
+  assert.equal((await send(route,{data:JSON.stringify(body)},'https://example.org')).status,403);
+  assert.equal((await post({},route.replace(p,q))).status,404);
+  for(const bad of [{frame:-1},{frame:35},{frame:96},{question:' '},{baseline:'another actor'},{extra:true}]){
+    assert.equal((await post(bad)).status,400);
+  }
+  const result=await post();assert.equal(result.status,201);
+  const {id}=await result.json();
+  assert.equal((await (await post()).json()).id,id);
+  assert.equal((await post({question:'Do something else.'})).status,409);
+  const {plan}=s.workflows.open(p,id);
+  assert.equal(plan.poseTake,actor.id);
+  assert.equal(plan.poseFrame,34);
+  assert.match(plan.brief,/frame 35 of 96/);
+  assert.doesNotMatch(plan.brief,/Hidden name/);
+  assert.equal(s.workflows.details(p,id).threads.filter(t=>t.mission).length,0);
+  const page=s.actors.view(p,null,null,id);
+  assert.equal(page.base.id,actor.id);
+  assert.equal(page.crew.focus.frame,34);
+  assert.equal(page.initial.name,actor.data.name);
+  const generic=s.actors.view(p,null,null,savePlan(s,p,'posecrew'));
+  assert.equal(generic.crew.focus.motion,'still');
+  assert.equal(generic.initial.motion,'still');
+  assert.equal(generic.base,null);
 });
 
 test('a 212 take stays readable and an edited performance keeps its keys through a relocated restore',async t=>{

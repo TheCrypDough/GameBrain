@@ -229,6 +229,16 @@ Each action has its own 12 keys and undo history. Pick **Ease in and out**, **Ev
 
 Studio database 213 accepts optional pose tracks in actor settings. Existing takes keep their original settings. Use a backup made before the upgrade to return to an earlier Studio build.
 
+#### Ask the pose crew
+
+In a saved take, open **Poses → Ask the pose crew**. Pause on the frame to change. Say what the actor notices and what must stay still. Check the displayed settings, then choose **Prepare crew request**. Review the message, recipients and connections before authorizing a mission. The editor includes the action, frame and its current offsets. The actor name, take ID and pictures stay out of the shared brief unless you include them yourself. An assignment started directly in Workspace uses frame 49 of a neutral standing study.
+
+The Animation Supervisor directs intention, transition and blink. The Movement Director sets the torso and tilt. The Facial Animator directs the eyes, head and chin. The Animator sets each reach. The Rigging Specialist proposes the elbow bends and a way to spot clipping. Use fixed choices in the workflow for an exact control.
+
+Open **Performance Studio** from the workflow. **Show crew frame** seeks to the reviewed pose. In **Team directions**, compare and try settings one at a time or as a group. Group previews protect existing nonzero offsets, special transitions and later manual edits. Use **Compare settings** to change that selection. An individual choice can replace a protected value. Undo before making other edits.
+
+A first save from this crew creates a separate take. The original keeps its earlier credits. The new version credits matching choices on the reviewed action, frame and speed. Changing a value releases its credit. Scrub into the preceding and following poses and check contacts in a side view. These are suggested offsets, with no automatic contact solver.
+
 #### Compare a performance with the crew
 
 The **Direct body language and facial acting** crew brings its notes to Performance Studio. **Animate a creature that gives a warning** does the same in Encounter Studio. You can also start with one of the new movement specialists. Use **Performance notes** to see the creator’s fixed words and each proposal grouped by run. Check highlighted wording against the original task, especially contact, facing and the pose after skipping a film. The English wording check can miss a change or flag an example. A saved take links to the workflow. Notes can gain new runs. Prose never sets a control or earns a credit.

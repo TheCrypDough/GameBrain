@@ -1,6 +1,23 @@
 import {channels,curves} from './poses.mjs';
 
-export function posePanel(){
+export function poseRequest(previous){
+  if(!previous)return '<p class="ac-hint">Save a take to ask five specialists about an exact frame.</p>';
+  return `<details class="ac-crew pt-ask" data-pt-ask>
+    <summary>Ask the pose crew</summary>
+    <p>Choose a frame on the saved action. The supervisor, movement director, facial animator, animator and rigger will propose settings you can compare.</p>
+    <label>What should we see here?
+      <textarea data-pt-question maxlength="420" rows="3" dir="auto" placeholder="She notices something to her left. Keep both hands quiet."></textarea>
+    </label>
+    <p class="ac-hint" data-pt-note></p>
+    <p class="pt-share" data-pt-share dir="auto"></p>
+    <p>Review the handoffs and message before authorizing. Studio adds only the frame settings shown here from your saved take.</p>
+    <button type="button" data-pt-prepare disabled>Prepare crew request →</button>
+    <p role="alert" data-pt-error></p>
+    <a hidden data-pt-saved>Open saved take →</a>
+  </details>`;
+}
+
+export function posePanel(previous){
   const adjust=(from,to)=>channels.slice(from,to).map(([key,label,lo,hi,unit])=>
     `<label class="ac-range">
       <span>${label} <output data-pt-value="${key}">0${unit}</output></span>
@@ -11,6 +28,7 @@ export function posePanel(){
       <h2 data-pt-title>Pose keys</h2>
       <p class="ac-hint">Pause on a frame, then move a slider to add a key. Set one for the thought, a second for the action and a last one for rest.</p>
     </div>
+    ${poseRequest(previous)}
     <div class="pt-starters">
       <p class="ac-note">Try a short sequence. Watch the eyes move before the shoulders.</p>
       <div class="ac-links">

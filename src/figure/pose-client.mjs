@@ -149,7 +149,9 @@ export function editPoses({root,data,names,now,stop,seek,refresh}){
     display();status.textContent='Copied '+names[motion][0]+' at frame '+(index+1)+'. Paste at another frame or action.';
   };
   paste.onclick=()=>{if(clipboard)set(clipboard.values,clipboard.curve);};
-  return {display,open(){
+  return {display,discardHistory(motion){
+    histories.delete(motion);drag=null;status.textContent='';
+  },open(){
     stop();drag=null;status.textContent='';display();
   }};
 }

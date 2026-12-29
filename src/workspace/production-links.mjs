@@ -66,6 +66,8 @@ const sources={
   drape:'wardrobe model',
   model:'draw wardrobe direction board',
   creature:'model portrait',
+  posecrew:'@film-director acting portrait',
+  '@gameplay-animator':'posecrew',
   acting:'@film-director direction portrait board',
   creaturemotion:'@monsters-and-enemies-designer creature model',
   '@animator':'creaturemotion',

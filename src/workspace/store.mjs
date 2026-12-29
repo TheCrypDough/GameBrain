@@ -199,6 +199,10 @@ export function projectWorkflows(db,write,project,revision){
   function save(p,body,transaction){
     return writePlan(p,body,transaction);
   }
+  function planPose(p,request,brief,poseTake,poseFrame,passes){
+    const {key,lead,goal,test,jobs}=workflows.get('posecrew');
+    return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{poseTake,poseFrame,passes});
+  }
   function planMovement(p,request,brief,motionTake,passes,pace){
     const {key,lead,goal,test,jobs}=workflows.get('miniature');
     return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{motionTake,passes,...(pace&&{pace})});
@@ -600,7 +604,7 @@ export function projectWorkflows(db,write,project,revision){
     if(row)check(!changed(db,p,JSON.parse(row.definition)),changeMessage,409);
   }
   const proposals=(p,before=null)=>projectProposals(db,p,before);
-  return {proposals,checkDecisions,save,planVisit,planCut,planStage,planReturn,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
+  return {proposals,checkDecisions,save,planVisit,planCut,planStage,planReturn,planPose,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.

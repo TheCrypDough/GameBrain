@@ -1,4 +1,4 @@
-export function directTeam({root,scope=root,data,saved,offers,refresh,blockedReason='need moving fabric',usable=()=>true,describe=(_,value)=>String(value)}){
+export function directTeam({root,scope=root,data,saved,offers,refresh,readControl,writeControl,keepOnOpen=[],blockedReason='need moving fabric',usable=()=>true,describe=(_,value)=>String(value)}){
   const el=name=>(name==='canvas'?root:scope)?.querySelector('[data-ac-'+name+']');
   const panel=el('team');
   if(!panel)return {selected:()=>[],changed(){},dirty:()=>false};
@@ -6,11 +6,11 @@ export function directTeam({root,scope=root,data,saved,offers,refresh,blockedRea
   const chosen=new Map(saved.map(option=>[option.control,option]));
   const selected=()=>[...chosen.values()].map(row=>row.token);
   let initial=JSON.stringify(selected());
-  const current=key=>key.startsWith('look.')?data.look[key.slice(5)]:data[key];
+  const current=key=>readControl?readControl(key):key.startsWith('look.')?data.look[key.slice(5)]:data[key];
   // Guards apply across rounds, including the earlier replies folded below.
   // They belong to this editing session. The Studio persists only real
   // choices and verified credits, never these temporary checkboxes.
-  const keep=new Set(),last=new Map();
+  const keep=new Set(keepOnOpen),last=new Map();
   const groups=[...panel.querySelectorAll('[data-ac-compare]')].map(box=>{
     const rows=[...box.querySelectorAll('[data-ac-keep]')].map(input=>{
       const item=catalog.get(input.dataset.acKeep);
@@ -86,7 +86,8 @@ export function directTeam({root,scope=root,data,saved,offers,refresh,blockedRea
     if(!rows.length)return;
     remember();
     for(const row of rows){
-      if(row.control.startsWith('look.'))data.look[row.control.slice(5)]=row.value;
+      if(writeControl)writeControl(row);
+      else if(row.control.startsWith('look.'))data.look[row.control.slice(5)]=row.value;
       else data[row.control]=row.value;
       chosen.set(row.control,row);
     }

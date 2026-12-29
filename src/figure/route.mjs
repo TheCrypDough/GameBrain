@@ -1,3 +1,6 @@
+import {suggestedPasses,suggestConnections} from '../workspace/connections/suggest.mjs';
+import {workflows} from '../workspace/workflows.mjs';
+import {poseBaseline,poseBrief,poseTarget,canDirect} from './pose-focus.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {downloadActorKit} from './game-kit.mjs';
 import {renderGlb} from '../cast/glb-worker.mjs';
@@ -36,6 +39,26 @@ export async function serveFigure([,p,id,model,before],tools){
   const design=query.get('design'),workflow=query.get('from'),fittedFrom=query.get('fit');
   if(query.size&&(request.method!=='GET'||id||before||query.size!==Number(design!==null)+Number(workflow!==null)+Number(fittedFrom!==null))){
     throw new StudioError('Open a performance from your project.');
+  }
+  if(model==='pose-brief'){
+    if(request.method!=='POST')throw new StudioError('Prepare a pose from a saved take.',405);
+    const {data}=await formData(request,8192,['data']);
+    let body;
+    try{body=JSON.parse(data);}catch{}
+    if(!body||Object.keys(body).length!==4||typeof body.question!=='string'||!body.question.trim()||
+      !body.question.isWellFormed()||body.question.length>420)throw new StudioError('Describe the pose you want to try.');
+    const actor=store.actors.open(p,id);
+    let target;
+    try{target=poseTarget(actor.data,body.frame);}catch{throw new StudioError('Choose a frame in this take.');}
+    const baseline=poseBaseline(actor.data,target);
+    if(body.baseline!==baseline||!canDirect(actor.data,target))
+      throw new StudioError('Check this saved frame. Select an existing key when all twelve are in use.');
+    const brief=poseBrief(baseline,body.question);
+    if(brief.length>420)throw new StudioError('Shorten the direction to fit your frame settings.');
+    const passes=suggestedPasses(suggestConnections(workflows.get('posecrew')));
+    check();
+    const work=store.workflows.planPose(p,body.request,brief,id,body.frame,passes);
+    return reply(response,{id:work.id,request:body.request},201);
   }
   if(request.method==='GET'){
     if(before)return reply(response,store.actors.page(p,Number(before)));
