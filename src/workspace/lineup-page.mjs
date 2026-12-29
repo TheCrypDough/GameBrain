@@ -38,6 +38,7 @@ export function lineupEditor(view,base,e){
   return `<form class="ln-editor" method="post" data-ln-form
       data-ln-preset="${e(view.team?.key??'')}" data-ln-piece="${piece??''}" data-ln-targets="${e(JSON.stringify(targets??[]))}"
       data-ln-follow="${e(view.follow??'')}"
+      data-ln-directions="${e(JSON.stringify(copy?.rows.map(row=>row.direction??'')??[]))}"
       data-ln-steps="${e(JSON.stringify(steps??null))}">
     <div class="ln-intent">
       <p class="ws-kicker">${copy?'Fresh copy · original work stays in place':'Producer · private planning'}</p>
@@ -131,6 +132,7 @@ export function lineupEditor(view,base,e){
           <button type="button" data-ln-insert disabled>Add</button></div>
         <span class="ws-caption" data-ln-count role="status"></span>
       </div>
+      <p class="ws-caption" data-lb-help>Give a step its own focus, especially when the same person appears twice. The common brief still goes to every step.</p>
       <ol data-ln-list aria-label="Proposed order"></ol>
       <p class="ws-caption">Up to ${stepLimit} steps. Repeating a person or workflow gives them a new assignment.</p>
       <button type="button" data-ln-top>Back to the request ↑</button>
@@ -151,6 +153,7 @@ function rowView(lineup,row,base,e,active){
         <span class="ln-state" data-ln-state="${work?.decision??''}">${stateLabel}</span></div>
       <p class="ws-caption">${e(people)}</p>
       <p>${e(info.goal)}</p>
+      ${row.direction?`<p class="ws-pre" dir="auto" data-lb-current><strong>Original direction</strong> · ${e(row.direction)}</p>`:''}
       <details><summary>${info.solo?'View profile and check':'Assignments and check'}</summary>
         ${info.jobs.map(([id,job])=>`<p><a href="${base}/team/${id}">${e(findSpecialist(id).name)}</a>${info.solo?'':' · '+e(job)}</p>`).join('')}
         <p><strong>Check the result</strong> · ${e(info.test)}</p>

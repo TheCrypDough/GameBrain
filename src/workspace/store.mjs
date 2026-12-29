@@ -8,6 +8,7 @@ import {approvalWording} from './claims.mjs';
 import {confirmedOrder,repeatableTeam} from './conversation.mjs';
 import {lineupReplies,gather,sheetReplies} from './collect.mjs';
 import {crewChecks} from './field-checks.mjs';
+import {stepBrief} from './step-brief.mjs';
 import {fingerprint} from '../subscriptions/host.mjs';
 import {crewDesk} from './crew-desk.mjs';
 import {crewCollaborations} from './crew-work.mjs';
@@ -480,7 +481,9 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
       const {inputs,key,parent,stage}=gather(pool,to,take);
       if(fromSheet)inputs.forEach((part,i)=>{if(directions.includes(take[i]))part.direction=true;});
       const options=stage&&staff.options(p,stage.id);
-      const plan=definition(prepared(options?individualPlan(key.slice(1),brief,false,options):standard(key,brief,media)));
+      const requestText=stage?stepBrief(brief,pool.lineup.rows[stage.position-1].direction):brief;
+      check(requestText.length<=briefLimit,'Shorten the request to make space for this step’s direction.');
+      const plan=definition(prepared(options?individualPlan(key.slice(1),requestText,false,options):standard(key,requestText,media)));
       plan.inputs=inputs;
       plan.collection=signature;
       check(draft(plan).question.length<=specialistMessageLimit,

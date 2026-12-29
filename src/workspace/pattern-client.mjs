@@ -1,3 +1,6 @@
+import {directionData} from './step-brief.mjs';
+import {directionControl} from './step-brief-client.mjs';
+
 const pick=(box,name)=>box.querySelector('[data-wp-'+name+']');
 function confirmed(receipt,request,key,value){
   if(receipt?.request!==request||receipt[key]!==value||typeof receipt.id!=='string'||
@@ -12,14 +15,23 @@ export function newPatternRun(root,path,send,issue){
   if(!box)return;
   const field=name=>pick(box,name);
   const request=root.dataset.wsId,pattern=box.dataset.wpStart;
+  const labels=JSON.parse(pick(root,'labels').dataset.wpLabels);
+  const directions=labels.map(()=>'');
+  const notes=labels.map((name,index)=>directionControl(field('brief'),index,name,'',value=>{
+    directions[index]=value;
+  }));
+  field('notes').append(...notes.map(n=>n.detail));
+  field('brief').addEventListener('input',()=>{for(const note of notes)note.refresh();});
+  field('notes').addEventListener('invalid',()=>{field('directions').open=true;},true);
   let saved=false;
   window.addEventListener('beforeunload',event=>{
-    if(!saved&&(field('title').value||field('brief').value)){
+    if(!saved&&(field('title').value||field('brief').value||directions.some(Boolean))){
       event.preventDefault();
       event.returnValue=true;
     }
   });
   window.addEventListener('pageshow',event=>{if(saved&&event.persisted)location.reload();});
+  field('create').disabled=false;
   box.onsubmit=async event=>{
     event.preventDefault();
     if(box.inert||saved)return;
@@ -27,7 +39,7 @@ export function newPatternRun(root,path,send,issue){
     field('error').textContent='';
     try{
       const receipt=await send(path+'/lineups',{kind:'pattern-start',pattern,request,
-        title:field('title').value,brief:field('brief').value});
+        title:field('title').value,brief:field('brief').value,...directionData(directions)});
       const id=confirmed(receipt,request,'pattern',pattern);
       saved=true;
       location.assign('?room='+id);

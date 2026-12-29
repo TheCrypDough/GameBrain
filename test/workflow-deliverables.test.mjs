@@ -196,6 +196,95 @@ test('a film team reuses its field selection with an empty new brief and no miss
   assert.deepEqual(errors,[]);
 });
 
+test('two passes by one artist share a premise but receive different directions',async t=>{
+  const {s,p,runner}=await localCrewHost(t,'board',false,'yolo');
+  const book=s.workflows.lineups,brief='The light goes out.';
+  const steps=['@storyboard-artist','@storyboard-artist','board'];
+  const directions=['Use a wide view.','Hold the reaction.','Keep one cut.'];
+  const seed={request:randomUUID(),kind:'custom',title:'Lamp',piece:null,steps,brief,directions};
+  assert.throws(()=>book.save(p,{...seed,directions:directions.slice(1)}));
+  assert.throws(()=>book.save(p,{...seed,directions:['x'.repeat(221),'','']}));
+  assert.throws(()=>book.save(p,{...seed,brief:'x'.repeat(410)}));
+  const id=book.save(p,seed);
+  assert.equal(id,book.save(p,seed));
+  assert.throws(()=>book.save(p,{...seed,directions:[...directions].reverse()}),/already belongs/);
+  assert.deepEqual(book.open(p,id).rows.map(r=>r.direction),directions);
+  const room=s.producer.room(p,id,runner);
+  const editors=s.producer.editors(p,id);
+  for(const [i,row] of room.rows.entries()){
+    const expected=brief+'\nFor this step · '+directions[i];
+    assert.equal(row.plan.brief,expected);
+    assert.equal(editors.rows[i].plan.brief,expected);
+    assert.deepEqual(directions.filter(note=>row.message.question.includes(note)),[directions[i]]);
+  }
+  const pattern=s.producer.patterns.keep(p,{request:randomUUID(),kind:'pattern-save',lineup:id,name:'Two views',
+    teams:room.rows.map(r=>({position:r.position,stamp:r.stamp,method:r.lead?'ordered':'separate'}))},runner);
+  const view=s.producer.patterns.view(p,pattern.id);
+  assert.ok(!JSON.stringify(view.saved).includes(directions[0]));
+  const input={request:randomUUID(),kind:'pattern-start',pattern:pattern.id,title:'Open',brief:'The door opens.'};
+  const fresh=s.producer.patterns.start(p,input,runner);
+  assert.ok(book.open(p,fresh.id).rows.every(r=>!r.direction));
+  assert.throws(()=>s.producer.patterns.start(p,{...input,directions},runner));
+  const directed=s.producer.patterns.start(p,{...input,request:randomUUID(),directions},runner);
+  assert.equal(s.producer.room(p,directed.id,runner).pattern.seats.length,3);
+  const {created}=s.producer.saveEditorDrafts(p,{kind:'editor-drafts',lineup:id,steps:editors.rows.map(row=>[row.position,row.stamp])});
+  assert.equal(s.workflows.open(p,created[1].id).plan.brief,room.rows[1].plan.brief);
+  assert.equal(s.missions.list(p,10).length,0);
+});
+
+test('move, remove and undo carry each direction with the right occurrence',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+  const {s,p,runner}=await localCrewHost(t,'board',false,'yolo');
+  const book=s.workflows.lineups,brief='Show the tree.';
+  const id=book.save(p,{request:randomUUID(),kind:'custom',title:'Scene',brief,piece:null,
+    steps:['@storyboard-artist','@storyboard-artist','board'],directions:['Wide.','Insert.','Board.']});
+  const {page,errors}=await visit(t,s,p,'lineups?copy='+id,true,undefined,runner);
+  await page.setViewportSize({width:375,height:812});
+  const values=()=>page.locator('[data-lb-note]').evaluateAll(nodes=>nodes.map(node=>node.value));
+  const second=page.locator('[data-lb-step="2"]');
+  await second.locator('summary').click();
+  await second.locator('textarea').fill('Tight reaction.');
+  await page.locator('[data-ln-move="Earlier"]').nth(1).click();
+  assert.deepEqual(await values(),['Tight reaction.','Wide.','Board.']);
+  await page.locator('[data-ln-move="Remove"]').nth(1).click();
+  assert.deepEqual(await values(),['Tight reaction.','Board.']);
+  await page.locator('[data-ln-undo]').click();
+  assert.deepEqual(await values(),['Tight reaction.','Wide.','Board.']);
+  await page.locator('[data-ln-brief]').fill('x'.repeat(417));
+  assert.equal(await page.locator('[data-lb-over]').count(),3);
+  await page.locator('[data-ln-brief]').fill(brief);
+  await page.locator('[data-ln-save]').click();
+  await page.locator('[data-ln-start]').first().waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  const current=book.history(p).items[0].id;
+  assert.notEqual(current,id);
+  const url=page.url().split('/lineups?')[0];
+  await page.goto(url+'?stage='+current+'.1');
+  assert.equal(await page.locator('[data-ws-solo] textarea').first().inputValue(),brief+'\nFor this step · Tight reaction.');
+  await page.goto(url+'?stage='+current+'.3');
+  assert.equal(await page.locator('#ws-intent').inputValue(),brief+'\nFor this step · Board.');
+  assert.deepEqual(errors,[]);
+});
+
+test('manual handoffs show and apply the destination direction to that step alone',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+  const {s,p,lineup,take,runner}=await twoReplies(t,'board','Use an overhead view.');
+  const {page,errors}=await visit(t,s,p,'lineups?replies='+lineup,true,undefined,runner);
+  const rc=name=>page.locator('[data-rc-'+name+']');
+  await rc('to').selectOption('stage-3');
+  assert.ok((await rc('step-note').textContent()).includes('overhead'));
+  await rc('to').selectOption('board');
+  assert.ok(await rc('step-note').isHidden());
+  const input={request:randomUUID(),lineup,to:'stage-3',brief:'Use a close shot.',take};
+  assert.throws(()=>s.workflows.combine(p,{...input,brief:'x'.repeat(410)}));
+  const separate=s.workflows.combine(p,{...input,request:randomUUID(),to:'board'});
+  assert.equal(separate.plan.brief,input.brief);
+  const next=s.workflows.combine(p,input);
+  assert.equal(next.plan.brief,input.brief+'\nFor this step · Use an overhead view.');
+  assert.equal(s.workflows.combine(p,input).id,next.id);
+  assert.deepEqual(errors,[]);
+});
+
 async function tryProposal(t){
   const ctx=await localCrewHost(t,'characters',false,'yolo',data=>{
     if('observe' in data)data.observe='Watch for a turn away from the gate.';
@@ -4517,10 +4606,11 @@ test('a handoff pins only selected proposals from its own parent, including on a
   assert.deepEqual(grandson.plan.inputs,child.plan.inputs);
 });
 
-async function twoReplies(t,final='board'){
+async function twoReplies(t,final='board',direction=''){
   const {s,p,runner,worker,packets}=await exercise(t,{key:'layout'});
   const lineup=s.workflows.lineups.save(p,{request:randomUUID(),piece:null,title:'A playable moment',
-    kind:'interactive',brief:'Never repeat this request.',steps:['@fashion-and-costume-designer','@controls-designer',final]});
+    kind:'interactive',brief:'Never repeat this request.',steps:['@fashion-and-costume-designer','@controls-designer',final],
+    ...(direction&&{directions:['','',direction]})});
   const teams=s.producer.room(p,lineup,runner).rows.slice(0,2).map(({position,stamp})=>({position,stamp,method:'separate'}));
   const {created}=s.producer.submit(p,{request:randomUUID(),lineup,teams},runner);
   async function run(mission){

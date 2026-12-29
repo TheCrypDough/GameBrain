@@ -4312,6 +4312,20 @@ If a response ends mid-sentence, Studio can use its one correction attempt to as
 
 **Previous handoffs** links to the latest mission for each of up to four distinct orders among the last 24 custom handoffs in this project. Reusing a lineup sets only the lead and order. You supply the brief and cues. The project’s current decisions, guides and permissions still apply.
 
+#### Direct individual steps
+
+Start with a shared request. In the proposed order, open **Add direction for
+this step**. For example, ask one Storyboard Artist for a wide opening, then
+give the same person a second assignment for a tight reaction. In a game,
+have one designer explain a first attempt and then consider a repeat visit.
+
+Each step adds only its own direction to the shared request. Its lead and
+contributors can read it. An answer may quote it in a later handoff. Review
+the exact request in the Producer room. Moving, removing and undoing steps
+keeps each note with its original assignment. A copy of the lineup includes
+the directions. A portable order or reusable workflow leaves them behind.
+Choose **Direct individual steps** to write fresh ones on the next run.
+
 #### My workflows
 
 In the Producer room, select regular steps, choose how each team should work

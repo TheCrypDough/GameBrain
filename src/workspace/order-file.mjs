@@ -84,7 +84,7 @@ export function portableOrder(panel,catalog,current,apply){
     const next=join?{kind:state.kind,steps:[...state.steps,...candidate.steps]}:candidate;
     if(next.steps.length>limit)return;
     clear();
-    apply(next);
+    apply(next,join);
     message.textContent='Order updated. You can undo this change.';
   }
   use.onclick=()=>commit(false);

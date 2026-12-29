@@ -15,7 +15,7 @@ function targets(lineup,e){
   const open=lineup.rows.filter(r=>!r.work);
   return `<option value="">Choose who goes next</option>
     ${open.length?`<optgroup label="Open steps in this lineup">
-      ${open.map(r=>`<option value="stage-${r.position}" data-rc-slot="${r.position}">${num(r.position)} · ${e(destination(r))}</option>`).join('')}
+      ${open.map(r=>`<option value="stage-${r.position}" data-rc-slot="${r.position}" data-lb-text="${e(r.direction??'')}">${num(r.position)} · ${e(destination(r))}</option>`).join('')}
     </optgroup>`:''}
     ${[...Map.groupBy(workflows.values(),r=>r.group)].map(([name,list])=>`<optgroup label="New workflow · ${e(name)}">
       ${list.map(w=>`<option value="${w.key}">${e(w.title)}</option>`).join('')}
@@ -147,6 +147,7 @@ export function collectedContent({lineup,groups,sheet,council,reviews},base,e){
           <label>Team or specialist<select required data-rc-to>${targets(lineup,e)}</select></label>
           <label>New request<textarea dir="auto" rows="3" maxlength="${briefLimit}" required data-rc-brief
             placeholder="What should they do with these details?"></textarea></label>
+          <p dir="auto" class="ws-pre" data-rc-step-note hidden></p>
           ${sheet?`<p class="ws-caption">Each selection starts as a reference. Mark a detail as your direction to tell the team to follow it. Check their work before accepting it.</p>`:
             `<p class="ws-caption">Available lineup steps must come after the selected replies.</p>`}
           <div data-rc-summary class="rc-summary" role="status"></div>

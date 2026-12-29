@@ -8,6 +8,7 @@ import {workflows} from './workflows.mjs';
 import {startingTeams} from './starting-teams.mjs';
 import {rolePaths} from './role-paths.mjs';
 import {crewProgress} from './crew-progress.mjs';
+import {stepBrief} from './step-brief.mjs';
 
 function valid(ok){
   if(!ok)throw new StudioError('Choose a team lineup in this project.');
@@ -120,6 +121,6 @@ export function draftStep(book,p,query){
   valid(row);
   const {key,work}=row,previous=query.get('from');
   if(previous!==null)valid(lineup.rows.some(other=>other.position<position&&other.work?.id===previous));
-  return {lineup,position,assignedOptions:book.staff.options(p,id),stage:{id,position,base:work?.id??null},
+  return {lineup,position,stepBrief:stepBrief(lineup.brief,row.direction),assignedOptions:book.staff.options(p,id),stage:{id,position,base:work?.id??null},
     ...(key.startsWith('@')?{solo:key.slice(1)}:{key})};
 }
