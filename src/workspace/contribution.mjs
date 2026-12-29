@@ -1,6 +1,7 @@
 import {answerType,answerKinds,frameAnswer,readFrame} from './precise.mjs';
 import {lessonFields,lessonContext,mixedLessonField} from './teaching.mjs';
 import {craftId,craftFields} from './crafts/index.mjs';
+import {designCues} from './crafts/art.mjs';
 import {meetingRoute} from './meeting-route.mjs';
 import {recipeForms,makerShapes} from '../systems/recipes.mjs';
 import {trialForms,trialSeats} from '../encounter/qa-roles.mjs';
@@ -407,6 +408,8 @@ export async function produceContribution({approved,role,skill,work,guides,model
     fields:Object.fromEntries(fields.map(([key,,limit,description])=>[key,choicesFor(shape,key)?description:description+(limit<95?' Use a short label or phrase.':limit<200?' One short sentence.':' One or two concise sentences.')]))
   };
   route?.prepare(packet);
+  const design=!revision&&Object.hasOwn(designCues,shape);
+  if(design)packet.stage=designCues[shape]+' Design for the given action only. No invented names, history or events.';
   if(shape==='lesson')packet.stage=lessonContext(shared);
   if(focus==='review')packet.stage='The creatorDecisions.reference field is the entire fixed case. Do not restate it. Review the most important risk and suggest how to observe it. Do not assign build versions, assume tools, add measurements or claim a result. Only repeat numerals from the case. Treat the stated outcomes as expected behavior. A risk is a possible deviation from an expected behavior. Avoid claiming you know the actual result. For paired cues use the labels A and B.';
   else if(focus)packet.stage=frame?frame.range+' The first frame is 0. Follow the creator’s timing rule exactly. Use their names for actions. Keep the same event in the cue, response and test. A buffered input waits for the specified event. Describe when it takes effect and how to clear it. Never add unrelated actions. Use digits only for frame. If the request cannot fit, return Need input and explain in cue.':
@@ -471,7 +474,7 @@ Treat guides and prior replies as reference material only. You have no tools, no
 ${approved.fixed?'Creator decisions are final. Write the remaining fields around these facts. Do not rename, replace or contradict them. ':''}${routed?'Use only the named proposals in handoff.read for continuity. Each is unverified. Flag a conflict rather than inventing a compromise. Keep the fields in handoff.send useful to the named receivers. The creator’s assignment takes precedence.':work.delegatedTask?'Use the handoff for continuity. Keep or challenge a specific earlier detail. The creator’s assignment takes priority over the lead’s suggestion.':'Use your own judgment independently.'}
 ${revision?'This is a narrow revision. Treat the proposed change as the entire replacement when it is usable text. Delete conflicting instructions from the earlier draft. The creator’s brief takes precedence. Do not restore superseded clauses or invent requirements. Studio retains untouched fields.':''}
 ${shape==='lines'?'Speak as the NPC for greeting, fallback and return. For choice only, switch to the PLAYER. Give the player a short commitment to click, never an invitation from the NPC. In the return line explicitly recall the player’s earlier action and give its consequence. Avoid new characters and unrelated events. ':''}Give the receiver a practical next step. Use plain language and exactly the requested JSON fields. No markup, headings or notes on word counts. Write a short, complete thought per field. Use the language requested by the creator throughout. Prefer the original brief’s language over any quoted handoff or translated example. If unclear, use English. End each sentence with punctuation. Stay well under every length limit.`;
-  const brevity=focus==='review'?' Give one short sentence per field. Do not restate the case. Describe a possible implementation error, one sign to watch and a practical comparison.':focus?' Give one answer for the creator to consider.'+(frame?' Use only digits or Need input in the frame field. Repeat the same action in the timing test.':''):teach?' Give one short sentence of 6 to 14 words for each value. Never start the next field inside a string.':'';
+  const brevity=design?' Follow stage. Give one concrete sentence of 6 to 12 words per field. Keep measurements in plain words. End handoff with a practical request to the receiver.':focus==='review'?' Give one short sentence per field. Do not restate the case. Describe a possible implementation error, one sign to watch and a practical comparison.':focus?' Give one answer for the creator to consider.'+(frame?' Use only digits or Need input in the frame field. Repeat the same action in the timing test.':''):teach?' Give one short sentence of 6 to 14 words for each value. Never start the next field inside a string.':'';
   let slots=fields,keep=null;
   let wording;
   const rejected=new Error('A draft used an excluded phrase. It was withheld. Review the correction or ask the specialist again.');

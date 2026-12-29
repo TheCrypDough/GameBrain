@@ -113,24 +113,34 @@ test('the offline planner includes a fixed directory, two protected inline resou
     'cinematographer','compositor','colorist','xr-interaction-designer','world-streaming-engineer',
     'live-operations-engineer','localization-specialist'];
   const bytes=s=>Buffer.byteLength(s);
-  const sections=newPeople.map(id=>html.match(new RegExp('<li data-person="'+id+'".*?</div>(?=<li data-person=|</ul>)','u'))[0]);
-  const additional=bytes(sections.join(''));
+  const profiles=people=>people.map(id=>html.match(new RegExp('<li data-person="'+id+'".*?</div>(?=<li data-person=|</ul>)','u'))[0]);
+  const additional=bytes(profiles(newPeople).join(''));
+  const artCrew=workflows.get('designsheet').jobs.map(([id])=>id);
+  const artLessons=bytes(profiles(artCrew).join(''));
+  assert.equal(artCrew.length,5);
+  assert.ok(artLessons<10000);
   const index=bytes(html.match(/<details id="team-jobs"[^>]*>[\s\S]*?<\/details>/u)[0]);
   const resources=bytes(html.match(/<style>([\s\S]*?)<\/style>/u)[1]+html.match(/<script>([\s\S]*?)<\/script>/u)[1]);
   assert.ok(additional<26000);
-  // Measure the same unmodified assignment budget, then bound the added
-  // handoffs separately while keeping the original total download limit.
+  // Keep the first 107 workflows under their existing limits. Count the
+  // incremental compressed cost of the new art crew and its handoffs too.
   const payload=html.match(/data-jobs="([a-zA-Z0-9+/=]+)"/u)[1];
   const plain=JSON.parse(gunzipSync(Buffer.from(payload,'base64')));
-  for(const entry of plain)for(const job of entry[7])job.length=2;
-  const extraLinks=bytes(payload)-gzipSync(JSON.stringify(plain),{level:9,memLevel:6}).toString('base64').length;
+  const compressed=list=>gzipSync(JSON.stringify(list),{level:9,memLevel:6}).toString('base64').length;
+  const prior=plain.filter(row=>row[0]!=='designsheet');
+  const assigned=compressed(prior);
+  const artJobs=bytes(payload)-assigned;
+  assert.ok(artJobs>0&&artJobs<600);
+  for(const entry of prior)for(const job of entry[7])job.length=2;
+  const extraLinks=assigned-compressed(prior);
   assert.ok(extraLinks>0&&extraLinks<6200);
-  assert.ok(index-extraLinks<26000);
+  assert.ok(index-extraLinks-artJobs<26000);
   // Before workflow support the two inline resources measured 47,363
   // bytes. Limit their combined growth to less than 8 kB.
   assert.ok(resources<55363);
-  assert.ok(bytes(html)-expansion-additional-index-resources+47363<440000);
-  assert.ok(bytes(html)<510000);
+  assert.ok(bytes(html)-expansion-additional-artLessons-index-resources+47363<440000);
+  assert.ok(bytes(html)-artLessons-artJobs<510000);
+  assert.ok(bytes(html)<515000);
   assert.equal((html.match(/class="tr-method"/gu)??[]).length,people.length+3);
   assert.equal((html.match(/class="skill-practice"/gu)??[]).length,people.length+3);
   assert.ok(html.includes('Audition a cut against a sound cue'));

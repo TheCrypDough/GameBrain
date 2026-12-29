@@ -53,6 +53,11 @@ const blender = { product: 'Blender', docs: 'https://docs.blender.org/manual/en/
 export const engineReference = role => engines.get(role.name) ??
   (['Blender Build Specialist', 'Blender Camera and Shots Specialist'].includes(role.name) ? blender : undefined);
 const roleFocus = new Map([
+  ['Production Designer', 'Use recurring shapes, scale and signs of use to reveal who built this world and what has changed.'],
+  ['Character Designer', 'Define a recognizable outline, proportion landmarks and acting range before drawing frames or building a mesh.'],
+  ['Environment Artist', 'Place architectural masses, reusable scenery and signs of life around the camera and the player’s route.'],
+  ['Prop Artist', 'Design a handled object with believable scale, contact points and recognizable states for film and play.'],
+  ['Look Development Artist', 'Compare material response under controlled lights and shot conditions, then specify what must survive a real-time approximation.'],
   ['Production Coordinator', 'Track who owes what, which version the receiver needs and how the handoff becomes usable.'],
   ['Prose Writer', 'Develop prose from an approved beat while preserving the narrator’s knowledge and the author’s decisions.'],
   ['Narrative Systems Designer', 'Translate a story decision into conditions, state changes and later observable consequences across watch and play paths.'],

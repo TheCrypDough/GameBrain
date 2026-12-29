@@ -12,6 +12,7 @@ const goals={
   quest:'branching|rpg|role playing game|quests|quest|consequences|player choices',
   speak:'voice|voices|voiceover|voice over|voice acting|dubbing|dub|lip sync|lipsync|cast voices',
   character:'character design|character development|wardrobe|costume|makeup|fashion|outfit|casting',
+  designsheet:'model sheet|turnaround|visual development|production design|set dressing|prop design|hero prop|environment art|character silhouette|lookdev artist',
   duet:'two performers|two cartoon characters|animated pair|drawn exchange|anime duet|animated exchange',
   cel:'cartoon|cel|anime|animation|hand drawn|hand drawn animation|2d animation',
   feature:'stylized 3d|pixar|3d animation|animated feature|feature animation|3d cartoon|3d performance',

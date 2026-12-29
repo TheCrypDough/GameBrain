@@ -61,6 +61,16 @@ export const art={
     'animator':['Find a movement that shows weight and wind together.',
       ['cloth-and-deformation-specialist','weight'],['wind-systems-specialist','wind'],['rigging-specialist','travel']]
   },
+  designsheet:{
+    'character-designer':['Carry the design rule into the silhouette and make the exception visible.',
+      ['production-designer','motif','exception','scale']],
+    'environment-artist':['Keep the route in scale and frame the figure against the set.',
+      ['production-designer','motif','scale'],['character-designer','outline']],
+    'prop-artist':['Fit the prop to the action and its resting place.',
+      ['production-designer','scale'],['character-designer','pose'],['environment-artist','path']],
+    'look-development-artist':['Protect the figure, landmark and prop state through the light change.',
+      ['character-designer','outline'],['environment-artist','masses'],['prop-artist','states']]
+  },
   lookdev:{
     'color-direction-specialist':['Anchor the focal color in the chosen world.',
       ['styling-specialist','primary','world','shape']],

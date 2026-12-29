@@ -517,6 +517,18 @@ job('drape','Cast','actors','cloth drape wind physics garment hem fabric movemen
     ['animator','Choose the action and speed. Mark the pose where follow-through should be clearest at 24 fps.']
   ]);
 
+job('designsheet','Visuals','look','visual development production design model sheet turnaround set dressing prop material study',
+  'Design a character, set and prop','art-assets-lead',
+  'Make a world recognizable from an establishing shot down to the object in a hand.',
+  'Hide the color. Can you recognize the person, the way forward and what changed on the object?',
+  [
+    ['production-designer','Repeat one visual rule at three scales. Break it once for the story.'],
+    ['character-designer','Draw the same character from front, side and back. Protect a telling gesture.'],
+    ['environment-artist','Stage the destination from the camera and the reverse approach.'],
+    ['prop-artist','Fit a moving prop to the hand and show its change of state.'],
+    ['look-development-artist','Compare the surface under two lights, then protect one cue at player distance.']
+  ]);
+
 job('lookdev','Visuals','look','project look style transfer swatches palette art team visual treatment',
   'Build a project look','art-assets-lead',
   'Create a reusable visual direction for films and games.',
