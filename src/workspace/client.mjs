@@ -6,6 +6,7 @@ import {invite,carryMeeting} from './meeting-client.mjs';
 import {choiceEditor} from './choice-client.mjs';
 import {combineReplies} from './collect-client.mjs';
 import {producerRoom} from './producer-client.mjs';
+import {studioCallClient} from './studio-call-client.mjs';
 import {crewDeskClient} from './crew-desk-client.mjs';
 import {connectDesk} from './crew-work-client.mjs';
 import {staffDesk} from './staff-client.mjs';
@@ -664,6 +665,7 @@ if(location.hash.startsWith('#review-')){
 }
 combineReplies({root,path,element,button,filter,clean,request,issue});
 producerRoom(root,path,request,issue);
+studioCallClient(root,path,request,issue);
 writeCopy(root,request);
 const meeting=root.querySelector('[data-mt-form]');
 if(meeting)invite(meeting,path,request,root.dataset.wsId);

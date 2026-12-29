@@ -93,7 +93,7 @@ export function crewBoard(crew,base,e,links){
       <h1 dir="auto">${e(title)}</h1></div>
     <p class="sc-brief" dir="auto">${e(brief)}</p>
     ${connectedPlans(crew,links,base,e)}
-    <p>Open a Producer room to choose who works first and check their models. Use a lineup to edit the steps or pass an answer along.</p>
+    <p>Use Studio call to ask people across departments for independent proposals. Plan a collaboration for connected work. In Crew desk, compare their replies and bring the parts you choose to a lead.</p>
     ${reviews.length?`<p class="sc-tip">Review plan · ${councils.filter(c=>reviews.includes(c.id)).map(c=>c.name).join(' + ')}.
       In Crew replies, select the answers to judge. You can ask for improvements after a judgment.</p>`:''}
     <div class="sc-parts">${parts.map(({id,department,steps})=>`<article>

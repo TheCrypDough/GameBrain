@@ -452,6 +452,10 @@ Open **Studio team → Assemble a crew** or **Team lineups → Assemble a crew f
 4. In a **Producer room**, inspect assignments and models. Pick who to ask. If a later specialist needs a specific answer, arrange a handoff. For example, send the NPC Writer’s motive and next question to the Dialogue Specialist. The usual mission approvals apply. The councils are a review plan. Choose the material to send in **Crew replies** once it exists.
 5. Reopen a crew from **Team lineups** or **All departments** inside one of its lineups. **Restaff a copy** keeps the saved choices and brief for editing. Old missions and answers stay with the original. Unmatched lines and exclusion rules live only in the original tab.
 
+**Studio call** starts independent work from a saved crew across any number of its departments. Try the Creative Director, NPC Writer, Gameplay Animator, Editor and Sound Effects Designer on the same moment. Each person gets the common brief and their own request. Search by craft, filter to leads or select a whole department. Your list keeps the people outside the current filter. Open **Assignment & request** to check the exact wording and skills. Check the service per person before choosing subscription work. Mission approval creates individual drafts. Scoped YOLO can start them immediately. Reading the list starts nothing.
+
+Only fresh assignments start here. Work already edited, reserved for another handoff or sent stays in the original Producer room. Saving is all or nothing. Retry the same selection in the same tab after a dropped response. If you return from another screen, check the restored count and review subscriptions again. Choose **Refresh** to see progress and **Crew desk** to compare replies and bring specific fields to a specialist or the leads.
+
 Schema 210 adds the saved crew and links to normal project lineups. Saving creates no missions and contacts no provider. If a response drops, retry in the same tab without editing to recover the same crew.
 
 #### Plan a collaboration from a crew

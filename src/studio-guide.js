@@ -87,6 +87,12 @@
     ['Start independent work', 'In the Producer room check who will receive your request and which model they use. Leave any step that needs a reply unselected.', '[data-ln-producer]'],
     ['Bring results together', 'Use Crew replies to share exact fields, or edit the result in a Production sheet first. Recording a decision in the workflow updates progress.', 'a[href*="?replies="], [data-ln-completed]']
   ]);
+  if (find('[data-dc]')) add('Call across departments', [
+    ['Start with one question', 'Each specialist gets this brief with a different assignment. If one person needs to read another answer first, plan a collaboration instead.', '[data-dc-brief]'],
+    ['Choose who starts', 'Try Leads for a first direction or search for a craft. The selection survives filtering. Open an assignment to read its request.', '[data-dc-view]'],
+    ['Check the models', 'Review everyone, including people outside the current filter. A subscription receives the request through its own client. Scoped YOLO can start right away.', '[data-dc-review]'],
+    ['Compare what came back', 'Open Crew desk to compare proposals. Choose the details you want to put to a lead or the department heads.', '[data-dc] nav a[href*="?desk="]']
+  ]);
   if (find('[data-pr-form]')) add('Direct the Producer room', [
     ['Connect steps', 'Use Suggest handoffs if available, or pick two steps. On the second, choose an earlier team and up to three answers. For example, send a costume silhouette to the storyboard artist. Leave other steps independent.', '[data-pr-pick], [data-pr-form] aside a, [data-pr-heading]'],
     ['Choose who sees what', 'Everyone on a receiving team sees the fields you choose. Inside that team, keep replies separate or let the lead coordinate an ordered handoff.', '[data-pr-method], [data-pr-stage]'],
@@ -1043,7 +1049,7 @@
         for (const dx of [6, box.width / 2, box.width - 6]) {
           for (const dy of [6, box.height / 2, box.height - 6]) {
             if (document.elementsFromPoint(box.left + dx, box.top + dy).some(el =>
-              !launch.contains(el) && el.closest('a,button,input,select,textarea,summary,video,audio,canvas,iframe,[contenteditable=true],.gb-point,.lc-frame-check table,[data-chapter-cut] aside,[data-timing-label],[data-last-picture]'))) return true;
+              !launch.contains(el) && el.closest('a,button,input,select,textarea,summary,video,audio,canvas,iframe,[contenteditable=true],.gb-point,.lc-frame-check table,[data-chapter-cut] aside,[data-timing-label],[data-last-picture],[data-dc-brief],[data-dc-results],[data-dc-totals],[data-dc-restored],[data-dc-error]'))) return true;
           }
         }
         return false;
