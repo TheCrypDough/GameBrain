@@ -1,3 +1,5 @@
+import {roleSkill} from '../role-skills.mjs';
+import {findSpecialist} from '../specialist-roster.mjs';
 import {timingRef} from './timing-page.mjs';
 import {approvalNotice} from './claims.mjs';
 import {draftStamp} from './critique-store.mjs';
@@ -34,6 +36,7 @@ function card(task,base,id,e,hints,canCorrect,workflow){
       <summary>Read reply</summary><p dir="auto" class="ws-pre">${e(task.answer)}</p></details>`:''}</li>`;
   }
   const {shape,fields,held}=task.contribution;
+  const peer=findSpecialist(task.role)&&findSpecialist(roleSkill(task.role).peerId);
   const compare=hints.filter(row=>row.role===task.role&&Object.hasOwn(fields,row.key)&&
     !held?.includes(row.key)&&fields[row.key]!==row.value);
   return `<li data-task="${task.id}" data-delivery="${task.id}">${open}
@@ -48,6 +51,7 @@ function card(task,base,id,e,hints,canCorrect,workflow){
       <button type="button" data-append>Use draft in my note</button>
       ${canCorrect?`<button type="button" data-correct-task="${task.id}" data-correct-stamp="${draftStamp(task)}"
         data-correct-author="${e(task.specialist)}" data-correct-quote="${e(Object.values(fields).join(' · '))}">Correct an assumption</button>`:''}
+      ${peer?`<a data-review-peer href="${base}/workspace?from=${workflow}&amp;solo=${e(peer.id)}&amp;reply=${id}.${task.id}.${draftStamp(task)}">Choose details for ${e(peer.name)} →</a>`:''}
       <a href="${base}/team/${e(task.role)}" target="_blank" rel="noopener">Open specialist ↗</a>
     </div></li>`;
 }

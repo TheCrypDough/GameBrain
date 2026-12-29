@@ -25,7 +25,7 @@ export function canCarry(plan){
 }
 
 export function canRepeat(plan){
-  if(!plan?.locks?.length||plan.teach||!canCarry(plan))return false;
+  if(!plan?.locks?.length||plan.teach||plan.need||!canCarry(plan))return false;
   if(plan.key==='solo')return true;
   const stock=new Map(workflows.get(plan.key)?.jobs);
   return plan.locks.every(f=>plan.jobs.some(([id,ask])=>id===f.role&&stock.get(id)===ask));

@@ -26,10 +26,14 @@ export function compare({proposed,cue,mode,tap,buffer,skip}){
 
 export function summary(state){
   const {frames,fps,proposed,cue,tap,buffer,skip,mode}=state;
-  const {change,a,b}=compare(state);
+  const {change,input}=compare(state);
   const span=`Frames 0–${frames-1} at ${fps} fps. Proposed cue ${proposed}. Test cue ${cue} (${change.toLowerCase()}).`;
   if(mode==='film')return span;
-  return `${span} Simulated press at ${tap}, ${buffer}-frame buffer.${skip?' Press consumed by Skip.':''} Proposed timing — ${a} Test timing — ${b}`;
+  const expected=({trigger,outcome})=>outcome==='skip'?'Expect no action because Skip consumed the press.':
+    trigger===null?'Expect no action because the press expired.':'Expect one action on '+trigger+'.';
+  const last=skip?'':`Last eligible cue in the shot is ${Math.min(frames-1,tap+buffer)}. `;
+  return `Both trials use frames 0–${frames-1} at ${fps} fps. Press on ${tap} with a ${buffer}-frame buffer. ${last}`+
+    `A (proposal), control starts at ${proposed}. ${expected(input.a)} B (test), control starts at ${cue}. ${expected(input.b)}`;
 }
 
 export function instant(frame,fps){

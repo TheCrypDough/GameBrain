@@ -115,21 +115,22 @@ function assignOne(form){
   const answer=purpose?preciseControls(form,purpose,refresh):()=>({valid:true,selection:{}});
   function refresh(){
     const teach=purpose?.value==='teach';
-    const {job,kind,valid}=answer();
+    const {job,kind,valid,selection}=answer();
+    const reference=selection.need?.reference;
     const work=!kind&&!teach;
     for(const name of ['summary','lesson']){
       $(name+'-work').hidden=!work;
       $(name+'-teach').hidden=!teach;
     }
     if(purpose){
-      for(const key of ['choice','frame'])$('lesson-'+key).hidden=purpose.value!==key;
+      for(const key of ['choice','frame','review'])$('lesson-'+key).hidden=purpose.value!==key;
       $('summary-focused').hidden=!kind;
-      $('summary-focused').textContent=job??'Set the timing for your question.';
+      $('summary-focused').textContent=job??(purpose.value==='review'?'Name what must stay fixed.':'Set the timing for your question.');
     }
-    const problem=work?kept.refresh(text.value.trim(),jobs):valid?'':'Enter the frame count and rate to preview the request.';
+    const problem=work?kept.refresh(text.value.trim(),jobs):valid?'':purpose.value==='review'?'Enter the fixed case on one line.':'Enter the frame count and rate to preview the request.';
     if(!work)panel.hidden=true;
     $('leave',form).hidden=work||!kept.lines().length;
-    const notes=kind?[kind.goal,kind.test,purpose.dataset.person+' · '+job].join('\n'):
+    const notes=kind?[reference&&'Keep · '+purpose.dataset.person+' · Fixed case · '+reference,kind.goal,kind.test,purpose.dataset.person+' · '+job].filter(Boolean).join('\n'):
       teach?purpose.dataset.teaching:form.dataset.wsFixed;
     const msg=valid?[text.value.trim(),...earlier(),...(work?kept.lines():[]),notes].filter(Boolean).join('\n'):'';
     $('preview').textContent=msg;
@@ -146,7 +147,7 @@ function assignOne(form){
   const controls=()=>[text,...form.querySelectorAll('input,button,select')];
   let saved=false;
   window.addEventListener('beforeunload',event=>{
-    if(!saved&&(JSON.stringify(kept.selection().keep??[])!==JSON.stringify(confirmed??[])||text.value!==text.defaultValue||purpose&&!purpose.selectedOptions[0].defaultSelected||[...form.querySelectorAll('[data-clock] input')].some(n=>n.value!==n.defaultValue)||[...root.querySelectorAll('[data-ws-line]')].some(el=>el.checked!==el.defaultChecked))){event.preventDefault();event.returnValue=true;}
+    if(!saved&&(JSON.stringify(kept.selection().keep??[])!==JSON.stringify(confirmed??[])||text.value!==text.defaultValue||purpose&&!purpose.selectedOptions[0].defaultSelected||[...form.querySelectorAll('[data-clock] input,[data-reference]')].some(n=>n.value!==n.defaultValue)||[...root.querySelectorAll('[data-ws-line]')].some(el=>el.checked!==el.defaultChecked))){event.preventDefault();event.returnValue=true;}
   });
   window.addEventListener('pageshow',event=>{
     if(!event.persisted)return;
