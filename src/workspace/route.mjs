@@ -322,6 +322,8 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   if(section==='rehearse')return reply(response,store.castRehearsals.save(p,body),201);
   if(section==='produce'&&body?.kind==='studio-call')return reply(response,store.producer.call.send(p,body,tools.runner),201);
   if(section==='produce')return reply(response,store.producer.submit(p,body,tools.runner),201);
+  if(section==='lineups'&&!comparing&&body?.kind==='pattern-save')return reply(response,store.producer.patterns.keep(p,body,tools.runner),201);
+  if(section==='lineups'&&!comparing&&body?.kind==='pattern-start')return reply(response,store.producer.patterns.start(p,body,tools.runner),201);
   if(section==='lineups'&&!comparing&&body?.kind==='check-record')return reply(response,book.fieldChecks.record(p,body),201);
   if(section==='lineups'&&!comparing&&body?.kind==='check-respond')return reply(response,book.fieldChecks.respond(p,body),201);
   if(section==='lineups'&&!comparing&&body?.kind==='editor-drafts')return reply(response,store.producer.saveEditorDrafts(p,body),201);

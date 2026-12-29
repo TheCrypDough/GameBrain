@@ -1,4 +1,5 @@
 import {rehearsal} from './rehearsal-client.mjs';
+import {patternControls} from './pattern-client.mjs';
 import {watchProducer} from './pulse-client.mjs';
 
 // Navigation only. Derive the assignments and models from the current
@@ -221,6 +222,7 @@ export function producerRoom(root,path,request,issue){
     el('apply').onclick=()=>change('connected');
     el('revert').onclick=()=>change('ordered');
   }
+  const refreshPattern=patternControls({root,form,path,send:request,issue,pending,selected,passes,mode,choice,el,draw});
   function draw(){
     for(const row of pending){
       const separate=mode(row)==='separate';
@@ -276,6 +278,7 @@ export function producerRoom(root,path,request,issue){
     const members=current.flatMap(row=>[...row.querySelectorAll('.pr-members li:not([hidden])')]);
     const online=members.filter(n=>n.hasAttribute('data-pr-online'));
     send.disabled=!members.length||!!problems.length;
+    refreshPattern();
     el('picks').replaceChildren(...current.map(row=>{
       const a=document.createElement('a');
       a.href='#'+row.id;

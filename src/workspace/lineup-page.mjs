@@ -5,6 +5,7 @@ import {collaborationPage} from './crew-work-page.mjs';
 import {assemble,crewBoard} from './staff-page.mjs';
 import {historyContent} from './crew-history-page.mjs';
 import {checkPage} from './check-page.mjs';
+import {patternPage} from './pattern-page.mjs';
 import {collectedContent} from './collect-page.mjs';
 import {producerContent} from './producer-page.mjs';
 import {callContent} from './studio-call-page.mjs';
@@ -210,6 +211,7 @@ export function lineupsContent(view,base,e){
   if(view.briefing)return briefingDesk(view.briefing,base,e);
   if(view.connect)return collaborationPage(view.connect,base,e);
   if(view.crew)return crewBoard(view.crew,base,e,view.links,view.progress);
+  if(view.patterns)return patternPage(view.patterns,e);
   if(view.checks)return checkPage(view.checks,base,e);
   if(view.collected)return collectedContent(view.collected,base,e);
   if(view.desk)return producerContent(view.desk,base,e);
@@ -219,6 +221,7 @@ export function lineupsContent(view,base,e){
   return `<div class="ln-view">
     ${view.idea?`<a href="${base}/idea">← My idea</a>`:`<a href="${base}/workspace">← Workspace</a>`}
     <h1>Team lineups</h1>
+    <p><a data-wp-list href="?patterns=1">My workflows →</a> Reuse steps and handoffs with a new brief.</p>
     ${view.crews?`<div class="ws-line"><a class="ws-run" href="?staff=1">Assemble a crew from a list →</a>
       <a href="?crews=1">All saved crews</a>
       ${view.crews.map(crew=>`<a href="?crew=${crew.id}">${e(crew.title)}</a>`).join('')}</div>`:''}

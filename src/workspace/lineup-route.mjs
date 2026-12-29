@@ -15,6 +15,14 @@ function valid(ok){
 
 export function lineupView(store,project,query){
   const {lineups,staff}=store.workflows,p=project.id;
+  if(query.has('patterns')){
+    valid(query.get('patterns')==='1'&&query.size===(query.has('before')?2:1));
+    return {patterns:store.producer.patterns.view(p,null,query.get('before'))};
+  }
+  if(query.has('pattern')){
+    valid(query.size===1&&query.get('pattern'));
+    return {patterns:store.producer.patterns.view(p,query.get('pattern'))};
+  }
   if(query.has('checks')){
     const modes=[...query.keys()].filter(key=>key!=='checks');
     const mode=modes[0]??null;

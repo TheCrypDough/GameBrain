@@ -93,6 +93,109 @@ async function localCrewHost(t,key,live,mode,prepare){
   return {s,p,packets,runner,worker,scopeId};
 }
 
+test('a saved workflow keeps repeated specialists and renumbers several sources without the old brief',async t=>{
+  const {s,p,runner}=await localCrewHost(t,'board',false,'yolo');
+  const q=s.createProject({media:'film',title:'Someone else',creator:'Studio',description:'Private'});
+  const book=s.producer.patterns;
+  const lineup=s.workflows.lineups.save(p,{request:randomUUID(),kind:'custom',piece:null,
+    title:'Private lineup',brief:'The yellow urn is a private detail.',
+    steps:['@storyboard-artist','@editor','@storyboard-artist','@screenwriter','@film-director']});
+  const {rows}=s.producer.room(p,lineup,runner);
+  const team=n=>({position:n,stamp:rows[n-1].stamp,method:'separate'});
+  const field=n=>{
+    const {role,field}=rows[n-1].options[0];
+    return {position:n,role,field};
+  };
+  const after={sources:[field(1),field(3)]};
+  const data={kind:'pattern-save',lineup,request:randomUUID(),name:'Panel comparison',teams:[
+    team(1),team(3),{...team(5),after}]};
+  const save=(teams,pid=p)=>book.keep(pid,{...data,teams},runner);
+  assert.throws(()=>save(data.teams,q));
+  assert.throws(()=>save([{...team(1),stamp:team(3).stamp}]));
+  assert.throws(()=>save([team(1),team(1)]));
+  assert.throws(()=>save([team(1),{...team(5),after}]));
+  assert.throws(()=>save([team(1),team(3),{...team(5),after:{sources:[field(1),{...field(3),field:'missing'}]}}]));
+  assert.throws(()=>save([{...team(1),method:'ordered'}]));
+  const {id}=save(data.teams);
+  assert.equal(save(data.teams).id,id);
+  assert.throws(()=>save([team(1)]),/already used/);
+  assert.throws(()=>book.view(q,id));
+  const {items}=book.view(p,null);
+  assert.equal(items.length,1);
+  assert.equal(items[0].count,3);
+  const {saved}=book.view(p,id);
+  assert.doesNotMatch(JSON.stringify(saved),/yellow urn|Private lineup/);
+  assert.deepEqual(saved.steps.map(r=>r.key),['@storyboard-artist','@storyboard-artist','@film-director']);
+  assert.deepEqual(saved.steps[2].after.sources.map(r=>r.position),[1,2]);
+  const next={kind:'pattern-start',pattern:id,request:randomUUID(),title:'New lineup',brief:'A bell under the sea.'};
+  assert.throws(()=>book.start(q,next,runner));
+  const before=s.workflows.lineups.history(p).items;
+  assert.throws(()=>book.start(p,{...next,brief:'Cover the bridge without the Film Director.'},runner),/excludes someone in step 3/);
+  assert.deepEqual(s.workflows.lineups.history(p).items,before);
+  const run=book.start(p,next,runner);
+  assert.deepEqual(book.start(p,next,runner),run);
+  assert.throws(()=>book.start(p,{...next,brief:'Different brief'},runner));
+  const desk=s.producer.room(p,run.id,runner);
+  assert.equal(desk.pattern.seats.length,3);
+  assert.equal(desk.lineup.brief,next.brief);
+  assert.deepEqual(book.view(p,id).latest.map(entry=>entry.id),[run.id]);
+  assert.equal(s.missions.list(p,10).length,0);
+  const teams=desk.pattern.seats.map(({position,method,after})=>({position,method,stamp:desk.rows[position-1].stamp,...(after&&{after})}));
+  s.producer.submit(p,{lineup:run.id,request:randomUUID(),teams},runner);
+  assert.equal(s.missions.list(p,10).length,2);
+  assert.ok(!s.producer.room(p,run.id,runner).pattern.seats);
+  assert.deepEqual(book.start(p,next,runner),run);
+  assert.equal(s.missions.list(p,10).length,2);
+});
+
+test('a film team reuses its field selection with an empty new brief and no mission',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+  const {s,p,runner}=await localCrewHost(t,'board',false,'yolo');
+  const lineup=s.workflows.lineups.save(p,{kind:'custom',request:randomUUID(),piece:null,title:'Private first film',
+    steps:['@screenwriter','board','camera','@blender-camera-and-shots-specialist','@editor'],
+    brief:'A moth lands on a hidden key.'});
+  const {page,errors}=await visit(t,s,p,'lineups?room='+lineup,true,undefined,runner);
+  await page.setViewportSize({width:375,height:812});
+  const field=key=>page.locator('[data-wp-'+key+']');
+  const item=key=>page.locator('[data-pr-'+key+']');
+  const fit=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await item('weave').locator('summary').click();
+  await item('join').click();
+  if(await item('apply').isVisible())await item('apply').click();
+  const steps=await item('count').textContent(),links=await item('linked').textContent();
+  const methods=()=>item('method').evaluateAll(items=>items.map(el=>el.value));
+  const original=await methods();
+  assert.ok(links.length>30);
+  await field('panel').locator('summary').click();
+  await field('name').fill('Screen to edit');
+  await field('name').press('Enter');
+  await field('saved').locator('a').waitFor();
+  assert.equal(s.missions.list(p,10).length,0);
+  await fit();
+  await page.goto(new URL('?patterns=1',page.url()).href);
+  await page.getByText('Screen to edit',{exact:true}).click();
+  await fit();
+  assert.equal(await field('brief').inputValue(),'');
+  assert.doesNotMatch(await page.locator('.wp-view').innerText(),/hidden key/);
+  await page.locator('[href="#new-workflow-run"]').click();
+  await field('title').fill('Bell shot');
+  await field('brief').fill('A bell sounds as the sun rises.');
+  await field('create').click();
+  await field('use').waitFor();
+  assert.ok(await item('send').isDisabled());
+  await field('use').click();
+  await fit();
+  assert.equal(await item('count').textContent(),steps);
+  assert.equal(await item('linked').textContent(),links);
+  assert.deepEqual(await methods(),original);
+  await field('clear').click();
+  assert.equal(await item('pick').evaluateAll(items=>items.some(item=>item.checked)),false);
+  await field('use').click();
+  assert.equal(await item('linked').textContent(),links);
+  assert.equal(s.missions.list(p,10).length,0);
+  assert.deepEqual(errors,[]);
+});
+
 async function tryProposal(t){
   const ctx=await localCrewHost(t,'characters',false,'yolo',data=>{
     if('observe' in data)data.observe='Watch for a turn away from the gate.';
