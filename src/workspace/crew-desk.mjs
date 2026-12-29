@@ -98,6 +98,7 @@ export function crewDesk(db,write,{staff,lineups,collaborations,project,details,
     }else{
       if(typeof to!=='string'||heads!==null||target!==null||!findSpecialist(to)||matchBrief(brief).omitted.includes(to))
         throw new StudioError('Choose a recipient the question allows.');
+      if(input.need?.type==='edit')throw new StudioError('Ask for an edit from the original controls.');
       plan=individualPlan(to,brief,false,input.need);
     }
     plan.inputs=inputs;

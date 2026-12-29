@@ -36,7 +36,7 @@ export function editMotion(root,{review,keepTake,guide}){
     for(const f of study.fields)input(f.name).value=values[f.name];
     refresh();
   },form);
-  const snapshot=saved?.settings??initial(key);
+  const snapshot=info.baseline?.settings??saved?.settings??initial(key);
   const values=()=>Object.fromEntries(study.fields.map(f=>{
     const node=input(f.name);
     return [f.name,f.min===undefined?node.value:node.valueAsNumber];

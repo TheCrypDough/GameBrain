@@ -1,5 +1,6 @@
 import {requestId} from '../studio-request.mjs';
 import {reviewCrew} from './study-crew-client.mjs';
+import {editRequest} from './study-edit-client.mjs';
 
 // Both editors keep a private draft until the owner has seen the exact
 // values. A retry reuses its original request only for identical settings.
@@ -10,6 +11,7 @@ export function studyReview(root,info,current,kinds){
   const notice=get('notice');
   let packet,dirty=false,retry,saving=false;
   const crew=reviewCrew(root,info,()=>{dirty=false;});
+  const edit=editRequest(root,info,current,()=>{dirty=false;});
   function el(tag,style,text){
     const node=document.createElement(tag);
     if(style)node.className=style;
@@ -95,14 +97,14 @@ export function studyReview(root,info,current,kinds){
     }
   };
   window.addEventListener('beforeunload',event=>{
-    if(dirty||crew.dirty()){event.preventDefault();event.returnValue=true;}
+    if(dirty||crew.dirty()||edit.dirty()){event.preventDefault();event.returnValue=true;}
   });
   window.addEventListener('pageshow',event=>{
     if(event.persisted){saving=false;get('shell').disabled=false;review();}
   });
   return {
     review,
-    crew,busy:()=>saving||crew.busy(),
+    crew,edit,busy:()=>saving||crew.busy()||edit.busy(),
     changed(){dirty=true;},
     reset(){
       if(share)share.checked=false;

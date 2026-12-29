@@ -31,11 +31,11 @@ export function rulesPage(info,base,e){
     ${brief?`<details class="rl-brief"><summary>Your original brief</summary><p dir="auto">${e(brief)}</p></details>`:''}
     ${comparisonHistory(info,base,e)}
     <noscript>Enable JavaScript to test these rules locally.</noscript>
-    <fieldset class="rl-shell" disabled data-rl="shell">
+    <fieldset id="rl-preview" tabindex="-1" class="rl-shell" disabled data-rl="shell">
       <legend class="rl-sr">Test settings</legend>
       <div class="rl-stage">
         <section class="rl-picture" aria-label="Rule preview">
-          <div class="rl-top"><strong data-rl="verdict"></strong><button type="button" data-rl="restore">${saved?'Revert':'Reset'}</button></div>
+          <div class="rl-top"><strong data-rl="verdict"></strong><button type="button" data-rl="restore">${info.baseline?'Reset to original':saved?'Revert':'Reset'}</button></div>
           <div class="rl-demo" data-rl="demo"></div>
           ${previewSwitch()}
           <div class="rl-stats" data-rl="stats"></div>

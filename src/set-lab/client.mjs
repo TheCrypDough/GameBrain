@@ -25,7 +25,7 @@ function start(root){
   const frame=get('frame'),seek=get('seek'),play=get('play'),shell=get('shell');
   const progress=get('progress'),message=get('bad'),keep=get('keep');
   const writer=keep?projectWriter(root):null;
-  const snapshot=saved?.settings??defaults(key);
+  const snapshot=info.baseline?.settings??saved?.settings??defaults(key);
   const split=key==='lowmesh'?board(frame.width,frame.height):null;
   const jumps=[...root.querySelectorAll('[data-stl-jump]')];
   let trial,alternate,position=0,loop=null,view,photo=null;

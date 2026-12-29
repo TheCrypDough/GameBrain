@@ -79,7 +79,7 @@ export function setPage(info,base,e){
     ${brief?`<details class="rl-brief"><summary>Your original brief</summary><p dir="auto">${e(brief)}</p></details>`:''}
     ${comparisonHistory(info,base,e)}
     <noscript>Enable JavaScript to edit the set on this device.</noscript>
-    <fieldset class="rl-shell" data-rl="shell" disabled>
+    <fieldset id="rl-preview" tabindex="-1" class="rl-shell" data-rl="shell" disabled>
       <div class="stl-picture">
         <div class="stl-view">
           <div class="stl-glass">
@@ -105,7 +105,7 @@ export function setPage(info,base,e){
       </div>
       <section class="rl-inputs">
         <div class="rl-row"><h2>${saved?'Saved set':'Shape the set'}</h2>
-          <button type="button" class="xs-reset" data-rl="reset">${saved?'Revert':'Reset'}</button></div>
+          <button type="button" class="xs-reset" data-rl="reset">${info.baseline?'Reset to original':saved?'Revert':'Reset'}</button></div>
         ${variationPanel(base)}
         <div class="rl-fields">${def.fields.map(control).join('')}</div>
       </section>

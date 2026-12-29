@@ -17,6 +17,21 @@ export function namedOption(fixed,code){
 export function selectedOption(fixed,value){
   return optionCodes.find(code=>namedOption(fixed,code)===value);
 }
+// Only this closed vocabulary can select an editor action. A reply
+// carries its exact label when handed to another specialist.
+const editJob='Choose one listed edit for this goal. Keep the original when it works best. Ask for input if the choice needs more evidence.';
+export const requiredEdit=fixed=>fixed.start.startsWith('Require ');
+export function editChoices(fixed){
+  const choices=typeof fixed?.menu==='string'&&fixed.menu.split(' | ');
+  if(!choices||!choices.length||choices.length>7||fixed.menu.length>380||!validOption(fixed.start)||
+    !choices.every((choice,i)=>choice.startsWith(String(i+1)+'. ')&&validOption(choice.slice(3))&&choice.slice(3)!=='Keep current settings'&&choice.length<=93)||
+    new Set(choices.map(line=>line.slice(3))).size!==choices.length)throw Error('Invalid edit options.');
+  return Object.fromEntries([...choices.map(line=>[line[0],line.slice(3)]),...(requiredEdit(fixed)?[]:[['Keep','Keep current settings']]),['Need input','Need input']]);
+}
+export function editCode(fixed,value){
+  return Object.entries(editChoices(fixed)).find(([,text])=>text===value)?.[0];
+}
+
 const choiceJob='Recommend one direction on this open question. Take a position or identify the missing fact that stops you.';
 const reviewJob='Review my fixed case. Point out a risk and tell me what to observe without changing any of my facts.';
 const frameJob='Pick one zero-based frame for the requested action. ';
@@ -25,6 +40,18 @@ const checks=[
   ['handoff','Next step',175,'Ask a named role or the creator for one specific check or missing fact.']
 ];
 export const answerKinds={
+  edit:{
+    label:'Suggest an edit',heading:'Editor proposal',editorOnly:true,
+    goal:'Recommend one practical edit and explain its effect from your own specialty.',
+    test:'I can compare the edit with my original without replacing anything.',
+    fields:[
+      ['start','Current setup',optionLimit,'Keep this starting point.'],
+      ['menu','Permitted edits',380,'Keep the proposed controls exactly as listed.'],
+      ['pick','Proposed edit',96,'Select one exact entry from edits.'],
+      ['basis','Reason',186,'Use one concrete fact to explain the choice.'],
+      ['cost','Trade-off',180,'Describe what this edit might sacrifice.'],
+      ...checks]
+  },
   review:{
     label:'Review a fixed case',heading:'Case review',
     goal:'Keep the case exactly as given. Base your advice on your own specialty.',
@@ -75,6 +102,9 @@ export const answerKinds={
 export function preciseJob(request){
   if(!request||typeof request!=='object'||Array.isArray(request))return;
   const {type,frames,fps}=request;
+  if(type==='edit'&&Object.keys(request).length===3){
+    try{editChoices(request);return editJob;}catch{return;}
+  }
   if(type==='review'&&Object.keys(request).length===2&&typeof request.reference==='string'&&
     request.reference.length>0&&request.reference.length<=380&&request.reference.isWellFormed()&&
     request.reference===request.reference.trim().replace(/\s+/gu,' ')&&!/\p{Cc}/u.test(request.reference)&&
@@ -97,11 +127,12 @@ function clock(job){
 }
 export function preciseShape(job){
   if(job===compareJob)return 'compareRequest';
+  if(job===editJob)return 'editRequest';
   if(job===reviewJob)return 'caseReview';
   if(job===choiceJob)return 'choiceRequest';
   if(clock(job))return 'frameRequest';
 }
-export const answerType=shape=>shape==='compareRequest'?'compare':shape==='choiceRequest'?'choice':shape==='frameRequest'?'frame':shape==='caseReview'?'review':null;
+export const answerType=shape=>shape==='editRequest'?'edit':shape==='compareRequest'?'compare':shape==='choiceRequest'?'choice':shape==='frameRequest'?'frame':shape==='caseReview'?'review':null;
 
 function stamp(value,request){
   if(!request||typeof value!=='string'||value!=='Need input'&&

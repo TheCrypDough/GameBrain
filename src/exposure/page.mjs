@@ -43,7 +43,7 @@ export function motionDesk(info,base,e){
     ${brief?`<details class="rl-brief"><summary>Your original brief</summary><p dir="auto">${e(brief)}</p></details>`:''}
     ${comparisonHistory(info,base,e)}
     <noscript>Enable JavaScript to play and edit this shot on your device.</noscript>
-    <fieldset class="rl-shell" data-rl="shell" disabled>
+    <fieldset id="rl-preview" tabindex="-1" class="rl-shell" data-rl="shell" disabled>
       <div class="xs-watch">
         <div class="xs-player">
         <div class="xs-monitor">
@@ -87,7 +87,7 @@ export function motionDesk(info,base,e){
       </div>
       <section class="rl-inputs">
         <div class="rl-row"><h2>${saved?'Saved timing':'Shape the shot'}</h2>
-          <button type="button" class="xs-reset" data-rl="reset">${saved?'Revert':'Reset'}</button></div>
+          <button type="button" class="xs-reset" data-rl="reset">${info.baseline?'Reset to original':saved?'Revert':'Reset'}</button></div>
         <p class="rl-note">${saved?'Adjust a copy. Your saved exposure sheet stays intact.':
           'The preview uses original stand-ins. Change the timing and compare the result.'}</p>
         ${variationPanel(base)}

@@ -16,7 +16,7 @@ function label(container,id,name,checked){
 function selected(group){
   return [...group.querySelectorAll('input:checked')].map(b=>b.value);
 }
-async function submit(body){
+export async function submit(body){
   const response=await fetch(location.pathname,{method:'POST',redirect:'error',
     body:new URLSearchParams({data:JSON.stringify(body)}),
     headers:{Accept:'application/json'},signal:AbortSignal.timeout(20000)});
@@ -48,7 +48,8 @@ export function reviewCrew(root,info,markSaved){
     const snapshot=JSON.stringify(value);
     const unchanged=!!value&&editable&&reference===snapshot;
     if(note){
-      note.textContent=value&&editable&&original===snapshot?'Viewing '+side+' from the saved comparison. You decide what to keep.':
+      note.textContent=value&&editable&&original===snapshot?'Viewing '+side+'. Save keeps this version.':
+        restored?.proposal?'You are editing a separate draft. The original controls stay with your assignment.':
         'You are editing a separate draft. The original comparison stays in Crew desk.';
     }
     if(!value||!editable||snapshot!==previous){

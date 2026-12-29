@@ -1,4 +1,5 @@
 import {studioCheck} from './study-check.mjs';
+import {editorRequest} from './study-edit-page.mjs';
 
 export function previewSwitch(){
   return `<div class="rl-v-row rl-v-quick" role="group" aria-label="Switch at this position" data-quick hidden>
@@ -8,24 +9,34 @@ export function previewSwitch(){
 }
 
 export function comparisonHistory(info,base,e){
-  if(!base||!info.comparisons?.length&&!info.reopen)return '';
+  if(!base||!info.comparisons?.length&&!info.reopen&&!info.baseline&&!info.proposals?.length)return '';
   const desk=id=>base+'/workspace/lineups?desk='+id;
   const data=info.reopen,answer=data?.answer;
   return `<aside class="rl-saved">
+    ${info.baseline?`<div class="rl-saved-from">
+      <span>${data?'A · Original / B · Proposal':'Original controls for '+e(info.baseline.name)}</span>
+      <a href="${base}/workspace/${info.baseline.id}">Assignment →</a>
+    </div>`:''}
     ${data?`<div class="rl-saved-from">
-      <span>Private comparison · Reviewers see text only</span>
-      <a href="${desk(data.id)}">Crew desk →</a></div>
-      ${answer?`<p><strong>${e(answer.author)} suggested ${answer.pick}</strong></p>
-      <p dir="auto"><strong>Proposed reason</strong> ${e(answer.basis)}</p>
-      ${studioCheck(data.proof,answer.pick,{...data.options,brief:data.brief},answer.basis,e)}
-      <p dir="auto"><strong>Try this</strong> ${e(answer.test)}</p>`:''}
+      <a href="#rl-preview">See the preview ↓</a>
+      ${data.proposal?'':`<a href="${desk(data.id)}">Crew desk →</a>`}</div>
+      ${answer?`<p><strong>${e(answer.author)} suggested ${e(answer.change??answer.pick)}</strong></p>
+      ${studioCheck(data.proof,answer.pick,{...(data.options??{optionA:data.proposal.start,optionB:data.proposal.menu}),brief:data.brief},answer.basis,e)}
+      <details><summary>Why this choice and how to test it</summary>
+        <p dir="auto"><strong>Proposed reason</strong> ${e(answer.basis)}</p>
+        ${answer.cost?`<p dir="auto"><strong>Trade-off</strong> ${e(answer.cost)}</p>`:''}
+        <p dir="auto"><strong>Try this</strong> ${e(answer.test)}</p>
+      </details>`:''}
       <p data-rc-state role="status"></p>
       <details>
-        <summary>Settings selected for review</summary>
+        <summary>Settings shared as text</summary>
         <p dir="auto">${e(data.brief)}</p>
-        <p dir="auto"><b>A</b> ${e(data.options.optionA)}</p>
-        <p dir="auto"><b>B</b> ${e(data.options.optionB)}</p>
+        ${data.proposal?`<p>${e(data.proposal.start)}</p><p>${e(data.proposal.menu)}</p>`:`<p dir="auto"><b>A</b> ${e(data.options.optionA)}</p>
+        <p dir="auto"><b>B</b> ${e(data.options.optionB)}</p>`}
       </details>`:''}
+    ${info.proposals?.length?`<details><summary>Recent edit requests</summary>
+      ${info.proposals.map(item=>`<p><a href="${base}/workspace/${item.workflow}">${item.version} · ${e(item.title)}</a></p>`).join('')}
+    </details>`:''}
     ${info.comparisons?.length?`<details><summary>Recent crew comparisons</summary>
       ${info.comparisons.map(item=>`<p dir="auto"><a href="?pair=${item.crew}">${e(item.brief)}</a> · <a href="${desk(item.crew)}">Crew desk</a></p>`).join('')}
     </details>`:''}
@@ -63,6 +74,7 @@ function crewPanel(){
 export function variationPanel(project){
   return `<div class="rl-versions" data-variants>
     <button type="button" data-vr="start">Compare two versions</button>
+    ${project?editorRequest():''}
     <div data-vr="panel" hidden>
       <div class="rl-v-row" role="group" aria-label="Version to edit">
         <button type="button" data-vr="A" aria-pressed="false">Edit A</button>

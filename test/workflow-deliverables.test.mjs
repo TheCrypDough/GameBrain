@@ -622,6 +622,127 @@ test('a crew comparison on a phone keeps private sources behind and brings indep
   assert.deepEqual(errors,[]);
 });
 
+test('editor proposals let every specialist name an exact change or stop without inventing controls',async()=>{
+  const {initial}=await import('../src/exposure/sheets.mjs');
+  const {editMenu}=await import('../src/workspace/edit-menu.mjs');
+  const {need,actions,variants}=editMenu('animecut',initial('animecut'));
+  const allowed=actions.map(action=>action.text);
+  const all=[...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])];
+  const brief='Hold the gaze longer without increasing the drawing budget.';
+  function run(role,pick,menu=need,choices=[...allowed,'Keep current settings','Need input']){
+    const fixed={start:menu.start,menu:menu.menu};
+    return produceContribution({role,skill:roleSkill(role.id).pin,work:{roleId:role.id},guides:[],
+      approved:{role:role.id,shape:'editRequest',ask:'Suggest one change.',shared:brief,fixed},
+      connected:true,digest:fingerprint,model:fixture(async({messages,format})=>{
+        const input=JSON.parse(messages[1].content);
+        assert.equal(input.specialty.name,role.name);
+        assert.equal(input.specialty.example,roleSkill(role.id).check);
+        assert.equal(input.current,menu.start);
+        assert.deepEqual(input.edits,choices);
+        assert.deepEqual(format.properties.pick.enum,choices);
+        assert.deepEqual(format.required,['pick','basis','cost','check','handoff']);
+        return respond({...Object.fromEntries(format.required.map(k=>[k,textFor(k)])),pick});
+      })});
+  }
+  for(const role of all){
+    const {data}=await run(role,allowed[1]);
+    assert.deepEqual(data.contribution.held,['start','menu']);
+    assert.equal(data.contribution.fields.pick,allowed[1]);
+  }
+  const editor=findSpecialist('editor');
+  for(const pick of ['Keep current settings','Need input']){
+    assert.equal((await run(editor,pick)).data.contribution.fields.pick,pick);
+  }
+  for(const bad of [2,'1','B','Keep','Opening hold 99f',allowed[0]+' ',allowed[0].toLowerCase()]){
+    await assert.rejects(run(editor,bad),/distinct draft/);
+  }
+  const limit=variants.find(row=>row.label.startsWith('longer hold'));
+  const options=[...limit.actions.map(row=>row.text),'Need input'];
+  assert.ok(!options.includes(allowed[0]));
+  for(const pick of [allowed[0],'Keep current settings']){
+    await assert.rejects(run(editor,pick,limit.need,options),/distinct draft/);
+  }
+  await run(editor,options[0],limit.need,options);
+});
+
+test('editor proposals let a creator try the exact recommendation on a phone and withdraw it for correction',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:40000},async t=>{
+  const {s,p,runner,worker,scopeId,packets}=await localCrewHost(t,'board',false,'mission');
+  const key='titlemove',book=s.workflows;
+  const {lead,jobs,goal,test:check}=workflows.get(key);
+  const {id:source}=book.save(p,{request:randomUUID(),parent:null,
+    plan:{key,lead,jobs,goal,test:check,brief:'Hidden studio notes.'}});
+  const {page,errors}=await visit(t,s,p,source,true,undefined,runner);
+  const url=page.url()+'/exposure';
+  const at=k=>page.locator('[data-ed="'+k+'"]');
+  const field=k=>page.locator('[data-xs-field="'+k+'"]');
+  const v=k=>page.locator('[data-vr="'+k+'"]');
+  await page.goto(url);
+  await field('text').fill('Mint <b> Orchard');
+  await field('first').fill('9');
+  await at('open').tap();
+  await at('setup').waitFor();
+  const role='editor';
+  await at('role').selectOption(role);
+  await at('goal').fill('Make the title easier to read.');
+  await field('first').fill('8');
+  assert.ok(await at('setup').isHidden());
+  await at('open').tap();
+  await at('setup').waitFor();
+  assert.equal(await at('role').inputValue(),role);
+  assert.equal(await at('goal').inputValue(),'Make the title easier to read.');
+  await at('require').selectOption({label:'More reading time, same length'});
+  assert.doesNotMatch(await at('menu').innerText(),/Orchard|Total frames/);
+  const first=await at('menu').locator('li').first().innerText();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await at('save').tap();
+  await page.locator('[data-proposal-card]').waitFor();
+  const id=new URL(page.url()).pathname.split('/').at(-1);
+  const reviewDraft=studioWorkReview(s,p,'workflow.'+id);
+  const turn=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+    roleIds:[role],studioWork:reviewDraft.subject,reviewDraft,question:reviewDraft.question},()=>{});
+  s.missions.authorize(p,turn,'mission',s.missions.details(p,turn).reviewKey);
+  for(let i=0;i<6&&await worker.tick();i++)await runner.stop();
+  assert.doesNotMatch(JSON.stringify([reviewDraft,packets]),/Hidden studio|Orchard/);
+  const task=book.details(p,id).threads[0].tasks[0];
+  assert.equal(task.contribution.fields.pick,first);
+  const proposal=book.edits.summary(p,id);
+  assert.ok(proposal.receipt);
+  await page.reload();
+  const link=page.locator('[data-try-edit]');
+  const path=new URL(await link.getAttribute('href'),url);
+  assert.equal(path.searchParams.get('answer'),proposal.receipt);
+  await link.tap();
+  await v('B').waitFor();
+  assert.equal(await v('B').getAttribute('aria-pressed'),'true');
+  const jump=page.locator('a[href="#rl-preview"]');
+  assert.ok((await jump.boundingBox()).y<760);
+  await jump.tap();
+  assert.ok((await page.locator('#rl-preview').boundingBox()).y<100);
+  const opened=book.edits.restore(p,source,'exposure',id,proposal.receipt);
+  const {A,B}=opened.reopen.pair;
+  assert.ok(A.first>B.first);
+  assert.equal(A.total,B.total);
+  assert.equal(A.text,'Mint <b> Orchard');
+  assert.equal(await field('text').inputValue(),A.text);
+  await v('A').tap();
+  assert.equal(await field('first').inputValue(),'8');
+  await v('B').tap();
+  assert.equal(await field('first').inputValue(),String(B.first));
+  await page.locator('[data-rl=save]').tap();
+  await page.waitForURL(u=>!u.pathname.endsWith('/exposure'));
+  const child=new URL(page.url()).pathname.split('/').at(-1);
+  assert.equal(book.open(p,child).parent,source);
+  assert.deepEqual(book.exposure.inspect(p,child).saved.settings,B);
+  const correction=book.save(p,{parent:id,request:randomUUID(),
+    plan:{key:'correct',task:task.id,stamp:draftStamp(task),text:'Try an earlier exit instead.'}});
+  assert.equal(book.edits.summary(p,id).correction,correction.id);
+  assert.throws(()=>book.edits.restore(p,source,'exposure',id,proposal.receipt),{status:409});
+  assert.deepEqual(book.edits.restore(p,source,'exposure',correction.id,null).baseline.settings,A);
+  assert.equal((await page.request.get(path.href)).status(),409);
+  assert.deepEqual(errors,[]);
+});
+
 test('try a direct recommendation on the saved take, keep unshared words local and retire an outdated link',
  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:40000},async t=>{
   const {s,p,runner,worker,packets}=await localCrewHost(t,'board',false,'yolo',data=>{data.pick='B';});
@@ -1203,6 +1324,9 @@ test('Crew desk carries selected fields from different departments into a sugges
   const single=preview(solo);
   assert.deepEqual(single.guests,[]);
   const id=book.desk.send(p,{...attempt(),input:solo,guests:[],stamp:single.stamp});
+  const forged={...solo,need:{type:'edit',start:'Hold 12 frames.',menu:'1. Opening hold 14f'}};
+  assert.throws(()=>preview(forged),{status:400});
+  assert.throws(()=>book.desk.send(p,{...attempt(),request:randomUUID(),input:forged,guests:[],stamp:single.stamp}),{status:400});
   assert.equal(book.open(p,id).plan.jobs[0][0],'animator');
   const decide={...solo,need:{type:'choice'}},stampChoice=preview(decide);
   assert.notEqual(stampChoice.stamp,single.stamp);

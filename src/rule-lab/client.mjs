@@ -9,7 +9,7 @@ function start(root){
   const {key,saved}=info,study=studies[key];
   const get=name=>root.querySelector(`[data-rl="${name}"]`);
   const input=name=>root.querySelector(`[data-rl-input="${name}"]`);
-  const initial=saved?.settings??defaults(key);
+  const initial=info.baseline?.settings??saved?.settings??defaults(key);
   const values=()=>Object.fromEntries(study.fields.map(f=>[f.name,f.min===undefined?input(f.name).value:input(f.name).valueAsNumber]));
   const replace=get('replace'),answer=get('answer'),feedback=get('error');
   let trial,position;
