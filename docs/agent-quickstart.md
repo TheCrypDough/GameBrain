@@ -39,6 +39,10 @@ After the leads reply, choose **Try both openings** in the idea room. Start on t
 
 **Make a private note** keeps your reaction in the open page. **Add to my direction** adds only what you wrote to the unsaved field. You can take either suggestion into Manuscript or Story Lab in a new tab. Keep the idea tab open until you’ve saved what you want.
 
+## Follow a decision between specialists
+
+In your project open **Workspace** and browse all workflows. Search for a craft like animation. Choose **Crew** beside a workflow. Read the assignment, then select a person under **Receives from** or **Passes to** to follow a decision. On a phone use **Crew member** to switch roles. Try **Individual assignment** to work with one person in a new tab, or **Use workflow** to edit the team and choose the fields you want them to share. [See an example with animation and sound](specialist-roster.md#studio-organization).
+
 ## Try your own story first
 
 Once Studio is open, start with **Explore this idea**. Open **Rehearse your idea** beside the team conversation. Enter a moment, one clue, two actions and their consequences. **Watch cut** follows the ending you pick. **Play choices** lets you skip the opening and try either ending. **Save as a proposal** opens your take in Story lab. To use an approved book passage, start with **Manuscript**.

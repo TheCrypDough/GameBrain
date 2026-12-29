@@ -92,6 +92,18 @@ test('every individual in all departments has an ordered job in a workflow that 
     const review=studioWorkReview(s,p,subject);
     assert.equal(review.lead,workflow.lead);
     assert.deepEqual(review.crew,workflow.jobs.map(([id])=>id));
+    const preview=catalog.workflows.find(w=>w.key===key);
+    assert.equal(preview.lead,review.lead);
+    assert.deepEqual(preview.ids,[review.lead,...review.crew]);
+    assert.deepEqual(preview.seats.map(row=>row.id),review.crew);
+    assert.deepEqual(preview.seats.flatMap(row=>row.read.map(([from,field])=>[from,field,row.id])),
+      suggestConnections(workflow).flatMap(row=>row.read.map(r=>[r.from,r.label,row.id])));
+    for(const row of preview.seats){
+      assert.ok(row.results.length>0&&row.results.every(field=>typeof field==='string'&&field),row.id);
+      for(const [from,field] of row.read){
+        assert.ok(preview.seats.find(r=>r.id===from).results.includes(field),key+' '+field);
+      }
+    }
     for(const who of [review.lead,...review.crew]){
       assert.ok(findSpecialist(who),key+' '+who);
       covered.add(who);
@@ -1168,8 +1180,34 @@ test('a phone creator changes a crew, drafts ordered and separate missions and l
   assert.equal(await el('lead').inputValue(),'project-lead');
   assert.match(await el('ask').first().inputValue(),/second meeting/);
   await el('browse').last().tap();
+  await el('filter').fill('combat');
+  const preview=ui.locator('[data-ws-crew=combat]'),person=ui.locator('.ws-who h3');
+  await preview.tap();
+  await ui.locator('.ws-compact-crew select').selectOption('sound-effects-designer');
+  assert.equal(await person.textContent(),'Sound Effects Designer');
+  const incoming=ui.locator('[data-ws-follow=action-combat-designer]');
+  assert.match(await incoming.textContent(),/Guard window/);
+  for(const to of [incoming,ui.locator('[data-ws-follow=sound-effects-designer]')]){
+    await to.tap();
+    assert.ok(await person.evaluate(h=>document.activeElement===h&&
+      h.getBoundingClientRect().top>=document.querySelector('.ws-crew-top').getBoundingClientRect().bottom));
+  }
+  await width();
+  await ui.keyboard.press('Escape');
+  assert.equal(await el('filter').inputValue(),'combat');
+  assert.ok(await preview.evaluate(b=>b===document.activeElement));
+  await preview.tap();
+  await ui.locator('.ws-compact-crew select').selectOption('sound-effects-designer');
+  await ui.getByRole('button',{name:'Other workflows',exact:true}).tap();
+  assert.match(await el('who').textContent(),/Sound Effects Designer/);
+  assert.equal(await el('filter').inputValue(),'');
+  await preview.tap();
+  assert.equal(await person.textContent(),'Sound Effects Designer');
+  await ui.keyboard.press('Escape');
+  await el('clear-person').tap();
   await el('filter').fill('cel');
-  await ui.locator('[data-ws-pick=cel]').tap();
+  await ui.locator('[data-ws-crew=cel]').tap();
+  await ui.getByRole('button',{name:'Use workflow',exact:true}).tap();
   await el('title').filter({hasText:'Plan hand-drawn animation'}).waitFor();
   await el('suggest').tap();
   await ui.getByText(/Restored your edits/).waitFor();

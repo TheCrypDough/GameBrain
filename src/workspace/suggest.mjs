@@ -6,6 +6,8 @@ import {specialistMessageLimit} from '../specialist-conversations.mjs';
 import {roleSkill} from '../role-skills.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {promised} from './deliverable.mjs';
+import {seats} from './sequence.mjs';
+import {suggestConnections} from './connections/suggest.mjs';
 import {workShape} from './contribution.mjs';
 import {choiceFields} from './decisions.mjs';
 import {menuHints} from './menu-hints.mjs';
@@ -127,8 +129,18 @@ export function pitchSuggestion(value,media,key){
     fallback:!key&&!ranked.length,tool:source.tool};
 }
 
+// Public labels from the same default contracts as the editor. Never copy a
+// project brief, reply, personal routing choice or model credential here.
+function overview(plan){
+  const order=seats(plan),links=suggestConnections(plan,order);
+  return order.map(({id,fields})=>({
+    id,results:fields.map(([,label])=>label),
+    read:links.find(row=>row.id===id)?.read.map(({from,label})=>[from,label])??[]
+  }));
+}
 export function workflowCatalog(){
   return {people:roster(),limit:guidedCrewLimit,characters:specialistMessageLimit,briefLimit,
     workflows:index.map(({w,ids})=>({key:w.key,title:w.title,group:w.group,goal:w.goal,
-      tasks:Object.fromEntries(w.jobs),terms:w.terms,test:w.test,ids,roles:ids.map(id=>findSpecialist(id).name)}))};
+      tasks:Object.fromEntries(w.jobs),terms:w.terms,test:w.test,ids,roles:ids.map(id=>findSpecialist(id).name),
+      lead:w.lead,seats:overview(w)}))};
 }

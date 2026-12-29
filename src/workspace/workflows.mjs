@@ -115,8 +115,9 @@ job('systems','Play','systems','crafting gathering recipes loot crafting progres
 
 job('combat','Play','game-design','monsters enemies enemy attacks weaponry weapons action combat melee boss encounter',
   'Design a readable combat encounter','game-systems-lead',
-  'Stage a fictional encounter that teaches its counterplay before it demands mastery.',
-  'Play through one warning, dodge, hit and recovery. Can a newcomer explain the loss?',
+  // Leave space for a full creator brief and the designer's encounter beats.
+  'Teach the guard timing.',
+  'Can a beginner block on mute?',
   [
     ['monsters-and-enemies-designer','Choose a creature and signal color. Describe its warning behavior in the playable encounter.'],
     ['fictional-attacks-and-weaponry-designer','Set the warning and active frames for a fictional lane attack at 60 frames per second.'],

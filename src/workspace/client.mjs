@@ -1,5 +1,6 @@
 import {correctBrief} from './correction-client.mjs';
 import {connectionPicker} from './connections/picker.mjs';
+import {crewPreview} from './connections/preview.mjs';
 import {invite,carryMeeting} from './meeting-client.mjs';
 import {choiceEditor} from './choice-client.mjs';
 import {combineReplies} from './collect-client.mjs';
@@ -153,10 +154,10 @@ function assignOne(form){
       saved=true;
       location.assign(draft?base+'/canvas?studioWork=workflow.'+id+'#independent':path+'/'+id);
     }catch(error){
-      issue(form.querySelector('[role=alert]'),error);
       lockParts(false);
       for(const node of controls())node.disabled=false;
       refresh();
+      issue(form.querySelector('[role=alert]'),error);
     }
   });
 }
@@ -353,11 +354,16 @@ async function compose(){
   });
   let withPerson=$('with')?.dataset.wsWith;
   const labels=workflows.map(w=>[w,clean([w.title,w.terms,...w.roles,...w.ids.map(id=>person.get(id).aliases)].join(' '))]);
-  if(withPerson)$('clear-person').onclick=()=>{
-    withPerson=null;
-    $('with').hidden=true;
+  function focusPerson(id){
+    withPerson=id;
+    $('with').dataset.wsWith=id??'';
+    $('with').hidden=!id;
+    text($('who'),id?'With '+person.get(id).name:'');
+    if(id){query.value='';group.value='';}
     show();query.focus();
-  };
+  }
+  $('clear-person').onclick=()=>focusPerson(null);
+  const preview=crewPreview({picker,person,base,focusPerson,choose,matches});
   for(const name of [...new Set(workflows.map(w=>w.group))].sort())group.add(new Option(name,name));
   function show(){
     const test=filter(query.value);
@@ -367,7 +373,12 @@ async function compose(){
       const b=button('',()=>{picker.close();void choose(w.key);});
       b.dataset.wsPick=w.key;
       b.append(element('span',w.group),element('strong',w.title),element('small',w.goal));
-      return b;
+      const row=element('div',undefined,'ws-option');
+      const inspect=button('Crew · '+w.ids.length,()=>preview(w,withPerson,inspect));
+      inspect.dataset.wsCrew=w.key;
+      inspect.setAttribute('aria-label','Preview crew for '+w.title);
+      row.append(b,inspect);
+      return row;
     }));
     matches.scrollTop=0;
     text($('results'),results.length?results.length+' of '+labels.length+' workflows':'No workflow found. Try a shorter phrase or look in Team.');

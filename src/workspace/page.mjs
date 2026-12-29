@@ -266,8 +266,8 @@ function composer(view,base,e){
   ${editor(e)}
   <dialog class="ws-picker" data-ws-dialog aria-labelledby="ws-dialog-title">
     <header class="ws-line ws-between"><h2 id="ws-dialog-title">Choose a workflow</h2><button data-ws-close>Close</button></header>
-    ${view.member?`<div class="ws-line" data-ws-with="${e(view.member)}">With ${e(findSpecialist(view.member).name)}
-      <button data-ws-clear-person>Show everyone</button></div>`:''}
+    <div class="ws-line" data-ws-with="${e(view.member??'')}"${view.member?'':' hidden'}><span data-ws-who>${view.member?'With '+e(findSpecialist(view.member).name):''}</span>
+      <button data-ws-clear-person>Show everyone</button></div>
     <div class="ws-controls"><label>Search by job or specialist<input type="search" data-ws-filter autofocus autocomplete="off" placeholder="NPCs, anime, Blender, Steam…"></label>
       <label>Area<select data-ws-group><option value="">All areas</option></select></label></div>
     <p class="ws-caption" role="status" data-ws-results></p><div class="ws-matches" data-ws-match></div>
