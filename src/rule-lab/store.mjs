@@ -30,8 +30,9 @@ function accept({key,role,existing,inputs},body,check){
   return {facts,accepted:{settings:checked.settings,solution:body.solution}};
 }
 
-export function ruleTrials(db,write,open,keep){
+export function ruleTrials(db,write,open,keep,choices){
   return studyAssignments(db,write,open,keep,{
+    choices,editor:'rules',
     topics:genreTeams,extra:['solution'],accept,
     record:db.prepare('SELECT * FROM rule_trial WHERE workflow=?'),
     describe:row=>({settings:JSON.parse(row.settings),solution:!!row.solution}),

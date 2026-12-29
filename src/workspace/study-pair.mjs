@@ -249,7 +249,7 @@ export function variationDesk(root,fields,read,apply,form,screen){
   function resume(){
     const saved=form.crew?.restored;
     if(!saved)return;
-    active=saved.answer?.pick??(saved.kind==='mix'?'B':'A');
+    active=saved.history?.side??saved.answer?.pick??(saved.kind==='mix'?'B':'A');
     pair={A:{...saved.pair.A},B:{...saved.pair.B}};
     start.hidden=true;
     panel.hidden=quick.hidden=false;

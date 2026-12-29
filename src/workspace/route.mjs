@@ -65,7 +65,9 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   if(action==='rules'||action==='exposure'){
     const bookForStudy=action==='rules'?book.rules:book.exposure;
     if(!['GET','POST'].includes(request.method)||!/^[a-f0-9-]{36}$/u.test(section))invalid();
-    if(query.size&&(request.method!=='GET'||query.has('pair')===query.has('proposal')||query.size!==1+Number(query.has('answer'))))invalid();
+    const history=query.size===1&&query.get('history')==='1';
+    if(query.size&&(request.method!=='GET'||!history&&
+      (query.has('pair')===query.has('proposal')||query.size!==1+Number(query.has('answer')))))invalid();
     check();
     response.setHeader('Cache-Control','private, no-store');
     if(request.method==='POST'){
@@ -84,6 +86,9 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     study.proposals=book.edits.list(p,section,action);
     if(query.has('proposal'))Object.assign(study,book.edits.restore(p,section,action,query.get('proposal'),query.get('answer')));
     if(query.has('pair'))study.reopen=book.comparisons.open(p,section,action,query.get('pair'),query.get('answer'));
+    if(history)study.reopen=book.choices.history(p,study,action);
+    if(study.reopen&&query.has('answer'))study.offers=book.choices.offers(study.reopen,
+      query.has('proposal')?'proposal':'pair',query.get('answer'));
     if(action==='exposure')study.library=capabilities.library;
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'");
@@ -285,7 +290,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const hasPlayReplay=!!(details&&!action&&book.playReviews.has(details.entry.id));
     const study=details&&!action&&!hasPlayReplay?details.entry:null;
     const editorProposal=study?.plan.need?.type==='edit'?book.edits.summary(p,section):null;
-    const view={project,editorProposal,hasPlayReplay,ruleCard:study?book.rules.card(study):null,
+    const view={project,editorProposal,selectedStudy:study?book.choices.card(p,study):null,hasPlayReplay,ruleCard:study?book.rules.card(study):null,
       exposureCard:study?book.exposure.card(study):null,crewOrigin:details?book.collaborations.parent(p,section):null,visitTeam,intercut,...lineup,picked,relay:!!relay,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));

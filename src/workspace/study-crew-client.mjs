@@ -38,7 +38,7 @@ export function reviewCrew(root,info,markSaved){
   // Editing a comparison question or invitation is independent of the
   // controls. Reverting a take must not mark an unsaved message as safe.
   let dirty=false;
-  let pair,view,previous,reference=original,retry,packet,busy=false,kept;
+  let offer,pair,view,previous,reference=original,retry,packet,busy=false,kept;
   function active(yes){
     setup.hidden=!yes;
     open.hidden=at('privacy').hidden=yes;
@@ -47,8 +47,10 @@ export function reviewCrew(root,info,markSaved){
   function update(value,editable,side){
     const snapshot=JSON.stringify(value);
     const unchanged=!!value&&editable&&reference===snapshot;
+    offer=value&&editable&&original===snapshot?info.offers?.[side]:undefined;
     if(note){
       note.textContent=value&&editable&&original===snapshot?'Viewing '+side+'. Save keeps this version.':
+        restored?.history?'You are editing a separate draft. Your saved choice stays on the assignment.':
         restored?.proposal?'You are editing a separate draft. The original controls stay with your assignment.':
         'You are editing a separate draft. The original comparison stays in Crew desk.';
     }
@@ -150,5 +152,5 @@ export function reviewCrew(root,info,markSaved){
     kept?.();
     return at('call');
   });
-  return {restored,update,dirty:()=>dirty,busy:()=>busy,onSaved(fn){kept=fn;}};
+  return {restored,update,adoption:()=>offer,dirty:()=>dirty,busy:()=>busy,onSaved(fn){kept=fn;}};
 }

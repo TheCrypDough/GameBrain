@@ -168,14 +168,14 @@ export function studyEdits(db,write,{rules,exposure,open,details,insert,individu
       const combo=combination(choices(data,entry.plan.need,results),receipt);
       if(combo){
         const {pair,proof}=studyFacts(key,{A:{...A,...combo.A},B:{...A,...combo.B}});
-        const authors=combo.authors.map(({author,pick,basis,cost,test,side})=>({author,pick,basis,cost,test,side}));
+        const authors=combo.authors.map(({role,author,pick,basis,cost,test,side})=>({role,author,pick,basis,cost,test,side}));
         return {baseline,reopen:{id,pair,proof,brief:entry.plan.brief,proposal:entry.plan.need,kind:combo.kind,authors}};
       }
     }
     check(result,'This proposal is out of date. Review the latest answer.',409);
     const {pair,proof}=studyFacts(key,{A,B:{...A,...result.patch}});
     return {baseline,reopen:{id,pair,proof,brief:entry.plan.brief,proposal:entry.plan.need,
-      answer:{pick:'B',author:result.author,change:result.pick,basis:result.basis,test:result.test,cost:result.cost}}};
+      answer:{pick:'B',role:result.role,author:result.author,change:result.pick,basis:result.basis,test:result.test,cost:result.cost}}};
   }
   return {inspect,save,inherit,summary,restore,list:(p,source,editor)=>recent.all(source,editor,p)};
 }

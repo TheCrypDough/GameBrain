@@ -41,6 +41,22 @@ function groupChoices(card,url,base,e){
 
 // A proposal can be opened at any point in its life. Only a current
 // typed recommendation provides a link that applies a patch.
+export function choiceCard(card,base,e){
+  if(!card)return '';
+  const {editor,source,workflow,kind,id,side,people}=card;
+  const proposal=kind==='proposal';
+  const link=base+'/workspace/'+(proposal?id:'lineups?desk='+id);
+  return `<section class="ws-next" data-kept-choice>
+    <strong>You kept ${side} · ${proposal?'Specialist '+(people.length>1?'proposals':'proposal'):'Crew recommendation'}</strong>
+    ${people.map(person=>`<p><a href="${base}/team/${e(person.role)}">${e(person.name)}</a>
+      ${proposal?'proposed '+e(person.change):'recommended your version '+side}.</p>`).join('')}
+    <a class="ws-run" href="${base}/workspace/${workflow}/${editor}?history=1">Compare the saved versions →</a>
+    <p>Private record at the time of your choice. Later replies stay with the
+      <a href="${link}">${proposal?'edit request':'crew discussion'}</a>.</p>
+    <a href="${base}/workspace/${source}">Starting assignment</a>
+  </section>`;
+}
+
 export function proposalCard(card,base,e){
   if(!card)return '';
   const url=base+'/workspace/'+card.source+'/'+card.editor+'?proposal='+card.id;

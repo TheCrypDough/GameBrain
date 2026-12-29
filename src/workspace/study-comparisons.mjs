@@ -93,7 +93,7 @@ export function studyComparisons(db,write,{rules,exposure,staff,desk}){
       check(match&&['A','B'].includes(match.comparison.pick),
         'This recommendation is no longer current. Check the latest answer in Crew desk.',409);
       const part=field=>match.parts.find(p=>p.field===field);
-      view.answer={pick:match.comparison.pick,author:part('pick').author,basis:part('basis').value,test:part('check').value};
+      view.answer={pick:match.comparison.pick,role:match.role,author:part('pick').author,basis:part('basis').value,test:part('check').value};
     }
     return view;
   }

@@ -20,7 +20,7 @@ function subject(plan,topics){
 
 // A study is a private child of one workflow. Recompute the proposed words
 // on the host before they can become fixed instructions in the next draft.
-export function studyAssignments(db,write,open,keep,{topics,record,describe,accept,remember,extra=[]}){
+export function studyAssignments(db,write,open,keep,{topics,record,describe,accept,remember,choices,editor,extra=[]}){
   const flags=['wire','replace',...extra];
   const keys=['request','settings','facts',...flags];
   const retry=db.prepare('SELECT id FROM crew_workflow WHERE project_id=? AND request=?');
@@ -44,7 +44,7 @@ export function studyAssignments(db,write,open,keep,{topics,record,describe,acce
   }
   function save(p,parent,body){
     check(body&&typeof body==='object'&&!Array.isArray(body)&&
-      Object.keys(body).length===keys.length&&keys.every(key=>Object.hasOwn(body,key))&&
+      Object.keys(body).length===keys.length+Number(Object.hasOwn(body,'choice'))&&keys.every(key=>Object.hasOwn(body,key))&&
       flags.every(k=>typeof body[k]==='boolean')&&typeof body.request==='string'&&
       /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(body.request));
     return inLineup(db,write,token=>{
@@ -62,11 +62,13 @@ export function studyAssignments(db,write,open,keep,{topics,record,describe,acce
         const linked=open(p,prior.id),saved=record.get(prior.id);
         check(saved&&linked.parent===parent&&saved.connected===Number(body.wire)&&
           JSON.stringify(describe(saved))===JSON.stringify(accepted),'Open the earlier result before changing this check.',409);
+        choices.retry(p,linked,accepted.settings,body.choice);
         return {id:linked.id,request:body.request};
       }
       const result=keep(p,{request:body.request,parent,plan:{key:'decisions',values}},token,
         body.wire?{passes:suggestedPasses(wiring)}:undefined);
       remember(result.id,accepted,body.wire);
+      if(Object.hasOwn(body,'choice'))choices.keep(p,parent,editor,accepted.settings,body.choice,result.id);
       return {id:result.id,request:body.request};
     });
   }

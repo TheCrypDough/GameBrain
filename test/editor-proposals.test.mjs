@@ -140,7 +140,7 @@ test('editor proposals protect private controls, upgrade, relocate and reject a 
     other=setup(old,p,'toonacting');
   }finally{old.close();}
   const fixture=new DatabaseSync(path);
-  try{fixture.exec('DROP TABLE study_edit; PRAGMA user_version=224;');}finally{fixture.close();}
+  try{fixture.exec('DROP TABLE study_choice; DROP TABLE study_edit; PRAGMA user_version=224;');}finally{fixture.close();}
   const studio=openStudio(path),settings={...initial('toonacting'),thought:'Private reaction'};
   try{
     const host=studio.workflows.edits;
