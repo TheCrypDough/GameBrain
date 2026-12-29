@@ -8,6 +8,12 @@
 .ws .ln-excerpt p:empty {display:none}
 .ws .ln-intent textarea { min-height:8em; max-height:28em; field-sizing:content; overflow-y:auto; resize:vertical }
 .ws .ln-editor .ln-rehearse,.ws .ln-check { border-block:1px solid var(--edge); line-height:1.5; padding-block:10px }
+.ws .ln-results label { margin-top:8px; min-width:0 }
+.ws .ln-results :is(input,select) { width:100%; min-width:0; max-width:100%; text-overflow:ellipsis }
+.ws .ln-results:not([open]) { padding-block:0 }
+.ws .ln-picked { background:var(--low); border-inline-start:3px solid var(--aqua); padding:10px 14px; line-height:1.47; overflow-wrap:anywhere }
+.ws .ln-picked p { margin:4px 0 }
+.ws .ln-picked summary { cursor:pointer; color:var(--aqua); padding-block:5px }
 .ws .ln-rehearse summary { color:var(--aqua); cursor:pointer; padding-block:6px }
 .ws .ln-rehearse h3,.ws .ln-rehearse p,.ws .ln-rehearse ol { margin:9px 0 }
 .ws .ln-rehearse li { list-style:decimal inside; font-size:.97rem }

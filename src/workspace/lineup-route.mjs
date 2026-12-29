@@ -5,6 +5,7 @@ import {briefLimit} from './suggest.mjs';
 import {openingCrew} from './opening-crew.mjs';
 import {formatHints,positivePitch} from './screen.mjs';
 import {workflows} from './workflows.mjs';
+import {startingTeams} from './starting-teams.mjs';
 
 function valid(ok){
   if(!ok)throw new StudioError('Choose a team lineup in this project.');
@@ -12,6 +13,11 @@ function valid(ok){
 
 export function lineupView(store,project,query){
   const {lineups}=store.workflows,p=project.id;
+  if(query.has('make')){
+    const team=startingTeams(workflows.values()).find(choice=>choice.key===query.get('make'));
+    valid(team&&query.size===1);
+    return {kind:team.kind,team};
+  }
   if(query.has('idea')){
     valid(query.size===1&&query.get('idea')==='1');
     const idea=store.studioIdea(p)?.body;

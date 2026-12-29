@@ -1,3 +1,4 @@
+import {results} from './starting-teams-client.mjs';
 import {positivePitch} from './screen.mjs';
 import {firstPass,startingSteps,startingFormat,stepLimit,labels} from './paths.mjs';
 
@@ -14,8 +15,9 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
   const previous=[];
   let originalKind=kind.value;
   let pending=false,dirty=false,saved=false,ready=false,opened=false,steps=[];
+  let team,planKey=form.dataset.lnPreset;
   const showName=()=>{if(!title.value||title.value===title.dataset.generated){
-    title.value=title.dataset.generated=labels[kind.value]+' · Team lineup';
+    title.value=title.dataset.generated=team?.title??labels[kind.value]+' · Team lineup';
   }};
   const warn=event=>{
     if(dirty&&!saved){event.preventDefault();event.returnValue=true;}
@@ -25,7 +27,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     if(event.persisted&&saved)location.reload();
   });
   form.oninput=event=>{
-    if(event.target!==search&&event.target!==choices)dirty=true;
+    if(event.target!==search&&event.target!==choices&&!event.target.closest('[data-ln-results]'))dirty=true;
   };
   form.onsubmit=event=>event.preventDefault();
   const jump=node=>{node.focus({preventScroll:true});node.scrollIntoView({block:'start'});};
@@ -66,6 +68,12 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
   for(const p of catalog.people){
     index('@'+p.id,'Individual · '+p.team,p.name,'Individual assignment',p.purpose,p.check,p.aliases,[p.id]);
   }
+  const selected=results({el,catalog,entries,element,filter,clean,kind,use:plan=>{
+    kind.value=plan.kind;
+    change([...plan.steps],null,null,plan.key);
+    info.textContent='Team ready. Adjust the request, format or order before saving.';
+    jump(brief);
+  }});
   function searchOptions(){
     const matches=filter(search.value);
     choices.replaceChildren();
@@ -81,8 +89,9 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     add.disabled=!choices.length||steps.length>=stepLimit;
     el('count').textContent=choices.length?choices.length+' choices · workflows and individuals':'No match. Try a shorter name.';
   }
-  function change(items,focus,move){
-    previous.push({steps,kind:originalKind});
+  function change(items,focus,move,key=''){
+    previous.push({steps,kind:originalKind,planKey});
+    planKey=key;
     originalKind=kind.value;
     if(previous.length>40)previous.shift();
     steps=items;
@@ -156,6 +165,9 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     list.replaceChildren();
     undo.disabled=!previous.length;
     save.disabled=!steps.length;
+    team=selected(planKey);
+    save.textContent=team?'Save and review in Producer room →':'Save lineup →';
+    showName();
     el('order').textContent=steps.length?'View '+steps.length+' steps ↓':'Add steps ↓';
     add.disabled=!choices.length||steps.length>=stepLimit;
     const roster=new Set(steps.flatMap(key=>entries.get(key).roles));
@@ -253,6 +265,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     if(!previous.length)return;
     const back=previous.pop();
     steps=back.steps;
+    planKey=back.planKey;
     originalKind=kind.value=back.kind;
     showName();dirty=true;draw();
     info.textContent='Restored the previous order.';
@@ -282,7 +295,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     try{
       const {id}=await request(path+'/lineups',input);
       saved=true;
-      location.assign(path+'/lineups?open='+id);
+      location.assign(path+'/lineups?'+(team?'room=':'open=')+id);
     }catch(error){
       form.inert=false;
       pending=false;
