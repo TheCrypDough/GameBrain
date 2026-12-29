@@ -1,3 +1,4 @@
+import {exposureSteps,drawingAt,joints} from './inbetweens.mjs';
 import {together} from './duet.mjs';
 import {freshPose,newClip,readClip} from './model.mjs';
 import {surface,backdrop,palettes} from './study.mjs';
@@ -42,7 +43,7 @@ function leg(x,y,u,v){
   return [x,y,x+dx/2+dy*d/len,y+dy/2-dx*d/len,u,v];
 }
 function stance(desk,row){
-  const [height,fold,lean,stride,look,back,backHand,near,nearHand,mood]=keys[row.action];
+  const [height,fold,lean,stride,look,back,backHand,near,nearHand,mood]=joints(keys,row);
   const offset=row.x*(desk.width/2-180)/100;
   const foot=218-height-row.lift,hip=foot-149+fold,neck=hip-93+fold*.29+Math.abs(lean)*.36;
   return {height,fold,lean,stride,look,back,backHand,mood,offset,foot,hip,neck,
@@ -204,7 +205,7 @@ function frame(desk,theme,kind,row,prop,flight){
 
 // All drawings use ordinary clip strokes and a fixed topology per actor,
 // including closed eyes and resting hands. Matching poses can be tweened.
-export function drawCast(source,scene,{actor,theme,scenery,prop='none',partner='none'}){
+export function drawCast(source,scene,{actor,theme,scenery,prop='none',partner='none',motion='hold',ending='still'}){
   const paired=partner!=='none';
   if(paired&&!Object.hasOwn(cast,partner))throw new Error('Choose a second actor.');
   const {fps,poses}=scene;
@@ -221,10 +222,19 @@ export function drawCast(source,scene,{actor,theme,scenery,prop='none',partner='
     const {offset,arm}=stance(desk,row);
     arrive={x:offset+(row.flip?-1:1)*(arm[4]+13),y:arm[5]-11};
   }
-  const ink=poses.map((row,index)=>{
+  for(const row of poses){
     if(!Object.hasOwn(actions,row.action)||!Object.hasOwn(expressions,row.face)||
       !Number.isInteger(row.x)||Math.abs(row.x)>100||!Number.isInteger(row.lift)||Math.abs(row.lift)>40||
       typeof row.flip!=='boolean')throw new Error('Check the position and direction of this pose.');
+    if(paired&&!Object.hasOwn(actions,row.reaction))throw new Error('Choose a response for the partner.');
+  }
+  const first=source.poses[0];
+  const empty=source.poses.length===1&&!first.note&&!first.ink.length&&!first.paint.length&&first.hold===2;
+  if(!empty&&source.fps!==fps)throw new Error('Match the action’s frame rate or start a new action.');
+  const insert=empty?0:source.poses.length;
+  const {rows,indices,limited}=exposureSteps(poses,motion,insert,ending,fps);
+  const ink=rows.map(sample=>{
+    const row=drawingAt(poses,sample,paired),index=sample.key;
     if(paired)return together(desk,row,{actor,partner,theme,prop},{frame,stance});
     const t=until?elapsed/until:1;
     const flight=arrive&&index<catches?{x:arrive.x*t+(1-t)*desk.width*.26,
@@ -232,13 +242,10 @@ export function drawCast(source,scene,{actor,theme,scenery,prop='none',partner='
     elapsed+=row.hold;
     return frame(desk,theme,actor,row,prop,flight);
   });
-  const first=source.poses[0];
-  const empty=source.poses.length===1&&!first.note&&!first.ink.length&&!first.paint.length&&first.hold===2;
-  if(!empty&&source.fps!==fps)throw new Error('Match the action’s frame rate or start a new action.');
-  const insert=empty?0:source.poses.length;
   const title=cast[actor].split(' · ')[0]+(paired?' and '+cast[partner].split(' · ')[0]:'');
   const name=source.name===newClip().name&&empty?title:source.name;
   return {clip:readClip({...source,name,fps,
     back:scenery&&empty&&!source.back.length?backdrop(desk,theme):source.back,
-    poses:empty?ink:[...source.poses,...ink]}),insert};
+    poses:empty?ink:[...source.poses,...ink]}),insert,indices,limited,
+    playback:{fps,poses:rows}};
 }

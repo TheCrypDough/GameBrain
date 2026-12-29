@@ -1,5 +1,6 @@
 import {actions,cast,expressions,samples} from './blocking.mjs';
 import {angles,possession} from './duet.mjs';
+import {styles,endings} from './inbetweens.mjs';
 import {palettes} from './study.mjs';
 
 export function poseDialog(e,team=false){
@@ -50,6 +51,8 @@ export function poseDialog(e,team=false){
               <option value="none">Empty hands</option><option value="letter">Letter</option><option value="orb">Orb</option>
             </select></label>
           </div>
+          <label>Between poses<select data-act="motion">${options(styles)}</select></label>
+          <label data-act="finish">Final hold<select data-act="ending">${options(endings)}</select></label>
           <label class="ce-inline"><input type="checkbox" data-act="scenery"> Skyline on blank stage</label>
         </fieldset>
         <fieldset>
@@ -79,6 +82,7 @@ export function poseDialog(e,team=false){
           <label>Across the stage<input type="range" data-act="x" min="-100" max="100" step="1"></label>
           <label>Lift or lower<input type="range" data-act="lift" min="-40" max="40" step="1"></label>
           <label class="ce-inline"><input type="checkbox" data-act="flip"> Face the other way</label>
+          <label class="ce-inline" data-act="step"><input type="checkbox" data-act="still"> Hold until the next pose</label>
         </fieldset>
         <label>Start from another sequence
           <select data-act="starter">

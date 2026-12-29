@@ -66,21 +66,31 @@ export function together(desk,row,take,{frame,stance}){
   // formats leave room to move while portrait drawings scale to fit both.
   const positions=[-home+row.x*room/100,home+across*room/100];
   const first={...row,x:0};
-  const other={...first,action:reaction,face:emotion,lift:elevation,flip:!turn};
+  const other={...first,action:reaction,face:emotion,lift:elevation,flip:!turn,
+    motion:row.motion&&{...row.motion,to:row.motion.toPartner}};
   const pair=[first,other];
   const bodies=pair.map(pose=>stance(desk,pose));
   const hands=bodies.map(({arm},i)=>({
     x:positions[i]+scale*(pair[i].flip?-1:1)*(arm[4]+13),
     y:scale*(arm[5]-11)
   }));
-  const middle={x:((hands[0].x+hands[1].x)/2-positions[0])/scale,y:(hands[0].y+hands[1].y)/2/scale-5};
+  // In a two shot, follow both moving wrists. Draw a single object, even
+  // between two different owners. Keep the same hand when the shot cuts.
+  const to=row.motion?.toHolder;
+  const passing=angle==='both'&&holder!=='off'&&to&&to!=='off'&&to!==holder;
+  const indexOf=key=>key==='lead'?0:key==='partner'?1:.5;
+  const ratio=indexOf(holder)+(passing?(indexOf(to)-indexOf(holder))*row.motion.t:0);
+  const middle={
+    x:((1-ratio)*hands[0].x+ratio*hands[1].x-positions[0])/scale,
+    y:((1-ratio)*hands[0].y+ratio*hands[1].y)/scale-20*ratio*(1-ratio)
+  };
   const result={hold:row.hold,note:row.note,ink:[],paint:[]};
   for(const [i,pose] of pair.entries()){
     const side=i?'partner':'lead';
     const close=angle===side;
     if(!close&&angle!=='both')continue;
-    const transfer=holder==='crossing'&&angle==='both'&&!i;
-    const art=frame(desk,theme,i?partner:actor,pose,holder===side||transfer?prop:'none',transfer?middle:null);
+    const transfer=(passing||holder==='crossing'&&angle==='both')&&!i;
+    const art=frame(desk,theme,i?partner:actor,pose,(!passing&&holder===side)||transfer?prop:'none',transfer?middle:null);
     const {neck,fold,lean,look}=bodies[i];
     const zoom=close?Math.min(2.42,width/378):scale;
     const headX=(lean+look*6)*(pose.flip?-1:1);
