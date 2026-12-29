@@ -28,6 +28,19 @@
 .ds-nav,.ds-head,.ds-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ds-nav{font-size:.93rem;color:var(--lo);padding-bottom:10px}
 .ds-nav a{line-height:1.45;padding:8px 0}
+.ds .ds-versions{gap:7px 12px;margin-left:12px}
+.ds .ds-versions select{width:min(265px,60vw);text-overflow:ellipsis}
+.ds .ds-versions :is(button,select){font-size:.87rem;min-height:39px;padding:7px 9px}
+.ds .ds-versions a:last-child{margin-left:0}
+.ds .ds-save{margin-top:-5px;gap:9px}
+.ds .ds-save button{color:var(--sea);font-weight:670}
+.ds-save span{font-size:.85rem;color:var(--lo);flex:1 1 84px;line-height:1.35}
+.ds .ds-error{color:#ffb7a0;overflow-wrap:anywhere}
+.ds p.ds-error{padding:15px 0;line-height:1.55}
+@media(max-width:740px){
+ .ds .ds-versions{order:1;width:100%;margin:0}
+ .ds .ds-versions select{flex:1}
+}
 .ds-nav a:last-child{margin-left:auto}
 .ds-head{margin:0 0 21px;gap:15px 24px}
 .ds-head label{display:flex;align-items:center;gap:12px;white-space:nowrap}

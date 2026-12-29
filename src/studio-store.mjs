@@ -369,10 +369,11 @@ import {playerSets,playerSchema} from './levels/player-store.mjs';
 import {crewWorkSchema} from './workspace/crew-work.mjs';
 import {staffingSchema} from './workspace/staff-store.mjs';
 import {lightTakes,lightSchema} from './light-table/store.mjs';
+import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 211;
+export const studioSchemaVersion = 212;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -626,6 +627,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 208) db.exec(lightSchema);
       if (version <= 209) db.exec(staffingSchema);
       if (version <= 210) db.exec(crewWorkSchema);
+      if (version <= 211) db.exec(designSchema);
     });
   } catch (error) {
     db.close();
@@ -950,6 +952,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const looks=projectLooks(db,write,project,workflows);
   const cels=projectCels(db,write,project,workflows);
   const pictures=lightTakes(db,write,project,library,workflows);
+  const drawingSheets=designSheets(db,write,project,library,looks,workflows);
   const levels=levelStudio(db,write,project,workflows,insertRevision,cels,pictures);
   const players=playerSets(db,write,project,workflows);
   // Each stage direction refers to the exact saved scene that prompted the brief.
@@ -1474,6 +1477,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     looks,
     cels,celMovies:celMovies(db,write,cels,library),
     lightTakes:pictures,
+    designSheets:drawingSheets,
     actors,actorShots:actorShots(db,write,actors,library),filmStage:scenes,
     stageDirection:stageDirection(db,write,scenes,workflows,project),
     landscapes,landscapeMovies:landscapeMovies(db,write,landscapes,library),

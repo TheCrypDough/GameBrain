@@ -6,15 +6,19 @@ const button=(id,title,extra='')=>`<button type="button" data-ds-${id} ${extra}>
 const range=(id,label,min,max,value)=>`<label class="ds-bar"><span>${label} <output data-ds-${id}-value>${value}%</output></span>
   <input type="range" data-ds-${id} min="${min}" max="${max}" value="${value}"></label>`;
 
-export function designContent({project,artists,crew,active,imageOptions,performers},e){
+export function designContent({project,artists,crew,active,imageOptions,performers,archive},e){
   const base='/studio/projects/'+project.id;
-  const data={artists,crew,active,performers};
+  const data={artists,crew,active,performers,archive};
   const step=(n,label)=>`<button type="button" data-ds-pick="${n}" aria-pressed="${n===0}">
       <span><small>0${n+1}</small> <b>${label}</b></span>
       <canvas width="384" height="384" aria-hidden="true"></canvas></button>`;
   return `<div class="ds" data-design-desk="${e(JSON.stringify(data))}" data-project="${base}">
   <div class="ds-nav"><a href="${base}/look">← Look Studio</a><span>/</span>
     <a href="${base}">${e(project.title)}</a>
+    <div class="ds-row ds-versions" data-ds-library-row hidden>
+      <select data-ds-versions aria-label="Project design sheets"></select>
+      ${button('more','Earlier','hidden') }<a data-ds-browse>Open</a>
+    </div>
     <a href="${base}/content/frames/animate">Light table →</a></div>
   <header class="ds-head">
     <h1>Design sheets</h1>
@@ -22,6 +26,8 @@ export function designContent({project,artists,crew,active,imageOptions,performe
     <div class="ds-row ds-files">${button('open','Add pictures') }${button('actor','3D actor') }${button('export','Sheet PNG')}</div>
   </header>
   <noscript>Use JavaScript to draw or compare pictures. <a href="${base}/workspace?job=designsheet">Open the team brief</a></noscript>
+  <p data-ds-recovery hidden class="ds-error">This version could not open. Check the Studio connection and the saved layers.
+    <a href="${base}/look/sheets">Start a new sheet</a></p>
   <div class="ds-body">
     <section aria-label="Design drawing" class="ds-board">
       <div class="ds-row ds-tools" role="group" aria-label="Drawing tools">
@@ -66,12 +72,17 @@ export function designContent({project,artists,crew,active,imageOptions,performe
     </section>
     <aside class="ds-panel" aria-label="Sheet controls">
       <label>Sheet name<input type="text" placeholder="Untitled study" data-ds-title maxlength="64" autocomplete="off"></label>
+      <div class="ds-row ds-save">
+        ${archive.enabled?button('save','Save version','disabled'):''}
+        <span data-ds-state role="status">${archive.enabled?'New sheet':'Local tab · enable the Library to save'}</span>
+      </div>
       <label>Preview and export
         <select data-ds-look>
           <option value="original">Original colors</option>
           <option value="silhouette">Silhouette · transparent art</option>
           <option value="values">Light and dark</option>
-          ${active?option('active','Project · '+active.name,e):''}
+          ${archive.pinned&&archive.pinned.id!==active?.id?option('pinned','Saved · '+archive.pinned.name+' · v'+archive.pinned.version,e):''}
+          ${active?option('active','Project · '+active.name+' · v'+active.version,e):''}
           ${Object.entries(techniques).map(([id,t])=>option(id,t.name,e)).join('')}
         </select>
       </label>
@@ -85,6 +96,7 @@ export function designContent({project,artists,crew,active,imageOptions,performe
         <div data-ds-people></div>
       </section>
       <details class="ds-help"><summary>What goes into a file?</summary>
+        <p>Save version keeps the source pictures, ink, notes, framing, guide lines, selected color treatment and art team link in this project. The version list includes earlier sheets. Opening one and saving again leaves the original in place.</p>
         <p>Sheet PNG includes the sheet name, view labels and your notes. A clean strip places three square images side by side. View PNG saves just the current image.</p>
         <p>Animation frames saves all three images as a .gbframes file for the Light table. Each lasts 12 frames at 24 fps. Empty views stay transparent. Open that file here to start from those pictures.</p>
         <p>Every download uses the current preview colors. Exports flatten images and ink. Team messages stay here unless you add them to your notes. Check permission before sharing pictures.</p>

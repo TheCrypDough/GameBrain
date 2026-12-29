@@ -4,19 +4,20 @@ import {prepare,png} from '../light-table/pictures.mjs';
 import {pose} from '../light-table/sequence.mjs';
 import {pack,unpack,maxFile} from '../light-table/file.mjs';
 import {startingLook} from '../look/profiles.mjs';
+import {versions} from './project.mjs';
 
 const desk=document.querySelector('[data-design-desk]');
 const find=k=>desk.querySelector('[data-ds-'+k+']');
-const {artists,crew,active,performers}=JSON.parse(desk.dataset.designDesk);
+const {artists,crew,active,performers,archive}=JSON.parse(desk.dataset.designDesk);
 const canvas=find('paper'),board=desk.querySelector('.ds-work'),tabs=[...desk.querySelectorAll('[data-ds-pick]')];
 const history=[],future=[],positions=['x','y','zoom'];
 const note=text=>{find('msg').textContent=text;};
 const surface=()=>subjects[find('study').value];
 const mode=()=>find('look').value;
-const look=()=>mode()==='active'?active:!['original','silhouette','values'].includes(mode())?startingLook(mode()):null;
+const look=()=>mode()==='pinned'?archive.pinned:mode()==='active'?active:!['original','silhouette','values'].includes(mode())?startingLook(mode()):null;
 const current=()=>lanes[slot];
 let lanes=tabs.map(blank),slot=0,lines=[...startLines],tool=0,gesture=null,busy=false,dirty=false;
-const keep=()=>{dirty=true;};
+const keep=()=>{dirty=true;project.changed();};
 window.addEventListener('beforeunload',event=>{
   if(dirty){event.preventDefault();event.returnValue=true;}
 });
@@ -294,7 +295,7 @@ if(crew?.runs.length){
   find('run-row').hidden=false;
   crew.runs.forEach((run,i)=>find('run').add(new Option(
     (i?'Earlier run '+(i+1):'Latest run')+' · '+run.people.length+' of 5',String(i))));
-  find('run').onchange=team;
+  find('run').onchange=()=>{keep();team();};
 }
 
 async function attempt(task){
@@ -463,7 +464,34 @@ for(const action of ['still','clean','export','frames'])find(action).onclick=()=
       download(await png(result),clean?'strip.png':'design.png');
     }
   }
-  note('Prepared a download with the current preview. The editable sheet stays in this tab.');
+  note('Prepared a download with the current preview. Use Save version to keep editable layers where available.');
 });
 
-swatches();team();refresh();desk.dataset.ready='';
+function capture(){
+  if(!lanes.some(occupied))throw new Error('Add a drawing or a picture before saving.');
+  const treatment=mode(),pinned=treatment==='pinned'||treatment==='active';
+  return {lanes,lines,name:find('title').value.trim(),study:find('study').value,
+    mode:pinned?'active':treatment,look:pinned?look().id:null,
+    workflow:crew?.id??null,mission:crew?.runs[Number(find('run').value)]?.id??null};
+}
+function recover({name,settings,mission},views){
+  lanes=views;lines=settings.lines;
+  find('study').value=settings.study;
+  find('title').value=name;
+  find('look').value=settings.mode==='active'&&archive.pinned.id!==active?.id?'pinned':settings.mode;
+  if(mission&&crew?.runs.length){
+    const selected=crew.runs.findIndex(r=>r.id===mission);
+    if(selected>=0)find('run').value=String(selected);
+  }
+}
+const project=versions({root:desk.dataset.project+'/look/sheets',archive,find,attempt,restore:recover,capture,
+  mark(message,saved=false){if(saved)dirty=false;note(message);}});
+desk.inert=true;
+const ready=await project.start();
+if(ready){
+  swatches();team();refresh();desk.dataset.ready='';
+}else{
+  desk.querySelector('.ds-body').hidden=true;
+  desk.querySelector('.ds-head').hidden=true;
+}
+desk.inert=false;

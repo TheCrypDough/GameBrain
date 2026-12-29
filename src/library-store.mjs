@@ -552,6 +552,11 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       pinVersion(projectId,pin.versionId);
       return pin;
     },
+    saveDesignPictures(name,file) {
+      if(!db.isTransaction)throw new Error('Keep the pictures with the design sheet.');
+      return saveVersion(null,{title:'Design sources · '+name,label:'Pictures and ink · layout in Design sheets',
+        tool:'GameBrain · Design sheets',rights:'Private study. Verify image rights before sharing.'},file);
+    },
     saveLightPictures(projectId,name,count,file) {
       if(!db.isTransaction)throw new Error('Keep the pictures with the take.');
       return saveVersion(null,{title:'Light table sources · '+name,label:`${count} source pictures · timing in Light table`,
