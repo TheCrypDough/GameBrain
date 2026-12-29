@@ -5,11 +5,12 @@ import {formats,guideFor,limits,mediaFor,suggestOutputs} from './plan.mjs';
 import {storyDuties,threeForms,crossFocus} from './story-meeting.mjs';
 
 const containsBook=rows=>rows.some(row=>row.kind==='book');
-const eligible=rows=>rows.length>1||containsBook(rows);
+const motion=rows=>rows.length===1&&['animation','feature','stopmotion'].includes(rows[0].kind);
+const eligible=rows=>rows.length>1||containsBook(rows)||motion(rows);
 export function sharedRule(saved){
   const rows=saved?.outputs;
   if(!rows?.length||!eligible(rows)||!rows[0].rule||rows.some(row=>row.rule!==rows[0].rule))return null;
-  return {title:(rows.length>1?'Shared rule':'Book rule')+' · Production plan v'+saved.version,body:rows[0].rule};
+  return {title:(rows.length>1?'Shared rule':motion(rows)?'Animation rule':'Book rule')+' · Production plan v'+saved.version,body:rows[0].rule};
 }
 
 // These are suggestions from the same planner as the full editor. A form
@@ -34,6 +35,12 @@ export function startTogether(store,owner,{id,seed,rule}){
 export function firstDiscussion(idea,opening){
   const draft=suggestions(idea);
   if(!draft)return opening;
+  if(motion(draft.outputs)){
+    const row=draft.outputs[0];
+    return {...opening,
+      question:`Consider one moment for ${formats[row.kind]}. ${guideFor(row).first} Offer one concrete action and one way to check it. Keep new ideas separate from the creator’s facts.`,
+      focus:'Compare two ways to show the same action. Name one risk and a small check for each. Recommend which to try first and explain why.'};
+  }
   const labels=draft.outputs.map(r=>formats[r.kind]).join(', ');
   if(threeForms(draft.outputs))return {...opening,
     team:opening.team.map(([id])=>[id,storyDuties[id]]),
@@ -52,11 +59,13 @@ export function ideaProduction(idea,saved){
 }
 
 export function kickoffTitle({outputs}){
+  if(motion(outputs))return 'What should move first?';
   if(outputs.length===1)return 'Start your book';
   return containsBook(outputs)?'Start with one scene':'What connects these pieces?';
 }
 
 function advice(rows){
+  if(motion(rows))return guideFor(rows[0]).first;
   const game=rows.some(r=>mediaFor(r.kind)==='game');
   const film=rows.some(r=>mediaFor(r.kind)==='film');
   if(containsBook(rows)){
@@ -101,7 +110,7 @@ export function sharedPanel(base,plan,e,discussion){
       <a href="${base}/production${saved?'/edit':''}">${saved?'Edit plan':'Adjust formats'}</a></div>
     <div class="is-brief">
       <ul>${outputs.map(row=>piece(row,base,saved,e)).join('')}</ul>
-      ${rule?`<div class="is-rule"><strong>${outputs.length>1?'Keep in every version':'Keep in the book'}</strong>
+      ${rule?`<div class="is-rule"><strong>${outputs.length>1?'Keep in every version':book?'Keep in the book':'Keep in every shot'}</strong>
         <p class="prose" data-shared-rule>${e(rule)}</p></div>`:''}
       ${saved?'':`<p>${e(advice(outputs))}</p>`}
       ${crews(outputs,base,saved,e)}
@@ -113,9 +122,9 @@ export function sharedPanel(base,plan,e,discussion){
       `<form data-start-together method="post" action="${base}/production/start">
           <input type="hidden" name="id" value="${plan.id}">
           <input type="hidden" name="seed" value="${plan.seed}">
-          <label>${outputs.length>1?'What must stay true across versions?':'What must stay true in the book?'} <small>Optional</small>
+          <label>${outputs.length>1?'What must stay true across versions?':book?'What must stay true in the book?':'What should stay consistent across shots?'} <small>Optional</small>
             <textarea name="rule" rows="2" maxlength="${limits.rule}" placeholder="A detail, a promise or a rule for this world"></textarea></label>
-          <div class="is-actions"><button class="action">${outputs.length>1?'Save shared plan':'Save book plan'}</button>
+          <div class="is-actions"><button class="action">${outputs.length>1?'Save shared plan':book?'Save book plan':'Save animation plan'}</button>
             ${book?`<a href="${base}/manuscript">Open manuscript</a>`:''}
             <a href="#idea-discussion">${discussion}</a></div>
           <p class="is-hint">Private plan. You choose when to brief the team.</p>

@@ -1,5 +1,5 @@
 import {formatHints,positivePitch} from './screen.mjs';
-import {formats,suggestOutputs} from '../production/plan.mjs';
+import {formats,pictureKinds,suggestOutputs} from '../production/plan.mjs';
 
 // These are editable work orders. The selected format never changes the
 // project, chooses a provider or authorizes publication.
@@ -22,18 +22,19 @@ export const lineups={
   book:        `${opening} lore @character-development-specialist fiction @continuity-editor @prose-writer @publishing-coordinator launch`,
   other:       `${opening} ${first} @overall-design-specialist @independent-evidence-reviewer launch`,
   animation:   `${opening} direction wardrobe board draw cel sound cut ${close}`,
+  stopmotion:  `${opening} direction board model miniature camera @animator @lighting-artist sound cut ${close}`,
   feature:     `${opening} direction wardrobe board model creature camera animate staging coverage dubbing sound cut ${close}`,
   filmgame:    `${opening} lore narrative design board @gameplay-designer input layout staging takeover payoff @gameplay-systems-engineer sound cut @playability-specialist ${close}`,
   adaptation:  `${opening} lore fiction adaptation narrative board play @narrative-continuity-specialist @playability-specialist launch`,
   custom:      ''
 };
-export const labels={...formats,filmgame:'Film & game',animation:'Drawn animation',feature:'3D animation',adaptation:'Book, film & game',custom:'Choose every step'};
+export const labels={...formats,filmgame:'Film & game',adaptation:'Book, film & game',custom:'Choose every step'};
 export const stepLimit=32;
 
 export function startingFormat(brief,fallback){
   const words=formatHints(positivePitch(brief));
   const kinds=suggestOutputs(words,'content').map(row=>row.kind);
-  if(kinds.includes('film')&&kinds.some(k=>['game','mmo','ar','vr'].includes(k))){
+  if(kinds.some(k=>pictureKinds.includes(k))&&kinds.some(k=>['game','mmo','ar','vr'].includes(k))){
     return kinds.includes('book')?'adaptation':'filmgame';
   }
   const first=kinds[0];
@@ -127,6 +128,7 @@ const focus={
   trailer:take('Earn the final image','@editor campaign @asset-rights-specialist','Can you match every promise to a cleared shot that the audience can actually see in the work?'),
   book:take('Change a character’s mind','@character-development-specialist fiction @continuity-editor','Point to the sentence that changes the decision. Does the character know enough at that moment?'),
   animation:take('Animate one gesture','@animation-layout-artist cel @editor','Play the poses at speed. Can you read the intention before the movement starts?'),
+  stopmotion:take('Animate one small movement','@styling-specialist miniature @continuity-editor','Does the set stay still as the character changes pose?'),
   feature:take('Stage a 3D performance','@rigging-specialist animate @cinematographer','Check the silhouette from the final camera. Do planted feet stay still as the weight shifts?'),
   filmgame:take('Show and play the same choice','@narrative-systems-designer board @gameplay-designer','Can a player discover the consequence of a choice on their own, even without seeing the film?'),
   adaptation:take('Follow one beat across formats','@prose-writer board play','Can a reader, a viewer and a player each discover the same clue, even if the film is skipped?'),

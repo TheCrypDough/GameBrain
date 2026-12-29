@@ -53,7 +53,7 @@ export function startingTeams(workflows){
     '@fashion-and-costume-designer wardrobe drape @rigging-specialist animate @blender-build-specialist',
     'Describe the garment, wind and movement most likely to cause a collision.',
     'Try the garment in Performance Studio. Inspect the shoulder, knee and hem in motion.');
-  team('miniature','animation','Plan stop motion on a tiny set',
+  team('miniature','stopmotion','Plan stop motion on a tiny set',
     'direction model miniature @animation-layout-artist @cinematographer',
     'What is the scale, material and smallest visible movement?',
     'Check two adjacent poses for scale drift and an unplanned lighting change.');

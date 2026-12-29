@@ -4,12 +4,12 @@ import {findSpecialist} from '../specialist-roster.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {workflows} from './workflows.mjs';
 import {briefLimit,pitchSuggestion} from './suggest.mjs';
-import {suggestOutputs} from '../production/plan.mjs';
+import {pictureKinds,suggestOutputs} from '../production/plan.mjs';
 import {startingFormat} from './paths.mjs';
 import {destinations} from './directory.mjs';
 
 const projectTypes={mmo:'online',ar:'spatial',vr:'spatial',interactive:'play',ad:'campaign',
-  trailer:'campaign',book:'fiction',animation:'cel',feature:'staging',adaptation:'adaptation'};
+  trailer:'campaign',book:'fiction',animation:'cel',feature:'staging',stopmotion:'miniature',adaptation:'adaptation'};
 const play=[
   [/\b(?:life sim\w*|household sim\w*|sims[- ]style|simulated lives)\b/iu,'life'],
   [/\b(?:side[- ]?scroller\w*|platformer\w*|platform game)\b/iu,'scroll'],
@@ -29,7 +29,8 @@ const starts={
   scroll:['Open platformer','Try the first gap. Adjust jump height and try it again.'],
   combat:['Open encounter','encounters'], board:['Open storyboards','content/storyboards'],
   drape:['Open Performance Studio','actors'],animate:['Open Performance Studio','actors'],coverage:['Open Film stage','film-stage'],
-  play:['Open playable film','content/playable-film'],cel:['Open Cel Studio','cels'],
+  play:['Open playable film','content/playable-film'],cel:['Open Cel Studio','cels'],duet:['Open Cel Studio','cels'],
+  miniature:['Open panels and sprites','content/frames'],
   adaptation:['Open production plan','production'],staging:['Open Film stage','film-stage'],
   characters:['Open characters','characters'],direction:['Open Look Studio','look']
 };
@@ -47,7 +48,7 @@ export function openingCrew(brief,media){
     const formats=formatHints(positive);
     const format=startingFormat(formats,'other');
     const outputs=suggestOutputs(formats,media).map(v=>v.kind);
-    const pair=outputs.includes('film')&&outputs.some(k=>['game','mmo','ar','vr'].includes(k));
+    const pair=outputs.some(k=>pictureKinds.includes(k))&&outputs.some(k=>['game','mmo','ar','vr'].includes(k));
     const genre=format==='film'?null:play.find(([match])=>match.test(formats))?.[1];
     const animated=/\b(?:3d (?:cartoon|anime|animat\w*)|animated feature|feature animation)\b/iu.test(positive)?'staging':
       /\b(?:2d animat\w*|hand.drawn|cel animat\w*)\b/iu.test(positive)?'cel':null;
@@ -55,7 +56,10 @@ export function openingCrew(brief,media){
     const explicitTask=/\b(?:deploy|export|package|publish|release|submit|port|debug|fix|troubleshoot|optimi[sz]e|test|compile)\b/iu;
     const subject=positive.split(/[.!?\n]/u)[0];
     const intent=explicitTask.test(subject)&&!/\b(?:make|create|design|prototype|build)\b/iu.test(subject)?
-      null:pair?'adaptation':['interactive','adaptation','ad','trailer','book'].includes(format)?projectTypes[format]:
+      null:pair&&outputs.includes('book')?'adaptation':
+      (pair?outputs[0]:format)==='animation'&&/\b(?:two|2) (?:animated |anime |cartoon |drawn )?(?:characters|actors|performers)\b/iu.test(positive)?'duet':
+      pair&&outputs[0]!=='film'&&pictureKinds.includes(outputs[0])?projectTypes[outputs[0]]??'board':
+      pair?'adaptation':['interactive','adaptation','ad','trailer','book','stopmotion'].includes(format)?projectTypes[format]:
       genre??(screen?animated:null)??projectTypes[format]??(/^\s*(?:a |an |my )?(?:story|tale|novel)\b/iu.test(positive)?'fiction':null);
     const ranked=formats!==brief?pitchSuggestion(formats,media,null):inferred;
     const preferred=intent??ranked.key;
@@ -79,7 +83,7 @@ export function openingCrew(brief,media){
     return {
       key:primary.key,title:work.title,lead:findSpecialist(primary.lead).name,
       members:primary.jobs.map(([id,job])=>({name:findSpecialist(id).name,job})),extras,
-      check:level?path:work.test,open,path:level?'levels?idea=1':path==='film-stage'||primary.key==='cel'?path+'?idea=1':path,
+      check:level?path:work.test,open,path:level?'levels?idea=1':path==='film-stage'||['cel','duet'].includes(primary.key)?path+'?idea=1':path,
       level,stage,
       keepTeam:primary===inferred,excerpt:brief.length>briefLimit
     };

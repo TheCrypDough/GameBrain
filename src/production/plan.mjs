@@ -1,3 +1,5 @@
+import {positivePitch,formatHints} from '../workspace/screen.mjs';
+
 // These are starting points for a creator to change. A match never installs
 // software, selects a provider, claims compatibility or authorizes a task.
 export const pitchOpenings=Object.freeze({
@@ -5,11 +7,12 @@ export const pitchOpenings=Object.freeze({
 });
 export const formats={
   game:'Game',mmo:'Online world',ar:'Augmented reality',vr:'VR or mixed reality',
-  film:'Film',series:'Series',interactive:'Playable film',ad:'Ad',trailer:'Trailer',
+  film:'Film',animation:'Drawn animation',feature:'3D animation',stopmotion:'Stop motion',
+  series:'Series',interactive:'Playable film',ad:'Ad',trailer:'Trailer',
   short:'Short video',book:'Book',other:'Custom work'
 };
 export const mediaFor=kind=>['game','mmo','ar','vr'].includes(kind)?'game':
-  ['film','series','interactive'].includes(kind)?'film':'content';
+  [...pictureKinds,'series','interactive'].includes(kind)?'film':'content';
 export const stages={study:'Look or sound study',first:'First playable or first cut',device:'On the target device',
   outside:'Outside test',candidate:'Release candidate',receipt:'Distribution receipt'};
 export const verdicts={revise:'Needs a change',pass:'Met this test',incomplete:'Could not finish'};
@@ -38,8 +41,10 @@ const devices=[
   [/\b(?:Nintendo )?Switch(?: 2)?\b/i,'nintendo-switch'],[/\bconsoles?\b/i,'console'],
   [/\b(?:mobile|phone|tablet|Quest(?: \d)?|Vision Pro|headset|cinemas?|theaters?|TV)\b/i,'']
 ];
-function tools(text){
+function tools(text,prose=false){
   const entries=Object.entries(engineNames).flatMap(([key,re])=>{
+    if(prose&&key==='brutal'&&!/\bBRUTAL\b|\b(?:in|using|use) [Bb]rutal\b|\b[Bb]rutal [Ee]ngine\b/u.test(text))return [];
+    if(prose&&key==='construct'&&!/\b(?:in|using|use) construct\b|\bconstruct (?:2|3|engine)\b/iu.test(text))return [];
     const found=re.exec(text);
     if(!found)return [];
     const suffix=/^\s*(?:(?:v(?:ersion)?|r)\s*)?\d+(?:\.\d+){0,3}(?:[abfp]\d+)?(?:-stable)?\b/i.exec(text.slice(found.index+found[0].length));
@@ -48,7 +53,58 @@ function tools(text){
   return entries.sort((a,b)=>a.index-b.index);
 }
 const unique=list=>[...new Set(list.filter(Boolean))];
+
+// Specify a medium only for a requested picture. A cartoon platformer
+// is a game. A platformer plus a cartoon short calls for two crews.
+export const pictureKinds=['film','animation','feature','stopmotion'];
+const animationTypes=[
+  ['stopmotion',/\b(?:stop[- ]?motion|claymation|puppet animation)\b/iu],
+  ['feature',/\b(?:3[ -]?d (?:character |stylized |cartoon |feature |computer )?(?:animat\w*|cartoon|anime|short|film)|cg(?:i)? animat\w*|animated feature|feature animation|pixar[- ](?:style|like))\b/iu],
+  ['animation',/\b(?:anime|cartoon|hand[- ]drawn|2[ -]?d animat\w*|cel animation|frame[- ]by[- ]frame animation)\b/iu]
+];
+const filmWords=/\b(?:movies?|films?|documentar(?:y|ies)|live[- ]action (?:shorts?|scenes?|videos?)|music videos?|short animation|animated (?:shorts?|scenes?|sequences?|features?))\b/iu;
+const gameWords=/\b(?:games?|visual novels?|multiplayer|platformers?|side[- ]?scrollers?|RPGs?|shooters?|simulators?|roguelikes?|puzzlers?|RTS|FPS)\b/iu;
+const commercial=/\b(?:trailers?|ads?|adverts?|teasers?|commercials?|advertisements?|promos?|series|episodes?|short videos?|social videos?)\b/iu;
+function picture(text){
+  if(commercial.test(text))return;
+  if(/\b(?:books?|novels?) (?:about|of|on|with)\b/iu.test(text))return;
+  const style=animationTypes.find(([,re])=>re.test(text));
+  const explicit=filmWords.test(text)||/\b(?:anime|cartoon|animated) (?:short|scene)\b/iu.test(text);
+  const detail=gameWords.test(text)||/\b(?:assets?|models?|sprites?|avatars?|characters?|textures?|costumes?|shaders?|logos?|icons?|MMO\w*)\b/iu.test(text);
+  if(style&&(explicit||!detail||!gameWords.test(text)&&/\b(?:cartoon|anime|animation) (?:about|with|where|featuring)\b/iu.test(text)))return style;
+  if(filmWords.test(text))return ['film',filmWords];
+}
+
+// Only split a list when the next phrase names another deliverable.
+// Device pairs, version numbers and "life with a cartoon character"
+// must stay with the work they describe.
+function startsPiece(tail){
+  const title=tail.replace(/^\s*(?:(?:and|plus|then)\s+){0,2}(?:(?:make|create|cut|produce|build|animate|plan|include|add)\s+)?/iu,'')
+    .replace(/^(?:(?:an?|the|my|our|its|their|that|this)\s+)?/iu,'')
+    .replace(/^(?:(?:\d+[- ]second|interactive|feature|standalone|playable|vertical|short|social|TV|stylized|futuristic|photorealistic|realistic|companion|launch|promo|official|theatrical)\s+){1,3}/iu,'');
+  if(/^(?:(?:3[ -]?d|2[ -]?d|anime|cartoon|stop[- ]?motion) )?(?:animated |cartoon |anime )?(?:characters?|sprites?|icons?|assets?|textures?|avatars?|heroes?|costumes?|objects?|backgrounds?|cutscenes?)\b/iu.test(title))return false;
+  if(/^(?:books?|novels?|films?|movies?|shorts?|games?|AR|VR|XR|augmented reality|virtual reality|ads?|trailers?|teasers?|series|MMO(?:RPG)?|commercials?|platformers?|video games?|animation|music video)\b/iu.test(title))return true;
+  if(/^(?:iOS|Android|PC|desktop|mobile|browser|console|web)\s+(?:game|platformer|RPG|shooter)\b/iu.test(title))return true;
+  if(/^(?:live[- ]action|animated) (?:scene|feature|film|short)\b/iu.test(title))return true;
+  return /^(?:2[ -]?d|3[ -]?d|hand[- ]drawn|anime|cartoon|stop[- ]?motion|claymation)\b(?=\s+(?:animat\w*|cartoon|anime|short|scene|film|movie|feature|and|plus|with|for|about|at|in|set|on|where)\b|[.,;!?]|$)/iu.test(title);
+}
+
+function portions(vision){
+  const parts=[];
+  for(const phrase of vision.split(/[.!?](?=\s|$)|[;\n]/u)){
+    let from=0;
+    for(const match of phrase.matchAll(/,|\b(?:and|plus|with|then)\b|\+/giu)){
+      const start=match.index+match[0].length;
+      if(!startsPiece(phrase.slice(start)))continue;
+      parts.push(phrase.slice(from,match.index));
+      from=start;
+    }
+    parts.push(phrase.slice(from));
+  }
+  return parts;
+}
 function kinds(text){
+  text=formatHints(text);
   const found=[];
   const scan=(kind,re)=>{const index=text.search(re);if(index>=0)found.push({index,kind});return index>=0};
   // “A game about a lost book” and “a novel mechanic” aren't requests for a manuscript.
@@ -62,31 +118,34 @@ function kinds(text){
   scan('ad',/\b(?:ads?|adverts?|commercials?|advertisements?|promo spots?)\b/i);
   scan('trailer',/\b(?:trailers?|teasers?)\b/i);
   scan('short',/\b(?:short videos?|social videos?|shorts|reels?)\b/i);
-  if(!interactive||/\b(?:standalone|feature|short|linear) (?:movies?|films?)\b/i.test(text))
-    scan('film',/\b(?:movies?|films?|documentar(?:y|ies))\b/i);
-  const embedded=/\b(?:trailer|ad|advert|teaser|commercial) (?:of|for) (?:a |the )?/i.test(text);
-  if(!online&&!embedded&&(!(ar||vr)||/\b(?:and|plus|with) (?:an? )?(?:AR|VR|XR|game|platformer)\b/i.test(text)))
-    scan('game',/\b(?:games?|visual novels?|multiplayer|platformers?|side[- ]?scrollers?|RPGs?|shooters?|simulators?|roguelikes?|puzzlers?|RTS|FPS)\b/i);
+  const embedded=/\b(?:trailer|ad|advert|teaser|commercial) (?:of|for) (?:a |the )?/iu.test(text);
+  if(!embedded&&(!interactive||/\b(?:standalone|feature|short|linear) (?:movies?|films?)\b/iu.test(text))){
+    const requested=picture(text);
+    if(requested)scan(...requested);
+  }
+  const subject=found.some(f=>pictureKinds.includes(f.kind))&&/\bfor (?:an? |the )?(?:\w+ )?(?:game|platformer|shooter|rpg)\b/iu.test(text);
+  if(!online&&!embedded&&!subject&&(!(ar||vr)||/\b(?:and|plus|with) (?:an? )?(?:AR|VR|XR|game|platformer)\b/iu.test(text)))
+    scan('game',gameWords);
   return found.sort((a,b)=>a.index-b.index).map(f=>f.kind);
 }
 export function suggestOutputs(vision,media){
   // Split coordinated formats only when a new format starts the phrase.
   // “iOS and Android” stays intact, as do “Game in Godot 4.8” and tool names.
-  const pieces=vision.split(/(?:[.!?](?=\s|$)|[;\n]|(?:,|\b(?:and|plus|with)\b|\+)\s*(?:(?:and|plus)\s+)?(?=(?:(?:an?|the|my|our)\s+)?(?:(?:\d+[- ]second|interactive|feature|standalone|playable|vertical|short|social)\s+)?(?:books?|novels?|films?|movies?|shorts?|games?|AR|VR|XR|augmented reality|ads?|trailers?|teasers?|series|MMO(?:RPG)?|commercials?|platformers?)\b))/iu),groups=new Map();
+  const pieces=portions(positivePitch(vision)),groups=new Map();
   for(const piece of pieces){
     for(const kind of kinds(piece))groups.set(kind,((groups.get(kind)||'')+' '+piece).trim());
   }
   if(!groups.size)groups.set(media==='game'?'game':media==='film'?'film':'other',vision);
   const rows=[];
   for(const [kind,portion] of groups){
-    const text=groups.size===1?vision:portion;
+    const text=groups.size===1?positivePitch(vision):portion;
     const row=firstOutput(kind);
     if(mediaFor(kind)==='game'){
-      const engines=tools(text);
+      const engines=tools(text,true);
       if(engines.length===1)row.tool=engines[0].name;
     }else row.tool=text.match(/\b(?:Blender|DaVinci Resolve|Premiere Pro|Final Cut Pro|After Effects)(?: \d+(?:\.\d+)*)?\b/i)?.[0]||'';
     const devicesHere=unique(devices.map(([re])=>text.match(re)?.[0]));
-    const channels=unique(text.match(/\b(?:Steam(?! Deck)|Epic Games Store|Google Play|App Store|GameBrain|itch\.io|YouTube|Instagram|TikTok|TV|cinemas?|broadcast)\b/gi)||[]);
+    const channels=unique(text.match(/\b(?:Steam(?!\s+(?:Deck|effects?|cloud|rising|engine|from|rises|vents|pours|hiss)\b)|Epic Games Store|Google Play|App Store|GameBrain|itch\.io|YouTube|Instagram|TikTok|TV|cinemas?|broadcast)\b/gi)||[]);
     row.target=devicesHere.join(', ').slice(0,limits.target);
     row.channel=channels.join(', ').slice(0,limits.channel);
     rows.push(row);
@@ -98,7 +157,7 @@ export function caption(row){
   if(row.name!==formats[row.kind])return formats[row.kind];
   return row.target||row.channel||row.tool||({
     mmo:'Shared world test',ar:'Surface placement',vr:'Reach and movement',game:'Core loop',
-    film:'First cut',ad:'One offer',trailer:'First look',short:'Opening hook',interactive:'First decision',
+    film:'First cut',animation:'First drawings',feature:'First performance',stopmotion:'First pose sequence',ad:'One offer',trailer:'First look',short:'Opening hook',interactive:'First decision',
     series:'Pilot',book:'First chapter',other:'First study'
   })[row.kind];
 }
@@ -141,6 +200,24 @@ const direction={
     roles:['screenwriter','storyboard-artist','casting-director','blender-camera-and-shots-specialist','film-delivery-specialist'],
     first:'Cut one turning point. Let the audience notice what changed without an explanation.',
     checks:['Watch the scene muted, then listen without the picture.','Compare the cut with one earlier reaction. Check continuity and timing.','Play the master end to end with captions, sound and credits on the intended screen.']
+  },
+  animation:{
+    crew:['animation-layout-artist','cel-animator','compositor'],
+    roles:['storyboard-artist','2d-artist','color-gradients-specialist','editor','film-delivery-specialist'],
+    first:'Choose one action. Draw the anticipation, contact and recovery. Play the held poses at the intended speed.',
+    checks:['Is the action clear as a silhouette?','Count the frames to contact. Does the sound land there?','Compare the saved drawing, final frame and the exported cut.']
+  },
+  feature:{
+    crew:['character-modeler','rigging-specialist','animator','blender-camera-and-shots-specialist'],
+    roles:['film-director','lighting-artist','compositor','rendering-and-shader-specialist','editor','film-delivery-specialist'],
+    first:'Block one gesture, place the camera and try the motion on the rig before lighting the shot.',
+    checks:['Do feet and props stay planted through contact?','Can you read the expression at the final framing?','Check motion, cloth and shadows on a short render at delivery speed.']
+  },
+  stopmotion:{
+    crew:['styling-specialist','blender-build-specialist','animator','blender-camera-and-shots-specialist'],
+    roles:['animation-layout-artist','lighting-artist','editor','film-delivery-specialist'],
+    first:'Lock the camera and light. Mark the starting pose and shoot one short move with a deliberate hold.',
+    checks:['Does a stationary edge stay still?','Play the images in order and check the pace of every hold.','Check the final cut for accidental flicker, slipping feet and visible support rigs.']
   },
   series:{
     crew:['screenwriter','film-director','narrative-continuity-specialist'],
