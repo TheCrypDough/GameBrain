@@ -334,9 +334,11 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
   }
   // Only the worker supplies an active lineup token. Re-open the exact
   // project slots, never accept caller-supplied excerpts or source labels.
-  function joinTransfers(p,body,token){
+  function joinTransfers(p,body,token,reviewed){
     check(token!==undefined&&uuid(body?.stage?.id));
-    return writePlan(p,body,token,undefined,true);
+    // Only a live handoff decision can supply excerpts revalidated in
+    // this transaction. The request itself contains references only.
+    return writePlan(p,body,token,undefined,reviewed??true);
   }
   function reviewInputs(p,parent,input,prior){
     fields(input,'key','drop','direction');
@@ -415,10 +417,10 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
         check(parent!==null,'Choose a previous workflow.');
         // Retried saves must work even when a newer mission has pushed
         // this task out of the live list. The request and parent still bind.
-        const choices=prior?JSON.parse(prior.definition).inputs??[]:joining?
+        const choices=prior?JSON.parse(prior.definition).inputs??[]:Array.isArray(joining)?joining:joining?
           replies(p,body.stage.id).groups.flatMap(group=>group.parts):availableParts(p,parent,take);
         plan.inputs=selectedParts(choices,take);
-        if(joining)check(plan.inputs[0].source?.workflow===parent&&
+        if(joining===true)check(plan.inputs[0].source?.workflow===parent&&
           plan.inputs.every(row=>row.source?.lineup===body.stage.id&&row.source.position<body.stage.position),
           'A source moved. Check the handoffs.',409);
         check(draft(plan).question.length<=specialistMessageLimit,'Remove a field or shorten the request to fit one Canvas message.');

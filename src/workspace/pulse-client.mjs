@@ -120,9 +120,9 @@ function fillStep(row,step,brief,base){
     }
     detail.append(names);
     parts.push(state,meter,tools);
-    if(step.incoming)for(const {position,mission:from,fields} of step.incoming.sources??[step.incoming]){
+    if(step.incoming)for(const {position,mission:from,fields,revision} of step.incoming.sources??[step.incoming]){
       const receipt=node('p','','pr-received');
-      receipt.append(link('From step '+position,base+'/missions/'+from),
+      receipt.append(link('From step '+position+(revision?' · revised v'+revision:''),base+'/missions/'+from),
         ' · '+fields.map(f=>f.author+' / '+f.label).join(' · '));
       parts.push(receipt);
     }

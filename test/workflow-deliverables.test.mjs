@@ -286,8 +286,9 @@ test('manual handoffs show and apply the destination direction to that step alon
 });
 
 async function gateTeam(t,mode='yolo'){
+  let takes=0;
   const setup=await localCrewHost(t,'board',false,mode,data=>{
-    if('intent' in data)data.intent='The snow remains hidden.';
+    if('intent' in data)data.intent=takes++?'The snow catches the light.':'The snow remains hidden.';
   });
   const {s,p,runner,worker}=setup;
   const id=s.workflows.lineups.save(p,{kind:'custom',request:randomUUID(),title:'A silent crossing',piece:null,
@@ -365,6 +366,90 @@ test('a review holds a joined step through auto, pause, resume and a private ret
   assert.equal(room().rows[2].work.id,next.id);
   assert.equal(studioWorkReview(s,p,'workflow.'+next.id).question,question);
   assert.equal(s.producer.advance(runner),false);
+});
+
+async function returnToGate(t){
+  const ctx=await gateTeam(t);
+  const {s,p,room,book,runner,dispatch,ticks}=ctx;
+  dispatch();
+  await ticks();
+  const review=room().rows[2].transfer.review;
+  const read=()=>book.view(p,review,runner);
+  const answer=book.decide(p,{kind:'review-handoff',review,request:randomUUID(),stamp:read().stamp,
+    action:'revise',index:0,ask:'Private suggestion to the director.'},runner);
+  const subject='workflow.'+answer.id,draft=studioWorkReview(s,p,subject);
+  const mission=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId:s.missions.scope(p).id,requestId:randomUUID(),
+    roleIds:draft.crew,studioWork:subject,reviewDraft:draft,question:draft.question},()=>{});
+  const pending=read().stamp;
+  await ticks();
+  return {...ctx,answer,review,mission,read,pending};
+}
+
+test('a revised handoff replaces only the chosen field from the same author under a fresh preview',async t=>{
+  const {p,s,id,runner,book,room,review,mission,answer,read,pending}=await returnToGate(t);
+  const {fields,stamp}=read();
+  const option=fields[0].options.find(part=>part.value==='The snow catches the light.');
+  assert.ok(option);
+  assert.equal(option.mission,mission);
+  assert.equal(fields[1].options.length,0);
+  const ref=sourceKey(option),picks=[[0,ref]];
+  const preview=body=>book.preview(p,{kind:'preview-handoff',review,stamp,picks,...body},runner);
+  assert.throws(()=>preview({stamp:pending}));
+  for(const invalid of [[],[[0,sourceKey(fields[0].part)]],[[1,ref]],[[0,ref],[0,ref]],[[0,ref,'invented']]]){
+    assert.throws(()=>preview({picks:invalid}));
+  }
+  const {proof,question}=preview();
+  assert.ok(question.includes(option.value)&&question.includes(fields[1].part.value));
+  assert.ok(!question.includes(fields[0].part.value)&&!question.includes('Private suggestion'));
+  const pass={kind:'review-handoff',action:'release',request:randomUUID(),review,stamp,picks,proof};
+  const send=body=>book.decide(p,{...pass,...body},runner);
+  assert.throws(()=>send({proof:'f'.repeat(64)}));
+  assert.throws(()=>send({picks:[[1,ref]]}));
+  assert.equal(room().rows[2].transfer.state,'held');
+  const delivered=send();
+  assert.deepEqual(send(),delivered);
+  assert.throws(()=>send({proof:'f'.repeat(64)}));
+  const work=s.workflows.open(p,delivered.id);
+  assert.deepEqual(work.plan.inputs.map(sourceKey),[ref,sourceKey(fields[1].part)]);
+  assert.equal(work.plan.inputs[0].replaces.workflow,answer.id);
+  assert.equal(studioWorkReview(s,p,'workflow.'+work.id).question,question);
+  const pulse=s.producer.updates(p,id).steps.find(r=>r.position===3);
+  assert.equal(pulse.incoming.sources[0].mission,mission);
+  assert.ok(!JSON.stringify(pulse).includes(option.value));
+});
+
+test('a revised handoff excludes requests marked for changes and invalidates the previous choice',async t=>{
+  const {s,p,runner,book,review,answer,read}=await returnToGate(t);
+  const {stamp,fields}=read();
+  const picks=[[0,sourceKey(fields[0].options[0])]];
+  const {proof}=book.preview(p,{kind:'preview-handoff',stamp,review,picks},runner);
+  s.workflows.decide(p,answer.id,{base:null,state:'changes',result:'Change this beat again.',revisionId:null});
+  assert.equal(read().fields[0].options.length,0);
+  const pass={kind:'review-handoff',review,stamp,request:randomUUID(),action:'release',picks,proof};
+  assert.throws(()=>book.decide(p,pass,runner),/changed/);
+  assert.throws(()=>book.decide(p,{...pass,stamp:read().stamp},runner),/changed/);
+});
+
+test('a revised handoff can be compared on a phone and released from the exact preview',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+  const {p,s,runner,room,review,read}=await returnToGate(t);
+  const {page,errors}=await visit(t,s,p,'lineups?handoff='+review,true,undefined,runner);
+  const ho=name=>page.locator('[data-ho-'+name+']');
+  await page.setViewportSize({width:375,height:812});
+  const ref=sourceKey(read().fields[0].options.find(part=>part.value==='The snow catches the light.'));
+  const chosen=page.locator('[data-ho-choice][value="'+ref+'"]');
+  assert.equal(await ho('choice').first().isChecked(),true);
+  await chosen.check();
+  await page.waitForFunction(()=>document.querySelector('[data-ho-preview]').textContent.includes('catches the light'));
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await ho('choice').first().check();
+  assert.equal(await ho('preview').textContent(),read().question);
+  await chosen.check();
+  await ho('release').click();
+  await page.waitForURL(/lineups\?room=/u);
+  const result=room().rows[2].work;
+  assert.equal(sourceKey(s.workflows.open(p,result.id).plan.inputs[0]),ref);
+  assert.deepEqual(errors,[]);
 });
 
 test('stopping pending work invalidates a held handoff',async t=>{

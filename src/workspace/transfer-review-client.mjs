@@ -6,11 +6,58 @@ export function handoffReviewClient(root,path,send,issue){
   const release=get('release'),form=get('revise'),ask=get('ask'),field=get('field'),error=get('error');
   let busy=false,done=false,uncertain=false;
   const request=root.dataset.wsId;
+  const radios=[...box.querySelectorAll('[data-ho-choice]')];
+  const preview=get('preview'),original=preview.textContent,status=get('status'),caption=status.textContent;
+  let generation=0,ready=true,chosen=null;
+  function selections(){
+    return radios.filter(node=>node.checked&&node.value).map(node=>[Number(node.dataset.hoChoice),node.value]);
+  }
+  const matches=()=>JSON.stringify(chosen?.picks??[])===JSON.stringify(selections());
+  const sync=()=>{release.disabled=!ready||!matches()||!!(form&&!form.hidden);};
+  async function refresh(){
+    const turn=++generation,picks=selections();
+    ready=false;
+    chosen=null;
+    error.textContent='';
+    preview.textContent='';
+    sync();
+    if(!picks.length){
+      ready=true;
+      preview.textContent=original;
+      status.textContent=caption;
+      sync();
+      return;
+    }
+    status.textContent='Checking the selected replies…';
+    try{
+      const result=await send(path+'/transfers',{kind:'preview-handoff',stamp,review,picks});
+      if(turn!==generation)return;
+      if(result?.stamp!==stamp||result.review!==review||typeof result.question!=='string'||
+        !/^[a-f0-9]{64}$/u.test(result.proof))throw new Error('Reopen the review to check these answers.');
+      chosen={picks,proof:result.proof};
+      preview.textContent=result.question;
+      preview.closest('details').open=true;
+      status.textContent=picks.length===1?'Using one revised answer.':'Using '+picks.length+' revised answers.';
+      ready=true;
+      sync();
+    }catch(failure){
+      if(turn!==generation)return;
+      status.textContent='These answers have not been confirmed.';
+      issue(error,failure);
+    }
+  }
+  for(const radio of radios){
+    radio.checked=radio.defaultChecked;
+    radio.onchange=refresh;
+    radio.disabled=false;
+  }
   async function submit(action){
     if(busy||done||action==='release'&&form&&!form.hidden)return;
     const revise=action==='revise';
+    if(!revise&&(!ready||!matches()))return;
+    if(revise&&selections().length&&!confirm('Save this private request instead? Your choices here will reset to the original answers.'))return;
     const body={kind:'review-handoff',action,request,review,stamp,
-      ...(revise&&{index:Number(field.value),ask:ask.value})};
+      ...(revise?{index:Number(field.value),ask:ask.value}:chosen)};
     error.textContent='';
     busy=true;
     box.inert=true;
@@ -30,7 +77,7 @@ export function handoffReviewClient(root,path,send,issue){
       error.scrollIntoView({block:'nearest'});
     }
   }
-  release.disabled=false;
+  sync();
   release.onclick=()=>submit('release');
   if(form){
     function update(){
@@ -39,6 +86,7 @@ export function handoffReviewClient(root,path,send,issue){
     }
     field.onchange=update;
     for(const button of box.querySelectorAll('[data-ho-select]')){
+      button.disabled=false;
       button.onclick=()=>{
         if(!form.hidden&&field.value!==button.dataset.hoSelect&&ask.value.trim()){
           error.textContent='Clear the current question or finish this request before selecting another answer.';
@@ -56,7 +104,7 @@ export function handoffReviewClient(root,path,send,issue){
       if(ask.value.trim()&&!confirm('Discard the unsaved revision request?'))return;
       ask.value='';
       form.hidden=true;
-      release.disabled=false;
+      sync();
       release.focus();
     };
     form.onsubmit=event=>{
@@ -65,12 +113,13 @@ export function handoffReviewClient(root,path,send,issue){
     };
   }
   window.addEventListener('beforeunload',event=>{
-    if(!done&&(busy||ask?.value)){
+    if(!done&&(busy||ask?.value||selections().length)){
       event.preventDefault();
       event.returnValue=true;
     }
   });
   window.addEventListener('pageshow',event=>{
     if(event.persisted&&(done||uncertain||busy))location.reload();
+    else if(radios.length&&!matches())refresh();
   });
 }
