@@ -481,6 +481,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'crew-matches.mjs','workspace/team-matches.mjs','workspace/genre-teams.mjs','workspace/starting-teams.mjs','workspace/starting-teams-client.mjs',
   'rule-lab/evidence.mjs',
   'rule-lab/review-client.mjs','rule-lab/summary.mjs',
+  'rule-lab/cuts.mjs',
   'rule-lab/boot.mjs','rule-lab/play.mjs','rule-lab/scene.mjs',
   'rule-lab/client.mjs','rule-lab/visuals.mjs','rule-lab/checks.mjs','rule-lab/boards.mjs','rule-lab/journeys.mjs',
   'workspace/wording.mjs','workspace/correction-client.mjs','workspace/brief-check-client.mjs','workspace/client.mjs','workspace/connections/picker.mjs','workspace/connections/preview.mjs','workspace/meeting-client.mjs','workspace/conversation-client.mjs','workspace/menu-hints.mjs','workspace/choice-client.mjs','workspace/deliveries.mjs','workspace/write-copy.mjs','workspace/card-preview.mjs','workspace/try-trailer.mjs','workspace/card-layout.mjs','workspace/reading.js','workspace/critique-client.mjs',

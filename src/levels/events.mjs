@@ -11,6 +11,18 @@ const landscape=[
   ['stop-1','Reach the first stop'],['stop-2','Reach the second stop'],['stop-3','Complete the route']
 ];
 export const levelEvents={
+  puzzle:[['first-switch','Press the first switch'],['solved','Match the target pattern']],
+  tactics:[['safe','Commit to a safe exit'],['exposed','End a turn in the storm'],['wait','Wait in place']],
+  squad:[['recall','Recall the right unit'],['missed-order','Miss the recall'],['across','Finish the crossing']],
+  survival:[['buy','Pay for the item'],['save','Keep the supplies'],['shortage','Run out of supplies'],['home','Get home']],
+  runmap:[
+    ['key','Find the key'],['resume','Reload the checkpoint'],['claim','Take the side path'],
+    ['skip','Pass the side path'],['unlock','Open the lock'],['restart','Keep the reward on restart']
+  ],
+  racing:[
+    ['first-gate','Count the first gate'],['missed-gate','Cross a wrong gate or reverse'],
+    ['rejoin','Return to the track'],['lap','Complete the lap']
+  ],
   landscape,
   walkvisit:[...landscape,...meeting],
   walkpromise:[...landscape,...promise],

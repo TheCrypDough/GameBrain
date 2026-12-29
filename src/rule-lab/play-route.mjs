@@ -1,10 +1,11 @@
 import {StudioError} from '../studio-fields.mjs';
 import {releaseGame} from '../figure/game-release.mjs';
 import {standalone} from '../figure/portable.mjs';
+import {cinematicSource} from '../game-cinematics.mjs';
 import {controls} from './play-page.mjs';
 
 export function offlineRules({game}){
-  return standalone('challenge',e=>controls(game,e));
+  return standalone('challenge',e=>controls(game,e),game.key);
 }
 
 export async function serveChallenge(project,id,action,tools){
@@ -30,6 +31,15 @@ export async function serveChallenge(project,id,action,tools){
   if(action==='play-rules'){
     if(request.method!=='GET')throw new StudioError('Play the saved rules.',405);
     const challenge={...reviews.offer(p,id),canBuild:project.media==='game'&&capabilities.web};
+    if(challenge.revision&&challenge.canBuild&&capabilities.library){
+      // A previous build is immutable. Never promise cues missing from it.
+      try{
+        const {build}=store.revisionWebBuild(p,challenge.revision);
+        const {kind}=await cinematicSource(tools.webBuilds,build);
+        challenge.film=kind==='level'?'ready':'earlier';
+      }catch{challenge.film='unavailable';}
+      check();
+    }
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
     return page(response,render({project,challenge}));
   }
