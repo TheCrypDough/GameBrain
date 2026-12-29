@@ -1,0 +1,244 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {once} from 'node:events';
+import {readFile} from 'node:fs/promises';
+import * as T from 'three';
+import {createStudioServer} from '../src/studio-server.mjs';
+import {openStudio} from '../src/studio-store.mjs';
+import {workflows} from '../src/workspace/workflows.mjs';
+import {styleTeams} from '../src/workspace/style-teams.mjs';
+import {sets,defaults,rehearse,improvements,view,wallCoverage} from '../src/set-lab/plan.mjs';
+import {shot} from '../src/set-lab/geometry.mjs';
+import {setGlb} from '../src/set-lab/model.mjs';
+
+const check=(key,v={})=>rehearse(key,{...defaults(key),...v});
+const close=(x,y)=>assert.ok(Math.abs(x-y)<.00001,x+' ≠ '+y);
+const readGlb=bytes=>{
+  assert.equal(bytes.toString('ascii',0,4),'glTF');
+  assert.equal(bytes.readUInt32LE(8),bytes.length);
+  const len=bytes.readUInt32LE(12);
+  const model=JSON.parse(bytes.toString('utf8',20,20+len));
+  const raw=bytes.subarray(28+len);
+  assert.equal(raw.length,model.buffers[0].byteLength);
+  return {model,raw};
+};
+
+test('a photo contact projects back to the chosen floor pixel and screen horizon',()=>{
+  for(const x of [10,52,94])for(const horizon of [24,49,70])for(const lens of [18,35,85]){
+    const trial=check('platefit',{x,horizon,lens,y:89});
+    const {rotation,yfov,at}=shot(T,trial,0);
+    const camera=new T.PerspectiveCamera(yfov*180/Math.PI,16/9,.025,260);
+    camera.position.set(...at);camera.quaternion.copy(rotation);camera.updateMatrixWorld();
+    const projected=new T.Vector3(...trial.placement.point).project(camera);
+    close((projected.x+1)*50,x);close((1-projected.y)*50,89);
+    close((1-new T.Vector3(0,at[1],-10).project(camera).y)*50,horizon);
+  }
+  assert.throws(()=>check('platefit',{y:47}),/below/);
+  assert.throws(()=>check('platefit',{x:0}));
+  assert.throws(()=>check('platefit',{link:'anything'}));
+});
+
+test('wall clearances cover both travel extremes, including a tight fit and a height failure',()=>{
+  const trial=check('vstage');
+  const {needWidth,needHeight}=wallCoverage(trial.settings);
+  const exact=check('vstage',{width:needWidth,roof:needHeight});
+  assert.ok(!exact.warn);
+  close(view(trial,0).at[0],-1.5);
+  close(view(trial,24).at[0],1.5);
+  close(view(trial,48).at[0],-1.5);
+  for(const params of [{width:needWidth-1},{roof:needHeight-1},{width:1300},{width:900,roof:270}]){
+    const trial=check('vstage',params);
+    assert.ok(trial.warn);
+    const changes=improvements(trial);
+    assert.ok(changes.length);
+    for(const {values} of changes)assert.ok(!check('vstage',{...trial.settings,...values}).warn);
+  }
+});
+
+test('model advice is achievable and a future exception changes one object group',()=>{
+  const original=check('lowmesh');
+  assert.equal(original.scene.count,452);
+  const best=improvements(original)[0];
+  assert.ok(best);
+  const alternative=check('lowmesh',best.values);
+  assert.equal(alternative.scene.count,396);
+  assert.equal(original.settings.sides,'8');
+  assert.equal(check('lowmesh',{level:'lod'}).scene.count,152);
+  assert.deepEqual(improvements(check('lowmesh',{budget:30})),[]);
+  assert.throws(()=>check('lowmesh',{far:450}));
+  for(const form of ['rail','fork','ring'])for(const [exception,group] of [
+    ['beacon','Service beacon'],['bay','Middle bay'],['tower','Signal tower']]){
+    const a=check('futurekit',{exception,form}),b=check('futurekit',{exception,form,variation:'missing'});
+    assert.notDeepEqual(a.scene.parts,b.scene.parts);
+    const others=scene=>scene.parts.filter(p=>p.group!==group);
+    assert.deepEqual(others(a.scene),others(b.scene));
+    assert.deepEqual(check('futurekit',{exception,form,light:'off'}).scene.parts,a.scene.parts);
+  }
+});
+
+test('GLBs contain actual model triangles, finite normals, ground pivots and the rehearsed camera',()=>{
+  for(const key of Object.keys(sets))for(const opts of key==='lowmesh'?[{},{level:'lod'}]:[{}]){
+    const trial=check(key,opts);
+    const {model,raw}=readGlb(setGlb(key,trial.settings));
+    const floats=i=>{
+      const a=model.accessors[i],view=model.bufferViews[a.bufferView];
+      return Array.from({length:view.byteLength/4},(_,j)=>raw.readFloatLE(view.byteOffset+4*j));
+    };
+    let count=0;
+    const beacon=model.nodes.find(n=>n.name==='Service beacon');
+    close(beacon.translation[1],0);
+    let height=0,min=Infinity;
+    for(const [i,mesh] of model.meshes.entries())for(const item of mesh.primitives){
+      const xyz=floats(item.attributes.POSITION),normals=floats(item.attributes.NORMAL);
+      assert.ok(xyz.every(Number.isFinite));
+      assert.equal(xyz.length,normals.length);
+      for(let k=0;k<normals.length;k+=3){
+        close(Math.hypot(...normals.slice(k,k+3)),1);
+        if(beacon.mesh===i){height=Math.max(height,xyz[k+1]);min=Math.min(min,xyz[k+1]);}
+      }
+      count+=xyz.length/9;
+    }
+    close(min,0);close(height,1.8);
+    assert.equal(count,trial.scene.count);
+    assert.deepEqual(model.extras.gamebrainSet.settings,trial.settings);
+    assert.equal(model.cameras.length,1);
+    if(key==='platefit'){assert.equal(model.animations,undefined);continue;}
+    const [path,rot]=model.animations[0].samplers;
+    const times=floats(path.input),pos=floats(path.output),q=floats(rot.output);
+    assert.equal(times.length,49);
+    for(let i=0;i<=48;i++){
+      close(times[i],i/24);
+      const step=shot(T,trial,i);
+      step.at.forEach((v,j)=>close(pos[i*3+j],v));
+      close(Math.abs(new T.Quaternion(...q.slice(4*i,4*i+4)).dot(step.rotation)),1);
+    }
+  }
+});
+
+const project=(s,media)=>s.createProject({media,title:'Route',creator:'Crew',description:'In progress'});
+function plan(key,solo=false){
+  const {jobs,goal,test,lead}=workflows.get(key),brief='Unshared notes. Do not include in the export.';
+  const role=styleTeams.find(t=>t.key===key).role;
+  return solo?{key:'solo',role,brief}:{key,jobs,goal,test,lead,brief};
+}
+const save=(plan,parent=null)=>({request:randomUUID(),parent,plan});
+
+test('all four specialists accept a checked pair of decisions alone and with a connected crew',t=>{
+  const s=openStudio(':memory:'),p=project(s,'game'),w=s.workflows;
+  t.after(()=>s.close());
+  for(const key of Object.keys(sets))for(const solo of [true,false]){
+    const {id}=w.save(p,save(plan(key,solo)));
+    const {settings,facts}=check(key);
+    const packet={settings,facts,request:randomUUID(),replace:false,wire:!solo};
+    const child=w.exposure.save(p,id,packet);
+    const checkChild=w.exposure.inspect(p,child.id);
+    assert.equal(checkChild.connected,!solo);
+    assert.deepEqual(checkChild.saved.settings,settings);
+    assert.deepEqual(Object.fromEntries(checkChild.existing.map(r=>[r.key,r.value])),facts);
+    assert.equal(checkChild.existing.length,2);
+    assert.throws(()=>w.exposure.save(p,id,{...packet,facts:{...facts,claim:'verified'}}),{status:409});
+    assert.equal(w.exposure.inspect(p,id).saved,null);
+  }
+  assert.equal(s.missions.list(p,10).length,0);
+});
+
+async function host(t,options={}){
+  const s=openStudio(':memory:'),p=project(s,'game'),q=project(s,'film'),key=randomUUID();
+  const server=createStudioServer({store:s,accessKey:key,missionDispatch:false,...options}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(()=>{server.closeAllConnections();server.close();s.close();});
+  const origin='http://127.0.0.1:'+server.address().port;
+  let cookie='';
+  const send=(path,body,from=origin)=>fetch(origin+path,{redirect:'manual',
+    headers:{cookie,origin:from,accept:'application/json'},...(body?{method:'POST',body:new URLSearchParams(body)}:{})});
+  cookie=(await send('/studio/sign-in',{key})).headers.get('set-cookie').split(';')[0];
+  return {s,p,q,cookie,origin,send,path:'/studio/projects/'+p+'/workspace/'};
+}
+
+
+test('a set download belongs to the owner and accepts only numeric controls and known choices',async t=>{
+  const {s,p,q,path,origin,send}=await host(t);
+  const id=s.workflows.save(p,save(plan('platefit'))).id;
+  const url=path+id+'/set.glb';
+  const settings=defaults('platefit'),post={data:JSON.stringify(settings)};
+  assert.notEqual((await fetch(origin+url,{method:'POST',body:new URLSearchParams(post),redirect:'manual'})).status,200);
+  assert.notEqual((await send(url.replace(p,q),post)).status,200);
+  assert.notEqual((await send(url,post,'https://elsewhere.invalid')).status,200);
+  assert.notEqual((await send(url)).status,200);
+  assert.notEqual((await send(path+id+'/timing.html')).status,200);
+  assert.notEqual((await send(url,{data:JSON.stringify({...settings,photo:'private'})})).status,200);
+  const response=await send(url,post);
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('content-type'),'model/gltf-binary');
+  assert.match(response.headers.get('cache-control'),/no-store/);
+  const bytes=Buffer.from(await response.arrayBuffer());
+  assert.ok(!bytes.includes('Unshared notes')&&!bytes.includes(id)&&!bytes.includes(p));
+  assert.deepEqual(bytes,setGlb('platefit',settings));
+  assert.equal(s.missions.list(p,10).length,0);
+});
+
+test('change a shot on a phone, compare two meshes and keep a local plate off the wire',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+  const {s,p,path,origin,cookie}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{url:origin,name,value}]);
+  const errors=[],posts=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('dialog',d=>d.accept());
+  page.on('request',r=>{if(r.method()==='POST')posts.push(r.postDataBuffer());});
+  const get=k=>page.locator('[data-rl="'+k+'"]'),field=k=>page.locator('[data-set-field="'+k+'"]');
+  const start=async key=>{
+    const id=s.workflows.save(p,save(plan(key))).id;
+    await page.goto(origin+path+id+'/exposure');
+    await page.waitForFunction(()=>!document.querySelector('[data-rl=shell]').disabled);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.ok(await get('bad').isHidden(),await get('bad').innerText());
+  };
+  const pixels=()=>get('frame').evaluate(v=>v.toDataURL());
+  const download=async k=>{
+    const ready=page.waitForEvent('download');
+    await get(k).click();
+    return readFile(await (await ready).path());
+  };
+  await start('vstage');
+  await field('width').fill('1300');
+  assert.match(await get('caption').innerText(),/Exposed/);
+  await get('ideas').getByRole('button',{name:/Limit travel/}).click();
+  assert.match(await get('caption').innerText(),/covers/);
+  await get('save').click();
+  await page.waitForURL(u=>!u.pathname.endsWith('exposure'));
+  const kept=s.workflows.exposure.inspect(p,new URL(page.url()).pathname.split('/').at(-1));
+  assert.equal(kept.saved.settings.travel,160);
+  await start('lowmesh');
+  const near=await pixels();
+  await get('ink').check();
+  assert.notEqual(await pixels(),near);
+  await get('ideas').getByRole('button').click();
+  assert.equal(await field('sides').inputValue(),'6');
+  await start('futurekit');
+  const lights=await pixels();
+  await get('dark').check();
+  assert.notEqual(await pixels(),lights);
+  const plate=await download('png');
+  await start('platefit');
+  const empty=await pixels(),count=posts.length;
+  await get('file').setInputFiles({name:'private-floor.png',mimeType:'image/png',buffer:plate});
+  await page.waitForFunction(()=>document.querySelector('[data-rl=source]').textContent.startsWith('Local photo'));
+  assert.notEqual(await pixels(),empty);
+  assert.equal(posts.length,count);
+  const model=readGlb(await download('glb')).model;
+  assert.deepEqual(model.extras.gamebrainSet.settings,defaults('platefit'));
+  assert.ok(!model.images&&!model.textures);
+  assert.equal(posts.length,count+1);
+  const sent=posts.at(-1);
+  assert.ok(sent.length<1024&&!sent.includes('private-floor')&&!sent.includes(plate.subarray(0,20)));
+  await get('clear').click();
+  assert.equal(await pixels(),empty);
+  assert.equal(s.missions.list(p,10).length,0);
+  assert.deepEqual(errors,[]);
+});

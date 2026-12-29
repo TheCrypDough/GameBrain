@@ -1,6 +1,7 @@
 import {StudioError} from '../studio-fields.mjs';
 import {studyAssignments} from '../workspace/study-store.mjs';
 import {styleTeams} from '../workspace/style-teams.mjs';
+import {sets,rehearse} from '../set-lab/plan.mjs';
 import {sheets,verify} from './sheets.mjs';
 
 export const exposureSchema=`
@@ -15,12 +16,13 @@ export const exposureSchema=`
 
 export function exposureSheets(db,write,open,keep){
   return studyAssignments(db,write,open,keep,{
-    topics:styleTeams.filter(t=>Object.hasOwn(sheets,t.key)),
+    topics:styleTeams.filter(t=>Object.hasOwn(sheets,t.key)||Object.hasOwn(sets,t.key)),
     record:db.prepare('SELECT * FROM exposure_sheet WHERE workflow=?'),
     describe:row=>({settings:JSON.parse(row.settings)}),
     accept({key},body){
       try{
-        const {facts,settings}=verify(key,body.settings);
+        const validate=Object.hasOwn(sets,key)?rehearse:verify;
+        const {facts,settings}=validate(key,body.settings);
         return {facts,accepted:{settings}};
       }catch(error){throw new StudioError(error.message);}
     },

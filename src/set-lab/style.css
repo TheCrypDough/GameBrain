@@ -1,0 +1,34 @@
+.stl .stl-view {position:sticky;top:.7rem;min-width:0}
+.stl .stl-picture {align-self:stretch}
+.stl .stl-labels {display:flex;font-size:14px;justify-content:space-around;color:var(--soft);margin:.4rem 0}
+.stl .stl-switches {display:flex;align-items:center;flex-wrap:wrap;column-gap:20px}
+.stl .stl-switches .rl-check {margin:7px 0;min-height:30px}
+.stl .stl-files {grid-column:1/-1;border-top:1px solid var(--rim);padding-top:19px}
+.stl .stl-files p+p {margin-top:6px}
+.stl .stl-files .xs-export button:first-child {color:var(--sea);border-color:#518973}
+.stl .stl-dial input[type=range] {width:100%;display:block;min-height:32px;accent-color:var(--sea);padding:0;cursor:pointer}
+.stl .rl-fields input[type=number] {appearance:auto;font-size:17px}
+.stl .rl-fields {gap:10px 12px}
+.stl .xs-readout [data-warn] {color:var(--warn)}
+.stl .xs-monitor [data-rl=bad] {background:#18201d;padding:12px 16px;max-width:28em}
+.stl:has([data-rl=source]) canvas {cursor:crosshair}
+.stl [data-rl=source] {color:var(--sea);margin-bottom:5px}
+.stl .rl-inputs {padding-top:0}
+@media (max-width:804px),(max-height:670px){.stl .stl-view {position:static}}
+@media (max-width:804px){
+  .stl .rl-fields {margin-top:12px}
+  .stl .stl-files {grid-row:3}
+}
+.stl .stl-ideas {color:var(--soft);font-size:14px}
+.stl .stl-ideas p {margin:5px 0}
+.stl .stl-ideas button {color:var(--sea);padding-inline:9px}
+@media(max-width:804px) and (min-height:570px) {
+  .stl .stl-picture,.stl .stl-view {display:contents}
+  .stl .stl-glass {grid-row:1;position:sticky;top:0;background:#141815;padding:5px 0;z-index:3}
+  .stl .stl-checks {grid-row:2}
+  .stl .rl-inputs {grid-row:3}
+  .stl .stl-files {grid-row:4}
+  .stl .rl-review {grid-row:5}
+  .stl .stl-glass .xs-monitor {width:min(100%,58vh);max-height:none}
+  .stl :is(a,input,button,select,#rl-send) {scroll-margin-top:calc(min(55vw,33vh) + 50px)}
+}
