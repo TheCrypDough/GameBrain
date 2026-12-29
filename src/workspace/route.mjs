@@ -28,7 +28,7 @@ function invalid(){
 export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const {request,response,store,capabilities,query,page,render,reply,check,formData,council}=tools;
   const project=store.project(p),book=store.workflows;
-  if(['play-rules','rules.html','rules-build'].includes(action))return serveChallenge(project,section,action,tools);
+  if(['play-rules','rules.html','rules-build','play-review','play-replay'].includes(action))return serveChallenge(project,section,action,tools);
   if(action==='rules'){
     if(query.size||!['GET','POST'].includes(request.method)||!/^[a-f0-9-]{36}$/u.test(section))invalid();
     check();
@@ -238,7 +238,8 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const recent=!details&&!step&&!solo?book.lineups.history(p).items[0]:null;
     const intercut=details&&!action?cutChoices(details):null;
     const visitTeam=details?.entry.plan.key==='companion'&&!action?store.visits.desk(p,section):null;
-    const view={project,ruleCard:details&&!action?book.rules.card(details.entry):null,crewOrigin:details?book.collaborations.parent(p,section):null,visitTeam,intercut,...lineup,picked,relay:!!relay,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
+    const hasPlayReplay=!!(details&&!action&&book.playReviews.has(details.entry.id));
+    const view={project,hasPlayReplay,ruleCard:details&&!action&&!hasPlayReplay?book.rules.card(details.entry):null,crewOrigin:details?book.collaborations.parent(p,section):null,visitTeam,intercut,...lineup,picked,relay:!!relay,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
   }

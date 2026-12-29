@@ -534,6 +534,16 @@ Open **Play the challenge** on an assignment saved from Rule lab. The game uses 
 
 Use the labeled controls with a pointer or keyboard. **Download offline game** saves a self-contained HTML file. It includes the playable rules, including any custom reward names. Leave private information out of these names. Your earlier attempt, race event list, internal notes and assignment stay out. In a game project, **Build for Canvas** keeps a single private browser revision if browser builds are enabled. Return there for review or release. Save another assignment to change its rules.
 
+#### Ask a specialist about one move
+
+Play a saved challenge in Studio and choose **Hold this move**. You can return to playing. The held copy changes only when you press **Use current play**. Move the slider back to leave out later turns.
+
+Choose an individual or the genre, debugging or onboarding team. Review the recipients, handoffs and briefing. A winning move can disclose a solution. The briefing can omit early moves or setup to fit, and marks these omissions. Your question goes to everyone on the selected team. Earlier briefs, chat and elapsed time stay out.
+
+Review the suggested fixed wording. It keeps the moves, observations or teaching cues in the named draft fields. Everyone assigned to this request can read the selected words. Clear the checkbox to leave the drafts open.
+
+**Save assignment** records the chosen prefix and creates private work without dispatching it. Open **Replay this playtest** to inspect each step, or watch from the beginning. The replay checks the moves against that version’s rules. It cannot prove what an outside player saw, why they chose a move or whether a team’s suggestions will work. Downloaded games contain no review channel.
+
 #### Try a genre team
 
 Open **Team lineups → Start with a result**. Pick the decision you need help with. You can also ask one specialist directly from the Team directory. Start with a single level, encounter or rule. Keep the larger project intact.

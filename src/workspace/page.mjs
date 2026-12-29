@@ -1,3 +1,4 @@
+import {assignmentLink as playReviewLink,replayPage} from '../rule-lab/review-page.mjs';
 import {playRules} from '../rule-lab/play-page.mjs';
 import {link as ruleLink,rulesPage} from '../rule-lab/page.mjs';
 import {timingPage} from './timing-page.mjs';
@@ -360,6 +361,7 @@ function detail(view,base,e){
       ${entry.revised?`<p role="alert">A decision changed. <a href="${base}/workspace/${plan.discussion.workflow}?room=${plan.discussion.turn}">Choose current decisions in the conversation →</a></p>`:''}
     </div>`:''}
     ${showParts(plan,base,e,id,entry.revised)}
+    ${playReviewLink(base,id,view.hasPlayReplay)}
     ${ruleLink(base,id,view.ruleCard)}
     ${plan.locks?`<p class="ws-caption"><a href="#creator-fields">${plan.locks.length} fixed by you</a> · Shared with every recipient</p>`:''}
     ${plan.timing?`<p>${e(targetLine(plan.timing))}</p>`:''}
@@ -473,6 +475,7 @@ function lessonHistory(base,{items,before},e){
 export function workspaceContent(view,e){
   const {project,details,key,previous,requestId}=view;
   const base='/studio/projects/'+project.id;
+  if(view.playReplay)return replayPage(view.playReplay,base,e);
   if(view.challenge)return playRules(view.challenge,base,e);
   if(view.ruleLab)return rulesPage(view.ruleLab,base,e);
   if(view.timing)return timingPage(view.timing,base,e);
