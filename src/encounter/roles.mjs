@@ -1,4 +1,5 @@
 import {options} from './rules.mjs';
+import {signals} from '../figure/signals.mjs';
 
 // Keep the formats promised to saved, pre-editor crew assignments.
 export const earlierEncounter={
@@ -13,14 +14,22 @@ export const encounterShapes={
   'fictional-attacks-and-weaponry-designer':'rivalTiming',
   'action-combat-designer':'rivalResponse',
   animator:'rivalPose',
-  'encounter-designer':'rivalCourse'
+  'encounter-designer':'rivalCourse',
+  'sound-effects-designer':'rivalSound'
 };
 
 function setting(key,instruction){
   const [label,optionsForKey]=options[key],choices=optionsForKey.map(String);
   return [key,label,Math.max(...choices.map(v=>v.length)),instruction+' Choose one of '+choices.join(', ')+'.',choices];
 }
+const labels=Object.fromEntries(Object.entries(signals).map(([id,[label]])=>[label,id]));
+const choices=Object.keys(labels);
 export const encounterForms={
+  rivalSound:[
+    ['signal','Guard cue',Math.max(...choices.map(label=>label.length)),
+      'The cue plays once at the start of the valid guard window. Choose one of '+choices.join(', ')+'.',choices],
+    ['reason','Listening check',165,'Explain the cue and point to the visible signal that also works with audio off.']
+  ],
   rivalForm:[
     setting('creature','Choose one creature silhouette.'),
     setting('glow','Choose the creature signal color.'),
@@ -48,5 +57,6 @@ export const encounterForms={
 };
 export function encounterSetting(shape,key,value){
   if(!encounterForms[shape]?.find(row=>row[0]===key)?.[4]?.includes(value))return null;
+  if(shape==='rivalSound'&&key==='signal')return {control:key,value:labels[value]};
   return {control:key,value:typeof options[key][1][0]==='number'?Number(value):value};
 }

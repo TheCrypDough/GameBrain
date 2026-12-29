@@ -95,6 +95,8 @@ export function directTeam({root,scope=root,data,saved,offers,refresh,blockedRea
   undo.onclick=()=>{
     const before=history.pop();
     if(!before)return;
+    // A proposal may have added an optional setting to an older draft.
+    for(const key of Object.keys(data))if(!Object.hasOwn(before.data,key))delete data[key];
     Object.assign(data,before.data);
     chosen.clear();
     for(const [key,value] of before.credits)chosen.set(key,value);

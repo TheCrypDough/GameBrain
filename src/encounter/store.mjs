@@ -60,7 +60,8 @@ export function encounterStudio(db,write,project,workflows,actors,insertRevision
     const {id,previous,copied,workflow,actor,data,sources}=payload;
     check(uuid(id)&&(previous===null||uuid(previous))&&(copied===null||previous===null&&uuid(copied))&&
       (workflow===null||uuid(workflow))&&(actor===null||uuid(actor)));
-    validSelection(sources);
+    // Nine encounter settings plus the optional guard cue.
+    validSelection(sources,10);
     let settings;
     try{settings=JSON.stringify(readEncounter(data));}catch(error){throw new StudioError(error.message);}
     return write(()=>{

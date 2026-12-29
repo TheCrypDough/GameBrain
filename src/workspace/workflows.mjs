@@ -122,7 +122,8 @@ job('combat','Play','game-design','monsters enemies enemy attacks weaponry weapo
     ['fictional-attacks-and-weaponry-designer','Set the warning and active frames for a fictional lane attack at 60 frames per second.'],
     ['action-combat-designer','Set a guard window and a counter recovery at 60 frames per second. Explain the cost of a miss.'],
     ['animator','Choose an anticipation pose for the creature and direct the release at contact.'],
-    ['encounter-designer','Choose the lane pattern and counters to win. Teach a safe introduction before the variation.']
+    ['encounter-designer','Choose the lane pattern and counters to win. Teach a safe introduction before the variation.'],
+    ['sound-effects-designer','Choose a sound for the first frame a guard can work. Explain how a player can learn it with and without sound.']
   ]);
 
 job('shooter','Play','levels','fps first person shooter shooting aim camera recoil crosshair controller',

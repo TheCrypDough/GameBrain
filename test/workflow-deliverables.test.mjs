@@ -2127,6 +2127,52 @@ test('a combat lead and five specialists can propose settings without applying t
   assert.equal(s.encounters.recent(p,saved.id).length,2);
 });
 
+test('a sound designer can use the other combat choices and give a reversible playable cue',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:47000},async t=>{
+  const passes=suggestedPasses(suggestConnections(workflows.get('combat')));
+  assert.ok(passes.some(([a,,b])=>a==='animator'&&b==='sound-effects-designer'));
+  const {s,p,saved,results}=await exercise(t,{key:'combat',ordered:true,limit:6,passes,
+    locks:[['sound-effects-designer','signal','Wood knock']]});
+  const sound=results.find(r=>r.role==='sound-effects-designer');
+  assert.equal(sound.contribution.shape,'rivalSound');
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  await page.locator('a[href$="/encounters?from='+saved.id+'"]').tap();
+  const el=key=>page.locator('[data-ec-'+key+']'),ac=key=>page.locator('[data-ac-'+key+']');
+  await ac('team').locator('summary').first().tap();
+  await el('step').tap();
+  await page.getByText('Hear Wood knock',{exact:true}).tap();
+  assert.equal(await el('phase').textContent(),'Warning');
+  assert.equal(await el('signal').inputValue(),'');
+  assert.equal(await ac('chosen').locator('a').count(),0);
+  await ac('group').first().tap();
+  assert.equal(await el('signal').inputValue(),'wood');
+  assert.equal(await ac('chosen').locator('a').count(),10);
+  await ac('undo').tap();
+  assert.equal(await el('signal').inputValue(),'');
+  assert.ok(await el('wav').isDisabled());
+  await ac('group').first().tap();
+  assert.ok(await ac('undo').isEnabled());
+  await el('signal').selectOption('snap');
+  assert.ok(await ac('undo').isDisabled());
+  await ac('group').first().tap();
+  assert.equal(await el('signal').inputValue(),'snap');
+  assert.equal(await ac('chosen').locator('a').count(),9);
+  await ac('team').getByRole('button',{name:/^Guard cue · Wood knock/}).tap();
+  assert.equal(await el('signal').inputValue(),'wood');
+  await el('save').tap();
+  await el('fork').waitFor();
+  const draft=s.encounters.open(p,s.encounters.page(p).rows[0].id);
+  assert.equal(draft.data.signal,'wood');
+  const credit=draft.credits.find(c=>c.control==='signal');
+  assert.equal(credit.held,true);
+  assert.equal(credit.task,sound.id);
+  assert.equal(await el('signal').inputValue(),'wood');
+  await el('signal').selectOption('');
+  assert.equal(await ac('chosen').locator('a').count(),9);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.deepEqual(errors,[]);
+});
+
 test('at phone width accept an encounter team, keep an edit, then step to a playable counter',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:47000},async t=>{
   const {s,p,saved}=await exercise(t,{key:'combat',limit:5,locks:[['animator','pose','Rise']]});

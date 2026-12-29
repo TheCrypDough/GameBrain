@@ -48,11 +48,12 @@ export function liveSound(get,data){
     else return;
     display();
   };
+  function audition(kind){
+    hush();
+    if(Object.hasOwn(signals,kind)&&ready())sound(kind);
+  }
   if(preview){
-    preview.onclick=()=>{
-      hush();
-      if(data.signal&&ready())sound(data.signal);
-    };
+    preview.onclick=()=>audition(data.signal);
     save.onclick=()=>{
       if(!data.signal)return;
       const pcm=Int16Array.from(singleSound(data.signal),v=>Math.round(v*32767));
@@ -68,7 +69,7 @@ export function liveSound(get,data){
   });
   display();
   return {
-    hush,display,
+    hush,display,audition,
     tick(state,wasHit){
       if(on)for(const name of phaseSounds(state,wasHit,data))sound(name,state.total);
     },

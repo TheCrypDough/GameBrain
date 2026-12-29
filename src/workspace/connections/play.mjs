@@ -54,7 +54,9 @@ export const play={
     'animator':['Keep warning, response and recovery poses distinct.',
       ['fictional-attacks-and-weaponry-designer','warning'],['action-combat-designer','guard','recovery']],
     'encounter-designer':['Build a pattern a player can learn from each exchange.',
-      ['monsters-and-enemies-designer','intent'],['action-combat-designer','consequence'],['animator','acting']]
+      ['monsters-and-enemies-designer','intent'],['action-combat-designer','consequence'],['animator','acting']],
+    'sound-effects-designer':['Time a short guard cue to complement the visible pose.',
+      ['action-combat-designer','guard'],['animator','pose'],['encounter-designer','learning']]
   },
   shooter:{
     'controls-designer':['Tune turning for the chosen pace and camera movement.',
