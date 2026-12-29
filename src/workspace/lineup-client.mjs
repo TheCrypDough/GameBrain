@@ -1,4 +1,6 @@
 import {results} from './starting-teams-client.mjs';
+import {portableOrder} from './order-file.mjs';
+import {startingTeams} from './starting-teams.mjs';
 import {matchPeople} from './team-matches.mjs';
 import {positivePitch} from './screen.mjs';
 import {firstPass,startingSteps,startingFormat,stepLimit,labels} from './paths.mjs';
@@ -28,7 +30,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     if(event.persisted&&saved)location.reload();
   });
   form.oninput=event=>{
-    if(event.target!==search&&event.target!==choices&&event.target!==el('who')&&!event.target.closest('[data-ln-results],[data-ln-match]'))dirty=true;
+    if(event.target!==search&&event.target!==choices&&event.target!==el('who')&&!event.target.closest('[data-ln-results],[data-ln-match],[data-ln-transfer]'))dirty=true;
   };
   form.onsubmit=event=>event.preventDefault();
   const jump=node=>{node.focus({preventScroll:true});node.scrollIntoView({block:'start'});};
@@ -75,6 +77,16 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     info.textContent='Team ready. Adjust the request, format or order before saving.';
     jump(brief);
   }});
+  const files=portableOrder(el('transfer'),{entries,labels,limit:stepLimit},()=>pending?null:{kind:kind.value,steps},next=>{
+    const preset=startingTeams(catalog.workflows).find(row=>row.kind===next.kind&&
+      row.steps.length===next.steps.length&&row.steps.every((key,i)=>key===next.steps[i]));
+    kind.value=next.kind;
+    change(next.steps,null,null,preset?.key??{
+      title:labels[next.kind]+' · Imported order',
+      ask:'What should the team make, and what should someone experience?',
+      check:'Review each assignment, its lead and its model in Producer room. Check the first output before passing it on.'
+    });
+  });
   function searchOptions(){
     const matches=filter(search.value);
     choices.replaceChildren();
@@ -188,6 +200,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     undo.disabled=!previous.length;
     save.disabled=!steps.length;
     team=selected(planKey);
+    files();
     save.textContent=team?'Save and review in Producer room →':'Save lineup →';
     showName();
     el('order').textContent=steps.length?'View '+steps.length+' steps ↓':'Add steps ↓';

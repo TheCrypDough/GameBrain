@@ -474,7 +474,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'figure/shot-client.mjs','figure/shot-frame.mjs','figure/shot.mjs',
   'figure/crew-client.mjs','figure/recipe.mjs','figure/poses.mjs','figure/pose-focus.mjs','figure/pose-crew-client.mjs','figure/mesh.mjs','figure/drape.mjs','figure/action.mjs','figure/viewer.mjs','figure/client.mjs',
   'figure/fitting-sheet.mjs','figure/study-client.mjs','figure/pose-client.mjs',
-  'workspace/collect-client.mjs','workspace/compare-client.mjs','workspace/producer-client.mjs','workspace/rehearsal-client.mjs','workspace/pulse-client.mjs','workspace/paths.mjs','workspace/screen.mjs','workspace/lineup-client.mjs',
+  'workspace/collect-client.mjs','workspace/compare-client.mjs','workspace/producer-client.mjs','workspace/rehearsal-client.mjs','workspace/pulse-client.mjs','workspace/paths.mjs','workspace/screen.mjs','workspace/lineup-client.mjs','workspace/order-file.mjs',
   'workspace/staff-list.mjs','workspace/staff-client.mjs','workspace/studio-call-client.mjs',
   'workspace/lead-reviews-client.mjs','workspace/crew-history-client.mjs',
   'workspace/crew-choices.mjs','workspace/crew-work-client.mjs','workspace/crew-desk-client.mjs',

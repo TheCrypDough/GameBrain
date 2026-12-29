@@ -71,15 +71,15 @@ function methodPreview(id, e, seat = '') {
   </details>`;
 }
 
-export function offlineTeam(e) {
-  return renderTeam(null, '', { history: { activity: new Map(), crews: [] } }, e);
+export function offlineTeam(e,orders='') {
+  return renderTeam(null, '', { history: { activity: new Map(), crews: [] },orders }, e);
 }
 
 export function studioTeam(project, query, context, e) {
   return renderTeam(project, query, context, e);
 }
 
-function renderTeam(project, query, { scope, enabled, latest, history, clients }, e) {
+function renderTeam(project, query, { scope, enabled, latest, history, clients, orders }, e) {
   const portable=project===null;
   const base=portable?'':'/studio/projects/'+project.id;
   const path=portable?'#team-directory':base+'/team';
@@ -126,8 +126,8 @@ function renderTeam(project, query, { scope, enabled, latest, history, clients }
       <h1>Crew planner</h1>`:`<a class="tr-back" href="${base}#conversation">← ${e(project.title)}</a>
       <h1>Studio team</h1>`}
       <p>${studioLeadership.length} project leads <span>·</span> ${specialistTeams.length} departments <span>·</span> ${size} roles</p>
-    </div>${portable?`<div class="cp-intro"><h2>Plan a handoff offline</h2>
-      <p>Try a starting team or choose your own crew. Follow their handoffs, then save the lineup to use in Studio.</p></div>`:`<nav aria-label="Project">
+    </div>${portable?`<div class="cp-intro"><h2>Plan work offline</h2>
+      <p>Take a production order to Studio or plan one handoff with a smaller crew.</p></div>`:`<nav aria-label="Project">
       <a href="${base}/workspace/lineups?staff=1">Assemble a crew</a>
       <a href="${base}/canvas">Live Canvas</a>
       <a href="${base}/providers">Providers &amp; models</a>
@@ -145,7 +145,7 @@ function renderTeam(project, query, { scope, enabled, latest, history, clients }
           <div class="tr-hints">${hints.map(label=>`<a href="${portable?path:path+'?q='+encodeURIComponent(label)}" data-filter="${e(label)}">${e(label)}</a>`).join('')}
           <a href="${path}" data-filter="" id="team-clear"${searching?'':' hidden'}>Clear</a></div>
         </form>
-        ${crewMenu(base)}${!assigned.length?'':`
+        ${portable?orders:''}${crewMenu(base)}${!assigned.length?'':`
         <details id="team-work">
           <summary>Project assignments · ${assigned.length} ${assigned.length===1?'person':'people'}</summary>
           <p>Open a specialist’s work to see what they received and passed on. Newest assignments first.</p>
@@ -182,7 +182,7 @@ function renderTeam(project, query, { scope, enabled, latest, history, clients }
         </div>
       </div>
       <aside class="tr-desk" id="team-brief" aria-labelledby="brief-title">
-        <div class="tr-top"><h2 id="brief-title">Your crew</h2>
+        <div class="tr-top"><h2 id="brief-title">${portable?'Single handoff':'Your crew'}</h2>
           ${portable?'<a href="#team-files" id="team-save-jump" data-js hidden>Save or load ↓</a>':'<a href="#team-question" data-js hidden>Write brief ↓</a>'}</div>
         ${portable?`<noscript><p>Enable JavaScript to search and assemble your crew offline.</p></noscript>
         <div id="team-compose" data-js hidden>`:`<noscript><p>Open any name to talk to that specialist. Enable JavaScript to brief a crew here.</p></noscript>

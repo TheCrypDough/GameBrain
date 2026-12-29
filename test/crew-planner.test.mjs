@@ -11,6 +11,10 @@ import { test } from 'node:test';
 import { situations } from '../src/crew-situations.mjs';
 import { councilSkillIds, rolePractice, roleSkill } from '../src/role-skills.mjs';
 import { crewPlanner } from '../src/crew-planner.mjs';
+import {workflowCatalog} from '../src/workspace/suggest.mjs';
+import {startingTeams} from '../src/workspace/starting-teams.mjs';
+import {labels,stepLimit} from '../src/workspace/paths.mjs';
+import {readOrder,orderFile,orderFileLimit} from '../src/workspace/order-file.mjs';
 import { lineupFile, lineupLimit, readLineup } from '../src/crew-file.mjs';
 import { guidedCrewLimit, handoffLeads } from '../src/creative-guide.mjs';
 import { specialistTeams, studioLeadership } from '../src/specialist-roster.mjs';
@@ -22,6 +26,32 @@ const roster=new Set(people.map(person=>person.id));
 const peopleByRole=new Map(people.map(r=>[r.id,r]));
 const leaders=new Set(handoffLeads.map(person=>person.id));
 const read=bytes=>readLineup(bytes,roster,leaders,guidedCrewLimit);
+
+test('production orders carry the complete stock roster without project content',()=>{
+  const catalog=workflowCatalog();
+  const entries=new Map([...catalog.workflows.map(r=>[r.key,{roles:r.ids}]),
+    ...catalog.people.map(r=>['@'+r.id,{roles:[r.id]}])]);
+  const context={entries,labels,limit:stepLimit};
+  const input=raw=>readOrder(Buffer.from(JSON.stringify(raw)),context);
+  for(const {kind,steps} of startingTeams(catalog.workflows)){
+    const file=orderFile({kind,steps,brief:'Private notes',title:'Private title',approved:true},context);
+    assert.doesNotMatch(file,/Private|approved|requestId|scope|projectId/u);
+    assert.deepEqual(input(JSON.parse(file)),{kind,steps});
+  }
+  for(const key of entries.keys()){
+    const file=orderFile({kind:'game',steps:Array(stepLimit).fill(key)},context);
+    assert.equal(readOrder(Buffer.from(file),context).steps.length,stepLimit);
+  }
+  const plan=JSON.parse(orderFile({kind:'game',steps:['companion']},context));
+  for(const extra of [{id:'borrowed'},{kind:['game']},{type:'GameBrain crew'},{version:2},{steps:[]},
+    {steps:[['@editor','animator']]},{steps:[['companion',...plan.steps[0].slice(1).reverse()]]},
+    {steps:[['not-a-step']]},{steps:[['constructor']]},{steps:Array(stepLimit+1).fill(plan.steps[0])}]){
+    assert.throws(()=>input({...plan,...extra}));
+  }
+  for(const bytes of [Buffer.alloc(orderFileLimit+1),Buffer.from([255]),Buffer.from('null')]){
+    assert.throws(()=>readOrder(bytes,context));
+  }
+});
 
 test('each example pairs two installed skills with different work', () => {
   const names=new Set(), pairs=new Set(), tasks=new Set();
@@ -179,8 +209,14 @@ test('the offline planner includes a fixed directory, two protected inline resou
   // Before workflow support the two inline resources measured 47,363
   // bytes. Limit their combined growth to less than 8 kB.
   assert.ok(resources<55363);
-  assert.ok(bytes(html)-expansion-additional-artLessons-postLessons-methods-drawingLessons-lessons-styleLessons-index-resources+47363<440000);
-  const beforeStyling=bytes(html)-styleLessons-styleJobs;
+  // Account separately for the production orders, just as for the
+  // workflow index. Retain the full document and resource ceilings.
+  const orders=bytes(html.match(/<details id="team-production"[^>]*>[\s\S]*?<\/details>/u)[0]);
+  assert.ok(orders>0&&orders<14500);
+  const directory=bytes(html)-orders;
+  assert.ok(directory-expansion-additional-artLessons-postLessons-methods-drawingLessons-lessons-styleLessons-index-resources+47363<440000);
+  // The two inline resources together used 44,880 bytes before order editing.
+  const beforeStyling=directory-styleLessons-styleJobs-Math.max(0,resources-44880);
   const beforeExpansion=beforeStyling-lessons-genreJobs;
   const beforeDrawings=beforeExpansion-drawingLessons-drawingJobs-cameraJob;
   const priorCatalog=beforeDrawings-methods-rehearsal-poses;

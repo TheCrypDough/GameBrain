@@ -4,7 +4,7 @@ const by=s=>document.getElementById('team-job-'+s);
 
 // The project and offline screens share exactly the same stock catalog.
 // No call to a provider or workspace is needed to inspect an assignment.
-export async function jobPicker(members,name,apply){
+export async function jobPicker(members,name,apply,orders){
   const panel=document.getElementById('team-jobs');
   const person=by('person'),query=by('query'),list=by('list'),body=by('body'),open=by('open');
   const status=by('status'),use=by('use');
@@ -121,4 +121,6 @@ export async function jobPicker(members,name,apply){
   use.onclick=()=>{if(current)apply(current);};
   by('menu').hidden=false;
   refresh();linked();window.addEventListener('hashchange',linked);
+  if(orders)try{await orders(jobs,members,name);}
+  catch{status.textContent='Production orders could not open. Individual workflows are still available.';}
 }

@@ -12,6 +12,7 @@ import {roleSkill} from '../role-skills.mjs';
 import {workflows} from './workflows.mjs';
 import {briefLimit} from './suggest.mjs';
 import {labels,stepLimit,firstPass} from './paths.mjs';
+import {orderControls} from './order-page.mjs';
 
 const number=n=>String(n).padStart(2,'0');
 const path=(base,id)=>base+'/workspace/lineups?open='+id;
@@ -65,6 +66,12 @@ export function lineupEditor(view,base,e){
         <p data-ln-ask></p>
         <details><summary>How to check the result</summary><p data-ln-check-team></p></details>
       </div>
+      <details class="ln-rehearse" data-ln-transfer>
+        <summary>Move an order between devices</summary>
+        <p class="ws-caption">Keep your request here. Previewing a file sends nothing. You can undo a change.</p>
+        ${orderControls()}
+        <a href="/studio/crew-planner.html" download>Get the offline planner ↓</a>
+      </details>
       <label>What are you making?
         <select data-ln-kind>${Object.entries(labels).map(([key,name])=>`<option value="${key}"${kind===key?' selected':''}>${e(name)}</option>`).join('')}</select>
       </label>
