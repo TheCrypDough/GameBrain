@@ -1,3 +1,4 @@
+import {sendTiming} from './timing-kit.mjs';
 import {openTiming} from './timing-page.mjs';
 import {serveVisitor} from '../figure/visit-route.mjs';
 import {meetingPreview} from './meeting.mjs';
@@ -31,9 +32,18 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   if(kit==='meet'||kit==='meet-team'||kit==='meet-build'||kit==='meet.html')return serveVisitor(project,section,outputId,kit,tools);
   if(query.has('timing')){
     const ref=query.get('timing');
-    if(!section||action||query.size!==1||request.method!=='GET'||!/^[a-f0-9-]{36}$/u.test(section)||
+    if(!section||action||query.size!==1||!['GET','POST'].includes(request.method)||!/^[a-f0-9-]{36}$/u.test(section)||
         !/^(?:[a-f0-9-]{36}\.){2}[a-f0-9]{64}$/u.test(ref))invalid();
     check();
+    if(request.method==='POST'){
+      const {data}=await formData(request,2048,['data']);
+      let controls;
+      try{controls=JSON.parse(data);}catch{invalid();}
+      check();
+      const {settings}=openTiming(book,p,section,ref);
+      response.setHeader('Cache-Control','private, no-store');
+      return sendTiming(response,settings,controls);
+    }
     const timing=openTiming(book,p,section,ref);
     response.setHeader('Cache-Control','private, no-store');
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+

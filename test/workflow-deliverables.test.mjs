@@ -206,6 +206,17 @@ test('rehearse a proposed frame and share only the simulated timing test with a 
   await get('person').selectOption('@test-engineer');
   await get('question').fill('My own description.');
   await get('cue').fill('33');
+  const exporting=page.waitForEvent('download');
+  await get('download').tap();
+  const download=await exporting;
+  assert.equal(download.suggestedFilename(),'GameBrain-timing.zip');
+  const archive=await import('yauzl');
+  const files=await archive.fromBufferPromise(await readFile(await download.path()),{strictFileNames:true});
+  try{
+    const keys=[];
+    for await(const entry of files.eachEntry())keys.push(entry.fileName);
+    assert.ok(keys.includes('web/check.mjs')&&keys.includes('edit/markers.csv'));
+  }finally{files.close();}
   assert.equal(await get('question').inputValue(),'My own description.');
   await get('fresh').tap();
   const question=await get('question').inputValue();
