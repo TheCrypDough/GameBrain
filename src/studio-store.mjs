@@ -352,6 +352,7 @@ import {drawingNoteSchema,projectDrawingNotes} from './workspace/drawing-notes.m
 import {ruleSchema} from './rule-lab/store.mjs';
 import {ruleGameSchema} from './rule-lab/game-store.mjs';
 import {playReviewSchema} from './rule-lab/review-store.mjs';
+import {exposureSchema} from './exposure/store.mjs';
 import {gameSchema as planeGameSchema} from './multiplane/game-store.mjs';
 
 import {movieSchema as celMovieSchema,celMovies} from './cels/movie-store.mjs';
@@ -379,7 +380,7 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 221;
+export const studioSchemaVersion = 222;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -648,6 +649,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 218) db.exec(ruleSchema);
       if (version <= 219) db.exec(ruleGameSchema);
       if (version <= 220) db.exec(playReviewSchema);
+      if (version <= 221) db.exec(exposureSchema);
     });
   } catch (error) {
     db.close();

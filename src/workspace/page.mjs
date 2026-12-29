@@ -1,6 +1,7 @@
 import {assignmentLink as playReviewLink,replayPage} from '../rule-lab/review-page.mjs';
 import {playRules} from '../rule-lab/play-page.mjs';
 import {link as ruleLink,rulesPage} from '../rule-lab/page.mjs';
+import {exposureLink,exposurePage} from '../exposure/page.mjs';
 import {timingPage} from './timing-page.mjs';
 import {answerKinds} from './precise.mjs';
 import {preciseOptions,timingBox} from './precise-page.mjs';
@@ -363,6 +364,7 @@ function detail(view,base,e){
     ${showParts(plan,base,e,id,entry.revised)}
     ${playReviewLink(base,id,view.hasPlayReplay)}
     ${ruleLink(base,id,view.ruleCard)}
+    ${exposureLink(base,id,view.exposureCard)}
     ${plan.locks?`<p class="ws-caption"><a href="#creator-fields">${plan.locks.length} fixed by you</a> · Shared with every recipient</p>`:''}
     ${plan.timing?`<p>${e(targetLine(plan.timing))}</p>`:''}
     <div class="ws-line">
@@ -478,6 +480,7 @@ export function workspaceContent(view,e){
   if(view.playReplay)return replayPage(view.playReplay,base,e);
   if(view.challenge)return playRules(view.challenge,base,e);
   if(view.ruleLab)return rulesPage(view.ruleLab,base,e);
+  if(view.exposure)return exposurePage(view.exposure,base,e);
   if(view.timing)return timingPage(view.timing,base,e);
   if(view.conversation)return `<div class="ws">${conversation(view.conversation,base,e)}
     <script type="module" src="/workspace/conversation-client.mjs"></script></div>`;

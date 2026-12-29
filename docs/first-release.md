@@ -581,6 +581,17 @@ The right column names a colleague available for **Get a second opinion**. The w
 
 Try “A paper child passes a kite string to the other hand in 24 frames.” In **Rig a paper cutout**, pass **Joint coverage** to the 2D Artist and the Rigging Specialist. The Animator can read the crossing frame and the joint limits. The Compositor can check the layers at the extreme pose. Change any of these connections before starting work. A plan still needs a drawing or render to judge the seam.
 
+#### Time the shot before the team starts
+
+Save a cartoon, anime, feature animation, stop-motion, paper cutout, pixel art or motion graphics assignment in **Workspace**. You can also save the corresponding specialist alone. Follow the **Exposure sheet** link on the saved assignment.
+
+Try **Animate titles people can read**. Enter your own words and set the shot to 48 frames at 24 fps. With six frames to enter and six to leave, the text stays fully visible for 36 frames. Tap **Read** to jump to frame 6. Step backward or play to judge the change. **Inspect the exposures** lists each drawing and the frames it occupies, starting at zero.
+
+- **Frame PNG**, **Sheet CSV** and **Download .gbframes** export the picture, timing or entire take. The motion previews use original stand-ins. The title uses your text. The files leave out guides and the assignment brief.
+- For a pixel sprite the chosen pivot sits at the center of each exported frame. For a game, pair **Sprite strip PNG** with **Atlas JSON**. This gives you the native transparent cells and their exact pixel pivot and holds.
+- **Save a project take** keeps rendered pictures and holds in the project Library when it is available. Open the take in **Light Table** to adjust the timing, print an MP4 or prepare motion for a game.
+- **Review handoff** shows exactly which two choices will be fixed for the specialist. Inspect the other choices and optional team connections. Save a new assignment, then review the team before starting it. Earlier versions stay available. Saving a take and saving a team assignment are independent.
+
 #### Try a genre team
 
 Open **Team lineups → Start with a result**. Pick the decision you need help with. You can also ask one specialist directly from the Team directory. Start with a single level, encounter or rule. Keep the larger project intact.
