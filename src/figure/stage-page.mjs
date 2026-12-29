@@ -6,14 +6,16 @@ import {formats,sets,plateModes,lights,marks,finishes,views,sizes,moves,heights,
 import {stageAssignment} from './stage-crew-page.mjs';
 import {bodies,suits,faces,moves as motions} from './recipe.mjs';
 
-export function stageContent({project,lead,record,plan,start=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
+import {sitePanel} from './stage-site-panel.mjs';
+
+export function stageContent({project,sites=[],lead,record,plan,start=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
   const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
   const pinned=plan.style?.source==='project'&&plan.style.look!==look?.id?plan.style:null;
   const review=team?'/crew/'+team.id:'';
   const voiceCrew=team?.team==='dubbing';
-  const config={base,url,panel,review,voiceCrew,id:record?.id??null,lead,partner,plan,printing,film,projectStyle};
+  const config={base,url,panel,review,voiceCrew,id:record?.id??null,lead,partner,plan,printing,film,projectStyle,sites:sites.map(row=>row.site)};
   const options=index=>Object.entries(index).map(([value,label])=>
     `<option value="${value}">${e(Array.isArray(label)?label[0]:label)}</option>`).join('');
   const slider=(key,label,min,max)=>`<label>${label} <span class="fs-reading" aria-hidden="true" data-fs-read="${key}"></span>
@@ -181,6 +183,7 @@ export function stageContent({project,lead,record,plan,start=null,standby=null,t
             ${select('plan','format','Screen',formats)}
             ${select('plan','set','Set',sets)}
             ${select('plan','light','Lighting',lights)}
+            ${sitePanel(base,sites,e)}
             <div class="fs-art">
               <label>Project background
                 <select data-fs-image>

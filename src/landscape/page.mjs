@@ -208,6 +208,7 @@ export function landscapeContent({project,crew,moves,saved,history,apply,built,c
     </div>
     ${tripPanel(e)}
     <p data-ls-notice role="status">Save to this project to keep team credits. A recipe shares only the landscape, camera and time.</p>
+    ${saved?`<p class="ls-stage"><a href="${base}/film-stage?landscape=${saved.id}" target="_blank" rel="noopener">Film here with actors ↗</a> · Uses saved version ${saved.version}. Adjust the route stop and camera in Film stage.</p>`:''}
     ${release(saved,built,canBuild,base,e)}
     <details class="ls-exports"><summary>Export to Blender, Godot or another engine</summary>
       <div class="ls-output-options">

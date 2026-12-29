@@ -102,10 +102,45 @@ function imageControls(){
     el('read="'+key+'"').textContent=info[key]+(['tilt','heading'].includes(key)?'°':'%');
   }
 }
+const settingsFor=id=>setup.sites?.find(item=>item.id===id);
+function siteControls(){
+  const input=el('location');
+  el('plan="set"').querySelector('[value="location"]').disabled=!input;
+  if(!input)return;
+  const site=plan.site;
+  input.value=site?.id??'';
+  el('outdoor').hidden=!site;
+  if(!site)return;
+  el('visit').href=base+'/landscape/'+site.id;
+  el('point').value=site.point;
+  el('bearing').value=site.bearing;
+  const direction=['N','NE','E','SE','S','SW','W','NW'][Math.round(site.bearing/45)%8];
+  const label=site.bearing+'° '+direction;
+  el('bearing-label').textContent=label;
+  el('bearing').setAttribute('aria-valuetext',label);
+}
+if(el('location')){
+  el('location').onchange=()=>change(n=>{
+    const choice=settingsFor(el('location').value);
+    if(choice){
+      delete n.plan.plate;
+      n.plan.set='location';
+      n.plan.site={...choice};
+    }else if(n.plan.site){
+      delete n.plan.site;n.plan.set='studio';
+    }
+  });
+  el('point').onchange=()=>change(n=>{n.plan.site.point=el('point').value;});
+  el('open-view').onclick=()=>change(n=>{n.plan.site.bearing=draw.opening;});
+  const turn=el('bearing');
+  turn.oninput=()=>change(n=>{n.plan.site.bearing=turn.valueAsNumber;},turn);
+  turn.onchange=turn.onblur=()=>{drag=null;};
+}
+
 el('image').onchange=()=>change(n=>{
   const version=el('image').value;
   if(version){
-    n.plan.plate=plateFor(version);n.plan.set='photo';
+    delete n.plan.site;n.plan.plate=plateFor(version);n.plan.set='photo';
   }else if(n.plan.plate){
     delete n.plan.plate;n.plan.set='studio';
   }
@@ -204,7 +239,7 @@ function styleControls(){
 }
 
 function controls(){
-  styleControls();imageControls();model.controls();
+  styleControls();imageControls();siteControls();model.controls();
   if(document.activeElement!==el('name'))el('name').value=plan.title??'';
   el('green').hidden=plan.set!=='key';
   const s=selectedShot();
@@ -284,7 +319,13 @@ function paint(force=false){
   el('pose').textContent=cue(plan.a,lead.data,'A')+(partner?' · '+cue(plan.b,partner.data,'B'):'');
   lines.sync();sound.sync();
   if(showImageState()&&draw){
-    try{draw(frame,plan,undefined,compare,lines.mix()?.mouths);}
+    try{
+      draw(frame,plan,undefined,compare,lines.mix()?.mouths);
+      if(draw.location&&el('site-report')){
+        el('site-report').textContent=draw.location;
+        el('open-view').disabled=!Number.isInteger(draw.opening)||plan.site.bearing===draw.opening;
+      }
+    }
     catch{disableMonitor();}
   }
   if(changed||force||!playing)availability();
@@ -403,7 +444,11 @@ for(const node of [...all('plan'),...all('shot')]){
   node.oninput=()=>change((n,s)=>{
     const k=node.dataset.fsShot||node.dataset.fsPlan;
     const value=node.tagName==='INPUT'||k==='lens'?Number(node.value):node.value;
-    if(k==='set'&&value!=='photo')delete n.plan.plate;
+    if(k==='set'){
+      if(value!=='photo')delete n.plan.plate;
+      if(value==='location')n.plan.site??={...setup.sites[0]};
+      else delete n.plan.site;
+    }
     if(k==='frames')length(n,s,value);
     else (node.dataset.fsPlan?n.plan:s)[k]=value;
   },node.type==='range'?node:null);

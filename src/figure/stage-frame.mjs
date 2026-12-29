@@ -10,6 +10,7 @@ import {lighting} from './viewer.mjs';
 import {timing} from './recipe.mjs';
 import {stageTime,frameAt,poseFrame,fps} from './stage.mjs';
 import {scenery,discard} from './stage-set.mjs';
+import {exterior} from './stage-landscape.mjs';
 
 const angles={inward:60,open:27,forward:0,away:-56};
 function mark(plan,pair,side){
@@ -101,7 +102,7 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
   Object.assign(key.shadow.camera,{left:-3.2,right:3.2,top:3.8,bottom:-1.86,near:.1,far:18});
   key.shadow.camera.updateProjectionMatrix();
   rim.position.set(2.38,3.4,-3.67);
-  scene.add(key,rim,fill);
+  scene.add(key,rim,fill,key.target,rim.target);
   const models={piece:modelSlot(scene),a:modelSlot(scene),b:modelSlot(scene)};
   const lens=lensPass(renderer);
   let set,environment;
@@ -110,9 +111,15 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     const {width,height}=stageTime(plan);
     const w=Math.round(width*factor),h=Math.round(height*factor);
     if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false);
-    if(plan.set!==set){
+    const site=plan.site;
+    const keyForSet=site?JSON.stringify([site.land,site.surface,site.point]):plan.set;
+    if(keyForSet!==set){
       environment?.dispose();
-      environment=plan.set==='photo'?photoSet(scene,image):scenery(scene,plan.set);set=plan.set;
+      scene.background=scene.fog=null;
+      environment=site?exterior(site):plan.set==='photo'?photoSet(scene,image):scenery(scene,plan.set);
+      set=keyForSet;
+      picture.location=environment.note;
+      picture.opening=environment.opening;
     }
     const [above,below,ambient,main,power,edge,level]=lighting[plan.light];
     fill.color.setHex(above);fill.groundColor.setHex(below);fill.intensity=ambient;
@@ -137,9 +144,13 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
       return models[slot].subject(avatar);
     });
     const {distance,strength}=control?control.frame(scene,camera,subjects,w,h):frameCamera(camera,subjects,plan,n,w,h);
-    environment.update(n,camera,plan.plate);
     const keyed=plan.set==='key';
-    lens.render(scene,camera,w,h,distance,keyed?0:strength,keyed?null:plan.style,compare);
+    const paint=(world,view)=>lens.render(world,view,w,h,distance,keyed?0:strength,keyed?null:plan.style,compare);
+    if(site)environment.render(scene,camera,site,n/fps,paint);
+    else{
+      environment.update(n,camera,plan.plate);
+      paint(scene,camera);
+    }
     return canvas;
   }
   let image,pendingImage;

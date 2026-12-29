@@ -2285,6 +2285,32 @@ Library retains the editable Blender mesh and the original animated camera when 
 
 Windows Rasterio 1.5.2 and Blender 4.4.3 built adjoining tiles from the verified Seattle USGS raster at 65 × 65 samples. Studio preserved a test Earth Studio camera and its source digest. Both exported heightmaps encoded the same values along their shared edge. Native Godot 4.7.2 loaded the exact GLB and a collision ray hit the sampled ground at 57.944 m. Phone-width Chrome built and downloaded the terrain kit. A scaled high-elevation integer test checked alignment away from the origin. Whole-world streaming and qualification in the other engines remain open. [Terrain workflow tests](../test/terrain.test.mjs) · [Exact Seattle elevation source](production-connections.md#environments-and-simulation)
 
+### Film a performance in a game landscape
+
+Save a version in **Landscape**. Choose **Film here with actors** or open
+**Set & light** in Film stage and select a **Landscape version**. The menu
+shows recent saves plus the current location. Open an older version in
+Landscape to start from it. Add a partner, bring in a performance, or use
+the stand-in to frame your first shot.
+
+Pick a route stop. **Find an open view** checks the skyline across the
+width of a shot in 24 directions. Turn the set by hand to put a different
+part of the world behind your cast. This changes the direction for the
+whole scene. The camera on each shot can still swing around the actors.
+Undo brings back the previous framing.
+
+Film stage recreates the saved terrain, surface, plants, weather and time.
+It clears a patch around the performers and levels the ground or builds
+a timber landing near water. These changes only affect this set. Adjust
+the actors' lighting and shoot your own cuts here. The landscape's route,
+camera sequence and original terrain stay intact. The water reflects the
+sky. The editor's extra reflection pass stays in Landscape.
+
+Save to keep this exact location even when newer landscapes appear.
+Stills, movies and playable scenes use the same set. The shot list and
+portable player carry the terrain settings, clock, stop and direction
+without the private location name, version ID or notes.
+
 ### Edit a Landscape shot in Blender or play it in Godot
 
 Open **Landscape** in a project. Pick the landform, sky, surface and vegetation. The 512 m square is editable. An exported recipe brings these settings and the camera back into Studio.

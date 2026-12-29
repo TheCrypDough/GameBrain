@@ -17,6 +17,10 @@ import {audibleFrames} from '../src/figure/inside-save.mjs';
 import {firstPlay} from '../src/figure/inside-rules.mjs';
 import {defaultFigure} from '../src/figure/recipe.mjs';
 import {coverage,shot,stageTime,avatarFor,plateFor} from '../src/figure/stage.mjs';
+import {siteFor,publicSite} from '../src/figure/stage-site.mjs';
+import {locationGround,openBearing} from '../src/figure/stage-ground.mjs';
+import {landKind,originalLand} from '../src/landscape/plan.mjs';
+import {readStage,shotList} from '../src/figure/stage.mjs';
 import {stageProfile} from '../src/figure/stage-style.mjs';
 
 test('dialogue outside the playable frame ranges is omitted',()=>{
@@ -108,6 +112,68 @@ test('a Film stage revision keeps its choices and plays offline with a backgroun
   assert.ok(image&&!Buffer.from(image[1],'base64').includes('PRIVATE_PIXELS_SUFFIX'));
   for(const value of [p,scene,a,b,photo,actor,id,body.request,body.label,plan.title,'Private name','Private library',
     'hidden.png','hidden.glb','A </script>','unsafe-inline'])assert.ok(!html.includes(value),value);
+  await playOffline(launch,file,settings);
+});
+
+function location(s,p,weather='fair'){
+  const {id}=s.landscapes.save(p,{id:randomUUID(),previous:null,copied:null,workflow:null,title:'Private site',
+    sources:[],data:{kind:landKind,land:{...originalLand,weather},surface:'autumn',
+      frame:{clock:13,tilt:14,turn:-18,distance:225}}});
+  return {...siteFor(s.landscapes.open(p,id)),point:'shore',bearing:150};
+}
+
+test('outdoor staging uses one real stop and pins the source landscape without editing it',async t=>{
+  const {s,p,other}=await stageHost(t);
+  const site=location(s,p),plan={...coverage(true),set:'location',site};
+  const source=s.landscapes.open(p,site.id).data;
+  const save=patch=>s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan:{...plan,site:{...site,...patch}}});
+  assert.deepEqual(readStage(plan,true),plan);
+  assert.deepEqual(shotList(plan,true).site,publicSite(site));
+  assert.throws(()=>readStage({...plan,set:'studio'},true));
+  for(const patch of [{bearing:360},{bearing:1.5},{clock:17},{id:'url'},{point:'constructor'},{title:'Private site'}])
+    assert.throws(()=>readStage({...plan,site:{...site,...patch}},true));
+  assert.throws(()=>save({id:location(s,other).id}),/from this project/);
+  assert.throws(()=>save({land:{...site.land,seed:11}}),/differs/);
+  assert.throws(()=>save({clock:12}),/differs/);
+  assert.throws(()=>save({surface:'classic'}),/differs/);
+  const stops=new Set();
+  for(const point of ['start','shore','high','far']){
+    const ground=locationGround({...site,point});
+    const {east,north,pier,roots}=ground;
+    assert.ok(roots.every(([,x,y])=>Math.hypot(x-east,y-north)>14));
+    const heading=openBearing(ground);
+    assert.ok(heading>=0&&heading<360&&heading%15===0);
+    if(point==='shore')assert.ok(pier);
+    if(point==='high')assert.ok(!pier);
+    stops.add(east+','+north);
+  }
+  assert.equal(stops.size,4);
+  const film=save({});
+  location(s,p,'storm');
+  assert.deepEqual(s.filmStage.open(p,film.take,film.id).plan,plan);
+  assert.deepEqual(s.landscapes.open(p,site.id).data,source);
+});
+
+test('a portable playable scene keeps a three-dimensional location with no private source identifiers',
+  {skip:!chrome,timeout:90000},async t=>{
+  const {s,p,tmp,base,send,launch}=await stageHost(t);
+  const site=location(s,p),plan={...coverage(true),set:'location',site,shots:[shot('a',9),shot('stage',8),shot('b',10)]};
+  const film=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
+  const settings=firstPlay(plan);
+  const entry=base+'/actors/'+film.take+'/stage/'+film.id+'/inside';
+  const result=await send(entry,{request:randomUUID(),settings,label:'Location play',include:true});
+  const message=await result.text();
+  assert.equal(result.status,201,message.slice(-250));
+  const {id}=JSON.parse(message);
+  const asset=await send(base+'/revisions/'+id+'/play/export?format=html');
+  assert.equal(asset.status,200);
+  const file=join(tmp,'location.html'),html=await asset.text();
+  for(const value of [p,site.id,'Private site',film.id,film.take])assert.ok(!html.includes(value),value);
+  await writeFile(file,html);
+  await playOffline(launch,file,settings);
+});
+
+async function playOffline(launch,file,settings){
   const app=await launch();
   const page=await app.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
   page.setDefaultTimeout(26000);
@@ -127,7 +193,7 @@ test('a Film stage revision keeps its choices and plays offline with a backgroun
   await page.locator('[data-ip-mode=done]').waitFor();
   assert.ok((await page.locator('[data-ip-clock]').innerText()).includes('Shot 2'));
   assert.deepEqual(issues,[]);
-});
+}
 
 test('branch links count paths including a reunion and reject loops, duplicates and orphans',()=>{
   const [a,b,c]=[randomUUID(),randomUUID(),randomUUID()];
