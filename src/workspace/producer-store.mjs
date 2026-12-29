@@ -6,6 +6,7 @@ import {suggestConnections,suggestedPasses} from './connections/suggest.mjs';
 import {sequencePlan} from './sequence.mjs';
 import {productionRoute,routeSteps,roomRoute} from './production-route.mjs';
 import {teamHandoffs} from './team-handoffs.mjs';
+import {workPatterns} from './work-patterns.mjs';
 import {startingTeams} from './starting-teams.mjs';
 import {productionLinks} from './production-links.mjs';
 import {selectTeam,fits,suggestedLinks,canReceive,readTransfer,reserveTransfer,pendingTransfers,controlTransfers,advanceTransfer,exportable} from './transfers.mjs';
@@ -257,9 +258,15 @@ export function producerDesk(db,write,project,workflows,missions){
       return {mode:current.mode,created:receipt.all(call)};
     });
   }
+  const patterns=workPatterns(db,{write,project,workflows,room});
+  function openRoom(p,id,runner){
+    const desk=room(p,id,runner);
+    const pattern=patterns.attached(p,desk);
+    return pattern?{...desk,pattern}:desk;
+  }
   return {call:studioCall(db,write,workflows.staff,room,dispatch),
-    editors,saveEditorDrafts,
-    room:(p,id,runner)=>room(p,id,runner),updates:producerUpdates(db,project,workflows,missions),submit,prepare,
+    editors,saveEditorDrafts,patterns,
+    room:openRoom,updates:producerUpdates(db,project,workflows,missions),submit,prepare,
     control:(p,body)=>controlTransfers(db,write,p,body),
     advance:runner=>advanceTransfer(db,write,workflows,room,dispatch,runner)};
 }

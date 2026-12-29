@@ -1,4 +1,5 @@
 import {incoming} from './sequence.mjs';
+import {patternLink,keepPattern} from './pattern-page.mjs';
 import {passage} from './handoff.mjs';
 import {specialistMessageLimit} from '../specialist-conversations.mjs';
 import {tripPanel} from '../landscape/trip-page.mjs';
@@ -240,6 +241,7 @@ export function producerContent(desk,base,e){
       <h1>Producer room</h1>
       <div class="ws-line"><a href="${base}/providers">Models</a>
         ${active.length?`<a class="ws-main" data-pr-replies href="?replies=${lineup.id}">Crew replies →</a>`:''}
+        <a href="?patterns=1">My workflows</a>
         <a class="ws-run" data-ln-editors href="?editors=${lineup.id}">Open editors</a>
         <a href="${base}/missions">Missions</a><a data-pr-refresh href="?room=${lineup.id}">Refresh</a></div>
     </div>
@@ -255,6 +257,8 @@ export function producerContent(desk,base,e){
       ${active.length?`<a href="?replies=${lineup.id}">Choose what to review →</a>`:'Open Crew replies when your first draft arrives.'}</p>`:''}
     ${sceneOptions(desk,base,e)}
     ${preview(desk,e)}
+    ${patternLink(desk,e)}
+    <form method="post" id="pattern-save"></form>
     <form method="post" data-pr-form="${lineup.id}" class="pr-room">
       ${together(desk,e)}
       <aside>
@@ -294,6 +298,7 @@ export function producerContent(desk,base,e){
             <div data-pr-picks class="pr-picks"></div>
             <p data-pr-dest></p>
             <div data-pr-linked aria-live="polite"></div>
+            ${keepPattern()}
             <button class="ws-main" disabled data-pr-send>${review?'Create draft missions':'Queue selected missions'} →</button>
             <p role="alert" data-pr-error></p>
           </div>`}

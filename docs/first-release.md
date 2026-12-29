@@ -4312,6 +4312,26 @@ If a response ends mid-sentence, Studio can use its one correction attempt to as
 
 **Previous handoffs** links to the latest mission for each of up to four distinct orders among the last 24 custom handoffs in this project. Reusing a lineup sets only the lead and order. You supply the brief and cues. The project’s current decisions, guides and permissions still apply.
 
+#### My workflows
+
+In the Producer room, select regular steps, choose how each team should work
+and connect the exact fields you need. Before sending, open **Save as a
+reusable workflow**, give it a name and choose **Save workflow**. This
+keeps just the selected steps in order. Repeated specialists stay separate.
+A step that combines answers still waits for every named source.
+
+In **Team lineups → My workflows**, check who waits for what. Name the new
+lineup and give it a fresh brief. Choose **Create private lineup**, then
+**Use saved handoffs**. Verify current models, recipients and permissions.
+You can edit selections or clear them. Only submitting the missions starts
+the normal approval or automatic process.
+
+Each workflow belongs to this project. A new run leaves the old request,
+decisions, replies and observations behind. Use ordinary assignments for
+the reusable plan. Keep edited instructions and comparisons in their
+original workflows. If a new request omits a role or leaves too little
+space for the complete handoff, Studio asks for a revision.
+
 #### Take a lineup with you
 
 If you know the problem but have no job title in mind, open **Team** and check **Search methods and examples**. Try *watchmaker compass* and choose **Read match** to see how the NPC Writer keeps track of a borrowed compass across three conversations. **Workflows** shows which crews include that person. Search the workflow list for a task or test too. Both searches work offline. The extra search covers the built-in craft lessons and council exercises. Private conversations stay out of the results.

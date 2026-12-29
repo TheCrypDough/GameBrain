@@ -143,11 +143,18 @@
     ['Check the handoffs', 'Connect all reviews to fill the suggested handoffs. Edit the choices before you start. All sources for a comparison must finish first.', '[data-pr-comparison]']
   ]);
   if (find('[data-pr-form]')) add('Direct the Producer room', [
+    ...(find('[data-wp-use]')?[['Restore your team', 'Bring back the saved steps and handoffs. Check the current models before you choose to send.', '[data-wp-use]']]:[]),
     ['Connect steps', 'Pick an earlier step and a receiving team. For example, send a costume silhouette to the storyboard artist. To compare results from several teams, choose After several steps. Every named source must finish first.', '[data-pr-pick], [data-pr-form] aside a, [data-pr-heading]'],
     ...(find('[data-pr-weave]') ? [['Combine earlier answers', 'Open Bring the teams together to compare fields. Choose Use these handoffs to fill the form. Review, change or clear the choices before sending.', '[data-pr-weave] summary']] : []),
     ['Choose who sees what', 'Everyone on a receiving team sees the fields you choose. Inside that team, keep replies separate or let the lead coordinate an ordered handoff.', '[data-pr-method], [data-pr-stage]'],
     ['Check the mode', 'Read the model names, shared text and mode. Draft missions wait for approval. Scoped YOLO can start permitted work as soon as it is queued.', '.pr-tag, [data-pr-form] aside'],
     ['Use the replies', 'Track each specialist below. When a mission finishes, open the editor to try its proposals. Pause updates stops the display only. Pause handoffs keeps later teams from starting.', '[data-pr-replies], [data-pr-refresh]']
+  ]);
+  if (find('[data-wp-panel]')) add('Keep the workflow', [
+    ['Save your setup', 'Before sending, select regular steps and the answers to pass. Name the workflow here. Find it in My workflows to use it again with a fresh brief.', '[data-wp-panel] summary']
+  ]);
+  if (find('[data-wp-start]')) add('Reuse your team', [
+    ['Give them a fresh brief', 'Name the next lineup and describe the result you want. Create a private lineup, then choose Use saved handoffs in the Producer room.', '[data-wp-brief]']
   ]);
   if (find('[data-fc-history]')) add('Test a suggestion', [
     ['Try a proposal', 'Open a specialist reply. Choose Record what happened to note what you heard in the cut or saw in the build. My checks keeps your observations here.', '[data-fc-history]']

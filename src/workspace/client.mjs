@@ -8,6 +8,7 @@ import {choiceEditor} from './choice-client.mjs';
 import {combineReplies} from './collect-client.mjs';
 import {lineupEditors} from './lineup-editors-client.mjs';
 import {fieldCheckClient} from './check-client.mjs';
+import {newPatternRun} from './pattern-client.mjs';
 import {producerRoom} from './producer-client.mjs';
 import {studioCallClient} from './studio-call-client.mjs';
 import {reviewLeads} from './lead-reviews-client.mjs';
@@ -672,6 +673,7 @@ if(location.hash.startsWith('#review-')){
 combineReplies({root,path,element,button,filter,clean,request,issue});
 lineupEditors(root,path,request,issue);
 fieldCheckClient(root,path,request,issue);
+newPatternRun(root,path,request,issue);
 producerRoom(root,path,request,issue);
 studioCallClient(root,path,request,issue);
 reviewLeads(root,path,request,issue);
