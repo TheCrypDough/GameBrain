@@ -87,6 +87,11 @@
     ['Start independent work', 'In the Producer room check who will receive your request and which model they use. Leave any step that needs a reply unselected.', '[data-ln-producer]'],
     ['Bring results together', 'Use Crew replies to share exact fields, or edit the result in a Production sheet first. Recording a decision in the workflow updates progress.', 'a[href*="?replies="], [data-ln-completed]']
   ]);
+  if (find('[data-lr]')) add('Ask department heads', [
+    ['Pick the evidence', 'Choose one idea or check from each proposal worth carrying forward. Change the menu to omit anything private. Each assignment stays with its named reviewer.', '[data-lr-group], [data-lr] nav'],
+    ['Give them one question', 'For example, which idea would you try with the sound off? The original brief stays out of this request.', '[data-lr-question]'],
+    ['Read each request', 'The preview shows every excerpt and the person receiving it. Saving creates a lineup. Start work from the Producer room after checking the models.', '[data-lr-preview]']
+  ]);
   if (find('[data-dc]')) add('Call across departments', [
     ['Start with one question', 'Each specialist gets this brief with a different assignment. If one person needs to read another answer first, plan a collaboration instead.', '[data-dc-brief]'],
     ['Choose who starts', 'Try Leads for a first direction or search for a craft. The selection survives filtering. Open an assignment to read its request.', '[data-dc-view]'],

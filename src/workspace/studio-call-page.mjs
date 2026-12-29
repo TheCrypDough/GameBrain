@@ -56,7 +56,8 @@ export function callContent(desk,base,e){
       <aside tabindex="-1" data-dc-review>
         ${active?`<div class="dc-follow"><b>${active} of ${jobs.length} have missions</b>
           <p>${jobs.filter(j=>j.progress?.state==='draft').length} drafts · ${jobs.filter(j=>j.progress&&j.progress.done===j.progress.total).length} replies</p>
-          <a href="?desk=${crew.id}">Compare answers and choose a handoff →</a></div>`:''}
+          <a href="?desk=${crew.id}">Compare answers and choose a handoff →</a>
+          <a href="?leads=${crew.id}">Review with department leads →</a></div>`:''}
         ${!allowed?`<p>Allow specialists to plan in this project.</p><a href="${base}/missions?agents=1#scope">Review permissions →</a>`:
           !configured?`<p>Choose a text model for this project.</p><a href="${base}/providers">Set up a provider →</a>`:
           !remaining?`<p>No fresh assignments left. Check existing work or ask a new question.</p>

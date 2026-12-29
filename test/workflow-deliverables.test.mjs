@@ -428,6 +428,123 @@ test('ask one specialist for an exact frame or a choice and close the question y
   assert.deepEqual(errors,[]);
 });
 
+async function individualRound(t,people,brief='Private question from the owner.'){
+  const ctx=await localCrewHost(t,'board',false,'yolo');
+  const {s,p,runner,worker}=ctx;
+  const crew=s.workflows.staff.save(p,{kind:'staff',title:'Individual round',people,brief,reviews:[],request:randomUUID()});
+  const jobs=s.producer.call.open(p,crew,runner).groups.flatMap(g=>g.jobs);
+  const pick=jobs.map(j=>[j.index,j.stamp]);
+  s.producer.call.send(p,{kind:'studio-call',crew,pick,request:randomUUID(),online:false},runner);
+  for(let i=0;i<people.length*3&&await worker.tick();i++)await runner.stop();
+  const heads=s.workflows.desk.heads;
+  const {reviews}=heads.board(p,crew);
+  const take=reviews.flatMap(r=>r.items.map(i=>i.parts[0].ref));
+  assert.equal(take.length,people.length);
+  const input={crew,question:'What could we try today?',take};
+  return {...ctx,heads,crew,reviews,input};
+}
+
+test('Lead reviews separate departments, preserve exact excerpts and deliver real independent choice requests',async t=>{
+  const people=specialistTeams.find(team=>team.lead.id==='game-systems-lead').specialists.slice(0,7).map(r=>r.id);
+  const {s,p,crew,heads,reviews,input,runner,worker,packets}=await individualRound(t,
+    [...people,'animator','technical-art-lead','project-lead']);
+  const book=s.workflows;
+  const other=s.createProject({media:'film',title:'Other',description:'Elsewhere',creator:'Other'});
+  const preview=(change={})=>heads.preview(p,{kind:'heads-preview',input:{...input,...change}});
+  const {steps,guests,stamp}=preview();
+  assert.equal(guests.includes('technical-art-lead'),false);
+  assert.ok(guests.includes('game-systems-lead'));
+  assert.ok(steps.filter(st=>st.recipient==='Game Systems Lead').length>=2);
+  assert.ok(steps.every(st=>st.count<=6&&st.question.length<=1600&&!st.question.includes('Private question')));
+  assert.equal(steps.reduce((n,st)=>n+st.count,0),10);
+  const material=reviews.find(g=>g.role==='technical-art-lead').items[0].parts;
+  assert.throws(()=>preview({take:[material[0].ref,material[1].ref]}),{status:400});
+  assert.throws(()=>preview({take:[input.take[0],input.take[0]]}),{status:400});
+  assert.throws(()=>preview({take:['0'.repeat(64)]}),{status:409});
+  assert.throws(()=>heads.board(other,crew),{status:404});
+  const body={kind:'heads-save',guests,stamp,input,request:randomUUID()};
+  assert.throws(()=>heads.save(p,{...body,guests:[]}),{status:409});
+  assert.throws(()=>heads.save(p,{...body,input:{...input,question:'Another request?'}}),{status:409});
+  const before=s.missions.list(p,36).length;
+  const receipt=heads.save(p,body),lineup=receipt.id;
+  assert.deepEqual(heads.save(p,body),receipt);
+  assert.throws(()=>heads.save(p,{...body,stamp:'changed'}),{status:409});
+  assert.equal(s.missions.list(p,36).length,before);
+  assert.equal(heads.board(p,crew).recent[0].id,lineup);
+  assert.equal(heads.parent(p,lineup).id,crew);
+  const room=s.producer.room(p,lineup,runner);
+  assert.equal(room.rows.length,steps.length);
+  for(const [i,row] of room.rows.entries()){
+    const {plan,message}=row;
+    assert.equal(plan.need.type,'choice');
+    assert.equal(message.question,steps[i].question);
+    assert.equal(plan.inputs.length,steps[i].count);
+    const group=reviews.find(r=>r.role===plan.jobs[0][0]);
+    assert.ok(plan.inputs.every(f=>group.items.some(item=>item.parts[0].source.task===f.task&&item.parts[0].source.value===f.value)));
+    for(const other of reviews.filter(r=>r!==group))for(const a of other.items)
+      assert.ok(!plan.inputs.some(f=>f.task===a.parts[0].source.task));
+  }
+  const teams=room.rows.map(({position,stamp})=>({position,stamp,method:'separate'}));
+  packets.length=0;
+  s.producer.submit(p,{request:randomUUID(),lineup,teams},runner);
+  for(let i=0;i<18&&await worker.tick();i++)await runner.stop();
+  assert.ok(!JSON.stringify(packets).includes('Private question'));
+  assert.ok(packets.length>=steps.length);
+  for(const row of room.rows){
+    const response=book.details(p,row.work.id).threads[0].tasks[0];
+    assert.equal(response.contribution?.shape,'choiceRequest');
+    assert.ok(response.contribution.fields.pick);
+  }
+  assert.deepEqual(heads.save(p,body),receipt);
+  assert.equal(heads.board(p,crew).reviews.flatMap(g=>g.items).length,10);
+});
+
+test('Lead reviews on a phone invite named guests only after preview and return to the same Producer room',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:34000},async t=>{
+  const {s,p,crew}=await individualRound(t,['animator','controls-designer']);
+  const {page,errors}=await visit(t,s,p,'lineups?desk='+crew,true);
+  await page.locator('a[href="?leads='+crew+'"]').tap();
+  const get=k=>page.locator('[data-lr-'+k+']');
+  await get('all').tap();
+  const guarded=()=>page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
+  assert.ok(await guarded());
+  await get('clear').tap();
+  assert.ok(!await guarded());
+  await get('question').fill('Which details matter most for the opening?');
+  assert.ok(await guarded());
+  await get('all').tap();
+  await get('choice').first().selectOption({index:2});
+  await get('preview').tap();
+  await get('review').waitFor();
+  assert.equal(await get('cards').locator('article').count(),2);
+  assert.doesNotMatch(await get('cards').textContent(),/Private question/);
+  assert.ok(await get('save').isDisabled());
+  await get('accept').check();
+  await get('choice').first().selectOption('');
+  assert.ok(await get('review').isHidden());
+  assert.ok(!await get('accept').isChecked());
+  await get('preview').tap();
+  await get('accept').check();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  const calls=[];
+  await page.route('**/workspace/lineups',async route=>{
+    const response=await route.fetch();
+    calls.push(await response.json());
+    await route.fulfill(calls.length===1?{response,json:{}}:{response});
+  });
+  await get('save').tap();
+  await get('error').waitFor();
+  await get('save').tap();
+  await page.waitForURL('**/lineups?room='+calls[0].id);
+  assert.deepEqual(calls[0],calls[1]);
+  assert.equal(await page.locator('[data-pr-pick]').count(),1);
+  await page.locator('a[href="?leads='+crew+'"]').tap();
+  await get('recent').first().waitFor();
+  assert.equal(await get('recent').count(),1);
+  assert.ok(!await guarded());
+  assert.deepEqual(errors,[]);
+});
+
 test('Crew desk carries selected fields from different departments into a suggested leadership meeting on a phone',
  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
   const {s,p,runner,worker}=await localCrewHost(t,'board',false,'yolo');
@@ -2590,6 +2707,33 @@ test('a complete name or title at the character limit needs no punctuation',asyn
       role,skill,work:{roleId:id},guides:[],digest:fingerprint,connected:true,model:fixture(async()=>respond(fields))});
     assert.equal(reply.data.contribution.fields[field],fields[field]);
   }
+});
+
+test('copied field guidance cannot travel as a lead recommendation or trigger a second subscription call',async()=>{
+  const role=findSpecialist('technical-art-lead'),skill=roleSkill(role.id).pin;
+  const fields={pick:'Cut on the nod.',basis:'The signal is visible.',cost:'The pause is shorter.',
+    check:'Watch the shot muted.',handoff:'Ask the Editor for a trim.'};
+  const input={approved:{shape:'choiceRequest',role:role.id,ask:'Recommend an action.',shared:'An actor nods at the gate.'},
+    role,skill,work:{roleId:role.id},guides:[],digest:fingerprint,connected:false};
+  const calls=[];
+  const model=fixture(async({format,messages})=>{
+    const packet=JSON.parse(messages[1].content);
+    calls.push(format.required);
+    if(calls.length===1)return respond({...fields,pick:packet.fields.pick+' '+fields.pick,
+      basis:fields.basis+' One short sentence.'});
+    assert.ok(!Object.hasOwn(packet.preserved,'pick'));
+    assert.equal(packet.preserved.handoff,fields.handoff);
+    return respond({pick:fields.pick,basis:fields.basis});
+  });
+  assert.deepEqual((await produceContribution({...input,model})).data.contribution.fields,fields);
+  assert.deepEqual(calls[1],['pick','basis']);
+  let count=0;
+  const bad=fixture(async({messages})=>{
+    count++;
+    return respond({...fields,pick:JSON.parse(messages[1].content).fields.pick});
+  });
+  await assert.rejects(produceContribution({...input,connected:true,model:bad}));
+  assert.equal(count,1);
 });
 
 test('a locally clipped answer gets one repair for just the unfinished field before it can travel',async()=>{

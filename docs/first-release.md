@@ -456,6 +456,10 @@ Open **Studio team → Assemble a crew** or **Team lineups → Assemble a crew f
 
 Only fresh assignments start here. Work already edited, reserved for another handoff or sent stays in the original Producer room. Saving is all or nothing. Retry the same selection in the same tab after a dropped response. If you return from another screen, check the restored count and review subscriptions again. Choose **Refresh** to see progress and **Crew desk** to compare replies and bring specific fields to a specialist or the leads.
 
+**Lead reviews** brings individual replies to their department heads. Choose one detail per speaker or omit it. The Project Lead reviews department heads and the other project leaders. The Main studio agent reviews the Project Lead. Each request contains your new question and only the details assigned to that recipient. Check the complete preview. A guest on this list needs your confirmation. Long requests split at complete fields. Each lineup can hold up to 32 requests.
+
+**Save review lineup** creates work in a Producer room. No messages go to a model until you start the assignments. Each lead returns one recommendation, supporting detail, trade-off, check and next step. Compare those in **Crew replies**. Recent lineups are also on **Lead reviews**. Earlier lineups stay in **Team lineups**. To ask a different person or share excerpts across departments, use **Crew desk**.
+
 Schema 210 adds the saved crew and links to normal project lineups. Saving creates no missions and contacts no provider. If a response drops, retry in the same tab without editing to recover the same crew.
 
 #### Plan a collaboration from a crew

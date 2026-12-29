@@ -7,6 +7,7 @@ import {inviteDepartments,meetingPreview} from './meeting.mjs';
 import {workflows} from './workflows.mjs';
 import {briefLimit} from './suggest.mjs';
 import {selectedParts,sourceParts} from './handoff.mjs';
+import {leadReviews} from './lead-reviews.mjs';
 
 function speaker(id){return findSpecialist(id).name;}
 
@@ -108,5 +109,6 @@ export function crewDesk(db,write,{staff,lineups,collaborations,project,details,
       return entry.id;
     });
   }
-  return {open,preview,send};
+  const heads=leadReviews(db,write,{open,lineups,individualPlan,draft,insert,clean,fields,uuid});
+  return {open,preview,send,heads};
 }
