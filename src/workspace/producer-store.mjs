@@ -1,6 +1,7 @@
 import {producerUpdates} from './pulse.mjs';
 import {productionRoute,routeSteps,roomRoute} from './production-route.mjs';
-import {suggestedLinks,canReceive,readTransfer,reserveTransfer,pendingTransfers,controlTransfers,advanceTransfer,exportable} from './transfers.mjs';
+import {productionLinks} from './production-links.mjs';
+import {fits,suggestedLinks,canReceive,readTransfer,reserveTransfer,pendingTransfers,controlTransfers,advanceTransfer,exportable} from './transfers.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {findSpecialist,canConsultSpecialists} from '../specialist-roster.mjs';
@@ -90,7 +91,7 @@ export function producerDesk(db,write,project,workflows,missions){
       return {...named,plan,message,lead,crew,stamp,options:exportable(plan),receive:canReceive({work,plan})};
     });
     const recipe=roomRoute(rows);
-    const advice=recipe?{why:recipe.why,links:suggestedLinks(rows,recipe)}:null;
+    const advice=recipe?{why:recipe.why,links:suggestedLinks(rows,recipe)}:productionLinks(rows,fits);
     return {lineup,rows,batches,advice,configured,allowed,scopeId:scope?.id,mode:scope?.mode};
   }
 

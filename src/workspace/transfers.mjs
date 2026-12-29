@@ -96,7 +96,7 @@ function total(plan,inputs){
   const worst=inputs.map(item=>({...item,fixed:true,value:'x'.repeat(item.max)}));
   return workflowMessage({...plan,inputs:worst}).question.length;
 }
-function fits(plan,inputs){
+export function fits(plan,inputs){
   return total(plan,inputs)<=specialistMessageLimit;
 }
 

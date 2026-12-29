@@ -37,6 +37,36 @@ function passOptions(row,e){
 }
 
 
+function preview({advice,rows},e){
+  if(!advice?.links)return '';
+  const number=n=>String(n).padStart(2,'0');
+  const levels=[0];
+  const pieces=rows.map(({title,crew,lead,position},index)=>{
+    const pass=advice.links[index-1];
+    const from=pass&&rows[pass.position-1];
+    if(from)levels.push(levels[from.position-1]+1);
+    const fields=pass?.fields.map(({role,field})=>from.options.find(o=>o.role===role&&o.field===field));
+    const incoming=fields?`<div class="pr-source">
+      <span>After <a href="#assignment-${from.position}">${number(from.position)} · ${e(from.title)}</a></span>
+      <b>${e(fields[0].author)}</b>
+      <span>${fields.map(o=>e(o.label)).join(' · ')}</span>
+    </div>`:`<div class="pr-source"><b>Begin here</b><span>The shared request</span></div>`;
+    return `<li data-pr-edge="${position}">
+      <div class="pr-recipient"><a href="#assignment-${position}"><span>${number(position)}</span>${e(title)}</a>
+        <small>${lead?e(lead.name)+' · '+crew.length+' contributors':'Individual assignment'}</small></div>
+      ${incoming}
+    </li>`;
+  });
+  const width=Math.max(...levels)+1;
+  const total=advice.links.reduce((n,r)=>n+r.fields.length,0);
+  return `<details class="pr-trace" data-pr-trace>
+    <summary>Proposed handoffs <span>${rows.length} steps · ${total} answers</span></summary>
+    <p>Each team gets the brief and the answers listed below.${width<rows.length?' Teams waiting on the same step can work in parallel.':''}
+      Select a step to see everyone involved. These suggestions stay here until you choose what to send.</p>
+    <ol>${pieces.join('')}</ol>
+  </details>`;
+}
+
 function recommendation(desk,e){
   const {advice,rows,allowed,configured}=desk;
   if(!advice)return '';
@@ -115,6 +145,7 @@ export function producerContent(desk,base,e){
         <a href="${base}/missions">Missions</a><a data-pr-refresh href="?room=${lineup.id}">Refresh</a></div>
     </div>
     <p class="ws-pre" dir="auto">${e(lineup.brief)}</p>
+    ${preview(desk,e)}
     <form method="post" data-pr-form="${lineup.id}" class="pr-room">
       <aside>
         <p data-pr-alert role="alert"></p>
