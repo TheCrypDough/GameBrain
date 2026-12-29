@@ -116,9 +116,10 @@ export function individualPlan(role,brief,teach=false,need=undefined){
   check(member,'Choose someone from the Studio team.');
   if(need!==undefined){
     const job=preciseJob(need);
-    check(!teach&&job,'Choose one response. Enter a fixed case on one line or supply a valid frame count and rate.');
+    check(!teach&&job,'Choose one response. Check the alternatives, fixed case or frame range.');
     const {goal,test}=answerKinds[need.type];
     const plan={key:'solo',title:member.name,lead:null,jobs:[[role,job]],brief,goal,test,need};
+    if(need.type==='compare')return protectFields(plan,[[role,'optionA',need.optionA],[role,'optionB',need.optionB]]);
     return need.type==='review'?protectFields(plan,[[role,'reference',need.reference]]):plan;
   }
   if(teach)return {key:'solo',title:member.name,lead:null,jobs:[[role,lessonJob]],brief,
@@ -371,7 +372,9 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
       }else if(body.plan?.key==='decisions'){
         fields(body.plan,'key','values');
         check(parent!==null,'Choose a workflow for these decisions.');
-        plan=protectFields(open(p,parent).plan,body.plan.values);
+        const priorPlan=open(p,parent).plan;
+        check(!['review','compare'].includes(priorPlan.need?.type),'Edit a copy of this question to change its fixed inputs.');
+        plan=protectFields(priorPlan,body.plan.values);
         check(draft(plan).question.length<=specialistMessageLimit,'Shorten a decision to fit the shared message.');
       }else if(body.plan?.key==='sequence'){
         fields(body.plan,'key','passes');

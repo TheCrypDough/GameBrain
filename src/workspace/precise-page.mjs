@@ -1,4 +1,4 @@
-import {answerKinds,preciseJob} from './precise.mjs';
+import {answerKinds,preciseJob,optionLimit} from './precise.mjs';
 
 export function preciseOptions(need){
   return Object.keys(answerKinds).map(type=>
@@ -9,6 +9,11 @@ export function timingBox(need,room=false,e){
   const form=room?' form="tk-question"':'';
   const known=need?.type==='frame'&&preciseJob(need);
   return `<div data-precise${need?'':' hidden'}>
+    <div data-ab-options${need?.type==='compare'?'':' hidden'}>
+      ${['A','B'].map((label,i)=>`<label>Option ${label}
+        <input${form} type="text" data-option="${label}" dir="auto" maxlength="${optionLimit}" placeholder="${i?'Cut as the door closes':'Hold until the next sound'}" value="${need?.type==='compare'?e(need['option'+label]):''}">
+      </label>`).join('')}
+    </div>
     <label data-review-case${need?.type==='review'?'':' hidden'}>What must stay fixed?
       <input${form} type="text" data-reference dir="auto" maxlength="380" placeholder="A rule, test setup or fact to preserve" value="${need?.type==='review'?e(need.reference):''}">
     </label>

@@ -233,7 +233,7 @@ function soloBrief(view,base,e){
     <div class="ws-list"><h2>What to expect</h2>
       <div data-ws-lesson-work${teaching||need?' hidden':''}>${choices(specialty(solo),test)}</div>
       <div data-ws-lesson-teach${teaching?'':' hidden'}>${choices(lessonFields.slice(0,3),lesson.test)}</div>
-      ${view.lineup?'':Object.entries(answerKinds).map(([kind,rule])=>`<div data-ws-lesson-${kind} hidden>${choices(rule.fields.slice(0,3),rule.test)}</div>`).join('')}
+      ${view.lineup?'':Object.entries(answerKinds).map(([kind,rule])=>`<div data-ws-lesson-${kind} hidden>${choices(rule.fields.slice(kind==='compare'?2:0,kind==='compare'?5:3),rule.test)}</div>`).join('')}
       <a href="${base}/workspace?person=${e(solo)}">See team workflows with this person →</a>
     </div>
   </section>`;
@@ -384,7 +384,7 @@ function detail(view,base,e){
       ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${key==='miniature'&&plan.motionTake?'/'+e(plan.motionTake):''}${['finishcel','multiplane','framecamera'].includes(key)?'?notes='+id:['cel','duet','miniature','systems','sprites','scroll','stealth','shooter','life','voxel','quest','habitat','flyover','lookdev','designsheet','soundpost','creaturemotion','posecrew'].includes(key)?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
       ${!plan.meeting?.all&&canRepeat(plan)?`<a href="${url}&amp;keep=1" data-ws-repeat>Edit a copy with fixed choices${plan.sequence?' and no connections':''}</a>`:''}
       ${plan.meeting?.all?`<a href="${base}/workspace?meeting=${id}">Edit the meeting question</a>`:
-        `<a href="${url}">${plan.need?.type==='review'?'Edit a copy of this case':plan.locks?plan.sequence?'Edit without connections or fixed fields':'Edit without fixed fields':plan.sequence?'Edit a copy without connections':'Edit a copy'}</a>`}
+        `<a href="${url}">${plan.need?.type==='compare'?'Edit a copy of these options':plan.need?.type==='review'?'Edit a copy of this case':plan.locks?plan.sequence?'Edit without connections or fixed fields':'Edit without fixed fields':plan.sequence?'Edit a copy without connections':'Edit a copy'}</a>`}
       ${!entry.revised&&details.correctable?.space?'<a href="#correct-brief">Correct an assumption</a>':''}
       ${details.threads.length?`<a href="#team-work">Crew replies (${details.threads.reduce((n,t)=>n+t.tasks.filter(r=>r.state==='completed').length,0)})</a>`:''}
       ${view.reviews?.length?'<a href="#draft-reviews">Draft reviews</a>':''}
