@@ -158,9 +158,31 @@ function download(name,blob){
 function json(name,value){
   download(name+'.json',new Blob([JSON.stringify(value,null,2)+'\n'],{type:'application/json'}));
 }
+async function buildBlend(source,message){
+  const {land,mode,surface,view,clock,opening}=source;
+  const input={kind:landKind,land,mode,surface,frame:{...view,clock},...(opening&&{shots:opening})};
+  message.textContent='Building an editable scene on your Studio host…';
+  message.scrollIntoView({block:'nearest'});
+  const response=await fetch(root.dataset.project+'/landscape/blender',{
+    method:'POST',headers:{accept:'application/json'},redirect:'error',
+    body:new URLSearchParams({data:JSON.stringify(input)})
+  });
+  if(!response.ok){
+    const problem=await response.json();
+    message.textContent=problem.error||'Try the portable scene kit instead.';
+    return;
+  }
+  if(response.headers.get('content-type')!=='application/octet-stream')throw new Error('Check Blender.');
+  const file=await response.blob();
+  download('studio.blend',file);
+  message.textContent='Blender '+response.headers.get('X-GameBrain-Blender')+' · '+(file.size/1000000).toFixed(1)+
+    ' MB. Open landscape-studio.blend. '+(opening?'Press Space to play '+totalFrames(opening)+' frames.':'Press F12 to render your view.');
+}
 async function exportWorld(type){
-  const message=el('model-status'),buttons=[el('model'),el('godot'),el('blender')];
+  const message=el('model-status'),buttons=[el('model'),el('godot'),el('blender'),el('native')].filter(Boolean);
   if(buttons.some(b=>b.disabled))return;
+  const destination=el(type==='scene'?'model':type).closest('.ls-destination');
+  destination.after(message);
   for(const button of buttons)button.disabled=true;
   stop();
   const packaged=type!=='scene';
@@ -170,6 +192,7 @@ async function exportWorld(type){
   try{
     const source={plan,grid,plants,surface,view:{...camera.current()},mode:el('layout').value,
       land:{...data},clock:second,...(packaged&&el('opening').checked&&shots.length&&{opening:readShots({shots})})};
+    if(type==='native')return await buildBlend(source,message);
     message.textContent=packaged?'Building your '+app+' project…':'Preparing geometry for this view…';
     const {sceneFile}=await import('./model.mjs');
     const model=await sceneFile(source);
@@ -191,6 +214,7 @@ async function exportWorld(type){
       'Could not export this view. Try leaving plants out, or use the 16-bit heightmap.';
   }finally{for(const button of buttons)button.disabled=false;}
 }
+if(el('native'))el('native').onclick=()=>exportWorld('native');
 for(const kind of ['model','godot','blender'])el(kind).onclick=()=>exportWorld(kind==='model'?'scene':kind);
 el('weather').onclick=()=>json('weather',plan.profile);
 el('height').onclick=async()=>{
@@ -273,12 +297,25 @@ el('file').onchange=async event=>{
     notice('Recipe opened. Your view, weather and camera settings are ready.');
   }catch{if(token===generation)notice('Choose a GameBrain landscape recipe up to 4 KiB.');}
 };
-el('still').onclick=()=>{
+// Repeated saves of one composition must have the same pixels, including
+// while inspecting the ungraded side. Keep a single encoded frame. The
+// monitor split is deliberately absent from the portable camera snapshot.
+let previousStill;
+window.addEventListener('pagehide',()=>{previousStill=undefined;});
+el('still').onclick=async()=>{
   stop();
   if(!scene)return;
-  if(!renderFrame(sampleEnvironment(plan.profile,second),finish.save()))return;
-  canvas.toBlob(blob=>blob?download('frame.png',blob):notice('Could not prepare this still.'));
-  if(finish.monitor().compare)queue();
+  const key=JSON.stringify(snapshot());
+  if(previousStill?.key!==key){
+    if(!renderFrame(sampleEnvironment(plan.profile,second),finish.save()))return;
+    previousStill={key,encoded:new Promise(resolve=>canvas.toBlob(resolve))};
+    if(finish.monitor().compare)queue();
+  }
+  const current=previousStill;
+  const blob=await current.encoded.catch(()=>null);
+  if(blob)return download('frame.png',blob);
+  if(current===previousStill)previousStill=undefined;
+  notice('Could not prepare this still.');
 };
 play.onclick=()=>{
   edited();

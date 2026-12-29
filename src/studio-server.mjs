@@ -133,6 +133,7 @@ import {landscapeMovie} from './landscape/movie-route.mjs';
 import {walkHTML} from './landscape/portable.mjs';
 import {releaseGame as releaseLandscape} from './figure/game-release.mjs';
 import {landscapeRuntime,blenderRuntime} from './landscape/runtime.mjs';
+import {createLandscapeExporter,downloadBlend} from './landscape/native.mjs';
 import {requestLand,requestKeys as landscapeKeys,cameraKeys as moveKeys} from './landscape/crew.mjs';
 import {serveLevel} from './levels/route.mjs';
 import {serveEncounter} from './encounter/route.mjs';
@@ -1157,6 +1158,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, controlRequest, deliveryRequest, issueRequest, polyHaven = createPolyHaven(), placeSearch = createPlaceSearch(),
   missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor, sheetWorker, filmPrinter, trailerPrinter, photoWorker, reconstructionWorker, tour = false,
   layoutExporter = libraryFiles && createLayoutExporter({libraryFiles}),
+  landscapeExporter,
   streetExporter = libraryFiles && createStreetExporter({libraryFiles}) }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
@@ -2366,6 +2368,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(landscape){
           const [,p,id,output,action,before]=landscape;
           back='/studio/projects/'+p+'/landscape';
+          if(action==='blender'&&method==='POST'&&!url.search){
+            store.project(p);
+            return await downloadBlend({request,response,formData,exporter:landscapeExporter,check(){
+              if(response.destroyed||sessions.find(origin,request.headers.cookie)?.id!==session.id)
+                throw new StudioError('Sign in again to build your Blender scene.',401);
+            }});
+          }
           if(action==='godot'||action==='blender'){
             if(method!=='GET'||url.search)throw new StudioError('Download from Landscape.',405);
             store.project(p);
@@ -2403,6 +2412,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
           response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; media-src 'self'");
           return page(response,landscapePage({project,...store.landscapes.view(p,id,url.searchParams),
+            canBlend:!!landscapeExporter,
             printing:!!(filmPrinter?.ready&&filmPrinter.landscape&&libraryFiles),
             film:id&&libraryFiles?store.landscapeMovies.find(p,id):null,
             canBuild:!!webBuilds,built:id?store.landscapes.built(p,id):null}));
@@ -9972,6 +9982,7 @@ export async function startStudio({ tour = false, tourBlender, tourRenderBrowser
     filmPrinter,
     sheetWorker:createSheetWorker({libraryFiles,encode:!!ffmpeg,scratchRoot:join(directory,'render-work')}),
     layoutExporter:createLayoutExporter({libraryFiles,executable:tour?tourBlender:process.env.GAMEBRAIN_BLENDER,scratchRoot:join(directory,'render-work')}),
+    landscapeExporter:createLandscapeExporter({executable:tour?tourBlender:process.env.GAMEBRAIN_BLENDER,scratchRoot:join(directory,'render-work')}),
     streetExporter:createStreetExporter({libraryFiles,executable:process.env.GAMEBRAIN_BLENDER,scratchRoot:join(directory,'render-work')}),
     moveExporter:createMoveExporter({executable:process.env.GAMEBRAIN_BLENDER,encode:!!ffmpeg,
       scratchRoot:join(directory,'render-work'),libraryFiles}),

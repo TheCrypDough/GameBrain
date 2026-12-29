@@ -143,20 +143,28 @@ def fresh_start(folder):
     # Blender 4.4 marks its bundled 3.6 startup file dirty on migration.
     # Limit the exception to the exact clean command in the extracted kit.
     args = sys.argv[1:]
+    native = args[-2:] == ["--", "--studio"]
+    prepare = folder / "private-scene.py"
+    if native:
+        # The installed Studio writer starts in a private temporary folder.
+        # It supplies no file names, code or paths from the browser.
+        args = args[:-2]
+        prepare = folder.parents[1] / "blender" / "private-scene.py"
     clean = (
         bpy.app.background and bpy.app.factory_startup and not bpy.data.filepath
         and len(args) == 9
         and args[:6] == ["--background", "--factory-startup", "--disable-autoexec",
                          "--python-exit-code", "1", "--python"]
-        and Path(args[6]).resolve() == folder / "private-scene.py"
+        and Path(args[6]).resolve() == prepare
         and args[7] == "--python" and Path(args[8]).resolve() == Path(__file__).resolve()
     )
     migrated = bpy.app.version[:2] == (4, 4) and bpy.data.version[:2] == (3, 6)
     if not clean or (bpy.data.is_dirty and not migrated):
         raise RuntimeError("Start a fresh Blender background process as described in README.md.")
+    return native
 
 
-def build(folder):
+def build(folder, compress=True):
     target = folder / "Landscape.blend"
     if target.exists() or target.is_symlink():
         raise FileExistsError("Landscape.blend already exists. Use a fresh export folder.")
@@ -193,11 +201,14 @@ def build(folder):
                 space.shading.color_type = "VERTEX"
                 space.overlay.show_overlays = False
     bpy.context.preferences.filepaths.save_version = 0
-    if "FINISHED" not in bpy.ops.wm.save_as_mainfile(filepath=str(target), compress=True):
+    if "FINISHED" not in bpy.ops.wm.save_as_mainfile(filepath=str(target), compress=compress):
         raise RuntimeError("Could not save the editable Blender scene.")
 
 
 if __name__ == "__main__":
     location = Path(__file__).resolve().parent
-    fresh_start(location)
-    build(location)
+    if fresh_start(location):
+        print("GameBrain Blender version:", bpy.app.version_string)
+        build(Path.cwd(), compress=False)
+    else:
+        build(location)

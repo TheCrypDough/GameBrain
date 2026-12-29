@@ -44,10 +44,7 @@ export async function godotKit(source,model,project){
   return zipSync(files,{level:1});
 }
 
-export async function blenderKit(source,model,project){
-  const response=await fetch(project+'/landscape/blender',{headers:{accept:'application/json'}});
-  if(response.redirected||!response.ok)throw new Error('Reopen Landscape to get the Blender builder.');
-  const scripts=await response.json();
+export function blenderSheet(source){
   const {runtime,recipe}=kitData(source);
   const {fov}=eye(source.view,source.grid,source.plan);
   const sheet={
@@ -55,6 +52,14 @@ export async function blenderKit(source,model,project){
     overviewLens:10.125/Math.tan(fov*Math.PI/360),
     lighting:moods[recipe.land.light],surf:recipe.land.surf
   };
+  return {recipe,sheet};
+}
+
+export async function blenderKit(source,model,project){
+  const response=await fetch(project+'/landscape/blender',{headers:{accept:'application/json'}});
+  if(response.redirected||!response.ok)throw new Error('Reopen Landscape to get the Blender builder.');
+  const scripts=await response.json();
+  const {recipe,sheet}=blenderSheet(source);
   const files={'Landscape.glb':new Uint8Array(model),
     'cameras.json':strToU8(JSON.stringify(sheet)+'\n'),
     'recipe.json':strToU8(JSON.stringify(recipe,null,2)+'\n')};

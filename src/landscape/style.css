@@ -77,6 +77,18 @@
 .ls .ls-film .ls-actions {gap:1.2rem;line-height:1.6}
 .ls .ls-exports select {display:block;max-width:100%;min-height:44px;margin:.3rem 0}
 .ls .ls-exports label {min-width:0}
+.ls .ls-output-options,.ls .ls-destination {display:grid;gap:1.4rem;align-items:center;grid-template-columns:minmax(0,1fr) minmax(16rem,35%);padding:1rem 0}
+.ls .ls-output-options {grid-template-columns:minmax(13rem,20rem) 1fr}
+.ls .ls-destination {border-top:1px solid #39453f}
+.ls .ls-destination h3 {font-size:1.05rem;margin:0}
+.ls .ls-destination p {color:var(--muted);margin:.28rem 0 0;max-width:54ch}
+.ls .ls-out-buttons {display:grid;gap:.55rem}
+.ls .ls-out-buttons button {width:100%;min-height:44px;overflow-wrap:anywhere}
+.ls [data-ls-model-status]:not(:empty) {color:#fde1a2;border-left:2px solid currentColor;padding:.3em .9em}
+@media(max-width:660px){
+  .ls .ls-destination,.ls .ls-output-options {grid-template-columns:minmax(0,1fr);gap:.7rem}
+  .ls .ls-output-options select {width:100%}
+}
 .ls .ls-intro {display:flex;align-items:center;gap:.65rem;margin:.6rem 0;min-height:44px;cursor:pointer}
 .ls .ls-intro input {width:22px;height:22px;min-height:0;flex:none;margin:0;accent-color:var(--accent)}
 .ls .ls-intro input:disabled+span {color:var(--muted)}
