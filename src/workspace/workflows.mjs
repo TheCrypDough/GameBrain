@@ -1,3 +1,4 @@
+import {paintedCameraJobs} from './crafts/finish.mjs';
 import {postMix} from './crafts/performance.mjs';
 import {payoffJobs} from '../figure/payoff-roles.mjs';
 import {insideJobs} from '../figure/inside-roles.mjs';
@@ -518,6 +519,25 @@ job('posecrew','Film','actors','pose keyframe key pose 3D acting posture blink g
     ['animator','Set each upper arm and protect one clear gesture.'],
     ['rigging-specialist','Bend each elbow. Identify a possible overlap and a view to check.']
   ]);
+
+job('finishcel','Visuals','cels','animation cleanup inbetweens spacing hand drawn ink and paint 2d effects retake animation checker',
+  'Finish hand-drawn animation','technical-art-lead',
+  'Carry approved poses through the last drawing, color and effects passes without shifting a held beat.',
+  'Check the contact, the drawing just before it and the one after. Is it clear at normal speed?',
+  [
+    ['inbetween-artist','Keep the contact and choose the breakdown and spacing inside the held duration.'],
+    ['animation-cleanup-artist','Protect the silhouette and correct one edge without flattening the acting.'],
+    ['ink-and-paint-artist','Preserve transparent gaps and keep colors stable over both backgrounds.'],
+    ['2d-effects-animator','Time a drawn effect to its cause and keep the next gesture clear.'],
+    ['animation-checker','Locate the earliest exposure worth checking and direct a retake only if confirmed.']
+  ]);
+
+job('multiplane','Film','multiplane','multiplane parallax layers background painter camera animation layout focus painted world move playable handoff',
+  'Move the camera through artwork','cinematics-editorial-lead',
+  'Separate the drawing into planes and choose a place where the player can take control.',
+  'Run the shot and try the handoff early. Does the performer appear in the same place?',
+  paintedCameraJobs);
+
 
 job('acting','Film','content/motion','animation supervisor movement direction character acting body language face facial animation mocap motion capture gameplay animation handback',
   'Direct body language and facial acting','technical-art-lead',

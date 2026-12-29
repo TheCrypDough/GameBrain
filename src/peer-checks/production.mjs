@@ -1,4 +1,52 @@
 export default [
+  ['inbetween-artist', ['cel-animator', [
+    {theme:"arc", question:"Does the moving landmark stay on its arc?",
+      attempt:"Mark it on the keys and breakdown. Check whether the middle position takes a shortcut."},
+    {theme:"contact", question:"Does the support move before release?",
+      attempt:"Compare the planted point against the ground on each intervening exposure."},
+    {theme:"clock", question:"Did the new drawing add time?",
+      attempt:"Total the holds on each side of the insertion and compare the arrival cue."}
+  ]]],
+  ['animation-cleanup-artist', ['character-designer', [
+    {theme:"model", question:"Are the proportions still on model?",
+      attempt:"Align on one bone landmark and compare the silhouette against the approved key."},
+    {theme:"line", question:"Does the outline chatter at speed?",
+      attempt:"Flip three drawings at delivery size and locate the first unmotivated edge displacement."},
+    {theme:"acting", question:"Did the cleanup change the acting?",
+      attempt:"Compare the rough and clean accent in silhouette with the interior lines hidden."}
+  ]]],
+  ['ink-and-paint-artist', ['colorist', [
+    {theme:"spill", question:"Did a fill cross the intended boundary?",
+      attempt:"Switch the ground from white to black and inspect the smallest opening."},
+    {theme:"palette", question:"Does the same surface keep its swatch?",
+      attempt:"Compare the last pose before an overlap with the first after it clears."},
+    {theme:"alpha", question:"Was background color baked into the edge?",
+      attempt:"Composite the figure over a contrasting ground and inspect the contour at delivery size."}
+  ]]],
+  ['background-painter', ['animation-layout-artist', [
+    {theme:"horizon", question:"Do the painted planes agree on perspective?",
+      attempt:"Extend one edge from each plane toward its vanishing point and compare the horizon."},
+    {theme:"coverage", question:"Where might the camera uncover blank paper?",
+      attempt:"Move to each camera limit with the foreground hidden and check the revealed margins."},
+    {theme:"contrast", question:"Can you follow the performer through the busiest area?",
+      attempt:"Watch the silhouette in grayscale and mark where the background merges with it."}
+  ]]],
+  ['2d-effects-animator', ['compositor', [
+    {theme:"cause", question:"Does the effect begin at a visible source?",
+      attempt:"Compare the first mark with the stated contact in the preceding pose."},
+    {theme:"silhouette", question:"Can a viewer read the gesture through the peak?",
+      attempt:"Compare the peak frame with and without the front pass at phone size."},
+    {theme:"tail", question:"What remains after a skip?",
+      attempt:"Compare the first controllable pose with the natural ending for a stray effect or duplicate burst."}
+  ]]],
+  ['animation-checker', ['animation-supervisor', [
+    {theme:"clock", question:"Does the exposure total match the approved length?",
+      attempt:"Add the held frames and compare the final boundary using the same counting origin."},
+    {theme:"version", question:"Can another checker find the same moment?",
+      attempt:"Identify the take, layer and first frame to compare. Record the expected pose before replay."},
+    {theme:"handoff", question:"Does a skip leave the same player state?",
+      attempt:"Check the first frame and accepted input from normal playback and a direct skip."}
+  ]]],
   ['animation-supervisor', ['film-director', [
     {theme:"intent", question:"What does the performer appear to want?",
       attempt:"Watch the broad pose with the dialogue muted. Ask for the intention before revealing the direction."},

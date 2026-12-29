@@ -40,6 +40,7 @@ const tools={
     ['film-stage','Film stage','3d film scene camera shot set lights motion GLB model cast animation video movie staging scene background cinematography directing cut action'],
     ['actors','Performance Studio','3d animation character full body acting rig rigging actor lighting pose walk run wardrobe GLB Blender'],
     ['cels','Cel Studio','hand drawn cartoon anime animation drawing 2d brush ink timeline exposure onion skin sprites'],
+    ['multiplane','Multiplane Studio','hand drawn layered camera parallax dolly zoom drawings focus playable scene endings'],
     ['content/frames','Panels and sprites','atlas sheet frame grid tiles 2d animation game assets'],
     ['content/frames/animate','Light table','stop motion stopmotion animation puppet clay photos pictures sequence onion skin exposure timing sprites'],
     ['content/models','Blender models','3d build objects mesh'],
