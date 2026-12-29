@@ -58,6 +58,26 @@ export function correctBrief(root,path,request){
     if(form.inert)return;
     const button=event.target.closest('[data-correct-task]');
     if(button){pick(button);return;}
+    const rewrite=event.target.closest('[data-draft-reword]');
+    if(rewrite){
+      const origin=rewrite.closest('[data-delivery]').querySelector('[data-correct-task]');
+      if(!origin)return;
+      if(changed()||field.value.trim()||exclusions.value.trim()){
+        section.open=true;
+        field.focus();
+        el('state').textContent='Your existing correction is still here. Review it before starting another.';
+        return;
+      }
+      pick(origin);
+      const text='Rephrase the shared draft in different words. Keep the meaning and any fixed wording.';
+      if(text.length<=Math.min(field.maxLength,Number(form.dataset.capacity))){
+        field.value=text;
+        field.select();
+        count();
+      }
+      el('state').textContent='Describe how you want the wording to change before saving.';
+      return;
+    }
     const open=event.target.closest('[data-draft-exclude]');
     if(!open)return;
     const value=open.closest('[data-draft-words]').querySelector('[data-draft-phrase]').value;

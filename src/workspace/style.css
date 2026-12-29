@@ -329,6 +329,10 @@
 .ws [data-draft-words] label,.ws [data-draft-words] small{display:block;font-size:.9rem;margin-top:10px}
 .ws [data-draft-words] select{display:block;max-width:100%;margin:6px 0 10px}
 .ws [data-draft-words] small{color:var(--muted)}
+.ws .ws-word-change{padding:12px 0;border-block:1px solid var(--edge);margin-block:12px}
+.ws .ws-word-change ins{color:var(--accent);text-underline-offset:3px}
+.ws .ws-word-change del{text-decoration-thickness:2px}
+.ws .ws-replies .ws-word-change [dir=auto]{line-height:1.65;font-size:1.07rem;color:var(--ink);overflow-wrap:anywhere}
 .ws .ws-replies [data-draft-text]{color:var(--ink);font-size:1.07rem;line-height:1.65}
 .ws .ws-replies .ws-line a {border-top:0;font-size:.93rem}
 .ws .ws-replies .ws-line button {font-weight:550}
