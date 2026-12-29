@@ -32,6 +32,7 @@ export function editCode(fixed,value){
   return Object.entries(editChoices(fixed)).find(([,text])=>text===value)?.[0];
 }
 
+const makeJob='Write the requested material itself. Keep any directions for using it and any new assumptions separate.';
 const choiceJob='Recommend one direction on this open question. Take a position or identify the missing fact that stops you.';
 const reviewJob='Review my fixed case. Point out a risk and tell me what to observe without changing any of my facts.';
 const frameJob='Pick one zero-based frame for the requested action. ';
@@ -63,6 +64,17 @@ export const answerKinds={
       ['check','How to check',190,'Propose a practical comparison. Preserve the entire case. Keep unprovided information unknown.'],
       ['handoff','Who to involve',166,'Ask one role a question about a missing fact. Avoid restating the case.']
     ]
+  },
+  make:{
+    label:'Write a usable draft',heading:'Draft for review',
+    goal:'Give me a short piece of original work I can use directly. Respect my constraints and the requested voice.',
+    test:'I can lift the draft out of the answer and try it without taking the notes along.',
+    fields:[
+      ['material','Draft text',380,'Write only the requested material in its final wording. No title, introduction, explanation or directions to the creator unless requested.'],
+      ['placement','Where it fits',177,'Identify the moment, state or surface where this would be used. Keep these instructions out of the text itself.'],
+      ['assumption','Choice to confirm',170,'Identify one new assumption or creative choice that the creator could change. Leave supplied facts alone.'],
+      ['check','How to try it',184,'Describe one concrete way to try the draft in its intended setting and what to look or listen for.'],
+      checks[1]]
   },
   choice:{
     label:'Recommend one choice',heading:'Open choice',
@@ -110,6 +122,7 @@ export function preciseJob(request){
     request.reference===request.reference.trim().replace(/\s+/gu,' ')&&!/\p{Cc}/u.test(request.reference)&&
     !/^(?:\x60\x60\x60|\{\s*")/u.test(request.reference))return reviewJob;
   if(type==='compare'&&Object.keys(request).length===3&&distinct(request.optionA,request.optionB))return compareJob;
+  if(type==='make'&&Object.keys(request).length===1)return makeJob;
   if(type==='choice'&&Object.keys(request).length===1)return choiceJob;
   if(type==='frame'&&Object.keys(request).length===3&&Number.isInteger(frames)&&frames>=1&&frames<=1000000&&
     Number.isFinite(fps)&&fps>=1&&fps<=240&&Number(fps.toFixed(3))===fps)
@@ -129,10 +142,11 @@ export function preciseShape(job){
   if(job===compareJob)return 'compareRequest';
   if(job===editJob)return 'editRequest';
   if(job===reviewJob)return 'caseReview';
+  if(job===makeJob)return 'draftRequest';
   if(job===choiceJob)return 'choiceRequest';
   if(clock(job))return 'frameRequest';
 }
-export const answerType=shape=>shape==='editRequest'?'edit':shape==='compareRequest'?'compare':shape==='choiceRequest'?'choice':shape==='frameRequest'?'frame':shape==='caseReview'?'review':null;
+export const answerType=shape=>shape==='editRequest'?'edit':shape==='compareRequest'?'compare':shape==='draftRequest'?'make':shape==='choiceRequest'?'choice':shape==='frameRequest'?'frame':shape==='caseReview'?'review':null;
 
 function stamp(value,request){
   if(!request||typeof value!=='string'||value!=='Need input'&&

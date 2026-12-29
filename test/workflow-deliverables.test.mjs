@@ -793,6 +793,90 @@ test('a producer rehearsal binds both teams, commits once and keeps notes off th
   assert.throws(()=>book.save(p,{source,stamp}));
 });
 
+test('all Studio roles can draft usable material separately from their placement and assumptions',async t=>{
+  const {s,p}=await localCrewHost(t,'board',false,'mission');
+  const {individualPlan,prepared}=await import('../src/workspace/store.mjs');
+  const need={type:'make'},brief='Write one in-world line about the broken lift.';
+  for(const role of [...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])]){
+    const plan=individualPlan(role.id,brief,false,need);
+    const input={key:'solo',role:role.id,brief,need};
+    assert.deepEqual(prepared(plan),input);
+    const record=s.workflows.save(p,{request:randomUUID(),parent:null,plan:input});
+    const draft=studioWorkReview(s,p,'workflow.'+record.id);
+    assert.equal(draft.shapes[role.id],'draftRequest');
+    const result=await produceContribution({role,skill:roleSkill(role.id).pin,work:{roleId:role.id},guides:[],
+      approved:{role:role.id,shape:'draftRequest',ask:plan.jobs[0][1],shared:brief},connected:true,digest:fingerprint,
+      model:fixture(async({messages,format})=>{
+        assert.match(JSON.parse(messages[1].content).stage,/actual work in material/);
+        const {stage,fields}=JSON.parse(messages[1].content);
+        assert.doesNotMatch(stage,/undefined/);
+        assert.match(fields.check,/private/);
+        if(role.id==='npc-writer')assert.match(fields.material,/requested speaker/);
+        assert.deepEqual(format.required,['material','placement','assumption','check','handoff']);
+        return respond(Object.fromEntries(format.required.map(k=>[k,k==='material'?'Stairs only until the ropes dry.':textFor(k)])));
+      })});
+    assert.equal(result.data.contribution.fields.material,'Stairs only until the ropes dry.');
+  }
+  assert.throws(()=>individualPlan('editor',brief,false,{...need,material:'Insert me.'}),{status:400});
+  assert.equal(s.missions.list(p,1).length,0);
+});
+
+test('a phone can use just the draft and privately hand that one field to another specialty',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
+  const material='“Keep the light on. I’m coming back.”';
+  const placement='As the last ferry pulls away.';
+  const assumption='The keeper knows who is leaving.';
+  const {s,p,runner,worker,scopeId}=await localCrewHost(t,'board',false,'mission',
+    data=>Object.assign(data,{material,placement,assumption}));
+  const role='npc-writer',brief='Write the keeper’s farewell in one short line.';
+  const first=s.workflows.save(p,{request:randomUUID(),parent:null,plan:{key:'solo',role,brief}});
+  const {page,errors}=await visit(t,s,p,first.id,true,undefined,runner);
+  await page.goto(page.url().split('/workspace/')[0]+'/workspace?solo='+role);
+  const get=k=>page.locator('[data-ws-'+k+']');
+  await get('purpose').selectOption('make');
+  await page.locator('#ws-brief').fill('Keep my first sentence.');
+  await get('starters').locator('summary').tap();
+  const button=get('starter').nth(1);
+  const prompt=await button.locator('span').textContent();
+  await button.tap();
+  assert.equal(await page.locator('#ws-brief').inputValue(),'Keep my first sentence.\n'+prompt);
+  await get('purpose').selectOption('work');
+  assert.equal(await get('starters').isHidden(),true);
+  await get('purpose').selectOption('make');
+  await page.locator('#ws-brief').fill(brief);
+  assert.match(await get('lesson-make').innerText(),/Draft text/);
+  const question=await get('preview').textContent();
+  await get('solo').locator('button[value=save]').tap();
+  await page.waitForURL(/\/workspace\/[a-f0-9-]{36}$/u);
+  const id=page.url().split('/').at(-1),reviewDraft=studioWorkReview(s,p,'workflow.'+id);
+  assert.equal(reviewDraft.question,question);
+  assert.equal(s.missions.list(p,1).length,0);
+  const turn=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+    roleIds:[role],studioWork:reviewDraft.subject,reviewDraft,question},()=>{});
+  s.missions.authorize(p,turn,'mission',s.missions.details(p,turn).reviewKey);
+  for(let i=0;i<6&&await worker.tick();i++)await runner.stop();
+  await page.reload();
+  const row=page.locator('[data-delivery]').first();
+  const [download]=await Promise.all([page.waitForEvent('download'),row.locator('[data-material]').tap()]);
+  assert.match(download.suggestedFilename(),/^GameBrain-draft-\d+\.txt$/u);
+  assert.equal(await readFile(await download.path(),'utf8'),material);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await row.locator('[data-append]').tap();
+  const note=get('decision').locator('textarea');
+  const draft=await note.inputValue();
+  assert.ok(draft.includes(material)&&!draft.includes(placement)&&!draft.includes(assumption));
+  await note.fill('');
+  await row.locator('[data-review-peer]').tap();
+  await page.waitForURL(u=>u.searchParams.has('reply'));
+  assert.equal(await page.locator('[data-ws-line]:checked').count(),0);
+  await page.locator('[data-ws-line]').first().check();
+  await page.locator('#ws-brief').fill('Keep the original line and propose one response.');
+  const handoff=await get('preview').textContent();
+  assert.ok(handoff.includes(material)&&!handoff.includes(placement)&&!handoff.includes(assumption));
+  assert.equal(s.missions.list(p,5).length,1);
+  assert.deepEqual(errors,[]);
+});
+
 test('every Studio role can choose between two protected options and the recommendation stands on its own',async t=>{
   const {s,p}=await localCrewHost(t,'board',false,'mission');
   const {individualPlan,prepared}=await import('../src/workspace/store.mjs');

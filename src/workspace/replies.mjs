@@ -66,12 +66,14 @@ function card(task,base,id,e,hints,canCorrect,workflow){
       Compare with ${e(source.author)} · ${e(source.label)} above.</p>`).join('')}
     ${compare.map(row=>`<p class="ws-check-brief" data-check-brief><strong>Compare ${e(row.label)}</strong> · Request mentions ${e(row.value)} · Proposed ${e(fields[row.key])}</p>`).join('')}
     <label class="ws-select"><input type="checkbox" data-piece="${e(JSON.stringify({role:task.specialist,shape,fields,held}))}" data-stamp="${draftStamp(task)}"> Select draft</label>
-    <dl>${fieldList(shape).map(([key,name])=>`<div>
+    <dl>${fieldList(shape).map(([key,name])=>`<div${shape==='draftRequest'&&['material','assumption'].includes(key)?
+      ' class="'+(key==='material'?'ws-written':'ws-assumption')+'"':''}>
       <dt>${e(name)}${held?.includes(key)?' · Fixed by creator':''}</dt><dd dir="auto">${e(fields[key])}${held?.includes(key)?'':approvalNotice(fields[key])}</dd>
+      ${shape==='draftRequest'&&key==='material'?'<dd class="ws-line"><button type="button" data-material>Download draft text</button><button type="button" data-append>Use draft in my note</button></dd>':''}
     </div>`).join('')}</dl>
     <div class="ws-line">
       ${ref?`<a href="${base}/workspace/${workflow}?timing=${ref}" class="ws-run" data-qt-link>Rehearse this frame →</a>`:''}
-      <button type="button" data-append>Use draft in my note</button>
+      ${shape==='draftRequest'?'':'<button type="button" data-append>Use draft in my note</button>'}
       ${canCorrect?`<button type="button" data-correct-task="${task.id}" data-correct-stamp="${draftStamp(task)}"
         data-correct-author="${e(task.specialist)}" data-correct-quote="${e(Object.values(fields).join(' · '))}">Correct an assumption</button>`:''}
       ${peer?`<a data-review-peer href="${base}/workspace?from=${workflow}&amp;solo=${e(peer.id)}&amp;reply=${id}.${task.id}.${draftStamp(task)}">Choose details for ${e(peer.name)} →</a>`:''}

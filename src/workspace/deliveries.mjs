@@ -5,13 +5,17 @@ function download(type,section,chosen){
   const value=type==='text'?
     [title+' · Workflow '+version,'Crew proposals · for review',...chosen.map((node,i)=>{
       const lines=[...node.closest('[data-delivery]').querySelectorAll(':scope > dl>div')];
-      return [rows[i].role,...lines.map(el=>el.firstElementChild.textContent+' · '+el.lastElementChild.textContent)].join('\n');
+      return [rows[i].role,...lines.map(el=>el.firstElementChild.textContent+' · '+el.querySelector('dd').textContent)].join('\n');
     })].join('\n\n')+'\n':
     JSON.stringify({format:'gamebrain-crew',edition:1,title,version,status:'proposed',contributions:rows},null,2)+'\n';
   const mime=type==='text'?'text/plain':'application/json';
+  saveText(value,mime,'GameBrain-workflow-'+version+(type==='text'?'.txt':'.json'));
+}
+
+function saveText(value,mime,name){
   const url=URL.createObjectURL(new Blob([value],{type:mime+';charset=utf-8'}));
   const a=document.createElement('a');
-  a.download='GameBrain-workflow-'+version+(type==='text'?'.txt':'.json');
+  a.download=name;
   a.href=url;a.click();
   setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
@@ -47,11 +51,17 @@ export function reviewDeliveries(root){
       if(pieces.length)download(save.dataset.export,section,pieces);
       return;
     }
+    const item=event.target.closest('[data-material]');
+    if(item){
+      const {shape,fields}=JSON.parse(item.closest('[data-delivery]').querySelector('[data-piece]').dataset.piece);
+      if(shape==='draftRequest')saveText(fields.material,'text/plain','GameBrain-draft-'+section.dataset.number+'.txt');
+      return;
+    }
     const use=event.target.closest('[data-append]');
     if(use){
       const task=use.closest('[data-delivery]');
-      const {role,fields}=JSON.parse(task.querySelector('[data-piece]').dataset.piece);
-      const draft=Object.entries(fields).filter(([k])=>!['check','handoff'].includes(k)).map(([,v])=>v).join('\n');
+      const {role,fields,shape}=JSON.parse(task.querySelector('[data-piece]').dataset.piece);
+      const draft=shape==='draftRequest'?fields.material:Object.entries(fields).filter(([k])=>!['check','handoff'].includes(k)).map(([,v])=>v).join('\n');
       const next=[result.value.trimEnd(),role+' · proposal\n'+draft].filter(Boolean).join('\n\n');
       const problem=section.querySelector('[data-export-error]');
       if(next.length>result.maxLength){

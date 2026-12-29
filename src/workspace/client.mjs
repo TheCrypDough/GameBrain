@@ -122,11 +122,31 @@ function assignOne(form){
   kept.mount(settings,limit,confirmed);
   const jobs=[[form.dataset.wsSolo,settings[0]?.job]];
   const answer=purpose?preciseControls(form,purpose,refresh):()=>({valid:true,selection:{}});
+  const starters=$('starters',form);
+  const withPrompt=button=>[text.value,button.querySelector('span').textContent].filter(Boolean).join('\n');
+  if(starters)for(const button of starters.querySelectorAll('[data-ws-starter]')){
+    button.onclick=()=>{
+      const next=withPrompt(button);
+      if(text.disabled||text.readOnly||next.length>text.maxLength)return;
+      text.setRangeText(next,0,text.value.length,'end');
+      text.dispatchEvent(new Event('input',{bubbles:true}));
+      text.focus();
+    };
+  }
   function refresh(){
     const teach=purpose?.value==='teach';
     const {job,kind,valid,selection}=answer();
     const {reference,optionA,optionB}=selection.need??{};
     const work=!kind&&!teach;
+    if(starters){
+      starters.hidden=purpose.value!=='make';
+      for(const button of starters.querySelectorAll('[data-ws-starter]')){
+        const long=withPrompt(button).length>text.maxLength;
+        button.disabled=long;
+        button.title=long?'Shorten your request to add this starting point.':'';
+      }
+      $('short',starters).hidden=!starters.querySelector('[data-ws-starter]:disabled');
+    }
     const selected=sceneAssignment(form.dataset.wsSolo,text.value.trim(),guide.related);
     const check=selected?.test??guide.check;
     if(work)$('lesson-work').querySelector('h3 + p').textContent=check;
@@ -135,7 +155,7 @@ function assignOne(form){
       $(name+'-teach').hidden=!teach;
     }
     if(purpose){
-      for(const key of ['choice','compare','frame','review'])$('lesson-'+key).hidden=purpose.value!==key;
+      for(const key of ['make','choice','compare','frame','review'])$('lesson-'+key).hidden=purpose.value!==key;
       $('summary-focused').hidden=!kind;
       $('summary-focused').textContent=job??(purpose.value==='compare'?'Choose two alternatives.':purpose.value==='review'?'Name what must stay fixed.':'Set the timing for your question.');
     }
