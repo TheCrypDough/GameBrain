@@ -19,6 +19,7 @@ import {suggestConnections,suggestedPasses} from '../src/workspace/connections/s
 import {sequencePlan} from '../src/workspace/sequence.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
 import {startingTeams} from '../src/workspace/starting-teams.mjs';
+import {combinedPlan,matchingTeams,matchPeople} from '../src/workspace/team-matches.mjs';
 import {suggest,workflowCatalog} from '../src/workspace/suggest.mjs';
 import {rankDirectory,pitchDestination} from '../src/workspace/entrance.mjs';
 import {positivePitch} from '../src/workspace/screen.mjs';
@@ -809,6 +810,89 @@ test('extended production plans cover all formats, people and teams with real ba
   assert.deepEqual(shoot.at(-1).fields.map(o=>o.field),['point','risk']);
   assert.equal(s.missions.list(p,10).length,0);
 });
+
+test('match the work itself, respect exclusions and merge teams before delivery',()=>{
+  const catalog=workflowCatalog();
+  const entries=new Map(catalog.workflows.map(w=>[w.key,{roles:w.ids,name:w.title}]));
+  for(const p of catalog.people)entries.set('@'+p.id,{roles:[p.id],name:p.name});
+  const teams=new Map(startingTeams(catalog.workflows).map(team=>[team.key,team]));
+  const matches=brief=>matchingTeams(brief,teams,matchPeople(brief,catalog),entries).map(row=>row.pick.key);
+  assert.deepEqual(matches('My high score HUD at 60 fps.'),['access']);
+  assert.deepEqual(matches('Steam rising over the garden.'),[]);
+  assert.deepEqual(matches('Blender builds'),[]);
+  assert.equal(matches('Blender shots and camera')[0],'camera');
+  assert.ok(!matches('Voice without lip sync').includes('speak'));
+  assert.deepEqual(matches('Android mobile game').filter(key=>key==='mobile'),[]);
+  assert.equal(matches('Online RPG for Steam. No score or voice.')[0],'mmo');
+  assert.deepEqual(matches('book, film and game').slice(0,1),['adapt']);
+  const story='Two cartoon characters and a platformer in Godot. Cut a trailer for Android.';
+  const wanted=['duet','playhero','trailer'];
+  assert.deepEqual(matches(story),wanted);
+  const mixed=combinedPlan(wanted.map(k=>teams.get(k)),['android-release-specialist','godot-specialist'],entries,story);
+  assert.equal(mixed.kind,'filmgame');
+  assert.equal(mixed.steps.length,new Set(mixed.steps).size);
+  assert.ok(mixed.steps.indexOf('scroll')<mixed.steps.indexOf('godot-specialist'));
+  assert.ok(mixed.steps.indexOf('godot-specialist')<mixed.steps.indexOf('trailer'));
+  assert.equal(mixed.steps.at(-1),'android-release-specialist');
+  assert.equal(combinedPlan(['universe','quest'].map(k=>teams.get(k)),[],entries,'worldbuilding for my game').kind,'game');
+  const camera=combinedPlan(['finish','camera'].map(k=>teams.get(k)),[],entries,'video editing and a camera move');
+  assert.equal(camera.steps.filter(k=>k==='@editor').length,1);
+  for(const team of ['finish','camera']){
+    const original=teams.get(team).steps;
+    assert.deepEqual(camera.steps.filter(k=>original.includes(k)),original);
+  }
+  assert.match(combinedPlan(['voxel','scroll'].map(k=>teams.get(k)),[],entries,'').conflict,/opposite orders/);
+  assert.equal(combinedPlan([...teams.values()],[],entries,''),null);
+  assert.equal(combinedPlan([],[],entries,''),null);
+});
+
+test('choose specialists or combine outcomes on a phone without changing or sending the request',
+  {skip:!browser,timeout:35000},async t=>{
+    const {p,s,origin,cookie}=await host(t);
+    const {chromium}=await import('playwright-core');
+    const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+    t.after(()=>app.close());
+    const ui=await app.newPage({viewport:{width:320,height:790},hasTouch:true});
+    const [name,value]=cookie.split('='),errors=[];
+    await ui.context().addCookies([{name,value,url:origin}]);
+    ui.on('pageerror',e=>errors.push(e.message));
+    ui.setDefaultTimeout(6500);
+    const el=k=>ui.locator('[data-ln-'+k+']');
+    const order=()=>ui.locator('[data-ln-item]').evaluateAll(nodes=>nodes.map(n=>n.dataset.lnItem));
+    const path='/studio/projects/'+p+'/workspace/lineups';
+    await ui.goto(origin+path+'?make=return');
+    await el('picked').waitFor();
+    const original=await order();
+    const outgoing=[];
+    ui.on('request',r=>outgoing.push(r.url()+' '+r.postData()));
+    await el('brief').fill('Database Engineer and Physics Engineer. No dialogue.');
+    await el('match-title').tap();
+    assert.equal(await el('candidates').locator('[data-personal]').count(),2);
+    await el('choose').tap();
+    assert.deepEqual(await order(),['@database-engineer','@physics-engineer']);
+    await el('undo').tap();
+    assert.deepEqual(await order(),original);
+    const brief='Two cartoon characters and a platformer in Godot. Cut a trailer for Android.';
+    await el('brief').fill(brief);
+    await el('title').fill('Keep my title');
+    await el('match-title').tap();
+    for(const key of ['duet','playhero','trailer'])await el('candidates').locator('input[value="'+key+'"]').check();
+    assert.equal(await el('candidates').locator('[data-target]:checked').count(),2);
+    assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await el('choose').tap();
+    const chosen=await order();
+    for(const key of ['duet','sprites','scroll','godot-specialist','trailer','android-release-specialist'])assert.ok(chosen.includes(key));
+    assert.equal(await el('kind').inputValue(),'filmgame');
+    assert.equal(outgoing.some(v=>/Physics|cartoon/iu.test(v)),false);
+    await el('save').tap();
+    await ui.locator('[data-pr-recommend]').waitFor();
+    const saved=s.workflows.lineups.open(p,new URL(ui.url()).searchParams.get('room'));
+    assert.equal(saved.brief,brief);
+    assert.equal(saved.title,'Keep my title');
+    assert.deepEqual(saved.rows.map(row=>row.key),chosen);
+    assert.ok(saved.rows.every(row=>!row.work));
+    assert.deepEqual(errors,[]);
+  });
 
 test('choose a starting team on a phone, undo a change and review before dispatch',
   {skip:!browser,timeout:32000},async t=>{

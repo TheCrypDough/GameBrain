@@ -1,7 +1,8 @@
+import {offerLineup} from './team-matches.mjs';
 import {startingTeams} from './starting-teams.mjs';
 
 // Filtering and browsing examples never change a request or the crew.
-export function results({el,catalog,entries,element,filter,clean,kind,use}){
+export function results({el,catalog,entries,element,filter,clean,kind,use,targets}){
   const picker=el('results'),search=el('find'),select=el('result');
   const matches=el('matches'),example=el('example'),apply=el('apply');
   const teams=new Map();
@@ -64,15 +65,18 @@ export function results({el,catalog,entries,element,filter,clean,kind,use}){
   };
   picker.ontoggle=()=>{if(picker.open)list();};
   list();
+  const match=offerLineup({el,element,entries,teams,targets,use,catalog,kind});
+  el('brief').addEventListener('input',match);
   return key=>{
-    const selected=teams.get(key);
+    match();
+    const selected=typeof key==='object'&&key?key:teams.get(key);
     const box=el('picked');
     box.hidden=!selected;
     if(selected){
       el('goal').textContent=selected.title;
       el('ask').textContent=selected.ask;
       el('check-team').textContent=selected.check;
-      if(!picker.open&&!search.value){
+      if(selected.key&&!picker.open&&!search.value){
         select.value=selected.key;
         show();
       }

@@ -1,5 +1,5 @@
 import {positivePitch} from './screen.mjs';
-import {matchBrief,roleAliases} from '../crew-vocabulary.mjs';
+import {briefTerms,matchBrief,roleAliases} from '../crew-vocabulary.mjs';
 import {normalized} from '../crew-search.mjs';
 import {handoffLeads,guidedCrewLimit} from '../creative-guide.mjs';
 import {specialistTeams,studioLeadership,findSpecialist} from '../specialist-roster.mjs';
@@ -147,7 +147,7 @@ function overview(plan){
   }));
 }
 export function workflowCatalog(){
-  return {people:roster(),limit:guidedCrewLimit,characters:specialistMessageLimit,briefLimit,
+  return {people:roster(),briefTerms,limit:guidedCrewLimit,characters:specialistMessageLimit,briefLimit,
     workflows:index.map(({w,ids})=>({key:w.key,title:w.title,group:w.group,goal:w.goal,
       tasks:Object.fromEntries(w.jobs),terms:w.terms,test:w.test,ids,roles:ids.map(id=>findSpecialist(id).name),
       lead:w.lead,seats:overview(w)}))};

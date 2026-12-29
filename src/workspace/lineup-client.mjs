@@ -1,4 +1,5 @@
 import {results} from './starting-teams-client.mjs';
+import {matchPeople} from './team-matches.mjs';
 import {positivePitch} from './screen.mjs';
 import {firstPass,startingSteps,startingFormat,stepLimit,labels} from './paths.mjs';
 
@@ -27,7 +28,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     if(event.persisted&&saved)location.reload();
   });
   form.oninput=event=>{
-    if(event.target!==search&&event.target!==choices&&!event.target.closest('[data-ln-results]'))dirty=true;
+    if(event.target!==search&&event.target!==choices&&!event.target.closest('[data-ln-results],[data-ln-match]'))dirty=true;
   };
   form.onsubmit=event=>event.preventDefault();
   const jump=node=>{node.focus({preventScroll:true});node.scrollIntoView({block:'start'});};
@@ -68,9 +69,9 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
   for(const p of catalog.people){
     index('@'+p.id,'Individual · '+p.team,p.name,'Individual assignment',p.purpose,p.check,p.aliases,[p.id]);
   }
-  const selected=results({el,catalog,entries,element,filter,clean,kind,use:plan=>{
+  const selected=results({el,catalog,entries,element,filter,clean,kind,targets:targetKeys,use:plan=>{
     kind.value=plan.kind;
-    change([...plan.steps],null,null,plan.key);
+    change([...plan.steps],null,null,plan.key??plan);
     info.textContent='Team ready. Adjust the request, format or order before saving.';
     jump(brief);
   }});
@@ -221,11 +222,13 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
       target.focus();
     }
   }
-  function suggest(record){
+  function targetKeys({requested,excluded}=matchPeople(brief.value,catalog)){
     const engines=catalog.workflows.filter(w=>['Engines','Platforms'].includes(w.group));
     const words=positivePitch(brief.value);
     const normalized=' '+clean(words)+' ';
     const selected=engines.filter(w=>{
+      if(requested.has(w.key))return true;
+      if(['brutal-specialist','construct-specialist','steam-release-specialist'].includes(w.key))return false;
       const product=w.key.replace(/(?:-release)?-specialist$/u,'').replaceAll('-',' ');
       return normalized.includes(' '+product+' ')||
         w.key==='linux-release-specialist'&&normalized.includes(' omarchy ')||
@@ -236,7 +239,10 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
         w.key==='playstation-release-specialist'&&/\bps[45]\b/iu.test(words)||
         w.key==='three-js-specialist'&&/\b(?:3|three)\.?js\b/iu.test(words);
     }).map(w=>w.key);
-    const targets=[...new Set([...preferences,...selected])].filter(key=>entries.has(key));
+    return [...new Set([...preferences,...selected])].filter(key=>entries.has(key)&&!entries.get(key).roles.some(id=>excluded.has(id)));
+  }
+  function suggest(record){
+    const targets=targetKeys();
     const order=startingSteps(kind.value,brief.value,targets);
     if(record)change(order);
     else{steps=order;draw();}
@@ -253,7 +259,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
       }
       if(brief.value.trim()&&brief.value.trim()!==words&&!confirm('Replace the current team request with this excerpt?'))return;
       brief.value=words;dirty=true;
-      preview();
+      brief.dispatchEvent(new Event('input'));
       hint.textContent='Only this excerpt is in the request. Check the format and use Suggest steps to update the order.';
       brief.focus();
     };
