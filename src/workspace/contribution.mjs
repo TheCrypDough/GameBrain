@@ -211,6 +211,8 @@ export function fieldList(shape){
   if(shape==='lesson')return [...lessonFields];
   if(!Object.hasOwn(templates,shape))throw new Error('Unknown contribution format.');
   if(Object.hasOwn(trialForms,shape))return [...trialForms[shape]];
+  if(Object.hasOwn(wardrobeForms,shape))return [...templates[shape],
+    ['check','Try this',185,'With sound muted, name a specific visible detail to watch during the action and the difference you expect to see.'],pass];
   if(Object.hasOwn(effectForms,shape))return [...templates[shape],...effectAdvice[shape]];
   if(Object.hasOwn(dubForms,shape))return [...templates[shape],...voiceAdvice(shape)];
   return [...templates[shape],check,pass];
@@ -403,6 +405,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(intercut)packet.stage='Compare the actual moments A and B in the brief. Your moment is your recommendation. Neither means preserve control. Treat event labels as game actions, never as footage. Only the scene description tells you what is on screen. Stay with the stated action and scene. Never supply an unseen destination, character, object, objective or story explanation. When a detail is missing propose a check phrased as a question.';
   if(draping)packet.stage='One animated actor, front view, 24 fps. A mantle hangs from the shoulders, a scarf trails from the neck and a split coat is fixed at the waist. Wind turns with the actor. Suggest a visible check. The silhouette has no automatic collision response. Use exact labels and leave the actor’s identity alone.';
   if(fitting)packet.stage='Choose settings for the same stylized actor in a film and a game. Use the exact menu labels. Keep their face, complexion and hair unchanged. Do not infer physical identity. Focus on a visible choice the creator can check in the moving pose.';
+  if(shape==='fittingRead')packet.stage+=' Direct the same silent gesture twice. Show the contrast through body position, eyeline and timing. Test it on screen with the audio off.';
   if(online)packet.stage='Direct a private co-op rehearsal. Every hero votes. One person finds the relic. Supply transfers move one unit. A repeated request cannot collect twice. Choose exact menu labels. Honor explicit seating, trading and tie-break instructions.';
   if(numeric)packet.rules='A turn may gather material, refine material into one part for XP, recycle one part or finish an item. XP is earned only by refining and is never spent. If any cost, unlock or capacity check fails, nothing changes. Nothing is discarded automatically. For quantities return one of the allowed decimal strings, without units. Counts may match. Write names without punctuation.';
   if(trial)packet.stage='Choose a concrete timing experiment. The selected press is always relative to the original guard window, including when changing its duration. A press inside the final window blocks the hit. Outside the window, a clear lane dodges and a marked lane is hit. Predict the main trial only. The Studio independently runs it and the control. Use the exact options in the format.';

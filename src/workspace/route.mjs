@@ -193,7 +193,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const recent=!details&&!step&&!solo?book.lineups.history(p).items[0]:null;
     const intercut=details&&!action?cutChoices(details):null;
     const visitTeam=details?.entry.plan.key==='companion'&&!action?store.visits.desk(p,section):null;
-    const view={project,visitTeam,intercut,...lineup,picked,relay:!!relay,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
+    const view={project,crewOrigin:details?book.collaborations.parent(p,section):null,visitTeam,intercut,...lineup,picked,relay:!!relay,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
   }
@@ -210,6 +210,8 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   if(section==='production')return reply(response,store.producer.prepare(p,body),201);
   if(section==='rehearse')return reply(response,store.castRehearsals.save(p,body),201);
   if(section==='produce')return reply(response,store.producer.submit(p,body,tools.runner),201);
+  if(section==='lineups'&&!comparing&&body?.kind==='crew-preview')return reply(response,book.collaborations.preview(p,body));
+  if(section==='lineups'&&!comparing&&body?.kind==='crew-work')return reply(response,{id:book.collaborations.connect(p,body)},201);
   if(section==='lineups'&&!comparing&&body?.kind==='staff')return reply(response,{id:book.staff.save(p,body)},201);
   if(section==='lineups'&&!comparing)return reply(response,{id:book.lineups.save(p,body)},201);
   if(action==='review'){

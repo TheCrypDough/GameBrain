@@ -13,9 +13,16 @@ function valid(ok){
 
 export function lineupView(store,project,query){
   const {lineups,staff}=store.workflows,p=project.id;
+  if(query.has('connect')){
+    valid(query.size===1);
+    return {connect:staff.open(p,query.get('connect'))};
+  }
   if(query.has('crew')||query.has('staff')){
     valid(query.size===1);
-    if(query.has('crew'))return {crew:staff.open(p,query.get('crew'))};
+    if(query.has('crew')){
+      const crew=staff.open(p,query.get('crew'));
+      return {crew,links:store.workflows.collaborations.list(p,crew.id)};
+    }
     const version=query.get('staff');
     return {assemble:{copy:version==='1'?null:staff.open(p,version)}};
   }

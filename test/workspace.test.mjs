@@ -363,6 +363,61 @@ test('workspace links and actions require the right project and a signed-in same
 
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
 
+test('route a saved crew into a connected workflow on a phone without changing the roster',
+  {skip:!browser,timeout:35000},async t=>{
+  const {p,q,s,origin,cookie,path,send}=await host(t);
+  const people=['creative-director','npc-writer','dialogue-specialist','npc-behavior-engineer','test-engineer'];
+  const crew=s.workflows.staff.save(p,{kind:'staff',title:'Playable scene',brief:'Give the shopkeeper one decision.',
+    request:randomUUID(),people,reviews:[]});
+  const url=path+'/lineups?connect='+crew;
+  assert.equal((await send(url.replace(p,q))).status,404);
+  assert.equal((await send(url+'&staff=1')).status,400);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});t.after(()=>app.close());
+  const ui=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const [name,value]=cookie.split('='),errors=[];
+  await ui.context().addCookies([{name,value,url:origin}]);
+  ui.on('pageerror',err=>errors.push(err.message));
+  const get=k=>ui.locator('[data-cw-'+k+']');
+  await ui.goto(origin+url);
+  await get('offer').waitFor();
+  await get('who').selectOption('npc-writer');
+  await get('query').fill('npc');
+  await ui.locator('[data-key="characters"]').click();
+  await get('guests').getByText(/Live AI Character/).waitFor();
+  assert.ok(await get('save').isDisabled());
+  await get('add').check();
+  await get('lead').focus();
+  await ui.route(origin+path+'/lineups',route=>route.fulfill({status:409,json:{error:'Refresh the preview'}}),{times:1});
+  await get('lead').press('ArrowDown');
+  await get('error').getByText('Refresh the preview').waitFor();
+  assert.ok(await get('lead').evaluate(el=>el===document.activeElement));
+  assert.ok(await get('save').isDisabled());
+  await get('lead').press('ArrowUp');
+  await get('duty').getByText(/^Narrative/).waitFor();
+  await get('lead').press('ArrowDown');
+  await get('duty').getByText(/^Creative Director/).waitFor();
+  assert.ok(await get('save').isDisabled());
+  assert.ok(await get('lead').evaluate(el=>el===document.activeElement));
+  assert.equal(await get('add').isChecked(),false);
+  assert.doesNotMatch(await get('guests').innerText(),/Narrative/u);
+  assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await get('add').check();
+  await get('save').click();
+  await get('parent').waitFor();
+  const id=ui.url().split('/').at(-1);
+  const {entry,threads}=s.workflows.details(p,id);
+  assert.equal(entry.plan.lead,'creative-director');
+  assert.equal(entry.plan.key,'characters');
+  assert.equal(threads.length,0);
+  assert.ok(entry.plan.sequence.slice(1).every(r=>r.read.length));
+  await get('parent').click();
+  await ui.locator('a[href="'+path+'/'+id+'"]').waitFor();
+  assert.equal(s.workflows.staff.open(p,crew).parts.flatMap(r=>r.steps).length,people.length);
+  assert.deepEqual(errors,[]);
+});
+
+
 test('a phone prepares a private crew, recovers a lost receipt and restaffs a separate copy',
   {skip:!browser,timeout:35000},async t=>{
   const {p,q,s,origin,cookie,path,send}=await host(t);

@@ -6,6 +6,9 @@ import {departments} from '../src/workspace/staff-store.mjs';
 import {invitations,readList} from '../src/workspace/staff-list.mjs';
 import {openStudio} from '../src/studio-store.mjs';
 import {stepLimit} from '../src/workspace/paths.mjs';
+import {workflowCatalog} from '../src/workspace/suggest.mjs';
+import {collaborations} from '../src/workspace/crew-choices.mjs';
+import {options} from '../src/workspace/crew-work.mjs';
 import {roleSkill} from '../src/role-skills.mjs';
 import {craftId} from '../src/workspace/crafts/index.mjs';
 import {expectedShape} from '../src/workspace/deliverable.mjs';
@@ -77,4 +80,55 @@ test('a crew cannot carry arbitrary jobs, pasted text or unknown roles into an a
     assert.throws(()=>staff.save(p,{...data(),...change}),{status:400});
   assert.deepEqual(staff.latest(p),[]);
   assert.deepEqual(lineups.history(p).items,[]);
+});
+
+test('a saved crew can staff every workflow with its named assignments and inspectable connections',t=>{
+  const s=openStudio(':memory:');
+  t.after(()=>s.close());
+  const p=create(s),{staff,collaborations:room}=s.workflows;
+  const catalog=workflowCatalog();
+  const crew=staff.save(p,{...data(),people:roles.map(r=>r.id),brief:'x'.repeat(420)});
+  const choices=collaborations(options(staff.open(p,crew)),catalog);
+  assert.equal(choices.length,catalog.workflows.length);
+  for(const {work,lead,guests} of choices){
+    assert.equal(guests,0);
+    const key=work.key;
+    const view=room.preview(p,{kind:'crew-preview',crew,key,lead});
+    const id=room.connect(p,{kind:'crew-work',crew,key,lead,request:randomUUID(),stamp:view.stamp,guests:[]});
+    const {plan}=s.workflows.open(p,id);
+    assert.equal(plan.lead,lead);
+    assert.deepEqual(plan.jobs,view.steps.map(r=>[r.id,r.job]));
+    assert.ok(plan.sequence.slice(1).every(seat=>seat.read.length));
+    assert.deepEqual(plan.sequence.map(seat=>seat.read.map(f=>f.label)),view.steps.map(r=>r.read.map(v=>v[1])));
+    assert.equal(room.parent(p,id).id,crew);
+  }
+});
+
+test('only an explicit guest list and the current offer can connect a crew. A retry recovers the original workflow',t=>{
+  const s=openStudio(':memory:');
+  t.after(()=>s.close());
+  const p=create(s),q=create(s),{staff,collaborations:room}=s.workflows;
+  const crew=staff.save(p,data());
+  const fixed={crew,key:'characters',lead:'creative-director'};
+  const offer={kind:'crew-preview',...fixed};
+  const {guests,stamp}=room.preview(p,offer);
+  assert.equal(guests.length,4);
+  assert.throws(()=>room.preview(q,offer),{status:404});
+  assert.throws(()=>room.preview(p,{...offer,lead:'producer-coordinator'}),{status:400});
+  assert.throws(()=>room.preview(p,{...offer,lead:'npc-writer'}),{status:400});
+  assert.throws(()=>room.preview(p,{...offer,key:'systems'}),{status:400});
+  const save={kind:'crew-work',...fixed,request:randomUUID(),guests,stamp};
+  assert.throws(()=>room.connect(p,{...save,guests:[]}),{status:409});
+  assert.throws(()=>room.connect(p,{...save,stamp:'x'}),{status:409});
+  assert.throws(()=>room.connect(p,{...save,brief:'override'}),{status:400});
+  assert.deepEqual(room.list(p,crew),[]);
+  const id=room.connect(p,save);
+  assert.equal(room.connect(p,save),id);
+  assert.equal(room.list(p,crew).length,1);
+  assert.throws(()=>room.connect(p,{...save,guests:[]}),{status:409});
+  assert.equal(room.parent(q,id),undefined);
+  assert.equal(staff.open(p,crew).parts.flatMap(r=>r.steps).length,3);
+  const restricted=staff.save(p,{...data(),brief:'No testing.'});
+  assert.throws(()=>room.preview(p,{...offer,crew:restricted}),{status:400});
+  assert.ok(!collaborations(options(staff.open(p,restricted)),workflowCatalog()).some(r=>r.work.key==='characters'));
 });
