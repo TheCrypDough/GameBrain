@@ -211,6 +211,8 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   if(section==='rehearse')return reply(response,store.castRehearsals.save(p,body),201);
   if(section==='produce')return reply(response,store.producer.submit(p,body,tools.runner),201);
   if(section==='lineups'&&!comparing&&body?.kind==='crew-preview')return reply(response,book.collaborations.preview(p,body));
+  if(section==='lineups'&&!comparing&&body?.kind==='desk-preview')return reply(response,book.desk.preview(p,body));
+  if(section==='lineups'&&!comparing&&body?.kind==='desk-save')return reply(response,{id:book.desk.send(p,body)},201);
   if(section==='lineups'&&!comparing&&body?.kind==='crew-work')return reply(response,{id:book.collaborations.connect(p,body)},201);
   if(section==='lineups'&&!comparing&&body?.kind==='staff')return reply(response,{id:book.staff.save(p,body)},201);
   if(section==='lineups'&&!comparing)return reply(response,{id:book.lineups.save(p,body)},201);

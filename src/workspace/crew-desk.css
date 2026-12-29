@@ -1,0 +1,37 @@
+.bd-grid { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(275px,1fr); gap:32px }
+.bd-main>.ws-caption { padding-block:12px }
+.ws .bd-dept { border-top:1px solid var(--edge) }
+.ws .bd-dept>summary { color:var(--ink); font-weight:650 }
+.bd-dept>summary span { color:var(--aqua); font-size:.87rem; font-weight:500; margin-left:8px }
+.ws .bd-task { padding:12px 0; border-top:1px solid var(--edge) }
+.bd-dept>.ws-line { margin-bottom:10px }
+.bd-task .ws-line+.ws-line { margin-top:6px; font-size:.88rem }
+.bd-task .ws-line span { color:var(--muted); font-size:.87rem }
+.bd-task[data-alert] .ws-line span { color:var(--accent) }
+.ws .bd-task summary { padding-block:9px; font-size:.92rem }
+.ws .bd-desk form,.bd-confirm { display:grid; gap:14px }
+.ws .bd-desk form { position:sticky; align-self:start; top:10px; max-height:95dvh; padding:18px;
+  border:1px solid var(--edge); border-radius:10px; background:var(--low); overflow:auto; scrollbar-gutter:stable }
+.ws .bd-desk form :is(p,[role=status]) { font-size:.9rem }
+.ws .bd-desk :is(.bd-answer label,.bd-check) { display:flex; align-items:center; gap:10px; min-height:44px; cursor:pointer }
+.ws .bd-desk input[type=checkbox] { width:20px; height:20px; min-height:0; padding:0; accent-color:var(--accent); flex:none }
+.ws .bd-answer { margin-top:10px; padding:14px 0; display:grid; gap:6px }
+.ws .bd-answer label { padding:10px 8px; align-items:start; border-left:3px solid transparent }
+.ws .bd-answer label b { display:block; color:var(--ink); margin-bottom:3px }
+.ws .bd-answer label:has(input:checked) { background:#1c342e; border-left-color:var(--aqua) }
+.ws .bd-answer span span { white-space:pre-line; font-weight:400; font-size:.95rem; color:var(--ink) }
+.ws .bd-desk [data-bd-lines]>div { display:grid; grid-template-columns:1fr 44px; border-top:1px solid var(--edge) }
+.ws .bd-desk [data-bd-lines] button { justify-content:start; background:none; color:var(--aqua); text-align:left; border:0;
+  white-space:normal; padding:7px 4px; font-size:.85rem }
+.ws .bd-desk [data-bd-lines] button+button { justify-content:center; font-size:1.35rem }
+.ws .bd-confirm { border-top:1px solid var(--edge); padding-top:14px }
+.ws .bd-confirm pre { min-width:0; white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:.89rem; margin:0 }
+.ws .bd-desk [role=alert] { color:#ffb39c }
+.ws .bd-desk :is([data-bd-jump],[data-bd-lines]:empty,[role=alert]:empty) { display:none }
+@media(max-width:760px){
+  .bd-grid { grid-template-columns:1fr }
+  .ws .bd-desk form { position:static; max-height:none; padding:13px; overflow:visible; scroll-margin-top:14px }
+  .ws .bd-desk [data-bd-jump] { display:block; position:sticky; top:0; z-index:2; background:#20362e;
+    color:#b6fbe1; padding:12px; text-align:center }
+  .bd-desk .sc-find { grid-template-columns:1fr }
+}

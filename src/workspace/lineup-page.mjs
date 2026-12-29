@@ -1,3 +1,4 @@
+import {briefingDesk} from './crew-desk-page.mjs';
 import {collaborationPage} from './crew-work-page.mjs';
 import {assemble,crewBoard} from './staff-page.mjs';
 import {collectedContent} from './collect-page.mjs';
@@ -180,6 +181,7 @@ function current(entry,base,e,parent){
 
 export function lineupsContent(view,base,e){
   if(view.assemble)return assemble(view.assemble,base,e);
+  if(view.briefing)return briefingDesk(view.briefing,base,e);
   if(view.connect)return collaborationPage(view.connect,base,e);
   if(view.crew)return crewBoard(view.crew,base,e,view.links);
   if(view.collected)return collectedContent(view.collected,base,e);

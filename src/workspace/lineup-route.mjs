@@ -13,6 +13,10 @@ function valid(ok){
 
 export function lineupView(store,project,query){
   const {lineups,staff}=store.workflows,p=project.id;
+  if(query.has('desk')){
+    valid(query.size===1);
+    return {briefing:store.workflows.desk.open(p,query.get('desk'))};
+  }
   if(query.has('connect')){
     valid(query.size===1);
     return {connect:staff.open(p,query.get('connect'))};

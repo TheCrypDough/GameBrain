@@ -373,6 +373,14 @@ When the team responds, **What should the next crew use?** shows one field from 
 
 English words such as “approved” can trigger a reminder on a proposed field. These cues can miss wording or flag a quote. An agent’s statement cannot approve a release, select an artistic direction or authorize a mission.
 
+#### Bring work together in Crew desk
+
+Choose **Crew desk** on a saved crew. Use **To check** for paused work, changed decisions, stopped tasks and approval requests. **With replies** groups the latest structured answer from each specialist in the current assignments and the eight most recent collaborations. The source mission link identifies the actual version of the answer. It may be older than a pending rerun.
+
+Select up to six details from different departments. The desk suggests leads from the first three departments represented. Change the selection or invite all department heads. You can also ask a single specialist, including a guest outside this crew. Write a new question. Check every recipient and the exact excerpts in **Preview brief**. The preview also names the suggested next production workflow for a leadership meeting. A meeting can recommend who to ask next.
+
+Only the selected details carry into the new question. Check them for private text before continuing. Choose whether to include any guests. **Save for review** makes another private workflow and leaves the roster and its original replies intact. Review the models, messages and approval settings there.
+
 #### Talk to a production team
 
 After a **connected** mission, open **Studio conversation** from its workflow or mission. Independent replies stay with their original tasks. The room follows one particular run, even when several teams use the same workflow.
