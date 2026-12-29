@@ -17,7 +17,7 @@ export function producerRoom(root,path,request,issue){
     const source=el('after',row)?.value;
     if(!source)return;
     const fields=[...row.querySelectorAll('[data-pr-field]')].filter(n=>n.value).map(n=>JSON.parse(n.value));
-    return {position:Number(source),fields};
+    return source==='several'?{sources:fields}:{position:Number(source),fields};
   }
   function connect(row,earlier,on){
     const box=el('connect',row);
@@ -33,26 +33,47 @@ export function producerRoom(root,path,request,issue){
         const title=item.querySelector('strong').textContent;
         from.add(new Option('After '+item.dataset.prStage+' · '+title,item.dataset.prStage));
       }
-      if(current&&!selectedSource)from.add(new Option('Step '+current+' · no longer selected',current));
+      if(earlier.length>=2||current==='several')from.add(new Option('After several steps…','several'));
+      if(current&&current!=='several'&&!selectedSource)from.add(new Option('Step '+current+' · no longer selected',current));
       from.value=current;from.dataset.list=codes;
     }
-    const pass=el('pass',row);
+    const pass=el('pass',row),many=current==='several';
     pass.hidden=!current;
     const container=el('fields',row);
-    if(container.dataset.source!==current){
+    const sourceKey=many?'several-'+codes:current;
+    if(container.dataset.source!==sourceKey){
+      const previous=many&&container.dataset.source?.startsWith('several-')?
+        [...container.querySelectorAll('select')].map(node=>[node.value,node.selectedOptions[0]?.textContent]):[];
       container.replaceChildren();
-      if(selectedSource){
-        const items=JSON.parse(el('exports',selectedSource).dataset.prExports);
-        for(let index=0;index<3;index++){
+      const sources=many?earlier:selectedSource?[selectedSource]:[];
+      if(sources.length||many){
+        for(let index=0;index<(many?6:3);index++){
           const field=document.createElement('select');
           field.dataset.prField='';
-          field.setAttribute('aria-label','Pass field '+(index+1)+' from step '+current+' to step '+row.dataset.prStage);
+          field.setAttribute('aria-label','Pass field '+(index+1)+(many?'':' from step '+current)+' to step '+row.dataset.prStage);
           field.add(new Option(index?'Add another field…':'Choose an answer…',''));
-          for(const {role,field:name,author,label} of items)field.add(new Option(author+' · '+label,JSON.stringify({role,field:name})));
+          for(const item of sources){
+            const position=Number(item.dataset.prStage);
+            const items=JSON.parse(el('exports',item).dataset.prExports);
+            for(const {role,field:name,author,label,cost} of items){
+              const data=many?{position,role,field:name}:{role,field:name};
+              const choice=new Option((many?position+' · ':'')+author+' · '+label,JSON.stringify(data));
+              if(many)choice.dataset.cost=cost;
+              field.add(choice);
+            }
+          }
+          const [saved,label]=previous[index]??[];
+          if(saved){
+            field.value=saved;
+            if(!field.value){
+              field.add(new Option(label??'Previous source',saved));
+              field.value=saved;
+            }
+          }
           container.append(field);
         }
       }
-      container.dataset.source=current;
+      container.dataset.source=sourceKey;
     }
     if(!current)return '';
     const picks=[...container.querySelectorAll('select')];
@@ -61,8 +82,17 @@ export function producerRoom(root,path,request,issue){
       node.hidden=!!index&&!node.value&&!picks[index-1].value;
       for(const option of node.options)option.disabled=option.value!==node.value&&values.has(option.value);
     });
-    const problem=!selectedSource?'Select the earlier step again, or choose a different start.':
+    let problem=!many&&!selectedSource?'Select the earlier step again, or choose a different start.':
       !values.size?'Choose at least one answer to send.':'';
+    if(many){
+      const chosen=picks.filter(p=>p.value).map(p=>p.selectedOptions[0]);
+      const groups=Map.groupBy(chosen,option=>JSON.parse(option.value).position);
+      const length=chosen.reduce((n,option)=>n+Number(option.dataset.cost),0);
+      if(chosen.some(o=>!o.dataset.cost))problem='An earlier step was removed. Select it again or replace its answer.';
+      else if(groups.size<2)problem='Choose answers from two or more earlier steps.';
+      else if([...groups.values()].some(fields=>fields.length>3))problem='Choose up to three answers from each earlier step.';
+      else if(length>Number(box.dataset.prSpace))problem='These answers may exceed the message limit. Choose fewer or shorter answers.';
+    }
     el('problem',row).textContent=problem;
     return problem;
   }
@@ -158,8 +188,9 @@ export function producerRoom(root,path,request,issue){
     const problems=pending.map(row=>connect(row,
       current.filter(source=>Number(source.dataset.prStage)<Number(row.dataset.prStage)),current.includes(row))).filter(Boolean);
     const summaries=current.filter(row=>passes(row)).map(row=>{
-      const from=passes(row).position;
+      const after=passes(row),from=after.position;
       const picks=[...row.querySelectorAll('[data-pr-field]')].filter(n=>n.value);
+      if(after.sources)return picks.map(node=>'Step '+node.selectedOptions[0].textContent+' → '+row.dataset.prStage).join('\n');
       const items=[];
       let previous;
       for(const pick of picks){
@@ -202,17 +233,20 @@ export function producerRoom(root,path,request,issue){
     const rows=draft.map(entry=>pending.find(row=>entry.stamp&&choice(row,entry.method)===entry.stamp&&!el('pick',row).disabled));
     // Never silently turn a deferred selection into an independent mission.
     for(const row of pending)el('pick',row).checked=false;
-    if(rows.every(Boolean)&&draft.every(r=>!r.after||rows.some(s=>Number(s.dataset.prStage)===r.after.position))){
+    const included=position=>rows.some(s=>Number(s.dataset.prStage)===position);
+    if(rows.every(Boolean)&&draft.every(r=>!r.after||(r.after.sources?
+      r.after.sources.every(s=>included(s.position)):included(r.after.position)))){
       rows.forEach((row,n)=>{
         el('pick',row).checked=true;
         if(el('method',row))el('method',row).value=draft[n].method;
       });
       draw();
-      rows.forEach((row,n)=>{if(draft[n].after)el('after',row).value=draft[n].after.position;});
+      rows.forEach((row,n)=>{if(draft[n].after)el('after',row).value=draft[n].after.sources?'several':draft[n].after.position;});
       draw();
       rows.forEach((row,n)=>{
         const picks=row.querySelectorAll('[data-pr-field]');
-        draft[n].after?.fields.forEach((f,i)=>{picks[i].value=JSON.stringify(f);});
+        const after=draft[n].after;
+        if(after)for(const [i,field] of (after.sources??after.fields).entries())picks[i].value=JSON.stringify(field);
       });
     }else el('alert').textContent='The assignments changed. Choose the remaining steps again.';
   }

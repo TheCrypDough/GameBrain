@@ -20,8 +20,9 @@ function taskName(t){
 }
 function description(step,dispatch){
   if(step.transfer){
-    const {state,upstream}=step.transfer;
-    return {line:({held:'On hold after',paused:'Paused after',waiting:'Waiting for'})[state]+' step '+upstream,
+    const {state,upstream,sources}=step.transfer;
+    const ids=sources?' steps '+sources.map(s=>s.position).join(', '):' step '+upstream;
+    return {line:({held:'On hold after',paused:'Paused after',waiting:'Waiting for'})[state]+ids,
       attention:state==='held'};
   }
   const {tasks,state,retired}=step;
@@ -65,10 +66,13 @@ function fillStep(row,step,brief,base){
     row.dataset.prTransfer=t.state;
     parts.push(node('p',brief.line));
     const list=node('div','','pr-expected');
-    for(const f of t.fields)list.append(node('p',f.author+' → '+f.label));
+    for(const src of t.sources??[t]){
+      if(t.sources)list.append(node('b','Step '+src.position));
+      for(const f of src.fields)list.append(node('p',f.author+' → '+f.label));
+      if(src.mission)list.append(link(t.sources?'Open step '+src.position+' →':'Open source mission →',base+'/missions/'+src.mission));
+    }
     parts.push(list);
     if(t.reason)parts.push(node('p',t.reason,'pr-warn'));
-    if(t.mission)parts.push(link('Open source mission →',base+'/missions/'+t.mission));
   }else{
     delete row.dataset.prTransfer;
     row.classList.remove('pr-waiting');
@@ -109,8 +113,7 @@ function fillStep(row,step,brief,base){
     }
     detail.append(names);
     parts.push(state,meter,tools);
-    if(step.incoming){
-      const {position,mission:from,fields}=step.incoming;
+    if(step.incoming)for(const {position,mission:from,fields} of step.incoming.sources??[step.incoming]){
       const receipt=node('p','','pr-received');
       receipt.append(link('From step '+position,base+'/missions/'+from),
         ' · '+fields.map(f=>f.author+' / '+f.label).join(' · '));

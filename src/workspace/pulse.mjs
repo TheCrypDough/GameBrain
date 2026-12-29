@@ -34,12 +34,20 @@ export function producerUpdates(db,project,workflows,missions){
   const header=db.prepare('SELECT state,scope_id FROM mission WHERE id=? AND project_id=?');
   const people=db.prepare(`SELECT t.id,t.specialist AS name,r.state FROM mission_task t
     LEFT JOIN mission_run r ON t.id=r.task_id WHERE t.mission_id=? ORDER BY t.position`);
-  const received=db.prepare(`SELECT t.upstream,t.outputs,source.mission FROM lineup_mission target
+  const received=db.prepare(`SELECT t.upstream,t.outputs,source.mission,t.call_id AS batch FROM lineup_mission target
     JOIN lineup_transfer t ON target.call_id=t.call_id AND target.position=t.position
     JOIN lineup_mission source ON source.call_id=t.call_id AND source.position=t.upstream
     JOIN lineup_call c ON c.id=t.call_id
     WHERE c.project_id=? AND t.lineup=? AND t.state='prepared' AND target.workflow=? AND target.mission=?`);
   const choices=outputs=>outputs.map(({author,label})=>({author,label}));
+  const locate=db.prepare(`SELECT src.mission FROM lineup_mission src JOIN lineup_call c ON c.id=src.call_id
+    WHERE c.project_id=? AND src.call_id=? AND src.position=?`);
+  function origins(p,batch,outputs){
+    if(!outputs?.[0]?.step)return {};
+    return {sources:Array.from(Map.groupBy(outputs,r=>r.step),([position,group])=>({
+      position,mission:locate.get(p,batch,position)?.mission??null,fields:choices(group)
+    }))};
+  }
   return function updates(p,id){
     const source=project(p),scope=missions.scope(p);
     const {rows}=workflows.lineups.open(p,id);
@@ -50,7 +58,7 @@ export function producerUpdates(db,project,workflows,missions){
       if(transfer){
         const {state,upstream,mission,outputs,reason}=transfer;
         const fields=choices(outputs);
-        steps.push({position,transfer:{state,upstream,mission,fields,reason}});
+        steps.push({position,transfer:{state,upstream,mission,fields,reason,...origins(p,transfer.batch,outputs)}});
         continue;
       }
       const mission=work?.mission;
@@ -64,11 +72,11 @@ export function producerUpdates(db,project,workflows,missions){
       const origin=received.get(p,id,work.id,mission);
       const incoming=origin&&JSON.parse(origin.outputs);
       const from=origin&&rows.find(row=>row.position===origin.upstream);
-      const play=key==='scroll'&&work.decision!=='changes'&&from?.key==='sprites'&&
+      const play=!incoming?.[0]?.step&&key==='scroll'&&work.decision!=='changes'&&from?.key==='sprites'&&
         from.work?.mission===origin.mission&&from.work.decision!=='changes'&&
         ['stride','takeoff'].every(field=>incoming.some(v=>v.role==='sidescroller-specialist'&&v.field===field));
       steps.push({position,mission,workflow:work.id,state,retired,tasks,
-        ...(origin&&{incoming:{position:origin.upstream,mission:origin.mission,fields:choices(incoming)}}),
+        ...(origin&&{incoming:{position:origin.upstream,mission:origin.mission,fields:choices(incoming),...origins(p,origin.batch,incoming)}}),
         ...(play&&{rehearsal:'/levels?tryTeams='+id+'.'+position+'.brief'}),
         editor:workDestination(source,key,work.id)});
     }

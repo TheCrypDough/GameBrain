@@ -306,7 +306,13 @@ export function projectWorkflows(db,write,project,revision){
     check(draft(plan).question.length<=specialistMessageLimit,'Shorten the correction to fit the shared message.');
     return plan;
   }
-  function writePlan(p,body,transaction,cinema){
+  // Only the worker supplies an active lineup token. Re-open the exact
+  // project slots, never accept caller-supplied excerpts or source labels.
+  function joinTransfers(p,body,token){
+    check(token!==undefined&&uuid(body?.stage?.id));
+    return writePlan(p,body,token,undefined,true);
+  }
+  function writePlan(p,body,transaction,cinema,joining=false){
     return lineupWriter(db,write,transaction)(()=>{
       project(p);
       fields(body,'request','parent','plan',...(body&&Object.hasOwn(body,'stage')?['stage']:[]));
@@ -352,8 +358,12 @@ export function projectWorkflows(db,write,project,revision){
         check(parent!==null,'Choose a previous workflow.');
         // Retried saves must work even when a newer mission has pushed
         // this task out of the live list. The request and parent still bind.
-        const choices=prior?JSON.parse(prior.definition).inputs??[]:availableParts(p,parent,take);
+        const choices=prior?JSON.parse(prior.definition).inputs??[]:joining?
+          replies(p,body.stage.id).groups.flatMap(group=>group.parts):availableParts(p,parent,take);
         plan.inputs=selectedParts(choices,take);
+        if(joining)check(plan.inputs[0].source?.workflow===parent&&
+          plan.inputs.every(row=>row.source?.lineup===body.stage.id&&row.source.position<body.stage.position),
+          'A source moved. Check the handoffs.',409);
         check(draft(plan).question.length<=specialistMessageLimit,'Remove a field or shorten the request to fit one Canvas message.');
       }
       delete plan.collection;
@@ -604,7 +614,7 @@ export function projectWorkflows(db,write,project,revision){
     if(row)check(!changed(db,p,JSON.parse(row.definition)),changeMessage,409);
   }
   const proposals=(p,before=null)=>projectProposals(db,p,before);
-  return {proposals,checkDecisions,save,planVisit,planCut,planStage,planReturn,planPose,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
+  return {proposals,checkDecisions,save,joinTransfers,planVisit,planCut,planStage,planReturn,planPose,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.

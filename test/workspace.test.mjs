@@ -1493,6 +1493,53 @@ test('the Producer binds each model and saves the complete selection or nothing'
   assert.throws(()=>send({...approved,teams:approved.teams.slice(0,1)}),{status:409});
 });
 
+test('a 213 Studio keeps old handoffs and restores a paused combined request with both sources',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-join-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
+  const from=join(root,'working'),archive=join(root,'archive'),to=join(root,'recovered');
+  await mkdir(join(from,'library'),{recursive:true});
+  const file=join(from,'studio.sqlite'),old=openStudio(file),p=create(old,'film');
+  const runner={localTextConfigured:true,validateTask(){}};
+  old.missions.saveScope(p,{workspace:root,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id]});
+  const start=(s,multi)=>{
+    const lineup=s.workflows.lineups.save(p,{kind:'custom',title:'One signal',brief:'Which cue works?',
+      steps:['@editor','@animator','@producer-coordinator'],request:randomUUID(),piece:null});
+    const rows=s.producer.room(p,lineup,runner).rows;
+    const teams=rows.map(({position,stamp})=>({position,stamp,method:'separate'}));
+    const sources=rows.slice(0,2).map(({position,options:[{role,field}]})=>({position,role,field}));
+    const [{position,role,field}]=sources;
+    teams[2].after=multi?{sources}:{position,fields:[{role,field}]};
+    s.producer.submit(p,{request:randomUUID(),lineup,teams},runner);
+    return lineup;
+  };
+  const previous=start(old,false);
+  old.close();
+  const fixture=new DatabaseSync(file);
+  const read=s=>s.prepare('SELECT outputs FROM lineup_transfer ORDER BY rowid LIMIT 1').get().outputs;
+  const raw=read(fixture);
+  fixture.exec('PRAGMA user_version=213;');fixture.close();
+  const s=openStudio(file);
+  assert.equal(s.producer.updates(p,previous).steps[2].transfer.upstream,1);
+  const id=start(s,true);
+  const [{batch,stamp}]=s.producer.room(p,id,runner).batches;
+  s.producer.control(p,{action:'pause',batch,stamp});
+  const transfer=s.producer.updates(p,id).steps[2].transfer;
+  assert.equal(transfer.state,'paused');
+  assert.deepEqual(transfer.sources.map(row=>row.position),[1,2]);
+  s.close();
+  assert.ok(studioSchemaVersion>=214);
+  assert.equal((await backupStudio(from,archive)).schema,studioSchemaVersion);
+  await restoreStudioBackup(archive,to);
+  const recovered=join(to,'studio.sqlite');
+  const db=new DatabaseSync(recovered,{readOnly:true});
+  try{assert.equal(read(db),raw);}finally{db.close();}
+  const copy=openStudio(recovered);
+  try{
+    assert.deepEqual(copy.producer.updates(p,id).steps[2].transfer,transfer);
+    assert.equal(copy.producer.updates(p,previous).steps[2].transfer.state,'waiting');
+  }finally{copy.close();}
+});
+
 test('a Studio upgraded from 193 reserves only valid fields and project-local handoffs',async t=>{
   const root=await mkdtemp(join(tmpdir(),'gb-reserve-')),path=join(root,'studio.sqlite');
   let reopened;

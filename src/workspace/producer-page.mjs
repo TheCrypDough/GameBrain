@@ -1,4 +1,6 @@
 import {incoming} from './sequence.mjs';
+import {passage} from './handoff.mjs';
+import {specialistMessageLimit} from '../specialist-conversations.mjs';
 import {tripPanel} from '../landscape/trip-page.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {matchBrief} from '../crew-vocabulary.mjs';
@@ -25,13 +27,14 @@ function people(row,base,e){
 }
 
 function passOptions(row,e){
-  return `<div data-pr-exports="${e(JSON.stringify(row.options.map(({role,field,author,label})=>({role,field,author,label}))))}" hidden></div>
-    ${!row.receive||row.position===1?'':`<div class="pr-after" data-pr-connect hidden>
+  const cost=item=>1+passage({...item,fixed:true,value:'x'.repeat(item.max)}).length;
+  return `<div data-pr-exports="${e(JSON.stringify(row.options.map(({role,field,author,label,max})=>({role,field,author,label,cost:cost({author,label,max})}))))}" hidden></div>
+    ${!row.receive||row.position===1?'':`<div class="pr-after" data-pr-connect data-pr-space="${specialistMessageLimit-row.message.question.length}" hidden>
       <label>Start step ${row.position}
         <select data-pr-after><option value="">Independently</option></select>
       </label>
       <div data-pr-pass hidden>
-        <p>${row.plan.locks?'A new version will keep your assignments and fixed choices. ':row.work?'A new version will keep your assignments. ':''}Share these answers with everyone in this step. Choose up to three. They stay proposals unless already fixed by you.</p>
+        <p>${row.plan.locks?'A new version will keep your assignments and fixed choices. ':row.work?'A new version will keep your assignments. ':''}Share these answers with everyone in this step. Choose up to three per source, six in total. They stay proposals unless already fixed by you.</p>
         <div data-pr-fields></div>
         <p data-pr-problem role="alert"></p>
       </div>
@@ -212,14 +215,14 @@ export function producerContent(desk,base,e){
         ${recommendation(desk,e)}
         <p class="ws-kicker"><span data-pr-missions>${active.length} ${active.length===1?'mission':'missions'}</span> · ${left} to prepare</p>
         ${!left?`<div data-pr-waiting${desk.batches.length?'':' hidden'}>
-          <h2>Follow the handoffs</h2><p>Each team gets only the answers you chose from the earlier mission. Check for new drafts below.</p></div>
+          <h2>Follow the handoffs</h2><p>Each team gets only the answers you chose from earlier missions. Check for new drafts below.</p></div>
           <div data-pr-results${desk.batches.length?' hidden':''}>
           <h2>Check the work</h2><p>Open a finished step in its editor. Check the proposals before saving.</p></div>`:
         !allowed?`<h2>Set permissions</h2><p>Enable Plan for Local specialist conversations to start missions.</p>
           <a href="${base}/missions?agents=1#scope">Review crew permissions →</a>`:
         !configured?`<h2>Connect a text model</h2><a href="${base}/providers">Check your providers →</a>`:
         `<h2>Who should start?</h2>
-          <p>Run steps independently or wait for selected answers from an earlier step.</p>
+          <p>Run steps independently or wait for selected answers. Choose two earlier steps to combine their work in a later request.</p>
           <div class="pr-action">
             <p class="pr-tag">${review?'Mission approval':'Scoped YOLO'}</p>
             <p>${review?'Review and approve each mission before the team runs.':

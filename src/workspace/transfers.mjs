@@ -43,6 +43,20 @@ export function exportable(plan){
 }
 
 export function readTransfer(after,position,selected){
+  if(Array.isArray(after?.sources)){
+    const {sources}=after;
+    requireThat(Object.keys(after).length===1&&sources.length>=2&&sources.length<=6);
+    const groups=Map.groupBy(sources,part=>part?.position);
+    requireThat(groups.size>=2,'Choose answers from at least two earlier steps.');
+    for(const [step,entries] of groups){
+      const fields=entries.map(entry=>{
+        requireThat(entry&&Object.keys(entry).length===3);
+        return {role:entry.role,field:entry.field};
+      });
+      readTransfer({position:step,fields},position,selected);
+    }
+    return {sources:sources.map(({position,role,field})=>({position,role,field}))};
+  }
   requireThat(after&&typeof after==='object'&&Object.keys(after).length===2&&
     Number.isSafeInteger(after.position)&&after.position<position&&selected.has(after.position)&&
     Array.isArray(after.fields)&&after.fields.length>0&&after.fields.length<=3);
@@ -119,13 +133,15 @@ export function selectTeam(row,stamp){
 
 export function reserveTransfer(db,call,lineup,row,team,rows){
   requireThat(canReceive(row),'Use a plain, undecided assignment to receive these answers.');
-  const {position,fields}=team.after;
-  const inputs=offered(rows[position-1],fields);
+  const {position,fields,sources}=team.after;
+  const inputs=sources?sources.map(({position:step,role,field})=>({
+    ...offered(rows[step-1],[{role,field}])[0],step
+  })):offered(rows[position-1],fields);
   // Check the longest permitted value including the longer creator label.
   requireThat(fits(row.plan,inputs),
     'Fewer fields will fit in this request. Remove a field or shorten the brief.');
   db.prepare(`INSERT INTO lineup_transfer(call_id,position,lineup,upstream,outputs,stamp,method,state)
-    VALUES(?,?,?,?,?,?,?,'waiting')`).run(call,row.position,lineup,position,JSON.stringify(inputs),row.stamp,team.method);
+    VALUES(?,?,?,?,?,?,?,'waiting')`).run(call,row.position,lineup,sources?.[0].position??position,JSON.stringify(inputs),row.stamp,team.method);
 }
 
 function signature(batch){
@@ -165,15 +181,22 @@ export function controlTransfers(db,write,p,body){
 
 
 function settled(db){
-  // Look for one completed parent without opening all projects every tick.
+  // Claim only when every named parent in this batch is complete. Older
+  // transfers name one parent in upstream and omit step on their fields.
   return db.prepare(`SELECT t.*,c.project_id AS project,c.mode,lm.mission,lm.workflow,m.scope_id
     FROM lineup_transfer t JOIN lineup_call c ON c.id=t.call_id AND c.lineup=t.lineup
     JOIN lineup_mission lm ON lm.call_id=t.call_id AND lm.position=t.upstream
     JOIN mission m ON m.id=lm.mission AND m.project_id=c.project_id
-    WHERE t.state='waiting' AND m.state='ready'
-      AND EXISTS(SELECT 1 FROM mission_task a WHERE a.mission_id=m.id)
-      AND NOT EXISTS(SELECT 1 FROM mission_task a LEFT JOIN mission_run r ON r.task_id=a.id
-        WHERE a.mission_id=m.id AND (a.action!='plan' OR r.state IS NULL OR r.state!='completed'))
+    WHERE t.state='waiting' AND NOT EXISTS (
+      SELECT 1 FROM json_each(t.outputs) part WHERE NOT EXISTS (
+        SELECT 1 FROM lineup_mission src JOIN mission parent ON parent.id=src.mission
+        WHERE src.call_id=t.call_id AND src.position=coalesce(part.value->>'$.step',t.upstream)
+          AND parent.project_id=c.project_id AND parent.state='ready'
+          AND EXISTS(SELECT 1 FROM mission_task a WHERE a.mission_id=parent.id)
+          AND NOT EXISTS(SELECT 1 FROM mission_task a LEFT JOIN mission_run r ON r.task_id=a.id
+            WHERE a.mission_id=parent.id AND (a.action!='plan' OR r.state IS NULL OR r.state!='completed'))
+      )
+    )
     ORDER BY t.rowid LIMIT 1`).get();
 }
 
@@ -190,6 +213,29 @@ function pickInputs(details,mission,promises){
   });
 }
 
+// Resolve every part against its original mission inside the same call.
+// Keep the creator's chosen order, even when two steps used the same role.
+function collect(db,workflows,pick,current){
+  const origins=db.prepare(`SELECT src.workflow,src.mission,m.scope_id FROM lineup_mission src
+    JOIN mission m ON m.id=src.mission AND m.project_id=? WHERE src.call_id=? AND src.position=?`);
+  const loaded=new Map();
+  const {project:p,lineup,call_id:call}=pick;
+  return JSON.parse(pick.outputs).map(item=>{
+    const position=item.step??pick.upstream;
+    if(!loaded.has(position)){
+      const origin=origins.get(p,call,position);
+      const source=current.rows[position-1]?.work;
+      requireThat(origin&&source?.id===origin.workflow&&source.mission===origin.mission&&
+        source.decision!=='changes'&&origin.scope_id===current.scopeId,
+        'The upstream step changed. Check the previous team.',409);
+      loaded.set(position,{...origin,details:workflows.details(p,origin.workflow)});
+    }
+    const {workflow,mission,details}=loaded.get(position);
+    const [part]=pickInputs(details,mission,[item]);
+    return item.step?{...part,source:{lineup,position,workflow}}:part;
+  });
+}
+
 export function advanceTransfer(db,write,workflows,room,dispatch,runner){
   const waiting=settled(db);
   if(!waiting)return false;
@@ -198,18 +244,17 @@ export function advanceTransfer(db,write,workflows,room,dispatch,runner){
       const pick=settled(db);
       // A pause, cancel or another worker can win the write lock.
       if(pick?.call_id!==waiting.call_id||pick.position!==waiting.position||pick.generation!==waiting.generation)return false;
-      const {project:p,call_id:call,position,lineup,workflow,mission}=pick;
+      const {project:p,call_id:call,position,lineup,workflow}=pick;
       const current=room(p,lineup,runner,call);
-      const source=current.rows[pick.upstream-1],row=selectTeam(current.rows[position-1],pick.stamp);
+      const row=selectTeam(current.rows[position-1],pick.stamp);
       requireThat(current.scopeId===pick.scope_id&&current.mode===pick.mode&&current.allowed&&current.configured,
         'Planning permissions or host settings changed. Check the project.',409);
-      requireThat(source?.work?.id===workflow&&source.work.mission===mission&&source.work.decision!=='changes',
-        'The upstream step changed. Check the previous team.',409);
       requireThat(row?.stamp===pick.stamp&&canReceive(row)&&(!row.plan.sequence||pick.method==='ordered'),
         'The next assignment, provider or model changed. Review the next step.',409);
-      const parts=pickInputs(workflows.details(p,workflow),mission,JSON.parse(pick.outputs));
+      const parts=collect(db,workflows,pick,current);
       const plan={...prepared(row.plan),take:parts.map(sourceKey)};
-      const next=workflows.save(p,{plan,parent:workflow,request:randomUUID(),
+      const save=parts[0].source?workflows.joinTransfers:workflows.save;
+      const next=save(p,{plan,parent:workflow,request:randomUUID(),
         stage:{id:lineup,position,base:row.work?.id??null}},token);
       const message=workflowMessage(next.plan);
       dispatch(p,call,position,pick.method,runner,{...row,work:next,plan:next.plan,message},current,token);

@@ -4,7 +4,7 @@ The owner directs four studio leaders and thirteen departments. As of December 2
 
 ## Studio organization
 
-[Project workspace](first-release.md#project-workspace) covers all 200 individuals in 111 editable workflows. Each has one lead, separate assignments, an outcome and a check. See [crew workflows](../src/workspace/workflows.mjs) and [visual production passes](../src/look/passes.mjs). The 22 engine and 12 platform workflows support planning and checks. Opening a workflow does not install an engine or establish that a build works on a device.
+[Project workspace](first-release.md#project-workspace) covers all 200 individuals in 112 editable workflows. Each has one lead, separate assignments, an outcome and a check. See [crew workflows](../src/workspace/workflows.mjs) and [visual production passes](../src/look/passes.mjs). The 22 engine and 12 platform workflows support planning and checks. Opening a workflow does not install an engine or establish that a build works on a device.
 
 [Match a team to a request](first-release.md#match-a-team-to-a-request) for a combination of crews or separate assignments. Each person has a distinct three-part delivery plus a check and a handoff. The two judges and the Improvement Council are separate review roles. [Compare work across departments](first-release.md#compare-work-across-departments) to request a focused change from one contributor.
 
@@ -12,7 +12,7 @@ Start from [Studio team](first-release.md#assemble-a-crew-in-studio-team) to cho
 
 For example, find **Sound Effects Designer** and choose **Workflows with this person**. Preview **Crew** beside **Design a readable combat encounter**. Follow **Guard window** to the Action Combat Designer to see who decides when the player can respond. Follow that same field to the Animator. A shared decision can drive a pose and a sound cue. Choose **Use workflow** to start your own draft. The preview uses standard assignments. Check the fields and order after changing the crew.
 
-Across these workflows, 518 assignments sit under their leads. The suggested handoffs offer 1,044 fields to 407 recipients, counting repeat appearances in different workflows. You control which fields move forward. Previewing a team does not call a model.
+Across these workflows, 523 assignments sit under their leads. The suggested handoffs offer 1,055 fields to 411 recipients, counting repeat appearances in different workflows. You control which fields move forward. Previewing a team does not call a model.
 
 
 Start with [Assemble a crew](first-release.md#staff-a-project-from-a-list) for a long list of jobs. NPC behavior, writing the encounter and a live AI character can involve three people. The Creative Director sets the overall direction. The Film Director plans how to stage it. A department lead has an assignment only when you select them.
