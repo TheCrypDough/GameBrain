@@ -27,6 +27,23 @@ function changed(task,base,e){
   </details>`;
 }
 
+// Keep incoming text outside the selectable and exportable reply fields.
+function received(task,e){
+  if(!task.sources)return '';
+  const pinned=task.sources.filter(s=>s.fixed),drafts=task.sources.filter(s=>!s.fixed);
+  const line=r=>`<div>
+    <strong>${e(r.author)} · ${e(r.label)}${r.fixed&&!r.marked?' · sent as a draft':''}</strong>
+    <p dir="auto">${e(r.value)}</p>
+  </div>`;
+  return `<div data-receipts>
+    ${pinned.length?`<aside aria-label="Creator choices received"><b>Fixed by you</b>
+      ${pinned.map(line).join('')}
+      <small>Check the reply against your exact wording.</small></aside>`:''}
+    ${drafts.length?`<details data-received><summary>Drafts received · ${drafts.length}</summary>
+      ${drafts.map(line).join('')}</details>`:''}
+  </div>`;
+}
+
 function card(task,base,id,e,hints,canCorrect,workflow){
   const ref=timingRef(id,task);
   const path=base+'/missions/'+id+'#task-'+task.id;
@@ -41,6 +58,7 @@ function card(task,base,id,e,hints,canCorrect,workflow){
     !held?.includes(row.key)&&fields[row.key]!==row.value);
   return `<li data-task="${task.id}" data-delivery="${task.id}">${open}
     ${changed(task,base,e)}
+    ${received(task,e)}
     ${compare.map(row=>`<p class="ws-check-brief" data-check-brief><strong>Compare ${e(row.label)}</strong> · Request mentions ${e(row.value)} · Proposed ${e(fields[row.key])}</p>`).join('')}
     <label class="ws-select"><input type="checkbox" data-piece="${e(JSON.stringify({role:task.specialist,shape,fields,held}))}" data-stamp="${draftStamp(task)}"> Select draft</label>
     <dl>${fieldList(shape).map(([key,name])=>`<div>
@@ -66,7 +84,7 @@ export function discussions(details,base,e){
     <p role="status" data-notice></p>
     ${ready.length?`<div class="ws-deliveries">
       <h3>${ready.length} draft${ready.length===1?'':'s'} from the crew</h3>
-      <p>Review each proposal against the work. Select drafts to compare or export. Your request, decisions, files and account details are excluded. The text may quote your brief.</p>
+      <p>Review each proposal against the work. Select drafts to compare or export. Selected drafts include their own fixed fields. Incoming notes stay out of the export unless the reply quotes them.</p>
       <div class="ws-line"><button type="button" data-request-review disabled>Review selected</button>
         <button type="button" data-export="text" disabled>Save text</button>
         <button type="button" data-export="json" disabled>Save JSON</button>

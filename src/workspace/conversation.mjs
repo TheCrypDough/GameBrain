@@ -59,6 +59,7 @@ export function meetingLog({entry,threads,followups},mission,dispatch,choices=ne
     const direction=i?row.connected.jobs?.[i-1]:null;
     return {id:task.id,role:id,name:findSpecialist(id).name,state:task.state??'waiting',
       choices:choices.get(task.id)??[],fields,job:direction??(i?plan.jobs[i-1][1]:'Assign one decision to each person.'),
+      ...(task.sources&&{sources:task.sources}),
       assigned:!!direction,receives:seat?.read.length?incoming(seat):null};
   });
   const completed=speakers.filter(s=>s.state==='completed').length;

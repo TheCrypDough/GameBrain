@@ -66,6 +66,40 @@ export function deliveries(sequence,index,taskIds){
   return {send,take};
 }
 
+// Recreate an incoming excerpt from the exact earlier contribution. The
+// provider input is evidence of delivery only. Never display arbitrary text
+// from it or substitute another run of the same assignment.
+export function inputProof(source,field,receipt){
+  const draft=source?.contribution;
+  if(!draft||source.role!==field.from||receipt?.author!==source.specialist||
+    receipt.label!==field.label||!Object.hasOwn(draft.fields,field.key))return null;
+  const value=draft.fields[field.key],fixed=!!draft.held?.includes(field.key);
+  if(receipt.proposal!==value||receipt.fixed!==undefined&&(!fixed||receipt.fixed!==true))return null;
+  return {author:source.specialist,task:source.id,label:field.label,value,fixed,
+    ...(fixed&&{marked:receipt.fixed===true})};
+}
+
+// Called only on a confirmed order. The lead is task zero. A completed
+// delivery must match this version's complete read list in the same order.
+export function inputsFor(sequence,tasks,index,stored){
+  const seat=sequence[index-1],target=tasks[index];
+  if(!seat?.read.length||target?.role!==seat.id||!target.contribution||!stored)return;
+  let got;
+  try{got=JSON.parse(stored);}catch{return;}
+  if(!Array.isArray(got)||got.length!==seat.read.length)return;
+  const items=[];
+  for(const [n,field] of seat.read.entries()){
+    const prior=sequence.findIndex(row=>row.id===field.from);
+    if(prior<0||prior+1>=index)return;
+    const source=tasks[prior+1];
+    if(source?.contribution?.shape!==sequence[prior].shape)return;
+    const item=inputProof(source,field,got[n]);
+    if(!item)return;
+    items.push(item);
+  }
+  return items;
+}
+
 export function receivedFields(db,claim,selected){
   const task=db.prepare(`SELECT t.specialist,t.input->>'$.specialistWork.roleId' AS role,
     t.input->'$.canvasQuestion.contribution.fixed' AS fixed,
@@ -79,6 +113,7 @@ export function receivedFields(db,claim,selected){
     const row=task.get(claim.mission_id,src.task,src.position,specialistConsultant.id);
     const draft=readContribution(row);
     if(!draft||row.role!==src.from||draft.shape!==src.shape||!Object.hasOwn(draft.fields,src.key))throw invalid();
-    return {author:row.specialist,label:src.label,proposal:draft.fields[src.key]};
+    return {author:row.specialist,label:src.label,proposal:draft.fields[src.key],
+      ...(draft.held?.includes(src.key)&&{fixed:true})};
   });
 }

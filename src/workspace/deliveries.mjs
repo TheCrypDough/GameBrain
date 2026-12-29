@@ -4,7 +4,7 @@ function download(type,section,chosen){
   const version=Number(section.dataset.number);
   const value=type==='text'?
     [title+' · Workflow '+version,'Crew proposals · for review',...chosen.map((node,i)=>{
-      const lines=[...node.closest('[data-delivery]').querySelectorAll('dl>div')];
+      const lines=[...node.closest('[data-delivery]').querySelectorAll(':scope > dl>div')];
       return [rows[i].role,...lines.map(el=>el.firstElementChild.textContent+' · '+el.lastElementChild.textContent)].join('\n');
     })].join('\n\n')+'\n':
     JSON.stringify({format:'gamebrain-crew',edition:1,title,version,status:'proposed',contributions:rows},null,2)+'\n';
@@ -20,7 +20,8 @@ const selected=section=>[...section.querySelectorAll('[data-piece]:checked')];
 function focusKey(element){
   const thread=element.closest('[data-thread]')?.dataset.thread;
   const task=element.closest('[data-task]')?.dataset.task;
-  const action=element.dataset.export||element.getAttribute('href')||element.localName;
+  const action=element.dataset.export||element.getAttribute('href')||
+    (element.closest('[data-received]')?'received':element.localName);
   return JSON.stringify([thread,task,action]);
 }
 
@@ -93,7 +94,7 @@ export function reviewDeliveries(root){
       for(const details of section.querySelectorAll('[data-task] details[open]')){
         const task=details.closest('[data-task]').dataset.task;
         const copy=[...next.querySelectorAll('[data-task]')].find(node=>node.dataset.task===task);
-        const summary=copy?.querySelector('details');
+        const summary=copy?.querySelector(details.matches('[data-received]')?'[data-received]':'details:not([data-received])');
         if(summary)summary.open=true;
       }
       section.replaceWith(next);

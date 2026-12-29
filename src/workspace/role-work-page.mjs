@@ -10,7 +10,8 @@ function edges(title,items,base,mission,e){
     <ul>${items.map(row=>`<li data-crew-edge="${row.passed?'confirmed':'planned'}">
       <a href="${base}/team/${e(row.role)}#crew-work">${e(row.name)}</a> ·
       <a href="${base}/missions/${e(mission)}#task-${e(row.task)}">${e(row.label)} ↗</a>
-      ${row.passed?`<p dir="auto">${e(row.proposal)}${approvalNotice(row.proposal)}</p>`:'<small>Requested · receipt unconfirmed</small>'}
+      ${row.fixed?`<strong>Fixed by creator${row.marked?'':' · sent as a draft'}</strong>`:''}
+      ${row.passed?`<p dir="auto">${e(row.proposal)}${row.fixed?'':approvalNotice(row.proposal)}</p>`:'<small>Requested · receipt unconfirmed</small>'}
     </li>`).join('')}</ul>
   </details>`;
 }
