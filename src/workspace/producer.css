@@ -57,7 +57,14 @@
 .ws .pr-room [role=alert] {color:#ffb59f}
 .ws .pr-room p:empty,.ws .pr-room .pr-mobile,.ws .pr-room [data-pr-jump],.ws .pr-room [data-pr-return] {display:none}
 .ws .pr-item details p {margin:6px 0 12px}
-.ws .pr-item select {width:auto}
+.ws .pr-item select {width:auto;max-width:100%;min-width:0}
+.ws [data-pr-handoffs] dl {margin:10px 0 4px;display:grid;gap:3px}
+.ws [data-pr-handoffs] dt {font-weight:700;padding-top:6px}
+.ws [data-pr-handoffs] dd {margin:0 0 7px;border-left:2px solid var(--aqua);padding-left:12px;overflow-wrap:anywhere}
+.ws [data-pr-handoffs] small {margin-top:4px;font-size:.9rem;display:block;line-height:1.4}
+.ws [data-pr-inner] {display:flex;gap:7px;flex-wrap:wrap}
+.ws [data-pr-inner] p {margin:0;font-size:.9rem}
+.ws [data-pr-inner] button {min-height:44px}
 .ws .pr-item .ws-pre {border-left:2px solid var(--edge);padding-left:12px}
 .ws .pr-room :is(button,h2) {scroll-margin-block:90px 20px}
 .ws .pr-room [hidden] {display:none!important}

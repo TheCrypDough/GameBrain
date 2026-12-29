@@ -121,6 +121,38 @@ async function producer(t,mode='yolo',live=false){
 
 import {suggestConnections,suggestedPasses} from '../src/workspace/connections/suggest.mjs';
 
+test('the producer keeps internal specialist links through a paused cross-team handoff',async t=>{
+  const {s,p,room,submit,run,control,request}=await producer(t);
+  const {rows}=room();
+  const selected=rows[1].connected;
+  assert.equal(rows[0].connected,undefined);
+  assert.notEqual(rows[1].stamp,selected.stamp);
+  request.teams[1].stamp=selected.stamp;
+  request.teams[1].method='separate';
+  assert.throws(submit,{status:409});
+  assert.equal(s.missions.list(p,10).length,0);
+  request.teams[1].method='ordered';
+  const saved=submit();
+  control('pause');
+  await run();
+  assert.equal(room().rows[1].transfer.state,'paused');
+  control('resume');
+  await run();
+  const finished=room().rows;
+  assert.deepEqual(finished.map(r=>r.progress.done),[1,6,1]);
+  const board=s.workflows.open(p,finished[1].work.id).plan;
+  assert.deepEqual(board.sequence,selected.sequence);
+  assert.equal(board.inputs[0].mission,finished[0].progress.id);
+  const tasks=s.missions.details(p,finished[1].progress.id).tasks;
+  for(const [i,seat] of board.sequence.entries()){
+    const {take}=JSON.parse(tasks[i+1].input).canvasQuestion.routing;
+    assert.deepEqual(take.map(v=>v.task),
+      seat.read.map(v=>tasks[1+board.sequence.findIndex(w=>w.id===v.from)].id));
+  }
+  assert.equal(s.workflows.open(p,finished[2].work.id).plan.inputs[0].mission,finished[1].progress.id);
+  assert.deepEqual(submit(),saved);
+});
+
 async function directProduction(t,key='animate',live=false,{brief,keep,followup,connected}={}){
   const {s,p,runner,worker,packets}=await localCrewHost(t,key,live,'yolo');
   const {lead,goal,test:check,jobs}=workflows.get(key);

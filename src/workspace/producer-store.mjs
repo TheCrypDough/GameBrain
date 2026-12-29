@@ -1,7 +1,9 @@
 import {producerUpdates} from './pulse.mjs';
+import {suggestConnections,suggestedPasses} from './connections/suggest.mjs';
+import {sequencePlan} from './sequence.mjs';
 import {productionRoute,routeSteps,roomRoute} from './production-route.mjs';
 import {productionLinks} from './production-links.mjs';
-import {fits,suggestedLinks,canReceive,readTransfer,reserveTransfer,pendingTransfers,controlTransfers,advanceTransfer,exportable} from './transfers.mjs';
+import {selectTeam,fits,suggestedLinks,canReceive,readTransfer,reserveTransfer,pendingTransfers,controlTransfers,advanceTransfer,exportable} from './transfers.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {findSpecialist,canConsultSpecialists} from '../specialist-roster.mjs';
@@ -88,7 +90,17 @@ export function producerDesk(db,write,project,workflows,missions){
       // Includes the exact text, standard assignments, skill and model
       // choice. A stale tab cannot reuse a different team's empty slot.
       const stamp=fingerprint([p,id,position,work?.id,work?.decision,scope?.id,scope?.mode,plan,message,lead,crew]);
-      return {...named,plan,message,lead,crew,stamp,options:exportable(plan),receive:canReceive({work,plan})};
+      // An alternate plan is an explicit, reviewable choice for a fresh
+      // assignment. Existing workflows always keep the sequence they saved.
+      let connected;
+      if(!work&&lead){
+        const advice=suggestConnections(plan);
+        if(advice.length===plan.jobs.length-1){
+          const {sequence}=sequencePlan(plan,suggestedPasses(advice));
+          connected={sequence,stamp:fingerprint([stamp,sequence]),why:advice.map(r=>r.why)};
+        }
+      }
+      return {...named,plan,message,lead,crew,stamp,connected,options:exportable(plan),receive:canReceive({work,plan})};
     });
     const recipe=roomRoute(rows);
     const advice=recipe?{why:recipe.why,links:suggestedLinks(rows,recipe)}:productionLinks(rows,fits);
@@ -152,7 +164,7 @@ export function producerDesk(db,write,project,workflows,missions){
       db.prepare('INSERT INTO lineup_call VALUES (?,?,?,?,?,?,?)')
         .run(call,p,lineup,request,signature,current.mode,new Date().toISOString());
       for(const {position,stamp,method} of teams){
-        const row=current.rows[position-1];
+        const row=selectTeam(current.rows[position-1],stamp);
         const ordered=method==='ordered';
         stale(row?.stamp===stamp&&(!ordered||row.lead)&&(!row.plan.sequence||ordered)&&
           !row.crew.some(r=>r.missing)&&(!ordered||!row.lead.missing));

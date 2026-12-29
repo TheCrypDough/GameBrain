@@ -110,6 +110,13 @@ export function suggestedLinks(rows,recipe){
   return [{position:1,fields:[justKeys(first)]},{position:2,fields:last.map(justKeys)}];
 }
 
+// Rebuild the same option at dispatch, including after a restart. Any
+// change of assignment, routing, source fields or model invalidates it.
+export function selectTeam(row,stamp){
+  if(!row?.connected||row.connected.stamp!==stamp)return row;
+  return {...row,stamp,plan:{...row.plan,sequence:row.connected.sequence}};
+}
+
 export function reserveTransfer(db,call,lineup,row,team,rows){
   requireThat(canReceive(row),'Use a plain, undecided assignment to receive these answers.');
   const {position,fields}=team.after;
@@ -193,12 +200,12 @@ export function advanceTransfer(db,write,workflows,room,dispatch,runner){
       if(pick?.call_id!==waiting.call_id||pick.position!==waiting.position||pick.generation!==waiting.generation)return false;
       const {project:p,call_id:call,position,lineup,workflow,mission}=pick;
       const current=room(p,lineup,runner,call);
-      const source=current.rows[pick.upstream-1],row=current.rows[position-1];
+      const source=current.rows[pick.upstream-1],row=selectTeam(current.rows[position-1],pick.stamp);
       requireThat(current.scopeId===pick.scope_id&&current.mode===pick.mode&&current.allowed&&current.configured,
         'Planning permissions or host settings changed. Check the project.',409);
       requireThat(source?.work?.id===workflow&&source.work.mission===mission&&source.work.decision!=='changes',
         'The upstream step changed. Check the previous team.',409);
-      requireThat(row?.stamp===pick.stamp&&canReceive(row),
+      requireThat(row?.stamp===pick.stamp&&canReceive(row)&&(!row.plan.sequence||pick.method==='ordered'),
         'The next assignment, provider or model changed. Review the next step.',409);
       const parts=pickInputs(workflows.details(p,workflow),mission,JSON.parse(pick.outputs));
       const plan={...prepared(row.plan),take:parts.map(sourceKey)};
