@@ -104,6 +104,12 @@ export function editorRequest(){
       </details>
       <div data-ed="shared" class="rl-excerpts" hidden></div>
       <label>Your goal<textarea rows="3" dir="auto" data-ed="goal"></textarea></label>
+      <div data-ed="drawing" hidden>
+        <p class="rl-note">These are directions for private drawings. Only the goals, timings and text you choose go to the team.</p>
+        <label class="rl-check"><input type="checkbox" data-ed="counts">Add the line below to everyone’s goal</label>
+        <p data-ed="line"></p>
+        <small data-ed="size" role="status"></small>
+      </div>
       <label>Required outcome<select data-ed="require"></select></label>
       <div data-ed="focuses" hidden></div>
       <p class="rl-note">Each person gets your goal, this summary and these choices.</p>

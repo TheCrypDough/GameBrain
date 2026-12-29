@@ -99,3 +99,17 @@
   .xs-offline .xs-strip canvas {max-height:65px;object-fit:contain;margin-bottom:4px}
   .xs-offline .rl-heading {gap:4px}
 }
+.xs-roll,.xs-delivery{border-inline-start:2px solid var(--sea);padding:6px 12px;margin-block:12px;overflow-wrap:anywhere}
+.xs .xs-delivery small{line-height:1.45;color:var(--soft)}
+.xs-roll button{align-items:center;font-variant-numeric:tabular-nums}
+.xs-roll .xs-mini{display:flex;gap:3px}
+.xs-roll .xs-mini canvas{width:49px;height:30px;background:#111514;border-radius:3px}
+.xs-roll button[data-gap] span{color:var(--warn)}
+@media(max-width:740px){
+  .xs-roll .xs-mini{order:3;width:100%}
+  .xs-roll .xs-mini canvas{width:62px;height:38px}
+}
+.xs-roll [data-rl=jumps]{display:grid;gap:.35rem;margin-block:.45rem}
+.xs-roll button{display:flex;justify-content:space-between;flex-wrap:wrap;text-align:left;gap:4px;min-height:40px;width:100%}
+.xs-roll button[data-gap]{border-style:dashed}
+.xs-roll p,.xs-delivery p{margin-block:.4rem}

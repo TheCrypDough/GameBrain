@@ -267,11 +267,36 @@ function offer(current,list,label){
   return preciseJob(need)?{label,need,actions}:null;
 }
 
-export function editMenu(key,settings){
+// A creator's drawings don't depend on the example actor, puppet rig
+// or title treatment. Limit proposals to exposure, clock and pivot edits.
+function privateTiming(key,trial,plan){
+  if(!Object.hasOwn(sheets,key))throw new StudioError('Choose a motion sheet.');
+  const v=trial.settings;
+  const allowed=new Set(['first','second','total','fps','out','back','cross','poses','drawings','y']);
+  const subject={
+    toonacting:'Can we make the accent land more clearly while keeping a readable reaction?',
+    animecut:'Improve the burst timing without changing the duration.',
+    featurepose:'Give the change of direction time to register before the settle.',
+    claytake:'Find a smoother pose rhythm without making the take longer.',
+    paperjoint:'Give the middle pass a clear pause before the return.',
+    spritegrid:'Make the loop easier to read at game size without losing the pivot.',
+    titlemove:'Allow more time to read the title without changing the shot length.'
+  };
+  const names=trial.phases.map(p=>p.name+' '+(p.end-p.start)+'f');
+  const timing=key==='claytake'?v.poses+' positions':names.join(', ');
+  const extra=key==='animecut'?', burst slots '+(v.drawings-3):key==='spritegrid'?', pivot '+v.x+'/'+v.y:'';
+  const start='Private drawings. '+v.total+'f at '+v.fps+' fps. '+timing+extra+'.';
+  const options=plan.options.filter(o=>Object.keys(o.patch).every(f=>allowed.has(f))).map(o=>
+    o.patch.drawings?{...o,label:'Burst exposures '+(o.patch.drawings-3)}:o);
+  return {start,options,question:subject[key]+' I will check the drawings.'};
+}
+
+export function editMenu(key,settings,drawn=false){
   let original;
   try{original=trialFor(key,settings);}
   catch{throw new StudioError('Choose valid starting controls before asking for an edit.');}
-  const {start,options,question}=ideas(key,original);
+  const standard=ideas(key,original);
+  const {start,options,question}=drawn?privateTiming(key,original,standard):standard;
   const unique=new Set([JSON.stringify(original.settings)]),list=[];
   for(const {label,patch} of options){
     let trial;

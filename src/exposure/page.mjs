@@ -72,6 +72,12 @@ function artDesk(){
       <option value="contain">Fit the image</option><option value="cover">Fill and crop</option>
     </select></label>
     <p data-art-usage></p>
+    <div data-rl="roll" class="xs-roll" hidden>
+      <strong>Which drawings play?</strong>
+      <p data-rl="coverage"></p>
+      <div data-rl="jumps"></div>
+      <small>Choose a phase to jump there. Each row shows up to three source drawings. The sheet and CSV list every exposure.</small>
+    </div>
     <input type="file" hidden data-art-file accept=".gbshot">
     <div class="xs-buttons">
       <button type="button" data-art-write>Save editable shot</button>
@@ -149,6 +155,12 @@ export function motionDesk(info,base,e){
         <p class="rl-note xs-demo-help">${saved?'Adjust a copy. Your saved exposure sheet stays intact.':
           'The preview uses original stand-ins. Change the timing and compare the result.'}</p>
         <p class="rl-note xs-art-help">Both versions use your artwork. Timing controls set the holds. The team reviews the text and settings only. Save an editable shot to keep the pictures.</p>
+        <div class="xs-delivery" data-rl="delivery" hidden>
+          <strong data-rl="report-title"></strong>
+          <p class="rl-note" data-rl="local-sources"></p>
+          ${base?`<label class="rl-check"><input type="checkbox" data-rl="include">Include drawing counts in the saved assignment</label>
+          <small>Only timing and the notes below are fixed for your team. Your editor settings are kept privately. An edit request has its own sharing choice.</small>`:''}
+        </div>
         ${variationPanel(base)}
         <div class="rl-fields">${sheet.fields.map(control).join('')}</div>
         <p data-rl="error" role="alert"></p>

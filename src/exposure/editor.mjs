@@ -1,3 +1,4 @@
+import {drawingCounts,drawingHandoff,drawingReport,sourceAt} from './drawing-notes.mjs';
 import {artDesk} from './art-desk.mjs';
 import {sampleArt} from './art-model.mjs';
 import {variationDesk} from '../workspace/study-pair.mjs';
@@ -125,7 +126,7 @@ export function editMotion(root,{review,keepTake,guide}){
     for(const [i,b] of [...phases.children].entries())b.setAttribute('aria-pressed',i===cell.phase);
     const image=sampleArt(art,trial,cell);
     const description=art.tracks.size?image?(image.track==='shot'?'Whole shot · ':'')+'Picture '+(image.index+1):
-      art.tracks.has('background')?'Backdrop only':'Transparent':part.note;
+      art.tracks.has('background')?'Backdrop only':'Transparent':trial.delivery?'Stand-in':part.note;
     const caption=part.name+' · '+(description||'Picture '+(trial.cells.indexOf(cell)+1)+' · '+count(cell)+(count(cell)===1?' frame':' frames'));
     get('caption').textContent=caption;
     frame.setAttribute('aria-label',study.title+' · '+caption);
@@ -152,13 +153,69 @@ export function editMotion(root,{review,keepTake,guide}){
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
   window.addEventListener('pagehide',pause);
   function rows(){
-    return trial.cells.map((v,i)=>[trial.phases[v.phase].name,range(v),count(v),i+1]);
+    return trial.cells.map((v,i)=>[trial.phases[v.phase].name,range(v),count(v),art.tracks.size?sourceAt(art,trial,v):i+1]);
   }
   const onChange=connectFiles({get,input,download,key,current:()=>trial,pause,apply(next){
     for(const f of study.fields)input(f.name).value=next[f.name];
     form.changed();
     refresh(true);
   }});
+  const include=get('include');
+  let shownCounts;
+  if(include)include.onchange=()=>{form.changed();refresh();};
+  function miniatures(phase){
+    const cells=trial.cells.filter(c=>c.phase===phase);
+    const poses=[...new Set(cells.map(c=>sampleArt(art,trial,c)?.pose).filter(Boolean))];
+    const strip=element('span','');
+    strip.className='xs-mini';
+    strip.setAttribute('aria-hidden','true');
+    const count=Math.min(poses.length,3);
+    for(let i=0;i<count;i++){
+      const {picture}=poses[count===1?0:Math.round((poses.length-1)*i/(count-1))];
+      const tile=document.createElement('canvas');
+      tile.width=98;tile.height=60;
+      const k=Math.min(tile.width/picture.width,tile.height/picture.height);
+      const w=picture.width*k,h=picture.height*k;
+      tile.getContext('2d').drawImage(picture.canvas,(tile.width-w)/2,(tile.height-h)/2,w,h);
+      strip.append(tile);
+    }
+    return strip;
+  }
+  function drawingNotes(){
+    const live=art.tracks.size>0;
+    const counts=live?drawingCounts(key,art):info.baseline?.drawn?[]:saved?.layout;
+    get('delivery').hidden=!trial||!counts;
+    get('roll').hidden=!trial||!live;
+    const signature=JSON.stringify([live,counts]);
+    if(signature!==shownCounts&&include){
+      include.checked=!live&&!!counts?.length;
+      shownCounts=signature;
+    }
+    if(!trial||!counts)return;
+    const layout=!include||include.checked?counts:[];
+    const {facts,report}=drawingHandoff(key,trial,layout);
+    const actual=report??(counts.length?drawingReport(key,trial,counts):null);
+    trial.facts=facts;
+    trial.delivery={layout,note:actual?.note??'',live,unused:actual?actual.available-actual.used:0};
+    if(include)include.closest('label').hidden=!actual;
+    get('report-title').textContent=live?'Timing for your drawings':'Saved timing for private drawings';
+    get('local-sources').textContent=live?
+      'The acting examples no longer describe this shot. Check the phases against your drawings.':
+      'The preview shows stand-ins. Open your .gbshot with Use pictures only to see the drawings. '+
+      (actual?'Saved counts applied to this timing · '+actual.summary:'This sheet has timing only.');
+    if(!live)return;
+    get('coverage').textContent=actual.summary;
+    get('jumps').replaceChildren(...actual.rows.map(({label,range,start,slots},i)=>{
+      const button=element('button',label+' · '+range);
+      button.type='button';
+      button.toggleAttribute('data-gap',!slots);
+      if(slots)button.append(miniatures(i));
+      button.append(element('span',slots?slots+(slots===1?' drawing':' drawings'):
+        art.tracks.has('background')?'Backdrop only':'Empty'));
+      button.onclick=()=>{jump(start);frame.scrollIntoView({block:'nearest'});};
+      return button;
+    }));
+  }
   function refresh(restore=false){
     pause();
     if(get('replace'))get('replace').checked=false;
@@ -178,6 +235,7 @@ export function editMotion(root,{review,keepTake,guide}){
     get('bad').hidden=!!trial;
     onChange();
     root.toggleAttribute('data-xs-pictures',art.tracks.size>0);
+    drawingNotes();
     versions.sync();
     pictures.update();
     form.review(art);
@@ -201,7 +259,8 @@ export function editMotion(root,{review,keepTake,guide}){
       tr.append(...values.map(v=>element('td',v)));
       get('list').append(tr);
     }
-    get('cue').textContent=art.tracks.size?'Your pictures follow the exposure timing. The original subject and acting notes describe the stand-ins.':trial.cue;
+    get('cue').textContent=trial.delivery?(art.tracks.size?'Your drawings follow the timing below.':
+      'Preview only. Open the original .gbshot to check the drawings.'):trial.cue;
     get('scale').textContent=total+' frames · '+fps+' fps · '+trial.seconds.toFixed(2)+' s · '+trial.cells.length+' exposures';
     show(restore?(key==='titlemove'?trial.settings.first:0):position);
   }
@@ -214,8 +273,14 @@ export function editMotion(root,{review,keepTake,guide}){
   get('reset').onclick=reset;
   get('csv').onclick=()=>{
     if(!trial)return;
-    const records=trial.cells.map((v,i)=>[i+1,trial.phases[v.phase].name,v.start,v.end-1,count(v),trial.settings.fps]);
-    const lines=[['Picture','Phase','Start','Last','Hold','FPS'],...records].map(row=>row.join(','));
+    const labels=['Picture','Phase','Start','Last','Hold','FPS'];
+    if(art.tracks.size)labels.push('Source','Backdrop');
+    const records=trial.cells.map((v,i)=>{
+      const row=[i+1,trial.phases[v.phase].name,v.start,v.end-1,count(v),trial.settings.fps];
+      if(art.tracks.size)row.push(sourceAt(art,trial,v),art.tracks.has('background')?'Yes':'No');
+      return row;
+    });
+    const lines=[labels,...records].map(row=>row.join(','));
     download(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/csv'}),'exposure-sheet.csv');
   };
   async function exportPictures(button){

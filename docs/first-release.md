@@ -603,6 +603,10 @@ Select a picture and expand **Frame this picture**. Drag it, set its position or
 
 **Save editable shot** includes even unused pictures, placement, the current settings and text. Keep that .gbshot file private. Use **Save both timings** to include both sets of settings and text. When reopening the shot, you can restore A and B or use the pictures alone. It contains prepared images up to 1280 pixels on the longer side. Keep full-size originals separately. To try a specialist’s timing, open the proposed version and load the shot with **Use pictures only**. Comparing versions uses the same pictures on both sides. Ask the team about the visible settings. The team cannot see your pictures.
 
+**Which drawings play?** lists how many different source slots each phase uses. A drawing held over five exposures still counts once. Choose a phase to see it. **Sheet CSV** lists the source of every exposure and whether a backdrop is loaded. Counts describe source positions. Two separate copies of an identical image count as two.
+
+With your own drawings, the team gets timing notes for the actual phases. The example character, rig and title treatments drop out of edit choices. Add drawing counts to a saved assignment or include the displayed line in one edit request. Each choice is separate. The original files, filenames and framing stay out of both. Other wording you share, such as a title or acting intention, appears in the review. Reopening a saved assignment can show counts with stand-ins. Open your private .gbshot with **Use pictures only** to compare a new timing against your actual drawings.
+
 For a flattened film take choose **Download .gbframes**, or **Save a project take** to send the rendered images and holds to the project Library. An assignment or edit request saves no artwork. Its link opens separately so you can keep editing in this tab.
 
 #### Carry motion between devices

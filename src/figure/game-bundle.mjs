@@ -9,7 +9,7 @@ import {rollup} from '@rollup/wasm-node';
 const three=new URL(import.meta.resolve('three'));
 const modules=new Map([
   ['workspace/study-pair.mjs',new URL('../workspace/study-pair.mjs',import.meta.url)],
-  ...['sheets','draw','settings','art-model','art-desk','registration','editor','offline'].map(name=>
+  ...['sheets','draw','settings','art-model','drawing-notes','art-desk','registration','editor','offline'].map(name=>
     ['exposure/'+name+'.mjs',new URL('../exposure/'+name+'.mjs',import.meta.url)]),
   ...['sequence','file','pictures'].map(name=>['light-table/'+name+'.mjs',new URL('../light-table/'+name+'.mjs',import.meta.url)]),
   ...['boot','play','scene','boards','journeys','cuts'].map(name=>
