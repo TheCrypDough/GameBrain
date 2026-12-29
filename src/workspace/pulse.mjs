@@ -60,8 +60,14 @@ export function producerUpdates(db,project,workflows,missions){
       const retired=state!=='draft'&&scope_id!==scope?.id;
       const tasks=people.all(mission);
       const origin=received.get(p,id,work.id,mission);
+      const incoming=origin&&JSON.parse(origin.outputs);
+      const from=origin&&rows.find(row=>row.position===origin.upstream);
+      const play=key==='scroll'&&work.decision!=='changes'&&from?.key==='sprites'&&
+        from.work?.mission===origin.mission&&from.work.decision!=='changes'&&
+        ['stride','takeoff'].every(field=>incoming.some(v=>v.role==='sidescroller-specialist'&&v.field===field));
       steps.push({position,mission,workflow:work.id,state,retired,tasks,
-        ...(origin&&{incoming:{position:origin.upstream,mission:origin.mission,fields:choices(JSON.parse(origin.outputs))}}),
+        ...(origin&&{incoming:{position:origin.upstream,mission:origin.mission,fields:choices(incoming)}}),
+        ...(play&&{rehearsal:'/levels?tryTeams='+id+'.'+position+'.brief'}),
         editor:workDestination(source,key,work.id)});
     }
     // A new unsubmitted step or a new version needs a fresh review. Do

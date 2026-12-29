@@ -364,6 +364,7 @@ import {encounterSchema,encounterStudio} from './encounter/store.mjs';
 import {landscapeMovieSchema,landscapeMovies} from './landscape/movie-store.mjs';
 import {landscapeSchema,landscapeBuildSchema,landscapeStudio} from './landscape/store.mjs';
 import {visitSchema,characterVisits} from './figure/visit-store.mjs';
+import {runRehearsals} from './levels/team-play-store.mjs';
 import {playerSets,playerSchema} from './levels/player-store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
@@ -943,6 +944,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const looks=projectLooks(db,write,project,workflows);
   const cels=projectCels(db,write,project,workflows);
   const levels=levelStudio(db,write,project,workflows,insertRevision,cels);
+  const players=playerSets(db,write,project,workflows);
   // Each stage direction refers to the exact saved scene that prompted the brief.
   const actors=actorStudio(db,write,project,workflows);
   const scenes=filmStage(db,write,actors,library,looks,motion.images);
@@ -1467,7 +1469,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     actors,actorShots:actorShots(db,write,actors,library),filmStage:scenes,
     stageDirection:stageDirection(db,write,scenes,workflows,project),
     landscapes,landscapeMovies:landscapeMovies(db,write,landscapes,library),
-    players:playerSets(db,write,project,workflows),
+    players,runRehearsals:runRehearsals(db,write,{workflows,levels,players}),
     levels,parties:questParties(db,write,levels,workflows),
     encounters,replays,highlights:highlights(db,write,replays,actors,library),
     systems,systemReels:systemFilms,systemMovies:playthroughMovies(db,write,systemFilms,library),

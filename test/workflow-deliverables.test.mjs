@@ -844,6 +844,51 @@ test('a playable decision uses private settings, six distinct handoffs and only 
   assert.deepEqual(errors,[]);
 });
 
+test('rehearse two connected teams before saving the exact player and level together',async t=>{
+  const {s,p,runner,worker}=await localCrewHost(t,'sprites',false,'yolo');
+  const id=s.workflows.lineups.save(p,{request:randomUUID(),kind:'custom',piece:null,title:'Draw and run',
+    steps:['sprites','scroll'],brief:'A moonlit railway crossing. A kitten leaps from car to car.'});
+  const room=()=>s.producer.room(p,id,runner);
+  const {rows,advice}=room();
+  const teams=rows.map(({position,connected},n)=>({position,stamp:connected.stamp,method:'ordered',
+    ...(n&&{after:advice.links[n-1]})}));
+  const source=id+'.2.brief',proposal=()=>s.runRehearsals.prepare(p,source);
+  assert.throws(proposal);
+  s.producer.submit(p,{lineup:id,request:randomUUID(),teams},runner);
+  for(let i=0;i<38&&await worker.tick();i++)await runner.stop();
+  assert.deepEqual(room().rows.map(r=>r.progress.state),['ready','ready']);
+  assert.equal(s.producer.updates(p,id).steps[1].rehearsal,'/levels?tryTeams='+source);
+  const brief=proposal(),team=s.runRehearsals.prepare(p,id+'.2.team');
+  assert.equal(team.player.data.character,'Courier');
+  assert.equal(brief.player.data.character,'Kitten');
+  assert.equal(brief.player.data.palette,'Blue hour');
+  assert.equal(brief.level.data.theme,'Moonrise');
+  assert.equal(team.level.data.theme,'Apricot');
+  assert.deepEqual(brief.checks.find(v=>v.landing).landing,'Proposal for test.');
+  assert.equal(brief.changes.length,3);
+  const mixed=s.runRehearsals.prepare(p,id+'.2.mix-theme');
+  assert.equal(mixed.player.id,team.player.id);
+  assert.equal(mixed.level.data.theme,brief.level.data.theme);
+  assert.equal(mixed.level.sources.length+mixed.player.sources.length,15);
+  assert.throws(()=>s.runRehearsals.prepare(p,id+'.2.mix-pace'),{status:409});
+  assert.equal(brief.player.sources.length,5);
+  assert.equal(brief.level.sources.length,8);
+  assert.equal(team.player.sources.length+team.level.sources.length,16);
+  const save=()=>s.runRehearsals.save(p,{source,stamp:brief.stamp});
+  assert.throws(()=>s.runRehearsals.save(p,{source,stamp:team.stamp}),{status:409});
+  assert.throws(()=>s.runRehearsals.prepare(p,id+'.1.team'));
+  assert.throws(()=>s.runRehearsals.prepare(s.createProject({media:'game',title:'Other',creator:'Studio',description:'Private'}),source));
+  assert.equal(s.cels.page(p).rows.length,0);
+  const trial=save();
+  assert.deepEqual(save(),trial);
+  const actor=s.players.open(p,trial.player),level=s.levels.open(p,trial.id);
+  assert.equal(s.cels.page(p).rows.length,4);
+  assert.deepEqual(level.actor,actor.actor);
+  assert.equal(level.data.theme,'Moonrise');
+  assert.equal(level.credits.length+actor.credits.length,13);
+  assert.ok(!actor.credits.some(c=>['palette','character'].includes(c.control)));
+});
+
 test('the player crew builds four editable actions from distinct replies and credits only matching choices',async t=>{
   const links=suggestConnections(workflows.get('sprites'));
   assert.equal(links.length,5);

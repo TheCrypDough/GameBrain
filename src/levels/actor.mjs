@@ -64,6 +64,12 @@ export async function spriteFor(store,p,id){
   }
 }
 
+export async function previewArt(clips){
+  const actions=[];
+  for(const slot of slots)actions.push(await render(clips[slot]));
+  return {actions,slots:{idle:0,run:1,jump:2,fall:3}};
+}
+
 export async function gameArt(store,p,actor){
   if(!actor)return null;
   const ids=[...new Set(Object.values(actor).filter(Boolean))],actions=[];

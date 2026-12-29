@@ -1,4 +1,5 @@
 import {readActor} from './actor.mjs';
+import {lineupWriter} from '../workspace/lineup-transaction.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {proposals,validSelection,verifyChoices} from '../figure/proposals.mjs';
 import {levelKind,genreOf} from './kinds.mjs';
@@ -58,7 +59,7 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels){
     check(kind,'Choose a Level Studio workflow.');
     return {id:workflow,genre:plan.key,title:plan.title,runs:proposals(workflows.details(p,workflow).threads,kind.contract)};
   }
-  function save(p,payload){
+  function save(p,payload,token){
     check(payload&&typeof payload==='object'&&!Array.isArray(payload)&&Object.keys(payload).length===(Object.hasOwn(payload,'actor')?7:6));
     const {id,previous,copied,workflow,data,sources}=payload;
     check(uuid(id)&&(previous===null||uuid(previous))&&(copied===null||previous===null&&uuid(copied))&&
@@ -71,7 +72,7 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels){
       const level=levelKind(genre).readLevel(data);
       settings=JSON.stringify(actor?{...level,actor}:level);
     }catch(error){throw new StudioError(error.message);}
-    return write(()=>{
+    return lineupWriter(db,write,token)(()=>{
       project(p);
       const same=db.prepare('SELECT * FROM level_take WHERE id=?').get(id);
       if(same){

@@ -87,6 +87,11 @@ function fillStep(row,step,brief,base){
       const editorLink=link(editor.label+' →',base+editor.path,'ws-main');
       editorLink.dataset.prEditor='';
       tools.append(editorLink);
+      if(step.rehearsal){
+        const play=link('Play both teams →',base+step.rehearsal,'ws-run');
+        play.dataset.prPlay='';
+        tools.prepend(play);
+      }
     }
     const open=link(approval?'Review and approve →':'View mission',url,finished?'':'ws-run');
     if(approval)open.dataset.prApprove='';
