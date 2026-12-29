@@ -92,6 +92,12 @@ test('every named role and review seat owns a distinct, complete skill with an e
 
 test('practice stays offline and a private lesson can offer a matching link on request',()=>{
   const domains=new Map([
+    ['inbetween-artist','opentoonz.readthedocs.io'],
+    ['animation-cleanup-artist','opentoonz.readthedocs.io'],
+    ['ink-and-paint-artist','opentoonz.readthedocs.io'],
+    ['background-painter','docs.krita.org'],
+    ['2d-effects-animator','opentoonz.readthedocs.io'],
+    ['animation-checker','opentoonz.readthedocs.io'],
     ['animation-supervisor','www.screenskills.com'],
     ['movement-director','www.onedanceuk.org'],
     ['motion-capture-specialist','docs.optitrack.com'],

@@ -4175,7 +4175,7 @@ test('a specialist can invite anyone to work from selected fields of an archived
     const choose=job.locator('[name=solo]');
     const options=await choose.locator('option[value]:not([value=""])').evaluateAll(el=>el.map(o=>o.value));
     assert.equal(new Set(options).size,options.length);
-    assert.ok(options.length>=200);
+    assert.ok(options.length>=206);
     assert.equal(options[0],results[4].role);
     assert.ok(options.includes('cinematographer'));
     assert.ok(options.includes('creative-director'));
@@ -4218,6 +4218,82 @@ test('a specialist can invite anyone to work from selected fields of an archived
     assert.equal((await page.request.get(url.href.replace(saved.id,latest))).status(),409);
     assert.deepEqual(errors,[]);
   });
+
+test('drawing crews withhold invented clocks, repair only the affected fields and keep an authored time',async()=>{
+  const role=findSpecialist('animation-checker'),skill=roleSkill(role.id).pin;
+  const calls=[];
+  const run=(shared,connected,clock)=>produceContribution({
+    approved:{shape:'craft-animation-checker',role:role.id,ask:'Watch for the release.',shared},
+    role,skill,work:{roleId:role.id},guides:[],digest:fingerprint,connected,
+    model:fixture(async({format,messages})=>{
+      const input=JSON.parse(messages[1].content);
+      calls.push({keys:format.required,rule:format.properties.clock?.pattern,stage:input.stage});
+      return respond(Object.fromEntries(format.required.map(id=>[id,
+        id==='clock'?input.preserved?'Check the hold until the bell.':clock:textFor(id)])));
+    })
+  });
+  const event='The paw stays planted until the bell.';
+  const reply=await run(event,false,'The contact ends at frame 12.');
+  assert.equal(calls.length,2);
+  assert.deepEqual(calls[1].keys,['clock']);
+  assert.equal(reply.data.contribution.fields.clock,'Check the hold until the bell.');
+  assert.match(calls[0].stage,/No clock is supplied/);
+  assert.equal(new RegExp(calls[0].rule,'u').test('Frame 9'),false);
+  await assert.rejects(run(event,true,'The hold lasts three seconds.'));
+  const timed=await run('The paw stays on the box until frame 12.',false,'Compare frame 12 with the next drawing.');
+  assert.equal(timed.data.contribution.fields.clock,'Compare frame 12 with the next drawing.');
+  assert.doesNotMatch(calls.at(-1).stage,/No clock is supplied/);
+  for(const connected of [false,true]){
+    for(const supplied of ['F127','twenty frames','half a second','half a minute','Propose a duration']){
+      const answer='Compare '+supplied+' with the landing.';
+      const response=await run('Keep the held action. '+supplied+'.',connected,answer);
+      assert.equal(response.data.contribution.fields.clock,answer);
+      assert.doesNotMatch(calls.at(-1).stage,/No clock is supplied/);
+    }
+    await run('The second actor holds the gate until the bell.',connected,'Hold the gate until the bell.');
+    assert.match(calls.at(-1).stage,/No clock is supplied/);
+    const name='Keep the hand on Gate 7 until the bell.';
+    const response=await run(name,connected,name);
+    assert.equal(response.data.contribution.fields.clock,name);
+    assert.match(calls.at(-1).stage,/Preserve named landmarks/);
+    assert.equal(calls.at(-1).rule,undefined);
+  }
+  for(const [id,job] of [...workflows.get('finishcel').jobs,...workflows.get('multiplane').jobs]){
+    const artist=findSpecialist(id);
+    await produceContribution({
+      approved:{shape:workShape('multiplane',id,true),role:id,ask:artist.name+' · '+job,shared:event},
+      role:artist,skill:roleSkill(id).pin,work:{roleId:id},guides:[],digest:fingerprint,
+      model:fixture(async({format,messages})=>{
+        assert.match(JSON.parse(messages[1].content).stage,/No clock is supplied/);
+        return respond(Object.fromEntries(format.required.map(id=>[id,textFor(id)])));
+      })
+    });
+  }
+});
+
+for(const [key,index,field,event,last] of [
+  ['finishcel',0,'contact','Keep the front paw on the counter until the bell.','clear'],
+  ['multiplane',2,'move','Truck right until the doorway clears the post.','delivery']
+])test(key+' passes only the named drawing and camera decisions',async t=>{
+  const team=workflows.get(key),passes=suggestedPasses(suggestConnections(team));
+  const person=team.jobs[index][0];
+  const {results,packets}=await exercise(t,{key,ordered:true,limit:5,passes,locks:[[person,field,event]]});
+  const proposals=results.slice(1).map(r=>r.contribution);
+  assert.deepEqual(proposals.map(c=>c.shape),team.jobs.map(([role])=>'craft-'+role));
+  assert.equal(proposals[index].fields[field],event);
+  const tasks=packets.filter(packet=>packet.assignment&&!packet.crew&&!packet.sources);
+  assert.deepEqual(tasks.map(r=>r.handoff?.read?.length??0),[0,2,3,3,3]);
+  assert.equal(tasks[index].fields[field],undefined);
+  const handoff=tasks[4].handoff.read;
+  assert.equal(handoff[0].fixed,true);
+  assert.equal(handoff[0].proposal,event);
+  assert.equal(handoff[2].proposal,proposals[3].fields[last]);
+  if(key==='finishcel'){
+    assert.match(tasks[4].stage,/evidence|verification plan/);
+    assert.match(tasks[4].boundary,/Protect fixed cues/);
+    assert.match(tasks[2].stage,/transparent gaps/);
+  }else assert.match(tasks[1].stage,/horizon/);
+});
 
 for(const [key,person,field,event] of [
   ['acting','movement-director','release','Stay turned toward the door with the right hand on the rail.'],

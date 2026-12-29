@@ -51,6 +51,26 @@ export const art={
     'rigging-specialist':['Keep both elbows clear of the body through this gesture.',
       ['animator','left','right','gesture']]
   },
+  finishcel:{
+    'animation-cleanup-artist':['Clean the contour without moving the contact.',
+      ['inbetween-artist','arc','contact']],
+    'ink-and-paint-artist':['Carry the cleaned shape through both grounds.',
+      ['animation-cleanup-artist','shape','edge','gap']],
+    '2d-effects-animator':['Leave the held contact and color boundary legible through the effect.',
+      ['inbetween-artist','contact','spacing'],['ink-and-paint-artist','contain']],
+    'animation-checker':['Identify one exact exposure or event to compare before calling a retake.',
+      ['inbetween-artist','contact'],['ink-and-paint-artist','read'],['2d-effects-animator','clear']]
+  },
+  multiplane:{
+    'background-painter':['Match the layout and protect the performer’s action area.',
+      ['animation-layout-artist','layout','depth']],
+    'cinematographer':['Use a move that the painted margins can cover.',
+      ['animation-layout-artist','limits'],['background-painter','planes','margin']],
+    'compositor':['Check the silhouette and depth at both extremes of the camera move.',
+      ['background-painter','quiet'],['cinematographer','move','match']],
+    'playable-film-assembly-specialist':['Use the same framing and control state on play and skip.',
+      ['cinematographer','move'],['compositor','edge','delivery']]
+  },
   acting:{
     'movement-director':['Show the intention through a change in weight. Keep the protected pose.',
       ['animation-supervisor','want','anchor']],

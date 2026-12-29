@@ -3,6 +3,12 @@ import { rolePractice } from './role-skills.mjs';
 // Only the private role page offers an external link. Nothing is fetched when
 // a lesson opens. The selected project may use a different engine release.
 const manuals = new Map([
+  ['inbetween-artist', ['OpenToonz · Drawing animation levels','https://opentoonz.readthedocs.io/en/latest/drawing_animation_levels.html']],
+  ['animation-cleanup-artist', ['OpenToonz · Checking cleanup','https://opentoonz.readthedocs.io/en/latest/cleaning-up_scanned_drawings.html']],
+  ['ink-and-paint-artist', ['OpenToonz · Painting animation levels','https://opentoonz.readthedocs.io/en/latest/painting_animation_levels.html']],
+  ['background-painter', ['Krita · Painting with assistants','https://docs.krita.org/en/user_manual/painting_with_assistants.html']],
+  ['2d-effects-animator', ['OpenToonz · Applying effects','https://opentoonz.readthedocs.io/en/latest/applying_special_fx.html']],
+  ['animation-checker', ['OpenToonz · Working in the exposure sheet','https://opentoonz.readthedocs.io/en/latest/working_in_xsheet.html']],
   ['animation-supervisor', ['ScreenSkills · Directing animation','https://www.screenskills.com/job-profiles/browse/animation/production-management/director-animation/']],
   ['movement-director', ['One Dance UK · Movement direction','https://www.onedanceuk.org/programmes/careers-hub/movement-director']],
   ['motion-capture-specialist', ['OptiTrack · Data recording','https://docs.optitrack.com/motive/data-recording']],

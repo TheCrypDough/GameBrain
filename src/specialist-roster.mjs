@@ -53,6 +53,12 @@ const blender = { product: 'Blender', docs: 'https://docs.blender.org/manual/en/
 export const engineReference = role => engines.get(role.name) ??
   (['Blender Build Specialist', 'Blender Camera and Shots Specialist'].includes(role.name) ? blender : undefined);
 const roleFocus = new Map([
+  ['Inbetween Artist', 'Space drawings between approved poses. Protect exposure length, arcs and the instant a foot, hand or prop makes contact.'],
+  ['Animation Cleanup Artist', 'Turn a rough key and its neighboring drawings into consistent final lines. Preserve the acting, silhouette and deliberate line variation.'],
+  ['Ink and Paint Artist', 'Carry the approved colors across drawings. Control fill boundaries, colored outlines, transparent gaps and intentional shadow shapes.'],
+  ['Background Painter', 'Paint the setting in depth planes. Match the layout perspective and light, keep action readable and extend each plane for the camera move.'],
+  ['2D Effects Animator', 'Draw secondary motion such as smoke, ripples, sparks or a speed accent. Tie it to the cause and clear the important silhouette on time.'],
+  ['Animation Checker', 'Compare the agreed exposure sheet and scene plan with a specific version. Flag missing holds, incorrect layer order, continuity changes and first-frame errors.'],
   ['Animation Supervisor', 'Choose a single intention, a readable pose and a comparison for the next pass. Keep the shot and its interactive version recognizably the same performance.'],
   ['Movement Director', 'Translate the intention into physical behavior. Define the habitual center of weight, the body part that leads the change and a way to interrupt it.'],
   ['Motion Capture Specialist', 'Separate recorded evidence from proposed motion. Set a reference pose, clock and contact check before transferring a take to a new skeleton.'],

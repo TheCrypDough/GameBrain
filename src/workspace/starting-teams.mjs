@@ -53,6 +53,14 @@ export function startingTeams(workflows){
     '@film-director posecrew @gameplay-animator',
     'What should the actor notice, where should they look and which contact matters most?',
     'Compare eyes and hands at the chosen frame. Play through it once and check the next action.');
+  team('finishcel','animation','Finish a hand-drawn shot',
+    '@cel-animator finishcel @editor',
+    'Which pose, contact or hold is fixed? What line, fill or effect needs another pass?',
+    'Check the hold and outline in Cel Studio. Flip through the neighboring drawings and compare the cut.');
+  team('multiplane','animation','Hand a layered shot to a player',
+    '@film-director multiplane @controls-designer',
+    'Where will the camera move and on which pose should the player take over?',
+    'Save a take in Multiplane Studio. Choose Hand control to a player. Try each exit, then skip the opening.');
   team('acting','feature','Direct a change of mind',
     '@film-director acting @playability-specialist',
     'What thought changes the performance, what stays still and when can the player interrupt?',
