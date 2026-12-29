@@ -246,6 +246,13 @@
     ['Film a crossing', 'Choose Plan camera moves. Try a sequence or frame one move. Review the first and last frame to check where the path takes you.', '[data-ls-direct]'],
     ['Take it into production', 'Choose GLB for a still scene, Blender for camera cuts and lighting, or Godot for a walk. Enable camera shots to carry the same framing into Blender and the playable opening.', '[data-ls-blender]']
   ]);
+  if (find('[data-light-table]')) add('Time an action', [
+    ['Choose the pictures', 'Add pictures or take a photo. Check the order before setting the rhythm. Try keeping the feet in the same place between poses.', '[data-light-table] [data-add]'],
+    ['Feel a pause', 'Hold counts the frames spent on this picture. At 12 fps, a hold of 6 gives half a second. Try a short lift and a longer landing.', '[data-light-table] [data-hold]'],
+    ['Keep an edit', 'Save the timing with the pictures. A saved take can become a movie or a player action.', '[data-light-table] [data-save]'],
+    ...(find('[data-motion-team]')?[['Bring in the crew', 'Ask the animation team for a different rhythm. Check what changed between two pictures before including the reading in your brief.', '[data-motion-team] summary']]:[]),
+    ...(find('[data-light-table] [data-compare]')?[['See both versions', 'Play both edits from the same start. Pause at the moment of contact. You can try the new timing before you save it.', '[data-light-table] [data-compare]']]:[])
+  ]);
   if (find('[data-design-desk]')) add('Design across three views', [
     ['Choose a study', 'Pick a subject. Try Prop states to show what the object looks like before, during and after use. The lead artist changes with your choice.', '[data-ds-study]'],
     ['Start with a pose', 'For a character, open 3D actor. Try a saved performance or choose a Studio rig. Check the silhouette from every angle before drawing the details.', '[data-ds-actor]'],

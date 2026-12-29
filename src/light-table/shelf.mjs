@@ -1,3 +1,5 @@
+import {requestPanel} from './review-page.mjs';
+
 export function shelf(root,{saved,history,recent,canKeep,canPrint,crew},e){
   const base=root+'/content/frames/animate',query=crew?'?from='+crew.id:'';
   const row=r=>`<a href="${base}/${r.id}${query}"${r.id===saved?.id?' aria-current="page"':''}>
@@ -29,6 +31,7 @@ export function shelf(root,{saved,history,recent,canKeep,canPrint,crew},e){
         <a data-edit hidden>Open rough cut</a><a data-download-movie download hidden>Download MP4</a>
       </div>
       <p class="lt-muted" data-film-hint></p>
+      ${requestPanel(saved)}
       <details data-film-view hidden><summary>Watch the saved print</summary>
         <video data-watch controls playsinline preload="none" aria-label="Saved silent movie"></video>
       </details>

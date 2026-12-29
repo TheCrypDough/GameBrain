@@ -1,11 +1,13 @@
+import {compareDesk} from './compare.mjs';
 import {fitPictures} from './spacing.mjs';
 import {get} from './view.mjs';
 
-export function proposals(change){
+export function proposals(change,getState,pause){
   const node=get('shoot');
   if(!node)return ()=>{};
   const plans=JSON.parse(node.dataset.shoot);
   const selected=()=>plans[Number(get('offer').value)];
+  compareDesk(getState,selected,pause);
   let current,credit;
   const line=(tag,value)=>{
     const el=document.createElement(tag);el.textContent=value;return el;
@@ -17,6 +19,7 @@ export function proposals(change){
     get('registration').textContent=notes.join(' ');
     const count=exposures.length,fit=fitPictures(selected(),count);
     const ready=fit&&fit.every((p,i)=>p.hold===exposures[i].hold)&&fps===current.fps;
+    get('compare').disabled=!fit;
     get('accept').disabled=!fit||ready&&credit?.mission===selected().mission;
     get('next-picture').textContent=count<poses.length?
       `Next picture · ${count+1} of ${poses.length} · ${poses[count].note}`:

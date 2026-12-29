@@ -1268,6 +1268,88 @@ test('a playable decision uses private settings, six distinct handoffs and only 
   assert.deepEqual(errors,[]);
 });
 
+test('a saved take goes to the animation team as reviewed text and comes back for a timed comparison',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
+  const {s,p,runner,worker,packets,scopeId}=await localCrewHost(t,'miniature',false,'mission',data=>{
+    if('timing' in data)data.timing={fps:12,poses:[{name:'Settle',hold:1},{name:'Drop',hold:5},{name:'Rest',hold:3}]};
+  });
+  const storageDirectory=await mkdtemp(join(tmpdir(),'gb-timing-'));
+  t.after(()=>rm(storageDirectory,{recursive:true,force:true,maxRetries:3}));
+  const files=createLibraryFiles({storageDirectory});
+  const {empty,pose}=await import('../src/light-table/sequence.mjs');
+  const {pack}=await import('../src/light-table/file.mjs');
+  const {encodePng}=await import('../src/png.mjs');
+  const {page,errors}=await visit(t,s,p,null,true,files);
+  const origin=new URL(page.url()).origin,root='/studio/projects/'+p;
+  const picture=red=>({width:1,height:1,png:new Blob([encodePng(1,1,Buffer.from([0,red,10,80,255]),4)])});
+  const plan={...empty(),fps:24,screen:'square',rows:[pose(0),pose(0),pose(1)]};
+  const meta={id:randomUUID(),parent:null,name:'Hidden plate name',workflow:null,mission:null};
+  const url=origin+root+'/content/frames/animate';
+  const response=await page.request.post(url+'/save',{data:Buffer.from(await pack({plan,pictures:[picture(17),picture(225)]}).arrayBuffer()),
+    headers:{origin,'content-type':'application/octet-stream','x-gamebrain-take':encodeURIComponent(JSON.stringify(meta))}});
+  assert.equal(response.status(),200);
+  const clip=url+'/'+meta.id;
+  await page.goto(clip);
+  const el=k=>page.locator('[data-'+k+']');
+  await el('play-level').waitFor();
+  await el('motion-team').locator('summary').first().tap();
+  await el('motion-question').fill('Spend longer in the air.');
+  await page.waitForFunction(()=>document.querySelector('[data-motion-reading]').textContent.length>0);
+  assert.match(await el('motion-reading').textContent(),/2 to 3 .*100%/);
+  assert.doesNotMatch(await el('motion-packet').textContent(),/100%/);
+  await el('motion-include').check();
+  await el('motion-purpose').selectOption('review');
+  assert.match(await el('motion-packet').textContent(),/Review this rhythm/);
+  await el('motion-purpose').selectOption('alternative');
+  const preview=await el('motion-packet').textContent();
+  assert.match(preview,/100%/);assert.match(preview,/2, 2, 2/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const submit={request:randomUUID(),question:'Compare.',timing:'unrelated',reading:'',purpose:'review'};
+  assert.equal((await page.request.post(clip+'/brief',{headers:{origin},form:submit})).status(),400);
+  await page.route(clip+'/brief',async route=>{
+    const res=await route.fetch();await route.fulfill({response:res,json:{}});
+  },{times:1});
+  await el('motion-plan').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-motion-error]').textContent.includes('verify'));
+  await el('motion-plan').tap();
+  await el('motion-result').tap();
+  await page.waitForURL(/\/workspace\/[a-f0-9-]{36}$/u);
+  const id=page.url().split('/').at(-1),book=s.workflows;
+  const saved=book.open(p,id);
+  assert.equal(saved.version,1);assert.equal(saved.plan.motionTake,meta.id);
+  assert.equal(saved.plan.brief,preview);
+  assert.deepEqual(book.details(p,id).threads,[]);
+  const reviewDraft=studioWorkReview(s,p,'workflow.'+id);
+  const turn=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+    roleIds:reviewDraft.crew,handoffLead:saved.plan.lead,studioWork:reviewDraft.subject,
+    reviewDraft,question:reviewDraft.question},(task,input)=>runner.validateTask(task,input));
+  s.missions.authorize(p,turn,'mission',s.missions.details(p,turn).reviewKey);
+  for(let i=0;i<16&&await worker.tick();i++)await runner.stop();
+  for(const secret of [meta.id,meta.name,storageDirectory,'.gbframes'])
+    assert.ok(!JSON.stringify(packets).includes(secret));
+  await page.reload();
+  const link=root+'/content/frames/animate/'+meta.id+'?from='+id;
+  await page.locator('a[href="'+link+'"]').first().tap();await el('play-level').waitFor();
+  await el('compare').tap();
+  await el('compare-clock').fill('500');
+  assert.match(await el('original-at').textContent(),/End · Step 3/);
+  assert.match(await el('alternate-at').textContent(),/Step 2/);
+  await el('compare-steps').locator('button').last().tap();
+  assert.match(await el('alternate-at').textContent(),/Frame 6/);
+  assert.ok(await el('compare-time').evaluate(node=>node.scrollWidth<=node.clientWidth));
+  await el('compare-close').tap();assert.equal(await el('hold').inputValue(),'2');
+  await el('compare').tap();await el('compare-adopt').tap();
+  assert.equal(await el('hold').inputValue(),'1');
+  await el('undo').tap();assert.equal(await el('hold').inputValue(),'2');
+  await el('accept').tap();await page.locator('.lt-keep summary').tap();
+  await el('keep').getByLabel('Take name').fill('A longer pause');
+  await el('commit').tap();await page.waitForURL(u=>!u.pathname.endsWith(meta.id));
+  const edit=s.lightTakes.open(p,s.lightTakes.list(p)[0].id);
+  assert.equal(edit.mission,turn);assert.equal(edit.parent,meta.id);assert.equal(edit.frames,9);
+  assert.equal(edit.version.id,s.lightTakes.open(p,meta.id).version.id);
+  assert.deepEqual(errors,[]);
+});
+
 test('the camera receives the miniature timing and a complete mission can direct one shoot',async t=>{
   const {fromCrew,shootingPlans}=await import('../src/light-table/crew.mjs');
   const {priorMiniature}=await import('../src/light-table/role.mjs');
@@ -4040,7 +4122,7 @@ async function visit(t,s,p,id,hasTouch=false,libraryFiles){
   await page.context().addCookies([{name,value,url:origin}]);
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
-  await page.goto(origin+'/studio/projects/'+p+'/workspace/'+id);
+  await page.goto(origin+'/studio/projects/'+p+'/workspace'+(id?'/'+id:''));
   return {page,errors};
 }
 

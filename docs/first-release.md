@@ -1670,6 +1670,16 @@ Export the graded PNG, a 33³ display RGB .cube color table or the full look fil
 
 Studio schema 172 adds project look versions and choices. A project starts without an active direction. Keep the previous stopped backup for use with older Studio versions.
 
+### Review animation timing with the team
+
+On the Light table, save two or more steps and open **Ask the animation team about this take**. Compare neighboring pictures. A coarse reading on this device helps find a large visual change. Framing or lighting alone can explain a big jump. Include the reading only if it helps your question.
+
+Choose **Try a different rhythm** or **Review my timing**. Read the exact request, including the frame rate and holds, then **Prepare workflow**. The take stays private. Studio shares the brief with the team when you send the work. The original pictures, take name and link are outside the brief.
+
+Review the handoffs from styling through set building and animation to camera. After the team finishes, follow the saved take link in Workspace. **Compare timing** plays the same pictures on two clocks. Try a step button to see the Animator’s cue. Both edits start together and the shorter one rests on its last frame. If the proposal repeats your timing, Studio points that out.
+
+**Try proposed timing** changes your local edit. Undo, adjust or **Save new version**. Keeping the proposed timing also keeps its crew credit. The saved original stays available for film and gameplay.
+
 ### Design sheets
 
 Open **Look Studio → Design sheets**. For a live team, open **Design a character, set and prop** in Workspace and follow its Design sheets link. Pick a study to bring the right artist to the top. Compare the team's proposals with the details you fixed. Add a sentence to a view only when you want it printed.

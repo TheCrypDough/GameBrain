@@ -2,6 +2,9 @@ import {StudioError} from '../studio-fields.mjs';
 import {maxFile} from './file.mjs';
 import {sourcePictures,restoreTake} from './stock.mjs';
 import {fromCrew} from './crew.mjs';
+import {baseline,observation,movementBrief,movementLimit} from './reading.mjs';
+import {suggestedPasses,suggestConnections} from '../workspace/connections/suggest.mjs';
+import {workflows} from '../workspace/workflows.mjs';
 import {spriteFor} from '../levels/actor.mjs';
 import {takeKey,cutouts} from '../levels/action-id.mjs';
 
@@ -79,6 +82,23 @@ export async function serveLightTable([,p,save,id,action],tools){
       }
       return json({id:info.id});
     }finally{busy.delete(store)}
+  }
+  if(action==='brief'&&request.method==='POST'&&record){
+    const fields=await formData(request,8*1024,['request','question','timing','reading','purpose']);
+    let timing;
+    try{timing=baseline(record.fps,record.plan.rows.map(r=>r.hold),fields.purpose);}
+    catch{throw new StudioError('Choose a timing review.');}
+    if(record.poses<2||fields.timing!==timing||!fields.question?.trim())
+      throw new StudioError('Review the exact saved timing and add your question.');
+    let reading;
+    try{reading=observation(fields.reading,record.poses);}
+    catch{throw new StudioError('Check the optional motion reading.');}
+    const brief=movementBrief(fields.question,timing,reading);
+    if(brief.length>movementLimit)throw new StudioError('Shorten your question to fit the timing.');
+    await libraryFiles.verify(record.version);check();
+    const passes=suggestedPasses(suggestConnections(workflows.get('miniature')));
+    const work=store.workflows.planMovement(p,fields.request,brief,id,passes);
+    return json({id:work.id});
   }
   if(request.method!=='POST'||!record||!['print','cut','pin'].includes(action))
     throw new StudioError('Open a Light table take first.',405);
