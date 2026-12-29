@@ -5,6 +5,7 @@ import {invite,carryMeeting} from './meeting-client.mjs';
 import {choiceEditor} from './choice-client.mjs';
 import {combineReplies} from './collect-client.mjs';
 import {producerRoom} from './producer-client.mjs';
+import {connectDesk} from './crew-work-client.mjs';
 import {staffDesk} from './staff-client.mjs';
 import {setupLineup} from './lineup-client.mjs';
 import {earlierCelJob,targetLine,validTarget} from '../cels/target.mjs';
@@ -666,6 +667,8 @@ if($('decision')){
 if($('tools'))toolSearch($('tools'));
 if($('solo'))assignOne($('solo'));
 if($('request'))void compose();
+const panel=root.querySelector('[data-cw]');
+if(panel)void connectDesk({panel,path,key:root.dataset.wsId,request,element,button,issue,getCatalog});
 const staff=root.querySelector('[data-sc-form]');
 if(staff)staffDesk({form:staff,path,key:root.dataset.wsId,request,element,button,issue});
 if(root.querySelector('[data-ln-form]'))void setupLineup({getCatalog,root,path,element,button,filter,clean,request,issue});

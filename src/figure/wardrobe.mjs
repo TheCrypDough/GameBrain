@@ -40,7 +40,7 @@ export const wardrobeForms={
     option('gaze','Head movement','Decide how attention moves during the gesture.')
   ],
   fittingRead:[
-    ['brief','Casting brief',195,'Give two contrasting directions for the same original performance. Name the moment to compare.'],
+    ['brief','Casting brief',195,'Give two visible versions of the same silent gesture and name the moment to compare.'],
     option('expression','Expression','Choose a readable acting intention. Do not change physical identity.'),
     option('pace','Motion speed (%)','100 is the recorded speed. Lower numbers linger.')
   ],

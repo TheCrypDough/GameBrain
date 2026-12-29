@@ -385,6 +385,16 @@ Open **Studio team → Assemble a crew** or **Team lineups → Assemble a crew f
 
 Schema 210 adds the saved crew and links to normal project lineups. Saving creates no missions and contacts no provider. If a response drops, retry in the same tab without editing to recover the same crew.
 
+#### Plan a collaboration from a crew
+
+In a saved crew, open **Plan a collaboration**. Start with a person, a craft or an outcome. Matches use the crew’s existing roles and list workflows with fewer guests first. To keep the default team entirely in the crew, choose **Our crew covers every default role**.
+
+For a visual performance, try **Cast and dress the character**. The lead opens the discussion. Character development proposes the gesture. Casting directs two silent readings. Costume and makeup can check whether the performance reads at the intended distance. Open **What comes back** to inspect deliverables. The names and arrows on each job show exactly which earlier fields arrive with it.
+
+Check the lead and anyone marked **Guest**. A lead already on your crew can take the place of the usual lead when they have no other job on that workflow. Including guests applies only to this workflow. Changing the lead clears that choice. **Save connected workflow** links the plan back to the crew. Open **Prepare connected handoff** to inspect the mission and its models. No assignment starts while browsing or saving.
+
+Schema 211 links collaborations to saved crews. The board lists the eight most recent collaborations. Earlier versions stay in Workspace history.
+
 #### Match a team to a request
 
 In **Workspace → Team lineups**, enter a request in your own words. Try “Two cartoon characters and a platformer in Godot. Cut a trailer for Android.” Open **Team match**. Select the exchange, playable hero and trailer, then check the Godot and Android assignments. The studio combines shared steps and keeps prerequisites in order. If two teams need the same steps in opposite orders, choose one team and add tasks by hand.

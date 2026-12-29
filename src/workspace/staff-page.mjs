@@ -1,5 +1,6 @@
 import {findSpecialist} from '../specialist-roster.mjs';
 import {briefTerms,roleAliases} from '../crew-vocabulary.mjs';
+import {connectedPlans} from './crew-work-page.mjs';
 import {departments} from './staff-store.mjs';
 import {promised} from './deliverable.mjs';
 import {craftId} from './crafts/index.mjs';
@@ -82,7 +83,7 @@ export function assemble({copy},base,e){
   </form>`;
 }
 
-export function crewBoard(crew,base,e){
+export function crewBoard(crew,base,e,links){
   const {id,parts,reviews,brief,title}=crew;
   const size=parts.reduce((n,part)=>n+part.steps.length,0);
   const homePath=base+'/workspace/lineups';
@@ -91,6 +92,7 @@ export function crewBoard(crew,base,e){
     <div><p class="ws-kicker">Saved crew · ${size} individual ${size===1?'assignment':'assignments'}</p>
       <h1 dir="auto">${e(title)}</h1></div>
     <p class="sc-brief" dir="auto">${e(brief)}</p>
+    ${connectedPlans(crew,links,base,e)}
     <p>Open a Producer room to choose who works first and check their models. Use a lineup to edit the steps or pass an answer along.</p>
     ${reviews.length?`<p class="sc-tip">Review plan · ${councils.filter(c=>reviews.includes(c.id)).map(c=>c.name).join(' + ')}.
       In Crew replies, select the answers to judge. You can ask for improvements after a judgment.</p>`:''}

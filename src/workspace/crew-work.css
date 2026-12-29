@@ -1,0 +1,30 @@
+.ws .cw-links { display:flex; flex-wrap:wrap; gap:12px 22px; align-items:center }
+.ws .cw-links details { flex:1 1 320px }
+.cw-links details a { display:block; padding:4px 0 }
+.cw-grid { display:grid; grid-template-columns:minmax(200px,.84fr) minmax(0,1.45fr); gap:26px }
+.cw-browse,.cw-work [data-cw-offer],.cw-work [data-cw-route],.cw-commit { display:grid; align-content:start; gap:14px }
+.cw-browse { position:sticky; top:10px; align-self:start }
+.cw-list { display:grid; grid-auto-rows:max-content; align-content:start; max-height:min(53vh,600px); overflow:auto; border-block:1px solid var(--edge) }
+.ws .cw-list button { display:block; padding:12px 9px; color:var(--ink); text-align:left; background:none; border:0;
+  border-left:3px solid transparent; border-bottom:1px solid var(--edge); border-radius:0; white-space:normal }
+.ws .cw-list button[aria-pressed="true"] { background:#25302d; border-left-color:var(--aqua) }
+.ws .cw-list button:hover { color:var(--aqua) }
+.cw-list button:focus-visible { outline-offset:-3px }
+.ws .cw-tick { display:flex; align-items:center; gap:9px; min-height:42px; cursor:pointer }
+.ws .cw-tick input { flex:none; padding:0; width:20px; height:20px; min-height:0; accent-color:var(--accent) }
+.ws .cw-plan :is(h2,h3) { margin:0; font-size:1.15rem; letter-spacing:-.015em }
+.ws .cw-plan h2 { font-size:1.55rem; line-height:1.2 }
+.ws .cw-step { position:relative; padding:16px 0 8px 42px; border-top:1px solid var(--edge); display:grid; gap:6px }
+.cw-n { position:absolute; left:0; top:17px; color:var(--aqua); font-variant-numeric:tabular-nums }
+.ws .cw-step h3 small { display:inline; font-size:.82rem; color:var(--accent); margin-left:8px }
+.ws .cw-step ul { margin:6px 0; padding:0 0 0 12px; border-left:2px solid var(--aqua); color:var(--aqua); font-size:.87rem }
+.ws .cw-step summary { font-size:.91rem; padding:8px 0 }
+.ws .cw-step details p { font-size:.87rem }
+.cw-commit { padding:14px 0; border-top:1px solid var(--edge) }
+.ws .cw-plan [data-cw-guests] { color:var(--accent) }
+@media(max-width:760px){
+  .cw-grid { grid-template-columns:1fr }
+  .cw-browse { position:static }
+  .cw-list { max-height:30vh }
+  .ws .cw-step { padding-left:30px }
+}

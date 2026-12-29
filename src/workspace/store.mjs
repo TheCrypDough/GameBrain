@@ -5,6 +5,7 @@ import {matchBrief} from '../crew-vocabulary.mjs';
 import {confirmedOrder} from './conversation.mjs';
 import {lineupReplies,gather,sheetReplies} from './collect.mjs';
 import {fingerprint} from '../subscriptions/host.mjs';
+import {crewCollaborations} from './crew-work.mjs';
 import {staffing} from './staff-store.mjs';
 import {lineupWriter} from './lineup-transaction.mjs';
 import {crewLineups} from './lineup-store.mjs';
@@ -168,6 +169,7 @@ function definition(data){
 export function projectWorkflows(db,write,project,revision){
   const {link,...lineups}=crewLineups(db,write,project);
   const staff=staffing(db,write,project,lineups);
+  const collaborations=crewCollaborations(db,write,staff,save);
   const recent=db.prepare(`SELECT d.id,d.state,d.result,d.revision,d.created_at,r.label
     FROM workflow_decision d LEFT JOIN revision r ON r.id=d.revision
     WHERE d.workflow=? ORDER BY d.rowid DESC LIMIT 1`);
@@ -530,7 +532,7 @@ export function projectWorkflows(db,write,project,revision){
     if(row)check(!changed(db,p,JSON.parse(row.definition)),changeMessage,409);
   }
   const proposals=(p,before=null)=>projectProposals(db,p,before);
-  return {proposals,checkDecisions,save,planVisit,planCut,planStage,planReturn,open,history,decide,details,lineups,staff,replies,sheetBrief,combine,lessons};
+  return {proposals,checkDecisions,save,planVisit,planCut,planStage,planReturn,open,history,decide,details,lineups,staff,collaborations,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.
