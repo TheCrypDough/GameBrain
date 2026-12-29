@@ -511,8 +511,8 @@ test('ask one specialist for an exact frame or a choice and close the question y
   assert.deepEqual(errors,[]);
 });
 
-async function individualRound(t,people,brief='Private question from the owner.'){
-  const ctx=await localCrewHost(t,'board',false,'yolo');
+async function individualRound(t,people,brief='Private question from the owner.',prepare){
+  const ctx=await localCrewHost(t,'board',false,'yolo',prepare);
   const {s,p,runner,worker}=ctx;
   const crew=s.workflows.staff.save(p,{kind:'staff',title:'Individual round',people,brief,reviews:[],request:randomUUID()});
   const jobs=s.producer.call.open(p,crew,runner).groups.flatMap(g=>g.jobs);
@@ -580,6 +580,146 @@ test('Lead reviews separate departments, preserve exact excerpts and deliver rea
   }
   assert.deepEqual(heads.save(p,body),receipt);
   assert.equal(heads.board(p,crew).reviews.flatMap(g=>g.items).length,10);
+});
+
+test('A/B lead reviews keep each reason beside the choice in independent requests and the Producer handoff',async t=>{
+  const people=specialistTeams.slice(0,5).map(team=>team.specialists[0].id);
+  const {s,p,heads,input,runner,worker,packets}=await individualRound(t,people);
+  const options={type:'compare',optionA:'Keep the player in control',optionB:'Cut to a close-up'};
+  const ask={...input,compare:true,options};
+  const preview=(patch={})=>heads.preview(p,{kind:'heads-preview',input:{...ask,...patch}});
+  for(const bad of [null,{},'A',{type:'choice'},{...options,optionA:options.optionB},{...options,role:'editor'}])
+    assert.throws(()=>preview({options:bad}),{status:400});
+  const {stamp,steps,compare,guests}=preview();
+  assert.equal(steps.length,5);
+  assert.equal(compare.at(-1).role,'main-studio-agent');
+  assert.ok(steps.every(({question})=>question.includes(options.optionA)&&question.includes(options.optionB)));
+  const refs=compare.flatMap(t=>t.sources.filter(r=>r.position<=steps.length));
+  for(const i of steps.keys()){
+    const from=refs.filter(f=>f.position===i+1);
+    assert.deepEqual(from.map(f=>f.field),['pick','basis']);
+    assert.ok(compare.some(row=>from.every(f=>row.sources.includes(f))));
+  }
+  const body={kind:'heads-save',guests,stamp,input:ask,request:randomUUID()};
+  assert.throws(()=>heads.save(p,{...body,input:{...ask,options:{...options,optionB:'Something else'}}}),{status:409});
+  const {id}=heads.save(p,body);
+  assert.throws(()=>heads.save(p,{...body,input:{...ask,options:{...options,optionA:'Changed'}}}),{status:409});
+  const room=()=>s.producer.room(p,id,runner);
+  const pending=room();
+  assert.deepEqual(pending.advice?.compare,compare);
+  const teams=pending.rows.map(({position,stamp})=>{
+    const next=compare.find(r=>r.position===position);
+    return {position,stamp,method:'separate',...(next&&{after:{sources:next.sources}})};
+  });
+  assert.equal(s.producer.submit(p,{request:randomUUID(),lineup:id,teams},runner).created.length,5);
+  for(let i=0;i<teams.length*4&&await worker.tick();i++)await runner.stop();
+  const complete=room();
+  assert.ok(complete.rows.every(r=>r.progress?.done===1));
+  const leads=packets.filter(packet=>packet.alternatives);
+  assert.equal(leads.length,steps.length);
+  for(const packet of leads){
+    assert.deepEqual(packet.alternatives,{A:options.optionA,B:options.optionB});
+    assert.doesNotMatch(JSON.stringify(packet),/Private question/);
+  }
+  for(const {position,sources} of compare){
+    const receiver=complete.rows[position-1];
+    const incoming=s.workflows.open(p,receiver.work.id).plan.inputs;
+    assert.deepEqual(incoming.map(f=>[f.source.position,f.field]),sources.map(f=>[f.position,f.field]));
+    assert.ok(incoming.filter(f=>f.field==='pick').every(f=>f.value==='A · '+options.optionA));
+  }
+  const comparePackets=packets.filter(packet=>packet.stage?.includes('weigh each reason'));
+  assert.equal(comparePackets.length,compare.length);
+});
+
+test('A/B lead review on a phone protects typed options, invalidates consent and omits hidden alternatives',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:34000},async t=>{
+  const answers=['B','Need input'];
+  const {s,p,crew,runner,worker}=await individualRound(t,['animator','controls-designer'],undefined,data=>{
+    if(data.pick==='A')data.pick=answers.shift();
+  });
+  const {page,errors}=await visit(t,s,p,'lineups?leads='+crew,true,undefined,runner);
+  const get=k=>page.locator('[data-lr-'+k+']');
+  const option=k=>page.locator('[data-option="'+k+'"]');
+  await get('task').selectOption('compare');
+  await option('A').fill('Quick start');
+  await get('task').selectOption('');
+  assert.ok(await page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true}))));
+  await get('all').tap();
+  await get('preview').tap();
+  await get('review').waitFor();
+  assert.doesNotMatch(await get('cards').innerText(),/Quick start/);
+  await get('task').selectOption('compare');
+  assert.ok(await get('preview').isDisabled());
+  await option('B').fill('Quick start');
+  assert.ok(await get('preview').isDisabled());
+  await option('B').fill('Long opening');
+  await get('compare').check();
+  await get('preview').tap();
+  await get('review').waitFor();
+  assert.match(await get('cards').innerText(),/Quick start/);
+  assert.match(await get('cards').innerText(),/Reason/);
+  await get('accept').check();
+  await option('A').fill('Open on a jump');
+  assert.ok(await get('review').isHidden());
+  assert.ok(!await get('accept').isChecked());
+  await get('preview').tap();
+  await get('review').waitFor();
+  await get('accept').check();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await get('save').tap();
+  await page.waitForURL(url=>url.searchParams.has('room'));
+  const id=new URL(page.url()).searchParams.get('room');
+  const pending=s.producer.room(p,id,runner);
+  assert.ok(pending.advice?.compare);
+  assert.ok(pending.rows.slice(0,2).every(row=>row.plan.need.optionA==='Open on a jump'));
+  const teams=pending.rows.slice(0,2).map(({position,stamp})=>({position,stamp,method:'separate'}));
+  s.producer.submit(p,{request:randomUUID(),lineup:id,teams},runner);
+  for(let i=0;i<8&&await worker.tick();i++)await runner.stop();
+  await page.goto(new URL('?replies='+id,page.url()).href);
+  const rc=k=>page.locator('[data-rc-'+k+']');
+  assert.equal(await rc('options').count(),1);
+  assert.match(await rc('options').innerText(),/2 replies · 2 people/);
+  assert.match(await rc('options').innerText(),/Open on a jump/);
+  assert.match(await rc('options').innerText(),/Need input/);
+  assert.equal(await rc('options').locator('.rc-ab-columns>div').first().locator('li').count(),0);
+  assert.equal(await rc('options').locator('.rc-ab-columns>div').last().locator('li').count(),1);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await rc('pair').first().tap();
+  assert.equal(await rc('pair').first().getAttribute('aria-pressed'),'true');
+  assert.equal(await rc('check').evaluateAll(nodes=>nodes.filter(n=>n.checked).length),2);
+  await rc('next').tap();
+  await rc('chosen').locator('button').first().tap();
+  assert.equal(await rc('pair').first().getAttribute('aria-pressed'),'mixed');
+  await rc('pair').first().tap();
+  await rc('pair').last().tap();
+  assert.match(await rc('summary').innerText(),/4 of 6/);
+  await rc('pair').first().tap();
+  assert.match(await rc('summary').innerText(),/2 of 6/);
+  await rc('clear').tap();
+  assert.equal(await rc('pair').last().getAttribute('aria-pressed'),'false');
+  await page.setViewportSize({width:1280,height:850});
+  const widths=await rc('options').locator('.rc-ab-columns>div').evaluateAll(nodes=>nodes.map(n=>n.clientWidth));
+  assert.ok(widths.length===2&&widths.every(w=>w>340));
+  const stale=new URL(await rc('recheck').first().getAttribute('href'),page.url());
+  stale.hash=stale.hash.slice(0,-64)+'f'.repeat(64);
+  const home=page.url();
+  await page.goto(stale.href);
+  await page.getByText(/That exact answer/).waitFor();
+  assert.ok(await page.locator('[data-correct-private]').isHidden());
+  await page.goto(home);
+  await rc('recheck').first().click();
+  const correction=page.locator('[data-ws-correct]');
+  await correction.waitFor();
+  assert.match(await correction.locator('[data-correct-quote]').textContent(),/Long opening/);
+  assert.equal(await page.evaluate(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true}))),true);
+  await correction.locator('input[name=correction]').fill('The opening must allow steering on the first frame.');
+  await correction.locator('[type=submit]').click();
+  await page.locator('[data-correction]').waitFor();
+  const revised=s.workflows.open(p,new URL(page.url()).pathname.split('/').at(-1));
+  assert.equal(revised.plan.need.optionA,'Open on a jump');
+  assert.equal(revised.plan.need.optionB,'Long opening');
+  assert.ok(revised.plan.correction.task);
+  assert.deepEqual(errors,[]);
 });
 
 test('a large review can bring each selected recommendation back to one Main studio agent in separate complete requests',async t=>{

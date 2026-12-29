@@ -596,6 +596,8 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
         row.submitted?.replaceAll('\r\n','\n')===draft(entry.plan).question;
       const matches=prior&&!comparison&&expected.has(row.subject)&&
         row.submitted?.replaceAll('\r\n','\n')===expected.get(row.subject);
+      if(entry.plan.need?.type==='compare'&&row.subject===subject&&row.mission&&
+        row.submitted?.replaceAll('\r\n','\n')===draft(entry.plan).question)row.sameOptions=true;
       delete row.subject;
       delete row.submitted;
       const rows=row.mission?tasks.all(row.mission):[];
@@ -693,7 +695,8 @@ export const workflowReview={
     const routes=nextJobs?.length&&review.crew.includes('main-studio-agent')&&!plan.locks?.some(f=>f.role==='main-studio-agent'&&f.key==='route');
     return {title,version,lead,...review,shapes,
       ...(plan.inputs?.length&&plan.brief&&{creatorBrief:plan.brief,
-        ...(plan.inputs.length>1&&plan.inputs.every(part=>part.source&&['pick','scope'].includes(part.field))&&{comparePicks:true}),
+        ...(plan.inputs.length>1&&plan.inputs.every(part=>part.source&&(['pick','scope'].includes(part.field)||
+          part.field==='basis'&&plan.inputs.some(item=>item.field==='pick'&&part.task&&item.task===part.task&&item.mission===part.mission)))&&{comparePicks:true}),
         ...(plan.correction&&{creatorCorrection:prefix+plan.correction.text})}),
       ...(plan.correction?.omit&&{omit:plan.correction.omit}),...(routes&&{nextJobs}),...(sequence&&plan.meeting?.all&&{fullStudio:true}),...(plan.locks&&{locked:lockedValues(plan.locks)}),...(sequence&&{sequence}),...(plan.timing&&{timing:plan.timing}),...(plan.pace&&{pace:plan.pace}),
       link:'/workspace/'+id,reopen:'Return to this workflow',
