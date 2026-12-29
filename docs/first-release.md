@@ -508,6 +508,19 @@ In **Team lineups → Start with a result**, search by craft, goal, engine or pl
 
 Review the result for conflicts. A direction tells the team what to follow. To guarantee exact words in a supported return field, fix that field in the destination workflow before dispatch. Neither action approves a release.
 
+#### Try the rules before the crew starts
+
+Open one of the six genre teams below or ask its genre specialist individually. Save the assignment, then open **Rule lab** on that version. The settings start as examples. They do not read your brief. Change them, then step through what happens.
+
+- **Switch puzzle** checks whether the goal is reachable, plays your sequence and can show a shortest solution. Each switch flips every light marked 1 in its pattern. If you enable solution sharing, every member sees the answer. Otherwise the fixed instructions include the rule and a clue. To attempt it fresh, remove any inherited solution field. Review your own brief for spoilers too. A teammate can still solve it or propose an incorrect answer.
+- **Movement & danger** compares the shortest four-direction routes to two destinations. Change obstacles on the board. Only the final cell takes the warning, and a refused move costs no turn.
+- **Squad orders** follows the queue through a gate. Recall a unit before it crosses and see its old order canceled.
+- **Supplies & spending** compares buying and saving. Set each leg’s cost and any pickups. The first unaffordable action stops that plan. The minimum starting supply for the direct route accounts for when you collect pickups.
+- **Run & restart** generates a route with a key, a lock and an optional pickup. Compare the inventory on resume and after defeat.
+- **Checkpoint order** traces forward crossings, missed gates, reversals and resets over one or more laps.
+
+Review the exact shared instructions. Keep any existing handoffs or connect the recommended crew. **Save a new assignment** preserves the old one and keeps the replay private. Changing a fixed instruction requires confirmation. Start the mission separately. The lab verifies these small rules locally. It does not run the game engine or certify that every sentence a teammate writes is correct.
+
 #### Try a genre team
 
 Open **Team lineups → Start with a result**. Pick the decision you need help with. You can also ask one specialist directly from the Team directory. Start with a single level, encounter or rule. Keep the larger project intact.
