@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {once} from 'node:events';
-import {mkdtemp,mkdir,rm,readFile} from 'node:fs/promises';
+import {mkdtemp,mkdir,rm,readFile,writeFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {readMotion,motionFile} from '../src/exposure/settings.mjs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createStudioServer} from '../src/studio-server.mjs';
@@ -249,6 +251,96 @@ test('a narrow screen can direct all seven takes, export the exact holds and sav
   const child=new URL(page.url()).pathname.split('/').at(-1);
   assert.equal(s.workflows.open(p,child).parent,parent);
   assert.equal(s.workflows.exposure.inspect(p,child).saved.settings.text,'One < Two & More');
+  assert.equal(s.missions.list(p,10).length,0);
+  assert.deepEqual(errors,[]);
+});
+
+test('motion settings reject other sheets, payloads, extra fields and forged values',async()=>{
+  for(const key of Object.keys(sheets)){
+    const settings=initial(key);
+    const file=motionFile(key,settings);
+    assert.deepEqual(await readMotion(file,key),settings);
+    await assert.rejects(readMotion(file,'another'),/belongs to/);
+    const body=JSON.parse(await file.text());
+    for(const other of [{...body,extra:true},{...body,edition:2},{...body,key:'constructor'},
+      {...body,settings:{...settings,total:-1}},{...body,settings:{...settings,brief:'private'}}])
+      await assert.rejects(readMotion(new Blob([JSON.stringify(other)]),key));
+  }
+  await assert.rejects(readMotion(new Blob([new Uint8Array(4097)]),'animecut'));
+  await assert.rejects(readMotion(new Blob([new Uint8Array([255])]),'animecut'));
+});
+
+test('move an edited shot from a blank offline copy back into the Studio after an explicit comparison',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+  const tmp=await mkdtemp(join(tmpdir(),'gb-blank-motion-'));
+  t.after(()=>rm(tmp,{recursive:true,force:true,maxRetries:3}));
+  const {s,p,q,path,cookie,origin,send}=await host(t);
+  const parent=s.workflows.save(p,save(plan('titlemove'))).id;
+  const id=s.workflows.exposure.save(p,parent,packet('titlemove',{text:'PRIVATE BOX'})).id;
+  const route=path+id+'/timing.html';
+  assert.notEqual((await fetch(origin+route,{redirect:'manual'})).status,200);
+  assert.notEqual((await send(route.replace(p,q))).status,200);
+  assert.notEqual((await send(route+'?new=1')).status,200);
+  assert.notEqual((await send(route,{data:'{}'})).status,200);
+  const response=await send(route);
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('content-disposition'),/attachment; filename="GameBrain-Motion.html"/);
+  const html=await response.text();
+  assert.doesNotMatch(html,/Unshared notes|PRIVATE BOX|fetch\(|\/studio\/projects|localStorage|XMLHttpRequest/);
+  for(const text of [p,id,cookie.split('=')[1]])assert.ok(!html.includes(text));
+  assert.ok(html.includes("default-src 'none'"));
+  const dest=join(tmp,'editor.html');
+  await writeFile(dest,html);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const off=await app.newPage({viewport:{width:375,height:812},hasTouch:true,offline:true});
+  const errors=[];
+  off.on('pageerror',e=>errors.push(e.message));
+  off.on('request',r=>{if(!r.url().startsWith('file:')&&!r.url().startsWith('blob:'))errors.push(r.url());});
+  await off.goto(pathToFileURL(dest).href);
+  const target=off.locator('[data-exposure]:visible');
+  for(const key of [...Object.keys(sheets).filter(k=>k!=='titlemove'),'titlemove']){
+    await off.locator('[data-choice='+key+']').click();
+    assert.equal(await target.getAttribute('id'),'sheet-'+key);
+    await target.locator('[data-rl=next]').click();
+    assert.ok(await off.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  const text='Noon <i> & night';
+  await target.locator('[data-xs-field=text]').fill(text);
+  await off.locator('[data-choice=animecut]').click();
+  await off.locator('[data-choice=titlemove]').click();
+  assert.equal(await target.locator('[data-xs-field=text]').inputValue(),text);
+  const saved=off.waitForEvent('download');
+  await target.locator('[data-rl=motion]').click();
+  const file=await saved;
+  assert.equal(file.suggestedFilename(),'titlemove.gbmotion');
+  const source=await file.path();
+  assert.equal((await readMotion(new Blob([await readFile(source)]),'titlemove')).text,text);
+  const live=await app.newPage();
+  const [name,value]=cookie.split('=');
+  await live.context().addCookies([{url:origin,name,value}]);
+  live.on('pageerror',e=>errors.push(e.message));
+  live.on('dialog',d=>d.accept());
+  await live.goto(origin+path+id+'/exposure');
+  const get=k=>live.locator('[data-rl="'+k+'"]'),copy=live.locator('[data-xs-field=text]');
+  await get('file').setInputFiles(source);
+  await get('compare').waitFor();
+  assert.equal(await copy.inputValue(),'PRIVATE BOX');
+  assert.ok((await get('changes').innerText()).includes(text));
+  assert.equal(await get('changes').locator('i').count(),0);
+  await get('cancel').click();
+  assert.equal(await copy.inputValue(),'PRIVATE BOX');
+  await get('file').setInputFiles(source);
+  await get('apply').click();
+  assert.equal(await copy.inputValue(),text);
+  assert.ok(await get('save').isDisabled());
+  await get('replace').check();
+  await get('save').click();
+  await live.waitForURL(url=>/\/workspace\/[a-f0-9-]{36}$/u.test(url.pathname));
+  const next=new URL(live.url()).pathname.split('/').at(-1);
+  assert.equal(s.workflows.exposure.inspect(p,next).saved.settings.text,text);
+  assert.equal(s.workflows.exposure.inspect(p,id).saved.settings.text,'PRIVATE BOX');
   assert.equal(s.missions.list(p,10).length,0);
   assert.deepEqual(errors,[]);
 });

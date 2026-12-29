@@ -49,3 +49,31 @@
   .xs .xs-phases button {font-size:13px}
   .xs .xs-rail {gap:3px}
 }
+
+
+.xs .xs-port {border-top:1px solid var(--rim);margin-top:16px}
+.xs .xs-port [data-rl=motion] {color:var(--sea);border-color:#527669}
+.xs .xs-compare {margin-top:14px;padding:14px;background:#25291f;border:1px solid var(--warn);border-radius:8px}
+.xs .xs-compare ul {font-size:15px;padding-left:18px}
+.xs [data-rl=file-status]:not(:empty) {margin-top:8px;color:var(--warn)}
+.xs .xs-proposal {grid-column:1/-1;border-top:1px solid var(--rim);padding-top:22px}
+.xs .xs-proposal p {margin-top:9px;max-width:76ch}
+.xs-offline .xs-mast {display:flex;align-items:baseline;justify-content:space-between;gap:5px;flex-wrap:wrap}
+.xs-offline .xs-mast span {margin-inline:6px;font-weight:400;color:#9faca4}
+.xs-offline .xs-mast strong {font-size:17px;letter-spacing:-.015em}
+.xs-offline .xs-mast details {font-size:14px}
+.xs-offline .xs-mast details[open] {width:100%}
+.xs-offline .xs-mast p {max-width:74ch;margin-block:6px;color:var(--soft)}
+.xs-offline .xs-strip {display:flex;gap:9px;flex-wrap:wrap;margin:14px 0 26px}
+.xs-offline .xs-strip button {flex:1 1 0;padding:4px 4px 7px;font-size:14px;font-weight:600;background:#191e1c;color:#d3ddd7;position:relative}
+.xs-offline .xs-strip canvas {width:100%;height:auto;display:block;aspect-ratio:1.8;border-radius:4px;background:#111615;margin-bottom:5px}
+.xs-offline .xs-strip [aria-pressed=true] {color:var(--sea);border-color:var(--sea);background:#213730;box-shadow:0 0 0 1px var(--sea)}
+.xs-offline [data-draft]::after {content:'';position:absolute;right:8px;top:8px;border-radius:50%;background:var(--warn);height:9px;width:9px;border:2px solid #121814}
+.xs-offline .rl-heading+h2,.xs-offline .rl-heading+p {max-width:76ch;color:#d1dcd5}
+@media(max-width:760px){
+  .xs-offline {padding:10px 0 30px}
+  .xs-offline .xs-strip {display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:9px 0 18px}
+  .xs-offline .xs-strip button {padding:2px 2px 3px;font-size:12px;line-height:1.1}
+  .xs-offline .xs-strip canvas {max-height:65px;object-fit:contain;margin-bottom:4px}
+  .xs-offline .rl-heading {gap:4px}
+}

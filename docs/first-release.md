@@ -592,6 +592,14 @@ Try **Animate titles people can read**. Enter your own words and set the shot to
 - **Save a project take** keeps rendered pictures and holds in the project Library when it is available. Open the take in **Light Table** to adjust the timing, print an MP4 or prepare motion for a game.
 - **Review handoff** shows exactly which two choices will be fixed for the specialist. Inspect the other choices and optional team connections. Save a new assignment, then review the team before starting it. Earlier versions stay available. Saving a take and saving a team assignment are independent.
 
+#### Carry motion between devices
+
+On any exposure sheet choose **Download blank offline editor**. Open the downloaded HTML file in a browser that can run local scripts. The seven thumbnails switch between separate drafts on this page. It contains the editor and the original examples. No project, private brief or sign-in travels with it.
+
+1. Change a control. The thumbnail updates and shows a dot. Try **Play** and step to the frame that matters.
+2. Use **Save settings** for each draft you want to keep before closing the page. The small .gbmotion file includes any words entered on that sheet. **Download .gbframes** separately for the rendered pictures and timing.
+3. In the matching Studio assignment choose **Open settings**. Compare the listed changes and choose **Load these settings** or **Keep my draft**. Loading edits the open controls. To retain that version, review any changed fixed choices and save the new assignment. There is no automatic upload or agent run.
+
 #### Try a genre team
 
 Open **Team lineups → Start with a result**. Pick the decision you need help with. You can also ask one specialist directly from the Team directory. Start with a single level, encounter or rule. Keep the larger project intact.
