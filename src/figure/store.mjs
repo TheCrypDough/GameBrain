@@ -1,3 +1,4 @@
+import {rehearsal,performanceNotes} from './performance-notes.mjs';
 import {lineupWriter} from '../workspace/lineup-transaction.mjs';
 import {proposals,validSelection,verifyChoices} from './proposals.mjs';
 import {StudioError} from '../studio-fields.mjs';
@@ -53,6 +54,7 @@ export function actorStudio(db,write,project,workflows){
   function choices(p,workflow){
     if(!workflow)return [];
     const {entry,threads}=workflows.details(p,workflow);
+    if(rehearsal(entry.plan))return [];
     return proposals(threads,entry.plan.key==='wardrobe'?wardrobeContract:entry.plan.key==='drape'?drapeContract:undefined,
       menuHints(entry.plan.brief,choiceFields(entry.plan)));
   }
@@ -76,9 +78,10 @@ export function actorStudio(db,write,project,workflows){
     }
     if(workflow!==null){
       const {plan}=workflows.open(p,workflow);
-      check(['animate','wardrobe','drape','characters','model','portrait'].includes(plan.key)||
+      const acting=rehearsal(plan)==='acting';
+      check(acting||['animate','wardrobe','drape','characters','model','portrait'].includes(plan.key)||
         plan.key==='solo'&&['animator','character-modeler','rigging-specialist','fashion-and-costume-designer'].includes(plan.jobs[0][0]));
-      crew={id:workflow,title:plan.title,drape:plan.key==='drape',canFit:['animate','wardrobe','drape'].includes(plan.key)};
+      crew={id:workflow,title:plan.title,drape:plan.key==='drape',...(acting&&{rehearsal:true}),canFit:acting||['animate','wardrobe','drape'].includes(plan.key)};
     }
     return {portrait,crew};
   }
@@ -128,7 +131,10 @@ export function actorStudio(db,write,project,workflows){
     const base=fittedFrom?open(p,fittedFrom):null;
     const {portrait,crew}=origin(p,saved?saved.design:base?base.design:design,saved?saved.workflow:workflow);
     if(base)check(crew?.canFit,'Choose a wardrobe, fabric or animation team.');
-    if(crew)crew.runs=choices(p,crew.id);
+    if(crew?.rehearsal){
+      crew.notes=performanceNotes(workflows.details(p,crew.id).threads);
+      crew.runs=[];
+    }else if(crew)crew.runs=choices(p,crew.id);
     const compare=saved?.previous||saved?.copyOf;
     const reference=base??(compare?open(p,compare):null);
     return {saved,portrait,crew,base,reference,history:page(p),

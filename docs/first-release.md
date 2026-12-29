@@ -219,6 +219,12 @@ To dress a saved character, open Performance Studio from the wardrobe, fabric or
 
 ### Direct a full-body performance
 
+The **Direct body language and facial acting** crew brings its notes to Performance Studio. **Animate a creature that gives a warning** does the same in Encounter Studio. You can also start with one of the new movement specialists. Use **Performance notes** to see the creator’s fixed words and each proposal grouped by run. Check highlighted wording against the original task, especially contact, facing and the pose after skipping a film. The English wording check can miss a change or flag an example. A saved take links to the workflow. Notes can gain new runs. Prose never sets a control or earns a credit.
+
+In **Compare two poses**, pin A, move the playhead or change the actor, and pin B. The current actor is captured when comparing takes. In **Rehearse the warning**, step between the signal, first guard opportunity, contact and recovery or scrub the silent first round at 60 fps. Rehearsal uses your current creature and timing. It sends no input to the live round. The native actors and creatures are stand-ins for comparing motion. A direction alone does not create new anatomy or scenery.
+
+**Download pair PNG** keeps the two pictures and setting labels without the brief, agent replies or project name. Pins remain in the open page only. Save the PNG before navigating away or saving a take.
+
 Use **Find in project** and search for **Performance Studio**, or open **Animate saved look** from a saved character design. This carries the face and colors forward. The source portrait, dialogue and voice stay unchanged. You can also open the stage from an animation, character, portrait, wardrobe or modeling workflow.
 
 1. Choose **Motion**. Try a walk from the side. Drag the playhead until the front heel lands, then step through the contact. **Silhouette** helps you read the pose without surface details. Drag to orbit or use the arrow keys on the stage.

@@ -1,3 +1,4 @@
+import {poseQuestions} from './pose-questions.mjs';
 import {roleSkill} from '../role-skills.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {timingRef} from './timing-page.mjs';
@@ -53,12 +54,16 @@ function card(task,base,id,e,hints,canCorrect,workflow){
       <summary>Read reply</summary><p dir="auto" class="ws-pre">${e(task.answer)}</p></details>`:''}</li>`;
   }
   const {shape,fields,held}=task.contribution;
+  const questions=poseQuestions(task);
   const peer=findSpecialist(task.role)&&findSpecialist(roleSkill(task.role).peerId);
   const compare=hints.filter(row=>row.role===task.role&&Object.hasOwn(fields,row.key)&&
     !held?.includes(row.key)&&fields[row.key]!==row.value);
   return `<li data-task="${task.id}" data-delivery="${task.id}">${open}
     ${changed(task,base,e)}
     ${received(task,e)}
+    ${questions.map(({key,note,source})=>`<p class="ws-check-brief" data-check-pose>
+      <strong>${e(fieldList(shape).find(([id])=>id===key)?.[1]??key)} · ${e(note)}</strong>
+      Compare with ${e(source.author)} · ${e(source.label)} above.</p>`).join('')}
     ${compare.map(row=>`<p class="ws-check-brief" data-check-brief><strong>Compare ${e(row.label)}</strong> · Request mentions ${e(row.value)} · Proposed ${e(fields[row.key])}</p>`).join('')}
     <label class="ws-select"><input type="checkbox" data-piece="${e(JSON.stringify({role:task.specialist,shape,fields,held}))}" data-stamp="${draftStamp(task)}"> Select draft</label>
     <dl>${fieldList(shape).map(([key,name])=>`<div>
