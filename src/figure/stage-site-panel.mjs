@@ -1,6 +1,6 @@
 import {vantagePoints} from './stage-site.mjs';
 
-export function sitePanel(base,locations,e){
+export function sitePanel(base,locations,e,assigned){
   if(!locations.length)return `<p class="fs-site-empty"><a href="${base}/landscape" target="_blank" rel="noopener">Make a landscape ↗</a> to film in the same world you play.</p>`;
   return `<div class="fs-site">
     <label>Landscape version
@@ -19,6 +19,7 @@ export function sitePanel(base,locations,e){
       <button type="button" data-fs-open-view disabled>Find an open view</button>
       <p data-fs-site-report aria-live="polite"></p>
       <p>The stage clears a small performance area. Your saved terrain stays unchanged. Lighting and camera cuts belong to this film.</p>
+      ${assigned?'<button type="button" data-fs-ask-site>Scout with the location crew</button>':'<small>Save a scene here to ask the location crew for a view.</small>'}
       <a data-fs-visit target="_blank" rel="noopener">Open this version in Landscape ↗</a>
     </div>
     <small>Recent versions · <a target="_blank" rel="noopener" href="${base}/landscape">Browse all in Landscape ↗</a></small>

@@ -7,7 +7,7 @@ import {labelFor,limitReason,proposal,timingChange} from './stage-options.mjs';
 import {stageTime,frameAt,sceneModels} from './stage.mjs';
 
 const root=document.querySelector('[data-camera-review]');
-const {current,design,dubbing,effects,link,runs,url,stage}=JSON.parse(root.dataset.cameraReview);
+const {current,design,dubbing,effects,survey,link,runs,url,stage}=JSON.parse(root.dataset.cameraReview);
 const el=name=>root.querySelector('[data-sc-'+name+']');
 const original=current.plan,clock=stageTime(original),selected=new Map();
 const time=el('time'),play=el('play'),error=el('error');
@@ -18,7 +18,7 @@ const display=()=>preview?alternate:original;
 const currentRound=()=>runs[round]?.people??[];
 const valid=()=>currentRound().flatMap(p=>p.settings).filter(v=>!limitReason(current,index,v));
 const cues=[];
-const existing=k=>dubControl(k)?dubSettings(original)[k]:sceneControl(k)?designSettings(original)[k]:original.shots[index][k];
+const existing=k=>k==='point'||k==='bearing'?original.site[k]:dubControl(k)?dubSettings(original)[k]:sceneControl(k)?designSettings(original)[k]:original.shots[index][k];
 
 function show(){
   const plan=display(),{frames}=stageTime(plan);
@@ -168,6 +168,13 @@ function refresh(){
       note+='The preview uses Feature animation as its base color. ';
     if(alternate.style?.mix===0&&(selected.has('finish')||selected.has('texture')))note+='Choose a strength to see the color. ';
   }
+  if(survey){
+    const {point,bearing}=display().site;
+    const {label,height,pier,heading}=survey[point];
+    el('survey').textContent=label+' · '+(pier?'Landing':'Ground')+' '+height+' m above water · Facing '+
+      bearing+'° · Most open view '+heading+'°';
+    note='Route stop, set direction and actor light affect every shot. Framing, lens and movement affect shot '+(index+1)+' only. ';
+  }
   if(effects)note='Choices add one cue. Other settings use the sound’s starting values. Existing voices, effects and camera cuts stay in place. ';
   if(dubbing)note='The creator can hear one second at each suggested cue. Cues are estimated from signal levels. Manual shapes stay in place. A positive line shift starts later. A positive lip lead moves the mouth earlier. ';
   el('note').textContent=note+'Switch views on the same frame. Saving keeps both versions.';
@@ -191,7 +198,12 @@ function people(){
   for(const person of currentRound()){
     const card=element('section'),heading=element('h3',person.name);
     card.append(heading);
-    if(person.settings.some(c=>c.control==='frames')){
+    if(survey){
+      const comments=element('details');
+      comments.append(element('summary','Specialist suggestions'));
+      for(const {label,text} of person.notes)comments.append(element('p',label+' · '+text));
+      card.append(comments);
+    }else if(person.settings.some(c=>c.control==='frames')){
       const length=person.settings.find(c=>c.control==='frames');
       const change=timingChange(original,index,length.value);
       card.append(element('p',change?'Stage timing · '+change.text:'The crew kept the original duration.'));

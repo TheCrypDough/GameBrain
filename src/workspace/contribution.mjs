@@ -16,6 +16,7 @@ import {rangeShapes,rangeForms} from '../range/roles.mjs';
 import {encounterShapes,encounterForms} from '../encounter/roles.mjs';
 import {trailerForms,trailerShapes} from './trailer-cards.mjs';
 import {visitForms,visitShapes} from '../figure/visit-roles.mjs';
+import {scoutForms,scoutShapes} from '../figure/stage-scout-roles.mjs';
 import {effectAdvice,effectForms,effectShapes} from '../figure/stage-effects.mjs';
 import {dubForms,dubShapes,voiceAdvice} from '../figure/stage-dialogue.mjs';
 import {designForms,designShapes} from '../figure/stage-design.mjs';
@@ -43,6 +44,7 @@ const templates={
   ...designForms,
   ...trailerForms,
   ...visitForms,
+  ...scoutForms,
   ...effectForms,
   ...dubForms,
   ...actorForms,
@@ -160,6 +162,7 @@ const forms={
   flyover:moveShapes,
   trailer:trailerShapes,
   companion:visitShapes,
+  scouting:scoutShapes,
   soundscape:effectShapes,
   dubbing:dubShapes,
   animate:actorShapes,
@@ -245,6 +248,7 @@ export function readContribution(row){
     if(Object.hasOwn(landForms,saved.shape)&&landShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(trailerForms,saved.shape)&&trailerShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(visitForms,saved.shape)&&visitShapes[row.role]!==saved.shape)return null;
+    if(Object.hasOwn(scoutForms,saved.shape)&&scoutShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(effectForms,saved.shape)&&effectShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(dubForms,saved.shape)&&dubShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(designForms,saved.shape)&&designShapes[row.role]!==saved.shape)return null;
@@ -302,6 +306,8 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(trailer&&trailerShapes[role.id]!==shape)throw invalid();
   const visit=Object.hasOwn(visitForms,shape);
   if(visit&&visitShapes[role.id]!==shape)throw invalid();
+  const scouting=Object.hasOwn(scoutForms,shape);
+  if(scouting&&scoutShapes[role.id]!==shape)throw invalid();
   const effects=Object.hasOwn(effectForms,shape);
   if(effects&&effectShapes[role.id]!==shape)throw invalid();
   const dubbing=Object.hasOwn(dubForms,shape);
@@ -333,7 +339,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
     if(key!==revision.field)preserved[key]=value;
   }
   const fields=fieldList(shape).filter(([key])=>!Object.hasOwn(preserved,key)).map(row=>
-    trial||dubbing||effects||visit||trailer||habitat||flyover||palette||!revision||row===check||row===pass?row:[row[0],row[1],row[2],
+    trial||dubbing||effects||scouting||visit||trailer||habitat||flyover||palette||!revision||row===check||row===pass?row:[row[0],row[1],row[2],
       'The old field is being replaced. Write the exact proposed correction by itself when it fits. Do not append another instruction. No new rules, counts or timings.']);
   if(revision?.field&&!fields.some(([key])=>key===revision.field))throw invalid();
   function contract(slots){
@@ -385,6 +391,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(habitat)packet.stage='Landscape is a 512 metre square with a 16-second take. The three views are Vista, Low and Above. Wind blows toward the chosen compass point. The seed stays with the creator. Use exact menu labels. You have no rendered picture or measurements. Give a specific check to try, never a claim that a view is clear or a route is passable.';
   if(trailer)packet.stage='Two alternate openings for the same trailer or Short. The opening lasts 1.6 seconds and the invitation lasts 2.2. You only have the brief and selected handoffs. Do not claim to have watched the footage. No unverified facts, dates, availability, awards, links, numbers or testimonials. Keep card copy short and use exact menu labels.';
   if(visit)packet.stage='A private scripted 3D meeting. A player can choose a promise, leave and return. Choices can be forgotten. If an errand is chosen, a beacon must be reached before returning. Gap and catch-up apply only to walking together. Deliver menu choices, one observable check and a handoff. You have no private dialogue, locations or stored memories. Do not invent them or claim to have played.';
+  if(scouting)packet.stage='Use the survey and any prior choices provided. You have no pictures. Do not invent measurements, weather or observations. Explain checks and handoffs without numbers or compass directions. Use exact menu labels and numbers as strings without units. Stop, direction and light affect all shots. Other settings affect one shot.';
   if(effects)packet.stage='Place a single local effect at 24 fps. Use exact menu labels and numbers as strings without units. A timing offset of 0 means the first frame of the shot. No access to media. Do not claim to have heard or seen anything. Use no frame numbers or speaker IDs in prose. Describe what to check relative to the cut.';
   if(dubbing)packet.stage='You have frame and level measurements only. The audio, words and speakers are unknown. Pick a listening point on an existing line and a test the creator can run. A and B are marks, frame numbers start at 1, positive onset shifts move sound later. Positive lip leads move the mouth earlier. Protect manual shapes and keep decisions exact. Imported faces stay fixed. Prefer a mixed level below clipping.';
   if(designing)packet.stage='Design the whole 24 fps scene. A and B are performer marks. Use exact labels and decimal strings without units. Cues start at zero and must be earlier than the total frame count. For solo work B, facing and spacing choices are ignored. Respond to the described action without claiming to have seen the footage.';

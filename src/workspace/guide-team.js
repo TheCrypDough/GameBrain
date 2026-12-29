@@ -31,6 +31,8 @@ function guideTeam({people,jobs,checks},base,study){
       return ['@sound-effects-designer','@audio-mixer','soundscape'];
     if(at('[data-fs-panel="voices"]:not([hidden]),[data-sc-hear-mix]'))
       return ['@lip-sync-timing-specialist','@voice-specialist','dubbing'];
+    if(at('[data-fs-panel="set"]:not([hidden]) [data-fs-outdoor]:not([hidden])'))
+      return ['@geospatial-mapping-specialist','@world-model-and-backdrop-specialist','scouting'];
     if(at('[data-fs-panel="look"]:not([hidden])'))return ['@colorist','@compositor','staging'];
     if(at('[data-fs-panel="cast"]:not([hidden])'))return ['@casting-director','@animator','animate'];
     if(at('[data-fs-panel="model"]:not([hidden])'))return ['@asset-import-and-performance-specialist','@3d-modeler','model'];

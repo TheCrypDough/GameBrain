@@ -165,12 +165,13 @@ function availability(){
   button('left',!selected);button('right',selected===plan.shots.length-1);
   button('less',s.frames===3);button('plus',s.frames===240||!remaining);
   for(const node of all('span'))node.disabled=!!busy||+node.dataset.fsSpan>s.frames+remaining;
-  button('save',incomplete()||!!id&&!dirty||setup.voiceCrew&&!plan.sound);button('reset',!dirty);button('undo',!undo.length);button('redo',!redo.length);
+  button('save',incomplete()||!!id&&!dirty||setup.voiceCrew&&!plan.sound||setup.scouting&&!plan.site);button('reset',!dirty);button('undo',!undo.length);button('redo',!redo.length);
   button('play',!draw||incomplete());button('still',!draw||incomplete());button('back',!frame);button('next',frame===clock.frames-1);
   button('list',false);button('earlier',false);button('older',false);
   time.disabled=el('input').disabled=el('name').disabled=!!busy;
   if(id){
     el('team').hidden=dirty;
+    if(el('ask-site'))el('ask-site').hidden=dirty;
     if(el('ask-sound'))el('ask-sound').hidden=dirty;
     if(el('ask-cue'))el('ask-cue').hidden=dirty;
     if(el('credits'))el('credits').hidden=dirty;
@@ -178,8 +179,10 @@ function availability(){
     const design=el('department').value==='staging';
     const voices=el('department').value==='dubbing';
     const effects=el('department').value==='soundscape';
-    el('ask').textContent=effects?'Place sound on shot '+(selected+1):voices?'Direct the voices with the crew':design?'Design the whole scene':'Direct shot '+(selected+1)+' with the crew';
-    el('description').textContent=effects?
+    const scouting=el('department').value==='scouting';
+    el('ask').textContent=scouting?'Scout the location for shot '+(selected+1):effects?'Place sound on shot '+(selected+1):voices?'Direct the voices with the crew':design?'Design the whole scene':'Direct shot '+(selected+1)+' with the crew';
+    el('description').textContent=scouting?
+      'A cinematics lead and six specialists receive heights, open views, weather, shot settings and your note. Try the set across the scene and the camera on this shot.':effects?
       'An audio lead and five specialists propose one new cue, timing, fades and levels. They see frame counts, cue starts and your note. Listen before saving a new scene.':voices?
       'An audio lead and five specialists propose timing, mouth movement and levels. They receive timing and peak measurements. Your audio stays private.':
       design?
@@ -550,7 +553,7 @@ el('older').onclick=async e=>{
   const node=e.currentTarget;
   busy='Loading scenes…';availability();
   try{
-    const list=await request(url+(setup.voiceCrew?'?spoken=':'?history=')+node.dataset.fsOlder);
+    const list=await request(url+(setup.scouting?'?outdoors=':setup.voiceCrew?'?spoken=':'?history=')+node.dataset.fsOlder);
     for(const r of list.rows){
       const item=document.createElement('li'),a=document.createElement('a');
       a.textContent=(r.title?r.title+' · ':'')+'Scene '+r.number+' · '+r.shots+' shot'+(r.shots===1?'':'s')+' · '+(r.printed?'Movie ready':'Saved');
@@ -581,6 +584,9 @@ el('still').onclick=()=>{
 if(id){
   el('team').addEventListener('toggle',()=>{if(el('team').open){stop();availability();}});
   el('department').onchange=availability;
+  if(el('ask-site'))el('ask-site').onclick=()=>{
+    el('department').value='scouting';availability();el('team').open=true;el('note').focus();
+  };
   if(el('ask-cue'))el('ask-cue').onclick=()=>{
     el('department').value='soundscape';availability();el('team').open=true;el('note').focus();
   };

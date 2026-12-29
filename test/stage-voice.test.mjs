@@ -106,6 +106,38 @@ test('schema 197 discussions keep both departments in order through the sound cr
   }finally{restored.close();}
 });
 
+test('the location crew migration preserves the original ordering of separate scene discussions',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-exterior-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
+  const path=join(dir,'studio.sqlite'),s=openStudio(path);
+  const p=s.createProject({title:'Survey',description:'New scene',media:'film',creator:'Director'});
+  const {take,id}=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:null,plan:coverage()});
+  const plan=team=>({team,index:1,note:'Hold.'});
+  const discussions=['coverage','staging','soundscape'].map(team=>s.stageDirection.prepare(p,take,id,plan(team)));
+  s.close();
+  const db=new DatabaseSync(path);
+  db.exec(`CREATE TABLE old_teams(
+    workflow TEXT PRIMARY KEY REFERENCES crew_workflow(id),scene TEXT NOT NULL REFERENCES performance_scene(id),
+    shot INTEGER NOT NULL,note TEXT NOT NULL,team TEXT NOT NULL CHECK(team IN ('coverage','staging','dubbing','soundscape')),
+    UNIQUE(scene,shot,note,team)) STRICT;
+    INSERT INTO old_teams(rowid,workflow,scene,shot,note,team)
+      SELECT rowid*7,workflow,scene,shot,note,team FROM stage_assignment;
+    DROP TABLE stage_assignment;
+    ALTER TABLE old_teams RENAME TO stage_assignment;
+    PRAGMA user_version=206;`);
+  db.close();
+  const restored=openStudio(path);
+  try{
+    assert.deepEqual(restored.stageDirection.recent(p,take,id).map(r=>r.workflow),discussions.toReversed());
+    assert.equal(restored.stageDirection.prepare(p,take,id,plan('soundscape')),discussions[2]);
+  }finally{restored.close();}
+  const check=new DatabaseSync(path,{readOnly:true});
+  try{
+    assert.deepEqual(check.prepare('SELECT rowid FROM stage_assignment ORDER BY rowid').all().map(r=>r.rowid),[7,14,21]);
+    assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(),[]);
+  }finally{check.close();}
+});
+
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
 test('sound cues are frame-accurate across cuts without voice-driven mouths or private pin IDs in the shot list',()=>{
   const empty=new Map(),frames=48;

@@ -12,6 +12,18 @@ export const studio={
     'audio-mixer':['Keep speech clear when the effect enters.',
       ['voice-specialist','read'],['lip-sync-timing-specialist','timing'],['sound-effects-designer','space']]
   },
+  scouting:{
+    'world-model-and-backdrop-specialist':['Choose a view at this stop and avoid the named risk.',
+      ['geospatial-mapping-specialist','point','risk']],
+    'lighting-artist':['Place the actor light against the proposed background.',
+      ['geospatial-mapping-specialist','point'],['world-model-and-backdrop-specialist','bearing','behind']],
+    'animation-layout-artist':['Keep the gesture distinct against the chosen view and light.',
+      ['world-model-and-backdrop-specialist','edge'],['lighting-artist','light','read']],
+    cinematographer:['Decide how the lens separates the action from this setting.',
+      ['world-model-and-backdrop-specialist','behind'],['animation-layout-artist','size','shape']],
+    'blender-camera-and-shots-specialist':['Move without losing the subject against this background.',
+      ['world-model-and-backdrop-specialist','bearing'],['animation-layout-artist','shape'],['cinematographer','lens']]
+  },
   soundscape:{
     'editor':['Pick a frame that makes the sound cause or anticipate the cut.',
       ['sound-effects-designer','noise']],
