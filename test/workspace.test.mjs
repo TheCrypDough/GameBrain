@@ -166,6 +166,7 @@ test('handoff recommendations follow the assignment and actual order without rep
 
 test('suggestions use the brief and respect named departments, literal products and exclusions',()=>{
   for(const [request,job] of [
+    ['a platformer','scroll'],['a 2D platformer','scroll'],['No anime. A platformer','scroll'],['an anime platformer','sprites'],['playable cartoon','sprites'],
     ['Make a cartoon','cel'],['animate an anime scene','cel'],['stealth action','stealth'],
     ['a 3d sims style game','life'],['a sidescroller','scroll'],['unreal 5.9','unreal-specialist'],
     ['ship on Steam','steam-release-specialist'],['Build an MMORPG','online'],['An NPC with memory','characters'],
@@ -780,7 +781,9 @@ test('extended production plans cover all formats, people and teams with real ba
   const roles=[...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])];
   const teams=startingTeams(workflows.values()),catalog=workflowCatalog();
   assert.deepEqual(teams,startingTeams(catalog.workflows));
-  assert.equal(teams.length,80);
+  assert.equal(teams.length,81);
+  assert.deepEqual(teams.find(t=>t.key==='playhero').steps.slice(1,4),['draw','sprites','scroll']);
+  assert.ok(teams.find(t=>t.key==='sprites').steps.includes('pixel'));
   assert.equal(new Set(teams.map(t=>t.key)).size,teams.length);
   const crew=new Set(),included=new Set();
   for(const {key,title,kind,steps,ask,check:acceptance} of teams){
@@ -831,7 +834,7 @@ test('choose a starting team on a phone, undo a change and review before dispatc
     await el('title').fill('Cast and crew');
     const browse=()=>el('results').locator('summary').tap();
     await browse();
-    assert.equal(await el('result').locator('option').count(),80);
+    assert.equal(await el('result').locator('option').count(),81);
     await el('find').fill('no-such-result-in-the-roster');
     assert.ok(await el('example').isHidden());
     await el('find').fill('anime');
@@ -1429,6 +1432,7 @@ test('the entrance directory ranks a pitch without confusing a genre with an eng
   const catalog=workflowCatalog();
   const first=(text,solo=false)=>rankDirectory(catalog,text,solo,'',true,positivePitch)[0];
   for(const [words,job,person] of [
+    ['Draw animated player sprites','sprites','cel-animator'],
     ['A huge online RPG with a living city','online','mmorpg-specialist'],
     ['RPG Maker','rpg-maker-specialist','rpg-maker-specialist'],
     ['NPCs','characters','npc-behavior-engineer'],

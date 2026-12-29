@@ -8,6 +8,11 @@ import {randomUUID} from 'node:crypto';
 import {once} from 'node:events';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {openStudio} from '../src/studio-store.mjs';
+import {DatabaseSync} from 'node:sqlite';
+import {playerHints} from '../src/levels/player-store.mjs';
+import {workflows} from '../src/workspace/workflows.mjs';
+import {startingStyle} from '../src/levels/player-roles.mjs';
+import {drawPlayerActions,actionNames} from '../src/levels/player-actions.mjs';
 import {newClip,freshPose} from '../src/cels/model.mjs';
 import {rasterAction} from '../src/cels/game-raster.mjs';
 import {initial} from '../src/levels/track.mjs';
@@ -77,10 +82,60 @@ test('a take pins the exact local actions, keeps credit boundaries and shares on
 });
 
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
-test('from the drawing desk to a mobile player, undo, exact save, offline jump and route replay',
-  {skip:!browser,timeout:45000},async t=>{
-  const {s,p,q,action}=create(t),id=action(),jump=action({...clip(),name:'Jump'}),
-    key=randomUUID(),tmp=await mkdtemp(join(tmpdir(),'gb-cel-level-'));
+test('a named character can start a draft without fixing an ambiguous or excluded choice',()=>{
+  const plan=workflows.get('sprites');
+  const match=(brief,locks)=>playerHints({...plan,brief,locks}).map(row=>[row.key,row.value,row.fixed]);
+  assert.deepEqual(match('A cartoon kitten brings medicine home before the storm.'),[['character','Kitten',false]]);
+  assert.deepEqual(match('A heron or a kitten'),[]);
+  assert.deepEqual(match('Do not use a kitten.'),[]);
+  assert.deepEqual(match('Make a heron, no kitten.'),[['character','Heron',false]]);
+  assert.deepEqual(match('A heron.',[{role:'concept-artist',key:'character',value:'Courier'}]),[['character','Courier',true]]);
+});
+
+test('an upgrade keeps existing cels and a failed third drawing rolls the whole set back',async t=>{
+  const folder=await mkdtemp(join(tmpdir(),'gb-player-set-'));
+  t.after(()=>rm(folder,{recursive:true,force:true,maxRetries:3}));
+  const file=join(folder,'studio.sqlite');
+  let s=openStudio(file);
+  const p=s.createProject({title:'A first player',creator:'Artist',description:'Private',media:'game'});
+  const q=s.createProject({title:'A second game',creator:'Artist',description:'Private',media:'game'});
+  const earlier=s.cels.save(p,{id:randomUUID(),previous:null,workflow:null,clip:clip()});
+  s.close();
+  const prior=new DatabaseSync(file);
+  prior.exec("DROP TABLE player_set; PRAGMA user_version=207; CREATE TRIGGER third BEFORE INSERT ON cel_version WHEN NEW.name LIKE '%Jumping' BEGIN SELECT RAISE(ABORT,'third drawing'); END;");
+  prior.close();
+  const request={id:randomUUID(),name:'Scout',parent:null,data:startingStyle,sources:[],workflow:null};
+  s=openStudio(file);
+  try{
+    assert.throws(()=>s.players.save(p,request),/third drawing/);
+    assert.equal(s.players.choices(p).rows.length,0);
+    assert.deepEqual(s.cels.page(p).rows.map(row=>row.id),[earlier.id]);
+  }finally{s.close();}
+  const next=new DatabaseSync(file);
+  next.exec('DROP TRIGGER third');next.close();
+  s=openStudio(file);
+  try{
+    assert.throws(()=>s.players.save(p,{...request,data:{...startingStyle,character:'Unknown'}}),{status:400});
+    const result=s.players.save(p,request);
+    assert.deepEqual(s.players.save(p,request),result);
+    assert.throws(()=>s.players.save(p,{...request,name:'Renamed'}),{status:409});
+    assert.throws(()=>s.players.open(q,result.id),{status:404});
+    assert.throws(()=>s.players.save(q,request),{status:409});
+    assert.equal(s.cels.page(p).rows.length,5);
+    assert.equal(s.cels.page(q).rows.length,0);
+    for(const [slot,id] of Object.entries(result.actor)){
+      assert.equal(s.cels.open(p,id).clip.name,'Scout · '+actionNames[slot]);
+      assert.throws(()=>s.cels.open(q,id),{status:404});
+    }
+    for(const [i,character] of ['Courier','Kitten','Heron'].entries()){
+      const data={...startingStyle,character,descent:['Balance','Brace','Glide'][i],takeoff:['Tuck','Spread','Reach'][i]};
+      for(const c of Object.values(drawPlayerActions(data,'Player')))assert.ok(rasterAction(c).rgba.some(v=>v));
+    }
+  }finally{s.close();}
+});
+
+async function phone(t){
+  const {s,p,q,action}=create(t),key=randomUUID(),tmp=await mkdtemp(join(tmpdir(),'gb-cel-level-'));
   const server=createStudioServer({store:s,accessKey:key,missionDispatch:false}).listen(0,'127.0.0.1');
   let app;
   t.after(async()=>{
@@ -99,6 +154,65 @@ test('from the drawing desk to a mobile player, undo, exact save, offline jump a
   page.on('pageerror',e=>errors.push(e.message));
   await page.context().addCookies([{name,value,url:origin}]);
   const at=k=>page.locator('[data-lv-'+k+']');
+  return {s,p,q,action,base,page,at,errors,tmp};
+}
+
+test('a creator tries four drawings, opens a version for editing and brings the complete set into an existing platformer',
+  {skip:!browser,timeout:40000},async t=>{
+  const {s,p,q,base,page,at,errors}=await phone(t);
+  const pd=k=>page.locator('[data-pd-'+k+']');
+  const original=s.levels.save(p,{id:randomUUID(),previous:null,copied:null,workflow:null,data:initial,sources:[]});
+  await page.goto(base+'/levels?designer=new');
+  await pd('name').fill('Scout');
+  await pd('choice="character"').selectOption('Kitten');
+  await pd('choice="stride"').selectOption('Quick');
+  await pd('choice="gesture"').selectOption('Cheer');
+  await pd('shot="jump"').tap();
+  await pd('frame').fill('3');
+  assert.match(await pd('time').textContent(),/^3 \/ 9/u);
+  assert.equal(await page.evaluate(()=>document.body.scrollWidth),375);
+  const main=page.locator('[data-ac-canvas]'),thumb=pd('shot="run"').locator('canvas');
+  assert.ok((await main.boundingBox()).y+(await main.boundingBox()).height<=(await thumb.boundingBox()).y);
+  await pd('sequence').tap();
+  const sent=[];
+  await page.route('**/levels?designer=new',async route=>{
+    sent.push(JSON.parse(new URLSearchParams(route.request().postData()).get('data')).id);
+    if(sent.length===1)await route.fetch();
+    if(sent.length<=2)await route.fulfill({status:200,json:sent.length===1?{}:{id:randomUUID()}});
+    else await route.continue();
+  });
+  for(let i=0;i<2;i++){
+    await pd('save').tap();await page.waitForFunction(()=>document.querySelector('[data-pd-error]')?.textContent.includes('receipt'));
+    assert.ok(page.url().endsWith('?designer=new'));
+    assert.equal(await pd('name').inputValue(),'Scout');
+  }
+  await pd('save').tap();await pd('level').waitFor();
+  assert.equal(new Set(sent).size,1);
+  assert.equal(s.players.choices(p).rows.length,1);
+  const id=new URL(page.url()).searchParams.get('designer');
+  const saved=s.players.open(p,id);
+  assert.equal(saved.data.character,'Kitten');
+  assert.equal(s.cels.open(p,saved.actor.run).frames,6);
+  assert.equal((await page.request.get(base.replace(p,q)+'/levels?actions='+id)).status(),404);
+  await pd('shot="fall"').tap();
+  assert.ok((await pd('edit').getAttribute('href')).endsWith('/cels/'+saved.actor.fall));
+  await pd('level').tap();await at('preview').waitFor();
+  for(const [slot,key] of Object.entries(saved.actor))assert.equal(await at('move="'+slot+'"').inputValue(),key);
+  await at('undo').tap();
+  assert.equal(await at('move="idle"').inputValue(),'');
+  await page.goto(base+'/levels/'+original.id);
+  await at('tab="player"').tap();await at('set-choice').selectOption(id);
+  await at('preview').waitFor();await at('save').tap();await at('html').waitFor();
+  const changed=s.levels.open(p,page.url().split('/').at(-1));
+  assert.deepEqual(changed.actor,saved.actor);
+  assert.equal(changed.previous,original.id);
+  assert.ok(!s.levels.open(p,original.id).actor);
+  assert.deepEqual(errors,[]);
+});
+
+test('from the drawing desk to a mobile player, undo, exact save, offline jump and route replay',
+  {skip:!browser,timeout:45000},async t=>{
+  const {s,p,q,action,base,page,at,errors,tmp}=await phone(t),id=action(),jump=action({...clip(),name:'Jump'});
   await page.goto(base+'/cels/'+id);
   await page.locator('[data-cel="game"]').tap();
   await at('preview').waitFor();

@@ -24,6 +24,8 @@ export function rankDirectory({people,workflows},text,solo,group,usePitch,positi
   // Common descriptions can differ from a job title. Reference styles
   // point to a discipline while keeping the creator's own words intact.
   const priorities=[
+    [/\b2d platformer\b/u,'scroll','sidescroller-specialist',57],
+    [/\b(?:playable (?:cartoon|anime|drawing|sprite)|(?:player|animated) sprites?|(?:cartoon|anime) platformer|run cycle)\b/u,'sprites','cel-animator',62],
     [/\b(?:metal gear solid|tactical espionage)\b/u,'stealth','stealth-action-specialist'],
     [/\b(?:pixar|stylized 3d|feature animation)\b/u,'animate','animator'],
     [/\b(?:cutscenes?|cinematics?)\b/u,'intercut','cutaway-and-sequence-planner'],

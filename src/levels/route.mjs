@@ -1,3 +1,4 @@
+import {servePlayer} from './player-route.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {castingOptions,gameArt,readActor} from './actor.mjs';
 import {releaseGame} from '../figure/game-release.mjs';
@@ -19,8 +20,12 @@ export async function platformHTML(settings,art=null){
 export async function serveLevel([,p,id,action,before],tools){
   const {request,response,store,query,page,render,reply,formData,check}=tools;
   const project=store.project(p),book=store.levels,workflow=query.get('from');
+  const cast=query.get('cast');
+  if(!id&&!before&&query.size===1&&(query.has('designer')||query.has('actions')||query.has('morePlayers')||
+    workflow!==null&&request.method==='GET'&&store.workflows.open(p,workflow).plan.key==='sprites'))
+    return servePlayer(p,project,tools);
   const genre=query.get('genre'),pitch=query.get('idea')==='1',drawing=query.get('drawing');
-  if(query.size&&(request.method!=='GET'||id||before||query.size!==1||!pitch&&workflow===null&&drawing===null&&!['stealth','shooter','life','voxel','quest'].includes(genre)))
+  if(query.size&&(request.method!=='GET'||id||before||query.size!==1||!pitch&&workflow===null&&drawing===null&&cast===null&&!['stealth','shooter','life','voxel','quest'].includes(genre)))
     throw new StudioError('Start from a supported level, workflow or saved version.');
   if(action==='scenery.glb'||action==='set')return levelModel(p,id,action,tools);
   if(action==='course.zip'){
@@ -36,8 +41,9 @@ export async function serveLevel([,p,id,action,before],tools){
     const view=book.view(p,id,workflow,start?.genre??genre??'scroll');
     if(start){view.data=start.data;view.hints=start.labels;}
     if(genreOf(view.data)==='scroll'){
-      const first=drawing===null?null:readActor(p,'scroll',{idle:drawing,run:null,jump:null,fall:null},store.cels);
+      const first=cast!==null?store.players.open(p,cast).actor:drawing===null?null:readActor(p,'scroll',{idle:drawing,run:null,jump:null,fall:null},store.cels);
       view.casting=castingOptions(store,p,view.saved?.actor??first);
+      view.casting.sets=store.players.choices(p);
       view.fromDrawing=!!first;
     }
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+

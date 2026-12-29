@@ -1,3 +1,4 @@
+import {positivePitch} from './screen.mjs';
 import {matchBrief,roleAliases} from '../crew-vocabulary.mjs';
 import {normalized} from '../crew-search.mjs';
 import {handoffLeads,guidedCrewLimit} from '../creative-guide.mjs';
@@ -63,7 +64,11 @@ function score(entry,input,requested,split,media){
   const hits=requested.filter(id=>ids.includes(id));
   let value=hits.length*10+Number(product)*4;
   if(requested.length===1&&intent[requested[0]]===w.key)value+=4;
+  if(w.key==='sprites'&&((input.has('player')||input.has('animated'))&&(input.has('sprites')||input.has('sprite'))||
+    (input.has('playable')||input.has('platformer'))&&['anime','cartoon','drawing'].some(word=>input.has(word))||
+    input.has('run')&&input.has('cycle')))value+=19;
   if(w.key==='drape'&&input.has('cloth')&&input.has('physics'))value+=14;
+  if(w.key==='scroll'&&input.has('2d')&&input.has('platformer'))value+=17;
   if(w.key==='board'&&(input.has('film')||input.has('movie')))value+=2;
   for(const t of terms)if(input.has(t))value+=2;
   if(split&&['narrative','adaptation','play'].includes(w.key))value+=7;
@@ -87,12 +92,12 @@ export function pitchSuggestion(value,media,key){
   const text=value.trim();
   const {matches,namedLeads,omitted,reviews,split}=matchBrief(text);
   const requested=[...namedLeads,...matches];
-  const input=tokens(text);
+  const input=tokens(text),positive=tokens(positivePitch(text));
   const ranked=index.map(row=>{
     // Several matching menu items are a stronger clue than a single
     // generic term such as "gameplay" in a request about cloth movement.
     const matched=row.options.length&&!key?menuHints(text,row.options).length:0;
-    return {key:row.w.key,points:score(row,input,requested,split,media)+(matched>1?Math.min(matched,4)*7:0)};
+    return {key:row.w.key,points:score(row,row.w.key==='sprites'?positive:input,requested,split,media)+(matched>1?Math.min(matched,4)*7:0)};
   })
     .filter(x=>x.points>0).sort((a,b)=>b.points-a.points);
   const primary=key??ranked[0]?.key??'spark';

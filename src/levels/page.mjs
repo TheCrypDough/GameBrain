@@ -1,3 +1,4 @@
+import {playerContent} from './player-page.mjs';
 import {questPage} from '../quest/page.mjs';
 import * as quest from '../quest/track.mjs';
 import {islandPage} from '../voxel/page.mjs';
@@ -42,6 +43,12 @@ function transport(portable,stealth){
 function playerTools(base){
   return `<div data-lv-panel="player" data-lv-player hidden>
     <h2>Play as a drawing</h2>
+    <a href="${base}/levels?designer=new">Direct four actions together →</a>
+    <div data-lv-player-sets hidden>
+      <label>Saved players<select data-lv-set-choice><option value="">Choose a set of actions</option></select></label>
+      <div class="lv-row"><button data-lv-more-sets hidden>Older players</button>
+      <a data-lv-set-link hidden>See player directions →</a></div>
+    </div>
     <div class="lv-portrait">
       <canvas data-lv-preview width="144" height="144" hidden aria-label="Player action"></canvas>
       <div><p data-lv-action role="status" class="ac-hint"></p>
@@ -145,6 +152,7 @@ function delivery(view,path,base,e){
 }
 
 export function levelContent({project,view,portable=false},e){
+  if(view.performance&&!portable)return playerContent(project,view.performance,e);
   const base=portable?'':'/studio/projects/'+project.id,path=base+'/levels';
   const {saved,data,crew,history}=view;
   const rpg=data.genre==='quest',island=data.genre==='voxel',home=data.genre==='life',stealth=data.genre==='stealth',shooter=data.genre==='shooter';

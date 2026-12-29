@@ -364,10 +364,11 @@ import {encounterSchema,encounterStudio} from './encounter/store.mjs';
 import {landscapeMovieSchema,landscapeMovies} from './landscape/movie-store.mjs';
 import {landscapeSchema,landscapeBuildSchema,landscapeStudio} from './landscape/store.mjs';
 import {visitSchema,characterVisits} from './figure/visit-store.mjs';
+import {playerSets,playerSchema} from './levels/player-store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 207;
+export const studioSchemaVersion = 208;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -617,6 +618,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 204) db.exec(landscapeMovieSchema);
       if (version <= 205) db.exec(lookAssignmentSchema);
       if (version <= 206) migrateScoutTeam(db);
+      if (version <= 207) db.exec(playerSchema);
     });
   } catch (error) {
     db.close();
@@ -1465,6 +1467,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     actors,actorShots:actorShots(db,write,actors,library),filmStage:scenes,
     stageDirection:stageDirection(db,write,scenes,workflows,project),
     landscapes,landscapeMovies:landscapeMovies(db,write,landscapes,library),
+    players:playerSets(db,write,project,workflows),
     levels,parties:questParties(db,write,levels,workflows),
     encounters,replays,highlights:highlights(db,write,replays,actors,library),
     systems,systemReels:systemFilms,systemMovies:playthroughMovies(db,write,systemFilms,library),

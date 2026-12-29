@@ -94,6 +94,10 @@ export function startingTeams(workflows){
     '@first-person-shooter-specialist design input shooter @accessibility-qa-specialist',
     'What is the objective and how should moving and aiming feel?',
     'Try the course on keyboard and touch. Compare how long it takes to aim and recover.');
+  team('playhero','game','Draw and play a cartoon or anime hero',
+    '@character-development-specialist draw sprites scroll @playability-specialist',
+    'What does the character want and how will a player recognize a jump?',
+    'Try the team directions. Save the actions, play a level and watch the landing at game size.');
   team('scroll','game','Make a side-scrolling level',
     '@sidescroller-specialist @level-designer layout scroll @playability-specialist',
     'What does the first jump teach and where is the first safe landing?',

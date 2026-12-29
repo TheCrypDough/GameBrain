@@ -93,6 +93,8 @@ const plans={
     'Pick one deliverable that can move ahead even when another team is blocked.'),
   adaptation:via('narrative-worlds-lead','beat','screenwriter','scene out','playable-film-assembly-specialist',
     'Keep the same dramatic turn in the text, the shot and the first moment of player control.'),
+  sprites:via('character-development-specialist','drive','sidescroller-specialist','stride takeoff','playability-specialist',
+    'Test a short hop and a long jump. Watch where the character changes from rising to falling.'),
   cel:via('animation-layout-artist','layout','cel-animator','keys timing','editor',
     'Watch the poses at speed. Give the audience time to read the intention before the movement.'),
   portrait:via('casting-director','brief','character-modeler','forms deform','makeup-designer',
