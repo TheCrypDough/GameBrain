@@ -37,6 +37,8 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,d
     const game=get('game');
     game.hidden=!selected||dirty();
     if(!game.hidden)game.href=base+'/levels?drawing='+selected.id;
+    get('planes').hidden=game.hidden;
+    if(!game.hidden)get('planes').href=base+'/multiplane?cel='+selected.id;
     cinema.update();
     const atlas=layout(clip,Number(get('resolution').value));
     get('format').textContent=`${atlas.frameWidth} × ${atlas.frameHeight} each · ${atlas.width} × ${atlas.height} sheet`;

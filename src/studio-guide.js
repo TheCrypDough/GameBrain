@@ -263,6 +263,13 @@
     ['Check the contact', 'In Motion try a walk or run. Choose Travel forward to include forward movement in the GLB. Otherwise move the character in your game at the speed shown.', '[data-ac-tab="motion"]'],
     ['Use the take', 'Save a version and download the GLB to edit in Blender or import in a game. PNG captures only the current pose. The preview lighting and camera stay in Studio.', '[data-ac-save], [data-ac-fork]']
   ]);
+  if (find('[data-multiplane]')) add('Direct a layered shot', [
+    ['Watch the depth', 'Play the shot. In the starter, look at the branches, then the mountains. The camera moves the same distance but the nearby branches cross faster.', '[data-pl="play"]'],
+    ['Move a layer', 'Pause on a frame. Select a layer, then drag its image or change Across and Up. The diamond remembers that pose.', '[data-pl="stack"]'],
+    ['Change the camera', 'Choose Camera. Truck moves sideways and Dolly changes the distance to the artwork. Zoom with the lens and compare how much of the background you can see.', '[data-pl="image"]'],
+    ['Use your own drawings', 'Choose a saved action and add it as a layer. Use the backdrop and figure separately for depth. Each layer keeps its exact drawing version.', '[data-pl="add-from"]'],
+    ['Keep this take', 'Save before rendering. The movie goes into your private Library. Start a film cut to edit the timing or add sound.', '[data-pl="save"]']
+  ]);
   if (find('[data-cels]')) add('Animate a drawing', [
     ['Block one pose', 'Place your subject with a brush or a simple shape. Ink sits on top of Color. The backdrop stays put for the whole action.', '[data-cel="pad"]'],
     ['Find a second pose', 'Duplicate this drawing and choose Move layer. Drag the copy across the frame. Pink shows where you started.', '[data-cel="copy"]'],

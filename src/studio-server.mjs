@@ -140,6 +140,8 @@ import {serveLevel} from './levels/route.mjs';
 import {serveEncounter} from './encounter/route.mjs';
 import {serveFigure,serveGame} from './figure/route.mjs';
 import {serveCels} from './cels/route.mjs';
+import {servePlanes} from './multiplane/route.mjs';
+import {planesPage} from './studio-pages.mjs';
 import {landscapePage,systemsPage,reelPage,celPage,actorPage,actorShotPage,filmStagePage,stageCrewPage,actorGamePage,actorAtlasPage,levelPage,encounterPage,replayPage,highlightPage,lookPage,designPage,workspacePage} from './studio-pages.mjs';
 import {serveWorkspace} from './workspace/route.mjs';
 import {scopeJump,withJump,jumpScript} from './workspace/jump-host.mjs';
@@ -391,6 +393,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./systems/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./systems/reel.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./cels/style.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./multiplane/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./look/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./sheets/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./covers/style.css',import.meta.url),'utf8') + '\n' +
@@ -474,6 +477,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'systems/reel-client.mjs','systems/reel-finish.mjs','systems/reel.mjs','systems/reel-frame.mjs',
   'systems/client.mjs','systems/rules.mjs','systems/starters.mjs','systems/search.mjs','systems/loops.mjs','systems/rebalance.mjs','systems/check.mjs',
   'systems/pieces.mjs','systems/design.mjs','systems/play.mjs','systems/compare.mjs','systems/changes.mjs',
+  'multiplane/client.mjs','multiplane/model.mjs','multiplane/plates.mjs','multiplane/frame.mjs','multiplane/files.mjs','multiplane/session.mjs',
   'cels/compare.mjs','cels/duet.mjs','cels/inbetweens.mjs','cels/acting.mjs','cels/blocking.mjs','cels/cast-drawing.mjs',
   'cels/client.mjs','cels/study.mjs','cels/movie.mjs','cels/target.mjs','cels/model.mjs','cels/paint.mjs','cels/draw.mjs','cels/project.mjs','cels/timeline.mjs','cels/export.mjs',
   'workspace/setting-client.mjs','workspace/guide-settings.mjs','look/ask.mjs','look/client.mjs','look/palette-roles.mjs','look/try.mjs','look/profiles.mjs','look/grade.mjs','look/monitor.mjs','look/study.mjs','look/artwork.mjs','look/passes.mjs','look/direct.mjs',
@@ -632,6 +636,7 @@ const branchFilmRoute=new RegExp(`^/studio/projects/(${uuid})/branching-film$`);
 const filmStageRoute = new RegExp(`^/studio/projects/(${uuid})/(?:film-stage|actors/(${uuid})/stage(?:/(${uuid})(/inside)?)?)$`);
 const actorShotRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/film(?:/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
 const actorRoute = new RegExp(`^/studio/projects/(${uuid})/actors(?:/(${uuid})(?:/(model|pose-brief))?|/history/([1-9][0-9]{0,15}))?$`);
+const planeRoute = new RegExp(`^/studio/projects/(${uuid})/multiplane(?:/(${uuid})(?:/(movie))?|/drawings/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
 const celRoute = new RegExp(`^/studio/projects/(${uuid})/cels(?:/(${uuid})(?:/(movie|sprite))?|/history/([1-9][0-9]{0,15}))?$`);
 const sheetRoute = new RegExp(`^/studio/projects/(${uuid})/look/sheets(?:/(?:(save)|(${uuid})(?:/(source))?))?$`);
 const lookRoute = new RegExp(`^/studio/projects/(${uuid})/look(?:/(${uuid})|/version/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
@@ -2539,6 +2544,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+actor[1]+'/actors';
           return await serveFigure(actor,{request,response,store,query:url.searchParams,formData,page,
             render:actorPage,reply:canvasReply,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
+        const planes=path.match(planeRoute);
+        if(planes){
+          back='/studio/projects/'+planes[1]+'/multiplane';
+          return await servePlanes(planes,{request,response,store,filmPrinter,libraryFiles,query:url.searchParams,formData,page,
+            render:planesPage,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

@@ -1670,6 +1670,16 @@ Save an immutable film version, export the current frame as a PNG or take timed 
 
 On a host with local film rendering, save the film and choose **Render MP4**. GameBrain renders the saved version with the same frame drawing code, checks dimensions and timing, and pins the silent H.264 video in your Library. **Start a rough cut** makes a separate clip for the opening, each selected turn and the ending. Trim, reorder or add recorded audio there. Opening the same cut again preserves your edits. Save a new film version to try another treatment. Schema 182 records the exact Library version, timing boundaries and linked cut.
 
+### Multiplane Studio
+
+Open **Multiplane Studio** in a project. Or save a drawing in **Cel Studio** and choose **Stage with a camera**. A shared backdrop and an animated figure start at separate depths. Use **Artwork** to add more drawings. Replace art swaps the version without changing the layer’s keys, position or depth.
+
+Play the opening. Watch the foreground cross faster than the hills. Pause, select a layer, choose a frame and drag. That sets its position at that frame. A curve on one key controls movement to the next. Choose **Camera** and try Truck (sideways), Dolly (through the set) and Lens (magnification). **Focus here** uses the layer’s distance on this frame. A moving camera may need another focus key. The thirds grid stays out of exports.
+
+A shot holds up to ten layers and 720 frames. Frame numbers start at zero. Each track keeps a first key and up to 35 more. Depth, artwork, visibility, drawing playback and paper apply to the whole shot. Change opacity to fade. Choose **Save shot** to keep a new private take. Each take uses exact drawing versions, even after another pass in Cel Studio.
+
+**Current frame PNG** uses the displayed frame. **Render and pin MP4** prints the saved take with its paper color, without sound, on a Studio host with the Library, local Chromium, FFmpeg and ffprobe. Start a separate film cut to add sound or more shots. The minimum cut length is 0.1 seconds.
+
 ### Light table
 
 Open **Light table** from the animation tools to animate photographs or rendered poses. Align the subject with onion skin, set each hold, and play the motion. Keep an editable `.gbframes` copy for work away from the project. A sprite strip includes the frame timing.

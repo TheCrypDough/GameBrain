@@ -107,7 +107,7 @@ export function celContent({project,view,palette},e){
       <div class="ce-links"><button type="button" data-cel="direct">Direct poses</button><a href="#moves">Movement</a><a href="#exposure" data-cel="crew">${crew?'Crew notes':'Timing'}</a>
       ${crew?.duet&&crew.suggestions.length?'<button type="button" class="ce-primary" data-cel="pair">Try team performance</button>':
         `<a href="${path}/workspace?job=duet">Two-actor team</a>`}
-      <a href="#versions">Actions</a><a href="${path}/levels?designer=new">Direct a player</a><a data-cel="game" hidden>Play in a level</a><a href="#export">Export</a>
+      <a href="#versions">Actions</a><a href="${path}/levels?designer=new">Direct a player</a><a data-cel="game" hidden>Play in a level</a><a data-cel="planes" hidden>Stage with a camera</a><a href="#export">Export</a>
         ${action('focus','Focus on the desk')}</div>
     </div>
     <div class="ce-bar ce-title">

@@ -347,6 +347,7 @@ import {playthroughSchema,playthroughMovies} from './systems/reel-movie.mjs';
 import {reelSchema as systemReelSchema,systemReels} from './systems/reel-store.mjs';
 import {systemSchema,projectSystems} from './systems/store.mjs';
 import {celSchema,projectCels} from './cels/store.mjs';
+import {planeSchema,projectPlanes} from './multiplane/store.mjs';
 
 import {movieSchema as celMovieSchema,celMovies} from './cels/movie-store.mjs';
 
@@ -373,7 +374,7 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 214;
+export const studioSchemaVersion = 215;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -634,6 +635,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       // A transfer can now reference several upstream missions in outputs.
       // Older workers must not mistake every field for the first source.
       if (version <= 213) db.exec('PRAGMA user_version=214;');
+      if (version <= 214) db.exec(planeSchema);
     });
   } catch (error) {
     db.close();
@@ -1482,6 +1484,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     roomMovies,
     looks,
     cels,celMovies:celMovies(db,write,cels,library),
+    planes:projectPlanes(db,write,project,cels,library),
     lightTakes:pictures,
     designSheets:drawingSheets,
     actors,actorShots:actorShots(db,write,actors,library),filmStage:scenes,

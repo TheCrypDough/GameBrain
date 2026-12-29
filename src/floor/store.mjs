@@ -60,6 +60,7 @@ const desks = {
   encounter_take:['Encounter Studio','/encounters/'],
   system_version:['Systems lab','/systems/'],
   cel_version:['Cel Studio','/cels/'],
+  plane_take:['Multiplane Studio','/multiplane/'],
   project_look:['Look Studio','/look/'],
   content_cut:['Rough cut','/content/cuts/','created_at','NULL'],
   performance_scene:['Film stage','/actors/','created_at','d.number','/stage/','figure_take','take'],
