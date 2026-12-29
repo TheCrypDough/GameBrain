@@ -31,10 +31,13 @@ async function plannerScript() {
   try {
     const {output} = await bundle.generate({format:'iife',indent:false,compact:true});
     if (output.length !== 1 || output[0].type !== 'chunk') throw new Error('The crew planner needs one local script.');
-    const code=output[0].code.replace(/<\/script/giu, '<\\/script');
-    // Trim indentation only when no template or continued string in the
-    // bundled modules can contain significant leading whitespace.
-    return /\x60|\\[\r\n\u2028\u2029]/u.test(code)?code:code.replace(/^[ \t]+/gmu,'');
+    // Keep the full script-free roster. Compact only the bundled editor,
+    // without changing property names shared with the HTML or the JSON.
+    const {minify}=await import('terser');
+    const {code}=await minify(output[0].code,{ecma:2022,compress:{passes:2},
+      format:{comments:false,inline_script:true}});
+    if(!code||/<\/script/iu.test(code))throw Error('Check the inline planner script.');
+    return code;
   } finally {
     await bundle.close();
   }

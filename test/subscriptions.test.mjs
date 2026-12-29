@@ -2092,6 +2092,14 @@ test('phone and desktop keep a draft through a change of service on Canvas and i
   assert.equal(JSON.parse(task.input).specialistModel.provider,'claude');
   await ui.setViewportSize({width:1280,height:800});
   await ui.goto(origin+base+'/team');
+  await ui.locator('#team-query').fill('watchmaker compass');
+  await ui.locator('#team-deep').check();
+  const npc=ui.locator('[data-person="npc-writer"]');
+  await npc.locator('.tr-hit').tap();
+  assert.match(await npc.locator('[data-hit]').innerText(),/watchmaker.*compass/iu);
+  await npc.locator('.tr-jobs-for').tap();
+  assert.equal(await ui.locator('#team-job-person').inputValue(),'npc-writer');
+  await ui.locator('#team-deep').uncheck();
   for(const [name,id] of [['screenwriter','screenwriter'],['film director','film-director']]){
     await ui.locator('#team-query').fill(name);
     await ui.locator('[data-person="'+id+'"] [data-add]').tap();

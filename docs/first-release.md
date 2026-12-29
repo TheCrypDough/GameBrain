@@ -3970,6 +3970,8 @@ If a response ends mid-sentence, Studio can use its one correction attempt to as
 
 #### Take a lineup with you
 
+If you know the problem but have no job title in mind, open **Team** and check **Search methods and examples**. Try *watchmaker compass* and choose **Read match** to see how the NPC Writer keeps track of a borrowed compass across three conversations. **Workflows** shows which crews include that person. Search the workflow list for a task or test too. Both searches work offline. The extra search covers the built-in craft lessons and council exercises. Private conversations stay out of the results.
+
 In **Team**, choose **Download offline planner**. Open the HTML in a browser with JavaScript enabled. You can search the same roster, choose a starting team, switch leads and put two to six people in order while the workstation is out of reach. The planner works without a connection to Studio or a model. Save your lineup before closing it.
 
 Open **Find a workflow** and choose a role, search by craft or browse the list. Each incoming field names its source. For example, under the Sound Effects Designer in the combat workflow, choose **Guard window ← Action Combat Designer** to jump to the person responsible for timing. Follow another field or choose **Back to Sound Effects Designer** to return. Exploring this list leaves your working lineup untouched. **Use this team** copies the lead and order. Recheck the fields when you open an editable workflow in Studio.

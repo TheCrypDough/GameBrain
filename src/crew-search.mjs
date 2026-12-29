@@ -3,9 +3,11 @@
 export const normalized = value => ' ' + value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim() + ' ';
 
 export function roleSearch(value) {
+  const match=indexedSearch(value);
+  return fields=>match(normalized(fields));
+}
+
+export function indexedSearch(value) {
   const terms=normalized(value).trim().split(/\s+/u).filter(Boolean);
-  return fields => {
-    const text=normalized(fields);
-    return terms.every(part=>text.includes(' '+part));
-  };
+  return text=>terms.every(part=>text.includes(' '+part));
 }

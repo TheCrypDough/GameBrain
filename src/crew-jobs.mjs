@@ -21,7 +21,7 @@ export async function jobPicker(members,name,apply){
         return [id,job??members.get(id).querySelector(':scope > div > p').textContent];
       });
       const ids=[lead,...tasks.map(([id])=>id)];
-      const words=[title,key,terms,group,goal,...ids.map(id=>members.get(id).dataset.terms)].join(' ');
+      const words=[title,key,terms,group,goal,test,...tasks.map(([,job])=>job),...ids.map(id=>members.get(id).dataset.terms)].join(' ');
       const read=assignments.map(([,,...inputs])=>{
         const grouped=new Map();
         for(const [from,label] of inputs){
