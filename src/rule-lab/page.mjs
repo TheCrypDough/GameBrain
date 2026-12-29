@@ -4,6 +4,7 @@ import {lockLimit} from '../workspace/decisions.mjs';
 export function link(base,id,lab){
   if(!lab)return '';
   return `<div class="ws-line rl-entry">
+    ${lab.saved?`<a class="ws-run" href="${base}/workspace/${id}/play-rules">Play the challenge →</a>`:''}
     <a class="ws-run" href="${base}/workspace/${id}/rules">${lab.saved?'Replay rule check':studies[lab.key].action} →</a>
     <span class="ws-caption">${lab.saved?'Saved settings · Test a change without editing this version.':'Rule lab · Try the mechanics before asking the team.'}</span>
   </div>`;
@@ -22,6 +23,7 @@ export function rulesPage(info,base,e){
     <header class="rl-header">
       <div><a href="${back}">← Assignment ${version}</a><span aria-hidden="true"> / </span>Rule lab</div>
       <a href="#rl-send">Review handoff ↓</a>
+      ${saved?`<a href="${back}/play-rules">Play saved version →</a>`:''}
     </header>
     <div class="rl-heading"><h1>${study.title}</h1><span>${e(name)}</span></div>
     <p>${study.help}</p>

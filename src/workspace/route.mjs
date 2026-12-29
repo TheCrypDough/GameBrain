@@ -1,3 +1,4 @@
+import {serveChallenge} from '../rule-lab/play-route.mjs';
 import {preciseJob} from './precise.mjs';
 import {sendTiming} from './timing-kit.mjs';
 import {openTiming} from './timing-page.mjs';
@@ -27,6 +28,7 @@ function invalid(){
 export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const {request,response,store,capabilities,query,page,render,reply,check,formData,council}=tools;
   const project=store.project(p),book=store.workflows;
+  if(['play-rules','rules.html','rules-build'].includes(action))return serveChallenge(project,section,action,tools);
   if(action==='rules'){
     if(query.size||!['GET','POST'].includes(request.method)||!/^[a-f0-9-]{36}$/u.test(section))invalid();
     check();

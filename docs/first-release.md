@@ -521,6 +521,19 @@ Open one of the six genre teams below or ask its genre specialist individually. 
 
 Review the exact shared instructions. Keep any existing handoffs or connect the recommended crew. **Save a new assignment** preserves the old one and keeps the replay private. Changing a fixed instruction requires confirmation. Start the mission separately. The lab verifies these small rules locally. It does not run the game engine or certify that every sentence a teammate writes is correct.
 
+#### Play a saved rule set
+
+Open **Play the challenge** on an assignment saved from Rule lab. The game uses that version’s rules and starts with a fresh board, queue, route or lap. No specialist run is required. These are short playable tests. The game does not read a brief or invent an environment for it.
+
+- **Relay** flips lamps. Check Undo against the previous pattern in Move history.
+- **Last courier** previews the cost and danger of each exit before you commit. A board can have no safe exit.
+- **Gate shift** lets you choose when to advance and who to recall.
+- **The return** puts one trade along a supply route. A shortage can make a trip impossible.
+- **Afterlight** lets you reload a key checkpoint, take or skip the optional branch, and test what the next run retains.
+- **Overpass** counts ordered gates. A missed or reversed crossing needs a return to the track. Returning preserves the timer. Start over clears it.
+
+Use the labeled controls with a pointer or keyboard. **Download offline game** saves a self-contained HTML file. It includes the playable rules, including any custom reward names. Leave private information out of these names. Your earlier attempt, race event list, internal notes and assignment stay out. In a game project, **Build for Canvas** keeps a single private browser revision if browser builds are enabled. Return there for review or release. Save another assignment to change its rules.
+
 #### Try a genre team
 
 Open **Team lineups → Start with a result**. Pick the decision you need help with. You can also ask one specialist directly from the Team directory. Start with a single level, encounter or rule. Keep the larger project intact.

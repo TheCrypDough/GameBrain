@@ -1,3 +1,4 @@
+import {playRules} from '../rule-lab/play-page.mjs';
 import {link as ruleLink,rulesPage} from '../rule-lab/page.mjs';
 import {timingPage} from './timing-page.mjs';
 import {answerKinds} from './precise.mjs';
@@ -472,6 +473,7 @@ function lessonHistory(base,{items,before},e){
 export function workspaceContent(view,e){
   const {project,details,key,previous,requestId}=view;
   const base='/studio/projects/'+project.id;
+  if(view.challenge)return playRules(view.challenge,base,e);
   if(view.ruleLab)return rulesPage(view.ruleLab,base,e);
   if(view.timing)return timingPage(view.timing,base,e);
   if(view.conversation)return `<div class="ws">${conversation(view.conversation,base,e)}

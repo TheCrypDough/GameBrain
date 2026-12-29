@@ -103,24 +103,28 @@ export function runmap({seed,rooms,reward,keeps}){
       reset:'Opening the lock grants '+keeps+'. After defeat, only '+keeps+' persists. Clear the key and '+reward+'.'}};
 }
 
+export function crossGate(names,prior,token){
+  const {laps,index,ignored,resets}=prior;
+  if(token==='R'){
+    return {label:'Reset',line:'Return before '+names[index]+'. The clock continues.',state:{...prior,resets:resets+1}};
+  }
+  if(token!==names[index]){
+    return {label:token,line:token.startsWith('-')?'Reverse crossing. No credit.':'Out of order. Pass '+names[index]+' next.',
+      state:{...prior,ignored:ignored+1}};
+  }
+  if(index+1===names.length){
+    return {label:token,line:'Lap '+(laps+1)+' complete.',state:{...prior,index:0,laps:laps+1}};
+  }
+  return {label:token,line:'Gate counted. Next is '+names[index+1]+'.',state:{...prior,index:index+1}};
+}
+
 export function racing({gates,events}){
   const tokens=events.split(/\s+/u),names=Array.from({length:gates},(_,i)=>letter(i));
   if(tokens.length>24||tokens.some(t=>t!=='R'&&(!/^-?[A-J]$/u.test(t)||!names.includes(t.at(-1)))))
     throw new Error('Use 1–24 entries, separated by spaces. Gates are A to '+names.at(-1)+'. Use a minus sign for reverse, or R for reset.');
-  let index=0,laps=0,ignored=0,resets=0;
-  const timeline=[],step=(label,line)=>timeline.push({label,line,state:{names,index,laps,ignored,resets}});
-  step('Start','The first valid gate is A.');
-  for(const t of tokens){
-    if(t==='R'){
-      resets++;step('Reset','Return before '+names[index]+'. The clock continues.');
-    }else if(t!==names[index]){
-      ignored++;step(t,t.startsWith('-')?'Reverse crossing. No credit.':'Out of order. Pass '+names[index]+' next.');
-    }else{
-      index++;
-      if(index===gates){index=0;laps++;step(t,'Lap '+laps+' complete.');}
-      else step(t,'Gate counted. Next is '+names[index]+'.');
-    }
-  }
+  const timeline=[{label:'Start',line:'The first valid gate is A.',state:{names,index:0,laps:0,ignored:0,resets:0}}];
+  for(const token of tokens)timeline.push(crossGate(names,timeline.at(-1).state,token));
+  const {index,laps,ignored,resets}=timeline.at(-1).state;
   return {style:'gates',timeline,ok:true,title:'Next valid gate is '+names[index],
     result:'A reverse or missed gate never advances the lap. Reset places the vehicle before the next required gate and keeps the timer running.',
     stats:[['Completed laps',laps],['Ignored',ignored],['Resets',resets]],

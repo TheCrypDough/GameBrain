@@ -350,6 +350,7 @@ import {celSchema,projectCels} from './cels/store.mjs';
 import {planeSchema,projectPlanes} from './multiplane/store.mjs';
 import {drawingNoteSchema,projectDrawingNotes} from './workspace/drawing-notes.mjs';
 import {ruleSchema} from './rule-lab/store.mjs';
+import {ruleGameSchema} from './rule-lab/game-store.mjs';
 import {gameSchema as planeGameSchema} from './multiplane/game-store.mjs';
 
 import {movieSchema as celMovieSchema,celMovies} from './cels/movie-store.mjs';
@@ -377,7 +378,7 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 219;
+export const studioSchemaVersion = 220;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -644,6 +645,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       // Camera layers may now reference an exact, pinned Library image.
       if (version <= 217) db.exec('PRAGMA user_version=218;');
       if (version <= 218) db.exec(ruleSchema);
+      if (version <= 219) db.exec(ruleGameSchema);
     });
   } catch (error) {
     db.close();
@@ -963,7 +965,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const choiceResponses = createChoiceResponses(db, write, webBuild);
   const releaseGuide = createReleaseGuide(db, listingPreview, listingDraft, workbench, teaserKits);
   const npcCards = createNpcStore(db, write, project);
-  const workflows=projectWorkflows(db,write,project,revision);
+  const workflows=projectWorkflows(db,write,project,revision,insertRevision);
   const outputs=workflowOutputs(db,write,{project,workflows,storyboards,manuscript,npcCards,gameDesign});
   const looks=projectLooks(db,write,project,workflows);
   const cels=projectCels(db,write,project,workflows);

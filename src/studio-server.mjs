@@ -379,6 +379,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./workspace/brief-check.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./rule-lab/style.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./rule-lab/play.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/conversation.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/lineup.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/staff.css',import.meta.url),'utf8') + '\n' +
@@ -477,6 +478,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'workspace/precise.mjs','workspace/precise-client.mjs',
   'workspace/timing.mjs','workspace/timing-client.mjs','workspace/timing-clip.mjs','workspace/timing-strip.mjs',
   'crew-matches.mjs','workspace/team-matches.mjs','workspace/genre-teams.mjs','workspace/starting-teams.mjs','workspace/starting-teams-client.mjs',
+  'rule-lab/boot.mjs','rule-lab/play.mjs','rule-lab/scene.mjs',
   'rule-lab/client.mjs','rule-lab/visuals.mjs','rule-lab/checks.mjs','rule-lab/boards.mjs','rule-lab/journeys.mjs',
   'workspace/wording.mjs','workspace/correction-client.mjs','workspace/brief-check-client.mjs','workspace/client.mjs','workspace/connections/picker.mjs','workspace/connections/preview.mjs','workspace/meeting-client.mjs','workspace/conversation-client.mjs','workspace/menu-hints.mjs','workspace/choice-client.mjs','workspace/deliveries.mjs','workspace/write-copy.mjs','workspace/card-preview.mjs','workspace/try-trailer.mjs','workspace/card-layout.mjs','workspace/reading.js','workspace/critique-client.mjs',
   'systems/reel-client.mjs','systems/reel-finish.mjs','systems/reel.mjs','systems/reel-frame.mjs',
@@ -630,7 +632,7 @@ const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const iconRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/icons(?:/(image))?$`);
 const openProjectRoute = new RegExp(`^/studio/projects/(${uuid})(?:/|$)`);
-const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(catalog|suggest|save|lineups|production|produce|rehearse|transfers|combine|sheets|${uuid})(?:/(decide|make|sheet|review|rules|output/(${uuid})(?:/(kit|md|json|brief|meet|meet-build|meet-team|meet\\.html))?))?)?$`);
+const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(catalog|suggest|save|lineups|production|produce|rehearse|transfers|combine|sheets|${uuid})(?:/(decide|make|sheet|review|rules|play-rules|rules\\.html|rules-build|output/(${uuid})(?:/(kit|md|json|brief|meet|meet-build|meet-team|meet\\.html))?))?)?$`);
 const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build|compare|film))?|/history/([1-9][0-9]{0,15}))?$`);
 const highlightRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs/(${uuid})/clips(?:/(${uuid}))?$`);
 const replayRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs(?:/(${uuid})(?:/(brief))?)?$`);
