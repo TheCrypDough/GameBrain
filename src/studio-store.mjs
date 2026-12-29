@@ -382,12 +382,13 @@ import {fieldCheckSchema} from './workspace/field-checks.mjs';
 import {workPatternSchema} from './workspace/work-patterns.mjs';
 import {directionSchema} from './workspace/lineup-store.mjs';
 import {handoffReviewSchema} from './workspace/transfer-review.mjs';
+import {motionShots,motionShotSchema} from './exposure/shot-store.mjs';
 import {lightTakes,lightSchema} from './light-table/store.mjs';
 import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 230;
+export const studioSchemaVersion = 231;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -665,6 +666,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 227) db.exec(workPatternSchema);
       if (version <= 228) db.exec(directionSchema);
       if (version <= 229) db.exec(handoffReviewSchema);
+      if (version <= 230) db.exec(motionShotSchema);
     });
   } catch (error) {
     db.close();
@@ -1516,6 +1518,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     drawingNotes:projectDrawingNotes(db,write,workflows),
     planes:projectPlanes(db,write,project,cels,library,insertRevision,motion.images),
     lightTakes:pictures,
+    motionShots:motionShots(db,write,workflows,library),
     designSheets:drawingSheets,
     actors,actorShots:actorShots(db,write,actors,library),filmStage:scenes,
     stageDirection:stageDirection(db,write,scenes,workflows,project),

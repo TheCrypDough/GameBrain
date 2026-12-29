@@ -599,6 +599,8 @@ Try **Animate titles people can read**. Enter your own words and set the shot to
 
 #### Animate your drawings and rendered frames
 
+Use **Editable project shots** to keep a private version with every drawing, position, phase, backdrop and timing. Give it a name and save. Two different timings save together. You can open a version from any Motion assignment of the same style in this project. Choose **Review saved shot** to see what it contains. Restore just the pictures to keep your timing, or restore the whole shot. Earlier versions remain available. Use **Save a project take** for flattened playback in the Light table.
+
 In Studio, open **Use your own artwork → From project Library** to browse still PNG and JPEG versions pinned to this project. Search by name, check the credit and choose your sequence. **Add drawing** starts a sequence. **Append drawing** continues it. Select a thumbnail and **Replace drawing** to preserve its place, zoom and offset. You can also change just the backdrop. The source stays in the Library. Only the prepared image travels in an editable shot. Keep credits for your release separately. If no pictures appear, pin a still up to 4 MB, 16 megapixels and 8192 pixels per side. Use **Refresh pictures** without leaving the shot.
 
 In a timing sheet, open **Use your own artwork**. Add numbered PNG, JPEG or WebP pictures. Choose **Whole shot** for the sequence or select one phase to override it. A **Backdrop** fills the screen. With artwork loaded, an empty phase shows the backdrop or transparency. The sheet’s timing determines which exposures repeat or skip a picture. Check the unused count before exporting.
