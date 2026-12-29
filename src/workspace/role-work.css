@@ -24,3 +24,30 @@
 .cw .cw-links small,.cw .ws-claim {display:block;color:#edc688;margin:.35rem 0}
 .cw .cw-links li+li {margin-top:.8rem}
 @media (max-width:680px){.cw summary,.cw .cw-meta a {padding-block:.68rem}.cw .cw-meta {gap:.15rem .8rem}}
+
+.hero.rp-person {margin-bottom:1.25rem;padding-block:clamp(1rem,4vw,2.75rem) 1.25rem}
+.hero.rp-person h1 {font-size:clamp(2rem,4.5vw,3.6rem);letter-spacing:-.035em;overflow-wrap:anywhere}
+.specialist-path {--mint:#9ce1d6;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:clamp(1rem,4vw,3rem);
+  margin-bottom:1.75rem;padding:.3rem 0 1.35rem;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+.specialist-path h2 {margin:0 0 .9rem;font-size:1.3rem;letter-spacing:-.02em}
+.specialist-path form,.specialist-path label {display:grid;gap:.65rem;grid-template-columns:minmax(0,1fr);margin:0}
+.specialist-path select {max-width:100%;width:100%;min-width:0;min-height:44px;font:inherit;text-overflow:ellipsis}
+.specialist-path button {justify-self:start;background:var(--accent);color:var(--canvas);min-height:44px}
+.specialist-path p {margin:0;line-height:1.5}
+.specialist-path small {color:var(--muted);line-height:1.5}
+.specialist-path ol {margin:.75rem 0 .35rem;padding:0;list-style:none}
+.specialist-path li {display:grid;gap:.65rem;grid-template-columns:auto minmax(0,1fr);align-items:baseline;color:var(--muted);
+  font-size:.94rem;padding:.33rem .7rem;border-left:2px solid var(--rule)}
+.specialist-path li span {font: .83rem ui-monospace,monospace}
+.specialist-path [data-rp-part] {border-color:var(--mint);background:color-mix(in srgb,var(--mint) 5%,transparent);color:inherit;padding-block:.7rem}
+.specialist-path [data-rp-part]+[data-rp-part] {border-top:1px solid var(--rule)}
+.specialist-path [data-rp-part] span,.specialist-path [data-rp-part] small {color:var(--mint)}
+.specialist-path [data-rp-part] small {display:block;margin:.25rem 0;font-size:.875rem}
+.specialist-path [data-rp-count] {letter-spacing:.015em;font-size:.93rem}
+.specialist-path [data-rp-title] {font-weight:650;color:var(--mint);font-size:1.03rem}
+.specialist-path summary {width:fit-content;min-height:44px;cursor:pointer;padding-block:.66rem;color:var(--mint)}
+@media (max-width:760px){
+  .specialist-path {grid-template-columns:minmax(0,1fr);gap:1.3rem}
+  .specialist-path button {width:100%}
+  .hero.rp-person .row a {min-height:44px;display:inline-flex;align-items:center}
+}

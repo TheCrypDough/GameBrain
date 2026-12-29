@@ -1,6 +1,64 @@
 import {rehearsal} from './rehearsal-client.mjs';
 import {watchProducer} from './pulse-client.mjs';
 
+// Navigation only. Derive the assignments and models from the current
+// producer preview, including exclusions, edits and "Ask separately".
+function followPerson(root,pending,jump){
+  const box=root.querySelector('[data-pr-person]');
+  if(!box||!pending.length)return ()=>{};
+  const select=box.querySelector('select'),list=box.querySelector('ol');
+  const origin=location.hash.startsWith('#follow=')?location.hash.slice(8):'';
+  const names=new Map();
+  const items=pending.flatMap(row=>[...row.querySelectorAll('[data-pr-role]')].map(slot=>{
+    const id=slot.dataset.prRole;
+    names.set(id,slot.dataset.prName);
+    return {row,slot,id};
+  }));
+  for(const [id,name] of [...names].sort((a,b)=>a[1].localeCompare(b[1]))){
+    select.append(new Option(name,id));
+  }
+  if(names.has(origin))select.value=origin;
+  box.open=names.has(origin);
+  box.hidden=false;
+  const note=box.querySelector('[role=status]');
+  function render(){
+    const id=select.value;
+    list.replaceChildren();
+    let count=0;
+    for(const item of items){
+      const {row,slot}=item;
+      const show=item.id===id&&!slot.hidden;
+      slot.toggleAttribute('data-pr-target',show);
+      if(!show)continue;
+      const step=row.dataset.prStage;
+      const job=slot.dataset.prJob;
+      const model=slot.querySelector('span').textContent;
+      const name=row.querySelector('.pr-choose strong').textContent;
+      const li=document.createElement('li'),link=document.createElement('button');
+      link.type='button';
+      link.textContent=step+' · '+name+' ↓';
+      link.onclick=()=>jump(slot);
+      const purpose=document.createElement('p'),destination=document.createElement('small');
+      purpose.textContent=job;
+      destination.textContent=model+(slot.hasAttribute('data-pr-online')?' · subscription':'')+
+        (row.querySelector('[data-pr-pick]').disabled?' · step unavailable':'');
+      li.append(link,purpose,destination);
+      list.append(li);
+      count++;
+    }
+    note.textContent=!id?'Choose someone to see their open assignments.':
+      count?names.get(id)+' · '+count+(count===1?' open step':' open steps'):
+      names.get(id)+' has no assignments with these settings.';
+  }
+  select.onchange=()=>{
+    if(!location.hash||location.hash.startsWith('#follow=')){
+      history.replaceState(history.state,'',location.pathname+location.search+(select.value?'#follow='+select.value:''));
+    }
+    render();
+  };
+  return render;
+}
+
 export function producerRoom(root,path,request,issue){
   const form=root.querySelector('[data-pr-form]');
   if(!form)return;
@@ -10,6 +68,7 @@ export function producerRoom(root,path,request,issue){
   const jump=node=>{node.focus({preventScroll:true});node.scrollIntoView({block:'start'});};
   el('jump').onclick=()=>jump(el('heading'));
   const pending=[...form.querySelectorAll('[data-pr-stamp]')];
+  const follow=followPerson(root,pending,jump);
   const mode=row=>el('method',row)?.value??(el('lead',row)?'ordered':'separate');
   const choice=(row,method=mode(row))=>method==='connected'?row.dataset.prAlternate:row.dataset.prStamp;
   const selected=()=>pending.filter(row=>el('pick',row).checked&&!el('pick',row).disabled);
@@ -172,6 +231,7 @@ export function producerRoom(root,path,request,issue){
       el('separate',row).hidden=!separate;
       row.toggleAttribute('data-pr-on',el('pick',row).checked);
     }
+    follow();
     if(!send)return;
     const current=selected();
     if(recommend){recommend.hidden=!!current.length;clear.hidden=!current.length;}

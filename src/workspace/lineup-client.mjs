@@ -28,7 +28,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     if(event.persisted&&saved)location.reload();
   });
   form.oninput=event=>{
-    if(event.target!==search&&event.target!==choices&&!event.target.closest('[data-ln-results],[data-ln-match]'))dirty=true;
+    if(event.target!==search&&event.target!==choices&&event.target!==el('who')&&!event.target.closest('[data-ln-results],[data-ln-match]'))dirty=true;
   };
   form.onsubmit=event=>event.preventDefault();
   const jump=node=>{node.focus({preventScroll:true});node.scrollIntoView({block:'start'});};
@@ -117,6 +117,14 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     el('order').focus();
   };
   const who=el('who'),duties=el('duties');
+  const pinned=form.dataset.lnFollow;
+  let firstDraw=true;
+  if(pinned)el('track').onclick=()=>{
+    who.value=pinned;
+    overview();
+    el('people').open=true;
+    jump(who);
+  };
   function responsibility(item,id){
     return item.tasks?.[id]??(item.tasks?'Lead this work. '+item.goal:item.goal);
   }
@@ -159,6 +167,19 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     el('people').hidden=!groups.size;
     who.replaceChildren(...groups.values());
     if(roster.has(active))who.value=active;
+    if(pinned){
+      const positions=steps.flatMap((key,i)=>entries.get(key).roles.includes(pinned)?[i+1]:[]);
+      el('track').hidden=!positions.length;
+      const person=members.get(pinned).name;
+      el('present').textContent=positions.length?
+        person+' · '+(positions.length===1?'Step ':'Steps ')+positions.join(', '):
+        person+' is no longer in this lineup. Undo or add them again.';
+      if(firstDraw){
+        who.value=pinned;
+        el('people').open=true;
+        firstDraw=false;
+      }
+    }
     overview();
   }
   function draw(focus,move){
@@ -301,7 +322,8 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     try{
       const {id}=await request(path+'/lineups',input);
       saved=true;
-      location.assign(path+'/lineups?'+(team?'room=':'open=')+id);
+      const track=team&&pinned&&!el('track').hidden?'#follow='+pinned:'';
+      location.assign(path+'/lineups?'+(team?'room=':'open=')+id+track);
     }catch(error){
       form.inert=false;
       pending=false;
