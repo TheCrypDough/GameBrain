@@ -40,6 +40,15 @@
 .ws .ln-rehearse li::marker { color:var(--aqua); font-variant-numeric:tabular-nums }
 .ws .ln-check strong { color:var(--aqua); display:block }
 .ws .ln-description { gap:7px; line-height:1.45 }
+.ws :is(.lb-set,.lb-note) {min-width:0;overflow-wrap:anywhere}
+.ws .lb-set {margin:10px 0}
+.ws .lb-note {border-top:1px solid var(--edge)}
+.ws :is(.lb-set,.lb-note) summary {cursor:pointer;padding:11px 2px}
+.ws .lb-note label {display:grid;min-width:0;gap:6px}
+.ws .lb-note textarea {width:100%;min-width:0;box-sizing:border-box}
+.ws .lb-note .ws-caption {display:block;margin:7px 0 12px}
+.ws :is(.lb-note[data-lb-over] summary,.lb-note[data-lb-over] .ws-caption) {color:var(--accent)}
+.ws [data-lb-current] {padding:8px 10px;border-inline-start:2px solid var(--accent);background:var(--low)}
 .ws .ln-description .ln-names { display:grid; gap:9px; margin:12px 0; padding:0; list-style:none }
 .ws .ln-description .ln-names li { display:grid; gap:2px; padding-left:12px; border-left:2px solid var(--edge) }
 .ws .ln-names strong { font-size:.94rem }

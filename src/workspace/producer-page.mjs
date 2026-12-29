@@ -177,6 +177,7 @@ function team(row,desk,base,e){
       <span class="ws-counter">${tag}</span><strong>${e(title)}</strong>
     </label>
     <p>${e(lead?plan.goal:plan.jobs[0][1])}</p>
+    ${row.direction&&!work?`<p class="ws-pre" dir="auto" data-lb-current><strong>For this step</strong> · ${e(row.direction)}</p>`:''}
     <div class="ws-line ws-between">
       ${lead&&!plan.sequence?`<select aria-label="How to ask team ${position}" data-pr-method>
         <option value="ordered"${lead.missing?' disabled':''}>Lead the team in order</option>

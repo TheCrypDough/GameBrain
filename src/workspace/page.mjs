@@ -189,7 +189,7 @@ function soloBrief(view,base,e){
   const assigned=view.picked&&previous.plan.meeting?.jobs?.find(([role])=>role===solo)?.[1];
   const request=copy||view.picked?previous.plan.brief:idea;
   const includeJob=assigned&&assigned.length+request.length+1<=briefLimit;
-  const source=individualPlan(solo,view.coaching?.brief??view.lineup?.brief??(includeJob?request+'\n'+assigned:request));
+  const source=individualPlan(solo,view.coaching?.brief??view.stepBrief??view.lineup?.brief??(includeJob?request+'\n'+assigned:request));
   const {title,jobs,test,brief,goal}=source;
   const lesson=individualPlan(solo,brief,true);
   const teaching=!view.lineup&&!!(view.coaching&&!view.coaching.work||copy&&previous.plan.teach);
@@ -246,7 +246,7 @@ function composer(view,base,e){
   const {previous}=view;
   const presets=[['design','Design a game'],['board','Direct a film'],['fiction','Write a book'],['narrative','Make a playable movie']];
   const longIdea=view.idea&&view.idea.length>briefLimit;
-  const initial=view.coaching?.brief??view.lineup?.brief??(previous&&(!view.key||previous.plan.meeting?.target===view.key)?previous.plan.brief:longIdea?'':view.idea??'');
+  const initial=view.coaching?.brief??view.stepBrief??view.lineup?.brief??(previous&&(!view.key||previous.plan.meeting?.target===view.key)?previous.plan.brief:longIdea?'':view.idea??'');
   const excerpt=ideaExcerpt(view,base,e);
   const parent=previous?`<div class="ws-source" data-ws-parent="${previous.id}">
     <a href="${base}/workspace/${previous.id}">From ${pad(previous.version)} · ${e(previous.plan.title)}</a>

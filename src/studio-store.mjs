@@ -380,12 +380,13 @@ import {studyEditSchema} from './workspace/study-edits.mjs';
 import {studyChoiceSchema} from './workspace/study-choice.mjs';
 import {fieldCheckSchema} from './workspace/field-checks.mjs';
 import {workPatternSchema} from './workspace/work-patterns.mjs';
+import {directionSchema} from './workspace/lineup-store.mjs';
 import {lightTakes,lightSchema} from './light-table/store.mjs';
 import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 228;
+export const studioSchemaVersion = 229;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -661,6 +662,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 225) db.exec(studyChoiceSchema);
       if (version <= 226) db.exec(fieldCheckSchema);
       if (version <= 227) db.exec(workPatternSchema);
+      if (version <= 228) db.exec(directionSchema);
     });
   } catch (error) {
     db.close();

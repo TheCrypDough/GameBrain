@@ -1,4 +1,5 @@
 import {compareReplies} from './compare-client.mjs';
+import {stepBrief} from './step-brief.mjs';
 
 export function pairControls(root,choices,refresh,jump){
   const all=key=>[...root.querySelectorAll('[data-rc-'+key+']')];
@@ -54,6 +55,15 @@ export function combineReplies({root,path,element,button,filter,clean,request,is
   let sending=false,saved=false;
   const jump=node=>{node.focus({preventScroll:true});node.scrollIntoView({block:'start'});};
   const index=drafts.map(node=>[node,clean(node.closest('section').querySelector('h3').textContent+' '+node.textContent)]);
+  function showFocus(){
+    const text=to.selectedOptions[0]?.dataset.lbText;
+    const node=el('step-note');
+    node.hidden=!text;
+    node.textContent=text?'Added to this request · '+text:'';
+    const excess=stepBrief(brief.value.trim(),text).length-brief.maxLength;
+    brief.setCustomValidity(excess>0?'Shorten the request by '+excess+' characters for this direction.':'');
+  }
+  brief.addEventListener('input',showFocus);
   const original=new Set(),directions=new Set();
   let searching=false;
   function show(){
@@ -116,6 +126,7 @@ export function combineReplies({root,path,element,button,filter,clean,request,is
       }));
       return item;
     }));
+    showFocus();
     save.disabled=!picked.length;
     compare();
     el('clear').disabled=!picked.length;

@@ -7,6 +7,7 @@ import {sequencePlan} from './sequence.mjs';
 import {productionRoute,routeSteps,roomRoute} from './production-route.mjs';
 import {teamHandoffs} from './team-handoffs.mjs';
 import {workPatterns} from './work-patterns.mjs';
+import {stepBrief} from './step-brief.mjs';
 import {startingTeams} from './starting-teams.mjs';
 import {productionLinks} from './production-links.mjs';
 import {selectTeam,fits,suggestedLinks,canReceive,readTransfer,reserveTransfer,pendingTransfers,controlTransfers,advanceTransfer,exportable} from './transfers.mjs';
@@ -86,9 +87,10 @@ export function producerDesk(db,write,project,workflows,missions){
     }
     const options=workflows.staff.options(p,id);
     const {batches,waiting}=pendingTransfers(db,p,id);
-    const rows=lineup.rows.map(({position,key,work})=>{
+    const rows=lineup.rows.map(({position,key,work,direction})=>{
       const display=work?.title??(key.startsWith('@')?findSpecialist(key.slice(1)).name:templates.get(key).title);
-      const named={position,key,work,title:display};
+      const named={position,key,work,title:display,...(direction&&{direction})};
+      const brief=stepBrief(lineup.brief,direction);
       const transfer=waiting.get(position);
       if(transfer&&transfer.batch!==continuing)return {...named,transfer};
       if(work?.mission){
@@ -100,7 +102,12 @@ export function producerDesk(db,write,project,workflows,missions){
       let plan;
       try{
         plan=work?workflows.open(p,work.id).plan:options?
-          individualPlan(key.slice(1),lineup.brief,false,options):standard(key,lineup.brief,media);
+          individualPlan(key.slice(1),brief,false,options):standard(key,brief,media);
+        if(!work&&direction){
+          const {omitted}=matchBrief(brief);
+          if(omitted.includes(plan.lead)||plan.jobs.some(([role])=>omitted.includes(role)))
+            return {...named,issue:'The direction excludes someone in this step. Adjust the assignment first.'};
+        }
       }
       catch(error){
         if(error instanceof StudioError)return {...named,issue:error.message};
@@ -140,7 +147,6 @@ export function producerDesk(db,write,project,workflows,missions){
     const {media}=project(p),lineup=workflows.lineups.open(p,id);
     const {waiting}=pendingTransfers(db,p,id);
     const options=workflows.staff.options(p,id);
-    const {omitted}=matchBrief(lineup.brief);
     const rows=lineup.rows.map(row=>{
       const {position,key,work}=row;
       if(work)return {...row,entry:workflows.open(p,work.id)};
@@ -149,7 +155,9 @@ export function producerDesk(db,write,project,workflows,missions){
       if(waiting.has(position))return blocked('Waiting for a connected handoff in the Producer room.');
       if(options)return blocked('Keep both options together. Prepare this comparison from the lineup.');
       try{
-        const plan=standard(key,lineup.brief,media);
+        const brief=stepBrief(lineup.brief,row.direction);
+        const {omitted}=matchBrief(brief);
+        const plan=standard(key,brief,media);
         if(omitted.includes(plan.lead)||plan.jobs.some(([role])=>omitted.includes(role)))
           return blocked('Your brief excludes someone in this assignment. Review the team.');
         if(plan.lead&&plan.jobs.length<2||workflowMessage(plan).question.length>specialistMessageLimit)

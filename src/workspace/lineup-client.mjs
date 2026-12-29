@@ -1,5 +1,7 @@
 import {results} from './starting-teams-client.mjs';
 import {portableOrder} from './order-file.mjs';
+import {directionControl} from './step-brief-client.mjs';
+import {directionData,stepBrief} from './step-brief.mjs';
 import {startingTeams} from './starting-teams.mjs';
 import {matchPeople} from './team-matches.mjs';
 import {positivePitch} from './screen.mjs';
@@ -14,6 +16,8 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
   const search=el('search'),choices=el('add'),add=el('insert'),undo=el('undo');
   const preferences=JSON.parse(form.dataset.lnTargets);
   const existing=JSON.parse(form.dataset.lnSteps);
+  let directions=JSON.parse(form.dataset.lnDirections??'[]');
+  let controls=[];
   const key=root.dataset.wsId;
   const previous=[];
   let originalKind=kind.value;
@@ -78,7 +82,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     info.textContent='Team ready. Adjust the request, format or order before saving.';
     jump(brief);
   }});
-  const files=portableOrder(el('transfer'),{entries,labels,limit:stepLimit},()=>pending?null:{kind:kind.value,steps},next=>{
+  const files=portableOrder(el('transfer'),{entries,labels,limit:stepLimit},()=>pending?null:{kind:kind.value,steps},(next,appending)=>{
     const preset=startingTeams(catalog.workflows).find(row=>row.kind===next.kind&&
       row.steps.length===next.steps.length&&row.steps.every((key,i)=>key===next.steps[i]));
     kind.value=next.kind;
@@ -86,7 +90,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
       title:labels[next.kind]+' · Imported order',
       ask:'What should the team make, and what should someone experience?',
       check:'Review each assignment, its lead and its model in Producer room. Check the first output before passing it on.'
-    });
+    },appending?directions:[]);
   });
   function searchOptions(){
     const matches=filter(search.value);
@@ -103,8 +107,9 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     add.disabled=!choices.length||steps.length>=stepLimit;
     el('count').textContent=choices.length?choices.length+' choices · workflows and individuals':'No match. Try a shorter name.';
   }
-  function change(items,focus,move,key=''){
-    previous.push({steps,kind:originalKind,planKey});
+  function change(items,focus,move,key='',notes=[]){
+    previous.push({steps,kind:originalKind,planKey,directions});
+    directions=items.map((_,i)=>notes[i]??'');
     planKey=key;
     originalKind=kind.value;
     if(previous.length>40)previous.shift();
@@ -116,7 +121,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     const room=limits.get(JSON.stringify(steps)),capacity=el('capacity');
     capacity.hidden=!room||room.limit>=brief.maxLength;
     if(!capacity.hidden){
-      const size=brief.value.trim().length;
+      const size=stepBrief(brief.value.trim(),directions[room.step-1]?.trim()).length;
       capacity.textContent='To combine earlier answers in step '+room.step+', aim for '+room.limit+
         ' characters or fewer. '+(size<=room.limit?size+' used.':'You can keep all '+size+' characters and choose fewer answers in Producer.');
     }
@@ -128,7 +133,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     el('check').textContent=pass.check;
     el('use').disabled=steps.length===pass.steps.length&&steps.every((key,i)=>key===pass.steps[i]);
   }
-  brief.addEventListener('input',preview);
+  brief.addEventListener('input',()=>{preview();for(const control of controls)control.refresh();});
   el('use').onclick=()=>{
     const pass=firstPass(kind.value,brief.value);
     if(!pass)return;
@@ -205,6 +210,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
   function draw(focus,move){
     preview();
     list.replaceChildren();
+    controls=[];
     undo.disabled=!previous.length;
     save.disabled=!steps.length;
     team=selected(planKey);
@@ -239,12 +245,22 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
       }
       more.append(element('p',item.check));
       role.append(element('strong',item.name),element('p',item.lead,'ws-caption'),more);
+      const focus=directionControl(brief,i,item.name,directions[i]??'',value=>{
+        directions[i]=value;
+        preview();
+      });
+      controls.push(focus);
+      role.append(focus.detail);
       function adjust(symbol,name,delta){
         const b=button(symbol,()=>{
-          const next=steps.slice();
+          const next=steps.slice(),notes=steps.map((_,n)=>directions[n]??'');
           next.splice(i,1);
-          if(delta)next.splice(i+delta,0,key);
-          change(next,Math.min(i+delta,next.length-1),name);
+          const [text]=notes.splice(i,1);
+          if(delta){
+            next.splice(i+delta,0,key);
+            notes.splice(i+delta,0,text);
+          }
+          change(next,Math.min(i+delta,next.length-1),name,'',notes);
           info.textContent=item.name+(delta?' moved to step '+(i+delta+1)+'.':' removed. Undo to restore it.');
         });
         b.setAttribute('aria-label',name+' · '+(i+1)+' · '+item.name);
@@ -287,7 +303,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     const targets=targetKeys();
     const order=startingSteps(kind.value,brief.value,targets);
     if(record)change(order);
-    else{steps=order;draw();}
+    else{steps=order;directions=steps.map(()=>'');draw();}
     if(record)info.textContent=order.length?'Suggested '+order.length+' steps from the format and request. Undo restores your last order.':'Start adding your own people below.';
   }
   if(el('original')){
@@ -313,6 +329,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     if(!previous.length)return;
     const back=previous.pop();
     steps=back.steps;
+    directions=back.directions;
     planKey=back.planKey;
     originalKind=kind.value=back.kind;
     showName();dirty=true;draw();
@@ -325,18 +342,18 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
   add.onclick=()=>{
     const key=choices.value;
     if(!entries.has(key)||steps.length>=stepLimit)return;
-    change([...steps,key]);
+    change([...steps,key],undefined,undefined,'',directions);
     info.textContent='Added '+entries.get(key).name+' at step '+steps.length+'.';
     el('count').textContent=info.textContent;
   };
   searchOptions();
   ready=true;
-  if(existing){steps=existing;draw();}
+  if(existing){steps=existing;directions=steps.map((_,i)=>directions[i]??'');draw();}
   else suggest(false);
   form.onsubmit=async event=>{
     event.preventDefault();
     if(pending||save.disabled)return;
-    const input={request:key,kind:kind.value,title:title.value,brief:brief.value,steps,piece:form.dataset.lnPiece||null};
+    const input={request:key,kind:kind.value,title:title.value,brief:brief.value,steps,piece:form.dataset.lnPiece||null,...directionData(directions)};
     pending=true;
     form.inert=true;
     alert.textContent='';

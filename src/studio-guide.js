@@ -150,6 +150,9 @@
     ['Check the mode', 'Read the model names, shared text and mode. Draft missions wait for approval. Scoped YOLO can start permitted work as soon as it is queued.', '.pr-tag, [data-pr-form] aside'],
     ['Use the replies', 'Track each specialist below. When a mission finishes, open the editor to try its proposals. Pause updates stops the display only. Pause handoffs keeps later teams from starting.', '[data-pr-replies], [data-pr-refresh]']
   ]);
+  if (find('[data-lb-help], [data-wp-directions]')) add('Give each pass a job', [
+    ['One focus at a time', 'Add a direction to each step. For example, have a Storyboard Artist frame the whole room, then have the same artist draw the reaction close up. The shared brief stays with both.', '[data-wp-directions] summary, [data-lb-help]']
+  ]);
   if (find('[data-wp-panel]')) add('Keep the workflow', [
     ['Save your setup', 'Before sending, select regular steps and the answers to pass. Name the workflow here. Find it in My workflows to use it again with a fresh brief.', '[data-wp-panel] summary']
   ]);

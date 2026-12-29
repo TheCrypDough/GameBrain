@@ -30,7 +30,7 @@ export function patternLink(desk,e){
     <div class="ws-line"><span>Saved workflow</span><a href="?pattern=${pattern.id}">${e(pattern.name)}</a></div>
     ${ready?`<p>Restore all ${pattern.seats.length} steps and their handoffs. Review your choices before sending.</p>
       <div class="ws-line">
-        <button type="button" data-wp-use="${e(JSON.stringify(pattern.seats))}">Use saved handoffs</button>
+        <button type="button" disabled data-wp-use="${e(JSON.stringify(pattern.seats))}">Use saved handoffs</button>
         <button type="button" data-wp-clear hidden>Clear selections</button>
       </div>
       <p data-wp-status role="status" class="ws-caption"></p>`:
@@ -65,7 +65,7 @@ export function patternPage({saved,items,latest},e){
   return `<section class="ln-view wp-view">${nav}<h1>${e(saved.name)}</h1>
     <p>${saved.steps.length} ${saved.steps.length===1?'step':'steps'} · <a href="?open=${saved.source}">Original lineup</a></p>
     <p class="wp-skip"><a href="#new-workflow-run">Jump to the new brief ↓</a></p>
-    <div class="wp-review">
+    <div class="wp-review" data-wp-labels="${e(JSON.stringify(saved.steps.map(step=>title(step.key))))}">
       <div><h2>Who does what</h2>
         <ol class="wp-list">${saved.steps.map((step,i)=>card(step,i,e)).join('')}</ol>
       </div>
@@ -74,9 +74,14 @@ export function patternPage({saved,items,latest},e){
           <h2>Start a new run</h2>
           <label>Lineup title<input type="text" data-wp-title maxlength="100" required></label>
           <label>New brief<textarea data-wp-brief required rows="5" maxlength="420"></textarea></label>
-          <p class="ws-caption">Only this brief goes into the new lineup. Review models and handoffs in the Producer room before starting any work.</p>
+          <details class="lb-set" data-wp-directions>
+            <summary>Direct individual steps</summary>
+            <p class="ws-caption">Optional. Give each pass a different job while keeping the shared brief.</p>
+            <div data-wp-notes></div>
+          </details>
+          <p class="ws-caption">Review this brief, any step directions, models and handoffs in the Producer room before starting work.</p>
           <p role="alert" data-wp-error></p>
-          <button type="submit" class="ws-run" data-wp-create>Create private lineup →</button>
+          <button type="submit" class="ws-run" disabled data-wp-create>Create private lineup →</button>
         </form>
         ${latest.length?`<h2>Recent runs</h2>${latest.map(run=>`<p><a href="?room=${run.id}">${e(run.title)} · Lineup ${run.version}</a></p>`).join('')}`:''}
       </div>
