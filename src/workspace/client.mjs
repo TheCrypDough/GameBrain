@@ -1,3 +1,4 @@
+import {preciseControls} from './precise-client.mjs';
 import {correctBrief} from './correction-client.mjs';
 import {connectionPicker} from './connections/picker.mjs';
 import {crewPreview} from './connections/preview.mjs';
@@ -111,17 +112,26 @@ function assignOne(form){
   const kept=choiceEditor(panel,refresh);
   kept.mount(settings,limit,confirmed);
   const jobs=[[form.dataset.wsSolo,settings[0]?.job]];
-  const teaching=()=>purpose?.value==='teach';
+  const answer=purpose?preciseControls(form,purpose,refresh):()=>({valid:true,selection:{}});
   function refresh(){
-    const teach=teaching();
+    const teach=purpose?.value==='teach';
+    const {job,kind,valid}=answer();
+    const work=!kind&&!teach;
     for(const name of ['summary','lesson']){
-      $(name+'-work').hidden=teach;
+      $(name+'-work').hidden=!work;
       $(name+'-teach').hidden=!teach;
     }
-    const problem=teach?'':kept.refresh(text.value.trim(),jobs);
-    if(teach)panel.hidden=true;
-    $('leave',form).hidden=!teach||!kept.lines().length;
-    const msg=[text.value.trim(),...earlier(),...(teach?[]:kept.lines()),teach?purpose.dataset.teaching:form.dataset.wsFixed].filter(Boolean).join('\n');
+    if(purpose){
+      for(const key of ['choice','frame'])$('lesson-'+key).hidden=purpose.value!==key;
+      $('summary-focused').hidden=!kind;
+      $('summary-focused').textContent=job??'Set the timing for your question.';
+    }
+    const problem=work?kept.refresh(text.value.trim(),jobs):valid?'':'Enter the frame count and rate to preview the request.';
+    if(!work)panel.hidden=true;
+    $('leave',form).hidden=work||!kept.lines().length;
+    const notes=kind?[kind.goal,kind.test,purpose.dataset.person+' · '+job].join('\n'):
+      teach?purpose.dataset.teaching:form.dataset.wsFixed;
+    const msg=valid?[text.value.trim(),...earlier(),...(work?kept.lines():[]),notes].filter(Boolean).join('\n'):'';
     $('preview').textContent=msg;
     $('size').textContent=msg.length+' / '+max;
     for(const b of form.querySelectorAll('button[value]'))b.disabled=!!problem||msg.length>max;
@@ -136,7 +146,7 @@ function assignOne(form){
   const controls=()=>[text,...form.querySelectorAll('input,button,select')];
   let saved=false;
   window.addEventListener('beforeunload',event=>{
-    if(!saved&&(JSON.stringify(kept.selection().keep??[])!==JSON.stringify(confirmed??[])||text.value!==text.defaultValue||purpose&&!purpose.selectedOptions[0].defaultSelected||[...root.querySelectorAll('[data-ws-line]')].some(el=>el.checked!==el.defaultChecked))){event.preventDefault();event.returnValue=true;}
+    if(!saved&&(JSON.stringify(kept.selection().keep??[])!==JSON.stringify(confirmed??[])||text.value!==text.defaultValue||purpose&&!purpose.selectedOptions[0].defaultSelected||[...form.querySelectorAll('[data-clock] input')].some(n=>n.value!==n.defaultValue)||[...root.querySelectorAll('[data-ws-line]')].some(el=>el.checked!==el.defaultChecked))){event.preventDefault();event.returnValue=true;}
   });
   window.addEventListener('pageshow',event=>{
     if(!event.persisted)return;
@@ -149,7 +159,7 @@ function assignOne(form){
     event.preventDefault();
     if(text.disabled||!refresh())return;
     const draft=event.submitter?.value==='draft';
-    const plan={key:'solo',role:form.dataset.wsSolo,brief:text.value,...(teaching()?{teach:true}:kept.selection()),...handoff()};
+    const plan={key:'solo',role:form.dataset.wsSolo,brief:text.value,...(purpose?.value==='teach'?{teach:true}:purpose&&purpose.value!=='work'?answer().selection:kept.selection()),...handoff()};
     lockParts(true);
     for(const node of controls())node.disabled=true;
     try{

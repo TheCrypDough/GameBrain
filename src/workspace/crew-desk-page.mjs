@@ -1,3 +1,4 @@
+import {preciseOptions,timingBox} from './precise-page.mjs';
 import {specialistTeams,studioLeadership,findSpecialist} from '../specialist-roster.mjs';
 import {approvalWording} from './claims.mjs';
 import {sourceKey} from './handoff.mjs';
@@ -84,6 +85,10 @@ export function briefingDesk({crew,groups},base,e){
           <optgroup label="On your crew">${options(people)}</optgroup>
           <optgroup label="Invite another specialist">${options(others)}</optgroup>
         </select></label>
+        <label data-bd-kind hidden>Response<select data-bd-wish>
+          <option value="work">Make a proposal</option>${preciseOptions()}
+        </select></label>
+        ${timingBox()}
         <details data-bd-invite>
           <summary>Choose departments and a next step</summary>
           <label class="bd-check"><input type="checkbox" data-bd-all> All department heads</label>

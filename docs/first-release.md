@@ -381,6 +381,15 @@ Select up to six details from different departments. The desk suggests leads fro
 
 Only the selected details carry into the new question. Check them for private text before continuing. Choose whether to include any guests. **Save for review** makes another private workflow and leaves the roster and its original replies intact. Review the models, messages and approval settings there.
 
+#### Ask for one choice or a frame
+
+On a specialist’s assignment, in **Crew desk** or when replying to one speaker in **Studio conversation**, choose the answer you need.
+
+- **Recommend one choice** asks for one option, the reason, the trade-off and a test. Explain your alternatives or what needs to stay fixed.
+- **Pick an exact frame** takes the number of frames and the frame rate. Enter 48 frames and 24 fps for a two-second shot. Counting starts at 0 and ends at 47. Name the event to time. A specialist can propose a frame or return **Need input**. Check the proposal against the action. A number inside the range can still be wrong.
+
+The frame line carries the rate and range with it when shared. Rates are decimal, up to three places. This clock is local to your question. It does not move the edit or change any Director notes. **Record your decision** opens your private result. Only **Completed** closes the question. Review and release permissions remain separate.
+
 #### Talk to a production team
 
 After a **connected** mission, open **Studio conversation** from its workflow or mission. Independent replies stay with their original tasks. The room follows one particular run, even when several teams use the same workflow.

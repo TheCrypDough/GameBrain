@@ -145,6 +145,93 @@ test('a producer rehearsal binds both teams, commits once and keeps notes off th
   assert.throws(()=>book.save(p,{source,stamp}));
 });
 
+test('a frame question validates the range and keeps the clock when you pass on one line',async()=>{
+  const role=findSpecialist('controls-designer'),skill=roleSkill(role.id).pin;
+  const approved={shape:'frameRequest',role:role.id,shared:'Land on a rooftop.',
+    ask:role.name+' · Pick one zero-based frame for the requested action. Range 0 to 47 at 23.976 fps.'};
+  const run=(frame,connected=false,patch)=>produceContribution({approved:{...approved,...patch},
+    role,skill,work:{roleId:role.id},guides:[],digest:fingerprint,connected,model:fixture(async({format,messages})=>{
+      assert.match(JSON.parse(messages[1].content).stage,/0 to 47 at 23\.976 fps/u);
+      assert.equal(!!format.properties.frame?.pattern,!connected);
+      return respond({...Object.fromEntries(format.required.map(id=>[id,textFor(id)])),frame});
+    })});
+  for(const value of ['-1','48','2.4','20 ms',null,42,'01','12\n'])await assert.rejects(run(value,true));
+  for(const value of ['0','47','Need input']){
+    const {answer,data}=await run(value,true);
+    const row={state:'completed',answer,shape:approved.shape,result:JSON.stringify(data)};
+    const {fields}=readContribution(row);
+    assert.equal(fields.frame,(value==='Need input'?value:'Frame '+value)+' · 23.976 fps · 0–47');
+    data.contribution.fields.frame='Frame 48 · 23.976 fps · 0–47';
+    assert.equal(readContribution({...row,result:JSON.stringify(data),answer:answer.replace(fields.frame,data.contribution.fields.frame)}),null);
+  }
+  const prior=await run('30');
+  const revision={old:prior.data.contribution.fields,field:'frame'};
+  const changed=await run('31',false,{revision,shared:prior.answer,ask:'Change to frame 31.'});
+  assert.equal(changed.data.contribution.fields.frame,'Frame 31 · 23.976 fps · 0–47');
+});
+
+test('ask one specialist for an exact frame or a choice and close the question yourself on a phone',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
+  const {s,p,runner,worker,scopeId}=await localCrewHost(t,'board',false,'mission',data=>{
+    if(Object.hasOwn(data,'frame'))data.frame='30';
+  });
+  const book=s.workflows,role='animator',need={type:'frame',frames:48,fps:24};
+  const plan={key:'solo',role,brief:'Land.'};
+  const write=extra=>book.save(p,{request:randomUUID(),parent:null,plan:{...plan,...extra}});
+  for(const invalid of [null,{},'choice',{type:'constructor'},{...need,fps:'24'},{...need,frames:1.5},
+    {...need,fps:29.9701},{...need,frames:0},{...need,frames:1000001},{...need,delay:1}])
+    assert.throws(()=>write({need:invalid}),{status:400});
+  for(const extra of [{teach:true},{keep:[]}])assert.throws(()=>write({need,...extra}),{status:400});
+  const {page,errors}=await visit(t,s,p,write({}).id,true);
+  const project=page.url().split('/workspace/')[0];
+  await page.goto(project+'/workspace?solo='+role);
+  const get=k=>page.locator('[data-ws-'+k+']');
+  const save=get('solo').locator('button[value=save]');
+  await get('purpose').selectOption('frame');
+  await page.locator('#ws-brief').fill('Land on 30. Which frame gets control?');
+  await page.locator('[data-count]').fill('48');
+  assert.equal(await save.isDisabled(),true);
+  await page.locator('[data-fps]').fill('24');
+  const question=await get('preview').textContent();
+  assert.match(question,/0 to 47 at 24 fps/u);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await save.tap();
+  await page.waitForURL(/\/workspace\/[a-f0-9-]{36}$/u);
+  const id=page.url().split('/').at(-1),reviewDraft=studioWorkReview(s,p,'workflow.'+id);
+  assert.deepEqual(book.open(p,id).plan.need,need);
+  assert.equal(reviewDraft.question,question);
+  assert.deepEqual(reviewDraft.shapes,{[role]:'frameRequest'});
+  assert.equal(book.details(p,id).threads.length,0);
+  const turn=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+    roleIds:[role],studioWork:reviewDraft.subject,reviewDraft,question},()=>{});
+  s.missions.authorize(p,turn,'mission',s.missions.details(p,turn).reviewKey);
+  for(let i=0;i<6&&await worker.tick();i++)await runner.stop();
+  assert.equal(book.details(p,id).threads[0].tasks[0].contribution.fields.frame,'Frame 30 · 24 fps · 0–47');
+  await page.reload();
+  const state=page.locator('[data-question-state]');
+  assert.match(await state.innerText(),/Open/u);
+  const decision=get('decision');
+  await decision.locator('select[name=state]').selectOption('complete');
+  await decision.locator('textarea').fill('Keep this timing for rehearsal.');
+  await get('decide').tap();
+  await state.getByText(/Closed by you/u).waitFor();
+  await page.getByRole('link',{name:'Edit a copy',exact:true}).tap();
+  await page.waitForURL(url=>url.search.length>0);
+  await get('size').filter({hasText:/\/ 1600/u}).waitFor();
+  assert.equal(await get('purpose').inputValue(),'frame');
+  assert.equal(await get('preview').textContent(),question);
+  await get('purpose').selectOption('choice');
+  await page.locator('#ws-brief').fill('Choose a cue. Shadow or footstep?');
+  await save.tap();
+  await page.waitForURL(/\/workspace\/[a-f0-9-]{36}$/u);
+  const next=page.url().split('/').at(-1);
+  const draft=studioWorkReview(s,p,'workflow.'+next);
+  assert.equal(draft.shapes[role],'choiceRequest');
+  assert.doesNotMatch(draft.question,/Range|Land on|rehearsal/u);
+  assert.match(await state.innerText(),/Open/u);
+  assert.deepEqual(errors,[]);
+});
+
 test('Crew desk carries selected fields from different departments into a suggested leadership meeting on a phone',
  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
   const {s,p,runner,worker}=await localCrewHost(t,'board',false,'yolo');
@@ -212,11 +299,15 @@ test('Crew desk carries selected fields from different departments into a sugges
   assert.equal(book.desk.send(p,sent),workflow);
   assert.equal(book.collaborations.parent(p,workflow).id,crew);
   assert.equal(studioWorkReview(s,p,'workflow.'+workflow).question,question);
+  assert.throws(()=>preview({...input,need:{type:'choice'}}),{status:400});
   const solo={...input,to:'animator',target:null,heads:null};
   const single=preview(solo);
   assert.deepEqual(single.guests,[]);
   const id=book.desk.send(p,{...attempt(),input:solo,guests:[],stamp:single.stamp});
   assert.equal(book.open(p,id).plan.jobs[0][0],'animator');
+  const decide={...solo,need:{type:'choice'}},stampChoice=preview(decide);
+  assert.notEqual(stampChoice.stamp,single.stamp);
+  assert.match(stampChoice.question,/Recommend one direction/u);
   assert.deepEqual(errors,[]);
 });
 
@@ -4650,6 +4741,10 @@ test('a connected production team discusses the exact take, drafts a lead review
   assert.ok(!s.missions.details(p,single).meetingRoom);
   const follow={key:'follow-meeting',turn,who:null,teach:false,brief:'Test a different lens.',selected:[]};
   const write=changes=>s.workflows.save(p,{request:randomUUID(),parent:saved.id,plan:{...follow,...changes}});
+  assert.throws(()=>write({need:{type:'choice'}}),{status:400});
+  assert.throws(()=>write({who:lead,need:{type:'choice'},teach:true}),{status:400});
+  const what=write({who:lead,need:{type:'choice'}});
+  assert.equal(studioWorkReview(s,p,'workflow.'+what.id).shapes[lead],'choiceRequest');
   assert.throws(()=>write({turn:single}),{status:404});
   assert.throws(()=>write({who:'voxel-specialist'}),{status:400});
   assert.throws(()=>write({brief:'No '+findSpecialist(lead).name+'.'}),{status:400});
@@ -4703,6 +4798,7 @@ test('a reply from a conversation quotes exact proposal fields and preserves an 
   assert.ok(note.question.includes(brief));
   assert.equal(s.missions.list(p,10).length,1);
   await page.locator('[data-room-parent]').tap();
+  await el('history').waitFor();
   assert.match(await el('history').textContent(),/Explain how to hold/u);
   const data={key:'follow-meeting',turn,who:null,brief:'Make this readable on a phone.',teach:false,selected:[ref]};
   const save=(plan,request=randomUUID())=>s.workflows.save(p,{request,parent:saved.id,plan});

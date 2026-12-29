@@ -54,7 +54,7 @@ export function crewDesk(db,write,{staff,lineups,collaborations,project,details,
     return {crew,groups};
   }
   function planFor(p,input){
-    fields(input,'crew','brief','to','take','heads','target');
+    fields(input,'crew','brief','to','take','heads','target',...(Object.hasOwn(input,'need')&&input.to!=='meeting'?['need']:[]));
     const {crew:origin,to,take,heads,target}=input;
     if(!uuid(origin)||!Array.isArray(take)||take.length<1||take.length>6||!take.every(key=>typeof key==='string'))
       throw new StudioError('Select one to six proposal fields.');
@@ -70,7 +70,7 @@ export function crewDesk(db,write,{staff,lineups,collaborations,project,details,
     }else{
       if(typeof to!=='string'||heads!==null||target!==null||!findSpecialist(to)||matchBrief(brief).omitted.includes(to))
         throw new StudioError('Choose a recipient the question allows.');
-      plan=individualPlan(to,brief);
+      plan=individualPlan(to,brief,false,input.need);
     }
     plan.inputs=inputs;
     const {question}=draft(plan);

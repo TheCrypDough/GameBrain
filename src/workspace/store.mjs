@@ -1,3 +1,4 @@
+import {preciseJob,answerKinds} from './precise.mjs';
 import {phrases,omitLine,offBrief} from './wording.mjs';
 import {draftStamp} from './critique-store.mjs';
 import {inviteDepartments} from './meeting.mjs';
@@ -104,9 +105,15 @@ function draft(plan){
     Object.fromEntries(jobs.map(([id,work])=>[id,findSpecialist(id).name+' · '+work])));
 }
 
-export function individualPlan(role,brief,teach=false){
+export function individualPlan(role,brief,teach=false,need=undefined){
   const member=findSpecialist(role);
   check(member,'Choose someone from the Studio team.');
+  if(need!==undefined){
+    const job=preciseJob(need);
+    check(!teach&&job,'Choose one response. For timing, supply a frame count and frame rate.');
+    const {goal,test}=answerKinds[need.type];
+    return {key:'solo',title:member.name,lead:null,jobs:[[role,job]],brief,goal,test,need};
+  }
   if(teach)return {key:'solo',title:member.name,lead:null,jobs:[[role,lessonJob]],brief,
     goal:lessonGoal,test:lessonTest,teach:true};
   const skill=roleSkill(role);
@@ -121,7 +128,7 @@ export function standard(key,brief,media){
   return {key,title,lead,jobs,brief,goal,test};
 }
 export function prepared(plan){
-  if(!plan.lead)return {key:'solo',role:plan.jobs[0][0],brief:plan.brief,...(plan.teach&&{teach:true}),
+  if(!plan.lead)return {key:'solo',role:plan.jobs[0][0],brief:plan.brief,...(plan.teach&&{teach:true}),...(plan.need&&{need:plan.need}),
     ...(plan.locks&&{keep:triples(plan.locks)})};
   const {title,locks,sequence,...fields}=plan;
   return {...fields,...(locks&&{keep:triples(locks)}),...(sequence&&{passes:connectionFields(sequence)})};
@@ -130,8 +137,8 @@ export function prepared(plan){
 function definition(data){
   if(data?.key==='solo'){
     const keeping=Object.hasOwn(data,'keep');
-    fields(data,'key','role','brief',...(data.teach===true?['teach']:[]),...(keeping&&!data.teach?['keep']:[]));
-    const solo=individualPlan(data.role,clean(data.brief,'Request',briefLimit),data.teach);
+    fields(data,'key','role','brief',...(data.teach===true?['teach']:[]),...(Object.hasOwn(data,'need')?['need']:keeping&&!data.teach?['keep']:[]));
+    const solo=individualPlan(data.role,clean(data.brief,'Request',briefLimit),data.teach,data.need);
     const plan=keeping?protectFields(solo,data.keep):solo;
     check(draft(plan).question.length<=specialistMessageLimit,'Shorten the request to fit one Canvas message.');
     return plan;
@@ -208,10 +215,10 @@ export function projectWorkflows(db,write,project,revision){
   }
   function followMeeting(p,parent,data,prior){
     const include=Object.hasOwn(data,'directions');
-    fields(data,'key','turn','who','brief','selected','teach',...(include?['directions']:[]));
+    fields(data,'key','turn','who','brief','selected','teach',...(Object.hasOwn(data,'need')?['need']:[]),...(include?['directions']:[]));
     const {turn,who,selected,teach}=data;
     check(uuid(parent)&&uuid(turn)&&typeof teach==='boolean'&&Array.isArray(selected)&&
-      (who===null?!teach:typeof who==='string'),'Choose this meeting or one of its speakers.');
+      (who===null?!teach&&!Object.hasOwn(data,'need'):typeof who==='string'),'Choose this meeting or one of its speakers.');
     const brief=clean(data.brief,'Question',briefLimit);
     const source=details(p,parent,turn);
     const thread=source.threads.find(item=>item.mission===turn&&item.connected);
@@ -221,7 +228,7 @@ export function projectWorkflows(db,write,project,revision){
     if(who){
       check(thread.tasks.some(item=>item.role===who),'Choose one person from this conversation.');
       check(!matchBrief(brief).omitted.includes(who),'Choose a speaker you have not excluded.');
-      plan=individualPlan(who,brief,teach);
+      plan=individualPlan(who,brief,teach,data.need);
     }else if(!previous.meeting){
       check(repeatableTeam(previous),'Choose an individual to follow up on a custom assignment.');
       const {key,lead}=previous;
@@ -330,6 +337,7 @@ export function projectWorkflows(db,write,project,revision){
         }
       }
       if(plan.teach)check(!Object.hasOwn(body,'stage'),'Save this lesson outside the production lineup.');
+      if(plan.need)check(!Object.hasOwn(body,'stage'),'Save this question outside the production lineup.');
       if(hasInputs){
         check(parent!==null,'Choose a previous workflow.');
         // Retried saves must work even when a newer mission has pushed
@@ -464,6 +472,7 @@ export function projectWorkflows(db,write,project,revision){
       const child=open(p,follow.id);
       const {plan}=child;
       if(child.revised||plan.discussion?.workflow!==id||plan.discussion?.turn!==turn)continue;
+      if(plan.need)follow.question=child.latest?.state==='complete'?'closed':'open';
       const result=last.get(p,'workflow.'+follow.id,draft(plan).question);
       if(!result)continue;
       const thread=details(p,follow.id,result.mission).threads.find(row=>row.mission===result.mission);

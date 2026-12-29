@@ -6,6 +6,9 @@
   overflow-wrap:anywhere;
 }
 .ws [hidden] { display:none!important }
+.ws [data-clock]:not([hidden]) { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:12px;align-items:end }
+.ws [data-clock] input { width:100%;min-width:0;font-variant-numeric:tabular-nums }
+.ws [data-precise-help] { margin-block:8px 14px }
 .ws :is(header,nav,section,div,ol,li,form,label,input,textarea,select,button,details) { min-width:0; max-width:100% }
 .ws :is(ol,li,p,h1,h2,h3,h4,details,summary,form,blockquote) { padding:0; margin:0; border:0; background:none }
 .ws :is(ol,li) {list-style:none}

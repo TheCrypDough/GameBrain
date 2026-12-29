@@ -1,3 +1,5 @@
+import {answerKinds} from './precise.mjs';
+import {preciseOptions,timingBox} from './precise-page.mjs';
 import {correctionForm,correctionNote} from './correction-page.mjs';
 import {payoffLink} from '../figure/payoff-crew.mjs';
 import {teamLink} from '../figure/inside-crew-page.mjs';
@@ -184,6 +186,7 @@ function soloBrief(view,base,e){
   const {title,jobs,test,brief,goal}=source;
   const lesson=individualPlan(solo,brief,true);
   const teaching=!view.lineup&&!!(view.coaching&&!view.coaching.work||copy&&previous.plan.teach);
+  const need=copy&&!view.lineup?previous.plan.need:undefined;
   const notes=plan=>[plan.goal,plan.test,title+' · '+plan.jobs[0][1]].join('\n');
   const fixed=notes({goal,test,jobs});
   const choices=(rows,check)=>`<ol>${rows.map(([,label,,guide],i)=>`<li><span class="ws-counter">${pad(i+1)}</span>
@@ -196,19 +199,21 @@ function soloBrief(view,base,e){
       <h1>${e(title)}</h1>
       ${assigned&&!includeJob?`<p data-mt-task>Planned job · ${e(assigned)}</p>
         <p class="ws-caption">Your question is long. To include the job, shorten the request and add the part you want to share.</p>`:''}
-      <p data-ws-summary-work${teaching?' hidden':''}>${e(jobs[0][1])}</p>
+      <p data-ws-summary-work${teaching||need?' hidden':''}>${e(jobs[0][1])}</p>
       <p data-ws-summary-teach${teaching?'':' hidden'}>${e(lesson.jobs[0][1])}</p>
+      <p data-ws-summary-focused hidden></p>
       ${chooseParts(view,base,e)}
       <form method="post" data-ws-solo="${e(solo)}" data-ws-parent="${previous?.id??''}" data-ws-max="${specialistMessageLimit}" data-ws-fixed="${e(fixed)}">
         ${view.lineup?'':`<label class="ws-purpose">How can I help?
-          <select data-ws-purpose data-teaching="${e(notes(lesson))}">
-            <option value="work"${teaching?'':' selected'}>Make a proposal</option>
+          <select data-ws-purpose data-person="${e(title)}" data-teaching="${e(notes(lesson))}">
+            <option value="work"${teaching||need?'':' selected'}>Make a proposal</option>
             <option value="teach"${teaching?' selected':''}>Teach me</option>
-          </select></label>`}
+            ${preciseOptions(need)}
+          </select></label>${timingBox(need)}`}
         <label for="ws-brief">What would you like back?</label>
         <textarea id="ws-brief" required rows="4" maxlength="${briefLimit}" dir="auto" placeholder="Name the result, the context and one thing to keep fixed.">${e(brief)}</textarea>
         <div data-ws-choices="${e(JSON.stringify({settings:choiceFields(source),limit:lockLimit,confirmed:view.confirmed}))}">${fixedPanel()}</div>
-        <p class="ws-caption" data-ws-leave hidden>Fixed proposal details stay out of lessons. Switch back to Make a proposal to use them.</p>
+        <p class="ws-caption" data-ws-leave hidden>Fixed proposal details stay out of lessons and focused questions. Switch back to Make a proposal to use them.</p>
         <div class="ws-buttons">
           <button class="ws-main" value="draft">${capabilities.chat?'Save and preview in Canvas':'Save and draft a note'} →</button>
           <button value="save">Save only</button>
@@ -220,8 +225,9 @@ function soloBrief(view,base,e){
       <p class="ws-caption">Saving is private. Nothing goes to a model until you send from Canvas.${capabilities.chat?'':' Team chat is off.'}</p>
     </div>
     <div class="ws-list"><h2>What to expect</h2>
-      <div data-ws-lesson-work${teaching?' hidden':''}>${choices(specialty(solo),test)}</div>
+      <div data-ws-lesson-work${teaching||need?' hidden':''}>${choices(specialty(solo),test)}</div>
       <div data-ws-lesson-teach${teaching?'':' hidden'}>${choices(lessonFields.slice(0,3),lesson.test)}</div>
+      ${view.lineup?'':Object.entries(answerKinds).map(([kind,rule])=>`<div data-ws-lesson-${kind} hidden>${choices(rule.fields.slice(0,3),rule.test)}</div>`).join('')}
       <a href="${base}/workspace?person=${e(solo)}">See team workflows with this person →</a>
     </div>
   </section>`;
@@ -338,6 +344,9 @@ function detail(view,base,e){
     ${trialPanel(view.replay,base,e)}
     ${view.replay?`<details><summary>Full team brief</summary><p class="ws-pre" dir="auto">${e(brief)}</p></details>`:
       brief?`<p class="ws-pre" dir="auto">${e(brief)}</p>`:''}
+    ${plan.need?`<div class="ws-next" data-question-state><strong>${answerKinds[plan.need.type].heading} · ${latest?.state==='complete'?'Closed by you':'Open'}</strong>
+      <p>${e(plan.jobs[0][1])}</p>
+      <p class="ws-caption">A reply is a proposal. <a href="#creator-decision">Record your decision</a> and mark it completed to close this question.</p></div>`:''}
     ${plan.teach?'<p class="ws-caption">Save a copy before trying the lesson. Change one thing at a time. To undo the experiment, use your original settings or reopen the copy.</p>':''}
     ${plan.directions?`<div data-shared-decisions>
       <h3>Decisions for this request</h3>
@@ -356,10 +365,10 @@ function detail(view,base,e){
       ${makeLink(view,base)}
       ${key==='combat'?`<a class="ws-run" href="${base}/encounters?from=${id}">Encounter Studio →</a>`:''}
       ${key==='online'?`<a class="ws-run" href="${base}/parties/work/${id}">Set up party play →</a>`:''}
-      ${['animate','wardrobe','drape','characters','model','portrait'].includes(key)||single&&!plan.teach&&['animator','character-modeler','rigging-specialist','fashion-and-costume-designer'].includes(plan.jobs[0][0])?
+      ${['animate','wardrobe','drape','characters','model','portrait'].includes(key)||single&&!plan.teach&&!plan.need&&['animator','character-modeler','rigging-specialist','fashion-and-costume-designer'].includes(plan.jobs[0][0])?
         `<a class="ws-run" href="${base}/actors?from=${id}">Performance Studio →</a>`:''}
       <a class="ws-run" data-sheet-link href="${base}/workspace/${id}/sheet">Production sheet →</a>
-      ${single&&!plan.teach&&jobs[0][0]==='cel-animator'?`<a class="ws-run" href="${base}/cels?from=${id}">Open Cel Studio</a>`:''}
+      ${single&&!plan.teach&&!plan.need&&jobs[0][0]==='cel-animator'?`<a class="ws-run" href="${base}/cels?from=${id}">Open Cel Studio</a>`:''}
       ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${['cel','duet','miniature','systems','sprites','scroll','stealth','shooter','life','voxel','quest','habitat','flyover','lookdev'].includes(key)?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
       ${!plan.meeting?.all&&canRepeat(plan)?`<a href="${url}&amp;keep=1" data-ws-repeat>Edit a copy with fixed choices${plan.sequence?' and no connections':''}</a>`:''}
       ${plan.meeting?.all?`<a href="${base}/workspace?meeting=${id}">Edit the meeting question</a>`:
@@ -377,7 +386,7 @@ function detail(view,base,e){
     <div class="ws-list">
       ${decisionsPanel(details,e)}
       ${!single?sequencePanel(entry,e):''}
-      <h2>${plan.teach?'Personal lesson':single?'Individual assignment':'Team handoff'}</h2>
+      <h2>${plan.teach?'Personal lesson':plan.need?'Specialist question':single?'Individual assignment':'Team handoff'}</h2>
       <p>${e(goal)}</p>
       ${lead?`<p>Led by <a href="${base}/team/${lead}">${e(findSpecialist(lead).name)}</a></p>`:''}
       <ol>${jobs.map(([role,ask],i)=>{

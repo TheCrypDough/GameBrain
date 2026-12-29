@@ -1,3 +1,4 @@
+import {preciseControls} from './precise-client.mjs';
 import {carryMeeting} from './meeting-client.mjs';
 
 const colors=['sage','sun','sky','rose'];
@@ -196,10 +197,14 @@ function followupCards(output,project){
     input.dir='auto';
     const replies=el('div');
     const link=el('a');
-    card.append(top,input,replies,link);
+    const result=el('a');
+    result.href=path+'#creator-decision';
+    card.append(top,input,replies,link,result);
     const displayed=new Map();
     let previous;
-    function update({reply}){
+    function update({reply,question}){
+      result.hidden=!question;
+      result.textContent=question==='closed'?'Closed by you · Read decision →':'Open question · Record result →';
       const signature=JSON.stringify(reply??null);
       if(previous===signature)return;
       previous=signature;
@@ -259,12 +264,14 @@ function replies(root,read,form,session){
   const history=read('history'),base=root.dataset.path+'/workspace';
   const returns=followupCards(read('return'),root.dataset.path);
   let writing=false,busy=false,saved=false,signature;
+  const answer=preciseControls(root,how,sync);
   const directions=chooseDirections(read,base+'/'+session.id+'?directions='+session.mission,sync);
   function sync(){
     read('how').hidden=!who.value;
+    const {valid}=answer(!!who.value);
     read('length').textContent=text.value.length+' / 420';
     read('quote').disabled=busy||!!text.value.trim();
-    save.disabled=busy||directions.loading()||!writing||!text.value.trim()||!!form.dataset.stale;
+    save.disabled=busy||!valid||directions.loading()||!writing||!text.value.trim()||!!form.dataset.stale;
   }
   function mode(reply){
     if(busy)return;
@@ -308,8 +315,10 @@ function replies(root,read,form,session){
   ask.onsubmit=async event=>{
     event.preventDefault();
     if(busy||directions.loading()||!writing||saved||!text.value.trim()||form.dataset.stale)return;
+    const {valid,selection}=answer(!!who.value);
+    if(!valid)return;
     const plan={key:'follow-meeting',turn:session.mission,who:who.value||null,
-      brief:text.value,teach:!!who.value&&how.value==='learn',
+      brief:text.value,...selection,teach:!!who.value&&how.value==='learn',
       selected:JSON.parse(form.elements.namedItem('selection').value)};
     const ids=directions.ids();
     if(ids.length)plan.directions=ids;
@@ -318,7 +327,7 @@ function replies(root,read,form,session){
     busy=true;
     trouble.hidden=true;
     text.disabled=who.disabled=how.disabled=save.disabled=true;
-    read('decisions').inert=form.querySelector('.tk-chat').inert=true;
+    read('decisions').inert=root.querySelector('[data-precise]').inert=form.querySelector('.tk-chat').inert=true;
     save.textContent='Saving for review…';
     try{
       const response=await fetch(base+'/save',{method:'POST',redirect:'error',
@@ -338,7 +347,7 @@ function replies(root,read,form,session){
       if(!saved){
         busy=false;
         text.disabled=who.disabled=how.disabled=false;
-        read('decisions').inert=form.querySelector('.tk-chat').inert=false;
+        read('decisions').inert=root.querySelector('[data-precise]').inert=form.querySelector('.tk-chat').inert=false;
         save.textContent='Save follow-up for review →';
         sync();
       }
