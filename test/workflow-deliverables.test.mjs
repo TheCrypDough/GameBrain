@@ -678,6 +678,24 @@ test('edit round previews original and combined, keeps each contribution and rev
   assert.equal(duel.kind,'compare');
   assert.deepEqual(duel.pair.A,{...all.pair.A,first:10});
   assert.deepEqual(duel.pair.B,{...all.pair.A,second:10});
+  const {verify}=await import('../src/exposure/sheets.mjs');
+  function saveChoice(settings,choice,request=randomUUID()){
+    return book.exposure.save(p,source,{settings,choice,request,facts:verify(key,settings).facts,wire:false,replace:false});
+  }
+  const choice={kind:'proposal',id,answer:first.compare,side:'A'};
+  const request=randomUUID();
+  for(const bad of [null,[],{...choice,author:'Mine'},{...choice,id:[id]},{...choice,side:'C'}]){
+    assert.throws(()=>saveChoice(duel.pair.A,bad,request),{status:400});
+  }
+  assert.throws(()=>saveChoice(duel.pair.B,choice,request),{status:409});
+  assert.throws(()=>saveChoice(all.pair.A,{...choice,answer:card.all},request),{status:409});
+  const chosen=saveChoice(duel.pair.A,choice,request);
+  const record=book.choices.card(p,book.open(p,chosen.id));
+  assert.deepEqual(record.people.map(r=>r.role),[leadRole]);
+  assert.equal(record.side,'A');
+  assert.throws(()=>saveChoice(duel.pair.A,{...choice,answer:card.people[0].receipt,side:'B'},request),{status:409});
+  assert.throws(()=>book.exposure.save(p,source,{request,settings:duel.pair.A,
+    facts:verify(key,duel.pair.A).facts,wire:false,replace:false}),{status:409});
   const duo=reopen(first.mix);
   assert.deepEqual(duo.pair.B,{...all.pair.A,first:10,second:10});
   await page.goto(path);
@@ -697,11 +715,30 @@ test('edit round previews original and combined, keeps each contribution and rev
   const child=new URL(page.url()).pathname.split('/').at(-1);
   assert.equal(book.open(p,child).parent,source);
   assert.deepEqual(book.exposure.inspect(p,child).saved.settings,all.pair.B);
+  const kept=page.locator('[data-kept-choice]');
+  await kept.waitFor();
+  const people=book.choices.card(p,book.open(p,child)).people;
+  assert.deepEqual(people.map(a=>a.role),roles);
+  assert.deepEqual(people.map(a=>a.change),all.authors.map(a=>a.pick));
+  assert.equal(await kept.locator('a[href*="/team/"]').count(),3);
+  assert.doesNotMatch(await kept.innerText(),/Private blocking/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
   const task=book.details(p,id).threads[0].tasks.find(row=>row.role===leadRole);
   const correction=book.save(p,{parent:id,request:randomUUID(),
     plan:{key:'correct',task:task.id,stamp:draftStamp(task),text:'Reconsider the opening hold.'}});
   const updated=book.edits.summary(p,id);
   assert.equal(updated.people[0].correction,correction.id);
+  assert.deepEqual(saveChoice(duel.pair.A,choice,request),chosen);
+  assert.throws(()=>saveChoice(duel.pair.A,choice),{status:409});
+  await kept.locator('a[href$="?history=1"]').tap();
+  await page.locator('[data-choice-history]').waitFor();
+  await v('B').waitFor();
+  assert.equal(await v('B').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('[data-rl=credit]').count(),0);
+  assert.equal(await v('rows').locator('tr').count(),3);
+  assert.deepEqual(book.choices.history(p,book.exposure.inspect(p,child),'exposure').pair,all.pair);
+  assert.equal((await page.request.get(url+'?history=1')).status(),404);
+  assert.equal((await page.request.get(url+'?history=1&proposal='+id)).status(),400);
   for(const receipt of [card.all,first.compare,first.mix,card.people[0].receipt]){
     assert.throws(()=>reopen(receipt),{status:409});
   }
@@ -839,13 +876,20 @@ test('editor proposals let a creator try the exact recommendation on a phone and
   assert.equal(await field('text').inputValue(),A.text);
   await v('A').tap();
   assert.equal(await field('first').inputValue(),'8');
+  assert.ok(await page.locator('[data-rl=credit]').isHidden());
   await v('B').tap();
   assert.equal(await field('first').inputValue(),String(B.first));
+  const credit=page.locator('[data-rl=credit]');
+  assert.ok(await credit.isVisible()&&await credit.isChecked());
   await page.locator('[data-rl=save]').tap();
   await page.waitForURL(u=>!u.pathname.endsWith('/exposure'));
   const child=new URL(page.url()).pathname.split('/').at(-1);
   assert.equal(book.open(p,child).parent,source);
   assert.deepEqual(book.exposure.inspect(p,child).saved.settings,B);
+  const card=book.choices.card(p,book.open(p,child));
+  assert.equal(card.side,'B');
+  assert.deepEqual(card.people,[{role,name:findSpecialist(role).name,change:first}]);
+  assert.doesNotMatch(JSON.stringify(card),/Orchard|Hidden studio/);
   const correction=book.save(p,{parent:id,request:randomUUID(),
     plan:{key:'correct',task:task.id,stamp:draftStamp(task),text:'Try an earlier exit instead.'}});
   assert.equal(book.edits.summary(p,id).correction,correction.id);
@@ -922,10 +966,30 @@ test('try a direct recommendation on the saved take, keep unshared words local a
   assert.equal(await input('first').inputValue(),'8');
   assert.equal(await input('text').inputValue(),'Mint <b> Orchard');
   assert.match(await page.locator('[data-checked-result]').innerText(),/Studio check · B/);
+  const credit=page.locator('[data-rl=credit]');
+  assert.ok(await credit.isVisible()&&await credit.isChecked());
   assert.equal(await page.locator('[data-rl=single]').isVisible(),false);
   await input('first').fill('10');
   assert.match(await page.locator('[data-rc-state]').innerText(),/separate draft/);
   assert.ok(await page.locator('[data-rl=single]').isVisible());
+  assert.ok(await credit.isHidden());
+  await input('first').fill('8');
+  assert.ok(await credit.isVisible());
+  await credit.uncheck();
+  const save=async()=>{
+    await page.locator('[data-rl=save]').tap();
+    await page.waitForURL(u=>!u.pathname.endsWith('/exposure'));
+    return book.open(p,new URL(page.url()).pathname.split('/').at(-1));
+  };
+  const independent=await save();
+  assert.equal(book.choices.card(p,independent),undefined);
+  await page.goto(choice.href);
+  await v('B').waitFor();
+  await credit.check();
+  const linked=await save();
+  assert.match(await page.locator('[data-kept-choice]').innerText(),/recommended your version B/);
+  assert.equal(book.choices.card(p,linked).kind,'pair');
+  assert.equal(book.choices.card(p,linked).people[0].change,undefined);
   await page.goto(path.href);
   await page.locator('[data-rc-recheck]').first().tap();
   const correction=page.locator('[data-ws-correct]');

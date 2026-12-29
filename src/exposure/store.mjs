@@ -14,8 +14,9 @@ export const exposureSchema=`
   PRAGMA user_version=222;
 `;
 
-export function exposureSheets(db,write,open,keep){
+export function exposureSheets(db,write,open,keep,choices){
   return studyAssignments(db,write,open,keep,{
+    choices,editor:'exposure',
     topics:styleTeams.filter(t=>Object.hasOwn(sheets,t.key)||Object.hasOwn(sets,t.key)),
     record:db.prepare('SELECT * FROM exposure_sheet WHERE workflow=?'),
     describe:row=>({settings:JSON.parse(row.settings)}),

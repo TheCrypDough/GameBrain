@@ -8,7 +8,7 @@ export function studyReview(root,info,current,kinds){
   const {key,role,fields,existing,lockLimit}=info;
   const get=name=>root.querySelector(`[data-rl="${name}"]`);
   const share=get('share'),wire=get('wire'),replace=get('replace'),save=get('save');
-  const notice=get('notice');
+  const notice=get('notice'),credit=get('credit');
   let packet,dirty=false,retry,saving=false;
   const crew=reviewCrew(root,info,()=>{dirty=false;});
   const edit=editRequest(root,info,current,()=>{dirty=false;});
@@ -20,6 +20,12 @@ export function studyReview(root,info,current,kinds){
   }
   function review(){
     const trial=current();
+    const offer=crew.adoption();
+    if(credit){
+      const label=credit.closest('label');
+      label.hidden=!offer;
+      label.querySelector('small').textContent=offer?.label??'';
+    }
     packet=null;
     get('facts').replaceChildren();
     get('other').replaceChildren();
@@ -61,12 +67,13 @@ export function studyReview(root,info,current,kinds){
     else if(!get('single').closest('label').hidden&&!get('single').checked)notice.textContent='You have two versions. Confirm which one to save above.';
     else if(changed.length&&!replace.checked)notice.textContent='Compare the changes above, then confirm to save.';
     else{
-      packet={settings:trial.settings,facts,...(kinds==='rules'?{solution}:{}),replace:!!(replace.checked&&changed.length),wire:!!wire?.checked};
+      packet={settings:trial.settings,facts,...(credit?.checked&&offer?{choice:offer.ref}:{}),
+        ...(kinds==='rules'?{solution}:{}),replace:!!(replace.checked&&changed.length),wire:!!wire?.checked};
       save.disabled=false;
     }
   }
-  for(const node of [share,wire,replace,get('single')])if(node)node.onchange=()=>{
-    if(node!==replace&&node!==get('single'))replace.checked=false;
+  for(const node of [share,wire,replace,credit,get('single')])if(node)node.onchange=()=>{
+    if(node!==replace&&node!==credit&&node!==get('single'))replace.checked=false;
     dirty=true;
     review();
   };

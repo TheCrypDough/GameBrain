@@ -4,7 +4,7 @@ import {link as ruleLink,rulesPage} from '../rule-lab/page.mjs';
 import {exposureLink,exposurePage} from '../exposure/page.mjs';
 import {timingPage} from './timing-page.mjs';
 import {answerKinds} from './precise.mjs';
-import {proposalCard} from './study-edit-page.mjs';
+import {proposalCard,choiceCard} from './study-edit-page.mjs';
 import {preciseOptions,timingBox} from './precise-page.mjs';
 import {correctionForm,correctionNote} from './correction-page.mjs';
 import {payoffLink} from '../figure/payoff-crew.mjs';
@@ -352,6 +352,7 @@ function detail(view,base,e){
     ${visitDesk(view.visitTeam,base,id,e)}
     ${stageDesk(view.stageDesk,base,id,e)}
     ${proposalCard(view.editorProposal,base,e)}
+    ${choiceCard(view.selectedStudy,base,e)}
     ${trialPanel(view.replay,base,e)}
     ${view.replay?`<details><summary>Full team brief</summary><p class="ws-pre" dir="auto">${e(brief)}</p></details>`:
       brief?`<p class="ws-pre" dir="auto">${e(brief)}</p>`:''}

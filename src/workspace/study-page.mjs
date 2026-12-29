@@ -36,6 +36,21 @@ function combinedReview(data,e){
   </section>`;
 }
 
+function savedChoice(data,e){
+  const {people,kind,side}=data.history;
+  const empty={brief:'',optionA:'',optionB:''};
+  return `<div data-choice-history>
+    <div class="rl-saved-from"><strong>You kept ${side}</strong>
+      <a href="#rl-preview">See both versions ↓</a></div>
+    ${people.map(person=>`<p><strong>${e(person.name)}</strong>
+      ${kind==='pair'?'recommended your version '+side:'proposed '+e(person.change)}.</p>`).join('')}
+    <p>These are the settings you compared at the time. Saving again creates an independent assignment.</p>
+    <p data-rc-state role="status"></p>
+    <details><summary>Compare the results</summary>
+    ${['A','B'].map(code=>studioCheck(data.proof,code,empty,'',e)).join('')}</details>
+  </div>`;
+}
+
 export function comparisonHistory(info,base,e){
   if(!base||!info.comparisons?.length&&!info.reopen&&!info.baseline&&!info.proposals?.length)return '';
   const desk=id=>base+'/workspace/lineups?desk='+id;
@@ -45,7 +60,7 @@ export function comparisonHistory(info,base,e){
       <span>${data?.kind==='mix'?'A · Original / B · Combined':data?.kind==='compare'?'Compare two independent proposals':data?'A · Original / B · Proposal':'Original controls for '+e(info.baseline.name)}</span>
       <a href="${base}/workspace/${info.baseline.id}">Assignment →</a>
     </div>`:''}
-    ${data?`<div class="rl-saved-from">
+    ${data?.history?savedChoice(data,e):data?`<div class="rl-saved-from">
       <a href="#rl-preview">See the preview ↓</a>
       ${data.proposal?'':`<a href="${desk(data.id)}">Crew desk →</a>`}</div>
       ${answer?`<p><strong>${e(answer.author)} suggested ${e(answer.change??answer.pick)}</strong></p>
@@ -149,6 +164,8 @@ export function studyPanel(info,e,title){
             <details><summary>Who receives what</summary>${wiring.map(row=>`<p><strong>${e(row.name)}</strong><br>${row.read.map(r=>e(r.name+' · '+r.label)).join(', ')}</p>`).join('')}</details>`:''}
           <label class="rl-check" data-rl="replacement" hidden><input data-rl="replace" type="checkbox">Replace the changed fixed fields in the new version</label>
           <label class="rl-check" hidden><input data-rl="single" type="checkbox"><span></span></label>
+          ${info.offers?`<label class="rl-check" hidden><input data-rl="credit" type="checkbox" checked>
+            <span>Keep both versions and the contributors privately<br><small></small></span></label>`:''}
           <p data-rl="notice" role="status"></p>
           <button type="button" class="rl-save" data-rl="save">Save a new assignment →</button>
           <small>Private to this project. Saving sends no message and starts no mission.</small>

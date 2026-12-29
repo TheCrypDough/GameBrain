@@ -17,6 +17,7 @@ import {ruleTrials} from '../rule-lab/store.mjs';
 import {exposureSheets} from '../exposure/store.mjs';
 import {studyComparisons} from './study-comparisons.mjs';
 import {studyEdits} from './study-edits.mjs';
+import {studyChoices} from './study-choice.mjs';
 import {lineupWriter} from './lineup-transaction.mjs';
 import {crewLineups} from './lineup-store.mjs';
 import {protectFields,instruction,lockedValues,triples} from './decisions.mjs';
@@ -677,14 +678,18 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
     if(row)check(!changed(db,p,JSON.parse(row.definition)),changeMessage,409);
   }
   const proposals=(p,before=null)=>projectProposals(db,p,before);
-  const rules=ruleTrials(db,write,open,writePlan);
-  const exposure=exposureSheets(db,write,open,writePlan);
+  const choices=studyChoices(db,{open,
+    inspect:(p,id,editor)=>(editor==='rules'?rules:exposure).inspect(p,id),
+    resolve:(p,source,editor,ref)=>ref.kind==='proposal'?
+      edits.restore(p,source,editor,ref.id,ref.answer).reopen:comparisons.open(p,source,editor,ref.id,ref.answer)});
+  const rules=ruleTrials(db,write,open,writePlan,choices);
+  const exposure=exposureSheets(db,write,open,writePlan,choices);
   const comparisons=studyComparisons(db,write,{rules,exposure,staff,desk});
   const edits=studyEdits(db,write,{rules,exposure,open,details,individualPlan,draft,clean,uuid,
     insert:(p,request,parent,plan)=>insert(p,request,parent,plan,{plan},true)});
   const games=ruleGames(db,write,project,rules.inspect,insertRevision);
   const playtest=playReviews(db,write,games,open,writePlan,definition,draft);
-  return {playReviews:playtest,ruleGames:games,rules,exposure,comparisons,edits,proposals,checkDecisions,save,joinTransfers,planVisit,planCut,planStage,planReturn,planPose,planCamera,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
+  return {playReviews:playtest,ruleGames:games,rules,exposure,comparisons,edits,choices,proposals,checkDecisions,save,joinTransfers,planVisit,planCut,planStage,planReturn,planPose,planCamera,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.
