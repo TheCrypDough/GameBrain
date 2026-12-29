@@ -3,7 +3,7 @@ export const actingNotes=Object.freeze({
   'craft-movement-director':'Direct the center of weight, support, leading action and last quiet contact. Avoid prescribing emotions alone.',
   'craft-motion-capture-specialist':'Offer editable keys first. No recording exists here. Compare a planted contact against its original surface before and after transfer.',
   'craft-facial-animator':'Act through the gaze and one expression change. Respect existing lines and intentional silence. Keep the eyes readable on a phone.',
-  'craft-gameplay-animator':'Condition the response on an accepted action. Give a recovery for cancellation or film skip and avoid firing an event twice.',
+  'craft-gameplay-animator':'Use the given trigger. If the player acts, wait for an accepted action. An actor or a scene can start motion before the player has control. Never invent a button, input or player action. Restore control at the specified moment on completion or skip and avoid firing an event twice.',
   'craft-creature-animator':'Fit the stated anatomy. State assumptions for missing details. Preserve contact order and separate intent from follow-through.'
 });
 export const acting={
@@ -28,9 +28,9 @@ export const acting={
     ['distance','Distant read','Choose a head or shoulder cue that carries the thought when the face is small.']
   ],
   'gameplay-animator':[
-    ['entry','Entry and travel','Name the accepted game event and the system that should own movement.'],
-    ['marker','Visible event','Connect a readable pose to one event that fires only once. Say what happens on a missed attempt.'],
-    ['resume','Interruption and return','Keep the final facing and contacts. Describe how to resume input after interruption or skip.']
+    ['entry','Entry and travel','Start at the first action in the brief. Who or what moves, and which system owns it?'],
+    ['marker','Visible event','Tie one pose to a single visible event in the given order. What happens before the player can act? Use only triggers given in the request. If already playing, use the given action.'],
+    ['resume','Interruption and return','Name the last action before control resumes. Keep the final facing and contacts on interruption or skip.']
   ],
   'creature-animator':[
     ['balance','Body and balance','Name the approved anatomy, or state a working assumption. Explain which contacts or lift support the body.'],

@@ -357,7 +357,7 @@ function detail(view,base,e){
       ${plan.directions.map(d=>`<p class="ws-pre" dir="auto"><a target="_blank" rel="noopener" href="${base}/decisions?saved=${d.id}#decision-${d.id}">${d.outcome==='accepted'?'Creator accepted':'Creator rejected'} · ${e(d.title)} ↗</a> — ${e(d.direction)}</p>`).join('')}
       ${entry.revised?`<p role="alert">A decision changed. <a href="${base}/workspace/${plan.discussion.workflow}?room=${plan.discussion.turn}">Choose current decisions in the conversation →</a></p>`:''}
     </div>`:''}
-    ${showParts(plan,base,e)}
+    ${showParts(plan,base,e,id,entry.revised)}
     ${plan.locks?`<p class="ws-caption"><a href="#creator-fields">${plan.locks.length} fixed by you</a> · Shared with every recipient</p>`:''}
     ${plan.timing?`<p>${e(targetLine(plan.timing))}</p>`:''}
     <div class="ws-line">

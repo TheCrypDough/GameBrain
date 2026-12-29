@@ -1,0 +1,13 @@
+.ws .ws-shared summary small {display:inline-block;color:#ffca91;font-size:.88rem;margin-left:.55rem}
+.ws .ws-shared [hidden] {display:none}
+.ws .ws-shared form {display:block;margin:0}
+.ws .ws-shared article {border-block-start:1px solid var(--edge);padding:.9rem .3rem .45rem;min-width:0;overflow-wrap:anywhere}
+.ws .ws-shared article p {margin:.45rem 0}
+.ws .ws-shared article:has(input:checked) {background:#332c24;border-left:3px solid #eec183;padding-left:.8rem}
+.ws .ws-shared article small {color:#ffca91;display:block;margin:.4rem 0}
+.ws .ws-shared article label {display:inline-flex;align-items:center;gap:.6rem;cursor:pointer;color:#cfdbdf;min-height:44px;font-size:.94rem}
+.ws .ws-shared article input {width:1.15rem;height:1.15rem;margin:0;accent-color:#ffca91}
+.ws [data-brief-direction] {display:block;width:100%;min-width:0;box-sizing:border-box;font-size:1rem;margin:.45rem 0}
+.ws .ws-shared form > label {display:block;margin:.6rem 0}
+.ws .ws-shared form .ws-line {margin:.65rem 0}
+.ws .ws-shared button:disabled {opacity:.63;cursor:default}
