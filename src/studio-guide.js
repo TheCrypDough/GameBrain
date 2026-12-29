@@ -149,6 +149,17 @@
     ['Check the mode', 'Read the model names, shared text and mode. Draft missions wait for approval. Scoped YOLO can start permitted work as soon as it is queued.', '.pr-tag, [data-pr-form] aside'],
     ['Use the replies', 'Track each specialist below. When a mission finishes, open the editor to try its proposals. Pause updates stops the display only. Pause handoffs keeps later teams from starting.', '[data-pr-replies], [data-pr-refresh]']
   ]);
+  if (find('[data-fc-history]')) add('Test a suggestion', [
+    ['Try a proposal', 'Open a specialist reply. Choose Record what happened to note what you heard in the cut or saw in the build. My checks keeps your observations here.', '[data-fc-history]']
+  ]);
+  if (find('[data-fc-record]')) add('Try it for yourself', [
+    ['One proposal', 'Pick the exact line you tried. Name the version, then describe the action and what actually happened.', '[data-fc-record] legend'],
+    ['Keep it private', 'This saves your account beside the original line. You can repeat the check or prepare a question after saving.', '[data-fc-save]']
+  ]);
+  if (find('[data-fc-reply]')) add('Use your observation', [
+    ['Try again', 'Repeat the same proposal on a new version and keep both results.', '[data-fc-repeat]'],
+    ['Choose what to share', 'Pick a specialist. Tick only the details you want in the request. Check the preview before saving. Sending is a separate choice.', '[data-fc-role]']
+  ]);
   if (find('[data-rc-form]')) add(find('[data-rc-sheet]')?'Pass on a sheet edit':'Combine crew replies', [
     ['Choose a few details', 'Search by name or a word inside a field. Choose up to six. Read each one for quoted text before sharing it with everyone on the next assignment.', '[data-rc-search]'],
     ...(find('[data-rc-sheet]')?[['Separate direction from reference', 'Use as my direction tells the team to follow that detail. Leave ideas as references. This keeps a link to the exact sheet version. Check the result yourself.', '[data-rc-direct], [data-rc-search]']]:[]),

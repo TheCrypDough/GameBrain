@@ -303,7 +303,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const hasPlayReplay=!!(details&&!action&&book.playReviews.has(details.entry.id));
     const study=details&&!action&&!hasPlayReplay?details.entry:null;
     const editorProposal=study?.plan.need?.type==='edit'?book.edits.summary(p,section):null;
-    const view={project,editorProposal,selectedStudy:study?book.choices.card(p,study):null,hasPlayReplay,ruleCard:study?book.rules.card(study):null,
+    const view={project,checkOrigin:details?book.fieldChecks.origin(p,section):null,editorProposal,selectedStudy:study?book.choices.card(p,study):null,hasPlayReplay,ruleCard:study?book.rules.card(study):null,
       exposureCard:study?book.exposure.card(study):null,crewOrigin:details?book.collaborations.parent(p,section):null,visitTeam,intercut,...lineup,picked,relay:!!relay,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
@@ -322,6 +322,8 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   if(section==='rehearse')return reply(response,store.castRehearsals.save(p,body),201);
   if(section==='produce'&&body?.kind==='studio-call')return reply(response,store.producer.call.send(p,body,tools.runner),201);
   if(section==='produce')return reply(response,store.producer.submit(p,body,tools.runner),201);
+  if(section==='lineups'&&!comparing&&body?.kind==='check-record')return reply(response,book.fieldChecks.record(p,body),201);
+  if(section==='lineups'&&!comparing&&body?.kind==='check-respond')return reply(response,book.fieldChecks.respond(p,body),201);
   if(section==='lineups'&&!comparing&&body?.kind==='editor-drafts')return reply(response,store.producer.saveEditorDrafts(p,body),201);
   if(section==='lineups'&&!comparing&&body?.kind==='crew-history')return reply(response,book.staff.browse(p,body));
   if(section==='lineups'&&!comparing&&body?.kind==='heads-preview')return reply(response,book.desk.heads.preview(p,body));

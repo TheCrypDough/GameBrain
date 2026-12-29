@@ -651,6 +651,18 @@ Each team brings five contributors together under the Game Systems Lead. Review 
 
 ### Collect drafts from the crew
 
+**Try a suggestion.** In Team lineups → Crew replies, open a specialist reply
+and choose **Record what happened**. Pick one proposed line, name the cut,
+build or device, and write what you tried and what you saw or heard. The agent
+can predict a result. Only you fill in this observation. It stays private and
+does not approve a release or stand in for a recorded run.
+
+**My checks** keeps the exact line even if a later answer changes. Try it again
+to compare versions without replacing your first report. To ask someone to
+revise the work, choose one specialist and select only the details they need.
+The preview shows your request including any question you add. Saving makes
+a separate private workflow. Open that workflow to decide whether to send it.
+
 Open **What this person can deliver** on any Studio team profile to see their typical work. Each of the 223 people has a distinct set of questions to answer when contributing. Leads who run an ordered handoff assign the work first. An editor-specific form takes priority when a workflow needs a particular format. The crew editor shows the fields expected for each assignment, so you can see what will change before sending.
 
 For example, in **Block out a playable level**, the map designer describes connected places, a map key and a way to get oriented. The level designer gives the playable route, checkpoint and navigation cue. The encounter designer works out pressure and reset. Lighting and playability each check a different part of the experience.

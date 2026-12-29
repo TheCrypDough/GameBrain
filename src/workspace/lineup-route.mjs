@@ -15,6 +15,12 @@ function valid(ok){
 
 export function lineupView(store,project,query){
   const {lineups,staff}=store.workflows,p=project.id;
+  if(query.has('checks')){
+    const modes=[...query.keys()].filter(key=>key!=='checks');
+    const mode=modes[0]??null;
+    valid(query.size===1+modes.length&&modes.length<=1&&[null,'ref','before','result','repeat'].includes(mode));
+    return {checks:store.workflows.fieldChecks.view(p,query.get('checks'),mode,mode?query.get(mode):null)};
+  }
   if(query.has('crews')){
     valid(query.size===1&&query.get('crews')==='1');
     return {archive:staff.browse(p,{kind:'crew-history',query:'',before:null})};
