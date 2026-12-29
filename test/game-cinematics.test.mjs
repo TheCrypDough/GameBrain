@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import {levelKind} from '../src/levels/kinds.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
+import {verify as checkChallenge,defaults as defaultChallenge} from '../src/rule-lab/checks.mjs';
+import {player as challengePlayer} from '../src/rule-lab/play.mjs';
+import {eventsFor as challengeEvents} from '../src/rule-lab/cuts.mjs';
 import {levelEvents} from '../src/levels/events.mjs';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -652,6 +655,117 @@ test('the one-file Level Studio movie plays and hands back both choices with the
   }
   assert.deepEqual(issues,[]);
 });
+
+function keepChallenge(store,project,key){
+  const w=store.workflows;
+  const {lead,goal,test,jobs}=workflows.get(key),plan={key,jobs,goal,test,lead,brief:'Private rule reference'};
+  const parent=w.save(project,{request:randomUUID(),plan,parent:null}).id;
+  const {settings,facts}=checkChallenge(key,defaultChallenge(key));
+  delete facts.solution;
+  return w.rules.save(project,parent,{request:randomUUID(),settings,facts,wire:false,replace:false,solution:false}).id;
+}
+
+test('Rule lab cinema follows committed moves, including simultaneous actions and rewind boundaries',()=>{
+  const expected={
+    puzzle:[['A','C','undo','B'],['first-switch','solved']],
+    tactics:[['C1','back','C2','confirm','undo','back','wait','confirm'],['safe','wait']],
+    squad:[['advance','recall-4','advance','advance'],['recall','across']],
+    survival:[['buy','go','go','go'],['buy','shortage']],
+    runmap:[['go','resume','go','go','claim','go','unlock','go','go','go','restart'],['key','resume','claim','unlock','restart']],
+    racing:[['A','gear','B','reset','B','C'],['first-gate','missed-gate','rejoin','lap']]
+  };
+  const cues=(key,settings,actions)=>{
+    const simulate=challengePlayer({key,settings});
+    return actions.flatMap((action,i)=>challengeEvents(key,action,simulate(actions.slice(0,i+1))));
+  };
+  for(const [key,[actions,events]] of Object.entries(expected)){
+    assert.deepEqual(cues(key,defaultChallenge(key),actions),events,key);
+  }
+  assert.deepEqual(cues('tactics',{...defaultChallenge('tactics'),warning:'A1'},['wait','confirm']),['wait','exposed']);
+  assert.deepEqual(cues('puzzle',{initial:'00',target:'11',wiring:'11'},['A']),['first-switch','solved']);
+  assert.deepEqual(cues('squad',{units:2,lanes:1,recall:2,crossed:1,delay:0},['advance','recall-2']),['recall','across']);
+});
+
+test('each playable challenge can cut to film and return, including the same offline game with the network disabled',
+  {skip:live.skip,timeout:125000},async t=>{
+    const {store,project,other,base,send,route,get,post,clip0,open,root}=await studio(t,true);
+    const steps={
+      puzzle:[['A','C'],'solved','111','won'],
+      tactics:[['C1','confirm'],'exposed','Caught in the storm','lost'],
+      squad:[['advance','recall-4'],'recall','Home 4','play'],
+      survival:[['buy','go','go','go'],'shortage','Short by 1','lost'],
+      runmap:[['go','go','go','skip','go','unlock'],'unlock','Route badge','play'],
+      racing:[['A','gear','B','reset'],'rejoin','1 / 3','play']
+    };
+    for(const [key,[actions,when0,expected,result]] of Object.entries(steps)){
+      const saved=keepChallenge(store,project,key);
+      const path=base+'/workspace/'+saved;
+      await post(path+'/rules-build',{label:'Trial '+key});
+      const id=store.workflows.ruleGames.built(project,saved);
+      assert.equal(store.workflows.ruleGames.original(other,id),false);
+      const original=get(id),home=await (await send(path+'/play-rules')).text();
+      assert.ok(home.includes('href="'+route(id)+'"'),key);
+      const editor=await (await send(route(id))).text();
+      for(const [name] of levelEvents[key])assert.ok(editor.includes('value="'+name+'"'),name);
+      const cut=(await post(route(id),{clip0,when0,label:'Action '+key,fingerprint:webBuildFingerprint(original)})).split('=').at(-1);
+      const build=get(cut);
+      assert.deepEqual(get(id),original);
+      assert.equal(build.cinematic.cues[0].event,when0);
+      assert.equal(canCarryLevel(store,project,build),true);
+      assert.equal(canCarryLevel(store,other,build),false);
+      const {page,frame}=await open(cut,true);
+      const errors=[];
+      page.on('pageerror',err=>errors.push(err.message));
+      page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text().slice(0,200));});
+      async function play(context,skip){
+        const move=action=>context.locator('[data-move="'+action+'"]').tap();
+        for(const action of actions)await move(action);
+        const dialog=context.locator('#gb-cinematic[data-gb-event="'+when0+'"]');
+        await dialog.waitFor();
+        const surface=context.locator('[data-gb-play]');
+        const snapshot=await surface.textContent();
+        const video=dialog.locator('video');
+        await video.evaluate(v=>v.readyState>=2?true:new Promise((resolve,reject)=>{
+          v.addEventListener('loadeddata',resolve,{once:true});
+          v.addEventListener('error',()=>reject(new Error('Film unavailable')),{once:true});
+        }));
+        if(key==='racing'){
+          const clock=context.locator('[data-rp=clock]');
+          const before=await clock.innerText();
+          await video.evaluate(v=>new Promise(resolve=>setTimeout(resolve,230)));
+          assert.equal(await clock.innerText(),before);
+        }
+        if(skip)await dialog.locator('#gb-skip').tap();
+        else await video.evaluate(v=>{v.currentTime=Math.max(0,v.duration-.2);});
+        await dialog.waitFor({state:'detached'});
+        if(key!=='racing')assert.equal(await surface.textContent(),snapshot);
+        assert.equal(await surface.getAttribute('data-status'),result);
+        assert.ok((await surface.textContent()).includes(expected),key);
+        if(key==='racing'){
+          await move('B');await move('C');
+          assert.equal(await surface.getAttribute('data-status'),'won');
+        }else{
+          await context.locator('[data-rp=undo]').tap();
+          assert.equal(await surface.getAttribute('data-status'),'play');
+        }
+      }
+      try{
+        await play(frame,true);
+        const download=await send(base+'/revisions/'+cut+'/play/export?format=html');
+        assert.equal(download.status,200);
+        const html=await download.text(),file=join(root,key+'-movie.html');
+        for(const privateText of [project,saved,id,clip0,'Private rule reference','private-footage','play-review'])
+          assert.ok(!html.includes(privateText));
+        await writeFile(file,html);
+        await page.goto('about:blank');
+        await page.context().setOffline(true);
+        page.on('request',r=>{if(/^https?:/u.test(r.url()))errors.push(r.url());});
+        await page.goto(pathToFileURL(file).href);
+        await play(page,false);
+        assert.deepEqual(errors,[]);
+      }finally{await page.close();}
+    }
+  });
 
 test('saved Level Studio games cut to pinned movies at real actions and resume across all six genres',
   {skip:live.skip,timeout:125000},async t=>{

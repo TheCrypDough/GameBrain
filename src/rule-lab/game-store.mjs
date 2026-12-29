@@ -45,5 +45,10 @@ export function ruleGames(db,write,project,inspect,insertRevision){
       return result;
     });
   }
-  return {open,built:(p,id)=>open(p,id).revision,build};
+  function original(p,id){
+    return !!db.prepare(`SELECT 1 FROM rule_game g
+      JOIN crew_workflow w ON w.id=g.workflow JOIN revision r ON r.id=g.revision
+      WHERE w.project_id=? AND r.project_id=w.project_id AND g.revision=?`).get(p,id);
+  }
+  return {open,built:(p,id)=>open(p,id).revision,build,original};
 }

@@ -43,6 +43,7 @@ function courier(s){
     const destination=option?.end??s.start;
     const name=wait?'Wait at '+s.start:'Move to '+destination;
     const data={all,at:move==='confirm'?destination:s.start,preview:preview?at:null,chosen:at,
+      exposed:move==='confirm'&&risk,
       route:timeline[i]?.state??[s.start],heading:preview?name:'Reach a marked exit',
       line,measure:plural(s.budget-(move==='confirm'?cost:0),'point')+' left',
       tip:'Each horizontal or vertical step costs one point. Passing through the storm is safe. Ending a turn there is dangerous.',

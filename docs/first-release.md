@@ -534,6 +534,12 @@ Open **Play the challenge** on an assignment saved from Rule lab. The game uses 
 
 Use the labeled controls with a pointer or keyboard. **Download offline game** saves a self-contained HTML file. It includes the playable rules, including any custom reward names. Leave private information out of these names. Your earlier attempt, race event list, internal notes and assignment stay out. In a game project, **Build for Canvas** keeps a single private browser revision if browser builds are enabled. Return there for review or release. Save another assignment to change its rules.
 
+#### Cut from a challenge to film
+
+After **Build for Canvas**, choose **Add a film scene** with the Library enabled. Select an action and a clip and keep the result as a new version. You can use a solved puzzle, the cost of taking an exposed route, a recall, a supply shortage, an unlocked room or a return to the track. The menu includes possible events for that mechanic. A particular map or rule set may make some of them unreachable.
+
+A scene starts after the move takes effect. If a turn triggers two scenes, such as waiting in the storm, they play in order before control returns. Waiting for a scene to finish and skipping it both return to the resulting board. The racing clock pauses during the scene. Reviewing a move in a private replay does not trigger a film. Open the cut on Canvas to review or carry the combined version offline. **Download offline game** on the assignment keeps the original game alone. Older builds without the events need a new saved assignment and build.
+
 #### Ask a specialist about one move
 
 Play a saved challenge in Studio and choose **Hold this move**. You can return to playing. The held copy changes only when you press **Use current play**. Move the slider back to leave out later turns.

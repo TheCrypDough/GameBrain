@@ -39,6 +39,10 @@ export function playRules(view,base,e){
       <p>The game uses the rules you saved.${game.key==='runmap'?' Both reward names are included.':''}
         Your brief, earlier attempts and crew messages stay out.</p>
       <a href="${assignment}/rules.html" download>Download offline game ↓</a>
+      ${view.film==='ready'?`<p><a href="${base}/revisions/${revision}/cinematics">Add a film scene →</a><br>
+        Pick a game action and a Library clip. The scene and your return to play go into a new version.</p>`:
+        view.film==='earlier'?'<p>This build predates playable scenes. Keep a new assignment and build it to add a film.</p>':
+        view.film==='unavailable'?'<p>Could not check the saved game for scene cues. Review its files on Canvas.</p>':''}
       ${revision?`<p><a href="${base}/canvas?revision=${revision}">Play on Canvas</a>
         · <a href="${base}#revision-${revision}">Review release</a></p>`:canBuild?
         `<form method="post" action="${assignment}/rules-build">

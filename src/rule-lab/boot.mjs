@@ -1,3 +1,4 @@
+import {cut} from './cuts.mjs';
 import {player} from './play.mjs';
 import {illustrate} from './scene.mjs';
 
@@ -19,6 +20,8 @@ function start(root){
   const get=name=>root.querySelector(`[data-rp="${name}"]`);
   const next=get('actions'),undo=get('undo'),help=get('help'),reset=get('reset'),clock=get('clock');
   const timed=game.key==='racing';
+  const exported=!root.closest('.rp-page');
+  let screening=false;
   let events=[],started=null,running=false,raf=0;
   function update(){
     const duration=started===null?0:Math.max(0,performance.now()-started);
@@ -26,6 +29,7 @@ function start(root){
     if(running)raf=requestAnimationFrame(update);
   }
   function render(move,refocus=false){
+    if(screening)return;
     const last=document.activeElement?.dataset.move;
     if(move==='start-over'){
       events=[];
@@ -76,6 +80,17 @@ function start(root){
       (buttons.find(b=>b.dataset.move===last)??buttons[0]??(undo.disabled?reset:undo)).focus({preventScroll:true});
     }
     root.dispatchEvent(new CustomEvent('gamebrain:trial',{detail:{events:[...events]}}));
+    if(exported&&move){
+      // Commit once, then hold all input and exclude film time. A skip,
+      // load failure and a natural ending resume the same game state.
+      const start=performance.now();
+      screening=cut(game.key,move,state,()=>{
+        screening=false;
+        if(timed&&started!==null)started+=performance.now()-start;
+        if(running)update();
+      });
+      if(screening)cancelAnimationFrame(raf);
+    }
   }
   next.onclick=e=>{
     const b=e.target.closest('button[data-move]');
@@ -84,13 +99,14 @@ function start(root){
   undo.onclick=()=>{render('undo');if(undo.disabled)(next.firstElementChild??reset).focus({preventScroll:true});};
   reset.onclick=()=>render('start-over',true);
   help.onclick=()=>{
+    if(screening)return;
     const tip=get('tip');
     tip.hidden=!tip.hidden;
     help.setAttribute('aria-expanded',String(!tip.hidden));
   };
   // Single-key shortcuts only while interacting with the challenge.
   root.addEventListener('keydown',event=>{
-    if(event.defaultPrevented||event.repeat||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||
+    if(screening||event.defaultPrevented||event.repeat||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||
        !/^[a-z]$/iu.test(event.key))return;
     const button=[...next.children].find(b=>b.dataset.move===event.key.toUpperCase());
     if(button){event.preventDefault();button.click();}
