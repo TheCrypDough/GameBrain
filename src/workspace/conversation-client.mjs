@@ -167,7 +167,7 @@ function chooseDirections(read,url,sync){
 // never extends the set of selectable fields on the original mission.
 function followupCards(output,project){
   const cards=new Map();
-  function answer({name,fields}){
+  function answer({name,fields,timing},path){
     const box=el('details');
     const [first,...rest]=fields;
     box.append(el('summary','Other details'));
@@ -181,6 +181,11 @@ function followupCards(output,project){
     const result=el('div',undefined,'tk-summary');
     result.append(el('strong',name+' · '+first.label),short);
     if(rest.length)result.append(box);
+    if(timing){
+      const link=el('a','Rehearse this frame →');
+      link.href=path+'?timing='+timing;
+      result.append(link);
+    }
     if(fields.some(f=>f.check))result.append(el('small','Check the approval wording in this proposal.','ws-claim'));
     return result;
   }
@@ -232,7 +237,7 @@ function followupCards(output,project){
           anchor=prior.node;
           continue;
         }
-        const node=answer(item);
+        const node=answer(item,path);
         prior?.node.remove();
         replies.insertBefore(node,anchor);
         displayed.set(item.task,{node,mark});

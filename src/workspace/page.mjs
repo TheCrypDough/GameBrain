@@ -1,3 +1,4 @@
+import {timingPage} from './timing-page.mjs';
 import {answerKinds} from './precise.mjs';
 import {preciseOptions,timingBox} from './precise-page.mjs';
 import {correctionForm,correctionNote} from './correction-page.mjs';
@@ -465,6 +466,7 @@ function lessonHistory(base,{items,before},e){
 export function workspaceContent(view,e){
   const {project,details,key,previous,requestId}=view;
   const base='/studio/projects/'+project.id;
+  if(view.timing)return timingPage(view.timing,base,e);
   if(view.conversation)return `<div class="ws">${conversation(view.conversation,base,e)}
     <script type="module" src="/workspace/conversation-client.mjs"></script></div>`;
   if(view.meeting)return `<div class="ws" data-workspace="${base}" data-ws-id="${e(requestId)}">

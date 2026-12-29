@@ -145,6 +145,101 @@ test('a producer rehearsal binds both teams, commits once and keeps notes off th
   assert.throws(()=>book.save(p,{source,stamp}));
 });
 
+test('timing rehearsal compares the press boundary, a consumed skip and extreme clocks',async()=>{
+  const {trial,windowAt,summary,instant}=await import('../src/workspace/timing.mjs');
+  assert.deepEqual(trial(0,0,0,false),{outcome:'live',trigger:0});
+  assert.deepEqual(trial(30,29,0,false),{outcome:'early',trigger:null});
+  assert.deepEqual(trial(30,28,2,false),{outcome:'queued',trigger:30});
+  assert.deepEqual(trial(30,27,2,false),{outcome:'early',trigger:null});
+  assert.deepEqual(trial(30,29,2,true),{outcome:'skip',trigger:null});
+  assert.deepEqual(trial(30,31,0,false),{outcome:'live',trigger:31});
+  assert.deepEqual(windowAt(0,1,310),{count:1,first:0});
+  assert.deepEqual(windowAt(999999,1000000,310),{count:7,first:999993});
+  assert.equal(instant(30,24),1.25);
+  const edge={frames:1000000,fps:239.976,proposed:999999,cue:0,mode:'input',tap:0,buffer:999999,skip:true};
+  assert.ok(summary(edge).length<316);
+  assert.doesNotMatch(summary({...edge,mode:'film'}),/buffer|press|Skip/u);
+});
+
+test('rehearse a proposed frame and share only the simulated timing test with a different department',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
+  const {s,p,runner,worker,scopeId}=await localCrewHost(t,'board',false,'mission',data=>{
+    if(Object.hasOwn(data,'frame'))data.frame='30';
+  });
+  const role='animator',book=s.workflows,need={type:'frame',frames:48,fps:24};
+  const ask=()=>book.save(p,{request:randomUUID(),parent:null,
+    plan:{key:'solo',role,need,brief:'Private story premise.'}}).id;
+  const id=ask(),reviewDraft=studioWorkReview(s,p,'workflow.'+id);
+  const turn=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+    roleIds:[role],studioWork:reviewDraft.subject,reviewDraft,question:reviewDraft.question},()=>{});
+  s.missions.authorize(p,turn,'mission',s.missions.details(p,turn).reviewKey);
+  for(let i=0;i<6&&await worker.tick();i++)await runner.stop();
+  const {page,errors}=await visit(t,s,p,id,true);
+  const original=page.url();
+  const link=await page.locator('[data-qt-link]').getAttribute('href');
+  const path=new URL(link,original).href;
+  const wrong=path.replace(id,ask());
+  assert.equal((await page.request.get(wrong)).status(),404);
+  assert.equal((await page.request.get(path+'&more=other')).status(),400);
+  assert.equal((await page.request.get(path.slice(0,-1)+(path.endsWith('b')?'c':'b'))).status(),404);
+  const get=key=>page.locator('[data-qt-'+key+']');
+  await page.locator('[data-qt-link]').tap();
+  await get('gap').filter({hasText:'Same frame'}).waitFor();
+  assert.ok(await get('controls').isHidden());
+  await get('next').tap();
+  assert.equal(await get('now').textContent(),'31');
+  await get('mark').tap();
+  assert.equal(await get('cue').inputValue(),'31');
+  await get('mode').selectOption('input');
+  await get('cue').fill('48');
+  assert.ok(await get('valid').isHidden());
+  await get('cue').fill('32');
+  await get('tap').fill('29');
+  await get('buffer').fill('2');
+  assert.match(await get('first').textContent(),/Buffered.*30/u);
+  assert.match(await get('second').textContent(),/Too early/u);
+  await get('skip').check();
+  for(const row of ['first','second'])assert.match(await get(row).textContent(),/Skip/u);
+  await get('skip').uncheck();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await page.locator('.qt-review summary').tap();
+  await get('person').selectOption('@test-engineer');
+  await get('question').fill('My own description.');
+  await get('cue').fill('33');
+  assert.equal(await get('question').inputValue(),'My own description.');
+  await get('fresh').tap();
+  const question=await get('question').inputValue();
+  assert.match(question,/cue 33/u);
+  assert.doesNotMatch(question,/Private story|Proposal for|My own description/u);
+  await get('brief').locator('button.ws-main').tap();
+  await page.waitForURL(u=>u.pathname.endsWith('/workspace')&&!u.search);
+  assert.equal(await page.locator('#ws-brief').inputValue(),question);
+  assert.equal(await page.locator('[data-ws-solo]').getAttribute('data-ws-solo'),'test-engineer');
+  assert.equal(s.missions.list(p,10).length,1);
+  await page.goto(path);
+  await get('gap').filter({hasText:'Same frame'}).waitFor();
+  await get('cue').fill('32');
+  await get('record').locator('..').locator('summary').tap();
+  await get('note').fill('The pose reads later.');
+  await page.locator('.qt-review summary').tap();
+  await get('question').fill('Review just the landing.');
+  await page.route('**/decide',route=>route.fulfill({json:{id:'wrong'}}),{times:1});
+  await get('save').tap();
+  await get('problem').filter({hasText:/Could not confirm/u}).waitFor();
+  assert.equal(await get('note').inputValue(),'The pose reads later.');
+  assert.equal(await get('question').inputValue(),'Review just the landing.');
+  assert.equal(await get('record').getAttribute('data-qt-record'),'');
+  assert.ok(await get('saved').isHidden());
+  await get('fresh').tap();
+  await get('save').tap();
+  await page.waitForURL(original+'#creator-decision');
+  const saved=book.open(p,id);
+  assert.equal(saved.latest.state,'continue');
+  assert.match(saved.latest.result,/Test cue 32.*\nThe pose reads later/u);
+  assert.deepEqual(saved.plan.need,need);
+  assert.deepEqual(errors,[]);
+});
+
 test('a frame question validates the range and keeps the clock when you pass on one line',async()=>{
   const role=findSpecialist('controls-designer'),skill=roleSkill(role.id).pin;
   const approved={shape:'frameRequest',role:role.id,shared:'Land on a rooftop.',

@@ -1,3 +1,4 @@
+import {timingRef} from './timing-page.mjs';
 import {preciseJob,answerKinds} from './precise.mjs';
 import {phrases,omitLine,offBrief} from './wording.mjs';
 import {draftStamp} from './critique-store.mjs';
@@ -485,7 +486,8 @@ export function projectWorkflows(db,write,project,revision){
       for(const task of speakers){
         if(task.state!=='completed'||!task.contribution)continue;
         const reply=parts.filter(part=>part.task===task.id&&part.mission===result.mission&&!part.sheet);
-        if(reply.length)answers.push({task:task.id,name:findSpecialist(task.role).name,
+        const timing=timingRef(result.mission,task);
+        if(reply.length)answers.push({task:task.id,name:findSpecialist(task.role).name,...(timing&&{timing}),
           fields:reply.map(({label,value})=>({label,value,check:approvalWording(value)}))});
       }
       const active=thread.state==='ready'&&!thread.tasks.some(t=>['failed','cancelled','interrupted','needs-evidence'].includes(t.state))&&

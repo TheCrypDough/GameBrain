@@ -1,3 +1,4 @@
+import {openTiming} from './timing-page.mjs';
 import {serveVisitor} from '../figure/visit-route.mjs';
 import {meetingPreview} from './meeting.mjs';
 import {meetingLog} from './conversation.mjs';
@@ -28,6 +29,17 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   if(relay!==null&&(section||request.method!=='GET'||query.size!==3||!query.has('from')||!query.has('solo')||
     !/^(?:[a-f0-9-]{36}\.){2}[a-f0-9]{64}$/u.test(relay)))invalid();
   if(kit==='meet'||kit==='meet-team'||kit==='meet-build'||kit==='meet.html')return serveVisitor(project,section,outputId,kit,tools);
+  if(query.has('timing')){
+    const ref=query.get('timing');
+    if(!section||action||query.size!==1||request.method!=='GET'||!/^[a-f0-9-]{36}$/u.test(section)||
+        !/^(?:[a-f0-9-]{36}\.){2}[a-f0-9]{64}$/u.test(ref))invalid();
+    check();
+    const timing=openTiming(book,p,section,ref);
+    response.setHeader('Cache-Control','private, no-store');
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+      "; script-src 'self'; connect-src 'self'; media-src blob:");
+    return page(response,render({project,timing}));
+  }
   if(section&&section!=='lineups'&&query.has('directions')){
     const turn=query.get('directions');
     if(query.size!==1||action||request.method!=='GET'||!turn||turn.length!==36)invalid();

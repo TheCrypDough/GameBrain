@@ -1,3 +1,4 @@
+import {timingRef} from './timing-page.mjs';
 import {approvalNotice} from './claims.mjs';
 import {draftStamp} from './critique-store.mjs';
 import {choiceFields} from './decisions.mjs';
@@ -24,7 +25,8 @@ function changed(task,base,e){
   </details>`;
 }
 
-function card(task,base,id,e,hints,canCorrect){
+function card(task,base,id,e,hints,canCorrect,workflow){
+  const ref=timingRef(id,task);
   const path=base+'/missions/'+id+'#task-'+task.id;
   const open=`<a href="${path}">${e(task.specialist)} <span>${e(task.state??'Not started')}</span></a>`;
   if(!task.contribution){
@@ -42,6 +44,7 @@ function card(task,base,id,e,hints,canCorrect){
       <dt>${e(name)}${held?.includes(key)?' · Fixed by creator':''}</dt><dd dir="auto">${e(fields[key])}${held?.includes(key)?'':approvalNotice(fields[key])}</dd>
     </div>`).join('')}</dl>
     <div class="ws-line">
+      ${ref?`<a href="${base}/workspace/${workflow}?timing=${ref}" class="ws-run" data-qt-link>Rehearse this frame →</a>`:''}
       <button type="button" data-append>Use draft in my note</button>
       ${canCorrect?`<button type="button" data-correct-task="${task.id}" data-correct-stamp="${draftStamp(task)}"
         data-correct-author="${e(task.specialist)}" data-correct-quote="${e(Object.values(fields).join(' · '))}">Correct an assumption</button>`:''}
@@ -72,7 +75,7 @@ export function discussions(details,base,e){
         <a href="${base}/missions/${t.mission}">Open mission →</a>
         ${t.connected?`<a href="${base}/workspace/${entry.id}?room=${t.mission}">Open this conversation →</a>`:''}
         ${t.revision?`<a href="${base}/missions/${t.revision}">Earlier review →</a>`:''}
-        <ol>${t.tasks.map(j=>card(j,base,t.mission,e,hints,!entry.revised&&details.correctable?.space>0)).join('')}</ol>
+        <ol>${t.tasks.map(j=>card(j,base,t.mission,e,hints,!entry.revised&&details.correctable?.space>0,entry.id)).join('')}</ol>
       </details>`:`<a href="${base}/canvas?note=${t.brief}#lc-chat">Open direction note →</a>`).join('')}`:
       '<p>No Canvas note or mission is linked yet. Start a draft above when you’re ready.</p>'}
   </section>`;
