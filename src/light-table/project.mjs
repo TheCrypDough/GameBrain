@@ -1,3 +1,4 @@
+import {animationReview} from './request.mjs';
 import {get,tell} from './view.mjs';
 import {pack} from './file.mjs';
 import {requestId} from '../studio-request.mjs';
@@ -22,6 +23,7 @@ export function projectDesk(run,load,getState){
   const desk=get('project-desk'),{root,active,credit}=desk.dataset;
   const base=root+'/content/frames/animate',url=base+'/'+active;
   const controls=get('film-controls');
+  const review=animationReview(root,url,getState,run);
   const pending=new WeakMap();
   let original=null,movie=controls&&JSON.parse(controls.dataset.initial);
   function update(){
@@ -29,6 +31,7 @@ export function projectDesk(run,load,getState){
     if(get('commit'))get('commit').disabled=!state.pictures.length;
     if(!controls)return;
     const ready=original===state,short=controls.dataset.short==='yes',enabled=controls.dataset.printer==='yes';
+    review(ready);
     get('version').textContent=ready?'Saved version':'Earlier saved version';
     get('print').hidden=!ready||!!movie||!enabled;
     get('play-level').hidden=!ready;
@@ -82,7 +85,7 @@ export function projectDesk(run,load,getState){
       const response=await fetch(url+'/source',{redirect:'error'});
       if(!response.ok||response.headers.get('content-type')!=='application/octet-stream')
         throw new Error('Check the saved pictures on your Studio host. This version could not be opened.');
-      await load(await response.blob(),JSON.parse(credit));
+      await load(await response.blob(),JSON.parse(credit),true);
       original=getState();
       update();
       tell('Saved take opened · Changes stay on this device until you save a new version.');

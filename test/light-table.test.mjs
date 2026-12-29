@@ -14,6 +14,27 @@ const sample=()=>({...empty(),rows:[{...pose(0),hold:4},pose(1),{...pose(0),x:10
 const fixture=red=>encodePng(1,1,Buffer.from([0,red,77,30,255]),4);
 const picture=red=>({width:1,height:1,png:new Blob([fixture(red)]),note:'never export here'});
 
+test('motion comparison uses visible pixels, real elapsed time and holds the shorter side',async()=>{
+  const {motionRead,pixelChange,observation,comparePlans,position}=await import('../src/light-table/reading.mjs');
+  assert.equal(pixelChange([20,1,2,0],[255,5,46,0]),0);
+  assert.equal(pixelChange([20,1,2,255],[43,1,2,255]),0);
+  assert.equal(pixelChange([20,1,2,255],[44,1,2,255]),1000);
+  const a=[0,0,0,255],b=[225,0,0,255];
+  const result=motionRead(3,i=>[a,a,b][i]);
+  assert.deepEqual(result,{values:[0,1000],step:3,code:'3/1000'});
+  for(const invalid of ['1/0','4/1','2/1001','2/-1',null])assert.throws(()=>observation(invalid,3));
+  const state={plan:sample(),pictures:[1,2]};
+  const poses=[{hold:2,note:'Turn'},{hold:5,note:'Wait'},{hold:10,note:'Look'}];
+  const comparison=comparePlans(state,{fps:12,frames:17,poses});
+  assert.equal(comparison.length,17/12);
+  assert.equal(position(comparison.a,.5).finished,true);
+  assert.equal(position(comparison.b,.5).row.index,1);
+  assert.equal(position(comparison.b,7/12).row.index,2);
+  assert.equal(position(comparison.a,1).frame,7);
+  assert.deepEqual(state.plan,sample());
+  assert.equal(comparePlans(state,{fps:12,poses:poses.concat(poses),frames:34}),null);
+});
+
 test('film frames and game rectangles share exact exposure boundaries, even when a picture returns',()=>{
   const plan=sample(),t=timeline(plan,2);
   assert.equal(t.frames,8);

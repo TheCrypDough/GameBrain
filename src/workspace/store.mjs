@@ -194,10 +194,14 @@ export function projectWorkflows(db,write,project,revision){
     return {id,version:row.version,parent:row.parent,plan,created:row.created_at,...(changed(db,p,plan)&&{revised:true}),
       latest:recent.get(id)??null};
   }
-  // Only the game editor supplies a private clip binding. A custom
+  // Only the matching editor supplies a private clip binding. A custom
   // Workspace plan can use the same roles but cannot claim that source.
   function save(p,body,transaction){
     return writePlan(p,body,transaction);
+  }
+  function planMovement(p,request,brief,motionTake,passes){
+    const {key,lead,goal,test,jobs}=workflows.get('miniature');
+    return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{motionTake,passes});
   }
   function planReturn(p,request,brief,payoff,passes){
     const {key,lead,goal,test,jobs}=workflows.get('payoff');
@@ -596,7 +600,7 @@ export function projectWorkflows(db,write,project,revision){
     if(row)check(!changed(db,p,JSON.parse(row.definition)),changeMessage,409);
   }
   const proposals=(p,before=null)=>projectProposals(db,p,before);
-  return {proposals,checkDecisions,save,planVisit,planCut,planStage,planReturn,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
+  return {proposals,checkDecisions,save,planVisit,planCut,planStage,planReturn,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.

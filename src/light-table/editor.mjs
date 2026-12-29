@@ -7,7 +7,7 @@ import {desk,get,stage,download,setup,tell,metrics,expose,project} from './view.
 
 let state={plan:empty(),pictures:[],index:0,dirty:false},undo=null;
 let t,frame=0,playing=false,clock,busy=false,drag=null;
-const updateCrew=proposals(change);
+const updateCrew=proposals(change,()=>state,pause);
 let updateDesk=()=>{};
 function refresh(rebuild=true){
   t=timeline(state.plan,state.pictures.length);
@@ -126,7 +126,7 @@ stage.onpointerup=e=>{
   if(to)change((plan,row)=>{row.x=to.x;row.y=to.y});
 };
 desk.onkeydown=e=>{
-  if(!t.frames||e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||busy||drag||
+  if(e.target.closest('dialog')||!t.frames||e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||busy||drag||
     e.target.closest('input,select,textarea,summary,[contenteditable]'))return;
   if(e.key===' '&&!e.target.closest('button,a')){e.preventDefault();toggle()}
   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
@@ -165,9 +165,15 @@ function add(files){
       `Added ${extra.length} · Save take to keep editing later.`);
   });
 }
-async function loadFile(file,credit=null){
+async function loadFile(file,credit=null,managed=false){
   const {plan,pictures}=await unpack(file);
   const ready=await prepareAll(pictures.map(p=>p.png),[],progress,pictures);
+  // A verified Studio take already contains normalized picture bytes.
+  // Do not create another source asset just because a different browser
+  // compressed the same pixels differently. Local imports still normalize.
+  if(managed)for(const [i,item] of ready.entries()){
+    item.png=pictures[i].png;item.size=item.png.size;
+  }
   set({plan,pictures:ready,index:0,dirty:false,credit},'Take reopened on this device.');
   undo=null;get('undo').disabled=true;
 }

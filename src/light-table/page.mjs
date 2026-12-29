@@ -1,5 +1,6 @@
 import {screens} from './sequence.mjs';
 import {shelf} from './shelf.mjs';
+import {comparison} from './review-page.mjs';
 
 const button=(id,title,label=title)=>`<button data-${id} class="quiet" aria-label="${title}" title="${title}">${label}</button>`;
 const offset=(key,label,min,max)=>`<label>${label}
@@ -17,7 +18,8 @@ function shootingList(root,crew,e){
         `<option value="${i}">${poses.length} poses · ${fps} FPS · ${e(mission.slice(0,8))}</option>`).join('')}</select></label>
       ${back}
     </div>
-    <div class="lt-row"><p data-next-picture></p>${button('accept','Use this timing')}</div>
+    <div class="lt-row"><p data-next-picture></p>${button('compare','Compare timing') }${button('accept','Use this timing')}</div>
+    ${comparison()}
     <p class="lt-muted" data-difference></p>
     <p class="lt-check" data-registration hidden></p>
     <details><summary>See the shooting list and directions from all four specialists</summary>
