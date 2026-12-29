@@ -37,18 +37,53 @@ function moves(study,e){
     <small>New drawings follow your last pose. A blank first pose can be replaced. Existing backdrops stay in place.</small>
   </details>`;
 }
+function compareTakes(){
+  const variation=index=>`<section>
+    <label>${index?'Second take':'First take'}<select data-side="${index}"></select></label>
+    <canvas width="480" height="270" data-side-screen="${index}" aria-label="Timing preview ${index+1}"></canvas>
+    <p data-side-info="${index}"></p>
+    <span data-side-note="${index}" dir="auto"></span>
+    <button type="button" data-side-use="${index}">Work from this take</button>
+  </section>`;
+  return `<dialog class="ce-compare" data-compare aria-labelledby="ce-compare-title">
+    <header class="ce-bar"><h2 id="ce-compare-title">Compare timing</h2>
+      <button type="button" data-cel="compare-close" autofocus>Back to notes</button></header>
+    <p>Watch the same stand-in at each take’s original speed. Read the pose names to check the intended action. A shorter take holds on its last drawing.</p>
+    <div class="ce-pair">${variation(0)}${variation(1)}</div>
+    <div class="ce-row">
+      <button type="button" data-cel="compare-play" class="ce-primary">Play both</button>
+      <label>Time<input type="range" min="0" max="1" step="any" value="0" data-cel="compare-time"></label>
+      <output data-cel="compare-at" aria-live="off"></output>
+    </div>
+    <p data-cel="compare-check" role="status"></p>
+  </dialog>`;
+}
+
 function direction(crew,base,e){
   const url=crew?base+'/workspace/'+crew.id:base+'/workspace?job=cel';
-  const rows=crew?.suggestions??[];
+  const rows=crew?.suggestions??[],count=rows.filter(row=>!row.prior).length;
   return `<details class="ce-block ce-crew" data-cel="planning"${rows.length?' open':''}>
     <summary>Exposure sheet${rows.length?' · Cel Animator ('+rows.length+')':''}</summary>
     <a href="${url}">${crew?'Back to '+e(crew.title):'Meet the animation crew'} ↗</a>
     ${crew?.brief?`<p dir="auto">${e(crew.brief)}</p>`:''}
-    ${rows.length?`<label>Take<select data-cel="take">${rows.map((row,i)=>`<option value="${i}">Proposal ${rows.length-i}</option>`).join('')}</select></label>
+    ${rows.length?`<label>Take<select data-cel="take" disabled>${rows.map((row,i)=>`<option value="${i}">${e(row.prior??((crew.solo?'Solo proposal ':'Proposal ')+(count-i)))}</option>`).join('')}</select></label>
+       ${rows.length>1?'<button type="button" data-cel="compare">Compare timing</button>':''}
        <p data-cel="keys"></p><p data-cel="cleanup"></p><a data-cel="mission">Read the contribution ↗</a>`:''}
     <p>One drawing per hold. Separate poses with a new line or a vertical bar. Change the numbers to try another rhythm.</p>
-    <label>Frames per second and holds<textarea rows="5" data-cel="plan" maxlength="1600" placeholder="24 fps&#10;4: Ready&#10;2: Lift&#10;6: Settle"></textarea></label>
+    <label>Frames per second and holds<textarea rows="5" data-cel="plan"${rows.length?' disabled':''} maxlength="1600" placeholder="24 fps&#10;4: Ready&#10;2: Lift&#10;6: Settle"></textarea></label>
     <p data-cel="timing" aria-live="polite"></p>
+    <details class="ce-speed">
+      <summary>Try a different pace</summary>
+      <p>Keep the pose names and frame rate. Share a new total across the holds. Changes affect only this sheet until you draw or retime.</p>
+      <div class="ce-row">
+        <button type="button" data-cel="quick">Shorten 20%</button>
+        <button type="button" data-cel="long">Extend 20%</button>
+        <button type="button" data-cel="restore-rate" disabled>Undo timing</button>
+      </div>
+      <label>Total frames<input data-cel="span" type="number" min="1" max="1440" step="1"></label>
+      <button type="button" data-cel="fit">Fit to frames</button>
+      <small data-cel="pace-result" role="status"></small>
+    </details>
     <small>Append drawings to the end, or replace an empty starter pose.</small>
     <button data-cel="direct-sheet" class="ce-primary">Direct these poses</button>
     <div class="ce-row"><button data-cel="apply">Add blank poses</button>
@@ -123,6 +158,7 @@ export function celContent({project,view,palette},e){
       <div id="exposure">${direction(crew,path,e)}${moves(info.study,e)}</div>
       ${files()}
     </div>
+    ${crew?.suggestions.length>1?compareTakes():''}
     ${poseDialog(e)}
   </div><script type="module" src="/cels/client.mjs"></script>`;
 }

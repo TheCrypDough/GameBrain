@@ -30,6 +30,9 @@ export const samples={
 export function blocking(sheet){
   const {fps,poses}=timingPlan(sheet);
   if(poses.length>12)throw new Error('Direct up to 12 key poses at once. Shorten the sheet or use Draw these holds.');
+  return movementRows({fps,poses});
+}
+export function movementRows({fps,poses}){
   let foot=1;
   const rows=poses.map(({hold,note})=>{
     const label=note.toLowerCase();
