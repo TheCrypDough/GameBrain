@@ -338,6 +338,36 @@ test('a private animation idea can play, save and reopen before a crew adjusts t
   assert.deepEqual(errors,[]);
 });
 
+test('rigged in-betweens keep every key on its frame and one visible prop through each handoff',()=>{
+  const scene=exchange(responses(blocking(samples.exchange[1])));
+  const take={actor:'courier',partner:'pip',prop:'letter',scenery:true,theme:'night'};
+  const original=drawCast(newClip(),scene,take).clip;
+  for(const motion of ['twos','ones','snap'])for(const ending of ['still','continue','loop']){
+    const {clip,indices}=drawCast(newClip(),scene,{...take,motion,ending});
+    const {frames,poses}=exposures(clip);
+    assert.equal(frames,60);
+    assert.ok(poses.length>scene.poses.length&&poses.length<=48);
+    for(const [i,k] of indices.entries()){
+      const old=original.poses[i];
+      assert.equal(poses[k].start,exposures(original).poses[i].start);
+      assert.deepEqual(clip.poses[k],{...old,hold:clip.poses[k].hold});
+    }
+    if(ending==='still')assert.equal(clip.poses.at(-1).hold,12);
+    else assert.notDeepEqual(clip.poses.at(-1).paint,original.poses.at(-1).paint);
+    for(const p of clip.poses.slice(indices[3],indices[7]))
+      assert.equal(p.ink.filter(m=>m.tool==='fillBox').length,2);
+    assert.ok(clip.poses.every(p=>p.hold>0));
+  }
+  scene.poses[2].still=true;
+  const {clip,indices}=drawCast(newClip(),scene,{...take,motion:'ones'});
+  assert.equal(clip.poses[indices[2]].hold,6);
+  assert.equal(indices[3]-indices[2],1);
+  assert.notDeepEqual(clip.poses[0].ink,clip.poses[2].ink);
+  const solo=drawCast(clip,blocking('24 fps | 5: Wave | 6: Rest'),{...take,partner:'none',motion:'ones'});
+  assert.deepEqual(solo.clip.poses.slice(0,solo.insert),clip.poses);
+  assert.equal(exposures(solo.clip).frames,71);
+});
+
 test('two performers share one exposure sheet and hand off a prop across shot changes',()=>{
   const options={actor:'courier',partner:'pip',theme:'plum',scenery:true,prop:'letter'};
   const plan=exchange(responses(blocking(samples.exchange[1])));

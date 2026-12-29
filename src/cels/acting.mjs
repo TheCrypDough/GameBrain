@@ -29,8 +29,8 @@ export function acting({root,get,state,proposals,base,locked,apply,stop,notice})
   const dialog=root.querySelector('[data-performer]');
   const el=key=>dialog.querySelector('[data-act="'+key+'"]');
   const strip=el('strip'),screen=el('screen'),draw=renderer();
-  const sceneKeys=['actor','theme','prop','scenery','partner'];
-  const keys=['action','face','flip','x','lift','note','hold','reaction','emotion','turn','across','elevation','angle','holder'];
+  const sceneKeys=['actor','theme','prop','scenery','partner','motion','ending'];
+  const keys=['action','face','flip','x','lift','note','hold','reaction','emotion','turn','across','elevation','angle','holder','still'];
   let source,plan,sheet,index,kind,art,raf,take,edit,proposal;
   const stack=[];
   const pause=()=>{
@@ -38,9 +38,9 @@ export function acting({root,get,state,proposals,base,locked,apply,stop,notice})
     raf=null;
     el('play').textContent='Play';
   };
-  function frame(n){
+  function frame(n,position=art?.indices[n]){
     if(!art)return;
-    draw(screen,art.clip,art.insert+n,{paper:true});
+    draw(screen,art.clip,art.insert+position,{paper:true});
     for(const [i,b] of Array.from(strip.children).entries())
       b.classList.toggle('current',i===n);
   }
@@ -49,8 +49,8 @@ export function acting({root,get,state,proposals,base,locked,apply,stop,notice})
     const start=performance.now();
     let last=-1;
     function tick(now){
-      const i=positionAt(plan,(now-start)/1000);
-      if(last!==i){frame(i);last=i;}
+      const i=positionAt(art.playback,(now-start)/1000);
+      if(last!==i){frame(art.playback.poses[i].key,i);last=i;}
       raf=requestAnimationFrame(tick);
     }
     el('play').textContent='Pause';
@@ -68,8 +68,9 @@ export function acting({root,get,state,proposals,base,locked,apply,stop,notice})
     pause();
     index=i;
     const row=plan.poses[index];
+    el('step').hidden=take.motion==='hold'||index===plan.poses.length-1;
     for(const key of keys){
-      if(key==='flip'||key==='turn')el(key).checked=row[key];
+      if(key==='flip'||key==='turn'||key==='still')el(key).checked=!!row[key];
       else el(key).value=row[key];
     }
     el('heading').textContent='Drawing '+(index+1)+' of '+plan.poses.length;
@@ -115,6 +116,8 @@ export function acting({root,get,state,proposals,base,locked,apply,stop,notice})
     pause();
     const rows=plan.poses;
     const pair=take.partner!=='none';
+    el('finish').hidden=take.motion==='hold';
+    el('step').hidden=take.motion==='hold'||index===rows.length-1;
     el('second').hidden=!pair;
     el('handover').hidden=take.prop==='none';
     el('meet').hidden=!pair||take.prop==='none'||!rows.some(r=>r.holder==='crossing');
@@ -135,11 +138,14 @@ export function acting({root,get,state,proposals,base,locked,apply,stop,notice})
       art=drawCast(source,plan,take);
       for(const [i,b] of Array.from(strip.children).entries()){
         setSize(b.firstChild,source.size,138);
-        draw(b.firstChild,art.clip,i+art.insert,{paper:true});
+        draw(b.firstChild,art.clip,art.indices[i]+art.insert,{paper:true});
       }
+      const count=art.playback.poses.length;
+      el('duration').textContent+=' · '+count+' drawings';
       frame(index);
-      out.textContent=art.insert?'Adds '+rows.length+' drawings after your last pose. Your existing art stays in place.':
+      out.textContent=art.insert?'Adds '+count+' drawings after your last pose. Your existing art stays in place.':
         'Adds ink, color and pose notes to the desk. Save there to keep the result.';
+      if(art.limited)out.textContent+=' Spaced extra drawings to fit the 48-drawing limit. Every key stays on its original frame.';
       if(pair&&take.prop!=='none')out.textContent+=' Set who holds the prop in each drawing. Use a two shot to see the pass.';
       else if(take.prop!=='none')out.textContent+=rows.some(p=>p.action==='catch')?
         ' The prop reaches the hand on the first catch.':' Choose Catch to make the prop fall into the hand.';
@@ -156,7 +162,7 @@ export function acting({root,get,state,proposals,base,locked,apply,stop,notice})
       kind=next;
       index=0;
       plan=structuredClone(proposal.pair.scene);
-      take={...proposal.pair.take};
+      take={...proposal.pair.take,motion:'hold',ending:'still'};
       if(el('scenery').disabled)take.scenery=false;
       readings();
       return;
@@ -187,7 +193,7 @@ export function acting({root,get,state,proposals,base,locked,apply,stop,notice})
       stack.length=0;
       kind=null;
       plan=null;
-      take={actor:'courier',partner:'none',theme:get('scheme').value,prop:'none',scenery:get('scenery').checked};
+      take={actor:'courier',partner:'none',motion:'hold',ending:'still',theme:get('scheme').value,prop:'none',scenery:get('scenery').checked};
       const first=source.poses[0];
       el('scenery').disabled=!!(source.back.length||source.poses.length>1||first.note||
         first.paint.length||first.ink.length||first.hold!==2);

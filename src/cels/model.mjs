@@ -7,9 +7,8 @@ export const maxPoses=48;
 export const maxFrames=1440;
 export const maxHold=240;
 export const maxPoints=40000;
-// Two 12-pose performances can share a detailed backdrop. Keep the same
-// serialized size, point and exposure limits for paint and export.
-export const maxMarks=2400;
+// A pair of actors with in-betweens can use up to 48 editable drawings.
+export const maxMarks=9000;
 export const maxBytes=960000;
 export const freshPose=(hold=2,note='')=>({hold,note,ink:[],paint:[]});
 export const newClip=()=>({
@@ -37,7 +36,7 @@ export function readClip(clip){
   const layer=strokes=>{
     expect(Array.isArray(strokes));
     marks+=strokes.length;
-    expect(marks<=maxMarks,'This action is full. Save it and start another with the final pose.');
+    expect(marks<=maxMarks&&strokes.length<=2400,'This action is full. Save it and start another with the final pose.');
     for(const mark of strokes){
       fields(mark,['tool','color','width','xy']);
       const {tool,color,width,xy}=mark;
