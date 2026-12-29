@@ -31,7 +31,10 @@ async function plannerScript() {
   try {
     const {output} = await bundle.generate({format:'iife',indent:false,compact:true});
     if (output.length !== 1 || output[0].type !== 'chunk') throw new Error('The crew planner needs one local script.');
-    return output[0].code.replace(/<\/script/giu, '<\\/script');
+    const code=output[0].code.replace(/<\/script/giu, '<\\/script');
+    // Trim indentation only when no template or continued string in the
+    // bundled modules can contain significant leading whitespace.
+    return /\x60|\\[\r\n\u2028\u2029]/u.test(code)?code:code.replace(/^[ \t]+/gmu,'');
   } finally {
     await bundle.close();
   }
@@ -47,7 +50,7 @@ async function render() {
     .replace(/<\/li>(?=<li\b|<\/ul>|<\/ol>)/gu,'')
     .replace(/<\/option>(?=<option\b|<optgroup\b|<\/optgroup>|<\/select>)/gu,'')
     .replace(/<\/p>(?=<(?:details|dl)\b|<\/(?:div|details)>)/gu,'');
-  const style = reset + '\n' + team;
+  const style = (reset + '\n' + team).replace(/\s*([{};])\s*/gu,'$1');
   const policy = `default-src 'none'; style-src ${digest(style)}; script-src ${digest(script)}; base-uri 'none'; form-action 'none'`;
   return `<!doctype html>
 <html lang="en">

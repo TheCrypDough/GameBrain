@@ -183,6 +183,10 @@
 #team-job-order li {position:relative;counter-increment:job;margin:12px 0 0 7px;line-height:1.46;font-size:.93rem;overflow-wrap:anywhere}
 #team-job-order li::before {position:absolute;inset-inline-end:calc(100% + 10px);content:counter(job);font-family:var(--mono);color:var(--muted)}
 #team-job-order b {display:block;color:var(--mint)}
+#team-job-order li:focus {outline:2px solid var(--accent);outline-offset:4px}
+#team-job-order li button {display:block;min-height:44px;width:100%;text-align:left;line-height:1.36;padding:6px 10px;margin:5px 0;border:1px solid var(--rule);color:var(--mint);font-size:.87rem;background:transparent;white-space:normal}
+#team-job-order li button:hover {border-color:var(--mint)}
+#team-job-order li .tr-return {color:var(--accent);border-color:transparent}
 #team-job-order .tr-job-match b {color:var(--accent)}
 #team-job-menu #team-job-use {min-height:44px;color:#171913;background:var(--accent)}
 #team-job-open {padding-block:10px;text-decoration:underline}
