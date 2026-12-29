@@ -22,6 +22,71 @@ function setup(s,p,key){
   return s.workflows.save(p,{plan,parent:null,request:randomUUID()}).id;
 }
 
+test('edit round scopes come from the actual controls and cannot add a person or a control on retry',t=>{
+  const s=openStudio(':memory:'),p=project(s),host=s.workflows.edits;
+  t.after(()=>s.close());
+  const source=setup(s,p,'survival'),settings=rule('survival');
+  const {need,role,question,variants,focus}=host.inspect(p,source,'rules',{kind:'edit-preview',settings});
+  assert.deepEqual(focus.map(f=>f.id),['stock','price','stop']);
+  const input={kind:'edit-request',role,question,need,settings,request:randomUUID(),
+    invite:['editor'],focus:[[role,'stock'],['editor','price']]};
+  const send=patch=>host.save(p,source,'rules',{...input,...patch});
+  for(const change of [
+    {invite:[role]},{invite:['editor','editor']},{invite:['editor','missing']},
+    {invite:['editor','animator','producer-coordinator','storyboard-artist']},
+    {focus:{editor:'stock'}},{focus:[[role,'stock'],[role,'price']]},{focus:[['animator','stock']]},
+    {focus:[[role,'costs']]},{focus:[[role,'price','extra']]},{invite:[],focus:[[role,'stock']]},
+    {need:variants.find(v=>v.label.includes('only stock')).need}
+  ])assert.throws(()=>send(change),{status:400});
+  assert.equal(host.list(p,source,'rules').length,0);
+  const saved=send({});
+  assert.deepEqual(send({}),saved);
+  assert.throws(()=>send({focus:[]}),{status:409});
+  assert.throws(()=>send({invite:['editor','animator']}),{status:409});
+  const draft=studioWorkReview(s,p,'workflow.'+saved.id);
+  assert.deepEqual(draft.crew,[role,'editor']);
+  assert.equal(draft.question.split(need.menu).length,2);
+  assert.match(draft.locked.editor.menu,/Price/);
+  assert.doesNotMatch(draft.locked.editor.menu,/Starting stock/);
+  assert.match(draft.locked[role].menu,/Starting stock/);
+  assert.doesNotMatch(draft.locked[role].menu,/Price/);
+  assert.equal(draft.locked[role].start,draft.locked.editor.start);
+  assert.equal(s.missions.list(p,5).length,0);
+});
+
+test('edit round mixes require independent controls, valid timing and the original measured outcome',async()=>{
+  const {choices,combination}=await import('../src/workspace/edit-combinations.mjs');
+  const settings=initial('animecut'),menu=editMenu('animecut',settings);
+  const votes=menu.actions.slice(0,3).map(({text,patch},i)=>({pick:text,patch,receipt:String(i+1)}));
+  const {pairs,together}=choices({key:'animecut',original:settings},menu.need,votes);
+  assert.equal(together,undefined);
+  assert.equal(pairs.length,3);
+  assert.equal(pairs[0].mix,undefined);
+  assert.match(pairs[0].reason,/same control/);
+  assert.ok(pairs[1].mix);
+  const duplicate=choices({key:'animecut',original:settings},menu.need,[...votes,{...votes[0],receipt:'4'}]);
+  assert.equal(duplicate.groups.length,3);
+  assert.equal(duplicate.groups[0].length,2);
+  assert.equal(combination(duplicate,pairs[1].mix),undefined);
+  assert.equal(combination(duplicate,undefined),undefined);
+  for(const patch of [{first:20},{second:20}])assert.ok(trialFor('animecut',{...settings,...patch}).ok);
+  const second=choices({key:'animecut',original:settings},menu.need,[
+    {pick:'A',receipt:'a',patch:{first:20}},{pick:'B',receipt:'b',patch:{second:20}}
+  ]);
+  assert.equal(second.pairs[0].mix,undefined);
+  assert.match(second.pairs[0].reason,/do not work/);
+  const wall={...defaults('vstage'),width:1640};
+  const data={key:'vstage',original:wall};
+  const coverage=editMenu('vstage',wall).variants.find(v=>v.label.includes('wall covers'));
+  assert.ok(coverage);
+  const both=coverage.actions.filter(a=>a.patch.width===1440||a.patch.travel===350);
+  assert.equal(both.length,2);
+  for(const {patch} of both)assert.equal(trialFor('vstage',{...wall,...patch}).warn,false);
+  const beyond=choices(data,coverage.need,both.map((a,i)=>({pick:a.text,receipt:String(i),patch:a.patch})));
+  assert.equal(beyond.pairs[0].mix,undefined);
+  assert.match(beyond.pairs[0].reason,/required outcome/);
+});
+
 test('editor proposals offer only distinct playable settings across all three editors',t=>{
   const s=openStudio(':memory:'),p=project(s),host=s.workflows.edits;
   t.after(()=>s.close());

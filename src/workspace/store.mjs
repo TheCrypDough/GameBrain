@@ -106,9 +106,17 @@ function changed(db,p,plan){
 
 export const correctionLimit=280;
 const prefix='Creator correction · ';
+// Everyone in an edit round receives the same immutable menu. Show
+// that menu once in the shared message and bind it for each person.
+function sharedInstructions(plan){
+  return plan.key==='edit-round'?
+    ['Starting point · '+plan.need.start,'Available edits · '+plan.need.menu]:
+    (plan.locks??[]).map(instruction);
+}
+
 function draft(plan){
   const {goal,brief,test,jobs}=plan;
-  return reviewQuestions([brief,targetLine(plan.timing),...(plan.directions??[]).map(sharedLine),...(plan.inputs??[]).map(passage),...(plan.locks??[]).map(instruction),
+  return reviewQuestions([brief,targetLine(plan.timing),...(plan.directions??[]).map(sharedLine),...(plan.inputs??[]).map(passage),...sharedInstructions(plan),
     plan.correction&&prefix+plan.correction.text,omitLine(plan.correction?.omit),goal,test].filter(Boolean),
     Object.fromEntries(jobs.map(([id,work])=>[id,findSpecialist(id).name+' · '+work])));
 }
@@ -610,6 +618,10 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
         row.submitted?.replaceAll('\r\n','\n')===expected.get(row.subject);
       if(['compare','edit'].includes(entry.plan.need?.type)&&row.subject===subject&&row.mission&&
         row.submitted?.replaceAll('\r\n','\n')===draft(entry.plan).question)row.sameOptions=true;
+      if(entry.plan.key==='edit-round'&&row.mission&&row.subject.startsWith(subject+'.J')){
+        const one=assignment(entry.plan,row.subject.slice(subject.length+1));
+        if(row.submitted?.replaceAll('\r\n','\n')===draft(one).question)row.sameOptions=true;
+      }
       delete row.subject;
       delete row.submitted;
       const rows=row.mission?tasks.all(row.mission):[];
@@ -680,7 +692,14 @@ function assignment(plan,position){
   if(position===undefined)return plan;
   const job=plan.jobs[Number(position.slice(1))-1];
   check(job&&plan.key!=='solo','Choose an assignment in this workflow.',404);
-  return {...plan,lead:null,title:findSpecialist(job[0]).name+' · '+plan.title,jobs:[job]};
+  const one={...plan,lead:null,title:findSpecialist(job[0]).name+' · '+plan.title,jobs:[job]};
+  if(plan.key==='edit-round'){
+    one.key='solo';
+    one.locks=plan.locks.filter(field=>field.role===job[0]);
+    one.need={...plan.need,menu:one.locks.find(field=>field.key==='menu').value};
+    delete one.focus;
+  }
+  return one;
 }
 
 export const workflowReview={
@@ -716,9 +735,10 @@ export const workflowReview={
       ...(plan.correction?.omit&&{omit:plan.correction.omit}),...(routes&&{nextJobs}),...(sequence&&plan.meeting?.all&&{fullStudio:true}),...(plan.locks&&{locked:lockedValues(plan.locks)}),...(sequence&&{sequence}),...(plan.timing&&{timing:plan.timing}),...(plan.pace&&{pace:plan.pace}),
       link:'/workspace/'+id,reopen:'Return to this workflow',
       assembly:[goal,...(routes?['Main can recommend one of these makers for the next step.',
-        ...nextJobs.map(([id,task])=>findSpecialist(id).name+' · '+task)]:[]),...(plan.locks??[]).map(instruction),[lead,...review.crew].filter(Boolean).map(r=>findSpecialist(r).name).join(' → '),...steps,test],
+        ...nextJobs.map(([id,task])=>findSpecialist(id).name+' · '+task)]:[]),...sharedInstructions(plan),[lead,...review.crew].filter(Boolean).map(r=>findSpecialist(r).name).join(' → '),...steps,test],
       disclosure:(plan.correction?.omit?'The wording check applies to structured specialist drafts on this unchanged request. It excludes lead directions, ordinary chat and edited messages. ':'')+(plan.correction?'All recipients see your correction. The linked reply stays private. ':'')+(plan.directions?'All recipients see the chosen project decisions and outcomes. Reasons stay private. ':'')+(plan.locks?'All recipients see the creator’s fixed fields. Keep this message to preserve them. ':'')+(sequence?'The lead sees the complete request. In order, the team shares only the listed draft fields alongside the brief and lead assignments. A reply can repeat earlier details. Separate replies omit these connections. Review every recipient and model.':
         plan.inputs?'The selected proposal fields are shared with every recipient. Check the message before sending. Unselected replies and private decisions stay here.':
+        plan.key==='edit-round'?'Each person gets the same goal, controls and choices. Replies are independent. Check each recipient and model before sending.':
         !lead?'This draft includes the request, shared instructions and one assignment. Earlier replies and private decisions stay in the workflow. Check the recipient and model before sending.':
         'Check the request and assignments before sending. Ordered handoffs share the whole message. Private results, linked revisions and earlier workflows stay here.')};
   }

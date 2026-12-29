@@ -2,7 +2,9 @@ import {StudioError} from '../studio-fields.mjs';
 import {specialistMessageLimit} from '../specialist-conversations.mjs';
 import {fingerprint} from '../subscriptions/host.mjs';
 import {editCode} from './precise.mjs';
-import {editMenu,trialFor} from './edit-menu.mjs';
+import {findSpecialist} from '../specialist-roster.mjs';
+import {choices,combination} from './edit-combinations.mjs';
+import {editMenu,trialFor,focusChoices} from './edit-menu.mjs';
 import {casting,studyFacts} from './study-facts.mjs';
 import {briefLimit} from './suggest.mjs';
 import {draftStamp} from './critique-store.mjs';
@@ -47,22 +49,44 @@ export function studyEdits(db,write,{rules,exposure,open,details,insert,individu
   function inspect(p,source,editor,body){
     check(exact(body,'kind settings')&&body.kind==='edit-preview');
     const {key,role}=lookup(p,source,editor);
-    const {need,question,variants}=editMenu(key,body.settings);
+    const {need,question,variants,original,actions}=editMenu(key,body.settings);
+    const focus=list=>focusChoices(key,original,list).map(({id,label})=>({id,label}));
     const {team,roster}=casting(key);
-    return {role,need,question,team,roster,briefLimit,variants:variants.map(({label,need})=>({label,need}))};
+    return {role,need,question,team,roster,briefLimit,focus:focus(actions),
+      variants:variants.map(({label,need,actions:list})=>({label,need,focus:focus(list)}))};
   }
   function save(p,source,editor,body){
-    check(exact(body,'kind need question request role settings')&&body.kind==='edit-request'&&uuid(body.request));
+    check((exact(body,'kind need question request role settings')||exact(body,'invite kind need question request role settings')||
+      exact(body,'focus invite kind need question request role settings'))&&
+      body.kind==='edit-request'&&uuid(body.request));
     const {request,question,role}=body;
     return write(()=>{
       const {key}=lookup(p,source,editor);
-      check(typeof role==='string'&&casting(key).roster.some(d=>d.people.some(m=>m.id===role)),'Choose a specialist.');
+      const invite=Object.hasOwn(body,'invite')?body.invite:[];
+      check(Array.isArray(invite)&&invite.length<=3,'Invite up to three other specialists.');
+      const ids=[role,...invite],{roster}=casting(key);
+      check(new Set(ids).size===ids.length&&ids.every(id=>typeof id==='string'&&
+        roster.some(d=>d.people.some(m=>m.id===id))),'Choose different people from the Studio team.');
       const menu=editMenu(key,body.settings);
       const {original}=menu;
       const offer=[menu,...menu.variants].find(row=>equal(row.need,body.need));
       check(offer,'Starting settings changed. Review the new edits.',409);
       const {need,actions}=offer;
-      const plan=individualPlan(role,clean(question,'Goal',briefLimit),false,need);
+      const brief=clean(question,'Goal',briefLimit);
+      const focus=Object.hasOwn(body,'focus')?body.focus:[];
+      const available=focusChoices(key,original,actions);
+      check(Array.isArray(focus)&&focus.length<=ids.length&&
+        focus.every(item=>Array.isArray(item)&&item.length===2&&ids.includes(item[0])&&available.some(c=>c.id===item[1]))&&
+        new Map(focus).size===focus.length&&(!focus.length||ids.length>1&&available.length>1),
+        'Choose available controls for the invited people.');
+      const chosen=new Map(focus.map(([id,field])=>[id,available.find(c=>c.id===field)]));
+      const people=ids.map(id=>individualPlan(id,brief,false,chosen.has(id)?{...need,menu:chosen.get(id).menu}:need));
+      const plan=people.length===1?people[0]:{...people[0],key:'edit-round',need,
+        title:'Edit proposals · '+ids.length+' specialists',
+        goal:'Consider the goal independently. Choose one available change or ask for input.',
+        jobs:ids.map(id=>[id,chosen.has(id)?'Focus on '+chosen.get(id).label+'.':'Propose one edit from your specialty.']),
+        ...(chosen.size&&{focus:ids.filter(id=>chosen.has(id)).map(id=>[id,chosen.get(id).label])}),
+        locks:people.flatMap(person=>person.locks)};
       check(draft(plan).question.length<=specialistMessageLimit,'Shorten the goal to fit this assignment.');
       const snapshot=JSON.stringify({key,original,actions});
       const old=previous.get(p,request);
@@ -91,30 +115,42 @@ export function studyEdits(db,write,{rules,exposure,open,details,insert,individu
     check(equal(entry.plan.need,parent.plan.need));
     add.run(entry.id,source,editor,snapshot,signature(p,entry,source,editor,snapshot));
   }
-  function answer(p,{entry,data}){
-    if(entry.revised)return;
-    const {plan}=entry,role=plan.jobs[0][0];
-    const thread=details(p,entry.id).threads.find(row=>row.sameOptions);
-    const task=thread?.tasks.find(t=>t.role===role);
-    if(task?.state!=='completed'||task.contribution?.shape!=='editRequest')return;
-    const fields=task.contribution.fields;
-    if(fields.start!==plan.need.start||fields.menu!==plan.need.menu)return;
-    const code=editCode(plan.need,fields.pick);
-    const stamp=draftStamp(task);
-    const correction=questioned.get(p,entry.id,task.id,stamp);
-    if(correction)return {correction:correction.id};
-    const action=data.actions.find(a=>a.code===code);
-    if(!action||action.text!==fields.pick)return {pick:fields.pick};
-    return {pick:action.text,patch:action.patch,basis:fields.basis,cost:fields.cost,test:fields.check,
-      receipt:fingerprint([entry.id,thread.mission,role,task.id,stamp])};
+  function replies(p,{entry,data}){
+    const {plan}=entry;
+    const threads=entry.revised?[]:details(p,entry.id).threads.filter(row=>row.sameOptions);
+    return plan.jobs.map(([role])=>{
+      const who={role,author:findSpecialist(role).name,focus:plan.focus?.find(([id])=>role===id)?.[1]};
+      // A new assignment to one person cannot erase another person's
+      // answer. A newer pending or failed task does hide that person's old one.
+      const thread=threads.find(row=>row.tasks.some(t=>t.role===role));
+      const task=thread?.tasks.find(t=>t.role===role);
+      if(task?.state!=='completed'||task.contribution?.shape!=='editRequest')return who;
+      const fields=task.contribution.fields;
+      const menu=plan.locks.find(lock=>lock.role===role&&lock.key==='menu')?.value;
+      if(fields.start!==plan.need.start||fields.menu!==menu||!editCode({start:plan.need.start,menu},fields.pick))return who;
+      const code=editCode(plan.need,fields.pick);
+      const stamp=draftStamp(task);
+      const correction=questioned.get(p,entry.id,task.id,stamp);
+      if(correction)return {...who,correction:correction.id};
+      const action=data.actions.find(a=>a.code===code);
+      if(!action||action.text!==fields.pick)return {...who,pick:fields.pick};
+      return {...who,pick:action.text,patch:action.patch,basis:fields.basis,cost:fields.cost,test:fields.check,
+        receipt:fingerprint([entry.id,thread.mission,role,task.id,stamp])};
+    });
   }
   function summary(p,id){
     const binding=read(p,id);
-    const {source,editor,entry}=binding;
-    check(lookup(p,source,editor).key===binding.data.key,'Open this proposal on its original assignment.',409);
-    const result=answer(p,binding);
-    return {source,editor,id,menu:entry.plan.need.menu.split(' | '),start:entry.plan.need.start,
-      ...(result&&{pick:result.pick,receipt:result.receipt,correction:result.correction})};
+    const {source,editor,entry,data}=binding;
+    check(lookup(p,source,editor).key===data.key,'Open this proposal on its original assignment.',409);
+    const results=replies(p,binding);
+    const {need}=entry.plan;
+    const card={source,editor,id,menu:need.menu.split(' | '),start:need.start};
+    const [{pick,receipt,correction}]=results;
+    if(results.length===1)return {...card,pick,receipt,correction};
+    const {pairs,together}=choices(data,need,results);
+    return {...card,people:results.map(({author,focus,pick,receipt,correction})=>({author,focus,pick,receipt,correction})),
+      pairs:pairs.map(({left,right,compare,mix,reason})=>({left:left[0].pick,right:right[0].pick,compare,mix,reason})),
+      all:together?.receipt};
   }
   function restore(p,source,editor,id,receipt){
     const binding=read(p,id);
@@ -126,11 +162,20 @@ export function studyEdits(db,write,{rules,exposure,open,details,insert,individu
     catch{throw new StudioError('Check the original settings before continuing.',409);}
     const baseline={settings:A,id,name:entry.plan.title};
     if(receipt===null)return {baseline};
-    const result=answer(p,binding);
-    check(typeof receipt==='string'&&result?.receipt===receipt,'This proposal is out of date. Review the latest answer.',409);
+    const results=replies(p,binding);
+    const result=results.find(answer=>answer.receipt&&answer.receipt===receipt);
+    if(!result&&results.length>1){
+      const combo=combination(choices(data,entry.plan.need,results),receipt);
+      if(combo){
+        const {pair,proof}=studyFacts(key,{A:{...A,...combo.A},B:{...A,...combo.B}});
+        const authors=combo.authors.map(({author,pick,basis,cost,test,side})=>({author,pick,basis,cost,test,side}));
+        return {baseline,reopen:{id,pair,proof,brief:entry.plan.brief,proposal:entry.plan.need,kind:combo.kind,authors}};
+      }
+    }
+    check(result,'This proposal is out of date. Review the latest answer.',409);
     const {pair,proof}=studyFacts(key,{A,B:{...A,...result.patch}});
     return {baseline,reopen:{id,pair,proof,brief:entry.plan.brief,proposal:entry.plan.need,
-      answer:{pick:'B',author:entry.plan.title,change:result.pick,basis:result.basis,test:result.test,cost:result.cost}}};
+      answer:{pick:'B',author:result.author,change:result.pick,basis:result.basis,test:result.test,cost:result.cost}}};
   }
   return {inspect,save,inherit,summary,restore,list:(p,source,editor)=>recent.all(source,editor,p)};
 }

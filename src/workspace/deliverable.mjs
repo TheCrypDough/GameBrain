@@ -22,6 +22,7 @@ import {craftId} from './crafts/index.mjs';
 
 export function expectedShape(key,id,job){
   if(key==='solo'&&job===lessonJob)return 'lesson';
+  if(key==='edit-round')return 'editRequest';
   if(key==='solo'&&preciseShape(job))return preciseShape(job);
   // Earlier untouched assignments keep their original editor formats.
   const stock=workflows.get(key)?.jobs.find(([role])=>role===id)?.[1];

@@ -328,7 +328,7 @@ function detail(view,base,e){
   const {entry,children}=details;
   const {plan,id,latest,version}=entry;
   const {lead,key,jobs,brief,title,goal,test}=plan;
-  const single=key==='solo';
+  const round=key==='edit-round',single=key==='solo'||round;
   const stage=rehearsal(plan);
   const tool=destinations(project.media,capabilities.library).find(item=>item.path===workflows.get(key)?.tool);
   const url=base+'/workspace?from='+id;
@@ -372,7 +372,7 @@ function detail(view,base,e){
     ${plan.locks?`<p class="ws-caption"><a href="#creator-fields">${plan.locks.length} fixed by you</a> · Shared with every recipient</p>`:''}
     ${plan.timing?`<p>${e(targetLine(plan.timing))}</p>`:''}
     <div class="ws-line">
-      ${entry.revised?'':`<a class="ws-main" data-ws-canvas href="${base}/canvas?studioWork=workflow.${id}#${single?'independent':'handoff'}">${!capabilities.chat?'Draft a direction note':plan.teach?'Prepare lesson':single?'Prepare assignment':plan.sequence?'Prepare connected handoff':'Prepare ordered handoff'} →</a>
+      ${entry.revised?'':`<a class="ws-main" data-ws-canvas href="${base}/canvas?studioWork=workflow.${id}#${single?'independent':'handoff'}">${!capabilities.chat?'Draft a direction note':plan.teach?'Prepare lesson':round?'Prepare independent assignments':single?'Prepare assignment':plan.sequence?'Prepare connected handoff':'Prepare ordered handoff'} →</a>
       ${single&&capabilities.chat?'':capabilities.chat?`<a class="ws-run" data-ws-parallel href="${base}/canvas?studioWork=workflow.${id}#independent">Ask separately</a>`:
         `<a class="ws-run" href="${base}/missions?agents=1#scope">Set up crew permissions</a>`}
       `}
@@ -403,7 +403,7 @@ function detail(view,base,e){
     <div class="ws-list">
       ${decisionsPanel(details,e)}
       ${!single?sequencePanel(entry,e):''}
-      <h2>${plan.teach?'Personal lesson':plan.need?'Specialist question':single?'Individual assignment':'Team handoff'}</h2>
+      <h2>${plan.teach?'Personal lesson':round?'Independent assignments':plan.need?'Specialist question':single?'Individual assignment':'Team handoff'}</h2>
       <p>${e(goal)}</p>
       ${lead?`<p>Led by <a href="${base}/team/${lead}">${e(findSpecialist(lead).name)}</a></p>`:''}
       <ol>${jobs.map(([role,ask],i)=>{
