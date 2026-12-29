@@ -131,6 +131,9 @@ test('the offline planner includes a fixed directory, two protected inline resou
   const drawingLessons=bytes(profiles(artists).join(''));
   assert.equal(artists.length,6);
   assert.ok(drawingLessons<14500);
+  const genres=['squad','tactics','puzzle','survival','runmap','racing'];
+  const lessons=bytes(profiles(genres.map(key=>workflows.get(key).jobs[0][0])).join(''));
+  assert.ok(lessons>0&&lessons<15500);
   const index=bytes(html.match(/<details id="team-jobs"[^>]*>[\s\S]*?<\/details>/u)[0]);
   const resources=bytes(html.match(/<style>([\s\S]*?)<\/style>/u)[1]+html.match(/<script>([\s\S]*?)<\/script>/u)[1]);
   assert.ok(additional<26000);
@@ -141,8 +144,11 @@ test('the offline planner includes a fixed directory, two protected inline resou
   const compressed=list=>gzipSync(JSON.stringify(list),{level:9,memLevel:6}).toString('base64').length;
   // Bound the six new script-free lessons and two job descriptions
   // separately. Retain the previous budgets for the earlier catalog.
-  const earlier=plain.filter(row=>row[0]!=='framecamera');
-  const cameraJob=bytes(payload)-compressed(earlier);
+  const beforeGenres=plain.filter(row=>!genres.includes(row[0]));
+  const genreJobs=bytes(payload)-compressed(beforeGenres);
+  assert.ok(genreJobs>0&&genreJobs<3900);
+  const earlier=beforeGenres.filter(row=>row[0]!=='framecamera');
+  const cameraJob=compressed(beforeGenres)-compressed(earlier);
   assert.ok(cameraJob>0&&cameraJob<560);
   const priorDrawings=earlier.filter(row=>!['finishcel','multiplane'].includes(row[0]));
   const drawingJobs=compressed(earlier)-compressed(priorDrawings);
@@ -163,19 +169,21 @@ test('the offline planner includes a fixed directory, two protected inline resou
   for(const entry of prior)for(const job of entry[7])job.length=2;
   const extraLinks=assigned-compressed(prior);
   assert.ok(extraLinks>0&&extraLinks<6200);
-  assert.ok(index-extraLinks-artJobs-postJobs-rehearsal-poses-drawingJobs-cameraJob<26000);
+  assert.ok(index-extraLinks-artJobs-postJobs-rehearsal-poses-drawingJobs-cameraJob-genreJobs<26000);
   // Before workflow support the two inline resources measured 47,363
   // bytes. Limit their combined growth to less than 8 kB.
   assert.ok(resources<55363);
-  assert.ok(bytes(html)-expansion-additional-artLessons-postLessons-methods-drawingLessons-index-resources+47363<440000);
-  const beforeDrawings=bytes(html)-drawingLessons-drawingJobs-cameraJob;
+  assert.ok(bytes(html)-expansion-additional-artLessons-postLessons-methods-drawingLessons-lessons-index-resources+47363<440000);
+  const beforeExpansion=bytes(html)-lessons-genreJobs;
+  const beforeDrawings=beforeExpansion-drawingLessons-drawingJobs-cameraJob;
   const priorCatalog=beforeDrawings-methods-rehearsal-poses;
   const previous=priorCatalog-postLessons-postJobs;
   assert.ok(previous-artLessons-artJobs<510000);
   assert.ok(previous<515000);
   assert.ok(priorCatalog<525000);
   assert.ok(beforeDrawings<539200);
-  assert.ok(bytes(html)<555000);
+  assert.ok(beforeExpansion<555000);
+  assert.ok(bytes(html)<574400);
   assert.equal((html.match(/class="tr-method"/gu)??[]).length,people.length+3);
   assert.equal((html.match(/class="skill-practice"/gu)??[]).length,people.length+3);
   assert.ok(html.includes('Audition a cut against a sound cue'));

@@ -92,6 +92,12 @@ test('every named role and review seat owns a distinct, complete skill with an e
 
 test('practice stays offline and a private lesson can offer a matching link on request',()=>{
   const domains=new Map([
+    ['real-time-strategy-specialist','docs.godotengine.org'],
+    ['turn-based-tactics-specialist','docs.godotengine.org'],
+    ['puzzle-designer','docs.godotengine.org'],
+    ['survival-game-specialist','dev.epicgames.com'],
+    ['roguelike-specialist','docs.godotengine.org'],
+    ['racing-game-specialist','docs.unity3d.com'],
     ['inbetween-artist','opentoonz.readthedocs.io'],
     ['animation-cleanup-artist','opentoonz.readthedocs.io'],
     ['ink-and-paint-artist','opentoonz.readthedocs.io'],

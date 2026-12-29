@@ -1,4 +1,52 @@
 export default [
+  ['real-time-strategy-specialist', ['npc-behavior-engineer', [
+    {theme:"intent", question:"Did the order reach the intended group?",
+      attempt:"Select a subset and issue two different orders. Compare the target markers before movement."},
+    {theme:"spacing", question:"Can every unit finish its move?",
+      attempt:"Close one destination slot and check that the last unit reaches a legal fallback."},
+    {theme:"queue", question:"Does a canceled task come back?",
+      attempt:"Redirect a moving group, then clear the obstruction and check the remaining orders."}
+  ]]],
+  ['turn-based-tactics-specialist', ['encounter-designer', [
+    {theme:"cost", question:"Does the path preview charge the right amount?",
+      attempt:"Try a route ending on expensive terrain with exactly enough points, then one less."},
+    {theme:"intent", question:"Can the player act on the warning?",
+      attempt:"Choose each reachable end square and compare the shown enemy intent to its resolution."},
+    {theme:"occupied", question:"Can an illegal move consume a turn?",
+      attempt:"Confirm an occupied tile. Check unit position, turn order and movement balance."}
+  ]]],
+  ['puzzle-designer', ['onboarding-designer', [
+    {theme:"solution", question:"Can the supplied state actually reach the goal?",
+      attempt:"Replay each legal move from reset and compare the final state with the stated goal."},
+    {theme:"undo", question:"Does one undo reverse the entire last move?",
+      attempt:"Trigger two linked changes. Undo once and compare both values and the move count."},
+    {theme:"hint", question:"Does the first clue preserve the discovery?",
+      attempt:"Give it to someone after a wrong move and ask what they would inspect next."}
+  ]]],
+  ['survival-game-specialist', ['crafting-designer', [
+    {theme:"drain", question:"Can the warning change a decision?",
+      attempt:"Compare the last safe turn to the first unaffordable action. Show the supply count before commitment."},
+    {theme:"loss", question:"Does a missed pickup trap the player?",
+      attempt:"Remove the optional supply and trace the fallback from empty stock."},
+    {theme:"clock", question:"Can loading double the loss?",
+      attempt:"Resume just before and just after the drain event. Count how often it applies."}
+  ]]],
+  ['roguelike-specialist', ['progression-designer', [
+    {theme:"viable", question:"Can the generated route strand a new run?",
+      attempt:"Remove optional rooms and trace access to every prerequisite in order."},
+    {theme:"replay", question:"Can a tester replay the same decision?",
+      attempt:"Use the same build, inputs and seed. Compare after loading before the second reward."},
+    {theme:"reset", question:"Does defeat clear only run state?",
+      attempt:"Claim a reward once, lose the run and inspect the starting inventory and permanent unlocks."}
+  ]]],
+  ['racing-game-specialist', ['physics-engineer', [
+    {theme:"line", question:"Can the driver read the turn before braking?",
+      attempt:"Run the same corner with two camera heights. Compare when the marker first becomes visible."},
+    {theme:"feel", question:"Did the handling change help?",
+      attempt:"Keep the start speed and surface fixed and vary one setting. Compare the exit and steering corrections."},
+    {theme:"lap", question:"Can a reset award a free lap?",
+      attempt:"Miss a gate, reverse across the line, then reset. Inspect the valid checkpoint and clock."}
+  ]]],
   ['inbetween-artist', ['cel-animator', [
     {theme:"arc", question:"Does the moving landmark stay on its arc?",
       attempt:"Mark it on the keys and breakdown. Check whether the middle position takes a shortcut."},

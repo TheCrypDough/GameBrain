@@ -1,5 +1,7 @@
 // Keep each starting order tied to real catalog IDs. Selecting one only
 // edits the private lineup. The creator supplies every production brief.
+import {genreTeams} from './genre-teams.mjs';
+
 export function startingTeams(workflows){
   const choices=[];
   let group;
@@ -126,6 +128,7 @@ export function startingTeams(workflows){
     '@monsters-and-enemies-designer @fictional-attacks-and-weaponry-designer @action-combat-designer combat @playability-specialist',
     'What warns the player before an enemy acts, and how can they respond?',
     'Try Combat at half speed. Check the warning lands before the response window.');
+  for(const row of genreTeams)team(row.key,'game',row.title,row.order,row.ask,row.check);
   team('shooter','game','Build a first-person course',
     '@first-person-shooter-specialist design input shooter @accessibility-qa-specialist',
     'What is the objective and how should moving and aiming feel?',

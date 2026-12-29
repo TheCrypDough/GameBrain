@@ -2,6 +2,66 @@ import {visitPasses} from '../../figure/visit-roles.mjs';
 import {connected} from './connected.mjs';
 
 export const play={
+  squad:{
+    'controls-designer':['Show how the player interrupts the command.',
+      ['real-time-strategy-specialist','order','rally']],
+    'npc-behavior-engineer':['Implement the redirect when a slot fills.',
+      ['real-time-strategy-specialist','formation','rally'],['controls-designer','cancel']],
+    'menu-and-hud-specialist':['Signal what each selected unit is actually doing.',
+      ['real-time-strategy-specialist','order'],['npc-behavior-engineer','action','priority']],
+    'playability-specialist':['Test whether a player understands the fallback.',
+      ['npc-behavior-engineer','action'],['menu-and-hud-specialist','hierarchy','priority']]
+  },
+  tactics:{
+    'encounter-designer':['Build the encounter around two defensible moves.',
+      ['turn-based-tactics-specialist','preview','intent']],
+    'mechanics-designer':['Keep movement costs consistent as the encounter escalates.',
+      ['turn-based-tactics-specialist','turn'],['encounter-designer','escalation']],
+    'menu-and-hud-specialist':['Make a rejected move understandable.',
+      ['turn-based-tactics-specialist','intent'],['mechanics-designer','rule','exception']],
+    'test-engineer':['Check that the preview and the actual turn agree.',
+      ['encounter-designer','beats'],['mechanics-designer','exception'],['menu-and-hud-specialist','controls']]
+  },
+  puzzle:{
+    'gameplay-systems-engineer':['Translate the trace into states and events.',
+      ['puzzle-designer','rule','solution']],
+    'onboarding-designer':['Help after a wrong move without revealing the answer.',
+      ['puzzle-designer','rule','hint']],
+    'level-designer':['Place the clue where the player first needs it.',
+      ['gameplay-systems-engineer','reset'],['onboarding-designer','lesson','hint']],
+    'test-engineer':['Verify the trace and the reset independently.',
+      ['puzzle-designer','solution'],['gameplay-systems-engineer','events','reset']]
+  },
+  survival:{
+    'crafting-designer':['Turn a shortage into a recovery action.',
+      ['survival-game-specialist','trade','rescue']],
+    'game-economy-designer':['Count what remains after the recipe and the next loss.',
+      ['survival-game-specialist','clock','trade'],['crafting-designer','recipe']],
+    'gameplay-systems-engineer':['Persist the clock and the committed inventory change.',
+      ['survival-game-specialist','clock'],['crafting-designer','commit'],['game-economy-designer','ledger']],
+    'test-engineer':['Verify return from the lowest viable stock.',
+      ['survival-game-specialist','rescue'],['gameplay-systems-engineer','events','reset']]
+  },
+  runmap:{
+    'level-designer':['Keep the mandatory route clear of its own lock.',
+      ['roguelike-specialist','path']],
+    'progression-designer':['Connect the optional route to a fair reward.',
+      ['roguelike-specialist','reset'],['level-designer','route','checkpoint']],
+    'database-engineer':['Avoid duplicating a claim on resume.',
+      ['roguelike-specialist','seed'],['level-designer','checkpoint'],['progression-designer','gate']],
+    'gameplay-systems-engineer':['Define the boundary between restart and resume.',
+      ['roguelike-specialist','seed','reset'],['database-engineer','record']]
+  },
+  racing:{
+    'physics-engineer':['Keep vehicle conditions comparable on both passes.',
+      ['racing-game-specialist','line','feel']],
+    'controls-designer':['Make recovery work with the same controls.',
+      ['racing-game-specialist','gates'],['physics-engineer','model','step']],
+    'cinematographer':['Keep the entry landmark in view while steering.',
+      ['racing-game-specialist','line'],['controls-designer','binding']],
+    'gameplay-systems-engineer':['Account for reverse crossing and held acceleration.',
+      ['racing-game-specialist','gates'],['physics-engineer','failure'],['controls-designer','cancel']]
+  },
   design:{
     'mechanics-designer':['Turn the desired experience into rules a player can learn.',
       ['gameplay-designer','loop','fantasy']],

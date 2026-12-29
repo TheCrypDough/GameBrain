@@ -20,6 +20,12 @@ function offer(row){
 // earlier decision even when the step directly above it belongs elsewhere.
 // Lists run in priority order. A group name refers to its most recent crew.
 const sources={
+  squad:'@map-designer design',
+  tactics:'@level-designer design',
+  puzzle:'@gameplay-designer design',
+  survival:'@level-designer design',
+  runmap:'@map-designer design',
+  racing:'@level-designer design',
   meeting:'@main-studio-agent @dreamer spark',
   schedule:'@production-coordinator meeting design',
   spark:'@dreamer meeting',

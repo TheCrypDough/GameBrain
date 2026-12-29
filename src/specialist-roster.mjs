@@ -53,6 +53,12 @@ const blender = { product: 'Blender', docs: 'https://docs.blender.org/manual/en/
 export const engineReference = role => engines.get(role.name) ??
   (['Blender Build Specialist', 'Blender Camera and Shots Specialist'].includes(role.name) ? blender : undefined);
 const roleFocus = new Map([
+  ['Real-Time Strategy Specialist', 'Turn a selection into a readable order for several units. Preserve control when the group splits, a route closes or a new command interrupts.'],
+  ['Turn-Based Tactics Specialist', 'Design a turn with limited movement, a visible opponent plan and a meaningful choice between positions. Check costs, occupancy and end-of-turn consequences.'],
+  ['Puzzle Designer', 'Build a puzzle around a discoverable rule. Prove a solution, distinguish a mistake from a dead end and offer a hint that preserves the discovery.'],
+  ['Survival Game Specialist', 'Balance gathering, exposure and shelter over a playable day. Give the player a warning, a meaningful trade and a recovery route after a loss.'],
+  ['Roguelike Specialist', 'Shape a replayable run from a seed, route and rewards. Guarantee a viable opening and keep run state separate from permanent unlocks.'],
+  ['Racing Game Specialist', 'Design a repeatable corner, checkpoint sequence and vehicle recovery. Compare handling, input, camera and surface feedback in the same sector.'],
   ['Inbetween Artist', 'Space drawings between approved poses. Protect exposure length, arcs and the instant a foot, hand or prop makes contact.'],
   ['Animation Cleanup Artist', 'Turn a rough key and its neighboring drawings into consistent final lines. Preserve the acting, silhouette and deliberate line variation.'],
   ['Ink and Paint Artist', 'Carry the approved colors across drawings. Control fill boundaries, colored outlines, transparent gaps and intentional shadow shapes.'],

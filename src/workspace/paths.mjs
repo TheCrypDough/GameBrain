@@ -1,3 +1,4 @@
+import {genres} from './genre-teams.mjs';
 import {formatHints,positivePitch} from './screen.mjs';
 import {formats,pictureKinds,suggestOutputs} from '../production/plan.mjs';
 
@@ -47,6 +48,7 @@ export function startingFormat(brief,fallback){
 }
 
 const cues=[
+  ...genres.map(([pattern,row])=>[pattern,row.key]),
   [/\b(?:project look|palette team|make a look|visual treatment|look development)\b/iu,'lookdev'],
   [/\b(?:animation clean ?up|cel clean ?up|clean ?up (?:animation|drawings)|inbetween(?:s|ing)?|ink and paint|hand drawn effects|2d effects|animation check(?:er|ing)?|animation retake\w*)\b/iu,'finishcel'],
   [/\b(?:camera key(?:frame)?s?|key (?:a |the )?camera|camera team|lens and focus|truck and dolly|dolly and focus)\b/iu,'framecamera'],
@@ -142,6 +144,7 @@ const focus={
   other:take('Explore one idea','@dreamer spark @independent-evidence-reviewer','Which assumption could change your mind? Make the smallest thing that would settle it.')
 };
 const topics=[
+  ...genres.map(([pattern,row])=>[pattern,take(row.title,row.order,row.check)]),
   [/\b(?:playable (?:cartoon|anime|drawing|sprite)|(?:player|animated) sprites?|(?:cartoon|anime) platformer|run cycle)\b/iu,take('Play the drawings','@character-development-specialist sprites @playability-specialist','Can you tell the rise from the fall before touching the ground?')],
   [/\b(?:platformers?|side[- ]?scrollers?)\b/iu,take('Land a jump','@animator scroll @playability-specialist','Try the first gap on a keyboard and a touchscreen. Is the landing visible before the jump?')],
   [/\b(?:life sim\w*|household sim\w*|simulated lives)\b/iu,take('Test a shared routine','@character-development-specialist life @database-engineer','Can both characters recover from a missed appointment without losing their other goals?')],
