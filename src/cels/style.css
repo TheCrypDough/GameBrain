@@ -1,3 +1,46 @@
+.cel .ce-links [data-cel="direct"] { width:auto; padding-inline:.8rem; color:var(--ce-active) }
+.ce-direct {
+  color:var(--ink); background:var(--ce-dark); padding:0; width:min(1180px,96vw);
+  max-width:96vw; max-height:94dvh; overscroll-behavior:contain; border:1px solid #626960; border-radius:12px
+}
+.ce-direct::backdrop { background:#090c0aca }
+.ce-direct header,.ce-direct footer { padding:10px 18px; background:#232622; justify-content:space-between }
+.ce-direct h2,.ce-direct p { margin:0 }
+.ce-direct h2 { font-size:1.25rem }
+.ce-direct .ce-acting { display:grid; grid-template-columns:minmax(0,1fr) 318px; align-items:start; gap:18px; padding:16px 18px }
+.ce-direct .ce-preview { background:#10110f; border:1px solid var(--edge); display:grid; place-items:center; overflow:hidden; border-radius:6px }
+.ce-preview canvas { display:block; max-height:min(47dvh,540px); max-width:100%; object-fit:contain }
+.ce-screen,.ce-directions,.ce-direct fieldset { display:grid; gap:10px; min-width:0 }
+.ce-direct .ce-bar { justify-content:space-between; font-variant-numeric:tabular-nums }
+.ce-direct .ce-sequence { display:flex; overflow-x:auto; gap:6px; padding:4px 3px 10px; scrollbar-color:var(--edge) transparent }
+.ce-direct .ce-sequence button { display:grid; grid-template-columns:minmax(0,1fr); gap:0; white-space:nowrap; flex:none; padding:3px; width:83px; font-size:.83rem; font-variant-numeric:tabular-nums }
+.ce-direct .ce-sequence button[aria-pressed=true] { background:#25463f; color:var(--ce-active); border-color:var(--ce-active) }
+.ce-direct .ce-sequence button.current { box-shadow:inset 0 -4px var(--accent) }
+.ce-sequence canvas { width:100%; height:54px; object-fit:contain; background:#141613; display:block }
+.ce-direct .ce-sequence span { display:block; margin-top:3px; padding-bottom:3px }
+.ce-direct .ce-labels input[type=number] { width:100% }
+.ce-direct fieldset { margin:0; border:1px solid var(--edge); border-radius:8px; padding:9px 12px 12px }
+.ce-direct legend { color:var(--ce-active); font-weight:600; padding-inline:4px }
+.ce-direct .ce-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px }
+.ce-direct .ce-labels { grid-template-columns:minmax(0,1fr) 76px }
+.ce-direct label { display:grid; gap:4px }
+.ce-direct .ce-inline { display:flex; gap:7px; align-items:center }
+.ce-direct :is(select,input:not([type=checkbox],[type=number])) { width:100% }
+.ce-direct .ce-tip { flex:1 1 260px }
+.ce-direct p { color:var(--ce-mute); line-height:1.42 }
+@media(max-width:840px) {
+  .ce-direct .ce-acting { grid-template-columns:minmax(0,1fr); gap:12px; padding:10px }
+  .ce-direct :is(header,footer) { padding:8px 10px }
+  .ce-direct .ce-sequence button { width:74px }
+  .ce-direct .ce-row button { padding-inline:9px }
+  .ce-direct footer button { flex-grow:1 }
+  .ce-direct button { min-height:42px }
+  .ce-direct { scroll-padding-top:29dvh }
+  .ce-direct .ce-screen { display:contents }
+  .ce-direct .ce-preview { position:sticky; z-index:1; top:0 }
+  .ce-direct .ce-preview canvas { max-height:min(26dvh,320px) }
+}
+
 .cel {
   --edge:#434640; --ce-active:#a3e0cf; --ce-mute:#c5c7bb; --ce-dark:#181b19;
   padding:14px 0 80px; overflow-wrap:anywhere; color:var(--ink); font-size:.92rem;

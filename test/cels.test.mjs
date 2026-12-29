@@ -16,6 +16,8 @@ import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {newClip,readClip,freshPose,reframe,exposures,addTiming,moveMarks,between} from '../src/cels/model.mjs';
 import {actions,study,firstAction,retime} from '../src/cels/study.mjs';
+import {blocking,cast,actions as directions,positionAt} from '../src/cels/blocking.mjs';
+import {drawCast} from '../src/cels/cast-drawing.mjs';
 import {drawnStart} from '../src/cels/pitch.mjs';
 import {layout} from '../src/cels/export.mjs';
 import {workflowReview} from '../src/workspace/store.mjs';
@@ -334,6 +336,117 @@ test('a private animation idea can play, save and reopen before a crew adjusts t
   assert.equal(s.missions.list(p,5).length,0);
   assert.deepEqual(errors,[]);
 });
+
+test('directing a sheet keeps the actor editable, holds exact and painted work independent',()=>{
+  const plan=blocking('24 fps | 6: Crouch | 3: Jump | 5: Catch | 2: Land | 4: Celebrate');
+  assert.deepEqual(plan.poses.map(p=>p.action),['crouch','rise','catch','land','cheer']);
+  assert.equal(positionAt(plan,5/24),0);
+  assert.equal(positionAt(plan,6/24),1);
+  assert.equal(positionAt(plan,20/24),0);
+  assert.throws(()=>blocking('24 fps | 2: Hold'+' | 2: Jump'.repeat(12)));
+  for(const actor of Object.keys(cast)){
+    const opts={actor,theme:'plum',scenery:true,prop:'letter'};
+    for(const [i,k] of Object.keys(directions).entries()){
+      const sample=structuredClone(plan);
+      Object.assign(sample.poses[1],{action:k,x:i%2?82:-94,lift:i%2?20:-30,flip:i%2===0});
+      const {clip}=drawCast({...newClip(),size:i%2?'portrait':'sprite'},sample,opts);
+      assert.equal(exposures(clip).frames,20);
+      assert.ok(clip.back.length&&clip.poses.every(p=>p.ink.length&&p.paint.length));
+      assert.equal(between(clip.poses[0],clip.poses[1],1).length,1);
+    }
+    const source=drawCast(newClip(),plan,opts).clip;
+    const before=structuredClone(source);
+    const result=drawCast(source,plan,{...opts,theme:'sun'});
+    assert.equal(result.insert,5);
+    assert.deepEqual(result.clip.back,before.back);
+    assert.deepEqual(result.clip.poses.slice(0,5),before.poses);
+    assert.deepEqual(source,before);
+    assert.throws(()=>drawCast(source,{...plan,fps:12},opts),/frame rate/);
+    const full=blocking('24 fps'+' | 1: Catch'.repeat(12));
+    assert.equal(drawCast(newClip(),full,opts).clip.poses.length,12);
+  }
+});
+
+test('the falling letter stays in stage space until the actual catching hand intercepts it',()=>{
+  const scene=blocking('24 fps | 6: Watch | 2: Jump | 4: Catch | 2: Land');
+  const opts={actor:'courier',theme:'night',scenery:true,prop:'letter'};
+  const boxes=()=>drawCast(newClip(),scene,opts).clip.poses.map(p=>p.ink.find(s=>s.tool==='fillBox').xy);
+  const midway=([x,,u])=>(x+u)/2;
+  const waving=drawCast(newClip(),blocking('24 fps | 4: Wave | 5: Stand'),opts).clip;
+  const height=pose=>pose.ink.find(s=>s.tool==='fillBox').xy[1];
+  assert.ok(height(waving.poses[0])+1000<height(waving.poses[1]),'Wave raises the forward hand above the resting hand');
+  const first=boxes();
+  Object.assign(scene.poses[0],{x:100});
+  Object.assign(scene.poses[1],{x:-100,flip:true});
+  const second=boxes();
+  for(let i=0;i<2;i++)assert.ok(Math.abs(midway(first[i])-midway(second[i]))<1);
+  assert.ok(Math.abs(midway(second[1])-(midway(second[0])*.25+midway(second[2])*.75))<1);
+  Object.assign(scene.poses[2],{x:80,flip:true});
+  const alternate=boxes();
+  assert.ok(Math.abs(midway(alternate[1])-(midway(alternate[0])*.25+midway(alternate[2])*.75))<1);
+  assert.ok(alternate.flat().every(value=>value>=0&&value<=10000));
+});
+
+test('a phone can direct one exposure, cancel, add in a single undo and reopen saved drawings',
+  {skip:!browser,timeout:35000},async t=>{
+    const {s,p,cookie,origin,path}=await host(t);
+    const {chromium}=await import('playwright-core');
+    const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+    t.after(()=>app.close());
+    const page=await app.newPage({viewport:{width:360,height:800},hasTouch:true});
+    const [name,value]=cookie.split('='),errors=[];
+    await page.context().addCookies([{url:origin,name,value}]);
+    page.on('pageerror',error=>errors.push(error.message));
+    page.setDefaultTimeout(6000);
+    const cel=k=>page.locator('[data-cel="'+k+'"]');
+    const el=k=>page.locator('[data-act="'+k+'"]');
+    const dialog=page.locator('dialog[data-performer]');
+    const fits=async()=>assert.ok(await dialog.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+    const from=savePlan(s,p,'cel');
+    await page.goto(origin+path+'?from='+from);
+    await cel('crew').tap();
+    const sheet='12 fps | 3: Crouch | 3: Jump | 2: Contact | 4: Land';
+    await cel('plan').fill(sheet);
+    await cel('direct-sheet').tap();
+    await dialog.waitFor();
+    await fits();
+    assert.ok(await el('strip').locator('button').first().evaluate(b=>
+      b.lastChild.getBoundingClientRect().top>=b.firstChild.getBoundingClientRect().bottom));
+    await el('actor').selectOption('pip');
+    await el('prop').selectOption('letter');
+    await el('strip').locator('button').nth(2).tap();
+    await el('action').selectOption('catch');
+    await el('hold').fill('0');
+    assert.ok(await el('add').isDisabled());
+    await el('hold').fill('3');
+    await el('flip').check();
+    await el('duplicate').tap();
+    assert.equal(await el('strip').locator('button').count(),5);
+    await el('undo').tap();
+    assert.equal(await el('strip').locator('button').count(),4);
+    await el('cancel').tap();
+    assert.equal(await cel('plan').inputValue(),sheet);
+    assert.ok(await cel('undo').isDisabled());
+    await cel('direct-sheet').tap();
+    assert.equal(await el('action').inputValue(),'catch');
+    await el('play').tap();
+    assert.equal(await el('play').innerText(),'Pause');
+    await el('add').tap();
+    await dialog.waitFor({state:'hidden'});
+    await cel('undo').tap();
+    assert.ok(await cel('undo').isDisabled());
+    await cel('redo').tap();
+    await cel('save').tap();
+    await page.waitForURL(/cels\/[^/]{36}$/);
+    const saved=s.cels.open(p,page.url().split('/').at(-1));
+    assert.equal(saved.workflow,from);
+    assert.deepEqual(saved.clip.poses.map(p=>p.hold),[3,3,3,4]);
+    assert.equal(saved.clip.poses[2].note,'Contact');
+    assert.ok(saved.clip.poses.every(p=>p.ink.length&&p.paint.length));
+    await page.reload();
+    assert.equal(await cel('name').inputValue(),'Kitten');
+    assert.deepEqual(errors,[]);
+  });
 
 test('draw, duplicate, animate, reopen and export exact transparent pixels and timing across desktop and phone',
   {skip:!browser,timeout:36000},async t=>{

@@ -1533,6 +1533,10 @@ On a host with local film rendering, save the film and choose **Render MP4**. Ga
 
 ### Cel Studio
 
+In **Direct poses**, preview up to 12 key drawings at a time with a courier, kitten or heron. Start from a practice sequence or choose **Crew notes → Direct these poses** to use your exposure sheet. Studio suggests movements using the pose names. Check which action it chose, especially a word like “contact”. Select a drawing in the strip to set its movement, expression, facing, position and hold. Select a letter or orb and set a drawing to **Catch** for a falling prop that then follows the hand. Longer sheets still work in **Draw these holds** or as blank poses.
+
+**Back to desk** leaves your action unchanged. You can resume a preview while the same drawing and timing sheet stay open. **Add editable drawings** puts ordinary strokes on the ink and color layers. It fills a fresh action or appends to a matching frame rate, keeping existing art and the backdrop. Undo takes back that addition together. Save the drawings on the desk before leaving. The performance controls are for drafting. Saved versions contain the strokes, notes and timing, without a live rig.
+
 Open **Cel Studio** from Content Studio, Look Studio or the project switcher. For a crew first, open **Plan hand-drawn animation** in Workspace. For a fixed shot, select **Set the drawing count and rate** before saving the workflow. Choose 2–12 poses, 1–60 fps and optionally the total frame count and length of the final hold. Studio fits the proposed rhythm into that total after reserving the final hold. Keep the Cel Animator’s standard assignment and the saved Canvas message. Each pose has its own slot, and Studio supplies the fixed numbers. For an open request, leave the box clear and check the proposed count against your brief.
 
 For an open brief the Cel Animator proposes a single frame rate and a series of named holds. Studio checks the frame rate, duration, number of poses and total length before offering the sheet. For precise timing set the drawing plan before dispatch. A free proposal is a suggestion, including any interpretation of timing in prose.

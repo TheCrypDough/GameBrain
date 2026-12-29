@@ -1,3 +1,4 @@
+import {poseDialog} from './acting-panel.mjs';
 import {actions,palettes} from './study.mjs';
 import {formats} from './model.mjs';
 
@@ -49,6 +50,7 @@ function direction(crew,base,e){
     <label>Frames per second and holds<textarea rows="5" data-cel="plan" maxlength="1600" placeholder="24 fps&#10;4: Ready&#10;2: Lift&#10;6: Settle"></textarea></label>
     <p data-cel="timing" aria-live="polite"></p>
     <small>Append drawings to the end, or replace an empty starter pose.</small>
+    <button data-cel="direct-sheet" class="ce-primary">Direct these poses</button>
     <div class="ce-row"><button data-cel="apply">Add blank poses</button>
       <button data-cel="draw-plan">Draw these holds</button></div>
     <a href="#moves" data-cel="motion-label">Choose a movement</a>
@@ -66,7 +68,7 @@ export function celContent({project,view,palette},e){
   return `<div class="cel" data-cels="${e(JSON.stringify({...info,crew}))}" data-root="${path}">
     <div class="ce-breadcrumb"><a href="${path}/workspace">← ${e(project.title)}</a>
       <span aria-hidden="true">/</span><h1>Cel Studio</h1>
-      <div class="ce-links"><a href="#moves">Movement</a><a href="#exposure" data-cel="crew">${crew?'Crew notes':'Timing'}</a>
+      <div class="ce-links"><button type="button" data-cel="direct">Direct poses</button><a href="#moves">Movement</a><a href="#exposure" data-cel="crew">${crew?'Crew notes':'Timing'}</a>
       <a href="#versions">Actions</a><a href="#export">Export</a>
         ${action('focus','Focus on the desk')}</div>
     </div>
@@ -121,6 +123,7 @@ export function celContent({project,view,palette},e){
       <div id="exposure">${direction(crew,path,e)}${moves(info.study,e)}</div>
       ${files()}
     </div>
+    ${poseDialog(e)}
   </div><script type="module" src="/cels/client.mjs"></script>`;
 }
 
