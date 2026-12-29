@@ -1,0 +1,64 @@
+.lt{--sea:#a8e3d9;margin-block:1.2rem}
+.lt [hidden]{display:none!important}
+.lt-row{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem}
+.lt nav{gap:0 1rem;margin-bottom:1.2rem}
+.lt .back,.lt label{margin:0}
+.lt header,.lt aside>.lt-row:first-child,.lt [data-strip]>.lt-row:first-child{justify-content:space-between}
+.lt h1{font-size:clamp(2.4rem,5vw,4.1rem)}
+.lt h2{font-size:1.24rem;letter-spacing:-.035em}
+.lt button{font-size:.9rem;min-height:42px;padding:.58rem .83rem;border-radius:5px}
+.lt button:disabled{opacity:.45;cursor:default}
+.lt select,.lt input{font-size:1rem;padding:.53rem;min-width:0}
+.lt input[type=checkbox]{width:1.05rem;height:1.05rem;accent-color:var(--accent);margin:0}
+.lt-row label{display:flex;align-items:center;gap:.45rem;font-size:.89rem;font-weight:460}
+.lt [data-status],.lt-muted,.lt-summary,.lt-help p,.lt-stage span{font-size:.88rem;color:var(--muted);line-height:1.5}
+.lt [data-status]{margin-block:.9rem;color:var(--sea)}
+.lt [data-status][data-error]{color:var(--danger)}
+.lt-board{display:grid;grid-template-rows:auto 1fr;grid-template-columns:minmax(0,1fr) 19.3rem;gap:.45rem clamp(1.2rem,3vw,2rem);align-items:start}
+.lt-board.lt-over{outline:2px dashed var(--accent);outline-offset:6px}
+.lt-empty{grid-row:1 / span 2;text-align:center;display:grid;place-content:center;padding:clamp(1.4rem,4vw,3.3rem) 1.1rem;
+ background:radial-gradient(ellipse at 50% 20%,#234447,#122426 60%,#111b1c);border:1px dashed #5e8787;align-self:stretch}
+.lt-empty h2{font-size:clamp(1.46rem,2.3vw,2rem);letter-spacing:-.045em}
+.lt-empty p{margin:.8rem auto 0;max-width:46ch;line-height:1.54}
+.lt-film{display:flex;justify-content:center;gap:4px;transform:rotate(-5deg);margin:0 auto 2rem;width:min(85%,20rem)}
+.lt-film span{width:32%;aspect-ratio:1.3;position:relative;color:var(--sea);background:#1c3437;border:1px solid currentColor;
+ box-shadow:inset 0 0 0 5px #152627}
+.lt-film span:after{content:'';position:absolute;bottom:16%;left:10%;width:80%;border-bottom:1px solid}
+.lt-film b{display:block;position:absolute;width:25%;aspect-ratio:1;background:currentColor;left:12%;bottom:17%;border-radius:50%}
+.lt-film span:nth-child(2){color:var(--accent);background:#3c382d}
+.lt-film span:nth-child(2) b{bottom:50%;left:38%}
+.lt-film span:last-child b{left:66%}
+.lt aside,.lt [data-adjust]{display:grid;gap:.75rem}
+.lt aside{grid-column:2;grid-row:1 / span 2;border-top:2px solid var(--accent);padding-top:.75rem;min-width:0}
+.lt-settings,.lt-align{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(5rem,1fr);gap:.8rem}
+.lt-align{grid-template-columns:repeat(3,minmax(0,1fr));margin-block:.75rem}
+.lt summary{font-weight:560;color:var(--sea);padding-block:.7rem}
+.lt-canvas{background:#060707;display:grid;place-items:center;overflow:hidden}
+.lt canvas{display:block;max-width:100%}
+.lt-canvas canvas{background:#101110;object-fit:contain;max-height:min(52vh,480px);cursor:move;touch-action:none}
+.lt-transport{margin-top:.55rem;gap:.42rem}
+.lt .lt-transport button{font-size:1.01rem;min-width:44px}
+.lt [data-play]{min-width:5rem}
+.lt-stage span{font-family:var(--mono);margin-left:auto}
+.lt [data-scrub]{display:block;padding:0;width:100%;margin:.35rem 0;height:30px;accent-color:var(--accent)}
+.lt [data-strip]{border-top:1px solid var(--rule);margin-top:1.3rem;padding-top:1rem}
+.lt-poses{display:flex;overflow:auto;gap:.48rem;margin:.65rem -5px;padding:6px}
+.lt-poses button{flex:0 0 6.9rem;display:grid;justify-items:center;align-content:space-between;border:1px solid var(--rule);
+ background:#1c1e1c;gap:.4rem;padding:.35rem;font: .83rem var(--mono);color:var(--muted)}
+.lt-poses canvas{object-fit:contain;background:#101110;height:4rem}
+.lt-poses button[aria-current=true]{color:var(--accent);background:#392f22;border-color:var(--accent)}
+.lt-exports{margin:1.1rem 0 .6rem}
+.lt-help{border-top:1px solid var(--rule);margin-top:1rem}
+.lt-help p{margin-bottom:.75rem;max-width:78ch}
+@media(max-width:850px){
+ .lt-board{grid-template-columns:minmax(0,1fr)}
+ .lt aside,.lt-empty{grid-column:auto;grid-row:auto}
+ .lt-poses{margin:.15rem -5px .65rem}
+ .lt header .lt-row{display:grid;grid-template-columns:1fr 1fr;width:100%}
+ .lt-transport{gap:.36rem}
+ .lt header{gap:1rem}
+ .lt button{min-height:44px;padding:.54rem .66rem}
+ .lt-transport span{flex-basis:100%}
+ .lt .lt-canvas canvas{max-height:42vh}
+ .lt nav{margin-bottom:.6rem}
+}

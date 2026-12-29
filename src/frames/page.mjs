@@ -78,6 +78,7 @@ export function sheetPage(view,e){
   return `<div class="ed fs" data-sheet-room>
     <div class="ed-flex"><a class="back" href="/studio/projects/${project.id}/content">← ${e(project.title)} · Content Studio</a>
       <a href="/studio/library">Library</a>
+      <a href="${base}/animate">Animate separate pictures →</a>
       ${view.actor?`<a href="/studio/projects/${project.id}/actors/${view.actor}/sprites">Source performance →</a>`:''}
       ${saved?`<a href="${base}">New sheet</a><a href="#results">Results</a>`:''}
     </div>

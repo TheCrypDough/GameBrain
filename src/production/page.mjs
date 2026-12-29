@@ -67,7 +67,7 @@ function linksFor(kind,media){
   const base=[['/story-lab','Story lab'],['/content','Content Studio'],['/tools','Project tools']];
   if(kind==='animation')return [['/cels','Cel Studio'],shots,frames,recordings,...base];
   if(kind==='feature')return [['/actors','Performance Studio'],['/film-stage','Film stage'],shots,['/content/models','Blender models'],recordings,...base];
-  if(kind==='stopmotion')return [frames,['/workspace?job=miniature','Miniature crew'],['/cels','Cel Studio'],recordings,...base];
+  if(kind==='stopmotion')return [['/content/frames/animate','Light table'],frames,['/workspace?job=miniature','Miniature crew'],['/cels','Cel Studio'],recordings,...base];
   if(kind==='book')return [['/manuscript','Manuscript'],['/bible','Story bible'],...base];
   if(kind==='mmo')return [...(media==='game'?[['/harbor','Shared world'],design]:[]),['/content/terrain','Terrain'],['/content/city','City districts'],weather,...base];
   if(mediaFor(kind)==='game')return [...(media==='game'?[design,['/harbor','Shared world']]:[]),frames,weather,['/content/models','Blender models'],...base];

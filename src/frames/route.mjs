@@ -20,6 +20,11 @@ export async function serveFrameSheet([,projectId,utility,id,action],tools){
   if(query.size&&(utility||action||id||query.size!==1||!query.get('source')||request.method!=='GET'))
     throw new StudioError('Choose one project source.');
   if(request.method==='GET'){
+    if(utility==='animate'){
+      response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+        "; script-src 'self'; connect-src 'self'");
+      return page(response,render({project,animate:true}));
+    }
     if(utility==='example.png')return response.writeHead(200,{'Content-Type':'image/png'}).end(sample);
     if(!utility&&!action){
       const saved=id?sheets.open(projectId,id):null;
