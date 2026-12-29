@@ -4329,9 +4329,17 @@ mode. Existing approvals, access, publishing and release decisions stay separate
 
 **Ask for a revision** makes a separate private request for one specialist.
 Only that field and your question join their assignment. The handoff stays
-on hold. A later answer never replaces the original silently. Reopen the
-review to proceed with the originals, or stop pending steps from Producer
-and choose the corrected work separately.
+on hold. Send the unchanged request and return to the handoff when the
+specialist answers. Compare fields from any of the ten most recent requests
+that have a completed structured reply from the original author. An edited
+request, a later pending discussion or a request marked for changes cannot
+supply a replacement.
+
+**Keep the original** is the default for every answer. Choose one revised
+field per answer you want to replace. Read the updated team request before
+continuing. Other answers stay in place. Only the selected fields go in
+the message. A reply may repeat earlier details. The Producer room links
+back to the missions you chose. You can also stop pending steps there.
 
 #### Direct individual steps
 

@@ -50,6 +50,19 @@ export function producerUpdates(db,project,workflows,missions){
       position,mission:locate.get(p,batch,position)?.mission??null,fields:choices(group)
     }))};
   }
+  function receipts(p,work,origin,incoming){
+    const inputs=workflows.open(p,work.id).plan.inputs;
+    if(!inputs?.some(part=>part.replaces)){
+      return {position:origin.upstream,mission:origin.mission,fields:choices(incoming),...origins(p,origin.batch,incoming)};
+    }
+    // Keep a revised reply linked to its own mission, even if its
+    // author also contributed a different field in the original step.
+    const sources=inputs.map((part,i)=>({
+      position:incoming[i].step??origin.upstream,mission:part.mission,fields:choices([part]),
+      ...(part.replaces&&{revision:part.replaces.version})
+    }));
+    return {sources};
+  }
   return function updates(p,id){
     const source=project(p),scope=missions.scope(p);
     const {rows}=workflows.lineups.open(p,id);
@@ -74,11 +87,12 @@ export function producerUpdates(db,project,workflows,missions){
       const origin=received.get(p,id,work.id,mission);
       const incoming=origin&&JSON.parse(origin.outputs);
       const from=origin&&rows.find(row=>row.position===origin.upstream);
-      const play=!incoming?.[0]?.step&&key==='scroll'&&work.decision!=='changes'&&from?.key==='sprites'&&
+      const receipt=origin&&receipts(p,work,origin,incoming);
+      const play=!receipt?.sources&&!incoming?.[0]?.step&&key==='scroll'&&work.decision!=='changes'&&from?.key==='sprites'&&
         from.work?.mission===origin.mission&&from.work.decision!=='changes'&&
         ['stride','takeoff'].every(field=>incoming.some(v=>v.role==='sidescroller-specialist'&&v.field===field));
       steps.push({position,mission,workflow:work.id,state,retired,tasks,
-        ...(origin&&{incoming:{position:origin.upstream,mission:origin.mission,fields:choices(incoming),...origins(p,origin.batch,incoming)}}),
+        ...(origin&&{incoming:receipt}),
         ...(play&&{rehearsal:'/levels?tryTeams='+id+'.'+position+'.brief'}),
         editor:workDestination(source,key,work.id)});
     }

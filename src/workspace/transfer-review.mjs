@@ -1,6 +1,8 @@
 import {StudioError,required} from '../studio-fields.mjs';
 import {fingerprint} from '../subscriptions/host.mjs';
-import {sourceKey} from './handoff.mjs';
+import {sourceKey,sourceParts} from './handoff.mjs';
+import {workflowMessage} from './store.mjs';
+import {specialistMessageLimit} from '../specialist-conversations.mjs';
 import {inLineup} from './lineup-transaction.mjs';
 import {resolveTransfer,deliverTransfer} from './transfers.mjs';
 import {briefLimit} from './suggest.mjs';
@@ -41,9 +43,66 @@ export function handoffReviews(tools){
     check(pick,'Choose a handoff in this project.',404);
     return pick;
   }
-  function confirmation(pick){
-    const last=db.prepare('SELECT id FROM handoff_decision WHERE review=? ORDER BY rowid DESC LIMIT 1').get(pick.review_id);
-    return fingerprint([pick.sealed,last?.id]);
+  const linked=db.prepare(`SELECT 1 FROM creative_discussion d JOIN mission m
+    ON m.id=d.mission_id AND m.project_id=d.project_id WHERE d.project_id=? AND d.mission_id=? AND
+    m.scope_id=? AND d.subject=? AND replace(m.goal,char(13)||char(10),char(10))=?`);
+  // A request can be opened, edited in Canvas or sent more than once.
+  // Only the latest discussion of the unchanged assignment can supply
+  // new material. An inherited proposal is never a reply to the request.
+  function returns(pick,resolved){
+    const {project:p,review_id:id}=pick;
+    const incoming=JSON.parse(pick.outputs);
+    const prior=db.prepare(`SELECT w.id,w.version,w.definition->>'$.title' AS title FROM handoff_decision d
+      JOIN crew_workflow w ON w.id=d.workflow WHERE d.review=? AND d.action='revise' AND w.project_id=?
+      ORDER BY d.rowid DESC LIMIT 10`).all(id,p);
+    const options=resolved.parts.map(()=>[]);
+    for(const request of prior){
+      const {entry,threads}=workflows.details(p,request.id);
+      const {plan}=entry;
+      if(entry.revised||entry.latest?.state==='changes'||plan.key!=='solo'||plan.inputs?.length!==1)continue;
+      const index=resolved.parts.findIndex(part=>!part.fixed&&sourceKey(part)===sourceKey(plan.inputs[0]));
+      if(index<0)continue;
+      const {step,role}=incoming[index];
+      const position=step??pick.upstream;
+      const original=resolved.current.rows[position-1].work.id;
+      const thread=threads[0];
+      if(entry.parent!==original||!thread?.mission||thread.tasks.length!==1||thread.tasks[0].role!==role||
+        !linked.get(p,thread.mission,pick.scope_id,'workflow.'+request.id,workflowMessage(plan).question))continue;
+      const fields=sourceParts({entry:{plan:{}},threads:[thread]}).filter(part=>!part.fixed);
+      if(!fields.length)continue;
+      request.index=index;
+      const replaces={review:id,position,original,ref:sourceKey(plan.inputs[0]),workflow:request.id,version:request.version};
+      for(const part of fields)options[index].push({...part,replaces});
+    }
+    const stamp=fingerprint([pick.sealed,prior[0]?.id,options]);
+    return {prior,stamp,options};
+  }
+  function selection(resolved,{stamp,options},picks){
+    check(Array.isArray(picks)&&picks.length>0&&picks.length<=resolved.parts.length);
+    const parts=[...resolved.parts];
+    let previous=-1;
+    for(const pair of picks){
+      check(Array.isArray(pair)&&pair.length===2);
+      const [i,key]=pair;
+      check(Number.isInteger(i)&&i>previous&&i<parts.length&&typeof key==='string');
+      const replacement=options[i].find(part=>sourceKey(part)===key);
+      check(replacement,stale,409);
+      parts[i]=replacement;
+      previous=i;
+    }
+    const question=workflowMessage({...resolved.row.plan,inputs:parts}).question;
+    check(question.length<=specialistMessageLimit,'Choose a shorter reply to fit the team request.');
+    return {parts,question,proof:fingerprint([stamp,picks,question])};
+  }
+  function preview(p,body,runner){
+    const {kind,review,stamp,picks}=body??{};
+    check(kind==='preview-handoff'&&Object.keys(body).length===4);
+    const pick=lookup(p,review);
+    const resolved=current(pick,runner);
+    const available=returns(pick,resolved);
+    check(available.stamp===stamp,stale,409);
+    const {question,proof}=selection(resolved,available,picks);
+    return {review,stamp,question,proof};
   }
   function current(pick,runner){
     check(pick.state==='held'&&pick.sealed,stale,409);
@@ -53,17 +112,15 @@ export function handoffReviews(tools){
   }
   function view(p,id,runner){
     const pick=lookup(p,id);
-    const {current:desk,row,parts,question}=current(pick,runner);
-    const stamp=confirmation(pick);
-    const prior=db.prepare(`SELECT w.id,w.version,w.definition->>'$.title' AS title FROM handoff_decision d
-      JOIN crew_workflow w ON w.id=d.workflow WHERE d.review=? AND d.action='revise' AND w.project_id=?
-      ORDER BY d.rowid DESC LIMIT 10`).all(id,p);
+    const resolved=current(pick,runner);
+    const {current:desk,row,parts,question}=resolved;
+    const {prior,stamp,options}=returns(pick,resolved);
     const messages=new Map();
     const fields=JSON.parse(pick.outputs).map(({step,role},i)=>{
       const position=step??pick.upstream;
       const workflow=desk.rows[position-1].work.id;
       if(!messages.has(workflow))messages.set(workflow,workflows.open(p,workflow).plan.brief);
-      return {position,workflow,role,part:parts[i],brief:messages.get(workflow)};
+      return {position,workflow,role,part:parts[i],options:options[i],brief:messages.get(workflow)};
     });
     return {id,stamp,lineup:pick.lineup,position:pick.position,title:row.title,brief:row.plan.brief,question,fields,
       mode:pick.mode,method:pick.method,people:[...(pick.method==='ordered'?[row.lead]:[]),...row.crew],
@@ -72,12 +129,14 @@ export function handoffReviews(tools){
   function decide(p,body,runner){
     const {kind,action,review,request,stamp,index,ask}=body??{};
     const revision=action==='revise';
-    const names=['kind','action','review','request','stamp',...(revision?['index','ask']:[])];
+    const replacing=!revision&&Object.hasOwn(body??{},'picks');
+    const names=['kind','action','review','request','stamp',...(revision?['index','ask']:replacing?['picks','proof']:[])];
     check(kind==='review-handoff'&&Object.keys(body).length===names.length&&names.every(key=>Object.hasOwn(body,key))&&
       (action==='release'||revision)&&uuid(request)&&uuid(review)&&typeof stamp==='string'&&/^[a-f0-9]{64}$/u.test(stamp));
     if(revision)check(Number.isInteger(index)&&index>=0&&index<6);
     const question=revision?required(ask,'Revision request',briefLimit):null;
-    const signature=fingerprint([review,action,stamp,index,question]);
+    if(replacing)check(typeof body.proof==='string'&&/^[a-f0-9]{64}$/u.test(body.proof));
+    const signature=fingerprint([review,action,stamp,index,question,...(replacing?[body.picks,body.proof]:[])]);
     return inLineup(db,write,token=>{
       const pick=lookup(p,review);
       const receipt=id=>({id,review,request,action,lineup:pick.lineup});
@@ -87,7 +146,13 @@ export function handoffReviews(tools){
         return receipt(old.workflow);
       }
       const resolved=current(pick,runner);
-      check(confirmation(pick)===stamp,stale,409);
+      const available=returns(pick,resolved);
+      check(available.stamp===stamp,stale,409);
+      if(replacing){
+        const {parts,question,proof}=selection(resolved,available,body.picks);
+        check(proof===body.proof,stale,409);
+        Object.assign(resolved,{parts,question,replaced:true});
+      }
       let id;
       if(revision){
         const part=resolved.parts[index];
@@ -112,5 +177,5 @@ export function handoffReviews(tools){
       JOIN lineup_transfer t ON t.call_id=r.call_id AND t.position=r.position
       JOIN lineup_call c ON c.id=t.call_id WHERE d.action='revise' AND d.workflow=? AND c.project_id=?`).get(id,p);
   }
-  return {view,decide,origin};
+  return {view,preview,decide,origin};
 }

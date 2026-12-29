@@ -317,6 +317,8 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   check();
   if(section==='suggest'&&body?.key==='department-call')return reply(response,meetingPreview(body,project.media));
   if(section==='combine')return reply(response,{id:book.combine(p,body).id},201);
+  if(section==='transfers'&&body?.kind==='preview-handoff')
+    return reply(response,store.producer.reviews.preview(p,body,tools.runner));
   if(section==='transfers'&&body?.kind==='review-handoff')
     return reply(response,store.producer.reviews.decide(p,body,tools.runner),201);
   if(section==='transfers')return reply(response,store.producer.control(p,body));

@@ -260,12 +260,12 @@ export function resolveTransfer({db,workflows,room},pick,runner){
   return {current,row,parts,question,stamp};
 }
 
-export function deliverTransfer({db,workflows,dispatch},pick,{current,row,parts,question},runner,token){
+export function deliverTransfer({db,workflows,dispatch},pick,{current,row,parts,question,replaced},runner,token){
   const {project:p,call_id:call,position,lineup,workflow}=pick;
   const plan={...prepared(row.plan),take:parts.map(sourceKey)};
-  const save=parts[0].source?workflows.joinTransfers:workflows.save;
+  const save=replaced||parts[0].source?workflows.joinTransfers:workflows.save;
   const next=save(p,{plan,parent:workflow,request:randomUUID(),
-    stage:{id:lineup,position,base:row.work?.id??null}},token);
+    stage:{id:lineup,position,base:row.work?.id??null}},token,replaced?parts:undefined);
   const message=workflowMessage(next.plan);
   requireThat(question===message.question,'The proposed message changed. Review the handoff again.',409);
   dispatch(p,call,position,pick.method,runner,{...row,work:next,plan:next.plan,message},current,token);

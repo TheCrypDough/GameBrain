@@ -1,8 +1,35 @@
 import {sourceLink} from './handoff-page.mjs';
 import {localDefaultName,specialistModelName} from '../subscriptions/page.mjs';
 import {directionCue} from './direction-cues.mjs';
+import {sourceKey} from './handoff.mjs';
 
-function source({position,workflow,brief,part},index,base,e){
+function compare(options,index,brief,part,base,e){
+  if(!options.length)return '';
+  const group='reply-'+index;
+  const choice=(value,label)=>`<label class="ho-option">
+    <input disabled type="radio" name="${group}" data-ho-choice="${index}" value="${e(value)}"${value?'':' checked'} autocomplete="off">
+    <span>${e(label)}</span></label>`;
+  return `<fieldset class="ho-options"><legend>Choose one answer for ${e(part.label)}</legend>
+    ${choice('','Keep the original')}
+    ${Array.from(Map.groupBy(options,p=>p.replaces.workflow),([,fields])=>{
+      const first=fields[0];
+      return `<section>
+        <div class="ws-line"><h4>Revision v${first.replaces.version}</h4>
+          ${sourceLink(first,base,e,'Read full reply',true)}</div>
+        ${fields.map(option=>{
+          const cue=directionCue(brief,option.value);
+          return `<div class="ho-choice">
+            ${choice(sourceKey(option),option.label)}
+            <p dir="auto" class="ws-pre">${e(option.value)}</p>
+            ${cue?`<p class="ho-cue">${e(cue)}</p>`:''}
+          </div>`;
+        }).join('')}
+      </section>`;
+    }).join('')}
+    </fieldset>`;
+}
+
+function source({position,workflow,brief,part,options},index,base,e){
   const cue=!part.fixed&&directionCue(brief,part.value);
   return `<li class="ho-part" data-ho-part="${index}">
     <p class="ws-kicker">Step ${position} · ${e(part.author)}</p>
@@ -12,8 +39,9 @@ function source({position,workflow,brief,part},index,base,e){
     <details><summary>Their original request</summary><p dir="auto" class="ws-pre">${e(brief)}</p></details>
     <div class="ws-line">${sourceLink(part,base,e,'Source reply',true)}
       <a href="${base}/workspace/${workflow}" target="_blank" rel="noopener">Assignment ↗</a>
-      ${part.fixed?'':`<button type="button" data-ho-select="${index}">Ask for a revision</button>`}
+      ${part.fixed?'':`<button disabled type="button" data-ho-select="${index}">${options.length?'Revise the original again':'Ask for a revision'}</button>`}
     </div>
+    ${compare(options,index,brief,part,base,e)}
   </li>`;
 }
 
@@ -42,12 +70,13 @@ export function reviewHandoff(view,base,e){
         <h2>Who receives it</h2>
         <p class="ws-caption">${method==='ordered'?'The lead goes first. The team works in order.':'Each person receives a separate assignment.'}</p>
         <ul class="ho-team">${people.map(member=>recipient(member,base,e)).join('')}</ul>
+        <p role="status" data-ho-status>${fields.some(f=>f.options.length)?'Keeping the original answers. Choose a returned field to replace one.':''}</p>
         <details><summary>Review the full team request</summary>
           <p class="ws-pre" dir="auto" data-ho-preview>${e(question)}</p></details>
-        ${prior.length?`<div class="ho-cue"><strong>You asked for changes</strong>
-          <p>Continuing here passes on the original answers. No later revision replaces them automatically.</p>
-          ${prior.map(r=>`<p><a href="${base}/workspace/${r.id}">${e(r.title)} · Revision request ${r.version}</a></p>`).join('')}
-        </div>`:''}
+        ${prior.length?`<details class="ho-cue"><summary>Revision requests · ${prior.length}</summary>
+          <p>The 10 most recent requests appear here. A completed answer is available when its latest discussion uses your original request and the same specialist and scope.</p>
+          ${prior.map(r=>`<p><a href="${base}/workspace/${r.id}">${e(r.title)} · Revision request ${r.version}</a> · ${r.index===undefined?'Open to check':'Ready to compare'}</p>`).join('')}
+        </details>`:''}
         <div class="ho-pass">
           <h3>${automatic?'Automatic mode':'Mission approval'}</h3>
           <p>${automatic?'Queue this step now. Permitted work can start automatically.':'Prepare a draft now. The team waits for mission approval.'}</p>

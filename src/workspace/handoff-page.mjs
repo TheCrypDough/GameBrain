@@ -69,6 +69,8 @@ export function showParts(plan,base,e,id,revised){
     const title=part.author+' · '+part.label+origin(part)+(part.sheet?' · v'+part.sheet.version:'');
     return `<article>
       ${part.source?.position?`<a href="${base}/workspace/${part.source.workflow}">Step ${part.source.position}</a> · `:''}${sourceLink(part,base,e,title)}
+      ${part.replaces?`<small>Revised answer · <a href="${base}/workspace/${part.replaces.workflow}">v${part.replaces.version}</a> ·
+        <a href="${base}/workspace/${part.replaces.original}">Original step ${part.replaces.position}</a></small>`:''}
       <p class="ws-pre" dir="auto">${e(part.value)}</p>
       ${topics[i].length?`<small>Check ${topics[i].join(', ')} against your brief</small>`:''}
       ${!editable?'':protectedInput(part)?'<span class="ws-caption">Your direction stays with the assignment.</span>':

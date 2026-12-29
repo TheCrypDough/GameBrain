@@ -14,6 +14,16 @@
 .ws .ho-part .ws-pre,.ws .ho-grid [data-ho-selected] {padding:12px 15px;background:var(--low)}
 .ws .ho-grid .ho-team li {padding:9px 3px;border-bottom:1px solid var(--edge)}
 .ws :is(.ho-grid,.rc-room) .ho-cue {display:block;border-left:2px solid var(--accent);padding:9px 12px;background:var(--low);margin-block:8px}
+.ws .ho-options {min-inline-size:0;margin:18px 0;padding:8px 12px 14px;border:1px solid var(--edge)}
+.ws .ho-options legend {max-width:100%;font-weight:600}
+.ws .ho-options h4 {margin:10px 0}
+.ws .ho-option {cursor:pointer;display:flex;gap:9px;align-items:center;padding:10px 6px}
+.ws .ho-option input {flex:none;width:18px;height:18px;accent-color:var(--accent)}
+.ws .ho-choice {margin-top:7px}
+.ws .ho-choice p {margin:0}
+.ws :is(.ho-choice,.ho-options>.ho-option):has(input:checked) {outline:2px solid var(--accent);outline-offset:1px}
+.ws .ho-option:has(input:checked) {font-weight:700}
+.ws .ho-grid [data-ho-status]:empty {display:none}
 .ws .ho-grid form label {display:grid;gap:8px}
 .ws .ho-grid form :is(select,textarea) {min-width:0;width:100%;box-sizing:border-box}
 .ws .ho-grid :is(form,.ho-pass) {margin-block:16px;padding:15px 0;border-top:1px solid var(--edge)}
