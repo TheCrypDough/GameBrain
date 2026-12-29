@@ -29,7 +29,8 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const {request,response,store,capabilities,query,page,render,reply,check,formData,council}=tools;
   const project=store.project(p),book=store.workflows;
   if(['play-rules','rules.html','rules-build','play-review','play-replay'].includes(action))return serveChallenge(project,section,action,tools);
-  if(action==='rules'){
+  if(action==='rules'||action==='exposure'){
+    const bookForStudy=action==='rules'?book.rules:book.exposure;
     if(query.size||!['GET','POST'].includes(request.method)||!/^[a-f0-9-]{36}$/u.test(section))invalid();
     check();
     response.setHeader('Cache-Control','private, no-store');
@@ -38,12 +39,13 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
       let body;
       try{body=JSON.parse(data);}catch{invalid();}
       check();
-      return reply(response,book.rules.save(p,section,body),201);
+      return reply(response,bookForStudy.save(p,section,body),201);
     }
-    const ruleLab=book.rules.inspect(p,section);
+    const study=bookForStudy.inspect(p,section);
+    if(action==='exposure')study.library=capabilities.library;
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'");
-    return page(response,render({project,ruleLab}));
+    return page(response,render({project,[action==='rules'?'ruleLab':'exposure']:study}));
   }
   const relay=query.get('reply');
   if(relay!==null&&(section||request.method!=='GET'||query.size!==3||!query.has('from')||!query.has('solo')||
@@ -239,7 +241,9 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const intercut=details&&!action?cutChoices(details):null;
     const visitTeam=details?.entry.plan.key==='companion'&&!action?store.visits.desk(p,section):null;
     const hasPlayReplay=!!(details&&!action&&book.playReviews.has(details.entry.id));
-    const view={project,hasPlayReplay,ruleCard:details&&!action&&!hasPlayReplay?book.rules.card(details.entry):null,crewOrigin:details?book.collaborations.parent(p,section):null,visitTeam,intercut,...lineup,picked,relay:!!relay,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
+    const study=details&&!action&&!hasPlayReplay?details.entry:null;
+    const view={project,hasPlayReplay,ruleCard:study?book.rules.card(study):null,
+      exposureCard:study?book.exposure.card(study):null,crewOrigin:details?book.collaborations.parent(p,section):null,visitTeam,intercut,...lineup,picked,relay:!!relay,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
   }

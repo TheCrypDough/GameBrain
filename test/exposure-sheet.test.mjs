@@ -1,0 +1,254 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
+import {once} from 'node:events';
+import {mkdtemp,mkdir,rm,readFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createStudioServer} from '../src/studio-server.mjs';
+import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
+import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
+import {workflows} from '../src/workspace/workflows.mjs';
+import {styleTeams} from '../src/workspace/style-teams.mjs';
+import {createLibraryFiles} from '../src/library-files.mjs';
+import {unpack} from '../src/light-table/file.mjs';
+import {timeline} from '../src/light-table/sequence.mjs';
+import {pictureSize,spriteFrame} from '../src/exposure/draw.mjs';
+import {initial,sheets,verify} from '../src/exposure/sheets.mjs';
+
+const project=(s,media)=>s.createProject({media,title:'Route',creator:'Crew',description:'In progress'});
+function plan(key,solo=false){
+  const {jobs,goal,test,lead}=workflows.get(key),brief='Unshared notes. Do not include in the export.';
+  const role=styleTeams.find(t=>t.key===key).role;
+  return solo?{key:'solo',role,brief}:{key,jobs,goal,test,lead,brief};
+}
+const save=(plan,parent=null)=>({request:randomUUID(),parent,plan});
+function packet(key,edits={},wire=true){
+  const {facts,settings}=verify(key,{...initial(key),...edits});
+  return {request:randomUUID(),wire,replace:false,settings,facts};
+}
+
+test('single-frame events, long holds and zero-based phases add up to the exact shot length',()=>{
+  for(const [key,definition] of Object.entries(sheets)){
+    const first=initial(key);
+    for(const total of [first.total,240]){
+      const {cells,phases,seconds}=verify(key,{...first,total});
+      assert.ok(cells.length<=48&&cells.length>0);
+      assert.equal(seconds,total/first.fps);
+      let start=0;
+      for(const cell of cells){
+        const phase=phases[cell.phase];
+        assert.ok(phase.start<=cell.start&&phase.end>=cell.end&&cell.end>cell.start);
+        assert.equal(cell.start,start);
+        start=cell.end;
+      }
+      assert.equal(start,total);
+    }
+    assert.throws(()=>verify(key,{...first,total:10.5}));
+    assert.throws(()=>verify(key,{...first,unexpected:true}));
+    assert.throws(()=>verify(key,{...first,screen:'constructor'}));
+    for(const f of definition.fields.filter(f=>f.length))assert.throws(()=>verify(key,{...first,[f.name]:'one\ntwo'}));
+  }
+  const cartoon=packet('toonacting').facts;
+  assert.match(cartoon.setup,/Elbow on the counter/);
+  assert.match(cartoon.hold,/Anticipation 6, accent 2, reaction 10/);
+  assert.match(packet('titlemove').facts.window,/read 36 \(f6–41\).*Last frame 47/);
+  assert.match(packet('claytake').facts.pickup,/Eyes B start at f4/);
+  assert.match(packet('spritegrid').facts.grid,/pivot \(7, 18\)/);
+  assert.equal(verify('titlemove',{...initial('titlemove'),first:0,out:0}).cells.length,1);
+  const anime=verify('animecut',{...initial('animecut'),second:18,drawings:21});
+  assert.equal(anime.cells.filter(c=>c.phase===1).length,18);
+  for(const [name,invalid] of [['animecut',{drawings:21}],['animecut',{drawings:4}],['titlemove',{first:42}],['toonacting',{second:12}],
+    ['paperjoint',{back:12}],['claytake',{poses:10}],['claytake',{replaceAt:5}],['spritegrid',{x:16}]])
+    assert.throws(()=>packet(name,invalid),name);
+});
+
+test('each specialist can keep two checked fields alone or wire the full crew without running it',t=>{
+  const s=openStudio(':memory:'),p=project(s,'film'),q=project(s,'game'),w=s.workflows;
+  t.after(()=>s.close());
+  for(const key of Object.keys(sheets))for(const solo of [true,false]){
+    const root=w.save(p,save(plan(key,solo)));
+    const prepared=packet(key,{},!solo);
+    const {id}=w.exposure.save(p,root.id,prepared);
+    assert.equal(w.exposure.save(p,root.id,prepared).id,id);
+    assert.equal(w.exposure.inspect(p,root.id).saved,null);
+    const check=w.exposure.inspect(p,id);
+    assert.deepEqual(check.saved.settings,prepared.settings);
+    assert.equal(check.connected,!solo);
+    assert.deepEqual(Object.fromEntries(check.existing.map(v=>[v.key,v.value])),prepared.facts);
+    assert.equal(w.open(p,id).parent,root.id);
+    assert.throws(()=>w.exposure.inspect(q,id),{status:404});
+    assert.throws(()=>w.rules.inspect(p,id),{status:409});
+    assert.throws(()=>w.exposure.save(p,root.id,{...prepared,facts:{}}),{status:409});
+    assert.throws(()=>w.exposure.save(p,root.id,{...prepared,settings:{...prepared.settings,fps:0}}),{status:400});
+    assert.throws(()=>w.exposure.save(p,root.id,{...packet(key,{fps:30},!solo),request:prepared.request}),{status:409});
+    assert.equal(w.details(p,id).threads.length,0);
+  }
+  assert.equal(s.missions.list(p,10).length,0);
+});
+
+test('changing the anchor requires confirmation, keeps earlier choices and makes a separate version',t=>{
+  const s=openStudio(':memory:'),p=project(s,'game'),w=s.workflows;
+  t.after(()=>s.close());
+  const source=w.save(p,save(plan('toonacting')));
+  const role='cartoon-performance-animator';
+  const before=w.save(p,save({key:'decisions',values:[[role,'distort','Keep the hat.']]},source.id));
+  const prior=w.exposure.save(p,before.id,packet('toonacting'));
+  const other=packet('toonacting',{anchor:'heel'},false);
+  assert.throws(()=>w.exposure.save(p,prior.id,other),{status:409});
+  const result=w.exposure.save(p,prior.id,{...other,replace:true});
+  const next=w.exposure.inspect(p,result.id);
+  assert.equal(next.saved.settings.anchor,'heel');
+  assert.equal(next.existing.find(r=>r.key==='distort').value,'Keep the hat.');
+  assert.equal(w.exposure.inspect(p,prior.id).saved.settings.anchor,'elbow');
+  assert.ok(next.connected);
+});
+
+async function host(t,options={}){
+  const s=openStudio(':memory:'),p=project(s,'game'),q=project(s,'film'),key=randomUUID();
+  const server=createStudioServer({store:s,accessKey:key,missionDispatch:false,...options}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(()=>{server.closeAllConnections();server.close();s.close();});
+  const origin='http://127.0.0.1:'+server.address().port;
+  let cookie='';
+  const send=(path,body,from=origin)=>fetch(origin+path,{redirect:'manual',
+    headers:{cookie,origin:from,accept:'application/json'},...(body?{method:'POST',body:new URLSearchParams(body)}:{})});
+  cookie=(await send('/studio/sign-in',{key})).headers.get('set-cookie').split(';')[0];
+  return {s,p,q,cookie,origin,send,path:'/studio/projects/'+p+'/workspace/'};
+}
+
+
+test('a variable pivot stays at the center without clipping any source cell',()=>{
+  const s=initial('spritegrid');
+  for(const screen of ['wide','tall','classic','square']){
+    const [w,h]=pictureSize(screen);
+    for(const [width,height] of [[16,20],[64,64]])for(const x of [0,7,width-1])for(const y of [0,18,height-1]){
+      const {sx,sy,u}=spriteFrame({...s,width,height,x,y},w,h);
+      assert.equal(sx+u*(x+.5),w/2);
+      assert.equal(sy+u*(y+.5),h/2);
+      assert.ok(Number.isInteger(sx)&&Number.isInteger(sy)&&Number.isInteger(u)&&u>=1);
+      assert.ok(sx>=0&&sx+width*u<=w&&sy>=0&&sy+height*u<=h);
+    }
+  }
+});
+
+test('the editor and its handoff are private, scoped, same-origin and checked again on save',async t=>{
+  const {s,p,q,origin,path,send}=await host(t);
+  const root=s.workflows.save(p,save(plan('animecut')));
+  const url=path+root.id+'/exposure';
+  const page=await send(url);
+  assert.equal(page.status,200);
+  assert.match(page.headers.get('cache-control'),/no-store/);
+  assert.match(await page.text(),/data-exposure/);
+  const body=packet('animecut'),post={data:JSON.stringify(body)};
+  assert.notEqual((await fetch(origin+url,{redirect:'manual'})).status,200);
+  assert.notEqual((await send(url.replace(p,q))).status,200);
+  assert.notEqual((await send(url,post,'https://elsewhere.invalid')).status,201);
+  assert.notEqual((await send(url+'?extra=1',post)).status,201);
+  const tampered={...body,facts:{...body.facts,accent:'Invent a different timeline.'}};
+  assert.equal((await send(url,{data:JSON.stringify(tampered)})).status,409);
+  const result=await send(url,post);
+  assert.equal(result.status,201);
+  const receipt=await result.json();
+  assert.deepEqual(await (await send(url,post)).json(),receipt);
+  assert.match(await (await send(path+receipt.id)).text(),/Open the saved timing/);
+  assert.equal(s.missions.list(p,10).length,0);
+});
+
+test('existing assignments upgrade and a relocated backup keeps the exact saved sheet',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-timing-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
+  const from=join(root,'from'),path=join(from,'studio.sqlite');
+  await mkdir(join(from,'library'),{recursive:true});
+  let p,parent,id;
+  const old=openStudio(path);
+  try{
+    p=project(old,'film');
+    parent=old.workflows.save(p,save(plan('titlemove'))).id;
+  }finally{old.close();}
+  const prior=new DatabaseSync(path);
+  try{prior.exec('DROP TABLE exposure_sheet; PRAGMA user_version=221;');}finally{prior.close();}
+  const studio=openStudio(path),body=packet('titlemove',{text:'Look up',screen:'tall'});
+  try{id=studio.workflows.exposure.save(p,parent,body).id;}finally{studio.close();}
+  const to=join(root,'to'),backup=join(root,'archive');
+  assert.equal((await backupStudio(from,backup)).schema,studioSchemaVersion);
+  await restoreStudioBackup(backup,to);
+  const restored=openStudio(join(to,'studio.sqlite'));
+  try{
+    const recovered=restored.workflows.exposure.inspect(p,id);
+    assert.deepEqual(recovered.saved.settings,body.settings);
+    assert.deepEqual(Object.fromEntries(recovered.existing.map(v=>[v.key,v.value])),body.facts);
+    assert.equal(restored.workflows.open(p,id).parent,parent);
+  }finally{restored.close();}
+});
+
+test('a narrow screen can direct all seven takes, export the exact holds and save a separate assignment',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+  const tmp=await mkdtemp(join(tmpdir(),'gb-exposure-'));
+  t.after(()=>rm(tmp,{recursive:true,force:true,maxRetries:3}));
+  const libraryFiles=createLibraryFiles({storageDirectory:join(tmp,'library')});
+  const {s,p,path,cookie,origin}=await host(t,{libraryFiles});
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{url:origin,name,value}]);
+  const get=k=>page.locator('[data-rl="'+k+'"]'),field=k=>page.locator('[data-xs-field="'+k+'"]');
+  const errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  page.on('dialog',dialog=>dialog.accept());
+  let parent;
+  for(const key of [...Object.keys(sheets).filter(k=>k!=='titlemove'),'titlemove']){
+    parent=s.workflows.save(p,save(plan(key))).id;
+    await page.goto(origin+path+parent+'/exposure');
+    const expected=verify(key,initial(key));
+    await get('phases').locator('button').nth(1).click();
+    assert.equal(await get('seek').inputValue(),String(expected.phases[1].start));
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),key);
+    const download=page.waitForEvent('download');
+    await get('take').click();
+    const bytes=await readFile(await (await download).path());
+    assert.ok(!bytes.includes('Unshared notes'));
+    const take=await unpack(new Blob([bytes]));
+    assert.equal(take.plan.fps,expected.settings.fps);
+    assert.deepEqual(take.plan.rows.map(r=>r.hold),expected.cells.map(c=>c.end-c.start));
+    assert.equal(timeline(take.plan,take.pictures.length).frames,expected.settings.total);
+    if(key==='spritegrid'){
+      const grab=async action=>{
+        const event=page.waitForEvent('download');
+        await get(action).click();
+        return readFile(await (await event).path());
+      };
+      const strip=await grab('strip'),atlas=JSON.parse(await grab('atlas'));
+      assert.equal(strip.readUInt32BE(16),16*take.pictures.length);
+      assert.equal(strip.readUInt32BE(20),20);
+      assert.deepEqual(atlas.pivot,{column:7,row:18,x:7.5,y:18.5});
+      assert.deepEqual(atlas.frames.map(v=>v.hold),take.plan.rows.map(row=>row.hold));
+      await field('x').fill('0');
+      await field('y').fill('0');
+      assert.notDeepEqual(await grab('take'),bytes);
+      assert.deepEqual(await grab('strip'),strip);
+      assert.equal(JSON.parse(await grab('atlas')).pivot.x,.5);
+    }
+  }
+  await field('total').fill('9');
+  assert.ok(await get('save').isDisabled());
+  assert.ok(await get('keep').isDisabled());
+  await field('total').fill('48');
+  await field('text').fill('One < Two & More');
+  assert.match(await get('facts').innerText(),/One < Two & More/);
+  await get('keep').click();
+  await get('open').waitFor();
+  const takeId=(await get('open').getAttribute('href')).split('/').at(-1);
+  const take=s.lightTakes.open(p,takeId);
+  assert.equal(take.plan.rows[6].hold,36);
+  await get('save').click();
+  await page.waitForURL(url=>/\/workspace\/[a-f0-9-]{36}$/u.test(url.pathname));
+  const child=new URL(page.url()).pathname.split('/').at(-1);
+  assert.equal(s.workflows.open(p,child).parent,parent);
+  assert.equal(s.workflows.exposure.inspect(p,child).saved.settings.text,'One < Two & More');
+  assert.equal(s.missions.list(p,10).length,0);
+  assert.deepEqual(errors,[]);
+});

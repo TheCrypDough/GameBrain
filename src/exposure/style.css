@@ -1,0 +1,51 @@
+.xs .xs-watch {min-width:0}
+.xs .xs-monitor {
+  display:grid;place-items:center;aspect-ratio:16/9;border-radius:8px;
+  background:repeating-conic-gradient(#232928 0 25%,#171c1b 0 50%) 50%/24px 24px;
+  position:relative;overflow:hidden;isolation:isolate;border:1px solid var(--rim)
+}
+.xs .xs-monitor canvas {width:100%;height:100%;object-fit:contain;position:absolute;inset:0}
+.xs .xs-rail {display:flex;align-items:center;gap:6px;padding:10px 0 1px}
+.xs .xs-rail button {font-size:20px;min-width:44px;min-height:44px;line-height:1}
+.xs .xs-rail [data-rl=play] {font-size:15px;min-width:75px;color:#151c1b;background:var(--sea);font-weight:700}
+.xs .xs-rail [data-rl=play]:enabled:hover {background:#c5ffef}
+.xs .xs-rail output {margin-left:auto;font:600 14px ui-monospace,monospace;white-space:nowrap}
+.xs .xs-scrub input {width:100%;margin:0;padding:0;min-height:32px;cursor:ew-resize;accent-color:var(--warn)}
+.xs .xs-phases {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.xs .xs-phases button {padding:7px 3px;font-size:14px;line-height:1.25}
+.xs .xs-phases button[aria-pressed=true] {border-color:var(--warn);color:var(--warn);box-shadow:inset 0 -2px var(--warn)}
+.xs .xs-phases small {font-family:ui-monospace,monospace;font-size:12px}
+.xs .xs-readout {padding:11px 0 10px}
+.xs .xs-readout p:first-child {color:var(--sea);font-weight:650}
+.xs table {border-collapse:collapse;font-size:.88rem;width:100%;text-align:left}
+.xs td,.xs th {border-bottom:1px solid var(--rim);padding:5px 3px}
+.xs .xs-export {display:flex;flex-wrap:wrap;gap:6px;margin:.8rem 0}
+.xs .xs-export button,.xs .xs-reset {font-size:14px;padding:8px 11px;min-height:42px}
+.xs .rl-fields select {
+  display:block;border:1px solid var(--rim);background:#161c1a;color:var(--ink);
+  font:inherit;min-height:45px;padding:7px 9px;border-radius:6px;min-width:0;max-width:100%;width:100%
+}
+.xs .rl-fields select:focus-visible {outline:3px solid var(--warn);outline-offset:3px}
+.xs [data-rl=error],.xs [data-rl=progress]:not(:empty) {color:var(--warn);margin-top:9px}
+.xs .rl-inputs .rl-row {margin-bottom:6px}
+.xs .xs-export [data-rl=keep] {color:var(--sea);border-color:#5e8677}
+.xs .xs-kept {margin:.3rem 0 .7rem}
+.xs .xs-kept a {font-weight:640;display:inline-block;padding:.45rem 0}
+.xs .rl-fields [type=text] {font-family:inherit}
+.xs [data-rl=progress]:not(:empty) {margin-bottom:8px}
+@media(max-width:804px){
+  .xs .rl-inputs {grid-row:2}
+  .xs .xs-watch {display:contents}
+  .xs .xs-player {grid-row:1}
+  .xs .xs-files {grid-row:3}
+  .xs .rl-review {grid-row:4}
+  .xs .xs-monitor {max-height:40vh;margin-inline:auto}
+  .xs .xs-rail output {font-size:13px}
+  .xs .xs-readout {padding-bottom:0}
+}
+@media(max-width:380px){
+  .xs .xs-rail button {min-width:38px}
+  .xs .xs-rail [data-rl=play] {min-width:60px}
+  .xs .xs-phases button {font-size:13px}
+  .xs .xs-rail {gap:3px}
+}
