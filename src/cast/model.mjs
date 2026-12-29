@@ -5,7 +5,7 @@ const { sin, cos, exp, abs, sqrt, max, min } = Math;
 
 // The stage, export and Blender import all use this single geometric design.
 // Y up. The head can turn independently of the shoulders and jacket.
-export function makeCharacter(T, fields, headOnly = false) {
+export function makeCharacter(T, fields, headOnly = false, animateGaze = false) {
   const look = readLook(fields);
   const color = key => looks[key][look[key]][1];
   const dye = color('dye'), skin = color('skin'), hair = color('hair'), trim = color('accent');
@@ -187,6 +187,7 @@ export function makeCharacter(T, fields, headOnly = false) {
     });
   }
   const lids = node('Eyes', head);
+  const gaze=[];
   for (const s of [-1, 1]) {
     oval('Ear', skin, .65 * s, .065, -.002, .117, .19, .092).rotation.z = -s * .26;
     oval('InnerEar', shadow, .671 * s, .075, .065, .061, .112, .031);
@@ -197,11 +198,16 @@ export function makeCharacter(T, fields, headOnly = false) {
     eye.rotation.y = angle;
     parent = eye;
     oval('White', '#fff3de', 0, 0, 0, .168, .113, .079, .38, 0, 28);
+    if(animateGaze){
+      parent=node(s>0?'Gaze_L':'Gaze_R',eye);
+      gaze.push(parent);
+    }
     oval('IrisRim', ink, -.024 * s, 0, .065, .088, .102, .023, .42);
     oval('Iris', color('eyes'), -.024 * s, -.003, .071, .078, .095, .021, .37);
     oval('Pupil', '#1c1926', -.024 * s, .009, .086, .052, .073, .012, .19);
     oval('Catchlight', '#fffdf4', -.037 - .024*s, .052, .097, .026, .024, .009, .12);
     oval('Glint', '#ffedbd', .028 - .024*s, -.04, .097, .009, .009, .005);
+    parent=eye;
     ribbon('Lash', ink, [[-.151*s,.02,.021],[-.09*s,.09,.036],[.012*s,.11,.038],
       [.11*s,.087,.036],[.172*s,.045,.012],[.217*s,.085,-.017]], look.makeup === 'line' ? .024 : .016);
     parent = head;
@@ -300,7 +306,7 @@ export function makeCharacter(T, fields, headOnly = false) {
   }
   if (look.face === 'long') head.scale.set(.955,1.039,1);
   if (look.face === 'wide') head.scale.set(1.05,.978,1);
-  if (headOnly) return { head, lids, opening, lower, lipFrame };
+  if (headOnly) return { head, lids, opening, lower, lipFrame, gaze };
   parent = body;
   loft('Neck', skin, [[.843,.348,.343],[1.08,.302,.286],[1.546,.285,.282],[1.735,.323,.303]]);
   const slicker = look.wardrobe === 'slicker';

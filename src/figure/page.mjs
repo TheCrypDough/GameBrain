@@ -1,3 +1,4 @@
+import {posePanel} from './pose-panel.mjs';
 import {directionPanel,studyPanel} from './performance-notes.mjs';
 import {crewPanel} from './crew-page.mjs';
 import {looks} from '../cast/look.mjs';
@@ -22,7 +23,7 @@ export function actorContent({project,view},e){
     source:source?.id??null,reference:reference?.data??null});
   const select=(key,label,options)=>control(key,label,options,d[key],e);
   const historic=saved&&saved.latest!==saved.id;
-  const nav=[['motion','Motion'],['body','Actor'],['wardrobe','Wardrobe'],['view','Camera'],['history','Takes']];
+  const nav=[['motion','Motion'],['poses','Poses'],['body','Actor'],['wardrobe','Wardrobe'],['view','Camera'],['history','Takes']];
   return `<section class="ac" data-performance="${e(setup)}" data-studio="${studio}">
     <header class="ac-head">
       <div>
@@ -112,6 +113,7 @@ export function actorContent({project,view},e){
           <p class="ac-hint" data-ac-distance></p>
           <p class="ac-hint">The camera follows the actor. Drag to orbit. Use the arrow keys on the stage to turn or tilt.</p>
         </div>
+        ${posePanel()}
         <div id="ac-body" data-ac-panel hidden>
           <h2>Proportions &amp; face</h2>
           ${select('body','Silhouette',bodies)}

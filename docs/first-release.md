@@ -219,6 +219,18 @@ To dress a saved character, open Performance Studio from the wardrobe, fabric or
 
 ### Direct a full-body performance
 
+#### Key the face, gaze and arms
+
+Choose **Motion → Stand**, then **Poses → Glance left**. Use **Close-up** and step through the frame buttons. The eyes lead, then the head follows. Drag the playhead and change a slider to set a key, or choose **Set key** to hold the current offsets. The number on a key is its frame in the current action, starting at 1. Negative turns go the other way. Left and right belong to the actor.
+
+Each action has its own 12 keys and undo history. Pick **Ease in and out**, **Even speed** or **Hold until next key** to direct the transition out of one key. **Return to base here** sets the offsets to zero at the current frame. A single key on frame 1 holds until you add another. Without a key on frame 1, the action returns to its unedited motion there. **Copy pose** and **Paste** move a set of offsets and its transition to another frame or action. Undo, redo and copied poses last only while the page stays open.
+
+**Speed** redistributes the keys across the loop and keeps their order. Until you edit a pose again, changing speed back restores the original key times. **Save take** keeps the keys. A film or single GLB uses the selected action. A game kit includes all six actions. The arm controls are offsets from the performed movement. Verify each contact at full size before approving it.
+
+Studio database 213 accepts optional pose tracks in actor settings. Existing takes keep their original settings. Use a backup made before the upgrade to return to an earlier Studio build.
+
+#### Compare a performance with the crew
+
 The **Direct body language and facial acting** crew brings its notes to Performance Studio. **Animate a creature that gives a warning** does the same in Encounter Studio. You can also start with one of the new movement specialists. Use **Performance notes** to see the creator’s fixed words and each proposal grouped by run. Check highlighted wording against the original task, especially contact, facing and the pose after skipping a film. The English wording check can miss a change or flag an example. A saved take links to the workflow. Notes can gain new runs. Prose never sets a control or earns a credit.
 
 In **Compare two poses**, pin A, move the playhead or change the actor, and pin B. The current actor is captured when comparing takes. In **Rehearse the warning**, step between the signal, first guard opportunity, contact and recovery or scrub the silent first round at 60 fps. Rehearsal uses your current creature and timing. It sends no input to the live round. The native actors and creatures are stand-ins for comparing motion. A direction alone does not create new anatomy or scenery.

@@ -20,6 +20,7 @@ import {workflows} from '../src/workspace/workflows.mjs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {buildActor,sole} from '../src/figure/mesh.mjs';
+import {channels,keysAt,poseAt} from '../src/figure/poses.mjs';
 import {action} from '../src/figure/action.mjs';
 import {defaultFigure,readFigure,moves,timing,bodies} from '../src/figure/recipe.mjs';
 
@@ -73,6 +74,198 @@ test('draped silhouettes keep continuous skin weights, loop cleanly and answer c
     assert.notDeepEqual(right,channels(100,'wool'));
     assert.deepEqual(right,channels(100,'silk'));
   }
+});
+
+const poseKey=(frame,values={},curve='smooth')=>[frame,curve,...channels.map(([key])=>values[key]??0)];
+const glance=()=>({still:{frames:96,keys:[poseKey(0),poseKey(12,{gaze:90}),poseKey(34,{turn:26,gaze:30,right:48,curlRight:11}),poseKey(72)]}});
+
+test('pose keys preserve each motion and the final loop through a speed change',()=>{
+  const poses=glance(),data={...defaultFigure,poses};
+  assert.deepEqual(readFigure(data),data);
+  const bad=track=>assert.throws(()=>readFigure({...data,poses:{still:track}}),/pose track/);
+  for(const m of ['unknown','constructor','__proto__'])assert.throws(()=>readFigure({...data,poses:{[m]:poses.still}}));
+  bad({frames:96,keys:[]});
+  bad({frames:96,keys:[poseKey(0),poseKey(0)]});
+  bad({frames:96,keys:[poseKey(96)]});
+  bad({frames:96,keys:[poseKey(4,{turn:51})]});
+  bad({frames:96,keys:[poseKey(4,{turn:-40.5})]});
+  bad({frames:96,keys:[poseKey(2,{},'toString')]});
+  bad({frames:96,keys:[poseKey(0)],note:'private'});
+  bad({frames:8,keys:[poseKey(2)]});
+  bad({frames:96,keys:[poseKey(6).slice(2)]});
+  bad({frames:96,keys:Array.from({length:13},(_,n)=>poseKey(n))});
+  const track={frames:40,keys:Array.from({length:12},(_,n)=>poseKey(n+28))};
+  const shorter=keysAt(track,13);
+  assert.deepEqual(shorter.map(k=>k[0]),Array.from({length:12},(_,i)=>i+1));
+  assert.deepEqual(keysAt(track,40),track.keys);
+  const smooth=keysAt(poses.still,96);
+  assert.equal(poseAt(smooth,96,3)[0],90*.15625);
+  smooth[0][1]='linear';
+  assert.equal(poseAt(smooth,96,3)[0],22.5);
+  smooth[0][1]='hold';
+  assert.equal(poseAt(smooth,96,11)[0],0);
+  assert.equal(poseAt(smooth,96,11.999999999)[0],90);
+  assert.deepEqual(poseAt(smooth,96,96),poseAt(smooth,96,0));
+  assert.equal(poseAt([poseKey(0,{turn:46})],96,55)[1],46);
+  assert.equal(poseAt([poseKey(5,{turn:46})],96,0)[1],0);
+});
+
+test('a pose moves the anatomical right arm without disturbing planted feet, the other arm or a different action',()=>{
+  const poses=glance();
+  const data={...defaultFigure,motion:'still'};
+  const rig=buildActor(T,data);
+  const base=action(T,rig,data);
+  const custom=action(T,rig,{...data,poses});
+  const track=(clip,id)=>clip.tracks.find(row=>row.name===id).values;
+  const right='UpperArm_R.quaternion';
+  assert.notDeepEqual(track(base,right),track(custom,right));
+  assert.notDeepEqual(track(base,'Head.quaternion'),track(custom,'Head.quaternion'));
+  for(const name of ['UpperArm_L.quaternion','Foot_L.quaternion','Foot_R.quaternion']){
+    assert.ok(track(custom,name).length);
+    assert.deepEqual(track(base,name),track(custom,name));
+  }
+  const walk=action(T,rig,{...data,motion:'walk',poses});
+  const plain=action(T,rig,{...data,motion:'walk'});
+  assert.deepEqual(track(walk,right),track(plain,right));
+  assert.ok(track(walk,'Gaze_L.position').every(n=>n===0));
+});
+
+test('a held pose reaches the specified frame in the game and GLB without an early turn',async t=>{
+  const {s,p,path,send}=await host(t);
+  const poses={still:{frames:96,keys:[poseKey(0,{},'hold'),poseKey(35,{turn:40,gaze:90},'hold')]}};
+  const data={...defaultFigure,suit:'mariner',motion:'still',poses};
+  const id=s.actors.save(p,payload(data)).id;
+  const rig=buildActor(T,data);
+  const result=await send(path+'/'+id+'/game/moves.glb');
+  const {scene,animations}=await new GLTFLoader().parseAsync(await result.arrayBuffer(),'');
+  for(const [root,clip] of [[rig.base,action(T,rig,data)],[scene,animations.find(c=>c.name==='still')]]){
+    const mixer=new T.AnimationMixer(root);
+    mixer.clipAction(clip).setLoop(T.LoopOnce,1).play().clampWhenFinished=true;
+    const eye=root.getObjectByName('Gaze_R');
+    assert.equal(clip.tracks.find(row=>row.name==='Gaze_R.position').getInterpolation(),T.InterpolateDiscrete);
+    assert.equal(clip.tracks.find(row=>row.name==='Foot_R.quaternion').getInterpolation(),T.InterpolateLinear);
+    const head=root.getObjectByName('Head');
+    mixer.setTime(34.5/24);
+    const q=head.quaternion.clone();
+    assert.equal(eye.position.x,0);
+    mixer.setTime(35/24-.00001);
+    assert.equal(eye.position.x,0);
+    mixer.setTime(35/24);
+    assert.ok(eye.position.x>.037&&q.angleTo(head.quaternion)>.6);
+    mixer.setTime(4-.00001);
+    assert.ok(eye.position.x>.037);
+    mixer.setTime(4);
+    assert.equal(eye.position.x,0);
+    for(const track of clip.tracks)assert.ok(track.times.every((v,i,t)=>!i||v>t[i-1]));
+  }
+});
+
+test('the single take and six game clips carry an independent gaze before the head turns',async t=>{
+  const {s,p,path,send}=await host(t);
+  const take=s.actors.save(p,payload({...defaultFigure,name:'Private character',motion:'still',poses:glance()}));
+  for(const [suffix,clips] of [['/model',1],['/game/moves.glb',6]]){
+    const result=await send(path+'/'+take.id+suffix);
+    const bytes=await result.arrayBuffer();
+    assert.ok(!Buffer.from(bytes).includes('Private character'));
+    const {scene,animations}=await new GLTFLoader().parseAsync(bytes,'');
+    assert.equal(animations.length,clips);
+    const mixer=new T.AnimationMixer(scene);
+    const clip=animations.find(item=>item.name==='still');
+    mixer.clipAction(clip).play();
+    const iris=scene.getObjectByName('Gaze_L'),head=scene.getObjectByName('Head');
+    mixer.setTime(0);
+    const q=head.quaternion.clone();
+    mixer.setTime(12/24);
+    assert.ok(iris.position.x>.036);
+    assert.ok(q.angleTo(head.quaternion)<.04);
+    mixer.setTime(34/24);
+    assert.ok(iris.position.x<.02&&q.angleTo(head.quaternion)>.4);
+    if(clips>1){
+      mixer.stopAllAction();
+      mixer.clipAction(animations.find(c=>c.name==='walk')).play();
+      mixer.setTime(.5);
+      assert.equal(iris.position.x,0);
+    }
+  }
+});
+
+test('a 212 take stays readable and an edited performance keeps its keys through a relocated restore',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-poses-'));
+  t.after(()=>rm(root,{force:true,recursive:true,maxRetries:3}));
+  const from=join(root,'working'),to=join(root,'restored'),archive=join(root,'archive');
+  await mkdir(join(from,'library'),{recursive:true});
+  const file=join(from,'studio.sqlite'),old=openStudio(file),p=project(old,'film');
+  const first=old.actors.save(p,payload({...defaultFigure,motion:'still'}));
+  old.close();
+  const prior=new DatabaseSync(file);
+  const original=prior.prepare('SELECT settings FROM figure_take WHERE id=?').get(first.id).settings;
+  prior.exec('PRAGMA user_version=212;');prior.close();
+  const current=openStudio(file);
+  assert.ok(studioSchemaVersion>=213);
+  assert.deepEqual(current.actors.open(p,first.id),first);
+  const second=current.actors.save(p,payload({...first.data,poses:glance()},first.id));
+  current.close();
+  const db=new DatabaseSync(file,{readOnly:true});
+  assert.equal(db.prepare('SELECT settings FROM figure_take WHERE id=?').get(first.id).settings,original);
+  db.close();
+  await backupStudio(from,archive);
+  await restoreStudioBackup(archive,to);
+  const restored=openStudio(join(to,'studio.sqlite'));
+  try{
+    assert.deepEqual(restored.actors.open(p,second.id),second);
+    assert.deepEqual(restored.actors.open(p,second.id).data.poses,glance());
+  }finally{restored.close();}
+});
+
+test('direct, copy, ease, undo, change speed and reopen poses on a phone without crossing actions',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:42000},async t=>{
+  const {s,p,cookie,origin,path}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,
+    chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},reducedMotion:'reduce',hasTouch:true});
+  const [name,value]=cookie.split('='),errors=[];
+  page.setDefaultTimeout(6500);
+  await page.context().addCookies([{name,value,url:origin}]);
+  page.on('pageerror',error=>errors.push(error.message));
+  const el=k=>page.locator('[data-'+k+']'),hit=k=>el(k).tap();
+  const range=(key,value)=>el(key).evaluate((input,v)=>{
+    input.value=v;
+    for(const type of ['input','change'])input.dispatchEvent(new Event(type,{bubbles:true}));
+  },value);
+  const turn=()=>el('pt-channel="turn"').inputValue();
+  const poses=()=>hit('ac-tab="poses"'),motion=()=>hit('ac-tab="motion"');
+  await page.goto(origin+path);await el('ac-fallback').waitFor({state:'hidden'});
+  await hit('ac-move="still"');await poses();await hit('pt-phrase="glance"');
+  assert.equal(await turn(),'29');
+  assert.equal(await el('pt-seek').count(),5);
+  assert.equal(await page.evaluate(()=>document.scrollingElement.scrollWidth),375);
+  await range('pt-channel="turn"',45);
+  await hit('pt-undo');assert.equal(await turn(),'29');
+  await hit('pt-redo');assert.equal(await turn(),'45');
+  await el('pt-ease').selectOption('hold');await hit('pt-copy');
+  await motion();await range('actor="tempo"',150);await poses();
+  assert.equal(await el('pt-seek').count(),5);
+  await hit('pt-seek="23"');assert.equal(await turn(),'45');
+  await motion();await range('actor="tempo"',100);await hit('ac-move="run"');await poses();
+  assert.equal(await el('pt-seek').count(),0);assert.equal(await turn(),'0');
+  await range('ac-time',5);await hit('pt-paste');
+  assert.equal(await turn(),'45');
+  await hit('pt-remove');
+  assert.equal(await el('pt-seek').count(),0);
+  await hit('pt-undo');
+  await motion();await hit('ac-move="still"');await poses();
+  await hit('pt-seek="34"');assert.equal(await turn(),'45');
+  await hit('ac-save');await el('ac-model').waitFor();
+  const take=s.actors.open(p,s.actors.page(p).rows[0].id);
+  const {still,run}=take.data.poses;
+  assert.deepEqual(still.keys[2].slice(0,4),[34,'hold',42,45]);
+  assert.deepEqual(run.keys[0],[4,...still.keys[2].slice(1)]);
+  await el('ac-fallback').waitFor({state:'hidden'});await poses();
+  await hit('pt-seek="34"');assert.equal(await turn(),'45');
+  assert.equal(await el('pt-ease').inputValue(),'hold');
+  assert.deepEqual(errors,[]);
 });
 
 test('a saved coat exports actual deforming fabric for a single performance and all playable actions',async t=>{

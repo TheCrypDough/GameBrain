@@ -1,3 +1,4 @@
+import {readPoses} from './poses.mjs';
 import {looks,defaultLook,readLook} from '../cast/look.mjs';
 
 export const bodies={
@@ -37,6 +38,12 @@ const exact=(data,base)=>data&&typeof data==='object'&&!Array.isArray(data)&&
   Object.keys(data).length===Object.keys(base).length&&Object.keys(base).every(key=>Object.hasOwn(data,key));
 export function readFigure(data){
   const demand=ok=>{if(!ok)throw new Error('Check the actor, motion and wardrobe settings.');};
+  let poses;
+  if(data&&Object.hasOwn(data,'poses')){
+    poses=readPoses(data.poses,moves);
+    const {poses:_,...rest}=data;
+    data=rest;
+  }
   if(exact(data,classicFigure))data={...defaultFigure,...data};
   demand(exact(data,defaultFigure)&&exact(data.look,defaultLook));
   for(const [key,options] of Object.entries({body:bodies,suit:suits,motion:moves,face:faces,light:lights,weave:weaves})){
@@ -49,7 +56,7 @@ export function readFigure(data){
   if(typeof data.name!=='string'||!data.name.trim()||data.name.length>80||/[\u0000-\u001f\u007f]/u.test(data.name)){
     throw new Error('Name this performance in 80 characters or fewer.');
   }
-  return {...defaultFigure,...data,name:data.name.trim(),look:readLook(data.look)};
+  return {...defaultFigure,...data,name:data.name.trim(),look:readLook(data.look),...(poses&&{poses})};
 }
 
 export function timing(data){
