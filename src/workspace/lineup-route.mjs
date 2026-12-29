@@ -24,7 +24,8 @@ export function lineupView(store,project,query){
   }
   if(query.has('desk')){
     valid(query.size===1);
-    return {briefing:store.workflows.desk.open(p,query.get('desk'))};
+    const id=query.get('desk');
+    return {briefing:{...store.workflows.desk.open(p,id),study:store.workflows.comparisons.link(p,id)}};
   }
   if(query.has('connect')){
     valid(query.size===1);
@@ -41,6 +42,7 @@ export function lineupView(store,project,query){
     valid(query.size===1);
     if(query.has('crew')){
       const crew=staff.open(p,query.get('crew'));
+      crew.study=store.workflows.comparisons.link(p,crew.id);
       return {crew,progress:crewProgress(store,p,crew),links:store.workflows.collaborations.list(p,crew.id)};
     }
     const version=query.get('staff');

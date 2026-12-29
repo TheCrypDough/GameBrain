@@ -1,5 +1,5 @@
 import {compareOptions} from './collect-page.mjs';
-import {samePair} from './staff-store.mjs';
+import {currentPicks} from './crew-desk.mjs';
 import {optionSummary,preciseOptions,timingBox} from './precise-page.mjs';
 import {specialistTeams,studioLeadership,findSpecialist} from '../specialist-roster.mjs';
 import {approvalWording} from './claims.mjs';
@@ -38,6 +38,7 @@ function slot(t,base,e){
       <a href="${base}/missions/${mission}">Latest mission</a>
       ${connected?`<a href="${path}?room=${mission}">Team conversation →</a>`:''}
     </div>`:''}
+    ${t.answers.some(a=>a.correction)?'<span class="ws-caption">Earlier answer questioned</span>':''}
     ${t.answers.length?`<details><summary>Read ${t.answers.length===1?'reply':t.answers.length+' replies'}<span data-bd-mark></span></summary>
       ${t.answers.map(a=>answers(a,base,e)).join('')}</details>`:''}
   </div>`;
@@ -53,15 +54,12 @@ function section({name,lineup,tasks},base,e){
   </details>`;
 }
 
-export function briefingDesk({crew,groups},base,e){
+export function briefingDesk({crew,groups,study},base,e){
   const people=crew.parts.flatMap(group=>group.steps.map(key=>key.slice(1)));
   const all=groups.flatMap(g=>g.tasks),attention=filter(all);
   const count=all.reduce((n,t)=>n+answerCount(t),0);
-  // Studio call numbers assignments across departments. A collaboration
-  // or a different question must never count as another person's answer.
-  const matching=crew.options?groups.filter(g=>g.lineup).flatMap(g=>g.tasks)
-    .flatMap((t,index)=>t.answers.filter(({comparison:c,role})=>role===t.address&&c?.brief===crew.brief&&
-      samePair(crew.options,{...c,type:'compare'})).map(answer=>({...answer,position:index+1,workflow:t.source.workflow}))):[];
+  const matching=currentPicks({crew,groups});
+  const editor=study?base+'/workspace/'+study.source+'/'+study.editor+'?pair='+crew.id:'';
   const options=roles=>roles.map(id=>`<option value="${id}">${e(label(id))}</option>`).join('');
   const others=[...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])]
     .map(r=>r.id).filter(id=>!people.includes(id));
@@ -72,7 +70,12 @@ export function briefingDesk({crew,groups},base,e){
       <a href="?connect=${crew.id}">Plan a collaboration →</a></div>
     <h1>Crew desk</h1>
     <p>${people.length} people · ${count} specialist ${count===1?'reply':'replies'} · ${attention} to check</p>
-    ${matching.length?compareOptions(matching,base,e):optionSummary(crew.options,e)}
+    ${editor?`<div class="ws-line"><a href="${editor}">Open both versions in the editor →</a>
+      <span class="ws-caption">Crew members see text only. Check visual and gameplay claims in the editor.</span></div>`:''}
+    ${all.flatMap(t=>t.answers).filter(a=>a.correction).map(a=>`<div class="ws-line">
+      <span>${e(label(a.role))} · Earlier answer questioned</span>
+      <a href="${base}/workspace/${a.correction}">Open correction →</a></div>`).join('')}
+    ${matching.length?compareOptions(matching,base,e,editor):optionSummary(crew.options,e)}
     <div class="bd-grid">
       <div class="bd-main">
         <div class="sc-find">

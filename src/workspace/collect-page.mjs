@@ -67,10 +67,10 @@ function fieldReview(council,base,e){
 
 // Do not infer votes from free text. Only current structured replies to
 // the exact question and ordered pair can appear side by side.
-export function compareOptions(groups,base,e){
+export function compareOptions(groups,base,e,editor=''){
   const topics=Map.groupBy(groups.filter(g=>g.comparison),({comparison:{brief,optionA,optionB}})=>
     JSON.stringify([brief,optionA,optionB]));
-  function reply({workflow,position,parts,comparison}){
+  function reply({workflow,position,parts,comparison,receipt}){
     const part=key=>parts.find(p=>p.field===key);
     const who=num(position)+' · '+part('pick').author;
     return `<li>
@@ -85,6 +85,7 @@ export function compareOptions(groups,base,e){
       <div class="ws-line"><button type="button" data-rc-pair="${sourceKey(part('pick'))}" data-companion="${sourceKey(part('basis'))}"
         data-label="Recommendation and reason · ${e(who)}" aria-pressed="false">Select pick and reason</button>
         <button type="button" data-rc-test="${sourceKey(part('check'))}" data-label="${e(who)}" aria-pressed="false">Select test</button>
+        ${editor&&receipt&&comparison.pick!=='Need input'?`<a href="${editor}&amp;answer=${receipt}" data-rc-try>Try ${comparison.pick} in the editor →</a>`:''}
         ${comparison.correctable?`<a href="${base}/workspace/${workflow}#recheck-${part('pick').task}.${part('pick').stamp}" data-rc-recheck>Question this answer →</a>`:''}
       </div>
     </li>`;

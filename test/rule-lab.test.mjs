@@ -161,6 +161,31 @@ async function host(t,options={}){
   return {s,p,q,cookie,origin,send,path:'/studio/projects/'+p+'/workspace/'};
 }
 
+test('only the puzzle setup and measurements can go to a comparison crew',async t=>{
+  const {s,p,path,send}=await host(t);
+  const id=s.workflows.save(p,save(plan('puzzle'))).id;
+  const original=play('puzzle'),A=original.settings;
+  const preview=(B,extra={})=>send(path+id+'/rules',{data:JSON.stringify({kind:'study-preview',pair:{A,B},...extra})});
+  assert.equal((await preview({...A,attempt:original.proof})).status,400);
+  assert.equal((await preview({...A,target:'100'},{solution:true})).status,400);
+  const pair={A,B:{...A,target:'100',attempt:original.proof}};
+  const res=await preview(pair.B);
+  assert.equal(res.status,200);
+  const {rows,question,selected:people}=await res.json();
+  assert.deepEqual(rows.map(row=>row.name),['target','measurement']);
+  const options={type:'compare',optionA:rows[0].A,optionB:rows[0].B};
+  const body={request:randomUUID(),kind:'study-crew',pair,options,question,people,selected:['target']};
+  const post=input=>send(path+id+'/rules',{data:JSON.stringify(input)});
+  assert.equal((await post({...body,selected:['attempt']})).status,400);
+  const {id:crew}=await (await post(body)).json();
+  assert.equal(s.workflows.comparisons.open(p,id,'rules',crew).pair.B.attempt,original.proof);
+  const url=path+id+'/rules?pair='+crew;
+  assert.equal((await send(url)).status,200);
+  assert.equal((await send(url+'&pair='+crew)).status,400);
+  assert.equal((await send(url+'&extra=x')).status,400);
+  assert.equal((await send(url,{data:JSON.stringify(body)})).status,400);
+});
+
 test('a fresh attempt cannot include an answer passed from an earlier draft',t=>{
   const s=openStudio(':memory:'),p=project(s,'game'),w=s.workflows;
   const db=new DatabaseSync(':memory:');

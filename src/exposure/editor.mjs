@@ -194,6 +194,7 @@ export function editMotion(root,{review,keepTake,guide}){
   for(const key of ['take','png','keep','strip','atlas'])if(get(key))get(key).onclick=()=>exportPictures(key);
   guide?.(root,()=>trial?[[study.title,get('scale').textContent],[trial.phases[cell.phase].name,'Frame '+position]]:[]);
   reset();
+  versions.resume();
   get('shell').disabled=false;
   return {pause,busy:()=>get('shell').disabled};
 }

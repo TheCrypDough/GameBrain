@@ -96,6 +96,7 @@ export function crewBoard(crew,base,e,links,progress){
       <h1 dir="auto">${e(title)}</h1></div>
     <p class="sc-brief" dir="auto">${e(brief)}</p>
     ${optionSummary(crew.options,e)}
+    ${crew.study?`<a class="ws-line" href="${base}/workspace/${crew.study.source}/${crew.study.editor}?pair=${id}">Open both versions in the editor →</a>`:''}
     ${crewStatus(crew,progress,base)}
     ${connectedPlans(crew,links,base,e)}
     <p>Use Studio call to ask people across departments for independent proposals. Plan a collaboration for connected work. In Crew desk, compare their replies and bring the parts you choose to a lead.</p>

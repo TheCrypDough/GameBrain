@@ -18,6 +18,7 @@ import {unpack} from '../src/light-table/file.mjs';
 import {timeline} from '../src/light-table/sequence.mjs';
 import {pictureSize,spriteFrame} from '../src/exposure/draw.mjs';
 import {initial,sheets,verify} from '../src/exposure/sheets.mjs';
+import {alternatives} from '../src/workspace/study-options.mjs';
 
 const project=(s,media)=>s.createProject({media,title:'Route',creator:'Crew',description:'In progress'});
 function plan(key,solo=false){
@@ -156,6 +157,62 @@ test('the editor and its handoff are private, scoped, same-origin and checked ag
   assert.deepEqual(await (await send(url,post)).json(),receipt);
   assert.match(await (await send(path+receipt.id)).text(),/Open the saved timing/);
   assert.equal(s.missions.list(p,10).length,0);
+});
+
+test('two checked versions move with the project and retries cannot substitute unseen details',async t=>{
+  const tmp=await mkdtemp(join(tmpdir(),'gb-compare-'));
+  t.after(()=>rm(tmp,{recursive:true,force:true,maxRetries:3}));
+  const source=join(tmp,'source'),path=join(source,'studio.sqlite'),to=join(tmp,'other'),archive=join(tmp,'archive');
+  await mkdir(join(source,'library'),{recursive:true});
+  let p,q,id,other,crew;
+  const old=openStudio(path);
+  try{
+    p=project(old,'film');
+    q=project(old,'film');
+    id=old.workflows.save(p,save(plan('toonacting'))).id;
+    other=old.workflows.save(p,save(plan('toonacting'))).id;
+  }finally{old.close();}
+  const fixture=new DatabaseSync(path);
+  try{fixture.exec('DROP TABLE study_comparison; PRAGMA user_version=223;');}finally{fixture.close();}
+  const studio=openStudio(path);
+  const a=initial('toonacting'),b={...a,first:4,thought:'Do not share this.'},pair={A:a,B:b};
+  try{
+    const host=studio.workflows.comparisons;
+    const prepare=(pair,extra={})=>host.preview(p,id,'exposure',{kind:'study-preview',pair,...extra});
+    assert.throws(()=>prepare(pair,{photo:'file://unsafe'}),{status:400});
+    assert.throws(()=>prepare({A:a,B:{...b,total:0}}),{status:400});
+    const {question,selected:people,rows}=prepare(pair);
+    const selected=['first','measurement'],options=alternatives(rows,selected);
+    const input={kind:'study-crew',pair,selected,people,options,question,request:randomUUID()};
+    const keep=(patch={},source=id)=>host.save(p,source,'exposure',{...input,...patch});
+    assert.throws(()=>keep({options:{...options,optionA:options.optionB}}),{status:400});
+    assert.throws(()=>keep({selected:['first','first']}),{status:400});
+    assert.throws(()=>keep({people:['unknown']}),{status:400});
+    assert.equal(host.list(p,id,'exposure').length,0);
+    crew=keep().id;
+    assert.equal(keep().id,crew);
+    assert.throws(()=>keep({pair:{A:a,B:{...b,thought:'Different private words.'}}}),{status:409});
+    assert.throws(()=>keep({},other),{status:409});
+    assert.throws(()=>host.open(p,other,'exposure',crew),{status:404});
+    assert.throws(()=>host.open(q,id,'exposure',crew));
+    assert.throws(()=>host.open(p,id,'rules',crew));
+    assert.throws(()=>host.open(p,id,'exposure',crew,'a'.repeat(64)),{status:409});
+    assert.equal(host.list(p,id,'exposure').length,1);
+    assert.equal(studio.missions.list(p,10).length,0);
+    assert.doesNotMatch(JSON.stringify(studio.workflows.staff.open(p,crew)),/Do not share|Unshared/);
+  }finally{studio.close();}
+  assert.equal((await backupStudio(source,archive)).schema,studioSchemaVersion);
+  await restoreStudioBackup(archive,to);
+  const recovered=join(to,'studio.sqlite'),ready=openStudio(recovered);
+  try{
+    assert.deepEqual(ready.workflows.comparisons.open(p,id,'exposure',crew).pair,pair);
+    assert.deepEqual(ready.workflows.comparisons.link(p,crew),{source:id,editor:'exposure',crew});
+  }finally{ready.close();}
+  const bad=new DatabaseSync(recovered);
+  try{bad.prepare('UPDATE study_comparison SET snapshot=? WHERE crew=?').run('{}',crew);}finally{bad.close();}
+  const broken=openStudio(recovered);
+  try{assert.throws(()=>broken.workflows.comparisons.open(p,id,'exposure',crew),{status:409});}
+  finally{broken.close();}
 });
 
 test('existing assignments upgrade and a relocated backup keeps the exact saved sheet',async t=>{
