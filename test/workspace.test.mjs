@@ -1352,6 +1352,108 @@ test('a phone creator keeps their assignments while reviewing an editable sugges
   assert.deepEqual(errors,[]);
 });
 
+const studioCrew=(s,p)=>s.workflows.staff.save(p,{kind:'staff',request:randomUUID(),title:'Working crew',
+  brief:'One clear decision at the opening.',people:['creative-director','editor','npc-writer','dreamer'],reviews:[]});
+
+test('Studio call binds fresh assignments across departments in one atomic, replayable selection',async t=>{
+  const {s,p,q,path,send,state}=await host(t);
+  const crew=studioCrew(s,p),{call}=s.producer;
+  const runner={localTextConfigured:true,validateTask(){}};
+  const rows=()=>call.open(p,crew,runner).groups.flatMap(group=>group.jobs);
+  const selection=()=>({kind:'studio-call',crew,request:randomUUID(),online:rows().some(r=>r.person?.online),
+    pick:rows().filter(r=>r.stamp).map(r=>[r.index,r.stamp])});
+  const input=selection();
+  assert.equal(input.pick.length,4);
+  assert.equal((await send(path+'/lineups?call='+crew+'&crew='+crew)).status,400);
+  assert.equal((await send(path+'/produce',input,'https://example.org')).status,403);
+  assert.throws(()=>call.send(q,input,runner),{status:404});
+  for(const invalid of [{online:true},{pick:[]},{extra:true},{pick:[...input.pick].reverse()},
+    {pick:[...input.pick,input.pick[0]]},{pick:[[999,input.pick[0][1]]]}])
+    assert.throws(()=>call.send(p,{...input,...invalid},runner),StudioError);
+  const last=rows().at(-1).role;
+  assert.throws(()=>call.send(p,input,{...runner,validateTask(task,{specialistWork}){
+    if(specialistWork.roleId===last)throw new StudioError('Final specialist unavailable.');
+  }}),/Final specialist/);
+  assert.deepEqual(selection().pick,input.pick);
+  assert.equal(s.missions.list(p,10).length,0);
+  const model={provider:'claude',id:'sub-'+'b'.repeat(24),digest:'b'.repeat(64),model:'test'};
+  s.missions.consultations.changeModel(p,'editor',model);
+  assert.throws(()=>call.send(p,input,runner),{status:409});
+  const switched=selection();
+  assert.ok(switched.online);
+  assert.throws(()=>call.send(p,{...switched,online:false},runner),{status:409});
+  assert.throws(()=>call.send(p,switched,{...runner,roleModelAvailable:m=>!m}),{status:409});
+  s.missions.consultations.changeModel(p,'editor',null);
+  s.missions.saveScope(p,{workspace:state,mode:'yolo',actions:['plan'],agentIds:[specialistConsultant.id]});
+  assert.throws(()=>call.send(p,input,runner),{status:409});
+  const current=selection();
+  const result=call.send(p,current,runner);
+  assert.equal(result.mode,'yolo');
+  assert.equal(result.created.length,4);
+  assert.equal(new Set(result.created.map(a=>a.mission)).size,4);
+  assert.ok(new Set(result.created.map(a=>a.lineup)).size>=3);
+  assert.deepEqual(call.send(p,current,runner),result);
+  assert.throws(()=>call.send(p,{...current,pick:current.pick.slice(1)},runner),{status:409});
+  assert.throws(()=>call.send(p,{...current,request:randomUUID()},runner),{status:409});
+  assert.deepEqual(rows().map(j=>j.progress.id),result.created.map(a=>a.mission));
+  assert.equal(s.missions.list(p,10).length,4);
+  assert.equal(selection().pick.length,0);
+});
+
+test('Studio call on a phone keeps filtered picks visible for review and recovers a lost receipt',
+  {skip:!browser,timeout:30000},async t=>{
+  const {s,p,origin,path,cookie}=await host(t);
+  const crew=studioCrew(s,p);
+  s.missions.consultations.changeModel(p,'editor',{provider:'claude',id:'sub-'+'c'.repeat(24),digest:'c'.repeat(64),model:'test'});
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const ui=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const [name,value]=cookie.split('='),errors=[],sent=[];
+  await ui.context().addCookies([{name,value,url:origin}]);
+  ui.on('pageerror',err=>errors.push(err.message));
+  ui.setDefaultTimeout(6000);
+  const get=k=>ui.locator('[data-dc-'+k+']');
+  await ui.goto(origin+path+'/lineups?crew='+crew);
+  await ui.locator('a[href="?call='+crew+'"]').tap();
+  await get('results').getByText('4 of 4 shown').waitFor();
+  await get('view').selectOption('online');
+  await get('add').tap();
+  assert.ok(await get('send').isDisabled());
+  await get('accept').check();
+  await get('view').selectOption('local');
+  await get('find').fill('NPC Writer');
+  await get('find').press('Enter');
+  assert.equal(s.missions.list(p,10).length,0);
+  await get('add').tap();
+  await get('jump').tap();
+  assert.match(await get('totals').textContent(),/1 local · 1 via subscriptions · 1 outside/);
+  assert.match(await get('list').textContent(),/Claude Code/);
+  assert.equal(await ui.locator('[data-dc-job]:visible details a').getAttribute('target'),'_blank');
+  await get('accept').check();
+  await ui.reload();
+  await ui.getByText(/Restored 2 of 2 selections/).waitFor();
+  assert.ok(!await get('accept').isChecked());
+  assert.ok(await get('send').isDisabled());
+  await get('accept').check();
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),375);
+  await ui.route('**/workspace/produce',async route=>{
+    const response=await route.fetch();
+    sent.push(await response.json());
+    await route.fulfill(sent.length===1?{response,json:{}}:{response});
+  });
+  await get('send').tap();
+  await get('error').waitFor();
+  assert.match(await get('error').textContent(),/receipt/);
+  await get('send').tap();
+  await get('mission').first().waitFor();
+  assert.deepEqual(sent[0],sent[1]);
+  assert.equal(sent[0].created.length,2);
+  assert.equal(await get('mission').count(),2);
+  assert.ok(s.missions.list(p,10).every(m=>m.state==='draft'));
+  assert.deepEqual(errors,[]);
+});
+
 test('the Producer binds each model and saves the complete selection or nothing',async t=>{
   const {p,q,s,state}=await host(t),id=startLineup(s,p),calls=[];
   const runner={localTextConfigured:true,validateTask(task,input){calls.push(input.specialistWork.roleId);}};

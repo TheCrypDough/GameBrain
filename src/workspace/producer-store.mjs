@@ -1,4 +1,5 @@
 import {producerUpdates} from './pulse.mjs';
+import {studioCall} from './studio-call.mjs';
 import {suggestConnections,suggestedPasses} from './connections/suggest.mjs';
 import {sequencePlan} from './sequence.mjs';
 import {productionRoute,routeSteps,roomRoute} from './production-route.mjs';
@@ -174,7 +175,8 @@ export function producerDesk(db,write,project,workflows,missions){
       return {mode:current.mode,created:receipt.all(call)};
     });
   }
-  return {room:(p,id,runner)=>room(p,id,runner),updates:producerUpdates(db,project,workflows,missions),submit,prepare,
+  return {call:studioCall(db,write,workflows.staff,room,dispatch),
+    room:(p,id,runner)=>room(p,id,runner),updates:producerUpdates(db,project,workflows,missions),submit,prepare,
     control:(p,body)=>controlTransfers(db,write,p,body),
     advance:runner=>advanceTransfer(db,write,workflows,room,dispatch,runner)};
 }

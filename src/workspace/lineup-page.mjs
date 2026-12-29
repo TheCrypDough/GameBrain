@@ -3,6 +3,7 @@ import {collaborationPage} from './crew-work-page.mjs';
 import {assemble,crewBoard} from './staff-page.mjs';
 import {collectedContent} from './collect-page.mjs';
 import {producerContent} from './producer-page.mjs';
+import {callContent} from './studio-call-page.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {roleSkill} from '../role-skills.mjs';
 import {workflows} from './workflows.mjs';
@@ -181,6 +182,7 @@ function current(entry,base,e,parent){
 
 export function lineupsContent(view,base,e){
   if(view.assemble)return assemble(view.assemble,base,e);
+  if(view.call)return callContent(view.call,base,e);
   if(view.briefing)return briefingDesk(view.briefing,base,e);
   if(view.connect)return collaborationPage(view.connect,base,e);
   if(view.crew)return crewBoard(view.crew,base,e,view.links);

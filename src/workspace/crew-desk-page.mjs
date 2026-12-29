@@ -60,6 +60,7 @@ export function briefingDesk({crew,groups},base,e){
     .map(r=>r.id).filter(id=>!people.includes(id));
   return `<section class="sc-desk bd-desk" data-bd="${crew.id}">
     <div class="ws-line ws-between"><a href="?crew=${crew.id}">← ${e(crew.title)}</a>
+      <a href="?call=${crew.id}">Studio call →</a>
       <a href="?connect=${crew.id}">Plan a collaboration →</a></div>
     <h1>Crew desk</h1>
     <p>${people.length} people · ${count} specialist ${count===1?'reply':'replies'} · ${attention} to check</p>
