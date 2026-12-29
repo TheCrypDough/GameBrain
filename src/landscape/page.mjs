@@ -2,7 +2,7 @@ import {settingFields} from '../workspace/setting-fields.mjs';
 import {surfaces} from './surfaces.mjs';
 import {stageStyles,surfaceModes} from '../figure/stage-style.mjs';
 import {totalFrames} from './shots.mjs';
-import {castMenu} from './cast.mjs';
+import {castMenu,visitMenu} from './cast.mjs';
 import {tripPanel} from './trip-page.mjs';
 import {landMenus,cameraMenus} from './crew.mjs';
 import {lockLimit} from '../workspace/decisions.mjs';
@@ -67,7 +67,7 @@ function release(saved,built,canBuild,base,e){
       <label>Private revision name<input required maxlength="80" name="label" value="Field trip · v${saved.version}"></label>
       <button type="submit" class="action">Build for review</button>
     </form>
-    <p class="muted">This saves a private browser game. ${saved.data.player?'It includes the player’s appearance and motion. ':''}The playable file leaves out take names, your title, discussion and team credits. Scene choices come next.</p>`}
+    <p class="muted">This saves a private browser game. ${saved.data.player?'It includes the player’s appearance and motion. ':''}${saved.data.visit?'The selected character’s appearance, name, playable lines and behavior will travel with it. ':''}The playable file leaves out take names, your title, discussion and team credits. Scene choices come next.</p>`}
     <div class="ls-actions" data-ls-review${built?'':' hidden'}>
       <a data-ls-film href="${base}/revisions/${id}/cinematics">Add a film scene →</a>
       <a data-ls-canvas href="${base}/canvas?revision=${id}">Review on Canvas →</a>
@@ -139,8 +139,8 @@ function landFinish(base,e){
   </section>`;
 }
 
-export function landscapeContent({project,crew,moves,cast=[],playerId,saved,history,apply,built,canBuild,canBlend,printing,film,projectStyle},e){
-  const source={players:cast.map(row=>row.player),projectStyle,id:saved?.id,workflow:crew?.id,apply,data:saved?.data,credits:saved?.credits??[],
+export function landscapeContent({project,crew,moves,cast=[],playerId,meetings=[],visitId,saved,history,apply,built,canBuild,canBlend,printing,film,projectStyle},e){
+  const source={meetings:meetings.map(({id,spec})=>({id,spec})),players:cast.map(row=>row.player),projectStyle,id:saved?.id,workflow:crew?.id,apply,data:saved?.data,credits:saved?.credits??[],
     ...(moves&&{moves:{workflow:moves.id,choices:saved?.camera?.choices,credits:saved?.camera?.credits??[]}})};
   const base='/studio/projects/'+e(project.id);
   const offers=crew?.runs.flatMap(run=>run.people.flatMap(person=>person.settings))??[];
@@ -188,6 +188,7 @@ export function landscapeContent({project,crew,moves,cast=[],playerId,saved,hist
           <button type="button" class="quiet" data-ls-still>Save frame</button>
         </div>
         ${castMenu(base,cast,playerId,e)}
+        ${visitMenu(base,meetings,visitId,e)}
         <p class="muted" data-ls-shots>Step inside to frame a camera move or cut between views.</p>
         ${versions(saved,history,apply,base,e)}
         ${moviePanel(saved,printing,film,e)}

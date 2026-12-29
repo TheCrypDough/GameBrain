@@ -1,5 +1,29 @@
 import {playerFrom} from './player.mjs';
 
+export function visitMenu(base,meetings,id,e){
+  const link=`<a href="${base}/workspace?job=characters" target="_blank" rel="noopener">Write with the character team ↗</a>`;
+  const help=`${link}. Open the conversation, choose Meet in 3D and save a visit. Return here from the saved visit.`;
+  if(!meetings.length)return `<details class="ls-guest"><summary>Add a character to meet</summary><p>${help}</p></details>`;
+  const rows=meetings.map(item=>{
+    const {spec,version,workflow,output}=item;
+    const path=base+'/workspace/'+workflow+'/output/'+output+'/meet?version='+item.id;
+    const line=spec.graph.nodes.find(row=>row.id===spec.graph.start).line;
+    return `<option value="${item.id}" data-open="${path}"${item.id===id?' selected':''}>${e(spec.graph.name)} · v${version} · ${e(line.slice(0,46))}</option>`;
+  });
+  return `<div class="ls-player">
+    <label>Meet at the start
+      <select data-ls-visit>
+        <option value="">No one</option>
+        ${rows.join('')}
+      </select>
+    </label>
+    <p data-ls-visit-note hidden><a target="_blank" rel="noopener" data-ls-visit-edit>Review the visit ↗</a>
+      · The browser game will include this character’s appearance, name, playable lines and behavior.
+      The recipe, movie and native exports leave them out.</p>
+    <details><summary>How to add a character</summary><p>${help}</p></details>
+  </div>`;
+}
+
 export function castForLand(actors,p,selected){
   const ids=actors.page(p).rows.map(row=>row.id);
   if(selected&&!ids.includes(selected))ids.unshift(selected);

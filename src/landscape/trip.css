@@ -35,6 +35,15 @@ main.ls-trip {max-width:1120px;margin:auto}
 .ls-trip [data-tr-go=left] {grid-column:1}
 .ls-trip .tr-tools {flex:1;display:grid;gap:4px}
 .ls-trip .tr-tools .tr-line {justify-content:flex-end;gap:4px}
+.ls-trip .tr-speaking :is(.tr-card,[data-tr-map]) {display:none}
+.ls-trip .tr-partner {margin:0 0 .68rem;padding:.62rem .8rem;background:#1c2729;border-left:3px solid #eea9bb;overflow-wrap:anywhere;grid-column:1/-1}
+.ls-trip .tr-partner bdi {font-weight:700;color:#ffc2d2}
+.ls-trip .tr-partner span {font-size:.84rem;color:#b6cdcf;margin-inline-start:.6rem}
+.ls-trip .tr-partner p {margin:.24rem 0;white-space:pre-line}
+.ls-trip .tr-partner .tr-line {margin-top:.4rem}
+.ls-trip .tr-partner button {max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.ls-trip .tr-partner button:first-child {color:#25101a;background:#f7bfce;border-color:transparent}
+.ls-trip:has(.tr-preview:not([hidden])) .tr-partner {display:none}
 .ls-trip .tr-log {font-size:.88rem;color:#a5c7c1;margin-top:.5rem}
 .ls-trip [data-tr-note] {color:#f7d092}
 .ls-trip .tr-help {font-size:.89rem}

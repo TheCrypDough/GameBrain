@@ -17,7 +17,7 @@ export function trailMap(canvas,site){
     image.data.set(tones.map(v=>v*light).concat(255),(row*size+col)*4);
   }
   ink.putImageData(image,0,0);
-  return player=>{
+  return (player,partner,beacon)=>{
     ctx.drawImage(map,0,0);
     function dot(position,r,color){
       ctx.beginPath();
@@ -37,6 +37,8 @@ export function trailMap(canvas,site){
     ctx.fillStyle='#e3ffff';
     ctx.fillRect(-2,-30,4,29);
     ctx.restore();
+    if(beacon)dot(beacon,12,'#ffc85d');
+    if(partner)dot(partner,17,'#ff91ae');
     dot(player,9,'#6fedff');
     ctx.font='bold 22px system-ui';
     ctx.fillStyle='#ffffff';

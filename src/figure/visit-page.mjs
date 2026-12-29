@@ -45,7 +45,8 @@ function versionPanel({project,visitor},memory,e){
     </a>`;
   };
   return `<div class="ag-versions">
-    ${saved?`<strong>Saved visit · v${saved.version}</strong>${release}`:''}
+    ${saved?`<strong>Saved visit · v${saved.version}</strong>
+      <a data-visit-outside href="${base}/landscape?visit=${saved.id}">Meet in a landscape →</a>${release}`:''}
     <details${past?' open':''}>
       <summary>Saved visits</summary>
       ${versions.rows.map(label).join('')}

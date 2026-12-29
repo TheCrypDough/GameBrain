@@ -128,6 +128,17 @@ export function characterVisits(db,write,{outputs,actors,stage,workflows,insertR
     }),
       before:rows.length>6?rows[5].version:null};
   }
+  // Resolve every selection through the original project and immutable
+  // conversation output. Only the lines a player can hear leave this desk.
+  function recent(p,selected){
+    const ids=db.prepare(`SELECT id FROM character_visit WHERE project_id=?
+      ORDER BY created_at DESC,rowid DESC LIMIT 8`).all(p).map(row=>row.id);
+    if(selected&&!ids.includes(selected))ids.unshift(selected);
+    return ids.map(id=>{
+      const {version,workflow,output,spec}=open(p,id);
+      return {id,version,workflow,output,spec};
+    });
+  }
   function built(p,id){return open(p,id).revision;}
   function build(p,id,label,files){
     return write(()=>{
@@ -143,5 +154,5 @@ export function characterVisits(db,write,{outputs,actors,stage,workflows,insertR
     return !!db.prepare(`SELECT 1 FROM character_visit v JOIN revision r ON r.id=v.revision_id
       WHERE v.project_id=? AND r.project_id=v.project_id AND v.revision_id=?`).get(p,revision);
   }
-  return {scene,open,save,page,built,build,original,assign,desk,advice};
+  return {scene,open,save,page,recent,built,build,original,assign,desk,advice};
 }

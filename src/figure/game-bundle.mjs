@@ -8,7 +8,7 @@ import {rollup} from '@rollup/wasm-node';
 
 const three=new URL(import.meta.resolve('three'));
 const modules=new Map([
-  ...['offline','trip','trip-controls','stride','traveller','traversal','compass','plan','scene','grid','mesh','light','surfaces','canopy']
+  ...['offline','trip','trip-controls','meeting','partner','escort','stride','traveller','traversal','compass','plan','scene','grid','mesh','light','surfaces','canopy']
     .map(name=>['landscape/'+name+'.mjs',new URL('../landscape/'+name+'.mjs',import.meta.url)]),
   ['environment/sampler.mjs',new URL('../environment-sampler.mjs',import.meta.url)],
   ['environment-plants.mjs',new URL('../environment-plants.mjs',import.meta.url)],
@@ -31,7 +31,7 @@ const modules=new Map([
   ...['branch-rules','inside-offline','inside-player','inside-rules','inside-frame','stage-frame','stage','stage-site','stage-ground','stage-landscape','stage-set','stage-material','stage-style','stage-voice','stage-cues','signals','stage-photo','stage-model','shot']
     .map(name=>['figure/'+name+'.mjs',new URL('./'+name+'.mjs',import.meta.url)]),
   ['look/profiles.mjs',new URL('../look/profiles.mjs',import.meta.url)],
-  ...['game-client','game-scene','game-motion','game-visit','game-garden','viewer','recipe','mesh','drape','action']
+  ...['game-client','game-scene','game-motion','game-visit','conversation','game-garden','viewer','recipe','mesh','drape','action']
     .map(name=>['figure/'+name+'.mjs',new URL('./'+name+'.mjs',import.meta.url)]),
   ...['look','model'].map(name=>['cast/'+name+'.mjs',new URL('../cast/'+name+'.mjs',import.meta.url)]),
   ...['three.module.js','three.core.js'].map(file=>['cast/'+file,new URL(file,three)])

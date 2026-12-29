@@ -2317,6 +2317,28 @@ The on-screen buttons also work with touch. Finishing or skipping an
 opening returns to play. Replay preserves the current camera, progress
 and weather time.
 
+### Meet a character outside
+
+In Landscape, choose **Write with the character team**. Save a conversation,
+choose **Meet in 3D**, cast the visitor and save a visit. **Meet in a landscape**
+takes that version and its lead into a fresh landscape. In an existing landscape,
+choose **Meet at the start**. The eight latest visits and the selected visit
+are available. Changing the lead leaves the visitor and their lines intact.
+
+Walk up and talk. Try the choice, then leave. If the team set a task,
+reach the first one or two gold stops in order after accepting. Use **Face beacon**
+to steer yourself or **Fly there** to travel automatically. Steer to take over.
+The pink dot is your partner. Come back to hear the changed line. A companion
+can follow your path, wait or rejoin you. Restart clears the conversation.
+Movement or a camera change leaves the conversation angle.
+
+Save this version for the browser game. The visitor's appearance, character
+name, playable lines, choices and responses are included. Private production
+notes and IDs stay in Studio. The terrain recipe, flyover movie, Blender
+and Godot exports omit the visit. When attaching film to a browser revision,
+choose a cue the visit supports. For example, the crew can cut to a film
+on a promise and return to the same playable choice when the viewer skips it.
+
 ### Film a performance in a game landscape
 
 Save a version in **Landscape**. Choose **Film here with actors** or open
