@@ -1,4 +1,33 @@
+// Only for the full craft assignments. One-field revisions carry their own scope.
+export const designCues=Object.freeze({
+  'craft-production-designer':'Repeat a simple shape across three scales. Break it with one contrasting shape that guides attention to the action. Compare sizes using body parts.',
+  'craft-character-designer':'Choose a distinct outline at rest. In turn, keep one identifying feature on the same anatomical side from front to back. In pose, show the requested action.',
+  'craft-environment-artist':'Locate a landmark from both approaches. Use the design rule and preserve a clear background around the action. Name one prop to move out of the way.',
+  'craft-prop-artist':'Specify the contact, pivot and a visible change. Keep start, movement and end in order. Say which state persists after release. Honor the stated final action.',
+  'craft-look-development-artist':'Compare the named surfaces under two lights with fixed settings. Keep the shapes readable. For fallback, identify a cheaper treatment and state what it must preserve.'
+});
+
 export const art={
+  'production-designer':[
+    ['motif','World rule','Describe one recurring shape at the scale of a building, a person and an object.'],
+    ['exception','Story exception','Locate one deliberate break in that rule and explain who or what should draw the eye.'],
+    ['scale','Shared measure','Set one human-scale reference that relates the cast, a handled object and a landmark.']
+  ],
+  'character-designer':[
+    ['outline','Silhouette','Choose a distinctive large shape and a gap that keeps an action clear in a small rear view.'],
+    ['turn','Turnaround','Locate shared landmarks across front, profile and back. Specify the body side of any asymmetry.'],
+    ['pose','Acting test','Describe a revealing gesture and how to preserve its meaning from close-up to player view.']
+  ],
+  'environment-artist':[
+    ['masses','Set and sightline','Stage entry, focal landmark and destination for the shot and the reverse player approach.'],
+    ['kit','Scenery kit','Choose reusable pieces, a repeat breaker and wear that tells a local story.'],
+    ['path','Open route','Reserve a clear interaction space and identify a likely camera or navigation obstruction.']
+  ],
+  'prop-artist':[
+    ['fit','Grip and scale','Relate the prop to a hand and its resting place. Give the contact patch and clearance.'],
+    ['pivot','Moving parts','Set the pivot, parent and release order for a moving part. Identify the likely collision.'],
+    ['states','Readable states','Distinguish start, use and end in silhouette. State which version returns to play and how to reset.']
+  ],
   'concept-artist':[
     ['frame','Concept frame','Describe one original image with a dominant shape, a secondary read and evidence of the subject’s story.'],
     ['variant','Design variant','Change silhouette, materials or proportion while preserving one identifiable feature. Specify the different impression.'],
@@ -72,6 +101,11 @@ export const art={
 };
 
 export const technical={
+  'look-development-artist':[
+    ['reference','Reference setup','Fix the camera and display treatment. Specify a neutral witness, broad light and grazing light for the comparison.'],
+    ['response','Surface response','Choose one property to vary. Describe what would point to the lighting instead of the material.'],
+    ['fallback','Player view','Keep one important surface cue in the lower-cost treatment and describe a comparison that reveals its loss.']
+  ],
   'vfx-artist':[
     ['event','Effect cue','Describe the event, buildup, visual peak and decay. Keep the gameplay or story information readable.'],
     ['layers','Effect layers','Separate geometry, particles, light and sound triggers. Say which continues when the emitter stops.'],

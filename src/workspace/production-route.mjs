@@ -83,6 +83,8 @@ const plans={
     'Compare the proposed lens and camera movement against the instant the audience needs to see the reaction.'),
   animate:via('rigging-specialist','limits','animator','motion tempo timingNote','cinematographer',
     'Frame the key gesture so the planted foot and the change of weight both read.'),
+  designsheet:via('concept-artist','frame','character-designer','outline turn','character-modeler',
+    'Carry a distinctive shape from the concept through a turnaround and check the model from both sides.'),
   lookdev:via('concept-artist','frame','styling-specialist','primary world shape','cinematographer',
     'Keep the silhouette and focal accent legible from a wide shot to a close-up.'),
   grade:via('cinematographer','composition','color-direction-specialist','palette shift','colorist',

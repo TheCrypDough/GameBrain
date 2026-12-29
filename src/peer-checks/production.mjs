@@ -1,4 +1,44 @@
 export default [
+  ['production-designer', ['character-designer', [
+    {theme:"repeat", question:"Does the costume belong to the same world as the buildings?",
+      attempt:"Remove the colors and compare one construction detail shared by a doorway, a sleeve and a handheld object."},
+    {theme:"break", question:"Can you spot the outsider before they move?",
+      attempt:"Place the cast in a lineup against the busiest wall. Hide the faces and identify the deliberate shape exception."},
+    {theme:"scale", question:"Do the hands and tools agree with the scale of the set?",
+      attempt:"Align a figure and prop to a door handle in profile. Flag a reach that forces a change of proportion."}
+  ]]],
+  ['character-designer', ['character-modeler', [
+    {theme:"turn", question:"Does the turnaround describe one possible volume?",
+      attempt:"Overlay the eye, jaw, shoulder and hip guides from front and side on a single rough blockout. Mark the first conflicting depth."},
+    {theme:"hand", question:"Which opening in the pose must survive a bend?",
+      attempt:"Block the proposed arm and hand in the closest silhouette. Bend the elbow and check for a gap at the target distance."},
+    {theme:"mirror", question:"Did any feature jump to the other side of the body?",
+      attempt:"Mark the anatomical left side once. Rotate a neutral proxy and compare each asymmetric feature against the rear drawing."}
+  ]]],
+  ['environment-artist', ['level-designer', [
+    {theme:"sight", question:"Can a shorter player see the landmark from the first decision point?",
+      attempt:"Lower the view at the fork, then reverse the route. Compare the first visible landmark in both directions."},
+    {theme:"route", question:"Does the dressed route still support the required movement?",
+      attempt:"Trace the player footprint through the tightest dressed corner. Compare its clearance with the approved blockout."},
+    {theme:"door", question:"Could decorative trim be mistaken for another exit?",
+      attempt:"Pause before the turn, hide all markers and ask a fresh player to point at the working entrance. Then try that door."}
+  ]]],
+  ['prop-artist', ['rigging-specialist', [
+    {theme:"seat", question:"Where does the prop first slide relative to the hand?",
+      attempt:"Pin a landmark on the grip and compare it with the palm before, during and after the hand changes direction."},
+    {theme:"hinge", question:"Which part moves in the wrong space when the wrist rotates?",
+      attempt:"Cycle the object in a turned hand. Compare the hinge with the moving shell and isolate the first misplaced pivot."},
+    {theme:"release", question:"Does the prop stay put when the actor lets go?",
+      attempt:"Step through the release one frame at a time. Compare the last held transform with the first free transform and the rest surface."}
+  ]]],
+  ['look-development-artist', ['lighting-artist', [
+    {theme:"witness", question:"Does the neutral reference change with the subject?",
+      attempt:"Place a matte patch beside the surface and compare each under the same light swap. Keep camera and exposure unchanged."},
+    {theme:"angle", question:"Where does a reflection swallow the identifying mark?",
+      attempt:"Sweep the key across the subject in small steps and mark the first angle where the distinguishing edge disappears."},
+    {theme:"match", question:"Does the treatment survive the transition into play?",
+      attempt:"Compare the last shot and the first free view at the same size. Isolate the display transform before retuning the lights."}
+  ]]],
   ['production-coordinator', ['producer-coordinator', [
     {theme:"receipt", question:"What turns a sent file into an accepted handoff for the following shift?",
       attempt:"Have the receiver open the agreed version and repeat one required action. Keep the receipt pending if that action fails."},

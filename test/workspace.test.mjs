@@ -142,6 +142,10 @@ test('handoff recommendations supply every stock recipient with valid work and a
   assert.deepEqual([...people].sort(),expected.map(r=>r.id).sort());
   const engine=suggestConnections(workflows.get('godot-specialist'));
   assert.deepEqual(engine[0].read.map(f=>[f.from,f.key]),[['godot-specialist','version'],['godot-specialist','runtime']]);
+  const art=suggestConnections(workflows.get('designsheet'));
+  assert.deepEqual(art.map(a=>a.id),['character-designer','environment-artist','prop-artist','look-development-artist']);
+  assert.deepEqual(art.at(-1).read.map(f=>[f.from,f.key]),[
+    ['character-designer','outline'],['environment-artist','masses'],['prop-artist','states']]);
   const water=suggestConnections(workflows.get('world')).at(-1);
   assert.deepEqual(water.read.map(f=>f.key),['detail','field','forces']);
 });
@@ -891,7 +895,7 @@ test('extended production plans cover all formats, people and teams with real ba
   const roles=[...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])];
   const teams=startingTeams(workflows.values()),catalog=workflowCatalog();
   assert.deepEqual(teams,startingTeams(catalog.workflows));
-  assert.equal(teams.length,82);
+  assert.equal(teams.length,83);
   assert.deepEqual(teams.find(t=>t.key==='playhero').steps.slice(1,4),['draw','sprites','scroll']);
   assert.ok(teams.find(t=>t.key==='sprites').steps.includes('pixel'));
   assert.equal(new Set(teams.map(t=>t.key)).size,teams.length);
@@ -926,6 +930,7 @@ test('match the work itself, respect exclusions and merge teams before delivery'
   for(const p of catalog.people)entries.set('@'+p.id,{roles:[p.id],name:p.name});
   const teams=new Map(startingTeams(catalog.workflows).map(team=>[team.key,team]));
   const matches=brief=>matchingTeams(brief,teams,matchPeople(brief,catalog),entries).map(row=>row.pick.key);
+  assert.equal(matches('Create a model sheet and a hero prop.')[0],'designsheet');
   assert.deepEqual(matches('My high score HUD at 60 fps.'),['access']);
   assert.deepEqual(matches('Steam rising over the garden.'),[]);
   assert.deepEqual(matches('Blender builds'),[]);
@@ -1031,7 +1036,7 @@ test('choose a starting team on a phone, undo a change and review before dispatc
     await el('title').fill('Cast and crew');
     const browse=()=>el('results').locator('summary').tap();
     await browse();
-    assert.equal(await el('result').locator('option').count(),82);
+    assert.equal(await el('result').locator('option').count(),83);
     await el('find').fill('no-such-result-in-the-roster');
     assert.ok(await el('example').isHidden());
     await el('find').fill('anime');

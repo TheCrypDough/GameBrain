@@ -3568,7 +3568,7 @@ test('a specialist can invite anyone to work from selected fields of an archived
     const choose=job.locator('[name=solo]');
     const options=await choose.locator('option[value]:not([value=""])').evaluateAll(el=>el.map(o=>o.value));
     assert.equal(new Set(options).size,options.length);
-    assert.ok(options.length>=184);
+    assert.ok(options.length>=189);
     assert.equal(options[0],results[4].role);
     assert.ok(options.includes('cinematographer'));
     assert.ok(options.includes('creative-director'));
@@ -3611,6 +3611,27 @@ test('a specialist can invite anyone to work from selected fields of an archived
     assert.equal((await page.request.get(url.href.replace(saved.id,latest))).status(),409);
     assert.deepEqual(errors,[]);
   });
+
+test('the visual crew hands off only chosen fields and carries the exact final prop state',async t=>{
+  const key='designsheet',passes=suggestedPasses(suggestConnections(workflows.get(key)));
+  const start='Repeat arches on doors, hoods and tools.';
+  const end='The flag folds down and stays down when control returns.';
+  const {results,packets}=await exercise(t,{key,ordered:true,limit:5,passes,
+    locks:[['production-designer','motif',start],['prop-artist','states',end]]});
+  const proposals=results.slice(1).map(r=>r.contribution);
+  assert.deepEqual(proposals.map(c=>c.shape),workflows.get(key).jobs.map(([role])=>'craft-'+role));
+  assert.equal(proposals[0].fields.motif,start);
+  assert.equal(proposals[3].fields.states,end);
+  const tasks=packets.filter(packet=>packet.stage?.includes('given action only'));
+  assert.equal(tasks.length,5);
+  assert.equal(tasks[0].fields.motif,undefined);
+  assert.equal(tasks[3].fields.states,undefined);
+  assert.deepEqual(tasks.map(r=>r.handoff?.read?.length??0),[0,3,3,3,3]);
+  assert.equal(tasks[1].handoff.read[0].proposal,start);
+  assert.deepEqual(tasks[4].handoff.read.map(row=>row.proposal),
+    [proposals[1].fields.outline,proposals[2].fields.masses,end]);
+  assert.ok(!JSON.stringify(tasks[4].handoff.read).includes(start));
+});
 
 test('brief the artists from a phone and refresh replies around unsaved changes',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{

@@ -37,6 +37,10 @@ export function startingTeams(workflows){
     'Who is the actor playing and what has just happened to them?',
     'Check the silhouette and face in a wide shot and a close shot.');
   group='Film & animation';
+  team('designsheet','feature','Design a character and their world',
+    '@concept-artist designsheet @character-modeler @lighting-artist',
+    'Who lives here, what do they handle, and how should it look when the viewer takes control?',
+    'Compare the close-up and the player view without color. Keep a clear silhouette, destination and prop state.');
   team('duet','animation','Animate an exchange between two characters',
     '@storyboard-artist board @animation-layout-artist duet @continuity-editor',
     'Who acts first? How should the partner respond, and when should the camera catch it?',
