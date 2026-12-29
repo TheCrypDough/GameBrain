@@ -2,6 +2,10 @@
 .xs .xs-art {border-block:1px solid var(--rim);padding:8px 0;margin-bottom:12px;overflow-wrap:anywhere}
 .xs .xs-art summary {cursor:pointer;color:var(--sea);font-weight:600;padding:10px 0}
 .xs .xs-art p,.xs .xs-art small {line-height:1.45;margin:10px 0}
+.xs .xs-pins {padding:5px 12px;margin-block:10px;border:1px solid var(--rim);border-radius:8px}
+.xs .xs-pins input {min-width:0;width:100%;box-sizing:border-box;border:1px solid var(--rim);border-radius:6px;min-height:42px;padding:8px;color:var(--ink);background:#17201f;font:inherit}
+.xs .xs-pins canvas {display:block;width:100%;height:auto;max-width:512px;background:repeating-conic-gradient(#14201f 0 25%,#202f2d 0 50%) 50%/24px 24px;margin:12px auto 0}
+.xs .xs-pins [data-art-credit] {color:var(--ink)}
 .xs .xs-art small {display:block;color:var(--soft)}
 .xs .xs-art label {display:grid;gap:6px;min-width:0;margin-top:10px}
 .xs .xs-art :is(select,input[type=number]) {box-sizing:border-box;min-width:0;max-width:100%;width:100%;min-height:44px;padding:8px;border:1px solid var(--rim);border-radius:6px;color:var(--ink);background:#17201f;font:inherit}

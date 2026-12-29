@@ -411,6 +411,106 @@ test('a drawing follows its named phase, never fills an unrelated hold and keeps
   assert.deepEqual(picks(more).slice(-2),['b','end']);
 });
 
+test('project drawings enter a phase or a backdrop, replace one pose and keep the private pin out of the shot',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:40000},async t=>{
+  const tmp=await mkdtemp(join(tmpdir(),'gb-motion-pins-'));
+  t.after(()=>rm(tmp,{recursive:true,force:true,maxRetries:3}));
+  const libraryFiles=createLibraryFiles({storageDirectory:join(tmp,'media')});
+  const {s,p,q,path,origin,cookie,send}=await host(t,{libraryFiles});
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{url:origin,name,value}]);
+  const errors=[],traffic=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>traffic.push(r));
+  page.on('dialog',d=>d.accept());
+  async function pin(target,title,color){
+    const data=await page.evaluate(color=>{
+      const c=document.createElement('canvas'),ctx=c.getContext('2d');
+      c.width=32;c.height=20;
+      ctx.fillStyle=color;ctx.fillRect(0,0,16,20);
+      return c.toDataURL().split(',')[1];
+    },color);
+    const bytes=Buffer.from(data,'base64');
+    const [item]=await libraryFiles.retainGeneratedSet([{filename:'pose.png',bytes}],([file])=>[
+      s.library.save(null,{title,label:'Private drawing',rights:'Personal use',credit:'Local credit'},file)
+    ]);
+    s.library.pin(target,item.assetId,item.versionId);
+    return item.versionId;
+  }
+  const red=await pin(p,'Private red','#f00'),blue=await pin(p,'Blue <still>','#00f');
+  const other=await pin(q,'Unrelated pin','#ff0');
+  const parent=s.workflows.save(p,save(plan('spritegrid'))).id;
+  const portable=await (await send(path+parent+'/timing.html')).text();
+  for(const privateText of ['Private red',red,blue,'Local credit',other,'/content/launch-clips/images/'])
+    assert.ok(!portable.includes(privateText));
+  await page.goto(origin+path+parent+'/exposure');
+  const root=page.locator('[data-exposure]'),art=k=>root.locator('[data-art-'+k+']');
+  assert.doesNotMatch(await root.getAttribute('data-exposure'),/Private red|Local credit/);
+  assert.equal(await art('versions').locator('option').count(),0);
+  assert.ok(!await page.content().then(t=>t.includes(other)));
+  const requests=()=>traffic.filter(r=>r.url().includes('/launch-clips/images/'));
+  assert.equal(requests().length,0);
+  await root.locator('[data-art]>summary').tap();
+  await art('pins').locator('summary').tap();
+  await art('versions').locator('option').nth(1).waitFor({state:'attached'});
+  assert.equal(await art('versions').locator('option').count(),2);
+  assert.ok(!await page.content().then(t=>t.includes(other)));
+  await art('track').selectOption('shot');
+  await art('filter').fill('red');
+  await art('append').tap();
+  await art('thumbs').getByRole('button').first().waitFor();
+  assert.match(await art('credit').innerText(),/Local credit/);
+  await art('filter').fill('');
+  await art('append').tap();
+  await art('thumbs').getByRole('button').nth(1).waitFor();
+  await art('framing').locator('summary').first().tap();
+  await art('x').fill('17');await art('x').blur();
+  await art('zoom').fill('140');await art('zoom').blur();
+  await art('versions').selectOption(blue);
+  await art('swap').tap();
+  await page.waitForFunction(()=>!document.querySelector('[data-rl=shell]').disabled);
+  assert.equal(await art('x').inputValue(),'17');
+  assert.equal(await art('zoom').inputValue(),'140');
+  assert.equal(await art('thumbs').getByRole('button').count(),2);
+  await art('track').selectOption('background');
+  await art('append').tap();
+  await art('swap').waitFor();
+  assert.equal(await art('append').isVisible(),false);
+  await art('versions').selectOption(red);
+  await page.waitForFunction(()=>!document.querySelector('[data-art-swap]').disabled);
+  s.library.unpin(p,red);
+  await art('swap').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-art-message]').textContent.includes('pinned still'));
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  const [download]=await Promise.all([page.waitForEvent('download'),art('write').tap()]);
+  const file=await readFile(await download.path());
+  for(const text of [red,blue,other,'Private red','Local credit'])assert.equal(file.includes(text),false);
+  const shot=await readShot(new Blob([file]),'spritegrid');
+  assert.equal(shot.pictures.length,3);
+  const seq=shot.tracks.findIndex(([key])=>key==='shot');
+  const first=seq?1:0;
+  assert.equal(shot.plan.rows[first+1].x,17);
+  assert.equal(shot.plan.rows[first+1].zoom,140);
+  const png=await Promise.all(shot.pictures.map(async item=>Buffer.from(await item.png.arrayBuffer())));
+  assert.notDeepEqual(png[first],png[first+1]);
+  assert.deepEqual(png[first+1],png[first?0:2]);
+  const newPin=await pin(p,'Fresh pose','#0f0');
+  await art('reload').tap();
+  await art('versions').locator('option[value="'+newPin+'"]').waitFor({state:'attached'});
+  assert.equal(await art('versions').locator('option[value="'+red+'"]').count(),0);
+  assert.equal(await art('count').textContent(),' · 3');
+  await art('track').selectOption({index:2});
+  await art('versions').selectOption(newPin);
+  await art('append').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-art-count]').textContent.includes('4'));
+  assert.ok(requests().every(r=>r.method()==='GET'&&r.url().startsWith(origin)));
+  assert.deepEqual(errors,[]);
+});
+
 test('offline artwork moves into Studio, exports with transparent sprites and stays out of assignments',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
   const tmp=await mkdtemp(join(tmpdir(),'gb-motion-art-'));

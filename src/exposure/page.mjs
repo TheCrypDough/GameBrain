@@ -35,7 +35,30 @@ export function exposurePage(info,base,e){
 }
 
 // The portable editor has no assignment, project links, team data or writer.
-function artDesk(){
+function pinnedDesk(base){
+  if(!base)return '';
+  return `<details class="xs-pins" data-art-pins="${base}/content/launch-clips/images/">
+    <summary>From project Library<span data-art-pinned-count></span></summary>
+    <div class="xs-buttons">
+      <button type="button" data-art-reload>Refresh pictures</button>
+      <a href="/studio/library?kind=image" target="_blank" rel="noopener">Open Library ↗</a>
+    </div>
+    <div data-art-picker hidden>
+      <label>Find a pinned picture<input type="search" data-art-filter autocomplete="off" placeholder="Title or version"></label>
+      <label>Preview a still<select data-art-versions></select></label>
+      <canvas width="512" height="272" data-art-pinned role="img" aria-label="Selected project picture"></canvas>
+      <div class="xs-buttons">
+        <button type="button" disabled data-art-append>Add drawing</button>
+        <button type="button" disabled hidden data-art-swap>Replace drawing</button>
+      </div>
+    </div>
+    <small data-art-credit role="status"></small>
+    <small>Still PNG or JPEG up to 4 MB and 16 megapixels. Replacing a drawing keeps its position and scale.
+      The shot uses a copy. Check rights and keep credits for release.</small>
+  </details>`;
+}
+
+function artDesk(base){
   return `<details class="xs-art" data-art>
     <summary>Use your own artwork <span data-art-count></span></summary>
     <p>Set the timing with your own drawings, renders or photos. Add them in numbered order to the whole shot or a single phase. A phase takes priority. The backdrop fills the screen.</p>
@@ -46,6 +69,7 @@ function artDesk(){
       <button type="button" data-art-replace hidden>Replace sequence</button>
     </div>
     <small>PNG, JPEG or WebP · up to 48 stills including the backdrop. Prepared images fit within 1280 pixels.</small>
+    ${pinnedDesk(base)}
     <div data-art-tray hidden>
       <div class="xs-thumbs" data-art-thumbs role="group" aria-label="Pictures in this sequence"></div>
       <div class="xs-buttons">
@@ -128,7 +152,7 @@ export function motionDesk(info,base,e){
         </div>
         </div>
         <div class="xs-files">
-        ${artDesk()}
+        ${artDesk(info.library&&base)}
         <details>
           <summary>Inspect the exposures</summary>
           <p class="rl-note">The first frame is zero. A held picture counts once even when it stays on screen for several frames.</p>

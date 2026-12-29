@@ -66,6 +66,13 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   if(action==='rules'||action==='exposure'){
     const bookForStudy=action==='rules'?book.rules:book.exposure;
     if(!['GET','POST'].includes(request.method)||!/^[a-f0-9-]{36}$/u.test(section))invalid();
+    if(action==='exposure'&&request.method==='GET'&&query.size===1&&query.get('pictures')==='1'){
+      check();
+      if(!capabilities.library||Object.hasOwn(sets,bookForStudy.inspect(p,section).key))invalid();
+      response.setHeader('Cache-Control','private, no-store');
+      return reply(response,{pins:store.motion.images(p).map(({id,title,label,credit,rights})=>
+        ({id,title,label,credit,rights}))},200);
+    }
     const history=query.size===1&&query.get('history')==='1';
     if(query.size&&(request.method!=='GET'||!history&&
       (query.has('pair')===query.has('proposal')||query.size!==1+Number(query.has('answer')))))invalid();
