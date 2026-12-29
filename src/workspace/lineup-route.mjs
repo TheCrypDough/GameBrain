@@ -6,6 +6,7 @@ import {openingCrew} from './opening-crew.mjs';
 import {formatHints,positivePitch} from './screen.mjs';
 import {workflows} from './workflows.mjs';
 import {startingTeams} from './starting-teams.mjs';
+import {rolePaths} from './role-paths.mjs';
 import {crewProgress} from './crew-progress.mjs';
 
 function valid(ok){
@@ -61,8 +62,10 @@ export function lineupView(store,project,query){
   }
   if(query.has('make')){
     const team=startingTeams(workflows.values()).find(choice=>choice.key===query.get('make'));
-    valid(team&&query.size===1);
-    return {kind:team.kind,team};
+    const follow=query.get('follow');
+    valid(team&&query.size===1+Number(follow!==null)&&
+      (follow===null||rolePaths(follow,project.media).some(item=>item.key===team.key)));
+    return {kind:team.kind,team,follow};
   }
   if(query.has('idea')){
     valid(query.size===1&&query.get('idea')==='1');

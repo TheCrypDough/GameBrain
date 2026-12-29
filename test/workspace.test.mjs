@@ -19,6 +19,7 @@ import {suggestConnections,suggestedPasses} from '../src/workspace/connections/s
 import {sequencePlan} from '../src/workspace/sequence.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
 import {startingTeams} from '../src/workspace/starting-teams.mjs';
+import {rolePaths} from '../src/workspace/role-paths.mjs';
 import {combinedPlan,matchingTeams,matchPeople} from '../src/workspace/team-matches.mjs';
 import {suggest,workflowCatalog} from '../src/workspace/suggest.mjs';
 import {rankDirectory,pitchDestination} from '../src/workspace/entrance.mjs';
@@ -1062,6 +1063,114 @@ test('choose specialists or combine outcomes on a phone without changing or send
     assert.equal(saved.title,'Keep my title');
     assert.deepEqual(saved.rows.map(row=>row.key),chosen);
     assert.ok(saved.rows.every(row=>!row.work));
+    assert.deepEqual(errors,[]);
+  });
+
+test('specialist profiles describe every real role and step in the starting teams',()=>{
+  const catalog=workflowCatalog();
+  const teams=startingTeams(catalog.workflows),routes=new Set();
+  const members=key=>key.startsWith('@')?[key.slice(1)]:catalog.workflows.find(w=>w.key===key).ids;
+  for(const {id} of catalog.people){
+    const expected=teams.filter(plan=>plan.steps.some(key=>members(key).includes(id)));
+    const actual=rolePaths(id,'game');
+    assert.ok(actual.length,id);
+    assert.deepEqual(actual.map(a=>a.key).sort(),expected.map(a=>a.key).sort());
+    for(const path of actual){
+      const plan=teams.find(p=>p.key===path.key);
+      routes.add(plan.key);
+      assert.equal(path.count,new Set(plan.steps.flatMap(members)).size);
+      assert.equal(path.steps.length,plan.steps.length);
+      assert.equal(path.check,plan.check);
+      assert.ok(path.format);
+      for(const [i,step] of plan.steps.entries()){
+        const part=path.steps[i].part;
+        assert.equal(!!part,members(step).includes(id),id+' '+step);
+        if(!part)continue;
+        const source=workflows.get(step);
+        if(source?.lead===id){
+          assert.ok(part.lead&&!part.fields);
+          assert.equal(part.job,source.goal);
+        }else{
+          assert.ok(part.fields&&part.job&&!part.lead);
+          if(source)assert.equal(part.job,source.jobs.find(([role])=>role===id)[1]);
+        }
+      }
+    }
+  }
+  assert.equal(routes.size,teams.length);
+  assert.deepEqual(rolePaths('unknown','game'),[]);
+});
+
+test('specialist profiles open editable lineups, follow reordering and save only a private plan',
+  {skip:!browser,timeout:30000},async t=>{
+    const {p,s,origin,cookie,send}=await host(t);
+    const root='/studio/projects/'+p;
+    const person='npc-behavior-engineer',path=root+'/workspace/lineups';
+    for(const id of ['','unknown','judges','producer-coordinator',person+'&follow='+person,person+'&room=fake']){
+      assert.equal((await send(path+'?make=return&follow='+id)).status,400,id);
+    }
+    const {chromium}=await import('playwright-core');
+    const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+    t.after(()=>app.close());
+    const ui=await app.newPage({viewport:{width:320,height:790},hasTouch:true});
+    const [name,value]=cookie.split('='),errors=[];
+    await ui.context().addCookies([{name,value,url:origin}]);
+    ui.on('pageerror',e=>errors.push(e.message));
+    ui.setDefaultTimeout(6500);
+    const el=k=>ui.locator('[data-ln-'+k+']');
+    await ui.goto(origin+root+'/team/'+person);
+    const panel=ui.locator('[data-role-paths]');
+    await panel.locator('ol').waitFor();
+    const menu=panel.locator('select');
+    await menu.selectOption('quest');
+    assert.equal(await panel.locator('li').count(),5);
+    await menu.selectOption('return');
+    assert.equal(await panel.locator('[data-rp-part]').count(),2);
+    assert.match(await panel.innerText(),/When they remember you/);
+    assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.ok(await panel.locator('ol').evaluate(node=>node.scrollHeight<=node.clientHeight+1));
+    await panel.locator('button').tap();
+    await el('track').waitFor();
+    assert.equal(await el('who').inputValue(),person);
+    assert.match(await el('present').innerText(),/Steps 2, 3/);
+    assert.equal(await el('brief').inputValue(),'');
+    await el('track').tap();
+    assert.equal(await el('duties').locator('button').count(),2);
+    await el('duties').locator('button').last().tap();
+    assert.equal(await el('found').getAttribute('data-ln-person'),person);
+    const move=(job,how)=>ui.locator('[data-ln-item="'+job+'"] [data-ln-move="'+how+'"]').tap();
+    await move('characters','Earlier');
+    assert.match(await el('present').innerText(),/Steps 1, 3/);
+    await move('characters','Remove');
+    await move('companion','Remove');
+    assert.ok(await el('track').isHidden());
+    assert.match(await el('present').innerText(),/no longer/);
+    await el('undo').tap();
+    await el('track').tap();
+    assert.equal(await el('who').inputValue(),person);
+    await el('undo').tap();
+    await el('undo').tap();
+    await el('brief').fill('Check two different greetings at the door.');
+    await el('save').tap();
+    await ui.locator('[data-pr-recommend]').waitFor();
+    const lineup=s.workflows.lineups.open(p,new URL(ui.url()).searchParams.get('room'));
+    assert.deepEqual(lineup.rows.map(row=>row.key),['@npc-writer','characters','companion','@playability-specialist']);
+    assert.ok(lineup.rows.every(row=>!row.work));
+    const box=ui.locator('[data-pr-person]');
+    await box.locator('li').first().waitFor();
+    assert.equal(await box.locator('select').inputValue(),person);
+    assert.equal(await box.locator('li').count(),2);
+    await box.locator('button').last().tap();
+    assert.equal(await ui.evaluate(()=>document.activeElement.dataset.prRole),person);
+    await box.locator('select').selectOption('narrative-worlds-lead');
+    assert.equal(await box.locator('li').count(),2);
+    await ui.locator('[data-pr-stage="2"] [data-pr-method]').selectOption('separate');
+    assert.equal(await box.locator('li').count(),1);
+    await ui.locator('[data-pr-stage="3"] [data-pr-method]').selectOption('separate');
+    assert.match(await box.locator('[role=status]').innerText(),/no assignments/);
+    assert.equal(await ui.locator('[data-pr-pick]:checked').count(),0);
+    assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.equal(s.missions.list(p,10).length,0);
     assert.deepEqual(errors,[]);
   });
 

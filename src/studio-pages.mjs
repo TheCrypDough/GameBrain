@@ -132,6 +132,7 @@ import { leadMission,leadView } from './responsibilities/lead-page.mjs';
 import { responsibilityView } from './responsibilities/page.mjs';
 import { floorView } from './floor/page.mjs';
 import {assignmentHistory} from './workspace/role-work-page.mjs';
+import {rolePathPanel} from './workspace/role-paths.mjs';
 import { studioTeam } from './team-directory.mjs';
 import {pitchPicker,entranceDirectory} from './workspace/entrance.mjs';
 import { guestPicker } from './idea-specialist-page.mjs';
@@ -8789,7 +8790,7 @@ export function specialistConversationPage(project, role, history, scope, guides
   const voiceRole = ['voice-specialist', 'narrator', 'dialogue-performance-director', 'audio-performance-lead'].includes(role.id);
   const musicRole = ['score-composer', 'music-specialist', 'audio-performance-lead'].includes(role.id);
   return layout(role.name, `
-    <div class="hero"><a class="back" href="${base}/team">← Studio team</a><h1>${e(role.name)}</h1>
+    <div class="hero rp-person"><a class="back" href="${base}/team">← Studio team</a><h1>${e(role.name)}</h1>
       <p>${e(role.team)} · ${e(project.title)}</p><p>${e(role.focus)}</p><div class="row">
       <a class="primary" data-individual href="${base}/workspace?solo=${e(role.id)}">Give an individual assignment</a>
       <a class="quiet" href="${base}/workspace?person=${e(role.id)}">Workflows with this person</a>
@@ -8813,6 +8814,7 @@ export function specialistConversationPage(project, role, history, scope, guides
       ${['sound-effects-designer', 'audio-performance-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/sounds">Sound effects</a>` : ''}
       ${musicRole ? `<a class="quiet" href="${base}/content/score">Compose a score sketch</a><a class="quiet" href="${base}/content/music">Generate music</a>` : ''}
       ${['3d-modeler', 'art-assets-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/tripo">Generate a 3D model</a>` : ''}</div></div>
+    ${rolePathPanel(role,base,project.media,e)}
     ${assignmentHistory(assignments,base,path,e)}
     ${researchPanel(base, role, scope, performance, trackers, crew)}
     ${specialty(role.id)?`<details class="panel" data-specialty>

@@ -109,3 +109,13 @@
 .ws .pr-done {color:var(--aqua)}
 .ws .pr-warn {color:#ffb59f}
 .ws .pr-received {font-size:.92rem;color:#c7cfca;border-left:2px solid var(--edge);padding-left:10px}
+
+.ws .pr-person {border-block:1px solid var(--edge);padding:.3rem 0}
+.ws .pr-person summary {min-height:44px;cursor:pointer;padding-block:.75rem;color:var(--aqua)}
+.ws .pr-person select {font:inherit;width:100%;max-width:26rem;min-height:44px}
+.ws .pr-person ol {padding:0;list-style:none;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr))}
+.ws .pr-person li {background:var(--low);padding:0 12px 12px;border-radius:8px;overflow-wrap:anywhere}
+.ws .pr-person li button {color:var(--aqua);border:0;background:transparent;font-weight:650;text-align:left;padding:8px 0;min-height:44px}
+.ws .pr-person small {display:block;margin-top:.5rem;color:var(--muted)}
+.ws .pr-members [data-pr-target] {outline:1px solid var(--aqua);padding-inline:6px;scroll-margin-top:6rem}
+.ws .pr-members [data-pr-target]:focus {outline:2px solid var(--accent);outline-offset:3px}

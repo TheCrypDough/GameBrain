@@ -6,23 +6,27 @@ import {findSpecialist} from '../specialist-roster.mjs';
 import {matchBrief} from '../crew-vocabulary.mjs';
 import {localDefaultName,specialistModelName} from '../subscriptions/page.mjs';
 
-function member(person,base,e,lead=false){
+function member(person,base,e,job,lead=false){
   const {role,name,model,defaultModel,online,missing}=person;
   const label=model?specialistModelName(model):missing?'Choose a model':localDefaultName(defaultModel);
-  return `<li ${lead?'data-pr-lead':''} ${online?'data-pr-online':''}>
+  return `<li ${lead?'data-pr-lead':''} ${online?'data-pr-online':''} tabindex="-1"
+      data-pr-role="${e(role)}" data-pr-name="${e(name)}" data-pr-job="${e(job)}">
     <a href="${base}/team/${role}">${e(name)}${lead?' · Lead':''}</a>
     <span>${e(label)}${missing?' · unavailable':''}</span></li>`;
 }
 
 function people(row,base,e){
   const {lead,crew,position}=row;
+  const jobs=new Map(row.plan.jobs);
   const together=[lead,...crew].filter(Boolean);
   // Only group a shared local default. Two explicit choices can have
   // identical names and still be distinct pinned accounts.
   const shared=together.length>1&&together.every(r=>!r.model&&!r.missing);
   return `<div class="pr-members">
     ${shared?`<p class="ws-caption">All · ${e(localDefaultName(together[0].defaultModel))}</p>`:''}
-    <ul aria-label="Assignments for step ${position}" ${shared?'class="pr-shared"':''}>${lead?member(lead,base,e,true):''}${crew.map(m=>member(m,base,e)).join('')}</ul>
+    <ul aria-label="Assignments for step ${position}" ${shared?'class="pr-shared"':''}>
+      ${lead?member(lead,base,e,'Lead this step. '+row.plan.goal,true):''}
+      ${crew.map(m=>member(m,base,e,jobs.get(m.role))).join('')}</ul>
   </div>`;
 }
 
@@ -213,6 +217,13 @@ export function producerContent(desk,base,e){
         <a href="${base}/missions">Missions</a><a data-pr-refresh href="?room=${lineup.id}">Refresh</a></div>
     </div>
     <p class="ws-pre" dir="auto">${e(lineup.brief)}</p>
+    <details class="pr-person" data-pr-person hidden>
+      <summary>Follow a specialist through open assignments</summary>
+      <label>Team member<select><option value="">Choose a person</option></select></label>
+      <p class="ws-caption" role="status"></p>
+      <ol></ol>
+      <p class="ws-caption">These links show the current plan. Select a whole step below to include its team.</p>
+    </details>
     ${(desk.parent?.reviews??matchBrief(lineup.brief).reviews).length?`<p class="ws-caption" data-pr-council>Two independent judges and the Improvement Council can compare selected replies.
       ${active.length?`<a href="?replies=${lineup.id}">Choose what to review →</a>`:'Open Crew replies when your first draft arrives.'}</p>`:''}
     ${sceneOptions(desk,base,e)}

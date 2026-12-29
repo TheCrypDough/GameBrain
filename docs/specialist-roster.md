@@ -68,6 +68,10 @@ The Studio **Team** directory exposes the named craft specialists, department le
 
 ## From an assignment to a crew
 
+Open **Team**, choose a person and use **Build a team around this person**. Choose an outcome. Highlighted steps show their assignment and the fields to expect. A lead oversees the step. Choose **Review the lineup** to change the order, add or remove people and write the request. **See their assignments** follows the person through the current order. You can undo a removal. Saving the lineup leaves each assignment in draft. In Producer room the same person’s open steps show their current duties and model. Switch people to check the routing before you select any steps.
+
+For example, start with the NPC Behavior Engineer and choose **Meet a character who remembers you**. The same engineer can define how the character reacts to a promise and then work out what the player sees on the next visit. The Playability Specialist can check the result. Try both keeping and breaking the promise.
+
 [Coordinate several departments](first-release.md#coordinate-departments) by combining individual specialists and teams. Choose which proposals travel forward and which details the next crew should follow.
 
 In **Look Studio → Crew**, choose a goal, inspect each specialist’s assignment and open the saved version in Canvas. The lead sets the order. You can change it or ask for independent replies. Use **Team** for private conversations, second opinions and model settings. A craft assignment can guide the first production task. The worker still needs a compatible tool and permission to build or render.

@@ -509,7 +509,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'edits/listen.mjs','edits/listen-samples.mjs','edits/channels.mjs','edits/channel-review.mjs',
   'shot-review/client.mjs',
   'auditions/client.mjs','auditions/rules.mjs','auditions/playback.mjs',
-  'floor/client.mjs','crew-review/filter.js','idea-specialist.js','review-rounds/player.js', 'playtest-trailers/client.js',
+  'floor/client.mjs','workspace/role-paths-client.mjs','crew-review/filter.js','idea-specialist.js','review-rounds/player.js', 'playtest-trailers/client.js',
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   'film-print/controls.mjs','places/client.mjs',
   'steam-review/client.mjs','steam-review/files.mjs','steam-review/form.mjs',

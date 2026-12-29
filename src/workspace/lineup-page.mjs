@@ -33,10 +33,16 @@ export function lineupEditor(view,base,e){
     · ${e(labels[selected.kind])}. Only the request you write here goes into draft assignments.</p>`:'';
   return `<form class="ln-editor" method="post" data-ln-form
       data-ln-preset="${e(view.team?.key??'')}" data-ln-piece="${piece??''}" data-ln-targets="${e(JSON.stringify(targets??[]))}"
+      data-ln-follow="${e(view.follow??'')}"
       data-ln-steps="${e(JSON.stringify(steps??null))}">
     <div class="ln-intent">
       <p class="ws-kicker">${copy?'Fresh copy · original work stays in place':'Producer · private planning'}</p>
       <h2 id="ln-heading">${copy?'Reuse this lineup':'Who should work on this?'}</h2>${source}
+      ${view.follow?`<div class="ln-origin" data-ln-origin>
+        <a href="${base}/team/${e(view.follow)}">← ${e(findSpecialist(view.follow).name)}</a>
+        <p class="ws-caption" data-ln-present role="status"></p>
+        <button type="button" data-ln-track hidden>See their assignments ↓</button>
+      </div>`:''}
       <details class="ln-rehearse ln-results" data-ln-results>
         <summary>Start with a result</summary>
         <label>Find a team
