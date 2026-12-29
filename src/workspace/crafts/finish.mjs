@@ -13,7 +13,12 @@ export const finishingNotes=Object.freeze({
 // local and connected answers get the more specific clock check below.
 const clock=/\b(?:f\d+|frames?\s*(?:#\s*)?(?:\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)|(?:\d+(?:[.,]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|hundred|half a|quarter of a)[ -]?(?:frames?|fps|seconds?|minutes?|milliseconds?|ms|secs?)|\d+:\d\d(?::\d\d)*|\d+(?:\.\d+)?s)\b/iu;
 
-export const usesClock=value=>typeof value==='string'&&clock.test(value);
+// Check the form of the clock, without rewriting the creator's text.
+// Models sometimes emit a circled digit or a non-Latin numeral when a
+// structured field excludes ASCII digits. Handle both in either direction.
+export const usesClock=value=>typeof value==='string'&&clock.test(
+  value.replace(/\p{N}/gu,'0').normalize('NFKC')
+);
 export function timingPolicy(packet){
   const inputs=[packet.brief,packet.assignment,...Object.values(packet.creatorDecisions??{}),
     ...(packet.handoff?.read??[]).map(row=>row.proposal)].filter(value=>typeof value==='string');
@@ -23,6 +28,20 @@ export function timingPolicy(packet){
   if(inputs.some(value=>usesClock(value)||request.test(value)))return 'explicit';
   return inputs.some(value=>/\p{N}/u.test(value))?'named':'words';
 }
+
+// A generic compositing review may name a frame. In a shot with no
+// clock that request can conflict with the direction to use event cues.
+export const eventFields={
+  'craft-compositor':{
+    stack:'List layers in order by description, without numbering them. Give one visible alignment cue.',
+    delivery:'Describe a visible overlap and the layer to hide while inspecting it at full size.'
+  },
+  'craft-playable-film-assembly-specialist':{
+    entry:'Which visible action signals the return of control? State one pose to preserve.',
+    skip:'Name one detail that must match after playback, skip or replay.',
+    rejoin:'Describe the visible point where the paths rejoin. Which action must occur only once?'
+  }
+};
 
 export const paintedCameraJobs=[
   ['animation-layout-artist','Set the action area, horizon and depth order for the shot.'],

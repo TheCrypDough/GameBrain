@@ -4292,6 +4292,14 @@ test('drawing crews withhold invented clocks, repair only the affected fields an
   assert.match(calls[0].stage,/No clock is supplied/);
   assert.equal(new RegExp(calls[0].rule,'u').test('Frame 9'),false);
   await assert.rejects(run(event,true,'The hold lasts three seconds.'));
+  for(const label of ['frame ①','frame ①②','frame ١٢','F１２','Ｆ１２７','② seconds']){
+    const invented='Check the hold at '+label+'.';
+    await assert.rejects(run(event,true,invented));
+    const corrected=await run(event,false,invented);
+    assert.equal(corrected.data.contribution.fields.clock,'Check the hold until the bell.');
+    const written=await run('End the hold at '+label+'.',false,invented);
+    assert.equal(written.data.contribution.fields.clock,invented);
+  }
   const timed=await run('The paw stays on the box until frame 12.',false,'Compare frame 12 with the next drawing.');
   assert.equal(timed.data.contribution.fields.clock,'Compare frame 12 with the next drawing.');
   assert.doesNotMatch(calls.at(-1).stage,/No clock is supplied/);
@@ -4317,6 +4325,11 @@ test('drawing crews withhold invented clocks, repair only the affected fields an
       role:artist,skill:roleSkill(id).pin,work:{roleId:id},guides:[],digest:fingerprint,
       model:fixture(async({format,messages})=>{
         assert.match(JSON.parse(messages[1].content).stage,/No clock is supplied/);
+        if(id==='compositor'){
+          const hint=JSON.parse(messages[1].content).fields.delivery;
+          assert.match(hint,/visible overlap/);
+          assert.equal(format.properties.delivery.description,hint);
+        }
         return respond(Object.fromEntries(format.required.map(id=>[id,textFor(id)])));
       })
     });
