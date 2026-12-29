@@ -1,6 +1,6 @@
 import {sets,frames} from './plan.mjs';
 import {lockLimit} from '../workspace/decisions.mjs';
-import {studyPanel,variationPanel,previewSwitch} from '../workspace/study-page.mjs';
+import {studyPanel,variationPanel,previewSwitch,comparisonHistory} from '../workspace/study-page.mjs';
 
 export function setLink(base,id,entry){
   const def=sets[entry.key];
@@ -57,6 +57,7 @@ export function setPage(info,base,e){
     <div class="rl-heading"><h1>${def.title}</h1><span>${e(name)}</span></div>
     <p>${def.help}</p>
     ${brief?`<details class="rl-brief"><summary>Your original brief</summary><p dir="auto">${e(brief)}</p></details>`:''}
+    ${comparisonHistory(info,base,e)}
     <noscript>Enable JavaScript to edit the set on this device.</noscript>
     <fieldset class="rl-shell" data-rl="shell" disabled>
       <div class="stl-picture">
@@ -84,7 +85,7 @@ export function setPage(info,base,e){
       <section class="rl-inputs">
         <div class="rl-row"><h2>${saved?'Saved set':'Shape the set'}</h2>
           <button type="button" class="xs-reset" data-rl="reset">${saved?'Revert':'Reset'}</button></div>
-        ${variationPanel()}
+        ${variationPanel(base)}
         <div class="rl-fields">${def.fields.map(control).join('')}</div>
       </section>
       <section class="stl-files">

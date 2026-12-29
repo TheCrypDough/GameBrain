@@ -1,4 +1,4 @@
-import {studyPanel,variationPanel,previewSwitch} from '../workspace/study-page.mjs';
+import {studyPanel,variationPanel,previewSwitch,comparisonHistory} from '../workspace/study-page.mjs';
 import {studies} from './checks.mjs';
 import {lockLimit} from '../workspace/decisions.mjs';
 
@@ -29,6 +29,7 @@ export function rulesPage(info,base,e){
     <div class="rl-heading"><h1>${study.title}</h1><span>${e(name)}</span></div>
     <p>${study.help}</p>
     ${brief?`<details class="rl-brief"><summary>Your original brief</summary><p dir="auto">${e(brief)}</p></details>`:''}
+    ${comparisonHistory(info,base,e)}
     <noscript>Enable JavaScript to test these rules locally.</noscript>
     <fieldset class="rl-shell" disabled data-rl="shell">
       <legend class="rl-sr">Test settings</legend>
@@ -57,7 +58,7 @@ export function rulesPage(info,base,e){
       <section class="rl-inputs">
         <h2>${saved?'Saved settings':'Try your rules'}</h2>
         <p class="rl-note">${saved?'You can change these values and keep a new version.':'These example settings are independent of your brief. Change them to match your project.'}</p>
-        ${variationPanel()}
+        ${variationPanel(base)}
         <div class="rl-fields">${study.fields.map(control).join('')}</div>
         <p data-rl="error" role="alert"></p>
       </section>

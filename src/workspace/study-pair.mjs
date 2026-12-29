@@ -24,12 +24,14 @@ export function variationDesk(root,fields,read,apply,form){
     row.append(el);
   }
   const single=root.querySelector('[data-rl="single"]');
+  let stored=false;
   function choose(){
+    stored=form.crew?.update(pair,!!read()&&!!delta.length,active);
     if(!single)return;
     const warn=single.closest('label');
     single.checked=false;
-    warn.hidden=!pair||!delta.length||!read();
-    warn.querySelector('span').textContent=warn.hidden?'':'Save '+active+' only. The other version ('+other()+') will be lost when the editor closes.';
+    warn.hidden=!!stored||!pair||!delta.length||!read();
+    warn.querySelector('span').textContent=warn.hidden?'':'Save '+active+' only. Unsaved changes to '+other()+' will be lost when the editor closes.';
   }
   function sync(){
     const current=read();
@@ -52,7 +54,7 @@ export function variationDesk(root,fields,read,apply,form){
       status.textContent='Editing '+active+'. Fix the invalid setting or restore the last valid version to switch.';
       return;
     }
-    if(delta.length)form.changed();
+    if(delta.length&&!stored)form.changed();
     status.textContent='Editing '+active+' · '+(delta.length?delta.length+(delta.length===1?' difference':' differences'):
       'Both versions match. Change a setting to compare.');
     for(const item of delta){
@@ -92,7 +94,7 @@ export function variationDesk(root,fields,read,apply,form){
     start.focus({preventScroll:true});
   }
   end.onclick=()=>{
-    if(!delta.length)return close();
+    if(stored||!delta.length)return close();
     end.hidden=true;
     confirm.hidden=false;
     at('warning').textContent='Keep editing '+active+' and discard '+other()+' in this tab?';
@@ -104,5 +106,15 @@ export function variationDesk(root,fields,read,apply,form){
     end.focus({preventScroll:true});
   };
   at('discard').onclick=close;
-  return {sync};
+  form.crew?.onSaved(()=>{choose();form.review();});
+  function resume(){
+    const saved=form.crew?.restored;
+    if(!saved)return;
+    active=saved.answer?.pick??'A';
+    pair={A:{...saved.pair.A},B:{...saved.pair.B}};
+    start.hidden=true;
+    panel.hidden=quick.hidden=false;
+    apply(pair[active]);
+  }
+  return {sync,resume};
 }

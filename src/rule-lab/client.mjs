@@ -113,6 +113,7 @@ function start(root){
   for(const f of study.fields)input(f.name).oninput=()=>{form.changed();refresh();};
   offerSettings(root,()=>trial?[[study.title,trial.stats.map(([label,value])=>label+' '+value).join(' · ')]]:[]);
   restore();
+  versions.resume();
   get('shell').disabled=false;
 }
 const root=document.querySelector('[data-rule-lab]');

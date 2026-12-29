@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {specialistTeams,studioLeadership} from '../specialist-roster.mjs';
 import {StudioError,required} from '../studio-fields.mjs';
 import {briefLimit} from './suggest.mjs';
-import {inLineup} from './lineup-transaction.mjs';
+import {inLineup,lineupWriter} from './lineup-transaction.mjs';
 import {stepLimit} from './paths.mjs';
 import {crewHistory} from './crew-history.mjs';
 import {preciseJob} from './precise.mjs';
@@ -105,9 +105,9 @@ export function staffing(db,write,project,lineups){
     const options=optionsFor(entry);
     return {title:entry.title,brief:entry.brief,id,reviews:JSON.parse(entry.reviews),parts,...(options&&{options})};
   }
-  function save(p,body){
+  function save(p,body,outer){
     const {request,title,brief,parts,reviews,options}=selection(body);
-    return inLineup(db,write,token=>{
+    return inLineup(db,lineupWriter(db,write,outer),token=>{
       project(p);
       const existing=prior.get(p,request);
       if(existing){

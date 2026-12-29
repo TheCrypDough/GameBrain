@@ -64,7 +64,8 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   }
   if(action==='rules'||action==='exposure'){
     const bookForStudy=action==='rules'?book.rules:book.exposure;
-    if(query.size||!['GET','POST'].includes(request.method)||!/^[a-f0-9-]{36}$/u.test(section))invalid();
+    if(!['GET','POST'].includes(request.method)||!/^[a-f0-9-]{36}$/u.test(section))invalid();
+    if(query.size&&(request.method!=='GET'||!query.has('pair')||query.size!==1+Number(query.has('answer'))))invalid();
     check();
     response.setHeader('Cache-Control','private, no-store');
     if(request.method==='POST'){
@@ -72,9 +73,13 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
       let body;
       try{body=JSON.parse(data);}catch{invalid();}
       check();
+      if(body?.kind==='study-preview')return reply(response,book.comparisons.preview(p,section,action,body),200);
+      if(body?.kind==='study-crew')return reply(response,book.comparisons.save(p,section,action,body),201);
       return reply(response,bookForStudy.save(p,section,body),201);
     }
     const study=bookForStudy.inspect(p,section);
+    study.comparisons=book.comparisons.list(p,section,action);
+    if(query.has('pair'))study.reopen=book.comparisons.open(p,section,action,query.get('pair'),query.get('answer'));
     if(action==='exposure')study.library=capabilities.library;
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'");

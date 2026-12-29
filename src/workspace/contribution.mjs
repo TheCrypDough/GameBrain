@@ -352,12 +352,12 @@ export function comparisonPractice(role){
 function craftReview(packet,role){
   packet.specialty=comparisonPractice(role);
   const {areas}=packet.specialty;
-  packet.stage='Choose the alternative that meets the stated goal. If an essential fact could reverse the choice, select Need input and ask one question. Otherwise choose A or B. Explain why the option you chose would work. Focus on your specialty. Its check is an example to adapt, never evidence about the project. Use only details relevant to this request. Keep each field under 20 words.';
+  packet.stage='The two option lines are the only evidence about A and B. Compare stated facts against the goal first. When there is a limit, cite the exact figures and check which fits. Never infer visual clarity, sound, speed or player reactions from counts. Name those unknowns as risks to test. If missing information could reverse the choice, select Need input and ask one question. Otherwise choose A or B. Apply your own specialty. Its example is a testing technique, never evidence. Keep each field under 20 words.';
   const guidance={
-    basis:'Which effect on '+areas.join(', ')+' favors one option? Give one concrete reason or one missing fact. Avoid restating the goal.',
+    basis:'For '+areas.join(', ')+', name the deciding fact from the option lines or one missing fact. Quote relevant numbers exactly.',
     pick:'Decide from the reason. Choose A or B. Choose Need input only if a missing fact could change the answer.',
-    cost:'What specific effort or lost opportunity in your specialty would your choice cost?',
-    check:'As '+role.name+', use the example’s technique where it fits the brief. Vary one detail and name the failure. Write the test itself without introducing the example.',
+    cost:'What might the recommended option sacrifice? Name a possible trade-off, never pretend it happened.',
+    check:'As '+role.name+', propose a test. Vary one detail and describe what would count as failure. Begin with an action verb.',
     handoff:'Give a collaborator one related detail to check. Do not assign a role to itself.'
   };
   for(const field of Object.keys(packet.fields))if(guidance[field])packet.fields[field]=guidance[field];

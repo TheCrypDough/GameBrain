@@ -2,7 +2,7 @@ import {sets} from '../set-lab/plan.mjs';
 import {setLink,setPage} from '../set-lab/page.mjs';
 import {sheets} from './sheets.mjs';
 import {lockLimit} from '../workspace/decisions.mjs';
-import {studyPanel,variationPanel,previewSwitch} from '../workspace/study-page.mjs';
+import {studyPanel,variationPanel,previewSwitch,comparisonHistory} from '../workspace/study-page.mjs';
 
 export function exposureLink(base,id,entry){
   if(!entry)return '';
@@ -41,6 +41,7 @@ export function motionDesk(info,base,e){
   return `<div class="rl-heading"><h1>${sheet.title}</h1><span>${e(name)}</span></div>
     <p>${sheet.help}</p>
     ${brief?`<details class="rl-brief"><summary>Your original brief</summary><p dir="auto">${e(brief)}</p></details>`:''}
+    ${comparisonHistory(info,base,e)}
     <noscript>Enable JavaScript to play and edit this shot on your device.</noscript>
     <fieldset class="rl-shell" data-rl="shell" disabled>
       <div class="xs-watch">
@@ -89,7 +90,7 @@ export function motionDesk(info,base,e){
           <button type="button" class="xs-reset" data-rl="reset">${saved?'Revert':'Reset'}</button></div>
         <p class="rl-note">${saved?'Adjust a copy. Your saved exposure sheet stays intact.':
           'The preview uses original stand-ins. Change the timing and compare the result.'}</p>
-        ${variationPanel()}
+        ${variationPanel(base)}
         <div class="rl-fields">${sheet.fields.map(control).join('')}</div>
         <p data-rl="error" role="alert"></p>
         <div class="xs-port">

@@ -238,7 +238,9 @@ function start(root){
   for(const k of ['glb','png','take','keep'])if(get(k))get(k).onclick=()=>exportSet(k);
   try{view=preview();}catch{}
   offerSettings(root,()=>trial?[[def.title,trial.caption]]:[]);
-  reset();shell.disabled=false;
+  reset();
+  versions.resume();
+  shell.disabled=false;
 }
 
 const root=document.querySelector('[data-set-lab]');

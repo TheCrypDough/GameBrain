@@ -15,6 +15,7 @@ import {playReviews} from '../rule-lab/review-store.mjs';
 import {ruleGames} from '../rule-lab/game-store.mjs';
 import {ruleTrials} from '../rule-lab/store.mjs';
 import {exposureSheets} from '../exposure/store.mjs';
+import {studyComparisons} from './study-comparisons.mjs';
 import {lineupWriter} from './lineup-transaction.mjs';
 import {crewLineups} from './lineup-store.mjs';
 import {protectFields,instruction,lockedValues,triples} from './decisions.mjs';
@@ -660,9 +661,10 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
   const proposals=(p,before=null)=>projectProposals(db,p,before);
   const rules=ruleTrials(db,write,open,writePlan);
   const exposure=exposureSheets(db,write,open,writePlan);
+  const comparisons=studyComparisons(db,write,{rules,exposure,staff,desk});
   const games=ruleGames(db,write,project,rules.inspect,insertRevision);
   const playtest=playReviews(db,write,games,open,writePlan,definition,draft);
-  return {playReviews:playtest,ruleGames:games,rules,exposure,proposals,checkDecisions,save,joinTransfers,planVisit,planCut,planStage,planReturn,planPose,planCamera,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
+  return {playReviews:playtest,ruleGames:games,rules,exposure,comparisons,proposals,checkDecisions,save,joinTransfers,planVisit,planCut,planStage,planReturn,planPose,planCamera,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.

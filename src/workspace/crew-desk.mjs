@@ -9,6 +9,20 @@ import {briefLimit} from './suggest.mjs';
 import {selectedParts,sourceParts} from './handoff.mjs';
 import {leadReviews} from './lead-reviews.mjs';
 import {exactComparison} from './collect.mjs';
+import {samePair} from './staff-store.mjs';
+
+// Studio call numbers assignments across departments. A collaboration
+// or a different question must never count as another person's answer.
+export function currentPicks({crew,groups}){
+  return crew.options?groups.filter(g=>g.lineup).flatMap(g=>g.tasks)
+    .flatMap((t,index)=>t.answers.filter(({comparison:c,role,correction})=>!correction&&role===t.address&&c?.brief===crew.brief&&
+      samePair(crew.options,{...c,type:'compare'})).map(answer=>{
+      const {workflow}=t.source;
+      const receipt=fingerprint([crew.id,workflow,answer.mission,answer.parts.find(p=>p.field==='pick')?.task,
+        answer.parts.map(p=>p.stamp),answer.role,answer.comparison.pick]);
+      return {...answer,position:index+1,workflow,receipt};
+    })):[];
+}
 
 function speaker(id){return findSpecialist(id).name;}
 
@@ -43,6 +57,11 @@ function workItem(label,address,source,details){
 export function crewDesk(db,write,{staff,lineups,collaborations,project,details,draft,insert,individualPlan,clean,fields,uuid}){
   const receipt=db.prepare(`SELECT w.id,j.stamp,j.crew FROM crew_workflow w
     LEFT JOIN crew_collaboration j ON w.id=j.workflow WHERE w.project_id=? AND w.request=?`);
+  // A correction is a new draft. Keep the original discussion readable,
+  // but withdraw its recommendation only for the exact answer questioned.
+  const correction=db.prepare(`SELECT id FROM crew_workflow WHERE project_id=? AND parent=?
+    AND json_extract(definition,'$.correction.task')=? AND json_extract(definition,'$.correction.stamp')=?
+    ORDER BY version DESC LIMIT 1`);
   function open(p,id){
     const crew=staff.open(p,id);
     const groups=crew.parts.map(({department,id})=>{
@@ -51,6 +70,12 @@ export function crewDesk(db,write,{staff,lineups,collaborations,project,details,
         {lineup:id,position,...(work&&{workflow:work.id})},work?details(p,work.id):null));
       return {name:department,lineup:id,tasks};
     });
+    if(crew.options)for(const group of groups)for(const task of group.tasks)for(const answer of task.answers){
+      if(!answer.comparison)continue;
+      const pick=answer.parts.find(part=>part.field==='pick');
+      const changed=pick&&correction.get(p,task.source.workflow,pick.task,pick.stamp);
+      if(changed)answer.correction=changed.id;
+    }
     const joined=collaborations.list(p,id);
     if(joined.length)groups.unshift({name:'Recent collaborations',tasks:joined.map(({id,title})=>
       workItem(title,null,{workflow:id},details(p,id)))});

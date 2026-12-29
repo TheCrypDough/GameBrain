@@ -5,7 +5,59 @@ export function previewSwitch(){
   </div>`;
 }
 
-export function variationPanel(){
+export function comparisonHistory(info,base,e){
+  if(!base||!info.comparisons?.length&&!info.reopen)return '';
+  const desk=id=>base+'/workspace/lineups?desk='+id;
+  const data=info.reopen,answer=data?.answer;
+  return `<aside class="rl-saved">
+    ${data?`<div class="rl-saved-from">
+      <span>Private comparison · The crew reviewed text only</span>
+      <a href="${desk(data.id)}">Crew desk →</a></div>
+      ${answer?`<p><strong>${e(answer.author)} suggested ${answer.pick}</strong></p>
+      <p dir="auto"><strong>Proposed reason</strong> ${e(answer.basis)}</p>
+      <p dir="auto"><strong>Try this</strong> ${e(answer.test)}</p>`:''}
+      <p data-rc-state role="status"></p>
+      <details>
+        <summary>Settings selected for review</summary>
+        <p dir="auto">${e(data.brief)}</p>
+        <p dir="auto"><b>A</b> ${e(data.options.optionA)}</p>
+        <p dir="auto"><b>B</b> ${e(data.options.optionB)}</p>
+      </details>`:''}
+    ${info.comparisons?.length?`<details><summary>Recent crew comparisons</summary>
+      ${info.comparisons.map(item=>`<p dir="auto"><a href="?pair=${item.crew}">${e(item.brief)}</a> · <a href="${desk(item.crew)}">Crew desk</a></p>`).join('')}
+    </details>`:''}
+  </aside>`;
+}
+
+function crewPanel(){
+  return `<div class="rl-ask" data-study-crew hidden>
+    <button type="button" data-ask="open">Ask a crew about A and B</button>
+    <p class="rl-note" data-ask="privacy">Preview both sets of controls on your Studio host. Photos stay on this device.</p>
+    <div data-ask="setup" hidden>
+      <h3>What should they compare?</h3>
+      <div data-ask="facts"></div>
+      <div class="rl-excerpts">
+        <p dir="auto"><b>A</b> <span data-ask="A"></span></p>
+        <p dir="auto"><b>B</b> <span data-ask="B"></span></p>
+      </div>
+      <label><strong>Your question</strong><textarea data-ask="brief" rows="4" dir="auto"></textarea></label>
+      <h3>Choose reviewers</h3>
+      <div data-ask="cast"></div>
+      <label>Invite another specialist<select data-ask="extra"></select></label>
+      <p class="rl-note">Both versions, including any text or attempts, are saved privately in this project. Reviewers get only your question and the two lines above. They can advise on the settings without seeing the picture.</p>
+      <button type="button" class="rl-save" data-ask="save" disabled>Save both and prepare the crew</button>
+      <small>No agents run until you start a Studio call.</small>
+      <button type="button" data-ask="close">Back to editing</button>
+    </div>
+    <p data-ask="status" role="status"></p>
+    <div data-ask="saved" hidden>
+      <a data-ask="call">Review in Studio call →</a>
+      <a data-ask="desk">Crew desk</a>
+    </div>
+  </div>`;
+}
+
+export function variationPanel(project){
   return `<div class="rl-versions" data-variants>
     <button type="button" data-vr="start">Compare two versions</button>
     <div data-vr="panel" hidden>
@@ -22,6 +74,7 @@ export function variationPanel(){
         </table>
       </div>
       <button type="button" data-vr="recover" hidden>Restore last valid settings</button>
+      ${project?crewPanel():''}
       <button type="button" data-vr="end">End comparison</button>
       <div data-vr="confirm" hidden>
         <p data-vr="warning"></p>
