@@ -2,7 +2,7 @@ import * as T from '../cast/three.module.js';
 import {habitat} from './surfaces.mjs';
 import {environmentWaves} from '../environment/sampler.mjs';
 
-const moods={
+export const moods={
   day:['5aaaae','ffe7bc','fff8d7',0.8,1],
   dawn:['488cc8','ffb689','fff0ce',0.135,1.02],
   dusk:['534d87','ff9364','ffc389',0.16,0.83],

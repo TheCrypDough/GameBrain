@@ -2285,6 +2285,15 @@ Library retains the editable Blender mesh and the original animated camera when 
 
 Windows Rasterio 1.5.2 and Blender 4.4.3 built adjoining tiles from the verified Seattle USGS raster at 65 × 65 samples. Studio preserved a test Earth Studio camera and its source digest. Both exported heightmaps encoded the same values along their shared edge. Native Godot 4.7.2 loaded the exact GLB and a collision ray hit the sampled ground at 57.944 m. Phone-width Chrome built and downloaded the terrain kit. A scaled high-elevation integer test checked alignment away from the origin. Whole-world streaming and qualification in the other engines remain open. [Terrain workflow tests](../test/terrain.test.mjs) · [Exact Seattle elevation source](production-connections.md#environments-and-simulation)
 
+### Edit a Landscape shot in Blender or play it in Godot
+
+Open **Landscape** in a project. Pick the landform, sky, surface and vegetation. The 512 m square is editable. An exported recipe brings these settings and the camera back into Studio.
+
+To take a film with you, record shots in the landscape and return to **Export to Blender, Godot or another engine**. Turn on **Include camera shots** and choose how to group the plants. Leaving the box clear exports the overview without recorded shots. **Download 3D scene** is a standalone static GLB.
+
+- **Blender scene kit** includes the model and an [offline Blender builder](../src/landscape/blender/README.md). Extract into a new folder. Use the command in `README.md` to make `Landscape.blend`. Each cut has its own editable camera, position, rotation and lens keys. Blender frame 1 is Studio frame 0. The sky, sunlight and water shading are approximations. The kit omits live weather, crew history and private project text.
+- **Playable Godot project** opens in Godot 4.8. Import `project.godot` and press F5. Watch the opening or skip it, then walk or fly through the landscape. Both exports use the same 24 fps camera samples and the same ground clearance. The original Studio project stays unchanged.
+
 ### Seeded landscape generation
 
 In **Geographic terrain → Generate terrain**, choose a coast, rolling hills or mountain ridges. A seed and scale control the shape. Base elevation and relief set the local Up range. The algorithm samples world coordinates and uses a fixed heightmap range of base elevation ± relief. To extend the landscape in Blender or an engine, keep the same origin, recipe and sample spacing, and place the next tile against a matching edge. An Earth Studio camera can supply the anchor and stay in the editable Blender scene. Generated geometry comes from the recipe. [Earth Studio camera export](https://earth.google.com/studio/docs/advanced-features/3d-camera-export/)

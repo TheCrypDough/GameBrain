@@ -132,7 +132,7 @@ import {serveReplay} from './encounter/replay-route.mjs';
 import {landscapeMovie} from './landscape/movie-route.mjs';
 import {walkHTML} from './landscape/portable.mjs';
 import {releaseGame as releaseLandscape} from './figure/game-release.mjs';
-import {landscapeRuntime} from './landscape/runtime.mjs';
+import {landscapeRuntime,blenderRuntime} from './landscape/runtime.mjs';
 import {requestLand,requestKeys as landscapeKeys,cameraKeys as moveKeys} from './landscape/crew.mjs';
 import {serveLevel} from './levels/route.mjs';
 import {serveEncounter} from './encounter/route.mjs';
@@ -587,7 +587,7 @@ const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(cat
 const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build|compare|film))?|/history/([1-9][0-9]{0,15}))?$`);
 const highlightRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs/(${uuid})/clips(?:/(${uuid}))?$`);
 const replayRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs(?:/(${uuid})(?:/(brief))?)?$`);
-const landscapeRoute = new RegExp(`^/studio/projects/(${uuid})/landscape(?:/(${uuid})(?:/(build|movie|play\\.html))?|/(save|cameras|godot)|/history/(${uuid}))?$`);
+const landscapeRoute = new RegExp(`^/studio/projects/(${uuid})/landscape(?:/(${uuid})(?:/(build|movie|play\\.html))?|/(save|cameras|godot|blender)|/history/(${uuid}))?$`);
 const levelRoute = new RegExp(`^/studio/projects/(${uuid})/levels(?:/(${uuid})(?:/(build|play\\.html|scenery\\.glb|course\\.zip|set))?|/history/([1-9][0-9]{0,15}))?$`);
 const encounterRoute = new RegExp(`^/studio/projects/(${uuid})/encounters(?:/(${uuid})(?:/(build|play\\.html))?|/history/([1-9][0-9]{0,15}))?$`);
 const actorAtlasRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/sprites$`);
@@ -2366,10 +2366,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(landscape){
           const [,p,id,output,action,before]=landscape;
           back='/studio/projects/'+p+'/landscape';
-          if(action==='godot'){
+          if(action==='godot'||action==='blender'){
             if(method!=='GET'||url.search)throw new StudioError('Download from Landscape.',405);
             store.project(p);
-            return canvasReply(response,await landscapeRuntime());
+            return canvasReply(response,action==='blender'?await blenderRuntime():await landscapeRuntime());
           }
           if(output){
             if(url.search)throw new StudioError('Open a saved landscape.');
