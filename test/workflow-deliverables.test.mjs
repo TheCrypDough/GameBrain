@@ -4498,6 +4498,92 @@ test('project decisions travel only by explicit choice and a revision stops a ne
   assert.deepEqual(errors,[]);
 });
 
+test('a connected production team discusses the exact take, drafts a lead review and can reconvene without a private brief',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
+  const {s,p,scopeId,runner,worker}=await localCrewHost(t,'board',false,'mission');
+  const {key,lead,goal,jobs,test:check}=workflows.get('board');
+  const plan={key,lead,goal:goal+' Keep the confidential ending.',test:check,
+    jobs,brief:'Red notebook under the chair.',passes:suggestedPasses(suggestConnections(workflows.get(key)))};
+  const saved=s.workflows.save(p,{request:randomUUID(),parent:null,plan});
+  function start(entry,ordered){
+    const draft=studioWorkReview(s,p,'workflow.'+entry.id);
+    const turn=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+      roleIds:draft.crew,...(ordered&&{handoffLead:draft.lead}),studioWork:draft.subject,reviewDraft:draft,question:draft.question},()=>{});
+    s.missions.authorize(p,turn,'mission',s.missions.details(p,turn).reviewKey);
+    return turn;
+  }
+  const turn=start(saved,true);
+  assert.equal(s.missions.details(p,turn).meetingRoom,saved.id);
+  for(let i=0;i<18&&await worker.tick();i++)await runner.stop();
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  await page.locator('[data-meeting-room]').first().tap();
+  const tk=k=>page.locator('[data-tk-'+k+']');
+  const submit=page.locator('[data-mt-submit]');
+  const speaker=n=>tk('speakers').locator(':scope > li').nth(n);
+  assert.ok(await submit.isDisabled());
+  for(const n of [1,2])await speaker(n).locator('input').first().check();
+  await submit.tap();
+  assert.equal(await tk('who').inputValue(),lead);
+  assert.match(await tk('text').inputValue(),/Review the selected proposals/u);
+  await tk('save').tap();
+  await page.waitForURL(/\/workspace\/[a-f0-9-]{36}$/u);
+  const reply=s.workflows.open(p,page.url().split('/').at(-1));
+  assert.equal(reply.plan.key,'solo');
+  assert.equal(reply.plan.jobs[0][0],lead);
+  assert.deepEqual(reply.plan.inputs.map(r=>r.mission),[turn,turn]);
+  assert.equal(s.workflows.details(p,reply.id).threads.length,0);
+  await page.locator('[data-room-parent]').tap();
+  await tk('history').waitFor();
+  const reviewTurn=start(reply,false);
+  for(let i=0;i<8&&await worker.tick();i++)await runner.stop();
+  await tk('refresh').tap();
+  const inline=tk('return').locator('article');
+  await inline.locator('.tk-summary').waitFor();
+  assert.equal(await inline.locator('input').count(),0);
+  const followup=s.workflows.conversationHistory(p,saved.id,turn).followups[0];
+  assert.equal(followup.reply.mission,reviewTurn);
+  assert.equal(followup.reply.answers[0].name,findSpecialist(lead).name);
+  assert.ok((await inline.innerText()).includes(followup.reply.answers[0].fields[0].value));
+  await tk('latest').tap();
+  assert.ok(await inline.evaluate(el=>document.activeElement===el));
+  await tk('answer').tap();
+  await tk('who').selectOption('');
+  await tk('text').fill('Try again with a lower camera.');
+  await tk('save').tap();
+  await page.waitForURL(/\/workspace\/[a-f0-9-]{36}$/u);
+  const again=s.workflows.open(p,page.url().split('/').at(-1));
+  assert.equal(again.plan.lead,lead);
+  assert.deepEqual(again.plan.jobs,jobs);
+  assert.deepEqual(again.plan.sequence,saved.plan.sequence);
+  assert.equal(again.plan.inputs,undefined);
+  assert.doesNotMatch(studioWorkReview(s,p,'workflow.'+again.id).question,/confidential ending|Red notebook/u);
+  const nextTurn=start(again,true);
+  const replies=()=>s.workflows.conversationHistory(p,saved.id,turn).followups.find(f=>f.id===again.id).reply.answers;
+  for(let i=0;i<12&&!replies().length&&await worker.tick();i++)await runner.stop();
+  assert.equal(replies().length,1);
+  await page.locator('[data-room-parent]').tap();
+  const continuing=tk('return').locator('article').last();
+  const first=continuing.locator('.tk-summary summary').first();
+  await first.tap();
+  await first.focus();
+  for(let i=0;i<12&&replies().length===1&&await worker.tick();i++)await runner.stop();
+  await tk('refresh').evaluate(button=>button.click());
+  await continuing.locator('.tk-summary').nth(1).waitFor();
+  assert.ok(await first.evaluate(el=>el===document.activeElement&&el.closest('details').open));
+  assert.ok(await continuing.locator('a[href$="?room='+nextTurn+'"]').count());
+  const single=start(saved,false);
+  assert.ok(!s.missions.details(p,single).meetingRoom);
+  const follow={key:'follow-meeting',turn,who:null,teach:false,brief:'Test a different lens.',selected:[]};
+  const write=changes=>s.workflows.save(p,{request:randomUUID(),parent:saved.id,plan:{...follow,...changes}});
+  assert.throws(()=>write({turn:single}),{status:404});
+  assert.throws(()=>write({who:'voxel-specialist'}),{status:400});
+  assert.throws(()=>write({brief:'No '+findSpecialist(lead).name+'.'}),{status:400});
+  const custom=s.workflows.save(p,{request:randomUUID(),parent:null,plan:{...plan,passes:[],jobs:jobs.map(([id])=>[id,'Private text.'])}});
+  const customTurn=start(custom,true);
+  assert.throws(()=>s.workflows.save(p,{request:randomUUID(),parent:custom.id,plan:{...follow,turn:customTurn}}),{status:400});
+  assert.deepEqual(errors,[]);
+});
+
 test('a reply from a conversation quotes exact proposal fields and preserves an editable question on a phone',
  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
   const {s,p,scopeId,runner,worker}=await localCrewHost(t,'board',false,'mission');

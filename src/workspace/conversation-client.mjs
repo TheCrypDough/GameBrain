@@ -162,11 +162,102 @@ function chooseDirections(read,url,sync){
   return {ids:()=>[...picked.keys()],loading:()=>loading};
 }
 
+// Follow-ups stay anchored to their own work. Reading an answer here
+// never extends the set of selectable fields on the original mission.
+function followupCards(output,project){
+  const cards=new Map();
+  function answer({name,fields}){
+    const box=el('details');
+    const [first,...rest]=fields;
+    box.append(el('summary','Other details'));
+    const short=el('p',first.value);
+    short.dir='auto';
+    for(const item of rest){
+      const body=el('p',item.value);
+      body.dir='auto';
+      box.append(el('strong',item.label),body);
+    }
+    const result=el('div',undefined,'tk-summary');
+    result.append(el('strong',name+' · '+first.label),short);
+    if(rest.length)result.append(box);
+    if(fields.some(f=>f.check))result.append(el('small','Check the approval wording in this proposal.','ws-claim'));
+    return result;
+  }
+  function make(item){
+    const card=el('article');
+    card.tabIndex=-1;
+    const top=el('div');
+    const path=project+'/workspace/'+item.id;
+    const header=el('a','v'+item.version+' · '+item.title);
+    header.href=path;
+    const status=el('small');
+    top.append(header,status);
+    const input=el('p',item.brief,'tk-question');
+    input.dir='auto';
+    const replies=el('div');
+    const link=el('a');
+    card.append(top,input,replies,link);
+    const displayed=new Map();
+    let previous;
+    function update({reply}){
+      const signature=JSON.stringify(reply??null);
+      if(previous===signature)return;
+      previous=signature;
+      if(!reply){
+        status.textContent='Open workflow for the current status';
+        displayed.clear();
+        link.hidden=true;
+        replies.replaceChildren();
+        return;
+      }
+      link.hidden=false;
+      const {mission,state,count,answers,group}=reply;
+      link.textContent=group?'Open this team conversation →':'Review mission →';
+      link.href=group?path+'?room='+mission:project+'/missions/'+mission;
+      status.textContent=state==='draft'?'Awaiting mission approval':answers.length+' of '+count+' replies';
+      // Retain each completed task's details and keyboard focus while
+      // other specialists reply. A rerun has different task IDs.
+      const live=new Set(answers.map(item=>item.task));
+      for(const [id,row] of displayed)if(!live.has(id)){row.node.remove();displayed.delete(id);}
+      let anchor=null;
+      for(const item of [...answers].reverse()){
+        const prior=displayed.get(item.task);
+        const mark=JSON.stringify(item);
+        if(prior?.mark===mark){
+          anchor=prior.node;
+          continue;
+        }
+        const node=answer(item);
+        prior?.node.remove();
+        replies.insertBefore(node,anchor);
+        displayed.set(item.task,{node,mark});
+        anchor=node;
+      }
+    }
+    return {card,update};
+  }
+  return entries=>{
+    output.hidden=!entries.length;
+    const active=new Set(entries.map(item=>item.id));
+    for(const [id,row] of cards)if(!active.has(id)){row.card.remove();cards.delete(id);}
+    for(const item of [...entries].reverse()){
+      let row=cards.get(item.id);
+      if(!row){
+        row=make(item);
+        cards.set(item.id,row);
+        output.append(row.card);
+      }
+      row.update(item);
+    }
+  };
+}
+
 function replies(root,read,form,session){
   const ask=root.querySelector('#tk-question');
   const continueTo=form.querySelector('[data-mt-submit]');
   const text=read('text'),who=read('who'),how=read('wish'),save=read('save');
   const history=read('history'),base=root.dataset.path+'/workspace';
+  const returns=followupCards(read('return'),root.dataset.path);
   let writing=false,busy=false,saved=false,signature;
   const directions=chooseDirections(read,base+'/'+session.id+'?directions='+session.mission,sync);
   function sync(){
@@ -197,6 +288,13 @@ function replies(root,read,form,session){
     text.focus();
   };
   read('next').onclick=()=>mode(false);
+  if(session.production)continueTo.onclick=()=>{
+    if(busy||form.dataset.stale||continueTo.disabled)return;
+    who.value=session.speakers[0].role;
+    how.value='work';
+    if(!text.value.trim())text.value='Review the selected proposals together. What would you keep, what conflicts or needs evidence, and what is the next practical check? Leave the final decision to me.';
+    mode(true);
+  };
   text.oninput=who.onchange=sync;
   window.addEventListener('beforeunload',event=>{
     if(!saved&&text.value.trim()){event.preventDefault();event.returnValue=true;}
@@ -206,7 +304,7 @@ function replies(root,read,form,session){
     if(saved){location.reload();return;}
     mode(writing);
   });
-  form.addEventListener('submit',event=>{if(writing)event.preventDefault();});
+  form.addEventListener('submit',event=>{if(writing||session.production)event.preventDefault();});
   ask.onsubmit=async event=>{
     event.preventDefault();
     if(busy||directions.loading()||!writing||saved||!text.value.trim()||form.dataset.stale)return;
@@ -226,8 +324,8 @@ function replies(root,read,form,session){
       const response=await fetch(base+'/save',{method:'POST',redirect:'error',
         headers:{accept:'application/json'},body:new URLSearchParams({data:JSON.stringify(data)})});
       const result=await response.json();
-      if(!response.ok||!result.id){
-        trouble.textContent=result.error||'Check your question and selected proposals.';
+      if(!response.ok||typeof result?.id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(result.id)){
+        trouble.textContent=result?.error||'Check your question and selected proposals.';
         trouble.hidden=false;
         return;
       }
@@ -252,6 +350,7 @@ function replies(root,read,form,session){
     const hash=JSON.stringify(entries);
     if(hash===signature)return;
     signature=hash;
+    returns(entries);
     history.hidden=!entries.length;
     history.querySelector('ul').replaceChildren(...entries.map(item=>{
       const li=el('li');
@@ -323,7 +422,7 @@ export function followConversation(root){
       refresh.disabled=true;
       for(const field of form.elements)field.disabled=true;
       read('latest').disabled=true;
-      notice('An earlier reply changed. Reopen the meeting to review the current text.');
+      notice('An earlier reply changed. Reopen the conversation to review the current text.');
       return;
     }
     for(const [i,row] of rows.entries())row.draw(data.speakers[i]);
@@ -338,12 +437,20 @@ export function followConversation(root){
     else if(data.outside)note.textContent=data.outside+' is outside the planned team. Check the assignment.';
     last=data;
     conversation.update(data.followups);
-    if(data.done&&document.activeElement===pause)refresh.focus({preventScroll:true});
-    pause.hidden=data.done;
-    read('latest').disabled=data.completed===0;
+    const quiet=data.done&&!data.followups.some(item=>item.reply?.active);
+    if(quiet&&document.activeElement===pause)refresh.focus({preventScroll:true});
+    pause.hidden=quiet;
+    read('latest').disabled=data.completed===0&&!data.followups.some(item=>item.reply?.answers.length);
     picked();
   }
   read('latest').onclick=()=>{
+    const cards=read('return').querySelectorAll('article');
+    const recent=[...cards].findLast(node=>node.querySelector('.tk-summary'));
+    if(recent){
+      recent.focus({preventScroll:true});
+      recent.scrollIntoView({block:'center'});
+      return;
+    }
     const latest=last.speakers.findLastIndex(row=>row.state==='completed');
     if(latest<0)return;
     rows[latest].card.focus({preventScroll:true});
@@ -351,7 +458,7 @@ export function followConversation(root){
   };
   function schedule(){
     clearTimeout(timer);
-    if(last.done||disposed||stale||document.hidden||paused||inFlight)return;
+    if((last.done&&!last.followups.some(item=>item.reply?.active))||disposed||stale||document.hidden||paused||inFlight)return;
     timer=setTimeout(update,failures?Math.min(60000,4000*2**failures):last.canRun?3500:10000);
   }
   async function update(){

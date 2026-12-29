@@ -2,7 +2,8 @@ import {phrases,omitLine,offBrief} from './wording.mjs';
 import {draftStamp} from './critique-store.mjs';
 import {inviteDepartments} from './meeting.mjs';
 import {matchBrief} from '../crew-vocabulary.mjs';
-import {confirmedOrder} from './conversation.mjs';
+import {approvalWording} from './claims.mjs';
+import {confirmedOrder,repeatableTeam} from './conversation.mjs';
 import {lineupReplies,gather,sheetReplies} from './collect.mjs';
 import {fingerprint} from '../subscriptions/host.mjs';
 import {crewCollaborations} from './crew-work.mjs';
@@ -212,13 +213,21 @@ export function projectWorkflows(db,write,project,revision){
     const brief=clean(data.brief,'Question',briefLimit);
     const source=details(p,parent,turn);
     const thread=source.threads.find(item=>item.mission===turn&&item.connected);
-    check(thread&&source.entry.plan.meeting,'Open the connected meeting before continuing.',404);
+    check(thread&&source.entry.plan.sequence,'Open the connected conversation before continuing.',404);
     const previous=source.entry.plan;
     let plan;
     if(who){
       check(thread.tasks.some(item=>item.role===who),'Choose one person from this conversation.');
       check(!matchBrief(brief).omitted.includes(who),'Choose a speaker you have not excluded.');
       plan=individualPlan(who,brief,teach);
+    }else if(!previous.meeting){
+      check(repeatableTeam(previous),'Choose an individual to follow up on a custom assignment.');
+      const {key,lead}=previous;
+      const {title,goal,test,jobs}=workflows.get(key);
+      const {omitted}=matchBrief(brief);
+      check(!omitted.includes(lead)&&jobs.every(([role])=>!omitted.includes(role)),
+        'The question excludes someone on this team. Address it to a single person or plan another team.');
+      plan=sequencePlan({key,title,goal,test,jobs,lead,brief},connectionFields(previous.sequence));
     }else{
       const departments=previous.meeting.all?'all':previous.jobs.slice(1,-2).map(([role])=>role);
       plan=inviteDepartments({target:previous.meeting.target,departments,brief},project(p).media);
@@ -439,6 +448,42 @@ export function projectWorkflows(db,write,project,revision){
     }
     return choices;
   }
+  // Only inspect direct children of this exact conversation turn. The
+  // newest matching mission is the reply. Never show a changed question,
+  // unstructured provider output or jobs from an independent rerun.
+  function conversationHistory(p,id,turn){
+    const current=details(p,id,turn);
+    if(!current.followups?.length)return current;
+    const last=db.prepare(`SELECT d.mission_id AS mission FROM creative_discussion d
+      JOIN mission m ON m.id=d.mission_id AND m.project_id=d.project_id
+      WHERE d.project_id=? AND d.subject=? AND replace(m.goal,char(13)||char(10),char(10))=?
+      ORDER BY d.rowid DESC LIMIT 1`);
+    for(const follow of current.followups){
+      const child=open(p,follow.id);
+      const {plan}=child;
+      if(child.revised||plan.discussion?.workflow!==id||plan.discussion?.turn!==turn)continue;
+      const result=last.get(p,'workflow.'+follow.id,draft(plan).question);
+      if(!result)continue;
+      const thread=details(p,follow.id,result.mission).threads.find(row=>row.mission===result.mission);
+      if(!thread)continue;
+      const solo=plan.key==='solo';
+      if(solo?(thread.tasks.length!==1||thread.tasks[0].role!==plan.jobs[0][0]):!thread.connected)continue;
+      const speakers=solo?thread.tasks:thread.tasks.slice(1);
+      const parts=sourceParts({entry:child,threads:[thread]});
+      const answers=[];
+      for(const task of speakers){
+        if(task.state!=='completed'||!task.contribution)continue;
+        const reply=parts.filter(part=>part.task===task.id&&part.mission===result.mission&&!part.sheet);
+        if(reply.length)answers.push({task:task.id,name:findSpecialist(task.role).name,
+          fields:reply.map(({label,value})=>({label,value,check:approvalWording(value)}))});
+      }
+      const active=thread.state==='ready'&&!thread.tasks.some(t=>['failed','cancelled','interrupted','needs-evidence'].includes(t.state))&&
+        thread.tasks.some(task=>!task.state||['starting','queued','running','sending'].includes(task.state));
+      follow.reply={mission:result.mission,group:!solo,active,state:thread.state,count:speakers.length,answers};
+    }
+    return current;
+  }
+
   function details(p,id,only=null){
     const entry=open(p,id);
     const subject='workflow.'+id;
@@ -477,7 +522,7 @@ export function projectWorkflows(db,write,project,revision){
     for(const row of threads){
       const revision=row.subject.startsWith('redraft.')?returnSource(db,p,row.subject.slice('redraft.'.length)):null;
       if(revision)row.revision=revision.review;
-      const verify=entry.plan.meeting&&row.subject===subject&&row.mission&&
+      const verify=entry.plan.sequence&&row.subject===subject&&row.mission&&
         row.submitted?.replaceAll('\r\n','\n')===draft(entry.plan).question;
       const matches=prior&&!comparison&&expected.has(row.subject)&&
         row.submitted?.replaceAll('\r\n','\n')===expected.get(row.subject);
@@ -499,7 +544,7 @@ export function projectWorkflows(db,write,project,revision){
     const children=db.prepare(`SELECT id,version,definition->>'$.title' AS title FROM crew_workflow
       WHERE project_id=? AND parent=? ORDER BY version DESC LIMIT 12`).all(p,id);
     const revisions=db.prepare('SELECT id,label FROM revision WHERE project_id=? ORDER BY rowid DESC LIMIT 40').all(p);
-    const followups=only&&entry.plan.meeting?db.prepare(`SELECT id,version,definition->>'$.title' AS title,
+    const followups=only&&entry.plan.sequence?db.prepare(`SELECT id,version,definition->>'$.title' AS title,
       definition->>'$.brief' AS brief FROM crew_workflow WHERE project_id=? AND parent=?
       AND definition->>'$.discussion.turn'=? ORDER BY version DESC LIMIT 6`).all(p,id,only):null;
     const basis=draft({...entry.plan,correction:null});
@@ -532,7 +577,7 @@ export function projectWorkflows(db,write,project,revision){
     if(row)check(!changed(db,p,JSON.parse(row.definition)),changeMessage,409);
   }
   const proposals=(p,before=null)=>projectProposals(db,p,before);
-  return {proposals,checkDecisions,save,planVisit,planCut,planStage,planReturn,open,history,decide,details,lineups,staff,collaborations,replies,sheetBrief,combine,lessons};
+  return {proposals,checkDecisions,save,planVisit,planCut,planStage,planReturn,open,history,decide,details,lineups,staff,collaborations,conversationHistory,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.

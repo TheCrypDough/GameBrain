@@ -122,7 +122,13 @@ function handoff(thread,choice,next,base,e,meeting){
 export function meetingPanel(details,base,e){
   const {entry,threads}=details;
   const {plan,id}=entry;
-  if(!plan.meeting)return '';
+  if(!plan.meeting){
+    const room=threads.find(t=>t.connected);
+    return room?`<div class="ws-line">
+      <a class="ws-main" data-meeting-room href="${base}/workspace/${id}?room=${room.mission}">Open Studio conversation →</a>
+      <span class="ws-caption">Respond to a specialist or ask the lead to compare selected proposals.</span>
+    </div>`:'';
+  }
   const job=workflows.get(plan.meeting.target);
   const next=`${base}/workspace?from=${id}&amp;job=${job.key}`;
   const contributions=sourceParts(details).filter(part=>!part.sheet);

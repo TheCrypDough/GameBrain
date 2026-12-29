@@ -88,6 +88,16 @@
 .ws .tk-options button[aria-pressed=true] { background:#203a31;border-color:#8adcbf; }
 .tk-compose [data-tk-read] { margin-right:16px; }
 .tk-compose [data-tk-result] { display:block;margin-top:8px; }
+.ws .tk-follow { padding-top:22px; }
+.tk-follow article { display:grid; gap:12px; padding:22px 0; border-bottom:1px solid var(--rule); }
+.tk-follow article>div:first-child { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+.tk-follow article small,.tk-follow>p { color:var(--muted); font-size:.89rem; }
+.ws .tk-follow .tk-question { background:#202d28; border-left:3px solid var(--aqua); padding:14px; white-space:pre-line; }
+.tk-follow .tk-summary { margin-block:6px; font-size:.96rem; line-height:1.55; }
+.ws .tk-follow .tk-summary p { margin-top:4px; }
+.ws .tk-follow .tk-summary details p { margin-bottom:10px; }
+.ws .tk-follow .tk-summary summary { min-height:44px; display:list-item; }
+.tk-follow article:focus-visible { outline:2px solid var(--aqua); outline-offset:4px; }
 .tk-forward { display:none; }
 @media(max-width:770px) {
   .talk .tk-forward { display:flex;align-items:center;justify-content:center;min-height:44px;

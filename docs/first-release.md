@@ -373,6 +373,15 @@ When the team responds, **What should the next crew use?** shows one field from 
 
 English words such as “approved” can trigger a reminder on a proposed field. These cues can miss wording or flag a quote. An agent’s statement cannot approve a release, select an artistic direction or authorize a mission.
 
+#### Talk to a production team
+
+After a **connected** mission, open **Studio conversation** from its workflow or mission. Independent replies stay with their original tasks. The room follows one particular run, even when several teams use the same workflow.
+
+- Watch the lead assign work and each specialist respond. The room shows which earlier details a speaker receives. Use **Latest reply** to jump to an answer without changing what you have selected.
+- To bring the work back to the lead, select one to six fields across speakers and choose **Draft a lead review**. Edit the question and check the recipient. This is a separate specialist proposal. You decide what to keep.
+- Use **Reply** for a new question or choose a person and **Teach me**. With standard assignments, **Same team** keeps the people and connections. It starts with the public job descriptions. The previous question, custom instructions and earlier choices stay behind unless you include them. For custom jobs, choose an individual to follow up with.
+- Save the follow-up, then use the ordinary mission controls. In the original room, **Follow-ups** shows direct replies to that discussion. A new answer can have a separate conversation. It never adds itself to your original selection.
+
 #### Staff a project from a list
 
 Open **Studio team → Assemble a crew** or **Team lineups → Assemble a crew from a list**. A game, a film and a commercial can use the same directory. You can also skip the list and select people by department.
