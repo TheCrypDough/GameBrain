@@ -138,7 +138,7 @@ export function producerDesk(db,write,project,workflows,missions){
     const compare=savedComparison(db,p,id,rows);
     const advice=compare?{compare}:recipe?{why:recipe.why,links:suggestedLinks(rows,recipe)}:productionLinks(rows,fits);
     const combined=compare?undefined:teamHandoffs(rows,fits);
-    return {lineup,rows,batches,advice,combined,configured,allowed,scopeId:scope?.id,mode:scope?.mode};
+    return {lineup,rows,batches,advice:combined?.pair?undefined:advice,combined,configured,allowed,scopeId:scope?.id,mode:scope?.mode};
   }
 
 

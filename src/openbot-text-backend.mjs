@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { isAbsolute } from 'node:path';
 import { promisify } from 'node:util';
-import { runLocalCodexTurn } from './openbot-source/local-codex-turn.mjs';
+import { runLocalCodexTurn, TurnCleanupError } from './openbot-source/local-codex-turn.mjs';
 import { responsesStream } from './openbot-source/local-model-bridge.mjs';
 
 const execute = promisify(execFile);
@@ -48,6 +48,7 @@ export function createOpenBotTextBackend({ backend, scratchRoot,
           }
         });
       } catch (error) {
+        if (error instanceof TurnCleanupError) throw error;
         if (truncation && await backend.installedDigest() === digest) return truncation;
         throw error;
       }

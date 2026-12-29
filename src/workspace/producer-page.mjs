@@ -111,8 +111,8 @@ function together({lineup,combined,rows,configured,allowed},e){
       <div>${step}<small>${!groups.length?'Can start immediately':groups.length===1?'Waits for one step':'Combines '+groups.length+' steps'}</small></div>
       ${incoming?`<ul>${incoming}</ul>`:'<span>Starts with your brief</span>'}</li>`;
   };
-  return `<details class="pr-weave" data-pr-weave>
-      <summary>Bring the teams together <span>${needsSpace?'Needs a shorter brief':joins+(joins===1?' step combines':' steps combine')+' earlier answers'}</span></summary>
+  return `<details class="pr-weave" data-pr-weave${combined.pair?' open data-pr-round':''}>
+      <summary>${combined.pair?'Draft, review, revise':'Bring the teams together'} <span>${needsSpace?'Needs a shorter brief':joins+(joins===1?' step combines':' steps combine')+' earlier answers'}</span></summary>
       ${needsSpace?`<p data-pr-shorter>Step ${bottleneck} needs room for every answer. Try a request of at most ${limit} characters.
         <a href="?copy=${lineup.id}">Shorten a fresh copy</a> or pick fewer fields below. Your original stays here.</p>`:''}
       <p>${e(why)}</p>

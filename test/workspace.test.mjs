@@ -1190,6 +1190,14 @@ test('carry production orders from an offline phone into Studio and back without
     const responseAt=i=>get('list').locator('li').nth(i).locator('[data-order-response]');
     await responseAt(0).selectOption('make');
     await responseAt(7).selectOption('choice');
+    assert.equal(await get('reviewer').inputValue(),'audio-mixer');
+    await get('round').tap();
+    assert.equal(await responseAt(2).inputValue(),'make');
+    const pair=JSON.parse(await readFile(await download(offline),'utf8'));
+    assert.deepEqual(pair.steps.map(item=>item[0]),['@editor','@audio-mixer','@editor']);
+    assert.deepEqual(pair.responses,['make','choice','make']);
+    assert.ok(!JSON.stringify(pair).includes('direction'));
+    await get('undo').tap();
     await get('list').locator('li').last().locator('button').first().tap();
     await get('undo').tap();
     assert.equal(await responseAt(7).inputValue(),'choice');

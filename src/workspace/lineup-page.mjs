@@ -40,7 +40,7 @@ export function lineupEditor(view,base,e){
     · ${e(labels[selected.kind])}. Only the request you write here goes into draft assignments.</p>`:'';
   return `<form class="ln-editor" method="post" data-ln-form
       data-ln-preset="${e(view.team?.key??'')}" data-ln-piece="${piece??''}" data-ln-targets="${e(JSON.stringify(targets??[]))}"
-      data-ln-follow="${e(view.follow??'')}"
+      data-ln-follow="${e(view.follow??'')}" data-ln-pair="${e(view.pair??'')}"
       data-ln-directions="${e(JSON.stringify(copy?.rows.map(row=>row.direction??'')??[]))}"
       data-ln-responses="${e(JSON.stringify(copy?.rows.map(row=>row.response??'')??[]))}"
       data-ln-steps="${e(JSON.stringify(steps??null))}">
@@ -69,6 +69,23 @@ export function lineupEditor(view,base,e){
           <p class="ws-caption">Replaces the order and format. Your request stays as written. Undo restores the previous order.</p>
         </div>
       </details>
+      <details class="ln-rehearse ln-round" data-ln-round${view.pair?' open':''}>
+        <summary>Draft, review, revise</summary>
+        <p class="ws-caption">Start with a specialist and a second opinion. Use the suggested partner or choose anyone else.</p>
+        <div class="ln-pair">
+          <label>Who drafts it?
+            <input type="search" autocomplete="off" data-round-find-writer placeholder="Search by role">
+          </label>
+          <select data-round-writer aria-label="Specialist writing the draft"></select>
+          <label>Who reviews it?
+            <input type="search" autocomplete="off" data-round-find-reviewer placeholder="Search by role">
+          </label>
+          <select data-round-reviewer aria-label="Specialist reviewing the draft"></select>
+        </div>
+        <p class="ws-caption" data-round-preview role="status"></p>
+        <button type="button" data-round-use disabled>Use these three steps</button>
+        <p class="ws-caption">Replaces the order and step directions. Your brief stays here. Undo restores the previous order.</p>
+      </details>
       <div class="ln-picked" data-ln-picked hidden>
         <strong data-ln-goal></strong>
         <p data-ln-ask></p>
@@ -76,7 +93,7 @@ export function lineupEditor(view,base,e){
       </div>
       <details class="ln-rehearse" data-ln-transfer>
         <summary>Move an order between devices</summary>
-        <p class="ws-caption">Keep your request here. Previewing a file sends nothing. You can undo a change.</p>
+        <p class="ws-caption">Keep your request here. For a three-step draft and review, replacing the order adds editable starting directions. Previewing sends nothing. You can undo a change.</p>
         ${orderControls()}
         <a href="/studio/crew-planner.html" download>Get the offline planner ↓</a>
       </details>

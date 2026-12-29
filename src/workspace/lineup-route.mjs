@@ -8,6 +8,7 @@ import {workflows} from './workflows.mjs';
 import {startingTeams} from './starting-teams.mjs';
 import {rolePaths} from './role-paths.mjs';
 import {crewProgress} from './crew-progress.mjs';
+import {findSpecialist} from '../specialist-roster.mjs';
 import {stepBrief} from './step-brief.mjs';
 
 function valid(ok){
@@ -78,6 +79,11 @@ export function lineupView(store,project,query,runner){
     }
     const version=query.get('staff');
     return {assemble:{copy:version==='1'?null:staff.open(p,version)}};
+  }
+  if(query.has('pair')){
+    const pair=query.get('pair');
+    valid(query.size===1&&findSpecialist(pair));
+    return {kind:project.media==='content'?'short':project.media,pair,follow:pair};
   }
   if(query.has('make')){
     const team=startingTeams(workflows.values()).find(choice=>choice.key===query.get('make'));

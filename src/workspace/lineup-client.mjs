@@ -1,4 +1,5 @@
 import {results} from './starting-teams-client.mjs';
+import {draftRound,setupRound,roundPlan,isDraftRound} from './draft-round.mjs';
 import {answerKinds} from './precise.mjs';
 import {portableOrder,responseMenu,responseData} from './order-file.mjs';
 import {directionControl} from './step-brief-client.mjs';
@@ -36,7 +37,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     if(event.persisted&&saved)location.reload();
   });
   form.oninput=event=>{
-    if(event.target!==search&&event.target!==choices&&event.target!==el('who')&&!event.target.closest('[data-ln-results],[data-ln-match],[data-ln-transfer]'))dirty=true;
+    if(event.target!==search&&event.target!==choices&&event.target!==el('who')&&!event.target.closest('[data-ln-results],[data-ln-match],[data-ln-transfer],[data-ln-round]'))dirty=true;
   };
   form.onsubmit=event=>event.preventDefault();
   const jump=node=>{node.focus({preventScroll:true});node.scrollIntoView({block:'start'});};
@@ -92,8 +93,15 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
       title:labels[next.kind]+' · Imported order',
       ask:'What should the team make, and what should someone experience?',
       check:'Review each assignment, its lead and its model in Producer room. Check the first output before passing it on.'
-    },appending?directions:[],next.responses);
+    },appending?directions:isDraftRound(next.steps,next.responses)?
+      draftRound(next.steps[0].slice(1),next.steps[1].slice(1)).directions:[],next.responses);
   });
+  const initial=form.dataset.lnPair;
+  setupRound(el('round'),members,plan=>{
+    change(plan.steps,null,null,roundPlan,plan.directions,plan.responses);
+    info.textContent='Three steps ready. Check the directions and add your brief before saving.';
+    jump(brief);
+  },initial||'npc-writer');
   function searchOptions(){
     const matches=filter(search.value);
     choices.replaceChildren();
@@ -173,7 +181,9 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
         jump(person??details.querySelector('summary'));
       });
       const job=item.roles.length>1&&item.roles[0]===id?' · Lead':'';
-      target.append(element('strong',(i+1)+' · '+item.name+job+' ↓'),element('span',responsibility(item,id)));
+      const rule=answerKinds[responses[i]];
+      target.append(element('strong',(i+1)+' · '+item.name+job+' ↓'),
+        element('span',(rule?rule.label+' · ':'')+(directions[i]?.trim()||rule?.goal||responsibility(item,id))));
       duties.append(target);
     });
   }
@@ -216,7 +226,8 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     controls=[];
     undo.disabled=!previous.length;
     save.disabled=!steps.length;
-    team=selected(planKey);
+    team=selected(isDraftRound(steps,responses)?{...roundPlan,
+      title:entries.get(steps[0]).name+' · Draft with '+entries.get(steps[1]).name}:planKey===roundPlan?'':planKey);
     files();
     save.textContent=team?'Save and review in Producer room →':'Save lineup →';
     showName();
@@ -250,6 +261,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
       role.append(element('strong',item.name),element('p',item.lead,'ws-caption'),more);
       const focus=directionControl(brief,i,item.name,directions[i]??'',value=>{
         directions[i]=value;
+        overview();
         preview();
       });
       controls.push(focus);
@@ -266,6 +278,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
           responses=steps.map((_,n)=>n===i?value:responses[n]??'');
           dirty=true;
           undo.disabled=false;
+          overview();
           show();
         }));
         show();
@@ -371,7 +384,13 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
   };
   searchOptions();
   ready=true;
-  if(existing){steps=existing;directions=steps.map((_,i)=>directions[i]??'');draw();}
+  if(initial){
+    const plan=draftRound(initial,members.get(initial).peerId);
+    steps=plan.steps;
+    responses=plan.responses;
+    directions=plan.directions;
+    draw();
+  }else if(existing){steps=existing;directions=steps.map((_,i)=>directions[i]??'');draw();}
   else suggest(false);
   form.onsubmit=async event=>{
     event.preventDefault();

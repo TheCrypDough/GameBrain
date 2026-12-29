@@ -5,7 +5,7 @@ export async function planOrders(jobs,members,name){
   const box=document.getElementById('team-production');
   const bytes=Uint8Array.from(atob(box.dataset.orders),c=>c.charCodeAt(0));
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const [plans,labels,limit]=await new Response(stream).json();
+  const [plans,labels,limit,peers]=await new Response(stream).json();
   const get=key=>box.querySelector('[data-po-'+key+']');
   const team=get('team'),kind=get('kind'),find=get('find'),extra=get('extra'),list=get('list');
   const use=get('use'),join=get('join'),undo=get('undo'),add=get('add');
@@ -106,6 +106,21 @@ export async function planOrders(jobs,members,name){
   for(const [key,item] of [...entries].sort(([,a],[,b])=>a.name.localeCompare(b.name))){
     extra.add(new Option(item.name,key));
   }
+  const reviewer=get('reviewer'),ids=[...members.keys()].sort();
+  extra.onchange=()=>{
+    const first=extra.value.slice(1);
+    get('pair').hidden=!extra.value.startsWith('@');
+    if(get('pair').hidden)return;
+    reviewer.replaceChildren(...ids.filter(id=>id!==first).map(id=>new Option(name(id),id)));
+    reviewer.value=ids[peers[ids.indexOf(first)]];
+  };
+  extra.onchange();
+  get('round').onclick=()=>{
+    const first=extra.value;
+    if(!first.startsWith('@')||!reviewer.value||first==='@'+reviewer.value)return;
+    apply({kind:state.kind,steps:[first,'@'+reviewer.value,first],responses:['make','choice','make']});
+    get('jump').focus();
+  };
   get('jump').onclick=()=>box.querySelector('[data-order-save]').focus();
   use.onclick=()=>{
     const {kind,steps}=index.get(team.value);
