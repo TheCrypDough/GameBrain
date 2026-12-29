@@ -246,6 +246,15 @@
     ['Film a crossing', 'Choose Plan camera moves. Try a sequence or frame one move. Review the first and last frame to check where the path takes you.', '[data-ls-direct]'],
     ['Take it into production', 'Choose GLB for a still scene, Blender for camera cuts and lighting, or Godot for a walk. Enable camera shots to carry the same framing into Blender and the playable opening.', '[data-ls-blender]']
   ]);
+  if (find('[data-sound-edit]')) add('Edit sound against picture', [
+    ['Start with the picture', 'Pick a pinned movie or open one here. Its sound is muted. Set the picture rate before you mark contact.', '[data-se-video]'],
+    ['Spot the action', 'Move to the frame where the foot meets the ground. Add a Foley track there, using a pinned recording or a sound on this device.', '[data-se-time]'],
+    ['Perform the sound', 'Choose Record here and try the two-second count-in. Tap the prop when it touches the surface on screen. Compare the result, then adjust Start frame.', '[data-se-record]'],
+    ['Protect the performance', 'Let the words finish before an effect comes in. Select a waveform to change its start and fades. Solo lets you hear one track.', '[data-se-kind]'],
+    ['Turn the listener', 'On a track, enable Place in space. Set a source on the map. Try a different distance at the end. Check whether a single speaker keeps the clue clear.', '[data-se-mono]'],
+    ['Try a quiet pass', 'Add captions for important events. Mute all and check the result against picture. Download Captions for a WebVTT file.', '[data-se-silent]'],
+    ['Keep the sources', 'Save edit keeps an editable copy with the audio. Download WAV or pin the stereo mix for a cut. The picture stays separate.', '[data-se-save]']
+  ]);
   if (find('[data-light-table]')) add('Time an action', [
     ['Choose the pictures', 'Add pictures or take a photo. Check the order before setting the rhythm. Try keeping the feet in the same place between poses.', '[data-light-table] [data-add]'],
     ['Feel a pause', 'Hold counts the frames spent on this picture. At 12 fps, a hold of 6 gives half a second. Try a short lift and a longer landing.', '[data-light-table] [data-hold]'],

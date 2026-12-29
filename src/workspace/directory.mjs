@@ -91,6 +91,7 @@ const tools={
     ['content/voice/auditions','Voice auditions','compare actor recording elevenlabs'],
     ['content/score','Score composer','compose score soundtrack music midi'],
     ['content/music','Generate music','google lyria soundtrack composition'],
+    ['content/sounds/edit','Sound edit','sound post mix foley audio track trim dialogue cleanup adr spatial sound emitter mono stereo wav captions'],
     ['content/sounds','Sound effects','foley sfx ambience'],
     ['content/sounds/design','Compare effects','sound design timing audio']
   ],

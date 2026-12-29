@@ -1670,6 +1670,18 @@ Export the graded PNG, a 33³ display RGB .cube color table or the full look fil
 
 Studio schema 172 adds project look versions and choices. A project starts without an active direction. Keep the previous stopped backup for use with older Studio versions.
 
+### Sound edit
+
+Open **Content Studio → Sound edit**. A pinned movie is a muted timing guide. For a printed Light table action, **Add sound** opens that movie at the take’s frame rate. The [sound team](#finish-sound-for-film-and-play) has a direct link from a saved workflow. The proposal panel keeps each completed run separate and labels your fixed choices.
+
+1. Set the frame rate and duration first. Frame zero starts the picture. Add up to eight sounds at the playhead. Choose a private project WAV or MP3, open a local recording or use **Record here**. The optional count-in gives you two seconds before capture. Listen back and correct device delay with the start frame.
+2. Pick a track to adjust timing, trim and fades in frames. Length zero keeps the remaining audio up to the end of the scene. Try **Place in space** to turn a stereo or mono recording into a point source. The listener is at the center, facing up. The map changes stereo balance, distance and filtering. **Move during the sound** interpolates between the two positions. Check both the near and far points.
+3. Write a caption for a sound that explains the action. Check it with **Mute all**. The caption begins with the event and lasts at least a second where the edit permits. Review any overlaps. Waveforms scale for detail. The peak readout shows the full stereo mix before output protection. If a peak exceeds 98% of full scale, Studio reduces gain on both channels for the whole mix.
+4. **Download WAV** prints stereo at 48 kHz. Mono, solo and Mute all are listening controls. The selected track export includes its timing and processing, even on a muted track. The full mix omits muted tracks. Export a separate cue sheet and WebVTT captions as needed.
+5. **Save edit** keeps a local .gbsound session with every decoded track, including trimmed and muted audio. Keep it private. The guide picture and team notes stay outside that file. **Pin stereo mix** sends only the WAV and title to this project’s private Library. Use the pinned version in a rough cut. Preserve credits and permission records separately.
+
+One edit covers up to 30 seconds at an integer rate of 1–60 fps. Each input can be up to 12 MiB and 30 seconds. The combined decoded audio limit is 48 MiB. Record using localhost or a secure connection on a browser with microphone and AudioWorklet support.
+
 ### Finish sound for film and play
 
 Choose **Finish sound for a film or a game** in Team lineups. Describe the moment that changes what we know, a sound or pause to protect and where the camera or player moves. Give the team any timing you have approved. Review the director’s intent before passing it to sound. The Playability Specialist can challenge the result with the sound muted.

@@ -3722,7 +3722,7 @@ test('the sound team protects dialogue through Foley, spatial placement and the 
   const key='soundpost',passes=suggestedPasses(suggestConnections(workflows.get(key)));
   const speech='Keep the whisper clear. A latch may click only after the last word.';
   const contact='The glove releases the latch. One click after the final word.';
-  const {results,packets}=await exercise(t,{key,ordered:true,limit:6,passes,
+  const {results,packets,s,p,saved}=await exercise(t,{key,ordered:true,limit:6,passes,
     locks:[['supervising-sound-editor','speech',speech],['foley-artist','contact',contact]]});
   const proposals=results.slice(1).map(r=>r.contribution);
   assert.deepEqual(proposals.map(c=>c.shape),workflows.get(key).jobs.map(([role])=>'craft-'+role));
@@ -3739,6 +3739,11 @@ test('the sound team protects dialogue through Foley, spatial placement and the 
   assert.deepEqual(tasks[5].handoff.read.map(row=>row.proposal),
     [proposals[1].fields.tone,proposals[4].fields.path,speech]);
   assert.ok(!JSON.stringify(tasks[5].handoff.read).includes(contact));
+  const {soundCrew}=await import('../src/sound-edit/route.mjs');
+  const crew=soundCrew(s,p,saved.id);
+  assert.equal(crew.groups.length,1);
+  assert.ok(crew.groups[0][3].lines.some(line=>line.fixed&&line.value===contact));
+  assert.ok(crew.groups[0][0].lines.some(line=>line.fixed&&line.value===speech));
 });
 
 test('the visual crew hands off only chosen fields and carries the exact final prop state',async t=>{
