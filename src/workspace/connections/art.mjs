@@ -41,6 +41,26 @@ export const art={
     'editor':['Hold the shot until the viewer can register the change.',
       ['film-director','intent'],['cinematographer','path'],['lighting-artist','focus']]
   },
+  acting:{
+    'movement-director':['Show the intention through a change in weight. Keep the protected pose.',
+      ['animation-supervisor','want','anchor']],
+    'motion-capture-specialist':['Keep contact and weight distinct. Offer keys when no take is available.',
+      ['movement-director','release','support','lead']],
+    'facial-animator':['Make the eyes and body describe the same thought.',
+      ['animation-supervisor','want','anchor'],['movement-director','lead']],
+    'gameplay-animator':['Connect the return pose with the first accepted input.',
+      ['movement-director','release'],['motion-capture-specialist','drift'],['facial-animator','distance']]
+  },
+  creaturemotion:{
+    'creature-animator':['Make the protected moment readable in the motion of this body.',
+      ['animation-supervisor','want','anchor']],
+    'rigging-specialist':['Build support for this movement first.',
+      ['creature-animator','balance','gait','signal']],
+    'foley-artist':['Place the sound at contact. Protect the warning and recovery.',
+      ['creature-animator','gait','signal'],['rigging-specialist','limits']],
+    'gameplay-animator':['Carry the warning through contact or cancellation. Match the audio cue.',
+      ['creature-animator','signal'],['rigging-specialist','limits'],['foley-artist','contact']]
+  },
   animate:{
     'character-modeler':['Give the character a readable silhouette for this performance.',
       ['film-director','expression','beat']],

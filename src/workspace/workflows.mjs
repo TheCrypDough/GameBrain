@@ -507,6 +507,30 @@ job('coverage','Film','actors','film stage camera setup two actors close up lens
     ['editor','Set the length in frames. Check the outgoing cut.']
   ]);
 
+job('acting','Film','content/motion','animation supervisor movement direction character acting body language face facial animation mocap motion capture gameplay animation handback',
+  'Direct body language and facial acting','technical-art-lead',
+  'Let a change of mind read in a close view and a playable wide view.',
+  'Can someone see the thought with no dialogue, then interrupt the action without a jump in position?',
+  [
+    ['animation-supervisor','Choose the intention and the pose to protect before adding detail.'],
+    ['movement-director','Make the change visible in body language. Show what carries the weight.'],
+    ['motion-capture-specialist','Plan the keyed fallback and how to compare any authorized take with the new rig.'],
+    ['facial-animator','Carry the thought through the eyes. Save the mouth for the performance.'],
+    ['gameplay-animator','Choose the point where the player takes control. Include a skip and an interrupted action.']
+  ]);
+
+job('creaturemotion','Visuals','encounters','creature motion animal locomotion creature animator quadruped warning gait creature performance monster movement',
+  'Animate a creature that gives a warning','technical-art-lead',
+  'Give a nonhuman performer a distinctive gait, an unmistakable signal and a recovery.',
+  'Read the approach with no sound. Interrupt the warning. Do the body and sound recover together?',
+  [
+    ['animation-supervisor','Keep the first sign of intent in view. Protect the original anatomy.'],
+    ['creature-animator','Direct the supports, gait, first sign of intent and recovery.'],
+    ['rigging-specialist','Choose controls for the support change and name a transfer risk.'],
+    ['foley-artist','Time a physical texture to the gait without covering up the warning.'],
+    ['gameplay-animator','Keep the visible signal legible on approach, contact, interruption and return.']
+  ]);
+
 job('animate','Film','content/motion','animation animations character performance expressive feature stylized 3d acting body movement',
   'Direct an animated performance','cinematics-editorial-lead',
   'Convey a change of mind through expression, timing and weight before adding speech.',

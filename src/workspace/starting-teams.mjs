@@ -49,6 +49,14 @@ export function startingTeams(workflows){
     '@storyboard-artist board draw cel @cel-animator',
     'What changes between the first and last pose? Name the drawing style.',
     'Try the key poses in Cel studio. Watch once with sound off and check the action reads.');
+  team('acting','feature','Direct a change of mind',
+    '@film-director acting @playability-specialist',
+    'What thought changes the performance, what stays still and when can the player interrupt?',
+    'Mute the line. Watch the eyes, then try the gesture as a silhouette. Check the first input after skipping.');
+  team('creaturemotion','feature','Give a creature a gait and a signal',
+    '@monsters-and-enemies-designer creaturemotion @animator',
+    'What sort of body does this performer have, what does it want and what warns the audience?',
+    'Count supports through the approach. Check the warning once with no sound and once with an interrupted contact.');
   team('feature','feature','Direct a stylized 3D performance',
     '@concept-artist direction model creature animate staging',
     'What should the face, hands and silhouette tell us without words?',

@@ -165,7 +165,7 @@ test('bounded categories and word budgets preserve the separation between report
 
 test('each of the callable specialists hands one proposal to a different named colleague', () => {
   const all = [...studioLeadership, ...specialistTeams.flatMap(t => [t.lead, ...t.specialists])];
-  assert.equal(all.length, 194);
+  assert.equal(all.length, 200);
   const questions = new Set(), attempts = new Set();
   for (const { id } of all) {
     const source = { author: id, id: randomUUID(), question, answer, missionId: randomUUID() };

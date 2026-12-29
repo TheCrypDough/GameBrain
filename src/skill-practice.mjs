@@ -3,6 +3,12 @@ import { rolePractice } from './role-skills.mjs';
 // Only the private role page offers an external link. Nothing is fetched when
 // a lesson opens. The selected project may use a different engine release.
 const manuals = new Map([
+  ['animation-supervisor', ['ScreenSkills · Directing animation','https://www.screenskills.com/job-profiles/browse/animation/production-management/director-animation/']],
+  ['movement-director', ['One Dance UK · Movement direction','https://www.onedanceuk.org/programmes/careers-hub/movement-director']],
+  ['motion-capture-specialist', ['OptiTrack · Data recording','https://docs.optitrack.com/motive/data-recording']],
+  ['facial-animator', ['Epic · Audio driven facial animation','https://dev.epicgames.com/documentation/en-us/metahuman/audio-driven-animation']],
+  ['gameplay-animator', ['Godot · Using AnimationTree','https://docs.godotengine.org/en/stable/tutorials/animation/animation_tree.html']],
+  ['creature-animator', ['Animation Mentor · Quadruped walk','https://www.animationmentor.com/blog/tutorial-how-to-animate-a-quadruped-walk-cycle/']],
   ['npc-behavior-engineer', ['Epic · Smart Object slot claims','https://dev.epicgames.com/documentation/unreal-engine/smart-objects-in-unreal-engine---overview']],
   ['stealth-action-specialist', ['Epic · Debugging AI sight and hearing','https://dev.epicgames.com/documentation/en-us/unreal-engine/ai-debugging-in-unreal-engine']],
   ['progression-designer', ['Unity Analytics · Progression funnels','https://docs.unity.com/en-us/analytics/funnels/funnels']],

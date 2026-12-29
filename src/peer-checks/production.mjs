@@ -1,4 +1,52 @@
 export default [
+  ['animation-supervisor', ['film-director', [
+    {theme:"intent", question:"What does the performer appear to want?",
+      attempt:"Watch the broad pose with the dialogue muted. Ask for the intention before revealing the direction."},
+    {theme:"read", question:"Which movement owns the change?",
+      attempt:"Freeze the supporting limb and compare. Look for an unintended second decision."},
+    {theme:"control", question:"Does the final pose leave a choice?",
+      attempt:"Compare the last authored pose with the first moment under player control. Check facing and support."}
+  ]]],
+  ['movement-director', ['animation-supervisor', [
+    {theme:"support", question:"Where does the weight go?",
+      attempt:"Hide the face. Trace one continuous line from the center of weight to the supporting surface."},
+    {theme:"lead", question:"Does the body have a reason to move?",
+      attempt:"Track what the performer is attending to. Compare posture before and after that trigger."},
+    {theme:"range", question:"Does the physical habit survive a wider view?",
+      attempt:"Compare close and distant framing. Look for a readable silhouette without enlarging every gesture."}
+  ]]],
+  ['motion-capture-specialist', ['rigging-specialist', [
+    {theme:"source", question:"Is the reference available and cleared?",
+      attempt:"Check which take and reference were supplied. Keep the fallback separate from any recorded motion."},
+    {theme:"axis", question:"Is the transfer moving in the right direction?",
+      attempt:"Compare a turn and its root travel against a common forward axis before looking at detail."},
+    {theme:"contact", question:"Did a planted contact drift?",
+      attempt:"Hold the same world landmark in both views and compare the target joint before and after transfer."}
+  ]]],
+  ['facial-animator', ['dialogue-performance-director', [
+    {theme:"target", question:"Can the viewer tell what the character saw?",
+      attempt:"Match the sightline to the next subject and compare eye travel to head travel."},
+    {theme:"speech", question:"Can the mouth still shape the line?",
+      attempt:"Play a held expression over the phrase. Look for a jaw or lip movement that fights the syllables."},
+    {theme:"size", question:"Does the thought survive a small screen?",
+      attempt:"Compare the face in close-up and at gameplay distance. If the glance disappears, test a single head cue."}
+  ]]],
+  ['gameplay-animator', ['controls-designer', [
+    {theme:"accept", question:"Does the effect follow an accepted action?",
+      attempt:"Press once when blocked and once when allowed. Compare contact and effect counts."},
+    {theme:"root", question:"Is movement being applied twice?",
+      attempt:"Compare a stationary playback with a controller-driven one. Inspect the foot and the path of the root."},
+    {theme:"resume", question:"Can control return from either side of the beat?",
+      attempt:"Interrupt once before and once after the event. Then skip the film. Check held inputs, orientation and duplicate events."}
+  ]]],
+  ['creature-animator', ['monsters-and-enemies-designer', [
+    {theme:"support", question:"Can the creature support itself through the turn?",
+      attempt:"Pause before each change in support. Track the body over the planted contacts or source of lift."},
+    {theme:"rhythm", question:"Do the contacts describe one recognizable gait?",
+      attempt:"Silence the effects and follow a single foot or wing over two cycles. Check for drift and abrupt timing changes."},
+    {theme:"warning", question:"Is the warning clear from the play camera?",
+      attempt:"Compare the silhouette with and without the secondary movement. Keep the warning and recovery distinguishable."}
+  ]]],
   ['supervising-sound-editor', ['dialogue-editor', [
     {theme:"priority", question:"Does the story turn compete with a word?",
       attempt:"Play only the dialogue and the cue. Mark the first point where both meanings survive."},

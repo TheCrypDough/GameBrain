@@ -92,6 +92,12 @@ test('every named role and review seat owns a distinct, complete skill with an e
 
 test('practice stays offline and a private lesson can offer a matching link on request',()=>{
   const domains=new Map([
+    ['animation-supervisor','www.screenskills.com'],
+    ['movement-director','www.onedanceuk.org'],
+    ['motion-capture-specialist','docs.optitrack.com'],
+    ['facial-animator','dev.epicgames.com'],
+    ['gameplay-animator','docs.godotengine.org'],
+    ['creature-animator','www.animationmentor.com'],
     ['npc-behavior-engineer','dev.epicgames.com'],
     ['stealth-action-specialist','dev.epicgames.com'],
     ['progression-designer','docs.unity.com'],
