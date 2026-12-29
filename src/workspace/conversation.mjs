@@ -1,3 +1,4 @@
+import {preciseOptions,timingBox} from './precise-page.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {sourceKey,sourceParts} from './handoff.mjs';
 import {approvalWording} from './claims.mjs';
@@ -136,8 +137,9 @@ export function conversation(view,base,e){
             </select>
           </label>
           <label data-tk-how hidden>Response
-            <select data-tk-wish form="tk-question"><option value="work">Make a proposal</option><option value="learn">Teach me</option></select>
+            <select data-tk-wish form="tk-question"><option value="work">Make a proposal</option><option value="learn">Teach me</option>${preciseOptions()}</select>
           </label>
+          ${timingBox(null,true)}
           <label>Your question
             <textarea form="tk-question" rows="4" maxlength="420" data-tk-text dir="auto" required></textarea>
           </label>

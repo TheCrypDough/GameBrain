@@ -1,3 +1,4 @@
+import {preciseControls} from './precise-client.mjs';
 import {roleSearch} from '../crew-search.mjs';
 
 export function crewDeskClient({panel,path,key,request,button,element,issue}){
@@ -11,6 +12,7 @@ export function crewDeskClient({panel,path,key,request,button,element,issue}){
   }))}));
   const selected=()=>picks.filter(p=>p.checked);
   const choosing=()=>to.value==='meeting';
+  const answer=preciseControls(panel,get('wish'),invalidate);
   const url=path+'/lineups';
   let counter=0,proposal,busy=false,custom=false,saved=false;
   function getMark(node){return node.querySelector('[data-bd-mark]');}
@@ -43,7 +45,9 @@ export function crewDeskClient({panel,path,key,request,button,element,issue}){
     alert.textContent='';
     const used=heads.filter(h=>h.checked);
     submit.textContent='Preview brief →';
-    submit.disabled=busy||!selected().length||!question.value.trim()||
+    get('kind').hidden=choosing();
+    const {valid}=answer(!choosing());
+    submit.disabled=busy||!valid||!selected().length||!question.value.trim()||
       choosing()&&!all.checked&&(used.length<1||used.length>3);
     invite.hidden=get('heads').hidden=!choosing();
     get('heads').textContent=all.checked?'All departments':used.length?
@@ -83,7 +87,7 @@ export function crewDeskClient({panel,path,key,request,button,element,issue}){
     invalidate();
   }
   function snapshot(){
-    return {crew:panel.dataset.bd,brief:question.value,to:to.value,take:selected().map(i=>i.value),
+    return {crew:panel.dataset.bd,brief:question.value,...answer(!choosing()).selection,to:to.value,take:selected().map(i=>i.value),
       heads:choosing()?(all.checked?'all':heads.filter(h=>h.checked).map(h=>h.dataset.bdHead)):null,
       target:choosing()?target.value||null:null};
   }

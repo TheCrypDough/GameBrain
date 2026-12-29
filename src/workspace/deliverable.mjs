@@ -1,3 +1,4 @@
+import {preciseShape} from './precise.mjs';
 import {meetingJobs,tableJobs} from './meeting-roles.mjs';
 import {lessonJob} from './teaching.mjs';
 import {roleSkill} from '../role-skills.mjs';
@@ -21,6 +22,7 @@ import {craftId} from './crafts/index.mjs';
 
 export function expectedShape(key,id,job){
   if(key==='solo'&&job===lessonJob)return 'lesson';
+  if(key==='solo'&&preciseShape(job))return preciseShape(job);
   // Earlier untouched assignments keep their original editor formats.
   const stock=workflows.get(key)?.jobs.find(([role])=>role===id)?.[1];
   if(key==='debug'&&trialShape(id,job))return trialShape(id,job);

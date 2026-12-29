@@ -50,7 +50,7 @@ export function projectCels(db,write,project,workflows){
   function origin(p,from){
     if(from===null)return;
     const plan=uuid(from)&&workflows.open(p,from).plan;
-    const solo=plan&&plan.key==='solo'&&!plan.teach&&plan.jobs[0][0]==='cel-animator';
+    const solo=plan&&plan.key==='solo'&&!plan.teach&&!plan.need&&plan.jobs[0][0]==='cel-animator';
     check(plan&&(plan.key==='cel'||plan.key==='duet'||solo),'Choose a Cel Animator assignment or an animation workflow for one or two performers.');
   }
   function page(p,before=null){
