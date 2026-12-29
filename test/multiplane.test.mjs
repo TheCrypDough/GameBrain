@@ -23,6 +23,61 @@ const action=(clip,previous=null)=>({id:randomUUID(),previous,clip,workflow:null
 const save=(shot,previous=null)=>({request:randomUUID(),shot,previous});
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
 
+test('a frame assignment uses the saved pivot and resolves focus after a dolly without compounding the move',async()=>{
+  const {cameraProposal,cameraFacts}=await import('../src/multiplane/crew-key.mjs');
+  const shot=startShot(),original=structuredClone(shot),frame=58,subject=4;
+  const pick=(control,value)=>({control,value});
+  const choices=[pick('x','center'),pick('focus','subject'),pick('y','center'),pick('z',40),pick('lens',75)];
+  const result=cameraProposal(shot,frame,subject,choices);
+  assert.deepEqual(shot,original);
+  assert.deepEqual(cameraProposal(shot,frame,subject,choices.toReversed()).proposal,result.proposal);
+  assert.equal(result.proposal.camera.length,3);
+  const target=result.proposal.camera[1],plane=shot.layers[subject];
+  assert.equal(target.focus,plane.depth-target.z);
+  const image=projection(target,plane,sample(plane.keys,frame),1280,720);
+  assert.equal(image.blur,0);assert.ok(Math.abs(image.x-640)<2);assert.ok(Math.abs(image.y-360)<2);
+  assert.deepEqual(cameraProposal(shot,frame,subject,[]).proposal,shot);
+  assert.throws(()=>cameraProposal(shot,frame,subject,[pick('x',120),pick('x',40)]));
+  assert.throws(()=>cameraFacts(shot,shot.frames,subject));
+  assert.throws(()=>cameraFacts(shot,-1,subject));
+  shot.layers[4].visible=false;
+  assert.throws(()=>cameraFacts(shot,frame,subject));
+  assert.doesNotMatch(cameraFacts(shot,frame,3),/Courier|Viaduct|crossing/);
+  shot.camera[0].z=400;
+  assert.throws(()=>cameraProposal(shot,0,3,[pick('z',40)]),/Dolly/);
+  shot.camera=Array.from({length:36},(_,frame)=>({...initialCamera,frame}));
+  assert.throws(()=>cameraFacts(shot,37,3),/key/);
+  assert.equal(cameraProposal(shot,34,3,[pick('lens',35)]).proposal.camera.length,36);
+});
+
+test('preparing camera settings checks the exact private source and creates a draft only',async t=>{
+  const {cameraFacts}=await import('../src/multiplane/crew-key.mjs');
+  const {s,p,q,path,send}=await host(t);
+  const {id,shot}=s.planes.save(p,save(startShot()));
+  const url=path+'/'+id+'/crew';
+  const body={request:randomUUID(),frame:38,layer:4,question:'Follow the hat.',facts:cameraFacts(shot,38,4),keep:['x','focus','soft']};
+  const data=extra=>({data:JSON.stringify({...body,...extra})});
+  assert.equal((await send(url.replace(p,q),data())).status,404);
+  assert.equal((await send(url,data({frame:39}))).status,409);
+  assert.equal((await send(url,data({facts:'unknown'}))).status,409);
+  assert.equal((await send(url,data({keep:['x','x']}))).status,400);
+  assert.equal((await send(url,data({keep:['z']}))).status,400);
+  assert.equal((await send(url,data({layer:27}))).status,400);
+  assert.equal((await send(url,data(),'https://elsewhere.invalid')).status,403);
+  assert.equal(s.workflows.history(p).items.length,0);
+  const a=await send(url,data());
+  assert.equal(a.status,201);
+  const first=await a.json();
+  assert.deepEqual(await (await send(url,data())).json(),first);
+  const entry=s.workflows.open(p,first.id);
+  assert.equal(entry.plan.key,'framecamera');
+  assert.equal(entry.plan.cameraTake,id);
+  assert.deepEqual(entry.plan.locks.map(v=>v.key),['x','focus','blur']);
+  assert.equal(s.workflows.details(p,entry.id).threads.length,0);
+  assert.equal((await send(path.replace(p,q)+'?notes='+entry.id)).status,404);
+  assert.equal((await send(path+'?notes='+entry.id)).status,303);
+});
+
 test('camera truck, dolly, lens, rack focus and frame holds have independent effects',()=>{
   const shot=readShot(startShot()),cam={...initialCamera,x:100,blur:10};
   const view=(layer,c=cam)=>projection(c,layer,layer.keys[0],1280,720);

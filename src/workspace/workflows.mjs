@@ -532,6 +532,17 @@ job('finishcel','Visuals','cels','animation cleanup inbetweens spacing hand draw
     ['animation-checker','Locate the earliest exposure worth checking and direct a retake only if confirmed.']
   ]);
 
+job('framecamera','Film','multiplane','camera key move lens focus dolly truck lift shot parallax frame cinematography',
+  'Direct a camera key','cinematics-editorial-lead',
+  'Aim one camera key at a chosen subject and compare the move into and out of it.',
+  'Preview with the original settings. Can you follow the subject without losing the edges?',
+  [
+    ['film-director','Choose the eye trace, transition out of this key and cut cue.'],
+    ['cinematographer','Choose a lens and a change of camera distance to frame the subject.'],
+    ['blender-camera-and-shots-specialist','Move the camera sideways and up or down. Check the travel path.'],
+    ['compositor','Pick the focus plane and blur. Choose one edge to inspect.']
+  ]);
+
 job('multiplane','Film','multiplane','multiplane parallax layers background painter camera animation layout focus painted world move playable handoff',
   'Move the camera through artwork','cinematics-editorial-lead',
   'Separate the drawing into planes and choose a place where the player can take control.',

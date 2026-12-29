@@ -61,6 +61,14 @@ export const art={
     'animation-checker':['Identify one exact exposure or event to compare before calling a retake.',
       ['inbetween-artist','contact'],['ink-and-paint-artist','read'],['2d-effects-animator','clear']]
   },
+  framecamera:{
+    cinematographer:['Choose how tightly to frame the action.',
+      ['film-director','intent','cut']],
+    'blender-camera-and-shots-specialist':['Use the new lens and distance to plan both axes.',
+      ['film-director','intent'],['cinematographer','lens','z']],
+    compositor:['Keep the chosen detail clear at the end of this movement.',
+      ['film-director','intent'],['cinematographer','z'],['blender-camera-and-shots-specialist','path']]
+  },
   multiplane:{
     'background-painter':['Match the layout and protect the performer’s action area.',
       ['animation-layout-artist','layout','depth']],

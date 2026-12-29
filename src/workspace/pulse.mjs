@@ -26,8 +26,8 @@ export function workDestination(project,key,id){
   if(key==='systems')return {label:'Systems lab',path:'/systems?from='+id};
   if(key==='miniature')return {label:'Light table',path:'/content/frames/animate?from='+id};
   if(key==='combat')return {label:'Encounter Studio',path:'/encounters?from='+id};
-  if(key==='finishcel')return {label:'Cel Studio',path:'/cels'};
-  if(key==='multiplane')return {label:'Multiplane Studio',path:'/multiplane'};
+  if(key==='finishcel')return {label:'Cel Studio',path:'/cels?notes='+id};
+  if(key==='multiplane'||key==='framecamera')return {label:'Multiplane Studio',path:'/multiplane?notes='+id};
   if(key==='cel'||key==='duet'||key==='@cel-animator')return {label:'Cel Studio',path:'/cels?from='+id};
   return {label:'Production sheet',path:'/workspace/'+id+'/sheet'};
 }

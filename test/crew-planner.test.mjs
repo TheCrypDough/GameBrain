@@ -141,8 +141,11 @@ test('the offline planner includes a fixed directory, two protected inline resou
   const compressed=list=>gzipSync(JSON.stringify(list),{level:9,memLevel:6}).toString('base64').length;
   // Bound the six new script-free lessons and two job descriptions
   // separately. Retain the previous budgets for the earlier catalog.
-  const priorDrawings=plain.filter(row=>!['finishcel','multiplane'].includes(row[0]));
-  const drawingJobs=bytes(payload)-compressed(priorDrawings);
+  const earlier=plain.filter(row=>row[0]!=='framecamera');
+  const cameraJob=bytes(payload)-compressed(earlier);
+  assert.ok(cameraJob>0&&cameraJob<560);
+  const priorDrawings=earlier.filter(row=>!['finishcel','multiplane'].includes(row[0]));
+  const drawingJobs=compressed(earlier)-compressed(priorDrawings);
   assert.ok(drawingJobs>0&&drawingJobs<1300);
   const priorPoses=priorDrawings.filter(row=>row[0]!=='posecrew');
   const poses=compressed(priorDrawings)-compressed(priorPoses);
@@ -160,12 +163,12 @@ test('the offline planner includes a fixed directory, two protected inline resou
   for(const entry of prior)for(const job of entry[7])job.length=2;
   const extraLinks=assigned-compressed(prior);
   assert.ok(extraLinks>0&&extraLinks<6200);
-  assert.ok(index-extraLinks-artJobs-postJobs-rehearsal-poses-drawingJobs<26000);
+  assert.ok(index-extraLinks-artJobs-postJobs-rehearsal-poses-drawingJobs-cameraJob<26000);
   // Before workflow support the two inline resources measured 47,363
   // bytes. Limit their combined growth to less than 8 kB.
   assert.ok(resources<55363);
   assert.ok(bytes(html)-expansion-additional-artLessons-postLessons-methods-drawingLessons-index-resources+47363<440000);
-  const beforeDrawings=bytes(html)-drawingLessons-drawingJobs;
+  const beforeDrawings=bytes(html)-drawingLessons-drawingJobs-cameraJob;
   const priorCatalog=beforeDrawings-methods-rehearsal-poses;
   const previous=priorCatalog-postLessons-postJobs;
   assert.ok(previous-artLessons-artJobs<510000);

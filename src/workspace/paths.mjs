@@ -49,6 +49,7 @@ export function startingFormat(brief,fallback){
 const cues=[
   [/\b(?:project look|palette team|make a look|visual treatment|look development)\b/iu,'lookdev'],
   [/\b(?:animation clean ?up|cel clean ?up|clean ?up (?:animation|drawings)|inbetween(?:s|ing)?|ink and paint|hand drawn effects|2d effects|animation check(?:er|ing)?|animation retake\w*)\b/iu,'finishcel'],
+  [/\b(?:camera key(?:frame)?s?|key (?:a |the )?camera|camera team|lens and focus|truck and dolly|dolly and focus)\b/iu,'framecamera'],
   [/\b(?:multi ?plane(?: camera)?|parallax (?:shot|camera|layers)|background painting|painted background|background painter|layered shot)\b/iu,'multiplane'],
   [/\b(?:(?:cartoon|anime|drawn|animated|2d) (?:pair|partners|exchange|duet|handoff)|(?:two|2) (?:animated|cartoon|anime|drawn) (?:actors|characters|performers)|(?:two|2) (?:actors|characters|performers) in (?:a |an )?(?:cartoon|anime|hand drawn|2d animation))\b/iu,'draw duet'],
   [/\b(?:anime|cartoon|2d animat\w*|hand.drawn|cel animation)\b/iu,'draw cel'],

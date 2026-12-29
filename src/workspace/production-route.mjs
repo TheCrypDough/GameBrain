@@ -87,6 +87,8 @@ const plans={
     'Try the pose in a moving action and keep both elbows clear at interruption.'),
   finishcel:via('cel-animator','timing','animation-checker','clock retake','editor',
     'Keep the approved hold and check the frame on either side of the cut.'),
+  framecamera:via('animation-layout-artist','layout','compositor','focus blur edge','editor',
+    'Watch the approach and the cut. Keep the same visual target readable in both.'),
   multiplane:via('film-director','intent','playable-film-assembly-specialist','skip rejoin','controls-designer',
     'Compare the first valid movement after watching the shot and skipping it.'),
   acting:via('film-director','intent','gameplay-animator','marker resume','playability-specialist',

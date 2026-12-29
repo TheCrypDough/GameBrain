@@ -910,7 +910,7 @@ test('extended production plans cover all formats, people and teams with real ba
   const roles=[...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])];
   const teams=startingTeams(workflows.values()),catalog=workflowCatalog();
   assert.deepEqual(teams,startingTeams(catalog.workflows));
-  assert.equal(teams.length,89);
+  assert.equal(teams.length,90);
   assert.deepEqual(teams.find(t=>t.key==='playhero').steps.slice(1,4),['draw','sprites','scroll']);
   assert.ok(teams.find(t=>t.key==='sprites').steps.includes('pixel'));
   assert.equal(new Set(teams.map(t=>t.key)).size,teams.length);
@@ -948,6 +948,7 @@ test('match the work itself, respect exclusions and merge teams before delivery'
   assert.equal(matches('Shape one 3D pose.')[0],'posecrew');
   assert.equal(matches('Check the inbetweens and animation cleanup before ink and paint.')[0],'finishcel');
   assert.equal(matches('Use a multiplane camera on a layered shot.')[0],'multiplane');
+  assert.equal(matches('Direct a camera key.')[0],'framecamera');
   assert.equal(matches('Try the body language with the facial acting.')[0],'acting');
   assert.equal(matches('Direct a quadruped gait and creature motion.')[0],'creaturemotion');
   assert.equal(matches('Try dialogue cleanup and spatial audio.')[0],'soundpost');
@@ -1057,7 +1058,7 @@ test('choose a starting team on a phone, undo a change and review before dispatc
     await el('title').fill('Cast and crew');
     const browse=()=>el('results').locator('summary').tap();
     await browse();
-    assert.equal(await el('result').locator('option').count(),89);
+    assert.equal(await el('result').locator('option').count(),90);
     await el('find').fill('no-such-result-in-the-roster');
     assert.ok(await el('example').isHidden());
     await el('find').fill('anime');
