@@ -507,6 +507,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'light-table/editor.mjs','light-table/view.mjs','light-table/pictures.mjs','light-table/file.mjs','light-table/sequence.mjs',
   'light-table/directions.mjs','light-table/spacing.mjs',
   'light-table/compare.mjs','light-table/reading.mjs','light-table/request.mjs',
+  'light-table/held-pace.mjs',
   'sheets/editor.mjs','sheets/actor.mjs','sheets/paper.mjs','sheets/subjects.mjs',
   'sheets/packet.mjs','sheets/project.mjs','sheets/motion.mjs',
   'studio-request.mjs','light-table/project.mjs',

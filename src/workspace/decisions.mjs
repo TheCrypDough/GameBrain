@@ -6,7 +6,7 @@ export const lockLimit=8;
 const fail=()=>{throw new StudioError('Choose distinct, editable fields. Keep each decision on one line within its limit.');};
 export function decisionFields(plan){
   return seats(plan).map(seat=>({...seat,fields:seat.fields.filter(([k])=>
-    !['check','handoff','reason'].includes(k)&&!(seat.shape==='animation'&&k==='timing'))}));
+    !['check','handoff','reason'].includes(k)&&!((seat.shape==='animation'||plan.pace&&seat.shape==='miniatureMotion')&&k==='timing'))}));
 }
 // Only labels and limits are needed in the browser. Keep the authoritative
 // field format, role permissions and validation here on the host.

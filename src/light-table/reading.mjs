@@ -1,3 +1,4 @@
+import {paceLine} from './held-pace.mjs';
 import {at,timeline} from './sequence.mjs';
 import {fitPictures} from './spacing.mjs';
 
@@ -5,12 +6,14 @@ import {fitPictures} from './spacing.mjs';
 // Only describe the exact holds and optionally a coarse creator-selected
 // comparison. Never place take IDs, images, notes or titles in the request.
 export const movementLimit=420;
-export function baseline(fps,holds,purpose='alternative'){
+export function baseline(fps,holds,purpose='alternative',pace){
   const total=holds.reduce((a,b)=>a+b,0);
   const actions=holds.length;
   if(purpose!=='alternative'&&purpose!=='review')throw new Error('Choose how to review the motion.');
-  const aim=purpose==='alternative'?'Change the holds to propose a distinct rhythm. Keep the same step count.':'Review this rhythm.';
-  return `Current timing · ${actions} steps at ${fps} fps, ${total} frames. Holds · ${holds.join(actions>16?',':', ')}. ${aim}`;
+  const aim=purpose==='alternative'?
+    (pace?'Try a distinct rhythm on open holds.':'Change the holds to propose a distinct rhythm. Keep the same step count.'):'Review this rhythm.';
+  const summary=`Current timing · ${actions} steps at ${fps} fps, ${total} frames. Holds · ${holds.join(actions>16?',':', ')}. ${aim}`;
+  return pace?summary+'\n'+paceLine(pace):summary;
 }
 export function observation(code,count){
   if(code==='')return '';

@@ -1,3 +1,4 @@
+import {paceLine} from './held-pace.mjs';
 import {compareDesk} from './compare.mjs';
 import {fitPictures} from './spacing.mjs';
 import {get} from './view.mjs';
@@ -13,21 +14,21 @@ export function proposals(change,getState,pause){
     const el=document.createElement(tag);el.textContent=value;return el;
   };
   const draw=()=>{
-    const {poses,fps,frames,crew}=selected(),{exposures}=current;
-    const notes=selected().notes;
+    const {poses,fps,frames,crew,pace}=selected(),{exposures}=current;
+    const notes=[...(pace?['Your direction · '+paceLine(pace)]:[]),...selected().notes];
     get('registration').hidden=!notes.length;
     get('registration').textContent=notes.join(' ');
     const count=exposures.length,fit=fitPictures(selected(),count);
     const ready=fit&&fit.every((p,i)=>p.hold===exposures[i].hold)&&fps===current.fps;
     get('compare').disabled=!fit;
     get('accept').disabled=!fit||ready&&credit?.mission===selected().mission;
-    get('next-picture').textContent=count<poses.length?
+    get('next-picture').textContent=pace&&!fit?`Use exactly ${pace.count} pictures for this fixed hold.`:count<poses.length?
       `Next picture · ${count+1} of ${poses.length} · ${poses[count].note}`:
       count>frames?`${count} pictures need at least ${count} frames. Try a longer proposal.`:
       ready?'Your timing matches the Animator.':`${count} pictures · ${poses.length} planned actions`;
     const original=`${current.frames} frames at ${current.fps} FPS`;
     const offer=`${frames} frames at ${fps} FPS`;
-    get('difference').textContent=count<poses.length?`Add ${poses.length-count} more to try ${offer}.`:
+    get('difference').textContent=pace&&!fit?'Restore the original step count to compare.':count<poses.length?`Add ${poses.length-count} more to try ${offer}.`:
       ready?offer:`Current · ${original}   /   Proposed · ${offer}`+(count>poses.length&&fit?' · Extra pictures divide the longest holds.':'');
     let frame=0;
     get('call-sheet').replaceChildren(...(fit??poses).map(({hold,note,count,part})=>{

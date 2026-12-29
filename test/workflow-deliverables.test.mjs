@@ -1271,7 +1271,7 @@ test('a playable decision uses private settings, six distinct handoffs and only 
 test('a saved take goes to the animation team as reviewed text and comes back for a timed comparison',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
   const {s,p,runner,worker,packets,scopeId}=await localCrewHost(t,'miniature',false,'mission',data=>{
-    if('timing' in data)data.timing={fps:12,poses:[{name:'Settle',hold:1},{name:'Drop',hold:5},{name:'Rest',hold:3}]};
+    if('timing' in data)data.timing={open:[1,3],names:['Settle','Drop','Rest']};
   });
   const storageDirectory=await mkdtemp(join(tmpdir(),'gb-timing-'));
   t.after(()=>rm(storageDirectory,{recursive:true,force:true,maxRetries:3}));
@@ -1301,11 +1301,28 @@ test('a saved take goes to the animation team as reviewed text and comes back fo
   await el('motion-purpose').selectOption('review');
   assert.match(await el('motion-packet').textContent(),/Review this rhythm/);
   await el('motion-purpose').selectOption('alternative');
+  await el('motion-step').selectOption('2');
+  assert.equal(await el('motion-hold').inputValue(),'2');
+  assert.match(await el('motion-right-label').textContent(),/Step 2/);
+  await el('motion-hold').fill('');
+  await el('hold').fill('3');await el('hold').press('Enter');
+  assert.ok(await el('motion-hold').isDisabled());
+  await el('undo').tap();
+  assert.equal(await el('motion-hold').inputValue(),'');
+  assert.ok(await el('motion-plan').isDisabled());
+  await el('motion-hold').fill('241');
+  assert.ok(await el('motion-plan').isDisabled());
+  await el('motion-hold').fill('7');
+  assert.match(await el('motion-packet').textContent(),/Keep 24 fps and step 2 at 7 frames/);
   const preview=await el('motion-packet').textContent();
   assert.match(preview,/100%/);assert.match(preview,/2, 2, 2/);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   const submit={request:randomUUID(),question:'Compare.',timing:'unrelated',reading:'',purpose:'review'};
   assert.equal((await page.request.post(clip+'/brief',{headers:{origin},form:submit})).status(),400);
+  const {baseline}=await import('../src/light-table/reading.mjs');
+  const plain=baseline(24,[2,2,2],'review');
+  for(const fields of [{step:2,hold:3},{step:2},{step:4,hold:1},{step:1,hold:0}])
+    assert.equal((await page.request.post(clip+'/brief',{headers:{origin},form:{...submit,timing:plain,...fields}})).status(),400);
   await page.route(clip+'/brief',async route=>{
     const res=await route.fetch();await route.fulfill({response:res,json:{}});
   },{times:1});
@@ -1317,6 +1334,7 @@ test('a saved take goes to the animation team as reviewed text and comes back fo
   const id=page.url().split('/').at(-1),book=s.workflows;
   const saved=book.open(p,id);
   assert.equal(saved.version,1);assert.equal(saved.plan.motionTake,meta.id);
+  assert.deepEqual(saved.plan.pace,{fps:24,count:3,step:2,hold:7});
   assert.equal(saved.plan.brief,preview);
   assert.deepEqual(book.details(p,id).threads,[]);
   const reviewDraft=studioWorkReview(s,p,'workflow.'+id);
@@ -1327,15 +1345,21 @@ test('a saved take goes to the animation team as reviewed text and comes back fo
   for(let i=0;i<16&&await worker.tick();i++)await runner.stop();
   for(const secret of [meta.id,meta.name,storageDirectory,'.gbframes'])
     assert.ok(!JSON.stringify(packets).includes(secret));
+  assert.deepEqual(packets.filter(q=>q.frameSchedule).map(q=>q.frameSchedule),
+    [{fps:24,first:0,last:10,exposures:[
+      {action:'Settle',first:0,last:0},{action:'Drop',first:1,last:7},{action:'Rest',first:8,last:10}
+    ]}]);
   await page.reload();
   const link=root+'/content/frames/animate/'+meta.id+'?from='+id;
   await page.locator('a[href="'+link+'"]').first().tap();await el('play-level').waitFor();
   await el('compare').tap();
-  await el('compare-clock').fill('500');
+  assert.match(await el('compare-fixed').textContent(),/step 2 at 7 frames/);
+  assert.match(await el('compare-steps').locator('button').nth(1).textContent(),/Fixed/);
+  await el('compare-clock').fill('600');
   assert.match(await el('original-at').textContent(),/End · Step 3/);
   assert.match(await el('alternate-at').textContent(),/Step 2/);
   await el('compare-steps').locator('button').last().tap();
-  assert.match(await el('alternate-at').textContent(),/Frame 6/);
+  assert.match(await el('alternate-at').textContent(),/Frame 8/);
   assert.ok(await el('compare-time').evaluate(node=>node.scrollWidth<=node.clientWidth));
   await el('compare-close').tap();assert.equal(await el('hold').inputValue(),'2');
   await el('compare').tap();await el('compare-adopt').tap();
@@ -1345,7 +1369,7 @@ test('a saved take goes to the animation team as reviewed text and comes back fo
   await el('keep').getByLabel('Take name').fill('A longer pause');
   await el('commit').tap();await page.waitForURL(u=>!u.pathname.endsWith(meta.id));
   const edit=s.lightTakes.open(p,s.lightTakes.list(p)[0].id);
-  assert.equal(edit.mission,turn);assert.equal(edit.parent,meta.id);assert.equal(edit.frames,9);
+  assert.equal(edit.mission,turn);assert.equal(edit.parent,meta.id);assert.equal(edit.frames,11);assert.equal(edit.fps,24);
   assert.equal(edit.version.id,s.lightTakes.open(p,meta.id).version.id);
   assert.deepEqual(errors,[]);
 });
