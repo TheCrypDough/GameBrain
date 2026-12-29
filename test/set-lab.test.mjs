@@ -251,6 +251,29 @@ test('change a shot on a phone, compare two meshes and keep a local plate off th
   await start('vstage');
   await page.locator('[data-vr=start]').click();
   await field('width').fill('1300');
+  const mode=id=>page.locator('[data-screen="'+id+'"]');
+  await mode('both').click();
+  const screens=page.locator('.rl-matched');
+  assert.equal(await screens.locator('canvas').count(),2);
+  assert.ok(await screens.evaluate(el=>{
+    const [a,b]=el.querySelectorAll('canvas');
+    return a.toDataURL()!==b.toDataURL();
+  }));
+  await mode('wipe').click();
+  await mode('reveal').locator('input').fill('35');
+  assert.equal(await screens.evaluate(el=>el.style.getPropertyValue('--split')),'35%');
+  const originalSize=page.viewportSize();
+  const bounds=async()=>screens.locator('canvas').evaluateAll(nodes=>nodes.map(node=>{
+    const {width,height,x,y}=node.getBoundingClientRect();
+    return [width,height,x,y];
+  }));
+  for(const width of [375,800,805,1180]){
+    await page.setViewportSize({width,height:812});
+    const [one,two]=await bounds();
+    assert.ok(one[0]>110&&one[1]>50);
+    assert.deepEqual(one,two,'Same camera window at '+width);
+  }
+  await page.setViewportSize(originalSize);
   assert.match(await get('caption').innerText(),/Exposed/);
   await get('ideas').getByRole('button',{name:/Limit travel/}).click();
   assert.match(await get('caption').innerText(),/covers/);
@@ -261,6 +284,8 @@ test('change a shot on a phone, compare two meshes and keep a local plate off th
   assert.equal(await field('travel').inputValue(),'160');
   await page.locator('[data-vr=end]').click();
   await page.locator('[data-vr=discard]').click();
+  assert.ok(await screens.isHidden());
+  assert.equal(await page.locator('.stl-glass [data-rl=frame]').count(),1);
   await get('save').click();
   await page.waitForURL(u=>!u.pathname.endsWith('exposure'));
   const kept=s.workflows.exposure.inspect(p,new URL(page.url()).pathname.split('/').at(-1));

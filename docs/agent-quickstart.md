@@ -43,6 +43,14 @@ After the leads reply, choose **Try both openings** in the idea room. Start on t
 
 In your project open **Workspace** and browse all workflows. Search for a craft like animation. Choose **Crew** beside a workflow. Read the assignment, then select a person under **Receives from** or **Passes to** to follow a decision. On a phone use **Crew member** to switch roles. Try **Individual assignment** to work with one person in a new tab, or **Use workflow** to edit the team and choose the fields you want them to share. [See an example with animation and sound](specialist-roster.md#studio-organization).
 
+## Try an edit with several specialists
+
+In **Workspace**, choose **Direct an anime cut**. Save the assignment and open **Budget an anime cut**. Choose **Ask for an edit**. Give the Anime Episode Director, Animator and Editor the same goal. One example is to hold a glance long enough to read before a quick reaction. Keep the duration and frame rate fixed. Set a different focus for each person, such as the opening hold, motion burst and drawing budget. Leaving the focus open lets them recommend the same change.
+
+Check the shared text and recipients. A prepared assignment waits for you in **Canvas**. A mission needs an available model and project permissions. Review the model for each person before sending. A role can ask for input, and an unconstrained role can recommend the original. Return to the assignment to try one suggestion, compare two, or combine compatible changes. The editor checks the combined result against your chosen requirement. A correction can go to a single person. The original stays available.
+
+In a comparison, use **View both** or drag the slider under **Wipe A / B**. Motion’s **First picture change** checks rendered images at matching frame numbers within the shared length. Different playback rates can show the same pictures. In Rule Lab, **See both steps** follows the selected version’s step. The other side holds its last step when it ends sooner. The active side receives your inputs and supplies saves and exports. You can also start a comparison yourself without a model.
+
 ## Try your own story first
 
 Once Studio is open, start with **Explore this idea**. Open **Rehearse your idea** beside the team conversation. Enter a moment, one clue, two actions and their consequences. **Watch cut** follows the ending you pick. **Play choices** lets you skip the opening and try either ending. **Save as a proposal** opens your take in Story lab. To use an approved book passage, start with **Manuscript**.

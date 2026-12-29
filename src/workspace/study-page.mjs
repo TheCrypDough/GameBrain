@@ -1,10 +1,19 @@
 import {studioCheck} from './study-check.mjs';
 import {editorRequest} from './study-edit-page.mjs';
 
-export function previewSwitch(){
-  return `<div class="rl-v-row rl-v-quick" role="group" aria-label="Switch at this position" data-quick hidden>
-    <button type="button" aria-pressed="false" data-see="A">View A</button>
-    <button type="button" aria-pressed="false" data-see="B">View B</button>
+export function previewSwitch(steps=false){
+  return `<div class="rl-compare-controls" data-quick hidden>
+    <div class="rl-v-row rl-v-quick" role="group" aria-label="Switch at this position">
+      <button type="button" aria-pressed="false" data-see="A">View A</button>
+      <button type="button" aria-pressed="false" data-see="B">View B</button>
+    </div>
+    <div class="rl-v-row" role="group" aria-label="Compare at this position">
+      <button type="button" aria-pressed="false" data-screen="both">${steps?'See both steps':'View both'}</button>
+      ${steps?'':'<button type="button" aria-pressed="false" data-screen="wipe">Wipe A / B</button>'}
+    </div>
+    ${steps?'':`<label data-screen="reveal" hidden>A<input type="range" min="0" max="100" value="50" aria-label="Reveal A from the left">B</label>`}
+    <button type="button" data-screen="first" hidden>First picture change</button>
+    <small data-screen="message" role="status"></small>
   </div>`;
 }
 

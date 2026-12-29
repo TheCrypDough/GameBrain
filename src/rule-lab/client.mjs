@@ -19,7 +19,17 @@ function start(root){
     if(answer)answer.open=false;
     if(get('share'))get('share').checked=false;
     refresh(position);
-  },form);
+  },form,{
+    steps:true,source:get('demo'),
+    check:settings=>verify(key,settings),last:item=>item.timeline.length-1,
+    label:(item,n)=>'Step '+(n+1)+' · '+item.timeline[n].label,
+    paint(target,item,n){
+      const caption=draw(item,n,target,document.createElement('div'));
+      for(const button of target.querySelectorAll('button'))button.disabled=true;
+      target.append(el('p','rl-outcome',caption));
+    },
+    redraw:()=>show(position)
+  });
   function review(){versions.sync();form.review();}
   function show(at){
     const {timeline}=trial,last=timeline.length-1;
@@ -33,6 +43,7 @@ function start(root){
     get('back').disabled=!position;
     get('next').disabled=position===last;
     get('caption').textContent=draw(trial,position,get('demo'),get('actions'));
+    versions.paint(position);
   }
   function refresh(at){
     replace.checked=false;
@@ -64,8 +75,8 @@ function start(root){
       answer.hidden=!proof;
       get('solution').textContent=proof;
     }
-    show(at??(['puzzle','racing'].includes(key)?trial.timeline.length-1:0));
     review();
+    show(at??(['puzzle','racing'].includes(key)?trial.timeline.length-1:0));
   }
   function restore(){
     for(const [name,value] of Object.entries(initial))input(name).value=value;
