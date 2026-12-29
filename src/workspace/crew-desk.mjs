@@ -8,6 +8,7 @@ import {workflows} from './workflows.mjs';
 import {briefLimit} from './suggest.mjs';
 import {selectedParts,sourceParts} from './handoff.mjs';
 import {leadReviews} from './lead-reviews.mjs';
+import {exactComparison} from './collect.mjs';
 
 function speaker(id){return findSpecialist(id).name;}
 
@@ -27,7 +28,8 @@ function workItem(label,address,source,details){
       if(task.state!=='completed'||!task.contribution||delivered.has(task.role))continue;
       const parts=sourceParts({entry:{plan:{}},threads:[{...row,tasks:[task]}]});
       if(parts.length){
-        item.answers.push({mission:row.mission,role:task.role,parts:parts.map(p=>({...p,source}))});
+        item.answers.push({mission:row.mission,role:task.role,...exactComparison(details,row,task),
+          parts:parts.map(p=>({...p,source}))});
         delivered.add(task.role);
       }
     }

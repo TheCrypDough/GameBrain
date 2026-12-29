@@ -10,7 +10,7 @@ import {lineupReplies,gather,sheetReplies} from './collect.mjs';
 import {fingerprint} from '../subscriptions/host.mjs';
 import {crewDesk} from './crew-desk.mjs';
 import {crewCollaborations} from './crew-work.mjs';
-import {staffing} from './staff-store.mjs';
+import {staffing,samePair} from './staff-store.mjs';
 import {playReviews} from '../rule-lab/review-store.mjs';
 import {ruleGames} from '../rule-lab/game-store.mjs';
 import {ruleTrials} from '../rule-lab/store.mjs';
@@ -390,7 +390,11 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
         }
       }
       if(plan.teach)check(!Object.hasOwn(body,'stage'),'Save this lesson outside the production lineup.');
-      if(plan.need)check(!Object.hasOwn(body,'stage'),'Save this question outside the production lineup.');
+      if(Object.hasOwn(body,'stage')){
+        const assigned=staff.options(p,body.stage?.id);
+        check(samePair(assigned,plan.need),assigned?'Keep both original options here. Restaff a copy to change them.':
+          'Save this question outside the production lineup.');
+      }
       if(hasInputs){
         check(parent!==null,'Choose a previous workflow.');
         // Retried saves must work even when a newer mission has pushed
@@ -457,7 +461,8 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
       const pool=fromSheet?sheetBrief(p,workflow,sheet):replies(p,lineup);
       const {inputs,key,parent,stage}=gather(pool,to,take);
       if(fromSheet)inputs.forEach((part,i)=>{if(directions.includes(take[i]))part.direction=true;});
-      const plan=definition(prepared(standard(key,brief,media)));
+      const options=stage&&staff.options(p,stage.id);
+      const plan=definition(prepared(options?individualPlan(key.slice(1),brief,false,options):standard(key,brief,media)));
       plan.inputs=inputs;
       plan.collection=signature;
       check(draft(plan).question.length<=specialistMessageLimit,

@@ -67,7 +67,7 @@ function fieldReview(council,base,e){
 
 // Do not infer votes from free text. Only current structured replies to
 // the exact question and ordered pair can appear side by side.
-function compareOptions(groups,base,e){
+export function compareOptions(groups,base,e){
   const topics=Map.groupBy(groups.filter(g=>g.comparison),({comparison:{brief,optionA,optionB}})=>
     JSON.stringify([brief,optionA,optionB]));
   function reply({workflow,position,parts,comparison}){

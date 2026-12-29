@@ -9,6 +9,11 @@
 .ws [data-clock]:not([hidden]) { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:12px;align-items:end }
 .ws [data-clock] input { width:100%;min-width:0;font-variant-numeric:tabular-nums }
 .ws [data-precise-help] { margin-block:8px 14px }
+.ws .ws-ab-brief {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px 24px;overflow-wrap:anywhere}
+.ws .ws-ab-brief p {display:flex;gap:12px;align-items:baseline;margin:0;padding:10px 0;border-top:1px solid var(--edge)}
+.ws .ws-ab-brief b {color:var(--aqua)}
+.ws [data-ab-options] {display:grid;gap:14px}
+.ws [data-precise][hidden],.ws [data-ab-options][hidden] {display:none!important}
 .ws :is(header,nav,section,div,ol,li,form,label,input,textarea,select,button,details) { min-width:0; max-width:100% }
 .ws :is(ol,li,p,h1,h2,h3,h4,details,summary,form,blockquote) { padding:0; margin:0; border:0; background:none }
 .ws :is(ol,li) {list-style:none}

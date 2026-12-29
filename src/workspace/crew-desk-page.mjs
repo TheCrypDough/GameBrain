@@ -1,4 +1,6 @@
-import {preciseOptions,timingBox} from './precise-page.mjs';
+import {compareOptions} from './collect-page.mjs';
+import {samePair} from './staff-store.mjs';
+import {optionSummary,preciseOptions,timingBox} from './precise-page.mjs';
 import {specialistTeams,studioLeadership,findSpecialist} from '../specialist-roster.mjs';
 import {approvalWording} from './claims.mjs';
 import {sourceKey} from './handoff.mjs';
@@ -55,6 +57,11 @@ export function briefingDesk({crew,groups},base,e){
   const people=crew.parts.flatMap(group=>group.steps.map(key=>key.slice(1)));
   const all=groups.flatMap(g=>g.tasks),attention=filter(all);
   const count=all.reduce((n,t)=>n+answerCount(t),0);
+  // Studio call numbers assignments across departments. A collaboration
+  // or a different question must never count as another person's answer.
+  const matching=crew.options?groups.filter(g=>g.lineup).flatMap(g=>g.tasks)
+    .flatMap((t,index)=>t.answers.filter(({comparison:c,role})=>role===t.address&&c?.brief===crew.brief&&
+      samePair(crew.options,{...c,type:'compare'})).map(answer=>({...answer,position:index+1,workflow:t.source.workflow}))):[];
   const options=roles=>roles.map(id=>`<option value="${id}">${e(label(id))}</option>`).join('');
   const others=[...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])]
     .map(r=>r.id).filter(id=>!people.includes(id));
@@ -65,6 +72,7 @@ export function briefingDesk({crew,groups},base,e){
       <a href="?connect=${crew.id}">Plan a collaboration →</a></div>
     <h1>Crew desk</h1>
     <p>${people.length} people · ${count} specialist ${count===1?'reply':'replies'} · ${attention} to check</p>
+    ${matching.length?compareOptions(matching,base,e):optionSummary(crew.options,e)}
     <div class="bd-grid">
       <div class="bd-main">
         <div class="sc-find">

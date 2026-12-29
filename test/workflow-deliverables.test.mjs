@@ -527,6 +527,107 @@ async function individualRound(t,people,brief='Private question from the owner.'
   return {...ctx,heads,crew,reviews,input};
 }
 
+test('a crew comparison on a phone keeps private sources behind and brings independent answers together across departments',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:37000},async t=>{
+  const {s,p,runner,worker,packets}=await localCrewHost(t,'board',false,'yolo');
+  const options={type:'compare',optionA:'Hold the camera',optionB:'Pan with the actor'};
+  const brief='Which view makes it easier to follow the entrance?';
+  const first=s.workflows.save(p,{request:randomUUID(),parent:null,
+    plan:{key:'solo',role:'animator',brief,need:options}});
+  const prior=s.workflows.save(p,{request:randomUUID(),parent:first.id,
+    plan:{key:'correct',task:null,stamp:null,text:'Private correction.'}});
+  const {page,errors}=await visit(t,s,p,prior.id,true,undefined,runner);
+  page.setDefaultTimeout(6500);
+  await page.locator('[data-ws-panel]').tap();
+  const at=k=>page.locator('[data-sc-'+k+']'),option=k=>page.locator('[data-option="'+k+'"]');
+  await at('task').waitFor();
+  assert.equal(await at('task').inputValue(),'compare');
+  assert.equal(await option('A').inputValue(),options.optionA);
+  assert.equal(await at('brief').inputValue(),brief);
+  assert.doesNotMatch(await page.locator('body').innerText(),/Private correction/);
+  await at('list').fill('Animator\nControls designer\nEditor');
+  await at('match').tap();
+  assert.match(await at('total').innerText(),/3 people/);
+  await option('B').fill('HOLD THE CAMERA');
+  assert.ok(await at('save').isDisabled());
+  await option('B').fill(options.optionB);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await at('save').tap();
+  await page.waitForURL(url=>url.searchParams.has('crew'));
+  assert.equal(s.missions.list(p,10).length,0);
+  const crew=new URL(page.url()).searchParams.get('crew');
+  const data=s.workflows.staff.open(p,crew);
+  assert.equal(data.parts.length,3);
+  assert.deepEqual(data.options,options);
+  const lineup=page.url().split('?')[0];
+  const screen=key=>lineup+'?'+key+'='+crew;
+  const slot=lineup.replace(/\/lineups$/u,'')+'?stage='+data.parts[0].id+'.1';
+  await page.goto(slot);
+  assert.equal(await option('B').inputValue(),options.optionB);
+  assert.equal(await option('B').getAttribute('readonly'),'');
+  const guarded=()=>page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
+  assert.ok(!await guarded());
+  await page.locator('#ws-brief').fill('Changed my mind');
+  assert.ok(await guarded());
+  await page.locator('#ws-brief').fill(brief);
+  assert.equal(await page.locator('[data-ws-preview]').textContent(),s.producer.room(p,data.parts[0].id,runner).rows[0].message.question);
+  await page.goto(screen('staff'));
+  assert.equal(await option('B').inputValue(),options.optionB);
+  await page.goto(screen('call'));
+  const get=k=>page.locator('[data-dc-'+k+']');
+  assert.match(await page.locator('.ws-ab-brief').innerText(),/Pan with the actor/);
+  await get('add').tap();
+  assert.equal(await page.locator('[data-dc-pick]:checked').count(),3);
+  const response=page.waitForResponse(r=>r.url().endsWith('/workspace/produce'));
+  await get('send').tap();
+  assert.ok((await response).ok());
+  for(let n=0;n<18&&await worker.tick();n++)await runner.stop();
+  await page.locator('[data-dc-started]').first().waitFor();
+  assert.equal(packets.filter(packet=>packet.alternatives).length,3);
+  assert.doesNotMatch(JSON.stringify(packets),/Private correction/);
+  await page.goto(screen('desk'));
+  const pair=page.locator('[data-rc-pair]');
+  assert.equal(await pair.count(),3);
+  await pair.first().tap();
+  await pair.last().tap();
+  assert.equal(await page.locator('[data-bd-pick]:checked').count(),4);
+  await page.locator('[data-rc-next]').tap();
+  assert.match(await page.locator('[data-bd-count]').innerText(),/4 of 6/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await pair.first().tap();
+  await pair.last().tap();
+  await page.goto(screen('leads'));
+  await page.locator('[data-lr-task]').selectOption('compare');
+  assert.equal(await option('B').inputValue(),options.optionB);
+  assert.deepEqual(errors,[]);
+});
+
+test('an A/B crew rejects swapped alternatives and keeps its pair on a handoff',async t=>{
+  const {s,p,runner,worker}=await localCrewHost(t,'board',false,'yolo');
+  const options={type:'compare',optionA:'Side light',optionB:'Overhead light'};
+  const brief='Which makes this movement easier to read?';
+  const people=specialistTeams.find(team=>team.lead.id==='technical-art-lead').specialists.slice(0,3).map(r=>r.id);
+  const staff=s.workflows.staff;
+  const crew=staff.save(p,{kind:'staff',title:'Clarity',brief,options,people,request:randomUUID(),reviews:[]});
+  const {id}=staff.open(p,crew).parts[0];
+  const current=s.producer.room(p,id,runner);
+  const manual={request:randomUUID(),parent:null,stage:{id,position:1,base:null},plan:{key:'solo',role:people[0],brief}};
+  assert.throws(()=>s.workflows.save(p,manual),{status:400});
+  assert.throws(()=>s.workflows.save(p,{...manual,plan:{...manual.plan,need:{...options,optionA:options.optionB,optionB:options.optionA}}}),{status:400});
+  const teams=current.rows.slice(0,2).map(({position,key,stamp})=>({position,stamp,method:'separate',
+    ...(position===2&&{after:{position:1,fields:[{role:people[0],field:'basis'}]}})}));
+  s.producer.submit(p,{lineup:id,request:randomUUID(),teams},runner);
+  for(let n=0;n<16&&await worker.tick();n++)await runner.stop();
+  const complete=s.producer.room(p,id,runner);
+  assert.ok(complete.rows.slice(0,2).every(row=>row.progress?.done===1));
+  const sent=s.workflows.open(p,complete.rows[1].work.id).plan;
+  assert.equal(sent.inputs[0].field,'basis');
+  assert.deepEqual(sent.need,options);
+  const basis=s.workflows.replies(p,id).groups[0].parts.find(f=>f.field==='basis');
+  const copy=s.workflows.combine(p,{request:randomUUID(),lineup:id,to:'stage-3',brief,take:[sourceKey(basis)]});
+  assert.deepEqual(copy.plan.need,options);
+});
+
 test('Lead reviews separate departments, preserve exact excerpts and deliver real independent choice requests',async t=>{
   const people=specialistTeams.find(team=>team.lead.id==='game-systems-lead').specialists.slice(0,7).map(r=>r.id);
   const {s,p,crew,heads,reviews,input,runner,worker,packets}=await individualRound(t,

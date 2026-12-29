@@ -1533,6 +1533,54 @@ test('the Producer binds each model and saves the complete selection or nothing'
   assert.throws(()=>send({...approved,teams:approved.teams.slice(0,1)}),{status:409});
 });
 
+test('a 222 Studio can restore open crews and a new crew comparison with its exact unstarted assignments',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-options-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
+  const from=join(root,'working'),archive=join(root,'archive'),to=join(root,'recovered');
+  await mkdir(join(from,'library'),{recursive:true});
+  const file=join(from,'studio.sqlite'),old=openStudio(file),p=create(old,'film');
+  const template={kind:'staff',title:'Two craft views',brief:'Which gesture reads at a distance?',
+    people:['animator','editor'],reviews:[],request:randomUUID()};
+  const original=old.workflows.staff.save(p,template);
+  old.close();
+  const fixture=new DatabaseSync(file);
+  fixture.exec('DROP TABLE crew_options; PRAGMA user_version=222;');
+  fixture.close();
+  const db=openStudio(file);
+  const options={type:'compare',optionA:'一 · Point above the head',optionB:'Two · Turn the head'};
+  const next={...template,options,request:randomUUID()};
+  let id;
+  try{
+    assert.equal(db.workflows.staff.save(p,template),original);
+    id=db.workflows.staff.save(p,next);
+  }finally{db.close();}
+  assert.equal((await backupStudio(from,archive)).schema,studioSchemaVersion);
+  await restoreStudioBackup(archive,to);
+  const restored=openStudio(join(to,'studio.sqlite'));
+  try{
+    const {staff}=restored.workflows;
+    assert.equal(staff.open(p,original).options,undefined);
+    assert.equal(staff.save(p,next),id);
+    assert.deepEqual(staff.open(p,id).options,options);
+    for(const part of staff.open(p,id).parts){
+      const room=restored.producer.room(p,part.id,{validateTask(){}});
+      assert.deepEqual(room.rows[0].plan.need,options);
+      assert.ok(!room.rows[0].work);
+    }
+  }finally{restored.close();}
+  // A damaged pair cannot become an open question after a restore.
+  const target=join(to,'studio.sqlite'),corrupt=new DatabaseSync(target);
+  corrupt.prepare('UPDATE crew_options SET option_a=? WHERE crew=?').run('',id);
+  corrupt.close();
+  const blocked=openStudio(target);
+  try{
+    const runner={validateTask(){}};
+    assert.throws(()=>blocked.workflows.staff.open(p,id),{status:409});
+    assert.throws(()=>blocked.producer.call.open(p,id,runner),{status:409});
+    assert.equal(blocked.workflows.staff.open(p,original).options,undefined);
+  }finally{blocked.close();}
+});
+
 test('a 213 Studio keeps old handoffs and restores a paused combined request with both sources',async t=>{
   const root=await mkdtemp(join(tmpdir(),'gb-join-'));
   t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));

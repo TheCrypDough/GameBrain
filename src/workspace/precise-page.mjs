@@ -5,13 +5,30 @@ export function preciseOptions(need){
     `<option value="${type}"${type===need?.type?' selected':''}>${answerKinds[type].label}</option>`).join('');
 }
 
-export function timingBox(need,room=false,e){
+export function optionSummary(need,e){
+  return need?.type==='compare'?`<div class="ws-ab-brief">
+    <p><b>A</b> <bdi>${e(need.optionA)}</bdi></p>
+    <p><b>B</b> <bdi>${e(need.optionB)}</bdi></p>
+  </div>`:'';
+}
+
+export function sharedQuestion(field,options,e,selected=false){
+  return `<label>What should each person do?
+    <select ${field}>
+      <option value="">Propose a direction</option>
+      <option value="compare"${selected?' selected':''}>Compare two options</option>
+    </select>
+  </label>
+  ${timingBox(options,false,e)}`;
+}
+
+export function timingBox(need,room=false,e,locked=false){
   const form=room?' form="tk-question"':'';
   const known=need?.type==='frame'&&preciseJob(need);
   return `<div data-precise${need?'':' hidden'}>
     <div data-ab-options${need?.type==='compare'?'':' hidden'}>
       ${['A','B'].map((label,i)=>`<label>Option ${label}
-        <input${form} type="text" data-option="${label}" dir="auto" maxlength="${optionLimit}" placeholder="${i?'Cut as the door closes':'Hold until the next sound'}" value="${need?.type==='compare'?e(need['option'+label]):''}">
+        <input${form} type="text"${locked?' readonly':''} data-option="${label}" dir="auto" maxlength="${optionLimit}" placeholder="${i?'Cut as the door closes':'Hold until the next sound'}" value="${need?.type==='compare'?e(need['option'+label]):''}">
       </label>`).join('')}
     </div>
     <label data-review-case${need?.type==='review'?'':' hidden'}>What must stay fixed?
