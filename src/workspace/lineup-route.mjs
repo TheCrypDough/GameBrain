@@ -25,7 +25,18 @@ export function lineupView(store,project,query){
   if(query.has('desk')){
     valid(query.size===1);
     const id=query.get('desk');
-    return {briefing:{...store.workflows.desk.open(p,id),study:store.workflows.comparisons.link(p,id)}};
+    const briefing=store.workflows.desk.open(p,id);
+    const study=store.workflows.comparisons.link(p,id);
+    if(study){
+      try{
+        const {proof}=store.workflows.comparisons.open(p,study.source,study.editor,id);
+        briefing.study={...study,proof};
+      }catch(error){
+        if(!(error instanceof StudioError))throw error;
+        briefing.unavailable=true;
+      }
+    }
+    return {briefing};
   }
   if(query.has('connect')){
     valid(query.size===1);

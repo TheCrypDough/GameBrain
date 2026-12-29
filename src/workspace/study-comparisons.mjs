@@ -83,10 +83,10 @@ export function studyComparisons(db,write,{rules,exposure,staff,desk}){
     const saved=JSON.parse(row.snapshot);
     check(saved?.key===key&&Array.isArray(saved.selected)&&row.stamp===sign(p,source,editor,crew,saved),
       'The saved comparison has changed. Restore the original copy.',409);
-    const {pair,rows}=studyFacts(key,saved.pair);
+    const {pair,rows,proof}=studyFacts(key,saved.pair);
     const options=alternatives(rows,saved.selected);
     check(samePair(options,crew.options),'Recheck the original options before using this comparison.',409);
-    const view={id,pair,options,brief:crew.brief};
+    const view={id,pair,options,proof,brief:crew.brief};
     if(receipt!==null){
       check(typeof receipt==='string'&&/^[a-f0-9]{64}$/u.test(receipt));
       const match=currentPicks(desk.open(p,id)).find(answer=>answer.receipt===receipt);

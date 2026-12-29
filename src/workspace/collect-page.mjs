@@ -4,6 +4,7 @@ import {passage,sourceKey} from './handoff.mjs';
 import {sourceLink} from './handoff-page.mjs';
 import {critiqueShelf} from './critique-page.mjs';
 import {briefLimit} from './suggest.mjs';
+import {studioCheck} from './study-check.mjs';
 
 const num=i=>String(i).padStart(2,'0');
 function destination({key}){
@@ -67,7 +68,7 @@ function fieldReview(council,base,e){
 
 // Do not infer votes from free text. Only current structured replies to
 // the exact question and ordered pair can appear side by side.
-export function compareOptions(groups,base,e,editor=''){
+export function compareOptions(groups,base,e,editor='',proof){
   const topics=Map.groupBy(groups.filter(g=>g.comparison),({comparison:{brief,optionA,optionB}})=>
     JSON.stringify([brief,optionA,optionB]));
   function reply({workflow,position,parts,comparison,receipt}){
@@ -77,6 +78,7 @@ export function compareOptions(groups,base,e,editor=''){
       <div class="ws-line"><strong data-rc-choice>${comparison.pick==='Need input'?'Needs input':'Option '+comparison.pick}</strong>
         <a href="${base}/workspace/${workflow}#team-work">${e(who)} ↗</a></div>
       <p dir="auto">${e(part('basis').value)}</p>
+      ${studioCheck(proof,comparison.pick,comparison,part('basis').value,e)}
       <p class="rc-observe" dir="auto"><strong>Proposed test</strong> ${e(part('check').value)}</p>
       <details>
         <summary>Trade-off and next step</summary>

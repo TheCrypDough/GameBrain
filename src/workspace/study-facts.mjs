@@ -1,3 +1,5 @@
+import * as T from 'three';
+import {outlineScan,overlapText} from '../set-lab/outline.mjs';
 import {studies,verify as rules} from '../rule-lab/checks.mjs';
 import {sheets,verify as motion} from '../exposure/sheets.mjs';
 import {sets,rehearse} from '../set-lab/plan.mjs';
@@ -54,7 +56,35 @@ function options(key,fields,a,b){
     return {name,label:row.label,A:describe(row.A),B:describe(row.B),personal:privateWords.has(name)};
   });
   if(rows.length)rows.push({name:'measurement',label:'Measured result',A:measured(key,a),B:measured(key,b)});
+  if(key==='lowmesh'&&rows.length){
+    const outline=({settings:values})=>{
+      const subject=values.sides+'-side near';
+      if(values.level==='hero')return subject+' reference (100%) at '+values.far/100+' m';
+      const {weakest,distance}=outlineScan(T,values);
+      return 'Min overlap '+overlapText(weakest.overlap)+' vs '+subject+' at '+distance+' m over 12 angles';
+    };
+    const budget=trial=>trial.scene.count>trial.settings.budget?'Over target by '+(trial.scene.count-trial.settings.budget):'Fits target';
+    rows.push({name:'budget-check',label:'Budget check',A:budget(a),B:budget(b)});
+    rows.push({name:'outline',label:'Far silhouette overlap',A:outline(a),B:outline(b)});
+  }
   return rows;
+}
+
+// Recompute from both private snapshots. Only rows the creator checked
+// go into an assignment. These annotations stay in the owner's Studio.
+function inspect(key,trial){
+  const v=trial.settings;
+  if(key==='lowmesh'){
+    const delta=trial.scene.count-v.budget;
+    const result=trial.scene.count+' triangles against a target of '+v.budget+'.';
+    if(delta>0)return {result,attention:'Over target by '+delta+' triangles.'};
+    return {result:result+' '+(delta?'Within target by '+(-delta)+' triangles.':'Exactly on target.')};
+  }
+  const result=measured(key,trial)+'.';
+  if(key==='vstage'&&trial.warn)return {result,attention:'The camera reveals an uncovered edge.'};
+  if(key==='platefit')return {result,attention:'Inspect the ground contact with the original photo locally.'};
+  if(key==='tactics'&&!trial.paths.some(path=>path.allowed))return {result,attention:'Neither route is legal with these settings.'};
+  return {result};
 }
 
 export function studyFacts(key,pair){
@@ -70,7 +100,7 @@ export function studyFacts(key,pair){
   if(!a.ok||!b.ok)throw new StudioError('Both puzzles need a reachable goal and at least one move.');
   const rows=options(key,def.fields,a,b);
   if(!rows.length)throw new StudioError(key==='puzzle'?'Change the puzzle setup. Attempts stay private.':'Make a change before starting a comparison.');
-  return {pair:{A:a.settings,B:b.settings},rows,title:def.title};
+  return {pair:{A:a.settings,B:b.settings},rows,title:def.title,proof:{A:inspect(key,a),B:inspect(key,b)}};
 }
 
 export function casting(key){

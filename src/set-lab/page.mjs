@@ -38,6 +38,26 @@ function transport(key){
     <div class="xs-phases">${names.map((name,i)=>`<button type="button" data-stl-jump="${i*12}">${name}</button>`).join('')}</div>`;
 }
 
+function outlinePanel(){
+  return `<details class="stl-diff" data-rl="measure">
+    <summary>Compare outlines at 12 angles</summary>
+    <p class="rl-note">Switch the inspection distance above. The lowest overlap shows where to look first.</p>
+    <div class="stl-scan" data-rl="scan" hidden>
+      <canvas width="480" height="540" data-rl="overlay" role="img"></canvas>
+      <div>
+        <strong data-rl="overlap"></strong>
+        <p data-rl="inspect"></p>
+        <div class="stl-key">
+          <span>Shared</span><span>Near only</span><span>Far only</span>
+        </div>
+        <button type="button" data-rl="jump-scan"></button>
+      </div>
+    </div>
+    <p data-rl="measure-note" role="status"></p>
+    <small>Same camera, one sample per pixel in the 480 × 540 split view. Overlap counts the shared area divided by the area covered by either mesh. Color and lighting are excluded.</small>
+  </details>`;
+}
+
 function previewExtras(key){
   if(key==='lowmesh')return `<label class="rl-check"><input type="checkbox" data-rl="far">Inspect at far distance</label>
     <label class="rl-check"><input type="checkbox" data-rl="ink">Silhouette</label>`;
@@ -79,6 +99,7 @@ export function setPage(info,base,e){
           </div>
           <p data-rl="error" role="alert"></p>
           <div data-rl="ideas" class="stl-ideas"></div>
+          ${key==='lowmesh'?outlinePanel():''}
           </div>
         </div>
       </div>

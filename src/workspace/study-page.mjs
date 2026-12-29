@@ -1,3 +1,5 @@
+import {studioCheck} from './study-check.mjs';
+
 export function previewSwitch(){
   return `<div class="rl-v-row rl-v-quick" role="group" aria-label="Switch at this position" data-quick hidden>
     <button type="button" aria-pressed="false" data-see="A">View A</button>
@@ -11,10 +13,11 @@ export function comparisonHistory(info,base,e){
   const data=info.reopen,answer=data?.answer;
   return `<aside class="rl-saved">
     ${data?`<div class="rl-saved-from">
-      <span>Private comparison · The crew reviewed text only</span>
+      <span>Private comparison · Reviewers see text only</span>
       <a href="${desk(data.id)}">Crew desk →</a></div>
       ${answer?`<p><strong>${e(answer.author)} suggested ${answer.pick}</strong></p>
       <p dir="auto"><strong>Proposed reason</strong> ${e(answer.basis)}</p>
+      ${studioCheck(data.proof,answer.pick,{...data.options,brief:data.brief},answer.basis,e)}
       <p dir="auto"><strong>Try this</strong> ${e(answer.test)}</p>`:''}
       <p data-rc-state role="status"></p>
       <details>
