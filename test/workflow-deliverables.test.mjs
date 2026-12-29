@@ -844,6 +844,41 @@ test('a playable decision uses private settings, six distinct handoffs and only 
   assert.deepEqual(errors,[]);
 });
 
+test('the player crew builds four editable actions from distinct replies and credits only matching choices',async t=>{
+  const links=suggestConnections(workflows.get('sprites'));
+  assert.equal(links.length,5);
+  const {s,p,saved,mission}=await exercise(t,{key:'sprites',limit:6,ordered:true,
+    brief:'An impatient courier stops in a moonlit street, then clears a broken bridge.',
+    passes:suggestedPasses(links),locks:[['concept-artist','character','Kitten']]});
+  const {crew,data:initial}=s.players.view(p,null,saved.id);
+  const data={...initial};
+  const options=crew.runs[0].people.flatMap(person=>person.settings);
+  assert.equal(options.length,7);
+  assert.equal(new Set(options.map(v=>v.task)).size,6);
+  const sources=options.map(x=>x.token);
+  for(const option of options)data[option.control]=option.value;
+  assert.equal(data.character,'Kitten');
+  const body={id:randomUUID(),name:'Ginger',parent:null,workflow:saved.id,sources,data};
+  assert.throws(()=>s.players.save(p,{...body,data:{...data,character:'Heron'}}),{status:409});
+  assert.equal(s.cels.page(p).rows.length,0);
+  const set=s.players.save(p,body);
+  assert.equal(set.credits.length,7);
+  assert.ok(set.credits.every(c=>c.mission===mission));
+  assert.ok(set.credits.find(c=>c.control==='character').held);
+  assert.deepEqual(s.players.save(p,body),set);
+  assert.equal(s.cels.page(p).rows.length,4);
+  const edit=s.players.save(p,{...body,id:randomUUID(),parent:set.id,data:{...data,character:'Heron'},
+    sources:options.filter(c=>c.control!=='character').map(c=>c.token)});
+  assert.equal(edit.credits.length,6);
+  assert.equal(edit.parent,set.id);
+  assert.deepEqual(s.players.open(p,set.id),set);
+  assert.notEqual(set.actor.run,edit.actor.run);
+  for(const id of Object.values(set.actor)){
+    const {clip}=s.cels.open(p,id);
+    assert.ok(clip.poses.length>=3&&clip.poses.every(p=>p.ink.length&&p.paint.length));
+  }
+});
+
 test('a location crew works from measurements and changes the selected shot without moving its neighbours',
  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:62000},async t=>{
   let lead,scene,indoor;

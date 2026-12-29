@@ -20,6 +20,7 @@ export function workDestination(project,key,id){
   if(key==='life')return {label:'Direct a household',path:'/levels?from='+id};
   if(key==='shooter')return {label:'First-person level',path:'/levels?from='+id};
   if(key==='stealth')return {label:'Stealth level',path:'/levels?from='+id};
+  if(key==='sprites')return {label:'Direct a player',path:'/levels?from='+id};
   if(key==='scroll')return {label:'Level Studio',path:'/levels?from='+id};
   if(key==='systems')return {label:'Systems lab',path:'/systems?from='+id};
   if(key==='combat')return {label:'Encounter Studio',path:'/encounters?from='+id};

@@ -1,10 +1,11 @@
 import {loadDrawing,frameAt} from './player-drawing.mjs';
 
 const moves={idle:'Standing',run:'Running',jump:'Jumping',fall:'Falling'};
-export function drawingDesk(root,{actor,rows,before},changed,fail){
+export function drawingDesk(root,{actor,rows,before,sets},changed,fail){
   const el=k=>root.querySelector('[data-lv-'+k+']');
   const path=root.dataset.project+'/cels',controls=el('casting');
   const preview=el('preview'),caption=el('action'),edit=el('edit-action'),more=el('older');
+  const players=new Map(),setChoice=el('set-choice'),moreSets=el('more-sets');
   const choices=new Map(),items=new Map(),cache=new Map();
   let selected=actor,cast=null,current='idle',loading=false,frame,start;
   function list(data){
@@ -31,6 +32,10 @@ export function drawingDesk(root,{actor,rows,before},changed,fail){
       select.value=selected?.[key]??'';
       select.disabled=key!=='idle'&&!selected;
     }
+    const match=selected&&[...players.values()].find(row=>Object.keys(moves).every(key=>row.actor[key]===selected[key]));
+    setChoice.value=match?.id??'';
+    el('set-link').hidden=!match;
+    if(match)el('set-link').href=root.dataset.project+'/levels?designer='+match.id;
     if(!selected?.[current])current='idle';
     const info=items.get(selected?.[current]);
     preview.hidden=el('replay').hidden=!cast;
@@ -117,6 +122,34 @@ export function drawingDesk(root,{actor,rows,before},changed,fail){
     }catch(error){fail(error.message);}
     finally{more.disabled=false;}
   };
-  list(rows);refresh();
+  function appendSets(batch){
+    for(const item of batch.rows){
+      if(players.has(item.id))continue;
+      players.set(item.id,item);setChoice.add(new Option(item.name,item.id));
+    }
+    el('player-sets').hidden=!players.size;
+    sets.before=batch.before;moreSets.hidden=!batch.before;
+  }
+  moreSets.onclick=async()=>{
+    moreSets.disabled=true;
+    try{
+      appendSets(await request(root.dataset.project+'/levels?morePlayers='+sets.before));refresh();
+      if(!sets.before)setChoice.focus();
+    }catch(error){fail(error.message);}
+    finally{moreSets.disabled=false;}
+  };
+  setChoice.onchange=async()=>{
+    const next=players.get(setChoice.value);
+    if(!next){refresh();return;}
+    loading=true;root.inert=true;
+    try{
+      const data=await request(root.dataset.project+'/levels?actions='+next.id);
+      list(data.rows);
+      loading=false;
+      if(await choose(data.actor))changed();
+    }catch(error){fail(error.message);refresh();}
+    finally{loading=false;root.inert=false;setChoice.focus({preventScroll:true});}
+  };
+  appendSets(sets);list(rows);refresh();
   return {choose,selection:()=>selected,cast:()=>cast,busy:()=>loading,stop};
 }

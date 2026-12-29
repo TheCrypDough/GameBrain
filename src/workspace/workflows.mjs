@@ -150,6 +150,19 @@ job('life','Play','levels','3d sims life simulation life sim relationships sched
     ['database-engineer','Set the rewind interval and give a specific check for replayed occupancy after loading.']
   ]);
 
+job('sprites','Play','levels','playable drawing hero player sprites run cycle takeoff landing',
+  'Draw a playable character','art-assets-lead',
+  'Make an original player readable at game size. Direct four actions for the same character.',
+  'Watch the feet when leaving a ledge. Can you tell rising from falling at a glance?',
+  [
+    ['character-development-specialist','Choose the expression and state what drives this player.'],
+    ['concept-artist','Give the character a recognizable silhouette.'],
+    ['color-gradients-specialist','Choose a palette that separates the actor from the level.'],
+    ['cel-animator','Show the character waiting for input.'],
+    ['sidescroller-specialist','Set the run rhythm and the shape of takeoff.'],
+    ['playability-specialist','Choose a readable falling pose and specify a landing test.']
+  ]);
+
 job('scroll','Play','levels','platformer sidescroller side scrolling side scroller jumps 2d platform game',
   'Build a side-scrolling level','game-systems-lead',
   'Teach a movement rule with a safe landing before testing it under pressure.',

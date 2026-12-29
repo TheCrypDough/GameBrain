@@ -23,6 +23,7 @@ export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,un
       busy=true;root.inert=true;pause();
       status.textContent='Saving…';error.textContent='';
       const result=await request(path,{id:pending.id,...draft});
+      if(result?.id!==pending.id)throw new Error('Unexpected save receipt. Keep this draft and try again.');
       carry?.(result.id);
       leaving=true;
       location.assign(path+'/'+result.id);

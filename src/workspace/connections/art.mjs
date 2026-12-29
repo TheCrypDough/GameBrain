@@ -81,6 +81,16 @@ export const art={
     'input-and-readability-specialist':['Check cues at their smallest size in the proposed grade.',
       ['color-direction-specialist','read'],['color-gradients-specialist','risk'],['colorist','look']]
   },
+  sprites:{
+    'concept-artist':['Give the motive a shape.',['character-development-specialist','want','feeling']],
+    'color-gradients-specialist':['Make the silhouette easy to spot.',['concept-artist','character','read']],
+    'cel-animator':['Let the character act while waiting.',
+      ['character-development-specialist','want','feeling'],['concept-artist','character']],
+    'sidescroller-specialist':['Carry the waiting pose into the stride.',
+      ['cel-animator','gesture','beat'],['concept-artist','read']],
+    'playability-specialist':['Distinguish the fall from the rise against the chosen background.',
+      ['sidescroller-specialist','takeoff','rhythm'],['color-gradients-specialist','contrast']]
+  },
   cel:{
     '2d-artist':['Separate the moving layers inside the planned frame.',
       ['animation-layout-artist','layout','limits']],

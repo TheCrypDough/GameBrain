@@ -61,6 +61,7 @@ const cues=[
   [/\b(?:npc|npcs)\b/iu,'characters'],
   [/\b(?:crafting|recipe\w*|material economy|progression)\b/iu,'systems'],
   [/\b(?:fps|first.person shooter|shooter)\b/iu,'shooter combat'],
+  [/\b(?:playable (?:cartoon|anime|drawing|sprite)|(?:player|animated) sprites?|(?:cartoon|anime|2d) platformer)\b/iu,'sprites scroll'],
   [/\b(?:side.?scroller|platformer)\b/iu,'scroll'],
   [/\b(?:life sim\w*|simulated lives)\b/iu,'life'],
   [/\b(?:rpg|role.playing|mmorpg)\b/iu,'quest'],
@@ -131,6 +132,7 @@ const focus={
   other:take('Explore one idea','@dreamer spark @independent-evidence-reviewer','Which assumption could change your mind? Make the smallest thing that would settle it.')
 };
 const topics=[
+  [/\b(?:playable (?:cartoon|anime|drawing|sprite)|(?:player|animated) sprites?|(?:cartoon|anime) platformer|run cycle)\b/iu,take('Play the drawings','@character-development-specialist sprites @playability-specialist','Can you tell the rise from the fall before touching the ground?')],
   [/\b(?:platformers?|side[- ]?scrollers?)\b/iu,take('Land a jump','@animator scroll @playability-specialist','Try the first gap on a keyboard and a touchscreen. Is the landing visible before the jump?')],
   [/\b(?:life sim\w*|household sim\w*|simulated lives)\b/iu,take('Test a shared routine','@character-development-specialist life @database-engineer','Can both characters recover from a missed appointment without losing their other goals?')],
   [/\b(?:rpg|role[- ]?playing|branching quest)\b/iu,take('Return after a decision','@game-writer quest @playability-specialist','Can the player refuse the offer, take either route and come back without getting paid twice?')],

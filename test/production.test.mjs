@@ -508,7 +508,8 @@ test('phone through desktop. Direct a test, bring the right team to Canvas, link
   const fits=()=>ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);
   await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
   await ui.goto(origin+base);
-  await one('a[href="'+home+'"]').first().click();
+  await one('details.pj-index > summary').click();
+  await one('details.pj-index a[href="'+home+'"]').click();
   await one('.pp-lineup button').first().waitFor();
   assert.equal(await one('.pp-lineup button').count(),4);
   assert.equal(await fits(),true);
