@@ -1,4 +1,4 @@
-import {studyPanel} from '../workspace/study-page.mjs';
+import {studyPanel,variationPanel,previewSwitch} from '../workspace/study-page.mjs';
 import {studies} from './checks.mjs';
 import {lockLimit} from '../workspace/decisions.mjs';
 
@@ -36,6 +36,7 @@ export function rulesPage(info,base,e){
         <section class="rl-picture" aria-label="Rule preview">
           <div class="rl-top"><strong data-rl="verdict"></strong><button type="button" data-rl="restore">${saved?'Revert':'Reset'}</button></div>
           <div class="rl-demo" data-rl="demo"></div>
+          ${previewSwitch()}
           <div class="rl-stats" data-rl="stats"></div>
           <div class="rl-transport" data-rl="transport" hidden>
             <button type="button" data-rl="back" aria-label="Previous step">←</button>
@@ -56,6 +57,7 @@ export function rulesPage(info,base,e){
       <section class="rl-inputs">
         <h2>${saved?'Saved settings':'Try your rules'}</h2>
         <p class="rl-note">${saved?'You can change these values and keep a new version.':'These example settings are independent of your brief. Change them to match your project.'}</p>
+        ${variationPanel()}
         <div class="rl-fields">${study.fields.map(control).join('')}</div>
         <p data-rl="error" role="alert"></p>
       </section>

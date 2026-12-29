@@ -54,14 +54,15 @@ export function studyReview(root,info,current,kinds){
       notice.textContent='This version already includes a shared solution. Check the sharing box or remove the fixed solution on the assignment first.';
     }else if(tooLong)notice.textContent='Shorten the settings for '+tooLong+'.';
     else if(rest.length+Object.keys(facts).length>lockLimit)notice.textContent='Remove a fixed field on the assignment first. You can keep up to '+lockLimit+'.';
+    else if(!get('single').closest('label').hidden&&!get('single').checked)notice.textContent='You have two versions. Confirm which one to save above.';
     else if(changed.length&&!replace.checked)notice.textContent='Compare the changes above, then confirm to save.';
     else{
       packet={settings:trial.settings,facts,...(kinds==='rules'?{solution}:{}),replace:!!(replace.checked&&changed.length),wire:!!wire?.checked};
       save.disabled=false;
     }
   }
-  for(const node of [share,wire,replace])if(node)node.onchange=()=>{
-    if(node!==replace)replace.checked=false;
+  for(const node of [share,wire,replace,get('single')])if(node)node.onchange=()=>{
+    if(node!==replace&&node!==get('single'))replace.checked=false;
     dirty=true;
     review();
   };

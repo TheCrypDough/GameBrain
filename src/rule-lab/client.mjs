@@ -1,3 +1,4 @@
+import {variationDesk} from '../workspace/study-pair.mjs';
 import {studyReview} from '../workspace/study-client.mjs';
 import {studies,defaults,verify} from './checks.mjs';
 import {draw,el} from './visuals.mjs';
@@ -13,7 +14,13 @@ function start(root){
   const replace=get('replace'),answer=get('answer'),feedback=get('error');
   let trial,position;
   const form=studyReview(root,info,()=>trial,'rules');
-  const {review}=form;
+  const versions=variationDesk(root,study.fields,()=>trial,values=>{
+    for(const f of study.fields)input(f.name).value=values[f.name];
+    if(answer)answer.open=false;
+    if(get('share'))get('share').checked=false;
+    refresh(position);
+  },form);
+  function review(){versions.sync();form.review();}
   function show(at){
     const {timeline}=trial,last=timeline.length-1;
     position=Math.min(last,Math.max(0,at));

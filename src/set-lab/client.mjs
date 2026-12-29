@@ -1,3 +1,4 @@
+import {variationDesk} from '../workspace/study-pair.mjs';
 import {sets,defaults,rehearse,fps,frames,improvements} from './plan.mjs';
 import {preview} from './preview.mjs';
 import {studyReview} from '../workspace/study-client.mjs';
@@ -28,6 +29,10 @@ function start(root){
   const jumps=[...root.querySelectorAll('[data-stl-jump]')];
   let trial,alternate,position=0,loop=null,view,photo=null;
   const review=studyReview(root,info,()=>trial,'set');
+  const versions=variationDesk(root,def.fields,()=>trial,values=>{
+    for(const f of def.fields)set(f.name,values[f.name]);
+    refresh();
+  },review);
   const values=()=>Object.fromEntries(def.fields.map(f=>[f.name,f.options?field(f.name).value:field(f.name).valueAsNumber]));
   function pause(){
     if(loop!==null)cancelAnimationFrame(loop);
@@ -106,6 +111,7 @@ function start(root){
     }catch(error){
       trial=null;get('error').textContent=error.message;
     }
+    versions.sync();
     review.review();
     get('glb').disabled=!trial;
     if(!trial)return unavailable('Adjust the controls to see the set.');

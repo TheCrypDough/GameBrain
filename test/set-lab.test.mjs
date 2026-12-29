@@ -206,10 +206,18 @@ test('change a shot on a phone, compare two meshes and keep a local plate off th
     return readFile(await (await ready).path());
   };
   await start('vstage');
+  await page.locator('[data-vr=start]').click();
   await field('width').fill('1300');
   assert.match(await get('caption').innerText(),/Exposed/);
   await get('ideas').getByRole('button',{name:/Limit travel/}).click();
   assert.match(await get('caption').innerText(),/covers/);
+  await page.locator('[data-vr=A]').click();
+  assert.equal(await field('travel').inputValue(),'300');
+  assert.equal(await page.locator('[data-set-fader=travel]').inputValue(),'300');
+  await page.locator('[data-vr=B]').click();
+  assert.equal(await field('travel').inputValue(),'160');
+  await page.locator('[data-vr=end]').click();
+  await page.locator('[data-vr=discard]').click();
   await get('save').click();
   await page.waitForURL(u=>!u.pathname.endsWith('exposure'));
   const kept=s.workflows.exposure.inspect(p,new URL(page.url()).pathname.split('/').at(-1));
