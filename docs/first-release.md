@@ -2301,9 +2301,21 @@ cross cliffs. Photo captures this camera without the map or buttons.
 Save a landscape version to keep the exact player, clothes and action.
 The browser game includes that appearance and movement without private
 names or take IDs. Review your character design before sharing. The
-terrain recipe, landscape flyover, GLB and native terrain exports stay
-separate. **Film here with actors** opens Film stage with the saved player
+terrain recipe, landscape flyover and terrain GLB stay separate. **Film here with actors** opens Film stage with the saved player
 as the lead. Place them at a stop and direct a fresh shot.
+
+**Play in Godot** can include the selected performer and the recorded
+opening independently. Uncheck **Include the selected player** to send
+only the location and any opening. The included player is a separate
+editable Player.glb with six animations. The in-place animation timing,
+hip height and stride lengths come from the selected take. The saved
+player's name and take ID stay in Studio.
+
+In Godot 4.8 import project.godot and press F5. Press C to change the
+player view, X to perform and V for the original location overview.
+The on-screen buttons also work with touch. Finishing or skipping an
+opening returns to play. Replay preserves the current camera, progress
+and weather time.
 
 ### Film a performance in a game landscape
 

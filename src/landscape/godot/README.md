@@ -2,6 +2,16 @@
 
 Unzip the folder and import project.godot in Godot 4.8. Let the first mesh import finish, then press F5 to play World.tscn. This project runs locally. No Studio server, account or model is required.
 
+## Play as a performer
+
+When exported with a player, Player.glb holds the actor and six in-place
+animations. Traveller.gd follows the collision body and reads the selected
+motion and stride from world.json. Press C to cycle through Follow,
+Portrait and First person. Drag or turn the view to see the character.
+Press X to perform the saved action or move to end it. In the air the
+character glides, and in deep water the character swims. The buttons on
+the display work with touch. The opening shows the unoccupied landscape.
+
 ## Find the three stops
 
 - Move with WASD. Click the world for mouse look or use the arrow keys. Esc releases the cursor.

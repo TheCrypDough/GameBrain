@@ -233,7 +233,9 @@ export function landscapeContent({project,crew,moves,cast=[],playerId,saved,hist
         </div>
       </div>
       <div class="ls-destination">
-        <div><h3>Play in Godot</h3><p>Start with a camera sequence or walk straight into the world. Includes collisions, weather and waves.</p></div>
+        <div><h3>Play in Godot</h3><p>Start with a camera sequence or walk straight into the world. Includes collisions, weather and waves.</p>
+          <label class="ls-intro"><input type="checkbox" data-ls-send-player disabled><span>Include the selected player and six animated actions</span></label>
+        </div>
         <div class="ls-out-buttons"><button type="button" class="quiet" data-ls-godot>Playable Godot project · ZIP</button></div>
       </div>
       <div class="ls-destination">

@@ -194,6 +194,7 @@ async function exportWorld(type){
   // are immutable snapshots replaced as units when controls change.
   try{
     const source={plan,grid,plants,surface,view:{...camera.current()},mode:el('layout').value,
+      ...(type==='godot'&&el('send-player').checked&&playerChoice()),
       land:{...data},clock:second,...(packaged&&el('opening').checked&&shots.length&&{opening:readShots({shots})})};
     if(type==='native')return await buildBlend(source,message);
     message.textContent=packaged?'Building your '+app+' project…':'Preparing geometry for this view…';
@@ -256,6 +257,8 @@ const playerChoice=()=>{
 if(el('player')){
   const updatePlayer=()=>{
     el('player-note').hidden=!el('player').value;
+    el('send-player').disabled=!el('player').value;
+    el('send-player').checked=!!el('player').value;
     for(const link of root.querySelectorAll('[data-ls-place]')){
       link.hidden=!el('player').value;
       if(!link.hidden)link.href=root.dataset.project+'/landscape/'+link.dataset.lsPlace+'?actor='+el('player').value;

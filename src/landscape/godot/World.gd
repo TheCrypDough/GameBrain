@@ -1,10 +1,13 @@
 extends Node3D
 
 const Opening = preload("res://Opening.gd")
+const Traveller = preload("res://Traveller.gd")
+var cast_member: Traveller
 const Explorer = preload("res://Explorer.gd")
 const Conditions = preload("res://Conditions.gd")
 var opening := Opening.new()
-var overlay := CanvasLayer.new()
+const RouteHud = preload("res://RouteHud.gd")
+var overlay := RouteHud.new()
 var skip := Button.new()
 var player := Explorer.new()
 var weather := Conditions.new()
@@ -32,6 +35,11 @@ func _ready() -> void:
 	add_child(player)
 	player.setup(weather)
 	player.restart(data)
+	if data.has("player"):
+		cast_member = Traveller.new()
+		add_child(cast_member)
+		cast_member.setup(player,data.player)
+		cast_member.lens().make_current()
 	add_child(opening)
 	opening.setup(data,weather)
 	make_marker()
@@ -64,32 +72,20 @@ func make_marker() -> void:
 	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(marker)
 
-func button(row: BoxContainer,title: String,fn: Callable) -> Button:
-	var node := Button.new()
-	node.text = title
-	node.custom_minimum_size = Vector2(118,54)
-	node.pressed.connect(fn)
-	row.add_child(node)
-	return node
-
 func make_hud() -> void:
 	add_child(overlay)
-	var panel := PanelContainer.new()
-	overlay.add_child(panel)
-	panel.position = Vector2(20,20)
-	var group := VBoxContainer.new()
-	panel.add_child(group)
-	group.add_child(summary)
-	summary.add_theme_font_size_override("font_size",22)
-	group.add_child(hint)
-	var row := HBoxContainer.new()
-	group.add_child(row)
-	button(row,"Face stop · G",face)
-	flight = button(row,"Fly · F",toggle_flight)
-	view = button(row,"View · V",toggle_view)
-	button(row,"Restart · R",restart)
+	overlay.setup(summary,hint)
+	overlay.button("Face stop · G",face)
+	flight = overlay.button("Fly · F",toggle_flight)
+	view = overlay.button("View · V",toggle_view)
+	overlay.button("Restart · R",restart)
+	if cast_member:
+		cast_member.hud = overlay
+		cast_member.view_button = overlay.button("Follow · C",change_camera)
+		cast_member.act_button = overlay.button("Perform · X",perform)
 	if not opening.frames.is_empty():
-		button(row,"Replay · P",begin.bind(false))
+		overlay.button("Replay · P",begin.bind(false))
+	overlay.place()
 	var movie := CanvasLayer.new()
 	add_child(movie)
 	movie.add_child(skip)
@@ -100,10 +96,29 @@ func make_hud() -> void:
 	skip.offset_bottom = -22
 	skip.pressed.connect(finish_opening)
 
+func play_camera() -> Camera3D:
+	return cast_member.lens() if cast_member else player.camera
+
+func change_camera() -> void:
+	if not cast_member or opening.running:
+		return
+	if observing:
+		toggle_view()
+	cast_member.cycle_view()
+
+func perform() -> void:
+	if not cast_member or opening.running:
+		return
+	if observing:
+		toggle_view()
+	cast_member.perform()
+
 func begin(first_run: bool) -> void:
 	switch_flight = false
 	player.clear_touch()
 	opening.play(first_run)
+	if cast_member:
+		cast_member.controls(not opening.running and not observing)
 	if opening.running:
 		overlay.hide()
 		marker.hide()
@@ -114,7 +129,9 @@ func begin(first_run: bool) -> void:
 		refresh()
 
 func finish_opening() -> void:
-	opening.finish(orbit if observing else player.camera)
+	opening.finish(orbit if observing else play_camera())
+	if cast_member:
+		cast_member.controls(not observing)
 	player.clear_touch()
 	skip.hide()
 	overlay.show()
@@ -131,6 +148,8 @@ func face() -> void:
 		return
 	var diff := point()+Vector3.UP-player.camera.global_position
 	player.rotation.y = atan2(-diff.x,-diff.z)
+	if cast_member:
+		cast_member.heading = player.rotation.y+PI
 	player.camera.rotation.x = clampf(atan2(diff.y,Vector2(diff.x,diff.z).length()),-1.04,.67)
 
 func toggle_flight() -> void:
@@ -145,7 +164,9 @@ func toggle_view() -> void:
 	if observing:
 		orbit.make_current()
 	else:
-		player.camera.make_current()
+		play_camera().make_current()
+	if cast_member:
+		cast_member.controls(not observing)
 
 func restart() -> void:
 	if observing:
@@ -154,6 +175,9 @@ func restart() -> void:
 	goal = 0
 	weather.update(data.clock-weather.clock,Vector3.ZERO)
 	player.restart(data)
+	if cast_member:
+		cast_member.reset()
+		cast_member.lens().make_current()
 	begin(true)
 
 # A release over a HUD control must still end a drag started in the world.
@@ -176,6 +200,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F: toggle_flight()
 			KEY_V: toggle_view()
 			KEY_G: face()
+			KEY_C: change_camera()
+			KEY_X: perform()
 			KEY_R: restart()
 			KEY_P:
 				if not opening.frames.is_empty():
@@ -198,13 +224,16 @@ func _physics_process(delta: float) -> void:
 		else:
 			skip.text = "Shot %d   ·   Skip (Space)" % int(opening.frames[opening.index].shot)
 		return
-	var camera := orbit if observing else player.camera
+	var camera := orbit if observing else play_camera()
 	weather.update(delta,camera.global_position)
 	if not observing:
 		if switch_flight:
 			switch_flight = false
 			player.change_flight()
+		var before := player.position
 		player.travel(delta)
+		if cast_member:
+			cast_member.advance(delta,before)
 		if goal < data.stops.size():
 			var target := point()
 			if player.horizontal().distance_to(Vector2(target.x,target.z)) <= 11.0:
@@ -212,11 +241,11 @@ func _physics_process(delta: float) -> void:
 	refresh()
 
 func refresh() -> void:
-	view.text = "Resume · V" if observing else "View · V"
-	flight.text = "Land · F" if player.flying else "Fly · F"
+	overlay.set_action(view,"Resume · V" if observing else "View · V")
+	overlay.set_action(flight,"Land · F" if player.flying else "Fly · F")
 	marker.visible = goal < data.stops.size() and not observing
 	var mode := "Fly" if player.flying else "Swim" if player.swimming else "Walk"
-	hint.text = "  WASD move   ·   Arrows look   ·   Shift boost   ·   Esc cursor  "
+	hint.text = "Touch left to move   ·   Drag right to look" if overlay.compact else "WASD move   ·   Arrows look   ·   Shift boost   ·   Esc cursor"
 	if not player.blocked.is_empty():
 		hint.text = "  "+player.blocked
 	if observing:

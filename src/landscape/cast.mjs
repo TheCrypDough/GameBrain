@@ -20,6 +20,6 @@ export function castMenu(base,cast,id,e){
       </select>
     </label>
     <p>Choose a recent performance. To bring in an older take, open it in <a href="${base}/actors" target="_blank" rel="noopener">Performance Studio ↗</a>.</p>
-    <p data-ls-player-note>Play outside to follow your actor. The saved browser game includes their appearance. Camera shots and terrain files stay separate.</p>
+    <p data-ls-player-note>Play outside to follow your actor. The browser game includes their appearance. You can include the player in the Godot export too.</p>
   </div>`;
 }

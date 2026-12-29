@@ -80,6 +80,54 @@ test('a landscape workflow cannot be written after sign out during submission',{
   assert.equal(store.workflows.history(project).items.length,0);
 });
 
+test('a phone can try its player and choose whether to bring it to Godot',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:55000},async t=>{
+    const store=openStudio(':memory:'),key=randomUUID();
+    const p=store.createProject({media:'film',title:'A place',description:'Establish the shore.',creator:'Studio'});
+    const server=createStudioServer({store,accessKey:key,missionDispatch:false,runner:{}}).listen(0,'127.0.0.1');
+    t.after(()=>{server.closeAllConnections();server.close();store.close();});
+    await once(server,'listening');
+    const origin='http://127.0.0.1:'+server.address().port;
+    const base=origin+'/studio/projects/'+p;
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,
+      chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+    const login=await fetch(origin+'/studio/sign-in',{redirect:'manual',method:'POST',headers:{origin},body:new URLSearchParams({key})});
+    const [name,value]=login.headers.get('set-cookie').split(';')[0].split('=');
+    await page.context().addCookies([{url:origin,name,value}]);
+    const {defaultFigure}=await import('../src/figure/recipe.mjs');
+    const actor=store.actors.save(p,{id:randomUUID(),data:{...defaultFigure,name:'Secret wardrobe',
+      motion:'greet',suit:'mantle'},previous:null,workflow:null,design:null});
+    await page.goto(base+'/landscape?actor='+actor.id);
+    const el=k=>page.locator('[data-ls-'+k+']');
+    const download=async key=>{
+      const waiting=page.waitForEvent('download');
+      await el(key).click();
+      return readFile(await (await waiting).path());
+    };
+    await page.waitForSelector('[data-landscape]:not([inert]) [data-ls-report]:not(:empty)');
+    await el('trip').tap();
+    await page.locator('[data-tr-camera]').tap();
+    await page.locator('[data-tr-gesture]').tap();
+    await page.waitForSelector('[data-tr-gesture][aria-pressed="true"]');
+    await page.locator('[data-tr-exit]').tap();
+    await el('model').evaluate(b=>b.closest('details').open=true);
+    assert.equal(await el('send-player').isChecked(),true);
+    const kit=unzipSync(await download('godot'));
+    const {player}=JSON.parse(strFromU8(kit['world.json']));
+    assert.equal(player.motion,'greet');
+    assert.ok(player.hip>0&&player.run>player.walk&&player.walk>0);
+    assert.equal(Buffer.from(kit['Player.glb']).readUInt32LE(0),0x46546c67);
+    for(const part of Object.values(kit))for(const needle of [p,actor.id,'Secret wardrobe'])
+      assert.equal(Buffer.from(part).includes(needle),false);
+    await el('send-player').uncheck();
+    const off=unzipSync(await download('godot'));
+    assert.equal(off['Player.glb'],undefined);
+    assert.ok(!JSON.parse(strFromU8(off['world.json'])).player);
+  });
+
 test('the landscape editor keeps an orbit and a weather beat from phone through export and reopen',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:55000},async t=>{
     const store=openStudio(':memory:'),key=randomUUID();

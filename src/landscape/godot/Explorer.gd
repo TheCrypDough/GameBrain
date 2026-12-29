@@ -14,6 +14,9 @@ var look_touch := -1
 var base := Vector2.ZERO
 var stick := Vector2.ZERO
 var blocked := ""
+var with_actor := false
+var driven := false
+var running := false
 
 func setup(climate: Conditions) -> void:
 	weather = climate
@@ -38,6 +41,8 @@ func restart(data: Dictionary) -> void:
 	flying = false
 	swimming = false
 	velocity = Vector3.ZERO
+	driven = false
+	running = false
 	position = Vector3(data.start[0],maxf(data.start[1]+.08,weather.level-.47),data.start[2])
 	rotation.y = -deg_to_rad(data.heading)
 	camera.rotation.x = deg_to_rad(data.pitch)
@@ -112,7 +117,11 @@ func travel(delta: float) -> void:
 	turn(Vector2(axis(KEY_RIGHT,KEY_LEFT),axis(KEY_DOWN,KEY_UP))*delta*1.65)
 	var movement := (stick+Vector2(axis(KEY_D,KEY_A),axis(KEY_S,KEY_W))).limit_length()
 	var speed := (26.0 if flying else 3.6 if swimming else 6.0)
-	if Input.is_physical_key_pressed(KEY_SHIFT):
+	driven = movement.length_squared() > .001
+	running = Input.is_physical_key_pressed(KEY_SHIFT)
+	if with_actor and not flying and not swimming:
+		speed = 5.0 if running else 1.94
+	elif running:
 		speed *= 1.8
 	var basis_source := camera.global_basis if flying else global_basis
 	var step := basis_source*Vector3(movement.x,0,movement.y)*speed
