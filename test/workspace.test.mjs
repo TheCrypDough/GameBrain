@@ -865,7 +865,11 @@ test('choose specialists or combine outcomes on a phone without changing or send
     const original=await order();
     const outgoing=[];
     ui.on('request',r=>outgoing.push(r.url()+' '+r.postData()));
+    await el('brief').fill('Council of Judges and Improvement Council');
+    assert.ok(await el('council').isVisible());
+    assert.ok(await el('match').isHidden());
     await el('brief').fill('Database Engineer and Physics Engineer. No dialogue.');
+    assert.ok(await el('council').isHidden());
     await el('match-title').tap();
     assert.equal(await el('candidates').locator('[data-personal]').count(),2);
     await el('choose').tap();

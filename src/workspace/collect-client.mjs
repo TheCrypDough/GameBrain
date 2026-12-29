@@ -1,3 +1,5 @@
+import {compareReplies} from './compare-client.mjs';
+
 export function combineReplies({root,path,element,button,filter,clean,request,issue}){
   const form=root.querySelector('[data-rc-form]');
   if(!form)return;
@@ -6,6 +8,7 @@ export function combineReplies({root,path,element,button,filter,clean,request,is
   const choices=all('check'),drafts=all('draft'),groups=all('group'),slots=all('slot');
   const search=el('search'),save=el('save'),to=el('to'),brief=el('brief'),error=el('error');
   const selected=()=>choices.filter(input=>input.checked);
+  const compare=compareReplies({root,path,element,request,issue,selected});
   let sending=false,saved=false;
   const jump=node=>{node.focus({preventScroll:true});node.scrollIntoView({block:'start'});};
   const index=drafts.map(node=>[node,clean(node.closest('section').querySelector('h3').textContent+' '+node.textContent)]);
@@ -70,6 +73,7 @@ export function combineReplies({root,path,element,button,filter,clean,request,is
       return item;
     }));
     save.disabled=!picked.length;
+    compare();
     el('clear').disabled=!picked.length;
   }
   el('jump').onclick=()=>jump(search);

@@ -2,6 +2,7 @@ import {specialistTeams,studioLeadership,findSpecialist} from '../specialist-ros
 import {workflows} from './workflows.mjs';
 import {passage,sourceKey} from './handoff.mjs';
 import {sourceLink} from './handoff-page.mjs';
+import {critiqueShelf} from './critique-page.mjs';
 import {briefLimit} from './suggest.mjs';
 
 const num=i=>String(i).padStart(2,'0');
@@ -32,12 +33,39 @@ function proposal({position,workflow,parts,name},base,e){
       ${sourceLink(first,base,e)}
     </div>
     ${parts.map(part=>`<label><input type="checkbox" value="${sourceKey(part)}"
+        ${!part.sheet&&!part.fixed&&!['check','handoff'].includes(part.field)?`data-rc-eligible="${e(num(position)+' · '+part.author+' · '+part.label)}"`:''}
         data-ws-line="${e(passage(part))}"${part.sheet?` data-rc-direction="${e(passage({...part,direction:true}))}"`:''} data-rc-check="${position}">
       <span class="ws-pre" dir="auto"><strong>${e(part.label)}${part.sheet?' · '+e(part.author):part.fixed?' · Creator wording':''}</strong>${e(part.value)}</span></label>`).join('')}
   </details>`;
 }
 
-export function collectedContent({lineup,groups,sheet},base,e){
+function fieldReview(council,base,e){
+  const auto=council?.mode==='yolo';
+  return `<dialog class="ws-verdict" data-rc-dialog aria-labelledby="rc-question">
+    <form class="rc-compare" data-rc-council="${e(council?.id??'')}" method="post">
+      <div class="ws-line ws-between"><h2 id="rc-question">Ask the council</h2>
+        <button type="button" data-rc-close>Close</button></div>
+      <p>The audience judge checks what someone will understand. The production judge checks whether the instructions agree. They read separately. The Improvement Council sees both readings and proposes one change or a detail to keep.</p>
+      <div data-rc-evidence></div>
+      <label>Which detail should the team revisit?
+        <select required data-rc-target></select>
+      </label>
+      <p class="ws-caption">Only the named specialist can be asked to revise that detail. The other selections are references. A review leaves the originals in place.</p>
+      <label>Your question <small>Optional</small>
+        <textarea data-rc-focus rows="2" maxlength="300" placeholder="Does the last pose leave enough time to take control?"></textarea>
+      </label>
+      <p>Only the selected text above, field and role names, and your question go to the local council. Check for quoted private details. The lineup request and your new handoff stay here.</p>
+      ${council?`<button type="submit" data-rc-submit class="ws-main">${auto?'Start local review':'Prepare review for approval'} →</button>
+        <p class="ws-caption">${auto?'Automatic mode runs the review when a local worker is available.':'You can review and approve the mission before it runs.'}</p>`:
+        `<p>Connect a local text model and allow planning for Local review council to ask for a review.</p>
+        <a class="ws-run" href="${base}/missions?agents=1#scope" target="_blank" rel="noopener">Review permissions ↗</a>`}
+      <p role="alert" data-rc-problem></p>
+      <div data-rc-created hidden></div>
+    </form>
+  </dialog>`;
+}
+
+export function collectedContent({lineup,groups,sheet,council,reviews},base,e){
   const steps=Map.groupBy(groups,g=>g.position);
   return `<section class="ln-view">
     ${sheet?`<nav class="ws-line">
@@ -47,9 +75,15 @@ export function collectedContent({lineup,groups,sheet},base,e){
     <h1>Brief another team</h1>`:`<nav class="ws-line"><a href="?open=${lineup.id}">← ${e(lineup.title)}</a>
       <a href="?room=${lineup.id}">Producer room</a></nav>
     <h1>Crew replies</h1>`}
-    ${groups.length?`<p>Combine up to six fields for a later step or a separate assignment. Check for quoted material inside each field. Earlier requests and your decision notes stay behind.</p>
+    ${sheet?'':critiqueShelf(reviews,base,e,true)}
+    ${groups.length?`<p>Choose up to six fields${sheet?'':' to compare with the council or'} to brief a team. Check for quoted material inside each field. Earlier requests and your decision notes stay behind.</p>
       <form class="pr-room rc-room" method="post" data-rc-form="${lineup.id}"${sheet?` data-rc-sheet="${sheet.id}" data-rc-workflow="${sheet.workflow}"`:''}>
         <aside>
+          ${sheet?'':`<div class="rc-judges">
+            <h2>Compare replies</h2>
+            <p data-rc-rule class="ws-caption">Choose a proposal below. You can compare work from different steps.</p>
+            <button type="button" class="ws-run" data-rc-compare disabled>Ask the council…</button>
+          </div>`}
           <h2>Next handoff</h2>
           <label>Team or specialist<select required data-rc-to>${targets(lineup,e)}</select></label>
           <label>New request<textarea dir="auto" rows="3" maxlength="${briefLimit}" required data-rc-brief
@@ -80,5 +114,6 @@ export function collectedContent({lineup,groups,sheet},base,e){
         </section>
       </form>`:`<h2>No structured replies yet</h2>
       <p>Start a mission from the Producer room. Once someone returns a proposal you can choose individual details here. Plain replies stay in the original workflow.</p>`}
+    ${!sheet&&groups.length?fieldReview(council,base,e):''}
   </section>`;
 }
