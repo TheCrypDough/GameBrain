@@ -137,7 +137,7 @@ function landFinish(base,e){
   </section>`;
 }
 
-export function landscapeContent({project,crew,moves,saved,history,apply,built,canBuild,printing,film,projectStyle},e){
+export function landscapeContent({project,crew,moves,saved,history,apply,built,canBuild,canBlend,printing,film,projectStyle},e){
   const source={projectStyle,id:saved?.id,workflow:crew?.id,apply,data:saved?.data,credits:saved?.credits??[],
     ...(moves&&{moves:{workflow:moves.id,choices:saved?.camera?.choices,credits:saved?.camera?.credits??[]}})};
   const base='/studio/projects/'+e(project.id);
@@ -210,9 +210,7 @@ export function landscapeContent({project,crew,moves,saved,history,apply,built,c
     <p data-ls-notice role="status">Save to this project to keep team credits. A recipe shares only the landscape, camera and time.</p>
     ${release(saved,built,canBuild,base,e)}
     <details class="ls-exports"><summary>Export to Blender, Godot or another engine</summary>
-      <p>Open the 512 m square in Blender or a game engine with glTF support. The GLB keeps the current camera, ground colors and a separate sheet of water. Each metre is one unit.</p>
-      <label class="ls-intro"><input type="checkbox" disabled data-ls-opening><span data-ls-opening-label>Record camera shots to include them in Blender or Godot.</span></label>
-      <div class="ls-actions">
+      <div class="ls-output-options">
         <label>Vegetation
           <select data-ls-layout>
             <option value="groves">Group in 64 m patches</option>
@@ -220,11 +218,25 @@ export function landscapeContent({project,crew,moves,saved,history,apply,built,c
             <option value="bare">Leave plants out</option>
           </select>
         </label>
-        <button type="button" class="action" data-ls-model>Download 3D scene · GLB</button>
-        <button type="button" class="quiet" data-ls-blender>Blender scene kit · ZIP</button>
-        <button type="button" class="quiet" data-ls-godot>Playable Godot project · ZIP</button>
+        <label class="ls-intro"><input type="checkbox" disabled data-ls-opening><span data-ls-opening-label>Record camera shots to include them in Blender or Godot.</span></label>
       </div>
-      <p data-ls-model-status role="status">Open the GLB as a still scene. Build editable camera cuts, lights and moving water with the Blender script. Godot adds a player, collisions, weather, waves and three places to reach.</p>
+      <div class="ls-destination">
+        <div><h3>Edit in Blender</h3>
+          <p>${canBlend?'Your Studio host builds the file. The kit also includes the model and build script.':'Build an editable scene on a machine with Blender. Extract the kit and follow README.md.'}</p></div>
+        <div class="ls-out-buttons">
+          ${canBlend?'<button type="button" class="action" data-ls-native>Build in Blender · .blend</button>':''}
+          <button type="button" class="quiet" data-ls-blender>Blender scene kit · ZIP</button>
+        </div>
+      </div>
+      <div class="ls-destination">
+        <div><h3>Play in Godot</h3><p>Start with a camera sequence or walk straight into the world. Includes collisions, weather and waves.</p></div>
+        <div class="ls-out-buttons"><button type="button" class="quiet" data-ls-godot>Playable Godot project · ZIP</button></div>
+      </div>
+      <div class="ls-destination">
+        <div><h3>Use another editor</h3><p>A static 512 m square with ground colors, separate water and the overview camera. One unit is one metre.</p></div>
+        <div class="ls-out-buttons"><button type="button" class="quiet" data-ls-model>Download 3D scene · GLB</button></div>
+      </div>
+      <p data-ls-model-status role="status"></p>
       <p data-ls-dim></p>
       <div class="ls-actions">
         <button type="button" class="quiet" data-ls-height>16-bit heightmap</button>

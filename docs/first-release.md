@@ -2291,6 +2291,7 @@ Open **Landscape** in a project. Pick the landform, sky, surface and vegetation.
 
 To take a film with you, record shots in the landscape and return to **Export to Blender, Godot or another engine**. Turn on **Include camera shots** and choose how to group the plants. Leaving the box clear exports the overview without recorded shots. **Download 3D scene** is a standalone static GLB.
 
+- **Build in Blender** downloads the editable `.blend` file directly if the host has a configured `GAMEBRAIN_BLENDER` executable. A phone or laptop can delegate to that same signed-in host. Studio sends the scene settings and any included shots, regenerates the geometry locally and runs Blender in an isolated background process. No separate project save is required. Edit a copy of the result in Blender.
 - **Blender scene kit** includes the model and an [offline Blender builder](../src/landscape/blender/README.md). Extract into a new folder. Use the command in `README.md` to make `Landscape.blend`. Each cut has its own editable camera, position, rotation and lens keys. Blender frame 1 is Studio frame 0. The sky, sunlight and water shading are approximations. The kit omits live weather, crew history and private project text.
 - **Playable Godot project** opens in Godot 4.8. Import `project.godot` and press F5. Watch the opening or skip it, then walk or fly through the landscape. Both exports use the same 24 fps camera samples and the same ground clearance. The original Studio project stays unchanged.
 
