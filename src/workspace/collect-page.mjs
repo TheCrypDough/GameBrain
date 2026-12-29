@@ -65,6 +65,52 @@ function fieldReview(council,base,e){
   </dialog>`;
 }
 
+// Do not infer votes from free text. Only current structured replies to
+// the exact question and ordered pair can appear side by side.
+function compareOptions(groups,base,e){
+  const topics=Map.groupBy(groups.filter(g=>g.comparison),({comparison:{brief,optionA,optionB}})=>
+    JSON.stringify([brief,optionA,optionB]));
+  function reply({workflow,position,parts,comparison}){
+    const part=key=>parts.find(p=>p.field===key);
+    const who=num(position)+' · '+part('pick').author;
+    return `<li>
+      <a href="${base}/workspace/${workflow}#team-work">${e(who)} ↗</a>
+      <p dir="auto">${e(part('basis').value)}</p>
+      <details>
+        <summary>Trade-off and check</summary>
+        ${['cost','check','handoff'].map(key=>`<p dir="auto"><strong>${e(part(key).label)}</strong> ${e(part(key).value)}</p>`).join('')}
+      </details>
+      <div class="ws-line"><button type="button" data-rc-pair="${sourceKey(part('pick'))}" data-companion="${sourceKey(part('basis'))}"
+        data-label="Recommendation and reason · ${e(who)}" aria-pressed="false">Select both fields</button>
+        ${comparison.correctable?`<a href="${base}/workspace/${workflow}#recheck-${part('pick').task}.${part('pick').stamp}" data-rc-recheck>Question this answer →</a>`:''}
+      </div>
+    </li>`;
+  }
+  return [...topics.values()].map(rows=>{
+    const {brief,optionA,optionB}=rows[0].comparison;
+    const byAnswer=Map.groupBy(rows,r=>r.comparison.pick);
+    const voices=new Set(rows.map(r=>r.role)).size;
+    const column=(code,option)=>{
+      const replies=byAnswer.get(code)??[];
+      return `<div>
+        <h3><span>${code}</span> <bdi>${e(option)}</bdi></h3>
+        ${replies.length?`<ul>${replies.map(reply).join('')}</ul>`:'<p class="ws-caption">No recommendation here yet.</p>'}
+      </div>`;
+    };
+    return `<section class="rc-ab-view" data-rc-options>
+      <div class="ws-line"><h2>A/B recommendations</h2>
+        <span>${rows.length} ${rows.length===1?'reply':'replies'} · ${voices} ${voices===1?'person':'people'}</span></div>
+      <p dir="auto">${e(brief)}</p>
+      <p class="ws-caption">One reply per assignment. Each person may have seen different details. You decide.</p>
+      <div class="rc-ab-columns">${column('A',optionA)}${column('B',optionB)}</div>
+      ${byAnswer.has('Need input')?column('Need input','What would change the answer?'):''}
+      <div class="ws-line"><span role="status" data-rc-capacity></span>
+        <button type="button" data-rc-next>Review selected fields ↓</button>
+      </div>
+    </section>`;
+  }).join('');
+}
+
 export function collectedContent({lineup,groups,sheet,council,reviews},base,e){
   const steps=Map.groupBy(groups,g=>g.position);
   return `<section class="ln-view">
@@ -75,6 +121,7 @@ export function collectedContent({lineup,groups,sheet,council,reviews},base,e){
     <h1>Brief another team</h1>`:`<nav class="ws-line"><a href="?open=${lineup.id}">← ${e(lineup.title)}</a>
       <a href="?room=${lineup.id}">Producer room</a></nav>
     <h1>Crew replies</h1>`}
+    ${sheet?'':compareOptions(groups,base,e)}
     ${sheet?'':critiqueShelf(reviews,base,e,true)}
     ${groups.length?`<p>Choose up to six fields${sheet?'':' to compare with the council or'} to brief a team. Check for quoted material inside each field. Earlier requests and your decision notes stay behind.</p>
       <form class="pr-room rc-room" method="post" data-rc-form="${lineup.id}"${sheet?` data-rc-sheet="${sheet.id}" data-rc-workflow="${sheet.workflow}"`:''}>

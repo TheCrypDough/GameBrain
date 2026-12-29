@@ -1,5 +1,6 @@
 import {briefLimit} from './suggest.mjs';
 import {approvalWording} from './claims.mjs';
+import {timingBox} from './precise-page.mjs';
 
 function contribution({author,mission,parts},base,e){
   const label=p=>(p.fixed?'Your wording · ':'')+p.label;
@@ -58,9 +59,16 @@ export function reviewContent({crew,reviews,recent},base,e){
           <p class="ws-pre" dir="auto" data-lr-original>${e(crew.brief)}</p>
           <button type="button" data-lr-copy>Use as the shared question</button>
         </details>
-        <p>Only the question above and the selected details go to each lead. Long lists split into requests of up to six details each.</p>
+        <label>What should each lead do?
+          <select data-lr-task>
+            <option value="">Propose a direction</option>
+            <option value="compare">Compare two options</option>
+          </select>
+        </label>
+        ${timingBox(undefined,false,e)}
+        <p>Each lead gets the same question and options, plus only their selected details. Long lists split into requests of up to six details each.</p>
         <label class="lr-consent"><input type="checkbox" data-lr-compare>Have the Producer compare recommendations</label>
-        <p>Choose at least two lead requests. Larger reviews use groups, then the Main studio agent compares their results. Check every recipient and the details they will receive below.</p>
+        <p>Choose at least two lead requests. A/B reviews pass each recommendation and reason together. Larger reviews use groups, then the Main studio agent compares their results. Check every recipient and the details they will receive below.</p>
         <button type="submit" class="ws-main" data-lr-preview disabled>Preview requests →</button>
         <div data-lr-review hidden>
           <h2 tabindex="-1" data-lr-total></h2>

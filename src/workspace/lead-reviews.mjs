@@ -8,6 +8,7 @@ import {chair,main} from './meeting-roles.mjs';
 import {briefLimit} from './suggest.mjs';
 import {stepLimit} from './paths.mjs';
 import {compareReviews} from './lead-comparison.mjs';
+import {preciseJob} from './precise.mjs';
 import {sourceKey} from './handoff.mjs';
 import {inLineup} from './lineup-transaction.mjs';
 
@@ -70,7 +71,9 @@ export function leadReviews(db,write,{open,lineups,individualPlan,draft,insert,c
     return {crew:data.crew,reviews:material(data),recent:history.all(p,id)};
   }
   function prepare(p,input){
-    fields(input,'crew','question','take',...(input?.compare===true?['compare']:[]));
+    const paired=Object.hasOwn(input??{},'options');
+    fields(input,'crew','question','take',...(input?.compare===true?['compare']:[]),...(paired?['options']:[]));
+    if(paired)check(input.options?.type==='compare'&&preciseJob(input.options),'Give two different options, one line each.');
     const {crew,take}=input;
     const question=clean(input.question,'Question',briefLimit);
     check(uuid(crew)&&Array.isArray(take)&&take.length>0&&new Set(take).size===take.length&&
@@ -91,7 +94,7 @@ export function leadReviews(db,write,{open,lineups,individualPlan,draft,insert,c
       if(!inputs.length)continue;
       check(!group.blocked&&!omitted.includes(group.role),'This request excludes '+group.lead+'. Remove their proposals or edit the question.');
       if(group.guest)guests.push(group.role);
-      const plan=individualPlan(group.role,question,false,{type:'choice'});
+      const plan=individualPlan(group.role,question,false,paired?input.options:{type:'choice'});
       for(const job of distribute(plan,inputs,draft)){
         check(draft(job).question.length<=specialistMessageLimit,'Shorten the question or choose a shorter detail for '+group.lead+'.');
         plans.push(job);

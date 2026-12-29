@@ -13,7 +13,8 @@ export function correctBrief(root,path,request){
   const submit=form.querySelector('button[type=submit]');
   const original=form.dataset.reference??null;
   let task=original,stamp=form.dataset.sourceStamp??null,saved=false;
-  const changed=()=>task!==original||field.value.trim()!==field.defaultValue||exclusions.value!==exclusions.defaultValue;
+  let initialTask=original;
+  const changed=()=>task!==initialTask||field.value.trim()!==field.defaultValue||exclusions.value!==exclusions.defaultValue;
   function highlight(){
     if(!excerpt)return;
     const parts=compareWords(excerpt,form.dataset.sourceBrief,read()??[]);
@@ -49,7 +50,7 @@ export function correctBrief(root,path,request){
   }
   for(const link of root.querySelectorAll('a[href="#correct-brief"]'))link.onclick=()=>{section.open=true;};
   for(const button of root.querySelectorAll('[data-correct-task]'))button.onclick=()=>{if(!form.inert)pick(button);};
-  el('clear').onclick=()=>pick(null);
+  el('clear').onclick=()=>{initialTask=original;pick(null);};
   field.oninput=count;
   exclusions.oninput=()=>{count();highlight();};
   const use=el('use');
@@ -73,6 +74,21 @@ export function correctBrief(root,path,request){
     highlight();
   };
   count();
+  // A comparison can open the matching answer for a private correction.
+  // Never substitute another draft if that answer changed or left history.
+  if(location.hash.startsWith('#recheck-')){
+    const match=[...root.querySelectorAll('[data-correct-task]')].find(button=>
+      location.hash==='#recheck-'+button.dataset.correctTask+'.'+button.dataset.correctStamp);
+    if(match){
+      initialTask=match.dataset.correctTask;
+      pick(match);
+      el('state').textContent='Check whether the reason supports the recommendation. Only your correction goes into the new request.';
+    }else{
+      section.open=true;
+      el('state').textContent='That exact answer is no longer here. Return to Crew replies for a fresh comparison.';
+      section.scrollIntoView({block:'center'});
+    }
+  }
   window.addEventListener('beforeunload',event=>{
     if(!saved&&changed()){
       event.preventDefault();

@@ -12,6 +12,8 @@
 .lr-board li:has(option:checked:not([value=""])) p{color:var(--ink)}
 .lr-board [data-lr-cards] article{border-left:2px solid var(--aqua);padding-left:14px;margin:0 0 18px}
 .lr-board [data-lr-cards] b{color:var(--aqua)}
+.lr-board [data-ab-options]{display:grid;gap:14px}
+.lr-board :is([data-lr-task],[data-option]){width:100%;scroll-margin-block:100px}
 .lr-board .lr-consent{display:flex;gap:10px;align-items:center}
 .lr-board .lr-consent input{width:22px;min-height:22px;flex:none;margin:0;accent-color:var(--aqua)}
 .lr-board :is(select,textarea,button,[data-lr-ask],[data-lr-total]){scroll-margin-block:100px}

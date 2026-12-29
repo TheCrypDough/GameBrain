@@ -1,3 +1,5 @@
+import {preciseControls,preciseEdited} from './precise-client.mjs';
+
 export function reviewLeads(root,path,request,issue){
   const form=root.querySelector('[data-lr]');
   if(!form)return;
@@ -6,6 +8,7 @@ export function reviewLeads(root,path,request,issue){
   form.onsubmit=event=>event.preventDefault();
   if(!ask)return;
   const compare=el('compare');
+  const task=el('task'),alternatives=preciseControls(form,task,update);
   const groups=[...form.querySelectorAll('[data-lr-group]')].map(section=>({
     fill:el('fill',section),items:[...section.querySelectorAll('[data-lr-row]')].map(row=>({
       menu:el('choice',row),text:el('text',row),claim:el('claim',row)
@@ -16,7 +19,7 @@ export function reviewLeads(root,path,request,issue){
   const take=()=>choices(fields).map(f=>f.menu.value);
   let draft,busy=false,attempt,leaving=false;
   window.addEventListener('beforeunload',event=>{
-    if(!leaving&&(compare.checked||ask.value!==ask.defaultValue||fields.some(f=>f.menu.value))){
+    if(!leaving&&(compare.checked||task.value||preciseEdited(form)||ask.value!==ask.defaultValue||fields.some(f=>f.menu.value))){
       event.preventDefault();
       event.returnValue=true;
     }
@@ -40,7 +43,8 @@ export function reviewLeads(root,path,request,issue){
     el('count').textContent=size+' selected · '+count+(count===1?' lead':' leads');
     el('clear').disabled=!size;
     el('all').disabled=size===fields.length;
-    preview.disabled=busy||!size||!ask.value.trim();
+    const {valid}=alternatives();
+    preview.disabled=busy||!size||!ask.value.trim()||!valid;
   }
   function select(list,clear){
     for(const {menu} of list)if(clear||!menu.value)menu.selectedIndex=clear?0:1;
@@ -89,8 +93,10 @@ export function reviewLeads(root,path,request,issue){
     event.preventDefault();
     if(busy||preview.disabled)return;
     update();
+    if(preview.disabled)return;
     lock(true);
-    const input={crew:form.dataset.lr,question:ask.value,take:take(),...(compare.checked&&{compare:true})};
+    const options=alternatives().selection.need;
+    const input={crew:form.dataset.lr,question:ask.value,take:take(),...(options&&{options}),...(compare.checked&&{compare:true})};
     try{
       const view=await request(endpoint,{kind:'heads-preview',input});
       if(!view?.stamp||!Array.isArray(view.guests)||!view.steps?.length||

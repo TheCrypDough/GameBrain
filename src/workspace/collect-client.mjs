@@ -27,8 +27,30 @@ export function combineReplies({root,path,element,button,filter,clean,request,is
     const count=drafts.filter(d=>!d.hidden).length;
     el('found').textContent=count?count+' of '+drafts.length+' shown':'No matches. Try a shorter phrase.';
   }
+  const byKey=new Map(choices.map(input=>[input.value,input]));
+  const pairs=all('pair',root).map(button=>{
+    const inputs=[byKey.get(button.dataset.rcPair),byKey.get(button.dataset.companion)];
+    button.onclick=()=>{
+      const next=!inputs.every(input=>input.checked);
+      for(const input of inputs)input.checked=next;
+      refresh();
+    };
+    return {button,inputs};
+  });
+  const capacity=all('capacity',root),next=all('next',root);
+  for(const button of next)button.onclick=()=>jump(to);
   function refresh(){
     const picked=selected();
+    const left=6-picked.length;
+    for(const {button,inputs} of pairs){
+      const count=inputs.filter(input=>input.checked).length;
+      button.disabled=left<2-count;
+      button.setAttribute('aria-pressed',count===2?'true':count===1?'mixed':'false');
+      button.textContent=count===2?'Remove both fields':count===1?'Select other field':'Select both fields';
+      button.setAttribute('aria-label',button.textContent+' · '+button.dataset.label);
+    }
+    for(const line of capacity)line.textContent=picked.length+' of 6 selected · '+(left<2?'Free two slots to add a new pair.':'Each pair includes the recommendation and reason.');
+    for(const button of next)button.disabled=!picked.length;
     for(const input of directions)if(!input.checked)directions.delete(input);
     const end=Math.max(0,...picked.map(input=>Number(input.dataset.rcCheck)));
     for(const option of slots){
@@ -91,6 +113,7 @@ export function combineReplies({root,path,element,button,filter,clean,request,is
       brief:brief.value,take:selected().map(input=>input.value)};
     sending=true;
     form.inert=true;
+    for(const section of all('options',root))section.inert=true;
     error.textContent='';
     try{
       const result=await request(path+'/combine',body);
@@ -98,6 +121,7 @@ export function combineReplies({root,path,element,button,filter,clean,request,is
       location.assign(path+'/'+result.id);
     }catch(failure){
       form.inert=false;
+      for(const section of all('options',root))section.inert=false;
       sending=false;
       issue(error,failure);
       error.scrollIntoView({block:'nearest'});
