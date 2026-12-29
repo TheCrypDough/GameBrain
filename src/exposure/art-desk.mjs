@@ -75,17 +75,10 @@ export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written
     at('write').textContent=pair?'Save '+pair.side+' only':'Save editable shot';
     if(all.length&&recorded())written?.();
     at('fit').value=art.fit;
-    const shown=new Set();
-    if(trial)for(const cell of trial.cells){
-      const pick=sampleArt(art,trial,cell);
-      if(pick)shown.add(pick.pose);
-    }
-    const rest=all.length-shown.size-Number(art.tracks.has('background'));
+    const rest=trial?.delivery?.unused??0;
     at('usage').textContent=all.length&&trial?
-      shown.size+' foreground pictures used in '+trial.cells.length+' exposures. '+
-      (rest?rest+' unused. They stay in the editable shot. ':'')+
-      'Empty phases show the backdrop or transparency.'+
-      (key==='spritegrid'?' The game strip leaves out the backdrop.':''):'';
+      (rest?rest+(rest===1?' unused drawing stays':' unused drawings stay')+' in the editable shot. ':'')+
+      (key==='spritegrid'&&art.tracks.has('background')?'The game strip leaves out the backdrop.':''):'';
     for(const name of names){
       const count=art.tracks.get(name)?.length;
       const option=track.options[names.indexOf(name)];

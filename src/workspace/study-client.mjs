@@ -68,6 +68,7 @@ export function studyReview(root,info,current,kinds){
     else if(changed.length&&!replace.checked)notice.textContent='Compare the changes above, then confirm to save.';
     else{
       packet={settings:trial.settings,facts,...(credit?.checked&&offer?{choice:offer.ref}:{}),
+        ...(trial.delivery?{layout:trial.delivery.layout}:{}),
         ...(kinds==='rules'?{solution}:{}),replace:!!(replace.checked&&changed.length),wire:!!wire?.checked};
       save.disabled=false;
     }

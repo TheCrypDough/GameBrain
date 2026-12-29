@@ -50,9 +50,9 @@ export function studyEdits(db,write,{rules,exposure,open,details,lineups,insert,
     return (editor==='rules'?rules:exposure).inspect(p,source);
   }
   function inspect(p,source,editor,body){
-    check(exact(body,'kind settings')&&body.kind==='edit-preview');
+    check((exact(body,'kind settings')||exact(body,'kind mode settings')&&body.mode==='drawn')&&body.kind==='edit-preview');
     const {key,role}=lookup(p,source,editor);
-    const {need,question,variants,original,actions}=editMenu(key,body.settings);
+    const {need,question,variants,original,actions}=editMenu(key,body.settings,body.mode==='drawn');
     const focus=list=>focusChoices(key,original,list).map(({id,label})=>({id,label}));
     const {team,roster}=casting(key);
     return {role,need,question,team,roster,briefLimit,focus:focus(actions),sources:references.list(p,source),
@@ -65,7 +65,8 @@ export function studyEdits(db,write,{rules,exposure,open,details,lineups,insert,
   }
   function save(p,source,editor,body){
     const selected=body&&Object.hasOwn(body,'references');
-    const keys='kind need question '+(selected?'references ':'')+'request role settings';
+    const drawn=body?.mode==='drawn';
+    const keys=(drawn?'kind mode need question ':'kind need question ')+(selected?'references ':'')+'request role settings';
     check((exact(body,keys)||exact(body,'invite '+keys)||exact(body,'focus invite '+keys))&&
       body.kind==='edit-request'&&uuid(body.request));
     const {request,question,role}=body;
@@ -76,7 +77,7 @@ export function studyEdits(db,write,{rules,exposure,open,details,lineups,insert,
       const ids=[role,...invite],{roster}=casting(key);
       check(new Set(ids).size===ids.length&&ids.every(id=>typeof id==='string'&&
         roster.some(d=>d.people.some(m=>m.id===id))),'Choose different people from the Studio team.');
-      const menu=editMenu(key,body.settings);
+      const menu=editMenu(key,body.settings,drawn);
       const {original}=menu;
       const offer=[menu,...menu.variants].find(row=>equal(row.need,body.need));
       check(offer,'Starting settings changed. Review the new edits.',409);
@@ -100,7 +101,7 @@ export function studyEdits(db,write,{rules,exposure,open,details,lineups,insert,
       if(selected)plan.inputs=references.read(p,source,body.references,old&&open(p,old.id).plan);
       check(draft(plan).question.length<=specialistMessageLimit,selected?
         'Leave out a field or shorten the goal to fit this assignment.':'Shorten the goal to fit this assignment.');
-      const snapshot=JSON.stringify({key,original,actions});
+      const snapshot=JSON.stringify({key,original,actions,...(drawn?{drawn:true}:{})});
       if(old){
         const row=one.get(p,p,old.id),entry=open(p,old.id);
         check(entry.parent===source&&equal(entry.plan,plan)&&row?.editor===editor&&row.source===source&&
@@ -178,7 +179,7 @@ export function studyEdits(db,write,{rules,exposure,open,details,lineups,insert,
     let A;
     try{A=trialFor(key,data.original).settings;}
     catch{throw new StudioError('Check the original settings before continuing.',409);}
-    const baseline={settings:A,id,name:entry.plan.title};
+    const baseline={settings:A,id,name:entry.plan.title,...(data.drawn?{drawn:true}:{})};
     if(receipt===null)return {baseline};
     const results=replies(p,binding);
     const result=results.find(answer=>answer.receipt&&answer.receipt===receipt);

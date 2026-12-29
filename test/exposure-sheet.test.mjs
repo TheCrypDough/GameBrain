@@ -15,6 +15,7 @@ import {workflows} from '../src/workspace/workflows.mjs';
 import {styleTeams} from '../src/workspace/style-teams.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 import {artwork,sampleArt,readShot,trackNames} from '../src/exposure/art-model.mjs';
+import {drawingHandoff,drawingReport} from '../src/exposure/drawing-notes.mjs';
 import {unpack} from '../src/light-table/file.mjs';
 import {timeline} from '../src/light-table/sequence.mjs';
 import {pictureSize,spriteFrame} from '../src/exposure/draw.mjs';
@@ -348,6 +349,53 @@ test('a narrow screen can direct all seven takes, export the exact holds and sav
   assert.deepEqual(errors,[]);
 });
 
+test('crew notes follow actual source positions and every motion specialist can retain a count map or just timing',t=>{
+  const studio=openStudio(':memory:'),p=project(studio,'film'),w=studio.workflows;
+  t.after(()=>studio.close());
+  for(const key of Object.keys(sheets)){
+    const root=w.save(p,save(plan(key)));
+    const settings={...initial(key),total:240,fps:60};
+    if(key==='claytake')Object.assign(settings,{poses:12,replaceAt:11});
+    const trial=verify(key,settings);
+    const inspect=mode=>w.edits.inspect(p,root.id,'exposure',{kind:'edit-preview',settings,...mode});
+    const ordinary=inspect({}),choices=inspect({mode:'drawn'});
+    assert.throws(()=>inspect({mode:'other'}),{status:400});
+    assert.match(choices.need.start,/Private drawings/u);
+    assert.doesNotMatch(choices.need.menu,/Leading side|eye swap|travel|text position|fixed point|hand|treatment/iu);
+    const ask={kind:'edit-request',request:randomUUID(),role:choices.role,settings,mode:'drawn',question:choices.question};
+    assert.throws(()=>w.edits.save(p,root.id,'exposure',{...ask,need:ordinary.need}),{status:409});
+    const turn=w.edits.save(p,root.id,'exposure',{...ask,need:choices.need});
+    const {baseline}=w.edits.restore(p,root.id,'exposure',turn.id,null);
+    assert.equal(baseline.drawn,true);
+    const counts=trackNames(key).map((_,i)=>i===0?12:1);
+    for(const layout of [[],counts]){
+      const {facts}=drawingHandoff(key,trial,layout);
+      const prepared={...packet(key),settings,facts,layout};
+      const {id}=w.exposure.save(p,root.id,prepared);
+      assert.equal(w.exposure.save(p,root.id,prepared).id,id);
+      const state=w.exposure.inspect(p,id);
+      assert.deepEqual(state.saved,{settings:trial.settings,layout});
+      assert.deepEqual(Object.fromEntries(state.existing.map(v=>[v.key,v.value])),facts);
+      const text=Object.values(facts).join(' ');
+      assert.doesNotMatch(text,/scarf|body held|boot|puppet|eye[s ]|on the counter/iu);
+      assert.equal(text.includes('foreground'),!!layout.length);
+      assert.throws(()=>w.exposure.save(p,root.id,{...prepared,facts:trial.facts}),{status:409});
+      for(const bad of [null,{file:'x'},['secret'],[0],counts.map(()=>0),[...counts,1],
+        counts.map((n,i)=>i===1?2:n),counts.map((n,i)=>i===0?49:n),counts.map((n,i)=>i===0?-1:n)]){
+        assert.throws(()=>w.exposure.save(p,root.id,{...prepared,layout:bad}),{status:400});
+      }
+    }
+  }
+  const trial=verify('animecut',initial('animecut'));
+  const report=drawingReport('animecut',trial,[0,1,0,9,0]);
+  assert.deepEqual(report.rows.map(row=>row.slots),[0,3,0]);
+  assert.equal(report.gaps,24);
+  assert.equal(report.available,9);
+  assert.equal(report.used,3);
+  assert.equal(drawingReport('animecut',trial,[1,0,0,0,0]).used,1);
+  assert.equal(studio.missions.list(p,10).length,0);
+});
+
 test('a drawing follows its named phase, never fills an unrelated hold and keeps both endpoints',()=>{
   const shot=verify('animecut',initial('animecut'));
   const art=artwork(),phases=trackNames('titlemove');
@@ -409,6 +457,16 @@ test('offline artwork moves into Studio, exports with transparent sprites and st
   await open();
   await at('image').setInputFiles([blue,red]);
   await at('thumbs').locator('button').nth(1).waitFor();
+  assert.equal(await get('jumps').locator('button').count(),3);
+  assert.equal(await get('jumps').locator('canvas').count(),4);
+  await get('jumps').locator('button').nth(1).tap();
+  assert.equal(await get('seek').inputValue(),'4');
+  assert.doesNotMatch(await get('facts').innerText(),/boot/u);
+  assert.match(await get('facts').innerText(),/2 of 2 foreground/u);
+  const csv=(await file(get('csv'))).buffer.toString();
+  assert.match(csv,/Source,Backdrop\r\n1,Ready,0,3,4,24,Strip #1,No/u);
+  assert.doesNotMatch(csv,/private-/u);
+  await get('jumps').locator('button').first().tap();
   const frame=await appearance();
   await at('track').selectOption('background');
   await at('image').setInputFiles(white);
@@ -503,7 +561,18 @@ test('offline artwork moves into Studio, exports with transparent sprites and st
   assert.ok(await get('keep').isEnabled());
   const before=page.url();
   const ed=k=>root.locator('[data-ed="'+k+'"]');
+  assert.doesNotMatch(await get('facts').innerText(),/foreground|boot/u);
+  await get('include').check();
+  assert.match(await get('facts').innerText(),/2 of 2 foreground/u);
   await ed('open').tap();
+  await ed('now').waitFor();
+  assert.match(await ed('now').textContent(),/Private drawings/u);
+  assert.ok(!await ed('counts').isChecked());
+  await ed('counts').check();
+  assert.match(await ed('line').textContent(),/2 of 2 foreground/u);
+  await ed('goal').fill('Z'.repeat(390));
+  assert.ok(await ed('save').isDisabled());
+  await ed('goal').fill('Make it faster.');
   await ed('save').tap();
   await ed('status').locator('a').waitFor();
   assert.equal(page.url(),before);
@@ -514,6 +583,8 @@ test('offline artwork moves into Studio, exports with transparent sprites and st
   assert.equal(page.url(),before);
   for(const req of requests.filter(r=>r.method()==='POST'&&r.url().endsWith('exposure'))){
     const payload=JSON.parse(new URLSearchParams(req.postData()).get('data'));
+    if(payload.kind==='edit-request')assert.match(payload.question,/Make it faster. 2 of 2 foreground/u);
+    if(!payload.kind)assert.deepEqual(payload.layout,[2,1,0,0,0]);
     assert.doesNotMatch(JSON.stringify(payload),/private-|data:image|\.gbshot|artwork|pictures|tracks|canvas/iu);
   }
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

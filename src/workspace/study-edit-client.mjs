@@ -84,6 +84,13 @@ export function editRequest(root,info,read,markSaved){
   const role=at('role'),goal=at('goal'),setup=at('setup');
   const filter=at('require');
   const settings=()=>read()?.settings;
+  const counts=at('counts');
+  const mode=()=>read()?.delivery?{mode:'drawn'}:{};
+  const projection=()=>{
+    const {settings,delivery}=read()??{};
+    return JSON.stringify([settings,delivery?.note,delivery?.live]);
+  };
+  const question=()=>[goal.value.trim(),counts.checked?at('line').textContent:''].filter(Boolean).join(' ');
   let previous,shown,need,retry,busy=false,dirty=false;
   function hide(){
     setup.hidden=true;
@@ -94,7 +101,7 @@ export function editRequest(root,info,read,markSaved){
   function sync(paired){
     group.hidden=paired;
     open.disabled=!read()?.ok;
-    const state=JSON.stringify(settings());
+    const state=projection();
     if(state!==previous||paired){
       status.textContent=shown?'Your controls changed. Review the available edits again.':'';
       hide();
@@ -102,7 +109,9 @@ export function editRequest(root,info,read,markSaved){
     }
   }
   function update(){
-    save.disabled=!goal.value.trim()||!role.value;
+    const over=question().length-goal.maxLength;
+    at('size').textContent=over>0?'Shorten the goal by '+over+' characters to continue.':'';
+    save.disabled=!goal.value.trim()||!role.value||over>0;
   }
   const changed=()=>{dirty=true;update();};
   const invitationsList=invitations(at,role,changed);
@@ -122,10 +131,11 @@ export function editRequest(root,info,read,markSaved){
       focus?.focus({preventScroll:true});
     }
   }
+  let suggestion,defaults;
   const picker=referencePicker(at,perform,changed);
   open.onclick=()=>perform(open,'Checking possible edits…',async()=>{
     const current=settings();
-    const data=await submit({kind:'edit-preview',settings:current});
+    const data=await submit({kind:'edit-preview',settings:current,...mode()});
     picker.start(data.sources);
     if(!role.options.length){
       const all=data.roster.flatMap(dept=>dept.people);
@@ -142,11 +152,18 @@ export function editRequest(root,info,read,markSaved){
       role.value=data.role;
       invitationsList.start();
       goal.maxLength=data.briefLimit;
-      goal.value=data.question;
     }
+    const {delivery}=read();
+    const next=data.question;
+    if(suggestion===undefined||goal.value===suggestion)goal.value=next;
+    suggestion=next;
+    if(defaults!==delivery?.note)counts.checked=false;
+    defaults=delivery?.note;
+    at('drawing').hidden=!defaults;
+    at('line').textContent=defaults??'';
     const offers=[{label:'Any checked edit',need:data.need,focus:data.focus},...data.variants];
     filter.replaceChildren(...offers.map(({label},i)=>new Option(label[0].toUpperCase()+label.slice(1),String(i))));
-    shown=JSON.stringify(current);
+    shown=projection();
     at('now').textContent=data.need.start;
     filter.onchange=()=>{
       need=offers[filter.selectedIndex].need;
@@ -168,8 +185,8 @@ export function editRequest(root,info,read,markSaved){
     return role;
   });
   save.onclick=()=>perform(save,'Preparing the assignment…',async()=>{
-    if(!shown||shown!==JSON.stringify(settings()))throw new Error('Reopen the editor choices before continuing.');
-    const plan={kind:'edit-request',settings:settings(),need,question:goal.value.trim(),role:role.value};
+    if(!shown||shown!==projection())throw new Error('Reopen the editor choices before continuing.');
+    const plan={kind:'edit-request',settings:settings(),...mode(),need,question:question(),role:role.value};
     const others=invitationsList.people();
     if(others.length)plan.invite=others;
     const fields=invitationsList.fields();

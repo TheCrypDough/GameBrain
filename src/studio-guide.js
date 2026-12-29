@@ -68,8 +68,9 @@
 
   if (find('[data-art]')) add('Animate your own pictures', [
     ['Choose a sequence', 'Open Use your own artwork. Add numbered drawings for the whole shot, then choose a phase to replace just that action. Try a separate backdrop.', '[data-art] > summary'],
+    ['Check the drawing order', 'Choose a phase under Which drawings play to jump there. Empty or backdrop-only frames have no foreground. Sheet CSV names the exact source slot for every exposure.', '[data-rl="jumps"] button, [data-art] > summary'],
     ['Line up a pose', 'Select a thumbnail and open Frame this picture. Drag it or type the placement. Overlay the preceding picture to align the feet or a contact point.', '[data-art-framing] > summary, [data-art] > summary'],
-    ['Keep an editable copy', 'A .gbshot includes every loaded picture and the active timing. Keep it private. Use pictures only brings your drawings onto a different timing without changing the controls.', '[data-art-write], [data-art] > summary'],
+    ['Keep an editable copy', 'A .gbshot includes every loaded picture and the active timing. Choose Save both timings to keep A and B together. Keep it private. Use pictures only brings your drawings onto a different timing without changing the controls.', '[data-art-write], [data-art] > summary'],
     ['Choose the output', 'The project take saves rendered pictures to the Library. For games, the pixel sheet exports a transparent sprite strip and matching atlas. The crew receives settings without pictures.', '[data-rl=take]']
   ]);
   if (find('[data-edit]')) add('Ask for one change', [
