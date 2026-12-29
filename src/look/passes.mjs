@@ -106,7 +106,7 @@ export const productions={
     [
       ['styling-specialist','Choose a model scale, one visible handmade mark and a finish.'],
       ['blender-build-specialist','Split rigid pieces at pivot points and set a scale reference.'],
-      ['animator','Give an exposure sheet for one move on held frames with stable contact.'],
+      ['animator','Time a miniature move picture by picture and mark a fixed edge.'],
       ['blender-camera-and-shots-specialist','Plan focus and clearance for the miniature lens.']
     ]),
   pixel:pass('Build sprites and tiles','game-systems-lead',

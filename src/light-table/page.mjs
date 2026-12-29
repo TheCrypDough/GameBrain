@@ -4,7 +4,29 @@ const button=(id,title,label=title)=>`<button data-${id} class="quiet" aria-labe
 const offset=(key,label,min,max)=>`<label>${label}
   <input type="number" data-${key} min="${min}" max="${max}" step="1"></label>`;
 
-export function lightTable(project,e){
+function shootingList(root,crew,e){
+  if(!crew)return '';
+  const {proposals}=crew;
+  const back=`<a href="${root}/workspace/${crew.id}">Return to the team</a>`;
+  if(!proposals.length)return `<div class="lt-call"><strong>${e(crew.title)}</strong>
+    <p>Run the four miniature assignments to get a shooting list here. You can also time the pictures yourself. ${back}</p></div>`;
+  return `<section class="lt-call" data-shoot="${e(JSON.stringify(proposals))}" aria-label="Crew proposals">
+    <div class="lt-row"><h2>From the miniature crew</h2>
+      <label>Proposal<select data-offer>${proposals.map(({poses,fps,mission},i)=>
+        `<option value="${i}">${poses.length} poses · ${fps} FPS · ${e(mission.slice(0,8))}</option>`).join('')}</select></label>
+      ${back}
+    </div>
+    <div class="lt-row"><p data-next-picture></p>${button('accept','Use this timing')}</div>
+    <p class="lt-muted" data-difference></p>
+    <p class="lt-check" data-registration hidden></p>
+    <details><summary>See the shooting list and directions from all four specialists</summary>
+      <ol data-call-sheet></ol><div data-who></div>
+      <p class="lt-muted">The notes stay in this project. Only the frame rate and holds change when you use a proposal. Your pictures stay on this device.</p>
+    </details>
+  </section>`;
+}
+
+export function lightTable(project,e,crew){
   const root='/studio/projects/'+project.id;
   return `<div class="lt" data-light-table>
     <nav class="lt-row"><a class="back" href="${root}/content">← ${e(project.title)} · Content Studio</a>
@@ -22,6 +44,7 @@ export function lightTable(project,e){
     <input type="file" data-open accept=".gbframes" hidden>
     <p data-status role="status">Private on this device · Save a take to keep editing later.</p>
     <noscript>Enable JavaScript to prepare and play a sequence here.</noscript>
+    ${shootingList(root,crew,e)}
     <div class="lt-board" data-drop>
       <section class="lt-empty" data-empty>
         <div class="lt-film" aria-hidden="true">

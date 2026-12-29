@@ -154,7 +154,7 @@ export const art={
     'animator':['Choose deliberate pose spacing the build can support.',
       ['styling-specialist','language'],['blender-build-specialist','stack']],
     'blender-camera-and-shots-specialist':['Give the move enough clearance to show the handmade action.',
-      ['blender-build-specialist','build'],['animator','poses','spacing']]
+      ['blender-build-specialist','build'],['animator','poses','timing']]
   },
   pixel:{
     'level-designer':['Fit routes and landmarks to the pixel grid.',
