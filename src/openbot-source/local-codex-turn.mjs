@@ -51,7 +51,12 @@ export async function runLocalCodexTurn({ scratchRoot, executable, model, prompt
     try {
       await modelBridge?.stop();
     } finally {
-      try { await client?.stop(); } finally { await rm(scratch, { recursive: true, force: true }); }
+      try { await client?.stop(); } finally {
+        // Windows may release a handle just after Codex exits. Retry only removal,
+        // never the model call. Fail closed on a lasting lock.
+        try { await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+        catch (cause) { throw new Error('Could not clear the isolated Codex turn directory.', { cause }); }
+      }
     }
   }
 }
