@@ -123,5 +123,5 @@ export function play(root,data,player,hooks={}){
       '/3, '+labels[state.phase]+' at tick '+state.total+'. Guard once on warning frames '+
       start+' to '+(warning-1)+' (0-based), '+guard+outcome];
   }
-  return {reset,stop,toggle,readout};
+  return {reset,stop,toggle,readout,audition:audio.audition};
 }

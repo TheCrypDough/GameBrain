@@ -21,11 +21,23 @@ function editor(){
   const {previous,workflow,credits,offers,actor}=setup;
   const status=get('status'),error=get('error');
   const fields=[...root.querySelectorAll('[data-ec-setting]')];
-  const team=directTeam({root,data,saved:credits,offers,refresh(){
+  const describe=(key,value)=>key==='signal'?(signals[value]?.[0]??'No extra signal'):String(value);
+  const team=directTeam({root,data,saved:credits,offers,describe,refresh(){
     for(const el of fields)el.value=data[el.dataset.ecSetting];
     get('signal').value=data.signal??'';
     changes();game.reset();
   }});
+  // Listen before accepting a field. An audition must not spend a guard,
+  // adopt a suggestion, reset the playtest or grant a credit.
+  const suggestions=new Map(offers.filter(s=>s.control==='signal').map(s=>[s.token,s]));
+  for(const button of root.querySelectorAll('article [data-ac-try]')){
+    const cue=suggestions.get(button.dataset.acTry);
+    if(!cue)continue;
+    const hear=document.createElement('button');
+    hear.type='button';hear.textContent='Hear '+cue.text;
+    hear.onclick=()=>game.audition(cue.value);
+    button.after(hear);
+  }
   const idle=status.textContent;
   const deliver=get('delivery');
   const enableRecording=previous?capture({root,get,game,hooks,request,url:path+'/'+previous+'/runs'}):null;
@@ -45,7 +57,7 @@ function editor(){
     const key=get('signal').value;
     if(key)data.signal=key;
     else delete data.signal;
-    changes();game.reset();
+    team.changed();changes();game.reset();
   };
   for(const input of fields)input.oninput=()=>{
     const key=input.dataset.ecSetting;

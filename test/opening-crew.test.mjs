@@ -28,6 +28,10 @@ test('a creative starting point keeps technical and release crews in reach',()=>
     assert.ok(idea.members.length>0);
     assert.equal(idea.members.length,suggest(brief,'content',idea.keepTeam?null:key).jobs.length);
   }
+  const combined=openingCrew('Create a stealth game and a silent trailer.','content');
+  assert.ok(combined.extras.includes('trailer')&&combined.extras.includes('campaign'));
+  const game=openingCrew('Create a stealth game without a trailer.','content');
+  assert.ok(!game.extras.includes('campaign')&&!game.extras.includes('trailer'));
   const long='Make a platformer about a sunken town. '+'Old buildings. '.repeat(45);
   assert.equal(openingCrew(long,'content').excerpt,true);
   assert.throws(()=>suggest(long,'content',null),/420/);

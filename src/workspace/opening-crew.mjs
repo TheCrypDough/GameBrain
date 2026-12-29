@@ -66,7 +66,10 @@ export function openingCrew(brief,media){
     const work=workflows.get(primary.key);
     if(!work||!primary.jobs.length)return null;
     const linked=primary.key!==ranked.key?[ranked.key]:[];
-    const extras=[...new Set([...linked,...ranked.requested])].filter(key=>key!==primary.key&&
+    // A trailer can be a second deliverable. Keep both editing the teaser and
+    // planning its campaign available after the explicitly requested teams.
+    const promotion=outputs.includes('trailer')?['trailer','campaign']:[];
+    const extras=[...new Set([...linked,...ranked.requested,...promotion])].filter(key=>key!==primary.key&&
       workflows.has(key)&&!primary.omitted.includes(key)).slice(0,3);
     const tool=destinations(media,false).find(v=>v.path===work.tool);
     const [open,path]=Object.hasOwn(starts,primary.key)?starts[primary.key]:
