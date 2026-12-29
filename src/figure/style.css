@@ -87,6 +87,30 @@
 .ac .ac-crew h3 { font-size:1rem; margin:0 }
 .ac .ac-crew article p { margin:6px 0 10px; font-size:.91rem }
 .ac .ac-crew [data-ac-chosen] a { display:block; font-size:.84rem }
+.ac .ac-directions { overflow-wrap:anywhere }
+.ac .ac-directions .ac-lock { border-left:3px solid var(--mint); padding:5px 12px; background:#a7e1ce0c; margin:7px 0 10px }
+.ac .ac-directions p { margin:4px 0 }
+.ac .ac-directions small { display:block; color:var(--quiet); line-height:1.45 }
+.ac .ac-notes { border-top:1px solid var(--line) }
+.ac .ac-notes summary { color:inherit }
+.ac .ac-notes[open] { padding-bottom:10px }
+.ac .ac-notes>div { font-size:.9rem; padding:8px 4px }
+.ac .ac-notes>div strong { color:var(--mint); font-size:.82rem }
+.ac .ac-notes .ac-ask { padding:10px 12px; border-left:3px solid #ffca98; background:#ffca980b }
+.ac .ac-ask strong,.ac .ac-ask small { color:#ffcf9c }
+.ac .ac-study { font-size:.9rem; min-width:0 }
+.ac .ac-study .ac-pins { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:10px 0 14px }
+.ac .ac-study .ac-pins button { width:100% }
+.ac .ac-study canvas { position:static; width:100%; height:auto; cursor:auto; touch-action:pan-y; border-radius:5px; margin:8px 0 }
+.ac .ac-study small { display:block; margin-top:5px; color:var(--quiet) }
+.ac .ac-study p { margin:.4rem 0 .8rem }
+.ac .ac-study .ac-links { display:flex; flex-wrap:wrap; gap:6px }
+.ac .ac-study [data-ac-scrub] { width:100%; accent-color:var(--mint) }
+.ac .ac-study output { font-variant-numeric:tabular-nums; color:var(--mint) }
+.ac .ac-study [data-ac-stops] button { flex:1 0 auto }
+.ac .ac-study button,.ac .ac-study summary,.ac .ac-notes summary { min-height:42px }
+.ac .ac-study summary,.ac .ac-notes summary { padding:10px 0 }
+.ac .ac-study { margin:6px 0 }
 .ac .ac-crew .ac-links { gap:5px; margin:10px 0 }
 .ac .ac-crew .ac-links button { font-size:.85rem; padding-inline:9px }
 .ac .ac-crew [data-ac-compare] {border-left:2px solid var(--line);padding-left:10px}
@@ -135,7 +159,9 @@
 }
 @media(max-width:850px) and (min-height:650px){
   .ac .ac-preview { position:sticky; top:0; padding-top:5px; z-index:2 }
-  .ac .ac-inspector :is(button,input,select,a) { scroll-margin-top:calc(37svh + 118px) }
+  .ac .ac-inspector :is(button,input,select,a,summary) { scroll-margin-top:calc(37svh + 118px) }
+  .ac .ac-desk:has(.ac-study[open]) .ac-preview { position:relative }
+  .ac .ac-desk:has(.ac-study[open]) .ac-inspector :is(button,input,select,a,summary){scroll-margin-top:24px}
   .ac .ac-preview:has(.ac-split){position:relative}
   .ac .ac-desk:has(.ac-split) .ac-inspector :is(button,input,select,a){scroll-margin-top:30px}
 }

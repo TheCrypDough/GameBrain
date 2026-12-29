@@ -1,3 +1,4 @@
+import {directionPanel,studyPanel} from '../figure/performance-notes.mjs';
 import {crewPanel} from '../figure/crew-page.mjs';
 import {defaultFigure} from '../figure/recipe.mjs';
 import {options} from './rules.mjs';
@@ -32,6 +33,8 @@ function inspector({data,cast,actor,crew,saved,history},base,e){
   };
   const panel=crewPanel(crew,saved,base,e,{object:'encounter',back:'See encounter'});
   return `<aside aria-label="Design the encounter" class="ec-inspector">
+    ${studyPanel(true)}
+    ${directionPanel(crew,base,e)}
     ${panel}
     <div class="ac-links">
       <h2>Cast &amp; signals</h2>

@@ -1,3 +1,5 @@
+import {performanceNotes,directionPanel,rehearsal} from '../src/figure/performance-notes.mjs';
+import {poseQuestions} from '../src/workspace/pose-questions.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -373,6 +375,111 @@ test('film a saved action from a phone, render its camera, then open the same pr
   await page.goto(origin+endpoint);
   await el('editor').tap();
   await page.waitForURL(origin+path.replace('/actors','/content/cuts/'+cut));
+  assert.deepEqual(errors,[]);
+});
+
+test('performance notes keep runs separate and ask about fixed contact, facing or a return to the start',()=>{
+  const value='Stay turned toward the door with the right hand on the rail.';
+  const held={label:'Return to rest',author:'Movement Director',value,fixed:true,marked:true};
+  const questions=(key,text,source=held)=>poseQuestions({role:'gameplay-animator',sources:[source],
+    contribution:{fields:{[key]:text}}});
+  const foot='Check for any drift in the right foot contact point on the rail.';
+  const turn='Resume with the right hand on the rail, facing the wall.';
+  const reset='After a cancel restore the initial pose.';
+  assert.match(questions('drift',foot)[0].note,/contact/);
+  assert.match(questions('drift','Keep the left hand on the rail.')[0].note,/side/);
+  assert.match(questions('marker',turn)[0].note,/facing/);
+  assert.match(questions('resume',reset)[0].note,/earlier pose/);
+  assert.deepEqual(questions('marker','Stay facing the door. Leave the right hand on the rail and right foot on the ground.'),[]);
+  assert.deepEqual(questions('drift',foot,{...held,fixed:false}),[]);
+  assert.deepEqual(questions('drift',foot,{...held,marked:false}),[]);
+  const first={id:'a',role:'movement-director',specialist:held.author,
+    contribution:{shape:'craft-movement-director',held:['release'],fields:{release:value}}};
+  const next={id:'b',role:'gameplay-animator',specialist:'Gameplay Animator',sources:[held],
+    contribution:{shape:'craft-gameplay-animator',fields:{resume:reset,entry:'<x>',marker:turn}}};
+  const earlier={...next,id:'c',sources:[],contribution:{...next.contribution,fields:{resume:'First idea'}}};
+  const notes=performanceNotes([{mission:'new',tasks:[first,next]},{mission:'old',tasks:[earlier]},{tasks:[next]}]);
+  assert.deepEqual(notes.map(row=>row.fixed.length),[1,0]);
+  assert.equal(notes[0].fixed[0].text,value);
+  assert.equal(notes[0].people[1].notes.filter(r=>r.question).length,2);
+  const html=directionPanel({id:'demo',notes,rehearsal:true},'/private',v=>v.replaceAll('<','&lt;'));
+  assert.match(html,/old#task-c/);assert.match(html,/new#task-b/);assert.doesNotMatch(html,/<x>/);
+  assert.equal((html.match(/right hand on the rail/g)??[]).length,2);
+  assert.equal(rehearsal({key:'solo',jobs:[['facial-animator']]}),'acting');
+  assert.equal(rehearsal({key:'solo',jobs:[['creature-animator']]}),'creaturemotion');
+  assert.equal(rehearsal({key:'solo',teach:true,jobs:[['facial-animator']]}),undefined);
+});
+
+test('two private frame studies travel from crew links into editable takes without applying prose',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:48000},async t=>{
+  const {s,p,q,cookie,origin,path}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,
+    chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,reducedMotion:'reduce'});
+  const [name,value]=cookie.split('='),errors=[];
+  await page.context().addCookies([{name,value,url:origin}]);
+  page.setDefaultTimeout(7200);
+  page.on('pageerror',error=>errors.push(error.message));
+  const home=path.replace('/actors','');
+  const acting=savePlan(s,p,'acting'),creature=savePlan(s,p,'creaturemotion');
+  assert.throws(()=>s.actors.view(p,null,null,creature));
+  assert.throws(()=>s.encounters.view(p,null,null,acting));
+  assert.throws(()=>s.actors.view(q,null,null,acting));
+  assert.throws(()=>s.encounters.view(q,null,null,creature));
+  for(const [id,tool,area] of [[acting,'actors','ac'],[creature,'encounters','ec']]){
+    const actor=id===acting;
+    await page.goto(origin+home+'/workspace/'+id);
+    await page.locator('a[href$="/'+tool+'?from='+id+'"]').click();
+    const field=key=>page.locator('[data-ac-'+key+']');
+    const study=field('study');
+    await field('directions').waitFor();
+    if(actor)await field('fallback').waitFor({state:'hidden'});
+    await study.locator('summary').tap();
+    const stops=field('stops').locator('button');
+    if(actor)await field('move="guard"').tap();
+    else{
+      await stops.nth(1).tap();
+      assert.match(await field('position').innerText(),/Warning · tick 80 /);
+    }
+    await field('pin="A"').tap();
+    assert.ok(await field('pair-png').isDisabled());
+    if(actor)await field('time').evaluate(el=>{
+      el.value='27';el.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    else{
+      await stops.nth(2).tap();
+      assert.match(await field('position').innerText(),/Contact · tick 102 /);
+    }
+    await field('pin="B"').tap();
+    assert.ok(await field('pair-png').isEnabled());
+    assert.ok(await study.locator('.ac-pins canvas').evaluateAll(([a,b])=>a.toDataURL()!==b.toDataURL()));
+    const down=page.waitForEvent('download');
+    await field('pair-png').tap();
+    const image=await readFile(await (await down).path());
+    assert.equal(image.readUInt32BE(16),1500);
+    assert.equal(image.readUInt32BE(20),actor?712:562);
+    assert.equal(await page.evaluate(()=>document.scrollingElement.scrollWidth),375);
+    if(!actor){
+      await page.locator('[data-ec-setting="warning"]').selectOption('96');
+      assert.match(await field('position').innerText(),/Contact · tick 126 /);
+      await stops.nth(3).tap();
+      assert.match(await field('position').innerText(),/Counter · tick 136 /);
+      await field('scrub').fill('6');
+      assert.match(await field('position').innerText(),/Warning · tick 6 /);
+    }
+    await field('clear-pins').tap();
+    assert.ok(await field('pair-png').isDisabled());
+    await page.locator('[data-'+area+'-save]').tap();
+    await page.waitForURL('**/'+tool+'/*');
+    await field('directions').waitFor();
+    const take=page.url().split('/').pop();
+    const saved=actor?s.actors.open(p,take):s.encounters.open(p,take);
+    assert.equal(saved.workflow,id);
+    assert.deepEqual(saved.credits,[]);
+    assert.equal((await field('directions').innerText()).includes('Waiting for replies'),true);
+  }
   assert.deepEqual(errors,[]);
 });
 

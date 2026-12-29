@@ -1,3 +1,4 @@
+import {comparisons} from './study-client.mjs';
 import {directTeam} from './crew-client.mjs';
 import {fittingSheet} from './fitting-sheet.mjs';
 import {offerSettings} from '../workspace/guide-settings.mjs';
@@ -239,6 +240,19 @@ $('fit').onclick=()=>{
   }catch{issue(new Error('Could not prepare the costume sheet. Check graphics memory.'));}
   finally{show();}
 };
+comparisons(root,(g,w,h)=>{
+  if(!stage||!$('fallback').hidden)return;
+  stop();
+  try{
+    stage.draw(data,{...camera,time:index/24},{w,h});
+    g.fillStyle=camera.ink?'#f7f4df':({amber:'#b27f5a',frost:'#526882',graphic:'#91adba'})[data.light]??'#8fa7a5';
+    g.fillRect(0,0,w,h);
+    g.drawImage(canvas,0,0);
+    return [moves[data.motion][0],'f '+(index+1)+'/'+clock.frames,'24 fps',
+      faces[data.face],data.look.expression,Math.round(camera.yaw)+'°',Math.round(camera.zoom*100)+'%'+(camera.ink?' silhouette':'')].join(' · ');
+  }finally{show();}
+});
+
 $('still').onclick=()=>{
   if(!stage)return;
   stop();

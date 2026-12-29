@@ -1,3 +1,4 @@
+import {rehearsal,performanceNotes} from '../figure/performance-notes.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {proposals,validSelection,verifyChoices} from '../figure/proposals.mjs';
 import {encounterForms,encounterShapes,encounterSetting} from './roles.mjs';
@@ -52,6 +53,8 @@ export function encounterStudio(db,write,project,workflows,actors,insertRevision
     if(workflow===null)return null;
     check(uuid(workflow));
     const {plan}=workflows.open(p,workflow);
+    if(rehearsal(plan)==='creaturemotion')return {id:workflow,title:plan.title,runs:[],rehearsal:true,
+      notes:performanceNotes(workflows.details(p,workflow).threads)};
     check(plan.key==='combat','Start from a combat encounter workflow.');
     return {id:workflow,title:plan.title,runs:proposals(workflows.details(p,workflow).threads,contract)};
   }

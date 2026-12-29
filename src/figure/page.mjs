@@ -1,3 +1,4 @@
+import {directionPanel,studyPanel} from './performance-notes.mjs';
 import {crewPanel} from './crew-page.mjs';
 import {looks} from '../cast/look.mjs';
 import {bodies,suits,weaves,draped,faces,moves,lights,labels} from './recipe.mjs';
@@ -97,6 +98,8 @@ export function actorContent({project,view},e){
         ${crewPanel(crew,saved??source,base,e)}
         <nav aria-label="Performance tools">${nav.map(([id,name],i)=>`<button data-ac-tab="${id}"
           aria-pressed="${!i}" aria-controls="ac-${id}">${name}</button>`).join('')}</nav>
+        ${studyPanel()}
+        ${directionPanel(crew,base,e)}
         <div id="ac-motion" data-ac-panel>
           <h2>Movement</h2>
           <div class="ac-moves">${Object.entries(moves).map(([id,[name]])=>
