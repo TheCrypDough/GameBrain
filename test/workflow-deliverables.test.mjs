@@ -4111,6 +4111,39 @@ test('copied field guidance cannot travel as a lead recommendation or trigger a 
   assert.equal(count,1);
 });
 
+test('a director repairs a stray instruction or decoder loop before a handoff',async()=>{
+  const role=findSpecialist('film-director'),skill=roleSkill(role.id).pin;
+  const input={approved:{role:role.id,shape:craftId(role.id),ask:'Direct one silent beat.',shared:'The lantern dips.'},
+    role,skill,work:{roleId:role.id},guides:[],digest:fingerprint,connected:false};
+  const clean={intent:'Keep the last light alive.',blocking:'Cross left when the lantern dips.',
+    choice:'Hold on the wick until it steadies.',check:'Watch for a clear silhouette.',handoff:'Check the eyeline in shot two.'};
+  for(const debris of ['0.'.repeat(14),'blocking_initial_marks_crossing_and_change_of_distance_and_motivation','choice_to_hold_or_hide_1.']){
+    const bad={...clean,intent:clean.intent+'\n'+debris};
+    const calls=[];
+    const outcome=await produceContribution({...input,model:fixture(async({format,messages})=>{
+      calls.push(format.required);
+      if(calls.length===1)return respond(bad);
+      const repair=JSON.parse(messages[1].content);
+      assert.doesNotMatch(messages[1].content,/blocking_initial_marks|0\.0\.0\.0\.|choice_to_hold_or_hide/u);
+      assert.equal(repair.preserved.intent,undefined);
+      assert.equal(repair.preserved.blocking,clean.blocking);
+      return respond({intent:clean.intent});
+    })});
+    assert.deepEqual(calls[1],['intent']);
+    assert.deepEqual(outcome.data.contribution.fields,clean);
+    let tries=0;
+    await assert.rejects(produceContribution({...input,connected:true,model:fixture(async()=>{tries++;return respond(bad);})}));
+    assert.equal(tries,1);
+    tries=0;
+    await assert.rejects(produceContribution({...input,model:fixture(async()=>{tries++;return respond(tries===1?bad:{intent:bad.intent});})}));
+    assert.equal(tries,2);
+  }
+  const label='blocking_entrance_left_to_landing_right_second_take_clean';
+  const held=await produceContribution({...input,approved:{...input.approved,shared:'Keep '+label},
+    model:fixture(async()=>respond({...clean,choice:'Hold on '+label+' at 1.0.0.'}))});
+  assert.ok(held.data.contribution.fields.choice.includes(label));
+});
+
 test('a locally clipped answer gets one repair for just the unfinished field before it can travel',async()=>{
   const role=findSpecialist('npc-writer'),skill=roleSkill(role.id).pin;
   const values=Object.fromEntries(fieldList('character').map(([k])=>[k,textFor(k)]));
