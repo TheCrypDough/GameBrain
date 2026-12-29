@@ -390,6 +390,14 @@ On a specialist’s assignment, in **Crew desk** or when replying to one speaker
 
 The frame line carries the rate and range with it when shared. Rates are decimal, up to three places. This clock is local to your question. It does not move the edit or change any Director notes. **Record your decision** opens your private result. Only **Completed** closes the question. Review and release permissions remain separate.
 
+#### Rehearse the cue
+
+Open **Rehearse this frame** from a specialist’s numbered reply. A marks the proposal. Step through a shot and choose **Set here** for B. Try a local video with the same start and frame rate. The muted browser preview seeks by time and can land on a nearby picture. Confirm the exact picture in your editor. The file stays on your device and closes when you leave the page.
+
+For a playable cut, select **Transfer to player control**. Try a press on frame 29 with a two-frame buffer. A cue at 30 accepts it. At 32 it expires. Mark the press as consumed by Skip and both cues need a fresh press. This simulates one button-down event. Test the actual input system on the target device.
+
+**Brief another specialist** starts an editable assignment from the question you see. It shares no clip, private observations or original reply. Check agent suggestions against the displayed test. **Record my result** saves the timing summary with your observation in this workflow and leaves your production media alone.
+
 #### Talk to a production team
 
 After a **connected** mission, open **Studio conversation** from its workflow or mission. Independent replies stay with their original tasks. The room follows one particular run, even when several teams use the same workflow.
