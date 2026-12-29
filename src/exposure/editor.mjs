@@ -1,3 +1,5 @@
+import {artDesk} from './art-desk.mjs';
+import {sampleArt} from './art-model.mjs';
 import {variationDesk} from '../workspace/study-pair.mjs';
 import {sheets,initial,verify} from './sheets.mjs';
 import {paint,spriteStrip,spriteMap} from './draw.mjs';
@@ -26,7 +28,7 @@ function download(blob,name){
 // A held drawing cannot change until the next cell begins. Compare
 // unmarked pictures only at those boundaries. Use the same renderer as
 // the editor and release temporary backing stores on completion or cancel.
-async function firstPictureChange(key,a,b,cancelled){
+async function firstPictureChange(key,a,b,cancelled,art){
   if(a.settings.screen!==b.settings.screen)return 0;
   const sample=()=>{
     const canvas=document.createElement('canvas');
@@ -36,7 +38,7 @@ async function firstPictureChange(key,a,b,cancelled){
       read(item,n){
         const cell=item.cells.find(c=>n<c.end);
         if(cell!==held){
-          paint(canvas,key,item,cell,false);
+          paint(canvas,key,item,cell,false,art);
           pixels=new Uint32Array(ctx.getImageData(0,0,canvas.width,canvas.height).data.buffer);
           held=cell;
         }
@@ -72,6 +74,14 @@ export function editMotion(root,{review,keepTake,guide}){
   let trial,position=0,cell,handle=null;
   const keep=get('keep');
   const form=review(root,info,()=>trial,'exposure');
+  const pictures=artDesk(root,{key,pause,jump,download,written:form.written,read:()=>trial,refresh,
+    alternate:()=>versions.alternate(),apply(next,other){
+    if(other)versions.restorePair(next,other);
+    for(const f of study.fields)input(f.name).value=next[f.name];
+    form.changed();
+  }});
+  const {art}=pictures;
+  const identity=()=>[trial.settings,pictures.version()];
   const versions=variationDesk(root,study.fields,()=>trial,values=>{
     for(const f of study.fields)input(f.name).value=values[f.name];
     refresh();
@@ -81,10 +91,10 @@ export function editMotion(root,{review,keepTake,guide}){
     label:(item,n)=>'f'+n+' · '+item.settings.fps+' fps',
     paint(target,item,n){
       const still=item.cells.find(row=>n<row.end);
-      paint(target,key,item,still,true);
+      paint(target,key,item,still,true,art);
       target.setAttribute('aria-label',study.title+' · '+item.phases[still.phase].name);
     },
-    find:(a,b,cancelled)=>{pause();return firstPictureChange(key,a,b,cancelled);},jump,
+    find:(a,b,cancelled)=>{pause();return firstPictureChange(key,a,b,cancelled,art);},jump,
     redraw:()=>show(position)
   });
   const snapshot=info.baseline?.settings??saved?.settings??initial(key);
@@ -111,9 +121,12 @@ export function editMotion(root,{review,keepTake,guide}){
     versions.paint(position);
     if(picture===cell)return;
     cell=picture;
-    paint(frame,key,trial,cell,true);
+    paint(frame,key,trial,cell,true,art);
     for(const [i,b] of [...phases.children].entries())b.setAttribute('aria-pressed',i===cell.phase);
-    const caption=part.name+' · '+(part.note||'Picture '+(trial.cells.indexOf(cell)+1)+' · '+count(cell)+(count(cell)===1?' frame':' frames'));
+    const image=sampleArt(art,trial,cell);
+    const description=art.tracks.size?image?(image.track==='shot'?'Whole shot · ':'')+'Picture '+(image.index+1):
+      art.tracks.has('background')?'Backdrop only':'Transparent':part.note;
+    const caption=part.name+' · '+(description||'Picture '+(trial.cells.indexOf(cell)+1)+' · '+count(cell)+(count(cell)===1?' frame':' frames'));
     get('caption').textContent=caption;
     frame.setAttribute('aria-label',study.title+' · '+caption);
   }
@@ -164,14 +177,16 @@ export function editMotion(root,{review,keepTake,guide}){
     frame.hidden=!trial;
     get('bad').hidden=!!trial;
     onChange();
+    root.toggleAttribute('data-xs-pictures',art.tracks.size>0);
     versions.sync();
-    form.review();
+    pictures.update();
+    form.review(art);
     if(!trial){
       get('time').value='—';
       for(const k of ['caption','cue','scale'])get(k).textContent='';
       return;
     }
-    if(keep)keepTake.sync(trial.settings);
+    if(keep)keepTake.sync(identity());
     const {total,fps}=trial.settings;
     seek.max=total-1;
     for(const phase of trial.phases){
@@ -186,7 +201,7 @@ export function editMotion(root,{review,keepTake,guide}){
       tr.append(...values.map(v=>element('td',v)));
       get('list').append(tr);
     }
-    get('cue').textContent=trial.cue;
+    get('cue').textContent=art.tracks.size?'Your pictures follow the exposure timing. The original subject and acting notes describe the stand-ins.':trial.cue;
     get('scale').textContent=total+' frames · '+fps+' fps · '+trial.seconds.toFixed(2)+' s · '+trial.cells.length+' exposures';
     show(restore?(key==='titlemove'?trial.settings.first:0):position);
   }
@@ -213,27 +228,35 @@ export function editMotion(root,{review,keepTake,guide}){
       const {fps,screen}=trial.settings;
       if(button==='strip'||button==='atlas'){
         if(button==='strip'){
-          spriteStrip(canvas,trial);
-          download(await png(canvas),'courier.png');
-        }else download(new Blob([JSON.stringify(spriteMap(trial),null,2)],{type:'application/json'}),'courier.json');
+          spriteStrip(canvas,trial,art);
+          download(await png(canvas),art.tracks.size?'sprite.png':'courier.png');
+        }else{
+          const atlas=spriteMap(trial);
+          if(art.tracks.size)atlas.image='sprite.png';
+          download(new Blob([JSON.stringify(atlas,null,2)],{type:'application/json'}),art.tracks.size?'sprite.json':'courier.json');
+        }
         progress.textContent='Save the matching '+(button==='strip'?'atlas JSON':'sprite PNG')+' with these settings.';
         return;
       }
       if(button==='png'){
-        paint(canvas,key,trial,cell);
+        paint(canvas,key,trial,cell,false,art);
         download(await png(canvas),'frame-'+position+'.png');
         progress.textContent='Frame '+position+' ready.';
         return;
       }
-      const pictures=[],rows=[];
+      const files=[],rows=[],rendered=new Map();
       for(const [i,entry] of trial.cells.entries()){
         progress.textContent='Drawing '+(i+1)+' of '+trial.cells.length+'…';
-        paint(canvas,key,trial,entry);
-        pictures.push({width:canvas.width,height:canvas.height,png:await png(canvas)});
-        rows.push({...pose(i),hold:count(entry)});
+        const image=art.tracks.size?sampleArt(art,trial,entry)?.pose:entry;
+        if(!rendered.has(image)){
+          paint(canvas,key,trial,entry,false,art);
+          rendered.set(image,files.length);
+          files.push({width:canvas.width,height:canvas.height,png:await png(canvas)});
+        }
+        rows.push({...pose(rendered.get(image)),hold:count(entry)});
       }
-      const file=pack({plan:{fps,screen,fit:'contain',rows},pictures});
-      if(button==='keep')return await keepTake.save(file,trial.settings,study.title);
+      const file=pack({plan:{fps,screen,fit:'contain',rows},pictures:files});
+      if(button==='keep')return await keepTake.save(file,identity(),study.title);
       download(file,key+'.gbframes');
       progress.textContent=trial.settings.total+' frames ready for Light Table.';
     }catch(error){

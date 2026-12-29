@@ -1,4 +1,5 @@
-import {screens} from '../light-table/sequence.mjs';
+import {screens,bounds} from '../light-table/sequence.mjs';
+import {sampleArt} from './art-model.mjs';
 
 const ink='#132039',ivory='#fff0d2',mint='#64dbc0',gold='#ffbc56',red='#e75643';
 const tau=Math.PI*2,ease=t=>t*t*(3-2*t);
@@ -35,11 +36,57 @@ function courier(c,s,cell,sx,sy,u){
   at(13,12-lift,ivory);at(14,12-lift,ivory);
 }
 
-export function spriteStrip(canvas,{settings:s,cells}){
+function paintPose(c,pose,fit,w,h){
+  if(!pose)return;
+  const {picture}=pose;
+  const rect=bounds(w,h,picture.width,picture.height,pose,fit);
+  c.drawImage(picture.canvas,...rect);
+}
+
+// Render the sprite at its exact exported resolution before enlarging
+// it for the pivot preview. Only the scene includes the backdrop.
+function paintSprite(c,art,trial,cell,x){
+  const {width,height}=trial.settings;
+  c.save();
+  c.translate(x,0);
+  c.beginPath();
+  c.rect(0,0,width,height);
+  c.clip();
+  c.imageSmoothingEnabled=false;
+  paintPose(c,sampleArt(art,trial,cell)?.pose,art.fit,width,height);
+  c.restore();
+}
+
+let sprite;
+function paintArt(c,art,key,trial,cell,guides,w,h){
+  paintPose(c,art.tracks.get('background')?.[0],'cover',w,h);
+  if(key!=='spritegrid'){
+    paintPose(c,sampleArt(art,trial,cell)?.pose,art.fit,w,h);
+    return;
+  }
+  const s=trial.settings;
+  const {u,sx,sy}=spriteFrame(s,w,h);
+  sprite??=document.createElement('canvas');
+  sprite.width=s.width;
+  sprite.height=s.height;
+  paintSprite(sprite.getContext('2d'),art,trial,cell,0);
+  c.imageSmoothingEnabled=false;
+  c.drawImage(sprite,sx,sy,s.width*u,s.height*u);
+  if(!guides)return;
+  c.lineWidth=2;
+  c.strokeStyle='#f9b945';
+  c.strokeRect(sx,sy,s.width*u,s.height*u);
+  c.fillStyle='#f9b945';
+  c.fillRect(w/2-12,h/2-1,24,2);
+  c.fillRect(w/2-1,h/2-12,2,24);
+}
+
+export function spriteStrip(canvas,trial,art){
+  const {settings:s,cells}=trial;
   canvas.width=s.width*cells.length;
   canvas.height=s.height;
   const c=canvas.getContext('2d');
-  cells.forEach((cell,index)=>courier(c,s,cell,index*s.width,0,1));
+  cells.forEach((cell,index)=>art?.tracks.size?paintSprite(c,art,trial,cell,index*s.width):courier(c,s,cell,index*s.width,0,1));
 }
 
 export function spriteMap({settings:s,cells}){
@@ -50,13 +97,18 @@ export function spriteMap({settings:s,cells}){
 
 // All seven studies paint the same exposure in the editor and in a file.
 // Export backgrounds, guides and type are independent of the source brief.
-export function paint(canvas,key,trial,cell,guides=false){
+export function paint(canvas,key,trial,cell,guides=false,art){
   const s=trial.settings;
   const [w,h]=pictureSize(s.screen);
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
   const c=canvas.getContext('2d');
   c.save();
   c.clearRect(0,0,w,h);
+  if(art?.tracks.size){
+    paintArt(c,art,key,trial,cell,guides,w,h);
+    c.restore();
+    return;
+  }
   c.lineCap='round';c.lineJoin='round';
   const phase=trial.phases[cell.phase],p=phase.name;
   const t=cell.count>1?cell.index/(cell.count-1):1;

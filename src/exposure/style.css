@@ -1,4 +1,26 @@
 .xs .xs-watch {min-width:0}
+.xs .xs-art {border-block:1px solid var(--rim);padding:8px 0;margin-bottom:12px;overflow-wrap:anywhere}
+.xs .xs-art summary {cursor:pointer;color:var(--sea);font-weight:600;padding:10px 0}
+.xs .xs-art p,.xs .xs-art small {line-height:1.45;margin:10px 0}
+.xs .xs-art small {display:block;color:var(--soft)}
+.xs .xs-art label {display:grid;gap:6px;min-width:0;margin-top:10px}
+.xs .xs-art :is(select,input[type=number]) {box-sizing:border-box;min-width:0;max-width:100%;width:100%;min-height:44px;padding:8px;border:1px solid var(--rim);border-radius:6px;color:var(--ink);background:#17201f;font:inherit}
+.xs .xs-buttons,.xs .xs-thumbs {display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
+.xs .xs-adjust {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.xs .xs-adjust label {font-size:.89rem}
+.xs .xs-thumbs {max-height:220px;overflow-y:auto;padding:5px}
+.xs .xs-thumbs button {padding:4px;min-width:54px;font-size:.83rem}
+.xs .xs-thumbs [aria-pressed=true] {border-color:var(--sea);color:var(--sea);box-shadow:0 0 0 1px var(--sea)}
+.xs .xs-thumbs canvas {display:block;width:52px;height:46px;background:#0e1312}
+.xs [data-art-review] {padding:14px;background:#202d29}
+.xs [data-art-message]:empty {display:none}
+.xs [data-art-message] {color:var(--warn)}
+.xs .xs-art [hidden] {display:none}
+.xs .xs-art label.rl-check {display:flex;align-items:center;gap:8px;min-height:44px}
+.xs .xs-art label.rl-check input {height:21px;width:21px;margin:0;accent-color:var(--sea)}
+.xs .xs-registration {display:grid;place-items:center;background:repeating-conic-gradient(#232928 0 25%,#171c1b 0 50%) 50%/22px 22px;border-radius:6px}
+.xs .xs-registration canvas {touch-action:none;cursor:move;max-width:100%;max-height:min(36vh,285px);height:auto;width:auto}
+.xs[data-xs-pictures] .xs-demo-help,.xs:not([data-xs-pictures]) .xs-art-help {display:none}
 .xs .xs-monitor {
   display:grid;place-items:center;aspect-ratio:16/9;border-radius:8px;
   background:repeating-conic-gradient(#232928 0 25%,#171c1b 0 50%) 50%/24px 24px;
