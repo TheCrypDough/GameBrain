@@ -4312,6 +4312,12 @@ Choose the blank steps you want, then save the private assignments. Studio check
 
 Try the character editor and the anime timing controls from the same lineup. Every assignment has a production sheet. The latest sheet or deliverable saved through that assignment appears next to it. Game rules, timing and 3D sets open their own controls. Changes saved as separate workflows keep their own versions. Use **Review result** when you are ready to record a decision.
 
+#### Carry details into an edit
+
+From a game rule, animation or 3D set editor, choose **Ask for an edit**. Open **Use a crew reply or sheet** when the assignment or an earlier step has work available. Choose a source, then **Show available fields**. Check up to six details across the latest sheets and recent structured replies. A production sheet lets you contribute a line yourself.
+
+Review the exact wording and credits under the picker. Every invited specialist sees those lines, the goal, the starting summary and their choices when you send the request. A checked field may quote something else. Leave out any information you want to keep private. Changing a sheet or replacing a step before saving can require a fresh selection. Saving makes a private assignment and preserves the original copy. Use **Shared details** or **Shared proposals** on the new assignment to compare the sources with your brief.
+
 #### Clarify an answer with the same people
 
 Open a finished crew handoff and choose **Clarify with this crew** under the reply that misunderstood you. Revise the full question. The lead, handoff order, original revision and any film and player cues stay fixed. You can clarify the lead’s assignments too.

@@ -1,3 +1,4 @@
+import {referencePicker} from './editor-references-client.mjs';
 import {requestId} from '../studio-request.mjs';
 import {submit} from './study-crew-client.mjs';
 
@@ -121,9 +122,11 @@ export function editRequest(root,info,read,markSaved){
       focus?.focus({preventScroll:true});
     }
   }
+  const picker=referencePicker(at,perform,changed);
   open.onclick=()=>perform(open,'Checking possible edits…',async()=>{
     const current=settings();
     const data=await submit({kind:'edit-preview',settings:current});
+    picker.start(data.sources);
     if(!role.options.length){
       const all=data.roster.flatMap(dept=>dept.people);
       const recommended=data.team.map(id=>all.find(r=>r.id===id));
@@ -171,6 +174,8 @@ export function editRequest(root,info,read,markSaved){
     if(others.length)plan.invite=others;
     const fields=invitationsList.fields();
     if(fields.length)plan.focus=fields;
+    const selected=picker.values();
+    if(selected.length)plan.references=selected;
     const text=JSON.stringify(plan);
     if(retry?.text!==text)retry={text,request:requestId()};
     const {request}=retry;

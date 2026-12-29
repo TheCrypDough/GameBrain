@@ -483,6 +483,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'crew-matches.mjs','workspace/team-matches.mjs','workspace/genre-teams.mjs','workspace/style-teams.mjs','workspace/starting-teams.mjs','workspace/starting-teams-client.mjs',
   'rule-lab/evidence.mjs',
   'workspace/study-edit-client.mjs',
+  'workspace/editor-references-client.mjs',
   'workspace/study-crew-client.mjs','workspace/study-options.mjs',
   'workspace/study-client.mjs','workspace/study-pair.mjs','exposure/sheets.mjs','exposure/draw.mjs',
   'exposure/settings.mjs','exposure/editor.mjs','exposure/client.mjs','exposure/writer.mjs',
