@@ -4,6 +4,7 @@ import {cameraFrames,fps,readShots} from './shots.mjs';
 import {landKind,readLand,readView} from './plan.mjs';
 import {readSurface} from './surfaces.mjs';
 import {moods} from './light.mjs';
+import {timing,bodies} from '../figure/recipe.mjs';
 import {eye} from './scene.mjs';
 
 function kitData({plan,land,view,clock,surface,grid,plants,mode,opening}){
@@ -29,14 +30,31 @@ function kitData({plan,land,view,clock,surface,grid,plants,mode,opening}){
   }
   return {recipe,runtime};
 }
+async function downloadPlayer(project,player){
+  const request=await fetch(project+'/actors/'+player.id+'/game/moves.glb',{redirect:'error'});
+  if(!request.ok||request.headers.get('content-type')!=='model/gltf-binary')
+    throw new Error('Open the saved performance again before exporting.');
+  const bytes=new Uint8Array(await request.arrayBuffer());
+  if(bytes.length<20||new DataView(bytes.buffer).getUint32(0,true)!==0x46546c67)
+    throw new Error('The player could not be exported.');
+  return bytes;
+}
+
 export async function godotKit(source,model,project){
   const response=await fetch(project+'/landscape/godot',{headers:{accept:'application/json'}});
   if(response.redirected||!response.ok)throw new Error('Reopen the editor to export this project.');
   const scripts=await response.json();
   const {runtime,recipe}=kitData(source);
-  const files={'Landscape.glb':new Uint8Array(model),'world.json':strToU8(JSON.stringify(runtime)+'\n'),
+  const files={'Landscape.glb':new Uint8Array(model),
     'recipe.json':strToU8(JSON.stringify(recipe,null,2)+'\n')};
-  for(const name of ['project.godot','World.tscn','World.gd','Explorer.gd','Conditions.gd','Opening.gd','README.md',
+  if(source.player){
+    const {figure}=source.player;
+    runtime.player={motion:figure.motion,hip:.88*bodies[figure.body][2],
+      walk:timing({...figure,motion:'walk'}).stride,run:timing({...figure,motion:'run'}).stride};
+    files['Player.glb']=await downloadPlayer(project,source.player);
+  }
+  files['world.json']=strToU8(JSON.stringify(runtime)+'\n');
+  for(const name of ['project.godot','World.tscn','World.gd','Explorer.gd','Traveller.gd','RouteHud.gd','Conditions.gd','Opening.gd','README.md',
       'export_presets.cfg','sampler.gd','water.gdshader','water-surface.gdshaderinc']){
     if(typeof scripts[name]!=='string'||!scripts[name].trim())throw new Error('Incomplete player source.');
     files[name]=strToU8(scripts[name]);
