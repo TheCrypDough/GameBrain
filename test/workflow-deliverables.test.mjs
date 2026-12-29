@@ -161,6 +161,17 @@ test('every Studio role can choose between two protected options and the recomme
     const draft=studioWorkReview(s,p,'workflow.'+record.id);
     assert.deepEqual(draft.locked[role.id],{optionA,optionB});
     assert.equal(draft.shapes[role.id],'compareRequest');
+    await produceContribution({role,skill:roleSkill(role.id).pin,work:{roleId:role.id},guides:[],
+      approved:{role:role.id,shape:'compareRequest',ask:'Weigh the two options.',shared:brief,fixed:{optionA,optionB}},
+      connected:true,digest:fingerprint,model:fixture(async({messages,format})=>{
+        const {specialty,fields}=JSON.parse(messages[1].content);
+        assert.equal(specialty.name,role.name);
+        assert.equal(specialty.example,roleSkill(role.id).check);
+        assert.equal(specialty.areas.length,3);
+        assert.ok(specialty.areas.every(name=>fields.basis.includes(name)));
+        assert.ok(fields.check.includes(role.name));
+        return respond({...Object.fromEntries(format.required.map(k=>[k,textFor(k)])),pick:'B'});
+      })});
     for(const option of [optionA,optionB])assert.equal(draft.question.split(option).length,2);
   }
   const plan={key:'solo',role:'editor',brief,need};
@@ -576,6 +587,8 @@ test('a crew comparison on a phone keeps private sources behind and brings indep
   await page.goto(screen('call'));
   const get=k=>page.locator('[data-dc-'+k+']');
   assert.match(await page.locator('.ws-ab-brief').innerText(),/Pan with the actor/);
+  assert.equal(await page.locator('[data-dc-practice]').count(),3);
+  assert.ok((await page.locator('[data-dc-practice]').allTextContents()).some(t=>t.includes(roleSkill('animator').purpose)));
   await get('add').tap();
   assert.equal(await page.locator('[data-dc-pick]:checked').count(),3);
   const response=page.waitForResponse(r=>r.url().endsWith('/workspace/produce'));
@@ -591,6 +604,13 @@ test('a crew comparison on a phone keeps private sources behind and brings indep
   await pair.first().tap();
   await pair.last().tap();
   assert.equal(await page.locator('[data-bd-pick]:checked').count(),4);
+  const tests=page.locator('[data-rc-test]');
+  await tests.first().tap();
+  await tests.last().tap();
+  assert.equal(await page.locator('[data-bd-pick]:checked').count(),6);
+  assert.ok(await tests.nth(1).isDisabled());
+  await tests.first().tap();
+  await tests.last().tap();
   await page.locator('[data-rc-next]').tap();
   assert.match(await page.locator('[data-bd-count]').innerText(),/4 of 6/);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
@@ -798,8 +818,14 @@ test('A/B lead review on a phone protects typed options, invalidates consent and
   assert.match(await rc('summary').innerText(),/2 of 6/);
   await rc('clear').tap();
   assert.equal(await rc('pair').last().getAttribute('aria-pressed'),'false');
+  await rc('test').first().tap();
+  assert.match(await rc('chosen').innerText(),/How to test it/);
+  assert.equal(await rc('pair').first().getAttribute('aria-pressed'),'false');
+  await rc('clear').tap();
   await page.setViewportSize({width:1280,height:850});
-  const widths=await rc('options').locator('.rc-ab-columns>div').evaluateAll(nodes=>nodes.map(n=>n.clientWidth));
+  const widths=await rc('options').locator('.rc-ab-columns h3').evaluateAll(nodes=>nodes.map(n=>n.clientWidth));
+  assert.ok(await rc('options').locator('.rc-ab-columns li').evaluate(el=>el.clientWidth>340));
+  assert.deepEqual(await rc('choice').allTextContents(),['Option B','Needs input']);
   assert.ok(widths.length===2&&widths.every(w=>w>340));
   const stale=new URL(await rc('recheck').first().getAttribute('href'),page.url());
   stale.hash=stale.hash.slice(0,-64)+'f'.repeat(64);

@@ -12,6 +12,14 @@ export function pairControls(root,choices,refresh,jump){
     };
     return {button,inputs};
   });
+  const tests=all('test').map(button=>{
+    const input=byKey.get(button.dataset.rcTest);
+    button.onclick=()=>{
+      input.checked=!input.checked;
+      refresh();
+    };
+    return {button,input};
+  });
   const capacity=all('capacity'),next=all('next');
   for(const button of next)button.onclick=jump;
   return picked=>{
@@ -20,7 +28,13 @@ export function pairControls(root,choices,refresh,jump){
       const count=inputs.filter(input=>input.checked).length;
       button.disabled=left<2-count;
       button.setAttribute('aria-pressed',count===2?'true':count===1?'mixed':'false');
-      button.textContent=count===2?'Remove both fields':count===1?'Select other field':'Select both fields';
+      button.textContent=count===2?'Remove pick and reason':count===1?'Select other field':'Select pick and reason';
+      button.setAttribute('aria-label',button.textContent+' · '+button.dataset.label);
+    }
+    for(const {button,input} of tests){
+      button.disabled=!input.checked&&!left;
+      button.setAttribute('aria-pressed',String(input.checked));
+      button.textContent=input.checked?'Remove test':'Select test';
       button.setAttribute('aria-label',button.textContent+' · '+button.dataset.label);
     }
     for(const line of capacity)line.textContent=picked.length+' of 6 selected · '+(left<2?'Free two slots to add a new pair.':'Each pair includes the recommendation and reason.');

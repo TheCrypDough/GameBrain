@@ -74,14 +74,17 @@ export function compareOptions(groups,base,e){
     const part=key=>parts.find(p=>p.field===key);
     const who=num(position)+' · '+part('pick').author;
     return `<li>
-      <a href="${base}/workspace/${workflow}#team-work">${e(who)} ↗</a>
+      <div class="ws-line"><strong data-rc-choice>${comparison.pick==='Need input'?'Needs input':'Option '+comparison.pick}</strong>
+        <a href="${base}/workspace/${workflow}#team-work">${e(who)} ↗</a></div>
       <p dir="auto">${e(part('basis').value)}</p>
+      <p class="rc-observe" dir="auto"><strong>Proposed test</strong> ${e(part('check').value)}</p>
       <details>
-        <summary>Trade-off and check</summary>
-        ${['cost','check','handoff'].map(key=>`<p dir="auto"><strong>${e(part(key).label)}</strong> ${e(part(key).value)}</p>`).join('')}
+        <summary>Trade-off and next step</summary>
+        ${['cost','handoff'].map(key=>`<p dir="auto"><strong>${e(part(key).label)}</strong> ${e(part(key).value)}</p>`).join('')}
       </details>
       <div class="ws-line"><button type="button" data-rc-pair="${sourceKey(part('pick'))}" data-companion="${sourceKey(part('basis'))}"
-        data-label="Recommendation and reason · ${e(who)}" aria-pressed="false">Select both fields</button>
+        data-label="Recommendation and reason · ${e(who)}" aria-pressed="false">Select pick and reason</button>
+        <button type="button" data-rc-test="${sourceKey(part('check'))}" data-label="${e(who)}" aria-pressed="false">Select test</button>
         ${comparison.correctable?`<a href="${base}/workspace/${workflow}#recheck-${part('pick').task}.${part('pick').stamp}" data-rc-recheck>Question this answer →</a>`:''}
       </div>
     </li>`;
@@ -92,7 +95,7 @@ export function compareOptions(groups,base,e){
     const voices=new Set(rows.map(r=>r.role)).size;
     const column=(code,option)=>{
       const replies=byAnswer.get(code)??[];
-      return `<div>
+      return `<div class="${replies.length?'rc-filled':'rc-empty'}">
         <h3><span>${code}</span> <bdi>${e(option)}</bdi></h3>
         ${replies.length?`<ul>${replies.map(reply).join('')}</ul>`:'<p class="ws-caption">No recommendation here yet.</p>'}
       </div>`;
@@ -102,7 +105,7 @@ export function compareOptions(groups,base,e){
         <span>${rows.length} ${rows.length===1?'reply':'replies'} · ${voices} ${voices===1?'person':'people'}</span></div>
       <p dir="auto">${e(brief)}</p>
       <p class="ws-caption">One reply per assignment. Each person may have seen different details. You decide.</p>
-      <div class="rc-ab-columns">${column('A',optionA)}${column('B',optionB)}</div>
+      <div class="rc-ab-columns${!byAnswer.has('A')||!byAnswer.has('B')?' rc-ab-solo':''}">${column('A',optionA)}${column('B',optionB)}</div>
       ${byAnswer.has('Need input')?column('Need input','What would change the answer?'):''}
       <div class="ws-line"><span role="status" data-rc-capacity></span>
         <button type="button" data-rc-next>Review selected fields ↓</button>
