@@ -1,3 +1,4 @@
+import {drawingNotes} from '../workspace/drawing-notes-panel.mjs';
 import {poseDialog} from './acting-panel.mjs';
 import {actions,palettes} from './study.mjs';
 import {formats} from './model.mjs';
@@ -133,6 +134,7 @@ export function celContent({project,view,palette},e){
           <button data-cel="grid" title="Show safe area and thirds" aria-pressed="false">Grid</button>
         </div>
         <div class="ce-stage"><canvas data-cel="pad" tabindex="0" aria-label="Drawing area. Use a pen, mouse or finger."></canvas></div>
+        ${drawingNotes(view.review,path,e)}
       </div>
       <div class="ce-properties">
         <div class="ce-brush">

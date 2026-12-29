@@ -393,6 +393,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./workspace/reading.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./systems/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./systems/reel.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./workspace/drawing-notes.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./cels/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./multiplane/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./multiplane/play.css',import.meta.url),'utf8') + '\n' +
@@ -480,6 +481,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'systems/client.mjs','systems/rules.mjs','systems/starters.mjs','systems/search.mjs','systems/loops.mjs','systems/rebalance.mjs','systems/check.mjs',
   'systems/pieces.mjs','systems/design.mjs','systems/play.mjs','systems/compare.mjs','systems/changes.mjs',
   'multiplane/play-client.mjs','multiplane/play.mjs','multiplane/choice.mjs',
+  'workspace/drawing-notes-client.mjs',
   'multiplane/client.mjs','multiplane/model.mjs','multiplane/plates.mjs','multiplane/frame.mjs','multiplane/files.mjs','multiplane/session.mjs',
   'cels/compare.mjs','cels/duet.mjs','cels/inbetweens.mjs','cels/acting.mjs','cels/blocking.mjs','cels/cast-drawing.mjs',
   'cels/client.mjs','cels/study.mjs','cels/movie.mjs','cels/target.mjs','cels/model.mjs','cels/paint.mjs','cels/draw.mjs','cels/project.mjs','cels/timeline.mjs','cels/export.mjs',
@@ -641,6 +643,7 @@ const actorShotRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/
 const actorRoute = new RegExp(`^/studio/projects/(${uuid})/actors(?:/(${uuid})(?:/(model|pose-brief))?|/history/([1-9][0-9]{0,15}))?$`);
 const planeChoiceRoute = new RegExp(`^/studio/projects/(${uuid})/multiplane/(?:(${uuid})/(art|play)(?:/history/([1-9][0-9]{0,15}))?|plays/(${uuid})(?:/(build|play\\.html))?)$`);
 const planeRoute = new RegExp(`^/studio/projects/(${uuid})/multiplane(?:/(${uuid})(?:/(movie))?|/drawings/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
+const drawingNotesRoute = new RegExp(`^/studio/projects/(${uuid})/drawing-notes$`);
 const celRoute = new RegExp(`^/studio/projects/(${uuid})/cels(?:/(${uuid})(?:/(movie|sprite))?|/history/([1-9][0-9]{0,15}))?$`);
 const sheetRoute = new RegExp(`^/studio/projects/(${uuid})/look/sheets(?:/(?:(save)|(${uuid})(?:/(source))?))?$`);
 const lookRoute = new RegExp(`^/studio/projects/(${uuid})/look(?:/(${uuid})|/version/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
@@ -2550,6 +2553,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             render:actorPage,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
+        }
+        const drawingNotes=path.match(drawingNotesRoute);
+        if(drawingNotes){
+          const p=drawingNotes[1];
+          back='/studio/projects/'+p+'/workspace';
+          if(url.searchParams.size||request.method!=='POST')throw new StudioError('Choose a frame on the drawing or camera desk.',405);
+          const {data}=await formData(request,4096,['data']);
+          let payload;
+          try{payload=JSON.parse(data);}catch{throw new StudioError('Check the frame note.');}
+          if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+          return canvasReply(response,store.drawingNotes.change(p,payload));
         }
         const planeChoice=path.match(planeChoiceRoute);
         if(planeChoice){

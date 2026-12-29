@@ -1680,6 +1680,14 @@ A shot holds up to ten layers and 720 frames. Frame numbers start at zero. Each 
 
 **Current frame PNG** uses the displayed frame. **Render and pin MP4** prints the saved take with its paper color, without sound, on a Studio host with the Library, local Chromium, FFmpeg and ffprobe. Start a separate film cut to add sound or more shots. The minimum cut length is 0.1 seconds.
 
+#### Keep a private note on one frame
+
+Choose **Finish hand-drawn animation** or **Move the camera through artwork** in Workspace. Ask the team, then open the drawing or camera desk from that assignment. You can also open **Frame notes** under a preview and bring in another recent assignment. A line of dialogue can guide the timing of a drawing, for instance.
+
+Select one contributor and field. Check the proposal against your brief. Save the drawing or camera take, stop on the image and choose **Pin at playhead**. Cel Studio shows frame 1 at the start of the exposure sheet. Multiplane Studio uses frame 0 for the first camera key. Choose a frame to jump back, then compare the images immediately **Before** and **After** it. **Mark reviewed** and **Reopen** affect only this note.
+
+Each note keeps the original wording and attribution on that saved version. Saving a new version leaves the earlier notes in place. The marks are private. Reviewing a proposal does not approve it or add it to exports. Each version holds up to 100 notes.
+
 #### Hand control to a player
 
 Save a shot with the courier or your own animated figure. Choose the handoff frame, then **Hand control to a player**. Select the performer, give each exit a name and write what happens. **Cut to** lets each ending use a different saved take. Keep the character visible near the center with space on both sides.

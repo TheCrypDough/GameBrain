@@ -1,0 +1,41 @@
+.dn-inspect {
+  background:#222823; padding:10px 12px; display:grid; gap:6px;
+  border-block:1px solid #59675b; overflow-wrap:anywhere; font-size:.9rem
+}
+.dn-inspect[hidden] { display:none }
+.dn-inspect .dn-row { display:flex; align-items:center; flex-wrap:wrap; gap:7px }
+.dn-inspect p { margin:0; white-space:pre-line; max-height:7rem; overflow:auto }
+.dn-inspect .dn-row button[aria-pressed=true] { border-color:#ffcf7a; color:#ffcf7a; background:#372d1f }
+.dn-inspect .dn-row button:last-child { margin-inline-start:auto }
+.dn-inspect+.drawing-notes { margin:0 }
+:is(.cel,.plane-desk) :is([data-cel=pad],[data-pl=image]) { scroll-margin-top:12px }
+
+.drawing-notes {
+  font:inherit; font-size:.88rem; overflow-wrap:anywhere; min-width:0;
+  background:#1d211f; border-block:1px solid #484e49;
+  color:var(--ink); line-height:1.5; text-align:start
+}
+.drawing-notes summary {
+  display:list-item; color:#bfe8dd; cursor:pointer; font-weight:610;
+  user-select:none; padding:9px 12px
+}
+.drawing-notes .dn-body { display:grid; gap:10px; padding:2px 12px 12px; min-width:0 }
+.drawing-notes .dn-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px }
+.drawing-notes .dn-picker { display:flex; flex-wrap:wrap; gap:5px; align-items:center; flex:1 1 14rem; min-width:0 }
+.drawing-notes .dn-picker select { width:0; min-width:min(10rem,100%); flex:auto; height:36px; text-overflow:ellipsis }
+.drawing-notes .dn-quote { border-inline-start:3px solid #f2c374; padding-inline:12px }
+.drawing-notes .dn-brief summary { padding:3px 0 }
+.drawing-notes .dn-quote b,.drawing-notes small { font-size:.82rem; color:#d2d9d2; font-weight:500 }
+.drawing-notes .dn-row a { color:#bfe8dd; text-underline-offset:.2em; min-width:0 }
+.drawing-notes .dn-row [data-dn=pin]:not(:disabled) { background:#ffcc72; color:#201b13; font-weight:620 }
+.drawing-notes .dn-body p { margin:0; padding:0; font-size:.9rem; color:#f5f2eb; white-space:pre-line }
+.drawing-notes .dn-body .dn-feedback { color:#ffce86 }
+.drawing-notes ol { padding:0; margin:0; list-style:none; display:grid; gap:8px; max-height:19rem; overflow:auto; scroll-padding-bottom:66px }
+.drawing-notes li { margin:0; padding:10px 2px 4px; border-top:1px solid #535953 }
+.drawing-notes ol a { flex:1 1 130px }
+.drawing-notes li small { display:block; margin-top:6px }
+.drawing-notes li[data-reviewed=true] p { color:#b3b9b3 }
+.drawing-notes :is(.dn-feedback,ol):empty { display:none }
+@media (pointer:coarse) {
+  .drawing-notes .dn-row :is(a,button,select) { min-height:44px; align-content:center }
+}

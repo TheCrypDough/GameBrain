@@ -372,7 +372,9 @@ function detail(view,base,e){
         `<a class="ws-run" href="${base}/actors?from=${id}">Performance Studio →</a>`:''}
       <a class="ws-run" data-sheet-link href="${base}/workspace/${id}/sheet">Production sheet →</a>
       ${single&&!plan.teach&&!plan.need&&jobs[0][0]==='cel-animator'?`<a class="ws-run" href="${base}/cels?from=${id}">Open Cel Studio</a>`:''}
-      ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${key==='miniature'&&plan.motionTake?'/'+e(plan.motionTake):''}${['cel','duet','miniature','systems','sprites','scroll','stealth','shooter','life','voxel','quest','habitat','flyover','lookdev','designsheet','soundpost','creaturemotion','posecrew'].includes(key)?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
+      ${single&&!plan.teach&&!plan.need?['finishcel','multiplane'].filter(job=>
+        workflows.get(job).jobs.some(([id])=>id===jobs[0][0])).map(job=>`<a class="ws-run" href="${base}/${workflows.get(job).tool}?notes=${id}">Open ${job==='finishcel'?'Cel Studio':'Multiplane Studio'}</a>`).join(''):''}
+      ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${key==='miniature'&&plan.motionTake?'/'+e(plan.motionTake):''}${['finishcel','multiplane'].includes(key)?'?notes='+id:['cel','duet','miniature','systems','sprites','scroll','stealth','shooter','life','voxel','quest','habitat','flyover','lookdev','designsheet','soundpost','creaturemotion','posecrew'].includes(key)?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
       ${!plan.meeting?.all&&canRepeat(plan)?`<a href="${url}&amp;keep=1" data-ws-repeat>Edit a copy with fixed choices${plan.sequence?' and no connections':''}</a>`:''}
       ${plan.meeting?.all?`<a href="${base}/workspace?meeting=${id}">Edit the meeting question</a>`:
         `<a href="${url}">${plan.need?.type==='review'?'Edit a copy of this case':plan.locks?plan.sequence?'Edit without connections or fixed fields':'Edit without fixed fields':plan.sequence?'Edit a copy without connections':'Edit a copy'}</a>`}
