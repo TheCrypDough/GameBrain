@@ -263,6 +263,13 @@
     ['Check the contact', 'In Motion try a walk or run. Choose Travel forward to include forward movement in the GLB. Otherwise move the character in your game at the speed shown.', '[data-ac-tab="motion"]'],
     ['Use the take', 'Save a version and download the GLB to edit in Blender or import in a game. PNG captures only the current pose. The preview lighting and camera stay in Studio.', '[data-ac-save], [data-ac-fork]']
   ]);
+  if (find('[data-play-desk]')) add('Hand a shot to a player', [
+    ['Choose the moment', 'Use the slider. Find a frame where a character is visible with space on both sides. A skip will land here too.', '[data-pc="scrub"]'],
+    ['Cast the player', 'Choose a drawn figure or the courier. Set the time to cross one full screen. Higher numbers slow the walk.', '[data-pc="actor"]'],
+    ['Direct the choice', 'Write the question and button text. A player can walk either way. After the walk, stay in the shot or cut to another saved take.', '[data-pc="question"]'],
+    ['Try both ways', 'Start the scene. Try taking control early. Then restart and let the opening play through. The walk should begin at the same frame.', '[data-scene="stage"]'],
+    ['Keep your work', 'Save a private scene. The offline game includes visible artwork from the opening and both endings. Review a build on Canvas before any release.', '[data-pc="save"]']
+  ]);
   if (find('[data-multiplane]')) add('Direct a layered shot', [
     ['Watch the depth', 'Play the shot. In the starter, look at the branches, then the mountains. The camera moves the same distance but the nearby branches cross faster.', '[data-pl="play"]'],
     ['Move a layer', 'Pause on a frame. Select a layer, then drag its image or change Across and Up. The diamond remembers that pose.', '[data-pl="stack"]'],
@@ -1078,7 +1085,7 @@
         for (const dx of [6, box.width / 2, box.width - 6]) {
           for (const dy of [6, box.height / 2, box.height - 6]) {
             if (document.elementsFromPoint(box.left + dx, box.top + dy).some(el =>
-              !launch.contains(el) && el.closest('a,button,input,select,textarea,summary,video,audio,canvas,iframe,[contenteditable=true],.gb-point,.lc-frame-check table,[data-chapter-cut] aside,[data-timing-label],[data-last-picture],[data-dc-brief],[data-dc-results],[data-dc-totals],[data-dc-restored],[data-dc-error]'))) return true;
+              !launch.contains(el) && el.closest('a,button,input,select,textarea,summary,video,audio,canvas,iframe,[contenteditable=true],.gb-point,.lc-frame-check table,[data-chapter-cut] aside,[data-timing-label],[data-last-picture],[data-dc-brief],[data-dc-results],[data-dc-totals],[data-dc-restored],[data-dc-error],.pc-scrub,.pc-foot,[data-scene=message],.pl-clock output'))) return true;
           }
         }
         return false;

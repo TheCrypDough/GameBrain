@@ -61,6 +61,7 @@ const desks = {
   system_version:['Systems lab','/systems/'],
   cel_version:['Cel Studio','/cels/'],
   plane_take:['Multiplane Studio','/multiplane/'],
+  plane_game:['Playable scene','/multiplane/plays/'],
   project_look:['Look Studio','/look/'],
   content_cut:['Rough cut','/content/cuts/','created_at','NULL'],
   performance_scene:['Film stage','/actors/','created_at','d.number','/stage/','figure_take','take'],

@@ -348,6 +348,7 @@ import {reelSchema as systemReelSchema,systemReels} from './systems/reel-store.m
 import {systemSchema,projectSystems} from './systems/store.mjs';
 import {celSchema,projectCels} from './cels/store.mjs';
 import {planeSchema,projectPlanes} from './multiplane/store.mjs';
+import {gameSchema as planeGameSchema} from './multiplane/game-store.mjs';
 
 import {movieSchema as celMovieSchema,celMovies} from './cels/movie-store.mjs';
 
@@ -374,7 +375,7 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 215;
+export const studioSchemaVersion = 216;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -636,6 +637,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       // Older workers must not mistake every field for the first source.
       if (version <= 213) db.exec('PRAGMA user_version=214;');
       if (version <= 214) db.exec(planeSchema);
+      if (version <= 215) db.exec(planeGameSchema);
     });
   } catch (error) {
     db.close();
@@ -1484,7 +1486,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     roomMovies,
     looks,
     cels,celMovies:celMovies(db,write,cels,library),
-    planes:projectPlanes(db,write,project,cels,library),
+    planes:projectPlanes(db,write,project,cels,library,insertRevision),
     lightTakes:pictures,
     designSheets:drawingSheets,
     actors,actorShots:actorShots(db,write,actors,library),filmStage:scenes,

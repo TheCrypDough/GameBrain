@@ -1680,6 +1680,14 @@ A shot holds up to ten layers and 720 frames. Frame numbers start at zero. Each 
 
 **Current frame PNG** uses the displayed frame. **Render and pin MP4** prints the saved take with its paper color, without sound, on a Studio host with the Library, local Chromium, FFmpeg and ffprobe. Start a separate film cut to add sound or more shots. The minimum cut length is 0.1 seconds.
 
+#### Hand control to a player
+
+Save a shot with the courier or your own animated figure. Choose the handoff frame, then **Hand control to a player**. Select the performer, give each exit a name and write what happens. **Cut to** lets each ending use a different saved take. Keep the character visible near the center with space on both sides.
+
+**Start scene** runs the opening. **Take control** skips to the same frame. The other layers hold their poses while the camera follows the walk. Use A/D, the left and right arrows or a choice button. The selected ending plays before its closing line. Try both paths. In the guide, **Ask a specialist or crew** offers camera and control settings that you can add to the question yourself.
+
+Save a private scene and download one HTML game. On a host with browser builds, **Build for review** also creates a revision for Canvas. Publication is separate. The file includes the choice and ending text and the visible artwork as separate layers. Check the full layers, including areas hidden behind other layers. Studio leaves private names, notes, erased strokes and editing records out of the file. Saved drawings require the local Chromium renderer to package their transparent pixels. The file plays offline without a Studio account.
+
 ### Light table
 
 Open **Light table** from the animation tools to animate photographs or rendered poses. Align the subject with onion skin, set each hold, and play the motion. Keep an editable `.gbframes` copy for work away from the project. A sprite strip includes the frame timing.

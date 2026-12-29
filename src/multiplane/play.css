@@ -1,0 +1,65 @@
+#content:has(.pc-desk) { width:min(96%,1500px); max-width:none }
+.pc-play,.pc-desk {
+  color:var(--ink,#f0f3ef); font-size:.95rem; line-height:1.42;
+  overflow-wrap:anywhere; font-variant-numeric:tabular-nums;
+  --pc-line:#454c46; --pc-mute:#c1cbc4; --pc-mint:#a4e4d0
+}
+.pc-desk { padding:14px 0 108px }
+.pc-desk fieldset[data-pc=controls] { display:contents }
+.pc-desk textarea { resize:vertical; background:#151916; color:inherit; padding:8px 10px; font:inherit; font-size:1rem; line-height:1.35; border:1px solid var(--pc-line); border-radius:7px }
+.pc-play *,.pc-desk * { box-sizing:border-box; min-width:0; max-width:100%; margin:0 }
+.pc-play [hidden],.pc-desk [hidden] { display:none!important }
+.pc-play { display:grid; max-width:1240px; gap:12px; margin-inline:auto; padding-block:12px; grid-template-columns:minmax(0,1fr) }
+.pc-display { background:#070c0a; display:grid; place-items:center; overflow:hidden; border-radius:9px }
+.pc-display canvas { width:auto; height:auto; max-width:100%; max-height:64dvh; display:block }
+.pc-row { display:flex; align-items:center; gap:9px; flex-wrap:wrap }
+.pc-options { display:grid; grid-template-columns:1fr 1fr; gap:10px }
+.pc-play [data-scene=message] { text-align:center; font-size:clamp(1.05rem,1.8vw,1.45rem); font-weight:600; letter-spacing:-.02em }
+.pc-play .pc-row { justify-content:center }
+.pc-play small { text-align:center }
+.pc-play button,.pc-desk :is(button,select,input) {
+  margin:0; padding:8px 12px; font:inherit; font-size:.9rem; letter-spacing:normal; line-height:1.35;
+  color:var(--ink,#f0f3ef); background:#252c27; border:1px solid var(--pc-line); border-radius:7px;
+  min-height:42px; width:auto; text-transform:none
+}
+.pc-play button,.pc-desk button { font-weight:600; cursor:pointer }
+.pc-play button:focus-visible,.pc-desk :focus-visible { outline:3px solid var(--pc-mint); outline-offset:2px }
+.pc-play button:hover:enabled,.pc-desk button:hover:enabled { border-color:var(--pc-mute) }
+.pc-play button:disabled,.pc-desk button:disabled { opacity:.55; cursor:default }
+.pc-play button.pc-primary,.pc-desk button.pc-primary { color:#10130f; background:var(--accent,#ffbd61); border-color:transparent }
+.pc-play .pc-options button { padding-block:15px; font-size:1.06rem; background:#273a32; border-color:#84bca4; color:#d6fff2 }
+.pc-play small,.pc-desk small,.pc-desk label,.pc-desk [role=status]:not([data-scene]) { color:var(--pc-mute); font-size:.86rem; font-weight:500 }
+.pc-desk a { text-underline-offset:4px; text-decoration:underline; text-decoration-color:#7d887f }
+.pc-desk .pc-head { padding-bottom:15px; gap:8px 16px }
+.pc-desk .pc-head a:first-child { color:var(--pc-mint); max-width:40% }
+.pc-desk h1 { font-size:1.24rem; letter-spacing:-.035em }
+.pc-desk h2 { font-size:1.075rem; letter-spacing:-.018em }
+.pc-desk h3 { color:var(--pc-mint); font-size:.97rem; letter-spacing:normal }
+.pc-head a:last-child { margin-left:auto }
+.pc-layout,.pc-results { display:grid; grid-template-columns:minmax(0,1fr) minmax(322px,29%); gap:16px; align-items:start }
+.pc-stage { display:grid; grid-template-columns:minmax(0,1fr); gap:14px }
+.pc-stage .pc-play { width:100%; padding:0 0 8px }
+.pc-scrub { padding-top:12px; border-top:1px solid var(--pc-line) }
+.pc-desk input[type=range] { flex:1 0 80px; width:100%; padding:0; cursor:pointer; accent-color:var(--accent) }
+.pc-desk input[type=number] { width:82px }
+.pc-desk :is(input,select):not([type=range]) { background:#151916; min-width:0; font-size:1rem }
+.pc-inspect,.pc-panel { padding:16px; border:1px solid var(--pc-line); background:#1b201d; border-radius:10px }
+.pc-inspect,.pc-panel,.pc-route,.pc-desk label:not([for]),.pc-desk [data-pc=list] {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:11px
+}
+.pc-desk label:not([for]) { gap:4px }
+.pc-inspect :is(input,select):not([type=number]) { width:100% }
+.pc-route { border-top:1px solid var(--pc-line); padding-top:12px }
+.pc-results { margin-top:16px }
+.pc-desk [data-pc=list] { max-height:240px; overflow:auto }
+.pc-desk [aria-current=page] { color:var(--pc-mint) }
+@media(min-width:885px) and (min-height:790px){
+  .pc-stage { position:sticky; top:6px }
+  .pc-display canvas { max-height:55dvh }
+}
+@media(max-width:884px){
+  .pc-layout,.pc-results { grid-template-columns:minmax(0,1fr) }
+  .pc-desk .pc-head a:first-child { max-width:100% }
+  .pc-desk .pc-head a:last-child { margin-left:0 }
+  .pc-desk .pc-head h1 { order:3; width:100% }
+}

@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {shotGames} from './game-store.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {readShot,startShot,uuid,gates,artLayer,initialCamera} from './model.mjs';
 
@@ -28,7 +29,7 @@ function parsed(body){
   try{return readShot(body);}catch(error){throw new StudioError(error.message);}
 }
 
-export function projectPlanes(db,write,project,cels,library){
+export function projectPlanes(db,write,project,cels,library,insertRevision){
   function history(p,before=null){
     check(before===null||Number.isSafeInteger(before)&&before>0);
     const rows=db.prepare(`SELECT ${summary} FROM plane_take
@@ -117,5 +118,6 @@ export function projectPlanes(db,write,project,cels,library){
       return pin;
     });
   }
-  return {open,history,save,drawing,view,forPrint,movies:{find,keep}};
+  const games=shotGames(db,write,{open,history},insertRevision);
+  return {open,history,save,drawing,view,forPrint,movies:{find,keep},games};
 }

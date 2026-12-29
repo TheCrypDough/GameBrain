@@ -46,7 +46,13 @@ export function files({root,get,info,edit,drawings,stop,notice}){
     }
     get('older').hidden=!actions.before;
   }
+  function playLink(){
+    const link=get('play-link');
+    link.hidden=!selected||edit.dirty();
+    if(!link.hidden)link.href=url+'/'+selected.id+'/play?frame='+edit.state().frame;
+  }
   function update(){
+    playLink();
     get('version').textContent=(selected?'Take '+selected.version:'New')+(edit.dirty()?' · Edited':'');
     get('save').disabled=!!selected&&!edit.dirty();
     get('save').textContent=selected?'Save new take':'Save shot';
@@ -103,7 +109,7 @@ export function files({root,get,info,edit,drawings,stop,notice}){
   });
   list();options();
   if(actions.rows.length)get('add-from').value=actions.rows[0].id;
-  return {update,labels,load,submit,async init(){
+  return {update,playLink,labels,load,submit,async init(){
     for(const id of Object.keys(info.labels))await load(id);
   }};
 }

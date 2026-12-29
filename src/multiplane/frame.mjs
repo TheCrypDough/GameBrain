@@ -11,11 +11,16 @@ function raster(cel,channel,pose,draw,canvas){
 export function monitor(){
   const draw=renderer(),stock=new Map(),exposed=new Map();
   let actor;
-  function picture(layer,clip,frame,rate,pose,used){
+  function picture(layer,clip,frame,rate,pose,used,walk){
     const source=layer.source;
     if(source.kind==='art'){
       if(source.art==='walker'){
         actor??=surface(...artSize('walker'));
+        if(walk){
+          const phase=walk.moving?walk.travel/walk.stride:walk.elapsed/rate*.5;
+          paintArt(actor,'walker',phase,walk.moving);
+          return {image:actor,mirror:walk.sign<0};
+        }
         const next=sample(layer.keys,frame+1);
         const travel=next.x-pose.x||pose.x-sample(layer.keys,Math.max(0,frame-1)).x;
         const stride=layer.depth*.72*(pose.scale/100)*272/384;
@@ -31,8 +36,9 @@ export function monitor(){
       return {image:stock.get(source.art)};
     }
     if(!clip)throw new Error('Open the original drawing version before previewing.');
-    const poseIndex=drawingAt(source,clip,frame,rate);
+    const poseIndex=drawingAt(source,clip,frame+(walk?.moving?walk.elapsed:0),rate);
     if(poseIndex<0)return;
+    if(clip.pictures)return {image:clip.pictures[clip.slots[poseIndex]],mirror:walk?.sign<0};
     const key=source.cel+'-'+source.channel;
     used.add(key);
     const current=exposed.get(key)??{image:surface(...formats[clip.size])};
@@ -41,9 +47,9 @@ export function monitor(){
       current.pose=poseIndex;
       exposed.set(key,current);
     }
-    return current;
+    return {image:current.image,mirror:walk?.sign<0};
   }
-  return function paint(canvas,shot,drawings,frame,override){
+  return function paint(canvas,shot,drawings,frame,override,play){
     const camera=override??sample(shot.camera,frame);
     const {width:w,height:h}=canvas;
     const ctx=canvas.getContext('2d'),used=new Set();
@@ -53,7 +59,9 @@ export function monitor(){
     for(const {layer,index} of ordered(shot)){
       if(!layer.visible)continue;
       const pose=sample(layer.keys,frame);
-      const layerArt=picture(layer,drawings[layer.source.cel],frame,shot.fps,pose,used);
+      const walk=play?.actor===index?play:null;
+      if(walk)pose.x+=walk.dx;
+      const layerArt=picture(layer,drawings[layer.source.cel],frame,shot.fps,pose,used,walk);
       if(!layerArt)continue;
       const {image,mirror}=layerArt;
       const view=projection(camera,layer,pose,w,h),height=view.width*image.height/image.width;

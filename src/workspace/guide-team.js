@@ -47,6 +47,8 @@ function guideTeam({people,jobs,checks},base,study){
     const section=location.pathname.slice(base.length+1).split('/');
     const page=section[0];
     if(page==='team'&&index.has('@'+section[1]))return ['@'+section[1]];
+    if(at('[data-play-desk]'))return ['@playable-film-assembly-specialist','@controls-designer','takeover'];
+    if(at('[data-multiplane]'))return ['@cinematographer','@animation-layout-artist','coverage'];
     if(page==='cels')return ['@cel-animator','@animation-layout-artist','cel'];
     if(page==='actors')return ['@animator','@rigging-specialist','animate'];
     if(page==='look')return ['@styling-specialist','@colorist','lookdev'];

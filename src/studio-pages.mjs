@@ -47,6 +47,7 @@ import {actorShotContent} from './figure/shot-page.mjs';
 import {actorContent} from './figure/page.mjs';
 import {celContent} from './cels/page.mjs';
 import {planesContent} from './multiplane/page.mjs';
+import {playContent as choiceContent} from './multiplane/play-page.mjs';
 import {lookContent,artworkDirection} from './look/page.mjs';
 import {designContent} from './sheets/page.mjs';
 import {missionCritique} from './workspace/critique-page.mjs';
@@ -1348,6 +1349,10 @@ export function actorShotPage(view){
 
 export function actorPage(view){
   return layout('Performance Studio',actorContent(view,e),'studio');
+}
+
+export function planeChoicePage(view){
+  return layout('Hand control to a player',choiceContent(view,e),'studio');
 }
 
 export function planesPage(view){
