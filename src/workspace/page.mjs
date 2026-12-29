@@ -1,3 +1,4 @@
+import {link as ruleLink,rulesPage} from '../rule-lab/page.mjs';
 import {timingPage} from './timing-page.mjs';
 import {answerKinds} from './precise.mjs';
 import {preciseOptions,timingBox} from './precise-page.mjs';
@@ -358,6 +359,7 @@ function detail(view,base,e){
       ${entry.revised?`<p role="alert">A decision changed. <a href="${base}/workspace/${plan.discussion.workflow}?room=${plan.discussion.turn}">Choose current decisions in the conversation →</a></p>`:''}
     </div>`:''}
     ${showParts(plan,base,e,id,entry.revised)}
+    ${ruleLink(base,id,view.ruleCard)}
     ${plan.locks?`<p class="ws-caption"><a href="#creator-fields">${plan.locks.length} fixed by you</a> · Shared with every recipient</p>`:''}
     ${plan.timing?`<p>${e(targetLine(plan.timing))}</p>`:''}
     <div class="ws-line">
@@ -470,6 +472,7 @@ function lessonHistory(base,{items,before},e){
 export function workspaceContent(view,e){
   const {project,details,key,previous,requestId}=view;
   const base='/studio/projects/'+project.id;
+  if(view.ruleLab)return rulesPage(view.ruleLab,base,e);
   if(view.timing)return timingPage(view.timing,base,e);
   if(view.conversation)return `<div class="ws">${conversation(view.conversation,base,e)}
     <script type="module" src="/workspace/conversation-client.mjs"></script></div>`;

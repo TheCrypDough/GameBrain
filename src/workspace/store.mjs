@@ -11,6 +11,7 @@ import {fingerprint} from '../subscriptions/host.mjs';
 import {crewDesk} from './crew-desk.mjs';
 import {crewCollaborations} from './crew-work.mjs';
 import {staffing} from './staff-store.mjs';
+import {ruleTrials} from '../rule-lab/store.mjs';
 import {lineupWriter} from './lineup-transaction.mjs';
 import {crewLineups} from './lineup-store.mjs';
 import {protectFields,instruction,lockedValues,triples} from './decisions.mjs';
@@ -644,7 +645,8 @@ export function projectWorkflows(db,write,project,revision){
     if(row)check(!changed(db,p,JSON.parse(row.definition)),changeMessage,409);
   }
   const proposals=(p,before=null)=>projectProposals(db,p,before);
-  return {proposals,checkDecisions,save,joinTransfers,planVisit,planCut,planStage,planReturn,planPose,planCamera,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
+  const rules=ruleTrials(db,write,open,writePlan);
+  return {rules,proposals,checkDecisions,save,joinTransfers,planVisit,planCut,planStage,planReturn,planPose,planCamera,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.

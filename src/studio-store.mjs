@@ -349,6 +349,7 @@ import {systemSchema,projectSystems} from './systems/store.mjs';
 import {celSchema,projectCels} from './cels/store.mjs';
 import {planeSchema,projectPlanes} from './multiplane/store.mjs';
 import {drawingNoteSchema,projectDrawingNotes} from './workspace/drawing-notes.mjs';
+import {ruleSchema} from './rule-lab/store.mjs';
 import {gameSchema as planeGameSchema} from './multiplane/game-store.mjs';
 
 import {movieSchema as celMovieSchema,celMovies} from './cels/movie-store.mjs';
@@ -376,7 +377,7 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 218;
+export const studioSchemaVersion = 219;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -642,6 +643,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 216) db.exec(drawingNoteSchema);
       // Camera layers may now reference an exact, pinned Library image.
       if (version <= 217) db.exec('PRAGMA user_version=218;');
+      if (version <= 218) db.exec(ruleSchema);
     });
   } catch (error) {
     db.close();

@@ -27,6 +27,22 @@ function invalid(){
 export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const {request,response,store,capabilities,query,page,render,reply,check,formData,council}=tools;
   const project=store.project(p),book=store.workflows;
+  if(action==='rules'){
+    if(query.size||!['GET','POST'].includes(request.method)||!/^[a-f0-9-]{36}$/u.test(section))invalid();
+    check();
+    response.setHeader('Cache-Control','private, no-store');
+    if(request.method==='POST'){
+      const {data}=await formData(request,16384,['data']);
+      let body;
+      try{body=JSON.parse(data);}catch{invalid();}
+      check();
+      return reply(response,book.rules.save(p,section,body),201);
+    }
+    const ruleLab=book.rules.inspect(p,section);
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+      "; script-src 'self'; connect-src 'self'");
+    return page(response,render({project,ruleLab}));
+  }
   const relay=query.get('reply');
   if(relay!==null&&(section||request.method!=='GET'||query.size!==3||!query.has('from')||!query.has('solo')||
     !/^(?:[a-f0-9-]{36}\.){2}[a-f0-9]{64}$/u.test(relay)))invalid();
@@ -220,7 +236,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const recent=!details&&!step&&!solo?book.lineups.history(p).items[0]:null;
     const intercut=details&&!action?cutChoices(details):null;
     const visitTeam=details?.entry.plan.key==='companion'&&!action?store.visits.desk(p,section):null;
-    const view={project,crewOrigin:details?book.collaborations.parent(p,section):null,visitTeam,intercut,...lineup,picked,relay:!!relay,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
+    const view={project,ruleCard:details&&!action?book.rules.card(details.entry):null,crewOrigin:details?book.collaborations.parent(p,section):null,visitTeam,intercut,...lineup,picked,relay:!!relay,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
   }
