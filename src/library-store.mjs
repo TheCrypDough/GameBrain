@@ -552,6 +552,18 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       pinVersion(projectId,pin.versionId);
       return pin;
     },
+    saveLightPictures(projectId,name,count,file) {
+      if(!db.isTransaction)throw new Error('Keep the pictures with the take.');
+      return saveVersion(null,{title:'Light table sources · '+name,label:`${count} source pictures · timing in Light table`,
+        tool:'GameBrain · Light table',rights:'Private prepared pictures. Verify image rights before sharing.'},file);
+    },
+    saveLightMovie(projectId,record,file) {
+      if(!db.isTransaction)throw new Error('Keep the movie with the take.');
+      const saved=saveVersion(null,{title:record.name,label:`Take v${record.edition} · ${record.frames} frames · ${record.fps} fps`,
+        tool:'GameBrain · Light table',rights:'Private animation. Verify image rights before sharing.'},file);
+      pinVersion(projectId,saved.versionId);
+      return saved;
+    },
     saveCelMovie(projectId,record,file){
       if(!db.isTransaction)throw new Error('Keep the movie with its drawing version.');
       const label=`Action v${record.version} · ${record.frames} frames · ${record.fps} fps`;

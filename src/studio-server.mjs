@@ -185,6 +185,7 @@ import { playerModules } from './harbor/pack.mjs';
 import { harborPage,streetPage,scoutPage,splatPage,placePage,roomPage,roomComparisonPage,reconstructionPage,surveyPage,spanPage } from './studio-pages.mjs';
 import { productionRoute, serveProduction } from './production/route.mjs';
 import { serveFrameSheet } from './frames/route.mjs';
+import { serveLightTable } from './light-table/route.mjs';
 import { createFilmPrinter,filmBrowser } from './film-print/printer.mjs';
 import {downloadMovie} from './portable-film.mjs';
 import {canCompareMoments,planIntercut,tryIntercut,creditIntercut} from './levels/intercut.mjs';
@@ -192,7 +193,7 @@ import {canCarryLevel,downloadLevelMovie} from './levels/movie.mjs';
 import {downloadEnding,storyPrint} from './story-lab/ending-movie.mjs';
 import { createSheetWorker } from './frames/render.mjs';
 import { createTour } from './first-session.mjs';
-import { frameSheetPage, productionPage } from './studio-pages.mjs';
+import { frameSheetPage, productionPage, tablePage } from './studio-pages.mjs';
 import { createRecordingEditor } from './edits/render.mjs';
 import { referenceReview } from './references/review.mjs';
 import { cameraReview, checkedFrame } from './moves/review.mjs';
@@ -495,6 +496,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'frames/editor.js','frames/spec.mjs','frames/stage.js','frames/key.mjs',
   'light-table/editor.mjs','light-table/view.mjs','light-table/pictures.mjs','light-table/file.mjs','light-table/sequence.mjs',
   'light-table/directions.mjs','light-table/spacing.mjs',
+  'studio-request.mjs','light-table/project.mjs',
   'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'shot-playback.js', 'research-excerpts.js', 'research-frames.js', 'reply-decision.js', 'story-bible.js', 'effect-players.js', 'provider-limits.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
@@ -548,7 +550,8 @@ const shotReferenceRoute = new RegExp(`^/studio/projects/(${uuid})/content/refer
 const coverTrialRoute = new RegExp(`^/studio/projects/(${uuid})/content/covers(?:/(${uuid})(?:/(feedback)(?:/(${uuid}))?)?)?$`);
 const frameNoteRoute = new RegExp(`^/studio/projects/(${uuid})/content/frame-notes(?:/(${uuid})(?:/(${uuid}|still))?)?$`);
 const editRecordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/recordings(?:/(?:(words)|(${uuid})(?:/(render|listen|channels|package|cut|candidates|decide))?))?$`);
-const frameSheetRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames(?:/(?:(animate|sample|inspect|example[.]png)|(${uuid})(?:/(build|review|download|cut))?))?$`);
+const lightTableRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames/animate(?:/(?:(save)|(${uuid})(?:/(source|print|pin|cut))?))?$`);
+const frameSheetRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames(?:/(?:(sample|inspect|example[.]png)|(${uuid})(?:/(build|review|download|cut))?))?$`);
 const studioId = new RegExp(`^${uuid}$`);
 const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working))?$`);
 const gameScreeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/scene-discussion$`);
@@ -2314,6 +2317,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+productionMatch[1]+'/production';
           return await serveProduction(productionMatch,{store,request,response,query:url.searchParams,formData,redirect,page,
             render:productionPage,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
+        const lightMatch = path.match(lightTableRoute);
+        if(lightMatch){
+          back='/studio/projects/'+lightMatch[1]+'/content/frames/animate';
+          return await serveLightTable(lightMatch,{store,libraryFiles,request,response,query:url.searchParams,formData,page,
+            filmPrinter,render:tablePage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

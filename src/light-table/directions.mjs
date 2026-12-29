@@ -6,7 +6,7 @@ export function proposals(change){
   if(!node)return ()=>{};
   const plans=JSON.parse(node.dataset.shoot);
   const selected=()=>plans[Number(get('offer').value)];
-  let current;
+  let current,credit;
   const line=(tag,value)=>{
     const el=document.createElement(tag);el.textContent=value;return el;
   };
@@ -17,7 +17,7 @@ export function proposals(change){
     get('registration').textContent=notes.join(' ');
     const count=exposures.length,fit=fitPictures(selected(),count);
     const ready=fit&&fit.every((p,i)=>p.hold===exposures[i].hold)&&fps===current.fps;
-    get('accept').disabled=!fit||ready;
+    get('accept').disabled=!fit||ready&&credit?.mission===selected().mission;
     get('next-picture').textContent=count<poses.length?
       `Next picture · ${count+1} of ${poses.length} · ${poses[count].note}`:
       count>frames?`${count} pictures need at least ${count} frames. Try a longer proposal.`:
@@ -48,7 +48,16 @@ export function proposals(change){
       plan.fps=offer.fps;
       plan.rows.forEach((row,i)=>row.hold=fit[i].hold);
       return 0;
-    },'Trying the crew timing · Play to review, Undo to go back, Save take to keep a copy.');
+    },'Trying the crew timing · Play to review, Undo to go back, Save take to keep a copy.',
+    {workflow:get('shoot').dataset.workflow,mission:offer.mission});
   };
-  return t=>{current=t;draw()};
+  let restored=false;
+  return (t,saved)=>{
+    if(!restored&&saved){
+      const index=plans.findIndex(p=>p.mission===saved.mission);
+      if(index>=0)get('offer').value=String(index);
+      restored=true;
+    }
+    current=t;credit=saved;draw();
+  };
 }

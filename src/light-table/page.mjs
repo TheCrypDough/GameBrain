@@ -1,4 +1,5 @@
 import {screens} from './sequence.mjs';
+import {shelf} from './shelf.mjs';
 
 const button=(id,title,label=title)=>`<button data-${id} class="quiet" aria-label="${title}" title="${title}">${label}</button>`;
 const offset=(key,label,min,max)=>`<label>${label}
@@ -10,7 +11,7 @@ function shootingList(root,crew,e){
   const back=`<a href="${root}/workspace/${crew.id}">Return to the team</a>`;
   if(!proposals.length)return `<div class="lt-call"><strong>${e(crew.title)}</strong>
     <p>Run the four miniature assignments to get a shooting list here. You can also time the pictures yourself. ${back}</p></div>`;
-  return `<section class="lt-call" data-shoot="${e(JSON.stringify(proposals))}" aria-label="Crew proposals">
+  return `<section class="lt-call" data-workflow="${crew.id}" data-shoot="${e(JSON.stringify(proposals))}" aria-label="Crew proposals">
     <div class="lt-row"><h2>From the miniature crew</h2>
       <label>Proposal<select data-offer>${proposals.map(({poses,fps,mission},i)=>
         `<option value="${i}">${poses.length} poses · ${fps} FPS · ${e(mission.slice(0,8))}</option>`).join('')}</select></label>
@@ -21,12 +22,13 @@ function shootingList(root,crew,e){
     <p class="lt-check" data-registration hidden></p>
     <details><summary>See the shooting list and directions from all four specialists</summary>
       <ol data-call-sheet></ol><div data-who></div>
-      <p class="lt-muted">The notes stay in this project. Only the frame rate and holds change when you use a proposal. Your pictures stay on this device.</p>
+      <p class="lt-muted">The notes stay in this project. Only the frame rate and holds change when you use a proposal. Pictures stay here unless you save to the project.</p>
     </details>
   </section>`;
 }
 
-export function lightTable(project,e,crew){
+export function lightTable(project,e,view){
+  const {crew}=view;
   const root='/studio/projects/'+project.id;
   return `<div class="lt" data-light-table>
     <nav class="lt-row"><a class="back" href="${root}/content">← ${e(project.title)} · Content Studio</a>
@@ -42,6 +44,7 @@ export function lightTable(project,e,crew){
     <input type="file" data-files multiple accept="image/png,image/jpeg,image/webp" hidden>
     <input type="file" data-photo accept="image/*" capture="environment" hidden>
     <input type="file" data-open accept=".gbframes" hidden>
+    ${shelf(root,view,e)}
     <p data-status role="status">Private on this device · Save a take to keep editing later.</p>
     <noscript>Enable JavaScript to prepare and play a sequence here.</noscript>
     ${shootingList(root,crew,e)}

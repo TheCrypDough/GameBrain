@@ -2,6 +2,19 @@
 .lt [hidden]{display:none!important}
 .lt-row{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem}
 .lt nav{gap:0 1rem;margin-bottom:1.2rem}
+.lt-library{margin-top:.9rem}
+.lt-library nav{display:grid;max-height:14rem;overflow:auto}
+.lt-library nav a{padding:.23rem .2rem;text-decoration:underline;overflow-wrap:anywhere}
+.lt-library details{max-width:100%;overflow-wrap:anywhere}
+.lt-library .lt-keep{margin-left:auto}
+.lt-library form{display:grid;gap:.6rem;max-width:32rem;background:#1c211d;padding:.85rem}
+.lt-library form p{color:var(--muted);font-size:.9rem}
+.lt-library strong{overflow-wrap:anywhere}
+.lt-library [data-film-controls]{border-top:1px solid var(--rule);padding-top:.65rem}
+.lt-library [data-film-hint]{margin-top:.45rem}
+.lt-library video{display:block;max-width:100%;max-height:50vh}
+.lt-library .lt-row:has(details[open]){align-items:start}
+@media(max-width:640px){.lt-library details[open]{flex-basis:100%}}
 .lt .back,.lt label{margin:0}
 .lt header,.lt aside>.lt-row:first-child,.lt [data-strip]>.lt-row:first-child{justify-content:space-between}
 .lt h1{font-size:clamp(2.4rem,5vw,4.1rem)}

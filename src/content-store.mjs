@@ -671,6 +671,22 @@ export function createContentStore(db, write, project, storyboards, library, can
         return id;
       });
     },
+    fromLightTable(projectId, source) {
+      return write(() => {
+        const movie = db.prepare(`SELECT m.version_id,m.cut_id,t.name,t.frames,t.fps,
+          m.report ->> '$.height' AS height,m.report ->> '$.width' AS width
+          FROM light_movie m JOIN light_take t ON t.id=m.source
+          JOIN project_library_version p ON p.version_id=m.version_id AND p.project_id=t.project_id
+          WHERE t.project_id=? AND t.id=?`).get(projectId,source);
+        if(!movie)throw new StudioError('Pin the exact Light table movie first.',409);
+        if(movie.cut_id)return movie.cut_id;
+        if(movie.frames*10<movie.fps)throw new StudioError('Use a take of at least a tenth of a second in a rough cut.',409);
+        const id=create(projectId,{title:movie.name,format:movie.height>movie.width?'portrait':'landscape'});
+        insertClip(id,movie.version_id,1,0,Math.round(movie.frames*1000/movie.fps));
+        db.prepare('UPDATE light_movie SET cut_id=? WHERE source=?').run(id,source);
+        return id;
+      });
+    },
     fromCel(projectId, source) {
       return write(() => {
         const movie = db.prepare(`SELECT m.version_id, m.cut_id, s.name, s.frames, s.fps,

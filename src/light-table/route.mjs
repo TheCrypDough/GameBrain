@@ -1,0 +1,94 @@
+import {StudioError} from '../studio-fields.mjs';
+import {maxFile} from './file.mjs';
+import {sourcePictures,restoreTake} from './stock.mjs';
+import {fromCrew} from './crew.mjs';
+
+const busy=new WeakSet();
+const bad=()=>new StudioError('Send one complete Light table take.');
+async function accept(request,check){
+  if(request.headers['content-type']!=='application/octet-stream')throw bad();
+  const length=Number(request.headers['content-length']);
+  const meta=request.headers['x-gamebrain-take'];
+  if(!Number.isInteger(length)||length<1||length>maxFile||!meta||meta.length>2500)throw bad();
+  let info;
+  try{info=JSON.parse(decodeURIComponent(meta))}catch{throw bad()}
+  if(!info||typeof info!=='object'||Array.isArray(info)||Object.keys(info).some(k=>
+    !['id','parent','workflow','mission','name'].includes(k)))throw bad();
+  const chunks=[];
+  let size=0;
+  for await(const chunk of request.iterator({destroyOnReturn:false})){
+    size+=chunk.length;
+    if(size>length)throw bad();
+    chunks.push(chunk);
+  }
+  check();
+  if(size!==length)throw bad();
+  return {info,data:await sourcePictures(new Blob(chunks),check)};
+}
+
+export async function serveLightTable([,p,save,id,action],tools){
+  const {store,libraryFiles,request,response,query,formData,page,render,filmPrinter}=tools;
+  const project=store.project(p),takes=store.lightTakes;
+  const get=request.method==='GET';
+  const json=data=>response.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(data));
+  function check(){
+    tools.check();
+    if(response.destroyed||request.aborted)throw new StudioError('The Light table disconnected.',409);
+  }
+  if(query.size&&(!get||action||save||query.size!==1||!query.has('from')))
+    throw new StudioError('Choose one miniature assignment.');
+  if(get&&!action&&!save){
+    const saved=id?takes.open(p,id):null;
+    const from=query.has('from')?query.get('from'):saved?.workflow;
+    const crew=from!=null?fromCrew(store,p,from):null;
+    const history=id?takes.list(p,saved.family):[],recent=takes.list(p);
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+      "; script-src 'self'; connect-src 'self'; media-src 'self'");
+    return page(response,render({project,crew,saved,history,recent,canKeep:!!libraryFiles,canPrint:!!filmPrinter?.ready}));
+  }
+  if(!libraryFiles)throw new StudioError('Enable the Library on this Studio host.',409);
+  const record=id?takes.open(p,id):null;
+  if((get&&action==='source')||(request.method==='POST'&&save)){
+    if(busy.has(store))throw new StudioError('Another picture set is opening or saving. Try again in a moment.',409);
+    busy.add(store);
+    try{
+      if(get){
+        const {bytes}=await restoreTake(libraryFiles,record,check);
+        return response.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':bytes.length,
+          'Content-Disposition':'attachment; filename="take.gbframes"'}).end(bytes);
+      }
+      const {info,data}=await accept(request,check);
+      const current=takes.source(p,data.sha256);
+      if(current){
+        await libraryFiles.verify(current);check();
+        takes.save(p,info,data);
+      }else{
+        await libraryFiles.retainGeneratedSet([{filename:'pictures.gbframes',bytes:data.bytes}],([copy])=>{
+          check();return [takes.save(p,info,data,copy)];
+        });
+      }
+      return json({id:info.id});
+    }finally{busy.delete(store)}
+  }
+  if(request.method!=='POST'||!record||!['print','cut','pin'].includes(action))
+    throw new StudioError('Open a Light table take first.',405);
+  const fields=await formData(request,80,['id']);
+  if(fields.id!==id)throw new StudioError('Check this saved version.',409);
+  check();
+  const movie=record.movie;
+  if(movie){
+    await libraryFiles.verify(movie);check();
+    if(action==='pin')store.library.pin(p,movie.asset,movie.id);
+    if(action==='cut')store.content.fromLightTable(p,id);
+  }else{
+    if(action!=='print')throw new StudioError('Print the saved take first.',409);
+    if(!filmPrinter?.ready)throw new StudioError('Enable local movie rendering on this Studio host.',409);
+    const {bytes,time}=await restoreTake(libraryFiles,record,check);
+    await filmPrinter.lightTable({key:'take-'+id,record,bytes,time,check,
+      save:(file,report)=>libraryFiles.retainGeneratedFiles([file],([copy])=>{
+        check();
+        return [takes.keep(p,id,copy,report)];
+      })});
+  }
+  return json(takes.movie(p,id));
+}

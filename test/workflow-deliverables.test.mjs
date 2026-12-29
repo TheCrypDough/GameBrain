@@ -944,6 +944,21 @@ test('the camera receives the miniature timing and a complete mission can direct
   assert.deepEqual(shootingPlans({entry,threads:[noRole('animator'),noRole('styling-specialist')]}),[]);
   assert.throws(()=>fromCrew(s,randomUUID(),work.id));
   assert.equal(workDestination(s.project(p),'miniature',work.id).path,'/content/frames/animate?from='+work.id);
+  const {empty,pose}=await import('../src/light-table/sequence.mjs');
+  const meta={id:randomUUID(),name:'Paper boat',parent:null,workflow:work.id,mission:take.mission};
+  const plan={...empty(),fps:12,rows:take.poses.map(({hold})=>({...pose(0),hold}))};
+  const snapshot={id:randomUUID(),kind:'file',preview:null,filename:'pictures.gbframes',size:42,sha256:'f'.repeat(64)};
+  const data={sha256:snapshot.sha256,count:1,bytes:Buffer.alloc(42),plan};
+  const saved=s.lightTakes.save(p,meta,data,snapshot);
+  // Age this run out of the most recent discussions.
+  const old=s.workflows.details;
+  t.mock.method(s.workflows,'details',(...args)=>({...old(...args),threads:[]}));
+  plan.rows[0].x=4;
+  const next={...meta,id:randomUUID(),name:'Aligned',parent:saved.id};
+  s.lightTakes.save(p,next,data);
+  assert.equal(s.lightTakes.open(p,next.id).mission,work.mission);
+  plan.rows[0].hold++;
+  assert.throws(()=>s.lightTakes.save(p,{...next,id:randomUUID()},data),{status:409});
 });
 
 test('a timed pair comes from all six specialists in the same finished assignment',async t=>{

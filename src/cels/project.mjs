@@ -1,3 +1,4 @@
+import {requestId} from '../studio-request.mjs';
 import {compareTakes} from './compare.mjs';
 import {acting} from './acting.mjs';
 import {study,actions,palettes,retime} from './study.mjs';
@@ -14,14 +15,6 @@ async function call(url,body){
     'A different version was saved. Choose Save a copy in Actions and versions.':
     'Could not open or save the action. Keep an editable file while you check the connection.');
   return response.json();
-}
-
-function requestId(){
-  // Paired hosts can run over a private LAN without the secure-context UUID helper.
-  const bytes=crypto.getRandomValues(new Uint8Array(16));
-  bytes[6]=(bytes[6]&15)|64;
-  bytes[8]=(bytes[8]&63)|128;
-  return [...bytes].map((n,i)=>([4,6,8,10].includes(i)?'-':'')+n.toString(16).padStart(2,'0')).join('');
 }
 
 export function projectPanel({root,get,info,state,apply,importClip,notice,stop,drawing}){
