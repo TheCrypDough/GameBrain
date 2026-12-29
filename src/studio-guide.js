@@ -206,6 +206,7 @@
   ]);
   if (find('[data-film-stage]')) add('Direct a scene', [
     ['Choose your cast', 'Open Cast to bring in another saved performance. Delay the second actor by 24 frames for a one-second pause.', '[data-fs-tab="cast"]'],
+    ['Choose a setting', 'Open Set & light and choose a Landscape version from this project. Try the lookout and Find an open view. The stage keeps the saved terrain intact.', '[data-fs-tab="set"]'],
     ['Plan the reaction', 'Play the scene and pause before the reaction. Choose Cut here, then follow the actor who reacts. Both performances keep their timing.', '[data-fs-split]'],
     ['Direct the light', 'Try a set or choose a pinned background. Turn a panorama with the lens, or reframe a still. Match the shadow under the feet to the direction of the light.', '[data-fs-tab="set"]'],
     ['Compare two finishes', 'Open Look and try Anime. Compare colors keeps the same pose on each side. On twos, the actors hold each pose for two frames while the camera keeps moving.', '[data-fs-tab="look"]'],
@@ -240,6 +241,7 @@
     ['Shape the route', 'Try two ground treatments with the same seed. The hills and roots stay put. Change the seed for a different route.', '[data-ls-surface]'],
     ['Ask about your terrain', 'Open Ask a specialist or crew below. Choose Add settings from this editor and pick a line such as Terrain or Water. Review it with the weather team or a specialist.', '[data-ls-screen]'],
     ['Stand inside the scene', 'Walk toward the first stop. Fly over the ridge and land on the other side. The distance and direction help you find the route.', '[data-ls-trip]'],
+    ['Bring in your cast', 'Save a version and choose Film here with actors. On Film stage, position your cast at any of the four route stops and turn the set to face the view.', '.ls-stage a, [data-ls-screen]'],
     ['Film a crossing', 'Choose Plan camera moves. Try a sequence or frame one move. Review the first and last frame to check where the path takes you.', '[data-ls-direct]'],
     ['Take it into production', 'Choose GLB for a still scene, Blender for camera cuts and lighting, or Godot for a walk. Enable camera shots to carry the same framing into Blender and the playable opening.', '[data-ls-blender]']
   ]);

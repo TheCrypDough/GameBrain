@@ -7,6 +7,7 @@ import {stageSources} from './stage-glb.mjs';
 import {stageAudio} from './stage-audio.mjs';
 import {actorSettings,plateSettings,pieceSettings,sceneModels} from './stage.mjs';
 import {publicStyle} from './stage-style.mjs';
+import {publicSite} from './stage-site.mjs';
 import {perFrame} from './stage-voice.mjs';
 import {readPlay,clockFor,sides} from './inside-rules.mjs';
 import {portableModel,pictureBytes,packMedia} from './inside-media.mjs';
@@ -20,6 +21,7 @@ const source=async path=>(await readFile(new URL(path,import.meta.url),'utf8')).
 
 export function sceneMaterials({plan}){
   const media=[];
+  if(plan.site)media.push('landscape settings, weather and position');
   if(plan.plate)media.push('background image');
   if(plan.cues)media.push('mixed sound cues heard on either path');
   if(plan.sound)media.push('mixed dialogue heard on either path');
@@ -31,6 +33,7 @@ function publicPicture(record,settings){
   const {plan,cast}=record;
   const {format,set,light,marks,gap,shots,plate,style,piece}=plan;
   const picture={format,set,light,marks,gap,shots,a:actorSettings(plan.a),b:actorSettings(plan.b),
+    ...(plan.site&&{site:publicSite(plan.site)}),
     ...(plate&&{plate:plateSettings(plate)}),...(piece&&{piece:pieceSettings(piece)}),...(style&&{style:publicStyle(style)})};
   return {settings,figures:cast.map(({data})=>({...data,name:''})),plan:picture};
 }

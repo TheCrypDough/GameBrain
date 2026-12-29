@@ -1,3 +1,4 @@
+import {siteFor} from './stage-site.mjs';
 import {loadVoice,stageAudio} from './stage-audio.mjs';
 import {inviteInside,sceneCrew,buildTeam} from './inside-crew.mjs';
 import {buildInside,sceneMaterials,playRecord} from './inside-save.mjs';
@@ -68,6 +69,11 @@ export async function serveFilmStage([,p,take,id,inside],tools){
         response.writeHead(303,{Location:'/studio/projects/'+p+'/actors/'+source+'/stage/'+scene+'/crew/'+team.id});
         return response.end();
       }
+    }else if(!take&&query.size===1&&query.has('landscape')){
+      plan.site=siteFor(store.landscapes.open(p,query.get('landscape')));
+      plan.set='location';
+      panel='set';
+      for(const shot of plan.shots){shot.focus='deep';shot.lens=28;}
     }else if(!take&&query.size===1&&query.has('level')){
       const level=store.levels.open(p,query.get('level'));
       const source=store.library.levelSets.source(p,level.id);
@@ -91,7 +97,10 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       "; script-src 'self'; worker-src 'self'; connect-src 'self' blob:; img-src blob:; media-src 'self'");
     const levels=new Map(store.library.levelSets.pinned(p).map(level=>[level.version,level]));
     const models=libraryFiles?shots.models(p).map(item=>({...item,level:levels.get(item.id)})):[];
-    return page(response,render({project,lead,record,plan,panel,team,models,start,standby,
+    const locations=store.landscapes.history(p).rows.map(row=>store.landscapes.open(p,row.id));
+    if(plan.site&&!locations.some(v=>v.id===plan.site.id))locations.unshift(store.landscapes.open(p,plan.site.id));
+    const sites=locations.map(({id,title,version,data})=>({id,title,version,site:siteFor({id,data})}));
+    return page(response,render({project,lead,record,plan,panel,team,models,start,standby,sites,
       recordable:!!libraryFiles?.retainRecording,
       voices:libraryFiles?shots.voices(p):[],
       plates:libraryFiles?store.motion.images(p).map(({id,title,label})=>({id,title,label})):[],

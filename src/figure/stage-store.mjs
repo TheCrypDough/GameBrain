@@ -1,3 +1,4 @@
+import {siteFor} from './stage-site.mjs';
 import {recordings} from './stage-cues.mjs';
 import {maxStageModel} from './stage-glb.mjs';
 import {sameGrade,stageProfile} from './stage-style.mjs';
@@ -126,6 +127,14 @@ export function filmStage(db,write,actors,library,looks,images){
     }
     const settings=JSON.stringify(plan);
     return lineupWriter(db,write,token)(()=>{
+      if(plan.site){
+        const {id,point,bearing}=plan.site;
+        const row=db.prepare('SELECT settings FROM landscape_take WHERE project_id=? AND id=?').get(p,id);
+        requireValue(row,'Open a landscape version from this project.',404);
+        const source=siteFor({id,data:JSON.parse(row.settings)});
+        requireValue(JSON.stringify({...source,point,bearing})===JSON.stringify(plan.site),
+          'The set differs from its saved landscape. Reopen that version.',409);
+      }
       if(plan.plate)plate(p,plan.plate.version);
       for(const v of recordings(plan.sound,plan.cues))voice(p,v.version);
       for(const [,item] of sceneModels(plan))model(p,item.version);
