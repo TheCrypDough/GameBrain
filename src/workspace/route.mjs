@@ -106,6 +106,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
       if(query.has('watch'))return reply(response,store.producer.updates(p,query.get('watch')));
       const lineups=query.has('replies')?{collected:{...book.replies(p,query.get('replies')),council,
         reviews:store.missions.critiques.forLineup(p,query.get('replies'))}}:query.has('room')?{desk:{...store.producer.room(p,query.get('room'),tools.runner),
+        parent:book.staff.parent(p,query.get('room')),
         pulse:store.producer.updates(p,query.get('room')),dispatch:tools.dispatch}}:
         lineupView(store,project,query);
       response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
@@ -209,6 +210,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   if(section==='production')return reply(response,store.producer.prepare(p,body),201);
   if(section==='rehearse')return reply(response,store.castRehearsals.save(p,body),201);
   if(section==='produce')return reply(response,store.producer.submit(p,body,tools.runner),201);
+  if(section==='lineups'&&!comparing&&body?.kind==='staff')return reply(response,{id:book.staff.save(p,body)},201);
   if(section==='lineups'&&!comparing)return reply(response,{id:book.lineups.save(p,body)},201);
   if(action==='review'){
     if(!council)throw new StudioError('Check local model and review council permissions.',409);

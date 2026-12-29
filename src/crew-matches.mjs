@@ -60,7 +60,7 @@ export function identifySpecialists(brief,{phrases,leadIds,councilIds}) {
   }
   const ends=[...boundaries];
   const sentenceStart=at=>ends.findLast(end=>end<=at)??0;
-  const skip=at=>/\b(?:no|without|avoid|skip|exclude|instead of|not|(?:don t|do not) (?:use|ask|include|invite))(?: (?:the|a|an|any|our))?$/u
+  const skip=at=>/\b(?:no|without|avoid|skip|exclude|instead of|not|(?:don t|do not) (?:use|ask|include|invite|hire|add|assign|staff))(?: (?:the|a|an|any|our))?$/u
     .test(text.slice(sentenceStart(at),at));
   spans.sort((a,b)=>a.at-b.at || b.end-a.end);
   let end=-1, excluded=false;

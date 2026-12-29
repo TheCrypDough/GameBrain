@@ -12,7 +12,13 @@ function valid(ok){
 }
 
 export function lineupView(store,project,query){
-  const {lineups}=store.workflows,p=project.id;
+  const {lineups,staff}=store.workflows,p=project.id;
+  if(query.has('crew')||query.has('staff')){
+    valid(query.size===1);
+    if(query.has('crew'))return {crew:staff.open(p,query.get('crew'))};
+    const version=query.get('staff');
+    return {assemble:{copy:version==='1'?null:staff.open(p,version)}};
+  }
   if(query.has('make')){
     const team=startingTeams(workflows.values()).find(choice=>choice.key===query.get('make'));
     valid(team&&query.size===1);
@@ -36,7 +42,7 @@ export function lineupView(store,project,query){
   if(id!==null||copy!==null){
     valid(query.size===1);
     const entry=lineups.open(p,id??copy);
-    if(id!==null)return {entry};
+    if(id!==null)return {entry,crewParent:staff.parent(p,id)};
     return {copy:entry,kind:entry.kind,title:entry.title,piece:entry.piece};
   }
   if(kind!==null)valid(Object.hasOwn(labels,kind)&&query.size===1);
@@ -44,6 +50,7 @@ export function lineupView(store,project,query){
   const selected=piece!==null?store.production.output(p,piece):null;
   const targets=selected?guideFor(selected).roles.filter(role=>workflows.has(role)):[];
   return {kind:kind??selected?.kind??(project.media==='content'?'short':project.media),piece,selected,targets,before,
+    crews:query.size===0?staff.latest(p):null,
     history:lineups.history(p,before===null?null:Number(before),piece)};
 }
 

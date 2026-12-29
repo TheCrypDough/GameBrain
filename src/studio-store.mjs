@@ -366,11 +366,12 @@ import {landscapeSchema,landscapeBuildSchema,landscapeStudio} from './landscape/
 import {visitSchema,characterVisits} from './figure/visit-store.mjs';
 import {runRehearsals} from './levels/team-play-store.mjs';
 import {playerSets,playerSchema} from './levels/player-store.mjs';
+import {staffingSchema} from './workspace/staff-store.mjs';
 import {lightTakes,lightSchema} from './light-table/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 209;
+export const studioSchemaVersion = 210;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -622,6 +623,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 206) migrateScoutTeam(db);
       if (version <= 207) db.exec(playerSchema);
       if (version <= 208) db.exec(lightSchema);
+      if (version <= 209) db.exec(staffingSchema);
     });
   } catch (error) {
     db.close();

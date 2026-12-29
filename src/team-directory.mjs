@@ -128,6 +128,7 @@ function renderTeam(project, query, { scope, enabled, latest, history, clients }
       <p>${studioLeadership.length} project leads <span>·</span> ${specialistTeams.length} departments <span>·</span> ${size} roles</p>
     </div>${portable?`<div class="cp-intro"><h2>Plan a handoff offline</h2>
       <p>Try a starting team or choose your own crew. Follow their handoffs, then save the lineup to use in Studio.</p></div>`:`<nav aria-label="Project">
+      <a href="${base}/workspace/lineups?staff=1">Assemble a crew</a>
       <a href="${base}/canvas">Live Canvas</a>
       <a href="${base}/providers">Providers &amp; models</a>
       <a href="${base}/characters">Live characters</a>
