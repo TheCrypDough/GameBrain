@@ -141,6 +141,7 @@ function renderTeam(project, query, { scope, enabled, latest, history, clients }
           <label for="team-query">Find a specialist, department or skill</label>
           <div><input name="q" type="search" id="team-query" value="${e(query)}" placeholder="Try cloth, NPCs or Poly Haven" maxlength="120" autocomplete="off">
           <button type="submit">Find</button></div>
+          <label class="tr-deep" hidden data-js><input type="checkbox" id="team-deep"> Search methods and examples</label>
           <div class="tr-hints">${hints.map(label=>`<a href="${portable?path:path+'?q='+encodeURIComponent(label)}" data-filter="${e(label)}">${e(label)}</a>`).join('')}
           <a href="${path}" data-filter="" id="team-clear"${searching?'':' hidden'}>Clear</a></div>
         </form>

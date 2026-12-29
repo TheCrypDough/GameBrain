@@ -1,7 +1,7 @@
 import { situations } from './crew-situations.mjs';
 import { jobPicker } from './crew-jobs.mjs';
 import { crewWalk } from './crew-walk.mjs';
-import { roleSearch } from './crew-search.mjs';
+import { roleSearch, indexedSearch, normalized } from './crew-search.mjs';
 import { lineupFiles } from './crew-file.mjs';
 
 const byId=id=>document.getElementById(id);
@@ -171,15 +171,62 @@ export function buildTeam(groups,{canEdit=()=>true,updated=()=>{}}={}) {
     }
   });
 
+  // Match public methods only, never the activity, provider or project
+  // information that also appears on a live team profile.
+  const deep=byId('team-deep'),index=new Map();
+  let focused;
+  function findLesson(row,matches){
+    if(!index.has(row)){
+      const terms=normalized(row.dataset.terms);
+      const passages=[];
+      for(const lesson of row.querySelectorAll('.tr-method')){
+        const seat=lesson.querySelector('summary').textContent;
+        const intro=terms+normalized(seat);
+        for(const node of lesson.querySelectorAll('p,ol>li,dd,ul>li')){
+          const text=node.firstElementChild?.tagName==='UL'||node.firstElementChild?.tagName==='P'
+            ? node.firstChild.textContent : node.textContent;
+          passages.push({node,lesson,text:text.trim().replace(/\s+/gu,' '),search:intro+normalized(text)});
+        }
+      }
+      index.set(row,passages);
+    }
+    const match=index.get(row).find(part=>matches(part.search));
+    if(!match)return false;
+    const {lesson}=match;
+    let button=row.querySelector('.tr-hit');
+    if(!button){
+      button=document.createElement('button');
+      button.className='tr-hit';button.type='button';
+    }
+    lesson.before(button);
+    button.hidden=false;
+    button.textContent='Read match · '+(match.text.length>124?match.text.slice(0,120)+'…':match.text);
+    button.onclick=()=>{
+      focused?.removeAttribute('data-hit');
+      focused=match.node;
+      for(let node=focused.closest('details');node&&lesson.contains(node);node=node.parentElement.closest('details'))
+        node.open=true;
+      focused.dataset.hit='';
+      focused.tabIndex=-1;
+      focused.focus({preventScroll:true});
+      focused.scrollIntoView({block:'center'});
+    };
+    return true;
+  }
+  deep.onchange=filter;
   function filter() {
     const value=query.value.trim();
     const matches=roleSearch(value);
     if(value && !wasSearching) open=sections.filter(group=>group.open);
     const show=row=>matches(row.dataset.terms);
     let total=0;
-    for (const row of members.values()) row.hidden=!show(row);
+    focused?.removeAttribute('data-hit');
+    for(const button of groups.querySelectorAll('.tr-hit'))button.hidden=true;
+    const searchMethods=value&&deep.checked&&indexedSearch(value);
+    const hidden=row=>!show(row)&&!(searchMethods&&findLesson(row,searchMethods));
+    for(const row of members.values())row.hidden=hidden(row);
     heads.hidden=!heads.querySelector('[data-person]:not([hidden])');
-    councils.hidden=!show(councils);
+    councils.hidden=hidden(councils);
     for (const group of sections) {
       const shown=group.querySelectorAll('[data-person]:not([hidden])').length;
       group.hidden=shown===0;

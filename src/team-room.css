@@ -15,6 +15,11 @@
 .tr-head a:hover,.tr-hints a:hover,.tr-edit:hover { text-decoration:underline; }
 .tr-back { font-size:.95rem; }
 .tr-grid { display:grid; grid-template-columns:minmax(0,1fr) clamp(360px,34%,408px); align-items:start; gap:clamp(26px,4vw,58px); padding-top:25px; }
+.tr-search .tr-deep:not([hidden]){display:flex;align-items:center;gap:9px;min-height:44px;margin-bottom:0;font-size:.94rem;cursor:pointer}
+.tr-search .tr-deep input{min-height:0;width:20px;height:20px;accent-color:var(--mint);margin:0}
+.tr-members .tr-hit,.tr-heads .tr-hit,.tr-councils .tr-hit{white-space:normal;text-align:left;display:block;max-width:100%;padding:10px;line-height:1.45;font-size:.9rem;color:var(--mint);overflow-wrap:anywhere}
+.tr-hit[hidden]{display:none!important}
+.tr-method [data-hit]{outline:1px solid var(--mint);outline-offset:3px;scroll-margin-top:96px}
 .tr-search label { margin-bottom:8px; font-size:.97rem; }
 .tr-search div,.tr-seed { display:flex; gap:8px; align-items:center; }
 .tr-search :is(button,input),.tr-desk :is(textarea,select,input[type=text],input:not([type])) { min-height:44px; font-size:1rem; }

@@ -190,6 +190,10 @@ test('an offline creator can find each craft, arrange handoffs and round-trip a 
   assert.ok(await cue.evaluate(el=>el===document.activeElement));
   assert.deepEqual(await order(),[]);
   await fit();
+  for(const q of ['exposures outline','extreme framing']){
+    await at('job-query').fill(q);
+    assert.equal(await at('job-list').locator('option[value="cel"]').count(),1);
+  }
   await at('job-query').fill('anime');
   assert.ok((await at('job-list').locator('option').allTextContents()).some(label=>label.endsWith(workflows.get('cel').title)));
   await at('job-query').fill('no such unmatched workflow');
@@ -214,6 +218,23 @@ test('an offline creator can find each craft, arrange handoffs and round-trip a 
   await fit();
   await page.reload();
   await at('compose').waitFor();
+  const writer=page.locator('[data-person="npc-writer"]');
+  await at('query').fill('watchmaker compass');
+  assert.ok(await writer.isHidden());
+  await at('deep').check();
+  await writer.locator('.tr-hit').tap();
+  assert.match(await writer.locator('[data-hit]').innerText(),/watchmaker.*compass/iu);
+  assert.ok(await writer.locator('[data-hit]').evaluate(n=>n===document.activeElement));
+  await fit();
+  await at('deep').uncheck();
+  assert.equal(await writer.locator('[data-hit]').count(),0);
+  assert.ok(await writer.isHidden());
+  await at('query').fill('evidence subtitle track');
+  await at('deep').check();
+  await page.locator('.tr-councils .tr-hit').tap();
+  assert.match(await page.locator('[data-seat="production-evidence-judge"] [data-hit]').innerText(),/subtitle track/u);
+  await fit();
+  await at('deep').uncheck();
   const skill=page.locator('[data-person="editor"] .tr-method');
   await at('query').fill('audition a cut');
   await skill.locator('> summary').tap();
