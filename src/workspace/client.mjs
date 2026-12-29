@@ -532,6 +532,9 @@ async function compose(){
 
   function display(choice,data,focus){
     current={...choice,cacheKey:draftId(choice.key)};
+    // A standalone pitch can infer the job and bring extra specialists.
+    // A lineup step keeps its fixed job for resubmission.
+    if(!step)root.dataset.wsJob=choice.key;
     const source=inventory.get(choice.key);
     const names=ids=>ids.map(id=>person.get(id).name).join(', ');
     text($('label'),source.group+' · Local suggestion');

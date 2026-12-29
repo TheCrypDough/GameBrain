@@ -450,7 +450,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'figure/crew-client.mjs','figure/recipe.mjs','figure/mesh.mjs','figure/drape.mjs','figure/action.mjs','figure/viewer.mjs','figure/client.mjs',
   'figure/fitting-sheet.mjs',
   'workspace/collect-client.mjs','workspace/producer-client.mjs','workspace/rehearsal-client.mjs','workspace/pulse-client.mjs','workspace/paths.mjs','workspace/screen.mjs','workspace/lineup-client.mjs',
-  'workspace/starting-teams.mjs','workspace/starting-teams-client.mjs',
+  'crew-matches.mjs','workspace/team-matches.mjs','workspace/starting-teams.mjs','workspace/starting-teams-client.mjs',
   'workspace/wording.mjs','workspace/correction-client.mjs','workspace/client.mjs','workspace/connections/picker.mjs','workspace/connections/preview.mjs','workspace/meeting-client.mjs','workspace/conversation-client.mjs','workspace/menu-hints.mjs','workspace/choice-client.mjs','workspace/deliveries.mjs','workspace/write-copy.mjs','workspace/card-preview.mjs','workspace/try-trailer.mjs','workspace/card-layout.mjs','workspace/reading.js','workspace/critique-client.mjs',
   'systems/reel-client.mjs','systems/reel-finish.mjs','systems/reel.mjs','systems/reel-frame.mjs',
   'systems/client.mjs','systems/rules.mjs','systems/starters.mjs','systems/search.mjs','systems/loops.mjs','systems/rebalance.mjs','systems/check.mjs',

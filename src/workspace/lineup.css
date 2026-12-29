@@ -8,6 +8,15 @@
 .ws .ln-excerpt p:empty {display:none}
 .ws .ln-intent textarea { min-height:8em; max-height:28em; field-sizing:content; overflow-y:auto; resize:vertical }
 .ws .ln-editor .ln-rehearse,.ws .ln-check { border-block:1px solid var(--edge); line-height:1.5; padding-block:10px }
+.ws .ln-match { min-width:0; border-left:3px solid var(--aqua); padding:0 0 0 14px; overflow-wrap:anywhere }
+.ws .ln-match summary { color:var(--aqua); font-weight:650; padding:9px 0; cursor:pointer }
+.ws .ln-match [data-ln-candidates] label { display:flex; gap:12px; padding:10px 2px; cursor:pointer; border-bottom:1px solid var(--edge); align-items:start }
+.ws .ln-match [data-ln-candidates] input { width:19px; height:19px; margin:2px 0 0; flex:none; accent-color:var(--aqua) }
+.ws .ln-match small,.ws .ln-match li span { display:block; margin-top:3px; font-weight:400; color:var(--muted); font-size:.9rem }
+.ws .ln-match strong { display:block; padding-top:15px }
+.ws .ln-match ol { padding-left:22px }
+.ws .ln-match li { padding:5px 0 }
+.ws .ln-match button { margin-top:8px }
 .ws .ln-results label { margin-top:8px; min-width:0 }
 .ws .ln-results :is(input,select) { width:100%; min-width:0; max-width:100%; text-overflow:ellipsis }
 .ws .ln-results:not([open]) { padding-block:0 }

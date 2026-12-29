@@ -63,6 +63,15 @@ export function lineupEditor(view,base,e){
       <label>Request for the team
         <textarea dir="auto" rows="4" maxlength="${briefLimit}" required data-ln-brief placeholder="Describe what to make and what the audience should experience.">${e(copy?.brief??(excerpt?'':idea??''))}</textarea>
       </label>
+      <details class="ln-match" data-ln-match hidden>
+        <summary data-ln-match-title>Match teams</summary>
+        <p class="ws-caption">Combine outcomes from your request. Matching stays on this device. You can change any step before saving.</p>
+        <div data-ln-candidates></div>
+        <p role="status" data-ln-match-count></p>
+        <details><summary>Preview the order and leads</summary><ol data-ln-match-order></ol></details>
+        <button type="button" data-ln-choose class="ws-run">Use this order</button>
+        <p class="ws-caption">Replaces the order and format. Undo brings them back. No missions start.</p>
+      </details>
       <label>Lineup name<input required dir="auto" maxlength="100" data-ln-title value="${e(title)}"></label>
       <p class="ws-caption">Try a starting order, then add a whole crew or just one person. You can do any step first.</p>
       <div class="ws-line"><button type="button" data-ln-suggest>Suggest steps</button>

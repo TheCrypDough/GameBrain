@@ -85,6 +85,8 @@ test('start a suggested crew, review a different one and open a level with the i
   const field=page.locator('#ws-intent');
   assert.equal(await field.inputValue(),brief);
   assert.equal(await page.locator('[data-workspace]').getAttribute('data-ws-job'),'scroll');
+  const chosen=await page.locator('[data-ws-member]').evaluateAll(fields=>fields.map(f=>f.value));
+  assert.ok(chosen.includes('2d-artist')&&chosen.includes('godot-specialist'));
   assert.equal(await field.evaluate(t=>t.getBoundingClientRect().bottom<=t.nextElementSibling.getBoundingClientRect().top),true);
   await page.goto(base+'/idea');
   await start.getByRole('link',{name:/Godot/i}).tap();
