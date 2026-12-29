@@ -141,7 +141,7 @@ export function reviewSkillAdvice(pin, roleId, review) {
   return method ? ' ' + method : '';
 }
 
-export function skillAdvice(pin, roleId, detailed = false, fixedCues = false, question = '', craftMethod) {
+export function skillAdvice(pin, roleId, detailed = false, fixedCues = false, question = '', craftMethod, scene) {
   const skill = assignedSkill(pin, roleId);
   if (!skill) return '';
   // Keep fictional examples, suggested recipients and third-party manuals out
@@ -153,12 +153,12 @@ export function skillAdvice(pin, roleId, detailed = false, fixedCues = false, qu
   // relevant craft instructions. Never reuse the unrelated validation step.
   const task = craftMethod ?? assignmentAdvice(roleId, question);
   const related = !task && skill.relatedChecks && matchesRelatedCheck(roleId, question) ? skill.relatedChecks : null;
-  const method = task ?? (related ?? skill).steps.join(' ');
+  const method = task ?? scene?.method ?? (related ?? skill).steps.join(' ');
   if (!detailed) return ' Apply this craft method when relevant. ' + method +
     ' Preserve the assigned scope, evidence limits, response format and creator’s constraints.';
   return '\nAnswer the creator’s exact question. Preserve constraints, roles and counts. Treat a reported bug as a failure. Allow hypothetical questions.' +
     '\nUse the relevant parts of this method. ' + method +
-    '\nCheck silently. ' + (task ? '' : (related?.scope ?? skill.check) + ' ') + skill.limit +
+    '\nCheck silently. ' + (task ? '' : (scene?.test ?? related?.scope ?? skill.check) + ' ') + skill.limit +
     '\nIf a form or count is requested, give only that. Otherwise use about 75 words. Follow the owner’s approved guides. Never invent evidence, versions, measurements or citations.' +
     (task ? '' : contribution(skill,question));
 }

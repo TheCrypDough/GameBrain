@@ -31,6 +31,7 @@ import {StudioError,required} from '../studio-fields.mjs';
 import {guidedCrewLimit} from '../creative-guide.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {roleSkill} from '../role-skills.mjs';
+import {sceneAssignment} from '../scene-assignment.mjs';
 import {specialistMessageLimit} from '../specialist-conversations.mjs';
 import {reviewQuestions} from '../review-questions.mjs';
 import {briefLimit,leads,suggest} from './suggest.mjs';
@@ -140,7 +141,7 @@ export function individualPlan(role,brief,teach=false,need=undefined){
     goal:lessonGoal,test:lessonTest,teach:true};
   const skill=roleSkill(role);
   return {key:'solo',title:member.name,lead:null,jobs:[[role,skill.purpose]],brief,
-    goal:'Give me one usable proposal for this request.',test:skill.check};
+    goal:'Give me one usable proposal for this request.',test:sceneAssignment(role,brief)?.test??skill.check};
 }
 
 export function standard(key,brief,media){

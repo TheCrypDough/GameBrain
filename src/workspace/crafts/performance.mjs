@@ -43,7 +43,7 @@ export const cinematics={
   'film-director':[
     ['intent','Dramatic intention','Describe what the audience should infer and what each performer is trying to obtain in the decisive moment.'],
     ['blocking','Blocking','Give initial marks, a crossing or change of distance, and the look or gesture that motivates it.'],
-    ['choice','Directorial choice','Choose the beat to hold or hide and explain how an alternative would change the meaning.']
+    ['choice','Directorial choice','Choose how to frame the decisive beat and explain the effect on the audience.']
   ],
   'storyboard-artist':[
     ['first','Opening panel','Describe a drawable composition, including subject placement, shot size, horizon and direction of attention.'],

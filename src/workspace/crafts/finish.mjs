@@ -32,6 +32,16 @@ export function timingPolicy(packet){
 // A generic compositing review may name a frame. In a shot with no
 // clock that request can conflict with the direction to use event cues.
 export const eventFields={
+  'craft-editor':{
+    sequence:'Give a precise action to cut on and what the audience sees immediately after.',
+    timing:'Place the trim just before, during or after a supplied movement or sound.',
+    alternate:'Give a different cut on a visible action and say how it changes the effect.'
+  },
+  'craft-film-director':{
+    intent:'Name the visible story beat the audience should understand.',
+    blocking:'Place the given subject in the scene and describe its movement.',
+    choice:'Describe how the camera makes the requested action clear.'
+  },
   'craft-compositor':{
     stack:'List layers in order by description, without numbering them. Give one visible alignment cue.',
     delivery:'Describe a visible overlap and the layer to hide while inspecting it at full size.'

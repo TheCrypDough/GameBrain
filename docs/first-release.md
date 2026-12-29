@@ -4312,6 +4312,16 @@ If a response ends mid-sentence, Studio can use its one correction attempt to as
 
 **Previous handoffs** links to the latest mission for each of up to four distinct orders among the last 24 custom handoffs in this project. Reusing a lineup sets only the lead and order. You supply the brief and cues. The project’s current decisions, guides and permissions still apply.
 
+#### Start with a scene before you have footage
+
+Give the Film Director an action and what the audience should notice.
+For a concealment scene, name the witness and what they should miss.
+Give the Editor the action to cut on. Without a clock, an independent
+proposal uses an action or sound for timing. Ask for a duration or supply
+a frame rate when you want numbers. For a source offset check, include
+the ordered placements, their lengths and the frame within the clip.
+Always check proposals against your footage before applying a cut.
+
 #### Review a handoff before the next team sees it
 
 In the Producer room, connect one or more answers to a later step. Turn on
