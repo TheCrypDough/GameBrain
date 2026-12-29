@@ -104,6 +104,7 @@ export function editMotion(root,{review,keepTake,guide,projectDrawings,projectSh
     return [f.name,f.min===undefined?node.value:node.valueAsNumber];
   }));
   function pause(){
+    pictures.stopPreview();
     if(handle!==null)cancelAnimationFrame(handle);
     play.textContent='Play';
     handle=null;
@@ -136,6 +137,7 @@ export function editMotion(root,{review,keepTake,guide,projectDrawings,projectSh
   get('back').onclick=()=>jump(position-1);
   get('next').onclick=()=>jump(position+1);
   play.onclick=()=>{
+    pictures.stopPreview();
     if(handle!==null)return pause();
     if(!trial)return;
     const {fps,total}=trial.settings;

@@ -17,6 +17,12 @@
 .xs .xs-thumbs [aria-pressed=true] {border-color:var(--sea);color:var(--sea);box-shadow:0 0 0 1px var(--sea)}
 .xs .xs-thumbs canvas {display:block;width:52px;height:46px;background:#0e1312}
 .xs [data-art-review] {padding:14px;background:#202d29}
+.xs .xs-samples {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px;margin-top:12px}
+.xs .xs-samples figure {margin:0;min-width:0}
+.xs .xs-samples canvas {display:block;width:100%;object-fit:contain;max-height:clamp(126px,22vh,250px);height:auto;background:repeating-conic-gradient(#14201f 0 25%,#202f2d 0 50%) 50%/22px 22px}
+.xs .xs-samples figcaption {font-size:.9rem;line-height:1.4;color:var(--soft);font-variant-numeric:tabular-nums}
+.xs .xs-scrub {display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}
+.xs .xs-scrub input {flex:1 1 96px;min-width:0;max-width:100%;min-height:36px;accent-color:var(--sea)}
 .xs [data-art-message]:empty {display:none}
 .xs [data-art-message] {color:var(--warn)}
 .xs .xs-art [hidden] {display:none}

@@ -132,6 +132,11 @@ function artDesk(base,title,e){
     ${savedShots(base,title,e)}
     <div data-art-review hidden>
       <strong>Replace pictures in this sheet?</strong>
+      <div class="xs-samples" data-art-samples></div>
+      <div class="xs-scrub">
+        <button type="button" data-art-play-shot>Play preview</button>
+        <input type="range" aria-label="Scrub saved timing" min="0" value="0" step="1" data-art-scrub>
+      </div>
       <p data-art-preview></p>
       <div class="xs-buttons">
         <button type="button" data-art-only>Use pictures only</button>

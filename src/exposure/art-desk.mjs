@@ -1,5 +1,6 @@
 import {artwork,trackNames,sampleArt,allArt,packShot,readShot} from './art-model.mjs';
 import {registration} from './registration.mjs';
+import {shotReview} from './shot-review.mjs';
 import {prepare} from '../light-table/pictures.mjs';
 import {checkPictures} from '../light-table/file.mjs';
 import {ensure,limits} from '../light-table/sequence.mjs';
@@ -78,7 +79,9 @@ export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written
     return {state:JSON.stringify([revision,trial.settings,other]),both:!!other,other,
       file:()=>packShot(key,trial.settings,art,other??undefined)};
   }
+  const review=shotReview(at,key,pause);
   function dismiss(){
+    review.clear();
     pending=null;
     at('review').hidden=true;
   }
@@ -250,15 +253,20 @@ export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written
   async function inspectFile(input,label){
     dismiss();
     message.textContent='';
-    pending=await readShot(input,key);
+    const parsed=await readShot(input,key);
+    message.textContent='Preparing a private preview…';
+    await review.open(parsed);
+    message.textContent='';
+    pending=parsed;
     const {settings,tracks,pictures}=pending;
     at('apply').textContent=pending.alternate?'Restore both timings':'Use pictures and timing';
-    at('preview').textContent=(label?label+' · ':'')+pictures.length+' pictures · '+tracks.length+' sequences · '+
-      settings.total+' frames at '+settings.fps+' fps. Loading replaces all pictures for both versions. '+
-      (pending.alternate?'Restoring both timings replaces A and B, including text. '+pending.alternate.side+' will open first.':
-        'You can keep the timing or replace the active version’s settings, including text.');
+    const timing=settings.total+' frames at '+settings.fps+' fps';
+    at('preview').textContent=(label||timing)+' · '+pictures.length+(pictures.length===1?' picture':' pictures')+
+      ' · '+tracks.length+(tracks.length===1?' sequence. ':' sequences. ')+
+      (pending.alternate?'Restoring both timings replaces both versions and their text. '+pending.alternate.side+' opens first.':
+        'Keep your timing or replace the active settings and text. Both options replace the pictures.');
     at('review').hidden=false;
-    at('review').scrollIntoView({block:'nearest'});
+    at('review').scrollIntoView({block:'center'});
   }
   at('cancel').onclick=()=>{dismiss();at('read').focus();};
   async function load(settings){
@@ -289,5 +297,5 @@ export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written
   window.addEventListener('beforeunload',event=>{
     if(art.tracks.size&&!recorded()){event.preventDefault();event.returnValue=true;}
   });
-  return {art,update,version:()=>revision};
+  return {art,update,stopPreview:review.stop,version:()=>revision};
 }

@@ -599,6 +599,12 @@ Try **Animate titles people can read**. Enter your own words and set the shot to
 
 #### Animate your drawings and rendered frames
 
+Review a project version or open an editable shot from disk. **Play preview**
+runs the saved timing once. Drag the slider to compare poses before
+changing your sheet. A and B share the same elapsed time even at different
+frame rates. The shorter side holds its last pose. The preview uses smaller
+copies for playback. Restoring the shot uses its full prepared drawings.
+
 Use **Editable project shots** to keep a private version with every drawing, position, phase, backdrop and timing. Give it a name and save. Two different timings save together. You can open a version from any Motion assignment of the same style in this project. Choose **Review saved shot** to see what it contains. Restore just the pictures to keep your timing, or restore the whole shot. Earlier versions remain available. Use **Save a project take** for flattened playback in the Light table.
 
 In Studio, open **Use your own artwork → From project Library** to browse still PNG and JPEG versions pinned to this project. Search by name, check the credit and choose your sequence. **Add drawing** starts a sequence. **Append drawing** continues it. Select a thumbnail and **Replace drawing** to preserve its place, zoom and offset. You can also change just the backdrop. The source stays in the Library. Only the prepared image travels in an editable shot. Keep credits for your release separately. If no pictures appear, pin a still up to 4 MB, 16 megapixels and 8192 pixels per side. Use **Refresh pictures** without leaving the shot.
