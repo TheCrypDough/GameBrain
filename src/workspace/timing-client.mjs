@@ -93,6 +93,8 @@ function refresh(){
     get('guide').textContent=input?'↓ marks your press. White dots show the simulated action. Try a tap just before each cue. Verify the real result in your engine.':
       'A is the proposal. Scrub to a frame and choose Set here for B. Step through both cues to judge whether the movement or cut reads.';
     get('facts').textContent=summary(state);
+    get('contents').textContent=input?'Markers and timing tests for JavaScript, Godot, C# and C++. Includes no reference video or project text.':
+      'Blender marker script, CSV and WebVTT. Includes no reference video or project text.';
     if(!dirty)prepare(state);
     get('stale').hidden=!dirty;
     get('saved').hidden=true;
@@ -127,6 +129,32 @@ get('fresh').onclick=()=>{if(read()){prepare(read());get('stale').hidden=true;}}
 get('brief').onsubmit=event=>{
   if(saving||!read()||!question.value.trim())event.preventDefault();
   else sent=!note.value.trim();
+};
+get('download').onclick=async()=>{
+  const state=read(),target=get('download'),status=get('failed');
+  if(!state||target.disabled)return;
+  pause();
+  const {mode,cue,tap,buffer,skip}=state;
+  const data={mode,cue,...(mode==='input'&&{tap,buffer,skip})};
+  status.textContent='';
+  target.disabled=true;
+  try{
+    const res=await fetch(location.href,{method:'POST',redirect:'error',
+      body:new URLSearchParams({data:JSON.stringify(data)})});
+    if(!res.ok||res.headers.get('content-type')!=='application/zip')throw Error();
+    const zip=await res.blob();
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(zip);
+    a.download='GameBrain-timing.zip';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  }catch{
+    status.textContent='Could not download these cues. Check your connection and reopen the reply if it changed.';
+  }finally{
+    target.disabled=false;
+  }
 };
 record.onsubmit=async event=>{
   event.preventDefault();

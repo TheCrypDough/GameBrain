@@ -101,6 +101,11 @@ export function timingPage(view,base,e){
             <div><button data-qt-b type="button">B</button><p data-qt-second></p></div>
           </div>
           <p class="ws-caption" data-qt-guide></p>
+          <div>
+            <button type="button" data-qt-download>Download timing kit</button>
+            <p class="ws-caption" data-qt-contents>Markers for Blender, CSV and WebVTT. Includes timings only.</p>
+            <p role="alert" data-qt-failed></p>
+          </div>
           <details class="qt-review">
             <summary>Brief another specialist</summary>
             <form method="post" action="${base}/workspace" data-qt-brief>

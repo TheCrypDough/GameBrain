@@ -398,6 +398,10 @@ For a playable cut, select **Transfer to player control**. Try a press on frame 
 
 **Brief another specialist** starts an editable assignment from the question you see. It shares no clip, private observations or original reply. Check agent suggestions against the displayed test. **Record my result** saves the timing summary with your observation in this workflow and leaves your production media alone.
 
+Choose **Download timing kit** to take the comparison into production. The ZIP contains a frame list in CSV, a one-frame WebVTT track, a Blender marker script and a JSON file. In a copy of your Blender scene, check the frame rate and start frame before running the script. It adds missing markers and leaves existing markers in place. Frame zero maps to the scene start.
+
+In player mode, the kit also contains runnable checks for JavaScript, Godot 4, C# and C++. Open the included README for entry points. Each instance represents a new press. Advance it on the shot clock and use the first true result to trigger one action. These are small source modules to integrate with your own input handling. They preserve the simulated cases even if a specialist suggests other tests. The download contains no project text or footage.
+
 #### Talk to a production team
 
 After a **connected** mission, open **Studio conversation** from its workflow or mission. Independent replies stay with their original tasks. The room follows one particular run, even when several teams use the same workflow.
