@@ -1,3 +1,4 @@
+import {editReading} from './edit-reading.mjs';
 import {studioCheck} from './study-check.mjs';
 import {editorRequest} from './study-edit-page.mjs';
 
@@ -17,7 +18,7 @@ export function previewSwitch(steps=false){
   </div>`;
 }
 
-function combinedReview(data,e){
+function combinedReview(data,e,assignment){
   if(!data?.authors)return '';
   const comparing=data.kind==='compare';
   const {start:optionA,menu:optionB}=data.proposal;
@@ -25,6 +26,7 @@ function combinedReview(data,e){
   return `<section data-combined-edit>
     ${['A','B'].map(side=>`<div><p><strong>${side} · ${comparing?e(data.authors.find(a=>a.side===side).pick):side==='A'?'Original':'Combined changes'}</strong></p>
       ${studioCheck(data.proof,side,options,'',e)}</div>`).join('')}
+    ${data.authors.map(row=>editReading(row.reading,e,assignment)).join('')}
     <details>
       <summary>Read the individual proposals</summary>
       ${data.authors.map(row=>`<p><strong>${row.side?row.side+' · ':''}${e(row.author)} · ${e(row.pick)}</strong></p>
@@ -65,12 +67,13 @@ export function comparisonHistory(info,base,e){
       ${data.proposal?'':`<a href="${desk(data.id)}">Crew desk →</a>`}</div>
       ${answer?`<p><strong>${e(answer.author)} suggested ${e(answer.change??answer.pick)}</strong></p>
       ${studioCheck(data.proof,answer.pick,{...(data.options??{optionA:data.proposal.start,optionB:data.proposal.menu}),brief:data.brief},answer.basis,e)}
+      ${editReading(answer.reading,e,base+'/workspace/'+data.id)}
       <details><summary>Why this choice and how to test it</summary>
         <p dir="auto"><strong>Proposed reason</strong> ${e(answer.basis)}</p>
         ${answer.cost?`<p dir="auto"><strong>Trade-off</strong> ${e(answer.cost)}</p>`:''}
         <p dir="auto"><strong>Try this</strong> ${e(answer.test)}</p>
       </details>`:''}
-      ${combinedReview(data,e)}
+      ${combinedReview(data,e,base+'/workspace/'+data.id)}
       <p data-rc-state role="status"></p>
       <details>
         <summary>Settings shared as text</summary>

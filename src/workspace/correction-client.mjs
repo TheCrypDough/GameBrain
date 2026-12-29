@@ -50,6 +50,13 @@ export function correctBrief(root,path,request){
   }
   for(const link of root.querySelectorAll('a[href="#correct-brief"]'))link.onclick=()=>{section.open=true;};
   for(const button of root.querySelectorAll('[data-correct-task]'))button.onclick=()=>{if(!form.inert)pick(button);};
+  for(const link of root.querySelectorAll('[data-edit-question]')){
+    const target=[...root.querySelectorAll('[data-correct-task]')].find(button=>
+      link.dataset.editQuestion===button.dataset.correctTask+'.'+button.dataset.correctStamp);
+    if(!target)continue;
+    link.hidden=false;
+    link.onclick=()=>target.click();
+  }
   el('clear').onclick=()=>{initialTask=original;pick(null);};
   field.oninput=count;
   exclusions.oninput=()=>{count();highlight();};

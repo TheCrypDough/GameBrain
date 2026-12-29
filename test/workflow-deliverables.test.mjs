@@ -699,6 +699,15 @@ test('edit round previews original and combined, keeps each contribution and rev
   const duo=reopen(first.mix);
   assert.deepEqual(duo.pair.B,{...all.pair.A,first:10,second:10});
   await page.goto(path);
+  const checks=page.locator('[data-edit-team] [data-edit-check]');
+  assert.equal(await checks.count(),3);
+  assert.match(await checks.first().textContent(),/Opening hold 12 → Opening hold 10/);
+  const reviewCheck=checks.nth(1);
+  await reviewCheck.locator('summary').tap();
+  await reviewCheck.locator('[data-edit-question]').tap();
+  assert.equal(await page.locator('[data-correction-editor]').evaluate(el=>el.open),true);
+  assert.equal(await page.locator('[data-correction-editor] [data-correct-author]').textContent(),'Animator');
+  await page.locator('[data-correct-clear]').tap();
   const action=kind=>page.locator('[data-try-'+kind+']').first();
   await action('pair').tap();
   await v('A').waitFor();

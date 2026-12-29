@@ -1,3 +1,5 @@
+import {editReading} from './edit-reading.mjs';
+
 function groupChoices(card,url,base,e){
   const link=(receipt,caption,attr,primary=false)=>
     `<a class="${primary?'ws-main':'ws-run'}" href="${url}&amp;answer=${receipt}" ${attr}>${caption} →</a>`;
@@ -24,6 +26,8 @@ function groupChoices(card,url,base,e){
         <div class="ws-edit-change">${pick}</div>
         <div class="ws-edit-try">${person.correction?`<a href="${base}/workspace/${person.correction}">Open correction →</a>`:
           group.filter(g=>g.receipt).map(g=>link(g.receipt,group.length===1?'Try this edit':'Read '+e(g.author)+'’s take','data-try-edit')).join('')}</div>
+        ${person.unavailable?'<p>These settings could not be checked. Open the original controls.</p>':''}
+        ${group.map(g=>editReading(g.reading,e)).join('')}
       </li>`;
     }).join('')}</ol>
     ${!replies.length?`<p>Review the recipients and the goal in Canvas. Each person replies independently.</p>
@@ -68,6 +72,8 @@ export function proposalCard(card,base,e){
         <a class="ws-run" href="${url}&amp;answer=${card.receipt}" data-try-edit>Try this edit beside the original →</a>`:
       card.pick?`<p>${e(card.pick)} · The original is unchanged. Read the reason in Crew replies.</p>`:
       '<p>Review the assignment below and start a mission when ready. Return here for the proposed edit.</p>'}
+    ${card.unavailable?'<p>These settings could not be checked. Open the original controls.</p>':''}
+    ${editReading(card.reading,e)}
     <p><a href="${url}">Open original controls</a></p>
     <details><summary>Edits the specialist can propose</summary>
       ${card.menu.map(text=>`<p>${e(text)}</p>`).join('')}

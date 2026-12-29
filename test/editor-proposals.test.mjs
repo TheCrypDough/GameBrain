@@ -60,6 +60,35 @@ test('a rule, animation or set editor can use a sheet here without reading later
   assert.equal(s.missions.list(p,10).length,0);
 });
 
+test('edit checks compare the units in each reply to its own settings and preserve the exact claim',async()=>{
+  const {editCheck}=await import('../src/workspace/edit-check.mjs');
+  const {editReading}=await import('../src/workspace/edit-reading.mjs');
+  const check=(key,option,reply)=>{
+    const start=studies[key]?rule(key):sets[key]?defaults(key):initial(key);
+    const edit=editMenu(key,start);
+    const action=edit.actions.find(o=>o.text.startsWith(option));
+    assert.ok(action,key+' '+option);
+    return editCheck({key,original:edit.original},action.patch,reply);
+  };
+  const reply={basis:'Hold the pose longer by 2 frames at 24 fps.',
+    test:'Compare 10f vs 14f holds.',cost:'Now 5 drawings instead of 6.'};
+  const read=check('animecut','Opening hold 14f',reply);
+  assert.deepEqual(read.flags,[{label:'Trade-off',terms:['5 drawings'],value:reply.cost},
+    {label:'Test',terms:['10f'],value:reply.test}]);
+  assert.deepEqual(read.changes,[['Opening hold 12','Opening hold 14'],['Drawing budget 6','Unchanged']]);
+  const markup=editReading({...read,author:'Animator'},v=>v);
+  assert.match(markup,/details data-edit-check class="edit-figures" open/);
+  assert.match(markup,/Now 5 drawings instead of 6/);
+  assert.doesNotMatch(markup,/data-edit-question/);
+  assert.deepEqual(check('animecut','Drawing budget 5',{cost:reply.cost}).flags,[]);
+  assert.deepEqual(check('vstage','',{test:'Keep 155 cm, 950 cm and 1500 cm. Use 30 mm.'}).flags,[]);
+  assert.deepEqual(check('platefit','',{basis:'At 43%, 50%, 47% and 80%.'}).flags,[]);
+  assert.deepEqual(check('lowmesh','',{basis:'Use 520 cm and 1500 cm.'}).flags,[]);
+  assert.deepEqual(check('futurekit','',{test:'Use 9 mm here.'}).flags[0].terms,['9 mm']);
+  assert.deepEqual(check('puzzle','',{test:'Use 400 switches.'}).flags[0].terms,['400 switches']);
+  assert.deepEqual(check('animecut','',{basis:'Hold for 10f longer. Add 4 drawings. Test at 24 fps.'}).flags,[]);
+});
+
 test('edit round scopes come from the actual controls and cannot add a person or a control on retry',t=>{
   const s=openStudio(':memory:'),p=project(s),host=s.workflows.edits;
   t.after(()=>s.close());
