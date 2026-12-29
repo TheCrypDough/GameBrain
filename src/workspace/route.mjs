@@ -39,7 +39,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   if(section&&section!=='lineups'&&(query.has('room')||query.has('updates'))){
     const focus=query.get('room')??query.get('updates');
     if(query.size!==1||action||request.method!=='GET'||!focus||focus.length!==36)invalid();
-    const details=book.details(p,section,focus);
+    const details=book.conversationHistory(p,section,focus);
     const conversation=meetingLog(details,focus,tools.dispatch,store.projectDecisions.meetingChoices(p,focus));
     check();
     response.setHeader('Cache-Control','private, no-store');
