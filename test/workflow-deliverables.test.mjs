@@ -821,6 +821,63 @@ test('all Studio roles can draft usable material separately from their placement
   assert.equal(s.missions.list(p,1).length,0);
 });
 
+test('draft word comparisons keep spelling, case, punctuation and names separate from review decisions',async()=>{
+  const {draftWords}=await import('../src/workspace/wording.mjs');
+  const original='A signal on a lake with café lights.';
+  const text='CAFÉ lights on North Point, Lake 09. A SIGNAL <blink> North Point.';
+  const {options,parts}=draftWords(text,original);
+  assert.equal(parts.map(p=>p.text).join(''),text);
+  assert.deepEqual(parts.filter(part=>part.kind==='shared').map(p=>p.text),['CAFÉ','lights','on','Lake','A','SIGNAL']);
+  assert.deepEqual(options,['North Point','North','Point','09','blink']);
+  assert.equal(draftWords('Ｌａｋｅ',original).options.length,0);
+  assert.equal(draftWords('A'.repeat(49),original).options.length,0);
+});
+
+test('refresh retains a private wording comparison and only the chosen exclusion enters the correction',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
+  const material='Find the bells beneath <Lake> at Silver Cove.';
+  const {s,p,runner,worker,scopeId}=await localCrewHost(t,'board',false,'mission',
+    data=>Object.assign(data,{material,assumption:'I imagined a new cove.'}));
+  const role='social-media-specialist',brief='Write a teaser about the bells beneath the lake.';
+  const {id}=s.workflows.save(p,{request:randomUUID(),parent:null,
+    plan:{key:'solo',role,brief,need:{type:'make'}}});
+  const reviewDraft=studioWorkReview(s,p,'workflow.'+id);
+  const {page,errors}=await visit(t,s,p,id,true,undefined,runner);
+  const turn=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+    roleIds:[role],studioWork:reviewDraft.subject,reviewDraft,question:reviewDraft.question},()=>{});
+  s.missions.authorize(p,turn,'mission',s.missions.details(p,turn).reviewKey);
+  for(let i=0;i<6&&await worker.tick();i++)await runner.stop();
+  const refresh=page.locator('[data-reload]');
+  await refresh.tap();
+  const view=page.locator('[data-draft-words]');
+  await view.locator('summary').tap();
+  assert.equal(await view.locator('[data-draft-text]').textContent(),material);
+  assert.deepEqual(await view.locator('mark').allTextContents(),['Find','at','Silver','Cove']);
+  const phrase=view.locator('[data-draft-phrase]');
+  await phrase.selectOption('Silver Cove');
+  const old=await view.elementHandle();
+  await refresh.tap();
+  await old.waitForElementState('hidden');
+  assert.equal(await phrase.isVisible(),true);
+  assert.equal(await phrase.inputValue(),'Silver Cove');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await view.locator('[data-draft-exclude]').tap();
+  const form=page.locator('[data-ws-correct]');
+  assert.equal(await form.locator('[name=omit]').inputValue(),'Silver Cove');
+  assert.equal(await form.locator('[name=correction]').inputValue(),'');
+  assert.equal(await form.locator('[type=submit]').isDisabled(),true);
+  await form.locator('[name=correction]').fill('Leave the lake unnamed.');
+  await form.locator('[type=submit]').tap();
+  await page.waitForURL(u=>!u.pathname.endsWith(id));
+  const next=page.url().split('/').at(-1),draft=studioWorkReview(s,p,'workflow.'+next);
+  assert.match(draft.question,/Silver Cove/);
+  assert.doesNotMatch(draft.question,/imagined|<Lake>/);
+  assert.equal(s.workflows.open(p,next).plan.correction.role,role);
+  assert.equal(s.workflows.details(p,id).threads[0].tasks[0].contribution.fields.material,material);
+  assert.equal(s.missions.list(p,5).length,1);
+  assert.deepEqual(errors,[]);
+});
+
 test('a phone can use just the draft and privately hand that one field to another specialty',
  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
   const material='“Keep the light on. I’m coming back.”';

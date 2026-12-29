@@ -46,3 +46,34 @@ export function compareWords(text,brief,omit){
   if(start<text.length)parts.push({text:text.slice(start)});
   return parts;
 }
+
+
+// Offer exact, bounded phrases drawn from the specialist's material. A
+// capitalized run is a convenience for selecting a name, not a fact check.
+export function draftWords(text,brief){
+  const known=new Set(words(brief)),units=terms(text),parts=[],names=[],single=[];
+  const seen=new Set();
+  let end=0,group=[];
+  const add=(list,value)=>{
+    const key=words(value).join(' ');
+    if(!seen.has(key)&&phrases([value])){list.push(value);seen.add(key);}
+  };
+  const flush=()=>{
+    if(group.length>1)add(names,text.slice(group[0].start,group.at(-1).end));
+    group=[];
+  };
+  for(const unit of units){
+    const gap=text.slice(end,unit.start),value=text.slice(unit.start,unit.end);
+    const fresh=!known.has(unit.word);
+    const upper=fresh&&/^[\p{Lu}\p{Lt}\p{N}]/u.test(value);
+    if(!upper||!/^[\s'-]*$/u.test(gap))flush();
+    if(upper)group.push(unit);
+    if(fresh)add(single,value);
+    if(gap)parts.push({text:gap});
+    parts.push({text:value,kind:fresh?'new':'shared'});
+    end=unit.end;
+  }
+  flush();
+  if(end<text.length)parts.push({text:text.slice(end)});
+  return {parts,options:[...names,...single]};
+}
