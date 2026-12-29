@@ -53,6 +53,11 @@ const blender = { product: 'Blender', docs: 'https://docs.blender.org/manual/en/
 export const engineReference = role => engines.get(role.name) ??
   (['Blender Build Specialist', 'Blender Camera and Shots Specialist'].includes(role.name) ? blender : undefined);
 const roleFocus = new Map([
+  ['Supervising Sound Editor', 'Decide what the audience must hear first. Spot the turning point, assign the layers and identify a cue to leave out.'],
+  ['Dialogue Editor', 'Preserve the original reading through edits. Choose a join, bridge the room tone and isolate anything that still needs a pickup.'],
+  ['ADR Supervisor', 'Prepare a short pickup with the actor, the exact approved words, a lead-in, a sync point and a comparison with the source.'],
+  ['Foley Artist', 'Translate a gesture into a recorded performance. Time the contact, drag and release so the audience can feel the weight.'],
+  ['Spatial Audio Designer', 'Place an emitter relative to a listener. Design distance, obstruction and the fallback cue for a moving camera or player.'],
   ['Production Designer', 'Use recurring shapes, scale and signs of use to reveal who built this world and what has changed.'],
   ['Character Designer', 'Define a recognizable outline, proportion landmarks and acting range before drawing frames or building a mesh.'],
   ['Environment Artist', 'Place architectural masses, reusable scenery and signs of life around the camera and the player’s route.'],

@@ -2685,7 +2685,7 @@ test('every roster member has an individual delivery, linked to the right role a
             assert.ok(guidance[id].includes(guide));
           }
         }
-        const data=Object.fromEntries(fields.map(([id])=>[id,'A proposed '+id+'.']));
+        const data=Object.fromEntries(fields.map(([id])=>[id,format.properties[id].enum?.[0]??'A proposed '+id+'.']));
         if(shape==='craft-cel-animator')data.timing={fps:24,poses:[{name:'Reach',hold:3},{name:'Land',hold:2}]};
         return respond(data);
       })});
@@ -3674,7 +3674,7 @@ test('a specialist can invite anyone to work from selected fields of an archived
     const choose=job.locator('[name=solo]');
     const options=await choose.locator('option[value]:not([value=""])').evaluateAll(el=>el.map(o=>o.value));
     assert.equal(new Set(options).size,options.length);
-    assert.ok(options.length>=189);
+    assert.ok(options.length>=194);
     assert.equal(options[0],results[4].role);
     assert.ok(options.includes('cinematographer'));
     assert.ok(options.includes('creative-director'));
@@ -3717,6 +3717,29 @@ test('a specialist can invite anyone to work from selected fields of an archived
     assert.equal((await page.request.get(url.href.replace(saved.id,latest))).status(),409);
     assert.deepEqual(errors,[]);
   });
+
+test('the sound team protects dialogue through Foley, spatial placement and the listening check',async t=>{
+  const key='soundpost',passes=suggestedPasses(suggestConnections(workflows.get(key)));
+  const speech='Keep the whisper clear. A latch may click only after the last word.';
+  const contact='The glove releases the latch. One click after the final word.';
+  const {results,packets}=await exercise(t,{key,ordered:true,limit:6,passes,
+    locks:[['supervising-sound-editor','speech',speech],['foley-artist','contact',contact]]});
+  const proposals=results.slice(1).map(r=>r.contribution);
+  assert.deepEqual(proposals.map(c=>c.shape),workflows.get(key).jobs.map(([role])=>'craft-'+role));
+  assert.equal(proposals[0].fields.speech,speech);
+  assert.equal(proposals[2].fields.loop,'Keep the original take');
+  assert.equal(proposals[3].fields.contact,contact);
+  const tasks=packets.filter(packet=>packet.assignment&&!packet.crew&&!packet.sources);
+  assert.equal(tasks.filter(p=>p.stage?.includes('no audio or footage')).length,6);
+  assert.ok(tasks.every(p=>p.stage.includes('no clock or meter')));
+  assert.deepEqual(tasks.map(r=>r.handoff?.read?.length??0),[0,2,3,3,3,3]);
+  assert.equal(tasks[0].fields.speech,undefined);
+  assert.equal(tasks[3].fields.contact,undefined);
+  assert.ok(tasks[4].handoff.read.some(r=>r.proposal===contact&&r.fixed===true));
+  assert.deepEqual(tasks[5].handoff.read.map(row=>row.proposal),
+    [proposals[1].fields.tone,proposals[4].fields.path,speech]);
+  assert.ok(!JSON.stringify(tasks[5].handoff.read).includes(contact));
+});
 
 test('the visual crew hands off only chosen fields and carries the exact final prop state',async t=>{
   const key='designsheet',passes=suggestedPasses(suggestConnections(workflows.get(key)));

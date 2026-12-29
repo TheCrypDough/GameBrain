@@ -144,6 +144,7 @@ function assignOne(form){
   form.oninput=refresh;
   if(purpose)purpose.onchange=refresh;
   refresh();
+  text.readOnly=false;
   const controls=()=>[text,...form.querySelectorAll('input,button,select')];
   let saved=false;
   window.addEventListener('beforeunload',event=>{

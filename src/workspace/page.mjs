@@ -212,7 +212,7 @@ function soloBrief(view,base,e){
             ${preciseOptions(need)}
           </select></label>${timingBox(need,false,e)}`}
         <label for="ws-brief">What would you like back?</label>
-        <textarea id="ws-brief" required rows="4" maxlength="${briefLimit}" dir="auto" placeholder="Name the result, the context and one thing to keep fixed.">${e(brief)}</textarea>
+        <textarea id="ws-brief" readonly required rows="4" maxlength="${briefLimit}" dir="auto" placeholder="Name the result, the context and one thing to keep fixed.">${e(brief)}</textarea>
         <div data-ws-choices="${e(JSON.stringify({settings:choiceFields(source),limit:lockLimit,confirmed:view.confirmed}))}">${fixedPanel()}</div>
         <p class="ws-caption" data-ws-leave hidden>Fixed proposal details stay out of lessons and focused questions. Switch back to Make a proposal to use them.</p>
         <div class="ws-buttons">

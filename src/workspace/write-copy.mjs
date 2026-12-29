@@ -121,6 +121,7 @@ export function writeCopy(root,request){
       else notice.scrollIntoView({block:'nearest'});
     }
   });
+  for(const button of desk.querySelectorAll('button[data-fill],button[data-offer]'))button.disabled=false;
   form.addEventListener('input',event=>{
     const key=event.target.closest('[data-field]')?.dataset.field;
     if(key)clear(key);

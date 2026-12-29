@@ -11,7 +11,7 @@ for(const group of [direction,play,story,art,technical,environment,cinematics,so
   for(const [id,fields] of Object.entries(group)){
     if(contracts.has(id))throw new Error('Duplicate specialist delivery '+id);
     // Keep six complete drafts within the council's comparison budget.
-    contracts.set(id,fields.map(([key,label,guide],i)=>[key,label,[340,238,185][i],guide]));
+    contracts.set(id,fields.map(([key,label,guide,choices],i)=>[key,label,[340,238,185][i],guide,...(choices?[choices]:[])]));
   }
 }
 

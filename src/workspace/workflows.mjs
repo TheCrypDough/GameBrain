@@ -1,3 +1,4 @@
+import {postMix} from './crafts/performance.mjs';
 import {payoffJobs} from '../figure/payoff-roles.mjs';
 import {insideJobs} from '../figure/inside-roles.mjs';
 import {intercutJobs} from '../levels/intercut-roles.mjs';
@@ -304,6 +305,19 @@ job('scouting','Film','film-stage','location scouting exterior landscape outdoor
     ['cinematographer','Decide how much of the environment stays in focus.'],
     ['blender-camera-and-shots-specialist','Keep the subject clear as the camera moves.']
   ]);
+job('soundpost','Sound','content/sounds','sound editorial supervise spot dialogue cleanup room tone adr foley footsteps props spatial audio positional occlusion mono mix',
+  'Edit dialogue, Foley and spatial sound','audio-performance-lead',
+  'Protect the performance while the listener moves from a cut into play.',
+  'Listen at the cut, through a player turn and in mono. Then mute. Can you still identify the event?',
+  [
+    ['supervising-sound-editor','Spot the sound that tells the story. Reserve space for a line or silence.'],
+    ['dialogue-editor','Keep the original performance and repair one risky join.'],
+    ['adr-supervisor','Prepare a pickup only if the original cannot carry the intended words.'],
+    ['foley-artist','Perform a contact and a release. Keep them distinct from speech.'],
+    ['spatial-audio-designer','Place that action for a camera cut and a turn in play. Include a silent cue.'],
+    ['audio-mixer',postMix]
+  ]);
+
 job('soundscape','Sound','film-stage','sound effect soundscape foley step wind weather rain latch footsteps impact ambience mix sound cue',
   'Place a sound cue in the scene','audio-performance-lead',
   'Give one moment a new effect. Use only timing and the brief. Never claim to hear the scene.',

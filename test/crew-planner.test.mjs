@@ -119,6 +119,10 @@ test('the offline planner includes a fixed directory, two protected inline resou
   const artLessons=bytes(profiles(artCrew).join(''));
   assert.equal(artCrew.length,5);
   assert.ok(artLessons<10000);
+  const postCrew=workflows.get('soundpost').jobs.slice(0,-1).map(([id])=>id);
+  const postLessons=bytes(profiles(postCrew).join(''));
+  assert.equal(postCrew.length,5);
+  assert.ok(postLessons<10500);
   const index=bytes(html.match(/<details id="team-jobs"[^>]*>[\s\S]*?<\/details>/u)[0]);
   const resources=bytes(html.match(/<style>([\s\S]*?)<\/style>/u)[1]+html.match(/<script>([\s\S]*?)<\/script>/u)[1]);
   assert.ok(additional<26000);
@@ -127,20 +131,25 @@ test('the offline planner includes a fixed directory, two protected inline resou
   const payload=html.match(/data-jobs="([a-zA-Z0-9+/=]+)"/u)[1];
   const plain=JSON.parse(gunzipSync(Buffer.from(payload,'base64')));
   const compressed=list=>gzipSync(JSON.stringify(list),{level:9,memLevel:6}).toString('base64').length;
-  const prior=plain.filter(row=>row[0]!=='designsheet');
+  const beforePost=plain.filter(row=>row[0]!=='soundpost');
+  const postJobs=bytes(payload)-compressed(beforePost);
+  assert.ok(postJobs>0&&postJobs<650);
+  const prior=beforePost.filter(row=>row[0]!=='designsheet');
   const assigned=compressed(prior);
-  const artJobs=bytes(payload)-assigned;
+  const artJobs=compressed(beforePost)-assigned;
   assert.ok(artJobs>0&&artJobs<600);
   for(const entry of prior)for(const job of entry[7])job.length=2;
   const extraLinks=assigned-compressed(prior);
   assert.ok(extraLinks>0&&extraLinks<6200);
-  assert.ok(index-extraLinks-artJobs<26000);
+  assert.ok(index-extraLinks-artJobs-postJobs<26000);
   // Before workflow support the two inline resources measured 47,363
   // bytes. Limit their combined growth to less than 8 kB.
   assert.ok(resources<55363);
-  assert.ok(bytes(html)-expansion-additional-artLessons-index-resources+47363<440000);
-  assert.ok(bytes(html)-artLessons-artJobs<510000);
-  assert.ok(bytes(html)<515000);
+  assert.ok(bytes(html)-expansion-additional-artLessons-postLessons-index-resources+47363<440000);
+  const previous=bytes(html)-postLessons-postJobs;
+  assert.ok(previous-artLessons-artJobs<510000);
+  assert.ok(previous<515000);
+  assert.ok(bytes(html)<525000);
   assert.equal((html.match(/class="tr-method"/gu)??[]).length,people.length+3);
   assert.equal((html.match(/class="skill-practice"/gu)??[]).length,people.length+3);
   assert.ok(html.includes('Audition a cut against a sound cue'));
