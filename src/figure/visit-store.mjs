@@ -1,3 +1,4 @@
+import {lineupWriter} from '../workspace/lineup-transaction.mjs';
 import {randomUUID} from 'node:crypto';
 import {proposals,verifyChoices,validSelection} from './proposals.mjs';
 import {visitPasses,visitContract,visitLocks} from './visit-roles.mjs';
@@ -101,16 +102,26 @@ export function characterVisits(db,write,{outputs,actors,stage,workflows,insertR
     return write(()=>{
       const {selection}=scene(p,workflow,output,data);
       const credits=source?advice(p,workflow,output,selection,source).credits:[];
-      const settings=JSON.stringify(credits.length?{...selection,credits}:selection);
-      const same=db.prepare('SELECT id FROM character_visit WHERE project_id=? AND output=? AND settings=?')
-        .get(p,output,settings);
-      if(same)return same.id;
-      const id=randomUUID();
-      db.prepare(`INSERT INTO character_visit(id,project_id,output,settings,created_at,version)
-        SELECT ?,?,?,?,?,coalesce(max(version),0)+1 FROM character_visit WHERE output=?`)
-        .run(id,p,output,settings,new Date().toISOString(),output);
-      return id;
+      return insert(p,output,selection,credits);
     });
+  }
+  function fromRehearsal(p,workflow,output,data,credits,token){
+    if(!token)invalid();
+    return lineupWriter(db,write,token)(()=>{
+      const {selection}=scene(p,workflow,output,data);
+      return insert(p,output,selection,credits);
+    });
+  }
+  function insert(p,output,selection,credits){
+    const settings=JSON.stringify(credits.length?{...selection,credits}:selection);
+    const same=db.prepare('SELECT id FROM character_visit WHERE project_id=? AND output=? AND settings=?')
+      .get(p,output,settings);
+    if(same)return same.id;
+    const id=randomUUID();
+    db.prepare(`INSERT INTO character_visit(id,project_id,output,settings,created_at,version)
+      SELECT ?,?,?,?,?,coalesce(max(version),0)+1 FROM character_visit WHERE output=?`)
+      .run(id,p,output,settings,new Date().toISOString(),output);
+    return id;
   }
   function page(p,output,before){
     const rows=db.prepare(`SELECT id,version,settings,revision_id AS revision FROM character_visit
@@ -154,5 +165,5 @@ export function characterVisits(db,write,{outputs,actors,stage,workflows,insertR
     return !!db.prepare(`SELECT 1 FROM character_visit v JOIN revision r ON r.id=v.revision_id
       WHERE v.project_id=? AND r.project_id=v.project_id AND v.revision_id=?`).get(p,revision);
   }
-  return {scene,open,save,page,recent,built,build,original,assign,desk,advice};
+  return {scene,open,save,fromRehearsal,page,recent,built,build,original,assign,desk,advice};
 }

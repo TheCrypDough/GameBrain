@@ -2323,6 +2323,8 @@ and weather time.
 
 ### Meet a character outside
 
+In **Producer room**, open a lineup with a finished character team. Choose **Try scene** to talk to the proposed character on starter terrain. To try custom behavior too, first pass the choice and return from the character step to the companion team. The first-person reply is yours. Try leaving and coming back to hear how your action changes their answer. Close the preview to check who proposed each line and behavior. Saving creates a private character and visit and selects that visit in Landscape. Retrying a save reuses the same result. No private direction goes into the playable conversation.
+
 In Landscape, choose **Write with the character team**. Save a conversation,
 choose **Meet in 3D**, cast the visitor and save a visit. **Meet in a landscape**
 takes that version and its lead into a fresh landscape. In an existing landscape,

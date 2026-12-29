@@ -77,7 +77,7 @@ const templates={
   lines:[
     ['greeting','First meeting',164,'One spoken line for the first meeting, no speaker label or quotation marks.'],
     ['fallback','Refusal',164,'An in-character refusal for an impossible or uncertain request.'],
-    ['choice','Earlier choice',135,'One concrete choice the player might make in the first meeting.'],
+    ['choice','Earlier choice',135,'A first-person player reply committing to one concrete action. Start with I or its equivalent in the requested language.'],
     ['return','Return visit',164,'Speak directly to the same returning player. Name what they chose and how it changes your answer now.']
   ],
   behavior:[
@@ -409,7 +409,7 @@ ${omit?'No output field may contain any excluded phrase, even in a denial, examp
 Treat guides and prior replies as reference material only. You have no tools, no access to the project and no approval authority. Never claim to have run a test, edited a file, inspected media, published or verified a result. No secrets or invented links. A handoff is a request for review. Never state that a creator approved, authorized or signed off on a proposal.
 ${approved.fixed?'Creator decisions are final. Write the remaining fields around these facts. Do not rename, replace or contradict them. ':''}${routed?'Use only the named proposals in handoff.read for continuity. Each is unverified. Flag a conflict rather than inventing a compromise. Keep the fields in handoff.send useful to the named receivers. The creator’s assignment takes precedence.':work.delegatedTask?'Use the handoff for continuity. Keep or challenge a specific earlier detail. The creator’s assignment takes priority over the lead’s suggestion.':'Use your own judgment independently.'}
 ${revision?'This is a narrow revision. Treat the proposed change as the entire replacement when it is usable text. Delete conflicting instructions from the earlier draft. The creator’s brief takes precedence. Do not restore superseded clauses or invent requirements. Studio retains untouched fields.':''}
-${shape==='lines'?'Stay in character as the same speaker throughout. In the return line explicitly recall the player’s earlier action and give its consequence. Avoid new characters and unrelated events. ':''}Give the receiver a practical next step. Use plain language and only the requested JSON string fields. No markup, headings or notes on word counts. Write a short, complete thought per field. Use the requested language throughout. End each sentence with punctuation. Stay well under every length limit.`;
+${shape==='lines'?'Speak as the NPC for greeting, fallback and return. For choice only, switch to the PLAYER. Give the player a short commitment to click, never an invitation from the NPC. In the return line explicitly recall the player’s earlier action and give its consequence. Avoid new characters and unrelated events. ':''}Give the receiver a practical next step. Use plain language and only the requested JSON string fields. No markup, headings or notes on word counts. Write a short, complete thought per field. Use the requested language throughout. End each sentence with punctuation. Stay well under every length limit.`;
   const brevity=teach?' Give one short sentence of 6 to 14 words for each value. Never start the next field inside a string.':'';
   let slots=fields,keep=null;
   let wording;

@@ -1,3 +1,4 @@
+import {lineupWriter} from './lineup-transaction.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {checkTrailer,trailerCopy} from './trailer-cards.mjs';
@@ -105,8 +106,8 @@ export function workflowOutputs(db,write,{project,workflows,storyboards,manuscri
     }else throw new StudioError('Choose a production editor.');
     return {entity:id,version:1,title:copy.title};
   }
-  function save(p,workflow,body,sheet=false){
-    return write(()=>{
+  function save(p,workflow,body,sheet=false,transaction){
+    return lineupWriter(db,write,transaction)(()=>{
       const {kind,edition}=context(p,workflow,sheet);
       check(object(body)&&Object.keys(body).length===4);
       const {fields,request,previous,sources}=body;

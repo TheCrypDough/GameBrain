@@ -91,6 +91,90 @@ async function localCrewHost(t,key,live,mode,prepare){
   return {s,p,packets,runner,worker,scopeId};
 }
 
+async function playableReplies(t){
+  const {s,p,runner,worker}=await localCrewHost(t,'characters',false,'yolo');
+  const id=s.workflows.lineups.save(p,{request:randomUUID(),kind:'custom',piece:null,title:'Character visit',
+    steps:['characters','companion'],brief:'Bring the lost parcel back to its owner.'});
+  const room=()=>s.producer.room(p,id,runner);
+  const {rows,advice}=room();
+  const teams=rows.map(({position,connected},n)=>({position,stamp:connected.stamp,method:'ordered',
+    ...(n&&{after:advice.links[n-1]})}));
+  const source=id+'.2';
+  assert.throws(()=>s.castRehearsals.preview(p,source));
+  s.producer.submit(p,{lineup:id,request:randomUUID(),teams},runner);
+  for(let i=0;i<38&&await worker.tick();i++)await runner.stop();
+  assert.deepEqual(room().rows.map(r=>r.progress.state),['ready','ready']);
+  return {id,source,s,p,room};
+}
+
+test('a producer rehearsal binds both teams, commits once and keeps notes off the island',async t=>{
+  const {s,p,source,id,room}=await playableReplies(t);
+  const q=s.createProject({media:'game',title:'Other island',description:'Private',creator:'Studio'});
+  const book=s.castRehearsals;
+  const {stamp,game,notes,rules}=book.preview(p,source);
+  assert.equal(game.guest.graph.name,'Rook');
+  assert.ok(JSON.stringify(game).includes(textFor('return')));
+  assert.ok(!JSON.stringify(game).includes(textFor('persona')));
+  assert.ok(!JSON.stringify(game).includes(textFor('canon')));
+  assert.equal(notes.length,13);
+  assert.equal(rules.filter(row=>row.by!=='Studio default').length,8);
+  assert.equal(book.preview(p,id+'.1').behavior,null);
+  assert.throws(()=>book.save(q,{source,stamp}));
+  assert.throws(()=>book.save(p,{source,stamp,name:'New character'}));
+  assert.throws(()=>book.save(p,{source:id+'.1',stamp}));
+  assert.throws(()=>book.save(p,{source,stamp:'changed'}));
+  assert.equal(s.npcCards.list(p).length,0);
+  const result=book.save(p,{source,stamp});
+  assert.deepEqual(book.save(p,{source,stamp}),result);
+  assert.equal(s.npcCards.list(p).length,1);
+  const visit=s.visits.open(p,result.visit);
+  assert.deepEqual(visit.spec,game.guest);
+  assert.equal(visit.credits.length,8);
+  const [author,companion]=room().rows;
+  assert.ok(visit.credits.every(row=>row.mission===companion.progress.id));
+  const output=s.workflowOutputs.open(p,result.workflow,result.output);
+  assert.ok(Object.values(output.links).every(link=>link.mission===author.progress.id));
+  assert.equal(Object.keys(output.links).length,13);
+  const first=id+'.1';
+  const basic=book.save(p,{source:first,stamp:book.preview(p,first).stamp});
+  assert.equal(basic.output,result.output);
+  assert.equal(s.npcCards.list(p).length,1);
+  assert.equal(s.visits.open(p,basic.visit).credits.length,0);
+  s.workflows.decide(p,author.work.id,{base:null,state:'changes',result:'Try a different return.',revisionId:null});
+  assert.throws(()=>book.save(p,{source,stamp}));
+});
+
+test('a phone plays a crew proposal before creating a character and a landscape visit',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:55000},async t=>{
+    const {s,p,id}=await playableReplies(t);
+    const {page,errors}=await visit(t,s,p,'lineups?room='+id,true);
+    page.setDefaultTimeout(9000);
+    const el=key=>page.locator('[data-cr-'+key+']');
+    await el('try').tap();
+    await page.locator('[data-trip][open]').waitFor();
+    const talk=page.locator('[data-reply="talk"]');
+    if(await talk.count())await talk.tap();
+    await page.waitForFunction(()=>document.querySelector('[data-partner-text]').textContent.includes('parcel'));
+    assert.equal(s.npcCards.list(p).length,0);
+    await page.locator('[data-tr-exit]').tap();
+    await el('review').waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.route('**/workspace/rehearse',async route=>{
+      const saved=await route.fetch();
+      assert.equal(saved.status(),201);
+      await route.fulfill({status:201,json:{}});
+    },{times:1});
+    await el('save').tap();
+    await page.getByText(/could not confirm/).waitFor();
+    assert.ok(await el('review').isVisible());
+    assert.equal(s.npcCards.list(p).length,1);
+    await el('save').tap();
+    await page.locator('[data-landscape]:not([inert])').waitFor();
+    assert.equal(s.npcCards.list(p).length,1);
+    assert.equal(await page.locator('[data-ls-visit]').inputValue(),new URL(page.url()).searchParams.get('visit'));
+    assert.deepEqual(errors,[]);
+  });
+
 async function producer(t,mode='yolo',live=false){
   const {s,p,packets,runner,worker,scopeId}=await localCrewHost(t,'board',live,mode);
   const lineup=s.workflows.lineups.save(p,{kind:'film',piece:null,request:randomUUID(),
