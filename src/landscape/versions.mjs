@@ -99,6 +99,14 @@ export function projectVersions(root,ref,snapshot,hold){
           mix.rel='noopener';
           li.append(mix);
         }
+        if(find('player')){
+          const choice=document.createElement('a');
+          choice.target='_blank';choice.rel='noopener';choice.dataset.lsPlace=row.id;
+          choice.textContent='Try with this player ↗';
+          choice.hidden=!find('player').value;
+          if(!choice.hidden)choice.href=link.href+'?actor='+find('player').value;
+          li.append(choice);
+        }
         list.append(li);
       }
       older.hidden=!page.before;

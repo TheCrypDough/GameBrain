@@ -8,7 +8,7 @@ import {rollup} from '@rollup/wasm-node';
 
 const three=new URL(import.meta.resolve('three'));
 const modules=new Map([
-  ...['offline','trip','trip-controls','traversal','compass','plan','scene','grid','mesh','light','surfaces','canopy']
+  ...['offline','trip','trip-controls','stride','traveller','traversal','compass','plan','scene','grid','mesh','light','surfaces','canopy']
     .map(name=>['landscape/'+name+'.mjs',new URL('../landscape/'+name+'.mjs',import.meta.url)]),
   ['environment/sampler.mjs',new URL('../environment-sampler.mjs',import.meta.url)],
   ['environment-plants.mjs',new URL('../environment-plants.mjs',import.meta.url)],

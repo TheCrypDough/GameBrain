@@ -54,9 +54,13 @@ export function landscapeScene(canvas){
   const trees=new T.Mesh(undefined,plantShader(u));
   sea.frustumCulled=false;
   scene.add(sky,land,trees,sea,rain.lines);
-  let shadeAt,roots=[];
+  let shadeAt,roots=[],performer;
   gpu.setSize(canvas.width,canvas.height,false);
   return {
+    setPlayer(build){
+      performer?.dispose();
+      performer=build?.(scene);
+    },
     setGrid(grid){
       land.geometry.dispose();
       if(sea.geometry!==land.geometry)sea.geometry.dispose();
@@ -71,8 +75,12 @@ export function landscapeScene(canvas){
       trees.visible=plants.length>0;
       trees.geometry=!trees.visible?new T.BufferGeometry():surface==='classic'?woodland(plants):canopy(plants,surface);
     },
-    render({data,plan,grid,state,view,style,compare=false}){
+    render({data,plan,grid,state,view,style,compare=false,subject}){
       light(u,data,plan,state);
+      performer?.draw(subject,u);
+      const actor=subject?.player;
+      if(actor?.swimming)u.swimmer.value.set(actor.east,-actor.north,actor.up-1.1-plan.water,1);
+      else u.swimmer.value.w=0;
       u.overhead.value=view.tilt>=78?1:0;
       if(data.light!==shadeAt){
         shadows(land.geometry,grid,roots,u.sun.value);
@@ -110,6 +118,7 @@ export function landscapeScene(canvas){
       if(failed)throw new Error('This graphics device could not render all landscape layers.');
     },
     dispose(){
+      performer?.dispose();performer=null;
       const resources=new Set();
       for(const object of scene.children){
         resources.add(object.geometry);

@@ -11,7 +11,34 @@ import {landKind,originalLand} from '../src/landscape/plan.mjs';
 import {startingLook} from '../src/look/profiles.mjs';
 import {stageProfile,stageStyles} from '../src/figure/stage-style.mjs';
 import {landDirection,portableDirection,preset} from '../src/landscape/direction.mjs';
+import {defaultFigure} from '../src/figure/recipe.mjs';
+import {playerFrom} from '../src/landscape/player.mjs';
 import {walkHTML} from '../src/landscape/portable.mjs';
+
+test('a landscape player must match a take here and travels without private names or source links',async t=>{
+  const studio=openStudio(':memory:');
+  t.after(()=>studio.close());
+  const project=()=>studio.createProject({media:'game',title:'Terrain',creator:'Studio',description:'Cross the island.'});
+  const p=project(),q=project();
+  const actor=studio.actors.save(p,{id:randomUUID(),previous:null,design:null,workflow:null,
+    data:{...defaultFigure,name:'Hidden player name',suit:'mantle',motion:'greet',breeze:84}});
+  const player=playerFrom(actor);
+  const body={id:randomUUID(),previous:null,copied:null,title:'Outdoor title',workflow:null,sources:[],
+    data:{kind:landKind,land:originalLand,frame:{turn:-18,tilt:14,distance:225,clock:6},player}};
+  assert.throws(()=>studio.landscapes.view(q,null,new URLSearchParams({actor:actor.id})),/performance/);
+  assert.throws(()=>studio.landscapes.save(q,body),/performance/);
+  for(const patch of [{name:'Hidden player name'},{suit:'orbit'},{breeze:-40}]){
+    const clone=structuredClone(body);
+    Object.assign(clone.data.player.figure,patch);
+    assert.throws(()=>studio.landscapes.save(p,clone));
+  }
+  const saved=studio.landscapes.save(p,body);
+  assert.deepEqual(studio.landscapes.open(p,saved.id).data.player,player);
+  const html=await walkHTML(saved.data);
+  assert.match(html,/&quot;suit&quot;:&quot;mantle&quot;/u);
+  for(const key of [p,q,actor.id,actor.performance,saved.id,'Hidden player name',body.title].filter(Boolean))
+    assert.ok(!html.includes(key),key);
+});
 
 test('surface selection is repeatable, isolated from height and rejects unrecognized material names',t=>{
   const s=openStudio(':memory:');

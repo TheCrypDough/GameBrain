@@ -240,6 +240,7 @@
   if (find('[data-landscape]')) add('Make a world you can play and film', [
     ['Shape the route', 'Try two ground treatments with the same seed. The hills and roots stay put. Change the seed for a different route.', '[data-ls-surface]'],
     ['Ask about your terrain', 'Open Ask a specialist or crew below. Choose Add settings from this editor and pick a line such as Terrain or Water. Review it with the weather team or a specialist.', '[data-ls-screen]'],
+    ['Choose your player', 'Pick a saved performance in Play as. Play outside follows that actor. Tap Follow to see the face and Perform to try the saved action. Photos include the actor in these views.', '[data-ls-player]'],
     ['Stand inside the scene', 'Walk toward the first stop. Fly over the ridge and land on the other side. The distance and direction help you find the route.', '[data-ls-trip]'],
     ['Bring in your cast', 'Save a version and choose Film here with actors. On Film stage, position your cast at any of the four route stops and turn the set to face the view.', '.ls-stage a, [data-ls-screen]'],
     ['Film a crossing', 'Choose Plan camera moves. Try a sequence or frame one move. Review the first and last frame to check where the path takes you.', '[data-ls-direct]'],

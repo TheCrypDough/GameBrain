@@ -3,6 +3,8 @@ import {createGrid,landscapePlants} from './grid.mjs';
 import {landscapeScene} from './scene.mjs';
 import {sampleEnvironment} from '../environment/sampler.mjs';
 import {arrival,changeFlight,clamp,distance,bearing,face,survey,travel} from './traversal.mjs';
+import {addPlayer} from './traveller.mjs';
+import {advanceStride,followEye,strideState} from './stride.mjs';
 import {trailMap} from './compass.mjs';
 import {playEvents,move as reportMove} from '../levels/film.mjs';
 import {tripControls} from './trip-controls.mjs';
@@ -12,7 +14,8 @@ export function fieldTrip(root,recording){
   const screen=el('screen'),map=el('map');
   const portable=!!root.dataset.tripData;
   const angles=[24,35,50,85];
-  let site,player,scene,grid,plan,data,mapView,manifest;
+  let site,player,scene,grid,plan,data,mapView,manifest,step,angle=0;
+  const views=['Follow','Portrait','First person'];
   let opened=false,paused=true,last,request=0,time=0,lens=0,fast=false;
   const shown=new Set();
   let screening=false,resumeAfterCut=false;
@@ -67,6 +70,7 @@ export function fieldTrip(root,recording){
     controls.reset();
     const flying=player.flying;
     changeFlight(player,site);
+    advanceStride(step,player,player,0,{});
     if(portable&&player.flying!==flying){
       reportMove(player.flying?'Take off':'Land',player.flying?'Flying':player.swimming?'Swimming':'Walking');
       cue(player.flying?'takeoff':'landing');
@@ -76,7 +80,9 @@ export function fieldTrip(root,recording){
     schedule();
   }
   function move(input,dt){
+    const before={east:player.east,north:player.north};
     const hit=travel(player,site,sampleEnvironment(plan.profile,time),input,dt);
+    advanceStride(step,player,before,dt,input);
     if(portable&&(input.forward||input.right||input.lift&&player.flying))
       reportMove('Travel',hit?'Reached stop '+player.index:player.blocked?'Obstacle':'In play');
     if(!hit)return;
@@ -111,7 +117,14 @@ export function fieldTrip(root,recording){
   }
   function draw(){
     const weather=sampleEnvironment(plan.profile,time);
-    scene.render({data,plan,grid,style:manifest.style,state:weather,view:{...player,lens:angles[lens]}});
+    const subject=manifest.player&&angle!==2?{player,step,site}:null;
+    const view=subject?followEye(player,site,angles[lens],angle===1):{...player,lens:angles[lens]};
+    scene.render({data,plan,grid,style:manifest.style,state:weather,view,subject});
+    if(manifest.player){
+      el('gesture').disabled=angle===2||player.swimming||player.flying;
+      el('gesture').setAttribute('aria-pressed',String(step.acting));
+      el('gesture').textContent=step.acting?'Stop action':'Perform';
+    }
     state();
   }
   function update(now){
@@ -128,9 +141,20 @@ export function fieldTrip(root,recording){
     }
     draw();
   }
+  function setView(){
+    el('performer').hidden=el('actor-help').hidden=!manifest.player;
+    root.querySelector('.tr-cross').hidden=angle!==2;
+    el('camera').textContent=views[angle];
+    el('camera').setAttribute('aria-label',views[angle]+'. Switch to '+views[(angle+1)%3]);
+    screen.setAttribute('aria-label',views[angle]+' view. Drag to look around.');
+  }
   function reset(){
     shown.clear();
     player=arrival(site);
+    player.onFoot=!!manifest.player;
+    step=strideState(player);
+    angle=manifest.player?0:2;
+    setView();
     time=readView(manifest).clock;
     controls.reset();
     mode();
@@ -157,6 +181,7 @@ export function fieldTrip(root,recording){
     shots?.reset(recipe,site);
     mapView=trailMap(map,site);
     scene??=landscapeScene(screen);
+    scene.setPlayer(manifest.player?world=>addPlayer(world,manifest.player.figure):null);
     scene.setGrid(grid);
     scene.setPlants(plants,recipe.surface);
     opened=true;
@@ -177,10 +202,25 @@ export function fieldTrip(root,recording){
     el('exit').onclick=()=>root.close();
     root.onclose=close;
   }
+  el('camera').onclick=()=>{
+    if(!opened||!manifest.player)return;
+    angle=(angle+1)%3;
+    if(angle===2)step.acting=false;
+    setView();
+    schedule();
+  };
+  el('gesture').onclick=()=>{
+    if(!opened||!manifest.player||player.flying||player.swimming||angle===2)return;
+    step.acting=!step.acting;
+    step.pose=step.acting?'perform':'still';
+    step.age=0;
+    play();
+    schedule();
+  };
   el('time').onclick=toggle;
   el('reset').onclick=()=>{if(opened)reset();};
   el('flight').onclick=flight;
-  el('face').onclick=()=>{if(opened){face(player,site);schedule();}};
+  el('face').onclick=()=>{if(opened){face(player,site);step.face=player.heading;schedule();}};
   el('speed').onclick=()=>{
     fast=!fast;
     el('speed').setAttribute('aria-pressed',String(fast));

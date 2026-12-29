@@ -103,12 +103,17 @@ export function tripPanel(escape,data=null){
             <button type="button" data-tr-lens aria-label="Change lens">24 mm</button>
             <button type="button" data-tr-photo>Photo</button>
           </div>
+          <div class="tr-line" data-tr-performer hidden>
+            <button type="button" data-tr-camera aria-label="Change player camera">Follow</button>
+            <button type="button" data-tr-gesture aria-pressed="false">Perform</button>
+          </div>
         </div>
       </div>
       <div class="tr-log"><span data-tr-state></span> <span data-tr-note role="status"></span></div>
       ${portable?'':cameraDesk()}
       <details class="tr-help"><summary>How to explore</summary>
         <p id="tr-controls">Reach the three gold stops or roam freely. Hold the direction buttons or use W A S D. Drag the view or use the arrow keys to look. Fly with F and change height with E and Q. Hold Shift for speed. Press P to pause. A movement control resumes travel.</p>
+        <p data-tr-actor-help hidden>Switch between Follow, Portrait and First person. Drag to orbit. Perform plays the saved action in place. Move to take control again.</p>
         <p>Swimming starts in deep water. The current can carry you. Fly over steep cliffs and land on clear ground. The map faces north. The blue dot is you, with a line showing where you face.</p>
         <p>Photo saves the camera image without the controls. Weather starts at your selected time and holds its final conditions after 16 seconds. Restart returns to the start of this trip.</p>
       </details>

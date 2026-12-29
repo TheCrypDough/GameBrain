@@ -91,7 +91,8 @@ export function travel(player,site,weather,input,seconds){
   const dt=clamp(seconds,0,.2);
   const {forward,right,lift,boost}=input;
   const phi=player.heading*radians;
-  const speed=(player.flying?26:player.swimming?3.6:6)*(boost?1.8:1);
+  const speed=player.onFoot&&!player.flying&&!player.swimming?(boost?5:1.94):
+    (player.flying?26:player.swimming?3.6:6)*(boost?1.8:1);
   const scale=speed/Math.max(1,Math.hypot(forward,right));
   const drift=player.swimming?1:0;
   const dx=dt*((forward*Math.sin(phi)+right*Math.cos(phi))*scale+drift*weather.currentEast);

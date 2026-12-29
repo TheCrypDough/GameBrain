@@ -89,6 +89,9 @@ function draw(now){
   }
   const state=sampleEnvironment(plan.profile,second);
   renderFrame(state,finish.monitor());
+  readout(state);
+}
+function readout(state){
   scrub.value=String(second);
   el('time').textContent=second.toFixed(1)+' / '+duration+' s';
   el('report').textContent=`${plants.length} plants  ·  Wind ${Math.hypot(state.windEast,state.windNorth).toFixed(1)} m/s  ·  Rain ${Math.round(state.rain)} mm/h  ·  Waves ${state.waveHeight.toFixed(2)} m`;
@@ -246,7 +249,26 @@ offerSettings(root,()=>{
       (shot.end?' to '+shot.end.lens+' mm, '+shot.motion:' hold')+(shot.aim?', fixed target':'')])
   ];
 });
-const snapshot=()=>({kind:landKind,land:data,frame:{...camera.current(),clock:second},...(shots.length&&{shots}),...surfaceData({surface}),...finish.save()});
+const playerChoice=()=>{
+  const player=ref.players.find(row=>row.id===el('player')?.value);
+  return player?{player}:{};
+};
+if(el('player')){
+  const updatePlayer=()=>{
+    el('player-note').hidden=!el('player').value;
+    for(const link of root.querySelectorAll('[data-ls-place]')){
+      link.hidden=!el('player').value;
+      if(!link.hidden)link.href=root.dataset.project+'/landscape/'+link.dataset.lsPlace+'?actor='+el('player').value;
+    }
+    el('trip').textContent=el('player').value?'Play outside':'Step inside';
+  };
+  el('player').onchange=()=>{
+    updatePlayer();edited();stop();
+    notice('Player changed. Save a version to keep this choice for the browser game.');
+  };
+  updatePlayer();
+}
+const snapshot=()=>({kind:landKind,land:data,frame:{...camera.current(),clock:second},...(shots.length&&{shots}),...surfaceData({surface}),...finish.save(),...playerChoice()});
 const trip=root.querySelector('[data-trip]');
 const moves=cameraProposals(root,ref.moves,()=>{
   edited();
@@ -266,9 +288,9 @@ el('direct').onclick=el('trip').onclick=event=>{
 };
 el('save').onclick=()=>{
   stop();
-  const {style,...file}=snapshot();
+  const {style,player,...file}=snapshot();
   json('recipe',{...file,...portableDirection(style)});
-  notice('Recipe download requested. Reopen it here to edit the land, sky and shore.');
+  notice(player?'The recipe contains terrain and camera settings only. Save a project version to include the player.':'Recipe download requested. Reopen it here to edit the land, sky and shore.');
 };
 el('open').onclick=()=>el('file').click();
 el('file').onchange=async event=>{
@@ -294,7 +316,8 @@ el('file').onchange=async event=>{
     camera.restore(position);
     team.changed([],true);
     changed();
-    notice('Recipe opened. Your view, weather and camera settings are ready.');
+    readout(sampleEnvironment(plan.profile,second));
+    notice(playerChoice().player?'Recipe opened. The selected project player stays in place.':'Recipe opened. Your view, weather and camera settings are ready.');
   }catch{if(token===generation)notice('Choose a GameBrain landscape recipe up to 4 KiB.');}
 };
 // Repeated saves of one composition must have the same pixels, including
@@ -326,7 +349,11 @@ play.onclick=()=>{
   play.textContent='Pause';
   queue();
 };
-scrub.oninput=()=>{edited();stop();second=scrub.valueAsNumber;queue();};
+scrub.oninput=()=>{
+  edited();stop();second=scrub.valueAsNumber;
+  readout(sampleEnvironment(plan.profile,second));
+  queue();
+};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
 window.addEventListener('pagehide',event=>{stop();if(!event.persisted)scene?.dispose();});
 if(ref.data){

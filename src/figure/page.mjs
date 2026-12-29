@@ -40,6 +40,7 @@ export function actorContent({project,view},e){
           <a href="${studio}/${saved.id}/film" data-ac-film title="Film this take">Film shot →</a>
           <a href="${studio}/${saved.id}/stage" data-ac-stage-link>Film stage →</a>
           <a href="${studio}/${saved.id}/game" data-ac-game title="Play this actor">Play →</a>
+          <a href="${base}/landscape?actor=${saved.id}" data-ac-outdoors>Play outdoors →</a>
           <a href="${studio}/${saved.id}/sprites" data-ac-sprites title="Make sprites">Sprites →</a>
         </div>`:''}
       </div>
