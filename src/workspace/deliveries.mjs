@@ -25,7 +25,8 @@ function focusKey(element){
   const thread=element.closest('[data-thread]')?.dataset.thread;
   const task=element.closest('[data-task]')?.dataset.task;
   const action=element.dataset.export||element.getAttribute('href')||
-    (element.closest('[data-received]')?'received':element.localName);
+    (element.closest('[data-draft-words]')?'wording-'+element.localName:
+      element.closest('[data-received]')?'received':element.localName);
   return JSON.stringify([thread,task,action]);
 }
 
@@ -104,12 +105,24 @@ export function reviewDeliveries(root){
       for(const details of section.querySelectorAll('[data-task] details[open]')){
         const task=details.closest('[data-task]').dataset.task;
         const copy=[...next.querySelectorAll('[data-task]')].find(node=>node.dataset.task===task);
-        const summary=copy?.querySelector(details.matches('[data-received]')?'[data-received]':'details:not([data-received])');
-        if(summary)summary.open=true;
+        const words=details.matches('[data-draft-words]');
+        const summary=copy?.querySelector(words?'[data-draft-words]':
+          details.matches('[data-received]')?'[data-received]':'details:not([data-received],[data-draft-words])');
+        if(!summary)continue;
+        if(words){
+          const stamp=details.closest('[data-task]').querySelector('[data-piece]').dataset.stamp;
+          if(copy.querySelector('[data-piece]').dataset.stamp!==stamp)continue;
+          const select=summary.querySelector('[data-draft-phrase]');
+          if(select){
+            select.value=details.querySelector('[data-draft-phrase]')?.value??'';
+            summary.querySelector('[data-draft-exclude]').disabled=!select.value;
+          }
+        }
+        summary.open=true;
       }
       section.replaceWith(next);
       if(key){
-        const target=[...next.querySelectorAll('button:enabled,input,a,summary')].find(el=>focusKey(el)===key);
+        const target=[...next.querySelectorAll('button:enabled,input,a,summary,select')].find(el=>focusKey(el)===key);
         (target||next.querySelector('[data-reload]')).focus({preventScroll:true});
       }
       next.querySelector('[data-notice]').textContent='Replies updated. Your decision stays as you left it.';

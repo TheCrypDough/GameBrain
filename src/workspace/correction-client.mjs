@@ -49,7 +49,23 @@ export function correctBrief(root,path,request){
     field.scrollIntoView({block:'center'});
   }
   for(const link of root.querySelectorAll('a[href="#correct-brief"]'))link.onclick=()=>{section.open=true;};
-  for(const button of root.querySelectorAll('[data-correct-task]'))button.onclick=()=>{if(!form.inert)pick(button);};
+  // Replies can be replaced by Refresh while the private form stays mounted.
+  root.addEventListener('change',event=>{
+    if(event.target.matches('[data-draft-phrase]'))
+      event.target.closest('[data-draft-words]').querySelector('[data-draft-exclude]').disabled=!event.target.value;
+  });
+  root.addEventListener('click',event=>{
+    if(form.inert)return;
+    const button=event.target.closest('[data-correct-task]');
+    if(button){pick(button);return;}
+    const open=event.target.closest('[data-draft-exclude]');
+    if(!open)return;
+    const value=open.closest('[data-draft-words]').querySelector('[data-draft-phrase]').value;
+    const origin=open.closest('[data-delivery]').querySelector('[data-correct-task]');
+    if(!value||!origin)return;
+    pick(origin);
+    exclude(value);
+  });
   for(const link of root.querySelectorAll('[data-edit-question]')){
     const target=[...root.querySelectorAll('[data-correct-task]')].find(button=>
       link.dataset.editQuestion===button.dataset.correctTask+'.'+button.dataset.correctStamp);
@@ -68,18 +84,19 @@ export function correctBrief(root,path,request){
     const range=selection.getRangeAt(0);
     selected=quote.contains(range.commonAncestorContainer)?selection.toString().trim().replace(/\s+/gu,' '):'';
   });
-  use.onclick=()=>{
+  use.onclick=()=>exclude(selected);
+  function exclude(phrase){
     const previous=read();
-    if(!previous||!selected||!excerpt.includes(selected)||!phrases([...previous,selected])){
+    if(!previous||!phrase||!excerpt.includes(phrase)||!phrases([...previous,phrase])){
       el('state').textContent='Select one new phrase of up to 48 characters in this reply first.';
       return;
     }
-    exclusions.value=[...previous,selected].join(', ');
+    exclusions.value=[...previous,phrase].join(', ');
     selected='';
     el('state').textContent='Check the exclusion before saving.';
     count();
     highlight();
-  };
+  }
   count();
   // A comparison can open the matching answer for a private correction.
   // Never substitute another draft if that answer changed or left history.
