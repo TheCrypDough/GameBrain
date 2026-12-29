@@ -1,3 +1,4 @@
+import {assemble,crewBoard} from './staff-page.mjs';
 import {collectedContent} from './collect-page.mjs';
 import {producerContent} from './producer-page.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
@@ -145,7 +146,7 @@ function rowView(lineup,row,base,e,active){
   </li>`;
 }
 
-function current(entry,base,e){
+function current(entry,base,e,parent){
   const {id,rows,source,piece}=entry;
   const pass=firstPass(entry.kind,entry.brief);
   const rehearsal=pass&&rows.length===pass.steps.length&&rows.every((row,i)=>row.key===pass.steps[i]);
@@ -157,6 +158,7 @@ function current(entry,base,e){
   })).size;
   return `<section class="ln-view">
     <a href="${base}/workspace/lineups">← Team lineups</a>
+    ${parent?`<a href="?crew=${parent.id}">All departments · ${e(parent.title)}</a>`:''}
     ${source?`<a href="${base}/production/${source.plan}/${piece}">Production plan · ${e(source.name)}</a>`:''}
     <div class="ws-top">
       <p class="ws-kicker">${e(labels[entry.kind])} · ${count} people</p>
@@ -176,14 +178,18 @@ function current(entry,base,e){
 }
 
 export function lineupsContent(view,base,e){
+  if(view.assemble)return assemble(view.assemble,base,e);
+  if(view.crew)return crewBoard(view.crew,base,e);
   if(view.collected)return collectedContent(view.collected,base,e);
   if(view.desk)return producerContent(view.desk,base,e);
   const {entry,history,piece,before}=view;
-  if(entry)return current(entry,base,e);
+  if(entry)return current(entry,base,e,view.crewParent);
   const home=base+'/workspace/lineups',filter=piece?'?piece='+piece:'';
   return `<div class="ln-view">
     ${view.idea?`<a href="${base}/idea">← My idea</a>`:`<a href="${base}/workspace">← Workspace</a>`}
     <h1>Team lineups</h1>
+    ${view.crews?`<div class="ws-line"><a class="ws-run" href="?staff=1">Assemble a crew from a list →</a>
+      ${view.crews.map(crew=>`<a href="?crew=${crew.id}">${e(crew.title)}</a>`).join('')}</div>`:''}
     ${history?.items.length?`<section class="ws-history">
       <h2>${piece?'Saved for this piece':'Saved lineups'}</h2>
       <ol>${history.items.map(r=>`<li><a href="${path(base,r.id)}"><span class="ws-counter">${number(r.version)}</span>

@@ -362,6 +362,60 @@ test('workspace links and actions require the right project and a signed-in same
 });
 
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
+
+test('a phone prepares a private crew, recovers a lost receipt and restaffs a separate copy',
+  {skip:!browser,timeout:35000},async t=>{
+  const {p,q,s,origin,cookie,path,send}=await host(t);
+  const url=path+'/lineups';
+  assert.equal((await send(url+'?staff=1&crew=1')).status,400);
+  assert.equal((await send(url,{kind:'staff'})).status,400);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});t.after(()=>app.close());
+  const ui=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const [name,value]=cookie.split('='),errors=[],sent=[];
+  await ui.context().addCookies([{name,value,url:origin}]);
+  ui.on('pageerror',err=>errors.push(err.message));
+  const get=k=>ui.locator('[data-sc-'+k+']');
+  await ui.goto(origin+url);
+  await ui.locator('a[href="?staff=1"]').click();
+  await get('list').fill('NPCs\nNo voice\nTesting\nCouncil of Judges\n<private note>');
+  await get('match').click();
+  assert.match(await get('total').innerText(),/2 people.*1 unmatched/u);
+  assert.equal(await get('rows').locator('private').count(),0);
+  await get('options').locator('summary').click();
+  await get('extras').getByRole('button',{name:'+ NPC Writer',exact:true}).click();
+  await get('search').fill('Voice');
+  assert.ok(await ui.locator('input[value="voice-specialist"]').isDisabled());
+  await get('title').fill('First choice');await get('brief').fill('Test a single button.');
+  await ui.route(origin+url,async route=>{
+    sent.push(route.request().postData());
+    const response=await route.fetch();
+    await route.fulfill(sent.length===1?{response,json:{}}:{response});
+  });
+  await get('save').click();
+  await get('error').getByText(/receipt/u).waitFor();
+  assert.equal(await get('title').inputValue(),'First choice');
+  await get('save').click();await ui.waitForURL(/crew=/u);
+  assert.equal(sent.length,2);assert.equal(sent[0],sent[1]);
+  assert.doesNotMatch(sent[0],/private|voice/iu);
+  assert.equal(s.workflows.staff.latest(p).length,1);
+  const id=new URL(ui.url()).searchParams.get('crew');
+  assert.equal((await send(url.replace(p,q)+'?crew='+id)).status,404);
+  assert.equal(s.workflows.staff.open(p,id).parts.length,3);
+  assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await ui.locator('.sc-parts a.ws-main').first().click();
+  await ui.locator('[data-pr-council]').waitFor();
+  await ui.locator('a[href="?crew='+id+'"]').click();
+  await ui.locator('a[href="?staff='+id+'"]').click();
+  await get('total').waitFor();
+  assert.match(await get('total').innerText(),/3 people/u);
+  await get('title').fill('Alternative');
+  await get('save').click();await ui.waitForURL(/crew=/u);
+  assert.equal(s.workflows.staff.latest(p).length,2);
+  assert.equal(s.workflows.staff.open(p,id).title,'First choice');
+  assert.deepEqual(errors,[]);
+});
+
 test('a lineup combines workflows and individuals without authorizing work or losing earlier decisions',async t=>{
   const {s,p,q,origin,path,send}=await host(t);
   const {lineups,history,save,decide}=s.workflows;

@@ -12,8 +12,10 @@ Start from [Studio team](first-release.md#assemble-a-crew-in-studio-team) to cho
 
 For example, find **Sound Effects Designer** and choose **Workflows with this person**. Preview **Crew** beside **Design a readable combat encounter**. Follow **Guard window** to the Action Combat Designer to see who decides when the player can respond. Follow that same field to the Animator. A shared decision can drive a pose and a sound cue. Choose **Use workflow** to start your own draft. The preview uses standard assignments. Check the fields and order after changing the crew.
 
-Across these workflows, 479 assignments sit under their leads. The suggested handoffs offer 955 fields to 375 recipients, counting repeat appearances in different workflows. You control which fields move forward. Previewing a team does not call a model.
+Across these workflows, 497 assignments sit under their leads. The suggested handoffs offer 996 fields to 390 recipients, counting repeat appearances in different workflows. You control which fields move forward. Previewing a team does not call a model.
 
+
+Start with [Assemble a crew](first-release.md#staff-a-project-from-a-list) for a long list of jobs. NPC behavior, writing the encounter and a live AI character can involve three people. The Creative Director sets the overall direction. The Film Director plans how to stage it. A department lead has an assignment only when you select them.
 If you have a direction but no crew in mind, [ask the Project Lead](first-release.md#ask-the-project-lead-to-suggest-a-crew). Studio matches names and common terms in your brief. A local model picks a lead and additional specialists, proposes the order and gives each person a task. You can adjust the proposal before asking the crew.
 
 On [Live Canvas](first-release.md#direct-a-handoff-in-live-canvas), choose any two to six people and a separate lead from the four studio leaders or thirteen department heads. You set the order. The lead assigns the work. Each person reviews the preceding idea and proposes a decision for the next. The final person gives you a test. For a scene with both film and gameplay, you can pin a separate cue for each.

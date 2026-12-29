@@ -374,6 +374,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./workspace/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/conversation.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/lineup.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./workspace/staff.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/producer.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/collect.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/sheet.css',import.meta.url),'utf8') + '\n' +
@@ -452,6 +453,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'figure/crew-client.mjs','figure/recipe.mjs','figure/mesh.mjs','figure/drape.mjs','figure/action.mjs','figure/viewer.mjs','figure/client.mjs',
   'figure/fitting-sheet.mjs',
   'workspace/collect-client.mjs','workspace/compare-client.mjs','workspace/producer-client.mjs','workspace/rehearsal-client.mjs','workspace/pulse-client.mjs','workspace/paths.mjs','workspace/screen.mjs','workspace/lineup-client.mjs',
+  'workspace/staff-list.mjs','workspace/staff-client.mjs',
   'crew-matches.mjs','workspace/team-matches.mjs','workspace/starting-teams.mjs','workspace/starting-teams-client.mjs',
   'workspace/wording.mjs','workspace/correction-client.mjs','workspace/client.mjs','workspace/connections/picker.mjs','workspace/connections/preview.mjs','workspace/meeting-client.mjs','workspace/conversation-client.mjs','workspace/menu-hints.mjs','workspace/choice-client.mjs','workspace/deliveries.mjs','workspace/write-copy.mjs','workspace/card-preview.mjs','workspace/try-trailer.mjs','workspace/card-layout.mjs','workspace/reading.js','workspace/critique-client.mjs',
   'systems/reel-client.mjs','systems/reel-finish.mjs','systems/reel.mjs','systems/reel-frame.mjs',

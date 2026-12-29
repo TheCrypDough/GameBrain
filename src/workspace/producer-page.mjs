@@ -184,6 +184,7 @@ export function producerContent(desk,base,e){
   const review=mode==='mission';
   return `<section class="ln-view">
     <a href="${base}/workspace/lineups?open=${lineup.id}">← ${e(lineup.title)}</a>
+    ${desk.parent?`<a href="?crew=${desk.parent.id}">All departments · ${e(desk.parent.title)}</a>`:''}
     <div class="ws-line ws-between">
       <h1>Producer room</h1>
       <div class="ws-line"><a href="${base}/providers">Models</a>
@@ -191,7 +192,7 @@ export function producerContent(desk,base,e){
         <a href="${base}/missions">Missions</a><a data-pr-refresh href="?room=${lineup.id}">Refresh</a></div>
     </div>
     <p class="ws-pre" dir="auto">${e(lineup.brief)}</p>
-    ${matchBrief(lineup.brief).reviews.length?`<p class="ws-caption" data-pr-council>Two independent judges and the Improvement Council can compare selected replies.
+    ${(desk.parent?.reviews??matchBrief(lineup.brief).reviews).length?`<p class="ws-caption" data-pr-council>Two independent judges and the Improvement Council can compare selected replies.
       ${active.length?`<a href="?replies=${lineup.id}">Choose what to review →</a>`:'Open Crew replies when your first draft arrives.'}</p>`:''}
     ${sceneOptions(desk,base,e)}
     ${preview(desk,e)}

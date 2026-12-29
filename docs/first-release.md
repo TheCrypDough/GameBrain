@@ -373,6 +373,18 @@ When the team responds, **What should the next crew use?** shows one field from 
 
 English words such as “approved” can trigger a reminder on a proposed field. These cues can miss wording or flag a quote. An agent’s statement cannot approve a release, select an artistic direction or authorize a mission.
 
+#### Staff a project from a list
+
+Open **Studio team → Assemble a crew** or **Team lineups → Assemble a crew from a list**. A game, a film and a commercial can use the same directory. You can also skip the list and select people by department.
+
+1. Put a job or related jobs on each line. For example, try **NPCs**, **dialogue**, **voice**, **lip sync**, **Blender shots** and **testing**. Put exclusions such as **No voice** on separate lines. Choose **Match my list**. This replaces the selection. The list stays in the current tab.
+2. Review the lines. Matching recognizes titles and common phrases. It can miss part of a sentence. A repeat counts once and an explicit exclusion takes priority. Open **Related jobs** to add people such as the NPC Writer or the Lip Sync Implementation Specialist. Search by role, department or return field to fill gaps. Leads get their own proposals when selected.
+3. Name the crew and write the shared brief that each person may receive. **Save crew** groups independent assignments by department in roster order. At 32 steps a department continues in another lineup. Each person uses their own skill and returns three craft details, a check and a handoff. The original list is absent from the save.
+4. In a **Producer room**, inspect assignments and models. Pick who to ask. If a later specialist needs a specific answer, arrange a handoff. For example, send the NPC Writer’s motive and next question to the Dialogue Specialist. The usual mission approvals apply. The councils are a review plan. Choose the material to send in **Crew replies** once it exists.
+5. Reopen a crew from **Team lineups** or **All departments** inside one of its lineups. **Restaff a copy** keeps the saved choices and brief for editing. Old missions and answers stay with the original. Unmatched lines and exclusion rules live only in the original tab.
+
+Schema 210 adds the saved crew and links to normal project lineups. Saving creates no missions and contacts no provider. If a response drops, retry in the same tab without editing to recover the same crew.
+
 #### Match a team to a request
 
 In **Workspace → Team lineups**, enter a request in your own words. Try “Two cartoon characters and a platformer in Godot. Cut a trailer for Android.” Open **Team match**. Select the exchange, playable hero and trailer, then check the Godot and Android assignments. The studio combines shared steps and keeps prerequisites in order. If two teams need the same steps in opposite orders, choose one team and add tasks by hand.
@@ -1546,6 +1558,16 @@ Save a run in Systems lab and choose **Film this run → Open saved playthrough*
 Save an immutable film version, export the current frame as a PNG or take timed SRT captions into another editor. Schema 181 links each saved edit to its original private playtest. No project brief or AI history is included in the frames.
 
 On a host with local film rendering, save the film and choose **Render MP4**. GameBrain renders the saved version with the same frame drawing code, checks dimensions and timing, and pins the silent H.264 video in your Library. **Start a rough cut** makes a separate clip for the opening, each selected turn and the ending. Trim, reorder or add recorded audio there. Opening the same cut again preserves your edits. Save a new film version to try another treatment. Schema 182 records the exact Library version, timing boundaries and linked cut.
+
+### Light table
+
+Open **Light table** from the animation tools to animate photographs or rendered poses. Align the subject with onion skin, set each hold, and play the motion. Keep an editable `.gbframes` copy for work away from the project. A sprite strip includes the frame timing.
+
+For a crew first, use the stop motion team in Team lineups. Review the proposed poses, exposure lengths, camera cues and travel direction before applying them. Undo restores the earlier spacing. A long hold can accommodate additional photographs without extending the take.
+
+**Save to project** keeps a private version. **Print and pin MP4** renders the saved take to a Library movie for a rough cut. **Play as this take** takes it to Level Studio. In **Player**, mix Light table versions and Cel Studio drawings for standing, running, jumping and falling. Try a background key only for a suitable flat green, white or black backdrop. Inspect fine details and the feet during motion before exporting a browser game or Godot kit. The key applies to the playable actor and leaves the original pictures intact.
+
+Schema 208 stores action choices and schema 209 adds saved picture takes. Back up the Studio database and its managed assets together.
 
 ### Cel Studio
 
