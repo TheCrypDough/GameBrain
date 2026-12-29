@@ -600,6 +600,21 @@ On any exposure sheet choose **Download blank offline editor**. Open the downloa
 2. Use **Save settings** for each draft you want to keep before closing the page. The small .gbmotion file includes any words entered on that sheet. **Download .gbframes** separately for the rendered pictures and timing.
 3. In the matching Studio assignment choose **Open settings**. Compare the listed changes and choose **Load these settings** or **Keep my draft**. Loading edits the open controls. To retain that version, review any changed fixed choices and save the new assignment. There is no automatic upload or agent run.
 
+#### Rehearse a 3D set with a specialist
+
+Save one of the four assignments below or save its first specialist alone. Follow the **Set Lab** link. Play, scrub or change a measurement and review exactly what will be fixed for the crew. Apply suggestions individually. Saving a new assignment leaves the earlier one in place and starts no work.
+
+| Workspace assignment | What to try |
+| --- | --- |
+| Rehearse a virtual set | Set the wall width to 1,300 cm. Look for the striped gap at each end of the move. Compare a longer lens with less travel. The calculation assumes a level camera, a centered wall and a floor that reaches its base. |
+| Ground a render in live footage | Choose a local photo you can edit, place the horizon and tap a ground point. Check the contact, shadow and foreground edge. A single image supplies a reference. It cannot establish unknown dimensions or tracking. |
+| Shape a low-poly model | Rotate the near and far versions of the same service beacon, check the silhouettes from a distance and try a mesh under the target. The GLB includes only the chosen version. |
+| Design a future people can live in | Repeat a motif across three scales. Make one exception. Switch off the signs and see whether you can still find it. |
+
+The preview uses WebGL 2. **GLB** exports the editable model in meters and a 16:9 camera for import into a 3D tool. Set the lighting there. Moving sets include a two-second camera loop. Use **Save a project take** or **Take · .gbframes** to bring the rendered view to Light Table for a film or a game. The inspection guides stay in the editor.
+
+For photo matching, the original stays in the open tab. Use **Composite PNG** to keep the visible projection. The 3D file contains the beacon and camera. The assignment keeps numeric placement and menu choices only. Choose the photo again after reopening.
+
 #### Try a genre team
 
 Open **Team lineups → Start with a result**. Pick the decision you need help with. You can also ask one specialist directly from the Team directory. Start with a single level, encounter or rule. Keep the larger project intact.

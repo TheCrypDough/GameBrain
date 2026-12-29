@@ -1,9 +1,12 @@
+import {sets} from '../set-lab/plan.mjs';
+import {setLink,setPage} from '../set-lab/page.mjs';
 import {sheets} from './sheets.mjs';
 import {lockLimit} from '../workspace/decisions.mjs';
 import {studyPanel} from '../workspace/study-page.mjs';
 
 export function exposureLink(base,id,entry){
   if(!entry)return '';
+  if(Object.hasOwn(sets,entry.key))return setLink(base,id,entry);
   return `<div class="ws-line rl-entry">
     <a class="ws-run" href="${base}/workspace/${id}/exposure">${entry.saved?'Open the saved timing':sheets[entry.key].title} →</a>
     <span class="ws-caption">Exposure sheet · Play the motion and fix exact details before asking the team.</span>
@@ -19,6 +22,7 @@ function control({name,label,length,min,max,options}){
 }
 
 export function exposurePage(info,base,e){
+  if(Object.hasOwn(sets,info.key))return setPage(info,base,e);
   const back=base+'/workspace/'+info.id;
   return `<article class="rl xs" data-exposure="${e(JSON.stringify({...info,lockLimit}))}" data-back="${back}" data-guide-choices>
     <header class="rl-header"><div><a href="${back}">← Assignment ${info.version}</a><span> / </span>Exposure sheet</div>

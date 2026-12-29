@@ -380,6 +380,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./workspace/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./rule-lab/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./exposure/style.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./set-lab/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./rule-lab/play.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./rule-lab/review.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/conversation.css',import.meta.url),'utf8') + '\n' +
@@ -482,7 +483,8 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'crew-matches.mjs','workspace/team-matches.mjs','workspace/genre-teams.mjs','workspace/style-teams.mjs','workspace/starting-teams.mjs','workspace/starting-teams-client.mjs',
   'rule-lab/evidence.mjs',
   'workspace/study-client.mjs','exposure/sheets.mjs','exposure/draw.mjs',
-  'exposure/settings.mjs','exposure/editor.mjs','exposure/client.mjs',
+  'exposure/settings.mjs','exposure/editor.mjs','exposure/client.mjs','exposure/writer.mjs',
+  'set-lab/plan.mjs','set-lab/district.mjs','set-lab/geometry.mjs','set-lab/client.mjs','set-lab/preview.mjs',
   'rule-lab/review-client.mjs','rule-lab/summary.mjs',
   'rule-lab/cuts.mjs',
   'rule-lab/boot.mjs','rule-lab/play.mjs','rule-lab/scene.mjs',
@@ -639,7 +641,7 @@ const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const iconRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/icons(?:/(image))?$`);
 const openProjectRoute = new RegExp(`^/studio/projects/(${uuid})(?:/|$)`);
-const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(catalog|suggest|save|lineups|production|produce|rehearse|transfers|combine|sheets|${uuid})(?:/(decide|make|sheet|review|exposure|timing\\.html|rules|play-rules|rules\\.html|rules-build|play-review|play-replay|output/(${uuid})(?:/(kit|md|json|brief|meet|meet-build|meet-team|meet\\.html))?))?)?$`);
+const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(catalog|suggest|save|lineups|production|produce|rehearse|transfers|combine|sheets|${uuid})(?:/(decide|make|sheet|review|exposure|set\\.glb|timing\\.html|rules|play-rules|rules\\.html|rules-build|play-review|play-replay|output/(${uuid})(?:/(kit|md|json|brief|meet|meet-build|meet-team|meet\\.html))?))?)?$`);
 const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build|compare|film))?|/history/([1-9][0-9]{0,15}))?$`);
 const highlightRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs/(${uuid})/clips(?:/(${uuid}))?$`);
 const replayRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs(?:/(${uuid})(?:/(brief))?)?$`);
