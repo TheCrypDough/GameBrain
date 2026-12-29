@@ -39,7 +39,25 @@ function transport(portable,stealth){
   </div>`;
 }
 
-function editor(base,{crew,saved},e,stealth,shooter){
+function playerTools(base){
+  return `<div data-lv-panel="player" data-lv-player hidden>
+    <h2>Play as a drawing</h2>
+    <div class="lv-portrait">
+      <canvas data-lv-preview width="144" height="144" hidden aria-label="Player action"></canvas>
+      <div><p data-lv-action role="status" class="ac-hint"></p>
+      <button data-lv-replay hidden>Preview action</button></div>
+    </div>
+    <div data-lv-casting></div>
+    <div class="lv-row">
+      <button data-lv-older hidden>Older actions</button>
+      <a href="${base}/cels">Draw in Cel Studio →</a>
+      <a data-lv-edit-action hidden>Open this action →</a>
+    </div>
+    <p class="ac-hint">Draw facing right. Standing and running loop. Jump and fall hold their last pose. Ink and Color travel with the game. Backgrounds and notes stay here.</p>
+    <p class="ac-hint">Each save keeps these exact drawings. Choose Studio runner to clear them. Level JSON carries only the map and movement.</p>
+  </div>`;
+}
+function editor(base,{crew,saved,casting},e,stealth,shooter){
   const {options,brushes}=shooter?range:stealth?patrol:scroll;
   const control=key=>{
     const [title,list]=options[key];
@@ -49,6 +67,7 @@ function editor(base,{crew,saved},e,stealth,shooter){
     <div class="lv-row" aria-label="Level controls">
       <button data-lv-tab="paint" aria-pressed="true">Paint</button>
       <button data-lv-tab="motion" aria-pressed="false">${shooter?'Aiming':stealth?'Detection':'Movement'}</button>
+      ${casting?'<button data-lv-tab="player" aria-pressed="false">Player</button>':''}
       <button data-lv-tab="route" aria-pressed="false">Route</button>
     </div>
     <div data-lv-panel="paint">
@@ -65,6 +84,7 @@ function editor(base,{crew,saved},e,stealth,shooter){
         ${stealth?'<label><input type="checkbox" data-lv-noise> Footstep range</label>':''}
       </div>
     </div>
+    ${casting?playerTools(base):''}
     <div data-lv-panel="motion" hidden>
       ${shooter?rangeControls(control):stealth?patrolControls(control):`<h2>Run &amp; jump</h2>
       <div class="ac-fields">${['pace','lead','rise','apex','edge','buffer'].map(control).join('')}</div>
@@ -82,7 +102,7 @@ function editor(base,{crew,saved},e,stealth,shooter){
         <button data-lv-import>Import JSON</button>
         <input type="file" accept=".json" data-lv-file hidden>
       </div>
-      <p class="ac-hint">JSON keeps layout and movement. Import replaces the draft and clears credits. You can undo the change.</p>
+      <p class="ac-hint">JSON keeps layout and movement. Import clears level credits.${casting?' Player choices stay in place.':''} You can undo the change.</p>
     </div>
     ${crewPanel(crew,saved,base,e,{object:'level',back:'See level'})}
     ${crew&&!crew.runs.length?`<a href="${base}/workspace/${crew.id}#team-work">Check the crew’s proposals →</a>`:''}
@@ -120,7 +140,7 @@ function delivery(view,path,base,e){
         <button type="submit">Build for review</button>
       </form>`:''}
     </div>
-    <p class="ac-hint" data-lv-delivery>${saved.genre==='quest'?'The quest includes your character names, all dialogue and outcomes, roads and rules. Progress is separate.':saved.genre==='life'?'The game includes the household rules and both character names. Play progress is separate.':'The game includes your layout and movement.'} Your draft name, team and notes stay private.</p>
+    <p class="ac-hint" data-lv-delivery>${saved.genre==='quest'?'The quest includes your character names, all dialogue and outcomes, roads and rules. Progress is separate.':saved.genre==='life'?'The game includes the household rules and both character names. Play progress is separate.':saved.actor?'The game includes your layout, movement and the visible player drawings.':'The game includes your layout and movement.'} Your draft name, team and notes stay private.</p>
   </section>`;
 }
 
@@ -130,9 +150,9 @@ export function levelContent({project,view,portable=false},e){
   const rpg=data.genre==='quest',island=data.genre==='voxel',home=data.genre==='life',stealth=data.genre==='stealth',shooter=data.genre==='shooter';
   const {pack}=rpg?quest:island?voxel:home?life:shooter?range:stealth?patrol:scroll;
   const current=!saved||saved.latest===saved.id;
-  const config=portable?pack(data):{data,previous:saved?.id??null,workflow:crew?.id??null,credits:saved?.credits??[],
+  const config=portable?pack(data):{data,casting:view.casting,fromDrawing:view.fromDrawing,previous:saved?.id??null,workflow:crew?.id??null,credits:saved?.credits??[],
     offers:crew?.runs.flatMap(row=>row.people.flatMap(person=>person.settings))??[]};
-  return `<section class="ac lv${portable?' lv-portable':''}" inert data-lv-game="${e(JSON.stringify(config))}" data-project="${base}">
+  return `<section class="ac lv${portable?' lv-portable':''}" inert data-lv-game="${e(JSON.stringify(config))}" data-project="${base}"${portable&&view.art?' data-lv-art="'+e(JSON.stringify(view.art))+'"':''}>
     ${portable?(rpg?'<h1>Branching quest</h1>':island?'<h1>Island trail</h1>':home?'<h1>Household</h1>':shooter?'<h1>Beacon run</h1>':stealth?'<h1>Night watch</h1>':'<h1>Crossing</h1>'):`<header class="ac-head">
       <div>
         <div class="ac-links">

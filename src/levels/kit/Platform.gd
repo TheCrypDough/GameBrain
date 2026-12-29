@@ -6,6 +6,33 @@ const COLORS = {
     "Rainforest": ["6fcdae","42a7ad","257882","155269","99f3aa","183750"]
 }
 
+var sheets: Array[Texture2D] = []
+
+func player(feet: Vector2) -> void:
+    if sheets.is_empty():
+        for action in data.actor.actions:
+            sheets.append(load("res://" + str(action.file)))
+    var index := int(data.actor.slots[rules.action])
+    var item: Dictionary = data.actor.actions[index]
+    var frame := floori((rules.tick - rules.action_at) * item.fps / 60.0)
+    if rules.action in ["idle", "run"]:
+        frame %= int(item.frames)
+    else:
+        frame = mini(frame, int(item.frames) - 1)
+    var pose := 0
+    for duration in item.holds:
+        if frame < duration:
+            break
+        frame -= int(duration)
+        pose += 1
+    var cell := Vector2(pose % int(item.cols), floori(pose / float(item.cols)))
+    var source := Rect2(cell * float(item.edge), Vector2.ONE * float(item.edge))
+    var size := CELL * 1.32
+    var tint := Color(1,1,1,0.55 if rules.flash % 5 >= 3 else 1.0)
+    draw_set_transform(feet,0,Vector2(rules.facing,1))
+    draw_texture_rect_region(sheets[index],Rect2(-size/2,-size,size,size),source,tint)
+    draw_set_transform(Vector2.ZERO)
+
 func landscape(p: Array) -> void:
     draw_rect(Rect2(0,0,1200,700),Color(p[0]))
     draw_circle(Vector2(900 - rules.camera * 3,195),104,PAPER)
@@ -61,12 +88,15 @@ func _draw() -> void:
                     flag(pos,key == rules.checkpoint)
     var goal := Vector2(int(data.gate) % int(data.columns), floor(data.gate / data.columns))
     gate(goal * CELL + Vector2(25-scroll,25), true)
-    var hero := Vector2(rules.x * CELL - scroll, rules.y * CELL - 23)
-    draw_circle(hero,21,INK)
-    draw_circle(hero,16,PEACH if rules.flash else MINT)
-    draw_rect(Rect2(hero + Vector2(7*rules.facing-7,-9),Vector2(14,8)),INK)
-    var stride := sin(0.4 * rules.tick) * 4.0 if rules.grounded else 0.0
-    for i in [-1,1]:
-        draw_circle(hero + Vector2(i*9,15+i*stride),5,PAPER)
+    if data.has("actor"):
+        player(Vector2(rules.x * CELL - scroll, rules.y * CELL))
+    else:
+        var hero := Vector2(rules.x * CELL - scroll, rules.y * CELL - 23)
+        draw_circle(hero,21,INK)
+        draw_circle(hero,16,PEACH if rules.flash else MINT)
+        draw_rect(Rect2(hero + Vector2(7*rules.facing-7,-9),Vector2(14,8)),INK)
+        var stride := sin(0.4 * rules.tick) * 4.0 if rules.grounded else 0.0
+        for i in [-1,1]:
+            draw_circle(hero + Vector2(i*9,15+i*stride),5,PAPER)
     banner("Sparks   %d / %d      •      %d%%  across" % [rules.stars.size(),data.total,floori(100 * rules.x / data.columns)],
         "A D or arrows  Move      Space  Jump      Hold for height      Collect sparks or race to the gate","Across the finish")

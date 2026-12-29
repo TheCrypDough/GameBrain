@@ -1,3 +1,4 @@
+import {spriteFor} from '../levels/actor.mjs';
 import {drawnStart} from './pitch.mjs';
 import {forEditor} from './movie-route.mjs';
 import {StudioError} from '../studio-fields.mjs';
@@ -5,6 +6,12 @@ import {StudioError} from '../studio-fields.mjs';
 export async function serveCels([,p,id,movie,before],tools){
   const {request,response,store,query,page,render,reply,formData,check}=tools;
   const project=store.project(p);
+  if(movie==='sprite'){
+    if(request.method!=='GET'||query.size)throw new StudioError('Open an action from the player controls.',405);
+    const sprite=await spriteFor(store,p,id);
+    check();
+    return reply(response,sprite);
+  }
   if(movie){
     if(request.method!=='POST'||query.size)throw new StudioError('Choose a saved action to print.',405);
     return forEditor(p,id,tools);

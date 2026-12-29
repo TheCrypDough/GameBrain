@@ -41,6 +41,9 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,d
     get('version').textContent=(selected?'v'+selected.version:'New')+(dirty()?' · Edited':'');
     const latest=selected?.latest===selected?.id;
     get('save').textContent=!latest?'Save a copy':selected?'Save version':'Save action';
+    const game=get('game');
+    game.hidden=!selected||dirty();
+    if(!game.hidden)game.href=base+'/levels?drawing='+selected.id;
     cinema.update();
     const atlas=layout(clip,Number(get('resolution').value));
     get('format').textContent=`${atlas.frameWidth} × ${atlas.frameHeight} each · ${atlas.width} × ${atlas.height} sheet`;

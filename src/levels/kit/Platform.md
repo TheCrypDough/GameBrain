@@ -2,6 +2,10 @@
 
 Extract the whole folder. Open index.html to play in a browser. To change the level, import level.json in the platformer section of Level Studio, paint a new version and save it.
 
+## Play as your drawings
+
+If you chose a player in Level Studio, the browser and Godot share the same visible Ink and Color. Edit the player PNG sheets in Godot's project folder. Each cell is 96 pixels square. Read across, then down. The actor section of course.json maps idle, run, jump and fall to zero-based action numbers. A value of -1 uses the fallback. Set each hold in drawing frames and keep frames equal to their sum. The layout file level.json keeps map and movement only.
+
 ## Work in Godot 4
 
 Import godot/project.godot with the Godot Project Manager. Run Level.tscn on a desktop. A and D or the arrows move. Tap Space to hop or hold it to clear a gap. Green springs lift you higher. Ride a ferry, touch a flag for a checkpoint and reach the exit. Sparks are optional. R restarts and Escape pauses. Use the stick or D-pad, A to jump, Y to restart and Start to pause on a controller.

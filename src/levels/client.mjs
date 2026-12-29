@@ -1,3 +1,4 @@
+import {drawingDesk} from './actor-client.mjs';
 import {connectLevel} from './files.mjs';
 import * as scroll from './track.mjs';
 import * as range from '../range/track.mjs';
@@ -27,7 +28,8 @@ const {previous,credits,offers,workflow}=setup;
 const idle=status.textContent;
 let world=layout(data),brush='#',camera=0,cursor={x:2,y:10},stroke=null,dirty=false;
 import {playSettings} from '../workspace/guide-settings.mjs';
-const game=playtest(root,data,leave);
+const casting=setup.casting?drawingDesk(root,{...setup.casting,actor:setup.fromDrawing?null:setup.casting.actor},()=>change(false),fail):null;
+const game=playtest(root,data,leave,casting?.cast);
 playSettings(root,data,options,shooter?[
   ['Course','route theme heading'],['Camera','pace fov motion comfort'],
   ['Aim','turn curve reticle'],['Pulse','recharge feedback']
@@ -38,13 +40,13 @@ playSettings(root,data,options,shooter?[
   ['Track','route flags theme'],['Movement','pace lead rise apex'],['Forgiveness','edge buffer']
 ],()=>game.readout());
 const team=directTeam({root,data,saved:credits,offers,refresh(){change(false);}});
-const snapshot=()=>JSON.stringify([data,team.selected()]);
+const snapshot=()=>JSON.stringify([data,team.selected(),casting?.selection()??null]);
 const saved=snapshot();
 let current=saved;
 function fail(message){error.textContent=message;error.scrollIntoView({block:'nearest'});}
 function draw(){
   if(game.active())return;
-  paint(screen,data,world,camera,{cursor,grid:el('grid').checked,arcOn:el('arc').checked,
+  paint(screen,data,world,camera,{cursor,cast:casting?.cast(),grid:el('grid').checked,arcOn:el('arc').checked,
     hearing:el('noise')?.checked,route:stealth&&el('path').checked&&result?.route});
   if(strip)mapStrip(strip,data,world,camera);
   el('position').textContent='Column '+(cursor.x+1)+' · Row '+(cursor.y+1);
@@ -53,8 +55,10 @@ function draw(){
 function sync(){
   if(checked!==current)cancelSearch();
   dirty=current!==saved;
+  const missing=casting?.selection()&&!casting.cast();
   status.textContent=dirty?'Unsaved edits':idle;
-  if(el('save'))el('save').disabled=!!previous&&!dirty;
+  if(el('save'))el('save').disabled=!!missing||!!previous&&!dirty;
+  if(el('fork'))el('fork').disabled=!!missing;
   if(el('deliver'))el('deliver').hidden=dirty||!!problem(world);
   if(el('set'))el('set').hidden=dirty;
   el('undo').disabled=!undo.length;el('redo').disabled=!redo.length;
@@ -70,7 +74,7 @@ function sync(){
     el('distance').textContent=arc(data).distance.toFixed(1)+' tiles at full speed on level ground · '+data.apex*2+' frames in the air';
     el('guide').textContent=el('arc').checked?'Hide jump guide':'Show jump guide';
   }
-  issue.textContent=problem(world);
+  issue.textContent=missing?'Reopen the saved action or choose a different player.':problem(world);
   el('test').disabled=el('start').disabled=!!issue.textContent;
   if(stealth)el('watch').disabled=!!issue.textContent;
   draw();
@@ -87,12 +91,13 @@ function change(manual=true,clear=false){
   world=layout(data);
   sync();
 }
-function recover(from,to){
-  if(game.active())return;
+async function recover(from,to){
+  if(game.active()||casting?.busy())return;
   endStroke();
   if(!from.length)return;
-  to.push(current);
-  const [prior,tokens]=JSON.parse(from.pop());
+  const [prior,tokens,actor]=JSON.parse(from.at(-1));
+  if(casting&&JSON.stringify(actor)!==JSON.stringify(casting.selection())&&!await casting.choose(actor))return;
+  to.push(current);from.pop();
   Object.assign(data,prior);
   team.changed(tokens);
   current=snapshot();
@@ -266,6 +271,7 @@ el('show').onclick=()=>{
   if(game.start(result.controls))mode(true);
 };
 function mode(play){
+  casting?.stop();
   if(active)cancelSearch();
   el('finding').hidden=play||!result;
   root.classList.toggle('lv-testing',play);
@@ -282,11 +288,15 @@ function leave(){
   game.stop();mode(false);sync();screen.focus({preventScroll:true});
 }
 
-connectLevel(root,{data,team,previous,workflow,readLevel,pack,unpack,sync,fail,
+connectLevel(root,{data,team,casting,previous,workflow,readLevel,pack,unpack,sync,fail,
   dirty:()=>dirty||!!stroke,before:endStroke,pause:game.pause,
   imported(){change(true,true);scrollToTile(0);}
 });
 window.addEventListener('pagehide',()=>{if(active)cancelSearch();});
 select(brush);
+if(setup.casting?.actor){
+  activate('player');
+  if(await casting.choose(setup.casting.actor)&&setup.fromDrawing)change(false);
+}
 sync();
 root.inert=false;
