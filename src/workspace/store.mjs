@@ -14,7 +14,7 @@ import {staffing} from './staff-store.mjs';
 import {lineupWriter} from './lineup-transaction.mjs';
 import {crewLineups} from './lineup-store.mjs';
 import {protectFields,instruction,lockedValues,triples} from './decisions.mjs';
-import {sequencePlan,incoming,connectionFields} from './sequence.mjs';
+import {sequencePlan,incoming,connectionFields,inputsFor} from './sequence.mjs';
 import {passage,sourceParts,selectedParts} from './handoff.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError,required} from '../studio-fields.mjs';
@@ -510,6 +510,7 @@ export function projectWorkflows(db,write,project,revision){
       t.input->>'$.specialistWork.roleId' AS role,
       t.input->'$.canvasQuestion.contribution.fixed' AS fixed,
       t.input->>'$.canvasQuestion.contribution.shape' AS shape,j.result,
+      j.input->'$.specialistWork.delegatedTask.read' AS received,
       t.input->'$.canvasQuestion.routing' IS NOT NULL AS connected
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id=t.id
       LEFT JOIN local_job j ON j.task_id=t.id AND j.id=r.delivery_id AND j.provider='ollama'
@@ -544,7 +545,7 @@ export function projectWorkflows(db,write,project,revision){
       delete row.submitted;
       const rows=row.mission?tasks.all(row.mission):[];
       row.tasks=rows.map(task=>{
-        const {result,shape,fixed,connected,...item}=task;
+        const {result,shape,fixed,connected,received,...item}=task;
         const contribution=readContribution(task);
         if(matches&&task.role===note.role&&contribution?.shape===prior.shape)
           comparison={prior,current:contribution,mission:row.mission,task:task.id};
@@ -552,6 +553,10 @@ export function projectWorkflows(db,write,project,revision){
         return {...item,contribution,...(compare&&{revision})};
       });
       if(verify&&rows.slice(1).every(r=>r.connected))row.connected=confirmedOrder(entry,row,rows[0]?.result);
+      if(row.connected)for(const [i,task] of row.tasks.entries()){
+        const sources=inputsFor(entry.plan.sequence,row.tasks,i,rows[i].received);
+        if(sources)task.sources=sources;
+      }
     }
     const decisions=db.prepare(`SELECT d.state,d.result,d.created_at,d.revision,r.label FROM workflow_decision d
       LEFT JOIN revision r ON r.id=d.revision WHERE d.workflow=? ORDER BY d.rowid DESC LIMIT 20`).all(id);

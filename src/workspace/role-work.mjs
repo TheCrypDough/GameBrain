@@ -1,3 +1,4 @@
+import {inputProof} from './sequence.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {findSpecialist,specialistConsultant} from '../specialist-roster.mjs';
 import {draftStamp} from './critique-store.mjs';
@@ -48,12 +49,10 @@ function handoffs(tasks,selected){
       const source=tasks.find(t=>t.id===slot.task&&t.position===slot.position&&t.position<target.position&&t.role===slot.from);
       if(!source||source!==selected&&target!==selected||source.shape!==slot.shape)continue;
       const label=slot.label;
-      const proposal=source.draft?.fields[slot.key];
-      const evidence=got?.[i];
-      const passed=target.state==='completed'&&proposal!==undefined&&evidence?.author===source.specialist&&
-        evidence.label===label&&evidence.proposal===proposal;
+      const proof=target.state==='completed'&&inputProof({...source,contribution:source.draft},slot,got?.[i]);
       const other=source===selected?target:source;
-      const row={label,name:other.specialist,role:other.role,task:other.id,passed,...(passed&&{proposal})};
+      const row={label,name:other.specialist,role:other.role,task:other.id,passed:!!proof,
+        ...(proof&&{proposal:proof.value,...(proof.fixed&&{fixed:true,marked:proof.marked})})};
       if(target===selected)incoming.push(row);else outgoing.push(row);
     }
   }

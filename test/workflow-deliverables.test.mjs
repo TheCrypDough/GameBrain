@@ -3628,10 +3628,73 @@ test('the visual crew hands off only chosen fields and carries the exact final p
   assert.equal(tasks[3].fields.states,undefined);
   assert.deepEqual(tasks.map(r=>r.handoff?.read?.length??0),[0,3,3,3,3]);
   assert.equal(tasks[1].handoff.read[0].proposal,start);
+  assert.equal(tasks[1].handoff.read[0].fixed,true);
+  assert.deepEqual(tasks[4].keepFromHandoff,['Prop Artist · Readable states']);
+  assert.match(tasks[4].boundary,/surface and light/u);
+  assert.equal(tasks[0].keepFromHandoff,undefined);
+  assert.doesNotMatch(JSON.stringify(tasks[2].fields),/One or two concise sentences/u);
+  assert.equal(tasks[4].handoff.read[2].fixed,true);
+  assert.equal(tasks[4].handoff.read[1].fixed,undefined);
+  assert.deepEqual(results.at(-1).sources.map(({fixed,value,marked})=>[fixed,marked,value]),
+    [[false,undefined,proposals[1].fields.outline],[false,undefined,proposals[2].fields.masses],[true,true,end]]);
+  assert.ok(results.every(row=>!Object.hasOwn(row,'received')));
   assert.deepEqual(tasks[4].handoff.read.map(row=>row.proposal),
     [proposals[1].fields.outline,proposals[2].fields.masses,end]);
   assert.ok(!JSON.stringify(tasks[4].handoff.read).includes(start));
 });
+
+test('received choices require an exact earlier task and are never inferred from matching words',async()=>{
+  const {inputsFor}=await import('../src/workspace/sequence.mjs');
+  const from='prop-artist',to='look-development-artist',label='Readable states';
+  const shape='craft-'+from,value='Keep it open.',author='Prop Artist';
+  const receipt={author,label,proposal:value};
+  const source={shape,fields:{states:value},held:['states']};
+  const rows=[{}, {role:from,id:'source',specialist:author,contribution:source},{role:to,contribution:{}}];
+  const order=[{id:from,shape},{id:to,read:[{from,key:'states',label}]}];
+  const read=list=>inputsFor(order,rows,2,JSON.stringify(list));
+  assert.equal(read([receipt])[0].marked,false);
+  assert.equal(read([{...receipt,fixed:true}])[0].marked,true);
+  for(const altered of [{author:'Other'},{proposal:value+'!'},{label:'Something else'},{fixed:'true'}]){
+    assert.equal(read([{...receipt,...altered}]),undefined);
+  }
+  for(const invalid of [[],null,[null],[receipt,receipt]])assert.equal(read(invalid),undefined);
+  delete source.held;
+  assert.equal(read([{...receipt,fixed:true}]),undefined);
+  assert.equal(read([receipt])[0].fixed,false);
+  rows[1].role='other';
+  assert.equal(read([receipt]),undefined);
+});
+
+test('a phone keeps received instructions beside the reply and out of its selected exports',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
+    const key='designsheet',end='Keep the <flag> folded after the last letter.';
+    const {s,p,saved,mission}=await exercise(t,{key,ordered:true,limit:5,
+      passes:suggestedPasses(suggestConnections(workflows.get(key))),locks:[['prop-artist','states',end]]});
+    const {page,errors}=await visit(t,s,p,saved.id,true);
+    const recipient=page.locator('[data-delivery]').last();
+    assert.equal(await recipient.locator('[data-receipts] aside p').textContent(),end);
+    assert.equal(await recipient.locator('[data-receipts] flag').count(),0);
+    const incoming=recipient.locator('[data-received]');
+    await incoming.locator('summary').tap();
+    assert.equal(await incoming.locator('p').count(),2);
+    await recipient.locator('[data-piece]').check();
+    await page.locator('[data-reload]').tap();
+    await page.waitForFunction(()=>!document.querySelector('[data-reload]').hasAttribute('aria-busy'));
+    assert.ok(await incoming.evaluate(node=>node.open));
+    assert.ok(await recipient.locator('[data-piece]').isChecked());
+    for(const format of ['text','json']){
+      const [file]=await Promise.all([page.waitForEvent('download'),page.locator('[data-export='+format+']').click()]);
+      const value=await readFile(await file.path(),'utf8');
+      assert.match(value,/Look Development Artist/u);
+      assert.doesNotMatch(value,/last letter|Readable states|Proposal for masses/u);
+    }
+    await page.goto(page.url().split('#')[0]+'?room='+mission);
+    const fixed=page.locator('.tk-fixed:not([hidden])');
+    await fixed.first().waitFor();
+    assert.equal(await fixed.last().locator('p').textContent(),end);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.deepEqual(errors,[]);
+  });
 
 test('brief the artists from a phone and refresh replies around unsaved changes',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{

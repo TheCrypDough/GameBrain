@@ -41,6 +41,9 @@ function speaker(item,i,mission,ask,base){
   body.append(head,job);
   const receives=item.receives?el('small','Receives '+item.receives,'tk-from'):null;
   if(receives)body.append(receives);
+  const fixed=el('div','','tk-fixed');
+  fixed.hidden=true;
+  body.append(fixed);
   body.append(reply);
   const respond=el('button','Reply to '+item.name,'tk-direct');
   respond.type='button';
@@ -79,9 +82,19 @@ function speaker(item,i,mission,ask,base){
     const text=data.assigned?'Lead assignment · '+data.job:data.job;
     if(job.textContent!==text)job.textContent=text;
     const fields=data.fields;
-    const key=JSON.stringify(fields);
+    const key=JSON.stringify([fields,data.sources]);
     if(stamp===key)return;
     stamp=key;
+    const facts=data.sources?.filter(row=>row.fixed)??[];
+    fixed.hidden=!facts.length;
+    fixed.replaceChildren(...facts.map(row=>{
+      const note=el('div');
+      const value=el('p',row.value);
+      value.dir='auto';
+      note.append(el('strong','Fixed by you · '+row.author+' · '+row.label+
+        (row.marked?'':' · sent as a draft')),value);
+      return note;
+    }));
     if(!i){
       reply.textContent=data.state==='completed'?'Assignments sent to the team.':'';
       return;
