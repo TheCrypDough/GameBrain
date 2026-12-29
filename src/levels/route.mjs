@@ -1,5 +1,6 @@
 import {servePlayer} from './player-route.mjs';
 import {StudioError} from '../studio-fields.mjs';
+import {serveRun} from './team-play-route.mjs';
 import {castingOptions,gameArt,readActor} from './actor.mjs';
 import {releaseGame} from '../figure/game-release.mjs';
 import {standalone} from '../figure/portable.mjs';
@@ -20,6 +21,7 @@ export async function platformHTML(settings,art=null){
 export async function serveLevel([,p,id,action,before],tools){
   const {request,response,store,query,page,render,reply,formData,check}=tools;
   const project=store.project(p),book=store.levels,workflow=query.get('from');
+  if(!id&&!before&&query.size===1&&query.has('tryTeams'))return serveRun(p,project,tools);
   const cast=query.get('cast');
   if(!id&&!before&&query.size===1&&(query.has('designer')||query.has('actions')||query.has('morePlayers')||
     workflow!==null&&request.method==='GET'&&store.workflows.open(p,workflow).plan.key==='sprites'))

@@ -2,6 +2,7 @@ import {choiceFields} from '../workspace/decisions.mjs';
 import {menuHints} from '../workspace/menu-hints.mjs';
 import {positivePitch} from '../workspace/screen.mjs';
 import {randomUUID} from 'node:crypto';
+import {lineupWriter} from '../workspace/lineup-transaction.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {projectCels} from '../cels/store.mjs';
 import {proposals,validSelection,verifyChoices} from '../figure/proposals.mjs';
@@ -76,7 +77,7 @@ export function playerSets(db,write,project,workflows){
     if(!saved)for(const hint of team?.hints??[])data[hint.key]=hint.value;
     return {crew:team,saved,data,history:choices(p)};
   }
-  function save(p,body){
+  function save(p,body,token){
     check(body&&typeof body==='object'&&!Array.isArray(body)&&Object.keys(body).length===6);
     const {id,name,workflow,parent,sources}=body;
     check(parent===null||uuid(parent));
@@ -87,7 +88,7 @@ export function playerSets(db,write,project,workflows){
     let data;
     try{data=readStyle(body.data);}catch(error){throw new StudioError(error.message);}
     const settings=JSON.stringify(data);
-    return write(()=>{
+    return lineupWriter(db,write,token)(()=>{
       project(p);
       const same=db.prepare('SELECT * FROM player_set WHERE id=?').get(id);
       if(same){

@@ -18,9 +18,11 @@ function named(tokens,start,end,label){
     ['of','is','at','to'].includes(tokens[start-1])&&same(tokens,terms,start-terms.length-1);
 }
 
-// The compact landscape menus use shorter words than a typical direction.
+// The compact art and landscape menus use shorter words than a typical direction.
 // Map concrete phrases only, with the same negation and ambiguity rules.
 const exterior={
+  'level-designer.theme':{Moonrise:['moonlit','moonlight','night sky'],Apricot:['sunrise','sunset'],Rainforest:['misty green']},
+  'color-gradients-specialist.palette':{'Blue hour':['moonlit','moonlight','night sky'],Sunrise:['daybreak','dawn']},
   'terrain-generation-specialist.landform':{'Mountain ridges':['mountain range','steep mountains'],'Rolling hills':['green hills'],'Coast':['coastline']},
   'weather-systems-specialist.light':{'First light':['daybreak','dawn','sunrise'],'Sunset':['dusk'],'Moonlight':['moonlit']},
   'weather-systems-specialist.weather':{'Storm clearing':['storm clears','storm lifts'],'Storm building':['storm rolls in']},

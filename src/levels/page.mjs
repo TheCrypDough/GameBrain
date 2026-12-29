@@ -1,3 +1,4 @@
+import {trialContent} from './team-play-page.mjs';
 import {playerContent} from './player-page.mjs';
 import {questPage} from '../quest/page.mjs';
 import * as quest from '../quest/track.mjs';
@@ -152,6 +153,10 @@ function delivery(view,path,base,e){
 }
 
 export function levelContent({project,view,portable=false},e){
+  if(view.trial&&!portable){
+    const play=levelContent({view:{data:view.data,art:view.art,rehearsal:true},portable:true},e);
+    return trialContent('/studio/projects/'+project.id,view.trial,play,e);
+  }
   if(view.performance&&!portable)return playerContent(project,view.performance,e);
   const base=portable?'':'/studio/projects/'+project.id,path=base+'/levels';
   const {saved,data,crew,history}=view;
@@ -161,7 +166,7 @@ export function levelContent({project,view,portable=false},e){
   const config=portable?pack(data):{data,casting:view.casting,fromDrawing:view.fromDrawing,previous:saved?.id??null,workflow:crew?.id??null,credits:saved?.credits??[],
     offers:crew?.runs.flatMap(row=>row.people.flatMap(person=>person.settings))??[]};
   return `<section class="ac lv${portable?' lv-portable':''}" inert data-lv-game="${e(JSON.stringify(config))}" data-project="${base}"${portable&&view.art?' data-lv-art="'+e(JSON.stringify(view.art))+'"':''}>
-    ${portable?(rpg?'<h1>Branching quest</h1>':island?'<h1>Island trail</h1>':home?'<h1>Household</h1>':shooter?'<h1>Beacon run</h1>':stealth?'<h1>Night watch</h1>':'<h1>Crossing</h1>'):`<header class="ac-head">
+    ${portable?(view.rehearsal?'':rpg?'<h1>Branching quest</h1>':island?'<h1>Island trail</h1>':home?'<h1>Household</h1>':shooter?'<h1>Beacon run</h1>':stealth?'<h1>Night watch</h1>':'<h1>Crossing</h1>'):`<header class="ac-head">
       <div>
         <div class="ac-links">
           ${view.hints?`<a href="${base}/idea">← My idea</a>`:''}
