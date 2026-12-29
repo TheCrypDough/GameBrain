@@ -1,3 +1,4 @@
+import {offlineTiming} from '../exposure/portable.mjs';
 import {serveChallenge} from '../rule-lab/play-route.mjs';
 import {preciseJob} from './precise.mjs';
 import {sendTiming} from './timing-kit.mjs';
@@ -29,6 +30,18 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const {request,response,store,capabilities,query,page,render,reply,check,formData,council}=tools;
   const project=store.project(p),book=store.workflows;
   if(['play-rules','rules.html','rules-build','play-review','play-replay'].includes(action))return serveChallenge(project,section,action,tools);
+  if(action==='timing.html'){
+    if(query.size||request.method!=='GET'||!/^[a-f0-9-]{36}$/u.test(section))invalid();
+    check();
+    book.exposure.inspect(p,section);
+    const content=Buffer.from(await offlineTiming());
+    check();
+    response.setHeader('Cache-Control','private, no-store');
+    response.setHeader('Content-Type','text/html; charset=utf-8');
+    response.setHeader('Content-Disposition','attachment; filename="GameBrain-Motion.html"');
+    response.setHeader('Content-Length',content.length);
+    return response.end(content);
+  }
   if(action==='rules'||action==='exposure'){
     const bookForStudy=action==='rules'?book.rules:book.exposure;
     if(query.size||!['GET','POST'].includes(request.method)||!/^[a-f0-9-]{36}$/u.test(section))invalid();

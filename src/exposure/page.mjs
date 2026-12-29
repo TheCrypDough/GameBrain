@@ -19,13 +19,22 @@ function control({name,label,length,min,max,options}){
 }
 
 export function exposurePage(info,base,e){
-  const {key,id,brief,version,name,saved}=info;
-  const sheet=sheets[key],back=base+'/workspace/'+id;
+  const back=base+'/workspace/'+info.id;
   return `<article class="rl xs" data-exposure="${e(JSON.stringify({...info,lockLimit}))}" data-back="${back}" data-guide-choices>
-    <header class="rl-header"><div><a href="${back}">← Assignment ${version}</a><span> / </span>Exposure sheet</div>
+    <header class="rl-header"><div><a href="${back}">← Assignment ${info.version}</a><span> / </span>Exposure sheet</div>
+      <a href="${back}/timing.html" download>Download blank offline editor ↓</a>
       <a href="#rl-send">Review handoff ↓</a>
     </header>
-    <div class="rl-heading"><h1>${sheet.title}</h1><span>${e(name)}</span></div>
+    ${motionDesk(info,base,e)}
+    <script type="module" src="/exposure/client.mjs"></script>
+  </article>`;
+}
+
+// The portable editor has no assignment, project links, team data or writer.
+export function motionDesk(info,base,e){
+  const {key,brief,name,saved}=info;
+  const sheet=sheets[key];
+  return `<div class="rl-heading"><h1>${sheet.title}</h1><span>${e(name)}</span></div>
     <p>${sheet.help}</p>
     ${brief?`<details class="rl-brief"><summary>Your original brief</summary><p dir="auto">${e(brief)}</p></details>`:''}
     <noscript>Enable JavaScript to play and edit this shot on your device.</noscript>
@@ -67,19 +76,38 @@ export function exposurePage(info,base,e){
         ${key==='spritegrid'?'<p class="rl-note">Use the transparent strip with the matching JSON for a game. The atlas records the pivot from the top left of each cell and the hold in frames.</p>':''}
         <small data-rl="progress" role="status"></small>
         ${info.library?`<p class="xs-kept" data-rl="kept" hidden>Project take saved. <a href="${base}/content/frames/animate" target="_blank" rel="noopener" data-rl="open">Open in Light Table ↗</a></p>`:''}
-        <p class="rl-note">${info.library?'A project take saves these pictures and holds in your Library. The assignment is saved separately. ':''}Open a downloaded file in <a href="${base}/content/frames/animate" target="_blank" rel="noopener">Light Table ↗</a> to edit the poses, make an MP4 or use the motion in a game. The file includes rendered images and timing. Guides and project notes stay out.</p>
+        <p class="rl-note">${info.library?'A project take saves these pictures and holds in your Library. The assignment is saved separately. ':''}Open a .gbframes file in ${base?`<a href="${base}/content/frames/animate" target="_blank" rel="noopener">Light Table ↗</a>`:'GameBrain’s Light Table'} to edit the poses, make an MP4 or use the motion in a game. The file includes rendered images and timing. Guides and project notes stay out.</p>
         </div>
       </div>
       <section class="rl-inputs">
         <div class="rl-row"><h2>${saved?'Saved timing':'Shape the shot'}</h2>
           <button type="button" class="xs-reset" data-rl="reset">${saved?'Revert':'Reset'}</button></div>
         <p class="rl-note">${saved?'Adjust a copy. Your saved exposure sheet stays intact.':
-          'Start with these example settings. The preview uses original stand-ins, independent of your brief.'}</p>
+          'The preview uses original stand-ins. Change the timing and compare the result.'}</p>
         <div class="rl-fields">${sheet.fields.map(control).join('')}</div>
         <p data-rl="error" role="alert"></p>
+        <div class="xs-port">
+          <div class="xs-export">
+            <button type="button" data-rl="motion">Save settings</button>
+            <button type="button" data-rl="load">Open settings…</button>
+            <input type="file" data-rl="file" accept=".gbmotion,.json" hidden>
+          </div>
+          <p class="rl-note">A .gbmotion file keeps this sheet’s controls, including any words you enter here. Open it on the same type of sheet in Studio or offline.</p>
+          <div class="xs-compare" data-rl="compare" hidden>
+            <strong>Changes to this draft</strong>
+            <ul data-rl="changes"></ul>
+            <div class="xs-export">
+              <button type="button" data-rl="apply">Load these settings</button>
+              <button type="button" data-rl="cancel">Keep my draft</button>
+            </div>
+          </div>
+          <small data-rl="file-status" role="status"></small>
+        </div>
       </section>
-      ${studyPanel(info,e,'Keep these details for the team')}
-    </fieldset>
-    <script type="module" src="/exposure/client.mjs"></script>
-  </article>`;
+      ${base?studyPanel(info,e,'Keep these details for the team'):`<section class="xs-proposal">
+        <h2>Notes for ${e(name)}</h2>
+        <div data-rl="facts"></div>
+        <p class="rl-note">Open your settings file in a matching Studio assignment to review the handoff. This offline editor runs no agents.</p>
+      </section>`}
+    </fieldset>`;
 }
