@@ -1,4 +1,4 @@
-import {preciseControls} from './precise-client.mjs';
+import {preciseControls,preciseEdited} from './precise-client.mjs';
 import {roleSearch} from '../crew-search.mjs';
 
 export function crewDeskClient({panel,path,key,request,button,element,issue}){
@@ -146,7 +146,7 @@ export function crewDeskClient({panel,path,key,request,button,element,issue}){
     }
   };
   window.addEventListener('beforeunload',event=>{
-    if(!saved&&(question.value.trim()||selected().length)){event.preventDefault();event.returnValue=true;}
+    if(!saved&&(question.value.trim()||selected().length||preciseEdited(panel))){event.preventDefault();event.returnValue=true;}
   });
   update();
 }

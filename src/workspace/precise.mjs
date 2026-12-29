@@ -1,5 +1,22 @@
 // These instructions are part of saved assignments. A specialist may name a
 // candidate or identify a missing fact. Only the creator closes the question.
+const compareJob='Choose between the two supplied alternatives. Explain the cost and a practical comparison. Ask for a missing fact when it could reverse the decision.';
+export const optionLimit=144;
+const validOption=v=>typeof v==='string'&&!!v&&v.length<=optionLimit&&v.isWellFormed()&&
+  v===v.trim().replace(/\s+/gu,' ')&&!/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(v)&&
+  !/^(?:\x60\x60\x60|\{\s*"|Need input$)/iu.test(v);
+const distinct=(a,b)=>validOption(a)&&validOption(b)&&a.normalize('NFKC').toLowerCase()!==b.normalize('NFKC').toLowerCase();
+export const optionCodes=['A','B','Need input'];
+
+// Preserve the actual proposal when only the recommendation travels to
+// another department. An ordinal alone would lose its meaning on handoff.
+export function namedOption(fixed,code){
+  if(!distinct(fixed?.optionA,fixed?.optionB)||!optionCodes.includes(code))throw new Error('Choose A, B or request input.');
+  return code==='Need input'?code:code+' · '+fixed['option'+code];
+}
+export function selectedOption(fixed,value){
+  return optionCodes.find(code=>namedOption(fixed,code)===value);
+}
 const choiceJob='Recommend one direction on this open question. Take a position or identify the missing fact that stops you.';
 const reviewJob='Review my fixed case. Point out a risk and tell me what to observe without changing any of my facts.';
 const frameJob='Pick one zero-based frame for the requested action. ';
@@ -30,6 +47,18 @@ export const answerKinds={
       ['cost','Trade-off',188,'Explain one concrete thing the choice gives up.'],
       ...checks]
   },
+  compare:{
+    label:'Compare two options',heading:'A/B comparison',
+    goal:'Give one recommendation, with a reason and a trade-off. Both alternatives remain open.',
+    test:'I can compare the result directly or supply the missing information.',
+    fields:[
+      ['optionA','Option A',optionLimit,'Keep the first alternative exactly.'],
+      ['optionB','Option B',optionLimit,'Keep the second alternative exactly.'],
+      ['pick','Recommendation',optionLimit+4,'Return A or B. Use Need input if a missing fact could change the choice.'],
+      ['basis','Reason',186,'Name one concrete reason from the brief. If blocked, ask one specific question.'],
+      ['cost','Trade-off',180,'Name what the recommended option gives up. If blocked, distinguish the two risks.'],
+      ...checks]
+  },
   frame:{
     label:'Pick an exact frame',heading:'Frame question',
     goal:'Propose one frame in the specified range. Say what changes at that moment.',
@@ -50,6 +79,7 @@ export function preciseJob(request){
     request.reference.length>0&&request.reference.length<=380&&request.reference.isWellFormed()&&
     request.reference===request.reference.trim().replace(/\s+/gu,' ')&&!/\p{Cc}/u.test(request.reference)&&
     !/^(?:\x60\x60\x60|\{\s*")/u.test(request.reference))return reviewJob;
+  if(type==='compare'&&Object.keys(request).length===3&&distinct(request.optionA,request.optionB))return compareJob;
   if(type==='choice'&&Object.keys(request).length===1)return choiceJob;
   if(type==='frame'&&Object.keys(request).length===3&&Number.isInteger(frames)&&frames>=1&&frames<=1000000&&
     Number.isFinite(fps)&&fps>=1&&fps<=240&&Number(fps.toFixed(3))===fps)
@@ -66,11 +96,12 @@ function clock(job){
   if(m&&job===preciseJob(rate(m[1],m[2])))return rate(m[1],m[2]);
 }
 export function preciseShape(job){
+  if(job===compareJob)return 'compareRequest';
   if(job===reviewJob)return 'caseReview';
   if(job===choiceJob)return 'choiceRequest';
   if(clock(job))return 'frameRequest';
 }
-export const answerType=shape=>shape==='choiceRequest'?'choice':shape==='frameRequest'?'frame':shape==='caseReview'?'review':null;
+export const answerType=shape=>shape==='compareRequest'?'compare':shape==='choiceRequest'?'choice':shape==='frameRequest'?'frame':shape==='caseReview'?'review':null;
 
 function stamp(value,request){
   if(!request||typeof value!=='string'||value!=='Need input'&&

@@ -422,6 +422,7 @@ Only the selected details carry into the new question. Check them for private te
 On a specialist’s assignment, in **Crew desk** or when replying to one speaker in **Studio conversation**, choose the answer you need.
 
 - **Recommend one choice** asks for one option, the reason, the trade-off and a test. Explain your alternatives or what needs to stay fixed.
+- **Compare two options** gives any individual specialist the same two fixed alternatives. Enter the priority in the request. Try “Stay below 400 triangles” with “Near mesh at 452 triangles” and “Far mesh at 152 triangles”. The specialist recommends A or B and explains a trade-off, or asks for a missing fact. The recommendation keeps the option’s wording when shared. Edit a copy of the question to change the alternatives. You decide whether to use the answer.
 - **Review a fixed case** keeps your reference line in the result. Supply a rule, design constraint or expected behavior. The specialist can propose a risk, evidence and a check. The unchanged structured request rejects additional numerals. Review the words too. A plausible interpretation can still be wrong.
 - **Pick an exact frame** takes the number of frames and the frame rate. Enter 48 frames and 24 fps for a two-second shot. Counting starts at 0 and ends at 47. Name the event to time. A specialist can propose a frame or return **Need input**. Check the proposal against the action. A number inside the range can still be wrong.
 

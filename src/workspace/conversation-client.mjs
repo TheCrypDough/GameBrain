@@ -1,4 +1,4 @@
-import {preciseControls} from './precise-client.mjs';
+import {preciseControls,preciseEdited} from './precise-client.mjs';
 import {carryMeeting} from './meeting-client.mjs';
 
 const colors=['sage','sun','sky','rose'];
@@ -322,7 +322,7 @@ function replies(root,read,form,session){
   };
   text.oninput=who.onchange=sync;
   window.addEventListener('beforeunload',event=>{
-    if(!saved&&text.value.trim()){event.preventDefault();event.returnValue=true;}
+    if(!saved&&(text.value.trim()||preciseEdited(root))){event.preventDefault();event.returnValue=true;}
   });
   window.addEventListener('pageshow',event=>{
     if(!event.persisted)return;

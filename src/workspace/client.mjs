@@ -1,4 +1,4 @@
-import {preciseControls} from './precise-client.mjs';
+import {preciseControls,preciseEdited} from './precise-client.mjs';
 import {correctBrief} from './correction-client.mjs';
 import {compareInputs} from './brief-check-client.mjs';
 import {connectionPicker} from './connections/picker.mjs';
@@ -120,21 +120,22 @@ function assignOne(form){
   function refresh(){
     const teach=purpose?.value==='teach';
     const {job,kind,valid,selection}=answer();
-    const reference=selection.need?.reference;
+    const {reference,optionA,optionB}=selection.need??{};
     const work=!kind&&!teach;
     for(const name of ['summary','lesson']){
       $(name+'-work').hidden=!work;
       $(name+'-teach').hidden=!teach;
     }
     if(purpose){
-      for(const key of ['choice','frame','review'])$('lesson-'+key).hidden=purpose.value!==key;
+      for(const key of ['choice','compare','frame','review'])$('lesson-'+key).hidden=purpose.value!==key;
       $('summary-focused').hidden=!kind;
-      $('summary-focused').textContent=job??(purpose.value==='review'?'Name what must stay fixed.':'Set the timing for your question.');
+      $('summary-focused').textContent=job??(purpose.value==='compare'?'Choose two alternatives.':purpose.value==='review'?'Name what must stay fixed.':'Set the timing for your question.');
     }
-    const problem=work?kept.refresh(text.value.trim(),jobs):valid?'':purpose.value==='review'?'Enter the fixed case on one line.':'Enter the frame count and rate to preview the request.';
+    const problem=work?kept.refresh(text.value.trim(),jobs):valid?'':purpose.value==='compare'?'Enter two distinct one-line options.':purpose.value==='review'?'Enter the fixed case on one line.':'Enter the frame count and rate to preview the request.';
     if(!work)panel.hidden=true;
     $('leave',form).hidden=work||!kept.lines().length;
-    const notes=kind?[reference&&'Keep · '+purpose.dataset.person+' · Fixed case · '+reference,kind.goal,kind.test,purpose.dataset.person+' · '+job].filter(Boolean).join('\n'):
+    const notes=kind?[optionA&&'Keep · '+purpose.dataset.person+' · Option A · '+optionA,optionB&&'Keep · '+purpose.dataset.person+' · Option B · '+optionB,
+      reference&&'Keep · '+purpose.dataset.person+' · Fixed case · '+reference,kind.goal,kind.test,purpose.dataset.person+' · '+job].filter(Boolean).join('\n'):
       teach?purpose.dataset.teaching:form.dataset.wsFixed;
     const msg=valid?[text.value.trim(),...earlier(),...(work?kept.lines():[]),notes].filter(Boolean).join('\n'):'';
     $('preview').textContent=msg;
@@ -152,7 +153,7 @@ function assignOne(form){
   const controls=()=>[text,...form.querySelectorAll('input,button,select')];
   let saved=false;
   window.addEventListener('beforeunload',event=>{
-    if(!saved&&(JSON.stringify(kept.selection().keep??[])!==JSON.stringify(confirmed??[])||text.value!==text.defaultValue||purpose&&!purpose.selectedOptions[0].defaultSelected||[...form.querySelectorAll('[data-clock] input,[data-reference]')].some(n=>n.value!==n.defaultValue)||[...root.querySelectorAll('[data-ws-line]')].some(el=>el.checked!==el.defaultChecked))){event.preventDefault();event.returnValue=true;}
+    if(!saved&&(JSON.stringify(kept.selection().keep??[])!==JSON.stringify(confirmed??[])||text.value!==text.defaultValue||purpose&&!purpose.selectedOptions[0].defaultSelected||preciseEdited(form)||[...root.querySelectorAll('[data-ws-line]')].some(el=>el.checked!==el.defaultChecked))){event.preventDefault();event.returnValue=true;}
   });
   window.addEventListener('pageshow',event=>{
     if(!event.persisted)return;

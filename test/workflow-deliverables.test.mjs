@@ -147,6 +147,88 @@ test('a producer rehearsal binds both teams, commits once and keeps notes off th
   assert.throws(()=>book.save(p,{source,stamp}));
 });
 
+test('every Studio role can choose between two protected options and the recommendation stands on its own',async t=>{
+  const {s,p}=await localCrewHost(t,'board',false,'mission');
+  const {individualPlan,prepared}=await import('../src/workspace/store.mjs');
+  const {produceContribution,readContribution}=await import('../src/workspace/contribution.mjs');
+  const optionA='Start with a silent close-up.',optionB='Give the player control at the door.';
+  const need={type:'compare',optionA,optionB},brief='Which opening gets us playing faster?';
+  for(const role of [...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])]){
+    const input={key:'solo',role:role.id,brief,need};
+    const plan=individualPlan(role.id,brief,false,need);
+    assert.deepEqual(prepared(plan),input);
+    const record=s.workflows.save(p,{request:randomUUID(),parent:null,plan:input});
+    const draft=studioWorkReview(s,p,'workflow.'+record.id);
+    assert.deepEqual(draft.locked[role.id],{optionA,optionB});
+    assert.equal(draft.shapes[role.id],'compareRequest');
+    for(const option of [optionA,optionB])assert.equal(draft.question.split(option).length,2);
+  }
+  const plan={key:'solo',role:'editor',brief,need};
+  const kept=s.workflows.save(p,{request:randomUUID(),parent:null,plan});
+  assert.throws(()=>s.workflows.save(p,{request:randomUUID(),parent:kept.id,plan:{key:'decisions',values:[['editor','pick','A']]}}),{status:400});
+  const role=findSpecialist('editor'),skill=roleSkill(role.id).pin;
+  const approved={role:role.id,shape:'compareRequest',ask:'Choose one option.',shared:brief,fixed:{optionA,optionB}};
+  const props={role,skill,work:{roleId:role.id},guides:[],digest:fingerprint,connected:true};
+  const report=extra=>produceContribution({...props,approved,model:fixture(async({format,messages})=>{
+    assert.deepEqual(format.properties.pick.enum,['A','B','Need input']);
+    assert.deepEqual(JSON.parse(messages[1].content).alternatives,{A:optionA,B:optionB});
+    assert.ok(!format.required.includes('optionA')&&!format.required.includes('optionB'));
+    return respond({...Object.fromEntries(format.required.map(k=>[k,textFor(k)])),...extra});
+  })});
+  for(const [pick,label] of [['A','A · '+optionA],['B','B · '+optionB],['Need input','Need input']]){
+    const {answer,data}=await report({pick});
+    const {contribution}=data;
+    assert.deepEqual(contribution.held,['optionA','optionB']);
+    assert.equal(contribution.fields.pick,label);
+    const row={role:role.id,shape:'compareRequest',answer,state:'completed',fixed:JSON.stringify(approved.fixed),result:JSON.stringify(data)};
+    assert.equal(readContribution(row).fields.pick,label);
+    assert.equal(readContribution({...row,fixed:null}),null);
+    contribution.fields.pick='A · '+optionB;
+    assert.equal(readContribution({...row,answer:answer.replace(label,contribution.fields.pick),result:JSON.stringify(data)}),null);
+  }
+  for(const extra of [{pick:'A and B'},{pick:'C'},{pick:'B',optionB:'Replace both.'}])await assert.rejects(report(extra));
+  for(const wrong of [{optionA:''},{optionA:null},{optionA:optionB.toUpperCase()},{optionA:'two\nlines'},
+    {optionB:' leading'},{optionB:'a'.repeat(145)},{optionB:'Need input'},{optionB:'A\u202eb'},{other:1}])
+    assert.throws(()=>individualPlan(role.id,brief,false,{...need,...wrong}),{status:400});
+  assert.equal(s.missions.list(p,10).length,0);
+});
+
+test('compare two options previews exactly, switches purpose cleanly and returns a private editable copy',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
+  const {s,p}=await localCrewHost(t,'board',false,'mission');
+  const need={type:'compare',optionA:'Stay on <the face>.',optionB:'Go to the doorway.'};
+  const input={key:'solo',role:'continuity-editor',brief:'Preserve the reaction.',need};
+  const {id}=s.workflows.save(p,{plan:input,parent:null,request:randomUUID()});
+  const {page,errors}=await visit(t,s,p,id,true);
+  await page.getByRole('link',{name:'Edit a copy of these options'}).tap();
+  await page.waitForURL(u=>u.searchParams.has('from'));
+  const get=key=>page.locator('[data-ws-'+key+']');
+  await get('size').filter({hasText:/\/ 1600/u}).waitFor();
+  const a=page.locator('[data-option=A]'),b=page.locator('[data-option=B]');
+  const save=get('solo').locator('button[value=save]');
+  assert.equal(await a.inputValue(),need.optionA);
+  assert.equal(await b.inputValue(),need.optionB);
+  assert.equal(await get('preview').textContent(),studioWorkReview(s,p,'workflow.'+id).question);
+  await b.fill(need.optionA.toUpperCase());
+  assert.ok(await save.isDisabled());
+  await b.fill('Cut to the hand.');
+  await get('purpose').selectOption('choice');
+  assert.ok(await a.isHidden()&&await b.isHidden());
+  assert.doesNotMatch(await get('preview').textContent(),/the face|hand\.|Keep ·/u);
+  await get('purpose').selectOption('compare');
+  assert.equal(await b.inputValue(),'Cut to the hand.');
+  const message=await get('preview').textContent();
+  await save.tap();
+  await page.waitForURL(/\/workspace\/[a-f0-9-]{36}$/u);
+  const child=s.workflows.open(p,page.url().split('/').at(-1));
+  assert.equal(child.parent,id);
+  assert.equal(child.plan.need.optionB,'Cut to the hand.');
+  assert.equal(s.workflows.open(p,id).plan.need.optionB,need.optionB);
+  assert.equal(studioWorkReview(s,p,'workflow.'+child.id).question,message);
+  assert.equal(s.missions.list(p,10).length,0);
+  assert.deepEqual(errors,[]);
+});
+
 test('every specialist can review a fixed case while Studio retains the reference outside the editable fields',async t=>{
   const {s,p}=await localCrewHost(t,'board',false,'mission');
   const {prepared,individualPlan}=await import('../src/workspace/store.mjs');
@@ -6035,6 +6117,14 @@ test('a reply from a conversation quotes exact proposal fields and preserves an 
   await director.locator('.tk-answer input').first().check();
   await director.locator('button.tk-direct').tap();
   assert.equal(await el('who').inputValue(),'creative-director');
+  await el('wish').selectOption('compare');
+  const changed=()=>page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
+  const first=page.locator('[data-option=A]');
+  await first.fill('Hold on the reaction.');
+  assert.equal(await el('text').inputValue(),'');
+  assert.equal(await changed(),true);
+  await first.fill('');
+  assert.equal(await changed(),false);
   await el('wish').selectOption('learn');
   await el('quote').tap();
   assert.equal(await el('text').inputValue(),plan.brief);

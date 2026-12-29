@@ -3,11 +3,12 @@ import {decisionFields,instruction,lockLimit} from './decisions.mjs';
 export function decisionsPanel({entry,room},e){
   const {plan,id}=entry;
   const choices=decisionFields(plan);
+  const protectedQuestion=['compare','review'].includes(plan.need?.type);
   return `<section class="ws-fixed" id="creator-fields">
     ${plan.locks?`<h2>Fixed by you</h2>
       <ul data-ws-protected>${plan.locks.map(f=>`<li><span>${e(f.author)} · ${e(f.label)}</span>
         <strong dir="auto">${e(f.value)}</strong></li>`).join('')}</ul>`:''}
-    <details>
+    ${protectedQuestion?'<p class="ws-caption">Edit a copy of the question to change these inputs. The specialist makes the recommendation.</p>':`<details>
       <summary>${plan.locks?'Change fixed fields':'Keep exact words in the crew’s draft'}</summary>
       <p>Add a name, line or rule that the specialist must use exactly. Studio fills that field for them. Leave the rest blank for the specialist.</p>
       <p class="ws-caption">The fixed words are shared with all recipients, even for separate replies. Other fields are proposals. Check them for contradictions. You can edit your own work later.</p>
@@ -36,6 +37,6 @@ export function decisionsPanel({entry,room},e){
         </div>
         <p role="alert"></p>
       </form>
-    </details>
+    </details>`}
   </section>`;
 }
