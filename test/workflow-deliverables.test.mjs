@@ -898,6 +898,67 @@ test('all Studio roles can draft usable material separately from their placement
   assert.equal(s.missions.list(p,1).length,0);
 });
 
+test('every specialty can use a second opinion and get the same draft back with one recommendation',async t=>{
+  const {s,p,runner}=await localCrewHost(t,'board',false,'mission');
+  const {draftRound}=await import('../src/workspace/draft-round.mjs');
+  const {workflowCatalog}=await import('../src/workspace/suggest.mjs');
+  const {people}=workflowCatalog();
+  for(const {id,peerId} of people){
+    assert.equal(peerId,roleSkill(id).peerId);
+    assert.ok(id!==peerId&&people.some(person=>person.id===peerId),id);
+    const lineup=s.workflows.lineups.save(p,{request:randomUUID(),kind:'custom',title:'Make a draft',piece:null,
+      brief:'Give me a short description of the change.',...draftRound(id,peerId)});
+    const room=s.producer.room(p,lineup,runner);
+    assert.equal(room.advice,undefined);
+    assert.deepEqual(room.combined?.links,[
+      {position:2,after:{position:1,fields:[{role:id,field:'material'}]}},
+      {position:3,after:{sources:[{position:1,role:id,field:'material'},{position:2,role:peerId,field:'pick'}]}}
+    ],id);
+  }
+  assert.equal(s.missions.list(p,5).length,0);
+});
+
+test('a profile starts a private drafting round, swaps reviewers and previews the exact review gates on a phone',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
+  const {s,p,runner}=await localCrewHost(t,'board',false,'mission');
+  const {page,errors}=await visit(t,s,p,'lineups?pair=npc-writer',true,undefined,runner);
+  const ln=key=>page.locator('[data-ln-'+key+']');
+  const round=key=>page.locator('[data-round-'+key+']');
+  const pr=key=>page.locator('[data-pr-'+key+']');
+  await page.setViewportSize({width:320,height:780});
+  await round('reviewer').locator('option').first().waitFor({state:'attached'});
+  assert.equal(await round('reviewer').inputValue(),roleSkill('npc-writer').peerId);
+  assert.match(await ln('duties').innerText(),/first version/);
+  assert.match(await ln('duties').innerText(),/Revise/);
+  const brief='Write one line heard before the ferry leaves.';
+  await ln('brief').fill(brief);
+  await round('find-reviewer').fill('npc-writer');
+  assert.ok(await round('use').isDisabled());
+  await round('find-reviewer').fill('Voice Specialist');
+  await round('reviewer').selectOption('voice-specialist');
+  await round('use').tap();
+  assert.equal(await ln('item').nth(1).getAttribute('data-ln-item'),'@voice-specialist');
+  await ln('undo').tap();
+  assert.equal(await ln('item').nth(1).getAttribute('data-ln-item'),'@'+roleSkill('npc-writer').peerId);
+  await ln('round').locator('summary').first().tap();
+  await round('use').tap();
+  assert.equal(await ln('brief').inputValue(),brief);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await ln('save').tap();
+  await pr('round').waitFor();
+  assert.equal(await pr('pick').first().isChecked(),false);
+  await pr('join').tap();
+  const choices=await pr('field').evaluateAll(els=>els.map(el=>el.value).filter(Boolean).map(x=>JSON.parse(x).field));
+  assert.deepEqual(choices,['material','material','pick']);
+  await pr('review').last().check();
+  assert.match(await pr('linked').textContent(),/review before step 3/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await pr('clear').tap();
+  assert.equal(await pr('pick').first().isChecked(),false);
+  assert.equal(s.missions.list(p,5).length,0);
+  assert.deepEqual(errors,[]);
+});
+
 test('a draft comparison preserves the exact source, handles repeats and never treats punctuation as another word',async()=>{
   const {compareDrafts}=await import('../src/workspace/draft-comparison.mjs');
   const all=spans=>spans.map(s=>s.text).join('');

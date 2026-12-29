@@ -8489,6 +8489,7 @@ function specialistSkillPanel(base, role) {
     </div></div>
     <div class="review"><h3>Suggested handoff</h3><p>${e(skill.handoff)}</p>
       ${next ? `<a href="${base}/team/${e(next.id)}#skill-inputs">See how ${e(next.name)} would use it →</a>` : ''}
+      ${next ? `<p><a href="${base}/workspace/lineups?pair=${e(role.id)}">Draft, review, revise with ${e(next.name)} →</a></p>` : ''}
     </div>
     ${reference ? `<details class="review skill-source"><summary>Local reference · ${e(reference.title)}</summary>
       <p>${e(reference.note)}</p><p class="muted">These examples are for reading. Check settings against your project version.

@@ -63,8 +63,8 @@ const index=Array.from(workflows.values(),w=>{
 
 export function roster(){
   return people.map(({id,name,team})=>{
-    const {title,purpose,check}=roleSkill(id);
-    return {id,name,team,aliases:roleAliases(findSpecialist(id)),lead:leads.has(id),title,purpose,check,fields:promised(craftId(id))};
+    const {title,purpose,check,peerId}=roleSkill(id);
+    return {id,name,team,peerId,aliases:roleAliases(findSpecialist(id)),lead:leads.has(id),title,purpose,check,fields:promised(craftId(id))};
   });
 }
 

@@ -6,6 +6,11 @@ import {productionRoute} from './production-route.mjs';
 // supply one craft decision and a handoff in their own words.
 function offer(row){
   if(row.key.startsWith('@')){
+    const selected=row.plan?.need?.type;
+    if(selected==='make'||selected==='choice'){
+      const field=selected==='make'?'material':'pick';
+      return row.options.filter(o=>o.role===row.key.slice(1)&&o.field===field);
+    }
     const result=row.options.find(o=>o.role===row.key.slice(1)&&!['check','handoff'].includes(o.field));
     const next=row.options.find(o=>o.role===row.key.slice(1)&&o.field==='handoff');
     return result&&next?[result,next]:[];

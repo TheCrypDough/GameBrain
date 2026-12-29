@@ -121,8 +121,8 @@ async function exercise(t, native) {
       if (process.platform !== 'win32' || isolatedTurns !== 1) return client;
       return { ...client, async stop() {
         await client.stop();
-        // A process with this working directory holds a Windows lock for a moment.
-        const holder = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 150)'],
+        // Keep the empty root locked longer than the normal 1.5 s cleanup.
+        const holder = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 2100)'],
           { cwd: options.cwd, windowsHide: true, stdio: 'ignore' });
         await once(holder, 'spawn');
       } };

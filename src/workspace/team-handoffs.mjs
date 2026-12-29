@@ -1,5 +1,6 @@
 import {workflows} from './workflows.mjs';
 import {startingTeams} from './starting-teams.mjs';
+import {isDraftRound} from './draft-round.mjs';
 import {productionRoute} from './production-route.mjs';
 import {passage} from './handoff.mjs';
 import {specialistMessageLimit} from '../specialist-conversations.mjs';
@@ -150,8 +151,11 @@ function requestLimit(row,fields){
 // Keep complete pairs (a choice and its consequence, both branches
 // or a test and recovery). Never shorten a message or drop an input.
 export function teamHandoffs(rows,fits){
-  if(rows.length<3||rows.some((r,i)=>!r.stamp||r.position!==i+1||r.plan.need||r.plan.teach||r.plan.meeting))return;
-  const spec=orderFor(rows);
+  if(rows.length<3||rows.some((r,i)=>!r.stamp||r.position!==i+1||r.plan.teach||r.plan.meeting))return;
+  const pair=isDraftRound(rows.map(row=>row.key),rows.map(row=>row.plan.need?.type));
+  if(!pair&&rows.some(row=>row.plan.need))return;
+  const spec=pair?['The second specialist reads just the draft. The first receives that text and the recommendation for a new version. You can hold either handoff for review.',
+    [from(1,'material')],[from(1,'material'),from(2,'pick')]]:orderFor(rows);
   if(!spec||spec.length!==rows.length)return;
   const [why,...wiring]=spec,links=[],steps=[];
   let joins=0,limit=Infinity,bottleneck,needsSpace=false;
@@ -188,7 +192,7 @@ export function teamHandoffs(rows,fits){
   if(!joins)return;
   if(needsSpace){
     if(limit<1||rows.some(r=>r.work))return;
-    return {why,steps,joins,limit,bottleneck,needsSpace};
+    return {why,steps,joins,limit,bottleneck,needsSpace,...(pair&&{pair:true})};
   }
-  return {why,links,steps,joins,limit,bottleneck};
+  return {why,links,steps,joins,limit,bottleneck,...(pair&&{pair:true})};
 }

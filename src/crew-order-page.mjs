@@ -1,11 +1,17 @@
 import {gzipSync} from 'node:zlib';
+import {studioLeadership,specialistTeams} from './specialist-roster.mjs';
+import {roleSkill} from './role-skills.mjs';
 import {workflows} from './workspace/workflows.mjs';
 import {startingTeams} from './workspace/starting-teams.mjs';
 import {labels,stepLimit} from './workspace/paths.mjs';
 import {orderControls} from './workspace/order-page.mjs';
 
 const orders=startingTeams(workflows.values()).map(({key,kind,title,steps,ask,check})=>[key,kind,title,steps,ask,check]);
-const data=gzipSync(JSON.stringify([orders,labels,stepLimit]),{level:9}).toString('base64');
+// The same sorted IDs exist in the script-free roster. Encode one index
+// per person to keep the offline download small.
+const seats=[...studioLeadership,...specialistTeams.flatMap(t=>[t.lead,...t.specialists])].map(role=>role.id).sort();
+const peers=seats.map(id=>seats.indexOf(roleSkill(id).peerId));
+const data=gzipSync(JSON.stringify([orders,labels,stepLimit,peers]),{level:9}).toString('base64');
 
 export function offlineOrders(){
   return `<details id="team-production" hidden data-orders="${data}">
@@ -25,6 +31,11 @@ export function offlineOrders(){
     </div>
     <label>Add a workflow or person<select data-po-extra></select></label>
     <button type="button" data-po-add>Add step</button>
+    <div data-po-pair hidden>
+      <label>Second opinion from<select data-po-reviewer></select></label>
+      <button type="button" data-po-round>Draft, review, revise</button>
+      <p>Replaces your order with three steps. The first person revises after the review. Studio adds editable starting directions.</p>
+    </div>
     ${orderControls()}
   </details>`;
 }

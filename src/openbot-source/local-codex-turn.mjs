@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, rmdir } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { join } from 'node:path';
 import { openCodexStdio } from './codex-stdio.mjs';
 import { startReadOnlySession, textTurn } from './read-only-session.mjs';
@@ -21,6 +22,32 @@ function settings(model, port) {
     '-c', `model=${JSON.stringify(model)}`, '-c', 'model_context_window=8192', '-c', 'model_auto_compact_token_limit=7000',
     '--disable', 'plugins', '--disable', 'shell_tool', '--disable', 'unified_exec', '--disable', 'multi_agent',
     '--disable', 'skill_mcp_dependency_install'];
+}
+
+export class TurnCleanupError extends Error {
+  constructor(cause) {
+    super('Could not clear the isolated Codex turn directory.', { cause });
+  }
+}
+
+// A Windows subprocess may hold its old working directory after the
+// protocol has closed. Once recursive removal reaches the root, only
+// retry that empty directory. Never revisit its contents or the model.
+async function clearTurn(scratch) {
+  try {
+    await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  } catch (cause) {
+    if (process.platform !== 'win32' || cause.code !== 'EBUSY' || cause.syscall !== 'rmdir' || cause.path !== scratch) throw cause;
+    for (const ms of [250, 500, 750, 1000, 1500, 2000, 2000]) {
+      await delay(ms);
+      try { await rmdir(scratch); return; }
+      catch (error) {
+        if (error.code === 'ENOENT') return;
+        if (error.code !== 'EBUSY') throw error;
+      }
+    }
+    throw cause;
+  }
 }
 
 export async function runLocalCodexTurn({ scratchRoot, executable, model, prompt, instructions, produceEvents,
@@ -52,10 +79,8 @@ export async function runLocalCodexTurn({ scratchRoot, executable, model, prompt
       await modelBridge?.stop();
     } finally {
       try { await client?.stop(); } finally {
-        // Windows may release a handle just after Codex exits. Retry only removal,
-        // never the model call. Fail closed on a lasting lock.
-        try { await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
-        catch (cause) { throw new Error('Could not clear the isolated Codex turn directory.', { cause }); }
+        try { await clearTurn(scratch); }
+        catch (cause) { throw new TurnCleanupError(cause); }
       }
     }
   }
