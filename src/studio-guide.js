@@ -92,6 +92,11 @@
     ['Give them one question', 'For example, which idea would you try with the sound off? The original brief stays out of this request.', '[data-lr-question]'],
     ['Read each request', 'The preview shows every excerpt and the person receiving it. Saving creates a lineup. Start work from the Producer room after checking the models.', '[data-lr-preview]']
   ]);
+  if (find('[data-brief-check]')) add('Compare suggestions with your brief', [
+    ['Check the order', 'Open the shared suggestions. Compare who acts and what happens first with your original brief. A timing or approval hint is just a word to check.', '[data-ws-shared] summary'],
+    ['Keep the useful parts', 'Leave out any suggestions that change the idea. You can add one line for the team about what must stay true.', '[data-brief-check]'],
+    ['Read the new version', 'Saving makes a separate assignment. Review it before sending. Existing missions keep their original instructions.', '[data-brief-save]']
+  ]);
   if (find('[data-dc]')) add('Call across departments', [
     ['Start with one question', 'Each specialist gets this brief with a different assignment. If one person needs to read another answer first, plan a collaboration instead.', '[data-dc-brief]'],
     ['Choose who starts', 'Try Leads for a first direction or search for a craft. The selection survives filtering. Open an assignment to read its request.', '[data-dc-view]'],

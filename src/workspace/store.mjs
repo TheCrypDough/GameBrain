@@ -15,7 +15,8 @@ import {lineupWriter} from './lineup-transaction.mjs';
 import {crewLineups} from './lineup-store.mjs';
 import {protectFields,instruction,lockedValues,triples} from './decisions.mjs';
 import {sequencePlan,incoming,connectionFields,inputsFor} from './sequence.mjs';
-import {passage,sourceParts,selectedParts} from './handoff.mjs';
+import {passage,sourceParts,selectedParts,sourceKey} from './handoff.mjs';
+import {protectedInput} from './brief-check.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError,required} from '../studio-fields.mjs';
 import {guidedCrewLimit} from '../creative-guide.mjs';
@@ -312,6 +313,28 @@ export function projectWorkflows(db,write,project,revision){
     check(token!==undefined&&uuid(body?.stage?.id));
     return writePlan(p,body,token,undefined,true);
   }
+  function reviewInputs(p,parent,input,prior){
+    fields(input,'key','drop','direction');
+    check(parent!==null&&typeof input.direction==='string','Choose the assignment to review.');
+    const source=open(p,parent);
+    check(!source.revised||prior,changeMessage,409);
+    const plan={...source.plan};
+    check(plan.inputs?.length,'Choose an assignment with shared details.');
+    const removed=selectedParts(plan.inputs,input.drop);
+    check(!removed.some(protectedInput),'Keep creator wording and directions with this request.');
+    const keys=new Set(removed.map(sourceKey));
+    plan.inputs=plan.inputs.filter(row=>!keys.has(sourceKey(row)));
+    if(!plan.inputs.length)delete plan.inputs;
+    if(input.direction){
+      check(!plan.correction,'This request already has a correction. Review it in the new version.');
+      const text=clean(input.direction,'Direction',correctionLimit);
+      check(!/[\r\n\t]/u.test(text),'Put the direction on one line.');
+      plan.correction={text};
+    }
+    check(draft(plan).question.length<=specialistMessageLimit,'Shorten the direction to fit the shared message.');
+    return plan;
+  }
+
   function writePlan(p,body,transaction,cinema,joining=false){
     return lineupWriter(db,write,transaction)(()=>{
       project(p);
@@ -334,6 +357,9 @@ export function projectWorkflows(db,write,project,revision){
         check(!Object.hasOwn(body,'stage'),'Open a separate meeting before the next step.');
         plan=inviteDepartments(body.plan,project(p).media);
         check(draft(plan).question.length<=specialistMessageLimit,'Shorten the question for this meeting.');
+      }else if(body.plan?.key==='review-inputs'){
+        check(!Object.hasOwn(body,'stage')&&!cinema&&!joining,'Save the comparison outside the lineup.');
+        plan=reviewInputs(p,parent,body.plan,prior);
       }else if(body.plan?.key==='decisions'){
         fields(body.plan,'key','values');
         check(parent!==null,'Choose a workflow for these decisions.');
@@ -650,7 +676,10 @@ export const workflowReview={
     const steps=sequence?sequence.slice(1).map(row=>findSpecialist(row.id).name+' receives · '+incoming(row)):[];
     const nextJobs=plan.meeting?.jobs;
     const routes=nextJobs?.length&&review.crew.includes('main-studio-agent')&&!plan.locks?.some(f=>f.role==='main-studio-agent'&&f.key==='route');
-    return {title,version,lead,...review,shapes,...(plan.correction?.omit&&{omit:plan.correction.omit}),...(routes&&{nextJobs}),...(sequence&&plan.meeting?.all&&{fullStudio:true}),...(plan.locks&&{locked:lockedValues(plan.locks)}),...(sequence&&{sequence}),...(plan.timing&&{timing:plan.timing}),...(plan.pace&&{pace:plan.pace}),
+    return {title,version,lead,...review,shapes,
+      ...(plan.inputs?.length&&plan.brief&&{creatorBrief:plan.brief,
+        ...(plan.correction&&{creatorCorrection:prefix+plan.correction.text})}),
+      ...(plan.correction?.omit&&{omit:plan.correction.omit}),...(routes&&{nextJobs}),...(sequence&&plan.meeting?.all&&{fullStudio:true}),...(plan.locks&&{locked:lockedValues(plan.locks)}),...(sequence&&{sequence}),...(plan.timing&&{timing:plan.timing}),...(plan.pace&&{pace:plan.pace}),
       link:'/workspace/'+id,reopen:'Return to this workflow',
       assembly:[goal,...(routes?['Main can recommend one of these makers for the next step.',
         ...nextJobs.map(([id,task])=>findSpecialist(id).name+' · '+task)]:[]),...(plan.locks??[]).map(instruction),[lead,...review.crew].filter(Boolean).map(r=>findSpecialist(r).name).join(' → '),...steps,test],

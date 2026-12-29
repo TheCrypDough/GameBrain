@@ -1,5 +1,6 @@
 import {preciseControls} from './precise-client.mjs';
 import {correctBrief} from './correction-client.mjs';
+import {compareInputs} from './brief-check-client.mjs';
 import {connectionPicker} from './connections/picker.mjs';
 import {crewPreview} from './connections/preview.mjs';
 import {invite,carryMeeting} from './meeting-client.mjs';
@@ -674,6 +675,7 @@ if(meeting)invite(meeting,path,request,root.dataset.wsId);
 const carry=root.querySelector('[data-mt-carry]');
 if(carry)carryMeeting(carry);
 correctBrief(root,path,request);
+compareInputs(root,path,request);
 if($('protect'))protect($('protect'));
 if($('sequence'))connectCrew($('sequence'));
 if($('decision')){

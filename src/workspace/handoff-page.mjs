@@ -1,4 +1,5 @@
 import {approvalNotice} from './claims.mjs';
+import {protectedInput,checkTopics} from './brief-check.mjs';
 import {findSpecialist,specialistTeams,studioLeadership} from '../specialist-roster.mjs';
 import {sourceKey,passage} from './handoff.mjs';
 
@@ -58,11 +59,35 @@ export function chooseParts({parts,copy,previous,picked,relay},base,e){
   </section>`;
 }
 
-export function showParts(plan,base,e){
+export function showParts(plan,base,e,id,revised){
   if(!plan.inputs)return '';
+  const text=[plan.brief,plan.correction?.text,...(plan.locks??[]).map(f=>f.value),...(plan.directions??[]).map(d=>d.direction)].join('\n');
+  const topics=plan.inputs.map(part=>checkTopics(part,text));
+  const flags=[...new Set(topics.flat())];
+  const editable=id&&!revised&&plan.inputs.some(part=>!protectedInput(part));
+  const rows=plan.inputs.map((part,i)=>{
+    const title=part.author+' · '+part.label+origin(part)+(part.sheet?' · v'+part.sheet.version:'');
+    return `<article>
+      ${part.source?.position?`<a href="${base}/workspace/${part.source.workflow}">Step ${part.source.position}</a> · `:''}${sourceLink(part,base,e,title)}
+      <p class="ws-pre" dir="auto">${e(part.value)}</p>
+      ${topics[i].length?`<small>Check ${topics[i].join(', ')} against your brief</small>`:''}
+      ${!editable?'':protectedInput(part)?'<span class="ws-caption">Your direction stays with the assignment.</span>':
+      `<label><input type="checkbox" value="${e(sourceKey(part))}" data-brief-drop aria-label="Leave out ${e(title)}">Leave out of the next version</label>`}
+    </article>`;
+  }).join('');
   return `<details class="ws-shared" data-ws-shared>
-    <summary>${plan.inputs.some(p=>p.sheet)?'Shared details':'Shared proposals'} · ${plan.inputs.length}</summary>
-    ${plan.inputs.map(part=>`<p class="ws-pre" dir="auto">${part.source?.position?`<a href="${base}/workspace/${part.source.workflow}">Step ${part.source.position}</a> · `:''}${sourceLink(part,base,e,part.author+' · '+part.label+origin(part)+(part.sheet?' · v'+part.sheet.version:''))}
-${e(part.value)}</p>`).join('')}
+    <summary>${plan.inputs.some(p=>p.sheet)?'Shared details':'Shared proposals'} · ${plan.inputs.length}${flags.length?` <small>Check ${flags.join(', ')}</small>`:''}</summary>
+    ${editable?`<form data-brief-check="${e(id)}" autocomplete="off">
+      <h3>Compare to your brief</h3>
+      <p class="ws-caption">Save a separate version with the same assignments. The lineup and existing missions stay as they are. Nothing is sent.</p>
+      ${flags.length?'<p class="ws-caption">Hints point to English words about input, time, spending or approval. Read the full suggestions before deciding.</p>':''}
+      ${rows}
+      ${plan.correction?`<p dir="auto">Keep your correction · ${e(plan.correction.text)}</p>`:
+        `<label>What must stay true? <span class="ws-caption">Optional · shared with the team</span>
+          <input type="text" data-brief-direction maxlength="280" dir="auto"></label>`}
+      <p data-brief-state role="status"></p>
+      <div class="ws-line"><button class="ws-main" data-brief-save disabled>Save new version</button>
+        <button type="button" data-brief-undo hidden>Reset choices</button></div>
+    </form>`:rows}
   </details>`;
 }

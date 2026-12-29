@@ -15,6 +15,7 @@ import {landKind,originalLand} from '../src/landscape/plan.mjs';
 import {limitReason,proposal} from '../src/figure/stage-options.mjs';
 import {workDestination} from '../src/workspace/pulse.mjs';
 import {sourceKey} from '../src/workspace/handoff.mjs';
+import {checkTopics} from '../src/workspace/brief-check.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -776,6 +777,98 @@ test('a Producer waits for every selected team in the same call, then receives t
   assert.equal(s.missions.list(p,10).length,3);
 });
 
+test('brief hints identify language for review and never treat a fixed direction as an approval',()=>{
+  const part={value:'Tap a button. The approved schedule is 2 days. Budget $20.'};
+  assert.deepEqual(checkTopics(part,'A story.'),['player input','schedule','spending','approval']);
+  assert.deepEqual(checkTopics(part,'Use a gamepad with a budget and a deadline.'),['approval']);
+  assert.deepEqual(checkTopics({...part,fixed:true},''),[]);
+  assert.deepEqual(checkTopics({value:'Wait for successful input.'},'Watch the motion.'),['player input']);
+  assert.deepEqual(checkTopics({value:'After frame 24.'},'Turn at the cut.'),['timing']);
+  assert.deepEqual(checkTopics({value:'At 00:01.'},'Hold for 1 second.'),[]);
+  assert.deepEqual(checkTopics({...part,sheet:{id:'s'},direction:true},''),[]);
+});
+
+test('compare keeps attribution and author direction outside the active lineup and shares only the selected proposal',async t=>{
+  const {s,p,run,room,submit,packets}=await mergeFixture(t,'yolo');
+  submit();
+  await run();
+  const original=room().rows[2].work.id;
+  const get=()=>s.workflows.open(p,original).plan;
+  const plan=get(),[one,two]=plan.inputs.map(sourceKey);
+  const direction='Show the response after the signal.';
+  const body={request:randomUUID(),parent:original,plan:{key:'review-inputs',drop:[one],direction}};
+  const save=(extra={})=>s.workflows.save(p,{...body,...extra});
+  const outside=s.createProject({media:'film',title:'Another',creator:'Studio',description:'No crossover.'});
+  assert.throws(()=>s.workflows.save(outside,body),{status:404});
+  assert.throws(()=>save({stage:{}}),{status:400});
+  for(const bad of [{drop:[]},{drop:[one,one]},{direction:true},{direction:'a\nb'},{take:[]},{direction:'a'.repeat(281)}])
+    assert.throws(()=>save({plan:{...body.plan,...bad}}),{status:400});
+  assert.throws(()=>save({plan:{...body.plan,drop:[two+'.changed']}}),{status:409});
+  const fork=save();
+  assert.equal(save().id,fork.id);
+  assert.throws(()=>save({plan:{...body.plan,drop:[two]}}),{status:409});
+  assert.deepEqual(get(),plan);
+  assert.equal(fork.parent,original);
+  assert.equal(room().rows[2].work.id,original);
+  assert.deepEqual(fork.plan.inputs,plan.inputs.slice(1));
+  assert.deepEqual(fork.plan.correction,{text:direction});
+  assert.equal(s.missions.list(p,10).length,3);
+  const omit={key:'review-inputs',drop:[two],direction:''};
+  const remove=change=>save({request:randomUUID(),parent:fork.id,plan:{...omit,...change}});
+  assert.throws(()=>remove({direction:'Overwrite.'}),{status:400});
+  const clean=remove();
+  assert.ok(!Object.hasOwn(clean.plan,'inputs'));
+  assert.deepEqual(clean.plan.correction,fork.plan.correction);
+  const message=studioWorkReview(s,p,'workflow.'+fork.id);
+  const mission=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId:s.missions.scope(p).id,requestId:randomUUID(),
+    roleIds:message.crew,studioWork:message.subject,reviewDraft:message,question:message.question},()=>{});
+  await run();
+  const packet=packets.at(-1);
+  assert.equal(packet.creatorBrief,plan.brief);
+  assert.equal(packet.creatorCorrection,'Creator correction · '+direction);
+  assert.ok(packet.brief.includes(plan.inputs[1].value));
+  assert.ok(!packet.brief.includes(plan.inputs[0].value));
+  for(const id of [original,one,two,mission])assert.ok(!JSON.stringify(packet).includes(id));
+});
+
+test('touch comparison saves one copy after a lost receipt and leaves every original reply accessible',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+  const {s,p,run,room,submit,runner}=await mergeFixture(t,'yolo');
+  submit();
+  await run();
+  const original=room().rows[2].work.id;
+  const plan=s.workflows.open(p,original).plan;
+  const {page,errors}=await visit(t,s,p,original,true,undefined,runner);
+  const panel=page.locator('[data-ws-shared]');
+  await panel.locator('summary').tap();
+  const form=panel.locator('[data-brief-check]');
+  const box=form.locator('[data-brief-drop]').first();
+  await box.tap();
+  await form.locator('[data-brief-undo]').tap();
+  assert.equal(await box.isChecked(),false);
+  const save=form.locator('[data-brief-save]');
+  assert.equal(await save.isDisabled(),true);
+  await box.tap();
+  await form.locator('[data-brief-direction]').fill('Show a silhouette.');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  let saved;
+  await page.route('**/workspace/save',async route=>{
+    const result=await route.fetch();
+    saved=(await result.json()).id;
+    await route.fulfill({json:{}});
+  },{times:1});
+  await save.tap();
+  await form.getByText(/Could not confirm/).waitFor();
+  assert.ok(saved&&await box.isChecked());
+  await save.tap();
+  await page.waitForURL(url=>url.pathname.endsWith('/'+saved));
+  assert.equal(s.workflows.open(p,saved).plan.correction.text,'Show a silhouette.');
+  assert.deepEqual(s.workflows.open(p,saved).plan.inputs,plan.inputs.slice(1));
+  assert.deepEqual(s.workflows.open(p,original).plan,plan);
+  assert.equal(s.missions.list(p,10).length,3);
+  assert.deepEqual(errors,[]);
+});
+
 test('a second source sent back for changes puts the combined request on hold',async t=>{
   const {s,p,submit,room,run}=await mergeFixture(t);
   const {created:[first,second]}=submit();
@@ -1392,6 +1485,16 @@ async function exercise(t,{makeSource,key='characters',ordered=false,live=false,
   assert.doesNotMatch(JSON.stringify(packets),/Private evidence|Private title|Hidden context/);
   return {s,p,plan,mission,saved,packets,results,draft,runner,worker,scopeId};
 }
+
+test('motion instructions keep written durations and cue other actions without inventing a clock',async t=>{
+  const brief='Hold the door for half a minute. Watch the hand release.';
+  const {packets}=await exercise(t,{key:'acting',brief,limit:5});
+  const task=packets.find(packet=>packet.fields?.marker&&packet.fields?.resume);
+  assert.ok(task.brief.includes(brief));
+  assert.match(task.stage,/Keep supplied times and durations exactly/);
+  assert.match(task.stage,/unspecified use the visible action/);
+  assert.doesNotMatch(task.stage,/there is no clock/iu);
+});
 
 test('the writing team works from an earlier choice and credits only the matching later lines',async t=>{
   const from=randomUUID(),target=randomUUID();
@@ -4679,6 +4782,11 @@ test('a brief pins individual edited fields and instructions from one exact shee
   assert.equal(s.workflows.lineups.open(p,lineup).rows[2].work.id,saved.id);
   assert.equal(saved.plan.inputs[0].sheet.version,1);
   assert.equal(saved.plan.inputs[0].direction,true);
+  const review=drop=>s.workflows.save(p,{request:randomUUID(),parent:saved.id,plan:{key:'review-inputs',drop,direction:''}});
+  assert.throws(()=>review(take),{status:400});
+  const partial=review(take.slice(1));
+  assert.deepEqual(partial.plan.inputs,[saved.plan.inputs[0]]);
+  assert.ok(!Object.hasOwn(partial.plan,'collection'));
   assert.equal(saved.plan.inputs[1].direction,undefined);
   assert.equal(saved.plan.inputs[1].author,s.workflowOutputs.open(p,workflow,sheet).links[other.field].name);
   const solo=save({to:'@cinematographer',request:randomUUID()});
