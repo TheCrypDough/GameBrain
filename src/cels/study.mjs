@@ -22,7 +22,7 @@ const mix=(a,b,t)=>'#'+[1,3,5].map(i=>{
   return Math.round(f(a)+(f(b)-f(a))*t).toString(16).padStart(2,'0');
 }).join('');
 
-function surface(size){
+export function surface(size){
   const [w,h]=formats[size],scale=720/Math.min(w,h);
   // Work in units of a 720px short edge, anchored to the centre.
   const width=w*scale,height=h*scale;
@@ -37,7 +37,7 @@ function surface(size){
   return {width,height,marks};
 }
 
-function backdrop(desk,theme){
+export function backdrop(desk,theme){
   const [,dark,shade,,,paper,,sky,haze,hills]=palettes[theme];
   const marks=[],{box,oval,line}=desk.marks(marks);
   const left=-desk.width/2,top=-desk.height/2;

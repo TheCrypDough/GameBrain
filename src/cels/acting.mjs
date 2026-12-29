@@ -1,0 +1,212 @@
+import {blocking,samples,positionAt,actions} from './blocking.mjs';
+import {drawCast} from './cast-drawing.mjs';
+import {renderer,setSize} from './paint.mjs';
+import {exposures} from './model.mjs';
+
+export function acting({root,get,state,locked,apply,stop,notice}){
+  const dialog=root.querySelector('[data-performer]');
+  const el=key=>dialog.querySelector('[data-act="'+key+'"]');
+  const strip=el('strip'),screen=el('screen'),draw=renderer();
+  const sceneKeys=['actor','theme','prop','scenery'];
+  const keys=['action','face','flip','x','lift','note','hold'];
+  let source,plan,sheet,index,kind,art,raf,take,edit;
+  const stack=[];
+  const pause=()=>{
+    cancelAnimationFrame(raf);
+    raf=null;
+    el('play').textContent='Play';
+  };
+  function frame(n){
+    if(!art)return;
+    draw(screen,art.clip,art.insert+n,{paper:true});
+    for(const [i,b] of Array.from(strip.children).entries())
+      b.classList.toggle('current',i===n);
+  }
+  function play(){
+    if(raf){pause();frame(index);return;}
+    const start=performance.now();
+    let last=-1;
+    function tick(now){
+      const i=positionAt(plan,(now-start)/1000);
+      if(last!==i){frame(i);last=i;}
+      raf=requestAnimationFrame(tick);
+    }
+    el('play').textContent='Pause';
+    tick(start);
+  }
+  function remember(){
+    stack.push({kind,index,plan:structuredClone(plan),take:{...take}});
+    if(stack.length>60)stack.shift();
+    el('undo').disabled=false;
+  }
+  function rememberField(field){
+    if(edit!==field){remember();edit=field;}
+  }
+  function select(i,focus=false){
+    pause();
+    index=i;
+    const row=plan.poses[index];
+    for(const key of keys){
+      if(key==='flip')el(key).checked=row[key];
+      else el(key).value=row[key];
+    }
+    el('heading').textContent='Drawing '+(index+1)+' of '+plan.poses.length;
+    edit=null;
+    for(const [i,b] of Array.from(strip.children).entries())b.setAttribute('aria-pressed',String(i===index));
+    if(focus){
+      strip.children[index].focus({preventScroll:true});
+      strip.children[index].scrollIntoView({block:'nearest',inline:'nearest'});
+    }
+    frame(index);
+  }
+  function readings(){
+    el('starter').value=kind;
+    el('fps').value=plan.fps;
+    for(const key of sceneKeys){
+      if(key==='scenery')el(key).checked=take.scenery;
+      else el(key).value=take[key];
+    }
+    el('from').textContent=kind==='sheet'?
+      'From your exposure sheet. Check the movement matched to each note. Edits here leave the original sheet intact.':
+      'Practice sequence. You can replace each pose, move it and change how long it lasts.';
+    const buttons=plan.poses.map((row,i)=>{
+      const b=document.createElement('button');
+      b.type='button';
+      b.append(document.createElement('canvas'),document.createElement('span'));
+      b.onclick=()=>select(i);
+      return b;
+    });
+    strip.replaceChildren(...buttons);
+    select(index);
+    render();
+  }
+  function render(){
+    pause();
+    const rows=plan.poses;
+    const out=el('message');
+    const {fps}=plan;
+    const {frames}=exposures(plan);
+    const total=(frames/fps).toFixed(2);
+    el('duration').textContent=frames+' frames · '+total+' s';
+    el('duplicate').disabled=rows.length>=12;
+    el('drop').disabled=rows.length===1;
+    el('undo').disabled=!stack.length;
+    for(const [i,row] of rows.entries()){
+      const b=strip.children[i];
+      b.setAttribute('aria-label','Drawing '+(i+1)+', '+actions[row.action]+', '+row.hold+' frames');
+      b.lastChild.textContent=(i+1)+' · '+row.hold+'f';
+    }
+    try{
+      art=drawCast(source,plan,take);
+      for(const [i,b] of Array.from(strip.children).entries()){
+        setSize(b.firstChild,source.size,138);
+        draw(b.firstChild,art.clip,i+art.insert,{paper:true});
+      }
+      frame(index);
+      out.textContent=art.insert?'Adds '+rows.length+' drawings after your last pose. Your existing art stays in place.':
+        'Adds ink, color and pose notes to the desk. Save there to keep the result.';
+      if(take.prop!=='none')out.textContent+=rows.some(p=>p.action==='catch')?
+        ' The prop reaches the hand on the first catch.':' Choose Catch to make the prop fall into the hand.';
+    }catch(error){
+      art=null;
+      out.textContent=error.message;
+    }
+    el('play').disabled=el('add').disabled=!art;
+    screen.hidden=!art;
+  }
+  function start(next){
+    const proposed=blocking(next==='sheet'?sheet:samples[next][1]);
+    if(kind)remember();
+    kind=next;
+    index=0;
+    plan=proposed;
+    readings();
+  }
+  function open(requireSheet){
+    if(locked())return;
+    stop();
+    const current=get('plan').value.trim();
+    if(requireSheet&&!current){notice('Enter a timing sheet or choose a proposal.');get('plan').focus();return;}
+    if(source!==state().clip||sheet!==current||!plan){
+      source=state().clip;
+      sheet=current;
+      stack.length=0;
+      kind=null;
+      plan=null;
+      take={actor:'courier',theme:get('scheme').value,prop:'none',scenery:get('scenery').checked};
+      const first=source.poses[0];
+      el('scenery').disabled=!!(source.back.length||source.poses.length>1||first.note||
+        first.paint.length||first.ink.length||first.hold!==2);
+      if(el('scenery').disabled)take.scenery=false;
+      el('starter').options[0].disabled=!current;
+      setSize(screen,source.size,1140);
+      try{start(current?'sheet':'catch');}
+      catch(error){
+        if(requireSheet){notice(error.message);get('plan').focus();return;}
+        start('catch');
+        el('from').textContent=error.message+' Showing practice poses instead.';
+      }
+    }else if(requireSheet&&kind!=='sheet'){
+      try{start('sheet');}catch(error){notice(error.message);get('plan').focus();return;}
+    }else readings();
+    dialog.showModal();
+    dialog.scrollTop=0;
+  }
+  el('starter').onchange=event=>{
+    try{start(event.target.value);}
+    catch(error){el('starter').value=kind;el('message').textContent=error.message;}
+  };
+  for(const key of [...sceneKeys,...keys,'fps']){
+    const input=el(key);
+    input.oninput=()=>{
+      rememberField(input);
+      const row=sceneKeys.includes(key)?take:key==='fps'?plan:plan.poses[index];
+      row[key]=input.type==='checkbox'?input.checked:
+        input.type==='number'||input.type==='range'?input.valueAsNumber:input.value;
+      render();
+    };
+    input.onchange=()=>{edit=null;};
+  }
+  el('duplicate').onclick=()=>{
+    if(plan.poses.length>=12)return;
+    remember();
+    plan.poses.splice(index,0,{...plan.poses[index]});
+    index++;
+    readings();
+    select(index,true);
+  };
+  el('drop').onclick=()=>{
+    if(plan.poses.length<=1)return;
+    remember();
+    plan.poses.splice(index,1);
+    index=Math.min(index,plan.poses.length-1);
+    readings();
+    select(index,true);
+  };
+  el('undo').onclick=()=>{
+    if(!stack.length)return;
+    ({kind,index,plan,take}=stack.pop());
+    readings();
+  };
+  el('reset').onclick=()=>start(kind);
+  el('play').onclick=play;
+  get('direct').onclick=()=>open(false);
+  get('direct-sheet').onclick=()=>open(true);
+  el('add').onclick=()=>{
+    pause();
+    if(!art||locked()||source!==state().clip){
+      el('message').textContent='Go back and reopen Direct poses to check the current drawing.';
+      return;
+    }
+    apply(art.clip,art.insert);
+    if(state().clip!==art.clip)return;
+    dialog.close();
+    if(get('ghost').getAttribute('aria-pressed')==='true')get('ghost').click();
+    get('play').focus();
+    notice('Added '+plan.poses.length+' editable drawings. Play, adjust the holds or use Undo to take them back.');
+  };
+  el('cancel').onclick=()=>dialog.close();
+  dialog.addEventListener('close',()=>{pause();frame(index);});
+  dialog.addEventListener('keydown',event=>event.stopPropagation());
+  document.addEventListener('visibilitychange',()=>{if(dialog.open&&document.hidden){pause();frame(index);}});
+}

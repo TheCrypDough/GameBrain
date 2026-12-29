@@ -1,3 +1,4 @@
+import {acting} from './acting.mjs';
 import {study,actions,palettes,retime} from './study.mjs';
 import {filmPanel} from './movie.mjs';
 import {targetLine,matched} from './target.mjs';
@@ -197,5 +198,6 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,d
     const panel=document.querySelector(link.hash);
     (panel.matches('details')?panel:panel.querySelector('details')).open=true;
   };
+  acting({root,get,state,locked:()=>busy||drawing(),apply,stop,notice});
   return {update,locked:()=>busy};
 }
