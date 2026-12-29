@@ -6,11 +6,15 @@ const meeting=[
   ['interrupt','Conversation interrupted'],['offline','Switch to the offline reply']
 ];
 const promise=[...meeting,['promise','Make the promise'],['return','Hear the changed reply'],['forget','Clear the promise']];
+const landscape=[
+  ['takeoff','First takeoff'],['landing','First landing'],['lens','First lens change'],
+  ['stop-1','Reach the first stop'],['stop-2','Reach the second stop'],['stop-3','Complete the route']
+];
 export const levelEvents={
-  landscape:[
-    ['takeoff','First takeoff'],['landing','First landing'],['lens','First lens change'],
-    ['stop-1','Reach the first stop'],['stop-2','Reach the second stop'],['stop-3','Complete the route']
-  ],
+  landscape,
+  walkvisit:[...landscape,...meeting],
+  walkpromise:[...landscape,...promise],
+  walkerrand:[...landscape,...promise,['kept','Reach the last required beacon']],
   visit:meeting,
   promise,
   errand:[...promise,['kept','Reach the last required beacon']],

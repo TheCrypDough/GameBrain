@@ -75,9 +75,9 @@ export function landscapeScene(canvas){
       trees.visible=plants.length>0;
       trees.geometry=!trees.visible?new T.BufferGeometry():surface==='classic'?woodland(plants):canopy(plants,surface);
     },
-    render({data,plan,grid,state,view,style,compare=false,subject}){
+    render({data,plan,grid,state,view,style,compare=false,subject,guest}){
       light(u,data,plan,state);
-      performer?.draw(subject,u);
+      performer?.draw(subject,u,guest);
       const actor=subject?.player;
       if(actor?.swimming)u.swimmer.value.set(actor.east,-actor.north,actor.up-1.1-plan.water,1);
       else u.swimmer.value.w=0;

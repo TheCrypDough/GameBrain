@@ -417,7 +417,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
   'environment-plants.mjs','landscape/camera.mjs','landscape/grid.mjs','landscape/heightmap.mjs','landscape/plan.mjs',
-  'landscape/trip.mjs','landscape/trip-controls.mjs','landscape/stride.mjs','landscape/traveller.mjs','landscape/shots.mjs','landscape/shot-desk.mjs','landscape/move-design.mjs','landscape/camera-proposals.mjs','landscape/traversal.mjs','landscape/compass.mjs',
+  'landscape/trip.mjs','landscape/trip-controls.mjs','landscape/meeting.mjs','landscape/partner.mjs','landscape/escort.mjs','landscape/stride.mjs','landscape/traveller.mjs','landscape/shots.mjs','landscape/shot-desk.mjs','landscape/move-design.mjs','landscape/camera-proposals.mjs','landscape/traversal.mjs','landscape/compass.mjs',
   'landscape/versions.mjs','landscape/movie-client.mjs','landscape/brief.mjs','landscape/mesh.mjs','landscape/ground-color.mjs','landscape/kit.mjs','landscape/model.mjs','landscape/surfaces.mjs','landscape/canopy.mjs','landscape/light.mjs','landscape/scene.mjs','landscape/direction.mjs','landscape/finish-client.mjs','landscape/client.mjs',
   'blocks/volume.mjs','blocks/palette.mjs','blocks/surface.mjs','blocks/vox.mjs',
   'quest/track.mjs','quest/rules.mjs','quest/rehearse.mjs','quest/atlas.mjs','quest/play.mjs','quest/client.mjs',
@@ -437,7 +437,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'figure/payoff-roles.mjs','figure/payoff-client.mjs',
   'figure/branch-client.mjs','figure/branch-rules.mjs','figure/branch-memory.mjs',
   'figure/inside-team.mjs','figure/inside-editor.mjs','figure/inside-player.mjs','figure/inside-frame.mjs','figure/inside-rules.mjs',
-  'figure/visit-team-client.mjs','figure/game-client.mjs','figure/game-motion.mjs','figure/game-visit.mjs','figure/game-scene.mjs','figure/game-garden.mjs',
+  'figure/visit-team-client.mjs','figure/game-client.mjs','figure/game-motion.mjs','figure/game-visit.mjs','figure/conversation.mjs','figure/game-scene.mjs','figure/game-garden.mjs',
   'figure/stage-review.mjs','figure/stage-options.mjs','figure/stage-effects.mjs','figure/stage-dialogue.mjs','figure/stage-design.mjs',
   'figure/stage-recorder.mjs','figure/stage-capture.mjs',
   'figure/stage-cues.mjs','figure/stage-cue-client.mjs','figure/signals.mjs',
@@ -2390,7 +2390,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return await releaseLandscape(p,id,output,{request,response,store,formData,webBuilds,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)
                 throw new StudioError('Sign in again to build or download this landscape.',401);
-            }},{game:take=>walkHTML(take.data),book:store.landscapes,filename:'GameBrain-landscape.html'});
+            }},{game:({data})=>walkHTML(data,data.visit?store.visits.open(p,data.visit):null),book:store.landscapes,filename:'GameBrain-landscape.html'});
           }
           const project=store.project(p);
           if(method==='POST'&&!id&&!before&&!url.search){

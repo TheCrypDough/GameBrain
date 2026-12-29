@@ -83,6 +83,14 @@ export function tripPanel(escape,data=null){
         <div class="tr-cross" aria-hidden="true"></div>
       </div>
       ${portable?'':previewBar()}
+      <section class="tr-partner" aria-label="Conversation" data-partner-panel hidden>
+        <div>
+          <bdi data-partner-name></bdi>
+          <span data-partner-state></span>
+          <p data-partner-text role="status" aria-atomic="true" dir="auto"></p>
+        </div>
+        <div class="tr-line" data-partner-options role="group" aria-label="Your reply"></div>
+      </section>
       <div class="tr-dock">
         <div class="tr-move" role="group" aria-label="Hold to move">
           <button type="button" data-tr-go="forward" aria-label="Move forward">↑</button>

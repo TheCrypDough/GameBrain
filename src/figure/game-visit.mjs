@@ -1,4 +1,5 @@
 import {advance,start,gesture,movement,islands,edges,targets,radius} from './game-motion.mjs';
+import {conversation} from './conversation.mjs';
 
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const near=1.94,away=2.52,stand=1.38;
@@ -70,77 +71,22 @@ function beacon(home,guest){
   return spots.sort((a,b)=>score(a)-score(b))[0];
 }
 
-// Only the saved dialogue graph owns choices. A return can trigger a
-// movement response, but a character line is never interpreted as a command.
 export function visitState(spec,player,emit=()=>{}){
-  const {graph,after}=spec;
-  const nodes=new Map(graph.nodes.map(n=>[n.id,n]));
+  const {after}=spec;
   const guest={...start(),x:-1.5,z:-.38,yaw:1.15};
   const clips=movement(spec.figure);
   player.visiting=true;
   guest.visiting=true;
-  const needed=spec.task==='two'?2:spec.task==='one'?1:0;
   const space=spec.gap==='close'?1:spec.gap==='wide'?1.88:stand;
-  let row,route=null,returned=false,following=false,conversing=false,seen=false;
-  let notice='',reached=0;
+  let route=null;
   const distance=()=>gap(guest,player);
   const nearEnough=()=>distance()<=near;
-  const gone=()=>row?.id==='away'||row?.id==='away-kept';
-  const remembered=()=>!!row?.memory;
-  const mission=()=>gone()&&remembered()&&reached<needed;
-  function set(id){
-    notice='';
-    const before=remembered();
-    if(before){
-      if(spec.forget==='interrupt'&&id==='pause-kept'){
-        notice='Interruption cleared the promise.';id='pause';
-      }else if(spec.forget==='offline'&&id==='offline-kept'){
-        notice='Going offline cleared the promise.';id='offline';
-      }else if(spec.forget==='once'&&id==='away-kept'&&returned){
-        notice='The promise lasted one return.';id='away';
-      }
-    }
-    row=nodes.get(id);
-    if(!row)throw Error('Unknown conversation point.');
-    conversing=!gone();
-    if(!remembered()){
-      reached=0;
-      returned=false;
-    }
-    if(!remembered()||gone())following=false;
-    if(before&&!remembered())emit('forget');
-    if(row.id.startsWith('refusal')){
-      react(spec.refusal??'guard');
-      emit('refuse');
-    }
-    if(row.id==='choice')emit('promise');
-    if(row.id.startsWith('pause'))emit('interrupt');
-    if(row.id.startsWith('offline'))emit('offline');
-    player.visitTarget=mission()?beacon(player,guest):null;
-  }
   function react(motion){
     guest.motion='still';guest.phase=0;
     if(motion!=='still')gesture(guest,motion);
   }
-  function greet(again){
-    const kept=again&&remembered();
-    returned=!!kept;
-    following=kept&&after==='follow';
-    react(kept?(following?'greet':after):(spec.hello??'greet'));
-    if(!seen)emit('meet');
-    if(kept)emit('return');
-    seen=true;
-  }
-  function enter(id){
-    if(!id){set(graph.start);greet(false);return;}
-    const incoming=gone();
-    set(id);
-    if(incoming)greet(row.id==='talk-kept');
-    else if(id==='talk-kept'&&!returned)greet(true);
-  }
-  function exit(){
-    set(remembered()?'away-kept':'away');
-  }
+  const memory=conversation(spec,react,emit,active=>{player.visitTarget=active?beacon(player,guest):null;});
+  const {gone,remembered,mission,enter,exit,needed}=memory;
   function action(id){
     if(route&&id!=='cancel')return;
     if(id==='cancel'){route=null;return;}
@@ -148,21 +94,21 @@ export function visitState(spec,player,emit=()=>{}){
       if(id==='beacon'){route={to:player.visitTarget,collect:true};return;}
       if(id!=='forget')return;
     }
-    if(id==='wait'&&following){
-      following=false;
+    if(id==='wait'&&memory.following){
+      memory.wait();
       if(!nearEnough())exit();
       return;
     }
-    if(id==='join'&&returned&&after==='follow'&&nearEnough()&&!gone()){following=true;return;}
-    if(id==='talk'&&!conversing&&!gone()){
+    if(id==='join'&&memory.returned&&after==='follow'&&nearEnough()&&!gone()){memory.join();return;}
+    if(id==='talk'&&!memory.conversing&&!gone()){
       if(nearEnough()){
-        if(!row)enter();
-        else conversing=true;
+        if(!memory.row)enter();
+        else memory.show();
       }else route={to:guest};
       return;
     }
-    const choice=row?.options.find(c=>c.id===id);
-    if(!choice||!gone()&&!conversing)return;
+    const choice=memory.row?.options.find(c=>c.id===id);
+    if(!choice||!gone()&&!memory.conversing)return;
     if(gone()){
       if(nearEnough())enter(choice.to);
       else route={to:guest,id:choice.to};
@@ -176,17 +122,17 @@ export function visitState(spec,player,emit=()=>{}){
   }
   function options(){
     if(route)return [{id:'cancel',label:'Stop walking'}];
-    if(mission())return [{id:'beacon',label:'Walk to beacon'},...row.options.filter(c=>c.id==='forget')];
-    if(gone())return row.options;
-    const replies=conversing?[...row.options]:[{id:'talk',label:nearEnough()?(seen?'Talk again':'Talk'):'Walk over'}];
-    if(following)replies.push({id:'wait',label:'Wait here'});
-    else if(returned&&nearEnough()&&after==='follow')replies.push({id:'join',label:'Walk with me'});
+    if(mission())return [{id:'beacon',label:'Walk to beacon'},...memory.row.options.filter(c=>c.id==='forget')];
+    if(gone())return memory.row.options;
+    const replies=memory.conversing?[...memory.row.options]:[{id:'talk',label:nearEnough()?(memory.seen?'Talk again':'Talk'):'Walk over'}];
+    if(memory.following)replies.push({id:'wait',label:'Wait here'});
+    else if(memory.returned&&nearEnough()&&after==='follow')replies.push({id:'join',label:'Walk with me'});
     return replies;
   }
   function update(dx,dz,run,dt,pace){
     if(dx||dz){
       route=null;
-      if(following&&conversing)conversing=false;
+      if(memory.following&&memory.conversing)memory.hide();
     }
     if(route){
       const aim=waypoint(player,route.to,route.collect?guest:null);
@@ -202,34 +148,32 @@ export function visitState(spec,player,emit=()=>{}){
         const next=route.id;route=null;enter(next);
       }
     }
-    if(!following&&distance()>away&&row&&!gone())exit();
-    if(!seen&&spec.approach==='auto'&&nearEnough()){
+    if(!memory.following&&distance()>away&&memory.row&&!gone())exit();
+    if(!memory.seen&&spec.approach==='auto'&&nearEnough()){
       route=null;
       enter();
     }
     if(mission()&&gap(player,player.visitTarget)<.5){
       if(route?.collect)route=null;
-      reached++;
-      player.visitTarget=mission()?beacon(player,guest):null;
-      if(!mission()){notice='Promise kept.';emit('kept');}
+      memory.collect();
     }
-    const moving=following&&distance()>space;
+    const moving=memory.following&&distance()>space;
     const aim=moving&&waypoint(guest,player);
     const rush=spec.pace!=='walk'&&distance()>2.9;
     advance(guest,clips,aim?aim.x-guest.x:0,aim?aim.z-guest.z:0,rush,dt,player);
     if(!aim)face(guest,player,dt);
-    if(conversing&&!dx&&!dz)face(player,guest,dt);
+    if(memory.conversing&&!dx&&!dz)face(player,guest,dt);
   }
   function status(){
-    const text=mission()?`Beacon ${reached+1} of ${needed}`:route?route.leaving?'Walking away':'Approaching':
-      following?'Walking together':gone()?'Away':conversing?row.beat:nearEnough()?'In reach':'Across the courtyard';
+    const text=mission()?`Beacon ${memory.reached+1} of ${needed}`:route?route.leaving?'Walking away':'Approaching':
+      memory.following?'Walking together':gone()?'Away':memory.conversing?memory.row.beat:nearEnough()?'In reach':'Across the courtyard';
     const hint=route?'Steer to take over.':mission()?'Reach the gold diamond before returning.':
       gone()?'Come back to hear the reply.':
-      !conversing?following?'Move to lead the way.':nearEnough()?'Talk to start the conversation.':'Follow the gold dot or walk over.':
-      row.id==='choice'?(needed?'Leave and reach '+(needed===1?'the beacon':'both beacons')+' to keep your promise.':
+      !memory.conversing?memory.following?'Move to lead the way.':nearEnough()?'Talk to start the conversation.':'Follow the gold dot or walk over.':
+      memory.row.id==='choice'?(needed?'Leave and reach '+(needed===1?'the beacon':'both beacons')+' to keep your promise.':
         'Leave and come back to see what changed.'):
-      row.id.startsWith('pause')?'Conversation paused.':'';
-    return {text,remembered:remembered(),notice,line:conversing?row.line:'',hint,options:options(),following};
+      memory.row.id.startsWith('pause')?'Conversation paused.':'';
+    return {text,remembered:remembered(),notice:memory.notice,line:memory.conversing?memory.row.line:'',hint,options:options(),following:memory.following};
   }
   if(spec.approach==='auto'&&nearEnough())enter();
   return {guest,update,status,action,distance,nearEnough};

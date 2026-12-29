@@ -21,10 +21,23 @@ function airborne(rig,time,swim){
 
 // A visual layer in the 3D world. The same traversal step serves both
 // cameras and the route map, so a view change never changes progress.
-export function addPlayer(scene,figure){
+export function addCast(scene,{player,guest}){
+  const lead=player&&addPlayer(scene,player.figure);
+  const partner=guest&&addPlayer(scene,guest.figure,[guest.hello,guest.refusal,
+    guest.after==='follow'?'greet':guest.after]);
+  return {
+    draw(subject,u,other){
+      lead?.draw(subject,u);
+      partner?.draw(other,u,!subject);
+    },
+    dispose(){lead?.dispose();partner?.dispose();}
+  };
+}
+
+export function addPlayer(scene,figure,reactions=[]){
   const root=new T.Group(),rig=buildActor(T,figure);
   const mixer=new T.AnimationMixer(rig.base),layers=new Map();
-  for(const motion of new Set(['still','walk','run',figure.motion])){
+  for(const motion of new Set(['still','walk','run',figure.motion,...reactions])){
     const recipe={...figure,motion,travel:false};
     const track=mixer.clipAction(action(T,rig,recipe));
     track.play();track.paused=true;
@@ -40,13 +53,14 @@ export function addPlayer(scene,figure){
   root.add(rig.base,sun,sky,shadow);
   scene.add(root);
   const up=new T.Vector3(0,0,1),normal=new T.Vector3();
-  function draw(subject,u){
+  function draw(subject,u,lit=true){
     root.visible=!!subject;
     if(!subject)return;
     const {player,step,site}=subject;
     const {east:x,north:y,flying,swimming}=player;
     const ground=site.ground(x,y);
     const mode=flying||swimming?'still':step.pose==='perform'?figure.motion:step.pose;
+    sun.visible=sky.visible=lit;
     sun.position.copy(u.sun.value);
     sun.intensity=1.9*u.energy.value;
     sun.color.setRGB(u.sunColor.value.x,u.sunColor.value.y,u.sunColor.value.z);

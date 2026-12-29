@@ -271,7 +271,20 @@ if(el('player')){
   };
   updatePlayer();
 }
-const snapshot=()=>({kind:landKind,land:data,frame:{...camera.current(),clock:second},...(shots.length&&{shots}),...surfaceData({surface}),...finish.save(),...playerChoice()});
+const visit=el('visit');
+if(visit){
+  const show=()=>{
+    el('visit-note').hidden=!visit.value;
+    if(visit.value)el('visit-edit').href=visit.selectedOptions[0].dataset.open;
+    else el('visit-edit').removeAttribute('href');
+  };
+  show();
+  visit.onchange=()=>{
+    show();edited();stop();
+    notice(visit.value?'Try the meeting outside. Save a version to keep this visit.':'Visit removed. Save a version to keep this change.');
+  };
+}
+const snapshot=()=>({kind:landKind,land:data,frame:{...camera.current(),clock:second},...(shots.length&&{shots}),...surfaceData({surface}),...finish.save(),...playerChoice(),...(visit?.value&&{visit:visit.value})});
 const trip=root.querySelector('[data-trip]');
 const moves=cameraProposals(root,ref.moves,()=>{
   edited();
@@ -286,14 +299,17 @@ const explore=fieldTrip(trip,callbacks=>mountShots(trip,{...callbacks,changed:li
 el('direct').onclick=el('trip').onclick=event=>{
   edited();
   stop();
-  try{explore(snapshot(),event.currentTarget===el('direct'));}
+  try{
+    const work=snapshot(),guest=ref.meetings.find(row=>row.id===work.visit)?.spec;
+    explore({...work,guest},event.currentTarget===el('direct'));
+  }
   catch{notice('Could not open a second 3D view. Close other 3D tabs and try again.');}
 };
 el('save').onclick=()=>{
   stop();
-  const {style,player,...file}=snapshot();
+  const {style,player,visit,...file}=snapshot();
   json('recipe',{...file,...portableDirection(style)});
-  notice(player?'The recipe contains terrain and camera settings only. Save a project version to include the player.':'Recipe download requested. Reopen it here to edit the land, sky and shore.');
+  notice(player||visit?'Save a project version to keep your cast. The recipe includes the landscape and camera settings.':'Recipe download requested. Reopen it here to edit the land, sky and shore.');
 };
 el('open').onclick=()=>el('file').click();
 el('file').onchange=async event=>{
@@ -320,7 +336,7 @@ el('file').onchange=async event=>{
     team.changed([],true);
     changed();
     readout(sampleEnvironment(plan.profile,second));
-    notice(playerChoice().player?'Recipe opened. The selected project player stays in place.':'Recipe opened. Your view, weather and camera settings are ready.');
+    notice(playerChoice().player||visit?.value?'Recipe opened. Your project cast stays in place.':'Recipe opened. Your view, weather and camera settings are ready.');
   }catch{if(token===generation)notice('Choose a GameBrain landscape recipe up to 4 KiB.');}
 };
 // Repeated saves of one composition must have the same pixels, including
