@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { offlineTeam } from './team-directory.mjs';
+import { offlineOrders } from './crew-order-page.mjs';
 import { e } from './studio-pages.mjs';
 
 // The download contains the shipped roster and its editor only. Keep
 // project requests, briefs and permission handling out of the bundle.
-const modules = new Set(['team-builder.mjs', 'crew-situations.mjs', 'crew-search.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-jobs.mjs']);
+const modules = new Set(['team-builder.mjs', 'crew-situations.mjs', 'crew-search.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-jobs.mjs',
+  'crew-order.mjs','workspace/order-file.mjs']);
 const read = async path => (await readFile(new URL(path,import.meta.url),'utf8')).replaceAll('\r\n','\n');
 const digest = text => "'sha256-" + createHash('sha256').update(text).digest('base64') + "'";
 
@@ -23,7 +25,9 @@ async function plannerScript() {
       },
       load(id) {
         return id === 'planner'
-          ? "import { buildTeam } from './team-builder.mjs'; buildTeam(document.getElementById('team-groups'));"
+          ? `import { buildTeam } from './team-builder.mjs';
+             import { planOrders } from './crew-order.mjs';
+             buildTeam(document.getElementById('team-groups'),{orders:planOrders});`
           : read(id);
       }
     }]
@@ -47,7 +51,7 @@ async function render() {
   const [reset, team, script] = await Promise.all([read('crew-planner.css'),read('team-room.css'),plannerScript()]);
   // Keep every lesson readable without a script. In this static directory
   // omit only HTML end tags closed implicitly by the next block or parent.
-  const directory = offlineTeam(e)
+  const directory = offlineTeam(e,offlineOrders())
     .replace(/>\s*\n\s*</gu,'><')
     .replace(/<\/dt>(?=<dd>)|<\/dd>(?=<dt>|<\/dl>)/gu,'')
     .replace(/<\/li>(?=<li\b|<\/ul>|<\/ol>)/gu,'')

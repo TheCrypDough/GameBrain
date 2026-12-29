@@ -102,7 +102,7 @@ function compareRoles(groups, members, name, include) {
   return {sync:()=>selects.forEach(syncAction),fromLink};
 }
 
-export function buildTeam(groups,{canEdit=()=>true,updated=()=>{}}={}) {
+export function buildTeam(groups,{canEdit=()=>true,updated=()=>{},orders}={}) {
   const members=new Map([...groups.querySelectorAll('[data-person]')].map(li=>[li.dataset.person,li]));
   const name=id=>members.get(id).querySelector(':scope > div > :is([data-name], b)').textContent;
   const sections=[...groups.querySelectorAll('details.tr-dept')];
@@ -155,7 +155,7 @@ export function buildTeam(groups,{canEdit=()=>true,updated=()=>{}}={}) {
     byId('team-tour').open=true;
     byId('team-brief').scrollIntoView({block:'start'});
     lead.focus({preventScroll:true});
-  });
+  },orders);
   const fileCount=lineupFiles({
     people:members, leaders, name, limit,
     current:()=>canEdit()?{lead:lead.value,members:chosen}:null,
