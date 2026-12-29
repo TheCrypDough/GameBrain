@@ -831,6 +831,26 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         });
       });
     },
+    soundEditSource(projectId,versionId){
+      const asset=db.prepare(`${pinnedAssets} AND v.id=? AND v.preview='audio/wav' AND v.tool=?`)
+        .get(projectId,versionId,'GameBrain · Sound edit');
+      if(!asset)throw new StudioError('Pin this sound edit to the same project as the movie.',409);
+      return asset;
+    },
+    saveSoundMovie(projectId,{movie,mix,frames,fps},snapshot){
+      return write(()=>{
+        project(projectId);
+        const tool='GameBrain · Sound movie',label=`${frames} frames · ${fps} fps · Stereo`;
+        const title=mix.title+' · Movie';
+        const rights=`Private print. Check rights and credit before sharing. Picture version ${movie.version_id}. Sound version ${mix.version_id}.`;
+        const prior=db.prepare(`${pinnedAssets} AND v.tool=? AND v.sha256=? AND v.preview='video/mp4'
+          AND a.title=? AND v.label=? AND v.rights=? LIMIT 1`).get(projectId,tool,snapshot.sha256,title,label,rights);
+        if(prior)return {assetId:prior.asset_id,versionId:prior.version_id};
+        const saved=saveVersion(null,{title,label,tool,rights},snapshot);
+        pinVersion(projectId,saved.versionId);
+        return saved;
+      });
+    },
     saveSoundEdit(projectId,{title,duration},snapshot){
       return write(()=>{
         project(projectId);

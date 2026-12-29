@@ -1,8 +1,38 @@
 import {readMultipartForm} from '../multipart-form.mjs';
 import {required,StudioError} from '../studio-fields.mjs';
-import {hz,maxTime} from './mix.mjs';
+import {maxBytes,inspectMix} from './pcm.mjs';
+export {inspectMix};
 
-const maxBytes=44+4*hz*maxTime;
+const moviePrint=async(p,{store,libraryFiles,filmPrinter,formData,request,response,check})=>{
+  if(!filmPrinter?.soundMovie)throw new StudioError('Enable local film printing on this Studio host.',409);
+  const data=await formData(request,1024,['movie','mix','frames','fps']);
+  if(!/^[1-9]\d{0,3}$/u.test(data.frames)||!/^[1-9]\d?$/u.test(data.fps))
+    throw new StudioError('Choose a whole frame count and frame rate.');
+  const frames=Number(data.frames),fps=Number(data.fps);
+  const sources=()=>({
+    movie:store.library.videoSource(p,data.movie),
+    mix:store.library.soundEditSource(p,data.mix)
+  });
+  const originals=sources(),stop=new AbortController();
+  const cancel=()=>stop.abort();
+  response.once('close',cancel);
+  try{
+    const pinned=await filmPrinter.soundMovie({libraryFiles,...originals,frames,fps,signal:stop.signal,check,
+      save:async file=>{
+        const [saved]=await libraryFiles.retainGeneratedFiles([file],([copy])=>{
+          check();
+          return [store.library.saveSoundMovie(p,{...sources(),frames,fps},copy)];
+        });
+        return saved;
+      }});
+    await libraryFiles.verify(store.library.version(pinned.assetId,pinned.versionId));
+    check();
+    return response.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(pinned));
+  }finally{
+    response.off('close',cancel);
+  }
+};
+
 const target=version=>'/studio/library/assets/'+version.asset_id+'/versions/'+version.version_id+'/preview';
 const clip=v=>({id:v.version_id,name:v.title+' · '+v.label,url:target(v),bytes:v.size});
 const team=[
@@ -28,20 +58,8 @@ export function soundCrew(store,p,id){
   return {id,groups};
 }
 
-// Accept only the exact, interleaved stereo PCM produced by the editor.
-// No embedded metadata, file paths or instructions for another decoder.
-export function inspectMix(bytes){
-  const size=bytes.length-44;
-  if(size<4||size%4||size>maxBytes-44||bytes.toString('latin1',0,4)!=='RIFF'||
-      bytes.readUInt32LE(4)!==size+36||bytes.toString('latin1',8,16)!=='WAVEfmt '||
-      bytes.readUInt32LE(16)!==16||bytes.readUInt16LE(20)!==1||bytes.readUInt16LE(22)!==2||
-      bytes.readUInt32LE(24)!==hz||bytes.readUInt32LE(28)!==hz*4||bytes.readUInt16LE(32)!==4||
-      bytes.readUInt16LE(34)!==16||bytes.toString('latin1',36,40)!=='data'||bytes.readUInt32LE(40)!==size)
-    throw new StudioError('Save the stereo WAV from Sound edit.');
-  return size/(hz*4);
-}
-
-export async function serveSoundEdit(match,{store,libraryFiles,request,response,query,page,render,check}){
+export async function serveSoundEdit(match,context){
+  const {store,libraryFiles,filmPrinter,request,response,query,page,render,check}=context;
   const [,p,save]=match;
   const project=store.project(p);
   if(request.method==='GET'&&!save){
@@ -57,10 +75,11 @@ export async function serveSoundEdit(match,{store,libraryFiles,request,response,
     response.setHeader('Permissions-Policy','microphone=(self), camera=(), display-capture=()');
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; worker-src 'self'; media-src 'self' blob:; connect-src 'self'");
-    return page(response,render({project,team,audio,video,guide,canPin:!!libraryFiles}));
+    return page(response,render({project,team,audio,video,guide,canPin:!!libraryFiles,canPrint:!!filmPrinter?.soundMovie}));
   }
   if(request.method!=='POST'||!save)throw new StudioError('Open Sound edit in this project.',405);
   if(!libraryFiles)throw new StudioError('Connect Library storage first.',409);
+  if(save==='print')return moviePrint(p,context);
   const form=await readMultipartForm(request,{fileLimit:maxBytes,wrongForm:'Choose a sound edit.',
     tooLarge:'Keep the mix within 30 seconds.',unreadable:'Read the mix again.'});
   const audio=form.get('mix');

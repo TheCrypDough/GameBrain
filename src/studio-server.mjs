@@ -512,7 +512,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'light-table/held-pace.mjs',
   'sound-edit/mix.mjs','sound-edit/file.mjs','sound-edit/editor.mjs','sound-edit/source.mjs',
   'sound-edit/view.mjs','sound-edit/player.mjs',
-  'sound-edit/booth.mjs',
+  'sound-edit/booth.mjs','sound-edit/delivery.mjs',
   'sheets/editor.mjs','sheets/actor.mjs','sheets/paper.mjs','sheets/subjects.mjs',
   'sheets/packet.mjs','sheets/project.mjs','sheets/motion.mjs',
   'studio-request.mjs','light-table/project.mjs',
@@ -654,7 +654,7 @@ const promoRoute = new RegExp(`^/studio/projects/(${uuid})/content/cuts/(${uuid}
 const materialsRoute = new RegExp(`^/studio/projects/(${uuid})/content/materials(?:/(search|inspect|import)|/preview/([a-zA-Z0-9_-]{1,96}))?$`);
 const scoreRoute = new RegExp(`^/studio/projects/(${uuid})/content/score(?:/(${uuid})(?:/(scene|library|([AB])\\.(wav|mid)))?)?$`);
 const effectRoute = new RegExp(`^/studio/projects/(${uuid})/content/sounds/design(?:/(${uuid})(?:/(scene|review))?)?$`);
-const soundEditRoute = new RegExp(`^/studio/projects/(${uuid})/content/sounds/edit(?:/(pin))?$`);
+const soundEditRoute = new RegExp(`^/studio/projects/(${uuid})/content/sounds/edit(?:/(pin|print))?$`);
 const soundRoute = new RegExp(`^/studio/projects/(${uuid})/content/sounds(?:/([a-f0-9]{64})/(preview|library))?$`);
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
 const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$`);
@@ -2344,8 +2344,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const mixMatch=path.match(soundEditRoute);
         if(mixMatch){
           back='/studio/projects/'+mixMatch[1]+'/content/sounds/edit';
-          return await serveSoundEdit(mixMatch,{store,libraryFiles,request,response,query:url.searchParams,page,
+          return await serveSoundEdit(mixMatch,{store,libraryFiles,filmPrinter,formData,request,response,query:url.searchParams,page,
             render:soundEditPage,check(){
+              if(request.aborted||response.destroyed)throw new StudioError('The sound edit closed.',409);
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

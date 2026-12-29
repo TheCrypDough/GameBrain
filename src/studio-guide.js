@@ -253,7 +253,7 @@
     ['Protect the performance', 'Let the words finish before an effect comes in. Select a waveform to change its start and fades. Solo lets you hear one track.', '[data-se-kind]'],
     ['Turn the listener', 'On a track, enable Place in space. Set a source on the map. Try a different distance at the end. Check whether a single speaker keeps the clue clear.', '[data-se-mono]'],
     ['Try a quiet pass', 'Add captions for important events. Mute all and check the result against picture. Download Captions for a WebVTT file.', '[data-se-silent]'],
-    ['Keep the sources', 'Save edit keeps an editable copy with the audio. Download WAV or pin the stereo mix for a cut. The picture stays separate.', '[data-se-save]']
+    ['Keep the sources', 'Save edit keeps the audio sources. Pin the mix, then choose Print MP4 on a host with film printing and a pinned picture. The originals stay in Library.', '[data-se-save]']
   ]);
   if (find('[data-light-table]')) add('Time an action', [
     ['Choose the pictures', 'Add pictures or take a photo. Check the order before setting the rhythm. Try keeping the feet in the same place between poses.', '[data-light-table] [data-add]'],

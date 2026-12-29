@@ -8,6 +8,7 @@ import {setModules} from '../story-lab/location.mjs';
 import {encode} from './encode.mjs';
 import {printOpening} from './opening.mjs';
 import {printEnding} from './ending.mjs';
+import {printSoundMovie} from './sound-movie.mjs';
 import {printLabels,printMotion} from '../motion/printer.mjs';
 import {printPlaythrough} from '../systems/reel-print.mjs';
 import {printSprites} from '../figure/atlas-print.mjs';
@@ -131,6 +132,13 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
       }catch(error){
         if(error instanceof StudioError)throw error;
         throw new StudioError('Could not draw the on-screen labels. Check their length and the local browser.',409);
+      }finally{current=null}
+    }:null,
+    soundMovie:enabled&&scratchRoot?async job=>{
+      if(current)throw new StudioError('Another film is rendering. Try again when it finishes.',409);
+      current={key:job.key,done:0,total:job.frames};
+      try{
+        return await printSoundMovie(job,{scratchRoot,executable,probe});
       }finally{current=null}
     }:null,
     // Assembling two finished clips needs local FFmpeg but no browser.
