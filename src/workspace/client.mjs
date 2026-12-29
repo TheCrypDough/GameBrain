@@ -5,6 +5,7 @@ import {invite,carryMeeting} from './meeting-client.mjs';
 import {choiceEditor} from './choice-client.mjs';
 import {combineReplies} from './collect-client.mjs';
 import {producerRoom} from './producer-client.mjs';
+import {crewDeskClient} from './crew-desk-client.mjs';
 import {connectDesk} from './crew-work-client.mjs';
 import {staffDesk} from './staff-client.mjs';
 import {setupLineup} from './lineup-client.mjs';
@@ -667,6 +668,8 @@ if($('decision')){
 if($('tools'))toolSearch($('tools'));
 if($('solo'))assignOne($('solo'));
 if($('request'))void compose();
+const desk=root.querySelector('[data-bd]');
+if(desk)crewDeskClient({panel:desk,path,key:root.dataset.wsId,request,element,button,issue});
 const panel=root.querySelector('[data-cw]');
 if(panel)void connectDesk({panel,path,key:root.dataset.wsId,request,element,button,issue,getCatalog});
 const staff=root.querySelector('[data-sc-form]');

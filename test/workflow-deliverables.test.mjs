@@ -145,6 +145,81 @@ test('a producer rehearsal binds both teams, commits once and keeps notes off th
   assert.throws(()=>book.save(p,{source,stamp}));
 });
 
+test('Crew desk carries selected fields from different departments into a suggested leadership meeting on a phone',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
+  const {s,p,runner,worker}=await localCrewHost(t,'board',false,'yolo');
+  const people=['animator','controls-designer'];
+  const start=()=>s.workflows.staff.save(p,{kind:'staff',title:'Two departments',people,
+    brief:'Sensitive earlier assignment.',reviews:[],request:randomUUID()});
+  const crew=start(),other=start(),book=s.workflows;
+  const root=book.desk.open(p,crew);
+  assert.ok(root.groups.every(g=>g.tasks.every(t=>t.state==='unstarted')));
+  for(const {id} of root.crew.parts){
+    const [{position,stamp}]=s.producer.room(p,id,runner).rows;
+    s.producer.submit(p,{lineup:id,teams:[{position,stamp,method:'separate'}],request:randomUUID()},runner);
+  }
+  for(let i=0;i<14&&await worker.tick();i++)await runner.stop();
+  const {page,errors}=await visit(t,s,p,'lineups?desk='+crew,true);
+  const get=k=>page.locator('[data-bd-'+k+']');
+  const selections=page.locator('.bd-answer input');
+  assert.equal(await selections.count(),10);
+  await get('filter').selectOption('replies');
+  for(const summary of await page.locator('[data-bd-task]:visible summary').all())await summary.tap();
+  await selections.nth(0).check();
+  await selections.nth(5).check();
+  await get('question').fill('How should control transfer when the audience takes over?');
+  const receive=page.waitForRequest(r=>r.method()==='POST'&&r.url().endsWith('/lineups'));
+  await get('preview').tap();
+  const {input}=JSON.parse(new URLSearchParams((await receive).postData()).get('data'));
+  assert.equal(input.target,null);
+  const {stamp,guests,question,target}=book.desk.preview(p,{kind:'desk-preview',input});
+  assert.ok(workflows.has(target));
+  assert.doesNotMatch(question,/Sensitive earlier/u);
+  assert.equal(input.heads.length,2);
+  assert.ok(guests.includes('project-lead'));
+  await get('result').waitFor();
+  assert.ok((await get('title').innerText()).includes(workflows.get(target).title));
+  assert.equal(await get('message').innerText(),question);
+  assert.ok(await get('save').isDisabled());
+  await get('add').check();
+  await get('question').fill('Different direction.');
+  assert.ok(await get('result').isHidden());
+  await get('question').fill(input.brief);
+  await get('preview').tap();
+  await get('result').waitFor();
+  assert.ok(await get('save').isDisabled());
+  const attempt=()=>({kind:'desk-save',request:randomUUID(),input,guests,stamp});
+  const preview=change=>book.desk.preview(p,{kind:'desk-preview',input:{...input,...change}});
+  assert.throws(()=>preview({crew:other}),{status:409});
+  assert.throws(()=>preview({take:[input.take[0],input.take[0]]}),{status:400});
+  assert.throws(()=>book.desk.send(p,{...attempt(),guests:[]}),{status:409});
+  assert.throws(()=>book.desk.send(p,{...attempt(),input:{...input,brief:'Another question.'}}),{status:409});
+  assert.equal(book.collaborations.list(p,crew).length,0);
+  const all=preview({heads:'all',take:[input.take[0]]});
+  assert.equal(all.people.length,17);
+  assert.ok(all.question.length<=all.limit);
+  await get('add').check();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  const sending=page.waitForRequest(r=>r.method()==='POST'&&r.url().endsWith('/lineups'));
+  await get('save').tap();
+  const sent=JSON.parse(new URLSearchParams((await sending).postData()).get('data'));
+  await page.waitForURL(/\/workspace\/[a-f0-9-]{36}$/u);
+  const workflow=page.url().split('/').at(-1);
+  const {entry,threads}=book.details(p,workflow);
+  assert.equal(entry.plan.meeting.target,target);
+  assert.equal(new Set(entry.plan.inputs.map(item=>item.source.lineup)).size,2);
+  assert.equal(threads.length,0);
+  assert.equal(book.desk.send(p,sent),workflow);
+  assert.equal(book.collaborations.parent(p,workflow).id,crew);
+  assert.equal(studioWorkReview(s,p,'workflow.'+workflow).question,question);
+  const solo={...input,to:'animator',target:null,heads:null};
+  const single=preview(solo);
+  assert.deepEqual(single.guests,[]);
+  const id=book.desk.send(p,{...attempt(),input:solo,guests:[],stamp:single.stamp});
+  assert.equal(book.open(p,id).plan.jobs[0][0],'animator');
+  assert.deepEqual(errors,[]);
+});
+
 test('compare two crew replies from a phone and preserve an unrelated handoff draft',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
     const ctx=await playableReplies(t);
