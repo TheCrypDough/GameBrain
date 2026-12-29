@@ -10,7 +10,7 @@ const line=(text,n)=>typeof text==='string'&&text.trim()&&text.length<=n&&!/[\p{
 
 export function actors(shot){
   return shot.layers.flatMap(({visible,source},index)=>visible&&
-    (source.art==='walker'||source.kind==='drawing'&&source.channel!=='back')?[index]:[]);
+    (source.art==='walker'||source.kind==='image'||source.kind==='drawing'&&source.channel!=='back')?[index]:[]);
 }
 
 export function firstChoice(shot){
@@ -30,7 +30,7 @@ export function stage(shot,{actor,frame}){
 export function readChoice(data,shot){
   fields(data,['actor','frame','pace','question',...directions]);
   check(Number.isInteger(data.frame)&&data.frame>=0&&data.frame<shot.frames,'Pick a frame within the opening shot.');
-  check(actors(shot).includes(data.actor),'Add a visible courier or drawing with a figure to the opening shot.');
+  check(actors(shot).includes(data.actor),'Add a visible courier, picture or drawing with a figure to the opening shot.');
   const {view,w,h}=stage(shot,data);
   check((shot.layers[data.actor].source.start??0)<=data.frame&&view.opacity>0,
     'Give control after this performer appears.');

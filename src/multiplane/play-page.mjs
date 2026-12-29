@@ -65,13 +65,13 @@ export function playContent({project,view},e){
     <div class="pc-results">
       <section class="pc-panel">
         <h2>Play away from Studio</h2>
-        <small data-pc="rights">Save a scene to play offline. Exports include the visible layers as separate artwork, the question, buttons, endings and closing lines. Check the artwork and rights before sharing.</small>
+        <small data-pc="rights">Save a scene to play offline. Exports include the visible layers as separate artwork, the question, buttons, endings and closing lines. Each visible picture includes pixels outside the frame. Use only art you can share. Include any required credits in the game or with your download.</small>
         <div class="pc-row" data-pc="delivery" hidden>
           <a data-pc="download" download>Download offline game</a>
           <a data-pc="canvas" hidden>Review on Canvas →</a>
           <a data-pc="release" hidden>Revision and release</a>
         </div>
-        <p data-pc="renderer" hidden>Enable the local browser renderer on the Studio host to package your drawings.</p>
+        <p data-pc="renderer" hidden>Enable the local browser renderer on the Studio host to package your drawings and pictures.</p>
         <div class="pc-row" data-pc="build-row" hidden>
           <label>Revision name<input data-pc="label" maxlength="80"></label>
           <button data-pc="build">Build for review</button>

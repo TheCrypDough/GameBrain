@@ -6,12 +6,18 @@ import {once} from 'node:events';
 import {mkdtemp,mkdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {promisify} from 'node:util';
+import {execFile} from 'node:child_process';
+import {createLibraryFiles} from '../src/library-files.mjs';
 import {createFilmPrinter} from '../src/film-print/printer.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {pathToFileURL} from 'node:url';
 import {createWebBuilds} from '../src/web-build.mjs';
+import {encodePng} from '../src/png.mjs';
+import {session} from '../src/multiplane/session.mjs';
+import {imageLayer} from '../src/multiplane/model.mjs';
 import {newClip,freshPose} from '../src/cels/model.mjs';
 import {artLayer,drawingLayer,startShot,initialCamera} from '../src/multiplane/model.mjs';
 import {firstChoice,readChoice,pathOf} from '../src/multiplane/choice.mjs';
@@ -197,5 +203,167 @@ test('a private film can become a reviewed browser game and a standalone, raster
   assert.equal(await play('message').innerText(),'You cross to the other side.');
   await play('start').tap();await phase('walk');
   assert.deepEqual(await color(),center);
+  assert.deepEqual(errors,[]);
+});
+
+test('restoring a schema 217 project keeps the exact layer, source file and existing shot',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-plate-backup-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
+  const from=join(root,'owner'),path=join(from,'studio.sqlite'),to=join(root,'restored'),archive=join(root,'archive');
+  const storageDirectory=join(from,'library');
+  await mkdir(storageDirectory,{recursive:true});
+  const files=createLibraryFiles({storageDirectory});
+  const bytes=encodePng(3,1,Buffer.from([0,18,52,86,57,123,48,207,34,56]));
+  const shot=startShot(),old=openStudio(path);
+  let p,prior,pin;
+  try{
+    p=project(old,'film');
+    prior=old.planes.save(p,save(shot)).id;
+    [pin]=await files.retainGeneratedSet([{filename:'test.png',bytes}],
+      ([file])=>[old.library.save(null,{title:'Signed proof',label:'1',rights:'Test'},file)]);
+    old.library.pin(p,pin.assetId,pin.versionId);
+  }finally{old.close();}
+  const pre=new DatabaseSync(path);pre.exec('PRAGMA user_version=217;');pre.close();
+  const studio=openStudio(path);
+  const layer=imageLayer(studio.planes.images(p)[0]);
+  const scene={...shot,layers:[layer]};
+  let id;
+  try{id=studio.planes.save(p,save(scene,prior)).id;}finally{studio.close();}
+  assert.equal((await backupStudio(from,archive)).schema,studioSchemaVersion);
+  await restoreStudioBackup(archive,to);
+  const db=openStudio(join(to,'studio.sqlite'));
+  try{
+    assert.deepEqual(db.planes.open(p,prior).shot,shot);
+    assert.deepEqual(db.planes.forPrint(p,id).shot,scene);
+    const [picture]=db.planes.images(p);
+    assert.equal(picture.id,pin.versionId);
+    const restored=createLibraryFiles({storageDirectory:join(to,'library')});
+    assert.deepEqual(await restored.readImage(picture),bytes);
+  }finally{db.close();}
+});
+
+test('Undo keeps the most recent pictures within a decoded pixel budget',()=>{
+  const replacement=()=>imageLayer({id:randomUUID(),title:'Artwork'});
+  const edit=session({...startShot(),layers:[replacement()]}),drawings={};
+  let keys;
+  for(let i=0;i<24;i++){
+    edit.edit(shot=>{shot.layers[0]=replacement();});
+    const id=edit.state().shot.layers[0].source.version;
+    drawings['picture-'+id]={image:{width:2048,height:2048}};
+    keys=edit.compact(drawings);
+  }
+  assert.equal(keys.size,11);
+  let count=0;
+  while(edit.canUndo()){
+    edit.undo();count++;
+    assert.ok(keys.has('picture-'+edit.state().shot.layers[0].source.version));
+  }
+  assert.equal(count,10);
+});
+
+test('a pinned picture keeps its source version, alpha and framing through film and offline control',
+  {skip:!browser||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:90000},async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-plates-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
+  const storageDirectory=join(root,'assets');
+  const libraryFiles=createLibraryFiles({storageDirectory});
+  const filmPrinter=createFilmPrinter({browser,enabled:true,scratchRoot:join(root,'print')});
+  const {s,p,q,send,cookie,path,origin}=await host(t,{libraryFiles,filmPrinter});
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:390,height:834},hasTouch:true});page.setDefaultTimeout(14000);
+  const [key,value]=cookie.split('=');
+  await page.context().addCookies([{url:origin,name:key,value}]);
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const el=k=>page.locator('[data-pl="'+k+'"]');
+  const play=k=>page.locator('[data-scene="'+k+'"]');
+  const color=(node,x=.5)=>node.evaluate((c,x)=>[...c.getContext('2d').getImageData(c.width*x,c.height/2,1,1).data],x);
+  const add=async(title,filename,target)=>{
+    const encoded=await page.evaluate(kind=>{
+      const c=document.createElement('canvas'),ctx=c.getContext('2d');
+      if(kind==='jpeg'){
+        c.width=128;c.height=72;
+        ctx.fillStyle='#1937aa';ctx.fillRect(0,0,128,72);
+      }else{
+        c.width=c.height=128;
+        ctx.fillStyle=kind==='png'?'#f12345':'#33bc70';ctx.fillRect(40,40,48,48);
+      }
+      return c.toDataURL(kind==='jpeg'?'image/jpeg':'image/png').split(',')[1];
+    },filename==='back.jpg'?'jpeg':target===p?'png':'hidden');
+    const bytes=Buffer.concat([Buffer.from(encoded,'base64'),Buffer.from('private metadata')]);
+    const [pin]=await libraryFiles.retainGeneratedSet([{filename,bytes}],
+      ([file])=>[s.library.save(null,{title,label:'Original',rights:'Personal use',credit:'Private credit'},file)]);
+    s.library.pin(target,pin.assetId,pin.versionId);
+    return pin.versionId;
+  };
+  const plate=await add('Unpublished backdrop','back.jpg',p);
+  const hidden=await add('Unreleased art','vault.png',q);
+  await page.goto(origin+path+'?blank=1');
+  await el('stack').getByRole('button',{name:/Evening sky/}).tap();
+  assert.equal(await el('add-from').locator('[value="image:'+hidden+'"]').count(),0);
+  await el('add-from').selectOption('image:'+plate);
+  await el('replace').tap();
+  await el('original').filter({hasText:'Unpublished backdrop'}).waitFor();
+  assert.equal(+await el('depth').inputValue(),5000);
+  const hero=await add('Hero <lighthouse>','cutout.png',p);
+  await el('refresh').tap();
+  await page.waitForFunction(id=>document.querySelector('[data-pl="add-from"]').value==='image:'+id,hero);
+  await el('add').tap();
+  await el('original').filter({hasText:'Hero <lighthouse>'}).waitFor();
+  assert.match(await el('credit').textContent(),/Private credit/);
+  const scale=page.locator('#pl-layer-scale');
+  await el('fit').tap();assert.equal(await scale.inputValue(),'56');
+  await el('fill').tap();assert.equal(await scale.inputValue(),'100');
+  await el('undo').tap();assert.equal(await scale.inputValue(),'56');
+  await el('frames').fill('6');await el('frames').press('Tab');
+  const center=[241,35,69,255];
+  assert.deepEqual(await color(el('image')),center);
+  assert.ok((await color(el('image'),.35))[2]>150);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await el('save').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-pl="version"]').textContent==='Take 1');
+  const [head]=s.planes.history(p).rows;
+  const {shot}=s.planes.open(p,head.id);
+  assert.equal(shot.layers[1].source.version,hero);
+  await page.reload();await el('stack').getByRole('button',{name:/lighthouse/}).waitFor();
+  assert.deepEqual(await color(el('image')),center);
+  const extra={...shot.layers[1],source:{kind:'image',version:hidden},visible:false};
+  const extended={...shot,layers:[...shot.layers,extra]};
+  assert.equal((await send(path,{data:JSON.stringify(save(extended))})).status,409);
+  assert.throws(()=>s.planes.save(q,save(shot)),{status:409});
+  s.library.pin(p,s.planes.images(q)[0].assetId,hidden);
+  const opening=s.planes.save(p,save(extended)).id;
+  s.library.unpin(p,hidden);
+  assert.equal(s.planes.forPrint(p,opening).shot.layers.length,2);
+  const print=await send(path+'/'+opening+'/movie',{action:'print'});
+  assert.equal(print.status,200,await print.text());
+  const movie=s.planes.movies.find(p,opening);
+  const {stdout}=await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',
+    ['-nostdin','-v','error','-i',join(storageDirectory,movie.id),'-vf','crop=4:4,scale=1:1','-f','rawvideo','-pix_fmt','rgb24','pipe:1'],
+    {encoding:'buffer',timeout:10000,windowsHide:true});
+  assert.equal(stdout.length,6*3);
+  assert.ok(stdout[0]>220&&stdout[1]<55&&stdout[2]<85);
+  const data=firstChoice(extended);data.actor=1;data.left.take=head.id;
+  const scene=s.planes.games.save(p,opening,{previous:null,id:randomUUID(),data});
+  const url=path+'/plays/'+scene.id;
+  await page.goto(origin+url);
+  await play('start').tap();await page.waitForSelector('[data-phase="walk"]');
+  assert.deepEqual(await color(play('stage')),center);
+  const file=await send(url+'/play.html');
+  assert.equal(file.status,200);
+  const html=await file.text();
+  for(const needle of [p,hero,hidden,plate,head.id,'Unpublished backdrop','lighthouse','cutout.png','vault.png','back.jpg',
+    'Personal use','Private credit','private metadata','launch-clips/images'])assert.ok(!html.includes(needle),needle);
+  const out=join(root,'scene.html');await writeFile(out,html);
+  s.library.unpin(p,hero);
+  assert.equal((await send(url+'/play.html')).status,409);
+  assert.throws(()=>s.planes.games.save(p,opening,{previous:null,id:randomUUID(),data}),{status:409});
+  await page.context().setOffline(true);
+  await page.goto(pathToFileURL(out).href);
+
+  await play('start').tap();await page.waitForSelector('[data-phase="walk"]');
+  assert.deepEqual(await color(play('stage')),center);
+  assert.ok((await color(play('stage'),.35))[2]>150);
+  await play('left').tap();await page.waitForSelector('[data-phase="done"]');
   assert.deepEqual(errors,[]);
 });

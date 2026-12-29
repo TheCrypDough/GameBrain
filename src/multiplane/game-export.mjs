@@ -1,23 +1,25 @@
 import {StudioError} from '../studio-fields.mjs';
 import {standalone} from '../figure/portable.mjs';
 import {formats} from '../cels/model.mjs';
+import {plateFiles} from './image-files.mjs';
 import {drawingAt} from './model.mjs';
 import {directions,readChoice} from './choice.mjs';
 import {gameControls} from './play-page.mjs';
 
 const modules=new Map([
+  ['/image.mjs',new URL('./image.mjs',import.meta.url)],
   ['/frame.mjs',new URL('./atlas-frame.mjs',import.meta.url)],
   ...['paint','model'].map(name=>['/cels/'+name+'.mjs',new URL('../cels/'+name+'.mjs',import.meta.url)])
 ]);
 
-export async function printChoices({check,sheets,frames},{browser,env,pageFor}){
+export async function printChoices({check,sheets,frames,photo},{browser,env,pageFor}){
   let engine,timer;
   try{
     check();
     const {chromium}=await import('playwright-core');
     engine=await chromium.launch({executablePath:browser,chromiumSandbox:true,timeout:15000,env});
     timer=setTimeout(()=>engine.close().catch(()=>{}),60000);
-    const page=await pageFor(engine,{sheets,frames},modules,'image/png');
+    const page=await pageFor(engine,{sheets,frames},modules,'image/png',photo);
     const pictures=[];
     let length=0;
     for(let i=0;i<frames.length;i++){
@@ -39,11 +41,11 @@ export async function printChoices({check,sheets,frames},{browser,env,pageFor}){
 
 // Remap private identifiers to local indices. Only exposed poses of visible
 // layers leave the project. The playable character can loop while walking.
-export async function sceneGame({opening,data,id},desk,p,{filmPrinter,check}){
+export async function sceneGame({opening,data,id},desk,p,{filmPrinter,libraryFiles,check}){
   const original=desk.open(p,opening).shot;
   readChoice(data,original);
   const choice={...data,actor:original.layers.slice(0,data.actor).filter(l=>l.visible).length};
-  const sheets=[],frames=[],slots=new Map(),drawings={};
+  const sheets=[],frames=[],slots=new Map(),plates=new Map(),drawings={};
   let pixels=0;
   function pack(take,start){
     const {shot,drawings:clips}=desk.forPrint(p,take);
@@ -74,6 +76,15 @@ export async function sceneGame({opening,data,id},desk,p,{filmPrinter,check}){
           for(let pose=0;pose<clip.poses.length;pose++)include(pose);
         }
         layer.source={...source,cel:String(slot)};
+      }else if(source.kind==='image'){
+        const identity='picture-'+source.version;
+        if(!slots.has(identity)){
+          const slot=sheets.push({picture:true})-1;
+          slots.set(identity,slot);
+          plates.set(slot,source.version);
+          drawings['picture-'+slot]={picture:frames.push({slot,pose:0})-1};
+        }
+        layer.source={kind:'image',version:String(slots.get(identity))};
       }
       return {...layer,name:'Layer'};
     });
@@ -85,8 +96,13 @@ export async function sceneGame({opening,data,id},desk,p,{filmPrinter,check}){
     choice[side]={...exit,take:exit.take===null?null:endings.push(pack(exit.take,false))-1};
   }
   if(frames.length&&!filmPrinter?.ready)
-    throw new StudioError('Enable the browser renderer to include your saved drawings.',409);
-  const pictures=frames.length?await filmPrinter.choices({key:'scene-'+id,check,sheets,frames}):[];
+    throw new StudioError('Enable the browser renderer to include your artwork.',409);
+  const photo=await plateFiles(desk,p,libraryFiles,plates,check,pixels);
+  const pictures=frames.length?await filmPrinter.choices({key:'scene-'+id,check,sheets,frames,photo}):[];
+  if(plates.size){
+    const pinned=new Set(desk.images(p).map(image=>image.id));
+    if([...plates.values()].some(id=>!pinned.has(id)))throw new StudioError('Pin the pictures again before exporting.',409);
+  }
   check();
   const payload={first,choice,endings,drawings,pictures};
   return standalone('multiplane',escape=>gameControls(payload,escape));

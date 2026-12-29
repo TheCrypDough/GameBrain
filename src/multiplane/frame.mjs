@@ -1,6 +1,7 @@
 import {renderer,surface} from '../cels/paint.mjs';
 import {formats} from '../cels/model.mjs';
 import {artSize,paintArt} from './plates.mjs';
+import {loadPlate} from './image.mjs';
 import {gates,projection,sample,drawingAt,ordered} from './model.mjs';
 
 function raster(cel,channel,pose,draw,canvas){
@@ -11,8 +12,13 @@ function raster(cel,channel,pose,draw,canvas){
 export function monitor(){
   const draw=renderer(),stock=new Map(),exposed=new Map();
   let actor;
+  // The same raster is used in the editor, camera preview, film and game.
   function picture(layer,clip,frame,rate,pose,used,walk){
     const source=layer.source;
+    if(source.kind==='image'){
+      if(!clip?.image)throw new Error('Open the pinned image before previewing.');
+      return {image:clip.image,mirror:walk?.sign<0};
+    }
     if(source.kind==='art'){
       if(source.art==='walker'){
         actor??=surface(...artSize('walker'));
@@ -61,7 +67,8 @@ export function monitor(){
       const pose=sample(layer.keys,frame);
       const walk=play?.actor===index?play:null;
       if(walk)pose.x+=walk.dx;
-      const layerArt=picture(layer,drawings[layer.source.cel],frame,shot.fps,pose,used,walk);
+      const clip=drawings[layer.source.kind==='image'?'picture-'+layer.source.version:layer.source.cel];
+      const layerArt=picture(layer,clip,frame,shot.fps,pose,used,walk);
       if(!layerArt)continue;
       const {image,mirror}=layerArt;
       const view=projection(camera,layer,pose,w,h),height=view.width*image.height/image.width;
@@ -82,5 +89,7 @@ export function monitor(){
 
 export function setup({shot,drawings}){
   const canvas=surface(...gates[shot.size]),paint=monitor();
-  return frame=>{paint(canvas,shot,drawings,frame);return canvas;};
+  const render=frame=>{paint(canvas,shot,drawings,frame);return canvas;};
+  render.loadImage=async(url,version)=>{drawings['picture-'+version]={image:await loadPlate(url)};};
+  return render;
 }

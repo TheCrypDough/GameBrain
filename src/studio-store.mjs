@@ -376,7 +376,7 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 217;
+export const studioSchemaVersion = 218;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -640,6 +640,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 214) db.exec(planeSchema);
       if (version <= 215) db.exec(planeGameSchema);
       if (version <= 216) db.exec(drawingNoteSchema);
+      // Camera layers may now reference an exact, pinned Library image.
+      if (version <= 217) db.exec('PRAGMA user_version=218;');
     });
   } catch (error) {
     db.close();
@@ -1489,7 +1491,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     looks,
     cels,celMovies:celMovies(db,write,cels,library),
     drawingNotes:projectDrawingNotes(db,write,workflows),
-    planes:projectPlanes(db,write,project,cels,library,insertRevision),
+    planes:projectPlanes(db,write,project,cels,library,insertRevision,motion.images),
     lightTakes:pictures,
     designSheets:drawingSheets,
     actors,actorShots:actorShots(db,write,actors,library),filmStage:scenes,

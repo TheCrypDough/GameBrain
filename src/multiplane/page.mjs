@@ -70,6 +70,11 @@ export function planesContent({project,view},e){
             <button data-pl="focus">Focus here</button>
           </div>
           ${sliders('layer',layerRanges)}
+          <div data-pl="picture" hidden>
+            <div class="pl-row"><button data-pl="fit">Fit picture</button><button data-pl="fill">Fill frame</button></div>
+            <small>Center and resize here. Fill crops the edges, Fit shows the whole picture.</small>
+            <p><a data-pl="original" target="_blank" rel="noopener"></a><br><small data-pl="credit"></small></p>
+          </div>
           <div class="pl-row" data-pl="drawing" hidden>
             <a data-pl="source"></a>
             <label>Use <select data-pl="channel"><option value="all">Full drawing</option><option value="figure">Ink &amp; color</option><option value="back">Backdrop</option></select></label>
@@ -91,6 +96,7 @@ export function planesContent({project,view},e){
         <div data-pl="stack"></div>
         <label>Artwork<select data-pl="add-from">
           <optgroup label="Saved actions" data-pl="available"></optgroup>
+          <optgroup label="Pinned Library pictures" data-pl="pinned"${view.plates?.length?'':' hidden'}>${(view.plates??[]).map(image=>`<option value="image:${image.id}">${e(image.title)} · ${e(image.label)}</option>`).join('')}</optgroup>
           <optgroup label="Starter artwork">${Object.entries(scenery).map(([key,title])=>`<option value="${key}">${title}</option>`).join('')}</optgroup>
         </select></label>
         <div class="pl-row pl-edit">
@@ -98,6 +104,8 @@ export function planesContent({project,view},e){
           <button data-pl="add">+ Add layer</button><button data-pl="replace">Replace art</button>
         </div>
         <small>Replace keeps this layer’s depth and keys. <a href="${path}/cels">Draw an action →</a></small>
+        <div class="pl-row"><a href="/studio/library?kind=image" target="_blank" rel="noopener">Open Library ↗</a><button data-pl="refresh">Refresh pictures</button></div>
+        <small>Pin a PNG or JPEG to this project, then refresh. Up to 4 MiB and 16 MP. Pictures render at up to 2048 px on the long side. Use transparent PNGs for cutouts.</small>
       </div>
     </div>
     <div class="pl-row pl-format pl-panel">

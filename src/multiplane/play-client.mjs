@@ -1,7 +1,8 @@
 import {offerSettings} from '../workspace/guide-settings.mjs';
 import {playScene} from './play.mjs';
 import {directions,readChoice,shotSettings} from './choice.mjs';
-import {uuid,bounds} from './model.mjs';
+import {uuid,bounds,imageRefs} from './model.mjs';
+import {projectPlate} from './image.mjs';
 
 const root=document.querySelector('[data-play-desk]'),info=JSON.parse(root.dataset.playDesk);
 const get=k=>root.querySelector('[data-pc="'+k+'"]');
@@ -85,8 +86,23 @@ function refresh(){
     if(!get('label').value)get('label').value='Playable scene '+saved.version;
   }
 }
-async function load(id){
-  if(id&&!art.has(id))art.set(id,await request(desk+'/'+id+'/art'));
+async function load(id,replacing){
+  if(!id||art.has(id))return;
+  const entry=await request(desk+'/'+id+'/art');
+  const retained=new Set([info.opening,...directions.filter(side=>side!==replacing).map(side=>data[side].take)]);
+  const pictures=new Set();
+  for(const [ref,other] of art)if(retained.has(ref)){
+    for(const part of Object.values(other.drawings))if(part.image)pictures.add(part.image);
+  }
+  for(const version of imageRefs(entry.shot)){
+    const key='picture-'+version;
+    const cached=[...art.values()].find(other=>other.drawings[key]);
+    entry.drawings[key]=cached?.drawings[key]??{image:await projectPlate(base,version)};
+    pictures.add(entry.drawings[key].image);
+    if([...pictures].reduce((sum,img)=>sum+img.width*img.height,0)>48000000)
+      throw new Error('Choose smaller pictures or another ending to keep the scene under 48 megapixels.');
+  }
+  art.set(id,entry);
 }
 function change(control){
   const {key,path:side}=control.dataset;
@@ -94,7 +110,7 @@ function change(control){
     if(key==='take'){
       const id=control.value||null;
       return run(async()=>{
-        try{await load(id);}catch(error){control.value=data[side].take??'';throw error;}
+        try{await load(id,side);}catch(error){control.value=data[side].take??'';throw error;}
         data[side].take=id;
         const keep=[info.opening,data.left.take,data.right.take];
         for(const ref of art.keys())if(!keep.includes(ref))art.delete(ref);

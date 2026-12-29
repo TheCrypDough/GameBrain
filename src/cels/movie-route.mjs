@@ -1,4 +1,6 @@
 import {StudioError} from '../studio-fields.mjs';
+import {imageRefs} from '../multiplane/model.mjs';
+import {plateFiles} from '../multiplane/image-files.mjs';
 
 export async function forEditor(p,id,{store,request,response,reply,formData,filmPrinter,libraryFiles,check},kind='cel'){
   const plane=kind==='planes',movies=plane?store.planes.movies:store.celMovies;
@@ -27,7 +29,11 @@ export async function forEditor(p,id,{store,request,response,reply,formData,film
         current();
         return [movies.keep(p,id,copy,report)];
       })};
-    if(plane)await filmPrinter.planes({...job,record:store.planes.forPrint(p,id)});
+    if(plane){
+      const visible=store.planes.forPrint(p,id);
+      const photo=await plateFiles(store.planes,p,libraryFiles,imageRefs(visible.shot).map(id=>[id,id]),current);
+      await filmPrinter.planes({...job,record:{...visible,photo}});
+    }
     else await filmPrinter.cels(job);
   }
   return reply(response,movies.find(p,id));

@@ -1,6 +1,7 @@
 import {attachNotes} from '../workspace/drawing-notes-client.mjs';
 import {filmPanel} from '../cels/movie.mjs';
-import {uuid} from './model.mjs';
+import {uuid,imageRefs} from './model.mjs';
+import {projectPlate} from './image.mjs';
 
 async function request(url,init={}){
   const response=await fetch(url,{...init,headers:{accept:'application/json'},signal:AbortSignal.timeout(30000)});
@@ -25,6 +26,10 @@ export function files({root,get,info,edit,drawings,stop,seek,notice}){
       notice(result||'');
     }catch(error){notice(error.message);}
     finally{root.inert=busy=false;}
+  }
+  async function image(id){
+    const key='picture-'+id;
+    if(!drawings[key])drawings[key]={image:await projectPlate(base,id)};
   }
   async function load(id){
     if(drawings[id])return;
@@ -67,7 +72,7 @@ export function files({root,get,info,edit,drawings,stop,seek,notice}){
     }
     movie.update();
     review.update();
-    const keep=edit.compact();
+    const keep=edit.compact(drawings);
     for(const id of Object.keys(drawings))if(!keep.has(id))delete drawings[id];
   }
   get('save').onclick=()=>submit(async()=>{
@@ -84,6 +89,24 @@ export function files({root,get,info,edit,drawings,stop,seek,notice}){
     shots={rows:[record],before:record.version>1?record.version:null};
     list();update();
     return 'Saved take '+record.version+'. Export a frame or make a movie below.';
+  });
+  get('refresh').onclick=()=>submit(async()=>{
+    const pins=await request(url+'/pictures');
+    if(!Array.isArray(pins))throw new Error('Refresh pictures again.');
+    const ids=new Set(pins.map(row=>row.id));
+    const added=pins.find(row=>!info.plates.some(previous=>previous.id===row.id));
+    // Keep the exact labels needed for Undo, even if a pin was removed
+    // in another tab. Saving a take still requires all of its original pins.
+    info.plates=pins.concat(info.plates.filter(row=>drawings['picture-'+row.id]&&!ids.has(row.id)));
+    const select=get('add-from'),value=select.value;
+    const group=get('pinned');
+    group.replaceChildren(...pins.map(row=>new Option(row.title+' · '+row.label,'image:'+row.id)));
+    group.hidden=!pins.length;
+    if(added)select.value='image:'+added.id;
+    else if(!value.startsWith('image:')||ids.has(value.slice(6)))select.value=value;
+    if(imageRefs(shot()).some(id=>!ids.has(id)))return 'A picture was unpinned. Pin its original version again or replace that layer before saving.';
+    if(added)return 'New picture selected. Add it as a layer or replace the selected art.';
+    return pins.length?'Pictures are up to date.':'Pin a JPEG or PNG to this project in Library.';
   });
   get('earlier').onclick=()=>submit(async()=>{
     shots=await request(url+'/history/'+shots.before);list();
@@ -113,7 +136,8 @@ export function files({root,get,info,edit,drawings,stop,seek,notice}){
   });
   list();options();
   if(actions.rows.length)get('add-from').value=actions.rows[0].id;
-  return {selection:()=>selected,update,playLink,labels,load,submit,frameChange:review.frameChange,async init(){
+  return {selection:()=>selected,update,playLink,labels,load,image,submit,frameChange:review.frameChange,async init(){
+    for(const id of imageRefs(shot()))await image(id);
     for(const id of Object.keys(info.labels))await load(id);
   }};
 }
