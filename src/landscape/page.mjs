@@ -209,9 +209,9 @@ export function landscapeContent({project,crew,moves,saved,history,apply,built,c
     ${tripPanel(e)}
     <p data-ls-notice role="status">Save to this project to keep team credits. A recipe shares only the landscape, camera and time.</p>
     ${release(saved,built,canBuild,base,e)}
-    <details class="ls-exports"><summary>Export a 3D scene, heightmap or weather</summary>
+    <details class="ls-exports"><summary>Export to Blender, Godot or another engine</summary>
       <p>Open the 512 m square in Blender or a game engine with glTF support. The GLB keeps the current camera, ground colors and a separate sheet of water. Each metre is one unit.</p>
-      <label class="ls-intro"><input type="checkbox" disabled data-ls-opening><span data-ls-opening-label>Record a camera shot to make a playable opening.</span></label>
+      <label class="ls-intro"><input type="checkbox" disabled data-ls-opening><span data-ls-opening-label>Record camera shots to include them in Blender or Godot.</span></label>
       <div class="ls-actions">
         <label>Vegetation
           <select data-ls-layout>
@@ -221,9 +221,10 @@ export function landscapeContent({project,crew,moves,saved,history,apply,built,c
           </select>
         </label>
         <button type="button" class="action" data-ls-model>Download 3D scene · GLB</button>
+        <button type="button" class="quiet" data-ls-blender>Blender scene kit · ZIP</button>
         <button type="button" class="quiet" data-ls-godot>Playable Godot project · ZIP</button>
       </div>
-      <p data-ls-model-status role="status">GLB gives you the editable scene. Godot adds a player, collisions, weather, waves and three places to reach. Both use your current settings.</p>
+      <p data-ls-model-status role="status">Open the GLB as a still scene. Build editable camera cuts, lights and moving water with the Blender script. Godot adds a player, collisions, weather, waves and three places to reach.</p>
       <p data-ls-dim></p>
       <div class="ls-actions">
         <button type="button" class="quiet" data-ls-height>16-bit heightmap</button>

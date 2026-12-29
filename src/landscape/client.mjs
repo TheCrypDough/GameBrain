@@ -158,36 +158,40 @@ function download(name,blob){
 function json(name,value){
   download(name+'.json',new Blob([JSON.stringify(value,null,2)+'\n'],{type:'application/json'}));
 }
-async function exportWorld(playable){
-  const message=el('model-status'),buttons=[el('model'),el('godot')];
+async function exportWorld(type){
+  const message=el('model-status'),buttons=[el('model'),el('godot'),el('blender')];
   if(buttons.some(b=>b.disabled))return;
   for(const button of buttons)button.disabled=true;
   stop();
+  const packaged=type!=='scene';
+  const app=type==='blender'?'Blender':'Godot';
   // Copy settings before any module or template loads. The grid and plants
   // are immutable snapshots replaced as units when controls change.
-  const source={plan,grid,plants,surface,view:{...camera.current()},mode:el('layout').value,
-    land:{...data},clock:second,...(playable&&el('opening').checked&&shots.length&&{opening:readShots({shots})})};
-  message.textContent=playable?'Building your Godot project…':'Preparing geometry for this view…';
   try{
+    const source={plan,grid,plants,surface,view:{...camera.current()},mode:el('layout').value,
+      land:{...data},clock:second,...(packaged&&el('opening').checked&&shots.length&&{opening:readShots({shots})})};
+    message.textContent=packaged?'Building your '+app+' project…':'Preparing geometry for this view…';
     const {sceneFile}=await import('./model.mjs');
     const model=await sceneFile(source);
-    if(playable){
-      const {godotKit}=await import('./kit.mjs');
-      const zip=await godotKit(source,model,root.dataset.project);
-      download('godot.zip',new Blob([zip],{type:'application/zip'}));
-      message.textContent='Godot project requested · '+(zip.length/1000000).toFixed(1)+' MB. Unzip, import project.godot in Godot 4.8 and press F5.';
+    if(packaged){
+      const {godotKit,blenderKit}=await import('./kit.mjs');
+      const make=type==='blender'?blenderKit:godotKit;
+      const zip=await make(source,model,root.dataset.project);
+      download(type+'.zip',new Blob([zip],{type:'application/zip'}));
+      const next=type==='blender'?'Extract into a new folder and follow README.md to build Landscape.blend.':
+        'Unzip, import project.godot in Godot 4.8 and press F5.';
+      message.textContent=app+' project requested · '+(zip.length/1000000).toFixed(1)+' MB. '+next;
     }else{
       download('scene.glb',new Blob([model],{type:'model/gltf-binary'}));
       const count=source.mode==='bare'?0:source.plants.length;
       message.textContent='GLB download requested · '+count+' plants · '+(model.byteLength/1000000).toFixed(1)+' MB. In glTF, east is +X, up is +Y and north is −Z.';
     }
   }catch{
-    message.textContent=playable?'Could not build the project. Check your Studio connection or try the GLB.':
+    message.textContent=packaged?'Could not build the project. Check your Studio connection or try the GLB.':
       'Could not export this view. Try leaving plants out, or use the 16-bit heightmap.';
   }finally{for(const button of buttons)button.disabled=false;}
 }
-el('model').onclick=()=>exportWorld(false);
-el('godot').onclick=()=>exportWorld(true);
+for(const kind of ['model','godot','blender'])el(kind).onclick=()=>exportWorld(kind==='model'?'scene':kind);
 el('weather').onclick=()=>json('weather',plan.profile);
 el('height').onclick=async()=>{
   try{download('height.png',await heightmap(grid));}
@@ -198,8 +202,8 @@ function take(list){
   shots=list;
   el('opening').checked=false;
   el('opening').disabled=!list.length;
-  el('opening-label').textContent=list.length?'Open the Godot game with '+list.length+' shot'+(list.length===1?'':'s')+' · '+totalFrames(list)+' frames':
-    'Record a camera shot to make a playable opening.';
+  el('opening-label').textContent=list.length?'Include camera shots in Blender or Godot · '+list.length+' shot'+(list.length===1?'':'s')+' · '+totalFrames(list)+' frames':
+    'Record camera shots to include them in Blender or Godot.';
   el('shots').textContent=list.length?
     `${list.length} camera shot${list.length===1?'':'s'} · ${totalFrames(list)/fps} s. Step inside to edit or preview. Choose whether to include them under Export. The browser walk leaves them out.`:
     'Step inside to frame a camera move or cut between views.';

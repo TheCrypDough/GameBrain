@@ -241,7 +241,7 @@
     ['Ask about your terrain', 'Open Ask a specialist or crew below. Choose Add settings from this editor and pick a line such as Terrain or Water. Review it with the weather team or a specialist.', '[data-ls-screen]'],
     ['Stand inside the scene', 'Walk toward the first stop. Fly over the ridge and land on the other side. The distance and direction help you find the route.', '[data-ls-trip]'],
     ['Film a crossing', 'Choose Plan camera moves. Try a sequence or frame one move. Review the first and last frame to check where the path takes you.', '[data-ls-direct]'],
-    ['Keep it playable', 'Export a GLB for editing or a Godot project for playing. With shots recorded you can choose an opening. Watch it or skip it to reach the same moment.', '[data-ls-godot]']
+    ['Take it into production', 'Choose GLB for a still scene, Blender for camera cuts and lighting, or Godot for a walk. Enable camera shots to carry the same framing into Blender and the playable opening.', '[data-ls-blender]']
   ]);
   if (find('[data-look-studio]')) add('Set the visual direction', [
     ['Choose a technique', 'Start with shape and movement. Mix in a second style at a smaller weight. A future city can use ink, physical miniatures or realistic materials.', '[data-primary]'],

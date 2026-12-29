@@ -11,3 +11,15 @@ export async function landscapeRuntime(){
   }));
   return Object.fromEntries(files);
 }
+
+// A portable archive receives exactly this builder and its instructions.
+// Never read an executable, a source directory or a project from a request.
+export async function blenderRuntime(){
+  const prepare=await readFile(new URL('../blender/private-scene.py',import.meta.url),'utf8');
+  const files={'private-scene.py':prepare.replace(/\r\n?/gu,'\n')};
+  for(const name of ['build_landscape.py','README.md']){
+    const source=await readFile(new URL('./blender/'+name,import.meta.url),'utf8');
+    files[name]=source.replace(/\r\n?/gu,'\n');
+  }
+  return files;
+}
