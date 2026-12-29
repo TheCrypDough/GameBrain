@@ -487,7 +487,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'workspace/study-crew-client.mjs','workspace/study-options.mjs',
   'workspace/study-client.mjs','workspace/study-pair.mjs','exposure/sheets.mjs','exposure/draw.mjs',
   'exposure/art-model.mjs','exposure/drawing-notes.mjs','exposure/art-desk.mjs','exposure/registration.mjs',
-  'exposure/settings.mjs','exposure/editor.mjs','exposure/client.mjs','exposure/writer.mjs','exposure/pinned.mjs','exposure/shot-shelf.mjs',
+  'exposure/settings.mjs','exposure/editor.mjs','exposure/client.mjs','exposure/writer.mjs','exposure/pinned.mjs','exposure/shot-shelf.mjs','exposure/shot-review.mjs',
   'set-lab/outline.mjs','set-lab/outline-panel.mjs',
   'set-lab/plan.mjs','set-lab/district.mjs','set-lab/geometry.mjs','set-lab/client.mjs','set-lab/preview.mjs',
   'rule-lab/review-client.mjs','rule-lab/summary.mjs',
