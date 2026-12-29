@@ -141,7 +141,7 @@ export function individualPlan(role,brief,teach=false,need=undefined){
     goal:lessonGoal,test:lessonTest,teach:true};
   const skill=roleSkill(role);
   return {key:'solo',title:member.name,lead:null,jobs:[[role,skill.purpose]],brief,
-    goal:'Give me one usable proposal for this request.',test:sceneAssignment(role,brief)?.test??skill.check};
+    goal:'Give me one usable proposal for this request.',test:sceneAssignment(role,brief,skill.relatedChecks)?.test??skill.check};
 }
 
 export function standard(key,brief,media){

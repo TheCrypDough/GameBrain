@@ -195,7 +195,9 @@ function soloBrief(view,base,e){
   const teaching=!view.lineup&&!!(view.coaching&&!view.coaching.work||copy&&previous.plan.teach);
   const need=copy&&!view.lineup?(previous.plan.need?.type==='edit'?null:previous.plan.need):view.assignedOptions??view.coaching?.need;
   const notes=plan=>[plan.goal,plan.test,title+' · '+plan.jobs[0][1]].join('\n');
-  const fixed=notes({goal,test,jobs});
+  const skill=roleSkill(solo);
+  const guide={goal,job:title+' · '+jobs[0][1],check:skill.check,
+    related:skill.relatedChecks&&{scope:skill.relatedChecks.scope}};
   const choices=(rows,check)=>`<ol>${rows.map(([,label,,guide],i)=>`<li><span class="ws-counter">${pad(i+1)}</span>
     <div><strong>${e(label)}</strong><p>${e(guide)}</p></div></li>`).join('')}</ol>
     <h3>Check the result</h3><p>${e(check)}</p>`;
@@ -210,7 +212,7 @@ function soloBrief(view,base,e){
       <p data-ws-summary-teach${teaching?'':' hidden'}>${e(lesson.jobs[0][1])}</p>
       <p data-ws-summary-focused hidden></p>
       ${chooseParts(view,base,e)}
-      <form method="post" data-ws-solo="${e(solo)}" data-ws-parent="${previous?.id??''}" data-ws-max="${specialistMessageLimit}" data-ws-fixed="${e(fixed)}">
+      <form method="post" data-ws-solo="${e(solo)}" data-ws-parent="${previous?.id??''}" data-ws-max="${specialistMessageLimit}">
         ${view.assignedOptions?`<p class="ws-caption">This crew compares the same alternatives. Restaff a copy to change them.</p>
           <select hidden data-ws-purpose aria-label="Response" data-person="${e(title)}"><option value="compare" selected>Compare two options</option></select>
           ${timingBox(need,false,e,true)}`:view.lineup?'':`<label class="ws-purpose">How can I help?
@@ -221,7 +223,7 @@ function soloBrief(view,base,e){
           </select></label>${timingBox(need,false,e)}`}
         <label for="ws-brief">What would you like back?</label>
         <textarea id="ws-brief" readonly required rows="4" maxlength="${briefLimit}" dir="auto" placeholder="Name the result, the context and one thing to keep fixed.">${e(brief)}</textarea>
-        <div data-ws-choices="${e(JSON.stringify({settings:choiceFields(source),limit:lockLimit,confirmed:view.confirmed}))}">${fixedPanel()}</div>
+        <div data-ws-choices="${e(JSON.stringify({settings:choiceFields(source),limit:lockLimit,confirmed:view.confirmed,guide}))}">${fixedPanel()}</div>
         <p class="ws-caption" data-ws-leave hidden>Fixed proposal details stay out of lessons and focused questions. Switch back to Make a proposal to use them.</p>
         <div class="ws-buttons">
           <button class="ws-main" value="draft">${capabilities.chat?'Save and preview in Canvas':'Save and draft a note'} →</button>

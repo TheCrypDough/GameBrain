@@ -3,6 +3,7 @@ import {correctBrief} from './correction-client.mjs';
 import {compareInputs} from './brief-check-client.mjs';
 import {connectionPicker} from './connections/picker.mjs';
 import {crewPreview} from './connections/preview.mjs';
+import {sceneAssignment} from '../scene-assignment.mjs';
 import {invite,carryMeeting} from './meeting-client.mjs';
 import {choiceEditor} from './choice-client.mjs';
 import {combineReplies} from './collect-client.mjs';
@@ -116,7 +117,7 @@ function assignOne(form){
   const max=Number(form.dataset.wsMax);
   const purpose=form.querySelector('[data-ws-purpose]');
   const panel=$('keep',form);
-  const {settings,limit,confirmed}=JSON.parse($('choices',form).dataset.wsChoices);
+  const {settings,limit,confirmed,guide}=JSON.parse($('choices',form).dataset.wsChoices);
   const kept=choiceEditor(panel,refresh);
   kept.mount(settings,limit,confirmed);
   const jobs=[[form.dataset.wsSolo,settings[0]?.job]];
@@ -126,6 +127,9 @@ function assignOne(form){
     const {job,kind,valid,selection}=answer();
     const {reference,optionA,optionB}=selection.need??{};
     const work=!kind&&!teach;
+    const selected=sceneAssignment(form.dataset.wsSolo,text.value.trim(),guide.related);
+    const check=selected?.test??guide.check;
+    if(work)$('lesson-work').querySelector('h3 + p').textContent=check;
     for(const name of ['summary','lesson']){
       $(name+'-work').hidden=!work;
       $(name+'-teach').hidden=!teach;
@@ -140,7 +144,7 @@ function assignOne(form){
     $('leave',form).hidden=work||!kept.lines().length;
     const notes=kind?[optionA&&'Keep · '+purpose.dataset.person+' · Option A · '+optionA,optionB&&'Keep · '+purpose.dataset.person+' · Option B · '+optionB,
       reference&&'Keep · '+purpose.dataset.person+' · Fixed case · '+reference,kind.goal,kind.test,purpose.dataset.person+' · '+job].filter(Boolean).join('\n'):
-      teach?purpose.dataset.teaching:form.dataset.wsFixed;
+      teach?purpose.dataset.teaching:[guide.goal,check,guide.job].join('\n');
     const msg=valid?[text.value.trim(),...earlier(),...(work?kept.lines():[]),notes].filter(Boolean).join('\n'):'';
     $('preview').textContent=msg;
     $('size').textContent=msg.length+' / '+max;

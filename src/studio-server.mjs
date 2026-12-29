@@ -478,6 +478,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'workspace/staff-list.mjs','workspace/staff-client.mjs','workspace/studio-call-client.mjs',
   'workspace/lead-reviews-client.mjs','workspace/crew-history-client.mjs',
   'workspace/crew-choices.mjs','workspace/crew-work-client.mjs','workspace/crew-desk-client.mjs',
+  'scene-assignment.mjs','game-assignment.mjs','skill-first-check-topics.mjs',
   'workspace/precise.mjs','workspace/precise-client.mjs',
   'workspace/timing.mjs','workspace/timing-client.mjs','workspace/timing-clip.mjs','workspace/timing-strip.mjs',
   'crew-matches.mjs','workspace/team-matches.mjs','workspace/genre-teams.mjs','workspace/style-teams.mjs','workspace/starting-teams.mjs','workspace/starting-teams-client.mjs',

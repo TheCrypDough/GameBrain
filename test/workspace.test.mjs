@@ -2314,6 +2314,16 @@ test('a pitch can choose a person or a workflow before the first project and kee
   await ui.waitForURL('**/workspace?idea=1&solo=npc-behavior-engineer');
   const brief=ui.locator('#ws-brief');
   assert.equal(await brief.inputValue(),'');
+  const showCheck=ui.locator('[data-ws-lesson-work] h3 + p');
+  const preview=ui.locator('[data-ws-preview]');
+  assert.match(await showCheck.textContent(),/can perceive/);
+  await brief.fill('An NPC gets stuck at a blocked waypoint.');
+  assert.match(await showCheck.textContent(),/lasting obstruction/);
+  assert.ok((await preview.textContent()).includes(await showCheck.textContent()));
+  await brief.fill('Two workers both claim the same exclusive tool.');
+  assert.doesNotMatch(await showCheck.textContent(),/lasting obstruction|can perceive/);
+  assert.ok((await preview.textContent()).includes(await showCheck.textContent()));
+  await brief.fill('');
   await ui.locator('[data-ws-source]').evaluate(src=>src.setSelectionRange(0,15));
   await ui.locator('[data-ws-excerpt]').click();
   assert.equal(await brief.inputValue(),'Use these words');

@@ -286,6 +286,49 @@ test('manual handoffs show and apply the destination direction to that step alon
   assert.deepEqual(errors,[]);
 });
 
+test('game specialists keep a design brief separate from an unrelated exercise mentioned by a teammate',async()=>{
+  const {individualPlan}=await import('../src/workspace/store.mjs');
+  const {gameAssignment}=await import('../src/game-assignment.mjs');
+  const cases=[
+    ['npc-writer','Write for a child who refuses to leave a concert.','Return the lost item to its owner.'],
+    ['npc-behavior-engineer','A bird changes its song when a cloud passes.','The bird gets stuck at a blocked waypoint.'],
+    ['first-person-shooter-specialist','Let a scout scan paintings using a viewfinder.','The reticle misses nearby objects.'],
+    ['3d-life-simulation-specialist','A family of musicians argues about rehearsal.','Two residents wait for the same reserved chair.'],
+    ['rpg-specialist','A vow of silence opens a different way into the choir.','Check equipment stacking after a reload.'],
+    ['mmorpg-specialist','An entire city tends a floating garden.','Verify reward receipts after reconnecting twice.'],
+    ['sidescroller-specialist','Ride the wind across the rooftops.','A jump fails to the left because of the camera.'],
+    ['stealth-action-specialist','Infiltrate a banquet by joining a dance.','A guard pursues the player after losing sight.'],
+    ['real-time-strategy-specialist','Split a fleet between two moons.','Guide couriers over a bridge.'],
+    ['turn-based-tactics-specialist','Trade a turn for a chance to protect a friend.','Check movement points on adjacent tiles.'],
+    ['puzzle-designer','Suggest one gentle clue for a room of mirrors.','Show how to undo a move.'],
+    ['survival-game-specialist','Show a storm approaching without a meter.','Count supplies on return from the shore.'],
+    ['roguelike-specialist','Make defeat change which mentors will help.','Replay generated rooms with the same seed.'],
+    ['racing-game-specialist','Design a curve on an icy lake.','A lap counts twice after a reset.']
+  ];
+  const distinct=new Set();
+  for(const [id,brief,exercise] of cases){
+    const role=findSpecialist(id),guide=roleSkill(id),solo=individualPlan(id,brief);
+    const selected=gameAssignment(id,brief);
+    assert.equal(solo.test,selected.test,id);
+    assert.notEqual(solo.test,guide.check,id);
+    assert.equal(individualPlan(id,exercise).test,guide.check,id);
+    distinct.add(selected.test);
+    const shared=[brief,'Unapproved proposal · '+exercise,solo.goal,solo.test].join('\n');
+    const approved={role:id,shape:'craft-'+id,ask:role.name+' · '+guide.purpose,shared,creatorBrief:brief};
+    await produceContribution({role,skill:guide.pin,work:{roleId:id},guides:[],digest:fingerprint,approved,connected:true,
+      model:fixture(async({messages,format})=>{
+        assert.ok(messages[0].content.includes(selected.method),id);
+        assert.ok(!messages[0].content.includes(guide.steps[0]),id);
+        assert.ok(!messages[0].content.includes(exercise),id);
+        assert.doesNotMatch(messages[0].content,/Omit frame numbers/);
+        return respond(Object.fromEntries(format.required.map(key=>[key,textFor(key)])));
+      })});
+  }
+  assert.equal(distinct.size,cases.length);
+  const who='npc-behavior-engineer',other=roleSkill(who).relatedChecks;
+  assert.equal(individualPlan(who,other.scope).test,other.scope);
+});
+
 test('scene specialists follow the requested action without importing an unrelated rehearsal or clock',async()=>{
   const {individualPlan}=await import('../src/workspace/store.mjs');
   for(const id of ['film-director','editor']){
@@ -4496,14 +4539,14 @@ test('a director repairs a stray instruction or decoder loop before a handoff',a
     role,skill,work:{roleId:role.id},guides:[],digest:fingerprint,connected:false};
   const clean={intent:'Keep the last light alive.',blocking:'Cross left when the lantern dips.',
     choice:'Hold on the wick until it steadies.',check:'Watch for a clear silhouette.',handoff:'Check the eyeline in shot two.'};
-  for(const debris of ['0.'.repeat(14),'blocking_initial_marks_crossing_and_change_of_distance_and_motivation','choice_to_hold_or_hide_1.']){
+  for(const debris of ['check,handoff,receiver:','Handoff, receiver: ','0.'.repeat(14),'blocking_initial_marks_crossing_and_change_of_distance_and_motivation','choice_to_hold_or_hide_1.']){
     const bad={...clean,intent:clean.intent+'\n'+debris};
     const calls=[];
     const outcome=await produceContribution({...input,model:fixture(async({format,messages})=>{
       calls.push(format.required);
       if(calls.length===1)return respond(bad);
       const repair=JSON.parse(messages[1].content);
-      assert.doesNotMatch(messages[1].content,/blocking_initial_marks|0\.0\.0\.0\.|choice_to_hold_or_hide/u);
+      assert.doesNotMatch(messages[1].content,/blocking_initial_marks|0\.0\.0\.0\.|choice_to_hold_or_hide|handoff,\s*receiver:/iu);
       assert.equal(repair.preserved.intent,undefined);
       assert.equal(repair.preserved.blocking,clean.blocking);
       return respond({intent:clean.intent});
@@ -4516,6 +4559,12 @@ test('a director repairs a stray instruction or decoder loop before a handoff',a
     tries=0;
     await assert.rejects(produceContribution({...input,model:fixture(async()=>{tries++;return respond(tries===1?bad:{intent:bad.intent});})}));
     assert.equal(tries,2);
+  }
+  for(const text of ['Display the label handoff,receiver:','Audio path, receiver:']){
+    const proposed=await produceContribution({...input,approved:{...input.approved,
+      shared:text.startsWith('Display')?'Write exactly “handoff,receiver:”':'The lantern dips.'},connected:true,
+      model:fixture(async()=>respond({...clean,choice:text}))});
+    assert.equal(proposed.data.contribution.fields.choice,text);
   }
   const label='blocking_entrance_left_to_landing_right_second_take_clean';
   const held=await produceContribution({...input,approved:{...input.approved,shared:'Keep '+label},
