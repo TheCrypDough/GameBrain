@@ -16,7 +16,8 @@ import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {newClip,readClip,freshPose,reframe,exposures,addTiming,moveMarks,between} from '../src/cels/model.mjs';
 import {actions,study,firstAction,retime} from '../src/cels/study.mjs';
-import {blocking,cast,actions as directions,positionAt} from '../src/cels/blocking.mjs';
+import {exchange,responses} from '../src/cels/duet.mjs';
+import {blocking,cast,actions as directions,positionAt,samples} from '../src/cels/blocking.mjs';
 import {drawCast} from '../src/cels/cast-drawing.mjs';
 import {drawnStart} from '../src/cels/pitch.mjs';
 import {layout} from '../src/cels/export.mjs';
@@ -335,6 +336,37 @@ test('a private animation idea can play, save and reopen before a crew adjusts t
   assert.equal(result.workflow,from);
   assert.equal(s.missions.list(p,5).length,0);
   assert.deepEqual(errors,[]);
+});
+
+test('two performers share one exposure sheet and hand off a prop across shot changes',()=>{
+  const options={actor:'courier',partner:'pip',theme:'plum',scenery:true,prop:'letter'};
+  const plan=exchange(responses(blocking(samples.exchange[1])));
+  const seed=structuredClone(plan);
+  for(const size of ['wide','portrait','square','scope','sprite']){
+    const source={...newClip(),size};
+    const {clip}=drawCast(source,plan,options);
+    assert.deepEqual(plan,seed);
+    assert.equal(clip.name,'Courier and Kitten');
+    assert.equal(exposures(clip).frames,60);
+    assert.deepEqual(clip.poses.map(p=>[p.hold,p.note]),plan.poses.map(p=>[p.hold,p.note]));
+    const envelope=clip.poses.map(p=>p.ink.filter(mark=>mark.tool==='fillBox'));
+    assert.ok(envelope.every((marks,i)=>marks.length===(i===1||i===8?0:2)));
+    const center=n=>{const [a,,b]=envelope[n][0].xy;return (a+b)/2;};
+    assert.ok(center(4)<center(5)&&center(5)<center(6));
+    const change=structuredClone(plan);
+    change.poses[7].emotion='blink';
+    change.poses[8].emotion='blink';
+    const other=drawCast(source,change,options).clip;
+    assert.notDeepEqual(other.poses[7],clip.poses[7]);
+    assert.deepEqual(other.poses[8],clip.poses[8]);
+    assert.deepEqual(other.poses.slice(0,7),clip.poses.slice(0,7));
+    const full=responses(blocking('12 fps'+' | 3: Reach'.repeat(12)));
+    assert.equal(drawCast(source,full,{...options,partner:'courier'}).clip.poses.length,12);
+    assert.deepEqual(source,{...newClip(),size});
+  }
+  assert.throws(()=>drawCast(newClip(),plan,{...options,partner:'missing'}));
+  plan.poses[0].across=102;
+  assert.throws(()=>drawCast(newClip(),plan,options));
 });
 
 test('directing a sheet keeps the actor editable, holds exact and painted work independent',()=>{

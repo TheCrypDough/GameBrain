@@ -22,6 +22,7 @@ const words=[
 ];
 
 export const samples={
+  exchange:['Hand a prop to a partner','24 fps | 8: Listen | 5: Notice | 6: Offer | 3: Approach | 4: Reach | 2: Pass | 4: Take | 8: Surprise | 8: Smile | 12: Wave'],
   catch:['Jump and catch','24 fps | 5: Watch | 4: Crouch | 2: Push off | 3: Rise | 3: Catch | 2: Drop | 3: Land | 6: Recover'],
   run:['Run cycle','24 fps | 3: Left stride | 3: Pass | 3: Right stride | 3: Pass'],
   greet:['Turn and greet','24 fps | 4: Listen | 3: Turn | 2: Blink | 5: Wave | 3: Point | 6: Bow | 6: Rest']

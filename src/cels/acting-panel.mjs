@@ -1,4 +1,5 @@
 import {actions,cast,expressions,samples} from './blocking.mjs';
+import {angles,possession} from './duet.mjs';
 import {palettes} from './study.mjs';
 
 export function poseDialog(e){
@@ -23,6 +24,7 @@ export function poseDialog(e){
           <button type="button" data-act="drop">Remove</button>
           <button type="button" data-act="undo">Undo</button>
           <button type="button" data-act="reset">Reset poses</button>
+          <button type="button" data-act="exchange">Try a handoff</button>
         </div>
         <p data-act="from"></p>
       </div>
@@ -30,6 +32,7 @@ export function poseDialog(e){
         <fieldset>
           <legend>Whole action</legend>
           <label>Actor<select data-act="actor">${options(cast)}</select></label>
+          <label>Partner<select data-act="partner"><option value="none">Solo performance</option>${options(cast)}</select></label>
           <div class="ce-choices">
             <label>Colors<select data-act="theme">${options(palettes)}</select></label>
             <label>Prop<select data-act="prop">
@@ -43,6 +46,20 @@ export function poseDialog(e){
           <div class="ce-choices">
             <label>Movement<select data-act="action">${options(actions)}</select></label>
             <label>Expression<select data-act="face">${options(expressions)}</select></label>
+          </div>
+          <div class="ce-second" data-act="second" hidden>
+            <div class="ce-choices">
+              <label>Reaction<select data-act="reaction">${options(actions)}</select></label>
+              <label>Partner’s face<select data-act="emotion">${options(expressions)}</select></label>
+            </div>
+            <label>Camera<select data-act="angle">${options(angles)}</select></label>
+            <label data-act="handover">Prop position<select data-act="holder">${options(possession)}</select></label>
+            <details>
+              <summary>Move the partner</summary>
+              <label>Across the stage<input type="range" data-act="across" min="-100" max="100" step="1"></label>
+              <label>Lift or lower<input type="range" data-act="elevation" min="-40" max="40" step="1"></label>
+              <label class="ce-inline"><input type="checkbox" data-act="turn"> Face away</label>
+            </details>
           </div>
           <div class="ce-choices ce-labels">
             <label>Pose note<input dir="auto" data-act="note" maxlength="200"></label>
