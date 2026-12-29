@@ -1404,6 +1404,35 @@ test('the animator receives one slot per pose with fixed timing and the other sp
     assert.throws(()=>save({timing:{...timing,...patch}}),/Cel Animator/);
 });
 
+test('a free animation brief results in one validated, editable exposure sheet',async()=>{
+  const role=findSpecialist('cel-animator'),skill=roleSkill(role.id).pin;
+  const approved={shape:'animation',role:role.id,ask:'Animate the take.',shared:'Catch a star and land.'};
+  const run=(timing,connected=false)=>produceContribution({approved,role,skill,work:{roleId:role.id},guides:[],digest:fingerprint,connected,
+    model:fixture(async({format,messages})=>{
+      assert.match(JSON.parse(messages[1].content).poseLabels,/one fps/);
+      assert.equal(format.properties.timing.properties.poses.items.properties.hold.type,'integer');
+      return respond({...Object.fromEntries(format.required.map(id=>[id,textFor(id)])),timing});
+    })});
+  const poses=[{name:'Reach',hold:3},{name:'Catch',hold:4},{name:'Land',hold:7}];
+  for(const connected of [false,true]){
+    const result=await run({fps:12,poses},connected);
+    assert.equal(result.data.contribution.fields.timing,'12 fps | 3: Reach | 4: Catch | 7: Land');
+  }
+  for(const count of [1,16,48]){
+    const result=await run({fps:24,poses:Array(count).fill({name:'A',hold:2})});
+    const sheet=timingPlan(result.data.contribution.fields.timing);
+    assert.equal(sheet.poses.length,count);
+    assert.ok(sheet.poses.every(p=>p.hold===2&&p.note==='A'));
+  }
+  for(const bad of [
+    '24 fps | 2: Reach 24 fps | 3: Land',{fps:90,poses},{fps:24,poses:[]},
+    {fps:24,poses:Array(49).fill({name:'R',hold:1})},
+    {fps:24,poses:[...poses,{name:'24 fps',hold:2}]},{fps:24,poses:[...poses,{name:'Land',hold:0}]},
+    {fps:24,poses:[...poses,{name:'Cut',hold:3,extra:true}]},
+    {fps:24,poses:Array(7).fill({name:'Slow',hold:240})}
+  ])await assert.rejects(run(bad,true));
+});
+
 test('a local animator separates the action from its frame range before offering an exposure sheet',async()=>{
   const role=findSpecialist('cel-animator'),skill=roleSkill(role.id).pin;
   const timing={count:2,fps:24,last:3},shared=targetLine(timing);
