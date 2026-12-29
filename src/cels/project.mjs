@@ -1,7 +1,8 @@
+import {compareTakes} from './compare.mjs';
 import {acting} from './acting.mjs';
 import {study,actions,palettes,retime} from './study.mjs';
 import {filmPanel} from './movie.mjs';
-import {targetLine,matched} from './target.mjs';
+import {targetLine,matched,fitHolds} from './target.mjs';
 import {layout,deliver,readFile} from './export.mjs';
 import {readClip,addTiming,timingPlan,exposures} from './model.mjs';
 
@@ -127,13 +128,55 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,d
       notice('Opened on this device. Save to keep a new action in the project.');
     }catch(err){if(token===reading)notice(err.message);}
   };
+  const rateHistory=new Map();
+  const takeNumber=()=>get('take')?.value??'';
+  function paceStatus(frames){
+    get('span').value=frames||'';
+    get('pace-result').textContent='';
+    const prior=rateHistory.get(takeNumber())?.at(-1);
+    get('restore-rate').disabled=!prior||prior.after!==get('plan').value;
+  }
+  function fillSheet(text){
+    get('plan').value=text;
+    get('plan').dispatchEvent(new Event('input'));
+  }
+  function fit(ratio){
+    const note=get('pace-result');
+    const before=get('plan').value;
+    try{
+      const {fps,poses}=timingPlan(before);
+      const {frames}=exposures({poses});
+      const max=Math.min(1440,poses.length*240);
+      const target=ratio?Math.min(max,Math.max(poses.length,(ratio<1?Math.floor:Math.ceil)(frames*ratio))):get('span').valueAsNumber;
+      if(!Number.isInteger(target)||target<poses.length||target>max)
+        throw new Error('Choose a whole number from '+poses.length+' to '+max+'.');
+      if(target===frames)throw new Error('Already at '+frames+' frames. Try another total or change the frame rate.');
+      const holds=fitHolds({frames:target},poses.map(p=>p.hold));
+      const after=[fps+' fps',...poses.map((row,i)=>holds[i]+': '+row.note)].join(' | ');
+      if(after.length>get('plan').maxLength)throw new Error('Shorten the pose labels to leave room for the new timing.');
+      timingPlan(after);
+      const old=rateHistory.get(takeNumber())??[];
+      rateHistory.set(takeNumber(),[...old.slice(-11),{before,after}]);
+      fillSheet(after);
+      note.textContent=frames+' → '+target+' frames. Compare the rhythm before adding drawings.';
+    }catch(error){note.textContent=error.message;}
+  }
+  get('quick').onclick=()=>fit(.8);
+  get('long').onclick=()=>fit(1.2);
+  get('fit').onclick=()=>fit(0);
+  get('restore-rate').onclick=()=>{
+    const changes=rateHistory.get(takeNumber());
+    if(changes?.at(-1)?.after===get('plan').value)fillSheet(changes.pop().before);
+  };
   function inspect(){
+    paceStatus(0);
     const text=get('plan').value;
     const t=info.crew?.timing;
     if(!text.trim()){get('timing').textContent=targetLine(t);return;}
     try{
       const plan=timingPlan(text);
       const {frames,poses}=exposures(plan);
+      paceStatus(frames);
       get('timing').textContent=`${poses.length} drawings · ${frames} frames · ${plan.fps} fps · ${(frames/plan.fps).toFixed(2)} s. `+
         (plan.ranges?'Read as consecutive ranges from frame 1. ':'Read as hold lengths. ')+
         (t?(matched(t,plan)?'Matches the drawing plan.':'Different from your plan. '+targetLine(t)):'Check this count against the brief. Only these timings set the poses.');
@@ -143,14 +186,24 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,d
   inspect();
   const proposals=info.crew?.suggestions??[];
   if(proposals.length){
-    get('take').onchange=()=>{
-      const chosen=proposals[Number(get('take').value)];
+    const edits=proposals.map(row=>row.timing);
+    const read=id=>id===Number(get('take').value)?get('plan').value:edits[id];
+    get('plan').oninput=()=>{
+      edits[Number(get('take').value)]=get('plan').value;
+      inspect();
+    };
+    const choose=id=>{
+      get('take').value=String(id);
+      const chosen=proposals[id];
       get('keys').textContent=chosen.keys;
       get('cleanup').textContent=chosen.cleanup;
-      get('plan').value=chosen.timing;inspect();
+      get('plan').value=edits[id];inspect();
       get('mission').href=base+'/missions/'+chosen.mission+'#task-'+chosen.task;
     };
-    get('take').onchange();
+    get('take').onchange=()=>choose(Number(get('take').value));
+    choose(0);
+    get('take').disabled=get('plan').disabled=false;
+    compareTakes({root,get,read,choose,stop,locked:()=>busy||drawing()});
   }
   function movement(){
     const kind=get('movement').value,theme=get('scheme').value;

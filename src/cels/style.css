@@ -1,3 +1,31 @@
+.ce-speed { padding:9px 0 }
+.ce-speed summary { color:var(--ce-active); cursor:pointer }
+.ce-speed label { display:flex; align-items:center; gap:8px; margin-block:8px }
+.ce-speed button { margin-block:4px }
+.ce-speed small { display:block }
+.ce-compare {
+  background:var(--ce-dark); border:1px solid #626960; color:var(--ink); border-radius:12px;
+  width:min(1000px,96vw); max-width:96vw; max-height:94dvh; overscroll-behavior:contain; padding:18px
+}
+.ce-compare::backdrop { background:#090c0aca }
+.ce-compare h2,.ce-compare p { margin:0 }
+.ce-compare .ce-bar { justify-content:space-between }
+.ce-compare .ce-row { margin-top:14px; gap:12px }
+.ce-compare .ce-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px }
+.ce-compare .ce-pair section { display:grid; gap:5px; min-width:0; grid-template-rows:auto auto auto 1fr auto }
+.ce-compare .ce-pair label,.ce-compare .ce-row label { display:grid; gap:4px }
+.ce-compare .ce-row label { flex:1 1 104px }
+.ce-compare .ce-pair :is(canvas,select),.ce-compare .ce-row input { width:100% }
+.ce-compare p,.ce-compare output { line-height:1.45; font-variant-numeric:tabular-nums; color:var(--ce-mute) }
+.ce-compare>p { margin:12px 0 }
+.ce-compare .ce-pair span { color:var(--ce-active); overflow-wrap:anywhere }
+@media(max-width:640px) {
+  .ce-compare { padding:10px }
+  .ce-compare .ce-pair { gap:8px }
+  .ce-compare .ce-pair :is(p,span) { font-size:.85rem }
+  .ce-compare .ce-row { gap:6px }
+}
+
 .cel .ce-links [data-cel="direct"] { width:auto; padding-inline:.8rem; color:var(--ce-active) }
 .ce-direct {
   color:var(--ink); background:var(--ce-dark); padding:0; width:min(1180px,96vw);

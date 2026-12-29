@@ -1,15 +1,18 @@
-import {targetLine,validTarget,matched} from './target.mjs';
+import {targetLine,validTarget,matched,fitHolds} from './target.mjs';
 import {timingPlan,maxPoses} from './model.mjs';
 
 // With no fixed counts, the animator proposes a rhythm. Keep numbers out of
 // the drawing names and never concatenate competing time bases. Downstream
 // editors and receivers still get the same ordinary, editable exposure sheet.
-function suggestedSheet(){
+function suggestedSheet(limit){
   const instructions='Propose one timing object for the whole action. Supply one fps and an ordered poses array. '+
     'Respect requested drawing counts, rates and holds. For an open brief prefer 4–8 key drawings. Use one or two words per name. ' +
-    'The entire sheet must fit 240 characters. Use very short labels for a long sequence. '+
+    'The entire sheet must fit '+limit+' characters. Use very short labels for a long sequence. '+
     'Only name the action in name. No frame numbers or punctuation. Set hold to its duration in frames, not its frame index. '+
-    'Match keys to these actions in order. Give the last drawing time to read. Leave all numbers out of keys.';
+    'Match keys to these actions in order. Give the last drawing time to read. Leave all numbers out of keys. '+
+    'If the creator wants another pace, use the shared exposure sheet as a starting point. Change the holds to fit the request. '+
+    'Keep the same frame rate and action names unless asked otherwise. For a faster pass, the total duration must be shorter. '+
+    'Do not copy the previous hold lengths and call that a variation. Use spaces within a movement label.';
   const format=(base,local)=>{
     if(!base.required.includes('timing'))return base;
     const label={type:'string',minLength:1,maxLength:40,...(local?{pattern:'^[^"\\\\0-9:|\\r\\n,{}]{1,40}$'}:{})};
@@ -35,39 +38,20 @@ function suggestedSheet(){
     });
     const parts=[t.fps+' fps',...rows];
     let timing=parts.join(' | ');
-    if(timing.length>240)timing=parts.join('|').replaceAll(': ',':');
-    if(timing.length>240||timingPlan(timing).fps!==t.fps)throw new Error('Check this proposed exposure sheet.');
+    if(timing.length>limit)timing=parts.join('|').replaceAll(': ',':');
+    if(timing.length>limit||timingPlan(timing).fps!==t.fps)throw new Error('Check this proposed exposure sheet.');
     return {...raw,timing};
   }
   return {format,read,instructions};
-}
-
-// Preserve the relative rhythm given by the animator while fitting the
-// requested span. A fixed ending does not compete for any of these frames.
-// Allocate whole frames to the largest remaining deficit, with ties in order.
-function fitHolds(t,holds){
-  if(!t.frames||t.frames===holds.reduce((n,x)=>n+x,0))return holds;
-  const span=t.frames-(t.last??0);
-  const weights=t.last?holds.slice(0,-1):holds;
-  const total=weights.reduce((n,x)=>n+x,0);
-  const lengths=weights.map(()=>1);
-  for(let assigned=lengths.length;assigned<span;assigned++){
-    let best=-Infinity,pick=-1;
-    for(let i=0;i<weights.length;i++){
-      const deficit=weights[i]*span-lengths[i]*total;
-      if(lengths[i]<240&&deficit>best){best=deficit;pick=i;}
-    }
-    lengths[pick]++;
-  }
-  if(t.last)lengths.push(t.last);
-  return lengths;
 }
 
 // Keep the persisted delivery as the same readable "timing" field. Only
 // the new request is structured, one name and a length for each drawing.
 export function poseAssignment(approved){
   if(!approved.timing){
-    if(approved.role==='cel-animator'&&approved.shape==='animation'&&!approved.revision)return suggestedSheet();
+    if(approved.role!=='cel-animator'||approved.revision)return;
+    if(approved.shape==='animation')return suggestedSheet(240);
+    if(approved.shape==='craft-cel-animator')return suggestedSheet(238);
     return;
   }
   const t=approved.timing;

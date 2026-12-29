@@ -1,3 +1,4 @@
+import {findSpecialist} from '../specialist-roster.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {readClip,exposures} from './model.mjs';
 
@@ -22,10 +23,33 @@ function check(ok,message='Check this action and its project.',status=400){
 }
 const summary='id,action_id,version,previous,workflow,name,frames,fps,created_at';
 
+// A second pass may use only the starter fields that actually reached
+// this workflow. Do not reopen a mutable upstream thread or pull in the
+// rest of the team's messages. Never pair different versions of a reply.
+function suggestionsFor({entry,threads}){
+  const solo=entry.plan.key==='solo';
+  const kind=solo?'craft-cel-animator':'animation';
+  const rows=threads.flatMap(t=>t.tasks.filter(r=>r.role==='cel-animator'&&r.contribution?.shape===kind)
+    .map(r=>({mission:t.mission,task:r.id,...r.contribution.fields})));
+  if(solo){
+    const inputs=entry.plan.inputs??[];
+    for(const row of inputs){
+      if(row.sheet||row.field!=='timing'||row.author!==findSpecialist('cel-animator').name)continue;
+      const part=key=>inputs.find(p=>!p.sheet&&p.mission===row.mission&&p.task===row.task&&p.stamp===row.stamp&&
+        p.field===key&&p.author===row.author)?.value??'';
+      rows.push({mission:row.mission,task:row.task,keys:part('keys'),cleanup:part('cleanup'),timing:row.value,
+        prior:row.fixed?'Earlier creator timing':'Earlier timing shared with this animator'});
+    }
+  }
+  return rows;
+}
+
 export function projectCels(db,write,project,workflows){
   function origin(p,from){
     if(from===null)return;
-    check(uuid(from)&&workflows.open(p,from).plan.key==='cel','Choose a hand-drawn animation workflow.');
+    const plan=uuid(from)&&workflows.open(p,from).plan;
+    const solo=plan&&plan.key==='solo'&&!plan.teach&&plan.jobs[0][0]==='cel-animator';
+    check(plan&&(plan.key==='cel'||solo),'Choose a Cel Animator assignment or hand-drawn animation workflow.');
   }
   function page(p,before=null){
     check(before===null||Number.isSafeInteger(before)&&before>0);
@@ -75,9 +99,7 @@ export function projectCels(db,write,project,workflows){
     origin(p,workflow);
     const info=workflow?workflows.details(p,workflow):null;
     const crew=info?{id:workflow,title:info.entry.plan.title,brief:info.entry.plan.brief,timing:info.entry.plan.timing,
-      suggestions:info.threads.flatMap(t=>t.tasks.filter(r=>r.contribution?.shape==='animation').map(r=>({
-        mission:t.mission,task:r.id,...r.contribution.fields
-      })))}:null;
+      solo:info.entry.plan.key==='solo',suggestions:suggestionsFor(info)}:null;
     return {saved,history:page(p),crew};
   }
   return {open,page,save,view};

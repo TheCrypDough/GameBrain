@@ -1404,6 +1404,95 @@ test('the animator receives one slot per pose with fixed timing and the other sp
     assert.throws(()=>save({timing:{...timing,...patch}}),/Cel Animator/);
 });
 
+async function animationPasses(t){
+  let pass=0;
+  const {s,p,runner,worker}=await localCrewHost(t,'cel',false,'yolo',data=>{
+    if(!Object.hasOwn(data,'timing')||!Object.hasOwn(data,'keys'))return;
+    data.timing={fps:pass++?24:12,poses:[{name:'Listen',hold:4},{name:'Wave',hold:5}]};
+    data.cleanup='Keep a private crease on the sleeve.';
+    data.keys='Listen, then lift the hand in greeting.';
+  });
+  const id=s.workflows.lineups.save(p,{request:randomUUID(),kind:'animation',piece:null,title:'Second opinion',
+    steps:['cel','@cel-animator'],brief:'Wave from a pier.'});
+  const room=()=>s.producer.room(p,id,runner);
+  const {rows,advice}=room();
+  s.producer.submit(p,{lineup:id,request:randomUUID(),teams:[
+    {position:1,stamp:rows[0].connected.stamp,method:'ordered'},
+    {position:2,stamp:rows[1].stamp,method:'separate',after:advice.links[0]}
+  ]},runner);
+  for(let i=0;i<36&&await worker.tick();i++)await runner.stop();
+  const [first,next]=room().rows;
+  assert.deepEqual([first.progress?.state,next.progress?.state],['ready','ready']);
+  return {s,p,first,next};
+}
+
+test('the solo animator receives the exact two fields and can compare timing without the earlier private cleanup',async t=>{
+  const {s,p,first,next}=await animationPasses(t);
+  const id=next.work.id;
+  const {crew}=s.cels.view(p,null,id);
+  assert.equal(crew.solo,true);
+  const [reply,prior]=crew.suggestions;
+  assert.equal(crew.suggestions.length,2);
+  assert.match(reply.timing,/24 fps/);
+  assert.equal(reply.mission,next.progress.id);
+  assert.equal(prior.timing,'12 fps | 4: Listen | 5: Wave');
+  assert.equal(prior.keys,'Listen, then lift the hand in greeting.');
+  assert.equal(prior.cleanup,'');
+  assert.equal(prior.mission,first.progress.id);
+  assert.equal(prior.task,s.cels.view(p,null,first.work.id).crew.suggestions[0].task);
+  assert.equal(workDestination(s.project(p),'@cel-animator',id).path,'/cels?from='+id);
+  for(const spec of [{role:'cel-animator',teach:true},{role:'editor'}]){
+    const lesson=s.workflows.save(p,{request:randomUUID(),parent:null,plan:{key:'solo',brief:'Teach a pose.',...spec}});
+    assert.throws(()=>s.cels.view(p,null,lesson.id));
+  }
+});
+
+test('compare animation proposals on a phone without changing a drawing or losing the first timing edit',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
+    const {s,p,next}=await animationPasses(t);
+    const {page,errors}=await visit(t,s,p,next.work.id,true);
+    const el=k=>page.locator('[data-cel="'+k+'"]');
+    await page.getByRole('link',{name:'Open Cel Studio'}).tap();
+    await el('plan').fill('24 fps | 4: Turn | 8: Smile');
+    await el('compare').tap();
+    const dialog=page.locator('[data-compare]');
+    assert.ok(await dialog.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+    const label=i=>page.locator('[data-side-note="'+i+'"]');
+    assert.match(await el('compare-check').textContent(),/second take runs 0.25 s longer/);
+    await el('compare-time').fill('0.25');
+    assert.match(await label(0).textContent(),/Smile/);
+    assert.match(await label(1).textContent(),/Listen/);
+    await el('compare-time').fill('0.71');
+    assert.match(await label(0).textContent(),/Smile/);
+    assert.match(await label(1).textContent(),/Wave/);
+    await page.locator('[data-side-use="1"]').tap();
+    assert.equal(await el('plan').inputValue(),'12 fps | 4: Listen | 5: Wave');
+    await el('take').selectOption('0');
+    assert.equal(await el('plan').inputValue(),'24 fps | 4: Turn | 8: Smile');
+    await page.locator('.ce-speed summary').tap();
+    await el('quick').tap();
+    assert.equal(await el('span').inputValue(),'9');
+    await el('span').fill('18');
+    await el('fit').tap();
+    assert.equal(await el('plan').inputValue(),'24 fps | 6: Turn | 12: Smile');
+    await el('take').selectOption('1');
+    assert.ok(await el('restore-rate').isDisabled());
+    await el('take').selectOption('0');
+    await el('restore-rate').tap();
+    await el('restore-rate').tap();
+    assert.equal(await el('plan').inputValue(),'24 fps | 4: Turn | 8: Smile');
+    await el('plan').fill('12 fps | 4: Jump | 5: Land');
+    await el('compare').tap();
+    assert.match(await el('compare-check').textContent(),/Same timing on every drawing/);
+    await el('compare-close').tap();
+    await el('plan').fill('Bad sheet');
+    await el('compare').tap();
+    assert.ok(await el('compare-play').isDisabled());
+    await el('compare-close').tap();
+    assert.ok(await el('undo').isDisabled());
+    assert.deepEqual(errors,[]);
+  });
+
 test('a free animation brief results in one validated, editable exposure sheet',async()=>{
   const role=findSpecialist('cel-animator'),skill=roleSkill(role.id).pin;
   const approved={shape:'animation',role:role.id,ask:'Animate the take.',shared:'Catch a star and land.'};
