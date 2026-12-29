@@ -46,6 +46,7 @@ import {stageContent} from './figure/stage-page.mjs';
 import {actorShotContent} from './figure/shot-page.mjs';
 import {actorContent} from './figure/page.mjs';
 import {celContent} from './cels/page.mjs';
+import {planesContent} from './multiplane/page.mjs';
 import {lookContent,artworkDirection} from './look/page.mjs';
 import {designContent} from './sheets/page.mjs';
 import {missionCritique} from './workspace/critique-page.mjs';
@@ -1347,6 +1348,10 @@ export function actorShotPage(view){
 
 export function actorPage(view){
   return layout('Performance Studio',actorContent(view,e),'studio');
+}
+
+export function planesPage(view){
+  return layout('Multiplane Studio',planesContent(view,e),'studio');
 }
 
 export function celPage(view){
@@ -5075,6 +5080,7 @@ export function projectPage({ project, idea, productionOrigin, creatorProfileId,
       <a href="${path}/content/references">Shot references</a>
       <a href="${path}/content/recordings">Edit recordings</a>
       <a href="${path}/cels">Cel Studio</a>
+      <a href="${path}/multiplane">Multiplane Studio</a>
       <a href="${path}/content/frames">Panels and sprites</a>
       <a href="${path}/content/tripo">Generate a 3D model</a>
       <a href="${path}/content/frames/animate">Light table</a>
@@ -5203,6 +5209,7 @@ export function contentPage(project, cuts, canRecord) {
         <a class="quiet" href="${path}/content/frame-notes">Frame notes</a>
         <a class="quiet" href="${path}/content/covers">Compare covers</a>
         <a class="quiet" href="${path}/cels">Cel Studio</a>
+        <a class="quiet" href="${path}/multiplane">Multiplane Studio</a>
         <a class="quiet" href="${path}/content/frames">Panels and sprites</a>
         <a class="quiet" href="${path}/content/materials">Poly Haven materials</a>
         <a class="quiet" href="${path}/art-direction/icons">Icon workshop</a>

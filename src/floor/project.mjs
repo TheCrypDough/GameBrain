@@ -54,7 +54,7 @@ export function projectEntrance(data,e){
   const link=(to,label)=>`<a href="${e(url(to))}">${e(label)}</a>`;
   const opener=(r,target,verb)=>r?link('/revisions/'+encodeURIComponent(r.id)+'/'+target,verb+' · '+r.label):'';
   const groups={
-    Create:[['/film-stage','Film stage'],['/levels','Level Studio'],['/content','Content Studio'],['/cels','Cel Studio'],
+    Create:[['/film-stage','Film stage'],['/levels','Level Studio'],['/content','Content Studio'],['/cels','Cel Studio'],['/multiplane','Multiplane Studio'],
       ['/actors','Performance Studio'],['/encounters','Encounter Studio'],['/systems','Systems lab']],
     Direction:[['/manuscript','Manuscript'],['/story-lab','Story lab'],['/look','Look Studio'],
       ['/street','Street set'],...(project.media==='game'?[['/harbor','Shared world']]:[])],

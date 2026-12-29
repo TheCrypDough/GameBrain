@@ -577,6 +577,14 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       pinVersion(projectId,pin.versionId);
       return pin;
     },
+    savePlanesMovie(projectId,record,file){
+      if(!db.isTransaction)throw new Error('Keep the movie with its saved shot.');
+      const label=`Take ${record.version} · ${record.frames} frames · ${record.fps} fps`;
+      const pin=saveVersion(null,{title:record.name,label,tool:'GameBrain · Multiplane Studio',
+        credit:'Multiplane Studio · Camera move',rights:'Private animation. Check drawing and reference rights before sharing.'},file);
+      pinVersion(projectId,pin.versionId);
+      return pin;
+    },
     saveChapterCamera(projectId,{title,version,range,plan},file){
       if(!db.isTransaction)throw new Error('Keep the shot with its camera receipt.');
       const label='Take '+version+' · F'+range.start+'–'+(range.end-1)+' · Silent';

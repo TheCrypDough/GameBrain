@@ -1,6 +1,6 @@
 // Render immutable saved versions only. The creator can keep drawing while
 // a print runs, so never attribute a late reply to the current canvas.
-export function filmPanel({root,get,info,state,selection,dirty,stop}){
+export function filmPanel({root,get,info,state,selection,dirty,stop,desk='cels'}){
   const base=root.dataset.root;
   let active=info.film,running=null,shown=null;
   const caption=get('film-status'),area=get('film');
@@ -34,13 +34,13 @@ export function filmPanel({root,get,info,state,selection,dirty,stop}){
       }
     }
     const label=saved?'Version '+saved.version+' · '+saved.frames+' frames at '+saved.fps+' fps. ':'';
-    caption.textContent=wait?'Working on version '+saved.version+'…':!saved?'Save an action to make an MP4.':
+    caption.textContent=wait?'Working on version '+saved.version+'…':!saved?'Save a version to make an MP4.':
       label+(old?'Save edits to include them. ':'')+
       (film?allowed?(film.cut?'The linked cut keeps its own edits.':'Start a separate cut to add sound or other shots.'):
       'The editor accepts clips from 0.1 seconds to 20 minutes.':active?'The movie is no longer pinned.':
-      'Printed with the paper color and all layers, without guides or sound.');
+      'Printed with the paper color and visible layers, without guides or sound.');
     get('film-format').textContent=['square','scope','sprite'].includes(state().clip.size)?
-      'MP4 keeps the drawing size. The film editor uses a landscape timeline for this shape.':'';
+      'MP4 keeps the frame size. The film editor uses a landscape timeline for this shape.':'';
   }
   async function run(action){
     const saved=selection();
@@ -49,7 +49,7 @@ export function filmPanel({root,get,info,state,selection,dirty,stop}){
     running=saved.id;update();
     let failure='';
     try{
-      const response=await fetch(base+'/cels/'+saved.id+'/movie',{method:'POST',headers:{accept:'application/json'},
+      const response=await fetch(base+'/'+desk+'/'+saved.id+'/movie',{method:'POST',headers:{accept:'application/json'},
         body:new URLSearchParams({action}),signal:AbortSignal.timeout(390000)});
       if(response.redirected||response.status===401)throw new Error('Sign in again before making a movie.');
       const result=await response.json();
