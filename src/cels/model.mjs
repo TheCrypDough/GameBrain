@@ -7,7 +7,9 @@ export const maxPoses=48;
 export const maxFrames=1440;
 export const maxHold=240;
 export const maxPoints=40000;
-export const maxMarks=1800;
+// Two 12-pose performances can share a detailed backdrop. Keep the same
+// serialized size, point and exposure limits for paint and export.
+export const maxMarks=2400;
 export const maxBytes=960000;
 export const freshPose=(hold=2,note='')=>({hold,note,ink:[],paint:[]});
 export const newClip=()=>({

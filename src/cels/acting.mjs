@@ -1,4 +1,5 @@
 import {blocking,samples,positionAt,actions} from './blocking.mjs';
+import {exchange,responses} from './duet.mjs';
 import {drawCast} from './cast-drawing.mjs';
 import {renderer,setSize} from './paint.mjs';
 import {exposures} from './model.mjs';
@@ -7,8 +8,8 @@ export function acting({root,get,state,locked,apply,stop,notice}){
   const dialog=root.querySelector('[data-performer]');
   const el=key=>dialog.querySelector('[data-act="'+key+'"]');
   const strip=el('strip'),screen=el('screen'),draw=renderer();
-  const sceneKeys=['actor','theme','prop','scenery'];
-  const keys=['action','face','flip','x','lift','note','hold'];
+  const sceneKeys=['actor','theme','prop','scenery','partner'];
+  const keys=['action','face','flip','x','lift','note','hold','reaction','emotion','turn','across','elevation','angle','holder'];
   let source,plan,sheet,index,kind,art,raf,take,edit;
   const stack=[];
   const pause=()=>{
@@ -47,7 +48,7 @@ export function acting({root,get,state,locked,apply,stop,notice}){
     index=i;
     const row=plan.poses[index];
     for(const key of keys){
-      if(key==='flip')el(key).checked=row[key];
+      if(key==='flip'||key==='turn')el(key).checked=row[key];
       else el(key).value=row[key];
     }
     el('heading').textContent='Drawing '+(index+1)+' of '+plan.poses.length;
@@ -83,6 +84,9 @@ export function acting({root,get,state,locked,apply,stop,notice}){
   function render(){
     pause();
     const rows=plan.poses;
+    const pair=take.partner!=='none';
+    el('second').hidden=!pair;
+    el('handover').hidden=take.prop==='none';
     const out=el('message');
     const {fps}=plan;
     const {frames}=exposures(plan);
@@ -93,7 +97,7 @@ export function acting({root,get,state,locked,apply,stop,notice}){
     el('undo').disabled=!stack.length;
     for(const [i,row] of rows.entries()){
       const b=strip.children[i];
-      b.setAttribute('aria-label','Drawing '+(i+1)+', '+actions[row.action]+', '+row.hold+' frames');
+      b.setAttribute('aria-label','Drawing '+(i+1)+', '+actions[row.action]+(pair?' and '+actions[row.reaction]:'')+', '+row.hold+' frames');
       b.lastChild.textContent=(i+1)+' · '+row.hold+'f';
     }
     try{
@@ -105,7 +109,8 @@ export function acting({root,get,state,locked,apply,stop,notice}){
       frame(index);
       out.textContent=art.insert?'Adds '+rows.length+' drawings after your last pose. Your existing art stays in place.':
         'Adds ink, color and pose notes to the desk. Save there to keep the result.';
-      if(take.prop!=='none')out.textContent+=rows.some(p=>p.action==='catch')?
+      if(pair&&take.prop!=='none')out.textContent+=' Set who holds the prop in each drawing. Use a two shot to see the pass.';
+      else if(take.prop!=='none')out.textContent+=rows.some(p=>p.action==='catch')?
         ' The prop reaches the hand on the first catch.':' Choose Catch to make the prop fall into the hand.';
     }catch(error){
       art=null;
@@ -119,7 +124,12 @@ export function acting({root,get,state,locked,apply,stop,notice}){
     if(kind)remember();
     kind=next;
     index=0;
-    plan=proposed;
+    plan=responses(proposed);
+    if(next==='exchange'){
+      exchange(plan);
+      if(take.partner==='none')take.partner=take.actor==='pip'?'courier':'pip';
+      if(take.prop==='none')take.prop='letter';
+    }
     readings();
   }
   function open(requireSheet){
@@ -133,7 +143,7 @@ export function acting({root,get,state,locked,apply,stop,notice}){
       stack.length=0;
       kind=null;
       plan=null;
-      take={actor:'courier',theme:get('scheme').value,prop:'none',scenery:get('scenery').checked};
+      take={actor:'courier',partner:'none',theme:get('scheme').value,prop:'none',scenery:get('scenery').checked};
       const first=source.poses[0];
       el('scenery').disabled=!!(source.back.length||source.poses.length>1||first.note||
         first.paint.length||first.ink.length||first.hold!==2);
@@ -188,6 +198,7 @@ export function acting({root,get,state,locked,apply,stop,notice}){
     ({kind,index,plan,take}=stack.pop());
     readings();
   };
+  el('exchange').onclick=()=>start('exchange');
   el('reset').onclick=()=>start(kind);
   el('play').onclick=play;
   get('direct').onclick=()=>open(false);

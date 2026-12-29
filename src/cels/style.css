@@ -50,6 +50,9 @@
 .ce-direct fieldset { margin:0; border:1px solid var(--edge); border-radius:8px; padding:9px 12px 12px }
 .ce-direct legend { color:var(--ce-active); font-weight:600; padding-inline:4px }
 .ce-direct .ce-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px }
+.ce-direct .ce-second:not([hidden]) { display:grid; gap:10px; padding:10px 0; border-block:1px solid var(--edge) }
+.ce-direct .ce-second summary { cursor:pointer; padding:6px 0 }
+.ce-direct .ce-second details label { margin:8px 0 }
 .ce-direct .ce-labels { grid-template-columns:minmax(0,1fr) 76px }
 .ce-direct label { display:grid; gap:4px }
 .ce-direct .ce-inline { display:flex; gap:7px; align-items:center }
