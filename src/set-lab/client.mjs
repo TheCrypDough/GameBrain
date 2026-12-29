@@ -33,7 +33,24 @@ function start(root){
   const versions=variationDesk(root,def.fields,()=>trial,values=>{
     for(const f of def.fields)set(f.name,values[f.name]);
     refresh();
-  },review);
+  },review,{
+    source:frame.closest('.stl-glass'),
+    check(values){
+      const checked=rehearse(key,values);
+      if(get('dark'))checked.unlit=rehearse(key,{...values,light:'off'});
+      return checked;
+    },
+    last:()=>frames-1,
+    label:(item,n)=>split?(item.settings.level==='hero'?'Near':'Far')+' · f'+n:seek?'f'+n:'Still',
+    paint(target,item,n){
+      view.paint(target,get('dark')?.checked?item.unlit:item,n,viewOptions());
+      target.setAttribute('aria-label',def.title+' · '+item.caption);
+    },
+    redraw:()=>show(position)
+  });
+  function viewOptions(){
+    return {far:get('far')?.checked,silhouette:get('ink')?.checked,guides:get('guides')?.checked,photo};
+  }
   const values=()=>Object.fromEntries(def.fields.map(f=>[f.name,f.options?field(f.name).value:field(f.name).valueAsNumber]));
   function pause(){
     if(loop!==null)cancelAnimationFrame(loop);
@@ -59,7 +76,8 @@ function start(root){
       for(const step of jumps)step.setAttribute('aria-pressed',position===Number(step.dataset.stlJump));
     }
     try{
-      if(split){
+      const paired=versions.paint(position);
+      if(split&&!paired){
         const ctx=frame.getContext('2d');
         const list=trial.settings.level==='hero'?[trial,alternate]:[alternate,trial];
         for(const [i,item] of list.entries()){
@@ -68,7 +86,7 @@ function start(root){
         }
         ctx.fillStyle='#1c2929';ctx.fillRect(479,0,2,540);
       }else{
-        view.paint(frame,get('dark')?.checked?alternate:trial,position,{guides:get('guides')?.checked,photo});
+        view.paint(frame,get('dark')?.checked?alternate:trial,position,viewOptions());
       }
     }catch{unavailable('3D view interrupted. Keep the settings and reload to restore the preview.');}
   }

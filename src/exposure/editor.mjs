@@ -23,6 +23,46 @@ function download(blob,name){
   setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
 
+// A held drawing cannot change until the next cell begins. Compare
+// unmarked pictures only at those boundaries. Use the same renderer as
+// the editor and release temporary backing stores on completion or cancel.
+async function firstPictureChange(key,a,b,cancelled){
+  if(a.settings.screen!==b.settings.screen)return 0;
+  const sample=()=>{
+    const canvas=document.createElement('canvas');
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    let held,pixels;
+    return {
+      read(item,n){
+        const cell=item.cells.find(c=>n<c.end);
+        if(cell!==held){
+          paint(canvas,key,item,cell,false);
+          pixels=new Uint32Array(ctx.getImageData(0,0,canvas.width,canvas.height).data.buffer);
+          held=cell;
+        }
+        return pixels;
+      },
+      clear(){pixels=null;canvas.width=canvas.height=1;}
+    };
+  };
+  const left=sample(),right=sample();
+  try{
+    const end=Math.min(a.settings.total,b.settings.total);
+    const indices=new Set([...a.cells,...b.cells].map(c=>c.start).filter(n=>n<end));
+    let start=performance.now();
+    for(const n of [...indices].sort((x,y)=>x-y)){
+      if(cancelled())return;
+      const x=left.read(a,n),y=right.read(b,n);
+      for(let i=0;i<x.length;i++)if(x[i]!==y[i])return n;
+      if(performance.now()-start>15){
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        start=performance.now();
+      }
+    }
+    return -1;
+  }finally{left.clear();right.clear();}
+}
+
 export function editMotion(root,{review,keepTake,guide}){
   const info=JSON.parse(root.dataset.exposure);
   const {key,saved}=info,study=sheets[key];
@@ -35,7 +75,18 @@ export function editMotion(root,{review,keepTake,guide}){
   const versions=variationDesk(root,study.fields,()=>trial,values=>{
     for(const f of study.fields)input(f.name).value=values[f.name];
     refresh();
-  },form);
+  },form,{
+    source:frame.closest('.xs-monitor'),
+    check:settings=>verify(key,settings),last:item=>item.settings.total-1,
+    label:(item,n)=>'f'+n+' · '+item.settings.fps+' fps',
+    paint(target,item,n){
+      const still=item.cells.find(row=>n<row.end);
+      paint(target,key,item,still,true);
+      target.setAttribute('aria-label',study.title+' · '+item.phases[still.phase].name);
+    },
+    find:(a,b,cancelled)=>{pause();return firstPictureChange(key,a,b,cancelled);},jump,
+    redraw:()=>show(position)
+  });
   const snapshot=info.baseline?.settings??saved?.settings??initial(key);
   const values=()=>Object.fromEntries(study.fields.map(f=>{
     const node=input(f.name);
@@ -57,6 +108,7 @@ export function editMotion(root,{review,keepTake,guide}){
     get('time').value='f'+String(position).padStart(2,'0')+' / '+(s.total-1);
     get('back').disabled=!position;
     get('next').disabled=position===s.total-1;
+    versions.paint(position);
     if(picture===cell)return;
     cell=picture;
     paint(frame,key,trial,cell,true);

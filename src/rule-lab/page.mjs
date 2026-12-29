@@ -37,7 +37,7 @@ export function rulesPage(info,base,e){
         <section class="rl-picture" aria-label="Rule preview">
           <div class="rl-top"><strong data-rl="verdict"></strong><button type="button" data-rl="restore">${info.baseline?'Reset to original':saved?'Revert':'Reset'}</button></div>
           <div class="rl-demo" data-rl="demo"></div>
-          ${previewSwitch()}
+          ${previewSwitch(true)}
           <div class="rl-stats" data-rl="stats"></div>
           <div class="rl-transport" data-rl="transport" hidden>
             <button type="button" data-rl="back" aria-label="Previous step">←</button>

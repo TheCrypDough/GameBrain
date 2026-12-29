@@ -46,5 +46,9 @@
   .stl .stl-files {grid-row:4}
   .stl .rl-review {grid-row:5}
   .stl .stl-glass .xs-monitor {width:min(100%,58vh);max-height:none}
+  .stl .rl-matched {grid-row:1}
+  .stl .rl-matched .stl-glass {position:static;padding:0;background:none;z-index:auto}
+  .stl .rl-matched [data-screen-side] .xs-monitor {width:100%}
+  .stl:has(.rl-matched) :is(a,input,button,select,#rl-send) {scroll-margin-top:14px}
   .stl :is(a,input,button,select,#rl-send) {scroll-margin-top:calc(min(55vw,33vh) + 50px)}
 }
