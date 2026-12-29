@@ -142,6 +142,8 @@ export function reserveTransfer(db,call,lineup,row,team,rows){
     'Fewer fields will fit in this request. Remove a field or shorten the brief.');
   db.prepare(`INSERT INTO lineup_transfer(call_id,position,lineup,upstream,outputs,stamp,method,state)
     VALUES(?,?,?,?,?,?,?,'waiting')`).run(call,row.position,lineup,sources?.[0].position??position,JSON.stringify(inputs),row.stamp,team.method);
+  if(team.review)db.prepare('INSERT INTO handoff_review(id,call_id,position) VALUES(?,?,?)')
+    .run(randomUUID(),call,row.position);
 }
 
 function signature(batch){
@@ -150,10 +152,16 @@ function signature(batch){
 
 export function pendingTransfers(db,p,id){
   const rows=db.prepare(`SELECT t.call_id AS batch,t.position,t.upstream,t.state,t.reason,t.generation,t.outputs,
-    lm.mission FROM lineup_transfer t JOIN lineup_call c ON c.id=t.call_id
+    lm.mission,rv.id AS review_key,rv.stamp AS review_stamp FROM lineup_transfer t JOIN lineup_call c ON c.id=t.call_id
+    LEFT JOIN handoff_review rv ON rv.call_id=t.call_id AND rv.position=t.position
     LEFT JOIN lineup_mission lm ON lm.call_id=t.call_id AND lm.position=t.upstream
     WHERE t.lineup=? AND c.project_id=? AND t.state IN ('waiting','paused','held')
     ORDER BY t.position`).all(id,p);
+  for(const row of rows){
+    if(row.review_key)row.review=row.review_stamp?row.review_key:'pending';
+    delete row.review_key;
+    delete row.review_stamp;
+  }
   const groups=Map.groupBy(rows,r=>r.batch);
   const batches=[...groups].map(([batch,group])=>({batch,stamp:signature(group),
     positions:group.map(r=>r.position),paused:group.some(r=>r.state==='paused'),
@@ -236,6 +244,36 @@ function collect(db,workflows,pick,current){
   });
 }
 
+// Preview and execution must resolve exactly the same team, assignments,
+// selected fields, model routes and scope. Rebuild inside the writer.
+export function resolveTransfer({db,workflows,room},pick,runner){
+  const {project:p,call_id:call,position,lineup}=pick;
+  const current=room(p,lineup,runner,call);
+  const row=selectTeam(current.rows[position-1],pick.stamp);
+  requireThat(current.scopeId===pick.scope_id&&current.mode===pick.mode&&current.allowed&&current.configured,
+    'Planning permissions or host settings changed. Check the project.',409);
+  requireThat(row?.stamp===pick.stamp&&canReceive(row)&&(!row.plan.sequence||pick.method==='ordered'),
+    'The next assignment, provider or model changed. Review the next step.',409);
+  const parts=collect(db,workflows,pick,current);
+  const question=workflowMessage({...row.plan,inputs:parts}).question;
+  const stamp=fingerprint([call,position,pick.stamp,pick.method,parts,question]);
+  return {current,row,parts,question,stamp};
+}
+
+export function deliverTransfer({db,workflows,dispatch},pick,{current,row,parts,question},runner,token){
+  const {project:p,call_id:call,position,lineup,workflow}=pick;
+  const plan={...prepared(row.plan),take:parts.map(sourceKey)};
+  const save=parts[0].source?workflows.joinTransfers:workflows.save;
+  const next=save(p,{plan,parent:workflow,request:randomUUID(),
+    stage:{id:lineup,position,base:row.work?.id??null}},token);
+  const message=workflowMessage(next.plan);
+  requireThat(question===message.question,'The proposed message changed. Review the handoff again.',409);
+  dispatch(p,call,position,pick.method,runner,{...row,work:next,plan:next.plan,message},current,token);
+  db.prepare("UPDATE lineup_transfer SET state='prepared',generation=generation+1 WHERE call_id=? AND position=?")
+    .run(call,position);
+  return next.id;
+}
+
 export function advanceTransfer(db,write,workflows,room,dispatch,runner){
   const waiting=settled(db);
   if(!waiting)return false;
@@ -244,22 +282,18 @@ export function advanceTransfer(db,write,workflows,room,dispatch,runner){
       const pick=settled(db);
       // A pause, cancel or another worker can win the write lock.
       if(pick?.call_id!==waiting.call_id||pick.position!==waiting.position||pick.generation!==waiting.generation)return false;
-      const {project:p,call_id:call,position,lineup,workflow}=pick;
-      const current=room(p,lineup,runner,call);
-      const row=selectTeam(current.rows[position-1],pick.stamp);
-      requireThat(current.scopeId===pick.scope_id&&current.mode===pick.mode&&current.allowed&&current.configured,
-        'Planning permissions or host settings changed. Check the project.',409);
-      requireThat(row?.stamp===pick.stamp&&canReceive(row)&&(!row.plan.sequence||pick.method==='ordered'),
-        'The next assignment, provider or model changed. Review the next step.',409);
-      const parts=collect(db,workflows,pick,current);
-      const plan={...prepared(row.plan),take:parts.map(sourceKey)};
-      const save=parts[0].source?workflows.joinTransfers:workflows.save;
-      const next=save(p,{plan,parent:workflow,request:randomUUID(),
-        stage:{id:lineup,position,base:row.work?.id??null}},token);
-      const message=workflowMessage(next.plan);
-      dispatch(p,call,position,pick.method,runner,{...row,work:next,plan:next.plan,message},current,token);
-      db.prepare("UPDATE lineup_transfer SET state='prepared',generation=generation+1 WHERE call_id=? AND position=?")
-        .run(call,position);
+      const tools={db,workflows,room,dispatch};
+      const resolved=resolveTransfer(tools,pick,runner);
+      const reserved=db.prepare('UPDATE handoff_review SET stamp=? WHERE call_id=? AND position=? AND stamp IS NULL')
+        .run(resolved.stamp,pick.call_id,pick.position).changes;
+      if(reserved){
+        db.prepare("UPDATE lineup_transfer SET state='held',reason=?,generation=generation+1 WHERE call_id=? AND position=?")
+          .run('Review these answers before they go to the next step.',pick.call_id,pick.position);
+      }else{
+        requireThat(!db.prepare('SELECT 1 FROM handoff_review WHERE call_id=? AND position=?').get(pick.call_id,pick.position),
+          'This handoff requires a review.',409);
+        deliverTransfer(tools,pick,resolved,runner,token);
+      }
       return true;
     });
   }catch(error){

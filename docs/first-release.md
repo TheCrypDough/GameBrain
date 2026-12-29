@@ -4312,6 +4312,27 @@ If a response ends mid-sentence, Studio can use its one correction attempt to as
 
 **Previous handoffs** links to the latest mission for each of up to four distinct orders among the last 24 custom handoffs in this project. Reusing a lineup sets only the lead and order. You supply the brief and cues. The project’s current decisions, guides and permissions still apply.
 
+#### Review a handoff before the next team sees it
+
+In the Producer room, connect one or more answers to a later step. Turn on
+**Let me review these answers** in that step. The worker waits for all
+selected sources, then holds the handoff even in automatic mode. Pause and
+resume apply to waiting work. They cannot bypass your review. My workflows
+keeps your choice to pause at this point.
+
+Open **Review this handoff** in the waiting step. Compare each proposal with
+its assignment and check the exact request, receiving team and models.
+A reading hint can point out simple differences in English around showing,
+hiding, opening or locking something. Inspect timing and meaning yourself.
+Continuing creates a draft in mission mode or queues the step in automatic
+mode. Existing approvals, access, publishing and release decisions stay separate.
+
+**Ask for a revision** makes a separate private request for one specialist.
+Only that field and your question join their assignment. The handoff stays
+on hold. A later answer never replaces the original silently. Reopen the
+review to proceed with the originals, or stop pending steps from Producer
+and choose the corrected work separately.
+
 #### Direct individual steps
 
 Start with a shared request. In the proposed order, open **Add direction for

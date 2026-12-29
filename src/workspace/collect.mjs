@@ -4,6 +4,7 @@ import {sourceParts,selectedParts} from './handoff.mjs';
 import {workflows} from './workflows.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {selectedOption} from './precise.mjs';
+import {directionCue} from './direction-cues.mjs';
 
 export function exactComparison({entry,correctable},thread,task){
   if(!thread.sameOptions||task.contribution?.shape!=='compareRequest')return {};
@@ -36,7 +37,12 @@ export function lineupReplies(lineup,details){
     if(!work?.mission)continue;
     const current=details(work.id);
     for(const {thread,task,fields} of recentContributions(current)){
+      const notes=fields.filter(part=>!part.fixed).flatMap(part=>{
+        const text=directionCue(current.entry.plan.brief,part.value);
+        return text?[[part.field,text]]:[];
+      });
       groups.push({position,title:work.title,workflow:work.id,role:task.role,
+        ...(notes.length&&{notes:new Map(notes)}),
         ...exactComparison(current,thread,task),
         parts:fields.map(part=>({...part,source:{lineup:lineup.id,position,workflow:work.id}}))});
     }

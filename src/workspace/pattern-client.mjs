@@ -58,7 +58,7 @@ export function patternControls({root,form,path,send,issue,pending,selected,pass
   const save=field('save'),name=field('name'),problem=field('error');
   const lineup=form.dataset.prForm,request=root.dataset.wsId;
   const teams=()=>selected().map(row=>({position:Number(row.dataset.prStage),method:mode(row),stamp:choice(row),
-    ...(passes(row)&&{after:passes(row)})}));
+    ...(passes(row)&&{after:passes(row)}),...(passes(row)&&el('review',row).checked&&{review:true})}));
   const snapshot=()=>JSON.stringify([teams(),name?.value]);
   let busy=false,kept;
   function refresh(){
@@ -118,9 +118,11 @@ export function patternControls({root,form,path,send,issue,pending,selected,pass
       try{
         const seats=JSON.parse(use.dataset.wpUse);
         if(seats.length!==pending.length)throw new Error();
-        seats.forEach(({position,method},index)=>{
+        seats.forEach(({position,method,review},index)=>{
           const row=pending[index];
           if(Number(row.dataset.prStage)!==position||el('pick',row).disabled)throw new Error();
+          if(el('review',row))el('review',row).checked=!!review;
+          else if(review)throw new Error();
           const select=el('method',row);
           if(select){
             select.value=method;
@@ -142,7 +144,8 @@ export function patternControls({root,form,path,send,issue,pending,selected,pass
           (after.sources??after.fields).forEach((item,i)=>{fields[i].value=JSON.stringify(item);});
         });
         draw();
-        if(el('send').disabled||seats.some(({after,method},i)=>
+        if(el('send').disabled||seats.some(({after,method,review},i)=>
+          !!el('review',pending[i])?.checked!==!!review||
           mode(pending[i])!==method||JSON.stringify(passes(pending[i])??null)!==JSON.stringify(after)))throw new Error();
         status.textContent='Saved handoffs selected. Check the recipients and models below. Nothing was sent.';
         clear.focus();

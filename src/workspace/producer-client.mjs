@@ -73,6 +73,7 @@ export function producerRoom(root,path,request,issue){
   const mode=row=>el('method',row)?.value??(el('lead',row)?'ordered':'separate');
   const choice=(row,method=mode(row))=>method==='connected'?row.dataset.prAlternate:row.dataset.prStamp;
   const selected=()=>pending.filter(row=>el('pick',row).checked&&!el('pick',row).disabled);
+  const needsReview=row=>!!(passes(row)&&el('review',row)?.checked);
   function passes(row){
     const source=el('after',row)?.value;
     if(!source)return;
@@ -166,7 +167,7 @@ export function producerRoom(root,path,request,issue){
     try{
       await request(path+'/transfers',{action:button.dataset.prAction,batch:group.dataset.prBatch,stamp:group.dataset.prVersion});
       // Remember only control choices, never reply text or a provider receipt.
-      const draft=selected().map(row=>({stamp:choice(row),method:mode(row),after:passes(row)}));
+      const draft=selected().map(row=>({stamp:choice(row),method:mode(row),after:passes(row),review:needsReview(row)}));
       try{history.replaceState({...history.state,prDraft:draft},'');}catch{}
       location.reload();
     }catch(error){
@@ -275,6 +276,8 @@ export function producerRoom(root,path,request,issue){
     });
     el('linked').textContent=problems.length?'Finish the highlighted handoffs below.':
       summaries.length?'Each receiving team gets the chosen answers in its request.\n'+summaries.join('\n'):'';
+    const gates=current.filter(needsReview).map(row=>row.dataset.prStage);
+    if(!problems.length&&gates.length)el('linked').textContent+='\nWait for my review before step '+gates.join(', ')+'.';
     const members=current.flatMap(row=>[...row.querySelectorAll('.pr-members li:not([hidden])')]);
     const online=members.filter(n=>n.hasAttribute('data-pr-online'));
     send.disabled=!members.length||!!problems.length;
@@ -313,6 +316,7 @@ export function producerRoom(root,path,request,issue){
       rows.forEach((row,n)=>{
         el('pick',row).checked=true;
         if(el('method',row))el('method',row).value=draft[n].method;
+        if(el('review',row))el('review',row).checked=!!draft[n].review;
       });
       draw();
       rows.forEach((row,n)=>{if(draft[n].after)el('after',row).value=draft[n].after.sources?'several':draft[n].after.position;});
@@ -336,7 +340,7 @@ export function producerRoom(root,path,request,issue){
     event.preventDefault();
     if(pendingRequest||send.disabled)return;
     const teams=selected().map(row=>({position:Number(row.dataset.prStage),stamp:choice(row),method:mode(row)==='connected'?'ordered':mode(row),
-      ...(passes(row)&&{after:passes(row)})}));
+      ...(passes(row)&&{after:passes(row)}),...(needsReview(row)&&{review:true})}));
     if(!teams.length)return;
     pendingRequest=true;
     form.inert=true;

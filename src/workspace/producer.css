@@ -1,5 +1,24 @@
 .ws :is(.wp-view,.wp-origin,.wp-keep) {overflow-wrap:anywhere;min-width:0}
 .ws .wp-review {display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(20px,4vw,50px);align-items:start}
+.ws .pr-after .ho-check {display:flex;align-items:flex-start;gap:9px;cursor:pointer;padding:11px 0;min-width:0}
+.ws .pr-after .ho-check input {width:18px;flex:0 0 18px;min-height:18px;height:18px;accent-color:var(--accent)}
+.ws .ho-check small,.ws .ho-team span {display:block;margin-top:3px}
+.ws .ho-view {overflow-wrap:anywhere}
+.ws .ho-grid {display:grid;gap:clamp(20px,3vw,38px);grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+.ws .ho-grid :is(ol,ul) {padding:0;margin:0;list-style:none}
+.ws .ho-grid :is(div,form,label) {min-width:0}
+.ws .ho-grid details {margin:12px 0}
+.ws .ho-grid summary {cursor:pointer;padding-block:9px}
+.ws .ho-grid .ho-part {padding:12px 0;border-top:1px solid var(--edge)}
+.ws .ho-part h3 {margin-block:9px}
+.ws .ho-part .ws-pre,.ws .ho-grid [data-ho-selected] {padding:12px 15px;background:var(--low)}
+.ws .ho-grid .ho-team li {padding:9px 3px;border-bottom:1px solid var(--edge)}
+.ws :is(.ho-grid,.rc-room) .ho-cue {display:block;border-left:2px solid var(--accent);padding:9px 12px;background:var(--low);margin-block:8px}
+.ws .ho-grid form label {display:grid;gap:8px}
+.ws .ho-grid form :is(select,textarea) {min-width:0;width:100%;box-sizing:border-box}
+.ws .ho-grid :is(form,.ho-pass) {margin-block:16px;padding:15px 0;border-top:1px solid var(--edge)}
+.ws .ho-grid :is(form,.ho-pass) button {white-space:normal;max-width:100%}
+@media(max-width:800px){.ws .ho-grid {grid-template-columns:minmax(0,1fr)}}
 .ws .wp-skip {display:none}
 @media(max-width:800px){.ws .wp-skip {display:block}}
 .ws .wp-list {padding:0;list-style:none}

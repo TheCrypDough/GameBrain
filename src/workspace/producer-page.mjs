@@ -41,6 +41,10 @@ function passOptions(row,e){
       <div data-pr-pass hidden>
         <p>${row.plan.locks?'A new version will keep your assignments and fixed choices. ':row.work?'A new version will keep your assignments. ':''}Share these answers with everyone in this step. Choose up to three per source, six in total. They stay proposals unless already fixed by you.</p>
         <div data-pr-fields></div>
+        <label class="ho-check"><input type="checkbox" data-pr-review>
+          <span>Let me review these answers before step ${row.position}
+            <small>Pause this handoff even in automatic mode. Other ready steps can continue.</small>
+          </span></label>
         <p data-pr-problem role="alert"></p>
       </div>
     </div>`}`;

@@ -46,14 +46,15 @@ function selections(teams){
   let last=0;
   return teams.map(item=>{
     const linked=Object.hasOwn(item??{},'after');
-    exact(item,'stamp','position','method',...(linked?['after']:[]));
+    exact(item,'stamp','position','method',...(linked?['after']:[]),...(item?.review===true?['review']:[]));
+    valid(!item.review||linked,'Choose earlier answers for the handoff review.');
     const {position,stamp,method}=item;
     valid(Number.isInteger(position)&&position>last&&position<=stepLimit&&
       typeof stamp==='string'&&/^[a-f0-9]{64}$/u.test(stamp)&&['separate','ordered','connected'].includes(method));
     const after=linked?readTransfer(item.after,position,chosen):null;
     chosen.add(position);
     last=position;
-    return {position,method,stamp,after};
+    return {position,method,stamp,after,...(item.review&&{review:true})};
   });
 }
 
@@ -68,7 +69,7 @@ function renumber(after,map){
 function describe(desk,seats,media){
   const map=new Map(),steps=[];
   const {omitted}=matchBrief(desk.lineup.brief);
-  for(const {position,method,stamp,after} of seats){
+  for(const {position,method,stamp,after,review} of seats){
     const row=desk.rows[position-1];
     valid(row?.stamp&&row.position===position,different,409);
     const connected=method==='connected';
@@ -90,7 +91,7 @@ function describe(desk,seats,media){
     const routing=renumber(after,map);
     const roles=stock.jobs.map(([role])=>role);
     const edition=fingerprint([row.key,stock.lead,stock.jobs,stock.goal,stock.test,exportable(stock),plan.sequence]);
-    steps.push({key:row.key,roles,lead:stock.lead,method,edition,after:routing,
+    steps.push({key:row.key,roles,lead:stock.lead,method,edition,after:routing,...(review&&{review:true}),
       sources:evidence.map(({author,label},index)=>({position:map.get(inputs[index].position),author,label}))});
     map.set(position,steps.length);
   }
@@ -98,7 +99,7 @@ function describe(desk,seats,media){
 }
 
 function validateCopy(desk,pattern,media){
-  const seats=pattern.steps.map(({method,after},index)=>({position:index+1,method,after}));
+  const seats=pattern.steps.map(({method,after,review},index)=>({position:index+1,method,after,...(review&&{review:true})}));
   valid(seats.length===desk.rows.length,different,409);
   const copy=describe(desk,seats,media);
   valid(fingerprint(copy)===fingerprint(pattern.steps),

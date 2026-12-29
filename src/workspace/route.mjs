@@ -215,7 +215,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
         reviews:store.missions.critiques.forLineup(p,query.get('replies'))}}:query.has('room')?{desk:{...store.producer.room(p,query.get('room'),tools.runner),
         parent:book.staff.parent(p,query.get('room'))??book.desk.heads.parent(p,query.get('room')),
         pulse:store.producer.updates(p,query.get('room')),dispatch:tools.dispatch}}:
-        lineupView(store,project,query);
+        lineupView(store,project,query,tools.runner);
       response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
         "; script-src 'self'; connect-src 'self'");
       return page(response,render({project,lineups,capabilities,requestId:randomUUID()}));
@@ -303,7 +303,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const hasPlayReplay=!!(details&&!action&&book.playReviews.has(details.entry.id));
     const study=details&&!action&&!hasPlayReplay?details.entry:null;
     const editorProposal=study?.plan.need?.type==='edit'?book.edits.summary(p,section):null;
-    const view={project,checkOrigin:details?book.fieldChecks.origin(p,section):null,editorProposal,selectedStudy:study?book.choices.card(p,study):null,hasPlayReplay,ruleCard:study?book.rules.card(study):null,
+    const view={project,handoffOrigin:details?store.producer.reviews.origin(p,section):null,checkOrigin:details?book.fieldChecks.origin(p,section):null,editorProposal,selectedStudy:study?book.choices.card(p,study):null,hasPlayReplay,ruleCard:study?book.rules.card(study):null,
       exposureCard:study?book.exposure.card(study):null,crewOrigin:details?book.collaborations.parent(p,section):null,visitTeam,intercut,...lineup,picked,relay:!!relay,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
@@ -317,6 +317,8 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   check();
   if(section==='suggest'&&body?.key==='department-call')return reply(response,meetingPreview(body,project.media));
   if(section==='combine')return reply(response,{id:book.combine(p,body).id},201);
+  if(section==='transfers'&&body?.kind==='review-handoff')
+    return reply(response,store.producer.reviews.decide(p,body,tools.runner),201);
   if(section==='transfers')return reply(response,store.producer.control(p,body));
   if(section==='production')return reply(response,store.producer.prepare(p,body),201);
   if(section==='rehearse')return reply(response,store.castRehearsals.save(p,body),201);
