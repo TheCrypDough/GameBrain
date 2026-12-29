@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -116,7 +117,15 @@ async function exercise(t, native) {
       assert.equal(options.env.OPENAI_API_KEY, undefined);
       if (live) return openCodexStdio(executable, args, options);
       const url = args.flatMap(arg => /base_url="(http:\/\/127\.0\.0\.1:\d+\/v1)"/u.exec(arg)?.[1] ?? [])[0];
-      return openCodexStdio(executable, ['--input-type=module', '-e', simulatedCodex, url + '/responses', model, tamper ? 'yes' : 'no'], options);
+      const client = openCodexStdio(executable, ['--input-type=module', '-e', simulatedCodex, url + '/responses', model, tamper ? 'yes' : 'no'], options);
+      if (process.platform !== 'win32' || isolatedTurns !== 1) return client;
+      return { ...client, async stop() {
+        await client.stop();
+        // A process with this working directory holds a Windows lock for a moment.
+        const holder = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 150)'],
+          { cwd: options.cwd, windowsHide: true, stdio: 'ignore' });
+        await once(holder, 'spawn');
+      } };
     }
   });
   const store = openStudio(':memory:');
@@ -131,7 +140,7 @@ async function exercise(t, native) {
     await runner.stop();
     await new Promise(resolve => studio.close(resolve));
     store.close();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 4 });
   });
   await once(studio, 'listening');
   const origin = 'http://127.0.0.1:' + studio.address().port;
