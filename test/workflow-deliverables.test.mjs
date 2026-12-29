@@ -682,11 +682,13 @@ test('try a direct recommendation on the saved take, keep unshared words local a
   await links.first().waitFor();
   assert.equal(await links.count(),3);
   const choice=new URL(await links.first().getAttribute('href'),url);
+  assert.equal(await page.locator('[data-checked-result]').count(),3);
   await links.first().tap();
   await v('B').waitFor();
   assert.equal(await v('B').getAttribute('aria-pressed'),'true');
   assert.equal(await input('first').inputValue(),'8');
   assert.equal(await input('text').inputValue(),'Mint <b> Orchard');
+  assert.match(await page.locator('[data-checked-result]').innerText(),/Studio check · B/);
   assert.equal(await page.locator('[data-rl=single]').isVisible(),false);
   await input('first').fill('10');
   assert.match(await page.locator('[data-rc-state]').innerText(),/separate draft/);

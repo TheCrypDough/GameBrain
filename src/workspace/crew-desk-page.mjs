@@ -54,7 +54,7 @@ function section({name,lineup,tasks},base,e){
   </details>`;
 }
 
-export function briefingDesk({crew,groups,study},base,e){
+export function briefingDesk({crew,groups,study,unavailable},base,e){
   const people=crew.parts.flatMap(group=>group.steps.map(key=>key.slice(1)));
   const all=groups.flatMap(g=>g.tasks),attention=filter(all);
   const count=all.reduce((n,t)=>n+answerCount(t),0);
@@ -70,12 +70,13 @@ export function briefingDesk({crew,groups,study},base,e){
       <a href="?connect=${crew.id}">Plan a collaboration →</a></div>
     <h1>Crew desk</h1>
     <p>${people.length} people · ${count} specialist ${count===1?'reply':'replies'} · ${attention} to check</p>
+    ${unavailable?'<p class="ws-caption">The original comparison needs review. Editor links are paused.</p>':''}
     ${editor?`<div class="ws-line"><a href="${editor}">Open both versions in the editor →</a>
       <span class="ws-caption">Crew members see text only. Check visual and gameplay claims in the editor.</span></div>`:''}
     ${all.flatMap(t=>t.answers).filter(a=>a.correction).map(a=>`<div class="ws-line">
       <span>${e(label(a.role))} · Earlier answer questioned</span>
       <a href="${base}/workspace/${a.correction}">Open correction →</a></div>`).join('')}
-    ${matching.length?compareOptions(matching,base,e,editor):optionSummary(crew.options,e)}
+    ${matching.length?compareOptions(matching,base,e,editor,study?.proof):optionSummary(crew.options,e)}
     <div class="bd-grid">
       <div class="bd-main">
         <div class="sc-find">

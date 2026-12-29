@@ -1,6 +1,7 @@
 import {variationDesk} from '../workspace/study-pair.mjs';
 import {sets,defaults,rehearse,fps,frames,improvements} from './plan.mjs';
 import {preview} from './preview.mjs';
+import {outlinePanel} from './outline-panel.mjs';
 import {studyReview} from '../workspace/study-client.mjs';
 import {offerSettings} from '../workspace/guide-settings.mjs';
 import {projectWriter} from '../exposure/writer.mjs';
@@ -72,6 +73,7 @@ function start(root){
     }catch{unavailable('3D view interrupted. Keep the settings and reload to restore the preview.');}
   }
   function jump(index){pause();show(index);}
+  const outlines=split?outlinePanel(get,()=>trial,jump):null;
   if(seek){
     seek.oninput=()=>jump(seek.valueAsNumber);
     get('back').onclick=()=>jump(position-1);
@@ -112,6 +114,7 @@ function start(root){
       trial=null;get('error').textContent=error.message;
     }
     versions.sync();
+    outlines?.();
     review.review();
     get('glb').disabled=!trial;
     if(!trial)return unavailable('Adjust the controls to see the set.');

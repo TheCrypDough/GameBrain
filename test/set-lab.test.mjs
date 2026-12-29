@@ -10,6 +10,10 @@ import {workflows} from '../src/workspace/workflows.mjs';
 import {styleTeams} from '../src/workspace/style-teams.mjs';
 import {sets,defaults,rehearse,improvements,view,wallCoverage} from '../src/set-lab/plan.mjs';
 import {shot} from '../src/set-lab/geometry.mjs';
+import {studyFacts} from '../src/workspace/study-facts.mjs';
+import {studioCheck,extraFigures} from '../src/workspace/study-check.mjs';
+import {alternatives} from '../src/workspace/study-options.mjs';
+import {outlineScan,overlapText} from '../src/set-lab/outline.mjs';
 import {setGlb} from '../src/set-lab/model.mjs';
 
 const check=(key,v={})=>rehearse(key,{...defaults(key),...v});
@@ -23,6 +27,45 @@ const readGlb=bytes=>{
   assert.equal(raw.length,model.buffers[0].byteLength);
   return {model,raw};
 };
+
+test('outline coverage uses the orbit camera and keeps lighting out of its worst-angle mask',()=>{
+  const s=defaults('lowmesh');
+  const scan=outlineScan(T,s,true,true);
+  const {weakest,views,mask}=scan;
+  assert.equal(views.length,12);
+  assert.equal(scan.distance,15);
+  assert.ok(views.every((v,i)=>v.degrees===30*i&&v.frame===4*i&&v.overlap>=weakest.overlap));
+  assert.equal(overlapText(weakest.overlap),'91.7%');
+  const counts=[0,0,0,0];
+  for(const v of mask)counts[v]++;
+  assert.equal(counts[1],weakest.lost);
+  assert.equal(counts[2],weakest.extra);
+  assert.equal(counts[3],weakest.both);
+  assert.deepEqual(outlineScan(T,{...s,finish:'brass',sun:22,budget:1000,level:'lod'}).views,views);
+  const other=outlineScan(T,{...s,sides:'6'});
+  assert.ok(other.weakest.extra>0&&other.weakest.lost>0);
+  assert.notEqual(outlineScan(T,s,false).weakest.overlap,weakest.overlap);
+  assert.throws(()=>outlineScan(T,{...s,sides:'200'}));
+});
+
+test('a recommendation cannot hide the triangle excess or invent a matching percentage unnoticed',()=>{
+  const A=defaults('lowmesh'),B={...A,level:'lod'};
+  const {proof,rows}=studyFacts('lowmesh',{A,B});
+  const options=alternatives(rows,rows.map(r=>r.name));
+  const brief='Compare both meshes.';
+  assert.ok(options.optionA.length<=144&&options.optionB.length<=144);
+  assert.match(options.optionA,/452 triangles.*Over target by 52/u);
+  assert.match(options.optionB,/152 triangles.*Fits target.*91\.7%/u);
+  assert.deepEqual(extraFigures({...options,brief},'Compare 91.7% with 85% and 85 %.'),['85%']);
+  const earlier=alternatives(rows,['level','measurement']);
+  assert.equal(earlier.optionA,'Export detail Near mesh · 452 triangles, target 400');
+  const reason='A meets the 400 target. It gets 85% coverage.';
+  const warning=studioCheck(proof,'A',{...options,brief},reason,x=>x);
+  assert.match(warning,/Over target by 52/u);
+  assert.match(warning,/85%/u);
+  assert.doesNotMatch(studioCheck(proof,'B',{...options,brief},'152 triangles fit.',x=>x),/studio-flag/u);
+  assert.equal(studioCheck(null,'A',{...options,brief},reason,x=>x),'');
+});
 
 test('a photo contact projects back to the chosen floor pixel and screen horizon',()=>{
   for(const x of [10,52,94])for(const horizon of [24,49,70])for(const lens of [18,35,85]){
@@ -226,8 +269,20 @@ test('change a shot on a phone, compare two meshes and keep a local plate off th
   const near=await pixels();
   await get('ink').check();
   assert.notEqual(await pixels(),near);
+  await get('measure').locator('summary').click();
+  await get('scan').waitFor();
+  assert.match(await get('overlap').textContent(),/5\.2 m/);
+  await get('far').check();
+  await page.waitForFunction(()=>document.querySelector('[data-rl=overlap]').textContent.includes('15 m'));
+  assert.match(await get('overlap').textContent(),/91\.7%/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await get('jump-scan').click();
+  assert.equal(await get('seek').inputValue(),String(outlineScan(T,defaults('lowmesh')).weakest.frame));
   await get('ideas').getByRole('button').click();
   assert.equal(await field('sides').inputValue(),'6');
+  await page.waitForFunction(()=>document.querySelector('[data-rl=overlap]').textContent.includes('90.9%'));
+  await field('far').fill('20');
+  await get('scan').waitFor({state:'hidden'});
   await start('futurekit');
   const lights=await pixels();
   await get('dark').check();

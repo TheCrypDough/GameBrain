@@ -14,6 +14,22 @@
 .stl:has([data-rl=source]) canvas {cursor:crosshair}
 .stl [data-rl=source] {color:var(--sea);margin-bottom:5px}
 .stl .rl-inputs {padding-top:0}
+.stl .stl-diff {margin:15px 0;border-top:1px solid var(--rim);padding:10px 0}
+.stl .stl-diff summary {color:var(--sea);font-weight:600;cursor:pointer}
+.stl .stl-diff summary:focus-visible {outline:2px solid var(--warn);outline-offset:3px}
+.stl .stl-diff .rl-note {margin:8px 0}
+.stl .stl-diff small {color:var(--soft);line-height:1.4}
+.stl .stl-scan {display:grid;grid-template-columns:min(36%,155px) 1fr;gap:15px;align-items:center;margin:10px 0}
+.stl .stl-scan canvas {display:block;background:#09120f;max-width:100%;height:auto;border-radius:8px}
+.stl .stl-scan [data-rl=inspect] {font-size:.94rem;margin:4px 0}
+.stl .stl-key {display:flex;flex-wrap:wrap;gap:3px 10px;align-items:center;font-size:.86rem;margin:8px 0}
+.stl .stl-key span {display:flex;gap:5px;align-items:center}
+.stl .stl-key span::before {content:"";width:.72rem;height:.72rem;background:#c4e5d6;border-radius:2px}
+.stl .stl-key span:nth-child(2)::before {background:#ff9067}
+.stl .stl-key span:nth-child(3)::before {background:#68b1ff}
+.stl .stl-scan button {min-height:44px}
+@media(min-width:805px) and (max-height:970px){.stl .stl-view:has(.stl-diff[open]) {position:static}}
+
 @media (max-width:804px),(max-height:670px){.stl .stl-view {position:static}}
 @media (max-width:804px){
   .stl .rl-fields {margin-top:12px}
