@@ -1670,6 +1670,17 @@ Export the graded PNG, a 33³ display RGB .cube color table or the full look fil
 
 Studio schema 172 adds project look versions and choices. A project starts without an active direction. Keep the previous stopped backup for use with older Studio versions.
 
+### Design sheets
+
+Open **Look Studio → Design sheets**. For a live team, open **Design a character, set and prop** in Workspace and follow its Design sheets link. Pick a study to bring the right artist to the top. Compare the team's proposals with the details you fixed. Add a sentence to a view only when you want it printed.
+
+- **Character turnaround** starts with a front, profile and back view. **3D actor** uses a saved performance or a Studio rig on this device. Choose **Acting range** and pick three distinct moments to compare changes in posture. This needs WebGL 2. The saved performance stays intact.
+- **Prop states** lets you compare an object before, during and after an action. **Location** tests the approach and reverse angle against an establishing view. Use **Material study** to compare two lights against a small player view. **World design** asks what makes a building, a character and an object feel related.
+- Draw with a mouse, touch or a pressure-sensitive pen. Drop up to three pictures starting on the selected view, paste a picture or choose one from the project Library. **Trace** lets you see a second drawing behind the active one. **Position** moves the image and ink together. Apply framing to trim the edges and draw into new margins. Undo restores recent drawings, including a replacement. Erase affects only ink.
+- Compare all three at once. Try light and dark to check contrast, silhouette for art with transparency or a Look Studio color treatment. A color treatment changes the preview and exported pixels. It cannot redraw a subject.
+
+**Sheet PNG** includes the title and your view notes. **View PNG**, **Clean strip** and **Animation frames** omit notes, guides and tracing. Empty pictures stay transparent. Open the square `.gbframes` file on the [Light table](#light-table) to retime the three exposures. Each starts at 12 frames at 24 fps. Reopening this file here restores flattened artwork. The source layers stay in the current tab. Check rights before sharing images or notes.
+
 ### Art Direction
 
 Open a project’s **Art Direction** to inspect a pinned image and save approval or request changes. A change request can draft a Plan mission for a named Art & Assets specialist. The reviewed version, file digest and owner note stay with that mission. The local text task proposes changes and review criteria. Import and pin a new Library version for the next review. Unpinning an image keeps its decision history.

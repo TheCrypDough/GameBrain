@@ -517,7 +517,7 @@ job('drape','Cast','actors','cloth drape wind physics garment hem fabric movemen
     ['animator','Choose the action and speed. Mark the pose where follow-through should be clearest at 24 fps.']
   ]);
 
-job('designsheet','Visuals','look','visual development production design model sheet turnaround set dressing prop material study',
+job('designsheet','Visuals','look/sheets','visual development production design model sheet turnaround set dressing prop material study',
   'Design a character, set and prop','art-assets-lead',
   'Make a world recognizable from an establishing shot down to the object in a hand.',
   'Hide the color. Can you recognize the person, the way forward and what changed on the object?',

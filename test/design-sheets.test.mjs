@@ -1,0 +1,152 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {once} from 'node:events';
+import {readFile} from 'node:fs/promises';
+import {encodePng} from '../src/png.mjs';
+import {openStudio} from '../src/studio-store.mjs';
+import {createStudioServer} from '../src/studio-server.mjs';
+import {defaultFigure} from '../src/figure/recipe.mjs';
+import {dimensions} from '../src/light-table/pictures.mjs';
+import {unpack} from '../src/light-table/file.mjs';
+import {blank,point} from '../src/sheets/paper.mjs';
+import {size} from '../src/sheets/subjects.mjs';
+
+test('a mirrored, moved view maps ink to the same spot on the underlying picture',()=>{
+  const row={...blank(),flip:true,x:25,y:-25,zoom:50};
+  assert.deepEqual(point(row,.5,0),[size,0]);
+  assert.deepEqual(point(row,.75,.25),[size/2,size/2]);
+  assert.deepEqual(point(row,1,.5),[0,size]);
+});
+
+async function host(t){
+  const s=openStudio(':memory:'),key=randomUUID();
+  const p=s.createProject({media:'film',title:'Light study',description:'One movement',creator:'Studio'});
+  const server=createStudioServer({store:s,accessKey:key,missionDispatch:false}).listen(0,'127.0.0.1');
+  await once(server,'listening');t.after(()=>{server.closeAllConnections();server.close();s.close()});
+  const origin='http://127.0.0.1:'+server.address().port;
+  const url=origin+'/studio/projects/'+p+'/look/sheets';
+  assert.notEqual((await fetch(url,{redirect:'manual'})).status,200);
+  const login=await fetch(origin+'/studio/sign-in',{redirect:'manual',method:'POST',headers:{origin},body:new URLSearchParams({key})});
+  const cookie=login.headers.get('set-cookie').split(';')[0];
+  const res=await fetch(url,{headers:{cookie}});
+  assert.match(await res.text(),/data-design-desk/);
+  assert.equal((await fetch(url+'?source=x',{headers:{cookie},redirect:'manual'})).ok,false);
+  const actor=randomUUID();
+  s.actors.save(p,{id:actor,previous:null,design:null,workflow:null,data:{...defaultFigure,name:'Private performance',motion:'run'}});
+  return {s,p,origin,url,cookie,actor};
+}
+
+test('actor access stays with the current project and omits unrelated records',async t=>{
+  const {s,origin,cookie,actor,url}=await host(t);
+  const other=s.createProject({media:'game',title:'Other',description:'Different',creator:'Studio'});
+  const read=address=>fetch(address,{redirect:'manual',headers:{cookie}});
+  const response=await read(url+'?actor='+actor);
+  assert.equal(response.status,200);
+  const {name,...data}={...defaultFigure,motion:'run'};
+  assert.deepEqual(await response.json(),{data});
+  for(const path of [origin+'/studio/projects/'+other+'/look/sheets?actor='+actor,url+'?earlier=0',
+    url+'?actor='+actor+'&from='+actor,url+'?from='+actor]){
+    const res=await read(path);
+    assert.equal(res.ok,false);assert.doesNotMatch(await res.text(),/Private performance/);
+  }
+});
+
+const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('draw, position, compare a performance, export and reopen a study privately on a phone',
+  {skip:!browser,timeout:45000},async t=>{
+  const {s,p,origin,url,cookie,actor}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true,acceptDownloads:true});
+  page.setDefaultTimeout(9000);
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:origin}]);
+  const errors=[],sent=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',req=>{if(req.method()!=='GET'||!req.url().startsWith(origin+'/'))sent.push(req.url())});
+  await page.goto(url);
+  const d=k=>page.locator('[data-ds-'+k+']');
+  const file=async key=>{
+    const [dl]=await Promise.all([page.waitForEvent('download'),d(key).tap()]);
+    const bytes=await readFile(await dl.path());
+    return bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length);
+  };
+  const select=i=>d('pick="'+i+'"').tap();
+  const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.locator('[data-design-desk][data-ready]').waitFor();
+  await fits();
+  await d('study').selectOption('prop');
+  await d('title').fill('Secret tool');
+  assert.equal(await d('people').locator('details[open] summary').innerText(),'Prop Artist');
+  await d('note').fill('The clasp opens to the left.');
+  await d('paper').tap();
+  assert.ok(await d('still').isEnabled());
+  await d('undo').tap();
+  assert.ok(await d('still').isDisabled());
+  await d('redo').tap();
+  const first=await file('still');
+  assert.deepEqual(dimensions(first),[size,size]);
+  await select(1);
+  await d('ghost').check();
+  assert.equal(await d('under').inputValue(),'0');
+  assert.ok(await d('still').isDisabled());
+  await d('file').setInputFiles({name:'cover.png',mimeType:'image/png',buffer:encodePng(1,1,Buffer.from([0,138,199,17,255]),4)});
+  await d('copy').tap();
+  assert.equal(await d('slot').innerText(),'03 · After');
+  await page.locator('.ds-adjust summary').tap();
+  await d('zoom').press('ArrowLeft');
+  await d('flip').tap();
+  await d('bake').tap();
+  assert.equal(await d('zoom').inputValue(),'100');
+  await d('undo').tap();
+  assert.equal(await d('zoom').inputValue(),'99');
+  await d('actor').tap();
+  assert.equal(await d('source').inputValue(),actor);
+  await d('place').tap();
+  await d('pick-actor').waitFor({state:'hidden'});
+  await d('all').tap();
+  await fits();
+  assert.equal(await d('study').inputValue(),'turn');
+  await d('look').selectOption('silhouette');
+  const solid=await file('clean');
+  assert.deepEqual(dimensions(solid),[size*3,size]);
+  await d('look').selectOption('anime');
+  assert.notDeepEqual(await file('clean'),solid);
+  const frames=await file('frames');
+  const {plan,pictures}=await unpack(new Blob([frames]));
+  assert.deepEqual(plan.rows.map(r=>r.hold),[12,12,12]);
+  assert.equal(new Set(await Promise.all(pictures.map(async p=>Buffer.from(await p.png.arrayBuffer()).toString('base64')))).size,3);
+  assert.doesNotMatch(Buffer.from(frames).toString('latin1'),/Secret tool|clasp|performance|cover.png/i);
+  assert.deepEqual(dimensions(await file('export')),[2912,1476]);
+  await d('all').tap();
+  await d('undo').tap();
+  assert.equal(await d('study').inputValue(),'prop');
+  await select(0);
+  assert.equal(await d('note').inputValue(),'The clasp opens to the left.');
+  await d('look').selectOption('original');
+  assert.deepEqual(await file('still'),first);
+  await d('file').setInputFiles({name:'open.gbframes',mimeType:'application/octet-stream',buffer:Buffer.from(frames)});
+  await page.waitForFunction(()=>!document.querySelector('[data-design-desk]').inert);
+  assert.notDeepEqual(await file('still'),first);
+  await d('actor').tap();
+  await d('angles').selectOption('pose');
+  await d('moment1').press('End');
+  await d('place').tap();
+  await page.waitForFunction(()=>!document.querySelector('[data-ds-place]').disabled);
+  assert.match(await d('issue').innerText(),/time order/);
+  await d('moment1').press('Home');
+  await d('moment1').press('PageUp');
+  let release;
+  const wait=new Promise(done=>{release=done});
+  await page.route(url+'?actor='+actor,async route=>{await wait;await route.continue()});
+  const requested=page.waitForRequest(url+'?actor='+actor);
+  await d('place').tap();await requested;
+  const locked=await d('moment1').isDisabled();release();
+  assert.ok(locked);
+  await d('pick-actor').waitFor({state:'hidden'});
+  assert.equal(await d('study').inputValue(),'pose');
+  assert.equal(s.actors.open(p,actor).data.motion,'run');
+  await fits();assert.deepEqual(errors,[]);assert.deepEqual(sent,[]);
+});

@@ -246,6 +246,13 @@
     ['Film a crossing', 'Choose Plan camera moves. Try a sequence or frame one move. Review the first and last frame to check where the path takes you.', '[data-ls-direct]'],
     ['Take it into production', 'Choose GLB for a still scene, Blender for camera cuts and lighting, or Godot for a walk. Enable camera shots to carry the same framing into Blender and the playable opening.', '[data-ls-blender]']
   ]);
+  if (find('[data-design-desk]')) add('Design across three views', [
+    ['Choose a study', 'Pick a subject. Try Prop states to show what the object looks like before, during and after use. The lead artist changes with your choice.', '[data-ds-study]'],
+    ['Start with a pose', 'For a character, open 3D actor. Try a saved performance or choose a Studio rig. Check the silhouette from every angle before drawing the details.', '[data-ds-actor]'],
+    ['Match the views', 'Draw on one view, select the next and turn on Trace. Align the ground line and check where the shoulders land. Adjust the guides below.', '[data-ds-ghost]'],
+    ['Check a small screen', 'Choose Compare all. Try Light and dark under Preview and export. Does the important detail still stand out?', '[data-ds-all]'],
+    ['Bring in the team', 'Open Visual development to see the artist for this study. Keep the useful details in your view notes. Sheet PNG includes your notes. The clean strip leaves them out.', '[data-ds-people]']
+  ]);
   if (find('[data-look-studio]')) add('Set the visual direction', [
     ['Choose a technique', 'Start with shape and movement. Mix in a second style at a smaller weight. A future city can use ink, physical miniatures or realistic materials.', '[data-primary]'],
     ['Check a real frame', 'Open an image or clip on this device. Move the comparison line across the face or player target. Look for details that vanish in the shadows.', '[data-wipe]'],
