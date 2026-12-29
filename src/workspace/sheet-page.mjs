@@ -21,8 +21,8 @@ export function sheetFields(editor,e,render){
   return `<div data-sheet-credits="${e(JSON.stringify(links))}"></div>
     ${edition.fields.slice(0,2).map(control).join('')}
     <div class="ws-line">
-      <button type="button" data-sheet-expand>Expand all</button>
-      <button type="button" data-sheet-fold>Fold all</button>
+      <button type="button" data-sheet-expand disabled>Expand all</button>
+      <button type="button" data-sheet-fold disabled>Fold all</button>
     </div>
     ${edition.sections.map(({name,fields,job},i)=>`<details class="sh-role" data-sheet-role${i===0?' open':''}>
       <summary>${e(name)}<small data-sheet-count></small></summary>

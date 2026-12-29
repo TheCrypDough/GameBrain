@@ -1,4 +1,5 @@
 import {producerUpdates} from './pulse.mjs';
+import {savedComparison} from './lead-comparison.mjs';
 import {studioCall} from './studio-call.mjs';
 import {suggestConnections,suggestedPasses} from './connections/suggest.mjs';
 import {sequencePlan} from './sequence.mjs';
@@ -104,7 +105,8 @@ export function producerDesk(db,write,project,workflows,missions){
       return {...named,plan,message,lead,crew,stamp,connected,options:exportable(plan),receive:canReceive({work,plan})};
     });
     const recipe=roomRoute(rows);
-    const advice=recipe?{why:recipe.why,links:suggestedLinks(rows,recipe)}:productionLinks(rows,fits);
+    const compare=savedComparison(db,p,id,rows);
+    const advice=compare?{compare}:recipe?{why:recipe.why,links:suggestedLinks(rows,recipe)}:productionLinks(rows,fits);
     return {lineup,rows,batches,advice,configured,allowed,scopeId:scope?.id,mode:scope?.mode};
   }
 

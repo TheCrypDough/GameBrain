@@ -500,6 +500,116 @@ test('Lead reviews separate departments, preserve exact excerpts and deliver rea
   assert.equal(heads.board(p,crew).reviews.flatMap(g=>g.items).length,10);
 });
 
+test('a large review can bring each selected recommendation back to one Main studio agent in separate complete requests',async t=>{
+  const people=specialistTeams.slice(0,9).map(team=>team.specialists[0].id);
+  const {s,p,crew,heads,runner,worker,input,packets}=await individualRound(t,people);
+  const ask={...input,compare:true};
+  const preview=(patch={})=>heads.preview(p,{kind:'heads-preview',input:{...ask,...patch}});
+  assert.throws(()=>preview({take:[ask.take[0]]}),{status:400});
+  const {steps,guests,stamp,compare}=preview();
+  for(const question of ['Do not involve the Producer.','Never share this with the Producer.','Don’t send it to the Producer.'])
+    assert.throws(()=>preview({question}),{status:400});
+  assert.equal(steps.length,people.length);
+  const main='main-studio-agent',producer='producer-coordinator';
+  assert.equal(compare.at(-1).role,main);
+  assert.ok(compare.slice(0,-1).every(row=>row.role===producer));
+  assert.ok(guests.includes(producer)&&guests.includes(main));
+  const all=compare.flatMap(t=>t.sources.map(s=>s.position));
+  assert.deepEqual(all.sort((a,b)=>a-b),Array.from({length:steps.length+compare.length-1},(_,n)=>n+1));
+  assert.ok(compare.every(row=>row.sources.length>=2&&row.sources.length<=6&&
+    row.sources.every(r=>r.position<row.position&&['scope','pick'].includes(r.field))));
+  const body={kind:'heads-save',guests,stamp,input:ask,request:randomUUID()};
+  assert.throws(()=>heads.save(p,{...body,input}),{status:409});
+  assert.throws(()=>heads.save(p,{...body,guests:guests.filter(id=>id!==main)}),{status:409});
+  const {id}=heads.save(p,body);
+  assert.equal(heads.save(p,body).id,id);
+  assert.equal(heads.parent(p,id).id,crew);
+  const room=()=>s.producer.room(p,id,runner);
+  const pending=room();
+  assert.deepEqual(pending.advice?.compare,compare);
+  assert.equal(pending.rows.length,steps.length+compare.length);
+  const teams=pending.rows.map(({position,stamp})=>{
+    const next=compare.find(r=>r.position===position);
+    return {position,stamp,method:'separate',...(next&&{after:{sources:next.sources}})};
+  });
+  const request={request:randomUUID(),lineup:id,teams};
+  const sent=s.producer.submit(p,request,runner);
+  assert.equal(sent.created.length,steps.length);
+  assert.ok(!room().advice?.compare);
+  assert.ok(room().rows.slice(steps.length).every(row=>row.transfer&&!row.work));
+  for(let i=0;i<teams.length*4&&await worker.tick();i++)await runner.stop();
+  const complete=room();
+  assert.ok(complete.rows.every(r=>r.progress?.done===1));
+  for(const {position,sources} of compare){
+    const receiver=complete.rows[position-1];
+    const incoming=s.workflows.open(p,receiver.work.id).plan.inputs;
+    assert.deepEqual(incoming.map(f=>[f.source.position,f.field,f.mission]),
+      sources.map(r=>[r.position,r.field,complete.rows[r.position-1].progress.id]));
+  }
+  const packet=packets.at(-1);
+  assert.equal(packet.creatorBrief,ask.question);
+  assert.match(packet.stage,/Combine compatible recommendations/);
+  assert.match(packet.fields.intent,/stands on its own/);
+  const requests=packets.filter(r=>r.creatorBrief===ask.question&&r.fields.pick);
+  assert.equal(requests.length,steps.length);
+  assert.ok(requests.every(r=>r.fields.pick.includes('see this sentence alone')));
+  assert.doesNotMatch(JSON.stringify(packet),/Private question|Private evidence/);
+  assert.equal(heads.save(p,body).id,id);
+});
+
+test('touch preview connects the exact lead recommendations and lets the creator undo them before queueing',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:34000},async t=>{
+  const {s,p,crew,runner}=await individualRound(t,['animator','controls-designer','editor']);
+  const {page,errors}=await visit(t,s,p,'lineups?leads='+crew,true,undefined,runner);
+  const field=k=>page.locator('[data-lr-'+k+']'),room=k=>page.locator('[data-pr-'+k+']');
+  await field('all').tap();
+  await field('compare').check();
+  await field('preview').tap();
+  await field('review').waitFor();
+  assert.match(await field('cards').innerText(),/Producer · Guest · Compare recommendations/);
+  const chosen=await field('question').inputValue();
+  await page.locator('[data-lr-ask] summary').tap();
+  await field('copy').tap();
+  assert.equal(await field('question').inputValue(),'Private question from the owner.');
+  assert.ok(await field('review').isHidden());
+  await field('copy').tap();
+  assert.equal(await field('question').inputValue(),chosen);
+  await field('preview').tap();
+  await field('review').waitFor();
+  assert.ok(await field('save').isDisabled());
+  await field('accept').check();
+  await field('compare').uncheck();
+  assert.ok(await field('review').isHidden());
+  await field('compare').check();
+  await field('preview').tap();
+  await field('review').waitFor();
+  assert.ok(!await field('accept').isChecked());
+  await field('accept').check();
+  await field('save').tap();
+  await room('comparison').waitFor();
+  await room('clear').waitFor();
+  assert.equal(await page.locator('[data-pr-pick]:checked').count(),4);
+  assert.equal(await room('after').last().inputValue(),'several');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await room('clear').tap();
+  assert.equal(await page.locator('[data-pr-pick]:checked').count(),0);
+  await room('combine').tap();
+  assert.equal(s.missions.list(p,36).length,3);
+  const id=new URL(page.url()).searchParams.get('room');
+  const route=s.producer.room(p,id,runner).advice.compare;
+  const fields=await room('field').evaluateAll(nodes=>nodes.filter(n=>n.value).map(n=>JSON.parse(n.value)));
+  assert.deepEqual(fields,route[0].sources);
+  const response=page.waitForResponse(r=>r.url().endsWith('/workspace/produce'));
+  await room('send').tap();
+  assert.ok((await response).ok());
+  const after=s.producer.room(p,id,runner);
+  await room('watch').waitFor();
+  await page.close();
+  assert.ok(after.rows.at(-1).transfer&&!after.rows.at(-1).work);
+  assert.equal(s.missions.list(p,36).length,6);
+  assert.deepEqual(errors,[]);
+});
+
 test('Lead reviews on a phone invite named guests only after preview and return to the same Producer room',
  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:34000},async t=>{
   const {s,p,crew}=await individualRound(t,['animator','controls-designer']);
@@ -4808,6 +4918,11 @@ test('a phone creator can share a sheet edit as a direction without dispatching 
   const ui=query=>page.locator(query);
   const rc=key=>ui('[data-rc-'+key+']');
   const count=s.missions.list(p,12).length;
+  const sheet=await page.request.get(await ui('[data-sheet-link]').evaluate(node=>node.href));
+  const html=await sheet.text();
+  assert.match(html,/data-sheet-fold disabled/);
+  assert.match(html,/data-sheet-expand disabled/);
+  assert.match(html,/class="ws-main" disabled>/);
   await ui('[data-sheet-link]').tap();
   await ui('[data-sheet-fold]').tap();
   assert.match(await ui('[data-progress]').textContent(),/one specialist detail/);

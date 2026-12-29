@@ -150,4 +150,8 @@ export function writeCopy(root,request){
       problem.textContent=error.message||'Check your connection and try again.';
     }
   });
+  if(prior){
+    // A touch can arrive before module dependencies and credits are ready.
+    for(const button of form.querySelectorAll('[data-sheet-expand],[data-sheet-fold],button[type=submit]'))button.disabled=false;
+  }
 }

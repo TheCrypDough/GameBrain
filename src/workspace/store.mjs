@@ -678,6 +678,7 @@ export const workflowReview={
     const routes=nextJobs?.length&&review.crew.includes('main-studio-agent')&&!plan.locks?.some(f=>f.role==='main-studio-agent'&&f.key==='route');
     return {title,version,lead,...review,shapes,
       ...(plan.inputs?.length&&plan.brief&&{creatorBrief:plan.brief,
+        ...(plan.inputs.length>1&&plan.inputs.every(part=>part.source&&['pick','scope'].includes(part.field))&&{comparePicks:true}),
         ...(plan.correction&&{creatorCorrection:prefix+plan.correction.text})}),
       ...(plan.correction?.omit&&{omit:plan.correction.omit}),...(routes&&{nextJobs}),...(sequence&&plan.meeting?.all&&{fullStudio:true}),...(plan.locks&&{locked:lockedValues(plan.locks)}),...(sequence&&{sequence}),...(plan.timing&&{timing:plan.timing}),...(plan.pace&&{pace:plan.pace}),
       link:'/workspace/'+id,reopen:'Return to this workflow',

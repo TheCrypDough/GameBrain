@@ -142,7 +142,7 @@ export function outputContent(view,base,e){
       <button type="button" data-next-missing hidden>Next empty field</button>
       ${source.length?`<a href="#options">Review drafts (${source.reduce((n,t)=>n+t.rows.length,0)})</a>`:''}
       <a href="#finish">Save options</a>
-      <span class="ws-kicker" data-progress></span>
+      <span class="ws-kicker" data-progress>${edition.sheet?'Opening sheet…':''}</span>
     </div>
   </div>
   <div class="ws-desk${source.length?'':' ws-manual'}" data-desk>
@@ -160,7 +160,7 @@ export function outputContent(view,base,e){
         ${editor.kind==='trailer'?'<a href="#compare">Check both openings ↑</a>':''}
         <p>${edition.consequence}</p>
         <div class="ws-line">
-          <button type="submit" class="ws-main">${edition.action} →</button>
+          <button type="submit" class="ws-main"${edition.sheet?' disabled':''}>${edition.action} →</button>
           <button type="button" data-detach hidden>Remove draft links</button>
         </div>
         <p role="alert" data-write-error></p>

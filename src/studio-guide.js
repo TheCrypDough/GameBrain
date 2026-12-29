@@ -89,7 +89,7 @@
   ]);
   if (find('[data-lr]')) add('Ask department heads', [
     ['Pick the evidence', 'Choose one idea or check from each proposal worth carrying forward. Change the menu to omit anything private. Each assignment stays with its named reviewer.', '[data-lr-group], [data-lr] nav'],
-    ['Give them one question', 'For example, which idea would you try with the sound off? The original brief stays out of this request.', '[data-lr-question]'],
+    ['Give them one question', 'For example, which idea would you try with the sound off? Choose Use my original brief to share it, or write a new question.', '[data-lr-question]'],
     ['Read each request', 'The preview shows every excerpt and the person receiving it. Saving creates a lineup. Start work from the Producer room after checking the models.', '[data-lr-preview]']
   ]);
   if (find('[data-brief-check]')) add('Compare suggestions with your brief', [
@@ -102,6 +102,10 @@
     ['Choose who starts', 'Try Leads for a first direction or search for a craft. The selection survives filtering. Open an assignment to read its request.', '[data-dc-view]'],
     ['Check the models', 'Review everyone, including people outside the current filter. A subscription receives the request through its own client. Scoped YOLO can start right away.', '[data-dc-review]'],
     ['Compare what came back', 'Open Crew desk to compare proposals. Choose the details you want to put to a lead or the department heads.', '[data-dc] nav a[href*="?desk="]']
+  ]);
+  if (find('[data-pr-comparison]')) add('Bring the leads together', [
+    ['Trace the route', 'Expand each comparison to check its source names and the exact field each person can share.', '[data-pr-comparison] summary'],
+    ['Check the handoffs', 'Connect all reviews to fill the suggested handoffs. Edit the choices before you start. All sources for a comparison must finish first.', '[data-pr-comparison]']
   ]);
   if (find('[data-pr-form]')) add('Direct the Producer room', [
     ['Connect steps', 'Pick an earlier step and a receiving team. For example, send a costume silhouette to the storyboard artist. To compare results from several teams, choose After several steps. Every named source must finish first.', '[data-pr-pick], [data-pr-form] aside a, [data-pr-heading]'],
