@@ -752,6 +752,72 @@ const startLineup=(s,p)=>s.workflows.lineups.save(p,{request:randomUUID(),kind:'
 const roomRequest=({lineup,rows})=>({lineup:lineup.id,request:randomUUID(),
   teams:rows.slice(0,2).map(({position,lead,stamp})=>({position,stamp,method:lead?'ordered':'separate'}))});
 
+test('extended production plans cover all formats, people and teams with real backwards links',async t=>{
+  const {p,s}=await host(t);
+  const check=steps=>{
+    const lineup=s.workflows.lineups.save(p,{request:randomUUID(),kind:'custom',title:'Long production',
+      brief:'u'.repeat(420),piece:null,steps});
+    const {rows,advice}=s.producer.room(p,lineup,{localTextConfigured:true,validateTask(){}});
+    const links=advice?.links;
+    assert.equal(links?.length,steps.length-1,steps.join(' '));
+    for(const [i,{position,fields}] of links.entries()){
+      assert.ok(position>=1&&position<i+2);
+      assert.ok(fields.length>=1&&fields.length<=3);
+      for(const {role,field} of fields)
+        assert.ok(rows[position-1].options.some(o=>o.role===role&&o.field===field),steps[position-1]);
+    }
+    return links;
+  };
+  for(const key of Object.keys(labels))if(key!=='custom')check(startingSteps(key,''));
+  const roles=[...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])];
+  const steps=[...workflows.keys(),...roles.map(person=>'@'+person.id)];
+  for(let i=0;i<steps.length;i+=30)check(['@dreamer',...steps.slice(i,i+30),'@editor']);
+  const stepsOut=check(['@npc-writer','characters','companion','@playability-specialist']);
+  assert.deepEqual(stepsOut.map(item=>item.position),[1,2,3]);
+  assert.deepEqual(stepsOut[1].fields.map(o=>o.field),['choice','return']);
+  const shoot=check(['habitat','scouting','wardrobe','camera']);
+  assert.equal(shoot.at(-1).position,2);
+  assert.deepEqual(shoot.at(-1).fields.map(o=>o.field),['point','risk']);
+  assert.equal(s.missions.list(p,10).length,0);
+});
+
+test('review and change the handoffs in a full production from a phone',
+  {skip:!browser,timeout:35000},async t=>{
+    const {s,p,origin,path,cookie}=await host(t);
+    const steps=['@npc-writer','characters','companion','@playability-specialist'];
+    const id=s.workflows.lineups.save(p,{request:randomUUID(),kind:'custom',piece:null,
+      title:'Character production',brief:'The keeper remembers the earlier decision.',steps});
+    const {chromium}=await import('playwright-core');
+    const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+    t.after(()=>app.close());
+    const ui=await app.newPage({viewport:{width:320,height:812},hasTouch:true});
+    const [name,value]=cookie.split('='),errors=[];
+    await ui.context().addCookies([{name,value,url:origin}]);
+    ui.on('pageerror',err=>errors.push(err.message));
+    ui.setDefaultTimeout(6000);
+    const el=k=>ui.locator('[data-pr-'+k+']');
+    await ui.goto(origin+path+'/lineups?room='+id);
+    await el('trace').locator('summary').tap();
+    assert.equal(await el('edge').count(),4);
+    const step=ui.locator('[data-pr-edge="3"]');
+    assert.match(await step.innerText(),/Dialogue Specialist[\s\S]*Earlier choice · Return visit/);
+    assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await el('recommend').tap();
+    assert.equal(await ui.locator('[data-pr-pick]:checked').count(),4);
+    assert.match(await el('linked').innerText(),/Step 2 → 3 · Dialogue Specialist · Earlier choice, Return visit/);
+    await el('clear').tap();
+    assert.equal(await ui.locator('[data-pr-pick]:checked').count(),0);
+    await el('recommend').tap();
+    const end=ui.locator('[data-pr-stage="4"]');
+    await end.locator('[data-pr-after]').selectOption('');
+    assert.equal(s.missions.list(p,10).length,0);
+    await el('send').tap();
+    await ui.locator('[data-pr-transfer="waiting"]').first().waitFor();
+    const {rows}=s.producer.room(p,id,{localTextConfigured:true,validateTask(){}});
+    assert.deepEqual(rows.map(r=>r.progress?.state??r.transfer?.state),['draft','waiting','waiting','draft']);
+    assert.deepEqual(errors,[]);
+  });
+
 test('every workflow prepares a private three-step path that fits the longest brief',async t=>{
   const {p,s}=await host(t);
   const runner={localTextConfigured:true,validateTask(){}};
