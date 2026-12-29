@@ -185,6 +185,11 @@ export function editMotion(root,{review,keepTake,guide,projectDrawings,projectSh
   }
   function drawingNotes(){
     const live=art.tracks.size>0;
+    if(get('linked')&&pictures.version()){
+      get('linked').hidden=pictures.source()!==info.baseline.shot;
+      get('linked-state').textContent='Private drawings restored · timing from this request';
+      get('linked-retry').hidden=true;
+    }
     const counts=live?drawingCounts(key,art):info.baseline?.drawn?[]:saved?.layout;
     get('delivery').hidden=!trial||!counts;
     get('roll').hidden=!trial||!live;
@@ -198,7 +203,8 @@ export function editMotion(root,{review,keepTake,guide,projectDrawings,projectSh
     const {facts,report}=drawingHandoff(key,trial,layout);
     const actual=report??(counts.length?drawingReport(key,trial,counts):null);
     trial.facts=facts;
-    trial.delivery={layout,note:actual?.note??'',live,unused:actual?actual.available-actual.used:0};
+    trial.delivery={layout,note:actual?.note??'',live,shot:pictures.source(),revision:pictures.version(),
+      unused:actual?actual.available-actual.used:0};
     if(include)include.closest('label').hidden=!actual;
     get('report-title').textContent=live?'Timing for your drawings':'Saved timing for private drawings';
     get('local-sources').textContent=live?
@@ -338,5 +344,22 @@ export function editMotion(root,{review,keepTake,guide,projectDrawings,projectSh
   reset();
   versions.resume();
   get('shell').disabled=false;
+  if(get('linked')){
+    const retry=get('linked-retry'),state=get('linked-state');
+    const start=JSON.stringify([trial.settings,versions.alternate()]);
+    retry.onclick=async()=>{
+      if(pictures.version()||get('shell').disabled)return;
+      retry.hidden=true;
+      state.textContent='Opening the private drawings…';
+      const unchanged=start===JSON.stringify([trial?.settings,versions.alternate()]);
+      if(await pictures.reopen(info.baseline.shot)){
+        if(unchanged)pictures.retained();
+      }else if(!pictures.version()){
+        state.textContent='Drawings unavailable. You’re seeing stand-ins with the requested timing. Close any open shot preview before retrying.';
+        retry.hidden=false;
+      }
+    };
+    retry.onclick();
+  }
   return {pause,busy:()=>get('shell').disabled};
 }

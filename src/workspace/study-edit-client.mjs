@@ -85,10 +85,12 @@ export function editRequest(root,info,read,markSaved){
   const filter=at('require');
   const settings=()=>read()?.settings;
   const counts=at('counts');
+  const keep=at('keep-art');
+  const linked=()=>read()?.delivery?.live?read().delivery.shot:undefined;
   const mode=()=>read()?.delivery?{mode:'drawn'}:{};
   const projection=()=>{
     const {settings,delivery}=read()??{};
-    return JSON.stringify([settings,delivery?.note,delivery?.live]);
+    return JSON.stringify([settings,delivery?.note,delivery?.live,delivery?.revision,linked()]);
   };
   const question=()=>[goal.value.trim(),counts.checked?at('line').textContent:''].filter(Boolean).join(' ');
   let previous,shown,need,retry,busy=false,dirty=false;
@@ -154,6 +156,12 @@ export function editRequest(root,info,read,markSaved){
       goal.maxLength=data.briefLimit;
     }
     const {delivery}=read();
+    at('view-art').hidden=!delivery?.live;
+    at('link').hidden=!linked();
+    keep.checked=false;
+    at('private').textContent=linked()?
+      'Studio keeps the link private. No picture, filename or Library link goes to a specialist.':
+      'Save an editable version in your project first to reopen these drawings with the replies.';
     const next=data.question;
     if(suggestion===undefined||goal.value===suggestion)goal.value=next;
     suggestion=next;
@@ -187,6 +195,7 @@ export function editRequest(root,info,read,markSaved){
   save.onclick=()=>perform(save,'Preparing the assignment…',async()=>{
     if(!shown||shown!==projection())throw new Error('Reopen the editor choices before continuing.');
     const plan={kind:'edit-request',settings:settings(),...mode(),need,question:question(),role:role.value};
+    if(keep.checked&&linked())plan.shot=linked();
     const others=invitationsList.people();
     if(others.length)plan.invite=others;
     const fields=invitationsList.fields();

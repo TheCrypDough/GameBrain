@@ -60,7 +60,7 @@ export function projectShots(at,{busy,inspect,prepare,remember,dismiss}){
       }});
       if((await response.json())?.id!==id)throw new Error('Studio did not confirm this save.');
       previous.saved=true;
-      if(inspect()?.state===draft.state)remember(draft.other);
+      if(inspect()?.state===draft.state)remember(draft.other,id);
       update();
     }catch(failure){
       note.textContent='Save unconfirmed. Retry unchanged or refresh versions.';
@@ -75,7 +75,7 @@ export function projectShots(at,{busy,inspect,prepare,remember,dismiss}){
     if(!selected)return;
     error.textContent='Opening '+selected.text+'…';
     const response=await call(encodeURIComponent(selected.value));
-    await prepare(await response.blob(),selected.text);
+    await prepare(await response.blob(),selected.text,selected.value);
   });
-  return update;
+  return {update,read:async id=>(await call(encodeURIComponent(id))).blob()};
 }

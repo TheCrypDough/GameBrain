@@ -37,7 +37,7 @@ export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written
   const art=artwork(),track=at('track'),tray=at('tray'),image=at('image'),message=at('message');
   const thumbs=at('thumbs'),file=at('file'),names=trackNames(key);
   const fitting=['x','y','zoom'];
-  let index=0,revision=0,saved,replace=false,pending;
+  let index=0,revision=0,saved,replace=false,pending,source;
   const list=()=>art.tracks.get(track.value)??[];
   function recorded(){
     if(!read()||saved?.revision!==revision)return false;
@@ -52,7 +52,7 @@ export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written
     saved={revision,timings:[...new Set(timings)].slice(0,2)};
     if(recorded())written?.();
   }
-  const preview=registration({key,at,art,read,commit:changed,lock:()=>shell.disabled,
+  const preview=registration({key,at,art,read,commit:()=>changed(),lock:()=>shell.disabled,
     selection:()=>({pose:list()[index],prior:list()[index-1],bg:track.value==='background'})});
   const syncPins=projectDrawings?.(at,{pause,importOne});
   function importOne(file,swap){
@@ -71,7 +71,11 @@ export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written
       changed();
     });
   }
-  const syncProject=projectShots?.(at,{busy,inspect,prepare:inspectFile,remember,dismiss});
+  const syncProject=projectShots?.(at,{busy,inspect,prepare:inspectFile,dismiss,remember(other,id){
+    remember(other);
+    source=id;
+    refresh();
+  }});
   function inspect(){
     const trial=read();
     if(!trial||!art.tracks.size)return null;
@@ -122,7 +126,7 @@ export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written
       Array.from(thumbs.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
     }
     syncPins?.({bg,count:items.length,index});
-    syncProject?.();
+    syncProject?.update();
     preview();
   }
   function showSelected(){
@@ -148,7 +152,8 @@ export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written
     }
     update();
   }
-  function changed(){
+  function changed(id){
+    source=id;
     dismiss();
     revision++;
     message.textContent='';
@@ -250,14 +255,14 @@ export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written
     if(!input)return;
     busy(()=>inspectFile(input));
   };
-  async function inspectFile(input,label){
+  async function inspectFile(input,label,id){
     dismiss();
     message.textContent='';
     const parsed=await readShot(input,key);
     message.textContent='Preparing a private preview…';
     await review.open(parsed);
     message.textContent='';
-    pending=parsed;
+    pending={...parsed,id};
     const {settings,tracks,pictures}=pending;
     at('apply').textContent=pending.alternate?'Restore both timings':'Use pictures and timing';
     const timing=settings.total+' frames at '+settings.fps+' fps';
@@ -269,8 +274,8 @@ export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written
     at('review').scrollIntoView({block:'center'});
   }
   at('cancel').onclick=()=>{dismiss();at('read').focus();};
-  async function load(settings){
-    const {tracks,plan,pictures,alternate:other}=pending;
+  async function load(settings,shot=pending){
+    const {tracks,plan,pictures,alternate:other,id}=shot;
     const poses=await decode(pictures.map(p=>p.png),[],pictures);
     for(const [i,pose] of poses.entries()){
       const {x,y,zoom}=plan.rows[i];
@@ -287,7 +292,7 @@ export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written
     track.value=tracks[0][0];
     index=0;
     if(settings)apply(settings,other);
-    changed();
+    changed(id);
     if(settings)remember(other);
     message.textContent=settings?'Pictures and timing restored.':'Pictures restored. The timing is unchanged.';
   }
@@ -297,5 +302,14 @@ export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written
   window.addEventListener('beforeunload',event=>{
     if(art.tracks.size&&!recorded()){event.preventDefault();event.returnValue=true;}
   });
-  return {art,update,stopPreview:review.stop,version:()=>revision};
+  function reopen(id){
+    if(!syncProject||revision||pending)return false;
+    return busy(async()=>{
+      const parsed=await readShot(await syncProject.read(id),key);
+      // These controls belong to the edit request. Only the drawing placement comes from the saved shot.
+      await load(null,{...parsed,id});
+    });
+  }
+  return {art,update,stopPreview:review.stop,version:()=>revision,source:()=>source,reopen,
+    retained:()=>remember(alternate())};
 }

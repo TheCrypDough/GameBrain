@@ -66,12 +66,17 @@ export function studyEdits(db,write,{rules,exposure,open,details,lineups,insert,
   function save(p,source,editor,body){
     const selected=body&&Object.hasOwn(body,'references');
     const drawn=body?.mode==='drawn';
-    const keys=(drawn?'kind mode need question ':'kind need question ')+(selected?'references ':'')+'request role settings';
+    const linked=body&&Object.hasOwn(body,'shot');
+    if(linked)check(editor==='exposure'&&drawn&&uuid(body.shot),'Choose a saved Motion shot.');
+    const keys=(drawn?'kind mode need question ':'kind need question ')+(selected?'references ':'')+'request role settings'+(linked?' shot':'');
     check((exact(body,keys)||exact(body,'invite '+keys)||exact(body,'focus invite '+keys))&&
       body.kind==='edit-request'&&uuid(body.request));
     const {request,question,role}=body;
     return write(()=>{
       const {key}=lookup(p,source,editor);
+      // Only the private editor snapshot carries this reference. It never enters the crew plan.
+      if(linked)check(db.prepare('SELECT 1 FROM exposure_shot WHERE id=? AND project_id=? AND style=?')
+        .get(body.shot,p,key),'Choose a saved shot from this project and Motion style.',404);
       const invite=Object.hasOwn(body,'invite')?body.invite:[];
       check(Array.isArray(invite)&&invite.length<=3,'Invite up to three other specialists.');
       const ids=[role,...invite],{roster}=casting(key);
@@ -101,7 +106,7 @@ export function studyEdits(db,write,{rules,exposure,open,details,lineups,insert,
       if(selected)plan.inputs=references.read(p,source,body.references,old&&open(p,old.id).plan);
       check(draft(plan).question.length<=specialistMessageLimit,selected?
         'Leave out a field or shorten the goal to fit this assignment.':'Shorten the goal to fit this assignment.');
-      const snapshot=JSON.stringify({key,original,actions,...(drawn?{drawn:true}:{})});
+      const snapshot=JSON.stringify({key,original,actions,...(drawn?{drawn:true}:{}),...(linked&&{shot:body.shot})});
       if(old){
         const row=one.get(p,p,old.id),entry=open(p,old.id);
         check(entry.parent===source&&equal(entry.plan,plan)&&row?.editor===editor&&row.source===source&&
@@ -163,7 +168,7 @@ export function studyEdits(db,write,{rules,exposure,open,details,lineups,insert,
     check(lookup(p,source,editor).key===data.key,'Open this proposal on its original assignment.',409);
     const results=replies(p,binding);
     const {need}=entry.plan;
-    const card={source,editor,id,menu:need.menu.split(' | '),start:need.start};
+    const card={source,editor,id,...(data.shot&&{privateShot:true}),menu:need.menu.split(' | '),start:need.start};
     const [{pick,receipt,correction,reading,unavailable}]=results;
     if(results.length===1)return {...card,pick,receipt,correction,reading,unavailable};
     const {pairs,together}=choices(data,need,results);
@@ -179,7 +184,7 @@ export function studyEdits(db,write,{rules,exposure,open,details,lineups,insert,
     let A;
     try{A=trialFor(key,data.original).settings;}
     catch{throw new StudioError('Check the original settings before continuing.',409);}
-    const baseline={settings:A,id,name:entry.plan.title,...(data.drawn?{drawn:true}:{})};
+    const baseline={settings:A,id,name:entry.plan.title,...(data.drawn?{drawn:true}:{}),...(data.shot&&{shot:data.shot})};
     if(receipt===null)return {baseline};
     const results=replies(p,binding);
     const result=results.find(answer=>answer.receipt&&answer.receipt===receipt);
