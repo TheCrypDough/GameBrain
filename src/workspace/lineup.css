@@ -1,4 +1,15 @@
 .ws .ln-view { display:grid; gap:18px; max-width:970px; margin:20px auto 0 }
+.ws .ln-jump { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px }
+.ws .ln-jump select { width:100%; min-width:0 }
+.ws .ln-editors ol { margin:0; padding:0; list-style:none }
+.ws .ln-editors .ln-item { scroll-margin-block-start:180px }
+.ws .ln-editors .ln-item:target .ws-counter { color:var(--accent) }
+.ws .ln-editors h2 { font-size:1.16rem; line-height:1.25 }
+.ws .ln-editors .ln-recent { border-inline-start:2px solid var(--accent); padding-inline-start:12px }
+.ws .ln-editors label { display:flex; align-items:center; gap:8px; min-height:44px; cursor:pointer }
+.ws .ln-editors input[type=checkbox] { margin:0; width:20px; height:20px; flex:none; accent-color:var(--accent) }
+.ws .ln-prep { position:sticky; top:0; z-index:3; padding:10px 0; background:var(--low); border-block:1px solid var(--edge) }
+@media (max-height:480px){ .ws .ln-prep { position:static } }
 .ws .ln-overlay { width:min(1120px,96vw); max-height:min(940px,94dvh); border:1px solid #555951; border-radius:12px; color:var(--ink); background:var(--low); padding:0 24px 22px; overscroll-behavior:contain }
 .ws .ln-overlay::backdrop { background:rgb(11 12 10 / 76%) }
 .ws .ln-overlay>header { position:sticky; top:0; background:var(--low); border-bottom:1px solid var(--edge); padding:10px 0; z-index:2 }

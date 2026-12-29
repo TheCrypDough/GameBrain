@@ -1,3 +1,4 @@
+import {editorContent} from './lineup-editors.mjs';
 import {optionSummary} from './precise-page.mjs';
 import {briefingDesk} from './crew-desk-page.mjs';
 import {collaborationPage} from './crew-work-page.mjs';
@@ -185,6 +186,7 @@ function current(entry,base,e,parent){
       ${optionSummary(entry.options,e)}
       <div class="ws-line">
         <a class="ws-main" data-ln-producer href="${base}/workspace/lineups?room=${id}">Producer room →</a>
+        <a class="ws-run" data-ln-editors href="?editors=${id}">Open editors</a>
         ${rows.some(r=>r.work?.mission)?`<a class="ws-run" href="?replies=${id}">Crew replies</a>`:''}
         <span data-ln-completed>${complete} of ${rows.length} completed</span>
         ${active?`<a href="#team-step-${active.position}">Next up · ${e(assignment(active).title)}</a>`:'<span>All results recorded</span>'}
@@ -198,6 +200,7 @@ function current(entry,base,e,parent){
 }
 
 export function lineupsContent(view,base,e){
+  if(view.editors)return editorContent(view.editors,base,e);
   if(view.archive)return historyContent(view.archive,e);
   if(view.assemble)return assemble(view.assemble,base,e);
   if(view.call)return callContent(view.call,base,e);
@@ -234,6 +237,7 @@ export function stageBar({lineup,position,stage,details},base,e){
   const url=next&&(next.work?base+'/workspace/'+next.work.id:draft(base,lineup.id,next.position,latest));
   return `<nav class="ln-bar ws-line" aria-label="Team lineup">
     <a href="${path(base,lineup.id)}#team-step-${position}">← ${e(lineup.title)}</a>
+    <a href="${base}/workspace/lineups?editors=${lineup.id}#editor-step-${position}">Lineup editors</a>
     <span>Step ${position} of ${lineup.rows.length} · ${e(assignment(here).title)}</span>
     ${stage?`<span data-ln-stage="${e(JSON.stringify(stage))}">Private draft${latest?' · new version':''}</span>`:
       stale?`<a href="${base}/workspace/${latest}">View current version</a>`:

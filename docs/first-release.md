@@ -4304,6 +4304,14 @@ For example, choose **Living character**. Ask the NPC Writer to decide what a do
 
 The file carries no question, project, guide, credential, permission, prior work or approval. Check the roles and cues before you draft the mission or start the crew under the receiving project’s settings.
 
+#### Start in the editors
+
+Open a saved **Team lineup**, the **Producer room** or **Crew replies** and choose **Open editors**. For each available step, expand **Who does what** to see the assignments and the check. Use **Customize first** if you need to change one.
+
+Choose the blank steps you want, then save the private assignments. Studio checks the entire selection again. If someone filled one of those steps or it is waiting on a handoff, refresh and pick again. Saving starts no missions, even in automatic mode. Use the Producer room separately to request replies.
+
+Try the character editor and the anime timing controls from the same lineup. Every assignment has a production sheet. The latest sheet or deliverable saved through that assignment appears next to it. Game rules, timing and 3D sets open their own controls. Changes saved as separate workflows keep their own versions. Use **Review result** when you are ready to record a decision.
+
 #### Clarify an answer with the same people
 
 Open a finished crew handoff and choose **Clarify with this crew** under the reply that misunderstood you. Revise the full question. The lead, handoff order, original revision and any film and player cues stay fixed. You can clarify the lead’s assignments too.

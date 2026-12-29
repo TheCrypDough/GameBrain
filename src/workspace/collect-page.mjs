@@ -125,6 +125,7 @@ export function collectedContent({lineup,groups,sheet,council,reviews},base,e){
       ${lineup.id?`<a href="${base}/workspace/lineups?open=${lineup.id}">${e(lineup.title)}</a>`:''}
     </nav>
     <h1>Brief another team</h1>`:`<nav class="ws-line"><a href="?open=${lineup.id}">← ${e(lineup.title)}</a>
+      <a data-ln-editors href="?editors=${lineup.id}">Open editors</a>
       <a href="?room=${lineup.id}">Producer room</a></nav>
     <h1>Crew replies</h1>`}
     ${sheet?'':compareOptions(groups,base,e)}
