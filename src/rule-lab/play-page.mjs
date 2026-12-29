@@ -1,3 +1,4 @@
+import {invitePanel} from './review-page.mjs';
 import {editions} from './play.mjs';
 
 export function controls(game,e){
@@ -32,6 +33,7 @@ export function playRules(view,base,e){
   return `<article class="rp-page">
     <nav><a href="${assignment}">← Assignment ${version}</a><a href="${assignment}/rules">Change rules</a></nav>
     ${controls(game,e)}
+    ${invitePanel(view,base,e)}
     <section class="rp-deliver">
       <h2>Keep this version</h2>
       <p>The game uses the rules you saved.${game.key==='runmap'?' Both reward names are included.':''}

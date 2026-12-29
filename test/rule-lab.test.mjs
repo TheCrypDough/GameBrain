@@ -11,6 +11,8 @@ import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {createWebBuilds} from '../src/web-build.mjs';
 import {pathToFileURL} from 'node:url';
+import {replayEvidence} from '../src/rule-lab/evidence.mjs';
+import {summary} from '../src/rule-lab/summary.mjs';
 import {player} from '../src/rule-lab/play.mjs';
 import {offlineRules} from '../src/rule-lab/play-route.mjs';
 import {ruleSchema,ruleTrials} from '../src/rule-lab/store.mjs';
@@ -310,6 +312,116 @@ test('the download and private Canvas build agree, with local controls, a contin
   assert.equal(s.workflows.details(p,id).threads.length,0);
 });
 
+function reviewPacket(s,p,source,recipient,events,question='What happened to the last move?'){
+  const {game,briefLimit,options}=s.workflows.playReviews.offer(p,source);
+  const brief=summary(game,player(game)(events),events,question,briefLimit).brief;
+  const option=options.find(o=>o.id===recipient);
+  const fixed=replayEvidence(game,player(game)(events),events,option,brief);
+  assert.ok(fixed.length);
+  return {request:randomUUID(),brief,recipient,events,question,fixed};
+}
+
+test('each game can pass a selected moment to a specialist or a connected team without running it',t=>{
+  const s=openStudio(':memory:'),p=project(s,'game'),q=project(s,'game'),w=s.workflows;
+  t.after(()=>s.close());
+  const moves={puzzle:['A','C','undo'],tactics:['C1','confirm'],racing:['A','gear','B','reset'],
+    survival:['buy','go','go','go'],squad:['advance','recall-4'],runmap:['go','resume']};
+  for(const [topic,events] of Object.entries(moves)){
+    const source=playVersion(s,p,topic);
+    const {options}=w.playReviews.offer(p,source);
+    assert.equal(options.filter(t=>t.crew).length,3);
+    for(const option of options){
+      const body=reviewPacket(s,p,source,option.id,events);
+      const made=w.playReviews.assign(p,source,body);
+      assert.deepEqual(w.playReviews.assign(p,source,body),made);
+      const item=w.open(p,made.id),review=w.playReviews.inspect(p,made.id);
+      assert.equal(item.plan.brief,body.brief);
+      assert.deepEqual(item.plan.locks.map(r=>[r.role,r.key,r.value]),body.fixed);
+      assert.throws(()=>w.playReviews.assign(p,source,{...body,request:randomUUID(),fixed:[['role','a','forged']]}),{status:409});
+      assert.throws(()=>w.playReviews.assign(p,source,{...body,fixed:[]}),{status:409});
+      assert.equal(!!item.plan.sequence,!!option.crew);
+      assert.doesNotMatch(item.plan.brief,/A private beat/);
+      assert.equal(review.source,source);
+      assert.deepEqual(review.events,events);
+      assert.equal(w.details(p,made.id).threads.length,0);
+      assert.throws(()=>w.playReviews.inspect(q,made.id));
+      assert.throws(()=>w.playReviews.assign(q,source,body));
+      assert.throws(()=>w.playReviews.assign(p,source,{...body,brief:'A different outcome'}),{status:409});
+      assert.throws(()=>w.playReviews.assign(p,source,{...body,recipient:'nobody'}));
+      assert.throws(()=>w.playReviews.assign(p,source,{...body,events:['invented']}));
+    }
+    assert.equal(w.playReviews.offer(p,source).recent.length,6);
+  }
+  const a=playVersion(s,p,'puzzle'),b=playVersion(s,p,'puzzle');
+  const body=reviewPacket(s,p,a,'debug',Array(128).fill('A'),'What happens if I press it twice?');
+  assert.match(body.brief,/Last \d+ of 128/);
+  const result=w.playReviews.assign(p,a,body);
+  assert.equal(w.playReviews.inspect(p,result.id).events.length,128);
+  assert.throws(()=>w.playReviews.assign(p,a,{...body,events:[...body.events,'A']}));
+  assert.throws(()=>w.playReviews.assign(p,a,{...body,recipient:'teach'}),{status:409});
+  assert.throws(()=>w.playReviews.assign(p,b,body),{status:409});
+  assert.throws(()=>w.playReviews.assign(p,a,{...body,events:[],brief:'',question:'\u0000'}));
+});
+
+test('a pinned move can be shared without the ending, even after play continues and a save is interrupted',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:60000},async t=>{
+  const {s,p,send,cookie,path,origin}=await host(t);
+  const source=playVersion(s,p,'puzzle'),url=path+source;
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:320,height:740},hasTouch:true});
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{url:origin,name,value}]);
+  const move=action=>page.locator('[data-move="'+action+'"]').tap();
+  const field=k=>page.locator('[data-rn="'+k+'"]');
+  await page.goto(origin+url+'/play-rules');
+  await move('A');
+  await move('C');
+  await page.locator('[data-rp=undo]').tap();
+  await field('pin').tap();
+  await move('B');
+  assert.match(await field('latest').innerText(),/changed/);
+  await field('prev').tap();
+  await field('prev').tap();
+  await field('question').fill('How can we teach the first press?');
+  await field('recipient').selectOption('teach');
+  const brief=await field('brief').innerText();
+  assert.match(brief,/Moves · A\./);
+  assert.doesNotMatch(brief,/→ C|undo/);
+  let first,held;
+  await page.route('**/play-review',async route=>{
+    const data=new URLSearchParams(route.request().postData()).get('data');
+    if(first){
+      assert.equal(first,data);
+      return route.continue();
+    }
+    first=data;
+    assert.ok(await page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true}))));
+    const result=await route.fetch();
+    held=await result.json();
+    await route.abort();
+  });
+  await field('save').tap();
+  await page.getByText(/Could not confirm/).waitFor();
+  await field('save').tap();
+  await page.waitForURL(origin+path+held.id);
+  await page.locator('.rn-assignment a').tap();
+  assert.equal(await field('brief').innerText(),brief);
+  await page.waitForFunction(()=>document.querySelector('[data-rn=count]')?.textContent==='1 / 1');
+  assert.equal(await field('count').innerText(),'1 / 1');
+  await field('prev').tap();
+  assert.match(await field('observation').innerText(),/000/);
+  await field('next').tap();
+  assert.match(await field('observation').innerText(),/110/);
+  assert.deepEqual(s.workflows.playReviews.inspect(p,held.id).events,['A']);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.notEqual((await send(url+'/play-review',{data:first},'https://elsewhere.invalid')).status,201);
+  assert.notEqual((await send(path+held.id+'/play-replay?alter=1')).status,200);
+  const html=await (await send(url+'/rules.html')).text();
+  assert.ok(!html.includes(brief)&&!html.includes('play-review'));
+});
+
 test('a pre-lab project, checked facts and the saved replay survive relocation',async t=>{
   const root=await mkdtemp(join(tmpdir(),'gb-rule-check-'));
   t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
@@ -322,13 +434,15 @@ test('a pre-lab project, checked facts and the saved replay survive relocation',
     parent=old.workflows.save(p,save(plan('racing'))).id;
   }finally{old.close();}
   const prior=new DatabaseSync(path);
-  try{prior.exec('DROP TABLE rule_game; DROP TABLE rule_trial; PRAGMA user_version=218;');}finally{prior.close();}
+  try{prior.exec('DROP TABLE rule_review; DROP TABLE rule_game; DROP TABLE rule_trial; PRAGMA user_version=218;');}finally{prior.close();}
   const studio=openStudio(path),body=packet('racing',{events:'A C R B C'});
   const builds=createWebBuilds({storageDirectory:join(from,'web-builds')});
-  let revision;
+  let revision,review;
   try{
     id=studio.workflows.rules.save(p,parent,body).id;
     const games=studio.workflows.ruleGames;
+    const request=reviewPacket(studio,p,id,'debug',['A','C','reset']);
+    review=studio.workflows.playReviews.assign(p,id,request).id;
     const content=Buffer.from(await offlineRules(games.open(p,id)));
     revision=await builds.assemble([{path:'index.html',content}],build=>games.build(p,id,'Race',build));
   }finally{studio.close();}
@@ -342,6 +456,9 @@ test('a pre-lab project, checked facts and the saved replay survive relocation',
     assert.equal(recovered.existing[0].value,body.facts.gates);
     assert.equal(restored.workflows.open(p,id).parent,parent);
     assert.equal(restored.workflows.ruleGames.built(p,id),revision);
+    const kept=restored.workflows.playReviews.inspect(p,review);
+    assert.deepEqual(kept.events,['A','C','reset']);
+    assert.equal(kept.source,id);
     const {build}=restored.revisionWebBuild(p,revision);
     await createWebBuilds({storageDirectory:join(to,'web-builds')}).verify(build);
   }finally{restored.close();}
