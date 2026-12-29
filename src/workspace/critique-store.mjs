@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {canConveneCouncil,councilSeats,councilSpecialist} from '../review-council.mjs';
 import {StudioError} from '../studio-fields.mjs';
+import {lineupPacket} from './lineup-review.mjs';
 import {edition} from './critique.mjs';
 import {returnSource,revisionOptions} from './redraft.mjs';
 
@@ -45,17 +46,36 @@ function wrap({entry,threads},order,includeBrief,focus){
 }
 
 export function crewCritiques({db,write,scope,workflows,create,insertTask,startReady}){
-  function request(p,id,body){
-    check(keys(body,['request','scope','drafts','includeBrief','focus']));
-    const {drafts,includeBrief}=body;
-    check(uuid(body.request)&&uuid(body.scope)&&typeof includeBrief==='boolean'&&typeof body.focus==='string');
+  function prepare(body){
+    check(uuid(body.request)&&uuid(body.scope)&&typeof body.focus==='string');
     const focus=body.focus.trim().replace(/\s+/gu,' ');
     check(focus.length<=300&&focus.isWellFormed()&&!/\p{Cc}/u.test(focus),'Use a short review question.');
+    return focus;
+  }
+  function request(p,id,body){
+    check(keys(body,['request','scope','drafts','includeBrief','focus']));
+    const focus=prepare(body);
+    const {drafts,includeBrief}=body;
+    check(typeof includeBrief==='boolean');
     check(Array.isArray(drafts)&&drafts.length>0&&drafts.length<=6,'Choose one to six drafts.');
     check(drafts.every(row=>keys(row,['id','stamp'])&&uuid(row.id)&&typeof row.stamp==='string'&&/^[a-f0-9]{64}$/u.test(row.stamp)));
     check(new Set(drafts.map(row=>row.id)).size===drafts.length,'Choose each draft once.');
     const order=drafts.map(({id,stamp})=>[id,stamp]);
     const signature=hash([id,body.scope,order,includeBrief,focus]);
+    return start(p,body,signature,()=>{
+      const details=workflows.details(p,id);
+      return {id,title:'Draft review · Workflow '+details.entry.version,packet:wrap(details,order,includeBrief,focus)};
+    });
+  }
+  function compare(p,body){
+    check(keys(body,['request','scope','lineup','take','target','focus']));
+    const focus=prepare(body);
+    check(uuid(body.lineup)&&Array.isArray(body.take)&&body.take.length<=6&&
+      body.take.every(k=>typeof k==='string'&&k.length<200)&&typeof body.target==='string'&&body.take.includes(body.target));
+    const signature=hash(['lineup',body.lineup,body.scope,body.take,body.target,focus]);
+    return start(p,body,signature,()=>lineupPacket(workflows.replies(p,body.lineup),body.take,body.target,focus));
+  }
+  function start(p,body,signature,resolve){
     return write(()=>{
       const prior=db.prepare('SELECT mission,signature FROM workflow_review WHERE project_id=? AND request=?').get(p,body.request);
       if(prior){
@@ -64,9 +84,8 @@ export function crewCritiques({db,write,scope,workflows,create,insertTask,startR
       }
       const active=scope(p);
       check(canConveneCouncil(active)&&active.id===body.scope,'Check the current project permissions for the local review council.',409);
-      const details=workflows.details(p,id);
-      const packet=wrap(details,order,includeBrief,focus);
-      const mission=create(p,{title:'Draft review · Workflow '+details.entry.version,
+      const {id,title,packet}=resolve();
+      const mission=create(p,{title,
         goal:'Compare the selected proposals independently. Reconcile the readings and suggest one specific revision or detail to keep, plus a test. The creator decides.'});
       db.prepare('INSERT INTO workflow_review VALUES(?,?,?,?,?)').run(mission,p,id,body.request,signature);
       for(const [position,[seat,role]] of Object.entries(councilSeats).entries()){
@@ -80,10 +99,17 @@ export function crewCritiques({db,write,scope,workflows,create,insertTask,startR
   }
   function recent(p,id){
     workflows.open(p,id);
-    const items=db.prepare(`SELECT m.id,m.state,m.created_at,t.input->'$.council.packet' AS packet
+    return readings(p,'w.workflow=?',id);
+  }
+  function forLineup(p,id){
+    check(uuid(id));
+    return readings(p,"t.input->>'$.council.packet.lineup'=?",id);
+  }
+  function readings(p,condition,id){
+    const items=db.prepare(`SELECT m.id,m.state,m.created_at,w.workflow,t.input->'$.council.packet' AS packet
       FROM workflow_review w JOIN mission m ON m.id=w.mission AND m.project_id=w.project_id
       JOIN mission_task t ON t.mission_id=m.id AND t.position=1
-      WHERE w.project_id=? AND w.workflow=? ORDER BY w.rowid DESC LIMIT 8`).all(p,id);
+      WHERE w.project_id=? AND ${condition} ORDER BY w.rowid DESC LIMIT 8`).all(p,id);
     for(const row of items){
       row.packet=JSON.parse(row.packet);
       row.revise=revisionOptions(db,p,row.id);
@@ -92,5 +118,5 @@ export function crewCritiques({db,write,scope,workflows,create,insertTask,startR
     }
     return items;
   }
-  return {request,recent,returnSource:(p,id)=>returnSource(db,p,id)};
+  return {request,compare,recent,forLineup,returnSource:(p,id)=>returnSource(db,p,id)};
 }

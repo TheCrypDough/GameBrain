@@ -46,7 +46,7 @@ const goals={
   studio:'studio meeting|department heads|pitch ideas|brainstorm|inspiration|dreamer|producer meeting',
   build:'editor automation|gameplay systems|editor manipulation|automate the editor|engine integration',
   fix:'debug|debugging|crash|crashes|bugs|fix a bug|workaround|troubleshoot|error message',
-  review:'qa|playtest|playtesting|testing|playability|council of judges|improvement council',
+  review:'qa|playtest|playtesting|testing|playability',
   access:'controls|controller|menus|menu|hud|ui|ux|accessibility|accessible',
   trailer:'trailer|trailers|teaser|promo clip|shorts|gameplay highlights',
   ad:'ad|ads|advertisement|commercial|commercials|product video|product launch',
@@ -232,6 +232,7 @@ export function offerLineup({el,element,entries,teams,targets,use,catalog,kind})
     if(last===brief.value)return;
     last=brief.value;
     const mentions=matchPeople(last,catalog);
+    el('council').hidden=!mentions.reviews.length;
     const hints=targets(mentions);
     const {requested}=mentions;
     const rows=matchingTeams(last,teams,mentions,entries);

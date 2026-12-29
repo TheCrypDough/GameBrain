@@ -1,10 +1,12 @@
 # GameBrain specialist roster
 
-The owner directs four studio leaders and thirteen departments. As of December 28, 2026, the Team directory includes 167 craft specialists and 13 department leads alongside those four leaders. Every craft has a distinct assignment and review focus. Engine coverage includes 21 named workflows and a custom engine specialist. A specialist can advise on a platform before a build worker has been qualified there.
+The owner directs four studio leaders and thirteen departments. As of December 29, 2026, the Team directory includes 167 craft specialists and 13 department leads alongside those four leaders. Every craft has a distinct assignment and review focus. Engine coverage includes 21 named workflows and a custom engine specialist. A specialist can advise on a platform before a build worker has been qualified there.
 
 ## Studio organization
 
-[Project workspace](first-release.md#project-workspace) covers all 184 individuals in 104 editable workflows. Each has one lead, separate assignments, an outcome and a check. See [crew workflows](../src/workspace/workflows.mjs) and [visual production passes](../src/look/passes.mjs). The 22 engine and 12 platform workflows support planning and checks. Opening a workflow does not install an engine or establish that a build works on a device.
+[Project workspace](first-release.md#project-workspace) covers all 184 individuals in 107 editable workflows. Each has one lead, separate assignments, an outcome and a check. See [crew workflows](../src/workspace/workflows.mjs) and [visual production passes](../src/look/passes.mjs). The 22 engine and 12 platform workflows support planning and checks. Opening a workflow does not install an engine or establish that a build works on a device.
+
+[Match a team to a request](first-release.md#match-a-team-to-a-request) for a combination of crews or separate assignments. Each person has a distinct three-part delivery plus a check and a handoff. The two judges and the Improvement Council are separate review roles. [Compare work across departments](first-release.md#compare-work-across-departments) to request a focused change from one contributor.
 
 Start from [Studio team](first-release.md#assemble-a-crew-in-studio-team) to choose a lead, build an ordered crew across departments and bring back a recent lineup. For troubleshooting, choose the engine or [delivery specialist](first-release.md#investigate-delivery-on-a-device-or-in-a-film-player) for your setup. A source review can bring the two together with researchers, a fixes specialist and an independent reviewer. The review councils stay attached to a particular revision.
 

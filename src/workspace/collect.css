@@ -12,7 +12,19 @@
 .ws .rc-room [data-rc-direct][aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
 .ws .rc-room [data-rc-direct][aria-pressed=true]::before {content:'✓ '}
 .ws .rc-room [data-rc-up],.ws .rc-room [data-rc-jump] {display:none}
+.ws .rc-judges {display:grid;gap:10px;padding-bottom:18px;border-bottom:1px solid var(--edge)}
+.ws .rc-compare label,.ws [data-rc-evidence] {display:grid;gap:6px;min-width:0}
+.ws .rc-compare select {max-width:100%;min-width:0}
+.ws [data-rc-evidence] p {padding:9px 12px;border-inline-start:2px solid var(--edge);overflow-wrap:anywhere}
+.ws [data-rc-evidence] [data-targeted] {border-color:var(--aqua);background:var(--low)}
+.ws [data-rc-created] {display:flex;gap:12px;flex-wrap:wrap}
+.ws [data-rc-created][hidden] {display:none}
+.ws .rc-conclusion {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 22px;margin-block:10px 20px}
+.ws .rc-conclusion>div {border-top:1px solid var(--edge);padding-top:12px;overflow-wrap:anywhere}
+.ws .rc-conclusion span {color:var(--aqua)}
+.ws .ws-critique[id] {scroll-margin-top:86px}
 @media(max-width:745px){
+ .ws .rc-conclusion {grid-template-columns:1fr}
  .ws .rc-room {grid-template-columns:minmax(0,1fr)}
  .ws .rc-room [data-rc-up],.ws .rc-room [data-rc-jump] {display:inline-flex}
 }

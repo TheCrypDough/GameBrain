@@ -152,6 +152,8 @@ After opening a few examples, try [**Studio floor**](first-release.md#studio-flo
 
 For a multi-team production, use the [Producer room and production sheets](first-release.md#coordinate-departments). Keep the creator’s directions distinct from references. Check the saved version before forwarding a field.
 
+Ask for a specific outcome in **Team lineups**. In **Team match**, inspect the proposed specialists and combine the relevant teams. Preserve the creator’s target platforms and any excluded roles. For a disagreement, [compare selected fields in Crew replies](first-release.md#compare-work-across-departments) and nominate exactly one editable detail. Check the proposed correction with the creator and keep the original.
+
 Keep the tour for experiments. For a separate working Studio follow [Development](../README.md#development). A regular `npm start` uses your configured Studio state or the default `.gamebrain` folder. Never point a fresh demo at someone else’s database or credentials. Back up your working database and managed Library together.
 
 1. **Pitch one experience.** In Studio, write what the audience should feel, see or do. Choose **Explore this idea**. Keep the full vision in the brief. Choose a film, a game or an interactive version.

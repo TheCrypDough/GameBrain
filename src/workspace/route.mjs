@@ -91,7 +91,8 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const key=coaching?.job??step?.key??query.get('job'),parent=query.get('from'),before=query.get('before');
   const production=store.workflowOutputs;
   const carry=!section&&query.size===2&&parent!==null&&(key!==null||query.has('solo'))&&request.method==='POST';
-  if(action&&['catalog','suggest','save','lineups','production','produce','rehearse','transfers','combine','sheets'].includes(section)||outputId&&request.method!=='GET')invalid();
+  const comparing=section==='lineups'&&action==='review'&&request.method==='POST';
+  if(action&&!comparing&&['catalog','suggest','save','lineups','production','produce','rehearse','transfers','combine','sheets'].includes(section)||outputId&&request.method!=='GET')invalid();
   if(request.method==='GET'||coaching||carry){
     if(section==='rehearse')invalid();
     if(section==='lineups'){
@@ -103,7 +104,8 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
       }
       if((query.has('room')||query.has('replies')||query.has('watch'))&&query.size!==1)invalid();
       if(query.has('watch'))return reply(response,store.producer.updates(p,query.get('watch')));
-      const lineups=query.has('replies')?{collected:book.replies(p,query.get('replies'))}:query.has('room')?{desk:{...store.producer.room(p,query.get('room'),tools.runner),
+      const lineups=query.has('replies')?{collected:{...book.replies(p,query.get('replies')),council,
+        reviews:store.missions.critiques.forLineup(p,query.get('replies'))}}:query.has('room')?{desk:{...store.producer.room(p,query.get('room'),tools.runner),
         pulse:store.producer.updates(p,query.get('room')),dispatch:tools.dispatch}}:
         lineupView(store,project,query);
       response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
@@ -207,10 +209,10 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   if(section==='production')return reply(response,store.producer.prepare(p,body),201);
   if(section==='rehearse')return reply(response,store.castRehearsals.save(p,body),201);
   if(section==='produce')return reply(response,store.producer.submit(p,body,tools.runner),201);
-  if(section==='lineups')return reply(response,{id:book.lineups.save(p,body)},201);
+  if(section==='lineups'&&!comparing)return reply(response,{id:book.lineups.save(p,body)},201);
   if(action==='review'){
     if(!council)throw new StudioError('Check local model and review council permissions.',409);
-    const mission=store.missions.critiques.request(p,section,body);
+    const mission=comparing?store.missions.critiques.compare(p,body):store.missions.critiques.request(p,section,body);
     return reply(response,{id:mission,nextRequest:randomUUID()},201);
   }
   if(action==='make'||action==='sheet')return reply(response,{id:production.save(p,section,body,action==='sheet')},201);

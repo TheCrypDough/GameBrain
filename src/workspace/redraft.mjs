@@ -7,6 +7,7 @@ import {readContribution} from './contribution.mjs';
 
 export function revisionTargets(packet,{at,against,owner}){
   const matches=Object.keys(packet.sources).filter(key=>packet.sources[key].role===owner);
+  if(packet.target)return at===packet.target&&matches.includes(at)&&!packet.sources[at].fixed?[at.split('.')[0]]:[];
   const cited=[at,against].filter(k=>matches.includes(k));
   return [...new Set((cited.length?cited:matches).filter(k=>!packet.sources[k].fixed).map(k=>k.split('.')[0]))];
 }
@@ -22,7 +23,8 @@ function requestInfo(db,p,mission){
 
 export function revisionOptions(db,p,mission){
   const info=requestInfo(db,p,mission);
-  if(info)return {owner:info.suggestion.owner,targets:info.targets};
+  if(info)return {owner:info.suggestion.owner,targets:info.targets,
+    ...(info.packet.target&&{proposal:info.suggestion})};
 }
 
 // A return always resolves through the exact completed improvement task.
@@ -67,6 +69,16 @@ export function returnSource(db,p,reference){
     if(data.held?.includes(field))fixed[field]=value.text;
   }
   if(!Object.keys(old).length)return;
+  // The judges saw only the selected excerpts. Once the creator opens a
+  // separate return, preserve the original author's other craft fields.
+  if(packet.target){
+    if(packet.target!==suggestion.at||packet.sources[packet.target]?.fixed)return;
+    for(const [name,text] of Object.entries(data.fields)){
+      if(name==='check'||name==='handoff')continue;
+      old[name]=text;
+      if(data.held?.includes(name))fixed[name]=text;
+    }
+  }
   const cited=[suggestion.at,suggestion.against].find(k=>k.startsWith(prefix+'.')&&!packet.sources[k].fixed);
   const field=cited?.split('.')[1];
   return {workflow:row.workflow,version:row.version,role:target.role,owner,shape:target.shape,old,field,...(Object.keys(fixed).length&&{fixed}),verdict:row.verdict,

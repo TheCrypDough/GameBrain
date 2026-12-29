@@ -640,6 +640,13 @@ async function compose(){
   else if(root.dataset.wsJob)await choose(root.dataset.wsJob,undefined,false);
 }
 
+if(location.hash.startsWith('#review-')){
+  const review=document.getElementById(location.hash.slice(1));
+  if(review?.matches('details.ws-critique')){
+    review.open=true;
+    review.scrollIntoView({block:'start'});
+  }
+}
 combineReplies({root,path,element,button,filter,clean,request,issue});
 producerRoom(root,path,request,issue);
 writeCopy(root,request);

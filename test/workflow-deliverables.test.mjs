@@ -92,7 +92,8 @@ async function localCrewHost(t,key,live,mode,prepare){
 }
 
 async function playableReplies(t){
-  const {s,p,runner,worker}=await localCrewHost(t,'characters',false,'yolo');
+  const ctx=await localCrewHost(t,'characters',false,'yolo');
+  const {s,p,runner,worker}=ctx;
   const id=s.workflows.lineups.save(p,{request:randomUUID(),kind:'custom',piece:null,title:'Character visit',
     steps:['characters','companion'],brief:'Bring the lost parcel back to its owner.'});
   const room=()=>s.producer.room(p,id,runner);
@@ -104,7 +105,7 @@ async function playableReplies(t){
   s.producer.submit(p,{lineup:id,request:randomUUID(),teams},runner);
   for(let i=0;i<38&&await worker.tick();i++)await runner.stop();
   assert.deepEqual(room().rows.map(r=>r.progress.state),['ready','ready']);
-  return {id,source,s,p,room};
+  return {...ctx,id,source,room};
 }
 
 test('a producer rehearsal binds both teams, commits once and keeps notes off the island',async t=>{
@@ -143,6 +144,68 @@ test('a producer rehearsal binds both teams, commits once and keeps notes off th
   s.workflows.decide(p,author.work.id,{base:null,state:'changes',result:'Try a different return.',revisionId:null});
   assert.throws(()=>book.save(p,{source,stamp}));
 });
+
+test('compare two crew replies from a phone and preserve an unrelated handoff draft',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
+    const ctx=await playableReplies(t);
+    const {s,p,id}=ctx;
+    const {page,errors}=await visit(t,s,p,'lineups?replies='+id,true);
+    const el=key=>page.locator('[data-rc-'+key+']');
+    const choose=async item=>{
+      const pop=item.locator('xpath=ancestor::details[1]');
+      if(!await pop.evaluate(node=>node.open))await pop.locator('summary').tap();
+      await item.check();
+      return item.inputValue();
+    };
+    await el('brief').fill('Private handoff still in progress');
+    assert.ok(await el('compare').isDisabled());
+    await choose(page.locator('[data-rc-eligible][data-rc-check="1"]').first());
+    const other=await choose(page.locator('[data-rc-eligible][data-rc-check="2"]').first());
+    await el('compare').tap();
+    assert.equal(await el('evidence').locator('p').count(),2);
+    await el('target').selectOption(other);
+    await el('focus').fill('Does the reaction fit the introduction?');
+    assert.equal(await el('dialog').evaluate(d=>d.scrollWidth<=d.clientWidth+1),true);
+    await el('close').tap();
+    assert.equal(s.missions.critiques.forLineup(p,id).length,0);
+    await el('compare').tap();
+    assert.equal(await el('target').inputValue(),other);
+    const attempts=[];
+    await page.route('**/workspace/lineups/review',async route=>{
+      attempts.push(route.request().postData());
+      if(attempts.length===1){
+        const response=await route.fetch();
+        assert.equal(response.status(),201);
+        await route.fulfill({response,json:{}});
+      }else await route.continue();
+    });
+    await el('submit').tap();
+    await el('problem').filter({hasText:'No valid review receipt'}).waitFor();
+    assert.ok(await el('submit').isEnabled());
+    assert.equal(await el('target').inputValue(),other);
+    await el('submit').tap();
+    await el('created').waitFor();
+    assert.ok(await el('submit').isDisabled());
+    assert.equal(attempts.length,2);
+    assert.equal(attempts[0],attempts[1]);
+    assert.equal(s.missions.critiques.forLineup(p,id).length,1);
+    const [review]=s.missions.critiques.forLineup(p,id);
+    assert.equal(review.packet.target.split('.')[0],'D2');
+    assert.doesNotMatch(JSON.stringify(review.packet),/Private handoff still in progress/);
+    assert.equal(review.packet.focus,'Does the reaction fit the introduction?');
+    assert.equal(review.workflow,ctx.room().rows[1].work.id);
+    await judge(t,{...ctx,mission:review.id});
+    const [results]=await Promise.all([page.waitForEvent('popup'),el('created').locator('a').last().tap()]);
+    await results.locator('.ws-critique[open] [data-revise]').waitFor();
+    assert.equal(await results.locator('[data-reading-text]').count(),3);
+    assert.ok(await results.locator('.rc-conclusion').isVisible());
+    assert.match(await results.locator('.rc-conclusion').innerText(),/Keep the short name/);
+    assert.equal(await results.locator('[data-use-reading]').count(),0);
+    await el('close').tap();
+    assert.equal(await el('brief').inputValue(),'Private handoff still in progress');
+    assert.equal(await page.locator('[data-rc-check]:checked').count(),2);
+    assert.deepEqual(errors,[]);
+  });
 
 test('a phone plays a crew proposal before creating a character and a landscape visit',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:55000},async t=>{
@@ -2090,11 +2153,22 @@ test('every roster member has an individual delivery, linked to the right role a
         for(const [id,label,size,guide] of fields){
           assert.match(id,/^[a-z][A-Za-z]+$/u);
           assert.ok(label&&guide.length>24);
-          assert.equal(format.properties[id].maxLength,size);
-          assert.ok(guidance[id].includes(guide));
+          if(shape==='craft-cel-animator'&&id==='timing'){
+            const {poses,fps}=format.properties.timing.properties;
+            assert.equal(fps.type,'integer');
+            assert.equal(poses.items.properties.hold.type,'integer');
+            assert.equal(poses.maxItems,48);
+            assert.match(JSON.parse(messages[1].content).poseLabels,/one fps/);
+          }else{
+            assert.equal(format.properties[id].maxLength,size);
+            assert.ok(guidance[id].includes(guide));
+          }
         }
-        return respond(Object.fromEntries(fields.map(([id])=>[id,'A proposed '+id+'.'])));
+        const data=Object.fromEntries(fields.map(([id])=>[id,'A proposed '+id+'.']));
+        if(shape==='craft-cel-animator')data.timing={fps:24,poses:[{name:'Reach',hold:3},{name:'Land',hold:2}]};
+        return respond(data);
       })});
+    if(shape==='craft-cel-animator')assert.equal(output.data.contribution.fields.timing,'24 fps | 3: Reach | 2: Land');
     const row={shape,role:role.id,state:'completed',result:JSON.stringify(output.data),answer:output.answer};
     assert.equal(readContribution(row)?.shape,shape);
     assert.equal(readContribution({...row,role:'someone-else'}),null);
@@ -3885,12 +3959,40 @@ test('a phone creator fills an NPC from a crew, undoes an insert and edits befor
 });
 
 function answers(format,packet){
+  if(packet.target){
+    const output={at:packet.target,against:Object.keys(packet.sources).find(k=>k!==packet.target)??'none',
+      why:'The visitor remembers their first meeting.',test:'Check the name on a second visit.'};
+    return respond(format.required.includes('owner')?
+      {...output,owner:packet.sources[packet.target].role,change:'Keep the short name.'}:
+      {...output,finding:'The name is easy to remember.'});
+  }
   const output={at:'D1.loop',against:packet.brief?'brief':'D2.systems',
     why:'It obscures the moment of control.',test:'Release once and compare the landing.'};
   const owns=format.required.includes('owner');
   return respond(owns?{...output,owner:'Gameplay Designer',change:'Close the sail on release.'}:
     {...output,finding:'The action could need two different inputs.'});
 }
+
+test('recover a merged field without sending malformed output back or changing the approved draft',async()=>{
+  const role=findSpecialist('mechanics-designer'),skill=roleSkill(role.id).pin;
+  let calls=0;
+  const input={approved:{shape:'rules',role:role.id,ask:'Revise only systems. Release to land.',shared:'One input.',
+    revision:{old:{systems:'Touch to fly.',edge:'Retry the jump.'},field:'systems'}},
+    role,skill,work:{roleId:role.id},guides:[],digest:fingerprint,connected:false,
+    model:fixture(async({format,messages})=>{
+      if(!calls++)return respond({systems:'Hold to fly, release to land.',check:'Check the landing. handoff":"Unwanted echo.',
+        handoff:'Watch the player on release.'});
+      assert.deepEqual(format.required,['check']);
+      assert.doesNotMatch(JSON.stringify(messages),/Unwanted echo/);
+      return respond({check:'Watch for contact on release.'});
+    })};
+  const result=await produceContribution(input);
+  assert.equal(calls,2);
+  assert.equal(result.data.contribution.fields.check,'Watch for contact on release.');
+  assert.equal(result.data.contribution.fields.edge,'Retry the jump.');
+  input.model=fixture(async({format})=>respond(Object.fromEntries(format.required.map(k=>[k,k+' handoff":"Unwanted echo.']))));
+  await assert.rejects(produceContribution(input));
+});
 
 test('a narrow revision retains untouched fields and rejects a newly invented timer',async()=>{
   const role=findSpecialist('mechanics-designer'),skill=roleSkill(role.id).pin;
@@ -3943,6 +4045,64 @@ async function judge(t,{s,p,mission,worker,runner,live=false}){
   }
   assert.ok(s.missions.details(p,mission).complete);
 }
+
+test('compare chosen fields across crew steps and return to the exact owner without sharing other drafts',async t=>{
+  const ctx=await playableReplies(t);
+  const {s,p,id,scopeId,packets}=ctx;
+  const jury=s.missions.critiques;
+  const groups=s.workflows.replies(p,id).groups;
+  const draft=groups.filter(g=>g.position===1).flatMap(g=>g.parts);
+  const name=draft.find(part=>part.field==='name');
+  const guest=groups.filter(g=>g.position===2).flatMap(g=>g.parts).find(part=>!['check','handoff'].includes(part.field));
+  const work=name.source.workflow;
+  const body={lineup:id,scope:scopeId,request:randomUUID(),take:[sourceKey(guest),sourceKey(name)],
+    target:sourceKey(name),focus:'Does the name fit the behavior?'};
+  const compare=changes=>jury.compare(p,{...body,request:randomUUID(),...changes});
+  assert.throws(()=>compare({target:sourceKey(draft.find(part=>part.field==='persona'))}),{status:400});
+  const note=sourceKey(draft.find(part=>part.field==='check'));
+  assert.throws(()=>compare({take:[note],target:note}),{status:400});
+  assert.throws(()=>compare({take:[body.target,body.target]}),{status:400});
+  assert.throws(()=>compare({take:[body.target,'old']}),{status:409});
+  assert.throws(()=>compare({scope:randomUUID()}),{status:409});
+  assert.throws(()=>compare({includeBrief:true}),{status:400});
+  const q=s.createProject({media:'film',title:'Other',creator:'Studio',description:'Hidden'});
+  assert.throws(()=>jury.compare(q,body));
+  assert.deepEqual(jury.forLineup(p,id),[]);
+  const prior=packets.length;
+  const mission=jury.compare(p,body);
+  assert.equal(jury.compare(p,body),mission);
+  assert.throws(()=>jury.compare(p,{...body,target:sourceKey(guest)}),{status:409});
+  assert.equal(jury.forLineup(p,id).length,1);
+  assert.deepEqual(jury.forLineup(q,id),[]);
+  await judge(t,{...ctx,mission});
+  const messages=packets.slice(prior);
+  assert.equal(messages.length,3);
+  for(const message of messages){
+    assert.equal(message.target,'D2.name');
+    assert.equal(message.focus,body.focus);
+    assert.deepEqual(Object.keys(message.sources),['D1.'+guest.field,'D2.name']);
+    assert.equal(message.sources['D2.name'].text,'Rook');
+    assert.equal(message.sources['D1.'+guest.field].text,guest.value);
+    assert.doesNotMatch(JSON.stringify(message),/Private title|Hidden context|Bring the lost parcel|Keep the lost parcel hidden/);
+    for(const hidden of [name.task,name.stamp,id,work])assert.ok(!JSON.stringify(message).includes(hidden));
+  }
+  assert.deepEqual(messages[0],messages[1]);
+  assert.deepEqual(messages[2].judges.map(j=>j.seat),['experience','evidence']);
+  const [review]=jury.forLineup(p,id);
+  assert.deepEqual(review.packet.positions,{D1:2,D2:1});
+  assert.equal(review.packet.links.D2,name.task);
+  assert.equal(jury.recent(p,work)[0].id,mission);
+  assert.deepEqual(jury.recent(p,guest.source.workflow),[]);
+  assert.throws(()=>studioWorkReview(s,p,'redraft.'+mission+'.D1'),{status:404});
+  const source=jury.returnSource(p,mission);
+  assert.equal(source.source,name.task);
+  assert.equal(source.workflow,work);
+  const revise=studioWorkReview(s,p,'redraft.'+mission);
+  assert.equal(revise.revision.field,'name');
+  assert.equal(revise.revision.old.name,'Rook');
+  assert.deepEqual(revise.crew,[source.role]);
+  assert.equal(s.npcCards.list(p).length,0);
+});
 
 test('independent local judges get selected fields only and the council compares both before suggesting a change',async t=>{
   const ctx=await exercise(t,{key:'design',limit:4});

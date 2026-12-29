@@ -279,6 +279,16 @@ export function readContribution(row){
 
 // Some structured decoders close the JSON string exactly at maxLength,
 // even in the middle of a word. Keep this check on new generations only.
+// Some local models emit a second field label inside a valid string.
+// Inspect new output only. Existing records and creator wording are exact.
+function mixedFields(raw,fields){
+  if(typeof raw!=='string')return false;
+  for(const match of raw.matchAll(/(?:^|[\s,])"?([a-zA-Z][\w-]*)"\s*:\s*"/gu)){
+    if(fields.some(([key])=>key===match[1]))return true;
+  }
+  return false;
+}
+
 function needsEnding(raw,max){
   return typeof raw==='string'&&raw.length>=max-2&&!/[.?!。！？…][”’"')\]]*$/u.test(raw.trimEnd());
 }
@@ -447,7 +457,7 @@ ${shape==='lines'?'Speak as the NPC for greeting, fallback and return. For choic
       const sent=JSON.parse(result.message.content);
       if(!sent||Object.keys(sent).length!==format.required.length||!format.required.every(key=>Object.hasOwn(sent,key)))throw invalid();
       const raw=poses&&slots.some(([id])=>id==='timing')?poses.read(sent):route?route.read(sent):sent;
-      const clipped=slots.filter(([key,,max])=>shape==='lesson'&&mixedLessonField(raw[key])||
+      const clipped=slots.filter(([key,,max])=>mixedFields(raw[key],fields)||shape==='lesson'&&mixedLessonField(raw[key])||
         !(poses&&key==='timing')&&key!=='title'&&key!=='name'&&
         !choicesFor(shape,key)&&!(numeric&&['raw','part','prize'].includes(key))&&needsEnding(raw[key],max));
       const combined={...preserved,...keep,...raw};
