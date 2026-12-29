@@ -153,6 +153,10 @@
   if (find('[data-lb-help], [data-wp-directions]')) add('Give each pass a job', [
     ['One focus at a time', 'Add a direction to each step. For example, have a Storyboard Artist frame the whole room, then have the same artist draw the reaction close up. The shared brief stays with both.', '[data-wp-directions] summary, [data-lb-help]']
   ]);
+  if (find('[data-ho-review]')) add('Review before passing work on', [
+    ['Compare the statements', 'Read the proposed fields and check the original request. Use Ask for a revision to prepare a private question for one author.', '[data-ho-part]'],
+    ['Check the mode', 'Read the whole team request and check the models. Draft waits for mission approval. Queue lets the next team start automatically.', '[data-ho-release]']
+  ]);
   if (find('[data-wp-panel]')) add('Keep the workflow', [
     ['Save your setup', 'Before sending, select regular steps and the answers to pass. Name the workflow here. Find it in My workflows to use it again with a fresh brief.', '[data-wp-panel] summary']
   ]);

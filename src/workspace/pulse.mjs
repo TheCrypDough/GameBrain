@@ -60,7 +60,7 @@ export function producerUpdates(db,project,workflows,missions){
       if(transfer){
         const {state,upstream,mission,outputs,reason}=transfer;
         const fields=choices(outputs);
-        steps.push({position,transfer:{state,upstream,mission,fields,reason,...origins(p,transfer.batch,outputs)}});
+        steps.push({position,transfer:{state,upstream,mission,fields,reason,...(transfer.review&&{review:transfer.review}),...origins(p,transfer.batch,outputs)}});
         continue;
       }
       const mission=work?.mission;

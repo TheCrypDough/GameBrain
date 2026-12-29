@@ -6,6 +6,7 @@ import {assemble,crewBoard} from './staff-page.mjs';
 import {historyContent} from './crew-history-page.mjs';
 import {checkPage} from './check-page.mjs';
 import {patternPage} from './pattern-page.mjs';
+import {reviewHandoff} from './transfer-review-page.mjs';
 import {collectedContent} from './collect-page.mjs';
 import {producerContent} from './producer-page.mjs';
 import {callContent} from './studio-call-page.mjs';
@@ -214,6 +215,7 @@ export function lineupsContent(view,base,e){
   if(view.briefing)return briefingDesk(view.briefing,base,e);
   if(view.connect)return collaborationPage(view.connect,base,e);
   if(view.crew)return crewBoard(view.crew,base,e,view.links,view.progress);
+  if(view.handoff)return reviewHandoff(view.handoff,base,e);
   if(view.patterns)return patternPage(view.patterns,e);
   if(view.checks)return checkPage(view.checks,base,e);
   if(view.collected)return collectedContent(view.collected,base,e);

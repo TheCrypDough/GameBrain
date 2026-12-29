@@ -8,6 +8,7 @@ import {productionRoute,routeSteps,roomRoute} from './production-route.mjs';
 import {teamHandoffs} from './team-handoffs.mjs';
 import {workPatterns} from './work-patterns.mjs';
 import {stepBrief} from './step-brief.mjs';
+import {handoffReviews} from './transfer-review.mjs';
 import {startingTeams} from './starting-teams.mjs';
 import {productionLinks} from './production-links.mjs';
 import {selectTeam,fits,suggestedLinks,canReceive,readTransfer,reserveTransfer,pendingTransfers,controlTransfers,advanceTransfer,exportable} from './transfers.mjs';
@@ -236,14 +237,15 @@ export function producerDesk(db,write,project,workflows,missions){
     const seen=new Set(),links=new Map();
     for(const row of teams){
       const linked=Object.hasOwn(row??{},'after');
-      exact(row,'position','stamp','method',...(linked?['after']:[]));
+      exact(row,'position','stamp','method',...(linked?['after']:[]),...(row?.review===true?['review']:[]));
+      requireThat(!row.review||linked,'Choose earlier answers for the handoff review.');
       const {position,stamp,method}=row;
       requireThat(Number.isInteger(position)&&position>0&&position<=stepLimit&&!seen.has(position)&&
         typeof stamp==='string'&&/^[a-f0-9]{64}$/u.test(stamp)&&['separate','ordered'].includes(method));
       if(linked)links.set(position,readTransfer(row.after,position,seen));
       seen.add(position);
     }
-    const signature=fingerprint([lineup,teams.map(t=>[t.position,t.stamp,t.method,...(links.has(t.position)?[links.get(t.position)]:[])])]);
+    const signature=fingerprint([lineup,teams.map(t=>[t.position,t.stamp,t.method,...(links.has(t.position)?[links.get(t.position)]:[]),...(t.review?[true]:[])])]);
     return inLineup(db,write,token=>{
       const prior=db.prepare('SELECT id,signature,mode FROM lineup_call WHERE project_id=? AND request=?').get(p,request);
       if(prior){
@@ -255,12 +257,12 @@ export function producerDesk(db,write,project,workflows,missions){
       const call=randomUUID();
       db.prepare('INSERT INTO lineup_call VALUES (?,?,?,?,?,?,?)')
         .run(call,p,lineup,request,signature,current.mode,new Date().toISOString());
-      for(const {position,stamp,method} of teams){
+      for(const {position,stamp,method,review} of teams){
         const row=selectTeam(current.rows[position-1],stamp);
         const ordered=method==='ordered';
         stale(row?.stamp===stamp&&(!ordered||row.lead)&&(!row.plan.sequence||ordered)&&
           !row.crew.some(r=>r.missing)&&(!ordered||!row.lead.missing));
-        if(links.has(position))reserveTransfer(db,call,lineup,row,{method,after:links.get(position)},current.rows);
+        if(links.has(position))reserveTransfer(db,call,lineup,row,{method,after:links.get(position),review},current.rows);
         else dispatch(p,call,position,method,runner,row,current,token);
       }
       return {mode:current.mode,created:receipt.all(call)};
@@ -274,6 +276,7 @@ export function producerDesk(db,write,project,workflows,missions){
   }
   return {call:studioCall(db,write,workflows.staff,room,dispatch),
     editors,saveEditorDrafts,patterns,
+    reviews:handoffReviews({db,write,workflows,room,dispatch}),
     room:openRoom,updates:producerUpdates(db,project,workflows,missions),submit,prepare,
     control:(p,body)=>controlTransfers(db,write,p,body),
     advance:runner=>advanceTransfer(db,write,workflows,room,dispatch,runner)};

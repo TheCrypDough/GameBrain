@@ -73,6 +73,13 @@ function fillStep(row,step,brief,base){
     }
     parts.push(list);
     if(t.reason)parts.push(node('p',t.reason,'pr-warn'));
+    if(t.review==='pending')parts.push(node('p','Your review is required before the next step.'));
+    else if(t.review){
+      const open=link('Review this handoff →',base+'/workspace/lineups?handoff='+t.review);
+      open.dataset.hoOpen='';
+      open.classList.add('ws-run');
+      parts.push(open);
+    }
   }else{
     delete row.dataset.prTransfer;
     row.classList.remove('pr-waiting');
@@ -129,7 +136,7 @@ function batchControls(batches){
     const box=node('div','','pr-batch');
     box.dataset.prBatch=batch;box.dataset.prVersion=stamp;
     box.append(node('strong','Pending steps · '+positions.join(', ')),node('p',held?
-      'Check the held step. Stop pending handoffs to choose a new route.':paused?
+      'Open the held step to review its status. Stopping affects all pending steps in this group.':paused?
       'Handoffs paused. Current missions keep their own controls.':
       'Each step waits for all tasks in its source mission.'));
     const buttons=node('div','','ws-line');

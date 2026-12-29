@@ -14,8 +14,12 @@ function valid(ok){
   if(!ok)throw new StudioError('Choose a team lineup in this project.');
 }
 
-export function lineupView(store,project,query){
+export function lineupView(store,project,query,runner){
   const {lineups,staff}=store.workflows,p=project.id;
+  if(query.has('handoff')){
+    valid(query.size===1);
+    return {handoff:store.producer.reviews.view(p,query.get('handoff'),runner)};
+  }
   if(query.has('patterns')){
     valid(query.get('patterns')==='1'&&query.size===(query.has('before')?2:1));
     return {patterns:store.producer.patterns.view(p,null,query.get('before'))};

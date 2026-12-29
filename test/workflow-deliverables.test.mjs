@@ -285,6 +285,143 @@ test('manual handoffs show and apply the destination direction to that step alon
   assert.deepEqual(errors,[]);
 });
 
+async function gateTeam(t,mode='yolo'){
+  const setup=await localCrewHost(t,'board',false,mode,data=>{
+    if('intent' in data)data.intent='The snow remains hidden.';
+  });
+  const {s,p,runner,worker}=setup;
+  const id=s.workflows.lineups.save(p,{kind:'custom',request:randomUUID(),title:'A silent crossing',piece:null,
+    steps:['@film-director','@storyboard-artist','@editor','@animator'],brief:'Reveal the snow.'});
+  const room=()=>s.producer.room(p,id,runner);
+  const source=(position,field)=>({position,role:room().rows[position-1].plan.jobs[0][0],field});
+  const independent=room().rows.map(({position,stamp})=>({position,stamp,method:'separate'}));
+  const teams=independent.map(row=>({...row}));
+  teams[2].after={sources:[source(1,'intent'),source(2,'first')]};
+  teams[2].review=true;
+  const input={lineup:id,request:randomUUID(),teams};
+  const dispatch=()=>s.producer.submit(p,input,runner);
+  const ticks=async()=>{
+    for(let i=0;i<16;i++){
+      if(!await worker.tick()&&!s.producer.advance(runner))break;
+      await runner.stop();
+    }
+  };
+  return {...setup,id,room,book:s.producer.reviews,teams,input,independent,dispatch,ticks};
+}
+
+test('a review holds a joined step through auto, pause, resume and a private return',async t=>{
+  const {s,p,id,room,book,teams,input,independent,runner,dispatch,ticks}=await gateTeam(t);
+  const q=s.createProject({media:'game',title:'Another project',description:'Private',creator:'Studio'});
+  const submit=teams=>s.producer.submit(p,{...input,teams},runner);
+  assert.throws(()=>submit([{...teams[0],review:true}]));
+  const patterns=s.producer.patterns;
+  const keep=patterns.keep(p,{kind:'pattern-save',lineup:id,request:randomUUID(),name:'Wait on the cut',teams},runner);
+  const run=patterns.start(p,{kind:'pattern-start',pattern:keep.id,request:randomUUID(),title:'New cut',brief:'Hold the roof.'},runner);
+  assert.equal(s.producer.room(p,run.id,runner).pattern.seats[2].review,true);
+  dispatch();
+  assert.throws(()=>submit([teams[0],teams[1],{...independent[2],after:teams[2].after},teams[3]]),/changed/);
+  const control=action=>{
+    const [{batch,stamp}]=room().batches;
+    return s.producer.control(p,{batch,stamp,action});
+  };
+  control('pause');
+  await ticks();
+  assert.equal(room().rows[2].transfer.state,'paused');
+  assert.equal(room().rows[3].progress.done,1);
+  control('resume');
+  await ticks();
+  const gate=room().rows[2].transfer;
+  assert.equal(gate.state,'held');
+  assert.throws(()=>control('resume'));
+  assert.equal(s.missions.list(p,20).length,3);
+  assert.equal(s.producer.advance(runner),false);
+  assert.throws(()=>book.view(q,gate.review,runner));
+  const {stamp,fields,question}=book.view(p,gate.review,runner);
+  assert.deepEqual(fields.map(field=>field.position),[1,2]);
+  assert.equal(fields[0].part.value,'The snow remains hidden.');
+  assert.ok(question.includes(fields[1].part.value));
+  const approve={kind:'review-handoff',request:randomUUID(),review:gate.review,stamp,action:'release'};
+  const revise={...approve,request:randomUUID(),action:'revise',index:0,ask:'Keep the snowfall visible.'};
+  assert.throws(()=>book.decide(p,{...approve,stamp:'0'.repeat(64)},runner));
+  assert.throws(()=>book.decide(p,{...revise,index:5},runner));
+  assert.throws(()=>book.decide(p,{...approve,extra:true},runner));
+  const first=book.decide(p,revise,runner);
+  assert.deepEqual(book.decide(p,revise,runner),first);
+  assert.throws(()=>book.decide(p,{...revise,ask:'Something else.'},runner));
+  const follow=s.workflows.open(p,first.id);
+  assert.equal(follow.plan.jobs[0][0],'film-director');
+  assert.deepEqual(follow.plan.inputs.map(sourceKey),[sourceKey(fields[0].part)]);
+  assert.ok(!JSON.stringify(follow.plan).includes(fields[1].part.value));
+  assert.equal(s.missions.list(p,20).length,3);
+  assert.throws(()=>book.decide(p,approve,runner),/changed/);
+  const revised=book.view(p,gate.review,runner);
+  assert.equal(revised.prior[0].id,first.id);
+  const confirm={...approve,stamp:revised.stamp};
+  assert.throws(()=>book.decide(q,confirm,runner));
+  const next=book.decide(p,confirm,runner);
+  assert.deepEqual(book.decide(p,confirm,runner),next);
+  assert.throws(()=>book.decide(p,{...confirm,request:randomUUID()},runner));
+  assert.equal(s.missions.list(p,20).length,4);
+  assert.equal(room().rows[2].work.id,next.id);
+  assert.equal(studioWorkReview(s,p,'workflow.'+next.id).question,question);
+  assert.equal(s.producer.advance(runner),false);
+});
+
+test('stopping pending work invalidates a held handoff',async t=>{
+  const {p,s,room,book,runner,dispatch,ticks}=await gateTeam(t);
+  dispatch();
+  await ticks();
+  const review=room().rows[2].transfer.review,stamp=book.view(p,review,runner).stamp;
+  const [pending]=room().batches;
+  s.producer.control(p,{batch:pending.batch,stamp:pending.stamp,action:'stop'});
+  assert.throws(()=>book.decide(p,{kind:'review-handoff',review,stamp,request:randomUUID(),action:'release'},runner));
+  assert.equal(s.missions.list(p,20).length,3);
+});
+
+test('visibility and access hints are limited to nearby wording about the same subject',async()=>{
+  const {directionCue}=await import('../src/workspace/direction-cues.mjs');
+  assert.match(directionCue('Reveal the falling snow.','The snow remains unseen.'),/visibility/);
+  assert.match(directionCue('Open the gate.','The gate stays locked.'),/access/);
+  assert.equal(directionCue('Open the gate.','The door stays locked.'),undefined);
+  assert.equal(directionCue('Reveal the snow.','Snow is no longer hidden.'),undefined);
+  assert.equal(directionCue('Do not reveal the snow.','The snow remains unseen.'),undefined);
+});
+
+test('a creator can review the original on a phone, request changes or prepare a draft in approval mode',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+  const {p,s,id,runner,ticks,room}=await gateTeam(t,'mission');
+  const {page,errors}=await visit(t,s,p,'lineups?room='+id,true,undefined,runner);
+  const pr=name=>page.locator('[data-pr-'+name+']'),ho=name=>page.locator('[data-ho-'+name+']');
+  await page.setViewportSize({width:375,height:812});
+  await pr('pick').first().check();
+  await pr('pick').nth(2).check();
+  await page.locator('#assignment-3 [data-pr-after]').selectOption('1');
+  await pr('field').first().selectOption(JSON.stringify({role:'film-director',field:'intent'}));
+  await page.locator('#assignment-3 [data-pr-review]').check();
+  assert.match(await pr('linked').innerText(),/review before step 3/);
+  await pr('send').click();
+  await pr('transfer').first().waitFor();
+  const first=room().rows[0].work.mission;
+  s.missions.authorize(p,first,'mission',s.missions.details(p,first).reviewKey);
+  await ticks();
+  await page.reload();
+  await ho('open').click();
+  await ho('cue').waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await ho('select').click();
+  await ho('ask').fill('Reveal the snow in the final frame.');
+  assert.ok(await ho('release').isDisabled());
+  await ho('save').click();
+  await page.waitForURL(url=>!url.search);
+  assert.equal(s.missions.list(p,10).length,1);
+  await ho('parent').click();
+  await ho('release').click();
+  await page.waitForURL(/lineups\?room=/u);
+  assert.equal(room().rows[2].progress.state,'draft');
+  assert.equal(s.missions.list(p,10).length,2);
+  assert.deepEqual(errors,[]);
+});
+
 async function tryProposal(t){
   const ctx=await localCrewHost(t,'characters',false,'yolo',data=>{
     if('observe' in data)data.observe='Watch for a turn away from the gate.';

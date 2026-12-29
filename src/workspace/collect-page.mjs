@@ -25,7 +25,7 @@ function targets(lineup,e){
     </optgroup>`).join('')}`;
 }
 
-function proposal({position,workflow,parts,name},base,e){
+function proposal({position,workflow,parts,name,notes},base,e){
   const first=parts[0];
   const offered=parts.filter(part=>!part.sheet&&!part.fixed);
   const focus=offered.find(part=>part.field==='observe')??offered[0];
@@ -39,7 +39,7 @@ function proposal({position,workflow,parts,name},base,e){
     ${parts.map(part=>`<label><input type="checkbox" value="${sourceKey(part)}"
         ${!part.sheet&&!part.fixed&&!['check','handoff'].includes(part.field)?`data-rc-eligible="${e(num(position)+' · '+part.author+' · '+part.label)}"`:''}
         data-ws-line="${e(passage(part))}"${part.sheet?` data-rc-direction="${e(passage({...part,direction:true}))}"`:''} data-rc-check="${position}">
-      <span class="ws-pre" dir="auto"><strong>${e(part.label)}${part.sheet?' · '+e(part.author):part.fixed?' · Creator wording':' · Agent proposal'}</strong>${e(part.value)}</span></label>`).join('')}
+      <span class="ws-pre" dir="auto"><strong>${e(part.label)}${part.sheet?' · '+e(part.author):part.fixed?' · Creator wording':' · Agent proposal'}</strong>${e(part.value)}${notes?.has(part.field)?`<span class="ho-cue" data-ho-cue>${e(notes.get(part.field))}</span>`:''}</span></label>`).join('')}
   </details>`;
 }
 

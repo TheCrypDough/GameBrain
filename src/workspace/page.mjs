@@ -333,6 +333,7 @@ function detail(view,base,e){
   return `<div class="ws-top">
     <a href="${base}/workspace">← Workspace</a>
     ${view.replay?`<a href="${base}/encounters/${view.replay.take}/runs/${view.replay.run}?tick=${view.replay.tick}">Review run ${view.replay.number} · tick ${view.replay.tick} →</a>`:''}
+    ${view.handoffOrigin?`<a data-ho-parent href="${base}/workspace/lineups?${view.handoffOrigin.state==='held'?'handoff='+view.handoffOrigin.id:'room='+view.handoffOrigin.lineup}">← Return to this handoff · Step ${view.handoffOrigin.position}</a>`:''}
     ${view.checkOrigin?`<a data-fc-parent href="${base}/workspace/lineups?checks=${view.checkOrigin.lineup}&amp;result=${view.checkOrigin.id}">← My check</a>`:''}
     ${view.crewOrigin?`<a data-cw-parent href="${base}/workspace/lineups?crew=${view.crewOrigin.id}">← Crew · ${e(view.crewOrigin.title)}</a>`:''}
     ${plan.discussion?`<a data-room-parent href="${base}/workspace/${plan.discussion.workflow}?room=${plan.discussion.turn}">← Earlier conversation</a>`:
