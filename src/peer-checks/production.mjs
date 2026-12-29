@@ -1,4 +1,44 @@
 export default [
+  ['supervising-sound-editor', ['dialogue-editor', [
+    {theme:"priority", question:"Does the story turn compete with a word?",
+      attempt:"Play only the dialogue and the cue. Mark the first point where both meanings survive."},
+    {theme:"bed", question:"What happens in the silence before the cue?",
+      attempt:"Listen for a background seam that gives away the cut before the intended reveal."},
+    {theme:"skip", question:"Could a skipped line delay the sound forever?",
+      attempt:"Compare normal playback and an early skip. Locate the story condition that releases the cue."}
+  ]]],
+  ['dialogue-editor', ['adr-supervisor', [
+    {theme:"sync", question:"Would a pickup lose the original delivery?",
+      attempt:"Compare the breath approaching the problem, the stressed word and the pause that follows."},
+    {theme:"match", question:"Will the room change during a pickup?",
+      attempt:"Compare the room tail after the original word with the replacement in context. Listen for a change in distance."},
+    {theme:"need", question:"Can a shorter repair preserve more of the performance?",
+      attempt:"Try the join at the nearest clean consonant before scheduling another read."}
+  ]]],
+  ['adr-supervisor', ['dialogue-performance-director', [
+    {theme:"intention", question:"Does the pickup change the intention?",
+      attempt:"Listen to the lead-in and answer without picture. Identify the word the actor is trying to protect."},
+    {theme:"breath", question:"Does the new delivery leave room to breathe?",
+      attempt:"Listen for the inhale before the turn and the release into the following line or response."},
+    {theme:"economy", question:"How much of the original read can stay?",
+      attempt:"Compare the smallest usable loop to a full reread. Prefer the joined version when it keeps the intended emotion."}
+  ]]],
+  ['foley-artist', ['sound-effects-designer', [
+    {theme:"weight", question:"Does the sound carry the intended weight?",
+      attempt:"Compare contact alone to contact with the release. Look for a second attack on a single step."},
+    {theme:"surface", question:"Does the prop match the visible surface?",
+      attempt:"Listen blind to two safe materials. Identify which better describes the place and how the weight shifts."},
+    {theme:"variation", question:"Is a repeated step calling attention to itself?",
+      attempt:"Play six contacts with and without alternates. Check that a change in texture does not move the sync point."}
+  ]]],
+  ['spatial-audio-designer', ['audio-mixer', [
+    {theme:"crossing", question:"Does the cue jump to the wrong side?",
+      attempt:"Compare the source at the same world position through the cut and a slow player turn."},
+    {theme:"mask", question:"Can the distant event survive speech?",
+      attempt:"Try near and far positions with the same spoken passage. Identify the point where the cue disappears."},
+    {theme:"mono", question:"Is stereo direction carrying essential information alone?",
+      attempt:"Fold to mono and then mute. Check whether a visible change communicates the same action at the right time."}
+  ]]],
   ['production-designer', ['character-designer', [
     {theme:"repeat", question:"Does the costume belong to the same world as the buildings?",
       attempt:"Remove the colors and compare one construction detail shared by a doorway, a sleeve and a handheld object."},

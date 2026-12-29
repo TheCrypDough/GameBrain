@@ -73,6 +73,10 @@ export function startingTeams(workflows){
     '@screenwriter board camera take @cutaway-and-sequence-planner cut',
     'What changes in the shot, and what must stay fixed across takes?',
     'Review the proposed take and edit point before using any generation service.');
+  team('soundpost','film','Finish sound for a film or a game',
+    '@film-director soundpost @playability-specialist',
+    'Which word or sound changes what we know? What should the listener hear after a turn?',
+    'Try the cue in mono and on a quiet screen. Protect the performance and check whether the visual cue still works.');
   team('sound','film','Build sound around a cut',
     '@narrator sound soundscape score @audio-mixer',
     'Where should we hear a breath, a sound cue, music or silence?',

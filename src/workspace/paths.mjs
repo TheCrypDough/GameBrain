@@ -80,6 +80,7 @@ const cues=[
   [/\b(?:cloth|clothing|costume\w*|makeup|fashion)\b/iu,'wardrobe'],
   [/\b(?:rigging|mocap|motion capture)\b/iu,'@rigging-specialist animate'],
   [/\b(?:narrat\w*|voice[- ]?(?:acting|over)|casting)\b/iu,'@casting-director @voice-specialist'],
+  [/\b(?:sound post|sound editorial|room tone|dialogue (?:cleanup|edit\w*)|adr|foley artist|spatial audio|positional audio)\b/iu,'soundpost'],
   [/\b(?:soundscape|foley|footsteps?|place a sound|sound cues?|sound effects?)\b/iu,'soundscape'],
   [/\b(?:soundtrack|score composer|music\w*)\b/iu,'score'],
   [/\b(?:locali[sz]\w*|translation\w*|subtitles?)\b/iu,'languages'],

@@ -61,7 +61,44 @@ export const cinematics={
   ]
 };
 
+// Keep the recording, editorial and listening decisions separate. A text
+// request never promises access to the cut, an actual recording or a voice.
+export const postMix='Set the foreground. Plan a comparison on headphones and a small speaker.';
+export const postCues=Object.freeze({
+  'craft-supervising-sound-editor':'Plan the listening order. Protect one moment and remove one competing layer.',
+  'craft-dialogue-editor':'Try the existing read first. Preserve its meaning and name a join, a room tone and a reason to keep or replace a fragment.',
+  'craft-adr-supervisor':'Protect the exact original words. Describe a conditional pickup by referring to the line. Do not quote, shorten or rewrite it. Keep the original when possible. No implied authorization.',
+  'craft-foley-artist':'Time one performed sound to physical contact. Preserve speech and identify when to stay silent.',
+  'craft-spatial-audio-designer':'Keep the same contact time near and far. Use distance and filtering to describe the change. Name a concrete visible motion, flash or caption that communicates the event on mute.'
+});
+
 export const sound={
+  'supervising-sound-editor':[
+    ['spot','Story cue','Spot one event that changes what we know. Identify its picture anchor or game trigger.'],
+    ['speech','Protected speech','Name the words, breath or quiet interval to protect and the competing sound to hold back.'],
+    ['tracks','Track plan','Assign speech, performed effects and space to separate tracks. Identify one layer to leave out.']
+  ],
+  'dialogue-editor':[
+    ['join','Dialogue join','Mark the original breath or consonant to keep and the best place to try a clean join.'],
+    ['tone','Room tone bridge','Name the matching background to carry across the edit and a seam to listen for.'],
+    ['repair','Pickup decision','Identify the smallest fragment to replace only if the edit fails. Say why, or retain the whole performance.']
+  ],
+  'adr-supervisor':[
+    ['loop','Pickup decision','Choose the least disruptive step for an approved line. Only the creator can change its words.',
+      ['Keep the original take','Repair the join first','Request the same words if authorized','Ask for the reference take']],
+    ['direction','Performance match','Describe intention, distance and breath for a possible pickup. Give a performance direction without quoting the line.'],
+    ['sync','Sync mark','Use a visible action or a breath as the sync mark. Compare the lead-in and ending without quoting the line.']
+  ],
+  'foley-artist':[
+    ['contact','Contact and release','Mark the exact visual contact or player event. Say when weight leaves the surface.'],
+    ['prop','Material performance','Choose a safe prop, how to perform the motion and which sound to record separately.'],
+    ['alternate','Game variation','Specify a second performance and what changes on repeat, interruption or a missed contact.']
+  ],
+  'spatial-audio-designer':[
+    ['source','Source and listener','Place the emitter, listener and moving reference for a cut and a player turn.'],
+    ['path','Distance and obstruction','Give near and far comparisons and one obstruction change that keeps the event identifiable.'],
+    ['fallback','Accessible cue','Explain how a listener on one speaker and a player with sound muted can both discover the event.']
+  ],
   'casting-director':[
     ['brief','Casting brief','Describe the role through playable intention, vocal or physical qualities and range. Keep the character original.'],
     ['audition','Audition side','Write a short original audition moment playable with two distinct tactics. Include a direction change.'],

@@ -2,6 +2,18 @@ import {trailerPasses} from '../../workspace/trailer-cards.mjs';
 import {connected} from './connected.mjs';
 
 export const studio={
+  soundpost:{
+    'dialogue-editor':['Preserve the words that carry the scene and the gap before the key sound.',
+      ['supervising-sound-editor','spot','speech']],
+    'adr-supervisor':['Keep the original when possible. Protect the same lead-in if a replacement is needed.',
+      ['dialogue-editor','join','repair'],['supervising-sound-editor','speech']],
+    'foley-artist':['Let the action read around the voice. Leave the protected gap intact.',
+      ['supervising-sound-editor','spot','speech'],['adr-supervisor','sync']],
+    'spatial-audio-designer':['Keep the contact in the same place through the cut and player turn.',
+      ['foley-artist','contact','prop','alternate']],
+    'audio-mixer':['Protect the original voice while the listener moves away from the source.',
+      ['dialogue-editor','tone'],['spatial-audio-designer','path'],['supervising-sound-editor','speech']]
+  },
   sound:{
     'voice-specialist':['Give the voice a playable intention and an alternative read.',
       ['dialogue-performance-director','objective','takes']],

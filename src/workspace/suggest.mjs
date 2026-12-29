@@ -35,6 +35,8 @@ const groupIds=new Set(['Engines','Platforms']);
 const common=new Set('a an and the of to from on i in for with make build create it how my our your want need help me this into at is work game games'.split(' '));
 const tokens=value=>new Set(normalized(value).trim().split(/\s+/u).filter(t=>t&&!common.has(t)));
 const intent={
+  'supervising-sound-editor':'soundpost','dialogue-editor':'soundpost','adr-supervisor':'soundpost',
+  'foley-artist':'soundpost','spatial-audio-designer':'soundpost',
   'production-designer':'designsheet','character-designer':'designsheet','environment-artist':'designsheet',
   'prop-artist':'designsheet','look-development-artist':'designsheet',
   animator:'animate',editor:'cut','art-assets-lead':'direction','test-engineer':'debug',

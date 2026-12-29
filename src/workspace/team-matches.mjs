@@ -21,6 +21,7 @@ const goals={
   location:'location shoot|exterior scene|outdoor scene|film outdoors|location scouting|outdoor shoot',
   camera:'blender|camera|cinematography|cinematographer|shot list|blocking|dolly|camera move|blender shots',
   take:'cutaway|cutaways|storyboard|storyboarding|generated shot|higgsfield|google flow|video prompt',
+  soundpost:'foley artist|foley|sound supervision|sound editorial|sound post|adr|dialogue cleanup|dialogue editing|room tone|spatial audio|positional audio|audio attenuation',
   sound:'sound|sfx|sound effects|foley|music|score|narration|soundtrack|soundscape|mix audio',
   finish:'rough cut|color grade|colour grade|color grading|composite|compositing|edit video|video editing|film editing|vfx|visual effects',
   play:'playable film|playable movie|interactive film|interactive movie|take control|step into the film|hand control',

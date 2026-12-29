@@ -49,6 +49,8 @@ const plans={
     'Mark the first frame where the camera move has told the audience enough to cut.'),
   scouting:via('film-director','intent','geospatial-mapping-specialist','point risk','continuity-editor',
     'Check whether the background carries across the cut without hiding the gesture.'),
+  soundpost:via('film-director','intent','spatial-audio-designer','source fallback','playability-specialist',
+    'Check the same cue on both sides of the turn. Confirm the event still makes sense with sound off.'),
   soundscape:via('film-director','intent','sound-effects-designer','noise reason','audio-mixer',
     'Play the cut twice and check the quietest word against the proposed effect.'),
   dubbing:via('dialogue-specialist','exchange','audio-mixer','duet headroom','editor',

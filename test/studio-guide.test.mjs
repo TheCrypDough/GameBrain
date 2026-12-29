@@ -62,7 +62,7 @@ test('the floating guide moves a private question into a separate role or crew d
   await pro.getByText('Find a match').tap();
   assert.equal(await pick.inputValue(),'@lip-sync-timing-specialist');
   const destinations=await pick.locator('option').evaluateAll(items=>items.map(o=>o.value));
-  assert.equal(new Set(destinations.filter(id=>id.startsWith('@'))).size,189);
+  assert.equal(new Set(destinations.filter(id=>id.startsWith('@'))).size,194);
   assert.deepEqual(destinations.filter(id=>!id.startsWith('@')).sort(),[...workflows.keys()].sort());
   const prompt='Unsent </textarea>\nHow should I time this line?';
   await question.fill(prompt);
