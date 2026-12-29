@@ -34,8 +34,14 @@ func part(parent: Node3D, pos: Vector3, size: Vector3, color: Color, glow := fal
     parent.add_child(obj)
     return obj
 
+var sounds
+
 func _ready() -> void:
     profile = JSON.parse_string(FileAccess.get_file_as_string("res://course.json"))
+    if profile.has("sounds"):
+        sounds = load("res://ActionSounds.gd").new()
+        sounds.kind = "voxel"
+        add_child(sounds)
     var sky := Environment.new()
     sky.background_mode = Environment.BG_COLOR
     sky.background_color = Color("a8d7e6")
@@ -63,6 +69,8 @@ func _ready() -> void:
     restart()
 
 func restart() -> void:
+    if sounds and rules:
+        sounds.silence()
     rules = Rules.new(profile)
     cursor = 0
     demo = false
@@ -93,6 +101,8 @@ func command(id: String) -> void:
             jumping = false
             travel = 0.0
             message = ""
+            if sounds:
+                sounds.silence()
             rules.recover()
             walker.position = rules.to_stage(rules.at)
         "left", "right":
@@ -130,7 +140,11 @@ func begin_move(action: int) -> void:
     if rules.won:
         return
     last = walker.position
+    if sounds:
+        sounds.watch(rules)
     if rules.move(action):
+        if sounds:
+            sounds.finish(rules)
         leap = action >= 4
         duration = 0.32 if leap else 0.18
         travel = duration

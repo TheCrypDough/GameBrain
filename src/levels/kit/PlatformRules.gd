@@ -18,6 +18,7 @@ var grounded := true
 var ride := -1
 var checkpoint := 0
 var tick := 0
+var jump_tick := -1
 var retries := 0
 var won := false
 var flash := 0
@@ -142,6 +143,7 @@ func step(axis: int, _vertical: int, pushed: bool, down: bool, _quiet: bool, _ta
     if grounded:
         edge = int(data.edge) + 1
     if press and edge:
+        jump_tick = tick
         vy = -launch
         press = 0
         edge = 0

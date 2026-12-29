@@ -21,8 +21,14 @@ func finish(color: Color) -> StandardMaterial3D:
     material.emission = color
     return material
 
+var sounds
+
 func _ready() -> void:
     profile = JSON.parse_string(FileAccess.get_file_as_string("res://course.json"))
+    if profile.has("sounds"):
+        sounds = load("res://ActionSounds.gd").new()
+        sounds.kind = "shooter"
+        add_child(sounds)
     var sky := Environment.new()
     sky.background_mode = Environment.BG_COLOR
     sky.background_color = Color(profile.sky.air)
@@ -45,6 +51,8 @@ func _ready() -> void:
     restart()
 
 func restart() -> void:
+    if sounds and rules:
+        sounds.silence()
     rules = Rules.new(profile)
     drag = Vector2.ZERO
     pulse = false
@@ -53,6 +61,8 @@ func restart() -> void:
 
 func pause(value: bool) -> void:
     held = value
+    if value and sounds:
+        sounds.silence()
     if value:
         Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
         drag = Vector2.ZERO
@@ -116,7 +126,11 @@ func _physics_process(_delta: float) -> void:
     var tilt := k * (drag.y / 100.0 + axis_pair(KEY_DOWN, KEY_UP, aim.y) * 4.5 / Rules.HZ)
     var fire := pulse or Input.is_key_pressed(KEY_SPACE) or pressing
     fire = fire or (player >= 0 and Input.get_joy_axis(player, JOY_AXIS_TRIGGER_RIGHT) > 0.5)
+    if sounds:
+        sounds.watch(rules)
     rules.step(turn, tilt if invert else -tilt, axis_pair(KEY_W, KEY_S, -move.y), axis_pair(KEY_D, KEY_A, move.x), fire, steady)
+    if sounds:
+        sounds.finish(rules)
     drag = Vector2.ZERO
     pulse = false
     if rules.won:

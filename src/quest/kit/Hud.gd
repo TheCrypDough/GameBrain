@@ -218,6 +218,8 @@ func chosen(path: String) -> void:
     else:
         var file := FileAccess.open(path,FileAccess.READ)
         if file and file.get_length() <= 65536 and host.rules.restore(JSON.parse_string(file.get_as_text())):
+            if host.sounds:
+                host.sounds.silence()
             host.refresh()
             message.text = "Restored turn %d." % host.rules.m.steps
             return

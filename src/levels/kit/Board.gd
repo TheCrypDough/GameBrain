@@ -13,11 +13,19 @@ var held := false
 var pressed := false
 var target := -1
 
+var sounds
+
 func _ready() -> void:
     data = JSON.parse_string(FileAccess.get_file_as_string("res://course.json"))
+    if data.has("sounds"):
+        sounds = load("res://ActionSounds.gd").new()
+        sounds.kind = "stealth" if data.has("tokens") else "scroll"
+        add_child(sounds)
     restart()
 
 func restart() -> void:
+    if sounds and rules:
+        sounds.silence()
     rules = Rules.new(data)
     pressed = false
     held = false
@@ -30,6 +38,8 @@ func _notification(what: int) -> void:
 
 func hold(enabled: bool) -> void:
     held = enabled
+    if enabled and sounds:
+        sounds.silence()
     pressed = false
     target = -1
     queue_redraw()
@@ -68,7 +78,11 @@ func _physics_process(_delta: float) -> void:
             my = signi(roundi(stick.y * 5))
     var jump := Input.is_key_pressed(KEY_SPACE) or (pad >= 0 and Input.is_joy_button_pressed(pad, JOY_BUTTON_A))
     var quiet := Input.is_key_pressed(KEY_SHIFT) or (pad >= 0 and Input.is_joy_button_pressed(pad, JOY_BUTTON_LEFT_SHOULDER))
+    if sounds:
+        sounds.watch(rules)
     rules.step(mx, my, pressed, jump, quiet, target)
+    if sounds:
+        sounds.finish(rules)
     pressed = false
     target = -1
     queue_redraw()

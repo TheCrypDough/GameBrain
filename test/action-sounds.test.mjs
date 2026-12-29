@@ -9,7 +9,8 @@ import {chromium} from 'playwright-core';
 import {openStudio} from '../src/studio-store.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
-import {writeFile} from 'node:fs/promises';
+import {writeFile,mkdir} from 'node:fs/promises';
+import {execFile} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 import {buffer} from 'node:stream/consumers';
@@ -165,4 +166,91 @@ test('a sound is chosen on a phone, heard on a jump and carried to an offline ga
   assert.equal(await lv('save').isEnabled(),true);
   assert.equal(await lv('html').isVisible(),false);
   assert.deepEqual(errors,[]);
+});
+
+test('Godot kits play the same stereo WAV and caption after a move, decision or hour',
+  {skip:!process.env.GAMEBRAIN_TEST_GODOT,timeout:200000},async t=>{
+  const {store,p,libraryFiles,version,storageDirectory}=await setup(t),accessKey=randomUUID();
+  const server=createStudioServer({store,accessKey,libraryFiles,missionDispatch:false,runner:{validateTask(){}}}).listen(0,'127.0.0.1');
+  t.after(()=>{server.closeAllConnections();server.close();});
+  await once(server,'listening');
+  const origin='http://127.0.0.1:'+server.address().port;
+  const login=await fetch(origin+'/studio/sign-in',{method:'POST',redirect:'manual',headers:{origin},
+    body:new URLSearchParams({key:accessKey})});
+  const cookie=login.headers.get('set-cookie').split(';')[0];
+  for(const [genre,scene,event,simulate] of [
+    ['scroll','Level','jump','room.pressed = true\n    room._physics_process(0.016)'],
+    ['stealth','Level','pickup','room.rules.hero.merge(room.rules.center(int(room.data.tokens[0])),true)\n    room._physics_process(0.016)'],
+    ['quest','Quest','maker','room.advance("maker")'],
+    ['life','Home','morning','room.advance(["Auto","Auto"])'],
+    ['voxel','Island','light-1','for action in room.profile.route:\n        room.begin_move(int(action))\n        if room.rules.target == 2:\n            break'],
+    ['shooter','Course','fire','room.held = false\n    room.pulse = true\n    room._physics_process(0.016)']
+  ])await t.test(genre,async()=>{
+    const game=draft(levelKind(genre).initial,[{version,event,caption:'[Sound on '+event+']'}]);
+    const take=store.levels.save(p,game);
+    const result=await fetch(origin+'/studio/projects/'+p+'/levels/'+take.id+'/course.zip',{headers:{cookie}});
+    assert.equal(result.status,200);
+    const root=join(storageDirectory,genre);
+    await mkdir(root);
+    const zip=await yauzl.fromBufferPromise(Buffer.from(await result.arrayBuffer()),{strictFileNames:true});
+    try{
+      for await(const entry of zip.eachEntry()){
+        if(!entry.fileName.startsWith('godot/'))continue;
+        const name=entry.fileName.slice(6);
+        assert.match(name,/^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$/u);
+        await writeFile(join(root,name),await buffer(await promisify(zip.openReadStream.bind(zip))(entry)));
+      }
+    }finally{zip.close();}
+    const run=async args=>{
+      const {stdout,stderr}=await promisify(execFile)(process.env.GAMEBRAIN_TEST_GODOT,
+        ['--headless','--path',root,...args],{windowsHide:true,timeout:24000});
+      assert.doesNotMatch(stdout+stderr,/SCRIPT ERROR|Parse Error|ERROR:/u);
+      return stdout;
+    };
+    await run(['--import']);
+    await writeFile(join(root,'Listen.gd'),`extends SceneTree
+func _initialize() -> void:
+    call_deferred("verify")
+
+func verify() -> void:
+    var room = load("res://${scene}.tscn").instantiate()
+    root.add_child(room)
+    var desk = room.sounds
+    assert(not desk.enabled and desk.ready_to_play and desk.captions)
+    var key := InputEventKey.new()
+    key.pressed = true
+    key.keycode = KEY_J
+    root.push_input(key)
+    assert(desk.enabled and desk.active.is_empty())
+    key.keycode = KEY_K
+    root.push_input(key)
+    assert(not desk.captions)
+    root.push_input(key)
+    assert(desk.captions)
+    if desk.kind in ["stealth","voxel"]:
+        key.keycode = KEY_M
+        var original: bool = room.map if desk.kind == "voxel" else room.sound
+        root.push_input(key)
+        assert((room.map if desk.kind == "voxel" else room.sound) != original)
+        assert(desk.enabled)
+        root.push_input(key)
+    key.keycode = KEY_J
+    ${simulate}
+    assert(desk.notice.text == "[Sound on ${event}]")
+    var voice = desk.active["${event}"]
+    assert(voice.playing and voice.stream.stereo and voice.stream.mix_rate == 48000)
+    assert(absf(voice.stream.get_length() - 0.25) < 0.001)
+    # Give the audio mixer a block before stopping the player.
+    await create_timer(0.05).timeout
+    root.push_input(key)
+    assert(not desk.enabled and not voice.playing)
+    room.queue_free()
+    await process_frame
+    await create_timer(0.12).timeout
+    print("Sound event matched ${event}")
+    quit()
+`);
+    const report=await run(['--quit-after','200','--script','Listen.gd']);
+    assert.ok(report.includes('Sound event matched '+event));
+  });
 });

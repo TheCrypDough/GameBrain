@@ -21,6 +21,7 @@ export async function downloadCourse(response,take,html,recheck){
     const sounds=actions.map(({clip,event,caption})=>({event,caption,file:'cue-'+(clip+1)+'.wav'}));
     clips.forEach((clip,i)=>{assets['godot/cue-'+(i+1)+'.wav']=Buffer.from(clip,'base64');});
     profile.sounds=sounds;
+    documents['godot/ActionSounds.gd']=(await readFile(new URL('./kit/ActionSounds.gd',import.meta.url),'utf8')).replace(/\r\n?/gu,'\n');
     documents['godot/sounds.json']=json({version:1,sampleRate:48000,channels:2,actions:sounds});
   }
   documents['godot/course.json']=json(profile);
@@ -29,6 +30,7 @@ export async function downloadCourse(response,take,html,recheck){
     const source=await readFile(new URL(sourceName,path),'utf8');
     documents[name==='README.md'?name:'godot/'+name]=source.replace(/\r\n?/gu,'\n');
   }
+  if(take.sounds)documents['README.md']+='\n## Action sounds\n\nUse J for action sounds and K for captions in Godot. The stealth game has a separate M switch for patrol effects. In the voxel game M opens the map. Sounds start off and captions start on. Open the browser version with the Action sounds switch. The full WAVs are included under godot/ with a sounds.json event map. Check permission for every voice and credit before shipping. Keep the WAVs, map and captions with this version. Use the project in Studio to change assignments. The plain level JSON omits audio.\n';
   Object.assign(documents,assets);
   return streamLibraryZip(response,null,{filename:'GameBrain-level.zip',documents,files:[],timestamp:take.created_at,recheck});
 }

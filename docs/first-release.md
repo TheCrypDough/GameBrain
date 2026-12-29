@@ -1678,7 +1678,7 @@ Pin a stereo mix in [Sound edit](#sound-edit). Use **Set action sounds** to pick
 2. Pick a mix and type a short caption. A blank caption uses the event label. **Listen** previews the track. **Action sounds on** loads the chosen WAVs for play. Captions can stay on independently. Clearing the selection removes that assignment.
 3. Test both the success and a near miss. A blocked move should stay quiet. Seek and rewind do not replay effects. Check the sound before adding a cinematic on the same action.
 4. Save the level. A version stores exact project pins. Removed pins must be restored or replaced before a new build. Assign up to eight events and 30 seconds of distinct stereo mixes. Each recording includes all audible voices, not just the contact. Check credits and permission before exporting.
-5. **Offline game** includes the assigned WAVs and captions with no source names or private notes. **Web + Godot project** also provides the WAVs under godot/ and a sounds.json map for engine import. The separate level JSON omits the sound choices.
+5. **Offline game** includes the assigned WAVs and captions with no source names or private notes. **Web + Godot project** also plays these cues in Godot. Press J for action sounds and K for captions. M keeps its patrol sound function in stealth games. It opens the map on the voxel island. The project includes each distinct WAV and a sounds.json event list under godot/ for use in other engines. The separate level JSON omits the sound choices.
 
 ### Sound edit
 
