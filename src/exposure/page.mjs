@@ -160,6 +160,10 @@ export function motionDesk(info,base,e){
     <fieldset id="rl-preview" tabindex="-1" class="rl-shell" data-rl="shell" disabled>
       <div class="xs-watch">
         <div class="xs-player">
+        ${info.baseline?.shot?`<div class="xs-delivery" data-rl="linked">
+          <span role="status" data-rl="linked-state">Opening the private drawings…</span>
+          <button type="button" data-rl="linked-retry" hidden>Retry drawings</button>
+        </div>`:''}
         <div class="xs-monitor">
           <canvas width="960" height="540" role="img" aria-label="Motion study" data-rl="frame"></canvas>
           <div data-rl="bad" hidden>Adjust the controls to see this shot.</div>

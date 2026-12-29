@@ -67,6 +67,7 @@ export function proposalCard(card,base,e){
   return `<section class="ws-next" data-proposal-card>
     <strong>${card.people?'Independent proposals':'Editor proposal'}</strong>
     <p dir="auto">${e(card.start)}</p>
+    ${card.privateShot?'<p>Studio will reopen your saved drawings with these controls. The team gets timing directions only.</p>':''}
     ${card.people?groupChoices(card,url,base,e):card.correction?`<p>This answer was questioned. <a href="${base}/workspace/${card.correction}">Open correction →</a></p>`:
       card.receipt?`<p><strong>${e(card.pick)}</strong></p>
         <a class="ws-run" href="${url}&amp;answer=${card.receipt}" data-try-edit>Try this edit beside the original →</a>`:
@@ -104,6 +105,10 @@ export function editorRequest(){
       </details>
       <div data-ed="shared" class="rl-excerpts" hidden></div>
       <label>Your goal<textarea rows="3" dir="auto" data-ed="goal"></textarea></label>
+      <div data-ed="view-art" hidden>
+        <label class="rl-check" data-ed="link"><input type="checkbox" data-ed="keep-art">Reopen these saved drawings when I compare edits</label>
+        <small data-ed="private"></small>
+      </div>
       <div data-ed="drawing" hidden>
         <p class="rl-note">These are directions for private drawings. Only the goals, timings and text you choose go to the team.</p>
         <label class="rl-check"><input type="checkbox" data-ed="counts">Add the line below to everyone’s goal</label>
