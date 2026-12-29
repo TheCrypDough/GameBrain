@@ -1,3 +1,4 @@
+import {optionSummary} from './precise-page.mjs';
 import {localDefaultName,specialistModelName} from '../subscriptions/page.mjs';
 import {promised} from './deliverable.mjs';
 import {craftId} from './crafts/index.mjs';
@@ -49,8 +50,9 @@ export function callContent(desk,base,e){
     </nav>
     <div><p class="ws-kicker">${jobs.length} assignments · ${groups.length} ${groups.length===1?'group':'groups'}</p>
       <h1>Studio call</h1>
-      <p>Ask across departments. Each specialist gets the same brief and returns their own proposal.</p></div>
+      <p>${crew.options?'Each specialist weighs the same alternatives independently. Read their reasons together in Crew desk.':'Ask across departments. Each specialist gets the same brief and returns their own proposal.'}</p></div>
     <p class="sc-brief" data-dc-brief dir="auto">${e(crew.brief)}</p>
+    ${optionSummary(crew.options,e)}
     <p role="status" data-dc-restored hidden></p>
     <div class="dc-layout">
       <aside tabindex="-1" data-dc-review>

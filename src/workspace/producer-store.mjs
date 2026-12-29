@@ -14,7 +14,7 @@ import {clientAssignments} from '../subscriptions/routing.mjs';
 import {fingerprint,isSubscription} from '../subscriptions/host.mjs';
 import {studioWorkReview} from '../creative-review.mjs';
 import {specialistMessageLimit} from '../specialist-conversations.mjs';
-import {standard,prepared,workflowMessage} from './store.mjs';
+import {individualPlan,standard,prepared,workflowMessage} from './store.mjs';
 import {workflows as templates} from './workflows.mjs';
 import {stepLimit} from './paths.mjs';
 import {inLineup} from './lineup-transaction.mjs';
@@ -66,6 +66,7 @@ export function producerDesk(db,write,project,workflows,missions){
       return {role,name:findSpecialist(role).name,method:roleSkill(role).pin,
         model,online,missing:!!missing,defaultModel:model?null:runner.configuredLocalModel??null};
     }
+    const options=workflows.staff.options(p,id);
     const {batches,waiting}=pendingTransfers(db,p,id);
     const rows=lineup.rows.map(({position,key,work})=>{
       const display=work?.title??(key.startsWith('@')?findSpecialist(key.slice(1)).name:templates.get(key).title);
@@ -79,7 +80,10 @@ export function producerDesk(db,write,project,workflows,missions){
       }
       if(work?.decision==='complete')return {...named,finished:true};
       let plan;
-      try{plan=work?workflows.open(p,work.id).plan:standard(key,lineup.brief,media);}
+      try{
+        plan=work?workflows.open(p,work.id).plan:options?
+          individualPlan(key.slice(1),lineup.brief,false,options):standard(key,lineup.brief,media);
+      }
       catch(error){
         if(error instanceof StudioError)return {...named,issue:error.message};
         throw error;

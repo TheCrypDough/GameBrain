@@ -5,6 +5,16 @@ import {workflows} from './workflows.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {selectedOption} from './precise.mjs';
 
+export function exactComparison({entry,correctable},thread,task){
+  if(!thread.sameOptions||task.contribution?.shape!=='compareRequest')return {};
+  const {need,brief}=entry.plan;
+  const answer=task.contribution.fields;
+  if(answer.optionA!==need?.optionA||answer.optionB!==need?.optionB)return {};
+  const pick=selectedOption(need,answer.pick);
+  return pick?{comparison:{brief,pick,optionA:need.optionA,optionB:need.optionB,
+    correctable:!entry.revised&&correctable?.space>0}}:{};
+}
+
 // Each slot contributes the most recent structured response per specialist
 // in the workflow's recent discussions. Forwarded inputs are not new work.
 export function lineupReplies(lineup,details){
@@ -19,13 +29,8 @@ export function lineupReplies(lineup,details){
         const fields=sourceParts({entry:{plan:{}},threads:[{...thread,tasks:[task]}]});
         if(!fields.length)continue;
         delivered.add(task.role);
-        const {need,brief}=entry.plan;
-        const answer=task.contribution.fields;
-        const pick=thread.sameOptions&&task.contribution.shape==='compareRequest'&&
-          answer.optionA===need.optionA&&answer.optionB===need.optionB&&selectedOption(need,answer.pick);
         groups.push({position,title:work.title,workflow:work.id,role:task.role,
-          ...(pick&&{comparison:{brief,pick,optionA:need.optionA,optionB:need.optionB,
-            correctable:!entry.revised&&correctable?.space>0}}),
+          ...exactComparison({entry,correctable},thread,task),
           parts:fields.map(part=>({...part,source:{lineup:lineup.id,position,workflow:work.id}}))});
       }
     }

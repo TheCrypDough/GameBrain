@@ -1,4 +1,5 @@
 import {roleSearch} from '../crew-search.mjs';
+import {preciseControls} from './precise-client.mjs';
 import {invitations,readList} from './staff-list.mjs';
 
 export function staffDesk({form,path,key,request,element,button,issue}){
@@ -30,6 +31,7 @@ export function staffDesk({form,path,key,request,element,button,issue}){
     sections.push({names,group,all,none,count:group.querySelector('[data-sc-count]')});
   }
   let dirty=false,busy=false,saved=false,matched='',omitted=new Set(),lines=[];
+  const alternatives=preciseControls(form,get('task'),()=>{dirty=true;refresh();});
   const selected=()=>[...seats.values()].filter(r=>r.box.checked);
   const label=id=>seats.get(id).name;
   const stale=()=>list.value.trim()!==matched;
@@ -104,11 +106,12 @@ export function staffDesk({form,path,key,request,element,button,issue}){
     const missing=coverage(ids);
     options(ids);
     showGroups();
-    save.disabled=stale()||people===0||busy;
+    const {valid}=alternatives();
+    save.disabled=stale()||people===0||busy||!valid;
     const councils=chosen.length-people;
     const count=people+' '+(people===1?'person':'people')+(councils?' · '+councils+' for review':'');
     get('total').textContent=count+(stale()?' · Match the changed list first':
-      missing?' · '+missing+' unmatched':people?' · Ready to plan':' · Select a person');
+      !valid?' · Complete both options':missing?' · '+missing+' unmatched':people?' · Ready to plan':' · Select a person');
     return missing;
   }
   function match(clear){
@@ -152,7 +155,7 @@ export function staffDesk({form,path,key,request,element,button,issue}){
     if(event.target===filter||event.target===search)return;
     dirty=true;
     if(event.target===list){
-      save.disabled=stale()||!selected().some(r=>!r.review);
+      save.disabled=stale()||!selected().some(r=>!r.review)||!alternatives().valid;
       if(stale())get('total').textContent='Match your updated list to continue';
       else refresh();
     }
@@ -162,12 +165,13 @@ export function staffDesk({form,path,key,request,element,button,issue}){
     if(save.disabled||stale()||busy)return;
     const chosen=selected();
     const people=chosen.filter(r=>!r.review).map(r=>r.id),reviews=chosen.filter(r=>r.review).map(r=>r.id);
-    if(!people.length)return;
+    const {valid,selection:{need}}=alternatives();
+    if(!people.length||!valid)return;
     busy=true;
     error.textContent='';
     form.inert=true;
     try{
-      const result=await request(path+'/lineups',{kind:'staff',request:key,people,reviews,
+      const result=await request(path+'/lineups',{kind:'staff',request:key,people,reviews,...(need&&{options:need}),
         title:get('title').value,brief:get('brief').value});
       if(typeof result?.id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(result.id))
         throw Error('Incomplete save receipt. Try saving again to recover the same crew.');

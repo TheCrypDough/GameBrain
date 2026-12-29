@@ -192,7 +192,7 @@ function soloBrief(view,base,e){
   const {title,jobs,test,brief,goal}=source;
   const lesson=individualPlan(solo,brief,true);
   const teaching=!view.lineup&&!!(view.coaching&&!view.coaching.work||copy&&previous.plan.teach);
-  const need=copy&&!view.lineup?previous.plan.need:view.coaching?.need;
+  const need=copy&&!view.lineup?previous.plan.need:view.assignedOptions??view.coaching?.need;
   const notes=plan=>[plan.goal,plan.test,title+' · '+plan.jobs[0][1]].join('\n');
   const fixed=notes({goal,test,jobs});
   const choices=(rows,check)=>`<ol>${rows.map(([,label,,guide],i)=>`<li><span class="ws-counter">${pad(i+1)}</span>
@@ -210,7 +210,9 @@ function soloBrief(view,base,e){
       <p data-ws-summary-focused hidden></p>
       ${chooseParts(view,base,e)}
       <form method="post" data-ws-solo="${e(solo)}" data-ws-parent="${previous?.id??''}" data-ws-max="${specialistMessageLimit}" data-ws-fixed="${e(fixed)}">
-        ${view.lineup?'':`<label class="ws-purpose">How can I help?
+        ${view.assignedOptions?`<p class="ws-caption">This crew compares the same alternatives. Restaff a copy to change them.</p>
+          <select hidden data-ws-purpose aria-label="Response" data-person="${e(title)}"><option value="compare" selected>Compare two options</option></select>
+          ${timingBox(need,false,e,true)}`:view.lineup?'':`<label class="ws-purpose">How can I help?
           <select data-ws-purpose data-person="${e(title)}" data-teaching="${e(notes(lesson))}">
             <option value="work"${teaching||need?'':' selected'}>Make a proposal</option>
             <option value="teach"${teaching?' selected':''}>Teach me</option>
@@ -233,7 +235,7 @@ function soloBrief(view,base,e){
     <div class="ws-list"><h2>What to expect</h2>
       <div data-ws-lesson-work${teaching||need?' hidden':''}>${choices(specialty(solo),test)}</div>
       <div data-ws-lesson-teach${teaching?'':' hidden'}>${choices(lessonFields.slice(0,3),lesson.test)}</div>
-      ${view.lineup?'':Object.entries(answerKinds).map(([kind,rule])=>`<div data-ws-lesson-${kind} hidden>${choices(rule.fields.slice(kind==='compare'?2:0,kind==='compare'?5:3),rule.test)}</div>`).join('')}
+      ${view.lineup&&!view.assignedOptions?'':Object.entries(answerKinds).map(([kind,rule])=>`<div data-ws-lesson-${kind} hidden>${choices(rule.fields.slice(kind==='compare'?2:0,kind==='compare'?5:3),rule.test)}</div>`).join('')}
       <a href="${base}/workspace?person=${e(solo)}">See team workflows with this person →</a>
     </div>
   </section>`;
@@ -386,6 +388,7 @@ function detail(view,base,e){
       ${plan.meeting?.all?`<a href="${base}/workspace?meeting=${id}">Edit the meeting question</a>`:
         `<a href="${url}">${plan.need?.type==='compare'?'Edit a copy of these options':plan.need?.type==='review'?'Edit a copy of this case':plan.locks?plan.sequence?'Edit without connections or fixed fields':'Edit without fixed fields':plan.sequence?'Edit a copy without connections':'Edit a copy'}</a>`}
       ${!entry.revised&&details.correctable?.space?'<a href="#correct-brief">Correct an assumption</a>':''}
+      ${plan.need?.type==='compare'?`<a href="${base}/workspace/lineups?panel=${id}" data-ws-panel>Ask a crew the same question →</a>`:''}
       ${details.threads.length?`<a href="#team-work">Crew replies (${details.threads.reduce((n,t)=>n+t.tasks.filter(r=>r.state==='completed').length,0)})</a>`:''}
       ${view.reviews?.length?'<a href="#draft-reviews">Draft reviews</a>':''}
       ${!plan.meeting?`<a href="${base}/workspace?meeting=${id}">Discuss with department heads</a>`:''}

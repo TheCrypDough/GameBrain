@@ -1,3 +1,4 @@
+import {optionSummary} from './precise-page.mjs';
 import {briefingDesk} from './crew-desk-page.mjs';
 import {collaborationPage} from './crew-work-page.mjs';
 import {assemble,crewBoard} from './staff-page.mjs';
@@ -168,6 +169,7 @@ function current(entry,base,e,parent){
     <div class="ws-top">
       <p class="ws-kicker">${e(labels[entry.kind])} · ${count} people</p>
       <h1 dir="auto">${e(entry.title)}</h1><p class="ws-pre" dir="auto">${e(entry.brief)}</p>
+      ${optionSummary(entry.options,e)}
       <div class="ws-line">
         <a class="ws-main" data-ln-producer href="${base}/workspace/lineups?room=${id}">Producer room →</a>
         ${rows.some(r=>r.work?.mission)?`<a class="ws-run" href="?replies=${id}">Crew replies</a>`:''}

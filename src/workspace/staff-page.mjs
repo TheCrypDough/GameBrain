@@ -6,6 +6,7 @@ import {departments} from './staff-store.mjs';
 import {promised} from './deliverable.mjs';
 import {craftId} from './crafts/index.mjs';
 import {briefLimit} from './suggest.mjs';
+import {sharedQuestion,optionSummary} from './precise-page.mjs';
 
 const councils=[
   {id:'judges',name:'Council of Judges',focus:'Compare selected answers against your goal and flag disagreements.'},
@@ -32,13 +33,13 @@ function section({name,people,lead},base,e,review=false){
 }
 
 const home=base=>`<a href="${base}/workspace/lineups">← Team lineups</a>`;
-export function assemble({copy},base,e){
+export function assemble({copy,solo},base,e){
   const ids=copy?[...copy.parts.flatMap(part=>part.steps.map(key=>key.slice(1))),...copy.reviews]:[];
   return `<form class="sc-desk" data-sc-form data-sc-terms="${e(JSON.stringify(briefTerms))}"
     data-sc-people="${e(JSON.stringify(ids))}" autocomplete="off">
     <div class="ws-line ws-between">${home(base)}<a href="${base}/workspace?meeting=1">Meet the leads →</a></div>
-    <h1>${copy?'Restaff this crew':'Assemble a crew'}</h1>
-    <p>${copy?'This makes a separate crew. The original keeps all its assignments.':
+    <h1>${solo?'Ask a crew':copy?'Restaff this crew':'Assemble a crew'}</h1>
+    <p>${solo?'Choose people for a fresh opinion. The original specialist is selected. Check the brief and options before sharing. Prior replies, corrections and handoff notes stay behind.':copy?'This makes a separate crew. The original keeps all its assignments.':
       'Start with a list of skills or pick people by department. Each person gets an independent assignment.'}</p>
     <div class="sc-intake">
       <div class="sc-column">
@@ -53,6 +54,7 @@ export function assemble({copy},base,e){
         <label>Crew name<input data-sc-title required maxlength="52" value="${e(copy?.title??'')}" placeholder="Opening sequence"></label>
         <label>Shared brief<textarea data-sc-brief rows="4" required maxlength="${briefLimit}"
           placeholder="What should this crew make? Include a constraint and what success looks like.">${e(copy?.brief??'')}</textarea></label>
+        ${sharedQuestion('data-sc-task',copy?.options,e,!!copy?.options)}
         <p class="ws-caption">The Producer can share this brief with the people you choose. Saving creates private lineups. No agents run yet.</p>
       </div>
     </div>
@@ -93,6 +95,7 @@ export function crewBoard(crew,base,e,links,progress){
     <div><p class="ws-kicker">Saved crew · ${size} individual ${size===1?'assignment':'assignments'}</p>
       <h1 dir="auto">${e(title)}</h1></div>
     <p class="sc-brief" dir="auto">${e(brief)}</p>
+    ${optionSummary(crew.options,e)}
     ${crewStatus(crew,progress,base)}
     ${connectedPlans(crew,links,base,e)}
     <p>Use Studio call to ask people across departments for independent proposals. Plan a collaboration for connected work. In Crew desk, compare their replies and bring the parts you choose to a lead.</p>
@@ -103,7 +106,7 @@ export function crewBoard(crew,base,e,links,progress){
       ${teamStatus(progress.groups[index])}
       <details><summary>Individual assignments</summary>
         <ol>${steps.map((k,i)=>`<li><a href="${homePath}?open=${id}#team-step-${i+1}">${e(findSpecialist(k.slice(1)).name)}</a>
-          <small>${e(promised(craftId(k.slice(1))))}</small>${assignmentStatus(progress.groups[index],i,base)}</li>`).join('')}</ol></details>
+          <small>${crew.options?'Compare both options, explain the trade-off and suggest a test.':e(promised(craftId(k.slice(1))))}</small>${assignmentStatus(progress.groups[index],i,base)}</li>`).join('')}</ol></details>
       <div class="ws-line"><a href="?room=${id}" class="ws-run">Producer room</a>
         <a href="?open=${id}">Lineup</a><a href="?replies=${id}">Crew replies</a></div>
     </article>`).join('')}</div>

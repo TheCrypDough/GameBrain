@@ -31,7 +31,14 @@ test('staffing separates jobs, handles instructions across lines and leaves the 
   assert.equal(extra.get('film-director'),'creative-director');
   assert.equal(extra.get('live-ai-character-engineer'),'npc-behavior-engineer');
   assert.deepEqual([...read('cartoon, 3D animation, hyperrealism, anime, futurism').ids],
-    ['cel-animator','animator','lighting-artist','animation-layout-artist','concept-artist']);
+    ['cartoon-performance-animator','animator','photoreal-integration-supervisor','anime-episode-director','futurist-designer']);
+  assert.deepEqual([...read('Pixar, stop motion, paper cutout, motion graphics').ids],
+    ['feature-animation-director','stop-motion-animator','paper-cutout-animator','motion-graphics-designer']);
+  const style=read('Futurism\nHyperrealism\nNo lighting');
+  const suggested=invitations(style.ids,style.omitted);
+  assert.equal(suggested.get('concept-artist'),'futurist-designer');
+  assert.equal(suggested.get('compositor'),'photoreal-integration-supervisor');
+  assert.ok(!suggested.has('lighting-artist'));
   assert.deepEqual([...read('AI NPCs\nno live AI').ids],[]);
   assert.throws(()=>read('role\n'.repeat(301)));
   for(const {id} of roles){
@@ -94,6 +101,45 @@ test('all departments fit the Producer and preserve a separate skill and return 
       assert.equal(expectedShape(plan.key,role,plan.jobs[0][1]),craftId(role));
     }
   }
+});
+
+test('every department can weigh a saved pair without scheduling work or changing open crews',t=>{
+  const s=openStudio(':memory:');
+  t.after(()=>s.close());
+  const p=create(s),other=create(s),{staff,lineups}=s.workflows;
+  const options={type:'compare',optionA:'A'.repeat(144),optionB:'B'.repeat(144)};
+  const request={...data(),people:roles.map(r=>r.id),options,brief:'q'.repeat(420)};
+  for(const invalid of [null,{}, {type:'choice'},{...options,optionB:options.optionA},{...options,draft:'private'}]){
+    assert.throws(()=>staff.save(p,{...request,options:invalid}),{status:400});
+  }
+  const id=staff.save(p,request);
+  assert.equal(staff.save(p,request),id);
+  const {options:_,...plain}=request;
+  assert.throws(()=>staff.save(p,plain),{status:409});
+  assert.throws(()=>staff.save(p,{...request,options:{...options,optionA:'New'}}),{status:409});
+  const crew=staff.open(p,id);
+  assert.deepEqual(crew.options,options);
+  assert.deepEqual(staff.latest(p).map(r=>({...r})),[{id,title:request.title}]);
+  const runner={validateTask(){}};
+  const call=s.producer.call.open(p,id,runner);
+  assert.equal(call.groups.flatMap(g=>g.jobs).length,roles.length);
+  for(const part of crew.parts){
+    assert.deepEqual(staff.options(p,part.id),options);
+    assert.equal(staff.options(other,part.id),undefined);
+    assert.ok(lineups.open(p,part.id).rows.every(row=>!row.work));
+    const {rows}=s.producer.room(p,part.id,runner);
+    for(const {work,plan,key,crew,message,receive} of rows){
+      assert.ok(!work&&receive);
+      assert.equal(message.crew.length,1);
+      assert.equal(crew[0].role,key.slice(1));
+      assert.deepEqual(plan.need,options);
+      assert.ok(message.question.includes(options.optionA)&&message.question.includes(options.optionB));
+      assert.ok(message.question.length<=1600);
+    }
+  }
+  assert.equal(s.missions.list(p,10).length,0);
+  const open=staff.save(p,data());
+  assert.ok(!Object.hasOwn(staff.open(p,open),'options'));
 });
 
 test('a crew cannot carry arbitrary jobs, pasted text or unknown roles into an assignment',t=>{

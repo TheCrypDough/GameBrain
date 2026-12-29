@@ -1,3 +1,4 @@
+import {pairControls} from './collect-client.mjs';
 import {preciseControls,preciseEdited} from './precise-client.mjs';
 import {roleSearch} from '../crew-search.mjs';
 
@@ -11,6 +12,10 @@ export function crewDeskClient({panel,path,key,request,button,element,issue}){
     node,fields:group.dataset.bdGroup+' '+node.textContent,mark:getMark(node),items:[...node.querySelectorAll('[data-bd-pick]')]
   }))}));
   const selected=()=>picks.filter(p=>p.checked);
+  const showPairs=pairControls(panel,picks,update,()=>{
+    to.focus({preventScroll:true});
+    form.scrollIntoView({block:'start'});
+  });
   const choosing=()=>to.value==='meeting';
   const answer=preciseControls(panel,get('wish'),invalidate);
   const url=path+'/lineups';
@@ -56,6 +61,7 @@ export function crewDeskClient({panel,path,key,request,button,element,issue}){
   }
   function update(){
     const checked=selected();
+    showPairs(checked);
     for(const input of picks)input.disabled=!input.checked&&checked.length>=6;
     const total=checked.length;
     get('count').textContent=total?total+' of 6 details selected':'Pick up to six details from the replies.';

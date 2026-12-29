@@ -30,6 +30,13 @@ export function lineupView(store,project,query){
     valid(query.size===1);
     return {connect:staff.open(p,query.get('connect'))};
   }
+  if(query.has('panel')){
+    valid(query.size===1);
+    const {plan}=store.workflows.open(p,query.get('panel'));
+    valid(plan.key==='solo'&&plan.need?.type==='compare');
+    return {assemble:{solo:true,copy:{parts:[{steps:['@'+plan.jobs[0][0]]}],reviews:[],
+      title:'Second opinions',brief:plan.brief,options:plan.need}}};
+  }
   if(query.has('crew')||query.has('staff')){
     valid(query.size===1);
     if(query.has('crew')){
@@ -62,7 +69,7 @@ export function lineupView(store,project,query){
   if(id!==null||copy!==null){
     valid(query.size===1);
     const entry=lineups.open(p,id??copy);
-    if(id!==null)return {entry,crewParent:staff.parent(p,id)};
+    if(id!==null)return {entry:{...entry,options:staff.options(p,id)},crewParent:staff.parent(p,id)};
     return {copy:entry,kind:entry.kind,title:entry.title,piece:entry.piece};
   }
   if(kind!==null)valid(Object.hasOwn(labels,kind)&&query.size===1);
@@ -83,6 +90,6 @@ export function draftStep(book,p,query){
   valid(row);
   const {key,work}=row,previous=query.get('from');
   if(previous!==null)valid(lineup.rows.some(other=>other.position<position&&other.work?.id===previous));
-  return {lineup,position,stage:{id,position,base:work?.id??null},
+  return {lineup,position,assignedOptions:book.staff.options(p,id),stage:{id,position,base:work?.id??null},
     ...(key.startsWith('@')?{solo:key.slice(1)}:{key})};
 }
