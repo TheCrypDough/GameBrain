@@ -2,7 +2,7 @@ import {actions,cast,expressions,samples} from './blocking.mjs';
 import {angles,possession} from './duet.mjs';
 import {palettes} from './study.mjs';
 
-export function poseDialog(e){
+export function poseDialog(e,team=false){
   const options=map=>Object.entries(map).map(([value,row])=>
     `<option value="${value}">${e(Array.isArray(row)?row[0]:row)}</option>`).join('');
   return `<dialog data-performer class="ce-direct" aria-labelledby="ce-perform-title">
@@ -25,8 +25,19 @@ export function poseDialog(e){
           <button type="button" data-act="undo">Undo</button>
           <button type="button" data-act="reset">Reset poses</button>
           <button type="button" data-act="exchange">Try a handoff</button>
+          <button type="button" data-act="meet" hidden>Bring hands together</button>
         </div>
         <p data-act="from"></p>
+        ${team?`<div class="ce-people" data-act="directions" hidden>
+          <div data-act="differences" hidden><p data-act="disputed"></p>
+            <button type="button" data-act="use-brief">Try these choices from the brief</button>
+          </div>
+          <details data-act="decisions">
+            <summary>Who proposed what</summary>
+            <p>These are the original directions. Your changes stay in this draft. Adding the drawings leaves the team replies intact.</p>
+            <div data-act="people"></div>
+          </details>
+        </div>`:''}
       </div>
       <div class="ce-directions">
         <fieldset>
@@ -72,6 +83,7 @@ export function poseDialog(e){
         <label>Start from another sequence
           <select data-act="starter">
             <option value="sheet">Current exposure sheet</option>
+            ${team?'<option value="team">Original team performance</option>':''}
             ${options(samples)}
           </select>
         </label>

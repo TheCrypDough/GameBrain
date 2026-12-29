@@ -844,6 +844,40 @@ test('a playable decision uses private settings, six distinct handoffs and only 
   assert.deepEqual(errors,[]);
 });
 
+test('a timed pair comes from all six specialists in the same finished assignment',async t=>{
+  const {s,p,runner,worker,packets}=await localCrewHost(t,'duet',false,'yolo',data=>{
+    if('timing' in data)data.timing={fps:24,poses:[{name:'Listen',hold:3},{name:'Reach',hold:6},{name:'Wave',hold:9}]};
+    if('second' in data)data.second='Kitten';
+    if('reaction' in data)Object.assign(data,{reaction:'Blink',delay:'Wait a drawing'});
+    if('end' in data)data.end='Partner close-up';
+  });
+  const id=s.workflows.lineups.save(p,{request:randomUUID(),kind:'custom',piece:null,title:'Scene',
+    steps:['duet','@continuity-editor'],brief:'Blue hour. The courier passes the letter to the kitten.'});
+  const room=()=>s.producer.room(p,id,runner);
+  const {rows}=room();
+  s.producer.submit(p,{lineup:id,request:randomUUID(),teams:[
+    {position:1,stamp:rows[0].connected.stamp,method:'ordered'}
+  ]},runner);
+  const work=room().rows[0].work;
+  const takes=()=>s.cels.view(p,null,work.id).crew.suggestions;
+  assert.deepEqual(takes(),[]);
+  for(let i=0;i<16&&await worker.tick();i++)await runner.stop();
+  assert.equal(room().rows[0].progress.state,'ready');
+  const [take]=takes();
+  assert.equal(take.mission,work.mission);
+  assert.equal(take.pair.people.length,6);
+  assert.equal(take.pair.take.prop,'none');
+  assert.equal(take.pair.patch.prop,'letter');
+  assert.equal(take.pair.patch.theme,'night');
+  assert.deepEqual(take.pair.patch.holders,['lead','crossing','partner']);
+  assert.equal(take.pair.scene.fps,24);
+  assert.deepEqual(take.pair.scene.poses.map(r=>r.hold),[3,6,9]);
+  assert.equal(take.pair.scene.poses[2].reaction,'blink');
+  assert.equal(take.pair.scene.poses[2].angle,'partner');
+  assert.equal(packets.filter(q=>JSON.stringify(q.handoff?.read??[]).includes('fps |')).length,2);
+  assert.equal(s.cels.page(p).rows.length,0);
+});
+
 test('rehearse two connected teams before saving the exact player and level together',async t=>{
   const {s,p,runner,worker}=await localCrewHost(t,'sprites',false,'yolo');
   const id=s.workflows.lineups.save(p,{request:randomUUID(),kind:'custom',piece:null,title:'Draw and run',

@@ -254,6 +254,6 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,d
     const panel=document.querySelector(link.hash);
     (panel.matches('details')?panel:panel.querySelector('details')).open=true;
   };
-  acting({root,get,state,locked:()=>busy||drawing(),apply,stop,notice});
+  acting({root,get,state,proposals,base,locked:()=>busy||drawing(),apply,stop,notice});
   return {update,locked:()=>busy};
 }

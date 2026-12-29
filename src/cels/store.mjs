@@ -1,3 +1,4 @@
+import {pairProposals} from './pair-proposals.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {readClip,exposures} from './model.mjs';
@@ -27,6 +28,7 @@ const summary='id,action_id,version,previous,workflow,name,frames,fps,created_at
 // this workflow. Do not reopen a mutable upstream thread or pull in the
 // rest of the team's messages. Never pair different versions of a reply.
 function suggestionsFor({entry,threads}){
+  if(entry.plan.key==='duet')return pairProposals(threads,entry.plan);
   const solo=entry.plan.key==='solo';
   const kind=solo?'craft-cel-animator':'animation';
   const rows=threads.flatMap(t=>t.tasks.filter(r=>r.role==='cel-animator'&&r.contribution?.shape===kind)
@@ -49,7 +51,7 @@ export function projectCels(db,write,project,workflows){
     if(from===null)return;
     const plan=uuid(from)&&workflows.open(p,from).plan;
     const solo=plan&&plan.key==='solo'&&!plan.teach&&plan.jobs[0][0]==='cel-animator';
-    check(plan&&(plan.key==='cel'||solo),'Choose a Cel Animator assignment or hand-drawn animation workflow.');
+    check(plan&&(plan.key==='cel'||plan.key==='duet'||solo),'Choose a Cel Animator assignment or an animation workflow for one or two performers.');
   }
   function page(p,before=null){
     check(before===null||Number.isSafeInteger(before)&&before>0);
@@ -99,7 +101,7 @@ export function projectCels(db,write,project,workflows){
     origin(p,workflow);
     const info=workflow?workflows.details(p,workflow):null;
     const crew=info?{id:workflow,title:info.entry.plan.title,brief:info.entry.plan.brief,timing:info.entry.plan.timing,
-      solo:info.entry.plan.key==='solo',suggestions:suggestionsFor(info)}:null;
+      solo:info.entry.plan.key==='solo',duet:info.entry.plan.key==='duet',suggestions:suggestionsFor(info)}:null;
     return {saved,history:page(p),crew};
   }
   return {open,page,save,view};

@@ -65,6 +65,7 @@ function direction(crew,base,e){
   return `<details class="ce-block ce-crew" data-cel="planning"${rows.length?' open':''}>
     <summary>Exposure sheet${rows.length?' · Cel Animator ('+rows.length+')':''}</summary>
     <a href="${url}">${crew?'Back to '+e(crew.title):'Meet the animation crew'} ↗</a>
+    ${crew?.duet&&!rows.length?'<p>The team performance needs a complete reply from each of the six original specialists. Check the assignments in the workspace.</p>':''}
     ${crew?.brief?`<p dir="auto">${e(crew.brief)}</p>`:''}
     ${rows.length?`<label>Take<select data-cel="take" disabled>${rows.map((row,i)=>`<option value="${i}">${e(row.prior??((crew.solo?'Solo proposal ':'Proposal ')+(count-i)))}</option>`).join('')}</select></label>
        ${rows.length>1?'<button type="button" data-cel="compare">Compare timing</button>':''}
@@ -104,6 +105,8 @@ export function celContent({project,view,palette},e){
     <div class="ce-breadcrumb"><a href="${path}/workspace">← ${e(project.title)}</a>
       <span aria-hidden="true">/</span><h1>Cel Studio</h1>
       <div class="ce-links"><button type="button" data-cel="direct">Direct poses</button><a href="#moves">Movement</a><a href="#exposure" data-cel="crew">${crew?'Crew notes':'Timing'}</a>
+      ${crew?.duet&&crew.suggestions.length?'<button type="button" class="ce-primary" data-cel="pair">Try team performance</button>':
+        `<a href="${path}/workspace?job=duet">Two-actor team</a>`}
       <a href="#versions">Actions</a><a href="${path}/levels?designer=new">Direct a player</a><a data-cel="game" hidden>Play in a level</a><a href="#export">Export</a>
         ${action('focus','Focus on the desk')}</div>
     </div>
@@ -159,7 +162,7 @@ export function celContent({project,view,palette},e){
       ${files()}
     </div>
     ${crew?.suggestions.length>1?compareTakes():''}
-    ${poseDialog(e)}
+    ${poseDialog(e,crew?.duet&&crew.suggestions.length)}
   </div><script type="module" src="/cels/client.mjs"></script>`;
 }
 

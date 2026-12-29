@@ -4,13 +4,34 @@ import {drawCast} from './cast-drawing.mjs';
 import {renderer,setSize} from './paint.mjs';
 import {exposures} from './model.mjs';
 
-export function acting({root,get,state,locked,apply,stop,notice}){
+function authors(container,base,proposal){
+  const note=(tag,text)=>{
+    const item=document.createElement(tag);
+    item.dir='auto';
+    item.textContent=text;
+    return item;
+  };
+  const people=proposal.pair.people.map(person=>{
+    const link=note('a',person.name+' ↗');
+    link.href=base+'/missions/'+proposal.mission+'#task-'+person.task;
+    link.target='_blank';link.rel='noopener';
+    const box=document.createElement('div');
+    box.append(link);
+    for(const row of person.directions)
+      box.append(note('p',row.label+(row.fixed?' · Creator':'')+' — '+row.text));
+    box.append(note('p','Try it — '+person.check));
+    return box;
+  });
+  container.replaceChildren(...people);
+}
+
+export function acting({root,get,state,proposals,base,locked,apply,stop,notice}){
   const dialog=root.querySelector('[data-performer]');
   const el=key=>dialog.querySelector('[data-act="'+key+'"]');
   const strip=el('strip'),screen=el('screen'),draw=renderer();
   const sceneKeys=['actor','theme','prop','scenery','partner'];
   const keys=['action','face','flip','x','lift','note','hold','reaction','emotion','turn','across','elevation','angle','holder'];
-  let source,plan,sheet,index,kind,art,raf,take,edit;
+  let source,plan,sheet,index,kind,art,raf,take,edit,proposal;
   const stack=[];
   const pause=()=>{
     cancelAnimationFrame(raf);
@@ -67,7 +88,16 @@ export function acting({root,get,state,locked,apply,stop,notice}){
       if(key==='scenery')el(key).checked=take.scenery;
       else el(key).value=take[key];
     }
-    el('from').textContent=kind==='sheet'?
+    if(el('directions'))el('directions').hidden=kind!=='team';
+    if(kind==='team'){
+      const {turn,answer,advice,change,cut,take:original,conflicts}=proposal.pair;
+      el('from').textContent=['Starting direction · '+change,
+        'Original turn at drawing '+turn+' · Partner reacts at '+answer+'.',cut,...advice,
+        original.scenery&&el('scenery').disabled?'Keeping the backdrop of this action.':''].filter(Boolean).join(' ');
+      el('differences').hidden=!conflicts.length;
+      el('disputed').textContent=conflicts.map(row=>row.label+' · '+row.team+' from team, '+row.brief+' suggested by brief').join(' / ');
+      authors(el('people'),base,proposal);
+    }else el('from').textContent=kind==='sheet'?
       'From your exposure sheet. Check the movement matched to each note. Edits here leave the original sheet intact.':
       'Practice sequence. You can replace each pose, move it and change how long it lasts.';
     const buttons=plan.poses.map((row,i)=>{
@@ -87,6 +117,7 @@ export function acting({root,get,state,locked,apply,stop,notice}){
     const pair=take.partner!=='none';
     el('second').hidden=!pair;
     el('handover').hidden=take.prop==='none';
+    el('meet').hidden=!pair||take.prop==='none'||!rows.some(r=>r.holder==='crossing');
     const out=el('message');
     const {fps}=plan;
     const {frames}=exposures(plan);
@@ -120,6 +151,16 @@ export function acting({root,get,state,locked,apply,stop,notice}){
     screen.hidden=!art;
   }
   function start(next){
+    if(next==='team'){
+      if(kind)remember();
+      kind=next;
+      index=0;
+      plan=structuredClone(proposal.pair.scene);
+      take={...proposal.pair.take};
+      if(el('scenery').disabled)take.scenery=false;
+      readings();
+      return;
+    }
     const proposed=blocking(next==='sheet'?sheet:samples[next][1]);
     if(kind)remember();
     kind=next;
@@ -132,12 +173,15 @@ export function acting({root,get,state,locked,apply,stop,notice}){
     }
     readings();
   }
-  function open(requireSheet){
+  function open(requireSheet,team=false){
     if(locked())return;
     stop();
     const current=get('plan').value.trim();
     if(requireSheet&&!current){notice('Enter a timing sheet or choose a proposal.');get('plan').focus();return;}
-    if(source!==state().clip||sheet!==current||!plan){
+    const selected=get('pair')?proposals[Number(get('take').value)]:null;
+    if(source!==state().clip||sheet!==current||!plan||proposal!==selected){
+      proposal=selected;
+      if(el('decisions'))el('decisions').open=false;
       source=state().clip;
       sheet=current;
       stack.length=0;
@@ -150,12 +194,14 @@ export function acting({root,get,state,locked,apply,stop,notice}){
       if(el('scenery').disabled)take.scenery=false;
       el('starter').options[0].disabled=!current;
       setSize(screen,source.size,1140);
-      try{start(current?'sheet':'catch');}
+      try{start(team?'team':current?'sheet':'catch');}
       catch(error){
         if(requireSheet){notice(error.message);get('plan').focus();return;}
         start('catch');
         el('from').textContent=error.message+' Showing practice poses instead.';
       }
+    }else if(team&&kind!=='team'){
+      start('team');
     }else if(requireSheet&&kind!=='sheet'){
       try{start('sheet');}catch(error){notice(error.message);get('plan').focus();return;}
     }else readings();
@@ -185,6 +231,18 @@ export function acting({root,get,state,locked,apply,stop,notice}){
     readings();
     select(index,true);
   };
+  el('meet').onclick=()=>{
+    const row=plan.poses[index].holder==='crossing'?index:plan.poses.findIndex(r=>r.holder==='crossing');
+    if(row<0)return;
+    remember();
+    index=row;
+    const pose=plan.poses[index];
+    if(Object.values(actions).includes(pose.note))pose.note='Reach';
+    Object.assign(pose,{action:'reach',reaction:'reach',flip:false,turn:false,x:12,across:-12,
+      lift:0,elevation:0,angle:'both'});
+    readings();
+    el('message').textContent='Hands meet in a two shot at drawing '+(index+1)+'. The timing and expressions are unchanged.';
+  };
   el('drop').onclick=()=>{
     if(plan.poses.length<=1)return;
     remember();
@@ -201,6 +259,23 @@ export function acting({root,get,state,locked,apply,stop,notice}){
   el('exchange').onclick=()=>start('exchange');
   el('reset').onclick=()=>start(kind);
   el('play').onclick=play;
+  if(get('pair')){
+    get('pair').onclick=()=>open(false,true);
+    el('use-brief').onclick=()=>{
+      const {patch}=proposal.pair;
+      if(!patch)return;
+      if(patch.holders&&plan.poses.length!==patch.holders.length){
+        el('message').textContent='The number of drawings changed. Set each prop position by hand or reset the team take.';
+        return;
+      }
+      remember();
+      if(patch.prop)take.prop=patch.prop;
+      if(patch.theme)take.theme=patch.theme;
+      if(patch.holders)plan.poses.forEach((row,i)=>{row.holder=patch.holders[i];});
+      readings();
+      el('message').textContent='Applied suggestions from the brief. Check the drawings or Undo to return.';
+    };
+  }
   get('direct').onclick=()=>open(false);
   get('direct-sheet').onclick=()=>open(true);
   el('add').onclick=()=>{
