@@ -39,6 +39,31 @@ test('staffing separates jobs, handles instructions across lines and leaves the 
   }
 });
 
+test('all saved crews stay searchable across pages by role, title and department without sending the brief',t=>{
+  const s=openStudio(':memory:');
+  t.after(()=>s.close());
+  const p=create(s),other=create(s),{staff}=s.workflows;
+  const early=staff.save(p,{...data(),title:'Old light',brief:'Classified test phrase.'});
+  const newer=Array.from({length:12},(_,i)=>staff.save(p,{...data(),title:'Take '+i,people:['animator']}));
+  staff.save(other,{...data(),title:'Old light'});
+  const search=(query='',before=null)=>staff.browse(p,{kind:'crew-history',query,before});
+  const first=search();
+  assert.deepEqual(first.items.map(c=>c.id),[...newer].reverse());
+  const added=staff.save(p,{...data(),title:'New team',people:['animator']});
+  assert.equal(s.projectActivity(p).lastCrew,added);
+  const result=search('',first.before);
+  assert.equal(result.before,null);
+  assert.deepEqual(result.items.map(r=>r.id),[early]);
+  for(const term of ['oLD','NPC','Cinematics','Writer Editor','ＮＰＣ light']){
+    const response=search(term);
+    assert.deepEqual(response.items.map(r=>r.id),[early]);
+    assert.ok(!JSON.stringify(response).includes('Classified'));
+  }
+  assert.equal(search('Classified').items.length,0);
+  for(const change of [{query:null},{before:'1'},{before:0},{query:'x'.repeat(101)},{path:'try'}])
+    assert.throws(()=>staff.browse(p,{kind:'crew-history',before:null,query:'',...change}),{status:400});
+});
+
 test('all departments fit the Producer and preserve a separate skill and return contract for each selected role',t=>{
   const s=openStudio(':memory:');
   t.after(()=>s.close());

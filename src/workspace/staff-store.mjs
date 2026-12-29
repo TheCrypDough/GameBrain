@@ -4,6 +4,7 @@ import {StudioError,required} from '../studio-fields.mjs';
 import {briefLimit} from './suggest.mjs';
 import {inLineup} from './lineup-transaction.mjs';
 import {stepLimit} from './paths.mjs';
+import {crewHistory} from './crew-history.mjs';
 
 export const staffingSchema=`
   CREATE TABLE IF NOT EXISTS crew_call (
@@ -95,7 +96,7 @@ export function staffing(db,write,project,lineups){
       return call;
     });
   }
-  return {save,open,latest:p=>latest.all(p),parent:(p,id)=>{
+  return {save,open,browse:crewHistory(db,project),latest:p=>latest.all(p),parent:(p,id)=>{
     const call=parent.get(p,id);
     return call&&{...call,reviews:JSON.parse(call.reviews)};
   }};

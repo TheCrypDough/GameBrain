@@ -610,6 +610,47 @@ test('touch preview connects the exact lead recommendations and lets the creator
   assert.deepEqual(errors,[]);
 });
 
+test('open an older team on a phone, follow its finished replies and check a lead review',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:34000},async t=>{
+  const {s,p,crew,heads,input,runner,worker}=await individualRound(t,['animator','controls-designer','editor']);
+  const {staff}=s.workflows;
+  for(let n=0;n<12;n++)staff.save(p,{kind:'staff',title:'Other '+n,brief:'Do not share.',people:['game-writer'],reviews:[],request:randomUUID()});
+  const {page,errors}=await visit(t,s,p,'lineups?crews=1',true,undefined,runner);
+  const get=k=>page.locator('[data-ch-'+k+']');
+  const links=get('results').locator('li a');
+  await get('more').tap();
+  await links.nth(12).waitFor();
+  assert.equal(await links.count(),13);
+  await get('input').fill('animator');
+  await get('state').getByText('Showing 1',{exact:true}).waitFor();
+  assert.equal(await links.count(),1);
+  assert.ok(!page.url().includes('animator'));
+  assert.ok(!(await page.content()).includes('Private question'));
+  await links.first().tap();
+  await get('progress').waitFor();
+  assert.match(await get('progress').innerText(),/3 Replies ready/);
+  assert.equal(await get('next').getAttribute('href'),'/studio/projects/'+p+'/workspace/lineups?desk='+crew);
+  const tools=page.getByRole('button',{name:'Workspace links'});
+  await tools.tap();
+  const menu=page.getByRole('navigation',{name:'Project workspace'});
+  await menu.waitFor();
+  await menu.locator('a').first().press('Escape');
+  assert.ok(await menu.isHidden());
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  const {guests,stamp}=heads.preview(p,{kind:'heads-preview',input});
+  const {id}=heads.save(p,{kind:'heads-save',input,guests,stamp,request:randomUUID()});
+  await page.reload();
+  assert.equal(await get('next').getAttribute('href'),'/studio/projects/'+p+'/workspace/lineups?room='+id);
+  const teams=s.producer.room(p,id,runner).rows.map(({position,stamp})=>({position,stamp,method:'separate'}));
+  s.producer.submit(p,{request:randomUUID(),lineup:id,teams},runner);
+  for(let i=0;i<18&&await worker.tick();i++)await runner.stop();
+  await page.getByText('Refresh status',{exact:true}).tap();
+  await get('next').getByText('Read lead replies').waitFor();
+  await get('next').tap();
+  await page.waitForURL('**/lineups?replies='+id);
+  assert.deepEqual(errors,[]);
+});
+
 test('Lead reviews on a phone invite named guests only after preview and return to the same Producer room',
  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:34000},async t=>{
   const {s,p,crew}=await individualRound(t,['animator','controls-designer']);
