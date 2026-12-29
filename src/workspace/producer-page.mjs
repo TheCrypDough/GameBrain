@@ -72,9 +72,26 @@ function preview({advice,rows},e){
   </details>`;
 }
 
+function comparisons({advice,rows,configured,allowed},e){
+  const steps=advice.compare;
+  const active=allowed&&configured&&rows.every(row=>row.crew.every(person=>!person.missing));
+  const links=steps.map(({position,sources})=>({position,after:{sources}}));
+  return `<section class="pr-advice" data-pr-comparison>
+    <h2>Compare recommendations</h2>
+    <p>Each review starts separately. The following assignments can wait for their named sources.</p>
+    ${steps.map(step=>`<details><summary>${step.position} · ${e(step.recipient)} · ${step.sources.length} answers</summary>
+      <p class="ws-pre">${e(step.reads.join('\n'))}</p></details>`).join('')}
+    ${active?`<button type="button" data-pr-recommend="${e(JSON.stringify(links))}" data-pr-combine>Connect all reviews</button>
+      <button type="button" data-pr-clear hidden>Clear selections</button>
+      <p class="ws-caption">Check the selected handoffs before sending. Starting a review alone leaves it out of this connected run.</p>`:
+      '<p class="ws-caption">Check planning permissions and each model before connecting these steps.</p>'}
+  </section>`;
+}
+
 function recommendation(desk,e){
   const {advice,rows,allowed,configured}=desk;
   if(!advice)return '';
+  if(advice.compare)return comparisons(desk,e);
   const ready=allowed&&configured&&advice.links&&rows.every(r=>!r.crew.some(m=>m.missing)&&!(r.plan.sequence&&r.lead.missing));
   const editable=rows.every(r=>r.stamp);
   return `<section class="pr-advice">

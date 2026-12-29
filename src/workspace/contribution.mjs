@@ -516,6 +516,16 @@ export async function produceContribution({approved,role,skill,work,guides,model
     if(packet.fields.path)packet.fields.path='Give the dependencies and one unknown. No invented tasks, dates, quantities, budget or time estimates.';
     if(packet.fields.check)packet.fields.check='How can the creator observe each step in the order from creatorBrief? Use only the original actions. Never require additional controls to see the result.';
   }
+  if(focus==='choice'&&packet.creatorBrief&&packet.fields.pick){
+    packet.fields.pick='State the concrete action you recommend and its trigger in one short sentence. A reader will see this sentence alone. Never point to another proposal or name its author. If blocked, ask for the one missing detail.';
+  }
+  if(approved.comparePicks&&packet.creatorBrief&&['craft-producer-coordinator','craft-main-studio-agent'].includes(shape)){
+    packet.stage='Answer the creator’s question with one practical direction the team can try. Combine compatible recommendations. Mention a real conflict if there is one. Keep the original order, triggers and any correction. Avoid invented dates and approvals. Do not describe the review process.';
+    const key=shape==='craft-producer-coordinator'?'scope':'intent';
+    if(packet.fields[key])packet.fields[key]='Write an answer that stands on its own. Name the action, what cues it and what the audience will notice. Use the shared details. No process notes or attribution.';
+    if(packet.fields.check)packet.fields.check='Describe a simple comparison the creator can try in the work. Say what to look or listen for. Reading proposals is not a test.';
+    if(packet.fields.handoff)packet.fields.handoff='Give one person a concrete next task grounded in this answer. Never claim it is done.';
+  }
   if(hasDecisions){
     // Keep the exact receiver packet small. Reference the existing fields
     // by label. Source text is never duplicated or promoted to system text.

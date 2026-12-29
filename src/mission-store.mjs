@@ -4232,6 +4232,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               input.canvasQuestion.contribution={role:role.id,shape:reviewDraft.shapes[role.id],shared:part.shared,ask:part.ask,
                 ...(studioWork.startsWith('workflow.')&&reviewDraft.creatorBrief&&part.shared.startsWith(reviewDraft.creatorBrief+'\n')&&{
                   creatorBrief:reviewDraft.creatorBrief,
+                  ...(reviewDraft.comparePicks&&{comparePicks:true}),
                   ...(reviewDraft.creatorCorrection&&part.shared.includes('\n'+reviewDraft.creatorCorrection+'\n')&&{creatorCorrection:reviewDraft.creatorCorrection})}),
                 ...(reviewDraft.locked?.[role.id]&&{fixed:reviewDraft.locked[role.id]}),
                 ...(reviewDraft.omit&&studioWork.startsWith('workflow.')&&{omit:reviewDraft.omit}),

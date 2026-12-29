@@ -5,6 +5,7 @@ export function reviewLeads(root,path,request,issue){
   const ask=el('question'),preview=el('preview'),save=el('save'),accept=el('accept'),error=el('error');
   form.onsubmit=event=>event.preventDefault();
   if(!ask)return;
+  const compare=el('compare');
   const groups=[...form.querySelectorAll('[data-lr-group]')].map(section=>({
     fill:el('fill',section),items:[...section.querySelectorAll('[data-lr-row]')].map(row=>({
       menu:el('choice',row),text:el('text',row),claim:el('claim',row)
@@ -15,7 +16,7 @@ export function reviewLeads(root,path,request,issue){
   const take=()=>choices(fields).map(f=>f.menu.value);
   let draft,busy=false,attempt,leaving=false;
   window.addEventListener('beforeunload',event=>{
-    if(!leaving&&(ask.value!==ask.defaultValue||fields.some(f=>f.menu.value))){
+    if(!leaving&&(compare.checked||ask.value!==ask.defaultValue||fields.some(f=>f.menu.value))){
       event.preventDefault();
       event.returnValue=true;
     }
@@ -51,6 +52,29 @@ export function reviewLeads(root,path,request,issue){
   el('clear').onclick=()=>select(fields,true);
   for(const {menu} of fields)menu.onchange=update;
   ask.oninput=update;
+  compare.onchange=update;
+  const copy=el('copy'),original=el('original').textContent;
+  let previous;
+  function caption(){
+    copy.textContent=previous===undefined?'Use as the shared question':'Restore my question';
+  }
+  copy.onclick=()=>{
+    if(previous===undefined){
+      if(original.length>ask.maxLength){
+        error.textContent='Copy just the part of the original brief that belongs in this question.';
+        return;
+      }
+      previous=ask.value;
+      ask.value=original;
+    }else{
+      ask.value=previous;
+      previous=undefined;
+    }
+    caption();
+    update();
+    ask.focus();
+  };
+  ask.addEventListener('input',()=>{previous=undefined;caption();});
   const canSave=()=>{save.disabled=busy||!draft||draft.guests.length>0&&!accept.checked;};
   accept.onchange=canSave;
   const endpoint=path+'/lineups';
@@ -66,23 +90,27 @@ export function reviewLeads(root,path,request,issue){
     if(busy||preview.disabled)return;
     update();
     lock(true);
-    const input={crew:form.dataset.lr,question:ask.value,take:take()};
+    const input={crew:form.dataset.lr,question:ask.value,take:take(),...(compare.checked&&{compare:true})};
     try{
       const view=await request(endpoint,{kind:'heads-preview',input});
       if(!view?.stamp||!Array.isArray(view.guests)||!view.steps?.length||
         view.steps.reduce((n,t)=>n+t.count,0)!==input.take.length)throw new Error('Check the requests again.');
       const {stamp,guests,steps}=view;
+      if(compare.checked&&!view.compare?.length)throw new Error('Preview the comparisons again.');
+      const cards=[...steps,...(view.compare??[])];
       draft={kind:'heads-save',input,stamp,guests};
-      el('cards').replaceChildren(...steps.map(({recipient,guest,question,count})=>{
+      el('cards').replaceChildren(...cards.map(({recipient,guest,role,question,count,reads},i)=>{
         const card=document.createElement('article'),title=document.createElement('b'),body=document.createElement('p');
-        title.textContent=recipient+(guest?' · Guest':'')+' · '+count+(count===1?' detail':' details');
+        const tag=reads?'Compare recommendations':count+(count===1?' detail':' details');
+        title.textContent=(i+1)+' · '+recipient+((guest||guests.includes(role))?' · Guest':'')+' · '+tag;
+        if(reads)question='Wait for\n'+reads.join('\n')+'\n\nShared question and assignment\n'+question;
         body.dir='auto';body.textContent=question;
         card.append(title,body);
         return card;
       }));
       el('extra').hidden=!guests.length;
       el('review').hidden=false;
-      el('total').textContent=steps.length+(steps.length===1?' request':' requests')+' to review';
+      el('total').textContent=cards.length+(cards.length===1?' request':' requests')+' to review';
       lock(false);canSave();el('total').focus();
     }catch(e){failed(e);}
   };
@@ -97,13 +125,13 @@ export function reviewLeads(root,path,request,issue){
         !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(result.id))
         throw new Error('Missing lineup receipt. Retry to open the same review.');
       leaving=true;
-      location.assign(endpoint+'?room='+result.id);
+      location.assign(endpoint+'?room='+result.id+(draft.input.compare?'#linked':''));
     }catch(e){failed(e);}
   };
   window.addEventListener('pageshow',e=>{
     if(!e.persisted)return;
     if(leaving)form.reset();
-    leaving=false;lock(false);update();
+    previous=undefined;caption();leaving=false;lock(false);update();
   });
   update();
 }

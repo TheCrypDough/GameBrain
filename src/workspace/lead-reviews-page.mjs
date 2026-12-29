@@ -54,7 +54,13 @@ export function reviewContent({crew,reviews,recent},base,e){
         <label>Question for each lead
           <textarea rows="3" maxlength="${briefLimit}" data-lr-question required dir="auto">What would you try first, what do we give up and how could we check the result?</textarea>
         </label>
-        <p>The original brief stays here. Each request carries up to six complete details. Long lists split into separate requests.</p>
+        <details><summary>Use my original brief</summary>
+          <p class="ws-pre" dir="auto" data-lr-original>${e(crew.brief)}</p>
+          <button type="button" data-lr-copy>Use as the shared question</button>
+        </details>
+        <p>Only the question above and the selected details go to each lead. Long lists split into requests of up to six details each.</p>
+        <label class="lr-consent"><input type="checkbox" data-lr-compare>Have the Producer compare recommendations</label>
+        <p>Choose at least two lead requests. Larger reviews use groups, then the Main studio agent compares their results. Check every recipient and the details they will receive below.</p>
         <button type="submit" class="ws-main" data-lr-preview disabled>Preview requests →</button>
         <div data-lr-review hidden>
           <h2 tabindex="-1" data-lr-total></h2>

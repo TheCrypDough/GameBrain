@@ -7,6 +7,7 @@ import {specialistMessageLimit} from '../specialist-conversations.mjs';
 import {chair,main} from './meeting-roles.mjs';
 import {briefLimit} from './suggest.mjs';
 import {stepLimit} from './paths.mjs';
+import {compareReviews} from './lead-comparison.mjs';
 import {sourceKey} from './handoff.mjs';
 import {inLineup} from './lineup-transaction.mjs';
 
@@ -69,7 +70,7 @@ export function leadReviews(db,write,{open,lineups,individualPlan,draft,insert,c
     return {crew:data.crew,reviews:material(data),recent:history.all(p,id)};
   }
   function prepare(p,input){
-    fields(input,'crew','question','take');
+    fields(input,'crew','question','take',...(input?.compare===true?['compare']:[]));
     const {crew,take}=input;
     const question=clean(input.question,'Question',briefLimit);
     check(uuid(crew)&&Array.isArray(take)&&take.length>0&&new Set(take).size===take.length&&
@@ -98,12 +99,21 @@ export function leadReviews(db,write,{open,lineups,individualPlan,draft,insert,c
     }
     current(!remaining.size);
     check(plans.length&&plans.length<=stepLimit,'Choose fewer details for this round. A lineup has up to '+stepLimit+' steps.');
+    const compare=input.compare?compareReviews(plans,question):null;
+    if(compare){
+      const invited=new Set(data.crew.parts.flatMap(p=>p.steps.map(k=>k.slice(1))));
+      const excluded=matchBrief(data.crew.brief).omitted;
+      for(const {role,recipient} of compare){
+        check(!excluded.includes(role)&&!omitted.includes(role),'This request excludes '+recipient+'. Turn off comparisons or change the request.');
+        if(!invited.has(role)&&!guests.includes(role))guests.push(role);
+      }
+    }
     const steps=plans.map(plan=>{
       const id=plan.jobs[0][0];
       return {recipient:name(id),guest:guests.includes(id),count:plan.inputs.length,question:draft(plan).question};
     });
-    const stamp=fingerprint([crew,plans,guests,steps]);
-    return {title:'Lead reviews · '+data.crew.title,plans,question,view:{guests,stamp,steps}};
+    const stamp=fingerprint([crew,plans,guests,steps,...(compare?[compare]:[])]);
+    return {title:'Lead reviews · '+data.crew.title,plans,question,view:{guests,stamp,steps,...(compare&&{compare})}};
   }
   function preview(p,body){
     fields(body,'kind','input');
@@ -114,21 +124,22 @@ export function leadReviews(db,write,{open,lineups,individualPlan,draft,insert,c
     fields(body,'kind','request','input','guests','stamp');
     const {request,input,guests,stamp}=body;
     check(body.kind==='heads-save'&&uuid(request)&&uuid(input?.crew)&&Array.isArray(guests)&&typeof stamp==='string');
-    const signature='heads:'+fingerprint([input,guests,stamp]);
+    const signature=(input.compare?'heads:compare:':'heads:')+fingerprint([input,guests,stamp]);
     return inLineup(db,write,token=>{
       const old=prior.get(p,request);
       if(old){
-        current(old.stamp===signature);
+        current(input.compare?old.stamp?.startsWith(signature+':'):old.stamp===signature);
         return {id:old.id,request};
       }
       const {plans,view,question,title}=prepare(p,input);
       current(view.stamp===stamp&&JSON.stringify(view.guests)===JSON.stringify(guests));
       const id=lineups.save(p,{request,piece:null,kind:'custom',title,brief:question,
-        steps:plans.map(plan=>'@'+plan.jobs[0][0])},token);
+        steps:[...plans.map(plan=>'@'+plan.jobs[0][0]),...(view.compare??[]).map(step=>'@'+step.role)]},token);
+      const tag=view.compare?signature+':'+fingerprint([plans,view.compare]):signature;
       for(const [i,plan] of plans.entries()){
         const parent=plan.inputs[0].source.workflow;
         const entry=insert(p,randomUUID(),parent,plan,{plan,stage:{id,position:i+1,base:null}});
-        join.run(entry.id,input.crew,signature);
+        join.run(entry.id,input.crew,tag);
       }
       return {id,request};
     });

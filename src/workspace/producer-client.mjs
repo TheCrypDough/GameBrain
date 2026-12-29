@@ -118,18 +118,19 @@ export function producerRoom(root,path,request,issue){
   function selectRoute(){
     if(selected().length)return;
     const steps=JSON.parse(recommend.dataset.prRecommend);
+    const links=recommend.hasAttribute('data-pr-combine')?steps:steps.map((after,i)=>({position:i+2,after}));
     for(const row of pending)el('pick',row).checked=true;
     draw();
-    steps.forEach((after,n)=>{el('after',pending[n+1]).value=after.position;});
+    for(const {position,after} of links)
+      el('after',pending[position-1]).value=after.sources?'several':after.position;
     draw();
-    for(const [n,after] of steps.entries()){
-      const row=pending[n+1];
-      const fields=row.querySelectorAll('[data-pr-field]');
+    for(const {position,after} of links){
+      const fields=pending[position-1].querySelectorAll('[data-pr-field]');
       fields.forEach(node=>{node.value='';});
-      after.fields.forEach((entry,i)=>{fields[i].value=JSON.stringify(entry);});
+      (after.sources??after.fields).forEach((item,i)=>{fields[i].value=JSON.stringify(item);});
     }
     draw();
-    if(!steps.every((after,n)=>JSON.stringify(passes(pending[n+1]))===JSON.stringify(after))){
+    if(!links.every(({position,after})=>JSON.stringify(passes(pending[position-1]))===JSON.stringify(after))){
       clear.onclick();
       el('alert').textContent='These fields changed. Choose the teams and answers again.';
     }
