@@ -44,6 +44,40 @@ test('a take round trips without directory paths, unused fields or a partial pay
   assert.throws(()=>pack({plan,pictures:[picture(1),{...picture(0),height:9000}]}));
 });
 
+test('extra shots divide holds without moving a named action or dropping a picture',async()=>{
+  const {fitPictures}=await import('../src/light-table/spacing.mjs');
+  const {readMiniature}=await import('../src/light-table/role.mjs');
+  const proposal=readMiniature('24 fps | 1: Anticipate | 7: Roll | 3: Stop');
+  assert.equal(fitPictures(proposal,2),null);
+  assert.equal(fitPictures(proposal,12),null);
+  for(let n=3;n<=11;n++){
+    const fit=fitPictures(proposal,n);
+    assert.equal(fit.length,n);
+    let frames=0;
+    for(const {hold,part,note} of fit){
+      if(part===1)assert.equal(frames,{Anticipate:0,Roll:1,Stop:8}[note]);
+      assert.ok(hold>=1);
+      frames+=hold;
+    }
+    assert.equal(frames,11);
+  }
+  assert.throws(()=>readMiniature('12 fps | 1: Float'));
+  assert.throws(()=>readMiniature('12 fps | '+'240: Hold | '.repeat(6)));
+});
+
+test('check the direction and camera clock without treating proposed timing as a creator decision',async()=>{
+  const {direction,cameraGuide,reviewMove}=await import('../src/light-table/registration.mjs');
+  const crew=(a,c)=>[{label:'Animation',fields:[{value:a}]},{label:'Camera',fields:[{value:c}]}];
+  const brief='The prop moves left to right.';
+  assert.equal(direction('Avoid left to right. Roll right-to-left.'),'right to left');
+  assert.equal(direction('Left to right, then right to left.'),'');
+  assert.equal(cameraGuide([{author:'Another person',label:'Exposure sheet',proposal:'24 fps | 5: Lift | 4: Drop'}],'Animator'),undefined);
+  const a=reviewMove(brief,{frames:96},crew('Moves left.','Start at frame 8 moving left. End at frame 40.'));
+  assert.equal(a.notes.length,3);
+  assert.deepEqual(reviewMove(brief,{frames:96},crew('Moves left to right.','Start at frame 0. End at frame 95.')).notes,[]);
+  assert.deepEqual(reviewMove(brief,{frames:96},crew('Do not travel left.','Frame 95.')).notes,[]);
+});
+
 async function host(t){
   const s=openStudio(':memory:'),key=randomUUID();
   const p=s.createProject({media:'film',title:'Light study',description:'One movement',creator:'Studio'});

@@ -12,6 +12,7 @@ import {earlierLife} from '../life/roles.mjs';
 import {earlierRange} from '../range/roles.mjs';
 import {earlierEncounter} from '../encounter/roles.mjs';
 import {earlierJobs} from '../figure/roles.mjs';
+import {priorMiniature} from '../light-table/role.mjs';
 import {originalJobs} from '../systems/recipes.mjs';
 import {earlierCelJob} from '../cels/target.mjs';
 import {workflows} from './workflows.mjs';
@@ -33,6 +34,7 @@ export function expectedShape(key,id,job){
   if(key==='stealth'&&Object.hasOwn(earlierPatrol,id)&&job===earlierPatrol[id])return craftId(id)??'piece';
   if(key==='scroll'&&Object.hasOwn(earlierPlatform,id)&&job===earlierPlatform[id])return craftId(id)??'piece';
   if(key==='combat'&&Object.hasOwn(earlierEncounter,id)&&job===earlierEncounter[id])return craftId(id)??'piece';
+  if(key==='miniature'&&Object.hasOwn(priorMiniature,id)&&job===priorMiniature[id])return craftId(id)??'piece';
   if(key==='animate'&&Object.hasOwn(earlierJobs,id)&&job===earlierJobs[id])return craftId(id)??'piece';
   if(key==='systems'&&Object.hasOwn(originalJobs,id)&&job===originalJobs[id])return craftId(id)??'piece';
   if(key==='meeting'&&Object.hasOwn(meetingJobs,id)&&(job===meetingJobs[id]||Object.hasOwn(tableJobs,id)&&job===tableJobs[id]))return workShape(key,id,true);

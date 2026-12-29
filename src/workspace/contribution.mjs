@@ -30,6 +30,8 @@ import {intercutForms,intercutShapes} from '../levels/intercut-roles.mjs';
 import {drapeForms,drapeShapes} from '../figure/garment-roles.mjs';
 import {wardrobeShapes,wardrobeForms} from '../figure/wardrobe.mjs';
 import {poseAssignment} from '../cels/assignment.mjs';
+import {miniatureMotion,readMiniature} from '../light-table/role.mjs';
+import {cameraGuide,direction} from '../light-table/registration.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {checkProposalVoice} from '../creative-guide.mjs';
 import {offBrief,phrases} from './wording.mjs';
@@ -47,6 +49,7 @@ const templates={
   ...trailerForms,
   ...visitForms,
   ...duetForms,
+  miniatureMotion,
   ...playerForms,
   ...scoutForms,
   ...effectForms,
@@ -167,6 +170,7 @@ const forms={
   trailer:trailerShapes,
   companion:visitShapes,
   duet:duetShapes,
+  miniature:{animator:'miniatureMotion'},
   sprites:playerShapes,
   scouting:scoutShapes,
   soundscape:effectShapes,
@@ -231,6 +235,7 @@ function answer(shape,raw,fixed){
     if(!choices)seen.add(value.toLowerCase());
   }
   if(shape==='pairMotion')readPairSheet(data.timing);
+  if(shape==='miniatureMotion')readMiniature(data.timing);
   const held=fixed&&Object.keys(fixed);
   if(held&&held.some(key=>!Object.hasOwn(data,key)||fixed[key]!==data[key]))throw invalid();
   const lines=fields.map(([key,label])=>label+(held?.includes(key)?' · Creator':'')+' · '+data[key]);
@@ -256,6 +261,7 @@ export function readContribution(row){
     if(Object.hasOwn(trailerForms,saved.shape)&&trailerShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(visitForms,saved.shape)&&visitShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(duetForms,saved.shape)&&duetShapes[row.role]!==saved.shape)return null;
+    if(saved.shape==='miniatureMotion'&&row.role!=='animator')return null;
     if(Object.hasOwn(playerForms,saved.shape)&&playerShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(scoutForms,saved.shape)&&scoutShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(effectForms,saved.shape)&&effectShapes[row.role]!==saved.shape)return null;
@@ -327,6 +333,8 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(visit&&visitShapes[role.id]!==shape)throw invalid();
   const duet=Object.hasOwn(duetForms,shape);
   if(duet&&duetShapes[role.id]!==shape)throw invalid();
+  const miniature=shape==='miniatureMotion';
+  if(miniature&&role.id!=='animator')throw invalid();
   const drawing=Object.hasOwn(playerForms,shape);
   if(drawing&&playerShapes[role.id]!==shape)throw invalid();
   const scouting=Object.hasOwn(scoutForms,shape);
@@ -362,7 +370,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
     if(key!==revision.field)preserved[key]=value;
   }
   const fields=fieldList(shape).filter(([key])=>!Object.hasOwn(preserved,key)).map(row=>
-    trial||dubbing||effects||scouting||drawing||duet||visit||trailer||habitat||flyover||palette||!revision||row===check||row===pass?row:[row[0],row[1],row[2],
+    trial||dubbing||effects||scouting||drawing||duet||miniature||visit||trailer||habitat||flyover||palette||!revision||row===check||row===pass?row:[row[0],row[1],row[2],
       'The old field is being replaced. Write the exact proposed correction by itself when it fits. Do not append another instruction. No new rules, counts or timings.']);
   if(revision?.field&&!fields.some(([key])=>key===revision.field))throw invalid();
   function contract(slots){
@@ -414,6 +422,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(habitat)packet.stage='Landscape is a 512 metre square with a 16-second take. The three views are Vista, Low and Above. Wind blows toward the chosen compass point. The seed stays with the creator. Use exact menu labels. You have no rendered picture or measurements. Give a specific check to try, never a claim that a view is clear or a route is passable.';
   if(trailer)packet.stage='Two alternate openings for the same trailer or Short. The opening lasts 1.6 seconds and the invitation lasts 2.2. You only have the brief and selected handoffs. Do not claim to have watched the footage. No unverified facts, dates, availability, awards, links, numbers or testimonials. Keep card copy short and use exact menu labels.';
   if(visit)packet.stage='A private scripted 3D meeting. A player can choose a promise, leave and return. Choices can be forgotten. If an errand is chosen, a beacon must be reached before returning. Gap and catch-up apply only to walking together. Deliver menu choices, one observable check and a handoff. You have no private dialogue, locations or stored memories. Do not invent them or claim to have played.';
+  if(miniature)packet.stage='Make one exposure list for a stop-motion shoot. Protect the direction of travel and a steady set landmark. Give one visible action per picture. Do not imply you saw a photo.';
   if(duet)packet.stage='One silent drawn scene with two roles. The first actor starts on the left. The partner answers from the right. Preserve named roles, props and light. An exchange passes the prop at the turn. A two shot shows both actors.';
   if(drawing)packet.stage='Draw one original side-scrolling player. Match the species in the brief independently of the job or costume. Standing and running loop. Jump and fall hold the last pose. Settings affect appearance, never physics. Use the supplied handoffs and exact menu labels. State what to check. You have no screen or footage. Never claim to have played.';
   if(scouting)packet.stage='Use the survey and any prior choices provided. You have no pictures. Do not invent measurements, weather or observations. Explain checks and handoffs without numbers or compass directions. Use exact menu labels and numbers as strings without units. Stop, direction and light affect all shots. Other settings affect one shot.';
@@ -422,6 +431,14 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(designing)packet.stage='Design the whole 24 fps scene. A and B are performer marks. Use exact labels and decimal strings without units. Cues start at zero and must be earlier than the total frame count. For solo work B, facing and spacing choices are ignored. Respond to the described action without claiming to have seen the footage.';
   if(directing)packet.stage='Direct only the selected shot at 24 fps. The scene light affects all shots. Other choices affect one shot. A and B are performer marks. A solo has no B. Use the exact listed labels. Numeric choices are decimal strings without units. Give practical advice in other fields and preserve the requested action.';
   if(acting)packet.stage='Propose a stylized performance the creator can preview. Use exact listed labels, including case and spacing. Use decimal strings without units for percentages. Keep free text distinct. Preserve the creator’s look and do not infer identity or complexion.';
+  const schedule=role.id==='blender-camera-and-shots-specialist'&&
+    cameraGuide(packet.handoff?.read,findSpecialist('animator').name);
+  if(schedule){
+    packet.frameSchedule=schedule;
+    packet.stage='Plan focus and clearance for the miniature camera. Use the exact zero-based first and last frames from frameSchedule. Poses are held through their last frame. Preserve a locked camera when requested. Numbers before each action in the animator sheet are durations.';
+  }
+  if((miniature||schedule)&&direction(shared))
+    packet.stage+=' Keep screen travel '+direction(shared)+' throughout this move.';
   if(poses&&fields.some(([key])=>key==='timing')){
     delete packet.fields.timing;
     packet.poseLabels=poses.instructions;

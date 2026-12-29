@@ -1264,7 +1264,7 @@ export function productionPage(view) {
 }
 
 export function frameSheetPage(view) {
-  if(view.animate)return layout('Light table',lightTable(view.project,e),'studio');
+  if(view.animate)return layout('Light table',lightTable(view.project,e,view.crew),'studio');
   return layout('Panels and sprites',sheetPage(view,e),'studio');
 }
 

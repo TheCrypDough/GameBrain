@@ -907,6 +907,45 @@ test('a playable decision uses private settings, six distinct handoffs and only 
   assert.deepEqual(errors,[]);
 });
 
+test('the camera receives the miniature timing and a complete mission can direct one shoot',async t=>{
+  const {fromCrew,shootingPlans}=await import('../src/light-table/crew.mjs');
+  const {priorMiniature}=await import('../src/light-table/role.mjs');
+  assert.equal(expectedShape('miniature','animator',priorMiniature.animator),'craft-animator');
+  assert.equal(expectedShape('miniature','animator','An original assignment.'),'piece');
+  const {s,p,runner,worker,packets}=await localCrewHost(t,'miniature',false,'yolo',data=>{
+    if('timing' in data)data.timing={fps:12,poses:[{name:'Tip',hold:2},{name:'Lift',hold:4},{name:'Land',hold:6}]};
+  });
+  const id=s.workflows.lineups.save(p,{request:randomUUID(),kind:'custom',piece:null,title:'Small stages',
+    steps:['miniature','@continuity-editor'],brief:'A paper boat tips before rising.'});
+  const room=()=>s.producer.room(p,id,runner);
+  const {rows}=room();
+  s.producer.submit(p,{lineup:id,request:randomUUID(),teams:[
+    {position:1,stamp:rows[0].connected.stamp,method:'ordered'}
+  ]},runner);
+  const work=room().rows[0].work,takes=()=>fromCrew(s,p,work.id).proposals;
+  assert.deepEqual(takes(),[]);
+  for(let i=0;i<12&&await worker.tick();i++)await runner.stop();
+  assert.equal(room().rows[0].progress.state,'ready');
+  const [take]=takes();
+  assert.equal(take.mission,work.mission);
+  assert.equal(take.crew.length,4);
+  assert.equal(take.frames,12);
+  assert.equal(take.fps,12);
+  assert.deepEqual(take.poses.map(p=>p.note),['Tip','Lift','Land']);
+  const timing=take.crew[2].fields[1].value;
+  assert.equal(packets.filter(q=>JSON.stringify(q.handoff?.read??[]).includes(timing)).length,1);
+  const guided=packets.filter(q=>q.frameSchedule);
+  assert.equal(guided.length,1);
+  assert.deepEqual(guided[0].frameSchedule,{fps:12,first:0,last:11,exposures:[
+    {action:'Tip',first:0,last:1},{action:'Lift',first:2,last:5},{action:'Land',first:6,last:11}
+  ]});
+  const {entry,threads:[thread]}=s.workflows.details(p,work.id);
+  const noRole=id=>({...thread,tasks:thread.tasks.filter(t=>t.role!==id)});
+  assert.deepEqual(shootingPlans({entry,threads:[noRole('animator'),noRole('styling-specialist')]}),[]);
+  assert.throws(()=>fromCrew(s,randomUUID(),work.id));
+  assert.equal(workDestination(s.project(p),'miniature',work.id).path,'/content/frames/animate?from='+work.id);
+});
+
 test('a timed pair comes from all six specialists in the same finished assignment',async t=>{
   const {s,p,runner,worker,packets}=await localCrewHost(t,'duet',false,'yolo',data=>{
     if('timing' in data)data.timing={fps:24,poses:[{name:'Listen',hold:3},{name:'Reach',hold:6},{name:'Wave',hold:9}]};

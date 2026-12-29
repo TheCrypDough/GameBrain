@@ -24,6 +24,7 @@ import {earlierLife} from '../life/roles.mjs';
 import {earlierRange} from '../range/roles.mjs';
 import {earlierEncounter} from '../encounter/roles.mjs';
 import {earlierJobs} from '../figure/roles.mjs';
+import {priorMiniature} from '../light-table/role.mjs';
 import {originalJobs} from '../systems/recipes.mjs';
 import {workflows} from './workflows.mjs';
 
@@ -132,6 +133,7 @@ export function pitchSuggestion(value,media,key){
     ...(primary==='stealth'&&{prior:earlierPatrol[id]}),
     ...(primary==='combat'&&{prior:earlierEncounter[id]}),
     ...(primary==='debug'&&trialSeats[id]&&{trial:{job:trialSeats[id][1],fields:promised(trialSeats[id][0])}}),
+    ...(primary==='miniature'&&{prior:priorMiniature[id]}),
     ...(primary==='animate'&&{prior:earlierJobs[id]})}]));
   return {key:primary,lead,jobs:order,requested,omitted,reviews,alternatives,standard,
     fallback:!key&&!ranked.length,tool:source.tool};

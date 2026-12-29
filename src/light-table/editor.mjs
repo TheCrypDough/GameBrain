@@ -1,3 +1,4 @@
+import {proposals} from './directions.mjs';
 import {at,compact,empty,ensure,limits,pose,spriteMap,timeline} from './sequence.mjs';
 import {pack,unpack} from './file.mjs';
 import {board,draw,png,prepareAll,sheet} from './pictures.mjs';
@@ -5,8 +6,10 @@ import {desk,get,stage,download,setup,tell,metrics,expose,project} from './view.
 
 let state={plan:empty(),pictures:[],index:0,dirty:false},undo=null;
 let t,frame=0,playing=false,clock,busy=false,drag=null;
+const updateCrew=proposals(change);
 function refresh(rebuild=true){
   t=timeline(state.plan,state.pictures.length);
+  updateCrew(t);
   if(rebuild)expose(t,state.pictures,choose);
   setup(t,state.index);
   get('undo').disabled=!undo;

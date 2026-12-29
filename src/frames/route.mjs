@@ -1,5 +1,6 @@
 import { createHash,randomUUID } from 'node:crypto';
 import { StudioError } from '../studio-fields.mjs';
+import {fromCrew} from '../light-table/crew.mjs';
 import { downloadSheet } from './export.mjs';
 import { exampleSheet,examplePlan } from './example.mjs';
 import { png } from './pixels.mjs';
@@ -17,13 +18,15 @@ export async function serveFrameSheet([,projectId,utility,id,action],tools){
   const project=store.project(projectId),sheets=store.library.sheets;
   const base='/studio/projects/'+projectId+'/content/frames';
   const json=data=>response.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(data));
-  if(query.size&&(utility||action||id||query.size!==1||!query.get('source')||request.method!=='GET'))
+  const animate=utility==='animate'&&request.method==='GET';
+  if(query.size&&(animate?query.size!==1||!query.has('from'):
+    utility||action||id||query.size!==1||!query.get('source')||request.method!=='GET'))
     throw new StudioError('Choose one project source.');
   if(request.method==='GET'){
     if(utility==='animate'){
       response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
         "; script-src 'self'; connect-src 'self'");
-      return page(response,render({project,animate:true}));
+      return page(response,render({project,animate:true,crew:query.size?fromCrew(store,projectId,query.get('from')):null}));
     }
     if(utility==='example.png')return response.writeHead(200,{'Content-Type':'image/png'}).end(sample);
     if(!utility&&!action){
