@@ -23,6 +23,7 @@ import { readerCheck } from './story-lab/reader-checks.mjs';
 import { sourceReview } from './skill-sources.mjs';
 import { skillCalculation } from './skill-calculation.mjs';
 import { councilSkillIds, reviewSkillAdvice, skillAdvice } from './role-skills.mjs';
+import { sceneAssignment } from './scene-assignment.mjs';
 import { assertSubscriptionScope } from './subscriptions/registry.mjs';
 import { sharedPitch } from './production/story-meeting.mjs';
 import { proposeScene } from './manuscript/scene-crew.mjs';
@@ -235,7 +236,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : leadReviewTeam.find(member => member.id === assignment.id)?.guideRoleId;
     const craftAdvice = craftMethod => input.addressedReview ? reviewSkillAdvice(input.specialistSkill, skillOwner, input.addressedReview)
       : skillAdvice(input.specialistSkill, skillOwner, Boolean(consultation && !consultation.maxWords),
-        Boolean(work?.creatorHandoff?.watchPlay), consultation ? input.context.instructions : '', craftMethod);
+        Boolean(work?.creatorHandoff?.watchPlay), consultation ? input.context.instructions : '',
+        craftMethod, consultation ? sceneAssignment(skillOwner,input.context.instructions) : undefined);
     if(input.sceneRequest&&work){
       return proposeScene({...input.sceneRequest,role,craftAdvice,model:selected,connected:isSubscription(provider),digest:input.digest});
     }

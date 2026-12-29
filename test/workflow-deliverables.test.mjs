@@ -36,6 +36,7 @@ import {expectedShape} from '../src/workspace/deliverable.mjs';
 import {earlierWardrobe,wardrobeShapes} from '../src/figure/wardrobe.mjs';
 import {findSpecialist,specialistConsultant,specialistTeams,studioLeadership} from '../src/specialist-roster.mjs';
 import {roleSkill} from '../src/role-skills.mjs';
+import {eventFields} from '../src/workspace/crafts/finish.mjs';
 import {targetLine} from '../src/cels/target.mjs';
 import {timingPlan} from '../src/cels/model.mjs';
 import {credits} from '../src/workspace/output-store.mjs';
@@ -283,6 +284,73 @@ test('manual handoffs show and apply the destination direction to that step alon
   assert.equal(next.plan.brief,input.brief+'\nFor this step · Use an overhead view.');
   assert.equal(s.workflows.combine(p,input).id,next.id);
   assert.deepEqual(errors,[]);
+});
+
+test('scene specialists follow the requested action without importing an unrelated rehearsal or clock',async()=>{
+  const {individualPlan}=await import('../src/workspace/store.mjs');
+  for(const id of ['film-director','editor']){
+    const item=findSpecialist(id),guide=roleSkill(id);
+    const brief='When the lantern swings, reveal the wet path.';
+    const solo=individualPlan(id,brief);
+    assert.notEqual(solo.test,guide.check);
+    const explicit=id==='editor'?'Check source offset 7 in the second placement at 24 fps.':
+      'Show the audience a folded letter. The witness must miss the gesture.';
+    assert.equal(individualPlan(id,explicit).test,guide.check);
+    const shared=[brief,'Proposal from a prior team · Hide the path from a witness for 12 seconds.',solo.goal,solo.test].join('\n');
+    const approved={role:id,shape:'craft-'+id,ask:guide.purpose,shared,creatorBrief:brief,
+      creatorCorrection:'Not in the original message · Hold 15 seconds.'};
+    const props={role:item,skill:guide.pin,work:{roleId:id},guides:[],digest:fingerprint};
+    let attempts=0;
+    const reply=connected=>produceContribution({...props,approved,connected,model:fixture(async({messages,format})=>{
+      assert.ok(!messages[0].content.includes(guide.steps[0]));
+      const packet=JSON.parse(messages[1].content);
+      assert.equal(packet.creatorBrief,brief);
+      assert.match(packet.stage,/visible actions or sounds/);
+      const field=id==='editor'?'timing':'intent';
+      const proposed=Object.fromEntries(format.required.map(key=>[key,textFor(key)]));
+      if(!attempts++)proposed[field]='Wait for 15 seconds.';
+      else{
+        assert.deepEqual(format.required,[field]);
+        proposed[field]='As the lantern swings, the path glints.';
+      }
+      return respond(proposed);
+    })});
+    const fixed=await reply(false);
+    assert.ok(Object.values(fixed.data.contribution.fields).includes('As the lantern swings, the path glints.'));
+    attempts=0;
+    await assert.rejects(reply(true));
+    assert.equal(attempts,1);
+  }
+});
+
+test('the Editor keeps an explicitly requested clock and the Director can still block a hidden gesture',async()=>{
+  for(const [id,brief] of [['editor','Propose a trim of 12 frames.'],['film-director','The other actor must never see the hidden key.']]){
+    const role=findSpecialist(id),guide=roleSkill(id);
+    const approved={role:id,shape:'craft-'+id,ask:guide.purpose,shared:brief};
+    await produceContribution({role,skill:guide.pin,work:{roleId:id},guides:[],digest:fingerprint,approved,connected:true,
+      model:fixture(async({messages,format})=>{
+        const packet=JSON.parse(messages[1].content);
+        if(id==='film-director')assert.ok(messages[0].content.includes(guide.steps[0]));
+        else assert.doesNotMatch(packet.stage,/Omit frame numbers/);
+        return respond(Object.fromEntries(format.required.map(key=>[key,key==='timing'?'Trim the opening by 12 frames.':textFor(key)])));
+      })});
+  }
+});
+
+test('scene clocks can come from the specific job or a verified creator correction on a handoff',async()=>{
+  const id='editor',role=findSpecialist(id),guide=roleSkill(id);
+  const brief='Hold the moment when the sun appears.',cue='Creator correction · Trim the opening by 12 frames.';
+  for(const corrected of [true,false]){
+    const ask=corrected?role.name+' · '+guide.purpose:'Trim the opening by 12 frames.';
+    const shared=[brief,'Proposal from the Director · Hold on the roof.',corrected&&cue,'Review the cut.'].filter(Boolean).join('\n');
+    const approved={role:id,shape:'craft-editor',ask,shared,creatorBrief:brief,...(corrected&&{creatorCorrection:cue})};
+    await produceContribution({role,skill:guide.pin,work:{roleId:id},guides:[],digest:fingerprint,approved,connected:true,
+      model:fixture(async({messages,format})=>{
+        const packet=JSON.parse(messages[1].content);
+        assert.doesNotMatch(packet.stage,/Omit frame numbers/);
+        return respond(Object.fromEntries(format.required.map(key=>[key,key==='timing'?'Trim the opening by 12 frames.':textFor(key)])));
+      })});
+  }
 });
 
 async function gateTeam(t,mode='yolo'){
@@ -4546,7 +4614,11 @@ test('every roster member has an individual delivery, linked to the right role a
             assert.match(JSON.parse(messages[1].content).poseLabels,/one fps/);
           }else{
             assert.equal(format.properties[id].maxLength,size);
-            assert.ok(guidance[id].includes(guide));
+            const specific=['craft-film-director','craft-editor'].includes(shape)&&eventFields[shape]?.[id];
+            if(specific){
+              assert.equal(guidance[id],specific);
+              assert.equal(format.properties[id].description,specific);
+            }else assert.ok(guidance[id].includes(guide));
           }
         }
         const data=Object.fromEntries(fields.map(([id])=>[id,format.properties[id].enum?.[0]??'A proposed '+id+'.']));

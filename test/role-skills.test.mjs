@@ -13,6 +13,7 @@ import { skillReference } from '../src/skill-references.mjs';
 import { councilSeats } from '../src/review-council.mjs';
 import { practicePage } from '../src/skill-practice.mjs';
 import { councilSkillIds, reviewSkillAdvice, rolePractice, roleSkill, skillAdvice } from '../src/role-skills.mjs';
+import { sceneAssignment } from '../src/scene-assignment.mjs';
 import { specialistConsultant, specialistTeams, studioLeadership } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -226,8 +227,13 @@ test('each Studio conversation delivers its own skill through the real mission q
     await runner.stop();
     assert.equal(await worker.tick(),true);
     const [system,user] = requests.shift() ?? [];
-    assert.ok(system?.content.includes(skill.check),roleId);
-    assert.deepEqual(all.filter(s=>system.content.includes(s.steps[0])).map(s=>s.roleId),[roleId]);
+    const scene=sceneAssignment(roleId,message);
+    assert.ok(system?.content.includes(scene?.test??skill.check),roleId);
+    if(scene){
+      assert.ok(system.content.includes(scene.method));
+      assert.ok(!system.content.includes(skill.check));
+    }
+    assert.deepEqual(all.filter(s=>system.content.includes(s.steps[0])).map(s=>s.roleId),scene?[]:[roleId]);
     assert.ok(!system.content.includes(skill.example));
     const practice=rolePractice(roleId);
     assert.ok(![practice.setup,...practice.steps].some(s=>system.content.includes(s)));
