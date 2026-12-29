@@ -36,6 +36,7 @@ export function variationDesk(root,fields,read,apply,form){
   function sync(){
     const current=read();
     start.disabled=!current;
+    form.edit?.sync(!!pair);
     if(!pair)return;
     end.hidden=false;
     confirm.hidden=true;
@@ -89,6 +90,7 @@ export function variationDesk(root,fields,read,apply,form){
     rows.replaceChildren();
     pair=null;
     choose();
+    form.edit?.sync(false);
     form.review();
     start.hidden=false;
     start.focus({preventScroll:true});

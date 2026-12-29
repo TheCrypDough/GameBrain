@@ -1,7 +1,7 @@
 import {answerKinds,preciseJob,optionLimit} from './precise.mjs';
 
 export function preciseOptions(need){
-  return Object.keys(answerKinds).map(type=>
+  return Object.keys(answerKinds).filter(type=>!answerKinds[type].editorOnly).map(type=>
     `<option value="${type}"${type===need?.type?' selected':''}>${answerKinds[type].label}</option>`).join('');
 }
 

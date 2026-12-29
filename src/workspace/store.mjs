@@ -16,6 +16,7 @@ import {ruleGames} from '../rule-lab/game-store.mjs';
 import {ruleTrials} from '../rule-lab/store.mjs';
 import {exposureSheets} from '../exposure/store.mjs';
 import {studyComparisons} from './study-comparisons.mjs';
+import {studyEdits} from './study-edits.mjs';
 import {lineupWriter} from './lineup-transaction.mjs';
 import {crewLineups} from './lineup-store.mjs';
 import {protectFields,instruction,lockedValues,triples} from './decisions.mjs';
@@ -121,6 +122,7 @@ export function individualPlan(role,brief,teach=false,need=undefined){
     const {goal,test}=answerKinds[need.type];
     const plan={key:'solo',title:member.name,lead:null,jobs:[[role,job]],brief,goal,test,need};
     if(need.type==='compare')return protectFields(plan,[[role,'optionA',need.optionA],[role,'optionB',need.optionB]]);
+    if(need.type==='edit')return protectFields(plan,[[role,'start',need.start],[role,'menu',need.menu]]);
     return need.type==='review'?protectFields(plan,[[role,'reference',need.reference]]):plan;
   }
   if(teach)return {key:'solo',title:member.name,lead:null,jobs:[[role,lessonJob]],brief,
@@ -147,6 +149,7 @@ function definition(data){
   if(data?.key==='solo'){
     const keeping=Object.hasOwn(data,'keep');
     fields(data,'key','role','brief',...(data.teach===true?['teach']:[]),...(Object.hasOwn(data,'need')?['need']:keeping&&!data.teach?['keep']:[]));
+    check(data.need?.type!=='edit','Start an editor proposal from your original controls.');
     const solo=individualPlan(data.role,clean(data.brief,'Request',briefLimit),data.teach,data.need);
     const plan=keeping?protectFields(solo,data.keep):solo;
     check(draft(plan).question.length<=specialistMessageLimit,'Shorten the request to fit one Canvas message.');
@@ -249,6 +252,7 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
     if(who){
       check(thread.tasks.some(item=>item.role===who),'Choose one person from this conversation.');
       check(!matchBrief(brief).omitted.includes(who),'Choose a speaker you have not excluded.');
+      check(data.need?.type!=='edit','Open the editor to propose a change.');
       plan=individualPlan(who,brief,teach,data.need);
     }else if(!previous.meeting){
       check(repeatableTeam(previous),'Choose an individual to follow up on a custom assignment.');
@@ -374,7 +378,7 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
         fields(body.plan,'key','values');
         check(parent!==null,'Choose a workflow for these decisions.');
         const priorPlan=open(p,parent).plan;
-        check(!['review','compare'].includes(priorPlan.need?.type),'Edit a copy of this question to change its fixed inputs.');
+        check(!['review','compare','edit'].includes(priorPlan.need?.type),'Edit a copy of this question to change its fixed inputs.');
         plan=protectFields(priorPlan,body.plan.values);
         check(draft(plan).question.length<=specialistMessageLimit,'Shorten a decision to fit the shared message.');
       }else if(body.plan?.key==='sequence'){
@@ -421,7 +425,8 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
       return insert(p,request,parent,plan,body);
     });
   }
-  function insert(p,request,parent,plan,body){
+  function insert(p,request,parent,plan,body,fromEditor=false){
+    if(plan.need?.type==='edit')check(fromEditor||body.plan?.key==='correct','Start an editor proposal from your original controls.');
     const payload=JSON.stringify(plan);
     const version=db.prepare('SELECT coalesce(max(version),0)+1 AS n FROM crew_workflow WHERE project_id=?').get(p).n;
     const id=randomUUID();
@@ -429,6 +434,7 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
       .run(id,p,version,request,parent,payload,new Date().toISOString());
     const saved=open(p,id);
     link(p,body,saved,false);
+    if(body.plan?.key==='correct'&&plan.need?.type==='edit')edits.inherit(p,saved);
     return saved;
   }
 
@@ -602,7 +608,7 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
         row.submitted?.replaceAll('\r\n','\n')===draft(entry.plan).question;
       const matches=prior&&!comparison&&expected.has(row.subject)&&
         row.submitted?.replaceAll('\r\n','\n')===expected.get(row.subject);
-      if(entry.plan.need?.type==='compare'&&row.subject===subject&&row.mission&&
+      if(['compare','edit'].includes(entry.plan.need?.type)&&row.subject===subject&&row.mission&&
         row.submitted?.replaceAll('\r\n','\n')===draft(entry.plan).question)row.sameOptions=true;
       delete row.subject;
       delete row.submitted;
@@ -662,9 +668,11 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
   const rules=ruleTrials(db,write,open,writePlan);
   const exposure=exposureSheets(db,write,open,writePlan);
   const comparisons=studyComparisons(db,write,{rules,exposure,staff,desk});
+  const edits=studyEdits(db,write,{rules,exposure,open,details,individualPlan,draft,clean,uuid,
+    insert:(p,request,parent,plan)=>insert(p,request,parent,plan,{plan},true)});
   const games=ruleGames(db,write,project,rules.inspect,insertRevision);
   const playtest=playReviews(db,write,games,open,writePlan,definition,draft);
-  return {playReviews:playtest,ruleGames:games,rules,exposure,comparisons,proposals,checkDecisions,save,joinTransfers,planVisit,planCut,planStage,planReturn,planPose,planCamera,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
+  return {playReviews:playtest,ruleGames:games,rules,exposure,comparisons,edits,proposals,checkDecisions,save,joinTransfers,planVisit,planCut,planStage,planReturn,planPose,planCamera,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.

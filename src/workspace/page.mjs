@@ -4,6 +4,7 @@ import {link as ruleLink,rulesPage} from '../rule-lab/page.mjs';
 import {exposureLink,exposurePage} from '../exposure/page.mjs';
 import {timingPage} from './timing-page.mjs';
 import {answerKinds} from './precise.mjs';
+import {proposalCard} from './study-edit-page.mjs';
 import {preciseOptions,timingBox} from './precise-page.mjs';
 import {correctionForm,correctionNote} from './correction-page.mjs';
 import {payoffLink} from '../figure/payoff-crew.mjs';
@@ -192,7 +193,7 @@ function soloBrief(view,base,e){
   const {title,jobs,test,brief,goal}=source;
   const lesson=individualPlan(solo,brief,true);
   const teaching=!view.lineup&&!!(view.coaching&&!view.coaching.work||copy&&previous.plan.teach);
-  const need=copy&&!view.lineup?previous.plan.need:view.assignedOptions??view.coaching?.need;
+  const need=copy&&!view.lineup?(previous.plan.need?.type==='edit'?null:previous.plan.need):view.assignedOptions??view.coaching?.need;
   const notes=plan=>[plan.goal,plan.test,title+' · '+plan.jobs[0][1]].join('\n');
   const fixed=notes({goal,test,jobs});
   const choices=(rows,check)=>`<ol>${rows.map(([,label,,guide],i)=>`<li><span class="ws-counter">${pad(i+1)}</span>
@@ -235,7 +236,7 @@ function soloBrief(view,base,e){
     <div class="ws-list"><h2>What to expect</h2>
       <div data-ws-lesson-work${teaching||need?' hidden':''}>${choices(specialty(solo),test)}</div>
       <div data-ws-lesson-teach${teaching?'':' hidden'}>${choices(lessonFields.slice(0,3),lesson.test)}</div>
-      ${view.lineup&&!view.assignedOptions?'':Object.entries(answerKinds).map(([kind,rule])=>`<div data-ws-lesson-${kind} hidden>${choices(rule.fields.slice(kind==='compare'?2:0,kind==='compare'?5:3),rule.test)}</div>`).join('')}
+      ${view.lineup&&!view.assignedOptions?'':Object.entries(answerKinds).filter(([,kind])=>!kind.editorOnly).map(([kind,rule])=>`<div data-ws-lesson-${kind} hidden>${choices(rule.fields.slice(kind==='compare'?2:0,kind==='compare'?5:3),rule.test)}</div>`).join('')}
       <a href="${base}/workspace?person=${e(solo)}">See team workflows with this person →</a>
     </div>
   </section>`;
@@ -350,6 +351,7 @@ function detail(view,base,e){
     ${meetingPanel(details,base,e)}
     ${visitDesk(view.visitTeam,base,id,e)}
     ${stageDesk(view.stageDesk,base,id,e)}
+    ${proposalCard(view.editorProposal,base,e)}
     ${trialPanel(view.replay,base,e)}
     ${view.replay?`<details><summary>Full team brief</summary><p class="ws-pre" dir="auto">${e(brief)}</p></details>`:
       brief?`<p class="ws-pre" dir="auto">${e(brief)}</p>`:''}
@@ -385,7 +387,7 @@ function detail(view,base,e){
         workflows.get(job).jobs.some(([id])=>id===jobs[0][0])).map(job=>`<a class="ws-run" href="${base}/${workflows.get(job).tool}?notes=${id}">Open ${job==='finishcel'?'Cel Studio':'Multiplane Studio'}</a>`).join(''):''}
       ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${key==='miniature'&&plan.motionTake?'/'+e(plan.motionTake):''}${['finishcel','multiplane','framecamera'].includes(key)?'?notes='+id:['cel','duet','miniature','systems','sprites','scroll','stealth','shooter','life','voxel','quest','habitat','flyover','lookdev','designsheet','soundpost','creaturemotion','posecrew'].includes(key)?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
       ${!plan.meeting?.all&&canRepeat(plan)?`<a href="${url}&amp;keep=1" data-ws-repeat>Edit a copy with fixed choices${plan.sequence?' and no connections':''}</a>`:''}
-      ${plan.meeting?.all?`<a href="${base}/workspace?meeting=${id}">Edit the meeting question</a>`:
+      ${view.editorProposal?'':plan.meeting?.all?`<a href="${base}/workspace?meeting=${id}">Edit the meeting question</a>`:
         `<a href="${url}">${plan.need?.type==='compare'?'Edit a copy of these options':plan.need?.type==='review'?'Edit a copy of this case':plan.locks?plan.sequence?'Edit without connections or fixed fields':'Edit without fixed fields':plan.sequence?'Edit a copy without connections':'Edit a copy'}</a>`}
       ${!entry.revised&&details.correctable?.space?'<a href="#correct-brief">Correct an assumption</a>':''}
       ${plan.need?.type==='compare'?`<a href="${base}/workspace/lineups?panel=${id}" data-ws-panel>Ask a crew the same question →</a>`:''}

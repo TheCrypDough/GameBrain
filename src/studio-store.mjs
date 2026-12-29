@@ -376,12 +376,13 @@ import {playerSets,playerSchema} from './levels/player-store.mjs';
 import {crewWorkSchema} from './workspace/crew-work.mjs';
 import {staffingSchema,crewOptionSchema} from './workspace/staff-store.mjs';
 import {studyComparisonSchema} from './workspace/study-comparisons.mjs';
+import {studyEditSchema} from './workspace/study-edits.mjs';
 import {lightTakes,lightSchema} from './light-table/store.mjs';
 import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 224;
+export const studioSchemaVersion = 225;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -653,6 +654,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 221) db.exec(exposureSchema);
       if (version <= 222) db.exec(crewOptionSchema);
       if (version <= 223) db.exec(studyComparisonSchema);
+      if (version <= 224) db.exec(studyEditSchema);
     });
   } catch (error) {
     db.close();
