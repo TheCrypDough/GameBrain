@@ -1,0 +1,106 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {once} from 'node:events';
+import {chromium} from 'playwright-core';
+import {openStudio} from '../src/studio-store.mjs';
+import {createStudioServer} from '../src/studio-server.mjs';
+import {createLibraryFiles} from '../src/library-files.mjs';
+import {readdir} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {createFilmPrinter} from '../src/film-print/printer.mjs';
+import {wave,hz} from '../src/sound-edit/mix.mjs';
+import {inspectMedia} from '../src/inspect-media.mjs';
+
+test('print the selected private picture with the exact stereo mix, leaving both originals alone',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:35000},async t=>{
+  const storageDirectory=await mkdtemp(join(tmpdir(),'gb-sound-desk-'));
+  t.after(()=>rm(storageDirectory,{recursive:true,force:true,maxRetries:3}));
+  const store=openStudio(':memory:'),accessKey=randomUUID();
+  t.after(()=>store.close());
+  const project=()=>store.createProject({media:'film',title:'New edit',description:'A scene',creator:'Studio'});
+  const p=project(),other=project();
+  const scratchRoot=join(storageDirectory,'scratch');
+  const libraryFiles=createLibraryFiles({storageDirectory});
+  const filmPrinter=createFilmPrinter({scratchRoot,enabled:true});
+  const ff=(...args)=>execFileSync(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',['-v','error','-nostdin',...args],{windowsHide:true});
+  const src=join(storageDirectory,'original.mp4');
+  ff('-f','lavfi','-i','testsrc2=size=144x96:rate=12:duration=0.5','-f','lavfi','-i','anullsrc=d=0.5',
+    '-c:v','libx264','-threads','2','-c:a','aac',src);
+  const bytes=await readFile(src);
+  const [movie]=await libraryFiles.retainGeneratedSet([{filename:'take.mp4',bytes}],([copy])=>
+    [store.library.save(null,{title:'Arrival',label:'Take two'},copy)]);
+  store.library.pin(p,movie.assetId,movie.versionId);
+  const server=createStudioServer({store,accessKey,libraryFiles,filmPrinter,
+    missionDispatch:false,runner:{validateTask(){}}}).listen(0,'127.0.0.1');
+  t.after(()=>{server.closeAllConnections();server.close();});
+  await once(server,'listening');
+  const origin='http://127.0.0.1:'+server.address().port;
+  const url=origin+'/studio/projects/'+p+'/content/sounds/edit';
+  const login=await fetch(origin+'/studio/sign-in',{method:'POST',redirect:'manual',headers:{origin},
+    body:new URLSearchParams({key:accessKey})});
+  const [name,value]=login.headers.get('set-cookie').split(';')[0].split('=');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  page.setDefaultTimeout(6000);
+  await page.context().addCookies([{name,value,url:origin}]);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(String(e)));
+  const el=k=>page.locator('[data-se-'+k+']');
+  await page.goto(url+'?movie='+movie.versionId+'&fps=29');
+  await el('picture').waitFor();
+  assert.equal(await el('frames').inputValue(),'15');
+  await el('frames').fill('29');await el('frames').press('Enter');
+  const L=Float32Array.from({length:hz},(_,i)=>i%2400<150?.4*Math.sin(i/11):0);
+  await el('audio-file').setInputFiles({name:'impact.wav',mimeType:'audio/wav',buffer:Buffer.from(wave({L,R:new Float32Array(hz)}))});
+  await el('edit').waitFor();
+  await el('title').fill('First crossing');
+  assert.ok(await el('print').isDisabled());
+  await el('send').click();await el('saved').waitFor();
+  assert.match(await el('plan').textContent(),/Hold the last picture/);
+  const mix=store.content.filmScores(p)[0].version_id;
+  const print=async()=>{
+    const next=page.waitForResponse(r=>r.url()===url+'/print');
+    await el('print').click();
+    const res=await next;
+    assert.equal(res.status(),200,await res.text());
+    return res.json();
+  };
+  const file=await print();
+  await el('screen').waitFor();
+  await page.waitForFunction(()=>document.querySelector('[data-se-screen]').readyState>=1);
+  assert.ok(!(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)));
+  const path=join(storageDirectory,file.versionId),info=await inspectMedia(path);
+  assert.deepEqual(info.streams.map(s=>s.codec),['h264','aac']);
+  assert.equal(info.streams[0].frameCount,29);
+  assert.equal(info.streams[1].channels,2);
+  const channel=side=>ff('-i',path,'-map','0:a:0','-af','pan=mono|c0='+side,'-f','s16le','pipe:1');
+  assert.ok(channel('FL').subarray(hz).some(n=>n));
+  assert.ok(channel('FR').every(n=>!n));
+  const copy=await page.request.get(origin+await el('download').getAttribute('href'));
+  assert.ok((await copy.body()).equals(await readFile(path)));
+  assert.deepEqual(await print(),file);
+  await el('title').fill('Different');
+  assert.ok(await el('print').isDisabled());
+  await el('title').fill('First crossing');
+  await el('level').fill('-9');await el('level').press('Enter');
+  assert.ok(await el('print').isDisabled());
+  assert.equal(store.library.videoSources(p).length,2);
+  assert.equal(store.library.videoSources(other).length,0);
+  assert.ok((await readFile(join(storageDirectory,movie.versionId))).equals(bytes));
+  const submit=async (args={},id=p)=>page.request.post(url.replace(p,id)+'/print',{headers:{origin,accept:'application/json'},
+    form:{movie:movie.versionId,mix,frames:'29',fps:'29',...args}});
+  assert.equal((await submit({frames:'28'})).status(),409);
+  assert.equal((await submit({fps:'61'})).status(),400);
+  assert.equal((await submit({mix:movie.versionId})).status(),409);
+  assert.equal((await submit({},other)).status(),409);
+  assert.equal((await submit({path:'film.mp4'})).status(),400);
+  store.library.unpin(p,mix);
+  assert.equal((await submit()).status(),409);
+  assert.deepEqual(await readdir(scratchRoot),[]);
+  assert.deepEqual(errors,[]);
+});

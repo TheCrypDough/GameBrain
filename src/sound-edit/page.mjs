@@ -95,9 +95,20 @@ export function soundEdit(view,e){
           ${canPin?`<form class="se-flex" data-se-pin>
             <label>Save to Library<input data-se-title required maxlength="100" placeholder="Mix title"></label>
             <button type="submit" class="action" disabled data-se-send>Pin stereo mix</button>
-            <a data-se-saved hidden>Open pinned WAV →</a>
+            <a data-se-saved target="_blank" rel="noopener" hidden>Open pinned WAV →</a>
           </form>
-          <p>Pin sends just the mix and title to your private project. Check rights and credits before release.</p>`:''}
+          <p>Pin sends just the mix and title to your private project. Check rights and credits before release.</p>
+          ${view.canPrint?`<div class="se-print">
+            <h3>Movie with sound</h3>
+            <p data-se-plan></p>
+            <button type="button" class="action" data-se-print disabled>Print MP4</button>
+            <p data-se-progress role="status"></p>
+            <div data-se-print-result hidden>
+              <h4 data-se-printed></h4>
+              <video data-se-screen preload="metadata" controls playsinline aria-label="Last printed movie with sound"></video>
+              <div class="se-flex"><a data-se-download>Download MP4</a><a target="_blank" rel="noopener" data-se-movie-pin>Open print in Library ↗</a></div>
+            </div>
+          </div>`:'<p>To print a movie with sound, enable local film printing on this Studio host.</p>'}`:''}
           <p><b>Save edit</b> downloads a .gbsound file with all decoded audio, even muted and trimmed parts. Keep it private. Reopen the movie separately.</p>
         </section>
       </div>

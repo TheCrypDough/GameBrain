@@ -45,7 +45,7 @@ export function guide(transport,adjust,tell){
     }
     movie.onloadedmetadata=()=>{
       movie.hidden=false;get('meter').hidden=true;adjust(movie.duration);
-      get('film-info').textContent='Picture · '+movie.duration.toFixed(2)+' s. Only the sound edit is exported.';
+      get('film-info').textContent='Picture · '+movie.duration.toFixed(2)+' s. '+(object?'A local movie stays on this device.':'Original sound muted.');
       transport.refresh();
     };
     movie.onerror=()=>{

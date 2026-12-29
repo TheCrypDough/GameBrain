@@ -3,6 +3,7 @@ import {budget,maxSession,pack,unpack} from './file.mjs';
 import {all,get,root,lanes,mixView,point} from './view.mjs';
 import {playback} from './player.mjs';
 import {booth} from './booth.mjs';
+import {movieDelivery} from './delivery.mjs';
 import {guide,loadAudio,loadPin} from './source.mjs';
 
 let scene=startEdit(),sources=[],selected=-1,side='from',previous=null,saved=scene;
@@ -21,6 +22,7 @@ function mix(options={}){
   return cache??=bounce(scene,sources);
 }
 const transport=playback(current,mix,tell);
+const print=movieDelivery(transport,()=>({scene,pinned,pinning}));
 
 function updateButtons(){
   const any=!!sources.length,full=sources.length>=maxTracks||loading;
@@ -35,7 +37,8 @@ function updateButtons(){
   get('solo').disabled=get('mono').disabled=!any;
   get('time').disabled=scene.frames===1;
   get('edit').hidden=!any;get('empty').hidden=any;
-  if(get('saved'))get('saved').hidden=pinned!==scene;
+  if(get('saved'))get('saved').hidden=pinned?.edit!==scene;
+  print.update();
 }
 function showTrack(){
   const t=active();if(!t)return;
@@ -241,14 +244,14 @@ if(get('pin'))get('pin').onsubmit=async event=>{
     const file=await res.json().catch(()=>null);
     if(!res.ok||![file?.assetId,file?.versionId].every(v=>typeof v==='string'&&/^[0-9a-f-]{36}$/u.test(v)))
       throw new Error(file?.error||'Could not verify the pin. Check the Library or retry the same mix.');
-    pinned=submitted;
+    pinned={edit:submitted,versionId:file.versionId,title};
     output.href='/studio/library/assets/'+file.assetId+'#version-'+file.versionId;
-    tell(pinned===scene?'Stereo WAV pinned. Add it to a cut, or save the editable session separately.':'Earlier mix pinned. Your latest changes are still on this device.');
+    tell(pinned.edit===scene?'Stereo WAV pinned. Add it to a cut, or save the editable session separately.':'Earlier mix pinned. Your latest changes are still on this device.');
   }catch(error){tell(error.message);}
   finally{pinning=false;updateButtons();}
 };
 if(get('run'))get('run').onchange=e=>all('group').forEach((g,i)=>g.hidden=i!==Number(e.target.value));
 window.addEventListener('beforeunload',event=>{
-  if(saved!==scene||pinning||active()&&get('caption').value!==active().caption){event.preventDefault();event.returnValue=true;}
+  if(saved!==scene||pinning||print.busy()||active()&&get('caption').value!==active().caption){event.preventDefault();event.returnValue=true;}
 });
 repaint();
