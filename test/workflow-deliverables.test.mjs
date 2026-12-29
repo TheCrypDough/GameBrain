@@ -3,6 +3,7 @@ import {cueFor} from '../src/figure/stage-cues.mjs';
 import {voiceFor} from '../src/figure/stage-voice.mjs';
 import {waveBlob} from '../src/voice-wave.js';
 import {defaultFigure} from '../src/figure/recipe.mjs';
+import {poseTarget,poseBaseline,poseBrief,applyPose} from '../src/figure/pose-focus.mjs';
 import {firstPlay} from '../src/figure/inside-rules.mjs';
 import {payoffBrief,payoffPasses} from '../src/figure/payoff-roles.mjs';
 import {payoffTeam,payoffCredits} from '../src/figure/payoff-crew.mjs';
@@ -3737,6 +3738,93 @@ for(const [key,person,field,event] of [
   assert.match(tasks[4].boundary,/body part, side, surface and facing/);
   if(key==='acting')assert.equal(tasks[2].handoff.read.find(r=>r.fixed)?.proposal,event);
   assert.equal(handoff[2].proposal,proposals[3].fields[key==='acting'?'distance':'contact']);
+});
+
+async function keyCrew(t,existing=false){
+  const key='posecrew',passes=suggestedPasses(suggestConnections(workflows.get(key)));
+  let actor;
+  const data={...defaultFigure,name:'Private performer',motion:'still'};
+  if(existing)data.poses={still:{frames:96,keys:[[34,'smooth',68,0,0,0,0,0,0,0,0,0,0]]}};
+  const makeSource=(s,p)=>{
+    actor=s.actors.save(p,{id:randomUUID(),data,previous:null,design:null,workflow:null});
+    const baseline=poseBaseline(data,poseTarget(data,34));
+    return s.workflows.planPose(p,randomUUID(),poseBrief(baseline,'Look toward the door.'),actor.id,34,passes);
+  };
+  const crew=await exercise(t,{key,limit:5,makeSource,ordered:true,locks:[['animator','left','Neutral']]});
+  return {...crew,actor};
+}
+
+test('the pose crew can only credit exact settings on the reviewed action and saved frame',async t=>{
+  const {s,p,packets,saved,results,actor}=await keyCrew(t);
+  const task=packets.filter(pk=>pk.assignment&&!pk.crew&&!pk.sources);
+  assert.deepEqual(task.map(r=>r.handoff?.read?.length??0),[0,2,3,3,3]);
+  assert.equal(task[3].fields.left,undefined);
+  assert.equal(task[4].handoff.read[0].proposal,'Neutral');
+  assert.equal(task[4].handoff.read[0].fixed,true);
+  assert.equal(results[4].contribution.fields.left,'Neutral');
+  assert.ok(!JSON.stringify(packets).includes(actor.id));
+  assert.ok(!JSON.stringify(packets).includes(actor.data.name));
+  const {crew,initial,base}=s.actors.view(p,null,null,saved.id);
+  assert.equal(base.id,actor.id);
+  assert.equal(crew.focus.frame,34);
+  const offers=crew.runs[0].people.flatMap(person=>person.settings);
+  assert.equal(offers.length,12);
+  const data=structuredClone(initial);
+  for(const item of offers)applyPose(data,crew.focus,item);
+  const request={previous:null,data,design:null,fittedFrom:actor.id,workflow:saved.id,sources:offers.map(r=>r.token)};
+  const write=changes=>s.actors.save(p,{...request,id:randomUUID(),...changes});
+  assert.throws(()=>s.actors.view(p,null,null,saved.id,actor.id));
+  assert.throws(()=>write({fittedFrom:null}));
+  assert.throws(()=>write({fittedFrom:randomUUID()}));
+  assert.throws(()=>write({data:actor.data}),{status:409});
+  assert.throws(()=>write({data:{...data,tempo:101}}),{status:409});
+  const changed=structuredClone(data);
+  changed.poses.still.keys[0][0]=35;
+  assert.throws(()=>write({data:changed}),{status:409});
+  changed.poses.still.keys[0][0]=34;
+  changed.poses.still.keys[0][2]=67;
+  assert.throws(()=>write({data:changed}),{status:409});
+  const result=write({});
+  assert.equal(result.copyOf,actor.id);
+  assert.equal(result.credits.length,12);
+  assert.equal(result.credits.find(row=>row.control==='pose.left').held,true);
+  assert.deepEqual(s.actors.open(p,actor.id).data,actor.data);
+  const fork=s.actors.save(p,{id:randomUUID(),previous:null,data,design:null,workflow:saved.id,copyOf:result.id,sources:request.sources});
+  assert.equal(fork.credits.length,12);
+});
+
+test('try a five-person pose at a precise saved frame, protect an existing gaze and reopen the new take',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:40000},async t=>{
+  const {s,p,saved,actor}=await keyCrew(t,true);
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  const el=k=>page.locator('[data-ac-'+k+']').first();
+  await page.locator('a[href$="/actors?from='+saved.id+'"]').tap();
+  await page.locator('[data-performance]:not([inert])').waitFor();
+  const team=el('team');
+  await team.locator(':scope > summary').tap();
+  assert.match(await el('code').innerText(),/^35 \/ 96/);
+  await el('group').tap();
+  assert.match(await el('summary').innerText(),/11 credited/);
+  await el('undo').tap();
+  assert.match(await el('summary').innerText(),/12 suggestions/);
+  await el('compare').locator('summary').tap();
+  await el('allow').tap();await el('group').tap();
+  assert.match(await el('summary').innerText(),/12 credited/);
+  await team.locator(':scope > summary').tap();
+  await el('tab="poses"').tap();
+  await page.locator('[data-pt-channel="turn"]').evaluate(node=>{
+    node.value=43;node.dispatchEvent(new Event('input'));node.dispatchEvent(new Event('change'));
+  });
+  assert.match(await el('summary').textContent(),/11 credited/);
+  await el('save').tap();await page.waitForURL('**/actors/*');
+  const next=s.actors.open(p,page.url().split('/').pop());
+  assert.equal(next.copyOf,actor.id);
+  assert.equal(next.credits.length,11);
+  assert.ok(!next.credits.some(row=>row.control==='pose.turn'));
+  assert.equal(next.data.poses.still.keys[0][3],43);
+  assert.equal(s.actors.open(p,actor.id).data.poses.still.keys[0][2],68);
+  assert.equal(await page.evaluate(()=>document.scrollingElement.scrollWidth),375);
+  assert.deepEqual(errors,[]);
 });
 
 test('the sound team protects dialogue through Foley, spatial placement and the listening check',async t=>{

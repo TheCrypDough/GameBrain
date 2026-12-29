@@ -507,6 +507,18 @@ job('coverage','Film','actors','film stage camera setup two actors close up lens
     ['editor','Set the length in frames. Check the outgoing cut.']
   ]);
 
+job('posecrew','Film','actors','pose keyframe key pose 3D acting posture blink gaze elbow gesture arm reach',
+  'Direct one 3D pose','technical-art-lead',
+  'Shape a single pose with independent face, body and arm choices.',
+  'Compare the eyes and hand contact from the front and side. Scrub into and out of the pose.',
+  [
+    ['animation-supervisor','Direct one readable thought, transition and blink.'],
+    ['movement-director','Set the chest, lean and head tilt while preserving support.'],
+    ['facial-animator','Choose a direction for the eyes, head and chin.'],
+    ['animator','Set each upper arm and protect one clear gesture.'],
+    ['rigging-specialist','Bend each elbow. Identify a possible overlap and a view to check.']
+  ]);
+
 job('acting','Film','content/motion','animation supervisor movement direction character acting body language face facial animation mocap motion capture gameplay animation handback',
   'Direct body language and facial acting','technical-art-lead',
   'Let a change of mind read in a close view and a playable wide view.',

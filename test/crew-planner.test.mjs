@@ -137,8 +137,11 @@ test('the offline planner includes a fixed directory, two protected inline resou
   const compressed=list=>gzipSync(JSON.stringify(list),{level:9,memLevel:6}).toString('base64').length;
   // Bound the six new script-free lessons and two job descriptions
   // separately. Retain the previous budgets for the earlier catalog.
-  const previousJobs=plain.filter(row=>!['acting','creaturemotion'].includes(row[0]));
-  const rehearsal=bytes(payload)-compressed(previousJobs);
+  const priorPoses=plain.filter(row=>row[0]!=='posecrew');
+  const poses=bytes(payload)-compressed(priorPoses);
+  assert.ok(poses>0&&poses<550);
+  const previousJobs=priorPoses.filter(row=>!['acting','creaturemotion'].includes(row[0]));
+  const rehearsal=compressed(priorPoses)-compressed(previousJobs);
   assert.ok(rehearsal>0&&rehearsal<1200);
   const beforePost=previousJobs.filter(row=>row[0]!=='soundpost');
   const postJobs=compressed(previousJobs)-compressed(beforePost);
@@ -150,12 +153,12 @@ test('the offline planner includes a fixed directory, two protected inline resou
   for(const entry of prior)for(const job of entry[7])job.length=2;
   const extraLinks=assigned-compressed(prior);
   assert.ok(extraLinks>0&&extraLinks<6200);
-  assert.ok(index-extraLinks-artJobs-postJobs-rehearsal<26000);
+  assert.ok(index-extraLinks-artJobs-postJobs-rehearsal-poses<26000);
   // Before workflow support the two inline resources measured 47,363
   // bytes. Limit their combined growth to less than 8 kB.
   assert.ok(resources<55363);
   assert.ok(bytes(html)-expansion-additional-artLessons-postLessons-methods-index-resources+47363<440000);
-  const priorCatalog=bytes(html)-methods-rehearsal;
+  const priorCatalog=bytes(html)-methods-rehearsal-poses;
   const previous=priorCatalog-postLessons-postJobs;
   assert.ok(previous-artLessons-artJobs<510000);
   assert.ok(previous<515000);

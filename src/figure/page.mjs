@@ -1,3 +1,4 @@
+import {focusLabel} from './pose-focus.mjs';
 import {posePanel} from './pose-panel.mjs';
 import {directionPanel,studyPanel} from './performance-notes.mjs';
 import {crewPanel} from './crew-page.mjs';
@@ -18,7 +19,8 @@ export function actorContent({project,view},e){
   const {initial:d,saved,crew,portrait,history,base:source,reference}=view;
   const base='/studio/projects/'+project.id,studio=base+'/actors';
   const offers=crew?.runs.flatMap(run=>run.people.flatMap(p=>p.settings))??[];
-  const setup=JSON.stringify({data:d,credits:(saved??source)?.credits??[],offers,design:portrait?.id??null,
+  const credits=saved?.credits??(crew?.focus?[]:source?.credits?.filter(c=>!c.control.startsWith('pose.'))??[]);
+  const setup=JSON.stringify({data:d,credits,offers,focus:crew?.focus,design:portrait?.id??null,
     workflow:crew?.id??null,previous:saved?.id??null,canFit:!saved&&!!crew?.canFit,
     source:source?.id??null,reference:reference?.data??null});
   const select=(key,label,options)=>control(key,label,options,d[key],e);
@@ -96,7 +98,14 @@ export function actorContent({project,view},e){
           <button data-ac-choose>Use a saved actor</button>
           <span>${source?'Keeps the original take.':'Try this team on an earlier take.'}</span>
         </div>`:''}
-        ${crewPanel(crew,saved??source,base,e)}
+        ${crew?.focus?`<div class="pt-target">
+          <strong>Pose crew · ${e(focusLabel(crew.focus))}</strong>
+          <p>${crew.poseTake?'Try settings on a separate take. Earlier credits stay on the source.':'This crew works on a standing study. Ask from a saved take to choose an exact frame.'}</p>
+          <p>Group previews keep existing offsets and special transitions. Open Compare settings to change what stays.</p>
+          <button type="button" data-pt-return>Show crew frame</button>
+          <span data-pt-blocked role="status"></span>
+        </div>`:''}
+        ${crewPanel(crew,{credits},base,e)}
         <nav aria-label="Performance tools">${nav.map(([id,name],i)=>`<button data-ac-tab="${id}"
           aria-pressed="${!i}" aria-controls="ac-${id}">${name}</button>`).join('')}</nav>
         ${studyPanel()}
@@ -113,7 +122,7 @@ export function actorContent({project,view},e){
           <p class="ac-hint" data-ac-distance></p>
           <p class="ac-hint">The camera follows the actor. Drag to orbit. Use the arrow keys on the stage to turn or tilt.</p>
         </div>
-        ${posePanel()}
+        ${posePanel(saved?.id)}
         <div id="ac-body" data-ac-panel hidden>
           <h2>Proportions &amp; face</h2>
           ${select('body','Silhouette',bodies)}

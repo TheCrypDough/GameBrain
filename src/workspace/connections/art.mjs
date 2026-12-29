@@ -41,6 +41,16 @@ export const art={
     'editor':['Hold the shot until the viewer can register the change.',
       ['film-director','intent'],['cinematographer','path'],['lighting-artist','focus']]
   },
+  posecrew:{
+    'movement-director':['Support this thought through posture.',
+      ['animation-supervisor','intent','blink']],
+    'facial-animator':['Keep this thought and tilt readable at close range.',
+      ['animation-supervisor','intent','blink'],['movement-director','tilt']],
+    'animator':['Honor the side of each contact through the turn.',
+      ['animation-supervisor','intent'],['movement-director','twist'],['facial-animator','turn']],
+    'rigging-specialist':['Keep both elbows clear of the body through this gesture.',
+      ['animator','left','right','gesture']]
+  },
   acting:{
     'movement-director':['Show the intention through a change in weight. Keep the protected pose.',
       ['animation-supervisor','want','anchor']],

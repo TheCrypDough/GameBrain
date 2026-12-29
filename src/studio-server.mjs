@@ -457,7 +457,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'figure/stage-voice.mjs','figure/stage-listen.mjs','figure/stage-voice-client.mjs',
   'figure/stage.mjs','figure/stage-client.mjs','figure/stage-frame.mjs','figure/stage-site.mjs','figure/stage-ground.mjs','figure/stage-landscape.mjs','figure/stage-set.mjs','figure/stage-style.mjs','figure/stage-material.mjs','figure/stage-photo.mjs','figure/stage-model.mjs','figure/stage-model-client.mjs',
   'figure/shot-client.mjs','figure/shot-frame.mjs','figure/shot.mjs',
-  'figure/crew-client.mjs','figure/recipe.mjs','figure/poses.mjs','figure/mesh.mjs','figure/drape.mjs','figure/action.mjs','figure/viewer.mjs','figure/client.mjs',
+  'figure/crew-client.mjs','figure/recipe.mjs','figure/poses.mjs','figure/pose-focus.mjs','figure/pose-crew-client.mjs','figure/mesh.mjs','figure/drape.mjs','figure/action.mjs','figure/viewer.mjs','figure/client.mjs',
   'figure/fitting-sheet.mjs','figure/study-client.mjs','figure/pose-client.mjs',
   'workspace/collect-client.mjs','workspace/compare-client.mjs','workspace/producer-client.mjs','workspace/rehearsal-client.mjs','workspace/pulse-client.mjs','workspace/paths.mjs','workspace/screen.mjs','workspace/lineup-client.mjs',
   'workspace/staff-list.mjs','workspace/staff-client.mjs',
@@ -626,7 +626,7 @@ const stageCrewRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/
 const branchFilmRoute=new RegExp(`^/studio/projects/(${uuid})/branching-film$`);
 const filmStageRoute = new RegExp(`^/studio/projects/(${uuid})/(?:film-stage|actors/(${uuid})/stage(?:/(${uuid})(/inside)?)?)$`);
 const actorShotRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/film(?:/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
-const actorRoute = new RegExp(`^/studio/projects/(${uuid})/actors(?:/(${uuid})(?:/(model))?|/history/([1-9][0-9]{0,15}))?$`);
+const actorRoute = new RegExp(`^/studio/projects/(${uuid})/actors(?:/(${uuid})(?:/(model|pose-brief))?|/history/([1-9][0-9]{0,15}))?$`);
 const celRoute = new RegExp(`^/studio/projects/(${uuid})/cels(?:/(${uuid})(?:/(movie|sprite))?|/history/([1-9][0-9]{0,15}))?$`);
 const sheetRoute = new RegExp(`^/studio/projects/(${uuid})/look/sheets(?:/(?:(save)|(${uuid})(?:/(source))?))?$`);
 const lookRoute = new RegExp(`^/studio/projects/(${uuid})/look(?:/(${uuid})|/version/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);

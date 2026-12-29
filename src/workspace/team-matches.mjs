@@ -22,6 +22,7 @@ const goals={
   camera:'blender|camera|cinematography|cinematographer|shot list|blocking|dolly|camera move|blender shots',
   take:'cutaway|cutaways|storyboard|storyboarding|generated shot|higgsfield|google flow|video prompt',
   creaturemotion:'creature animator|creature animation|creature locomotion|monster movement|creature gait|creature motion|animal locomotion|quadruped',
+  posecrew:'pose keys|key a pose|3d pose|pose team|key pose|pose crew|pose editor|pose keyframes',
   acting:'body language|physical acting|acting performance|facial acting|facial animation|movement direction|animation supervision|motion capture|mocap|gameplay animation',
   soundpost:'foley artist|foley|sound supervision|sound editorial|sound post|adr|dialogue cleanup|dialogue editing|room tone|spatial audio|positional audio|audio attenuation',
   sound:'sound|sfx|sound effects|foley|music|score|narration|soundtrack|soundscape|mix audio',

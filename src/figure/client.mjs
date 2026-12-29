@@ -1,3 +1,5 @@
+import {requestPose} from './pose-crew-client.mjs';
+import {appliedSettings,canDirect,applyPose} from './pose-focus.mjs';
 import {editPoses} from './pose-client.mjs';
 import {comparisons} from './study-client.mjs';
 import {directTeam} from './crew-client.mjs';
@@ -8,7 +10,7 @@ import {readFigure,timing,moves,draped,bodies,suits,weaves,lights,faces} from '.
 const root=document.querySelector('[data-performance]');
 const $=key=>root.querySelector('[data-ac-'+key+']');
 const control=key=>root.querySelector('[data-actor="'+key+'"]');
-const {data,design,workflow,previous,credits,offers,canFit,source,reference}=JSON.parse(root.dataset.performance);
+const {data,design,workflow,previous,credits,offers,canFit,source,reference,focus}=JSON.parse(root.dataset.performance);
 const {studio}=root.dataset;
 const original=structuredClone(data);
 const baseTake=reference??original;
@@ -66,7 +68,9 @@ let clock=timing(data),index=0,stage,playing=false,frame,drag,dirty=false,saving
 const travel=()=>!!clock.stride;
 const status=text=>{$('status').textContent=text;};
 const issue=error=>{$('error').textContent=error?.message||'';};
+const ask=requestPose({root,data,studio,previous,request,stop,now:()=>index});
 function describe(key,value){
+  if(key.startsWith('pose.'))return value===undefined?'No key':String(value);
   if(key==='travel')return value?'Forward':'In place';
   if(key==='motion')return moves[value][0];
   const field=control(key);
@@ -74,10 +78,21 @@ function describe(key,value){
   return option?.textContent??String(value);
 }
 function usable(item,candidates){
+  if(focus)return canDirect(data,focus);
   if(!['weave','breeze'].includes(item.control))return true;
   return draped(candidates.find(row=>row.control==='suit')?.value??data.suit);
 }
-const team=directTeam({root,data,saved:credits,offers,usable,describe,refresh(){
+const team=directTeam({root,data,saved:credits,offers,usable,describe,...(focus&&{
+  readControl:key=>appliedSettings(data,focus)[key],
+  keepOnOpen:Object.entries(appliedSettings(data,focus))
+    .filter(([,value])=>value!==0&&value!=='smooth').map(([key])=>key),
+  writeControl:option=>applyPose(data,focus,option),
+  blockedReason:'return to the reviewed action'
+}),refresh(){
+  if(focus){
+    stop();poses.discardHistory(focus.motion);
+    if(canDirect(data,focus))index=focus.frame;
+  }
   for(const field of root.querySelectorAll('[data-actor]')){
     const key=field.dataset.actor;
     if(Object.hasOwn(camera,key))continue;
@@ -90,6 +105,13 @@ const team=directTeam({root,data,saved:credits,offers,usable,describe,refresh(){
 }});
 function changed(){
   dirty=team.dirty()||JSON.stringify(data)!==JSON.stringify(original);
+  ask.show(dirty);
+  if(focus){
+    root.querySelector('[data-pt-blocked]').textContent=canDirect(data,focus)?'':
+      data.motion!==focus.motion||data.tempo!==focus.tempo?'Restore this action and speed to try settings.':
+        'All twelve keys are in use. Remove a key first.';
+    root.querySelector('[data-pt-return]').disabled=data.motion!==focus.motion||data.tempo!==focus.tempo;
+  }
   status(dirty?'Unsaved changes':previous?'Saved version':'Private draft');
   if(previous)$('film').textContent=dirty?'Film saved take →':'Film shot →';
   if(previous)$('outdoors').textContent=dirty?'Take saved actor outside →':'Play outdoors →';
@@ -122,6 +144,7 @@ function display(){
 const poses=editPoses({root,data,names:moves,now:()=>({index,frames:clock.frames}),stop,seek,
   refresh:()=>{team.changed();update('poses');}});
 function show(){
+  ask.show(dirty);
   poses.display();
   slider.value=index+1;
   $('code').textContent=String(index+1).padStart(2,'0')+' / '+clock.frames;
@@ -181,6 +204,14 @@ for(const tab of root.querySelectorAll('[data-ac-tab]'))tab.onclick=()=>{
   for(const section of root.querySelectorAll('[data-ac-panel]'))section.hidden=section.id!=='ac-'+tab.dataset.acTab;
   if(tab.dataset.acTab==='poses')poses.open();
 };
+if(focus){
+  if(canDirect(data,focus))index=focus.frame;
+  root.querySelector('[data-pt-return]').onclick=()=>{
+    seek(focus.frame);
+    canvas.focus({preventScroll:true});
+    canvas.scrollIntoView({block:'center'});
+  };
+}
 for(const node of root.querySelectorAll('[data-ac-move]'))node.onclick=()=>{
   data.motion=node.dataset.acMove;
   team.changed();
@@ -295,7 +326,10 @@ async function save(fork){
     const key=JSON.stringify(payload);
     if(pending?.key!==key)pending={id:crypto.randomUUID(),key};
     const result=await request(studio,{id:pending.id,...payload});
+    if(result?.id!==pending.id)throw new Error('No matching take receipt. Try saving again.');
     dirty=false;
+    // Preserve unsent intent on this tab. A save never sends the question.
+    ask.carry?.(result.id);
     location.assign(studio+'/'+result.id);
   }catch(error){
     saving=false;root.inert=false;
@@ -331,6 +365,7 @@ window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();
 window.addEventListener('pageshow',event=>{if(event.persisted&&saving)location.reload();});
 window.addEventListener('pagehide',event=>{stop();if(!event.persisted){pair?.close();stage?.close();}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+ask.restore?.(seek);
 display();show();
 try{
   const {viewer}=await import('./viewer.mjs');

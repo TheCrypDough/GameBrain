@@ -1,5 +1,7 @@
 import {rehearsal,performanceNotes} from './performance-notes.mjs';
 import {lineupWriter} from '../workspace/lineup-transaction.mjs';
+import {poseTarget,appliedSettings} from './pose-focus.mjs';
+import {poseContract} from './pose-roles.mjs';
 import {proposals,validSelection,verifyChoices} from './proposals.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {drapeContract} from './garment-roles.mjs';
@@ -55,6 +57,7 @@ export function actorStudio(db,write,project,workflows){
     if(!workflow)return [];
     const {entry,threads}=workflows.details(p,workflow);
     if(rehearsal(entry.plan))return [];
+    if(entry.plan.key==='posecrew')return proposals(threads,poseContract);
     return proposals(threads,entry.plan.key==='wardrobe'?wardrobeContract:entry.plan.key==='drape'?drapeContract:undefined,
       menuHints(entry.plan.brief,choiceFields(entry.plan)));
   }
@@ -79,9 +82,14 @@ export function actorStudio(db,write,project,workflows){
     if(workflow!==null){
       const {plan}=workflows.open(p,workflow);
       const acting=rehearsal(plan)==='acting';
-      check(acting||['animate','wardrobe','drape','characters','model','portrait'].includes(plan.key)||
+      check(acting||plan.key==='posecrew'||['animate','wardrobe','drape','characters','model','portrait'].includes(plan.key)||
         plan.key==='solo'&&['animator','character-modeler','rigging-specialist','fashion-and-costume-designer'].includes(plan.jobs[0][0]));
       crew={id:workflow,title:plan.title,drape:plan.key==='drape',...(acting&&{rehearsal:true}),canFit:acting||['animate','wardrobe','drape'].includes(plan.key)};
+      if(plan.key==='posecrew'){
+        const take=plan.poseTake?open(p,plan.poseTake):null;
+        crew.focus=take?poseTarget(take.data,plan.poseFrame):poseTarget({...defaultFigure,motion:'still'},48);
+        crew.poseTake=take?.id??null;
+      }
     }
     return {portrait,crew};
   }
@@ -101,7 +109,10 @@ export function actorStudio(db,write,project,workflows){
     return lineupWriter(db,write,token)(()=>{
       project(p);
       const {crew}=origin(p,design,workflow);
-      if(fittedFrom)check(crew?.canFit,'Choose a wardrobe, fabric or animation team.');
+      if(crew?.focus){
+        if(!previous&&!body.copyOf)check(fittedFrom===crew.poseTake,'Use the performance this crew reviewed.');
+        if(!crew.poseTake)check(design===null,'Start from the neutral pose study.');
+      }else if(fittedFrom)check(crew?.canFit,'Choose a wardrobe, fabric or animation team.');
       const existing=db.prepare('SELECT * FROM figure_take WHERE id=?').get(id);
       if(existing){
         check(existing.project_id===p&&existing.previous===previous&&existing.workflow===workflow&&
@@ -116,7 +127,12 @@ export function actorStudio(db,write,project,workflows){
       }
       const parent=copyOf?open(p,copyOf):prior;
       if(copyOf)check((fittedFrom!==null||parent.workflow===workflow)&&parent.design===design);
-      const chosen=sources.length?verifyChoices(choices(p,workflow),parent?.credits??[],sources,data):[];
+      // A different crew can reuse a saved performance, never the
+      // attribution for a different workflow's frame.
+      const inherited=(parent?.credits??[]).filter(item=>parent.workflow===workflow||
+        !crew?.focus&&!item.control.startsWith('pose.'));
+      const chosen=sources.length?verifyChoices(choices(p,workflow),inherited,sources,
+        crew?.focus?{...data,...appliedSettings(data,crew.focus)}:data):[];
       check(draped(data.suit)||!chosen.some(c=>c.control==='weave'||c.control==='breeze'),
         'Choose a moving garment to credit fabric weight and crosswind.');
       db.prepare('INSERT INTO figure_take VALUES (?,?,?,?,?,?,?,?,?,?)')
@@ -128,9 +144,16 @@ export function actorStudio(db,write,project,workflows){
   function view(p,id,design,workflow,fittedFrom=null){
     const saved=id?open(p,id):null;
     check(fittedFrom===null||uuid(fittedFrom)&&!id&&design===null&&uuid(workflow));
+    if(workflow!==null&&!saved){
+      const {plan}=workflows.open(p,workflow);
+      if(plan.key==='posecrew'){
+        check(fittedFrom===null&&design===null,'Open this pose using the original workflow.');
+        fittedFrom=plan.poseTake??null;
+      }
+    }
     const base=fittedFrom?open(p,fittedFrom):null;
     const {portrait,crew}=origin(p,saved?saved.design:base?base.design:design,saved?saved.workflow:workflow);
-    if(base)check(crew?.canFit,'Choose a wardrobe, fabric or animation team.');
+    if(base)check(crew?.canFit||crew?.poseTake===base.id,'Choose a wardrobe, fabric or animation team.');
     if(crew?.rehearsal){
       crew.notes=performanceNotes(workflows.details(p,crew.id).threads);
       crew.runs=[];
@@ -138,7 +161,7 @@ export function actorStudio(db,write,project,workflows){
     const compare=saved?.previous||saved?.copyOf;
     const reference=base??(compare?open(p,compare):null);
     return {saved,portrait,crew,base,reference,history:page(p),
-      initial:saved?.data??base?.data??portrait?.data??defaultFigure};
+      initial:saved?.data??base?.data??portrait?.data??(crew?.focus?{...defaultFigure,motion:'still'}:defaultFigure)};
   }
   return {page,save,open,view,recent};
 }
