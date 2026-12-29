@@ -898,6 +898,73 @@ test('all Studio roles can draft usable material separately from their placement
   assert.equal(s.missions.list(p,1).length,0);
 });
 
+test('a draft comparison preserves the exact source, handles repeats and never treats punctuation as another word',async()=>{
+  const {compareDrafts}=await import('../src/workspace/draft-comparison.mjs');
+  const all=spans=>spans.map(s=>s.text).join('');
+  const changed=spans=>spans.filter(s=>s.changed).map(s=>s.text);
+  for(const [a,b,match] of [
+    ['Hand back the bell.','Hand back the bell.','exact'],
+    ['Café, wait…','CAFÉ! Wait.','words'],['🎯','🦊',null],['青い花','青い空',null],
+    ['A shot, then a look.','A look, then a shot.',null],['في الصباح','في المساء',null],
+    ['Turn turn left','Turn left',null]
+  ]){
+    const {before,after,same}=compareDrafts(a,b);
+    assert.equal(same,match);
+    assert.equal(all(before),a);
+    assert.equal(all(after),b);
+    if(match)assert.deepEqual([...changed(before),...changed(after)],[]);
+  }
+  const {before,after}=compareDrafts('Wait, wait until midnight!','Wait until dawn.');
+  assert.deepEqual(changed(before),['wait','midnight']);
+  assert.deepEqual(changed(after),['dawn']);
+});
+
+test('a repeated draft links to the chosen source and opens a private rewrite without replacing my edits',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
+  const line='Mira, hide the <lantern>.',role='npc-writer';
+  const {s,p,runner,worker,packets}=await localCrewHost(t,'board',false,'yolo',data=>{
+    if('material' in data)data.material=line;
+  });
+  const id=s.workflows.lineups.save(p,{kind:'custom',request:randomUUID(),title:'Light',brief:'Hide the lantern.',piece:null,
+    steps:['@npc-writer','@voice-specialist','@npc-writer'],responses:['make','choice','make'],
+    directions:['Give a warning.','Choose a delivery.','Rephrase the shared draft.']});
+  const room=()=>s.producer.room(p,id,runner);
+  const teams=room().rows.map(({position,stamp})=>({position,stamp,method:'separate'}));
+  teams[1].after={position:1,fields:[{role,field:'material'}]};
+  teams[2].after={sources:[{position:1,role,field:'material'},{position:2,role:'voice-specialist',field:'pick'}]};
+  s.producer.submit(p,{request:randomUUID(),lineup:id,teams},runner);
+  for(let i=0;i<12;i++){
+    if(!await worker.tick()&&!s.producer.advance(runner))break;
+    await runner.stop();
+  }
+  assert.equal(packets.length,3);
+  assert.match(packets[1].fields.pick,/voice alone/);
+  assert.match(packets[2].fields.material,/different expression/);
+  const last=room().rows[2].work.id;
+  const {page,errors}=await visit(t,s,p,last,true,undefined,runner);
+  await page.setViewportSize({width:320,height:730});
+  const view=page.locator('[data-draft-words]');
+  assert.match(await view.locator('summary').textContent(),/Identical/);
+  await view.locator('summary').tap();
+  const source=view.locator('[data-draft-diff="exact"]');
+  assert.match(await source.locator('strong').innerText(),/Step 1 · NPC Writer/);
+  assert.equal(await source.locator('[data-draft-before]').textContent(),line);
+  assert.equal(await source.locator('lantern').count(),0);
+  assert.equal(await view.locator('[data-draft-diff]').count(),1);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const rewrite=view.locator('[data-draft-reword]');
+  await rewrite.tap();
+  const edit=page.locator('[data-ws-correct] [name=correction]');
+  assert.match(await edit.inputValue(),/different words/);
+  const note='Keep the warning and shorten the sentence.';
+  await edit.fill(note);
+  await rewrite.tap();
+  assert.equal(await edit.inputValue(),note);
+  assert.equal(s.missions.list(p,10).length,3);
+  assert.equal(room().rows[2].work.id,last);
+  assert.deepEqual(errors,[]);
+});
+
 test('draft word comparisons keep spelling, case, punctuation and names separate from review decisions',async()=>{
   const {draftWords}=await import('../src/workspace/wording.mjs');
   const original='A signal on a lake with café lights.';

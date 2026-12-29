@@ -42,7 +42,7 @@ import {findSpecialist} from '../specialist-roster.mjs';
 import {checkProposalVoice} from '../creative-guide.mjs';
 import {offBrief,phrases} from './wording.mjs';
 import {skillAdvice,roleSkill} from '../role-skills.mjs';
-import {draftDirection} from './draft-text.mjs';
+import {draftDirection,focusedHandoff} from './draft-text.mjs';
 import {sceneAssignment} from '../scene-assignment.mjs';
 
 // Field IDs form the contract with the receiving editors. Revision 1 is
@@ -627,9 +627,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
     if(packet.fields.path)packet.fields.path='Give the dependencies and one unknown. No invented tasks, dates, quantities, budget or time estimates.';
     if(packet.fields.check)packet.fields.check='How can the creator observe each step in the order from creatorBrief? Use only the original actions. Never require additional controls to see the result.';
   }
-  if(focus==='choice'&&packet.creatorBrief&&packet.fields.pick){
-    packet.fields.pick='State the concrete action you recommend and its trigger in one short sentence. A reader will see this sentence alone. Never point to another proposal or name its author. If blocked, ask for the one missing detail.';
-  }
+  focusedHandoff(packet,role,focus);
   if(approved.comparePicks&&packet.creatorBrief&&['craft-producer-coordinator','craft-main-studio-agent'].includes(shape)){
     packet.stage='Answer the creator’s question with one practical direction the team can try. Combine compatible recommendations. Where A and B are alternatives, weigh each reason and recommend one direction. When no lead chose an option, ask for the missing fact. Mention a real conflict if there is one. Keep the original order, triggers and any correction. Avoid invented dates and approvals. Do not describe the review process.';
     const key=shape==='craft-producer-coordinator'?'scope':'intent';

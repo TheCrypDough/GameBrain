@@ -46,7 +46,7 @@ function received(task,e){
   </div>`;
 }
 
-function card(task,base,id,e,hints,canCorrect,workflow,brief){
+function card(task,base,id,e,hints,canCorrect,workflow,plan){
   const ref=timingRef(id,task);
   const path=base+'/missions/'+id+'#task-'+task.id;
   const open=`<a href="${path}">${e(task.specialist)} <span>${e(task.state??'Not started')}</span></a>`;
@@ -71,7 +71,7 @@ function card(task,base,id,e,hints,canCorrect,workflow,brief){
       ' class="'+(key==='material'?'ws-written':'ws-assumption')+'"':''}>
       <dt>${e(name)}${held?.includes(key)?' · Fixed by creator':''}</dt><dd dir="auto">${e(fields[key])}${held?.includes(key)?'':approvalNotice(fields[key])}</dd>
       ${shape==='draftRequest'&&key==='material'?'<dd class="ws-line"><button type="button" data-material>Download draft text</button><button type="button" data-append>Use draft in my note</button></dd>':''}
-      ${shape==='draftRequest'&&key==='material'?draftComparison(fields.material,brief,canCorrect&&!held?.includes(key),e):''}
+      ${shape==='draftRequest'&&key==='material'?draftComparison(fields.material,plan.brief,canCorrect&&!held?.includes(key),e,plan.inputs):''}
     </div>`).join('')}</dl>
     <div class="ws-line">
       ${ref?`<a href="${base}/workspace/${workflow}?timing=${ref}" class="ws-run" data-qt-link>Rehearse this frame →</a>`:''}
@@ -106,7 +106,7 @@ export function discussions(details,base,e){
         <a href="${base}/missions/${t.mission}">Open mission →</a>
         ${t.connected?`<a href="${base}/workspace/${entry.id}?room=${t.mission}">Open this conversation →</a>`:''}
         ${t.revision?`<a href="${base}/missions/${t.revision}">Earlier review →</a>`:''}
-        <ol>${t.tasks.map(j=>card(j,base,t.mission,e,hints,!entry.revised&&details.correctable?.space>0,entry.id,entry.plan.brief)).join('')}</ol>
+        <ol>${t.tasks.map(j=>card(j,base,t.mission,e,hints,!entry.revised&&details.correctable?.space>0,entry.id,entry.plan)).join('')}</ol>
       </details>`:`<a href="${base}/canvas?note=${t.brief}#lc-chat">Open direction note →</a>`).join('')}`:
       '<p>No Canvas note or mission is linked yet. Start a draft above when you’re ready.</p>'}
   </section>`;
