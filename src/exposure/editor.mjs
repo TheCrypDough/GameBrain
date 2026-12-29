@@ -1,3 +1,4 @@
+import {variationDesk} from '../workspace/study-pair.mjs';
 import {sheets,initial,verify} from './sheets.mjs';
 import {paint,spriteStrip,spriteMap} from './draw.mjs';
 import {pack} from '../light-table/file.mjs';
@@ -31,6 +32,10 @@ export function editMotion(root,{review,keepTake,guide}){
   let trial,position=0,cell,handle=null;
   const keep=get('keep');
   const form=review(root,info,()=>trial,'exposure');
+  const versions=variationDesk(root,study.fields,()=>trial,values=>{
+    for(const f of study.fields)input(f.name).value=values[f.name];
+    refresh();
+  },form);
   const snapshot=saved?.settings??initial(key);
   const values=()=>Object.fromEntries(study.fields.map(f=>{
     const node=input(f.name);
@@ -107,6 +112,7 @@ export function editMotion(root,{review,keepTake,guide}){
     frame.hidden=!trial;
     get('bad').hidden=!!trial;
     onChange();
+    versions.sync();
     form.review();
     if(!trial){
       get('time').value='—';

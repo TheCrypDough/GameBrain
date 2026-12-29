@@ -1,6 +1,6 @@
 import {sets,frames} from './plan.mjs';
 import {lockLimit} from '../workspace/decisions.mjs';
-import {studyPanel} from '../workspace/study-page.mjs';
+import {studyPanel,variationPanel,previewSwitch} from '../workspace/study-page.mjs';
 
 export function setLink(base,id,entry){
   const def=sets[entry.key];
@@ -69,6 +69,7 @@ export function setPage(info,base,e){
           ${key==='lowmesh'?`<div class="stl-labels"><span>Near mesh</span><span>Far mesh</span></div>`:''}
           </div>
           <div class="stl-checks">
+          ${previewSwitch()}
           <div class="stl-switches">${previewExtras(key)}</div>
           ${transport(key)}
           <div class="xs-readout">
@@ -83,6 +84,7 @@ export function setPage(info,base,e){
       <section class="rl-inputs">
         <div class="rl-row"><h2>${saved?'Saved set':'Shape the set'}</h2>
           <button type="button" class="xs-reset" data-rl="reset">${saved?'Revert':'Reset'}</button></div>
+        ${variationPanel()}
         <div class="rl-fields">${def.fields.map(control).join('')}</div>
       </section>
       <section class="stl-files">

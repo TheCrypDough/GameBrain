@@ -205,6 +205,42 @@ function playVersion(s,p,topic,patch={}){
   return w.rules.save(p,parent,packet(topic,patch)).id;
 }
 
+test('two attempts keep the same step where possible and never carry solution consent across a switch',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+  const {s,p,path,origin,cookie}=await host(t);
+  const id=s.workflows.save(p,save(plan('puzzle'))).id;
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage();
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{url:origin,name,value}]);
+  page.on('dialog',d=>d.accept());
+  await page.goto(origin+path+id+'/rules');
+  const get=k=>page.locator('[data-rl="'+k+'"]'),pair=k=>page.locator('[data-vr="'+k+'"]');
+  const attempt=page.locator('[data-rl-input=attempt]');
+  await attempt.fill('A');
+  await pair('start').click();
+  await attempt.fill('B C A');
+  await get('share').check();
+  await get('answer').locator('summary').click();
+  assert.equal(await get('position').inputValue(),'3');
+  await pair('A').click();
+  assert.equal(await attempt.inputValue(),'A');
+  assert.equal(await get('position').inputValue(),'1');
+  assert.equal(await get('share').isChecked(),false);
+  assert.equal(await get('answer').evaluate(n=>n.open),false);
+  await pair('B').click();
+  assert.equal(await get('position').inputValue(),'1');
+  assert.equal(await attempt.inputValue(),'B C A');
+  assert.equal(await get('save').isDisabled(),true);
+  await get('single').check();
+  await get('save').click();
+  await page.waitForURL(u=>!u.pathname.endsWith('/rules'));
+  const child=new URL(page.url()).pathname.split('/').at(-1);
+  assert.equal(s.workflows.rules.inspect(p,child).saved.settings.attempt,'B C A');
+});
+
 test('playing all six private rules uses the saved parameters, never an earlier attempt',t=>{
   const s=openStudio(':memory:'),p=project(s,'game'),q=project(s,'game');
   t.after(()=>s.close());

@@ -2,7 +2,7 @@ import {sets} from '../set-lab/plan.mjs';
 import {setLink,setPage} from '../set-lab/page.mjs';
 import {sheets} from './sheets.mjs';
 import {lockLimit} from '../workspace/decisions.mjs';
-import {studyPanel} from '../workspace/study-page.mjs';
+import {studyPanel,variationPanel,previewSwitch} from '../workspace/study-page.mjs';
 
 export function exposureLink(base,id,entry){
   if(!entry)return '';
@@ -49,6 +49,7 @@ export function motionDesk(info,base,e){
           <canvas width="960" height="540" role="img" aria-label="Motion study" data-rl="frame"></canvas>
           <div data-rl="bad" hidden>Adjust the controls to see this shot.</div>
         </div>
+        ${previewSwitch()}
         <div class="xs-rail">
           <button type="button" data-rl="play">Play</button>
           <button type="button" data-rl="back" aria-label="Previous frame">‹</button>
@@ -88,6 +89,7 @@ export function motionDesk(info,base,e){
           <button type="button" class="xs-reset" data-rl="reset">${saved?'Revert':'Reset'}</button></div>
         <p class="rl-note">${saved?'Adjust a copy. Your saved exposure sheet stays intact.':
           'The preview uses original stand-ins. Change the timing and compare the result.'}</p>
+        ${variationPanel()}
         <div class="rl-fields">${sheet.fields.map(control).join('')}</div>
         <p data-rl="error" role="alert"></p>
         <div class="xs-port">

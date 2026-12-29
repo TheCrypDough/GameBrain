@@ -235,12 +235,33 @@ test('a narrow screen can direct all seven takes, export the exact holds and sav
       assert.equal(JSON.parse(await grab('atlas')).pivot.x,.5);
     }
   }
+  const choice=k=>page.locator('[data-vr="'+k+'"]');
+  const frame=await get('seek').inputValue();
+  const old=await field('text').inputValue();
+  await choice('start').click();
+  await field('text').fill('Two ways');
   await field('total').fill('9');
   assert.ok(await get('save').isDisabled());
   assert.ok(await get('keep').isDisabled());
+  assert.ok(await choice('A').isDisabled());
+  await choice('recover').click();
+  assert.equal(await field('text').inputValue(),'Two ways');
+  await page.locator('[data-see=A]').tap();
+  assert.equal(await field('text').inputValue(),old);
+  assert.equal(await get('seek').inputValue(),frame);
+  await choice('end').click();
+  await choice('stay').click();
+  await choice('B').click();
   await field('total').fill('48');
   await field('text').fill('One < Two & More');
   assert.match(await get('facts').innerText(),/One < Two & More/);
+  assert.ok(await get('save').isDisabled());
+  await get('single').check();
+  assert.ok(await get('save').isEnabled());
+  await choice('A').click();
+  assert.equal(await get('single').isChecked(),false);
+  await choice('B').click();
+  await get('single').check();
   await get('keep').click();
   await get('open').waitFor();
   const takeId=(await get('open').getAttribute('href')).split('/').at(-1);
@@ -306,11 +327,18 @@ test('move an edited shot from a blank offline copy back into the Studio after a
     await target.locator('[data-rl=next]').click();
     assert.ok(await off.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   }
+  await target.locator('[data-vr=start]').click();
   const text='Noon <i> & night';
   await target.locator('[data-xs-field=text]').fill(text);
   await off.locator('[data-choice=animecut]').click();
   await off.locator('[data-choice=titlemove]').click();
   assert.equal(await target.locator('[data-xs-field=text]').inputValue(),text);
+  const diff=target.locator('[data-vr=rows]');
+  assert.ok((await diff.innerText()).includes(text));
+  assert.equal(await diff.locator('i').count(),0);
+  await target.locator('[data-see=A]').tap();
+  assert.notEqual(await target.locator('[data-xs-field=text]').inputValue(),text);
+  await target.locator('[data-see=B]').tap();
   const saved=off.waitForEvent('download');
   await target.locator('[data-rl=motion]').click();
   const file=await saved;
