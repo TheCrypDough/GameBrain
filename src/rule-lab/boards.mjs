@@ -84,7 +84,7 @@ export function tactics(settings){
   const remarks=paths.map(t=>t.line+(t.allowed?t.risk?', exposed':', safe':', stay at '+start)).join('. ')+'.';
   const timeline=paths.map(t=>({label:t.end,state:t.steps?[start,...t.steps]:[start],line:t.line,
     detail:t.allowed?budget-t.steps.length+' points left. '+(t.risk?'Exposed.':'Safe.'):'Move refused. No cost and no turn spent.'}));
-  return {style:'board',timeline,all,ok:true,
+  return {style:'board',timeline,all,paths,ok:true,
     title:legal.length===2?'Both moves fit the budget':legal.length===1?'Only one move fits':'Neither move fits',
     result:'The warning resolves on '+warning+' after a committed turn. Crossing it earlier is safe. Refused moves leave the turn open.',
     stats:[['Points',budget],['Cost to '+route,paths[0].steps?.length??'—'],['Cost to '+other,paths[1].steps?.length??'—']],

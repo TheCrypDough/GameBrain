@@ -11,6 +11,7 @@ import {fingerprint} from '../subscriptions/host.mjs';
 import {crewDesk} from './crew-desk.mjs';
 import {crewCollaborations} from './crew-work.mjs';
 import {staffing} from './staff-store.mjs';
+import {ruleGames} from '../rule-lab/game-store.mjs';
 import {ruleTrials} from '../rule-lab/store.mjs';
 import {lineupWriter} from './lineup-transaction.mjs';
 import {crewLineups} from './lineup-store.mjs';
@@ -179,7 +180,7 @@ function definition(data){
   return connected?sequencePlan(combined,data.passes):combined;
 }
 
-export function projectWorkflows(db,write,project,revision){
+export function projectWorkflows(db,write,project,revision,insertRevision){
   const {link,...lineups}=crewLineups(db,write,project);
   const staff=staffing(db,write,project,lineups);
   const collaborations=crewCollaborations(db,write,staff,save);
@@ -646,7 +647,8 @@ export function projectWorkflows(db,write,project,revision){
   }
   const proposals=(p,before=null)=>projectProposals(db,p,before);
   const rules=ruleTrials(db,write,open,writePlan);
-  return {rules,proposals,checkDecisions,save,joinTransfers,planVisit,planCut,planStage,planReturn,planPose,planCamera,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
+  const games=ruleGames(db,write,project,rules.inspect,insertRevision);
+  return {ruleGames:games,rules,proposals,checkDecisions,save,joinTransfers,planVisit,planCut,planStage,planReturn,planPose,planCamera,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.

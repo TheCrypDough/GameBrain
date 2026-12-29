@@ -3,12 +3,16 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {once} from 'node:events';
-import {mkdtemp,mkdir,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
+import {createWebBuilds} from '../src/web-build.mjs';
+import {pathToFileURL} from 'node:url';
+import {player} from '../src/rule-lab/play.mjs';
+import {offlineRules} from '../src/rule-lab/play-route.mjs';
 import {ruleSchema,ruleTrials} from '../src/rule-lab/store.mjs';
 import {defaults,verify,studies} from '../src/rule-lab/checks.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
@@ -193,6 +197,119 @@ test('the private project endpoint verifies the expected facts and sends no miss
   assert.equal(s.workflows.details(p,receipt.id).threads.length,0);
 });
 
+function playVersion(s,p,topic,patch={}){
+  const w=s.workflows;
+  const parent=w.save(p,save(plan(topic))).id;
+  return w.rules.save(p,parent,packet(topic,patch)).id;
+}
+
+test('playing all six private rules uses the saved parameters, never an earlier attempt',t=>{
+  const s=openStudio(':memory:'),p=project(s,'game'),q=project(s,'game');
+  t.after(()=>s.close());
+  function game(key,patch={}){
+    const id=playVersion(s,p,key,patch);
+    assert.throws(()=>s.workflows.ruleGames.open(q,id));
+    const {game}=s.workflows.ruleGames.open(p,id);
+    assert.deepEqual(Object.keys(game),['key','settings']);
+    for(const hidden of ['brief','attempt','events','solution','facts','locks','inputs','connections']){
+      assert.ok(!Object.hasOwn(game.settings,hidden));
+    }
+    return player(game);
+  }
+  const lights=game('puzzle',{attempt:'A B C'});
+  assert.equal(lights(['A','C']).signal,'won');
+  assert.equal(lights(['A','C','undo']).value,'110');
+  assert.throws(()=>lights(['A','C','B']));
+  assert.throws(()=>lights(['undo']));
+  assert.throws(()=>lights(Array(129).fill('A')));
+  const board=game('tactics');
+  assert.equal(board(['C1','confirm']).signal,'lost');
+  assert.equal(board(['C2','confirm']).signal,'won');
+  assert.throws(()=>game('tactics',{budget:2})(['C2','confirm']));
+  const order=game('squad',{units:3,crossed:1,lanes:1,recall:3,delay:0});
+  assert.equal(order(['advance','advance']).signal,'lost');
+  assert.deepEqual(order(['advance','recall-3','advance']).past,[1,2]);
+  const trip=game('survival');
+  assert.equal(trip(['buy','go','go','go']).signal,'lost');
+  assert.equal(trip(['save','go','go','go']).signal,'won');
+  assert.equal(game('survival',{costs:'-2 1 1'})(['buy','go','go','go']).amount,2);
+  const rooms=game('runmap');
+  const moves=['go','resume','go','go','claim','go','unlock','go','go','go','restart'];
+  const next=rooms(moves);
+  assert.equal(next.signal,'won');
+  assert.deepEqual(next.pack,['Route badge']);
+  assert.deepEqual(rooms(['go','go','go','skip','go','unlock']).pack,['Route badge']);
+  const laps=game('racing');
+  assert.equal(laps(['A','C','reset']).progress.index,1);
+  assert.throws(()=>laps(['A','C','B']));
+  assert.equal(laps(['A','gear','B','reset','B','C']).signal,'won');
+  assert.equal(laps(['A','gear','B','reset','B','C']).progress.resets,1);
+});
+
+test('the download and private Canvas build agree, with local controls, a continuing race and no draft data',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:90000},async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-checked-race-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
+  const webBuilds=createWebBuilds({storageDirectory:join(root,'builds')});
+  const {s,p,q,send,cookie,path,origin}=await host(t,{webBuilds});
+  const id=playVersion(s,p,'racing',{events:'A -C R R B'});
+  const base=path+id;
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:320,height:740},hasTouch:true});
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{url:origin,name,value}]);
+  const faults=[];
+  page.on('pageerror',e=>faults.push(e.message));
+  page.on('console',m=>{if(m.type()==='error')faults.push(m.text());});
+  const rp=name=>page.locator('[data-rp="'+name+'"]');
+  const move=action=>page.locator('[data-move="'+action+'"]').tap();
+  async function lap(){
+    await move('A');
+    await move('gear');
+    await move('C');
+    await page.waitForFunction(()=>parseFloat(document.querySelector('[data-rp=clock]').textContent)>0);
+    const elapsed=parseFloat(await rp('clock').innerText());
+    await move('reset');
+    assert.ok(parseFloat(await rp('clock').innerText())>=elapsed);
+    assert.match(await rp('measure').innerText(),/1 \/ 3/);
+    assert.match(await rp('steps').textContent(),/Return before B/);
+    await move('B');await move('C');
+    assert.match(await rp('heading').innerText(),/Lap complete/);
+    assert.match(await rp('line').innerText(),/1 reset/);
+    await rp('reset').tap();
+    assert.equal(await rp('clock').innerText(),'0.0 s');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  }
+  await page.goto(origin+base+'/play-rules');
+  await lap();
+  const label='Private lap';
+  await page.locator('[name=label]').fill(label);
+  await page.locator('form[action$=rules-build] button').tap();
+  await page.locator('.rp-deliver a[href*="canvas?revision="]').waitFor();
+  const revision=s.workflows.ruleGames.built(p,id);
+  const {build}=s.revisionWebBuild(p,revision);
+  await webBuilds.verify(build);
+  assert.equal((await send(base+'/rules-build',{label})).status,303);
+  assert.equal((await send(base+'/rules-build',{label:'Duplicate'})).status,409);
+  assert.notEqual((await send(base+'/rules-build',{label},'https://other.invalid')).status,303);
+  assert.notEqual((await send(base.replace(p,q)+'/rules.html')).status,200);
+  assert.notEqual((await send(base+'/rules.html?extra=1')).status,200);
+  const response=await send(base+'/rules.html');
+  assert.match(response.headers.get('content-disposition'),/^attachment/);
+  const html=await response.text();
+  for(const needle of [p,id,'A private beat','A -C R R B',label])assert.ok(!html.includes(needle));
+  await webBuilds.withVerifiedAsset(build,build.files[0],async handle=>assert.ok((await handle.readFile('utf8'))===html));
+  const file=join(root,'challenge.html');
+  await writeFile(file,html);
+  await page.context().setOffline(true);
+  await page.goto(pathToFileURL(file).href);
+  await lap();
+  assert.deepEqual(faults,[]);
+  assert.equal(s.workflows.details(p,id).threads.length,0);
+});
+
 test('a pre-lab project, checked facts and the saved replay survive relocation',async t=>{
   const root=await mkdtemp(join(tmpdir(),'gb-rule-check-'));
   t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
@@ -205,9 +322,16 @@ test('a pre-lab project, checked facts and the saved replay survive relocation',
     parent=old.workflows.save(p,save(plan('racing'))).id;
   }finally{old.close();}
   const prior=new DatabaseSync(path);
-  try{prior.exec('DROP TABLE rule_trial; PRAGMA user_version=218;');}finally{prior.close();}
+  try{prior.exec('DROP TABLE rule_game; DROP TABLE rule_trial; PRAGMA user_version=218;');}finally{prior.close();}
   const studio=openStudio(path),body=packet('racing',{events:'A C R B C'});
-  try{id=studio.workflows.rules.save(p,parent,body).id;}finally{studio.close();}
+  const builds=createWebBuilds({storageDirectory:join(from,'web-builds')});
+  let revision;
+  try{
+    id=studio.workflows.rules.save(p,parent,body).id;
+    const games=studio.workflows.ruleGames;
+    const content=Buffer.from(await offlineRules(games.open(p,id)));
+    revision=await builds.assemble([{path:'index.html',content}],build=>games.build(p,id,'Race',build));
+  }finally{studio.close();}
   const to=join(root,'to'),backup=join(root,'archive');
   assert.equal((await backupStudio(from,backup)).schema,studioSchemaVersion);
   await restoreStudioBackup(backup,to);
@@ -217,5 +341,8 @@ test('a pre-lab project, checked facts and the saved replay survive relocation',
     assert.deepEqual(recovered.saved.settings,body.settings);
     assert.equal(recovered.existing[0].value,body.facts.gates);
     assert.equal(restored.workflows.open(p,id).parent,parent);
+    assert.equal(restored.workflows.ruleGames.built(p,id),revision);
+    const {build}=restored.revisionWebBuild(p,revision);
+    await createWebBuilds({storageDirectory:join(to,'web-builds')}).verify(build);
   }finally{restored.close();}
 });

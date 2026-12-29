@@ -1,0 +1,49 @@
+import {editions} from './play.mjs';
+
+export function controls(game,e){
+  const [title,tag,kind]=editions[game.key];
+  return `<div class="rp" data-gb-play="${e(JSON.stringify(game))}">
+    <div class="rp-bar"><span>${kind}</span><span>${tag}</span></div>
+    <div class="rp-title"><h1>${title}</h1>
+      <div><span data-rp="clock" hidden></span><strong data-rp="measure"></strong></div></div>
+    <div class="rp-frame" data-rp="frame"></div>
+    <div data-rp="live" aria-live="polite" aria-atomic="true">
+      <h2 data-rp="heading">Starting…</h2>
+      <p data-rp="line"></p><p data-rp="read"></p>
+    </div>
+    <div class="rp-keys" data-rp="actions"></div>
+    <div class="rp-foot">
+      <button type="button" data-rp="undo" disabled>↶ Undo</button>
+      <button type="button" data-rp="reset">Start over</button>
+      <button type="button" data-rp="help" aria-expanded="false" aria-controls="rp-tip">Hint</button>
+    </div>
+    <div data-rp="tip" id="rp-tip" hidden></div>
+    <details>
+      <summary data-rp="trace">Move history</summary>
+      <ol data-rp="steps"></ol>
+    </details>
+    <noscript>This challenge needs JavaScript. Open the file in a modern browser.</noscript>
+  </div>`;
+}
+
+export function playRules(view,base,e){
+  const {game,revision,id,version,canBuild}=view;
+  const assignment=base+'/workspace/'+id;
+  return `<article class="rp-page">
+    <nav><a href="${assignment}">← Assignment ${version}</a><a href="${assignment}/rules">Change rules</a></nav>
+    ${controls(game,e)}
+    <section class="rp-deliver">
+      <h2>Keep this version</h2>
+      <p>The game uses the rules you saved.${game.key==='runmap'?' Both reward names are included.':''}
+        Your brief, earlier attempts and crew messages stay out.</p>
+      <a href="${assignment}/rules.html" download>Download offline game ↓</a>
+      ${revision?`<p><a href="${base}/canvas?revision=${revision}">Play on Canvas</a>
+        · <a href="${base}#revision-${revision}">Review release</a></p>`:canBuild?
+        `<form method="post" action="${assignment}/rules-build">
+          <label>Private revision name<input required name="label" autocomplete="off" maxlength="80" placeholder="Name this build"></label>
+          <button>Build for Canvas</button>
+        </form><p>Builds stay private until you publish.</p>`:''}
+    </section>
+    <script type="module" src="/rule-lab/boot.mjs"></script>
+  </article>`;
+}
