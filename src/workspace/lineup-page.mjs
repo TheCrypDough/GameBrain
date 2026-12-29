@@ -1,4 +1,5 @@
 import {editorContent} from './lineup-editors.mjs';
+import {answerKinds} from './precise.mjs';
 import {optionSummary} from './precise-page.mjs';
 import {briefingDesk} from './crew-desk-page.mjs';
 import {collaborationPage} from './crew-work-page.mjs';
@@ -22,10 +23,11 @@ const number=n=>String(n).padStart(2,'0');
 const path=(base,id)=>base+'/workspace/lineups?open='+id;
 const draft=(base,id,position,from)=>base+'/workspace?stage='+id+'.'+position+(from?'&amp;from='+from:'');
 const state={continue:'In progress',changes:'Needs changes',complete:'Completed'};
-function assignment({key,work}){
+function assignment({key,work,response}){
   if(key.startsWith('@')){
     const id=key.slice(1),{purpose,check}=roleSkill(id);
-    return {title:findSpecialist(id).name,solo:true,goal:purpose,test:check,jobs:[[id,purpose]]};
+    const rule=answerKinds[response];
+    return {title:findSpecialist(id).name,solo:true,goal:rule?.goal??purpose,test:rule?.test??check,jobs:[[id,purpose]]};
   }
   return {...workflows.get(key),...work};
 }
@@ -40,6 +42,7 @@ export function lineupEditor(view,base,e){
       data-ln-preset="${e(view.team?.key??'')}" data-ln-piece="${piece??''}" data-ln-targets="${e(JSON.stringify(targets??[]))}"
       data-ln-follow="${e(view.follow??'')}"
       data-ln-directions="${e(JSON.stringify(copy?.rows.map(row=>row.direction??'')??[]))}"
+      data-ln-responses="${e(JSON.stringify(copy?.rows.map(row=>row.response??'')??[]))}"
       data-ln-steps="${e(JSON.stringify(steps??null))}">
     <div class="ln-intent">
       <p class="ws-kicker">${copy?'Fresh copy · original work stays in place':'Producer · private planning'}</p>
@@ -143,7 +146,7 @@ export function lineupEditor(view,base,e){
 
 function rowView(lineup,row,base,e,active){
   const {work,position}=row,info=assignment(row);
-  const people=info.solo?'Individual assignment':findSpecialist(info.lead).name+' · '+info.jobs.length+' contributors';
+  const people=info.solo?answerKinds[row.response]?.label??'Individual assignment':findSpecialist(info.lead).name+' · '+info.jobs.length+' contributors';
   const options=lineup.rows.slice(0,position-1).filter(r=>r.work).reverse();
   const start=draft(base,lineup.id,position,options[0]?.work.id);
   const stateLabel=state[work?.decision]??(work?.mission?'Mission created':work?'Ready to ask':'To prepare');

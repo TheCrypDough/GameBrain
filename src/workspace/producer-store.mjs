@@ -88,9 +88,9 @@ export function producerDesk(db,write,project,workflows,missions){
     }
     const options=workflows.staff.options(p,id);
     const {batches,waiting}=pendingTransfers(db,p,id);
-    const rows=lineup.rows.map(({position,key,work,direction})=>{
+    const rows=lineup.rows.map(({position,key,work,direction,response})=>{
       const display=work?.title??(key.startsWith('@')?findSpecialist(key.slice(1)).name:templates.get(key).title);
-      const named={position,key,work,title:display,...(direction&&{direction})};
+      const named={position,key,work,title:display,...(direction&&{direction}),...(response&&{response})};
       const brief=stepBrief(lineup.brief,direction);
       const transfer=waiting.get(position);
       if(transfer&&transfer.batch!==continuing)return {...named,transfer};
@@ -103,7 +103,7 @@ export function producerDesk(db,write,project,workflows,missions){
       let plan;
       try{
         plan=work?workflows.open(p,work.id).plan:options?
-          individualPlan(key.slice(1),brief,false,options):standard(key,brief,media);
+          individualPlan(key.slice(1),brief,false,options):standard(key,brief,media,response);
         if(!work&&direction){
           const {omitted}=matchBrief(brief);
           if(omitted.includes(plan.lead)||plan.jobs.some(([role])=>omitted.includes(role)))
@@ -158,7 +158,7 @@ export function producerDesk(db,write,project,workflows,missions){
       try{
         const brief=stepBrief(lineup.brief,row.direction);
         const {omitted}=matchBrief(brief);
-        const plan=standard(key,brief,media);
+        const plan=standard(key,brief,media,row.response);
         if(omitted.includes(plan.lead)||plan.jobs.some(([role])=>omitted.includes(role)))
           return blocked('Your brief excludes someone in this assignment. Review the team.');
         if(plan.lead&&plan.jobs.length<2||workflowMessage(plan).question.length>specialistMessageLimit)

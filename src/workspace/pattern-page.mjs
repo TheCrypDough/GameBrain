@@ -1,3 +1,4 @@
+import {responseNames} from './order-file.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {workflows} from './workflows.mjs';
 
@@ -39,11 +40,11 @@ export function patternLink(desk,e){
   </section>`;
 }
 
-function card({key,roles,lead,method,sources,review},index,e){
+function card({key,roles,lead,method,sources,review,response},index,e){
   const withLead=lead&&method!=='separate';
   return `<li class="wp-step"><div>
     <strong>${index+1} · ${e(title(key))}</strong>
-    <p>${lead?e(methodLabel[method])+(withLead?' · '+e(person(lead)):''):'Individual assignment'}</p>
+    <p>${lead?e(methodLabel[method])+(withLead?' · '+e(person(lead)):''):responseNames[response]??'Individual assignment'}</p>
     ${lead?`<p class="ws-caption">${roles.map(role=>e(person(role))).join(' · ')}</p>`:''}
   </div>
   <div>${sources.length?`<strong>${review?'Review before receiving':'Waits for'}</strong><ul>${sources.map(({position,author,label})=>

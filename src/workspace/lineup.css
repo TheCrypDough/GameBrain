@@ -1,3 +1,5 @@
+.ws .ln-description .ln-response { display:grid; gap:5px; max-width:22rem; margin:10px 0 3px; font-size:.9rem }
+.ws .ln-response select { min-width:0; width:100% }
 .ws .ln-view { display:grid; gap:18px; max-width:970px; margin:20px auto 0 }
 .ws .ln-jump { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px }
 .ws .ln-jump select { width:100%; min-width:0 }

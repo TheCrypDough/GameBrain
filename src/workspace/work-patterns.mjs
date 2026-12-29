@@ -75,7 +75,7 @@ function describe(desk,seats,media){
     const connected=method==='connected';
     valid(!connected||row.connected,different,409);
     if(stamp)valid(stamp===(connected?row.connected.stamp:row.stamp),different,409);
-    const stock=standard(row.key,stepBrief(desk.lineup.brief,row.direction),media);
+    const stock=standard(row.key,stepBrief(desk.lineup.brief,row.direction),media,row.response);
     valid(!omitted.includes(stock.lead)&&!stock.jobs.some(([role])=>omitted.includes(role)),
       'This brief excludes someone in step '+position+'. Revise the request or choose another workflow.',409);
     valid(!row.work?.decision&&fingerprint(stock)===fingerprint(row.plan),edited,409);
@@ -91,7 +91,7 @@ function describe(desk,seats,media){
     const routing=renumber(after,map);
     const roles=stock.jobs.map(([role])=>role);
     const edition=fingerprint([row.key,stock.lead,stock.jobs,stock.goal,stock.test,exportable(stock),plan.sequence]);
-    steps.push({key:row.key,roles,lead:stock.lead,method,edition,after:routing,...(review&&{review:true}),
+    steps.push({key:row.key,roles,lead:stock.lead,method,edition,after:routing,...(row.response&&{response:row.response}),...(review&&{review:true}),
       sources:evidence.map(({author,label},index)=>({position:map.get(inputs[index].position),author,label}))});
     map.set(position,steps.length);
   }
@@ -147,6 +147,7 @@ export function workPatterns(db,{project,write,workflows,room}){
       const saved=get(p,pattern);
       const old=db.prepare('SELECT id FROM crew_lineup WHERE project_id=? AND request=?').get(p,request);
       const id=workflows.lineups.save(p,{request,piece:null,kind:saved.kind,title,brief,
+        ...(saved.steps.some(step=>step.response)&&{responses:saved.steps.map(step=>step.response??'')}),
         steps:saved.steps.map(step=>step.key),...(directed&&{directions:body.directions})},token);
       if(old){
         valid(db.prepare('SELECT pattern FROM pattern_run WHERE lineup=?').get(id)?.pattern===pattern,conflict,409);

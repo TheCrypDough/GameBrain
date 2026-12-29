@@ -144,8 +144,8 @@ export function individualPlan(role,brief,teach=false,need=undefined){
     goal:'Give me one usable proposal for this request.',test:sceneAssignment(role,brief,skill.relatedChecks)?.test??skill.check};
 }
 
-export function standard(key,brief,media){
-  if(key.startsWith('@'))return individualPlan(key.slice(1),brief);
+export function standard(key,brief,media,response){
+  if(key.startsWith('@'))return individualPlan(key.slice(1),brief,false,response?{type:response}:undefined);
   const {title,goal,test}=workflows.get(key);
   const {lead,jobs}=suggest(brief,media,key);
   return {key,title,lead,jobs,brief,goal,test};
@@ -411,7 +411,9 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
       if(plan.teach)check(!Object.hasOwn(body,'stage'),'Save this lesson outside the production lineup.');
       if(Object.hasOwn(body,'stage')){
         const assigned=staff.options(p,body.stage?.id);
-        check(samePair(assigned,plan.need),assigned?'Keep both original options here. Restaff a copy to change them.':
+        const response=lineups.response(p,body.stage?.id,body.stage?.position);
+        check(response?plan.need?.type===response:samePair(assigned,plan.need),response?
+          'Keep the selected response for this step. Save a new lineup to change it.':assigned?'Keep both original options here. Restaff a copy to change them.':
           'Save this question outside the production lineup.');
       }
       if(hasInputs){
@@ -483,7 +485,8 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
       const pool=fromSheet?sheetBrief(p,workflow,sheet):replies(p,lineup);
       const {inputs,key,parent,stage}=gather(pool,to,take);
       if(fromSheet)inputs.forEach((part,i)=>{if(directions.includes(take[i]))part.direction=true;});
-      const options=stage&&staff.options(p,stage.id);
+      const response=stage&&lineups.response(p,stage.id,stage.position);
+      const options=stage&&(staff.options(p,stage.id)??(response?{type:response}:undefined));
       const requestText=stage?stepBrief(brief,pool.lineup.rows[stage.position-1].direction):brief;
       check(requestText.length<=briefLimit,'Shorten the request to make space for this step’s direction.');
       const plan=definition(prepared(options?individualPlan(key.slice(1),requestText,false,options):standard(key,requestText,media)));

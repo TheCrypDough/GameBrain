@@ -193,7 +193,7 @@ function soloBrief(view,base,e){
   const {title,jobs,test,brief,goal}=source;
   const lesson=individualPlan(solo,brief,true);
   const teaching=!view.lineup&&!!(view.coaching&&!view.coaching.work||copy&&previous.plan.teach);
-  const need=copy&&!view.lineup?(previous.plan.need?.type==='edit'?null:previous.plan.need):view.assignedOptions??view.coaching?.need;
+  const need=copy&&!view.lineup?(previous.plan.need?.type==='edit'?null:previous.plan.need):view.assignedOptions??(view.stepResponse?{type:view.stepResponse}:view.coaching?.need);
   const notes=plan=>[plan.goal,plan.test,title+' · '+plan.jobs[0][1]].join('\n');
   const skill=roleSkill(solo);
   const guide={goal,job:title+' · '+jobs[0][1],check:skill.check,
@@ -215,7 +215,9 @@ function soloBrief(view,base,e){
       <form method="post" data-ws-solo="${e(solo)}" data-ws-parent="${previous?.id??''}" data-ws-max="${specialistMessageLimit}">
         ${view.assignedOptions?`<p class="ws-caption">This crew compares the same alternatives. Restaff a copy to change them.</p>
           <select hidden data-ws-purpose aria-label="Response" data-person="${e(title)}"><option value="compare" selected>Compare two options</option></select>
-          ${timingBox(need,false,e,true)}`:view.lineup?'':`<label class="ws-purpose">How can I help?
+          ${timingBox(need,false,e,true)}`:view.stepResponse?`<p class="ws-caption" data-ln-response>${e(answerKinds[view.stepResponse].label)} · Set in your lineup</p>
+          <select hidden data-ws-purpose aria-label="Response" data-person="${e(title)}"><option value="${e(view.stepResponse)}" selected>${e(answerKinds[view.stepResponse].label)}</option></select>
+          ${timingBox(need,false,e)}`:view.lineup?'':`<label class="ws-purpose">How can I help?
           <select data-ws-purpose data-person="${e(title)}" data-teaching="${e(notes(lesson))}">
             <option value="work"${teaching||need?'':' selected'}>Make a proposal</option>
             <option value="teach"${teaching?' selected':''}>Teach me</option>
@@ -246,7 +248,7 @@ function soloBrief(view,base,e){
     <div class="ws-list"><h2>What to expect</h2>
       <div data-ws-lesson-work${teaching||need?' hidden':''}>${choices(specialty(solo),test)}</div>
       <div data-ws-lesson-teach${teaching?'':' hidden'}>${choices(lessonFields.slice(0,3),lesson.test)}</div>
-      ${view.lineup&&!view.assignedOptions?'':Object.entries(answerKinds).filter(([,kind])=>!kind.editorOnly).map(([kind,rule])=>`<div data-ws-lesson-${kind} hidden>${choices(rule.fields.slice(kind==='compare'?2:0,kind==='compare'?5:3),rule.test)}</div>`).join('')}
+      ${view.lineup&&!view.assignedOptions&&!view.stepResponse?'':Object.entries(answerKinds).filter(([,kind])=>!kind.editorOnly).map(([kind,rule])=>`<div data-ws-lesson-${kind} hidden>${choices(rule.fields.slice(kind==='compare'?2:0,kind==='compare'?5:3),rule.test)}</div>`).join('')}
       <a href="${base}/workspace?person=${e(solo)}">See team workflows with this person →</a>
     </div>
   </section>`;
