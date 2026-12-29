@@ -6,6 +6,7 @@ import {tickAt} from './clip.mjs';
 const modules=new Map([
   ...[...actorModules].filter(([key])=>key!=='/frame.mjs')
     .map(([key,file])=>[key.startsWith('/cast/')?key:'/figure'+key,file]),
+  ['/figure/signals.mjs',new URL('../figure/signals.mjs',import.meta.url)],
   ...['clip','replay','player','paint','rival','rules'].map(name=>['/'+name+'.mjs',new URL('./'+name+'.mjs',import.meta.url)]),
   ['/frame.mjs',new URL('./clip-frame.mjs',import.meta.url)]
 ]);
@@ -18,7 +19,7 @@ export function printHighlight(job,host){
     else exposures.push({index:i,start:i,end:i+1});
   }
   const plan={clip,config:{...config,title:''},figure:{...figure,name:''},data};
-  const pcm=clip.sound==='none'?undefined:clipAudio(clip,run);
+  const pcm=clip.sound==='none'?undefined:clipAudio(clip,run,config);
   return printDrawings(job,host,{modules,plan,width,height,frames,fps,pcm,exposures,
     filename:'highlight.mp4',webgl:true});
 }

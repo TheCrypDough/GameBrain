@@ -1,3 +1,5 @@
+.ec .ec-sound {display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.ec [data-ec-audio][aria-pressed="true"] {color:#172421;background:#a7e6c9}
 .ec .ec-deliver { display:flex; flex-wrap:wrap; gap:6px 18px; margin:0 0 12px; align-items:baseline; font-size:.92rem }
 .ec .ec-deliver details { flex:1 1 176px; max-width:490px }
 .ec .ec-deliver form { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin:8px 0; padding:0; border:0; background:none }

@@ -12,7 +12,10 @@ import {createStudioServer} from '../src/studio-server.mjs';
 import {openStudio} from '../src/studio-store.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {defaultFigure} from '../src/figure/recipe.mjs';
-import {initial} from '../src/encounter/rules.mjs';
+import {initial,readEncounter} from '../src/encounter/rules.mjs';
+import {signals} from '../src/figure/signals.mjs';
+import {effectSetting,addEffect} from '../src/figure/stage-effects.mjs';
+import {singleSound} from '../src/encounter/sounds.mjs';
 import {replay} from '../src/encounter/replay.mjs';
 import {clipTime,defaultClip,readClip,tickAt,frameAt,focusMoment} from '../src/encounter/clip.mjs';
 import {clipAudio,soundEvents,wave} from '../src/encounter/clip-sound.mjs';
@@ -58,6 +61,31 @@ test('action effects play once during a hold, mix in range and export a reproduc
   assert.equal(bytes.length,samples.byteLength+44);
 });
 
+test('the guard sound uses the real window once and can be assigned by the film sound crew',()=>{
+  assert.deepEqual(readEncounter(config),config);
+  for(const signal of [null,42,'','toString','__proto__','http://studio',{}])
+    assert.throws(()=>readEncounter({...config,signal}));
+  for(const [signal,[label,length]] of Object.entries(signals)){
+    const game=readEncounter({...config,signal});
+    const {control,value}=effectSetting('fxSound','noise',label);
+    const scene={format:'wide',shots:[{frames:48}]};
+    addEffect(scene,0,new Map([[control,value]]));
+    assert.equal(scene.cues[0].kind,signal);
+    const pcm=singleSound(signal);
+    assert.equal(pcm.length,length*2000);
+    assert.ok(pcm.some(sample=>Math.abs(sample)>.15));
+    assert.ok(pcm.every(sample=>Math.abs(sample)<1));
+    const first=game.warning+30-game.guard;
+    const clip={...defaultClip(80,first),freeze:15};
+    const at=actions=>soundEvents(clip,replay(game,{...data,actions}),game).filter(e=>e.name===signal);
+    const expected=[{name:signal,tick:first,frame:frameAt(clip,first)}];
+    assert.deepEqual(at([]),expected);
+    assert.deepEqual(at([[first,'guard']]),expected);
+    assert.deepEqual(at([[first-1,'guard']]),[]);
+    assert.notDeepEqual(clipAudio(clip,replay(config,data)),clipAudio(clip,replay(game,data),game));
+  }
+});
+
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
 test('from a saved run to a vertical highlight, rough cut, exact source link and relocated copy',
   {skip:!browser,timeout:120000},async t=>{
@@ -85,7 +113,8 @@ test('from a saved run to a vertical highlight, rough cut, exact source link and
   const create=media=>s.createProject({title:'Private world',creator:'Studio',description:'Saved poses',media});
   const p=create('game'),q=create('film');
   const actor=s.actors.save(p,{id:randomUUID(),data:defaultFigure,design:null,previous:null,workflow:null}).id;
-  const take=s.encounters.save(p,{id:randomUUID(),data:config,actor,previous:null,copied:null,workflow:null,sources:[]});
+  const game={...config,signal:'steel'};
+  const take=s.encounters.save(p,{id:randomUUID(),data:game,actor,previous:null,copied:null,workflow:null,sources:[]});
   const run=s.replays.save(p,take.id,{id:randomUUID(),data});
   const origin='http://127.0.0.1:'+server.address().port;
   const login=await fetch(origin+'/studio/sign-in',{redirect:'manual',method:'POST',headers:{origin},body:new URLSearchParams({key})});
@@ -129,7 +158,7 @@ test('from a saved run to a vertical highlight, rough cut, exact source link and
   const action=verb=>post(saved,{action:verb});
   assert.equal(c.clip.beat,33);
   assert.equal(c.clip.format,'portrait');
-  assert.deepEqual(wav,Buffer.from(wave(clipAudio(c.clip,replay(config,data)))));
+  assert.deepEqual(wav,Buffer.from(wave(clipAudio(c.clip,replay(game,data),game))));
   assert.equal((await action('cut')).status,409);
   assert.equal(s.highlights.save(p,take.id,run,{id,clip:c.clip}),id);
   assert.throws(()=>s.highlights.save(p,take.id,run,{id,clip:defaultClip(80)}),/Already/);

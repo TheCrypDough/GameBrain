@@ -6,7 +6,7 @@ import {printDrawings} from '../film-print/drawings.mjs';
 
 const modules=new Map([...actorModules,...stageLibraries,
   ['/look/profiles.mjs',new URL('../look/profiles.mjs',import.meta.url)],
-  ...['stage','stage-cues','stage-voice','stage-set','stage-style','stage-material','stage-photo','stage-model'].map(name=>['/'+name+'.mjs',new URL('./'+name+'.mjs',import.meta.url)]),
+  ...['stage','stage-cues','signals','stage-voice','stage-set','stage-style','stage-material','stage-photo','stage-model'].map(name=>['/'+name+'.mjs',new URL('./'+name+'.mjs',import.meta.url)]),
   ['/frame.mjs',new URL('./stage-frame.mjs',import.meta.url)]
 ]);
 

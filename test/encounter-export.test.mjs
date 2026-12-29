@@ -32,7 +32,7 @@ test('a saved encounter plays offline, opens in private Canvas, needs review and
   const actor=s.actors.save(p,{id:randomUUID(),data:{...defaultFigure,name:'Private dancer',fabric:'#f6a0a1'},
     design:null,workflow:null,previous:null}).id;
   const take=s.encounters.save(p,{id:randomUUID(),previous:null,copied:null,actor,workflow:null,sources:[],
-    data:{...initial,title:'Private antagonist',creature:'Sky ray'}});
+    data:{...initial,title:'Private antagonist',creature:'Sky ray',signal:'wood'}});
   const url=origin+'/studio/projects/'+p+'/encounters/'+take.id;
   const login=await fetch(origin+'/studio/sign-in',{redirect:'manual',method:'POST',headers:{origin},body:new URLSearchParams({key})});
   const [name,value]=login.headers.get('set-cookie').split(';')[0].split('=');
@@ -53,6 +53,13 @@ test('a saved encounter plays offline, opens in private Canvas, needs review and
   assert.ok(!(await page.request.get(url.replace(p,q)+'/play.html')).ok());
   assert.ok(!(await page.request.get(url+'/build')).ok());
   assert.equal(s.encounters.built(p,take.id),null);
+  assert.equal(await at('signal').inputValue(),'wood');
+  await at('signal').selectOption('');
+  assert.equal(await at('wav').isDisabled(),true);
+  assert.ok(await at('download').isHidden());
+  await at('signal').selectOption('wood');
+  const [wave]=await Promise.all([page.waitForEvent('download'),at('wav').click()]);
+  assert.equal((await readFile(await wave.path())).length,44+18000*2);
   await at('title').fill('Changed privately');
   assert.ok(await at('download').isHidden());
   await at('title').fill(take.data.title);
@@ -67,6 +74,10 @@ test('a saved encounter plays offline, opens in private Canvas, needs review and
   await page.goto(pathToFileURL(local).href);
   await page.context().setOffline(true);
   await page.reload();
+  assert.match(await at('audio-note').textContent(),/Wood knock/);
+  assert.equal(await at('audio').getAttribute('aria-pressed'),'false');
+  await at('audio').click();
+  assert.equal(await at('audio').getAttribute('aria-pressed'),'true');
   await at('step').click();
   assert.equal(await at('phase').innerText(),'Warning');
   await page.context().setOffline(false);

@@ -1,6 +1,7 @@
 import {crewPanel} from '../figure/crew-page.mjs';
 import {defaultFigure} from '../figure/recipe.mjs';
 import {options} from './rules.mjs';
+import {signals} from '../figure/signals.mjs';
 
 function recorder(runs,path,e){
   const {rows,before}=runs;
@@ -50,6 +51,18 @@ function inspector({data,cast,actor,crew,saved,history},base,e){
     </div>
     ${control('goal')}
     <p class="ac-hint">The first warning lasts 30 frames longer. A lane change takes 9 frames. Each new setting resets the playtest.</p>
+    <div class="ec-heading"><h2>Guard cue</h2><a href="${base}/film-stage">Film stage →</a></div>
+    <label>Signal when guarding opens
+      <select data-ec-signal>
+        <option value="">No extra signal</option>
+        ${Object.entries(signals).map(([key,[label]])=>
+          `<option value="${key}"${key===data.signal?' selected':''}>${e(label)}</option>`).join('')}
+      </select>
+    </label>
+    <div class="ac-links">
+      <button data-ec-listen>Listen</button><button data-ec-wav>Save WAV ↓</button>
+    </div>
+    <p class="ac-hint">Save the cue with this encounter to use it in the playable game and new highlights. On Film stage, add the same sound by name.</p>
     <details><summary>How the lanes change</summary>
       <p>Follow marks your current lane. Alternate switches between one and two. Split always marks two after the first round. One lane is always clear.</p>
     </details>
@@ -134,6 +147,10 @@ export function encounterContent({project,view,portable=false},e){
             <button data-ec-step>Step +1</button><button data-ec-speed aria-pressed="false">Half speed</button>
             <button data-ec-reset>Reset</button>
           </div>
+        </div>
+        <div class="ac-links ec-sound">
+          <button data-ec-audio aria-pressed="false">Sound off</button>
+          <span class="ac-hint" role="status" data-ec-audio-note></span>
         </div>
         <p class="ac-hint" id="ec-keys">A / D or arrows to move. J to guard once per warning. K to counter after a dodge or guard. A hit costs one heart and the next counter. You have three hearts.</p>
         <span class="ac-hint" data-ec-fallback hidden>Showing a stand-in. Your actor preview needs WebGL 2.</span>
