@@ -1,3 +1,5 @@
+import {gameAssignment} from './game-assignment.mjs';
+
 // Select the exercise only when the creator supplies the relevant problem.
 // A solo film assignment can precede footage, clocks and even casting.
 const direct={
@@ -12,7 +14,8 @@ const conceal=/\b(?:hide|hides|hiding|hidden|conceal\w*|unseen|unnoticed|unaware
 const witness=/\b(?:witness(?:es)?|eavesdropper|onlooker|bystander|observer|other (?:actor|character|person|performer)|second (?:actor|character|person|performer))\b/iu;
 const placement=/\b(?:offset|placements?|occurrences?|source (?:cue|frame|mark(?:er)?)|timeline frame|reorder\w*)\b/iu;
 const clock=/\b(?:fps|frames?|timecodes?|duration|seconds?|timelines?|markers?|edit list)\b/iu;
-export function sceneAssignment(role,request){
+export function sceneAssignment(role,request,related){
   if(role==='film-director')return witness.test(request)&&conceal.test(request)?undefined:direct;
   if(role==='editor')return placement.test(request)&&clock.test(request)?undefined:edit;
+  return gameAssignment(role,request,related);
 }
