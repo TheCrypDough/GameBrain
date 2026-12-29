@@ -337,6 +337,25 @@ function copiesPrompt(value,description,hint,brief){
   return false;
 }
 
+// Small models can finish an otherwise natural line with a serialized
+// instruction or a decoder loop. This check runs on generated prose only.
+// A path or a sequence quoted from the brief can be intentional.
+function modelDebris(value,fields,brief){
+  if(typeof value!=='string')return false;
+  for(const [run] of value.matchAll(/(\d[._])\1{11}/gu)){
+    if(!brief.includes(run))return true;
+  }
+  // A shorter sibling label on its own line can be just a few
+  // words and a generated index (e.g. choice_to_hold_or_hide_1).
+  for(const [,identifier,start] of value.matchAll(/(?:^|\r?\n)[ \t]*(([a-zA-Z][a-zA-Z0-9]*)_(?:[a-zA-Z0-9]+_){2,}\d+)[.\s]*(?=$|\n)/gu)){
+    if(fields.some(([key])=>key===start)&&!brief.includes(identifier))return true;
+  }
+  for(const [identifier,start] of value.matchAll(/\b([a-zA-Z][a-zA-Z0-9]*)_(?:[a-zA-Z0-9]+_){7,}[a-zA-Z0-9]+/gu)){
+    if(fields.some(([key])=>key===start)&&!brief.includes(identifier))return true;
+  }
+  return false;
+}
+
 function needsEnding(raw,max){
   return typeof raw==='string'&&raw.length>=max-2&&!/[.?!。！？…][”’"')\]]*$/u.test(raw.trimEnd());
 }
@@ -651,7 +670,8 @@ ${shape==='lines'?'Speak as the NPC for greeting, fallback and return. For choic
       if(focus==='review'&&typeof raw.handoff==='string'&&raw.handoff.trim().toLowerCase().startsWith(role.name.toLowerCase()))
         throw invalid();
       const clipped=slots.filter(([key,,max,description])=>!((edits||focus==='compare')&&key==='pick')&&(cueOnly&&usesClock(raw[key])||mixedFields(raw[key],fields)||shape==='lesson'&&mixedLessonField(raw[key])||
-        !choicesFor(shape,key)&&copiesPrompt(raw[key],description,packet.fields?.[key],shared)||
+        !choicesFor(shape,key)&&(copiesPrompt(raw[key],description,packet.fields?.[key],shared)||
+          modelDebris(raw[key],fields,shared+' '+ask))||
         !(poses&&key==='timing')&&key!=='title'&&key!=='name'&&
         !choicesFor(shape,key)&&!(numeric&&['raw','part','prize'].includes(key))&&needsEnding(raw[key],max)));
       const combined={...preserved,...keep,...raw};
