@@ -31,6 +31,7 @@ const tools={
   ],
   Visuals:[
     ['look','Look Studio','style palette grade color colour film lut cartoon anime hyperrealism photorealism live action feature animation realistic pixel art futurism cel drawing'],
+    ['look/sheets','Design sheets','turnaround model sheet character design visual development pose references prop states light study silhouette'],
     ['art-direction','Art Direction','review image pin approve replace concepts'],
     ['art-direction/generate','Generate artwork','prompt concept image google nano banana sorceress'],
     ['art-direction/icons','Icon workshop','transparent png hud ui logo'],

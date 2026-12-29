@@ -47,6 +47,7 @@ import {actorShotContent} from './figure/shot-page.mjs';
 import {actorContent} from './figure/page.mjs';
 import {celContent} from './cels/page.mjs';
 import {lookContent,artworkDirection} from './look/page.mjs';
+import {designContent} from './sheets/page.mjs';
 import {missionCritique} from './workspace/critique-page.mjs';
 import {workspaceContent} from './workspace/page.mjs';
 import {coverTrialContent} from './covers/page.mjs';
@@ -1345,6 +1346,10 @@ export function actorPage(view){
 
 export function celPage(view){
   return layout('Cel Studio',celContent(view,e),'studio');
+}
+
+export function designPage(view){
+  return layout('Design sheets',designContent(view,e),'studio');
 }
 
 export function lookPage(view){

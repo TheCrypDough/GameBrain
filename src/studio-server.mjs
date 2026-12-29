@@ -117,6 +117,7 @@ import { referenceRoute } from './references/route.mjs';
 import { serveShotReview,shotRoute as sourceShotRoute } from './shot-review/route.mjs';
 import { sourceShotPage } from './studio-pages.mjs';
 import {serveLook} from './look/route.mjs';
+import {serveSheets} from './sheets/route.mjs';
 import {serveSystems} from './systems/route.mjs';
 import {serveStageCrew} from './figure/stage-crew-route.mjs';
 import {stageLibraries} from './figure/stage-libraries.mjs';
@@ -139,7 +140,7 @@ import {serveLevel} from './levels/route.mjs';
 import {serveEncounter} from './encounter/route.mjs';
 import {serveFigure,serveGame} from './figure/route.mjs';
 import {serveCels} from './cels/route.mjs';
-import {landscapePage,systemsPage,reelPage,celPage,actorPage,actorShotPage,filmStagePage,stageCrewPage,actorGamePage,actorAtlasPage,levelPage,encounterPage,replayPage,highlightPage,lookPage,workspacePage} from './studio-pages.mjs';
+import {landscapePage,systemsPage,reelPage,celPage,actorPage,actorShotPage,filmStagePage,stageCrewPage,actorGamePage,actorAtlasPage,levelPage,encounterPage,replayPage,highlightPage,lookPage,designPage,workspacePage} from './studio-pages.mjs';
 import {serveWorkspace} from './workspace/route.mjs';
 import {scopeJump,withJump,jumpScript} from './workspace/jump-host.mjs';
 import {serveCoverTrials} from './covers/route.mjs';
@@ -386,6 +387,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./systems/reel.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./cels/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./look/style.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./sheets/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./covers/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./frame-notes/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./auditions/auditions.css', import.meta.url), 'utf8') + '\n' +
@@ -504,6 +506,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'frames/editor.js','frames/spec.mjs','frames/stage.js','frames/key.mjs',
   'light-table/editor.mjs','light-table/view.mjs','light-table/pictures.mjs','light-table/file.mjs','light-table/sequence.mjs',
   'light-table/directions.mjs','light-table/spacing.mjs',
+  'sheets/editor.mjs','sheets/actor.mjs','sheets/paper.mjs','sheets/subjects.mjs',
   'studio-request.mjs','light-table/project.mjs',
   'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'shot-playback.js', 'research-excerpts.js', 'research-frames.js', 'reply-decision.js', 'story-bible.js', 'effect-players.js', 'provider-limits.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
@@ -617,6 +620,7 @@ const filmStageRoute = new RegExp(`^/studio/projects/(${uuid})/(?:film-stage|act
 const actorShotRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/film(?:/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
 const actorRoute = new RegExp(`^/studio/projects/(${uuid})/actors(?:/(${uuid})(?:/(model))?|/history/([1-9][0-9]{0,15}))?$`);
 const celRoute = new RegExp(`^/studio/projects/(${uuid})/cels(?:/(${uuid})(?:/(movie|sprite))?|/history/([1-9][0-9]{0,15}))?$`);
+const sheetRoute = new RegExp(`^/studio/projects/(${uuid})/look/sheets$`);
 const lookRoute = new RegExp(`^/studio/projects/(${uuid})/look(?:/(${uuid})|/version/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
 const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(?:/(draft|inspect|replace))?)?$`);
 const artGenerationRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/generate(?:/([a-f0-9]{64})/(preview|library))?$`);
@@ -2520,6 +2524,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+cels[1]+'/cels';
           return await serveCels(cels,{request,response,store,filmPrinter,libraryFiles,query:url.searchParams,formData,page,
             render:celPage,reply:canvasReply,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
+        const sheets=path.match(sheetRoute);
+        if(sheets){
+          back='/studio/projects/'+sheets[1]+'/look';
+          return await serveSheets(sheets,{request,response,store,libraryFiles,query:url.searchParams,page,
+            render:designPage,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }
