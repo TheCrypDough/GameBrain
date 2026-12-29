@@ -57,7 +57,7 @@ const goals={
 const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const phrases=Object.entries(goals).map(([key,v])=>[key,v.split('|')]);
 const game=new Set(['game','ar','vr','mmo']);
-const film=new Set(['film','feature','animation','series','interactive','short']);
+const film=new Set(['film','feature','animation','stopmotion','series','interactive','short']);
 
 export function matchingTeams(text,teams,{requested,excluded},entries){
   const input=norm(positivePitch(text));

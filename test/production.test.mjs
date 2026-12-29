@@ -112,6 +112,47 @@ test('one ambition, separate build, device, and distribution decisions. Any form
   }
 });
 
+test('drawn, 3D and miniature films keep their own crews across game and marketing work',()=>{
+  const kinds=text=>suggestOutputs(text,'content').map(row=>row.kind);
+  const short='Create a short animated scene with two cartoon characters. Let me play as one in a Godot platformer on Android. Cut a trailer.';
+  assert.deepEqual(suggestOutputs(short,'content').map(r=>[r.kind,r.tool,r.target]),[
+    ['animation','',''],['game','Godot','Android'],['trailer','','']
+  ]);
+  assert.deepEqual(kinds('An anime short about a game at 12 fps.'),['animation']);
+  assert.deepEqual(kinds('An anime short and a game.'),['animation','game']);
+  assert.deepEqual(kinds('Make a cartoon film and its trailer.'),['animation','trailer']);
+  assert.deepEqual(kinds('Make a cartoon film then cut its official trailer.'),['animation','trailer']);
+  assert.deepEqual(kinds('A 3D animated feature and its companion game.'),['feature','game']);
+  assert.deepEqual(kinds('A book about an anime artist.'),['book']);
+  assert.deepEqual(kinds('A claymation short and a TV ad.'),['stopmotion','ad']);
+  assert.deepEqual(kinds('A game with a 3D animated character.'),['game']);
+  assert.deepEqual(kinds('A stop motion scene about a game.'),['stopmotion']);
+  assert.deepEqual(suggestOutputs('A stop-motion feature in Blender and an iOS game.','content')
+    .map(o=>[o.kind,o.tool,o.target]),[['stopmotion','Blender',''],['game','','iOS']]);
+  assert.equal(suggestOutputs('Construct a brutal puzzle game.','game')[0].tool,'');
+  assert.equal(suggestOutputs('A puzzle game in Construct 3.','game')[0].tool,'Construct 3');
+  for(const tool of ['Construct','Brutal']){
+    const plan={...firstOutput('game'),tool};
+    const name=tool.toLowerCase()+'-specialist';
+    assert.ok(guideFor(plan).crew.includes(name));
+    const [fromPitch]=suggestOutputs('Make a game in '+tool+'.','game');
+    assert.equal(fromPitch.tool,tool);
+    assert.ok(guideFor(fromPitch).crew.includes(name));
+  }
+  assert.deepEqual(kinds('A stop-motion short, an anime and a 3D cartoon.'),['stopmotion','animation','feature']);
+  assert.deepEqual(kinds('A short 3D animated film for cinemas at 24 fps.'),['feature']);
+  assert.deepEqual(kinds('A game with a cartoon character and a trailer.'),['game','trailer']);
+  assert.deepEqual(kinds('An animated series for TV.'),['series']);
+  assert.deepEqual(kinds('An ad for an anime game.'),['ad']);
+  assert.deepEqual(kinds('No film. Make a cartoon platformer for Steam.'),['game']);
+  assert.deepEqual(kinds('An interactive movie at 24 fps.'),['interactive']);
+  assert.equal(suggestOutputs('Steam rising from pipes in a cartoon short.','content')[0].channel,'');
+  for(const [kind,crew] of [['animation','cel-animator'],['feature','rigging-specialist'],['stopmotion','blender-build-specialist']]){
+    assert.ok(guideFor(firstOutput(kind)).crew.includes(crew));
+    assert.equal(threeForms(['game','book',kind].map(kind=>({kind}))),true);
+  }
+});
+
 test('three-format meetings quote only supplied words and require two complete, distinct experiments',()=>{
   const kinds=(...list)=>list.map(kind=>({kind}));
   assert.equal(threeForms(kinds('game','book','film')),true);

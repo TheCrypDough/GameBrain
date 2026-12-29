@@ -26,8 +26,8 @@ export function lineupView(store,project,query){
     const formats=formatHints(positivePitch(idea));
     const fallback=crew.level||['combat','voxel','quest','systems'].includes(crew.key)?'game':
       crew.key==='fiction'?'book':crew.stage?'film':project.media==='content'?'other':project.media;
-    const kind=crew.key==='cel'?'animation':
-      crew.key==='staging'?'feature':startingFormat(formats,fallback);
+    const animation=crew.key==='cel'||crew.key==='duet'?'animation':crew.key==='staging'?'feature':fallback;
+    const kind=startingFormat(formats,animation);
     return {kind,idea,excerpt:idea.length>briefLimit};
   }
   const id=query.get('open'),copy=query.get('copy'),kind=query.get('kind');

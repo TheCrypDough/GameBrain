@@ -64,7 +64,7 @@ export function lineupEditor(view,base,e){
         <textarea dir="auto" rows="4" maxlength="${briefLimit}" required data-ln-brief placeholder="Describe what to make and what the audience should experience.">${e(copy?.brief??(excerpt?'':idea??''))}</textarea>
       </label>
       <p class="ws-caption" data-ln-council hidden>When your team has work to show, open Crew replies in Producer room. Choose details for the Council of Judges and Improvement Council to compare.</p>
-      <details class="ln-match" data-ln-match hidden>
+      <details class="ln-match" data-ln-match hidden${idea&&!excerpt?' open':''}>
         <summary data-ln-match-title>Match teams</summary>
         <p class="ws-caption">Combine outcomes from your request. Matching stays on this device. You can change any step before saving.</p>
         <div data-ln-candidates></div>

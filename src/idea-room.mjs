@@ -433,14 +433,16 @@ export function ideaRoom(project, idea, options) {
   // Make the way back to an existing production the first action on a phone.
   const resume = chosen || options.saved;
   const preview=!resume&&!current&&!idea.direction?crewPreview(idea.body,project.media,base,e):'';
+  const pictureFirst=preview&&!together?.saved&&together?.outputs.some(r=>['animation','feature','stopmotion'].includes(r.kind));
   const work = `<section id="idea-direction">${idea.direction ? nextStep(base, idea, options) : choiceForm(base, idea, project,together)}${resume?practice:''}</section>`;
   return layout(idea.direction ? project.title : 'Explore an idea', `<div class="idea-room">
     <nav aria-label="Idea navigation"><a href="/studio">← Studio</a><a href="${base}/production">Production plan</a><a href="${base}/manuscript">Manuscript</a><a href="${base}">Project</a>
       <a href="${base}/canvas">Canvas</a></nav>
     <h1>${idea.direction ? e(project.title) : together?kickoffTitle(together):'Watch, play or both?'}</h1>
     <blockquote class="prose">${e(idea.body)}</blockquote>
+    ${pictureFirst?preview:''}
     ${!idea.direction?launch:''}
-    ${preview}
+    ${pictureFirst?'':preview}
     ${resume?'':practice}
     ${versions(base, idea)}
     ${!dispatch ? '<p class="notice">Mission dispatch is held. You can still plan by hand.</p>' : ''}

@@ -1,6 +1,6 @@
 import { leadProposal } from '../lead-review.mjs';
 import {guestTask,pitchGuest} from '../idea-specialist.mjs';
-import { pitchOpenings } from './plan.mjs';
+import { pitchOpenings,pictureKinds } from './plan.mjs';
 
 export const storyDuties = Object.freeze({
   'creative-director': 'Write two different first-person book lines before the decision. In the first, give us a private thought. In the second, a sensory clue.',
@@ -12,7 +12,8 @@ export const storyDuties = Object.freeze({
 });
 
 export function threeForms(outputs=[]) {
-  return outputs.length === 3 && ['book','film','game'].every(kind=>outputs.some(row=>row.kind===kind));
+  return outputs.length===3&&outputs.some(row=>pictureKinds.includes(row.kind))&&
+    ['book','game'].every(kind=>outputs.some(row=>row.kind===kind));
 }
 
 export const crossFocus = 'Compare two ways to stage the same decision without dropping the other formats. Use the leads’ own book lines, shots and controls. Name one risk and one question for each test. Recommend where to start and explain why.';
