@@ -296,7 +296,7 @@ window.addEventListener('pagehide',()=>{if(active)cancelSearch();});
 select(brush);
 if(setup.casting?.actor){
   activate('player');
-  if(await casting.choose(setup.casting.actor)&&setup.fromDrawing)change(false);
+  if(await casting.choose(setup.casting.actor,setup.casting.focus)&&setup.fromDrawing)change(false);
 }
 sync();
 root.inert=false;

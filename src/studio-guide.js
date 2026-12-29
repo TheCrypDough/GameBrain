@@ -251,6 +251,7 @@
     ['Start with a pose', 'For a character, open 3D actor. Try a saved performance or choose a Studio rig. Check the silhouette from every angle before drawing the details.', '[data-ds-actor]'],
     ['Match the views', 'Draw on one view, select the next and turn on Trace. Align the ground line and check where the shoulders land. Adjust the guides below.', '[data-ds-ghost]'],
     ['Check a small screen', 'Choose Compare all. Try Light and dark under Preview and export. Does the important detail still stand out?', '[data-ds-all]'],
+    ['Turn the views into motion', 'Open Make it move. Play the loop. Hold one step longer and watch for a clearer gesture. Save take preserves that timing for film or play.', '[data-ds-animate]'],
     ['Bring in the team', 'Open Visual development to see the artist for this study. Keep the useful details in your view notes. Sheet PNG includes your notes. The clean strip leaves them out.', '[data-ds-people]']
   ]);
   if (find('[data-look-studio]')) add('Set the visual direction', [

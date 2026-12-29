@@ -4,7 +4,7 @@ import {unpack} from './file.mjs';
 import {readRaster} from './stock.mjs';
 import {timeline,bounds} from './sequence.mjs';
 
-export async function photograph({bytes,key}){
+export async function photograph({bytes,key,pose=0}){
   const {plan,pictures}=await unpack(new Blob([bytes]));
   const {width,height,exposures,fps,fit}=timeline(plan,pictures.length);
   const scale=4*edge/Math.max(width,height);
@@ -33,5 +33,11 @@ export async function photograph({bytes,key}){
       drawings[row.index]=grid;
     }
   }
-  return fitPlayer(drawings,w,h,exposures,fps,'Change the background removal or move the subject into the frame.');
+  // Fit the whole move first. A held pose uses the same crop as the loop,
+  // so its feet and scale stay put when control passes to the player.
+  const sprite=fitPlayer(drawings,w,h,exposures,fps,'Change the background removal or move the subject into the frame.');
+  if(!pose)return sprite;
+  if(!Number.isInteger(pose)||pose<1||pose>exposures.length)throw new Error('Choose a step in this action.');
+  const bytesPerPose=edge*edge*4;
+  return {...sprite,holds:[1],rgba:sprite.rgba.subarray((pose-1)*bytesPerPose,pose*bytesPerPose)};
 }

@@ -2,6 +2,7 @@ import {servePlayer} from './player-route.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {serveRun} from './team-play-route.mjs';
 import {castingOptions,gameArt,readActor} from './actor.mjs';
+import {takePart,takeKey} from './action-id.mjs';
 import {releaseGame} from '../figure/game-release.mjs';
 import {standalone} from '../figure/portable.mjs';
 import {levelStart} from './pitch.mjs';
@@ -18,6 +19,17 @@ export async function platformHTML(settings,art=null){
   return standalone(player,escape=>levelContent({view:{data,art},portable:true},escape),genreOf(data));
 }
 
+// Open a new level with the held and moving actions linked to the same
+// immutable take. No level or additional take is saved by this preview.
+function startingActions(drawing,move,rest){
+  const actor={idle:drawing,run:null,jump:null,fall:null};
+  if(move===null)return actor;
+  const photo=takePart(drawing);
+  if(!photo||photo.pose||!['run','jump','fall'].includes(move)||!/^([1-9]|[1-3][0-9]|4[0-8])$/u.test(rest))
+    throw new StudioError('Pick a movement and a standing pose from the same take.');
+  return {...actor,idle:takeKey(photo.id,photo.key,Number(rest)),[move]:drawing};
+}
+
 export async function serveLevel([,p,id,action,before],tools){
   const {request,response,store,query,page,render,reply,formData,check}=tools;
   const project=store.project(p),book=store.levels,workflow=query.get('from');
@@ -27,7 +39,10 @@ export async function serveLevel([,p,id,action,before],tools){
     workflow!==null&&request.method==='GET'&&store.workflows.open(p,workflow).plan.key==='sprites'))
     return servePlayer(p,project,tools);
   const genre=query.get('genre'),pitch=query.get('idea')==='1',drawing=query.get('drawing');
-  if(query.size&&(request.method!=='GET'||id||before||query.size!==1||!pitch&&workflow===null&&drawing===null&&cast===null&&!['stealth','shooter','life','voxel','quest'].includes(genre)))
+  const move=query.get('move'),rest=query.get('rest');
+  const movement=query.size===3&&move!==null&&rest!==null&&drawing!==null;
+  if(query.size&&(request.method!=='GET'||id||before||
+    !movement&&(query.size!==1||!pitch&&workflow===null&&drawing===null&&cast===null&&!['stealth','shooter','life','voxel','quest'].includes(genre))))
     throw new StudioError('Start from a supported level, workflow or saved version.');
   if(action==='scenery.glb'||action==='set')return levelModel(p,id,action,tools);
   if(action==='course.zip'){
@@ -43,9 +58,10 @@ export async function serveLevel([,p,id,action,before],tools){
     const view=book.view(p,id,workflow,start?.genre??genre??'scroll');
     if(start){view.data=start.data;view.hints=start.labels;}
     if(genreOf(view.data)==='scroll'){
-      const first=cast!==null?store.players.open(p,cast).actor:drawing===null?null:readActor(p,'scroll',{idle:drawing,run:null,jump:null,fall:null},store.cels,store.lightTakes);
+      const first=cast!==null?store.players.open(p,cast).actor:drawing===null?null:readActor(p,'scroll',startingActions(drawing,move,rest),store.cels,store.lightTakes);
       view.casting=castingOptions(store,p,view.saved?.actor??first);
       view.casting.sets=store.players.choices(p);
+      if(move)view.casting.focus=move;
       view.fromDrawing=!!first;
     }
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+

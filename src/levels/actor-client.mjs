@@ -8,7 +8,7 @@ export function drawingDesk(root,{actor,rows,before,sets},changed,fail){
   const preview=el('preview'),caption=el('action'),edit=el('edit-action'),more=el('older');
   const players=new Map(),setChoice=el('set-choice'),moreSets=el('more-sets');
   const choices=new Map(),items=new Map(),cache=new Map();
-  const backgrounds=new Map(),table=root.dataset.project+'/content/frames/animate/';
+  const backgrounds=new Map(),holds=new Map(),table=root.dataset.project+'/content/frames/animate/';
   let selected=actor,cast=null,current='idle',loading=false,frame,start;
   function list(data){
     for(const item of data){
@@ -37,6 +37,16 @@ export function drawingDesk(root,{actor,rows,before,sets},changed,fail){
       mask.parentElement.hidden=!photo;
       mask.disabled=!photo;
       mask.value=photo?.key??'keep';
+      const frozen=holds.get(key);
+      frozen.parentElement.hidden=!photo;
+      if(photo){
+        const count=items.get(actionId(selected[key]))?.poses??0;
+        if(frozen.options.length!==count+1){
+          frozen.replaceChildren(new Option('Play the whole take','0'));
+          for(let i=1;i<=count;i++)frozen.add(new Option('Hold step '+i,i));
+        }
+        frozen.value=String(photo.pose);
+      }
       select.disabled=key!=='idle'&&!selected;
     }
     const match=selected&&[...players.values()].find(row=>Object.keys(moves).every(key=>row.actor[key]===selected[key]));
@@ -50,7 +60,8 @@ export function drawingDesk(root,{actor,rows,before,sets},changed,fail){
     if(info){
       const photo=takePart(info.id);
       edit.href=photo?table+photo.id:path+'/'+info.id;
-      caption.textContent=moves[current]+' · '+info.frames+' frames at '+info.fps+' fps';
+      const pose=takePart(selected[current])?.pose;
+      caption.textContent=moves[current]+' · '+(pose?'Holding step '+pose:info.frames+' frames at '+info.fps+' fps');
       if(cast)paint(0);
     }else caption.textContent='Choose one action to play. Add other movements whenever you like.';
   }
@@ -87,7 +98,7 @@ export function drawingDesk(root,{actor,rows,before,sets},changed,fail){
         for(const id of ids){
           if(!cache.has(id)){
             const photo=takePart(id);
-            const url=photo?table+photo.id+'/sprite?key='+photo.key:path+'/'+id+'/sprite';
+            const url=photo?table+photo.id+'/sprite?key='+photo.key+(photo.pose?'&pose='+photo.pose:''):path+'/'+id+'/sprite';
             const image=await loadDrawing(await request(url));
             if(cache.size>=8)cache.delete(cache.keys().next().value);
             cache.set(id,image);
@@ -128,10 +139,18 @@ export function drawingDesk(root,{actor,rows,before,sets},changed,fail){
     mask.onfocus=()=>show(key);
     mask.onchange=async()=>{
       const photo=takePart(selected?.[key]);
-      if(photo&&await choose({...selected,[key]:takeKey(photo.id,mask.value)},key))changed();
+      if(photo&&await choose({...selected,[key]:takeKey(photo.id,mask.value,photo.pose)},key))changed();
     };
     field.append(label+' background',mask);
-    box.append(label,select);controls.append(box,field);
+    const row=document.createElement('label'),frozen=document.createElement('select');
+    row.hidden=true;frozen.dataset.lvHold=key;
+    frozen.onfocus=()=>show(key);
+    frozen.onchange=async()=>{
+      const photo=takePart(selected?.[key]);
+      if(photo&&await choose({...selected,[key]:takeKey(photo.id,photo.key,Number(frozen.value))},key))changed();
+    };
+    holds.set(key,frozen);row.append(label+' timing',frozen);
+    box.append(label,select);controls.append(box,field,row);
   }
   more.onclick=async()=>{
     more.disabled=true;

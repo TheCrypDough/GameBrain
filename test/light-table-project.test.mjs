@@ -156,6 +156,26 @@ test('the exact photographed action and its background choice can share a level 
   const {profile,assets}=boardFiles({genre:'scroll',art},{map:[['.']],total:0,ferries:[]},{});
   assert.deepEqual(profile.actor.slots,{idle:0,run:1,jump:2,fall:-1});
   assert.equal(assets['godot/player_1.png'].readUInt32BE(16),288);
+  const frozen=takeKey(id,'green',2);
+  const standing={idle:frozen,run:key,jump:null,fall:null};
+  const posed=s.levels.save(p,{...draft,id:randomUUID(),actor:standing});
+  assert.deepEqual(s.levels.open(p,posed.id).actor,standing);
+  const two=await gameArt(s,p,posed.actor,libraryFiles);
+  assert.deepEqual(two.actions[0].holds,[1]);assert.deepEqual(two.actions[1],sprite);
+  const crop=inflateSync(Buffer.from(two.actions[0].pixels,'base64'));
+  assert.deepEqual(crop,pixels.subarray(96*96*4,2*96*96*4));
+  assert.deepEqual(await (await get(url+'/'+id+'/sprite?key=green&pose=2')).json(),two.actions[0]);
+  for(const bad of ['0','4','-1','1.5','02','1&pose=2']){
+    assert.equal((await get(url+'/'+id+'/sprite?key=green&pose='+bad)).status,400);
+  }
+  assert.throws(()=>s.levels.save(p,{...draft,id:randomUUID(),actor:{...standing,idle:takeKey(id,'keep',4)}}));
+  const play=url.replace('/content/frames/animate','/levels?drawing='+key);
+  for(const params of ['&move=fall','&rest=3','&move=idle&rest=1','&move=run&rest=4','&move=run&rest=1&cast=x'])
+    assert.equal((await get(play+params)).status,400);
+  const sheet=boardFiles({genre:'scroll',art:two},{map:[['.']],total:0,ferries:[]},{});
+  assert.equal(sheet.assets['godot/player_1.png'].readUInt32BE(16),96);
+  assert.equal(sheet.assets['godot/player_2.png'].readUInt32BE(16),288);
+  assert.ok(!(await platformHTML(posed.data,two)).includes(id));
   for(const secret of [id,drawing.id,level.id,p,'not in the game','Wind & rain',origin])
     assert.equal((result+JSON.stringify(profile)).includes(secret),false);
   await assert.rejects(gameArt(s,p,actor,null),/Library/);

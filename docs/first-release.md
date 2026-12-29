@@ -1685,6 +1685,15 @@ Open **Look Studio → Design sheets**. For a live team, open **Design a charact
 
 Studio schema 212 adds the sheet records. The project Library must be enabled for version saves. Keep the managed Library and Studio database together in backups.
 
+### Animate a design for film or play
+
+In [Design sheets](#design-sheets) choose **Make it move**. Each step uses a drawing and a hold in frames. Start **In order** or try **Ping-pong** with three views. Repeat a picture to pause or reverse a movement. Scrub the exact change, then play the loop. Try a short hold as a hand reaches an object and a longer hold at the moment of contact.
+
+Adjust the frame rate, or change one hold at a time. **Save take** creates a private Light table version. This keeps only the action name, selected clean images and timing. Save the original sheet separately to keep its notes and editable layers. **Download .gbframes** exports just the timed images. The motion draft lasts in this tab until you close or reload the page.
+
+- **Film** opens the saved take on the Light table. Retime the action, print a silent movie and start a rough cut. Movie printing requires the Studio host renderer. A rough cut needs at least a tenth of a second.
+- **Game** opens Level Studio with the same timed pictures. For a run, jump or fall, choose a step for the resting pose. The standing image uses the same crop as the action. In the Player tab, try another step or play the entire take. Choose a background treatment per action, then save the level to keep your choices. The offline player and Godot kit carry the selected artwork. They omit the original design notes and project links.
+
 ### Art Direction
 
 Open a project’s **Art Direction** to inspect a pinned image and save approval or request changes. A change request can draft a Plan mission for a named Art & Assets specialist. The reviewed version, file digest and owner note stay with that mission. The local text task proposes changes and review criteria. Import and pin a new Library version for the next review. Unpinning an image keeps its decision history.

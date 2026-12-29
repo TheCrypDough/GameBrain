@@ -5,6 +5,7 @@ import {pose} from '../light-table/sequence.mjs';
 import {pack,unpack,maxFile} from '../light-table/file.mjs';
 import {startingLook} from '../look/profiles.mjs';
 import {versions} from './project.mjs';
+import {motionDesk} from './motion.mjs';
 
 const desk=document.querySelector('[data-design-desk]');
 const find=k=>desk.querySelector('[data-ds-'+k+']');
@@ -19,7 +20,7 @@ const current=()=>lanes[slot];
 let lanes=tabs.map(blank),slot=0,lines=[...startLines],tool=0,gesture=null,busy=false,dirty=false;
 const keep=()=>{dirty=true;project.changed();};
 window.addEventListener('beforeunload',event=>{
-  if(dirty){event.preventDefault();event.returnValue=true;}
+  if(dirty||motion.dirty()){event.preventDefault();event.returnValue=true;}
 });
 const states=(withStudy=false)=>({lanes,lines,slot,study:withStudy?find('study').value:null});
 function memory(){
@@ -103,7 +104,7 @@ function refresh(){
   find('wipe').disabled=!occupied(current());find('copy').disabled=!occupied(current());
   find('still').disabled=!occupied(current());
   find('bake').disabled=!occupied(current())||(!current().x&&!current().y&&!current().flip&&current().zoom===100);
-  for(const k of ['export','frames','clean'])find(k).disabled=!lanes.some(occupied);
+  for(const k of ['export','frames','clean','animate'])find(k).disabled=!lanes.some(occupied);
   settings();redraw();
 }
 function compare(on){
@@ -227,7 +228,7 @@ canvas.onpointercancel=event=>finish(event,true);
 
 document.addEventListener('keydown',e=>{
   if(e.key==='Tab'||e.key==='Enter'||e.key===' ')finishActive();
-  if(picker.open||e.defaultPrevented||!(e.ctrlKey||e.metaKey)||e.altKey||e.target.closest('input,textarea,select,[contenteditable]'))return;
+  if(picker.open||motion.active()||e.defaultPrevented||!(e.ctrlKey||e.metaKey)||e.altKey||e.target.closest('input,textarea,select,[contenteditable]'))return;
   const key=e.key.toLowerCase();
   if(!['z','y'].includes(key))return;
   e.preventDefault();
@@ -299,7 +300,7 @@ if(crew?.runs.length){
 }
 
 async function attempt(task){
-  if(busy||gesture||picker.open)return;
+  if(busy||gesture||picker.open||motion.active())return;
   const focus=document.activeElement;
   busy=true;desk.inert=true;
   try{await task();}
@@ -358,7 +359,7 @@ board.ondrop=event=>{
   attempt(()=>loadPictures(files));
 };
 document.addEventListener('paste',event=>{
-  if(picker.open||event.target.closest('input,textarea,[contenteditable]'))return;
+  if(picker.open||motion.active()||event.target.closest('input,textarea,[contenteditable]'))return;
   const files=[...event.clipboardData.files];
   if(files.length){event.preventDefault();attempt(()=>loadPictures(files));}
 });
@@ -484,6 +485,10 @@ function recover({name,settings,mission},views){
     if(selected>=0)find('run').value=String(selected);
   }
 }
+const motion=motionDesk({desk,find,download,snapshot:()=>({
+  subject:surface(),art:lanes.map((row,i)=>occupied(row)?image(i):null),
+  name:find('title').value.trim()
+})});
 const project=versions({root:desk.dataset.project+'/look/sheets',archive,find,attempt,restore:recover,capture,
   mark(message,saved=false){if(saved)dirty=false;note(message);}});
 desk.inert=true;
