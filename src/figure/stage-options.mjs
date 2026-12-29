@@ -1,3 +1,4 @@
+import {vantagePoints} from './stage-site.mjs';
 import {effectControl,effectLabel,effectLimit,addEffect} from './stage-effects.mjs';
 import {dubControl,dubLabel,dubLimit,directLine} from './stage-dialogue.mjs';
 import {sceneControl,designLabel,designLimit,directScene} from './stage-design.mjs';
@@ -9,6 +10,8 @@ export function limitFor(plan,index){
   return Math.min(240,maxDuration-stageTime(plan).frames+plan.shots[index].frames);
 }
 export function labelFor(key,value){
+  if(key==='point')return vantagePoints[value];
+  if(key==='bearing')return value+'°';
   if(effectControl(key))return effectLabel(key,value);
   if(dubControl(key))return dubLabel(key,value);
   if(sceneControl(key))return designLabel(key,value);
@@ -17,6 +20,7 @@ export function labelFor(key,value){
   return value+({yaw:'°',frames:'f',lens:' mm'}[key]??'');
 }
 export function limitReason({plan,cast},index,{control,value}){
+  if(control==='point'||control==='bearing')return plan.site?'':'Choose an outdoor scene.';
   if(effectControl(control))return effectLimit(plan,index,{control,value});
   if(dubControl(control))return dubLimit(plan,{control,value});
   if(sceneControl(control))return designLimit({plan,cast},{control,value});
@@ -30,7 +34,8 @@ export function proposal(record,index,chosen){
   for(const item of chosen){
     const why=limitReason(record,index,item);
     if(why)throw new Error(why);
-    if(effectControl(item.control))effects.set(item.control,item.value);
+    if(item.control==='point'||item.control==='bearing')plan.site[item.control]=item.value;
+    else if(effectControl(item.control))effects.set(item.control,item.value);
     else if(dubControl(item.control))directLine(plan,item);
     else if(sceneControl(item.control))scene.set(item.control,item.value);
     else plan.shots[index][item.control]=item.value;

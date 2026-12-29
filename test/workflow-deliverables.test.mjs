@@ -9,6 +9,8 @@ import {payoffTeam,payoffCredits} from '../src/figure/payoff-crew.mjs';
 import {insideLinks} from '../src/figure/inside-roles.mjs';
 import {cameraOrder,sceneCrew,castCredits,buildTeam} from '../src/figure/inside-crew.mjs';
 import {coverage,shot} from '../src/figure/stage.mjs';
+import {siteFor} from '../src/figure/stage-site.mjs';
+import {landKind,originalLand} from '../src/landscape/plan.mjs';
 import {limitReason,proposal} from '../src/figure/stage-options.mjs';
 import {workDestination} from '../src/workspace/pulse.mjs';
 import {sourceKey} from '../src/workspace/handoff.mjs';
@@ -723,6 +725,68 @@ test('a playable decision uses private settings, six distinct handoffs and only 
   assert.equal(await left.locator('[data-field=gesture]').inputValue(),'guard');
   assert.equal(await ui('notes').isVisible(),false);
   assert.deepEqual(sceneCrew(s,p,record,saved.id).settings,settings);
+  assert.deepEqual(errors,[]);
+});
+
+test('a location crew works from measurements and changes the selected shot without moving its neighbours',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:62000},async t=>{
+  let lead,scene,indoor;
+  function makeSource(s,p){
+    const {id}=s.landscapes.save(p,{id:randomUUID(),previous:null,copied:null,workflow:null,title:'Private terrain',
+      sources:[],data:{kind:landKind,land:{...originalLand,seed:189147,landform:'mountains',weather:'storm'},
+        surface:'autumn',frame:{clock:3,tilt:14,turn:-18,distance:225}}});
+    const plan={...coverage(true),title:'Private film',set:'location',site:siteFor(s.landscapes.open(p,id))};
+    const place=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
+    lead=place.take;scene=place.id;
+    const body={index:1,team:'scouting',note:'Frame the hand against open sky. '.padEnd(132,'x')};
+    const ask=()=>s.stageDirection.prepare(p,lead,scene,body);
+    const crew=ask();
+    assert.equal(ask(),crew);
+    const saved=s.workflows.open(p,crew);
+    assert.match(saved.plan.brief,/Height above water.*First stop.*Lookout.*Far side.*Frame the hand/u);
+    assert.ok(saved.plan.brief.length<=420);
+    assert.ok(!saved.plan.brief.includes(id));
+    indoor=s.filmStage.save(p,lead,{id:randomUUID(),plan:coverage(false),partner:null});
+    assert.throws(()=>s.stageDirection.prepare(p,lead,indoor,{...body,index:0}),/landscape/u);
+    assert.deepEqual(s.filmStage.history(p,null,undefined,false,true).rows.map(r=>r.id),[scene]);
+    return saved;
+  }
+  const links=suggestConnections(workflows.get('scouting'));
+  assert.equal(links.length,5);
+  const {s,p,saved,packets,results}=await exercise(t,{key:'scouting',ordered:true,makeSource,
+    passes:suggestedPasses(links),locks:[['geospatial-mapping-specialist','point','First stop'],
+      ['world-model-and-backdrop-specialist','bearing','165']]});
+  assert.equal(results.length,7);
+  assert.doesNotMatch(JSON.stringify(packets),/Private film|Private terrain|189147/u);
+  const review=s.stageDirection.open(p,lead,scene,saved.id);
+  const options=review.runs[0].people.flatMap(person=>person.settings);
+  assert.equal(options.length,9);
+  assert.equal(options.filter(c=>c.held).length,2);
+  assert.throws(()=>s.stageDirection.apply(p,lead,scene,saved.id,
+    {id:randomUUID(),index:0,sources:options.map(o=>o.token)}),/original shot/u);
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  await page.locator('[data-ws-stage]').first().tap();
+  await page.locator('[data-camera-review]:not([inert])').waitFor();
+  const at=k=>page.locator('[data-sc-'+k+']');
+  await at('all').tap();
+  assert.match(await at('note').innerText(),/every shot.*shot 2 only/u);
+  assert.match(await at('survey').innerText(),/First stop.*Facing 165°.*Most open view/u);
+  await at('original').tap();
+  assert.match(await at('survey').innerText(),/Starting point.*Facing 0°/u);
+  await at('compare').tap();
+  await at('people').locator('button').filter({hasText:'Lens'}).first().tap();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await at('save').tap();
+  await page.locator('[data-fs-credits] summary').tap();
+  const id=page.url().split('/').at(-1);
+  const credits=s.stageDirection.chosen(p,lead,id);
+  assert.equal(credits.credits.length,8);
+  const after=s.filmStage.open(p,lead,id).plan,before=review.current.plan;
+  assert.deepEqual(after.site,{...before.site,point:'shore',bearing:165});
+  assert.equal(after.shots[1].lens,before.shots[1].lens);
+  assert.deepEqual(after.shots[0],before.shots[0]);
+  assert.deepEqual(after.shots.slice(2),before.shots.slice(2));
+  assert.deepEqual(s.filmStage.open(p,lead,scene).plan,before);
   assert.deepEqual(errors,[]);
 });
 

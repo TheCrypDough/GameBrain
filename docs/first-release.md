@@ -2311,6 +2311,25 @@ Stills, movies and playable scenes use the same set. The shot list and
 portable player carry the terrain settings, clock, stop and direction
 without the private location name, version ID or notes.
 
+**Scout with the location crew** appears on a saved outdoor scene under
+**Set & light**. Select a shot first. The crew gets each stop's height or
+landing and the most open direction, together with weather, light, actor
+count, shot number, lens, current set direction and your note. It does
+not receive the pictures, location name, seed or recordings.
+
+The mapping specialist picks a stop. Backdrops proposes the direction
+and Lighting sets the actor light. These affect every shot. Layout
+chooses framing and height, Cinematography chooses lens and focus, and
+the camera specialist proposes an angle and move for just this shot.
+Preview the handoffs before sending. Return to the scene and choose
+**Try crew choices**. Compare against the measured location under the
+monitor. Specialist comments are proposals. Turn off individual changes
+before saving a new version. Keep the original cut and landscape.
+
+A general **Scout a location for the cast** request from Team can also
+be compared on a saved outdoor scene. Start on Film stage when the crew
+should receive measurements for that exact location.
+
 ### Edit a Landscape shot in Blender or play it in Godot
 
 Open **Landscape** in a project. Pick the landform, sky, surface and vegetation. The 512 m square is editable. An exported recipe brings these settings and the camera back into Studio.

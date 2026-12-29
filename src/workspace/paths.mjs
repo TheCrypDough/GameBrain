@@ -53,6 +53,7 @@ const cues=[
   [/\b(?:blender|3d animat\w*)\b/iu,'model camera'],
   [/\b(?:cities|city|street view|google earth)\b/iu,'city'],
   [/\b(?:weather|water|foliage|terrain)\b/iu,'world'],
+  [/\b(?:location scout(?:ing)?|scout a location|outdoor (?:performance|scene)|film (?:actors|on location))\b/iu,'scouting'],
   [/\b(?:flyover|drone shot|film a landscape|aerial reveal|landscape camera)\b/iu,'flyover'],
   [/\b(?:3d landscape|coastal terrain|stormy shore|moving forest|shape a landscape)\b/iu,'habitat'],
   [/\bvoxel\w*\b/iu,'voxel'],
@@ -138,6 +139,7 @@ const topics=[
   [/\b(?:stealth|infiltration)\b/iu,take('Cross one sightline','@level-designer stealth @playability-specialist','Can you predict when the guard will spot you and recover after a mistake?')],
   [/\b(?:combat|shooter|enemies|boss)\b/iu,take('Read an attack','@encounter-designer combat @playability-specialist','Mute the sound. Can a new player see the warning, respond in time and try again?')],
   [/\b(?:project look|palette team|make a look|visual treatment|look development)\b/iu,take('Build a project look','@concept-artist lookdev @cinematographer','Does the same figure read on both a large and a small screen?')],
+  [/\b(?:location scout(?:ing)?|scout a location|outdoor (?:performance|scene)|film (?:actors|on location))\b/iu,take('Film on location','@film-director scouting @continuity-editor','Can you still read the actor against the sky after the cut?')],
   [/\b(?:flyover|drone shot|film a landscape|aerial reveal|landscape camera)\b/iu,take('Film a landscape','@concept-artist flyover @continuity-editor','Does the camera keep the route legible through the cut?')],
   [/\b(?:3d landscape|coastal terrain|stormy shore|moving forest|shape a landscape)\b/iu,take('Test a landscape','@concept-artist habitat @cinematographer','Which low viewpoint keeps the subject clear through the weather change?')],
   [/\b(?:voxel|voxels)\b/iu,take('Change one block','@level-designer voxel @test-engineer','Remove a block at a chunk boundary. Does the path stay open after a reload?')]

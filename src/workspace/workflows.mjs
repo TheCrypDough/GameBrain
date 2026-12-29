@@ -267,6 +267,18 @@ job('take','Film','content/higgsfield','video prompt ai video higgsfield google 
     ['continuity-editor','List the details to compare across takes and an edit if one drifts.']
   ]);
 
+job('scouting','Film','film-stage','location scouting exterior landscape outdoor actors coast blocking view',
+  'Scout a location for the cast','cinematics-editorial-lead',
+  'Put the cast at one route stop. Use the survey if present. Frame the selected shot.',
+  'Compare the same frame, then watch the next cut. Can you read the performance against the horizon?',
+  [
+    ['geospatial-mapping-specialist','Pick a route stop with space for the performance.'],
+    ['world-model-and-backdrop-specialist','Turn the set to place the horizon behind the cast.'],
+    ['lighting-artist','Separate the cast from the sky throughout the scene.'],
+    ['animation-layout-artist','Compose the shot around a readable gesture.'],
+    ['cinematographer','Decide how much of the environment stays in focus.'],
+    ['blender-camera-and-shots-specialist','Keep the subject clear as the camera moves.']
+  ]);
 job('soundscape','Sound','film-stage','sound effect soundscape foley step wind weather rain latch footsteps impact ambience mix sound cue',
   'Place a sound cue in the scene','audio-performance-lead',
   'Give one moment a new effect. Use only timing and the brief. Never claim to hear the scene.',

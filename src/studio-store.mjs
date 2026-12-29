@@ -354,7 +354,7 @@ import {lineupSchema} from './workspace/lineup-store.mjs';
 import {producerSchema,producerDesk} from './workspace/producer-store.mjs';
 import {figureSchema,actorCreditSchema,actorStudio} from './figure/store.mjs';
 import {transferSchema} from './workspace/transfers.mjs';
-import {stageCrewSchema,stageDirection,migrateStageTeams,migrateVoiceTeam,migrateEffectsTeam} from './figure/stage-crew-store.mjs';
+import {stageCrewSchema,stageDirection,migrateStageTeams,migrateVoiceTeam,migrateEffectsTeam,migrateScoutTeam} from './figure/stage-crew-store.mjs';
 import {stageSchema,filmStage} from './figure/stage-store.mjs';
 import {actorFilmSchema,actorShots} from './figure/shot-store.mjs';
 import {highlightSchema,highlights} from './encounter/clip-store.mjs';
@@ -366,7 +366,7 @@ import {visitSchema,characterVisits} from './figure/visit-store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 206;
+export const studioSchemaVersion = 207;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -615,6 +615,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 203) db.exec(landscapeBuildSchema);
       if (version <= 204) db.exec(landscapeMovieSchema);
       if (version <= 205) db.exec(lookAssignmentSchema);
+      if (version <= 206) migrateScoutTeam(db);
     });
   } catch (error) {
     db.close();
