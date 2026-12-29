@@ -1,3 +1,4 @@
+import {attachNotes} from '../workspace/drawing-notes-client.mjs';
 import {filmPanel} from '../cels/movie.mjs';
 import {uuid} from './model.mjs';
 
@@ -9,11 +10,13 @@ async function request(url,init={}){
   return body;
 }
 
-export function files({root,get,info,edit,drawings,stop,notice}){
+export function files({root,get,info,edit,drawings,stop,seek,notice}){
   const base=root.dataset.root,url=base+'/multiplane',labels=info.labels;
   let selected=info.saved,shots=info.history,actions=info.drawings,pending,busy=false;
   const shot=()=>edit.state().shot;
   const movie=filmPanel({root,get,info,state:()=>({clip:shot()}),selection:()=>selected,dirty:edit.dirty,stop,desk:'multiplane'});
+  const review=attachNotes({root,info,base,desk:url,take:()=>selected,stop,seek,
+    playhead:()=>edit.state().frame,dirty:edit.dirty});
   async function submit(job){
     if(busy)return;
     stop();root.inert=busy=true;notice('Working…');
@@ -33,7 +36,7 @@ export function files({root,get,info,edit,drawings,stop,notice}){
   function list(){
     for(const row of shots.rows){
       const a=document.createElement('a');
-      a.href=url+'/'+row.id;
+      a.href=url+'/'+row.id+review.suffix;
       a.textContent=`Take ${row.version} · ${row.name} · ${row.frames} frames at ${row.fps} fps`;
       get('history').append(a);
     }
@@ -57,12 +60,13 @@ export function files({root,get,info,edit,drawings,stop,notice}){
     get('save').disabled=!!selected&&!edit.dirty();
     get('save').textContent=selected?'Save new take':'Save shot';
     get('parent').hidden=!selected?.previous;
-    if(selected?.previous)get('parent').href=url+'/'+selected.previous;
+    if(selected?.previous)get('parent').href=url+'/'+selected.previous+review.suffix;
     for(const a of get('history').children){
-      if(a.getAttribute('href')===url+'/'+selected?.id)a.setAttribute('aria-current','page');
+      if(a.getAttribute('href')===url+'/'+selected?.id+review.suffix)a.setAttribute('aria-current','page');
       else a.removeAttribute('aria-current');
     }
     movie.update();
+    review.update();
     const keep=edit.compact();
     for(const id of Object.keys(drawings))if(!keep.has(id))delete drawings[id];
   }
@@ -75,7 +79,7 @@ export function files({root,get,info,edit,drawings,stop,notice}){
       !Number.isSafeInteger(record.version)||record.version<=(selected?.version??0))
       throw new Error('Could not confirm this take. Save again to retry.');
     pending=null;selected=record;edit.saved(value);
-    history.replaceState(null,'',url+'/'+record.id);
+    history.replaceState(null,'',url+'/'+record.id+review.suffix);
     get('history').replaceChildren();
     shots={rows:[record],before:record.version>1?record.version:null};
     list();update();
@@ -109,7 +113,7 @@ export function files({root,get,info,edit,drawings,stop,notice}){
   });
   list();options();
   if(actions.rows.length)get('add-from').value=actions.rows[0].id;
-  return {update,playLink,labels,load,submit,async init(){
+  return {update,playLink,labels,load,submit,frameChange:review.frameChange,async init(){
     for(const id of Object.keys(info.labels))await load(id);
   }};
 }

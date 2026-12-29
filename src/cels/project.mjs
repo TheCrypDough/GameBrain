@@ -1,3 +1,4 @@
+import {attachNotes} from '../workspace/drawing-notes-client.mjs';
 import {requestId} from '../studio-request.mjs';
 import {compareTakes} from './compare.mjs';
 import {acting} from './acting.mjs';
@@ -17,12 +18,14 @@ async function call(url,body){
   return response.json();
 }
 
-export function projectPanel({root,get,info,state,apply,importClip,notice,stop,drawing}){
+export function projectPanel({root,get,info,state,apply,importClip,notice,stop,seek,drawing}){
   const base=root.dataset.root,url=base+'/cels';
   let selected=info.saved,historyPage=info.history,busy=false,reading=0;
   let last=selected?.clip??state().clip,request=null;
   const dirty=()=>last!==state().clip;
   const cinema=filmPanel({root,get,info,state,selection:()=>selected,dirty,stop});
+  const review=attachNotes({root,info,base,desk:url,take:()=>selected,stop,seek,
+    playhead:()=>state().time,dirty:()=>dirty()||pending()||drawing()});
   function pending(){
     return ['name','note','fps','hold'].some(k=>get(k).value!==get(k).defaultValue);
   }
@@ -40,6 +43,7 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,d
     get('planes').hidden=game.hidden;
     if(!game.hidden)get('planes').href=base+'/multiplane?cel='+selected.id;
     cinema.update();
+    review.update();
     const atlas=layout(clip,Number(get('resolution').value));
     get('format').textContent=`${atlas.frameWidth} × ${atlas.frameHeight} each · ${atlas.width} × ${atlas.height} sheet`;
   }
@@ -48,7 +52,7 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,d
     if(!historyPage.rows.length&&reset)get('history').textContent='Your first save will appear here.';
     for(const item of historyPage.rows){
       const row=document.createElement('a');
-      row.href=url+'/'+item.id;
+      row.href=url+'/'+item.id+review.suffix;
       row.textContent=`${item.name} · v${item.version} · ${item.frames}f / ${item.fps} fps`;
       if(item.id===selected?.id)row.setAttribute('aria-current','page');
       get('history').append(row);
@@ -81,7 +85,7 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,d
       }
       const head=await call(url,request);
       selected=head;last=clip;request=null;
-      history.replaceState(null,'',url+'/'+head.id);
+      history.replaceState(null,'',url+'/'+head.id+review.suffix);
       const rows=Array.from(get('history').children);
       get('history').replaceChildren();
       const cached=historyPage;
@@ -98,7 +102,7 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,d
   }
   get('save').onclick=()=>save(false);
   get('fork').onclick=()=>save(true);
-  get('new').onclick=()=>location.assign(url+(info.crew?'?from='+info.crew.id:''));
+  get('new').onclick=()=>location.assign(url+(info.crew?'?from='+info.crew.id+(review.suffix?'&'+review.suffix.slice(1):''):review.suffix));
   get('resolution').onchange=update;
   for(const btn of root.querySelectorAll('[data-file]'))btn.onclick=async()=>{
     stop();
@@ -120,7 +124,7 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,d
       if(drawing())return notice('Finish drawing and choose the file again.');
       if((dirty()||pending()||prior!==state().clip)&&!confirm('Replace unsaved changes with the imported action?'))return;
       selected=null;last=null;request=null;
-      history.replaceState(null,'',url+(info.crew?'?from='+info.crew.id:''));
+      history.replaceState(null,'',url+(info.crew?'?from='+info.crew.id+(review.suffix?'&'+review.suffix.slice(1):''):review.suffix));
       get('history').querySelector('[aria-current]')?.removeAttribute('aria-current');
       importClip(clip);
       notice('Opened on this device. Save to keep a new action in the project.');
@@ -250,5 +254,5 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,d
     (panel.matches('details')?panel:panel.querySelector('details')).open=true;
   };
   acting({root,get,state,proposals,base,locked:()=>busy||drawing(),apply,stop,notice});
-  return {update,locked:()=>busy};
+  return {update,frameChange:review.frameChange,locked:()=>busy};
 }

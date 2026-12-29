@@ -1,3 +1,4 @@
+import {drawingNotes} from '../workspace/drawing-notes-panel.mjs';
 import {cameraRanges,layerRanges,scenery} from './model.mjs';
 
 function sliders(prefix,rows){
@@ -43,6 +44,7 @@ export function planesContent({project,view},e){
         </div>
         <input type="range" aria-label="Scrub shot" min="0" max="719" data-pl="bar" list="pl-stops">
         <datalist id="pl-stops" data-pl="marks"></datalist>
+        ${drawingNotes(view.review,path,e)}
         <div class="pl-row pl-marks"><strong data-pl="track"></strong>
           <div data-pl="keys" class="pl-row" aria-label="Jump to keyframes"></div>
         </div>

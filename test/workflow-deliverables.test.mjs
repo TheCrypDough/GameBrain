@@ -1637,6 +1637,58 @@ async function exercise(t,{makeSource,key='characters',ordered=false,live=false,
   return {s,p,plan,mission,saved,packets,results,draft,runner,worker,scopeId};
 }
 
+test('a private crew field follows one frame of one version through review, reopen and retry',async t=>{
+  const {newClip}=await import('../src/cels/model.mjs');
+  const {startShot}=await import('../src/multiplane/model.mjs');
+  const text='Keep the left paw on the box until the bell.';
+  const {s,p,saved}=await exercise(t,{key:'finishcel',locks:[['inbetween-artist','contact',text]]});
+  const q=s.createProject({media:'film',creator:'Studio',title:'Elsewhere',description:'Private'});
+  const key=randomUUID(),server=createStudioServer({store:s,accessKey:key,missionDispatch:false}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(()=>{server.closeAllConnections();server.close();});
+  const origin='http://127.0.0.1:'+server.address().port,path=origin+'/studio/projects/'+p;
+  const response=await fetch(origin+'/studio/sign-in',{redirect:'manual',method:'POST',headers:{origin},body:new URLSearchParams({key})});
+  const cookie=response.headers.get('set-cookie').split(';')[0];
+  const send=(input,from=origin)=>fetch(path+'/drawing-notes',{method:'POST',redirect:'manual',
+    body:new URLSearchParams({data:JSON.stringify(input)}),headers:{origin:from,cookie,accept:'application/json'}});
+  const book=s.drawingNotes;
+  for(const type of ['plane','cel']){
+    const plane=type==='plane';
+    const save=previous=>plane?s.planes.save(p,{request:randomUUID(),previous,shot:startShot()}):
+      s.cels.save(p,{id:randomUUID(),workflow:null,previous,clip:newClip()});
+    const {id:take,frames}=save(null);
+    const visible=book.view(p,type,take,saved.id);
+    assert.equal(visible.notes.length,0);
+    const card=visible.crew.choices.find(row=>row.text===text);
+    assert.equal(card.kind,'Creator wording');
+    assert.ok(visible.crew.choices.some(row=>row.kind==='Proposal'));
+    const pin={type,take,action:'pin',workflow:saved.id,ref:card.ref,frame:frames-1};
+    assert.equal((await send(pin,'https://elsewhere.invalid')).status,403);
+    assert.equal((await send({...pin,frame:frames})).status,400);
+    assert.equal((await send({...pin,ref:card.ref+'-older'})).status,409);
+    assert.throws(()=>book.change(q,pin),{status:404});
+    assert.throws(()=>book.change(p,{...pin,text:'Substitute'}),{status:400});
+    assert.throws(()=>book.change(p,{...pin,type:plane?'cel':'plane'}),{status:404});
+    const result=await send(pin);
+    assert.equal(result.status,200);
+    const [note]=book.change(p,pin).notes;
+    assert.equal(note.text,text);
+    assert.equal(note.review,0);
+    assert.deepEqual((await result.json()).notes,[note]);
+    const next=save(take);
+    assert.deepEqual(book.view(p,type,next.id).notes,[]);
+    const mark={action:'toggle',type,take,note:note.id,review:0};
+    assert.throws(()=>book.change(p,{...mark,take:next.id}),{status:404});
+    assert.equal(book.change(p,mark).notes[0].review,1);
+    assert.equal(book.change(p,mark).notes[0].review,1);
+    assert.equal(book.change(p,{...mark,review:1}).notes[0].review,2);
+    assert.throws(()=>book.change(p,mark),{status:409});
+    assert.equal(book.view(p,type,take).notes[0].frame,frames-1);
+    const picture=plane?s.planes.forPrint(p,take):s.cels.open(p,take);
+    assert.ok(!JSON.stringify(picture).includes(text));
+  }
+});
+
 test('motion instructions keep written durations and cue other actions without inventing a clock',async t=>{
   const brief='Hold the door for half a minute. Watch the hand release.';
   const {packets}=await exercise(t,{key:'acting',brief,limit:5});

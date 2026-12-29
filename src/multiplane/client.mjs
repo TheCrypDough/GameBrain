@@ -15,7 +15,7 @@ function stop(){
   cancelAnimationFrame(running);running=0;
   get('play').textContent='Play';
 }
-const library=files({root,get,info,edit,drawings,stop,notice});
+const library=files({root,get,info,edit,drawings,stop,seek,notice});
 function choose(index){
   stop();edit.select(index);refresh();
 }
@@ -61,7 +61,7 @@ function draw(){
   paint(canvas,shot,drawings,frame,camera);
   get('time').textContent=`${(frame/shot.fps).toFixed(2)} / ${(shot.frames/shot.fps).toFixed(2)} s`;
   get('bar').value=get('frame').value=frame;
-  library.playLink();
+  library.playLink();library.frameChange();
   get('ease').value=value.ease;
   get('unkey').disabled=frame===0||!keys.some(key=>key.frame===frame);
   get('key').disabled=keys.some(key=>key.frame===frame)||keys.length>=limits.keys;

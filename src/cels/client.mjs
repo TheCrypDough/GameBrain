@@ -23,7 +23,7 @@ offerSettings(root,()=>[
   ['Drawing '+(index+1),'Hold '+clip.poses[index].hold+(clip.poses[index].hold===1?' frame':' frames')+', starts on frame '+(clock.poses[index].start+1)],
   ['Canvas',formats[clip.size].join(' × ')+(clip.transparent?', transparent':', paper '+clip.paper)]
 ]);
-const onDesk=projectPanel({root,get,info,state,apply,importClip,notice,stop,drawing:()=>padInput.active()});
+const onDesk=projectPanel({root,get,info,state,apply,importClip,notice,stop,seek,drawing:()=>padInput.active()});
 const strip=timeline({get,state,seek,apply,notice,stop,play});
 const padInput=drawingPad(pad,{get(){
   stop();
@@ -43,7 +43,7 @@ function preview(drawing=clip){
 }
 function seek(at){
   padInput.cancel();
-  time=at;
+  time=at;onDesk.frameChange();
   const next=clock.poses.find(row=>row.end>time).index;
   const changed=next!==index;
   index=next;
