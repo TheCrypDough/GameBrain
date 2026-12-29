@@ -7,6 +7,7 @@ import {matchBrief} from '../crew-vocabulary.mjs';
 import {approvalWording} from './claims.mjs';
 import {confirmedOrder,repeatableTeam} from './conversation.mjs';
 import {lineupReplies,gather,sheetReplies} from './collect.mjs';
+import {crewChecks} from './field-checks.mjs';
 import {fingerprint} from '../subscriptions/host.mjs';
 import {crewDesk} from './crew-desk.mjs';
 import {crewCollaborations} from './crew-work.mjs';
@@ -690,7 +691,8 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
     insert:(p,request,parent,plan)=>insert(p,request,parent,plan,{plan},true)});
   const games=ruleGames(db,write,project,rules.inspect,insertRevision);
   const playtest=playReviews(db,write,games,open,writePlan,definition,draft);
-  return {playReviews:playtest,ruleGames:games,rules,exposure,comparisons,edits,choices,proposals,checkDecisions,save,joinTransfers,planVisit,planCut,planStage,planReturn,planPose,planCamera,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
+  const fieldChecks=crewChecks(db,{write,check,clean,fields,uuid,replies,lineups,definition,insert});
+  return {fieldChecks,playReviews:playtest,ruleGames:games,rules,exposure,comparisons,edits,choices,proposals,checkDecisions,save,joinTransfers,planVisit,planCut,planStage,planReturn,planPose,planCamera,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.

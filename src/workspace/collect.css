@@ -1,3 +1,22 @@
+.ws .fc-view {overflow-wrap:anywhere}
+.ws .fc-view :is([data-fc-record],.fc-pair) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(18px,3vw,36px);align-items:start;margin-top:20px}
+.ws .fc-view :is(form>div,.fc-pair>div,fieldset) {min-width:0;margin:0;padding:0}
+.ws .fc-view fieldset {border:0}
+.ws .fc-view legend,.ws .fc-view h2 {font-size:1.18rem;font-weight:650;margin:0 0 8px}
+.ws .fc-view :is(h3,dt,details) {margin:16px 0 6px}
+.ws .fc-view :is(dd,.fc-pick span span) {white-space:pre-wrap;margin:0}
+.ws .fc-view dt {font-weight:650}
+.ws .fc-view label:not(.fc-pick) {display:grid;gap:6px;margin:15px 0}
+.ws .fc-view :is(select,textarea,input:not([type=checkbox],[type=radio])) {box-sizing:border-box;width:100%;min-width:0;max-width:100%}
+.ws .fc-view .fc-pick {display:flex;align-items:flex-start;gap:10px;padding:12px 8px;min-height:44px;cursor:pointer;border-block-start:1px solid var(--edge)}
+.ws .fc-view .fc-pick input {flex:0 0 18px;width:18px;height:18px;margin:2px 0;accent-color:var(--accent)}
+.ws .fc-view .fc-pick strong,.ws .fc-list span {display:block}
+.ws .fc-view .fc-pick:has(:checked) {background:var(--low);box-shadow:inset 3px 0 var(--accent)}
+.ws .fc-view :is([data-fc-preview],.fc-pair>div:first-child>.ws-pre) {padding:14px;margin:8px 0 20px;border-left:3px solid var(--edge);background:var(--low)}
+.ws .fc-view time {font-size:.9em}
+.ws .fc-list {padding:0;list-style:none}
+.ws .fc-list a {display:block;padding:16px 0;border-bottom:1px solid var(--edge)}
+@media(max-width:800px){.ws .fc-view :is([data-fc-record],.fc-pair) {grid-template-columns:minmax(0,1fr)}}
 .ws .rc-room {grid-template-columns:minmax(268px, .84fr) minmax(0,1.16fr)}
 .ws .rc-room .rc-sources {display:grid;gap:12px;margin:0;padding:0;border:0}
 .ws .rc-sources details {margin-top:9px;padding:8px 14px;border-radius:8px;background:var(--low)}

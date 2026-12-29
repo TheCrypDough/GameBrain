@@ -27,16 +27,19 @@ function targets(lineup,e){
 
 function proposal({position,workflow,parts,name},base,e){
   const first=parts[0];
+  const offered=parts.filter(part=>!part.sheet&&!part.fixed);
+  const focus=offered.find(part=>part.field==='observe')??offered[0];
   return `<details data-rc-draft>
     <summary>${e(name??first.author)}<span data-rc-hits></span></summary>
     <div class="ws-line">
       <a href="${base}/workspace/${workflow}#team-work">Open workflow</a>
       ${sourceLink(first,base,e)}
+      ${focus?`<a data-fc-try href="?checks=${focus.source.lineup}&amp;ref=${encodeURIComponent(sourceKey(focus))}" target="_blank" rel="noopener">Record what happened ↗</a>`:''}
     </div>
     ${parts.map(part=>`<label><input type="checkbox" value="${sourceKey(part)}"
         ${!part.sheet&&!part.fixed&&!['check','handoff'].includes(part.field)?`data-rc-eligible="${e(num(position)+' · '+part.author+' · '+part.label)}"`:''}
         data-ws-line="${e(passage(part))}"${part.sheet?` data-rc-direction="${e(passage({...part,direction:true}))}"`:''} data-rc-check="${position}">
-      <span class="ws-pre" dir="auto"><strong>${e(part.label)}${part.sheet?' · '+e(part.author):part.fixed?' · Creator wording':''}</strong>${e(part.value)}</span></label>`).join('')}
+      <span class="ws-pre" dir="auto"><strong>${e(part.label)}${part.sheet?' · '+e(part.author):part.fixed?' · Creator wording':' · Agent proposal'}</strong>${e(part.value)}</span></label>`).join('')}
   </details>`;
 }
 
@@ -126,8 +129,10 @@ export function collectedContent({lineup,groups,sheet,council,reviews},base,e){
     </nav>
     <h1>Brief another team</h1>`:`<nav class="ws-line"><a href="?open=${lineup.id}">← ${e(lineup.title)}</a>
       <a data-ln-editors href="?editors=${lineup.id}">Open editors</a>
-      <a href="?room=${lineup.id}">Producer room</a></nav>
-    <h1>Crew replies</h1>`}
+      <a href="?room=${lineup.id}">Producer room</a>
+      <a data-fc-history href="?checks=${lineup.id}">My checks</a></nav>
+    <h1>Crew replies</h1>
+    <p class="ws-caption">Predictions are proposals. Open a reply to record what you actually saw or heard.</p>`}
     ${sheet?'':compareOptions(groups,base,e)}
     ${sheet?'':critiqueShelf(reviews,base,e,true)}
     ${groups.length?`<p>Choose up to six fields${sheet?'':' to compare with the council or'} to brief a team. Check for quoted material inside each field. Earlier requests and your decision notes stay behind.</p>

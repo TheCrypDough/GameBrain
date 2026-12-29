@@ -93,6 +93,127 @@ async function localCrewHost(t,key,live,mode,prepare){
   return {s,p,packets,runner,worker,scopeId};
 }
 
+async function tryProposal(t){
+  const ctx=await localCrewHost(t,'characters',false,'yolo',data=>{
+    if('observe' in data)data.observe='Watch for a turn away from the gate.';
+  });
+  const {s,p,worker,runner}=ctx;
+  const id=s.workflows.lineups.save(p,{request:randomUUID(),kind:'custom',piece:null,title:'Try the gate',
+    steps:['@playability-specialist','@test-engineer'],brief:'Try the gate with the blue lever.'});
+  const [{position,stamp}]=s.producer.room(p,id,runner).rows;
+  s.producer.submit(p,{lineup:id,request:randomUUID(),teams:[{position,stamp,method:'separate'}]},runner);
+  for(let i=0;i<5&&await worker.tick();i++)await runner.stop();
+  const part=s.workflows.replies(p,id).groups[0].parts.find(part=>part.field==='observe');
+  assert.ok(ctx.packets.some(packet=>packet.fields.observe?.includes('Watch for')));
+  return {...ctx,id,part,checks:s.workflows.fieldChecks};
+}
+
+test('creator observations keep one proposal across retries, versions and private follow-ups',async t=>{
+  const {s,p,id,part,checks}=await tryProposal(t);
+  const q=s.createProject({media:'film',title:'Different crew',description:'Unrelated',creator:'Studio'});
+  const other=s.workflows.lineups.save(p,{request:randomUUID(),kind:'custom',piece:null,title:'Separate crew',
+    steps:['@playability-specialist','@test-engineer'],brief:'Another gate.'});
+  const count=s.missions.list(p,10).length;
+  const notes={setup:'Phone v2',action:'Private attempt',observed:'I lost the gate.',result:'missed'};
+  const input={kind:'check-record',request:randomUUID(),lineup:id,ref:sourceKey(part),previous:null,notes};
+  assert.throws(()=>checks.record(p,{...input,lineup:other}));
+  assert.throws(()=>checks.record(p,{...input,ref:input.ref+'2'}));
+  assert.throws(()=>checks.record(p,{...input,notes:{...notes,result:'constructor'}}));
+  assert.throws(()=>checks.record(p,{...input,notes:{...notes,observed:' '}}));
+  const {id:one}=checks.record(p,input);
+  assert.equal(checks.record(p,input).id,one);
+  assert.throws(()=>checks.record(p,{...input,notes:{...notes,setup:'Other'}}),/already used/);
+  assert.throws(()=>checks.view(q,id,'result',one));
+  assert.throws(()=>checks.view(p,other,'result',one));
+  const repeat={...input,request:randomUUID(),previous:one,notes:{...notes,setup:'v3',observed:'I found it.',result:'met'}};
+  assert.throws(()=>checks.record(p,{...repeat,ref:input.ref+'.other'}));
+  const {id:two}=checks.record(p,repeat);
+  assert.equal(checks.view(p,id,'result',one).next[0].id,two);
+  assert.deepEqual(checks.view(p,id,'result',two).entry.source.part,part);
+  const reply={kind:'check-respond',request:randomUUID(),lineup:id,observation:one,role:'test-engineer',
+    ask:'How would you narrow this down?',include:['observed']};
+  assert.throws(()=>checks.respond(q,reply));
+  assert.throws(()=>checks.respond(p,{...reply,lineup:other}));
+  assert.throws(()=>checks.respond(p,{...reply,ask:'a'.repeat(420)}));
+  assert.throws(()=>checks.respond(p,{...reply,include:['observed','observed']}));
+  assert.throws(()=>checks.respond(p,{...reply,include:['notes']}));
+  const saved=checks.respond(p,reply);
+  assert.deepEqual(checks.respond(p,reply),saved);
+  assert.throws(()=>checks.respond(p,{...reply,include:[]}),/already used/);
+  assert.deepEqual(checks.view(p,id,'result',one).replies.map(r=>r.id),[saved.id]);
+  const entry=s.workflows.open(p,saved.id);
+  assert.equal(entry.parent,null);
+  assert.equal(entry.plan.brief,'I observed · I lost the gate.\n'+reply.ask);
+  assert.equal(entry.plan.jobs[0][0],'test-engineer');
+  assert.ok(!JSON.stringify(entry.plan).includes('Private attempt'));
+  for(let i=0;i<19;i++)checks.record(p,{...repeat,request:randomUUID()});
+  const rows=checks.view(p,id,null,null).rows;
+  assert.equal(rows.length,21);
+  assert.deepEqual(checks.view(p,id,'before',rows[19].id).rows.map(r=>r.id),[one]);
+  assert.equal(s.missions.list(p,10).length,count);
+});
+
+test('checking a crew reply on a phone prepares only the chosen observation for another specialist',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+  const {s,p,id,part,runner}=await tryProposal(t);
+  const {page,errors}=await visit(t,s,p,'lineups?replies='+id,true,undefined,runner);
+  const fc=key=>page.locator('[data-fc-'+key+']');
+  const fit=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await page.setViewportSize({width:375,height:812});
+  const count=s.missions.list(p,10).length;
+  await page.locator('[data-rc-draft] summary').first().click();
+  await page.goto(new URL(await fc('try').getAttribute('href'),page.url()).href);
+  await fit();
+  assert.equal(await page.locator('input[name=ref]:checked').inputValue(),sourceKey(part));
+  assert.equal(await fc('observed').inputValue(),'');
+  await fc('setup').fill('Private version');
+  await fc('action').fill('I approached slowly.');
+  await fc('observed').fill('I read <turn left> & turned away.');
+  await fc('result').selectOption('missed');
+  async function loseReceipt(wrong){
+    await page.route('**/workspace/lineups',async route=>{
+      const response=await route.fetch();
+      assert.ok(response.ok());
+      const receipt=await response.json();
+      await route.fulfill({response,json:wrong(receipt)});
+    },{times:1});
+    await fc('save').click();
+    await fc('error').getByText(/could not confirm/).waitFor();
+    assert.ok(await fc('save').isEnabled());
+  }
+  await loseReceipt(()=>({}));
+  await loseReceipt(row=>({...row,id:randomUUID()}));
+  assert.equal(await fc('setup').inputValue(),'Private version');
+  await fc('save').click();
+  await fc('ask').waitFor();
+  const result=page.url();
+  await fit();
+  assert.equal(await page.locator('[data-fc-include]:checked').count(),0);
+  await fc('repeat').click();
+  assert.equal(await fc('action').inputValue(),'I approached slowly.');
+  assert.equal(await fc('observed').inputValue(),'');
+  await page.goto(result);
+  await fc('role').selectOption('test-engineer');
+  await page.locator('[data-fc-include="observed"]').check();
+  await fc('ask').fill('x'.repeat(420));
+  assert.ok(await fc('save').isDisabled());
+  await fc('ask').fill('Try a clearer sign.');
+  const brief=await fc('preview').textContent();
+  assert.equal(brief,'I observed · I read <turn left> & turned away.\nTry a clearer sign.');
+  await loseReceipt(row=>({...row,observation:randomUUID()}));
+  await loseReceipt(row=>({...row,id:'bad'}));
+  assert.equal(await fc('preview').textContent(),brief);
+  await fc('save').click();
+  await fc('parent').waitFor();
+  const work=page.url().split('/').at(-1);
+  assert.equal(s.workflows.open(p,work).plan.brief,brief);
+  await fc('parent').click();
+  await fc('ask').waitFor();
+  assert.equal(page.url(),result);
+  assert.equal(s.missions.list(p,10).length,count);
+  assert.deepEqual(errors,[]);
+});
+
 async function playableReplies(t){
   const ctx=await localCrewHost(t,'characters',false,'yolo');
   const {s,p,runner,worker}=ctx;

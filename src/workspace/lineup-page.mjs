@@ -4,6 +4,7 @@ import {briefingDesk} from './crew-desk-page.mjs';
 import {collaborationPage} from './crew-work-page.mjs';
 import {assemble,crewBoard} from './staff-page.mjs';
 import {historyContent} from './crew-history-page.mjs';
+import {checkPage} from './check-page.mjs';
 import {collectedContent} from './collect-page.mjs';
 import {producerContent} from './producer-page.mjs';
 import {callContent} from './studio-call-page.mjs';
@@ -188,7 +189,7 @@ function current(entry,base,e,parent){
       <div class="ws-line">
         <a class="ws-main" data-ln-producer href="${base}/workspace/lineups?room=${id}">Producer room →</a>
         <a class="ws-run" data-ln-editors href="?editors=${id}">Open editors</a>
-        ${rows.some(r=>r.work?.mission)?`<a class="ws-run" href="?replies=${id}">Crew replies</a>`:''}
+        ${rows.some(r=>r.work?.mission)?`<a class="ws-run" href="?replies=${id}">Crew replies</a> <a href="?checks=${id}">My checks</a>`:''}
         <span data-ln-completed>${complete} of ${rows.length} completed</span>
         ${active?`<a href="#team-step-${active.position}">Next up · ${e(assignment(active).title)}</a>`:'<span>All results recorded</span>'}
         <a href="${base}/workspace/lineups?copy=${id}">Make a fresh copy</a>
@@ -209,6 +210,7 @@ export function lineupsContent(view,base,e){
   if(view.briefing)return briefingDesk(view.briefing,base,e);
   if(view.connect)return collaborationPage(view.connect,base,e);
   if(view.crew)return crewBoard(view.crew,base,e,view.links,view.progress);
+  if(view.checks)return checkPage(view.checks,base,e);
   if(view.collected)return collectedContent(view.collected,base,e);
   if(view.desk)return producerContent(view.desk,base,e);
   const {entry,history,piece,before}=view;
