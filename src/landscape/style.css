@@ -26,6 +26,11 @@
 .ls-trip.tr-screening .tr-window > :not([data-tr-screen]) {display:none}
 .ls-trip.tr-screening [data-tr-screen] {cursor:default}
 
+.ls .ls-player [hidden],.ls .ls-versions [hidden] {display:none}
+.ls .ls-player {display:flex;flex-wrap:wrap;gap:.55rem 1rem;align-items:center;margin:.6rem 0}
+.ls .ls-player label {display:flex;align-items:center;gap:.5rem;max-width:100%;min-width:0;white-space:nowrap}
+.ls .ls-player p {font-size:.86rem;line-height:1.45;flex:1 1 200px;color:var(--quiet);margin:0}
+.ls .ls-player select {min-width:0;max-width:18rem;flex:1 1 auto;text-overflow:ellipsis;background:#192220;color:#eff5f3;border-radius:6px;border:1px solid #4a5957;padding:.45rem;font-size:1rem;min-height:44px}
 .ls {max-width:1220px;margin:1.4rem auto 3rem}
 .ls .ls-head,.ls .ls-actions,.ls .ls-transport {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ls .ls-movie {margin:1rem 0;padding:1rem 0;border-top:1px solid #435551}

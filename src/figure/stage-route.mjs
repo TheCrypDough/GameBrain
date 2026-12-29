@@ -71,7 +71,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
         response.writeHead(303,{Location:'/studio/projects/'+p+'/actors/'+source+'/stage/'+scene+'/crew/'+team.id});
         return response.end();
       }
-    }else if(!take&&query.size===1&&query.has('landscape')){
+    }else if(!id&&query.size===1&&query.has('landscape')){
       plan.site=siteFor(store.landscapes.open(p,query.get('landscape')));
       plan.set='location';
       panel='set';

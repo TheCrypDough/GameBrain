@@ -2,6 +2,7 @@ import {settingFields} from '../workspace/setting-fields.mjs';
 import {surfaces} from './surfaces.mjs';
 import {stageStyles,surfaceModes} from '../figure/stage-style.mjs';
 import {totalFrames} from './shots.mjs';
+import {castMenu} from './cast.mjs';
 import {tripPanel} from './trip-page.mjs';
 import {landMenus,cameraMenus} from './crew.mjs';
 import {lockLimit} from '../workspace/decisions.mjs';
@@ -49,6 +50,7 @@ function versions(saved,history,apply,base,e){
       <ul data-ls-list>${history.rows.map(row=>`<li>
         ${link(row.id,e(row.title)+' · v'+row.version+' · '+e(row.created_at.slice(0,16).replace('T',' '))+' UTC')}
         ${apply?link(row.id+'?from='+apply,'Try with this crew'):''}
+        <a data-ls-place="${e(row.id)}" hidden target="_blank" rel="noopener">Try with this player ↗</a>
       </li>`).join('')}</ul>
       ${history.before?`<button type="button" class="quiet" data-ls-older="${e(history.before)}">Earlier versions</button>`:''}
     </details>`:''}
@@ -65,7 +67,7 @@ function release(saved,built,canBuild,base,e){
       <label>Private revision name<input required maxlength="80" name="label" value="Field trip · v${saved.version}"></label>
       <button type="submit" class="action">Build for review</button>
     </form>
-    <p class="muted">This saves a private browser game. The playable file leaves out your title, discussion and team credits. Scene choices come next.</p>`}
+    <p class="muted">This saves a private browser game. ${saved.data.player?'It includes the player’s appearance and motion. ':''}The playable file leaves out take names, your title, discussion and team credits. Scene choices come next.</p>`}
     <div class="ls-actions" data-ls-review${built?'':' hidden'}>
       <a data-ls-film href="${base}/revisions/${id}/cinematics">Add a film scene →</a>
       <a data-ls-canvas href="${base}/canvas?revision=${id}">Review on Canvas →</a>
@@ -137,8 +139,8 @@ function landFinish(base,e){
   </section>`;
 }
 
-export function landscapeContent({project,crew,moves,saved,history,apply,built,canBuild,canBlend,printing,film,projectStyle},e){
-  const source={projectStyle,id:saved?.id,workflow:crew?.id,apply,data:saved?.data,credits:saved?.credits??[],
+export function landscapeContent({project,crew,moves,cast=[],playerId,saved,history,apply,built,canBuild,canBlend,printing,film,projectStyle},e){
+  const source={players:cast.map(row=>row.player),projectStyle,id:saved?.id,workflow:crew?.id,apply,data:saved?.data,credits:saved?.credits??[],
     ...(moves&&{moves:{workflow:moves.id,choices:saved?.camera?.choices,credits:saved?.camera?.credits??[]}})};
   const base='/studio/projects/'+e(project.id);
   const offers=crew?.runs.flatMap(run=>run.people.flatMap(person=>person.settings))??[];
@@ -185,6 +187,7 @@ export function landscapeContent({project,crew,moves,saved,history,apply,built,c
           <button type="button" class="quiet" data-ls-direct>Plan camera moves</button>
           <button type="button" class="quiet" data-ls-still>Save frame</button>
         </div>
+        ${castMenu(base,cast,playerId,e)}
         <p class="muted" data-ls-shots>Step inside to frame a camera move or cut between views.</p>
         ${versions(saved,history,apply,base,e)}
         ${moviePanel(saved,printing,film,e)}
@@ -208,7 +211,7 @@ export function landscapeContent({project,crew,moves,saved,history,apply,built,c
     </div>
     ${tripPanel(e)}
     <p data-ls-notice role="status">Save to this project to keep team credits. A recipe shares only the landscape, camera and time.</p>
-    ${saved?`<p class="ls-stage"><a href="${base}/film-stage?landscape=${saved.id}" target="_blank" rel="noopener">Film here with actors ↗</a> · Uses saved version ${saved.version}. Adjust the route stop and camera in Film stage.</p>`:''}
+    ${saved?`<p class="ls-stage"><a href="${base}${saved.data.player?'/actors/'+saved.data.player.id+'/stage':'/film-stage'}?landscape=${saved.id}" target="_blank" rel="noopener">Film here with actors ↗</a> · Uses saved version ${saved.version}${saved.data.player?' with your player as the lead':''}. Adjust the route stop and camera in Film stage.</p>`:''}
     ${release(saved,built,canBuild,base,e)}
     <details class="ls-exports"><summary>Export to Blender, Godot or another engine</summary>
       <div class="ls-output-options">

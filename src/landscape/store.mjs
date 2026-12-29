@@ -1,6 +1,8 @@
 import {StudioError,required} from '../studio-fields.mjs';
 import {validSelection,verifyChoices} from '../figure/proposals.mjs';
 import {landKind,readLand,readView} from './plan.mjs';
+import {castForLand} from './cast.mjs';
+import {playerData,playerFrom} from './player.mjs';
 import {readMove} from './move-design.mjs';
 import {surfaceData} from './surfaces.mjs';
 import {landDirection} from './direction.mjs';
@@ -40,12 +42,12 @@ function frameOf(data){
     const land=readLand(data);
     const {clock,position}=readView(data);
     if(!position)throw new Error('Choose a camera position.');
-    return {kind:landKind,land,frame:{...position,clock},...shotData(data),...surfaceData(data),...landDirection(data)};
+    return {kind:landKind,land,frame:{...position,clock},...shotData(data),...surfaceData(data),...landDirection(data),...playerData(data)};
   }catch(error){throw new StudioError(error.message);}
 }
 const labels='id,series,title,version,created_at';
 
-export function landscapeStudio(db,write,project,workflows,insertRevision,looks){
+export function landscapeStudio(db,write,project,workflows,insertRevision,looks,actors){
   function history(p,before=null){
     project(p);
     let cursor=Number.MAX_SAFE_INTEGER;
@@ -88,6 +90,11 @@ export function landscapeStudio(db,write,project,workflows,insertRevision,looks)
     const camera=cameraSetup(input);
     return write(()=>{
       project(p);
+      if(state.player){
+        const actual=actors.open(p,state.player.id);
+        check(JSON.stringify(playerFrom(actual))===JSON.stringify(state.player),
+          'Reopen the saved performance before casting it here.',409);
+      }
       if(state.style?.source==='project'){
         const look=looks.open(p,state.style.look);
         check(sameGrade(state.style,stageProfile('project',look)),'Reopen the saved look before applying it to this landscape.');
@@ -129,11 +136,15 @@ export function landscapeStudio(db,write,project,workflows,insertRevision,looks)
   }
   function view(p,id,query){
     const saved=id?open(p,id):null;
-    const proposed=query.size?landscapeCrew(workflows,p,query):null;
+    const actor=query.size===1&&query.has('actor')?query.get('actor'):null;
+    if(actor!==null)check(uuid(actor),'Choose a saved performance.',404);
+    const playerId=actor??saved?.data.player?.id;
+    const cast=castForLand(actors,p,playerId);
+    const proposed=query.size&&actor===null?landscapeCrew(workflows,p,query):null;
     const crew=proposed?.key==='habitat'?proposed:saved?.workflow?source(p,saved.workflow):null;
     const moves=proposed?.key==='flyover'?proposed:saved?.camera?source(p,saved.camera.workflow,'flyover'):null;
     const projectStyle=stageProfile('project',looks.current(p));
-    return {saved,crew,moves,history:history(p),apply:query.get('from'),projectStyle};
+    return {saved,crew,moves,cast,playerId,history:history(p),apply:query.get('from'),projectStyle};
   }
   function original(p,revision){
     return Boolean(db.prepare(`SELECT 1 FROM landscape_build b JOIN landscape_take t ON t.id=b.take

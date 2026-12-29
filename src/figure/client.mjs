@@ -87,6 +87,7 @@ function changed(){
   dirty=team.dirty()||JSON.stringify(data)!==JSON.stringify(original);
   status(dirty?'Unsaved changes':previous?'Saved version':'Private draft');
   if(previous)$('film').textContent=dirty?'Film saved take →':'Film shot →';
+  if(previous)$('outdoors').textContent=dirty?'Take saved actor outside →':'Play outdoors →';
   if(previous)$('game').textContent=dirty?'Play saved take →':'Play →';
   if(previous)$('sprites').textContent=dirty?'Saved take sprites →':'Sprites →';
   if(previous)$('model').textContent=(dirty?'Saved GLB':'GLB')+' · v'+$('model').dataset.acModel+' ↓';

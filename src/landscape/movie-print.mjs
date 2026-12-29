@@ -14,7 +14,7 @@ const modules=new Map([
 
 export function printLandscape(job,host){
   const {data,width,height,frames,fps}=job.record;
-  const {style,...geometry}=data;
+  const {style,player,...geometry}=data;
   const recipe={...geometry,...portableDirection(style)};
   const exposures=Array.from({length:frames},(_,index)=>({index,start:index,end:index+1}));
   return printDrawings(job,host,{modules,plan:{recipe,width,height},width,height,frames,fps,exposures,

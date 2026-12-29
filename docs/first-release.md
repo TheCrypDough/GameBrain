@@ -2285,6 +2285,26 @@ Library retains the editable Blender mesh and the original animated camera when 
 
 Windows Rasterio 1.5.2 and Blender 4.4.3 built adjoining tiles from the verified Seattle USGS raster at 65 × 65 samples. Studio preserved a test Earth Studio camera and its source digest. Both exported heightmaps encoded the same values along their shared edge. Native Godot 4.7.2 loaded the exact GLB and a collision ray hit the sampled ground at 57.944 m. Phone-width Chrome built and downloaded the terrain kit. A scaled high-elevation integer test checked alignment away from the origin. Whole-world streaming and qualification in the other engines remain open. [Terrain workflow tests](../test/terrain.test.mjs) · [Exact Seattle elevation source](production-connections.md#environments-and-simulation)
 
+### Play a saved performer in a landscape
+
+In **Performance Studio**, save a take, then choose **Play outdoors**.
+Or choose **Play as** in Landscape for a recent performance. Use
+**Project versions → Try with this player** to try an older location
+without changing either saved version.
+
+Choose **Play outside**. Follow shows the player from behind. Drag to
+orbit, or switch to Portrait or First person. **Perform** plays the
+take's action in place. A movement input takes control back. Walk or
+run with Fast on land. Deep water starts swimming. Fly and land to
+cross cliffs. Photo captures this camera without the map or buttons.
+
+Save a landscape version to keep the exact player, clothes and action.
+The browser game includes that appearance and movement without private
+names or take IDs. Review your character design before sharing. The
+terrain recipe, landscape flyover, GLB and native terrain exports stay
+separate. **Film here with actors** opens Film stage with the saved player
+as the lead. Place them at a stop and direct a fresh shot.
+
 ### Film a performance in a game landscape
 
 Save a version in **Landscape**. Choose **Film here with actors** or open

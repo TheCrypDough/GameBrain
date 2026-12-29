@@ -17,6 +17,7 @@ export function uniforms(){
   values.bands={value:[new T.Vector4(),new T.Vector4(),new T.Vector4()]};
   for(const k of ['terrainMode','snowLine','strata','luminous'])values[k]={value:0};
   values.geology={value:Array.from({length:5},()=>new T.Vector3())};
+  values.swimmer={value:new T.Vector4(0,0,0,0)};
   values.reflected={value:0};
   return values;
 }
@@ -45,7 +46,7 @@ export function light(u,land,plan,state){
 const air=`
   uniform vec3 skyColor,horizon,sunColor,sun,wind,breeze,drift,offset;
   uniform float reflected,energy,rain,visibility,time,level,seed,overhead;
-  uniform vec4 bands[3];
+  uniform vec4 bands[3],swimmer;
   float hash(vec2 p){
     vec3 a=fract(p.xyx*vec3(.1031,.11369,.13787));
     a+=dot(a,a.yzx+19.19);
@@ -218,6 +219,7 @@ export function seaShader(u,mirror,projector){
         float wave=sin(dot(q,swell.xy)+swell.z+arc);
         float rolling=sin(dot(q.xy,along)*.203+swell.z*.54+arc*.8);
         point.y+=swell.w*(.23*wave+.31*rolling)*fade;
+        if(swimmer.w>.5)point.y=mix(level+swimmer.z,point.y,smoothstep(3.,6.,distance(point.xz,swimmer.xy)));
         gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
       }`,
     fragmentShader:air+`
@@ -281,6 +283,11 @@ export function seaShader(u,mirror,projector){
         float spray=breakup*.6+detail*.24+.41*pattern;
         float whitecap=smoothstep(.54,.98,crest/max(.001,height)*.78+spray+pulse*.63-.96);
         foam+=whitecap*smoothstep(.24,1.45,height)*(.39+.37*detail);
+        if(swimmer.w>.5){
+          float wake=distance(point.xz,swimmer.xy);
+          float rings=.5+.5*sin(wake*23.-time*6.+pattern*2.);
+          foam+=(1.-smoothstep(.25,1.7,wake))*(.09+.45*rings*rings);
+        }
         water=mix(water,vec3(.93,1.,.98)*energy,clamp(foam,0.,.9));
         gl_FragColor=vec4(haze(point,water),1.);
       }`});

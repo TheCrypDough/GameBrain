@@ -8,7 +8,7 @@ dialog.ls-trip::backdrop {background:#070c0de6}
 body:has(dialog.ls-trip[open]) {overflow:hidden}
 main.ls-trip {max-width:1120px;margin:auto}
 .ls-trip * {box-sizing:border-box}
-.ls-trip [hidden] {display:none}
+.ls-trip [hidden],.ls-trip .tr-line[hidden] {display:none}
 .ls-trip .tr-body {padding:clamp(7px,1vw,18px);margin:0 auto;max-width:min(1150px,calc((100dvh - 252px)*16/9))}
 .ls-trip .tr-window {margin:.6rem 0;position:relative;background:#182727;isolation:isolate;border-radius:8px;overflow:hidden}
 .ls-trip [data-tr-screen] {width:100%;display:block;aspect-ratio:16/9;touch-action:none;cursor:grab}
