@@ -125,6 +125,7 @@ export function draftStep(book,p,query){
   valid(row);
   const {key,work}=row,previous=query.get('from');
   if(previous!==null)valid(lineup.rows.some(other=>other.position<position&&other.work?.id===previous));
-  return {lineup,position,stepBrief:stepBrief(lineup.brief,row.direction),assignedOptions:book.staff.options(p,id),stage:{id,position,base:work?.id??null},
+  return {lineup,position,stepBrief:stepBrief(lineup.brief,row.direction),assignedOptions:book.staff.options(p,id),
+    stepResponse:row.response,stage:{id,position,base:work?.id??null},
     ...(key.startsWith('@')?{solo:key.slice(1)}:{key})};
 }

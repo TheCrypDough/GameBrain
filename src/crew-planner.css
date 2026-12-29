@@ -51,5 +51,7 @@ input[type=search] { flex:1; }
 #team-production [data-po-list] {list-style:none;padding:0}
 #team-production [data-po-list] li {padding-block:7px;border-top:1px solid var(--rule)}
 #team-production [data-po-list] button {padding:5px 9px}
+#team-production [data-po-list] .ln-response {display:grid;gap:4px;max-width:22rem;margin:7px 0;font-size:.91rem}
+#team-production .ln-response select {width:100%;min-width:0}
 #team-production button {min-height:44px;margin:2px}
 #team-production a {text-decoration:underline;color:var(--mint);display:inline-block;min-height:44px}

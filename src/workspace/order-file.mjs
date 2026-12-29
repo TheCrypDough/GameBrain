@@ -3,6 +3,32 @@
 // Repeating a step gives it a separate position in the receiving Studio.
 export const orderFileLimit=16384;
 
+export const responseNames=Object.freeze({make:'Write a usable draft',choice:'Recommend one choice'});
+export function validResponses(steps,types){
+  return Array.isArray(types)&&types.length===steps.length&&types.some(Boolean)&&
+    steps.every((key,i)=>types[i]===''||key.startsWith('@')&&typeof types[i]==='string'&&Object.hasOwn(responseNames,types[i]));
+}
+export const responseData=types=>types?.some(Boolean)?{responses:types}:{};
+export const responseList=({steps,responses})=>steps.map((_,i)=>responses?.[i]??'');
+
+export function responseMenu(name,current,change){
+  const label=document.createElement('label'),menu=document.createElement('select');
+  label.className='ln-response';
+  label.textContent='Response';
+  menu.dataset.orderResponse='';
+  menu.setAttribute('aria-label','Response · '+name);
+  for(const [key,title] of Object.entries({'':'Specialty proposal',...responseNames})){
+    const option=document.createElement('option');
+    option.textContent=title;
+    option.value=key;
+    menu.append(option);
+  }
+  menu.value=current??'';
+  menu.onchange=()=>change(menu.value);
+  label.append(menu);
+  return label;
+}
+
 function validate(value){
   if(!value)throw new Error('Choose a production order from the current Studio catalog.');
 }
@@ -15,9 +41,14 @@ function rows(steps,entries,limit){
   });
 }
 
-export function orderFile({kind,steps},{entries,labels,limit}){
+export function orderFile({kind,steps,responses},{entries,labels,limit}){
   validate(typeof kind==='string'&&Object.hasOwn(labels,kind));
   const data={type:'GameBrain production order',version:1,kind,steps:rows(steps,entries,limit)};
+  if(responses!==undefined){
+    validate(validResponses(steps,responses));
+    data.version=2;
+    data.responses=responses;
+  }
   const file=JSON.stringify(data,null,2)+'\n';
   validate(new TextEncoder().encode(file).length<=orderFileLimit);
   return file;
@@ -26,11 +57,13 @@ export function orderFile({kind,steps},{entries,labels,limit}){
 export function readOrder(bytes,{entries,labels,limit}){
   validate(bytes.byteLength<=orderFileLimit);
   const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
-  validate(data?.type==='GameBrain production order'&&data.version===1&&Object.keys(data).length===4&&
+  const typed=data?.version===2;
+  validate(data?.type==='GameBrain production order'&&(typed||data.version===1)&&Object.keys(data).length===(typed?5:4)&&
     typeof data.kind==='string'&&Object.hasOwn(labels,data.kind)&&Array.isArray(data.steps));
   const steps=data.steps.map(item=>Array.isArray(item)?item[0]:null);
   validate(JSON.stringify(rows(steps,entries,limit))===JSON.stringify(data.steps));
-  return {kind:data.kind,steps};
+  if(typed)validate(Object.hasOwn(data,'responses')&&validResponses(steps,data.responses));
+  return {kind:data.kind,steps,...(typed&&{responses:data.responses})};
 }
 
 export function portableOrder(panel,catalog,current,apply){
@@ -67,9 +100,10 @@ export function portableOrder(panel,catalog,current,apply){
       const people=new Set(next.steps.flatMap(key=>entries.get(key).roles));
       message.textContent=[labels[next.kind],next.steps.length+(next.steps.length===1?' step':' steps'),
         people.size+(people.size===1?' person':' people')].join(' · ')+'. Review before applying.';
-      for(const key of next.steps){
+      for(const [i,key] of next.steps.entries()){
         const item=document.createElement('li');
-        item.textContent=entries.get(key).name;
+        const type=next.responses?.[i];
+        item.textContent=entries.get(key).name+(type?' · '+responseNames[type]:'');
         preview.append(item);
       }
       use.hidden=false;
@@ -81,7 +115,8 @@ export function portableOrder(panel,catalog,current,apply){
   function commit(join){
     const state=current();
     if(!candidate||!state)return;
-    const next=join?{kind:state.kind,steps:[...state.steps,...candidate.steps]}:candidate;
+    const next=join?{kind:state.kind,steps:[...state.steps,...candidate.steps],
+      ...responseData([...responseList(state),...responseList(candidate)])}:candidate;
     if(next.steps.length>limit)return;
     clear();
     apply(next,join);

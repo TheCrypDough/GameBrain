@@ -1,3 +1,4 @@
+import {responseNames} from './order-file.mjs';
 import {specialistTeams,studioLeadership,findSpecialist} from '../specialist-roster.mjs';
 import {workflows} from './workflows.mjs';
 import {passage,sourceKey} from './handoff.mjs';
@@ -7,8 +8,8 @@ import {briefLimit} from './suggest.mjs';
 import {studioCheck} from './study-check.mjs';
 
 const num=i=>String(i).padStart(2,'0');
-function destination({key}){
-  return key.startsWith('@')?findSpecialist(key.slice(1)).name:workflows.get(key).title;
+function destination({key,response}){
+  return key.startsWith('@')?findSpecialist(key.slice(1)).name+(response?' · '+responseNames[response]:''):workflows.get(key).title;
 }
 function targets(lineup,e){
   const teams=[['Project leadership',studioLeadership],...specialistTeams.map(t=>[t.name,[t.lead,...t.specialists]])];

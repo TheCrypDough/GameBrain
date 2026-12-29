@@ -25,6 +25,7 @@ import {createStudioServer} from '../src/studio-server.mjs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {openStudio} from '../src/studio-store.mjs';
+import {DatabaseSync} from 'node:sqlite';
 import {createLocalTextRunner} from '../src/local-text-runner.mjs';
 import {createMissionWorker} from '../src/mission-worker.mjs';
 import {createOllamaBackend} from '../src/ollama-runner.mjs';
@@ -197,6 +198,72 @@ test('a film team reuses its field selection with an empty new brief and no miss
   assert.deepEqual(errors,[]);
 });
 
+test('one specialist can send only their writing into a separate decision and repeat it as a saved workflow',async t=>{
+  const {s,p,runner,worker,packets}=await localCrewHost(t,'board',false,'yolo',data=>{
+    if('material' in data)Object.assign(data,{material:'The key only turns at dusk.',placement:'Private placement.'});
+  });
+  const book=s.workflows.lineups,role='npc-writer',brief='A warden refuses entry.';
+  const input={request:randomUUID(),kind:'custom',title:'Guard',piece:null,brief,
+    steps:['@'+role,'@'+role],responses:['make','choice'],directions:['Write one line.','Take it or leave it?']};
+  for(const responses of [[],['make'],['',''],['compare','choice'],['make',{}],null])
+    assert.throws(()=>book.save(p,{...input,responses}));
+  assert.throws(()=>book.save(p,{...input,steps:['board','@'+role]}));
+  const id=book.save(p,input);
+  assert.equal(id,book.save(p,input));
+  assert.throws(()=>book.save(p,{...input,responses:['choice','make']}),/already belongs/);
+  const stage={id,position:1,base:null};
+  for(const need of [undefined,{type:'choice'}]){
+    const plan={key:'solo',role,brief,...(need&&{need})};
+    assert.throws(()=>s.workflows.save(p,{request:randomUUID(),parent:null,stage,plan}),/selected response/);
+  }
+  const rows=s.producer.room(p,id,runner).rows;
+  for(const list of [rows,s.producer.editors(p,id).rows])
+    assert.deepEqual(list.map(r=>r.plan.need.type),input.responses);
+  const teams=rows.map(({position,stamp})=>({position,stamp,method:'separate'}));
+  assert.ok(rows[0].options.some(o=>o.field==='material'));
+  teams[1].after={position:1,fields:[{role,field:'material'}]};
+  const pattern=s.producer.patterns.keep(p,{request:randomUUID(),kind:'pattern-save',lineup:id,name:'Write then decide',teams},runner);
+  const copy=s.producer.patterns.start(p,{request:randomUUID(),kind:'pattern-start',pattern:pattern.id,
+    title:'Bridge',brief:'A scout waits at the bridge.'},runner);
+  assert.deepEqual(book.open(p,copy.id).rows.map(r=>r.response),input.responses);
+  assert.ok(book.open(p,copy.id).rows.every(r=>!r.direction));
+  s.producer.submit(p,{lineup:id,request:randomUUID(),teams},runner);
+  for(let i=0;i<8;i++){
+    if(!await worker.tick()&&!s.producer.advance(runner))break;
+    await runner.stop();
+  }
+  assert.equal(packets.length,2);
+  assert.match(JSON.stringify(packets[1]),/The key only turns at dusk/);
+  assert.doesNotMatch(JSON.stringify(packets[1]),/Private placement|Write one line/);
+  const result=book.open(p,id).rows.map(row=>s.workflows.open(p,row.work.id).plan);
+  assert.deepEqual(result.map(r=>r.need.type),input.responses);
+  assert.deepEqual(result[1].inputs.map(p=>p.field),['material']);
+});
+
+test('schema 231 lineups reopen with their old proposals and can be reused with new response choices',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-responses-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:5,retryDelay:75}));
+  const db=join(root,'studio.sqlite'),old=openStudio(db);
+  let p,id;
+  const oldOrder={request:randomUUID(),kind:'film',title:'Resolve',brief:'Hold the reveal.',piece:null,
+    steps:['@editor'],directions:['End in darkness.']};
+  try{
+    p=old.createProject({media:'film',title:'The final cut',creator:'Studio',description:'Limited release'});
+    id=old.workflows.lineups.save(p,oldOrder);
+  }finally{old.close();}
+  const pre=new DatabaseSync(db);
+  try{pre.exec('DROP TABLE lineup_response; PRAGMA user_version=231;');}finally{pre.close();}
+  const current=openStudio(db);
+  try{
+    const book=current.workflows.lineups;
+    assert.equal(book.save(p,oldOrder),id);
+    assert.equal(book.open(p,id).rows[0].direction,oldOrder.directions[0]);
+    assert.equal(book.open(p,id).rows[0].response,undefined);
+    const copy=book.save(p,{...oldOrder,request:randomUUID(),responses:['choice']});
+    assert.equal(book.open(p,copy).rows[0].response,'choice');
+  }finally{current.close();}
+});
+
 test('two passes by one artist share a premise but receive different directions',async t=>{
   const {s,p,runner}=await localCrewHost(t,'board',false,'yolo');
   const book=s.workflows.lineups,brief='The light goes out.';
@@ -238,10 +305,13 @@ test('move, remove and undo carry each direction with the right occurrence',
   const {s,p,runner}=await localCrewHost(t,'board',false,'yolo');
   const book=s.workflows.lineups,brief='Show the tree.';
   const id=book.save(p,{request:randomUUID(),kind:'custom',title:'Scene',brief,piece:null,
-    steps:['@storyboard-artist','@storyboard-artist','board'],directions:['Wide.','Insert.','Board.']});
+    steps:['@storyboard-artist','@storyboard-artist','board'],directions:['Wide.','Insert.','Board.'],responses:['choice','','']});
   const {page,errors}=await visit(t,s,p,'lineups?copy='+id,true,undefined,runner);
   await page.setViewportSize({width:375,height:812});
   const values=()=>page.locator('[data-lb-note]').evaluateAll(nodes=>nodes.map(node=>node.value));
+  const menus=page.locator('[data-order-response]');
+  assert.equal(await menus.first().inputValue(),'choice');
+  await menus.nth(1).selectOption('make');
   const second=page.locator('[data-lb-step="2"]');
   await second.locator('summary').click();
   await second.locator('textarea').fill('Tight reaction.');
@@ -251,6 +321,7 @@ test('move, remove and undo carry each direction with the right occurrence',
   assert.deepEqual(await values(),['Tight reaction.','Board.']);
   await page.locator('[data-ln-undo]').click();
   assert.deepEqual(await values(),['Tight reaction.','Wide.','Board.']);
+  assert.deepEqual(await menus.evaluateAll(nodes=>nodes.map(node=>node.value)),['make','choice']);
   await page.locator('[data-ln-brief]').fill('x'.repeat(417));
   assert.equal(await page.locator('[data-lb-over]').count(),3);
   await page.locator('[data-ln-brief]').fill(brief);
@@ -264,6 +335,12 @@ test('move, remove and undo carry each direction with the right occurrence',
   assert.equal(await page.locator('[data-ws-solo] textarea').first().inputValue(),brief+'\nFor this step · Tight reaction.');
   await page.goto(url+'?stage='+current+'.3');
   assert.equal(await page.locator('#ws-intent').inputValue(),brief+'\nFor this step · Board.');
+  await page.goto(url+'?stage='+current+'.1');
+  assert.equal(await page.locator('[data-ws-purpose]').inputValue(),'make');
+  await page.locator('[data-ws-solo] button[value="save"]').click();
+  await page.waitForURL(/workspace\/[a-f0-9-]+$/);
+  const work=book.open(p,current).rows[0].work;
+  assert.equal(s.workflows.open(p,work.id).plan.need.type,'make');
   assert.deepEqual(errors,[]);
 });
 

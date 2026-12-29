@@ -1,5 +1,6 @@
 import {results} from './starting-teams-client.mjs';
-import {portableOrder} from './order-file.mjs';
+import {answerKinds} from './precise.mjs';
+import {portableOrder,responseMenu,responseData} from './order-file.mjs';
 import {directionControl} from './step-brief-client.mjs';
 import {directionData,stepBrief} from './step-brief.mjs';
 import {startingTeams} from './starting-teams.mjs';
@@ -17,6 +18,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
   const preferences=JSON.parse(form.dataset.lnTargets);
   const existing=JSON.parse(form.dataset.lnSteps);
   let directions=JSON.parse(form.dataset.lnDirections??'[]');
+  let responses=JSON.parse(form.dataset.lnResponses??'[]');
   let controls=[];
   const key=root.dataset.wsId;
   const previous=[];
@@ -82,7 +84,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     info.textContent='Team ready. Adjust the request, format or order before saving.';
     jump(brief);
   }});
-  const files=portableOrder(el('transfer'),{entries,labels,limit:stepLimit},()=>pending?null:{kind:kind.value,steps},(next,appending)=>{
+  const files=portableOrder(el('transfer'),{entries,labels,limit:stepLimit},()=>pending?null:{kind:kind.value,steps,...responseData(responses)},(next,appending)=>{
     const preset=startingTeams(catalog.workflows).find(row=>row.kind===next.kind&&
       row.steps.length===next.steps.length&&row.steps.every((key,i)=>key===next.steps[i]));
     kind.value=next.kind;
@@ -90,7 +92,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
       title:labels[next.kind]+' · Imported order',
       ask:'What should the team make, and what should someone experience?',
       check:'Review each assignment, its lead and its model in Producer room. Check the first output before passing it on.'
-    },appending?directions:[]);
+    },appending?directions:[],next.responses);
   });
   function searchOptions(){
     const matches=filter(search.value);
@@ -107,8 +109,9 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     add.disabled=!choices.length||steps.length>=stepLimit;
     el('count').textContent=choices.length?choices.length+' choices · workflows and individuals':'No match. Try a shorter name.';
   }
-  function change(items,focus,move,key='',notes=[]){
-    previous.push({steps,kind:originalKind,planKey,directions});
+  function change(items,focus,move,key='',notes=[],types=[]){
+    previous.push({steps,kind:originalKind,planKey,directions,responses});
+    responses=items.map((_,i)=>types[i]??'');
     directions=items.map((_,i)=>notes[i]??'');
     planKey=key;
     originalKind=kind.value;
@@ -251,16 +254,35 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
       });
       controls.push(focus);
       role.append(focus.detail);
+      if(key.startsWith('@')){
+        const show=()=>{
+          const rule=answerKinds[responses[i]];
+          more.querySelector('p').textContent=rule?.goal??item.goal;
+          more.lastElementChild.textContent=rule?.test??item.check;
+        };
+        role.append(responseMenu((i+1)+' · '+item.name,responses[i],value=>{
+          previous.push({steps,kind:originalKind,planKey,directions:directions.slice(),responses});
+          if(previous.length>40)previous.shift();
+          responses=steps.map((_,n)=>n===i?value:responses[n]??'');
+          dirty=true;
+          undo.disabled=false;
+          show();
+        }));
+        show();
+      }
       function adjust(symbol,name,delta){
         const b=button(symbol,()=>{
           const next=steps.slice(),notes=steps.map((_,n)=>directions[n]??'');
           next.splice(i,1);
           const [text]=notes.splice(i,1);
+          const types=steps.map((_,n)=>responses[n]??'');
+          const [type]=types.splice(i,1);
           if(delta){
             next.splice(i+delta,0,key);
             notes.splice(i+delta,0,text);
+            types.splice(i+delta,0,type);
           }
-          change(next,Math.min(i+delta,next.length-1),name,'',notes);
+          change(next,Math.min(i+delta,next.length-1),name,'',notes,types);
           info.textContent=item.name+(delta?' moved to step '+(i+delta+1)+'.':' removed. Undo to restore it.');
         });
         b.setAttribute('aria-label',name+' · '+(i+1)+' · '+item.name);
@@ -303,7 +325,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     const targets=targetKeys();
     const order=startingSteps(kind.value,brief.value,targets);
     if(record)change(order);
-    else{steps=order;directions=steps.map(()=>'');draw();}
+    else{steps=order;directions=steps.map(()=>'');responses=[];draw();}
     if(record)info.textContent=order.length?'Suggested '+order.length+' steps from the format and request. Undo restores your last order.':'Start adding your own people below.';
   }
   if(el('original')){
@@ -330,6 +352,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     const back=previous.pop();
     steps=back.steps;
     directions=back.directions;
+    responses=back.responses;
     planKey=back.planKey;
     originalKind=kind.value=back.kind;
     showName();dirty=true;draw();
@@ -342,7 +365,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
   add.onclick=()=>{
     const key=choices.value;
     if(!entries.has(key)||steps.length>=stepLimit)return;
-    change([...steps,key],undefined,undefined,'',directions);
+    change([...steps,key],undefined,undefined,'',directions,responses);
     info.textContent='Added '+entries.get(key).name+' at step '+steps.length+'.';
     el('count').textContent=info.textContent;
   };
@@ -353,7 +376,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
   form.onsubmit=async event=>{
     event.preventDefault();
     if(pending||save.disabled)return;
-    const input={request:key,kind:kind.value,title:title.value,brief:brief.value,steps,piece:form.dataset.lnPiece||null,...directionData(directions)};
+    const input={request:key,kind:kind.value,title:title.value,brief:brief.value,steps,piece:form.dataset.lnPiece||null,...directionData(directions),...responseData(responses)};
     pending=true;
     form.inert=true;
     alert.textContent='';

@@ -1187,8 +1187,12 @@ test('carry production orders from an offline phone into Studio and back without
     await get('join').tap();
     await get('extra').selectOption('@editor');
     await get('add').tap();
+    const responseAt=i=>get('list').locator('li').nth(i).locator('[data-order-response]');
+    await responseAt(0).selectOption('make');
+    await responseAt(7).selectOption('choice');
     await get('list').locator('li').last().locator('button').first().tap();
     await get('undo').tap();
+    assert.equal(await responseAt(7).inputValue(),'choice');
     assert.equal(await get('list').locator('li').count(),8);
     assert.ok(await offline.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     const portable=await download(offline);
@@ -1218,6 +1222,8 @@ test('carry production orders from an offline phone into Studio and back without
     await load.setInputFiles(portable);
     await transfer(ui,'append').tap();
     assert.equal(await el('item').count(),original+8);
+    assert.equal(await el('item').nth(original).locator('[data-order-response]').inputValue(),'make');
+    assert.equal(await el('item').last().locator('[data-order-response]').inputValue(),'choice');
     assert.equal(await el('kind').inputValue(),'ad');
     await el('undo').tap();
     await load.setInputFiles(portable);
@@ -1235,6 +1241,7 @@ test('carry production orders from an offline phone into Studio and back without
     await ui.locator('[data-pr-form]').waitFor();
     const lineup=s.workflows.lineups.open(p,new URL(ui.url()).searchParams.get('room'));
     assert.deepEqual(lineup.rows.map(row=>row.key),keys);
+    assert.deepEqual(lineup.rows.map(row=>row.response??''),['make','','','','','','','choice']);
     assert.equal(lineup.brief,'Private memory for an interactive film.');
     assert.equal(s.missions.list(p,10).length,0);
     assert.deepEqual(requests,[]);

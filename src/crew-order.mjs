@@ -1,4 +1,4 @@
-import {portableOrder} from './workspace/order-file.mjs';
+import {portableOrder,responseMenu,responseList,responseData} from './workspace/order-file.mjs';
 import {roleSearch} from './crew-search.mjs';
 
 export async function planOrders(jobs,members,name){
@@ -64,6 +64,12 @@ export async function planOrders(jobs,members,name){
       details.append(link);
     }
     li.append(details);
+    if(key.startsWith('@'))li.append(responseMenu(heading.textContent,state.responses?.[position],value=>{
+      const types=responseList(state);
+      types[position]=value;
+      apply({kind:state.kind,steps:state.steps,...responseData(types)});
+      list.children[position].querySelector('[data-order-response]').focus();
+    }));
     for(const [label,offset] of [['Earlier',-1],['Later',1],['Remove',0]]){
       const button=document.createElement('button');
       button.type='button';
@@ -72,10 +78,12 @@ export async function planOrders(jobs,members,name){
       const dest=position+offset;
       button.disabled=dest<0||dest>=state.steps.length;
       button.onclick=()=>{
-        const steps=[...state.steps];
+        const steps=[...state.steps],types=responseList(state);
+        const [type]=types.splice(position,1);
+        if(offset)types.splice(dest,0,type);
         steps.splice(position,1);
         if(offset)steps.splice(dest,0,key);
-        apply({kind:state.kind,steps});
+        apply({kind:state.kind,steps,...responseData(types)});
         (list.children[Math.min(dest,steps.length-1)]?.querySelector('summary')??undo).focus();
       };
       li.append(button);
@@ -103,10 +111,13 @@ export async function planOrders(jobs,members,name){
     const {kind,steps}=index.get(team.value);
     apply({kind,steps});
   };
-  join.onclick=()=>apply({kind:state.kind,steps:[...state.steps,...index.get(team.value).steps]});
-  add.onclick=()=>apply({kind:state.kind,steps:[...state.steps,extra.value]});
+  function append(more){
+    apply({kind:state.kind,steps:[...state.steps,...more],...responseData([...responseList(state),...more.map(()=>'')])});
+  }
+  join.onclick=()=>append(index.get(team.value).steps);
+  add.onclick=()=>append([extra.value]);
   undo.onclick=()=>{if(previous.length){state=previous.pop();draw();}};
-  kind.onchange=()=>apply({kind:kind.value,steps:state.steps});
+  kind.onchange=()=>apply({...state,kind:kind.value});
   team.onchange=offer;
   find.oninput=search;
   function linked(){

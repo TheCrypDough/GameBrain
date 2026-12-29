@@ -6,6 +6,15 @@ import {workflows} from './workflows.mjs';
 import {briefLimit} from './suggest.mjs';
 import {labels,stepLimit} from './paths.mjs';
 import {directionLimit,stepBrief} from './step-brief.mjs';
+import {validResponses} from './order-file.mjs';
+
+export const responseSchema=`
+  CREATE TABLE IF NOT EXISTS lineup_response (
+    lineup TEXT NOT NULL REFERENCES crew_lineup(id),position INTEGER NOT NULL CHECK(position>0),
+    response TEXT NOT NULL CHECK(response IN ('make','choice')),PRIMARY KEY(lineup,position)
+  ) STRICT;
+  PRAGMA user_version=232;
+`;
 
 export const directionSchema=`
   CREATE TABLE IF NOT EXISTS lineup_direction (
@@ -50,6 +59,8 @@ function clean(value,label,limit){
 
 export function crewLineups(db,write,project){
   const one=db.prepare('SELECT * FROM crew_lineup WHERE project_id=? AND id=?');
+  const responsesFor=id=>new Map(db.prepare('SELECT position,response FROM lineup_response WHERE lineup=? ORDER BY position')
+    .all(id).map(row=>[row.position,row.response]));
   const directionsFor=id=>new Map(db.prepare('SELECT position,instruction FROM lineup_direction WHERE lineup=? ORDER BY position')
     .all(id).map(row=>[row.position,row.instruction]));
   const pieceInfo=db.prepare(`SELECT p.id AS plan,o.spec FROM production_output o
@@ -68,7 +79,8 @@ export function crewLineups(db,write,project){
     return lineupWriter(db,write,transaction)(()=>{
       project(p);
       const directed=Object.hasOwn(body??{},'directions');
-      fields(body,'request','piece','title','brief','kind','steps',...(directed?['directions']:[]));
+      const typed=Object.hasOwn(body??{},'responses');
+      fields(body,'request','piece','title','brief','kind','steps',...(directed?['directions']:[]),...(typed?['responses']:[]));
       const {request,piece,kind,steps}=body;
       check(uuid(request)&&typeof kind==='string'&&Object.hasOwn(labels,kind));
       if(piece!==null)check(uuid(piece)&&pieceInfo.get(p,piece),'Choose a piece from this project.',404);
@@ -76,6 +88,9 @@ export function crewLineups(db,write,project){
       check(Array.isArray(steps)&&steps.length>=1&&steps.length<=stepLimit&&steps.every(k=>
         typeof k==='string'&&(k.startsWith('@')?!!findSpecialist(k.slice(1)):workflows.has(k))),
         'Choose 1 to '+stepLimit+' workflows or individual assignments.');
+      if(typed)check(validResponses(steps,body.responses),'Choose a response for each individual assignment only.');
+      const responses=new Map();
+      if(typed)body.responses.forEach((response,i)=>{if(response)responses.set(i+1,response);});
       const directions=new Map();
       if(directed){
         check(Array.isArray(body.directions)&&body.directions.length===steps.length,
@@ -92,6 +107,7 @@ export function crewLineups(db,write,project){
       const prior=db.prepare('SELECT * FROM crew_lineup WHERE project_id=? AND request=?').get(p,request);
       if(prior){
         check(prior.piece===piece&&prior.title===title&&prior.brief===brief&&prior.kind===kind&&prior.steps===encoded&&
+          JSON.stringify([...responsesFor(prior.id)])===JSON.stringify([...responses])&&
           JSON.stringify([...directionsFor(prior.id)])===JSON.stringify([...directions]),
           'This save already belongs to another lineup. Reopen your saved work.',409);
         return prior.id;
@@ -100,6 +116,10 @@ export function crewLineups(db,write,project){
       const version=db.prepare('SELECT coalesce(max(version),0)+1 AS v FROM crew_lineup WHERE project_id=?').get(p).v;
       db.prepare('INSERT INTO crew_lineup VALUES (?,?,?,?,?,?,?,?,?,?)')
         .run(id,p,version,request,piece,title,brief,kind,encoded,new Date().toISOString());
+      if(responses.size){
+        const put=db.prepare('INSERT INTO lineup_response VALUES(?,?,?)');
+        for(const [position,response] of responses)put.run(id,position,response);
+      }
       if(directions.size){
         const put=db.prepare('INSERT INTO lineup_direction VALUES(?,?,?)');
         for(const [position,instruction] of directions)put.run(id,position,instruction);
@@ -118,7 +138,7 @@ export function crewLineups(db,write,project){
   }
   function open(p,id){
     const {version,title,brief,kind,piece,steps}=head(p,id);
-    const instructions=directionsFor(id);
+    const instructions=directionsFor(id),responses=responsesFor(id);
     const source=piece&&pieceInfo.get(p,piece);
     const current=db.prepare(`SELECT s.workflow AS id,w.version,w.definition,
       (SELECT state FROM workflow_decision WHERE workflow=s.workflow ORDER BY rowid DESC LIMIT 1) AS decision,
@@ -130,7 +150,8 @@ export function crewLineups(db,write,project){
     const rows=JSON.parse(steps).map((key,i)=>{
       const position=i+1,record=current.get(p,id,position,p);
       const direction=instructions.get(position);
-      const row={position,key,...(direction&&{direction})};
+      const response=responses.get(position);
+      const row={position,key,...(direction&&{direction}),...(response&&{response})};
       if(!record)return row;
       const {definition,...work}=record;
       const {lead,jobs,title,goal,test}=JSON.parse(definition);
@@ -166,5 +187,10 @@ export function crewLineups(db,write,project){
     check(aligned,'This step changed. Reopen the lineup before saving a new version.',409);
     if(!retry)db.prepare('INSERT INTO lineup_step VALUES (?,?,?,?)').run(work.id,id,position,base);
   }
-  return {save,history,open,locate,link};
+  function response(p,id,position){
+    if(!uuid(id)||!Number.isInteger(position))return;
+    head(p,id);
+    return responsesFor(id).get(position);
+  }
+  return {save,history,open,locate,link,response};
 }

@@ -1,3 +1,4 @@
+import {responseNames} from './order-file.mjs';
 import {incoming} from './sequence.mjs';
 import {patternLink,keepPattern} from './pattern-page.mjs';
 import {passage} from './handoff.mjs';
@@ -55,7 +56,7 @@ function preview({advice,rows},e){
   if(!advice?.links)return '';
   const number=n=>String(n).padStart(2,'0');
   const levels=[0];
-  const pieces=rows.map(({title,crew,lead,position},index)=>{
+  const pieces=rows.map(({title,crew,lead,position,response},index)=>{
     const pass=advice.links[index-1];
     const from=pass&&rows[pass.position-1];
     if(from)levels.push(levels[from.position-1]+1);
@@ -67,7 +68,7 @@ function preview({advice,rows},e){
     </div>`:`<div class="pr-source"><b>Begin here</b><span>The shared request</span></div>`;
     return `<li data-pr-edge="${position}">
       <div class="pr-recipient"><a href="#assignment-${position}"><span>${number(position)}</span>${e(title)}</a>
-        <small>${lead?e(lead.name)+' · '+crew.length+' contributors':'Individual assignment'}</small></div>
+        <small>${lead?e(lead.name)+' · '+crew.length+' contributors':responseNames[response]??'Individual assignment'}</small></div>
       ${incoming}
     </li>`;
   });
@@ -187,7 +188,7 @@ function team(row,desk,base,e){
         <option value="ordered"${lead.missing?' disabled':''}>Lead the team in order</option>
         ${row.connected?`<option value="connected"${lead.missing?' disabled':''}>Pass named fields between specialists</option>`:''}
         <option value="separate"${separate?' selected':''}>Ask separately without a lead</option>
-      </select>`:`<span class="pr-tag">${lead?'Connected handoff':'Individual assignment'}</span>`}
+      </select>`:`<span class="pr-tag">${lead?'Connected handoff':responseNames[row.response]??'Individual assignment'}</span>`}
       ${detail}
     </div>
     ${people(row,base,e)}

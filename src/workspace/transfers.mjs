@@ -86,7 +86,8 @@ function offered(source,fields){
 export function canReceive(row){
   if(!row.work)return true;
   return !row.work.decision&&!row.work.mission&&canCarry(row.plan)&&canReconnect(row.plan)&&Object.keys(row.plan).every(key=>
-    ['key','brief','title','lead','goal','test','jobs','timing','locks','sequence'].includes(key));
+    ['key','brief','title','lead','goal','test','jobs','timing','locks','sequence'].includes(key)||
+    key==='need'&&row.plan.key==='solo'&&['choice','make'].includes(row.plan.need?.type));
 }
 
 // Count the full upstream answer and its attribution, even when a

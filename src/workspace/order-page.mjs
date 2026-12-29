@@ -1,6 +1,6 @@
 export function orderControls(){
   return `<div data-order-controls>
-    <p>Only the format, steps and roles go in the file. Each step uses the current Studio instructions. Your brief stays here.</p>
+    <p>The file carries the format, roles, order and response choices. Your brief and step directions stay here. Each role uses current Studio instructions.</p>
     <button type="button" data-order-save disabled>Download order ↓</button>
     <label>Preview a production order
       <input type="file" data-order-open accept=".json,application/json">

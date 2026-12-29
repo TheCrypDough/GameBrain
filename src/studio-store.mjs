@@ -357,7 +357,7 @@ import {gameSchema as planeGameSchema} from './multiplane/game-store.mjs';
 
 import {movieSchema as celMovieSchema,celMovies} from './cels/movie-store.mjs';
 
-import {lineupSchema} from './workspace/lineup-store.mjs';
+import {lineupSchema,responseSchema} from './workspace/lineup-store.mjs';
 import {castRehearsals} from './workspace/rehearsal.mjs';
 import {producerSchema,producerDesk} from './workspace/producer-store.mjs';
 import {figureSchema,actorCreditSchema,actorStudio} from './figure/store.mjs';
@@ -388,7 +388,7 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 231;
+export const studioSchemaVersion = 232;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -667,6 +667,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 228) db.exec(directionSchema);
       if (version <= 229) db.exec(handoffReviewSchema);
       if (version <= 230) db.exec(motionShotSchema);
+      if (version <= 231) db.exec(responseSchema);
     });
   } catch (error) {
     db.close();

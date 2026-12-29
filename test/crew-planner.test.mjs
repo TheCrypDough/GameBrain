@@ -42,6 +42,13 @@ test('production orders carry the complete stock roster without project content'
     const file=orderFile({kind:'game',steps:Array(stepLimit).fill(key)},context);
     assert.equal(readOrder(Buffer.from(file),context).steps.length,stepLimit);
   }
+  const example={kind:'game',steps:['@npc-writer','companion','@npc-writer'],responses:['make','','choice']};
+  const manual=JSON.parse(orderFile({...example,directions:['Personal scene','','']},context));
+  assert.equal(manual.version,2);
+  assert.deepEqual(input(manual),example);
+  for(const extra of [{version:1},{responses:['','','']},{responses:['make','choice','']},{responses:['make']},
+    {responses:['frame','','choice']},{responses:['constructor','','choice']},{responses:[['make'],'','']},
+    {notes:'personal'},{responses:null}])assert.throws(()=>input({...manual,...extra}));
   const plan=JSON.parse(orderFile({kind:'game',steps:['companion']},context));
   for(const extra of [{id:'borrowed'},{kind:['game']},{type:'GameBrain crew'},{version:2},{steps:[]},
     {steps:[['@editor','animator']]},{steps:[['companion',...plan.steps[0].slice(1).reverse()]]},
