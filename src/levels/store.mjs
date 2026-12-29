@@ -28,7 +28,7 @@ function check(ok,message='Check the level and save again.',status=400){
 }
 const brief="id,version,workflow,genre,settings->>'$.title' AS title,created_at";
 
-export function levelStudio(db,write,project,workflows,insertRevision,cels){
+export function levelStudio(db,write,project,workflows,insertRevision,cels,takes){
   function recent(p,workflow){
     return db.prepare(`SELECT ${brief} FROM level_take WHERE project_id=? AND workflow=? ORDER BY rowid DESC LIMIT 6`)
       .all(p,workflow);
@@ -49,7 +49,7 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels){
     const {actor=null,...data}=JSON.parse(settings);
     check(row.genre===genreOf(data),'This version does not match its level format.',409);
     return {...record,latest,credits:JSON.parse(credits),data:levelKind(row.genre).readLevel(data),
-      ...(actor!==null&&{actor:readActor(p,row.genre,actor,cels)})};
+      ...(actor!==null&&{actor:readActor(p,row.genre,actor,cels,takes)})};
   }
   function source(p,workflow){
     if(workflow===null)return null;
@@ -66,7 +66,7 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels){
       (workflow===null||uuid(workflow)));
     const genre=genreOf(data);
     validSelection(sources,genre==='quest'?14:genre==='voxel'?10:9);
-    const actor=Object.hasOwn(payload,'actor')?readActor(p,genre,payload.actor,cels):null;
+    const actor=Object.hasOwn(payload,'actor')?readActor(p,genre,payload.actor,cels,takes):null;
     let settings;
     try{
       const level=levelKind(genre).readLevel(data);

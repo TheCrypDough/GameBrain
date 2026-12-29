@@ -23,6 +23,7 @@ export function shelf(root,{saved,history,recent,canKeep,canPrint,crew},e){
       data-short="${saved.frames*10<saved.fps?'yes':'no'}" data-initial="${e(JSON.stringify(saved.movie))}">
       <div class="lt-row"><span data-version></span>
         <button class="action" data-print hidden>Print and pin MP4</button>
+        <a data-play-level href="${root}/levels?drawing=take.keep.${saved.id}" hidden>Play as this take →</a>
         <button class="quiet" data-pin hidden>Pin movie</button>
         <button class="quiet" data-cut hidden>Start rough cut</button>
         <a data-edit hidden>Open rough cut</a><a data-download-movie download hidden>Download MP4</a>

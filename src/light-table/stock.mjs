@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {empty,pose,timeline} from './sequence.mjs';
 import {maxFile,pack,unpack} from './file.mjs';
+import {unfilter} from './unfilter.mjs';
 
 const expand=promisify(inflate);
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -12,7 +13,7 @@ const check=valid=>{if(!valid)throw new Error('Invalid prepared picture.')};
 // Accept the browser's flat 8-bit RGB(A) raster. Strip all ancillary chunks,
 // verify dimensions before inflation and reject partial or trailing streams.
 // No source path, camera metadata or arbitrary client file is retained.
-async function raster({width,height,png}){
+async function raster({width,height,png},read=false){
   const bytes=Buffer.from(await png.arrayBuffer());
   check(bytes.subarray(0,8).toString('hex')==='89504e470d0a1a0a');
   const chunks=[bytes.subarray(0,8)],compressed=[];
@@ -41,8 +42,9 @@ async function raster({width,height,png}){
   const {buffer,engine}=await expand(input,{info:true,maxOutputLength:expected});
   check(buffer.length===expected&&engine.bytesWritten===input.length);
   for(let y=0;y<height;y++)check(buffer[y*stride]<=4);
-  return Buffer.concat(chunks);
+  return read?{pixels:unfilter(buffer,width,height,channels),channels}:Buffer.concat(chunks);
 }
+export const readRaster=picture=>raster(picture,true);
 
 export async function sourcePictures(blob,checkAccess=()=>{}){
   try{

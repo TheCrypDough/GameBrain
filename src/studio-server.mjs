@@ -433,7 +433,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'patrol/crossing.mjs','patrol/play.mjs','patrol/art.mjs','patrol/track.mjs','patrol/physics.mjs',
   'levels/watch.mjs','levels/offline.mjs','levels/team-play-client.mjs',
   'levels/player-roles.mjs','levels/player-actions.mjs','levels/player-client.mjs','levels/player-stage.mjs',
-  'levels/actor-client.mjs','levels/player-drawing.mjs','levels/play-loop.mjs','levels/film.mjs','levels/crossing.mjs','levels/client.mjs','levels/play.mjs','levels/physics.mjs','levels/track.mjs','levels/art.mjs',
+  'levels/actor-client.mjs','levels/action-id.mjs','levels/player-drawing.mjs','levels/play-loop.mjs','levels/film.mjs','levels/crossing.mjs','levels/client.mjs','levels/play.mjs','levels/physics.mjs','levels/track.mjs','levels/art.mjs',
   'encounter/clip.mjs','encounter/clip-sound.mjs','encounter/clip-frame.mjs','encounter/clip-client.mjs',
   'encounter/capture.mjs','encounter/replay.mjs','encounter/replay-client.mjs',
   'encounter/client.mjs','encounter/play.mjs','encounter/player.mjs','encounter/rules.mjs','encounter/paint.mjs','encounter/rival.mjs',
@@ -550,7 +550,7 @@ const shotReferenceRoute = new RegExp(`^/studio/projects/(${uuid})/content/refer
 const coverTrialRoute = new RegExp(`^/studio/projects/(${uuid})/content/covers(?:/(${uuid})(?:/(feedback)(?:/(${uuid}))?)?)?$`);
 const frameNoteRoute = new RegExp(`^/studio/projects/(${uuid})/content/frame-notes(?:/(${uuid})(?:/(${uuid}|still))?)?$`);
 const editRecordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/recordings(?:/(?:(words)|(${uuid})(?:/(render|listen|channels|package|cut|candidates|decide))?))?$`);
-const lightTableRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames/animate(?:/(?:(save)|(${uuid})(?:/(source|print|pin|cut))?))?$`);
+const lightTableRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames/animate(?:/(?:(save)|(${uuid})(?:/(source|print|pin|cut|sprite))?))?$`);
 const frameSheetRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames(?:/(?:(sample|inspect|example[.]png)|(${uuid})(?:/(build|review|download|cut))?))?$`);
 const studioId = new RegExp(`^${uuid}$`);
 const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working))?$`);
