@@ -147,6 +147,8 @@ func chosen(path: String) -> void:
     else:
         var file := FileAccess.open(path,FileAccess.READ)
         if file and file.get_length() <= 16384 and home.rules.restore(JSON.parse_string(file.get_as_text())):
+            if home.sounds:
+                home.sounds.silence()
             reset_choices()
             home.refresh()
             message.text = "Restored both schedules at %02d:00." % home.rules.hour

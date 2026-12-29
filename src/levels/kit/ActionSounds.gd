@@ -1,0 +1,190 @@
+extends CanvasLayer
+
+# The event list is a property of this saved game. Load one stereo clip
+# per distinct public file, even when several outcomes use the same mix.
+var enabled := false
+var captions := true
+var entries := {}
+var clips := {}
+var active := {}
+var channel_order: Array[String] = []
+var notice := Label.new()
+var timeout := Timer.new()
+var before := {}
+var kind: String
+var ready_to_play := false
+var listening := true
+
+func _ready() -> void:
+    layer = 40
+    notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    notice.add_theme_font_size_override("font_size",20)
+    var style := StyleBoxFlat.new()
+    style.bg_color = Color("101914ed")
+    style.set_corner_radius_all(7)
+    style.set_content_margin_all(8)
+    notice.add_theme_stylebox_override("normal",style)
+    add_child(notice)
+    notice.set_anchors_preset(Control.PRESET_TOP_WIDE)
+    notice.anchor_left = 0.14
+    notice.anchor_right = 0.86
+    notice.offset_top = 55
+    notice.offset_bottom = 98
+    timeout.one_shot = true
+    add_child(timeout)
+    timeout.timeout.connect(notice.hide)
+    var host = get_parent()
+    var profile: Dictionary = host.data if kind in ["scroll","stealth"] else host.profile
+    for row in profile.sounds:
+        var name_only := str(row.file)
+        if name_only not in clips:
+            clips[name_only] = clip(name_only)
+        entries[row.event] = row
+    ready_to_play = not clips.values().has(null)
+    announce("J  Action sounds off     K  Captions on" if ready_to_play else "Sound file unavailable · Captions on",3.5)
+
+func clip(file: String) -> AudioStream:
+    if not file in ["cue-1.wav","cue-2.wav","cue-3.wav","cue-4.wav","cue-5.wav","cue-6.wav","cue-7.wav","cue-8.wav"]:
+        return null
+    var path := "res://" + file
+    if ResourceLoader.exists(path):
+        return load(path) as AudioStream
+    # A first headless run may precede the editor audio import.
+    if not FileAccess.file_exists(path):
+        return null
+    var bytes := FileAccess.get_file_as_bytes(path)
+    if bytes.size() < 48 or bytes.size() > 5760044 or (bytes.size() - 44) % 4 != 0:
+        return null
+    if bytes.decode_u16(20) != 1 or bytes.decode_u16(22) != 2 or bytes.decode_u32(24) != 48000 or bytes.decode_u16(34) != 16:
+        return null
+    var sound := AudioStreamWAV.new()
+    sound.mix_rate = 48000
+    sound.stereo = true
+    sound.format = AudioStreamWAV.FORMAT_16_BITS
+    sound.data = bytes.slice(44)
+    return sound
+
+func announce(words: String, seconds: float) -> void:
+    notice.text = words
+    notice.show()
+    timeout.start(seconds)
+
+func _input(event: InputEvent) -> void:
+    if not (event is InputEventKey and event.pressed and not event.echo):
+        return
+    match event.keycode:
+        KEY_J:
+            enabled = not enabled and ready_to_play
+            if not enabled:
+                silence()
+        KEY_K:
+            captions = not captions
+        _:
+            return
+    get_viewport().set_input_as_handled()
+    announce("J  Action sounds %s     K  Captions %s" % ["on" if enabled else "off","on" if captions else "off"],1.7)
+
+func silence() -> void:
+    for channel in active.values():
+        channel.stop()
+    notice.hide()
+    channel_order.clear()
+
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+        listening = false
+        if is_node_ready():
+            silence()
+    if what == NOTIFICATION_APPLICATION_FOCUS_IN:
+        listening = true
+
+func fire(events: Array) -> void:
+    var lines := PackedStringArray()
+    var duration := 1.7
+    for id in events:
+        if not entries.has(id):
+            continue
+        var row: Dictionary = entries[id]
+        lines.append(row.caption)
+        var sound: AudioStream = clips[row.file]
+        if sound:
+            duration = maxf(duration,sound.get_length())
+        if not enabled or not listening or not sound:
+            continue
+        if not active.has(id):
+            var voice := AudioStreamPlayer.new()
+            voice.stream = sound
+            voice.volume_db = -6
+            add_child(voice)
+            active[id] = voice
+        channel_order.erase(id)
+        if channel_order.size() >= 4:
+            active[channel_order.pop_front()].stop()
+        channel_order.append(id)
+        active[id].play()
+    if captions and not lines.is_empty():
+        announce(" · ".join(lines),duration)
+
+# Compare one accepted simulation step. Editing, importing, rewinding and
+# seeking do not call these hooks.
+func watch(r) -> void:
+    match kind:
+        "scroll":
+            before = {"grounded":r.grounded,"picked":r.stars.size(),"flag":r.checkpoint,"retries":r.retries}
+        "stealth":
+            before = {"picked":r.keys.size(),"alerts":r.alerts,"flag":r.checkpoint,"retries":r.retries}
+        "shooter":
+            before = {"shots":r.shots,"lit":r.lit.size()}
+        "life":
+            before = {"made":r.made,"met":r.met,"missed":r.missed}
+        "voxel":
+            before = {"target":r.target}
+
+func finish(r) -> void:
+    var events := []
+    match kind:
+        "scroll":
+            if r.jump_tick == r.tick:
+                events.append("jump")
+            if not before.grounded and r.grounded and r.retries == before.retries:
+                events.append("land")
+            if r.stars.size() > before.picked:
+                events.append("collect")
+        "stealth":
+            if r.keys.size() > before.picked:
+                events.append("pickup")
+            if r.alerts > before.alerts:
+                events.append("spotted")
+        "shooter":
+            if r.shots > before.shots:
+                events.append("fire")
+            if r.lit.size() > before.lit:
+                events.append("beacon")
+                if r.lit.size() == r.data.beacons.size():
+                    events.append("ready")
+        "life":
+            if r.cursor == 1:
+                events.append("morning")
+            if before.made == 0 and r.made > 0:
+                events.append("made")
+            if r.met > before.met:
+                events.append("met")
+            if r.missed > before.missed:
+                events.append("missed")
+            if r.hour == r.LAST:
+                events.append("evening")
+        "voxel":
+            if r.target > before.target and not r.won:
+                events.append("light-" + str(before.target))
+    if kind in ["scroll","stealth"]:
+        if before.flag != r.checkpoint:
+            events.append("checkpoint")
+        if r.retries > before.retries:
+            events.append("caught" if kind == "stealth" else "retry")
+    if kind != "life" and r.won:
+        events.append("won")
+    if not events.is_empty():
+        fire(events)

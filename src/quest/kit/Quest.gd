@@ -7,8 +7,14 @@ var clothing: StandardMaterial3D
 var from := Vector3.ZERO
 var elapsed := 1.0
 
+var sounds
+
 func _ready() -> void:
     profile = JSON.parse_string(FileAccess.get_file_as_string("res://course.json"))
+    if profile.has("sounds"):
+        sounds = load("res://ActionSounds.gd").new()
+        sounds.kind = "quest"
+        add_child(sounds)
     rules = Rules.new(profile.quest)
     $Sky.environment = Environment.new()
     $Sky.environment.background_mode = Environment.BG_COLOR
@@ -96,8 +102,12 @@ func _process(delta: float) -> void:
 func advance(key: String) -> void:
     var old: int = rules.m.here
     if rules.press(key):
+        if sounds:
+            sounds.fire([key])
         refresh(old != rules.m.here and not $HUD/Panel.steady.button_pressed)
 
 func seek(index: int) -> void:
+    if sounds:
+        sounds.silence()
     rules.seek(index)
     refresh()

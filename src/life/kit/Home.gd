@@ -11,8 +11,14 @@ var view := 0
 var running := false
 var countdown := 0.0
 
+var sounds
+
 func _ready() -> void:
     profile = JSON.parse_string(FileAccess.get_file_as_string("res://course.json"))
+    if profile.has("sounds"):
+        sounds = load("res://ActionSounds.gd").new()
+        sounds.kind = "life"
+        add_child(sounds)
     rules = Rules.new(profile)
     $Sky.environment = Environment.new()
     $Sky.environment.background_mode = Environment.BG_COLOR
@@ -43,13 +49,19 @@ func advance(inputs: Array) -> void:
     if rules.status != "playing":
         return
     var previous := [rules.people[0].where,rules.people[1].where]
+    if sounds:
+        sounds.watch(rules)
     rules.step(inputs)
+    if sounds:
+        sounds.finish(rules)
     $HUD/Panel.reset_choices()
     countdown = 1.8
     refresh(previous)
 
 func seek(n: int) -> void:
     running = false
+    if sounds:
+        sounds.silence()
     rules.seek(n)
     $HUD/Panel.reset_choices()
     refresh()
