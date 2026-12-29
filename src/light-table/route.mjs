@@ -39,8 +39,10 @@ export async function serveLightTable([,p,save,id,action],tools){
   }
   if(action==='sprite'){
     const key=query.get('key');
-    if(!get||query.size!==1||!Object.hasOwn(cutouts,key))throw new StudioError('Choose a player background.');
-    const actor=await spriteFor(store,p,takeKey(id,key),libraryFiles);
+    const pose=query.get('pose');
+    if(!get||query.size!==(pose===null?1:2)||!Object.hasOwn(cutouts,key)||
+      pose!==null&&!/^([1-9]|[1-3][0-9]|4[0-8])$/u.test(pose))throw new StudioError('Choose a player background and a valid step.');
+    const actor=await spriteFor(store,p,takeKey(id,key,Number(pose)),libraryFiles);
     check();return json(actor);
   }
   if(query.size&&(!get||action||save||query.size!==1||!query.has('from')))

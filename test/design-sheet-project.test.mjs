@@ -15,6 +15,8 @@ import {restoreTake} from '../src/light-table/stock.mjs';
 import {encodeDesign,layers} from '../src/sheets/packet.mjs';
 import {blank} from '../src/sheets/paper.mjs';
 import {startingLook} from '../src/look/profiles.mjs';
+import {motionPlan} from '../src/sheets/motion.mjs';
+import {unpack} from '../src/light-table/file.mjs';
 
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
 const picture=(r,g,b)=>({width:1,height:1,png:new Blob([encodePng(1,1,Buffer.from([0,r,g,b,255]),4)])});
@@ -106,6 +108,95 @@ test('versions isolate projects, reject unexpected layers and reuse identical so
     const restored=await restoreTake(files,copy.designSheets.open(p,one.id));
     assert.deepEqual(restored.bytes,bytes);
   }finally{copy.close()}
+});
+
+test('animation steps compact only the chosen images and repeat a precise hold',()=>{
+  const art=['first',null,'last'];
+  const parts=[{view:2,hold:4},{view:0,hold:3},{view:2,hold:8}];
+  const clip=motionPlan(12,parts,art);
+  assert.deepEqual(clip.pictures,['last','first']);
+  assert.deepEqual(clip.time.exposures.map(r=>[r.source,r.start,r.end]),[[0,0,4],[1,4,7],[0,7,15]]);
+  for(const bad of [[],[{view:1,hold:2}],[{view:0,hold:0}],Array(13).fill(parts[0])])
+    assert.throws(()=>motionPlan(24,bad,art));
+});
+
+test('time an animation, try the player and keep a separate film take from the same private desk',
+  {skip:!browser,timeout:45000},async t=>{
+  const {s,p,origin,url,cookie}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true,acceptDownloads:true});
+  page.setDefaultTimeout(7000);
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:origin}]);
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const d=k=>page.locator('[data-ds-'+k+']');
+  await page.goto(url);await page.locator('[data-design-desk][data-ready]').waitFor();
+  await d('title').fill('Jump study');await d('note').fill('Private notes.');
+  const canLeave=()=>page.evaluate(()=>dispatchEvent(new Event('beforeunload',{cancelable:true})));
+  await d('file').setInputFiles([35,151,242].map((n,i)=>({
+    name:'unused-'+i+'.png',mimeType:'image/png',buffer:encodePng(1,1,Buffer.from([0,200,n,98,255]),4)})));
+  await d('save').tap();await page.waitForURL(u=>u.pathname.includes('/sheets/'));
+  assert.ok(await canLeave());
+  await d('animate').tap();
+  assert.ok(await d('motion').evaluate(d=>d.scrollWidth<=d.clientWidth));
+  await d('rate').selectOption('12');await d('pace').selectOption('4');await d('return-loop').tap();
+  await d('parts').locator('input').first().fill('3');
+  assert.match(await d('length').innerText(),/1.25 s/);
+  await d('play').tap();await d('play').tap();
+  await d('scrub').press('End');assert.match(await d('step').innerText(),/Profile.*15 \/ 15/);
+  await d('add-step').tap();await d('parts').locator('input').last().fill('0');
+  assert.ok(await d('make').isDisabled());
+  await d('parts').getByRole('button',{name:'Remove step 5'}).tap();
+  await d('parts').locator('input').first().fill('');
+  await d('dismiss').tap();
+  assert.ok(await d('pending').isVisible());
+  assert.ok(!await canLeave());
+  await d('animate').tap();
+  assert.equal(await d('parts').locator('input').count(),4);
+  assert.equal(await d('parts').locator('input').first().inputValue(),'');
+  assert.ok(await d('make').isDisabled());
+  await d('parts').locator('input').first().fill('3');
+  const [dl]=await Promise.all([page.waitForEvent('download'),d('download').tap()]);
+  const {readFile}=await import('node:fs/promises'),bytes=await readFile(await dl.path());
+  assert.doesNotMatch(bytes.toString('latin1'),/Private notes|unused-|Jump study/);
+  const {plan,pictures}=await unpack(new Blob([bytes]));
+  assert.equal(pictures.length,3);assert.deepEqual(plan.rows.map(r=>r.hold),[3,4,4,4]);
+  assert.equal(s.lightTakes.list(p).length,0);
+  await page.route(origin+'/studio/projects/'+p+'/content/frames/animate/save',async route=>{
+    const response=await route.fetch();await route.fulfill({response,json:{}});
+  },{times:1});
+  await d('make').tap();await page.waitForFunction(()=>document.querySelector('[data-ds-message]').textContent.includes('confirm'));
+  await d('make').tap();await d('paths').waitFor();
+  assert.ok(await d('make').isDisabled());
+  const [clip]=s.lightTakes.list(p);
+  assert.ok(await canLeave());
+  assert.equal(s.lightTakes.list(p).length,1);assert.equal(clip.frames,15);assert.equal(clip.fps,12);
+  await d('action').selectOption('jump');await d('rest').selectOption('2');
+  const open=async k=>{
+    const [next]=await Promise.all([page.context().waitForEvent('page'),d(k).click()]);
+    next.setDefaultTimeout(7000);next.on('pageerror',e=>errors.push(e.message));
+    return next;
+  };
+  const game=await open('game'),lv=k=>game.locator('[data-lv-'+k+']');
+  await lv('preview').waitFor();
+  assert.match(await lv('action').textContent(),/Jumping · 15 frames at 12 fps/);
+  assert.equal(await lv('hold="idle"').inputValue(),'2');
+  await lv('hold="idle"').selectOption('3');
+  await game.waitForFunction(()=>document.querySelector('[data-lv-action]').textContent.includes('Holding step 3'));
+  await lv('save').tap();await lv('html').waitFor();
+  const record=s.levels.open(p,game.url().split('/').at(-1));
+  assert.equal(record.actor.idle,'take.keep.'+clip.id+'.3');
+  assert.equal(record.actor.jump,'take.keep.'+clip.id);
+  await game.close();
+  const film=await open('light');
+  await film.locator('[data-play-level]').waitFor();
+  assert.equal(film.url(),origin+'/studio/projects/'+p+'/content/frames/animate/'+clip.id);
+  await film.close();
+  await d('parts').locator('input').first().fill('7');
+  assert.ok(await d('paths').isHidden());assert.ok(await d('make').isEnabled());
+  await d('dismiss').tap();assert.equal(await d('note').inputValue(),'Private notes.');
+  assert.deepEqual(errors,[]);
 });
 
 test('a phone reopens ink on its own layer, exact project colors and notes after an interrupted save',

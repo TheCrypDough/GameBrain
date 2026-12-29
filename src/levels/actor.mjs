@@ -18,7 +18,7 @@ export function readActor(p,genre,value,cels,takes){
     const photo=takePart(id);
     if(photo){
       if(!takes)throw new StudioError('Open this Light table take in its original project.',409);
-      takes.open(p,photo.id);
+      if(takes.open(p,photo.id).poses<photo.pose)throw new StudioError('Choose a step in this action.');
     }else cels.open(p,id);
   }
   return Object.fromEntries(slots.map(slot=>[slot,value[slot]]));
@@ -26,7 +26,7 @@ export function readActor(p,genre,value,cels,takes){
 
 export function castingOptions(store,p,actor){
   const {rows,before}=store.cels.page(p);
-  const pack=r=>({id:takeKey(r.id),name:'Light table · '+r.name,version:r.edition,frames:r.frames,fps:r.fps});
+  const pack=r=>({id:takeKey(r.id),name:'Light table · '+r.name,version:r.edition,frames:r.frames,poses:r.poses,fps:r.fps});
   rows.push(...store.lightTakes.list(p).map(pack));
   for(const id of new Set(Object.values(actor??{}))){
     if(id&&!rows.some(row=>row.id===actionId(id))){
@@ -34,7 +34,7 @@ export function castingOptions(store,p,actor){
       rows.push(photo?pack(store.lightTakes.open(p,photo.id)):store.cels.open(p,id));
     }
   }
-  return {actor,rows:rows.map(({name,id,version,frames,fps})=>({name,id,version,frames,fps})),before};
+  return {actor,rows:rows.map(({name,id,version,frames,fps,poses})=>({name,id,version,frames,fps,...(takePart(id)?{poses}:{})})),before};
 }
 
 // CPU work is separate from the Studio writer. Bound both active workers
@@ -63,18 +63,19 @@ async function render(clip){
 }
 
 let preparing=false;
-async function fromPictures(files,take,key){
+async function fromPictures(files,take,key,pose){
   if(preparing)throw new StudioError('Another picture sequence is being fitted. Try again in a moment.',503);
   preparing=true;
   try{
     const {bytes}=await restoreTake(files,take);
-    return await render({preparedTake:true,bytes,key});
+    return await render({preparedTake:true,bytes,key,pose});
   }finally{preparing=false}
 }
 
 export async function spriteFor(store,p,id,files){
   const photo=takePart(id);
   const take=photo?store.lightTakes.open(p,photo.id):null;
+  if(take&&take.poses<photo.pose)throw new StudioError('Choose a step in this action.');
   const clip=take?null:store.cels.open(p,id).clip;
   if(take&&!files)throw new StudioError('Enable the Library to play this action.',409);
   if(!cache.has(store))cache.set(store,new Map());
@@ -84,7 +85,7 @@ export async function spriteFor(store,p,id,files){
     if(take)await files.verify(take.version);
     return prior;
   }
-  const task=take?fromPictures(files,take,photo.key):render(clip);
+  const task=take?fromPictures(files,take,photo.key,photo.pose):render(clip);
   if(recent.size>=8)recent.delete(recent.keys().next().value);
   recent.set(id,task);
   try{return await task;}

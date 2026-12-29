@@ -51,11 +51,12 @@ export function designContent({project,artists,crew,active,imageOptions,performe
         </div>
       </div>
       <div class="ds-row ds-options">
-        ${button('frames','Animation frames') }<input type="file" hidden multiple accept="image/png,image/webp,image/jpeg,.gbframes" data-ds-file>
+        ${button('animate','Make it move') }${button('frames','Animation frames') }<input type="file" hidden multiple accept="image/png,image/webp,image/jpeg,.gbframes" data-ds-file>
         ${imageOptions.length?`<select data-ds-library aria-label="Choose a Library image"><option value="">Library image…</option>
           ${imageOptions.map(i=>option('/studio/library/assets/'+i.asset_id+'/versions/'+i.id+'/preview',i.title+' · '+i.label,e)).join('')}</select>`:''}
         ${button('copy','Copy to next view') }${button('wipe','Clear view')}
       </div>
+      <p class="ds-tip" data-ds-pending hidden>Unsaved action timing · Open Make it move and save the take to keep these steps.</p>
       <p class="ds-msg" data-ds-msg role="status">Draw in a view or add up to three pictures. Undo also restores replaced drawings.</p>
       <p class="ds-tip" data-ds-tip></p>
       <details class="ds-adjust"><summary>Align drawings and guides</summary>
@@ -103,6 +104,56 @@ export function designContent({project,artists,crew,active,imageOptions,performe
       </details>
     </aside>
   </div>
+  <dialog class="ds-motion" data-ds-motion aria-labelledby="ds-motion-title">
+    <div class="ds-row ds-move-head">
+      <h2 id="ds-motion-title">Make it move</h2>${button('dismiss','Close')}
+    </div>
+    <div class="ds-animate">
+      <div class="ds-clip">
+        <canvas width="640" height="640" data-ds-preview aria-label="Animation preview"></canvas>
+        <div class="ds-row ds-playback">
+          ${button('play','Play loop','aria-pressed="false"') }<span data-ds-step></span>
+        </div>
+        <input data-ds-scrub aria-label="Animation frame" type="range" min="0" step="1" value="0" max="0">
+        <div class="ds-row">
+          <span data-ds-length></span>
+          <label>FPS <select data-ds-rate>
+            ${[8,12,15,24,25,30,48,60].map(v=>`<option ${v===24?'selected':''}>${v}</option>`).join('')}
+          </select></label>
+        </div>
+      </div>
+      <div class="ds-arrange">
+        <label>Action name<input type="text" data-ds-take-name maxlength="64" autocomplete="off"></label>
+        <div class="ds-row ds-loops">
+          ${button('forward','In order') }${button('return-loop','Ping-pong')}
+          <select aria-label="Set every hold" data-ds-pace>
+            ${[1,2,3,4,6,8,12,24].map(n=>`<option value="${n}" ${n===6?'selected':''}>${n}f each</option>`).join('')}
+          </select>
+        </div>
+        <div class="ds-headers"><span>Drawing</span><span>Frames</span></div>
+        <div class="ds-parts" data-ds-parts></div>
+        ${button('add-step','+ Add step')}
+        <p>Repeat a drawing to return to it. Give the most important pose a longer hold.</p>
+      </div>
+    </div>
+    <section class="ds-move-last">
+      <div class="ds-row">
+        ${archive.enabled?button('make','Save take'):''}
+        ${button('download','Download .gbframes')}
+        <span data-ds-message role="status"></span>
+      </div>
+      <div class="ds-row" data-ds-paths hidden>
+        <a data-ds-light target="_blank" rel="noopener">Film · Open in Light table ↗</a>
+        <label>Play when<select data-ds-action>
+          <option value="">Standing</option><option value="run">Running</option>
+          <option value="jump">Jumping</option><option value="fall">Falling</option>
+        </select></label>
+        <label data-ds-rest-row hidden>Standing pose<select data-ds-rest></select></label>
+        <a data-ds-game target="_blank" rel="noopener">Game · Play this action ↗</a>
+      </div>
+      <p>Only the action name and clean pictures with this timing go into a Studio take. Save the sheet separately to keep its editable layers. The checkerboard stays out of both files.</p>
+    </section>
+  </dialog>
   <dialog data-ds-pick-actor aria-labelledby="ds-actor-label">
     <h2 id="ds-actor-label">Sketch from a 3D actor</h2>
     <p>Use a saved performance or a Studio rig. This replaces the three images together. Undo restores them.</p>
