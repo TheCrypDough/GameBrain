@@ -3,6 +3,7 @@ import {shotSettings} from './choice.mjs';
 import {session,dragStage} from './session.mjs';
 import {artLayer,drawingLayer,gates,keyAt,limits,ordered,sample,uuid} from './model.mjs';
 import {monitor} from './frame.mjs';
+import {crewPanel} from './crew-client.mjs';
 import {files} from './files.mjs';
 
 const root=document.querySelector('[data-multiplane]');
@@ -16,6 +17,7 @@ function stop(){
   get('play').textContent='Play';
 }
 const library=files({root,get,info,edit,drawings,stop,seek,notice});
+const team=crewPanel({root,info,edit,selection:library.selection,stop,change,notice,drawings});
 function choose(index){
   stop();edit.select(index);refresh();
 }
@@ -106,6 +108,7 @@ function refresh(){
   get('undo').disabled=!edit.canUndo();get('redo').disabled=!edit.canRedo();
   get('play').disabled=shot.frames<=1;
   stack(current);timeline(current);inspect(current);draw();library.update();
+  team.update();
   notice(track===-1?'Drag the image to move the camera. Edits set a key at this frame.':
     'Drag to move this layer. Depth and artwork apply to the whole shot.');
 }
@@ -218,6 +221,7 @@ function controls(){
 root.inert=true;
 try{
   await library.init();
+  team.land();
   refresh();transport();controls();
   offerSettings(root,()=>{
     const {shot,frame}=edit.state();

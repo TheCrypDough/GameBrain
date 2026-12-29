@@ -1,4 +1,5 @@
 import {drawingNotes} from '../workspace/drawing-notes-panel.mjs';
+import {cameraTeam} from './crew-panel.mjs';
 import {cameraRanges,layerRanges,scenery} from './model.mjs';
 
 function sliders(prefix,rows){
@@ -77,6 +78,7 @@ export function planesContent({project,view},e){
           </div>
           <div class="pl-row pl-edit"><button data-pl="show">Hide layer</button><button data-pl="duplicate">Duplicate</button><button data-pl="remove">Remove</button></div>
         </div>
+        ${cameraTeam(view.review.camera)}
         <details class="pl-hint">
           <summary>How to direct a move</summary>
           <p>Set your opening pose at frame 0. Jump ahead and drag the image or change a slider. An edit makes a key at the current frame. Play to see what happens in between.</p>

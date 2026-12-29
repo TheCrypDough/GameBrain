@@ -117,3 +117,46 @@
   .plane-desk [data-pl=stack] button { flex-direction:column; text-align:center; gap:3px }
   .pl-clock,.pl-keys,.pl-marks { gap:5px; padding-inline:8px }
 }
+
+.plane-desk .pl-ask { background:#b4e1d2; color:#142d28; border-color:#c3eee1; font-weight:640 }
+.plane-desk .camera-team {
+  width:min(1010px,95vw); max-width:95vw; max-height:94dvh; padding:clamp(12px,2.2vw,24px);
+  border:1px solid #697369; border-radius:14px; background:#191d1b; color:var(--ink);
+  font-size:.94rem; overscroll-behavior:contain; overflow:auto
+}
+.camera-team::backdrop { background:#080d0bcc }
+.plane-desk .camera-team h2 { font-size:1.35rem }
+.camera-team .cam-pair,.camera-team .cam-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+.camera-team .cam-pair figure { margin:0; background:#101310; padding:8px; border-radius:8px; min-width:0 }
+.camera-team .cam-pair figcaption { margin:0 0 5px; color:var(--pl-mint) }
+.camera-team .cam-pair canvas { display:block; max-width:100%; width:100%; height:auto; max-height:34dvh; object-fit:contain }
+.camera-team .cam-time { margin-block:10px }
+.camera-team .cam-time input { min-width:100px; flex:1 1 120px }
+.camera-team .cam-choices { margin-block:12px }
+.camera-team .cam-choices fieldset { min-width:0; margin:0; border:1px solid #515b54; border-radius:7px; padding:7px 11px }
+.camera-team .cam-choices legend { color:var(--pl-mint); padding-inline:5px; font-weight:600 }
+.camera-team .cam-choices label { display:flex; align-items:center; gap:8px; min-height:34px; cursor:pointer }
+.camera-team .cam-choices input { height:18px; width:18px; flex:none }
+.camera-team .cam-choices p { color:var(--pl-pale); font-size:.86rem }
+.camera-team .cam-outcome { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:9px }
+.camera-team .cam-outcome p { color:#ffcf7a; flex:1 1 20rem }
+.camera-team :is([data-camera=limits],[data-camera=where],[data-camera=feedback]):not(:empty) { margin-block:7px }
+.camera-team [data-camera=feedback],.camera-team [data-camera=limits] { color:#ffcf86 }
+.camera-team [data-camera=ask] { border-top:1px solid #50584d; margin-top:12px; padding-block:12px }
+.camera-team .cam-holds { display:flex; flex-wrap:wrap; gap:4px 14px; border:1px solid #515b54; min-width:0; padding:8px 12px }
+.camera-team .cam-holds legend { color:var(--pl-mint); padding-inline:5px }
+.camera-team [data-camera=ask] .cam-holds label { display:flex; align-items:center; gap:7px; min-height:36px; margin:0; cursor:pointer }
+.camera-team .cam-holds input { width:19px; height:19px }
+.camera-team [data-camera=ask] summary { color:var(--pl-mint); cursor:pointer }
+.camera-team [data-camera=ask] :is(p,label,small) { display:block; margin-block:10px }
+.camera-team [data-camera=ask] textarea { width:100%; max-width:100%; resize:vertical }
+.camera-team label select { margin-inline:6px; max-width:80% }
+.camera-team .cam-facts { color:#c9ded4; font-variant-numeric:tabular-nums }
+@media (max-width:700px) {
+  .plane-desk .camera-team { width:97vw; max-width:97vw; max-height:96dvh }
+  .camera-team .cam-choices { grid-template-columns:minmax(0,1fr) }
+  .camera-team .cam-pair figure { padding:3px }
+  .camera-team .cam-pair figcaption { font-size:.8rem }
+  .camera-team .cam-choices label { min-height:44px }
+  .camera-team .cam-time input { order:3; flex-basis:100% }
+}

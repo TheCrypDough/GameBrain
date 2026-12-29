@@ -4381,6 +4381,66 @@ for(const [key,person,field,event] of [
   assert.equal(handoff[2].proposal,proposals[3].fields[key==='acting'?'distance':'contact']);
 });
 
+test('a camera assignment shares settings and tries an undoable key on its exact saved shot',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:42000},async t=>{
+  const {startShot}=await import('../src/multiplane/model.mjs');
+  const {cameraFacts}=await import('../src/multiplane/crew-key.mjs');
+  const key='framecamera',passes=suggestedPasses(suggestConnections(workflows.get(key)));
+  let take;
+  const makeSource=(s,p)=>{
+    const shot=startShot();
+    shot.layers[4].name='Private name';
+    take=s.planes.save(p,{request:randomUUID(),shot,previous:null});
+    return s.workflows.planCamera(p,randomUUID(),'Frame the runner.\n'+cameraFacts(shot,58,4),take.id,58,4,passes);
+  };
+  const {s,p,saved,packets}=await exercise(t,{key,limit:4,ordered:true,makeSource,
+    locks:[['cinematographer','lens','Long 75 mm']]});
+  assert.doesNotMatch(JSON.stringify(packets),/Private name|Last crossing/);
+  const requests=packets.filter(packet=>packet.assignment&&packet.stage?.startsWith('Propose a single camera'));
+  assert.deepEqual(requests.map(r=>r.handoff.read?.length??0),[0,2,3,3]);
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  const crew=id=>page.locator('[data-camera="'+id+'"]');
+  const pl=id=>page.locator('[data-pl="'+id+'"]');
+  await page.locator('a[href$="/multiplane?notes='+saved.id+'"]').first().tap();
+  await crew('open').tap();
+  assert.equal(await pl('frame').inputValue(),'58');
+  assert.equal(await crew('people').locator('fieldset').count(),4);
+  assert.equal(await crew('desk').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+  await crew('clear').tap();
+  const lens=crew('people').getByText(/Long 75 mm/).locator('..').locator('input');
+  assert.ok(await lens.isChecked());assert.ok(await lens.isDisabled());
+  assert.match(await crew('diff').innerText(),/50 → 75 mm/);
+  await crew('play').tap();
+  await page.waitForFunction(()=>Number(document.querySelector('[data-camera=scrub]').value)>60);
+  await crew('jump').tap();
+  assert.equal(await crew('scrub').inputValue(),'58');
+  await crew('apply').tap();
+  assert.ok(await pl('save').isEnabled());
+  await pl('undo').tap();assert.ok(await pl('save').isDisabled());
+  await pl('redo').tap();await pl('save').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-pl=version]').textContent.includes('Take 2'));
+  const next=s.planes.open(p,s.planes.history(p).rows[0].id);
+  assert.equal(next.previous,take.id);
+  assert.deepEqual(next.shot.layers,take.shot.layers);
+  assert.equal(next.shot.camera.find(k=>k.frame===58).lens,75);
+  assert.equal(s.planes.open(p,take.id).shot.camera.length,2);
+  await crew('open').tap();
+  assert.ok(await crew('source').isVisible());
+  assert.ok(await crew('review').isHidden());
+  await crew('layer').selectOption('4');await crew('question').fill('Ease out toward the river.');
+  await crew('x').check();await crew('y').check();await crew('focus').check();
+  await crew('go').tap();
+  await page.waitForURL('**/workspace/*');
+  const latest=s.workflows.open(p,page.url().split('/').at(-1));
+  assert.equal(latest.plan.cameraTake,next.id);
+  assert.equal(latest.plan.cameraLayer,4);
+  assert.equal(latest.plan.cameraFrame,58);
+  assert.ok(latest.plan.sequence);
+  assert.deepEqual(latest.plan.locks.map(r=>r.value),['Center horizontally','Center vertically','Chosen plane']);
+  assert.equal(s.workflows.details(p,latest.id).threads.length,0);
+  assert.deepEqual(errors,[]);
+});
+
 async function keyCrew(t,existing=false){
   const key='posecrew',passes=suggestedPasses(suggestConnections(workflows.get(key)));
   let actor;

@@ -1,3 +1,5 @@
+import {cameraContract} from '../multiplane/crew-roles.mjs';
+import {proposals} from '../figure/proposals.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {sourceParts,sourceKey} from './handoff.mjs';
@@ -49,7 +51,16 @@ export function projectDrawingNotes(db,write,workflows){
     const notes=id?saved(p,type,id):[];
     const info=from?workflows.details(p,from):null;
     const recent=workflows.history(p).items.map(({id,title,version})=>({id,title,version}));
-    return {type,notes,recent,crew:info?{id:from,title:info.entry.plan.title,brief:info.entry.plan.brief,
+    const plan=info?.entry.plan;
+    const camera=type==='plane'&&plan?.key==='framecamera'?{
+      take:plan.cameraTake??null,frame:plan.cameraFrame??null,layer:plan.cameraLayer??null,
+      fixed:(plan.locks??[]).flatMap(({shape,key,value,label})=>{
+        const option=cameraContract.setting(shape,key,value);
+        return option?[{...option,label,text:value}]:[];
+      }),
+      runs:proposals(info.threads,cameraContract)
+    }:null;
+    return {type,notes,recent,...(camera&&{camera}),crew:info?{id:from,title:info.entry.plan.title,brief:info.entry.plan.brief,
       version:info.entry.version,choices:cards(info)}:null};
   }
   function change(p,body){

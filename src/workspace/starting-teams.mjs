@@ -57,6 +57,10 @@ export function startingTeams(workflows){
     '@cel-animator finishcel @editor',
     'Which pose, contact or hold is fixed? What line, fill or effect needs another pass?',
     'Check the hold and outline in Cel Studio. Flip through the neighboring drawings and compare the cut.');
+  team('framecamera','feature','Put a camera move on a key',
+    '@animation-layout-artist framecamera @editor',
+    'Which subject should hold the eye and which layer should pass in front?',
+    'Open Multiplane Studio and compare the move against the original. Scrub across the key before saving.');
   team('multiplane','animation','Hand a layered shot to a player',
     '@film-director multiplane @controls-designer',
     'Where will the camera move and on which pose should the player take over?',

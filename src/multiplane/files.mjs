@@ -113,7 +113,7 @@ export function files({root,get,info,edit,drawings,stop,seek,notice}){
   });
   list();options();
   if(actions.rows.length)get('add-from').value=actions.rows[0].id;
-  return {update,playLink,labels,load,submit,frameChange:review.frameChange,async init(){
+  return {selection:()=>selected,update,playLink,labels,load,submit,frameChange:review.frameChange,async init(){
     for(const id of Object.keys(info.labels))await load(id);
   }};
 }

@@ -200,6 +200,10 @@ export function projectWorkflows(db,write,project,revision){
   function save(p,body,transaction){
     return writePlan(p,body,transaction);
   }
+  function planCamera(p,request,brief,cameraTake,cameraFrame,cameraLayer,passes,fixedChoices){
+    const {key,lead,goal,test,jobs}=workflows.get('framecamera');
+    return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{cameraTake,cameraFrame,cameraLayer,passes,fixedChoices});
+  }
   function planPose(p,request,brief,poseTake,poseFrame,passes){
     const {key,lead,goal,test,jobs}=workflows.get('posecrew');
     return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{poseTake,poseFrame,passes});
@@ -218,7 +222,7 @@ export function projectWorkflows(db,write,project,revision){
   }
   function planVisit(p,request,brief,visit,passes,choices){
     const {key,lead,goal,test,jobs}=workflows.get('companion');
-    return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{visit,passes,visitChoices:choices});
+    return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{visit,passes,fixedChoices:choices});
   }
   function planCut(p,request,brief,cut,passes){
     const {key,lead,goal,test,jobs}=workflows.get('intercut');
@@ -371,10 +375,10 @@ export function projectWorkflows(db,write,project,revision){
         plan=sequencePlan(open(p,parent).plan,body.plan.passes);
       }else plan=definition(hasInputs?rest:body.plan);
       if(cinema){
-        const {passes,visitChoices,...binding}=cinema;
+        const {passes,fixedChoices,...binding}=cinema;
         plan=sequencePlan({...plan,...binding},passes);
-        if(visitChoices?.length){
-          plan=protectFields(plan,visitChoices);
+        if(fixedChoices?.length){
+          plan=protectFields(plan,fixedChoices);
           check(draft(plan).question.length<=specialistMessageLimit,'Shorten the direction to fit the team message.');
         }
       }
@@ -640,7 +644,7 @@ export function projectWorkflows(db,write,project,revision){
     if(row)check(!changed(db,p,JSON.parse(row.definition)),changeMessage,409);
   }
   const proposals=(p,before=null)=>projectProposals(db,p,before);
-  return {proposals,checkDecisions,save,joinTransfers,planVisit,planCut,planStage,planReturn,planPose,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
+  return {proposals,checkDecisions,save,joinTransfers,planVisit,planCut,planStage,planReturn,planPose,planCamera,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.
