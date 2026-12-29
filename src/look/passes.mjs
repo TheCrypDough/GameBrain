@@ -349,11 +349,3 @@ export const productions={
       ['film-delivery-specialist','Compare wide, portrait and reduced-motion versions.']
     ])
 };
-
-export function suggestedPass(look){
-  if(look.world==='neon')return 'city';
-  if(look.world==='wild')return 'world';
-  return ({cartoon:'cel',anime:'cel',feature:'creature',realism:'realism',cinema:'camera',
-    gouache:'direction',ink:'draw',clay:'miniature',pixel:'pixel',lowpoly:'engine',
-    cutout:'miniature',custom:'direction'})[look.primary];
-}
