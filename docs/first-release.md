@@ -1679,7 +1679,11 @@ Open **Look Studio → Design sheets**. For a live team, open **Design a charact
 - Draw with a mouse, touch or a pressure-sensitive pen. Drop up to three pictures starting on the selected view, paste a picture or choose one from the project Library. **Trace** lets you see a second drawing behind the active one. **Position** moves the image and ink together. Apply framing to trim the edges and draw into new margins. Undo restores recent drawings, including a replacement. Erase affects only ink.
 - Compare all three at once. Try light and dark to check contrast, silhouette for art with transparency or a Look Studio color treatment. A color treatment changes the preview and exported pixels. It cannot redraw a subject.
 
-**Sheet PNG** includes the title and your view notes. **View PNG**, **Clean strip** and **Animation frames** omit notes, guides and tracing. Empty pictures stay transparent. Open the square `.gbframes` file on the [Light table](#light-table) to retime the three exposures. Each starts at 12 frames at 24 fps. Reopening this file here restores flattened artwork. The source layers stay in the current tab. Check rights before sharing images or notes.
+**Save version** keeps the original pictures and ink separately in this project. Choose a saved sheet beside the title and select **Open**. Each save adds a numbered version. You can go back to an older drawing and start a different revision. The earlier images, notes, framing and guide positions stay available. A sheet using a project color recipe keeps that exact Look Studio version, even if you choose another for the rest of the project. The art team link brings you back to the selected run.
+
+**Sheet PNG** includes the title and your view notes. **View PNG**, **Clean strip** and **Animation frames** omit notes, guides and tracing. Empty pictures stay transparent. Open the square `.gbframes` file on the [Light table](#light-table) to retime the three exposures. Each starts at 12 frames at 24 fps. Reopening this file here restores flattened artwork. Check rights before sharing images or notes.
+
+Studio schema 212 adds the sheet records. The project Library must be enabled for version saves. Keep the managed Library and Studio database together in backups.
 
 ### Art Direction
 

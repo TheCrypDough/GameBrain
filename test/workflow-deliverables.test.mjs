@@ -3670,7 +3670,10 @@ test('a phone keeps received instructions beside the reply and out of its select
     const key='designsheet',end='Keep the <flag> folded after the last letter.';
     const {s,p,saved,mission}=await exercise(t,{key,ordered:true,limit:5,
       passes:suggestedPasses(suggestConnections(workflows.get(key))),locks:[['prop-artist','states',end]]});
-    const {page,errors}=await visit(t,s,p,saved.id,true);
+    const storageDirectory=await mkdtemp(join(tmpdir(),'gb-creative-'));
+    t.after(()=>rm(storageDirectory,{recursive:true,force:true,maxRetries:3}));
+    const libraryFiles=createLibraryFiles({storageDirectory});
+    const {page,errors}=await visit(t,s,p,saved.id,true,libraryFiles);
     const recipient=page.locator('[data-delivery]').last();
     assert.equal(await recipient.locator('[data-receipts] aside p').textContent(),end);
     assert.equal(await recipient.locator('[data-receipts] flag').count(),0);
@@ -3704,6 +3707,16 @@ test('a phone keeps received instructions beside the reply and out of its select
     assert.equal(await sheet.locator('p').filter({hasText:end}).count(),2);
     const value=sheet.locator('details[open] p').filter({hasText:end});
     await value.locator('+ button').tap();
+    assert.equal(await page.locator('[data-ds-note]').inputValue(),end);
+    await page.locator('[data-ds-title]').fill('Continuity');
+    await page.locator('[data-ds-paper]').tap();
+    await page.locator('[data-ds-save]').tap();
+    await page.waitForURL(url=>url.pathname.includes('/look/sheets/'));
+    const id=page.url().split('/').at(-1);
+    const record=s.designSheets.open(p,id);
+    assert.equal(record.workflow,saved.id);assert.equal(record.mission,mission);
+    await page.reload();await page.locator('[data-design-desk][data-ready]').waitFor();
+    assert.equal(await sheet.locator('p').filter({hasText:end}).count(),2);
     assert.equal(await page.locator('[data-ds-note]').inputValue(),end);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.deepEqual(errors,[]);
