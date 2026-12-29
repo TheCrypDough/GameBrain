@@ -1,5 +1,7 @@
 // An engine-neutral, 60 tick encounter. All frame ranges are half open.
 // Each input acts on the displayed frame, before that frame resolves.
+import {signals} from '../figure/signals.mjs';
+
 export const tickRate=60;
 export const options={
   creature:['Creature',['Lantern moth','Crown beetle','Sky ray']],
@@ -15,13 +17,18 @@ export const options={
 export const initial={title:'First encounter',creature:'Lantern moth',glow:'Gold',warning:72,impact:10,
   guard:22,recovery:72,pose:'Gather',pattern:'Alternate',goal:3};
 export function readEncounter(raw){
-  const title=raw?.title;
-  if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length!==Object.keys(initial).length||
+  const title=raw?.title,hasSignal=raw!=null&&Object.hasOwn(raw,'signal');
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)||!Object.hasOwn(raw,'title')||
+      Object.keys(raw).length!==Object.keys(initial).length+Number(hasSignal)||
+      hasSignal&&(typeof raw.signal!=='string'||!Object.hasOwn(signals,raw.signal))||
       typeof title!=='string'||!title.trim()||title.length>80||!title.isWellFormed()||/\p{Cc}/u.test(title)||
       !Object.entries(options).every(([key,[,choices]])=>Object.hasOwn(raw,key)&&choices.includes(raw[key]))){
     throw new Error('Choose a name, creature, movement and timing from the encounter controls.');
   }
-  return Object.fromEntries(Object.keys(initial).map(key=>[key,key==='title'?title.trim():raw[key]]));
+  // Existing games keep their original shape and mix until the owner adds a signal.
+  const game=Object.fromEntries(Object.keys(initial).map(key=>[key,key==='title'?title.trim():raw[key]]));
+  if(hasSignal)game.signal=raw.signal;
+  return game;
 }
 export const labels={ready:'Ready',warning:'Warning',impact:'Contact',recovery:'Counter',win:'Cleared',loss:'Try again'};
 export const ended=state=>['win','loss'].includes(state.phase);

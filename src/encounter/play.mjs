@@ -1,11 +1,12 @@
 import {advance,fresh,span,begin,ended,labels,input,tickRate,lanes} from './rules.mjs';
 import {encounterPicture} from './paint.mjs';
+import {liveSound} from './live-sound.mjs';
 
 export function play(root,data,player,hooks={}){
   const get=key=>root.querySelector('[data-ec-'+key+']');
   const canvas=root.querySelector('[data-ac-canvas]');
   const buttons=[...root.querySelectorAll('[data-ec-play]')];
-  const draw=encounterPicture(canvas);
+  const draw=encounterPicture(canvas),audio=liveSound(get,data);
   let state=fresh(),layer,running=false,slow=false,frame,last,lag=0,logHead;
   const clock=get('clock'),call=get('call'),timer=get('frames'),play=get('start');
   const mark=text=>{if(call.textContent!==text)call.textContent=text;};
@@ -55,13 +56,19 @@ export function play(root,data,player,hooks={}){
   function stop(){
     running=false;last=null;lag=0;cancelAnimationFrame(frame);paint();
   }
+  function step(){
+    const hit=state.hit;
+    if(state.phase==='ready')begin(state,data);
+    else advance(state,data);
+    audio.tick(state,hit);
+  }
   function loop(now){
     if(!running)return;
     lag+=last==null?0:Math.min(100,now-last)*tickRate*(slow ? .5 : 1)/1000;
     last=now;
     if(lag>=1){
       while(lag>=1){
-        advance(state,data);lag--;
+        step();lag--;
         if(ended(state)||hooks.limit?.(state))return stop();
       }
       paint();
@@ -72,21 +79,20 @@ export function play(root,data,player,hooks={}){
     if(running)return stop();
     if(hooks.limit?.(state))return;
     if(ended(state))state=fresh();
-    if(state.phase==='ready')begin(state,data);
+    if(state.phase==='ready')step();
     running=true;paint();frame=requestAnimationFrame(loop);
   }
-  function reset(){state=fresh();stop();}
+  function reset(){audio.hush();audio.display();state=fresh();stop();}
   function attempt(key){
     if(state.phase==='ready'||ended(state)||hooks.limit?.(state))return;
     hooks.input?.(state,key);
-    input(state,data,key);if(ended(state)||hooks.limit?.(state))stop();else paint();
+    if(input(state,data,key))audio.action(key,state.total);
+    if(ended(state)||hooks.limit?.(state))stop();else paint();
   }
   play.onclick=toggle;
   get('step').onclick=()=>{
     if(running||ended(state)||hooks.limit?.(state))return;
-    if(state.phase==='ready')begin(state,data);
-    else advance(state,data);
-    paint();
+    step();paint();
   };
   get('reset').onclick=reset;
   get('speed').onclick=()=>{
@@ -101,9 +107,10 @@ export function play(root,data,player,hooks={}){
     if(Object.hasOwn(keys,event.code)){event.preventDefault();attempt(keys[event.code]);}
     if(event.code==='Space'&&!event.target.closest('button,a')){event.preventDefault();toggle();}
   });
-  window.addEventListener('blur',stop);
+  function quiet(){audio.hush();stop();}
+  window.addEventListener('blur',quiet);
   window.addEventListener('pagehide',event=>{stop();if(!event.persisted)layer?.close();});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)quiet();});
   paint();
   import('./player.mjs').then(({actorLayer})=>{layer=actorLayer();paint();}).catch(fallback);
   function readout(){

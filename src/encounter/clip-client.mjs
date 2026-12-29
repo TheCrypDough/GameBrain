@@ -91,7 +91,7 @@ function update(reset){
   time.max=clock.frames-1;
   const list=get('cues');
   list.replaceChildren();
-  const events=invalid||clip.sound==='none'?[]:soundEvents(clip,run);
+  const events=invalid||clip.sound==='none'?[]:soundEvents(clip,run,config);
   get('count').textContent=clip.sound==='none'?'Silent':events.length+' sound cues';
   for(const event of events){
     const button=document.createElement('button');
@@ -103,7 +103,7 @@ function update(reset){
   availability();
 }
 function mix(){
-  return soundtrack??=clipAudio(clip,run);
+  return soundtrack??=clipAudio(clip,run,config);
 }
 async function play(){
   if(playing)return stop();

@@ -1,10 +1,13 @@
 // The stage clock stays at 24 fps. One cue is always anchored to a frame
 // of the scene, independent of cuts, camera changes and character playback.
+import {signals,signalVoice} from './signals.mjs';
+
 export const cueLimit=8;
 export const cueTypes={
   step:['Footstep',9,72],catch:['Latch',7,65],hit:['Heavy impact',18,70],
   rush:['Pass by',16,64],rain:['Rain',0,42],wind:['Wind',0,44],
   surf:['Breaking waves',0,48],embers:['Crackling fire',0,46],
+  ...signals,
   clip:['Library clip',0,70],bed:['Score or ambience',0,55]
 };
 const own=kind=>kind==='clip'||kind==='bed';
@@ -51,6 +54,7 @@ export function cueSamples(c,take,perFrame){
 // Fixed seeds and local filters make scrubbing, revisiting a scene and
 // rendering reproduce the same noise, transients and changes in texture.
 function foley(kind,count){
+  if(Object.hasOwn(signals,kind))return signalVoice(kind);
   let seed=893173,low=0,mid=0,dust=0,burst=0,swell=0,depth=0;
   const noise=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2147483648-1);
   if(kind==='step'||kind==='catch'||kind==='hit'){

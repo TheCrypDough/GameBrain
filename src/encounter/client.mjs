@@ -1,4 +1,5 @@
 import {play} from './play.mjs';
+import {signals} from '../figure/signals.mjs';
 import {directTeam} from '../figure/crew-client.mjs';
 import {readEncounter,options} from './rules.mjs';
 
@@ -9,9 +10,10 @@ const player=()=>setup.cast?.find(entry=>entry.id===get('actor')?.value)?.data??
 import {capture} from './capture.mjs';
 import {playSettings} from '../workspace/guide-settings.mjs';
 const hooks={},game=play(root,data,player,hooks);
-playSettings(root,data,options,[
+const choices={...options,signal:['Guard cue',Object.keys(signals)]};
+playSettings(root,data,choices,[
   ['Tell','creature glow pose'],['60 fps (+30 warning frames in round 1)','warning impact guard recovery'],
-  ['Challenge','pattern goal']
+  ['Challenge','pattern goal signal']
 ],()=>game.readout());
 
 function editor(){
@@ -21,6 +23,7 @@ function editor(){
   const fields=[...root.querySelectorAll('[data-ec-setting]')];
   const team=directTeam({root,data,saved:credits,offers,refresh(){
     for(const el of fields)el.value=data[el.dataset.ecSetting];
+    get('signal').value=data.signal??'';
     changes();game.reset();
   }});
   const idle=status.textContent;
@@ -38,6 +41,12 @@ function editor(){
     status.textContent=dirty?'Unsaved changes':idle;
     error.textContent='';
   }
+  get('signal').onchange=()=>{
+    const key=get('signal').value;
+    if(key)data.signal=key;
+    else delete data.signal;
+    changes();game.reset();
+  };
   for(const input of fields)input.oninput=()=>{
     const key=input.dataset.ecSetting;
     data[key]=typeof options[key][1][0]==='number'?Number(input.value):input.value;
