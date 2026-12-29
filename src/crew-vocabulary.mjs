@@ -1,4 +1,5 @@
 import { engineReference, specialistTeams, studioLeadership } from './specialist-roster.mjs';
+import {genreTeams,requestedGenres} from './workspace/genre-teams.mjs';
 import { normalized } from './crew-search.mjs';
 import {identifySpecialists} from './crew-matches.mjs';
 
@@ -13,6 +14,7 @@ const councils = [
 // Keep recognizable requests in the brief, even with a small local model.
 // Match a whole phrase so "unrealistic" and "community" aren't engine names.
 const aliases = {
+  ...Object.fromEntries(genreTeams.map(({role,terms})=>[role,terms])),
   'three-js-specialist':['threejs','3js','3.js'],
   'unreal-specialist':['UE5','UE4','ue 5'],
   'godot-specialist':['godot4','godot3'],
@@ -211,5 +213,7 @@ const phrases = [...roster,...leads,...councils].map(role => [role.id,titles(rol
 export const briefTerms={phrases,leadIds:[...leaders],councilIds:councils.map(c=>c.id)};
 
 export function matchBrief(brief) {
-  return identifySpecialists(brief,briefTerms);
+  const response=identifySpecialists(brief,briefTerms);
+  response.matches=requestedGenres(brief,response.matches);
+  return response;
 }

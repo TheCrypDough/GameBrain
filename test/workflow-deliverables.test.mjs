@@ -4227,7 +4227,7 @@ test('a specialist can invite anyone to work from selected fields of an archived
     const choose=job.locator('[name=solo]');
     const options=await choose.locator('option[value]:not([value=""])').evaluateAll(el=>el.map(o=>o.value));
     assert.equal(new Set(options).size,options.length);
-    assert.ok(options.length>=206);
+    assert.ok(options.length>=212);
     assert.equal(options[0],results[4].role);
     assert.ok(options.includes('cinematographer'));
     assert.ok(options.includes('creative-director'));

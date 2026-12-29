@@ -3,6 +3,12 @@ import { rolePractice } from './role-skills.mjs';
 // Only the private role page offers an external link. Nothing is fetched when
 // a lesson opens. The selected project may use a different engine release.
 const manuals = new Map([
+  ['real-time-strategy-specialist', ['Godot · Navigation agents','https://docs.godotengine.org/en/stable/tutorials/navigation/navigation_using_navigationagents.html']],
+  ['turn-based-tactics-specialist', ['Godot · AStarGrid2D','https://docs.godotengine.org/en/stable/classes/class_astargrid2d.html']],
+  ['puzzle-designer', ['Godot · UndoRedo','https://docs.godotengine.org/en/stable/classes/class_undoredo.html']],
+  ['survival-game-specialist', ['Unreal Engine · Gameplay Effects','https://dev.epicgames.com/documentation/en-us/unreal-engine/gameplay-effects-for-the-gameplay-ability-system-in-unreal-engine']],
+  ['roguelike-specialist', ['Godot · Random number generator','https://docs.godotengine.org/en/stable/classes/class_randomnumbergenerator.html']],
+  ['racing-game-specialist', ['Unity · Wheel Collider setup','https://docs.unity3d.com/6000.0/Documentation/Manual/WheelColliderTutorial.html']],
   ['inbetween-artist', ['OpenToonz · Drawing animation levels','https://opentoonz.readthedocs.io/en/latest/drawing_animation_levels.html']],
   ['animation-cleanup-artist', ['OpenToonz · Checking cleanup','https://opentoonz.readthedocs.io/en/latest/cleaning-up_scanned_drawings.html']],
   ['ink-and-paint-artist', ['OpenToonz · Painting animation levels','https://opentoonz.readthedocs.io/en/latest/painting_animation_levels.html']],

@@ -1,5 +1,6 @@
 import {identifySpecialists} from '../crew-matches.mjs';
 import {positivePitch} from './screen.mjs';
+import {genreTeams,requestedGenres,genreRoles} from './genre-teams.mjs';
 import {stepLimit} from './paths.mjs';
 
 // Only match requested outcomes. A team can include an editor, a tester
@@ -63,7 +64,8 @@ const goals={
   launch:'marketing|social media|promotion|campaign|community|launch|market my game|distribution'
 };
 const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-const phrases=Object.entries(goals).map(([key,v])=>[key,v.split('|')]);
+const phrases=[...genreTeams.map(({key,terms})=>[key,terms]),
+  ...Object.entries(goals).map(([key,v])=>[key,v.split('|')])];
 const game=new Set(['game','ar','vr','mmo']);
 const film=new Set(['film','feature','animation','stopmotion','series','interactive','short']);
 
@@ -80,6 +82,7 @@ export function matchingTeams(text,teams,{requested,excluded},entries){
     if(!prior||prior.points<points)evidence.set(key,{pick,terms,points});
   }
   for(const [key,tags] of phrases){
+    if(genreRoles.has(key)&&!requested.has(genreRoles.get(key)))continue;
     if(key==='mobile'&&['ios-release-specialist','android-release-specialist'].some(id=>requested.has(id)))continue;
     if(key==='steam'&&hit('steam')&&!requested.has('steam-release-specialist'))continue;
     const terms=tags.filter(t=>t!=='score'||requested.has('score-composer')).filter(hit).filter(t=>!tags.some(s=>s!==t&&s.includes(t)&&hit(s)));
@@ -161,7 +164,7 @@ export function combinedPlan(selected,targets,entries,brief,individual=[],curren
 }
 export function matchPeople(brief,catalog){
   const result=identifySpecialists(brief,catalog.briefTerms);
-  const requested=new Set([...result.matches,...result.namedLeads]);
+  const requested=new Set([...requestedGenres(brief,result.matches),...result.namedLeads]);
   const excluded=new Set(result.omitted);
   return {requested,excluded,reviews:result.reviews};
 }

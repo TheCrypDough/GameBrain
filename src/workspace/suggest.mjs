@@ -1,3 +1,4 @@
+import {genreTeams,genreRoles} from './genre-teams.mjs';
 import {positivePitch} from './screen.mjs';
 import {briefTerms,matchBrief,roleAliases} from '../crew-vocabulary.mjs';
 import {normalized} from '../crew-search.mjs';
@@ -35,6 +36,7 @@ const groupIds=new Set(['Engines','Platforms']);
 const common=new Set('a an and the of to from on i in for with make build create it how my our your want need help me this into at is work game games'.split(' '));
 const tokens=value=>new Set(normalized(value).trim().split(/\s+/u).filter(t=>t&&!common.has(t)));
 const intent={
+  ...Object.fromEntries(genreTeams.map(({role,key})=>[role,key])),
   'inbetween-artist':'finishcel','animation-cleanup-artist':'finishcel','ink-and-paint-artist':'finishcel',
   '2d-effects-animator':'finishcel','animation-checker':'finishcel','background-painter':'multiplane',
   'animation-supervisor':'acting','movement-director':'acting','facial-animator':'acting',
@@ -67,6 +69,7 @@ export function roster(){
 function score(entry,input,requested,split,media){
   const {w,terms,ids}=entry;
   const target=groupIds.has(w.group);
+  if(genreRoles.has(w.key)&&!requested.includes(genreRoles.get(w.key)))return 0;
   const product=target&&requested.includes(w.key);
   // Avoid dozens of identical engine matches for "test" or "editor".
   if(target&&!product&&!(w.key==='linux-release-specialist'&&input.has('omarchy')))return 0;
@@ -109,7 +112,7 @@ export function pitchSuggestion(value,media,key){
     // Several matching menu items are a stronger clue than a single
     // generic term such as "gameplay" in a request about cloth movement.
     const matched=row.options.length&&!key?menuHints(text,row.options).length:0;
-    return {key:row.w.key,points:score(row,['sprites','duet'].includes(row.w.key)?positive:input,requested,split,media)+(matched>1?Math.min(matched,4)*7:0)};
+    return {key:row.w.key,points:score(row,genreRoles.has(row.w.key)||['sprites','duet'].includes(row.w.key)?positive:input,requested,split,media)+(matched>1?Math.min(matched,4)*7:0)};
   })
     .filter(x=>x.points>0).sort((a,b)=>b.points-a.points);
   const primary=key??ranked[0]?.key??'spark';

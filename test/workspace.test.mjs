@@ -910,7 +910,7 @@ test('extended production plans cover all formats, people and teams with real ba
   const roles=[...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])];
   const teams=startingTeams(workflows.values()),catalog=workflowCatalog();
   assert.deepEqual(teams,startingTeams(catalog.workflows));
-  assert.equal(teams.length,90);
+  assert.equal(teams.length,96);
   assert.deepEqual(teams.find(t=>t.key==='playhero').steps.slice(1,4),['draw','sprites','scroll']);
   assert.ok(teams.find(t=>t.key==='sprites').steps.includes('pixel'));
   assert.equal(new Set(teams.map(t=>t.key)).size,teams.length);
@@ -945,6 +945,37 @@ test('match the work itself, respect exclusions and merge teams before delivery'
   for(const p of catalog.people)entries.set('@'+p.id,{roles:[p.id],name:p.name});
   const teams=new Map(startingTeams(catalog.workflows).map(team=>[team.key,team]));
   const matches=brief=>matchingTeams(brief,teams,matchPeople(brief,catalog),entries).map(row=>row.pick.key);
+  for(const [title,key,role] of [
+    ['Real-time strategy','squad','real-time-strategy-specialist'],
+    ['Turn-based tactics','tactics','turn-based-tactics-specialist'],
+    ['Logic puzzle','puzzle','puzzle-designer'],
+    ['Survival crafting','survival','survival-game-specialist'],
+    ['Roguelike','runmap','roguelike-specialist'],
+    ['Kart racing','racing','racing-game-specialist']
+  ]){
+    assert.equal(matches(title)[0],key,title);
+    assert.equal(suggest(title,'game',null).key,key,title);
+    assert.deepEqual(firstPass('game',title).steps,teams.get(key).steps);
+    assert.ok(startingSteps('game',title).includes(key));
+    const crew=workflows.get(key);
+    assert.equal(crew.jobs[0][0],role);
+    assert.equal(crew.lead,'game-systems-lead');
+    assert.equal(suggestConnections(crew).length,4);
+    for(const excluded of ['Build a game without '+title,'A film about a '+title+'.']){
+      assert.ok(!matches(excluded).includes(key));
+      assert.notEqual(suggest(excluded,'game',null).key,key);
+      assert.ok(!startingSteps('game',excluded).includes(key));
+    }
+  }
+  const jump='A platformer time trial with jumping and no vehicles.';
+  assert.equal(firstPass('game',jump).steps[1],'scroll');
+  assert.ok(!matches(jump).includes('racing'));
+  assert.notEqual(suggest(jump,'game',null).key,'racing');
+  assert.notEqual(suggest('Turn the power back on.','game',null).key,'tactics');
+  assert.notEqual(suggest('Build a game without puzzles.','game',null).key,'puzzle');
+  const handoffs=suggestConnections(workflows.get('puzzle'));
+  assert.deepEqual(handoffs.find(job=>job.id==='onboarding-designer').read.map(v=>v.key),['rule','hint']);
+  assert.deepEqual(handoffs.find(job=>job.id==='gameplay-systems-engineer').read.map(v=>v.key),['rule','solution']);
   assert.equal(matches('Shape one 3D pose.')[0],'posecrew');
   assert.equal(matches('Check the inbetweens and animation cleanup before ink and paint.')[0],'finishcel');
   assert.equal(matches('Use a multiplane camera on a layered shot.')[0],'multiplane');
@@ -1058,7 +1089,7 @@ test('choose a starting team on a phone, undo a change and review before dispatc
     await el('title').fill('Cast and crew');
     const browse=()=>el('results').locator('summary').tap();
     await browse();
-    assert.equal(await el('result').locator('option').count(),90);
+    assert.equal(await el('result').locator('option').count(),96);
     await el('find').fill('no-such-result-in-the-roster');
     assert.ok(await el('example').isHidden());
     await el('find').fill('anime');

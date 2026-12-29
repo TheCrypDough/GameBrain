@@ -9,6 +9,18 @@ function via(start,field,owner,answers,end,why){
 }
 
 const plans={
+  squad:via('map-designer','graph','real-time-strategy-specialist','formation rally','test-engineer',
+    'Replay a single order, a redirect and a blocked route against the formation.'),
+  tactics:via('level-designer','route','turn-based-tactics-specialist','preview intent','playability-specialist',
+    'Test whether the player can predict the cost and enemy response before committing.'),
+  puzzle:via('gameplay-designer','beat','puzzle-designer','rule solution','playability-specialist',
+    'Compare a first-time attempt against the solution without revealing it to the player.'),
+  survival:via('level-designer','route','survival-game-specialist','trade rescue','playability-specialist',
+    'Observe whether someone sees the danger early enough to change their plan.'),
+  runmap:via('map-designer','graph','roguelike-specialist','path reset','test-engineer',
+    'Check the guaranteed route and the inventory after a restart on two seeds.'),
+  racing:via('level-designer','route','racing-game-specialist','feel gates','test-engineer',
+    'Compare two runs at the same starting speed and try to count an invalid lap.'),
   meeting:via('dreamer','premise','main-studio-agent','route','production-coordinator',
     'Turn an imagined moment into one small handoff with a named recipient and a check.'),
   spark:via('dreamer','premise','creative-director','north testFrame','independent-evidence-reviewer',

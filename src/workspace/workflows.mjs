@@ -1,3 +1,4 @@
+import {genreTeams} from './genre-teams.mjs';
 import {paintedCameraJobs} from './crafts/finish.mjs';
 import {postMix} from './crafts/performance.mjs';
 import {payoffJobs} from '../figure/payoff-roles.mjs';
@@ -127,6 +128,80 @@ job('combat','Play','game-design','monsters enemies enemy attacks weaponry weapo
     ['animator','Choose an anticipation pose for the creature and direct the release at contact.'],
     ['encounter-designer','Choose the lane pattern and counters to win. Teach a safe introduction before the variation.'],
     ['sound-effects-designer','Choose a sound for the first frame a guard can work. Explain how a player can learn it with and without sound.']
+  ]);
+
+const genre=key=>genreTeams.find(row=>row.key===key);
+
+job('squad','Play','game-design',genre('squad').terms.join(' '),
+  genre('squad').title,'game-systems-lead',
+  'Carry an order from selection to arrival, including a blocked route and a change of mind.',
+  genre('squad').check,
+  [
+    ['real-time-strategy-specialist','Assign arrival slots, order priority and a way to regroup after a detour.'],
+    ['controls-designer','Set selection, queue, cancel and redirect inputs for this order.'],
+    ['npc-behavior-engineer','Specify waiting, rerouting and arrival for one straggler.'],
+    ['menu-and-hud-specialist','Show selection, target and blocked state without relying on color alone.'],
+    ['playability-specialist','Plan a trial that distinguishes a stalled unit from an unclear command.']
+  ]);
+
+job('tactics','Play','game-design',genre('tactics').terms.join(' '),
+  genre('tactics').title,'game-systems-lead',
+  'Make one turn readable before the player commits to movement or an action.',
+  genre('tactics').check,
+  [
+    ['turn-based-tactics-specialist','Mark the turn budget, a safe and a risky move, and an enemy warning.'],
+    ['encounter-designer','Sequence the objective, warning, commitment and enemy response.'],
+    ['mechanics-designer','Resolve a blocked square, an exact spend and a wait.'],
+    ['menu-and-hud-specialist','Show reach, danger, remaining points and cancel before confirmation.'],
+    ['test-engineer','Trace legal and illegal moves, including the last action of a turn.']
+  ]);
+
+job('puzzle','Play','game-design',genre('puzzle').terms.join(' '),
+  genre('puzzle').title,'game-systems-lead',
+  'Show how the player learns a rule, recovers from a mistake and reaches a verifiable goal.',
+  genre('puzzle').check,
+  [
+    ['puzzle-designer','Supply the rule, a valid solution trace and one reversible mistake.'],
+    ['gameplay-systems-engineer','Describe the board state, legal transitions and atomic undo.'],
+    ['onboarding-designer','Teach the first relationship with two hints. Keep the solution private.'],
+    ['level-designer','Stage the start, teach one rule and reserve a reset path.'],
+    ['test-engineer','Test the solution, an illegal move, undo and a fresh reset.']
+  ]);
+
+job('survival','Play','systems',genre('survival').terms.join(' '),
+  genre('survival').title,'game-systems-lead',
+  'Give the player time to act on a shortage and a way back after a missed pickup.',
+  genre('survival').check,
+  [
+    ['survival-game-specialist','Set the warning, stock ledger and last viable route to safety.'],
+    ['crafting-designer','Choose a recipe for recovery and a fallback when one ingredient is absent.'],
+    ['game-economy-designer','Tally sources and sinks through the two spending choices.'],
+    ['gameplay-systems-engineer','Order a loss, recovery and reload without a double charge.'],
+    ['test-engineer','Plan one save before a loss and another immediately after.']
+  ]);
+
+job('runmap','Play','game-design',genre('runmap').terms.join(' '),
+  genre('runmap').title,'game-systems-lead',
+  'Generate a viable route and keep run rewards distinct from permanent changes.',
+  genre('runmap').check,
+  [
+    ['roguelike-specialist','Name a reproducible run, protect a required route and separate restart from resume.'],
+    ['level-designer','Place a guaranteed route, an optional reward and a bounded fallback.'],
+    ['progression-designer','Choose one run reward and one persistent unlock. Cap repeat farming.'],
+    ['database-engineer','Separate run state, checkpoint position and durable rewards.'],
+    ['gameplay-systems-engineer','Reproduce the next decision across a reload or defeat.']
+  ]);
+
+job('racing','Play','game-design',genre('racing').terms.join(' '),
+  genre('racing').title,'game-systems-lead',
+  'Connect handling, steering, a camera cue and a reliable checkpoint decision.',
+  genre('racing').check,
+  [
+    ['racing-game-specialist','Give the racing line, a one-variable comparison and a safe checkpoint reset.'],
+    ['physics-engineer','Specify the test vehicle, surface and one controlled handling change.'],
+    ['controls-designer','Map steering, brake and reset. Handle a held input at respawn.'],
+    ['cinematographer','Place the camera where the braking cue and exit remain legible.'],
+    ['gameplay-systems-engineer','Implement one-way gates, timer behavior and a last-valid reset pose.']
   ]);
 
 job('shooter','Play','levels','fps first person shooter shooting aim camera recoil crosshair controller',
