@@ -3750,7 +3750,9 @@ If a response ends mid-sentence, Studio can use its one correction attempt to as
 
 #### Take a lineup with you
 
-In **Team**, choose **Download offline planner**. Open the HTML in a browser with JavaScript enabled. You can search the same roster, choose a starting team, switch leads and put two to six people in order while the workstation is out of reach. Nothing runs in the planner. Save your lineup before closing it.
+In **Team**, choose **Download offline planner**. Open the HTML in a browser with JavaScript enabled. You can search the same roster, choose a starting team, switch leads and put two to six people in order while the workstation is out of reach. The planner works without a connection to Studio or a model. Save your lineup before closing it.
+
+Open **Find a workflow** and choose a role, search by craft or browse the list. Each incoming field names its source. For example, under the Sound Effects Designer in the combat workflow, choose **Guard window ← Action Combat Designer** to jump to the person responsible for timing. Follow another field or choose **Back to Sound Effects Designer** to return. Exploring this list leaves your working lineup untouched. **Use this team** copies the lead and order. Recheck the fields when you open an editable workflow in Studio.
 
 For example, choose **Living character**. Ask the NPC Writer to decide what a dock worker is hiding. Have the Dialogue Specialist give them a line that hints at it. Put the Animator after the voice and behavior roles so a gesture can depend on the player's choice. Choose **Follow a handoff** to step through the crew. Move the behavior role earlier and see who will receive its suggestion. Each starting lineup offers an example. The planner shows practice questions. In an actual mission the lead creates assignments from your brief. In Studio, **Use this question** fills an empty brief. Edit it to fit your scene. A draft you already started stays in place.
 

@@ -1,6 +1,7 @@
 import {gzipSync} from 'node:zlib';
 import {specialistTeams,studioLeadership} from './specialist-roster.mjs';
 import {workflows} from './workspace/workflows.mjs';
+import {suggestConnections} from './workspace/connections/suggest.mjs';
 
 // Only published role IDs and stock job descriptions belong in the
 // stand-alone planner. Keep the live project and roster searches local.
@@ -16,8 +17,16 @@ function role(id){
 }
 // An engine's assignment often repeats the role description in this same
 // document. Only omit exact matches. The reader recovers them by role ID.
-const rows=[...workflows.values()].map(({key,title,group,terms,lead,goal,test,jobs})=>
-  [key,title,group,terms,role(lead),goal,test,jobs.map(([id,text])=>[role(id),focus.get(id)===text?null:text])]);
+const rows=[...workflows.values()].map(plan=>{
+  const {key,title,group,terms,lead,goal,test,jobs}=plan;
+  // Store the source position and field label together with its recipient.
+  // A position is local to this stock crew, independent of the sorted roster.
+  const links=new Map(suggestConnections(plan).map(row=>[row.id,row.read]));
+  return [key,title,group,terms,role(lead),goal,test,jobs.map(([id,text])=>[
+    role(id),focus.get(id)===text?null:text,
+    ...(links.get(id)??[]).map(({from,label})=>[jobs.findIndex(([source])=>source===from),label])
+  ])];
+});
 // Smaller deflate buffers let these short assignments use local Huffman
 // trees. Preserve the exact catalog and the browser's standard gzip reader.
 const data=gzipSync(JSON.stringify(rows),{level:9,memLevel:6}).toString('base64');
@@ -39,6 +48,7 @@ export function crewMenu(base){
       <article id="team-job-body" hidden>
         <h3 id="team-job-title"></h3>
         <p id="team-job-goal"></p>
+        <p class="tr-job-caption">Select an incoming field to see who supplies it. These are suggestions for the standard team.</p>
         <ol id="team-job-order"></ol>
         <b>Review</b><p id="team-job-test"></p>
         <div class="tr-pick">

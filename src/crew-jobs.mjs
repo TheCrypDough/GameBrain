@@ -22,7 +22,15 @@ export async function jobPicker(members,name,apply){
       });
       const ids=[lead,...tasks.map(([id])=>id)];
       const words=[title,key,terms,group,goal,...ids.map(id=>members.get(id).dataset.terms)].join(' ');
-      return {key,title,group,lead,goal,test,tasks,ids,words};
+      const read=assignments.map(([,,...inputs])=>{
+        const grouped=new Map();
+        for(const [from,label] of inputs){
+          if(!grouped.has(from))grouped.set(from,[]);
+          grouped.get(from).push(label);
+        }
+        return grouped;
+      });
+      return {key,title,group,lead,goal,test,tasks,ids,words,read};
     });
   }catch{
     status.textContent='This browser could not open the workflow list. Use a starting team or pick people below.';
@@ -50,11 +58,41 @@ export async function jobPicker(members,name,apply){
     by('title').textContent=title;
     by('goal').textContent=goal;
     by('test').textContent=test;
-    by('order').replaceChildren(...[[lead,'Direct the crew and review the result.'],...tasks].map(([id,task],i)=>{
+    const order=by('order'),trail=[];
+    const back=document.createElement('button');
+    back.type='button';
+    back.className='tr-return';
+    function reveal(item){
+      const target=item.closest('li'),last=trail.at(-1);
+      back.remove();
+      if(last){
+        back.textContent='Back to '+last.name;
+        target.append(back);
+      }
+      item.focus({preventScroll:true});
+      item.scrollIntoView({block:'center'});
+    }
+    back.onclick=()=>reveal(trail.pop().field);
+    order.replaceChildren(...[[lead,'Direct the crew and review the result.'],...tasks].map(([id,task],i)=>{
       const row=document.createElement('li'),who=document.createElement('b');
       who.textContent=(i?'':'Lead · ')+name(id);
       if(id===person.value)row.className='tr-job-match';
-      row.append(who,document.createTextNode(task));
+      row.tabIndex=-1;
+      const work=document.createElement('span');
+      work.textContent=task;
+      row.append(who,work);
+      if(i)for(const [from,items] of current.read[i-1]){
+        const source=from+1;
+        const field=document.createElement('button');
+        field.type='button';
+        field.textContent=items.join(' · ')+' ← '+name(tasks[from][0]);
+        field.onclick=()=>{
+          if(!row.contains(back))trail.length=0;
+          trail.push({field,name:name(id)});
+          reveal(order.children[source]);
+        };
+        row.append(field);
+      }
       return row;
     }));
     if(open)open.href=open.dataset.base+encodeURIComponent(key);

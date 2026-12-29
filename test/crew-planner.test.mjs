@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { suggestConnections } from '../src/workspace/connections/suggest.mjs';
 import { workflows } from '../src/workspace/workflows.mjs';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -78,6 +79,12 @@ test('stock crews cover every working role with valid independent orders and ori
     assert.deepEqual([title,group,terms,lead,goal,check,tasks],
       [source.title,source.group,source.terms,source.lead,source.goal,source.test,source.jobs]);
     const members=tasks.map(([id])=>id);
+    const expected=suggestConnections(source);
+    for(const [at,[,,...links]] of assignments.entries()){
+      assert.ok(links.every(([from])=>Number.isInteger(from)&&from>=0&&from<at));
+      assert.deepEqual(links.map(([from,label])=>[members[from],label]),
+        expected.find(row=>row.id===members[at])?.read.map(({from,label})=>[from,label])??[]);
+    }
     assert.deepEqual(read(Buffer.from(lineupFile(lead,members))),{lead,members});
     for(const id of [lead,...members])people.add(id);
   }
@@ -111,7 +118,14 @@ test('the offline planner includes a fixed directory, two protected inline resou
   const index=bytes(html.match(/<details id="team-jobs"[^>]*>[\s\S]*?<\/details>/u)[0]);
   const resources=bytes(html.match(/<style>([\s\S]*?)<\/style>/u)[1]+html.match(/<script>([\s\S]*?)<\/script>/u)[1]);
   assert.ok(additional<26000);
-  assert.ok(index<26000);
+  // Measure the same unmodified assignment budget, then bound the added
+  // handoffs separately while keeping the original total download limit.
+  const payload=html.match(/data-jobs="([a-zA-Z0-9+/=]+)"/u)[1];
+  const plain=JSON.parse(gunzipSync(Buffer.from(payload,'base64')));
+  for(const entry of plain)for(const job of entry[7])job.length=2;
+  const extraLinks=bytes(payload)-gzipSync(JSON.stringify(plain),{level:9,memLevel:6}).toString('base64').length;
+  assert.ok(extraLinks>0&&extraLinks<6200);
+  assert.ok(index-extraLinks<26000);
   // Before workflow support the two inline resources measured 47,363
   // bytes. Limit their combined growth to less than 8 kB.
   assert.ok(resources<55363);
@@ -163,9 +177,19 @@ test('an offline creator can find each craft, arrange handoffs and round-trip a 
   await at('jobs').locator('summary').tap();
   for(const [key,job] of workflows)if(job.group==='Engines'||key==='lookdev'){
     await at('job-list').selectOption(key);
-    const labels=await at('job-order').locator('li').evaluateAll(nodes=>nodes.slice(1).map(li=>li.lastChild.textContent));
+    const labels=await at('job-order').locator('li').evaluateAll(nodes=>nodes.slice(1).map(li=>li.querySelector("span").textContent));
     assert.deepEqual(labels,job.jobs.map(([,label])=>label));
   }
+  await at('job-list').selectOption('combat');
+  const cue=at('job-order').getByRole('button',{name:'Guard window ← Action Combat Designer',exact:true});
+  await cue.tap();
+  assert.equal(await page.evaluate(()=>document.activeElement.firstChild.textContent),'Action Combat Designer');
+  await page.locator('li:focus button').first().tap();
+  await at('job-order').getByRole('button',{name:'Back to Action Combat Designer'}).tap();
+  await at('job-order').getByRole('button',{name:'Back to Sound Effects Designer'}).tap();
+  assert.ok(await cue.evaluate(el=>el===document.activeElement));
+  assert.deepEqual(await order(),[]);
+  await fit();
   await at('job-query').fill('anime');
   assert.ok((await at('job-list').locator('option').allTextContents()).some(label=>label.endsWith(workflows.get('cel').title)));
   await at('job-query').fill('no such unmatched workflow');
