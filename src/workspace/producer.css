@@ -119,3 +119,21 @@
 .ws .pr-person small {display:block;margin-top:.5rem;color:var(--muted)}
 .ws .pr-members [data-pr-target] {outline:1px solid var(--aqua);padding-inline:6px;scroll-margin-top:6rem}
 .ws .pr-members [data-pr-target]:focus {outline:2px solid var(--accent);outline-offset:3px}
+
+.ws .pr-weave{grid-column:1/-1;border-inline-start:2px solid var(--aqua);padding-left:16px;overflow-wrap:anywhere;min-width:0}
+.ws .pr-weave summary{cursor:pointer;min-height:44px;padding-block:12px;font-weight:700}
+.ws .pr-weave summary span{display:inline-block;color:var(--aqua);font-weight:500;margin-left:9px;font-size:.9rem}
+.ws .pr-weave>p{max-width:72ch;margin:.4rem 0}
+.ws .pr-weave :is(ol,ul){list-style:none;padding:0;margin:0;min-width:0}
+.ws .pr-weave>ol{margin:12px 0}
+.ws .pr-weave-step{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:16px;align-items:start;border-block-start:1px solid var(--edge);padding-block:13px}
+.ws .pr-weave-step a{text-decoration-thickness:1px;text-underline-offset:.22em}
+.ws .pr-weave-step :is(small,span){display:block;font-size:.9rem;color:var(--muted);margin-top:.25rem}
+.ws .pr-weave-step ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:12px}
+.ws .pr-weave-step ul a{color:var(--aqua);font-size:.92rem}
+.ws .pr-weave button{min-height:44px}
+@media(max-width:680px){
+  .ws .pr-weave summary span{display:block;margin:.35em 0 0 1.2em}
+  .ws .pr-weave-step{grid-template-columns:1fr;gap:10px}
+  .ws .pr-weave-step ul{padding-left:12px;border-left:1px solid var(--edge)}
+}

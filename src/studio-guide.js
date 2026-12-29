@@ -94,9 +94,10 @@
     ['Add a specialist', 'Search by a craft like lighting. Pick a whole workflow or an individual. Add puts the choice at the end. Move it earlier if someone else needs that work.', '[data-ln-search]'],
     ['Keep the plan', 'Save the lineup to open each step, edit assignments or choose a few missions in the Producer room. Saving here starts no work.', '[data-ln-save]']
   ]);
-  if (find('[data-ln-editors]')) add('Work without sending a request', [
+  const editorsLesson=()=>add('Work without sending a request', [
     ['Open editors', 'Save several assignments privately. You can write a production sheet or try timing, game rules and 3D staging on compatible steps.', '[data-ln-editors]']
   ]);
+  if (find('[data-ln-editors]')&&!find('[data-pr-form], [data-rc-form]')) editorsLesson();
   if (find('[data-le-lineup]')) add('Make something with this team', [
     ['Read the assignment', 'Check Who does what. Each person has a job, and each step has a result to look for. Jump to a step for a long order.', '[data-le-jump], [data-le-row] summary, [data-le-row]'],
     ...(find('[data-le-pick]') ? [
@@ -143,6 +144,7 @@
   ]);
   if (find('[data-pr-form]')) add('Direct the Producer room', [
     ['Connect steps', 'Pick an earlier step and a receiving team. For example, send a costume silhouette to the storyboard artist. To compare results from several teams, choose After several steps. Every named source must finish first.', '[data-pr-pick], [data-pr-form] aside a, [data-pr-heading]'],
+    ...(find('[data-pr-weave]') ? [['Combine earlier answers', 'Open Bring the teams together to compare fields. Choose Use these handoffs to fill the form. Review, change or clear the choices before sending.', '[data-pr-weave] summary']] : []),
     ['Choose who sees what', 'Everyone on a receiving team sees the fields you choose. Inside that team, keep replies separate or let the lead coordinate an ordered handoff.', '[data-pr-method], [data-pr-stage]'],
     ['Check the mode', 'Read the model names, shared text and mode. Draft missions wait for approval. Scoped YOLO can start permitted work as soon as it is queued.', '.pr-tag, [data-pr-form] aside'],
     ['Use the replies', 'Track each specialist below. When a mission finishes, open the editor to try its proposals. Pause updates stops the display only. Pause handoffs keeps later teams from starting.', '[data-pr-replies], [data-pr-refresh]']
@@ -153,6 +155,7 @@
     ['Choose the next owner', 'Pick a later open step if available, a new workflow or one specialist. Tell them what to make and how you will judge the result.', '[data-rc-to]'],
     ['Review before running', 'Save a private workflow. Open its shared details and check the exact message. You decide whether to send it.', '[data-rc-save], [data-rc-summary]']
   ]);
+  if (find('[data-ln-editors]')&&find('[data-pr-form], [data-rc-form]')) editorsLesson();
   if (find('[data-sheet-credits]')) add('Write a production sheet', [
     ['Pick the useful parts', 'Insert a draft or type your own text. The title and at least one specialist detail are required. Next empty field takes you to a missing detail.', '[data-next-missing], [data-sheet-role] summary'],
     ['Know who wrote it', 'An unchanged insert keeps its contributor credit. If you change a field it becomes your edit here. Earlier replies stay available.', '[data-sheet-expand]'],

@@ -173,11 +173,13 @@ export function producerRoom(root,path,request,issue){
     }
   });
 
-  const recommend=el('recommend'),clear=el('clear');
-  function selectRoute(){
+  const recommend=el('recommend'),join=el('join'),clear=el('clear');
+  let resetFocus=recommend??join;
+  function selectRoute(button=recommend){
     if(selected().length)return;
-    const steps=JSON.parse(recommend.dataset.prRecommend);
-    const links=recommend.hasAttribute('data-pr-combine')?steps:steps.map((after,i)=>({position:i+2,after}));
+    resetFocus=button;
+    const steps=JSON.parse(button.dataset.prJoin??button.dataset.prRecommend);
+    const links=button===join||button.hasAttribute('data-pr-combine')?steps:steps.map((after,i)=>({position:i+2,after}));
     for(const row of pending)el('pick',row).checked=true;
     draw();
     for(const {position,after} of links)
@@ -194,15 +196,18 @@ export function producerRoom(root,path,request,issue){
       el('alert').textContent='These fields changed. Choose the teams and answers again.';
     }
   }
-  if(recommend){
-    recommend.onclick=()=>{selectRoute();jump(clear.hidden?recommend:clear);};
+  if(recommend||join){
+    for(const button of [recommend,join].filter(Boolean))button.onclick=()=>{
+      selectRoute(button);
+      jump(clear.hidden?button:clear);
+    };
     clear.onclick=()=>{
       for(const row of pending){
         el('pick',row).checked=false;
         if(el('after',row))el('after',row).value='';
       }
       draw();
-      recommend.focus();
+      resetFocus.focus();
     };
   }
   const inner=el('inner');
@@ -234,7 +239,12 @@ export function producerRoom(root,path,request,issue){
     follow();
     if(!send)return;
     const current=selected();
-    if(recommend){recommend.hidden=!!current.length;clear.hidden=!current.length;}
+    if(recommend)recommend.hidden=!!current.length;
+    if(join){
+      join.hidden=!!current.length;
+      el('already').hidden=!current.length;
+    }
+    if(clear)clear.hidden=!current.length;
     if(inner){
       const teams=connectable(current);
       const active=teams.filter(row=>mode(row)==='connected');

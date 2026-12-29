@@ -5,6 +5,8 @@ import {studioCall} from './studio-call.mjs';
 import {suggestConnections,suggestedPasses} from './connections/suggest.mjs';
 import {sequencePlan} from './sequence.mjs';
 import {productionRoute,routeSteps,roomRoute} from './production-route.mjs';
+import {teamHandoffs} from './team-handoffs.mjs';
+import {startingTeams} from './starting-teams.mjs';
 import {productionLinks} from './production-links.mjs';
 import {selectTeam,fits,suggestedLinks,canReceive,readTransfer,reserveTransfer,pendingTransfers,controlTransfers,advanceTransfer,exportable} from './transfers.mjs';
 import {randomUUID} from 'node:crypto';
@@ -44,6 +46,20 @@ function exact(value,...keys){
     Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key)));
 }
 const stale=ok=>requireThat(ok,'A request, model or permission changed. Reopen the Producer room to check the current assignments.',409);
+
+// One estimate per unchanged starting order. No project or request data
+// enters the reusable catalog. Producer rechecks actual assignments.
+export function teamLimits(){
+  return Object.fromEntries(startingTeams(templates.values()).flatMap(team=>{
+    const rows=team.steps.map((key,index)=>{
+      const plan=standard(key,team.ask,team.kind);
+      return {key,position:index+1,plan,message:workflowMessage(plan),
+        title:plan.title,stamp:true,receive:true,options:exportable(plan)};
+    });
+    const result=teamHandoffs(rows,fits);
+    return result?[[team.key,{limit:result.limit,step:result.bottleneck}]]:[];
+  }));
+}
 
 export function producerDesk(db,write,project,workflows,missions){
   const receipt=db.prepare(`SELECT m.position,m.workflow,m.mission FROM lineup_mission m WHERE m.call_id=?
@@ -112,7 +128,8 @@ export function producerDesk(db,write,project,workflows,missions){
     const recipe=roomRoute(rows);
     const compare=savedComparison(db,p,id,rows);
     const advice=compare?{compare}:recipe?{why:recipe.why,links:suggestedLinks(rows,recipe)}:productionLinks(rows,fits);
-    return {lineup,rows,batches,advice,configured,allowed,scopeId:scope?.id,mode:scope?.mode};
+    const combined=compare?undefined:teamHandoffs(rows,fits);
+    return {lineup,rows,batches,advice,combined,configured,allowed,scopeId:scope?.id,mode:scope?.mode};
   }
 
 

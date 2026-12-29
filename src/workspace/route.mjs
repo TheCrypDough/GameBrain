@@ -15,6 +15,7 @@ import {StudioError} from '../studio-fields.mjs';
 import {cutChoices} from '../levels/intercut.mjs';
 import {sourceParts,selectedParts,sourceKey} from './handoff.mjs';
 import {downloadKit} from './dialogue-export.mjs';
+import {teamLimits} from './producer-store.mjs';
 import {handoffSpace} from './transfers.mjs';
 import {choiceFields,lockLimit,canRepeat,triples} from './decisions.mjs';
 import {workflows} from './workflows.mjs';
@@ -220,7 +221,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
       return page(response,render({project,lineups,capabilities,requestId:randomUUID()}));
     }
     if(section&&query.size&&(before===null||action||section==='catalog')||action==='decide'||action==='review')invalid();
-    if(section==='catalog')return reply(response,catalog??=workflowCatalog());
+    if(section==='catalog')return reply(response,catalog??={...workflowCatalog(),teamLimits:teamLimits()});
     if(['suggest','save','production','produce','transfers','combine'].includes(section))invalid();
     if(section==='sheets'){
       if(query.size!==Number(before!==null))invalid();

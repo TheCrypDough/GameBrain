@@ -18,6 +18,8 @@ import {findSpecialist,specialistTeams,studioLeadership,specialistConsultant} fr
 import {suggestConnections,suggestedPasses} from '../src/workspace/connections/suggest.mjs';
 import {sequencePlan} from '../src/workspace/sequence.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
+import {readTransfer,fits} from '../src/workspace/transfers.mjs';
+import {teamHandoffs} from '../src/workspace/team-handoffs.mjs';
 import {startingTeams} from '../src/workspace/starting-teams.mjs';
 import {rolePaths} from '../src/workspace/role-paths.mjs';
 import {combinedPlan,matchingTeams,matchPeople} from '../src/workspace/team-matches.mjs';
@@ -1399,6 +1401,79 @@ test('choose a starting team on a phone, undo a change and review before dispatc
     assert.deepEqual(errors,[]);
   });
 
+test('every starting team has an editable combination of named fields, never partial or immediate work',async t=>{
+  const {p,s}=await host(t);
+  const runner={localTextConfigured:true,validateTask(){}};
+  for(const team of startingTeams(workflows.values())){
+    const id=s.workflows.lineups.save(p,{kind:'custom',request:randomUUID(),title:'Make a scene',
+      brief:team.ask,piece:null,steps:team.steps});
+    const {rows,combined}=s.producer.room(p,id,runner);
+    assert.ok(combined?.joins>=1,team.key);
+    assert.ok(combined.limit>=team.ask.length);
+    assert.ok(combined.bottleneck>=2);
+    if(combined.limit<420){
+      const over=rows.map(r=>({...r,plan:{...r.plan,brief:r.plan.brief.padEnd(combined.limit+1,'x')},
+        message:{question:r.message.question+'x'.repeat(combined.limit+1-r.plan.brief.length)}}));
+      assert.equal(teamHandoffs(over,fits).needsSpace,true);
+      assert.equal(teamHandoffs(over,fits).links,undefined);
+    }
+    assert.equal(combined.steps.length,rows.length);
+    const prior=new Set();
+    for(const row of rows){
+      const link=combined.links.find(l=>l.position===row.position);
+      if(link)assert.deepEqual(readTransfer(link.after,row.position,prior),link.after);
+      prior.add(row.position);
+    }
+    assert.equal(teamHandoffs(rows,()=>false),undefined);
+    const draft=rows.map(row=>({...row}));
+    draft[0].options=[];
+    assert.equal(teamHandoffs(draft,fits),undefined);
+    draft[0]={...rows[0],stamp:null};
+    assert.equal(teamHandoffs(draft,fits),undefined);
+  }
+  assert.equal(s.missions.list(p,10).length,0);
+});
+
+test('an oversize brief can keep its original lineup and prepare a shorter copy for combined replies',
+  {skip:!browser,timeout:20000},async t=>{
+    const {s,p,origin,path,cookie}=await host(t);
+    const {steps}=startingTeams(workflows.values()).find(t=>t.key==='combat');
+    const brief='A'.repeat(350);
+    const id=s.workflows.lineups.save(p,{request:randomUUID(),kind:'custom',piece:null,title:'Timing',brief,steps});
+    const {chromium}=await import('playwright-core');
+    const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+    t.after(()=>app.close());
+    const ui=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+    const [name,value]=cookie.split('='),errors=[];
+    await ui.context().addCookies([{name,value,url:origin}]);
+    ui.on('pageerror',err=>errors.push(err.message));
+    ui.setDefaultTimeout(5500);
+    await ui.goto(origin+path+'/lineups?room='+id);
+    await ui.locator('[data-pr-weave] summary').tap();
+    assert.equal(await ui.locator('[data-pr-join]').count(),0);
+    const prompt=ui.locator('[data-pr-shorter]');
+    const max=Number((await prompt.innerText()).match(/at most (\d+) characters/u)[1]);
+    await prompt.locator('a').tap();
+    const info=ui.locator('[data-ln-capacity]');
+    await info.waitFor();
+    assert.ok((await info.innerText()).includes(max+' characters'));
+    const request=ui.locator('[data-ln-brief]');
+    assert.equal(await request.inputValue(),brief);
+    await request.fill('Show a clear warning before the dive.');
+    assert.match(await info.innerText(),/used/u);
+    await ui.locator('[data-ln-save]').tap();
+    await ui.waitForURL(url=>url.searchParams.has('open')||url.searchParams.has('room'));
+    const q=new URL(ui.url()).searchParams;
+    const copy=q.get('room')??q.get('open');
+    assert.notEqual(copy,id);
+    assert.equal(s.workflows.lineups.open(p,id).brief,brief);
+    await ui.goto(origin+path+'/lineups?room='+copy);
+    await ui.locator('[data-pr-weave] summary').tap();
+    assert.ok(await ui.locator('[data-pr-join]').isVisible());
+    assert.equal(s.missions.list(p,10).length,0);
+    assert.deepEqual(errors,[]);
+  });
+
 test('review and change the handoffs in a full production from a phone',
   {skip:!browser,timeout:35000},async t=>{
     const {s,p,origin,path,cookie}=await host(t);
@@ -1415,6 +1490,19 @@ test('review and change the handoffs in a full production from a phone',
     ui.setDefaultTimeout(6000);
     const el=k=>ui.locator('[data-pr-'+k+']');
     await ui.goto(origin+path+'/lineups?room='+id);
+    await el('weave').locator('summary').tap();
+    assert.match(await el('weave').innerText(),/NPC Writer[\s\S]*Dialogue Specialist[\s\S]*Earlier choice · Return visit/u);
+    assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await el('join').tap();
+    assert.equal(await ui.locator('[data-pr-pick]:checked').count(),4);
+    const join=ui.locator('[data-pr-stage="3"]');
+    assert.equal(await join.locator('[data-pr-after]').inputValue(),'several');
+    assert.equal(await join.locator('[data-pr-field]').evaluateAll(nodes=>nodes.filter(n=>n.value).length),3);
+    assert.ok(await el('send').isEnabled());
+    assert.equal(s.missions.list(p,10).length,0);
+    await el('clear').tap();
+    assert.ok(await el('join').isVisible());
+    assert.equal(await ui.locator('[data-pr-pick]:checked').count(),0);
     await el('trace').locator('summary').tap();
     assert.equal(await el('edge').count(),4);
     const step=ui.locator('[data-pr-edge="3"]');
