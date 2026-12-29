@@ -111,9 +111,10 @@ export function individualPlan(role,brief,teach=false,need=undefined){
   check(member,'Choose someone from the Studio team.');
   if(need!==undefined){
     const job=preciseJob(need);
-    check(!teach&&job,'Choose one response. For timing, supply a frame count and frame rate.');
+    check(!teach&&job,'Choose one response. Enter a fixed case on one line or supply a valid frame count and rate.');
     const {goal,test}=answerKinds[need.type];
-    return {key:'solo',title:member.name,lead:null,jobs:[[role,job]],brief,goal,test,need};
+    const plan={key:'solo',title:member.name,lead:null,jobs:[[role,job]],brief,goal,test,need};
+    return need.type==='review'?protectFields(plan,[[role,'reference',need.reference]]):plan;
   }
   if(teach)return {key:'solo',title:member.name,lead:null,jobs:[[role,lessonJob]],brief,
     goal:lessonGoal,test:lessonTest,teach:true};
@@ -130,7 +131,7 @@ export function standard(key,brief,media){
 }
 export function prepared(plan){
   if(!plan.lead)return {key:'solo',role:plan.jobs[0][0],brief:plan.brief,...(plan.teach&&{teach:true}),...(plan.need&&{need:plan.need}),
-    ...(plan.locks&&{keep:triples(plan.locks)})};
+    ...(plan.locks&&!plan.need&&{keep:triples(plan.locks)})};
   const {title,locks,sequence,...fields}=plan;
   return {...fields,...(locks&&{keep:triples(locks)}),...(sequence&&{passes:connectionFields(sequence)})};
 }

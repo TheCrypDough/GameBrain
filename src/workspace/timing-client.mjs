@@ -72,7 +72,7 @@ function playWindow(){
 function prepare(state){
   const ask=state.mode==='film'?'Which cue would you choose? Give me one detail to look or listen for.':
     'Keep these frames fixed. What could miss or repeat the action? Give one check. No build or device is specified.';
-  question.value=summary(state)+' '+ask;
+  question.value=ask;
   dirty=false;
 }
 function refresh(){
@@ -93,6 +93,7 @@ function refresh(){
     get('guide').textContent=input?'↓ marks your press. White dots show the simulated action. Try a tap just before each cue. Verify the real result in your engine.':
       'A is the proposal. Scrub to a frame and choose Set here for B. Step through both cues to judge whether the movement or cut reads.';
     get('facts').textContent=summary(state);
+    get('reference').value=summary(state);
     get('contents').textContent=input?'Markers and timing tests for JavaScript, Godot, C# and C++. Includes no reference video or project text.':
       'Blender marker script, CSV and WebVTT. Includes no reference video or project text.';
     if(!dirty)prepare(state);

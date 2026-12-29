@@ -1,3 +1,4 @@
+import {preciseJob} from './precise.mjs';
 import {sendTiming} from './timing-kit.mjs';
 import {openTiming} from './timing-page.mjs';
 import {serveVisitor} from '../figure/visit-route.mjs';
@@ -99,15 +100,17 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   }
   let coaching=null;
   if(!section&&!query.size&&request.method==='POST'){
-    const {recipient,question,purpose}=await formData(request,6144,['recipient','question'],['purpose']);
+    const {recipient,question,purpose,reference}=await formData(request,12288,['recipient','question'],['purpose','reference']);
     const brief=question.replace(/\r\n?/gu,'\n').trim();
     const one=recipient.startsWith('@');
     const id=one?recipient.slice(1):recipient;
-    if(purpose!==undefined&&(!one||!['teach','work'].includes(purpose)))invalid();
+    if(purpose!==undefined&&(!one||!['teach','work','review'].includes(purpose)))invalid();
+    const need=purpose==='review'?{type:'review',reference}:null;
+    if(need?!preciseJob(need):reference!==undefined)invalid();
     if(!brief||brief.length>briefLimit||/[\x00-\x08\x0b-\x1f\x7f-\x9f]/u.test(brief)||
        !brief.isWellFormed()||!(one?findSpecialist(id):workflows.has(id)))invalid();
     check();
-    coaching={brief,solo:one?id:null,job:one?null:id,work:purpose==='work'};
+    coaching={brief,solo:one?id:null,job:one?null:id,work:purpose==='work'||!!need,need};
   }
   const step=!section&&query.has('stage')?draftStep(book,p,query):null;
   const key=coaching?.job??step?.key??query.get('job'),parent=query.get('from'),before=query.get('before');

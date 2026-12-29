@@ -16,7 +16,7 @@ export function timingFiles(settings,input){
      !Number.isFinite(fps)||fps<1||fps>240||Number(fps.toFixed(3))!==fps||
      (game?Object.keys(input).length!==5||!frame(tap)||!frame(buffer)||typeof skip!=='boolean':
        mode!=='film'||Object.keys(input).length!==2))throw new StudioError('Review the test values and open this cue again.');
-  const state={frames,fps,proposed,cue,mode,...(game&&{tap,buffer,skip})};
+  const state={frames,fps,proposed,cue,mode,...(game&&{tap,buffer,skip,lastEligible:skip?null:Math.min(frames-1,tap+buffer)})};
   const marks=new Map();
   const add=(at,label)=>{
     if(at==null)return;

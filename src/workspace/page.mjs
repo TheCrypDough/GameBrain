@@ -187,7 +187,7 @@ function soloBrief(view,base,e){
   const {title,jobs,test,brief,goal}=source;
   const lesson=individualPlan(solo,brief,true);
   const teaching=!view.lineup&&!!(view.coaching&&!view.coaching.work||copy&&previous.plan.teach);
-  const need=copy&&!view.lineup?previous.plan.need:undefined;
+  const need=copy&&!view.lineup?previous.plan.need:view.coaching?.need;
   const notes=plan=>[plan.goal,plan.test,title+' · '+plan.jobs[0][1]].join('\n');
   const fixed=notes({goal,test,jobs});
   const choices=(rows,check)=>`<ol>${rows.map(([,label,,guide],i)=>`<li><span class="ws-counter">${pad(i+1)}</span>
@@ -210,7 +210,7 @@ function soloBrief(view,base,e){
             <option value="work"${teaching||need?'':' selected'}>Make a proposal</option>
             <option value="teach"${teaching?' selected':''}>Teach me</option>
             ${preciseOptions(need)}
-          </select></label>${timingBox(need)}`}
+          </select></label>${timingBox(need,false,e)}`}
         <label for="ws-brief">What would you like back?</label>
         <textarea id="ws-brief" required rows="4" maxlength="${briefLimit}" dir="auto" placeholder="Name the result, the context and one thing to keep fixed.">${e(brief)}</textarea>
         <div data-ws-choices="${e(JSON.stringify({settings:choiceFields(source),limit:lockLimit,confirmed:view.confirmed}))}">${fixedPanel()}</div>
@@ -373,7 +373,7 @@ function detail(view,base,e){
       ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${['cel','duet','miniature','systems','sprites','scroll','stealth','shooter','life','voxel','quest','habitat','flyover','lookdev'].includes(key)?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
       ${!plan.meeting?.all&&canRepeat(plan)?`<a href="${url}&amp;keep=1" data-ws-repeat>Edit a copy with fixed choices${plan.sequence?' and no connections':''}</a>`:''}
       ${plan.meeting?.all?`<a href="${base}/workspace?meeting=${id}">Edit the meeting question</a>`:
-        `<a href="${url}">${plan.locks?plan.sequence?'Edit without connections or fixed fields':'Edit without fixed fields':plan.sequence?'Edit a copy without connections':'Edit a copy'}</a>`}
+        `<a href="${url}">${plan.need?.type==='review'?'Edit a copy of this case':plan.locks?plan.sequence?'Edit without connections or fixed fields':'Edit without fixed fields':plan.sequence?'Edit a copy without connections':'Edit a copy'}</a>`}
       ${!entry.revised&&details.correctable?.space?'<a href="#correct-brief">Correct an assumption</a>':''}
       ${details.threads.length?`<a href="#team-work">Crew replies (${details.threads.reduce((n,t)=>n+t.tasks.filter(r=>r.state==='completed').length,0)})</a>`:''}
       ${view.reviews?.length?'<a href="#draft-reviews">Draft reviews</a>':''}
@@ -477,7 +477,7 @@ export function workspaceContent(view,e){
   return `<div class="ws" data-workspace="${base}" data-ws-id="${requestId}" data-ws-job="${e(key??'')}"
     ${previous&&!key&&!view.solo?`data-ws-copy="${e(JSON.stringify({...previous.plan,keep:view.confirmed}))}"`:''}>
     ${heading(view,base,e)}
-    ${view.coaching?'<p class="ws-caption" role="status">Private draft from Guide · Edit your request here. Save when ready. No one has received it.</p>':''}
+    ${view.coaching?.need?'<p class="ws-caption" role="status">Check the case and your question. Saving keeps the case fixed for this review. Nothing has been sent.</p>':view.coaching?'<p class="ws-caption" role="status">Private draft from Guide · Edit your request here. Save when ready. No one has received it.</p>':''}
     ${view.confirmed?`<p class="ws-caption">This copy keeps ${view.confirmed.length} fixed choices. Review the exact wording below. Earlier replies and connections are separate.</p>`:''}
     ${stageBar(view,base,e)}
     ${view.sheets?sheetShelf(view,base,e):view.lineups?lineupsContent(view.lineups,base,e):view.editor||view.output?outputContent(view,base,e):details?detail(view,base,e):view.solo?soloBrief(view,base,e):composer(view,base,e)+

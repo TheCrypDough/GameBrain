@@ -386,9 +386,12 @@ Only the selected details carry into the new question. Check them for private te
 On a specialist’s assignment, in **Crew desk** or when replying to one speaker in **Studio conversation**, choose the answer you need.
 
 - **Recommend one choice** asks for one option, the reason, the trade-off and a test. Explain your alternatives or what needs to stay fixed.
+- **Review a fixed case** keeps your reference line in the result. Supply a rule, design constraint or expected behavior. The specialist can propose a risk, evidence and a check. The unchanged structured request rejects additional numerals. Review the words too. A plausible interpretation can still be wrong.
 - **Pick an exact frame** takes the number of frames and the frame rate. Enter 48 frames and 24 fps for a two-second shot. Counting starts at 0 and ends at 47. Name the event to time. A specialist can propose a frame or return **Need input**. Check the proposal against the action. A number inside the range can still be wrong.
 
 The frame line carries the rate and range with it when shared. Rates are decimal, up to three places. This clock is local to your question. It does not move the edit or change any Director notes. **Record your decision** opens your private result. Only **Completed** closes the question. Review and release permissions remain separate.
+
+On a structured draft, **Choose details for** opens an individual assignment for the reviewer named in the specialist’s skill. The assignment opens with no excerpts selected. Choose what to share, add the question and preview the message. You can ask another person from their profile.
 
 #### Rehearse the cue
 
@@ -396,7 +399,7 @@ Open **Rehearse this frame** from a specialist’s numbered reply. A marks the p
 
 For a playable cut, select **Transfer to player control**. Try a press on frame 29 with a two-frame buffer. A cue at 30 accepts it. At 32 it expires. Mark the press as consumed by Skip and both cues need a fresh press. This simulates one button-down event. Test the actual input system on the target device.
 
-**Brief another specialist** starts an editable assignment from the question you see. It shares no clip, private observations or original reply. Check agent suggestions against the displayed test. **Record my result** saves the timing summary with your observation in this workflow and leaves your production media alone.
+**Brief another specialist** starts a case review from the visible timings and question. You can change either on the assignment before saving. It shares no clip, private observations or original reply. Check agent suggestions against the displayed test. **Record my result** saves the timing summary with your observation in this workflow and leaves your production media alone.
 
 Choose **Download timing kit** to take the comparison into production. The ZIP contains a frame list in CSV, a one-frame WebVTT track, a Blender marker script and a JSON file. In a copy of your Blender scene, check the frame rate and start frame before running the script. It adds missing markers and leaves existing markers in place. Frame zero maps to the scene start.
 

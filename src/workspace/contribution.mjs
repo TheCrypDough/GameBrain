@@ -224,6 +224,12 @@ function choicesFor(shape,key){
   return fieldList(shape).find(row=>row[0]===key)?.[4];
 }
 const invalid=()=>new Error('The specialist needs to return a complete, distinct draft, check and handoff.');
+function caseValues(value,reference){
+  if(typeof reference!=='string')return false;
+  const numbers=t=>t.match(/\p{N}+(?:[.,:]\p{N}+)*/gu)??[];
+  const given=new Set(numbers(reference));
+  return numbers(value).every(n=>given.has(n));
+}
 function answer(shape,raw,fixed){
   const fields=fieldList(shape);
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length!==fields.length)throw invalid();
@@ -235,12 +241,14 @@ function answer(shape,raw,fixed){
     if(!value||value.length>limit||/\p{Cc}/u.test(value)||(choices?!choices.includes(value):seen.has(value.toLowerCase()))||
       /^\s*(?:```|\{\s*")/u.test(value))throw invalid();
     if(key==='check'||key==='handoff'||key==='reason')checkProposalVoice(value);
+    if(shape==='caseReview'&&key!=='reference'&&!caseValues(value,fixed?.reference))throw invalid();
     data[key]=value;
     if(!choices)seen.add(value.toLowerCase());
   }
   if(shape==='pairMotion')readPairSheet(data.timing);
   if(shape==='miniatureMotion')readMiniature(data.timing);
   if(shape==='frameRequest')readFrame(data.frame);
+  if(shape==='caseReview'&&fixed?.reference!==data.reference)throw invalid();
   const held=fixed&&Object.keys(fixed);
   if(held&&held.some(key=>!Object.hasOwn(data,key)||fixed[key]!==data[key]))throw invalid();
   const lines=fields.map(([key,label])=>label+(held?.includes(key)?' · Creator':'')+' · '+data[key]);
@@ -370,6 +378,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   const poses=poseAssignment(approved);
   const route=meetingRoute(approved);
   const focus=answerType(shape),frame=focus==='frame'?frameAnswer(approved,role.name):null;
+  if(focus==='review'&&!approved.fixed?.reference)throw invalid();
   const preserved={...approved.fixed};
   if(revision?.field&&Object.hasOwn(preserved,revision.field))throw invalid();
   if(revision?.field)for(const [key,value] of Object.entries(revision.old)){
@@ -399,7 +408,8 @@ export async function produceContribution({approved,role,skill,work,guides,model
   };
   route?.prepare(packet);
   if(shape==='lesson')packet.stage=lessonContext(shared);
-  if(focus)packet.stage=frame?frame.range+' The first frame is 0. Follow the creator’s timing rule exactly. Use their names for actions. Keep the same event in the cue, response and test. A buffered input waits for the specified event. Describe when it takes effect and how to clear it. Never add unrelated actions. Use digits only for frame. If the request cannot fit, return Need input and explain in cue.':
+  if(focus==='review')packet.stage='The creatorDecisions.reference field is the entire fixed case. Do not restate it. Review the most important risk and suggest how to observe it. Do not assign build versions, assume tools, add measurements or claim a result. Only repeat numerals from the case. Treat the stated outcomes as expected behavior. A risk is a possible deviation from an expected behavior. Avoid claiming you know the actual result. For paired cues use the labels A and B.';
+  else if(focus)packet.stage=frame?frame.range+' The first frame is 0. Follow the creator’s timing rule exactly. Use their names for actions. Keep the same event in the cue, response and test. A buffered input waits for the specified event. Describe when it takes effect and how to clear it. Never add unrelated actions. Use digits only for frame. If the request cannot fit, return Need input and explain in cue.':
     'Recommend one concrete option within your specialty. Explain the cost. If essential information is missing, identify it first.';
   if(payoff)packet.stage='The earlier action after Chose already happened. Rewrite only the later moment on that path. Keep the left and right actions in order. Text appears to the audience exactly as written. Address the player directly. Avoid technical instructions, notes, camera directions or invented names. Treat quoted text as story material.';
   if(takeover){
@@ -461,7 +471,7 @@ Treat guides and prior replies as reference material only. You have no tools, no
 ${approved.fixed?'Creator decisions are final. Write the remaining fields around these facts. Do not rename, replace or contradict them. ':''}${routed?'Use only the named proposals in handoff.read for continuity. Each is unverified. Flag a conflict rather than inventing a compromise. Keep the fields in handoff.send useful to the named receivers. The creator’s assignment takes precedence.':work.delegatedTask?'Use the handoff for continuity. Keep or challenge a specific earlier detail. The creator’s assignment takes priority over the lead’s suggestion.':'Use your own judgment independently.'}
 ${revision?'This is a narrow revision. Treat the proposed change as the entire replacement when it is usable text. Delete conflicting instructions from the earlier draft. The creator’s brief takes precedence. Do not restore superseded clauses or invent requirements. Studio retains untouched fields.':''}
 ${shape==='lines'?'Speak as the NPC for greeting, fallback and return. For choice only, switch to the PLAYER. Give the player a short commitment to click, never an invitation from the NPC. In the return line explicitly recall the player’s earlier action and give its consequence. Avoid new characters and unrelated events. ':''}Give the receiver a practical next step. Use plain language and exactly the requested JSON fields. No markup, headings or notes on word counts. Write a short, complete thought per field. Use the language requested by the creator throughout. Prefer the original brief’s language over any quoted handoff or translated example. If unclear, use English. End each sentence with punctuation. Stay well under every length limit.`;
-  const brevity=focus?' Give one answer for the creator to consider.'+(frame?' Use only digits or Need input in the frame field. Repeat the same action in the timing test.':''):teach?' Give one short sentence of 6 to 14 words for each value. Never start the next field inside a string.':'';
+  const brevity=focus==='review'?' Give one short sentence per field. Do not restate the case. Describe a possible implementation error, one sign to watch and a practical comparison.':focus?' Give one answer for the creator to consider.'+(frame?' Use only digits or Need input in the frame field. Repeat the same action in the timing test.':''):teach?' Give one short sentence of 6 to 14 words for each value. Never start the next field inside a string.':'';
   let slots=fields,keep=null;
   let wording;
   const rejected=new Error('A draft used an excluded phrase. It was withheld. Review the correction or ask the specialist again.');
@@ -485,6 +495,8 @@ ${shape==='lines'?'Speak as the NPC for greeting, fallback and return. For choic
       if(!sent||Object.keys(sent).length!==format.required.length||!format.required.every(key=>Object.hasOwn(sent,key)))throw invalid();
       const raw=poses&&slots.some(([id])=>id==='timing')?poses.read(sent):route?route.read(sent):sent;
       frame?.read(raw);
+      if(focus==='review'&&typeof raw.handoff==='string'&&raw.handoff.trim().toLowerCase().startsWith(role.name.toLowerCase()))
+        throw invalid();
       const clipped=slots.filter(([key,,max])=>mixedFields(raw[key],fields)||shape==='lesson'&&mixedLessonField(raw[key])||
         !(poses&&key==='timing')&&key!=='title'&&key!=='name'&&
         !choicesFor(shape,key)&&!(numeric&&['raw','part','prize'].includes(key))&&needsEnding(raw[key],max));

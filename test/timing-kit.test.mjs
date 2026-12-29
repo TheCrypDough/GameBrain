@@ -13,6 +13,7 @@ const input={mode:'input',cue:32,tap:29,buffer:2,skip:false};
 test('the timing kit reuses the rehearsal clock, coalesces coincident markers and excludes arbitrary text',()=>{
   const files=timingFiles(settings,input);
   const {tests,markers}=JSON.parse(files['timing.json']);
+  assert.equal(JSON.parse(files['timing.json']).lastEligible,31);
   assert.deepEqual(tests.filter(t=>t.label==='rehearsal').map(t=>t.expected),[30,-1]);
   assert.deepEqual(markers.map(m=>m.frame),[29,30,32]);
   assert.match(String(files['edit/cues.vtt']),/00:00:01\.000 --> 00:00:01\.033\nFrame 30 · A proposal \/ A action/u);

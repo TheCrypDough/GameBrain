@@ -110,11 +110,12 @@ export function timingPage(view,base,e){
             <summary>Brief another specialist</summary>
             <form method="post" action="${base}/workspace" data-qt-brief>
               <label>Review with<select name="recipient" data-qt-person>${recipients(role,e)}</select></label>
-              <input name="purpose" type="hidden" value="work">
+              <input name="purpose" type="hidden" value="review">
+              <label>Fixed case<textarea name="reference" data-qt-reference rows="5" readonly></textarea></label>
               <label>Question<textarea name="question" maxlength="420" rows="6" dir="auto" required data-qt-question></textarea></label>
-              <p class="ws-caption" data-qt-stale hidden>Your edits stay intact if timings change. Use current timing replaces this text.</p>
-              <p class="ws-caption">Only this text carries over. Review and edit it before saving the assignment.</p>
-              <div class="qt-line">${jump('fresh','Use current timing')}<button class="ws-main">Preview request →</button></div>
+              <p class="ws-caption" data-qt-stale hidden>The fixed case follows the controls. Your edits stay here until you reset the question.</p>
+              <p class="ws-caption">Only this case and question carry over. Check both before saving the assignment.</p>
+              <div class="qt-line">${jump('fresh','Reset question')}<button class="ws-main">Preview request →</button></div>
             </form>
           </details>
           <details>

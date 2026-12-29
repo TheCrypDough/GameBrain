@@ -1,12 +1,25 @@
 // These instructions are part of saved assignments. A specialist may name a
 // candidate or identify a missing fact. Only the creator closes the question.
 const choiceJob='Recommend one direction on this open question. Take a position or identify the missing fact that stops you.';
+const reviewJob='Review my fixed case. Point out a risk and tell me what to observe without changing any of my facts.';
 const frameJob='Pick one zero-based frame for the requested action. ';
 const checks=[
   ['check','How to test it',184,'Describe one quick comparison and the observable difference that would change your recommendation.'],
   ['handoff','Next step',175,'Ask a named role or the creator for one specific check or missing fact.']
 ];
 export const answerKinds={
+  review:{
+    label:'Review a fixed case',heading:'Case review',
+    goal:'Keep the case exactly as given. Base your advice on your own specialty.',
+    test:'Use only numbers from my case. Leave unknown values, versions and measurements open.',
+    fields:[
+      ['reference','Fixed case',380,'The facts or rule to preserve verbatim throughout this review.'],
+      ['risk','Risk to watch',210,'Name one specific failure or conflict in the fixed case. Say what it affects.'],
+      ['evidence','Evidence to collect',194,'Describe something the creator can observe or record to distinguish the failure from a good result.'],
+      ['check','How to check',190,'Propose a practical comparison. Preserve the entire case. Keep unprovided information unknown.'],
+      ['handoff','Who to involve',166,'Ask one role a question about a missing fact. Avoid restating the case.']
+    ]
+  },
   choice:{
     label:'Recommend one choice',heading:'Open choice',
     goal:'Give one answer first. State any assumptions and the cost of that choice.',
@@ -33,6 +46,10 @@ export const answerKinds={
 export function preciseJob(request){
   if(!request||typeof request!=='object'||Array.isArray(request))return;
   const {type,frames,fps}=request;
+  if(type==='review'&&Object.keys(request).length===2&&typeof request.reference==='string'&&
+    request.reference.length>0&&request.reference.length<=380&&request.reference.isWellFormed()&&
+    request.reference===request.reference.trim().replace(/\s+/gu,' ')&&!/\p{Cc}/u.test(request.reference)&&
+    !/^(?:\x60\x60\x60|\{\s*")/u.test(request.reference))return reviewJob;
   if(type==='choice'&&Object.keys(request).length===1)return choiceJob;
   if(type==='frame'&&Object.keys(request).length===3&&Number.isInteger(frames)&&frames>=1&&frames<=1000000&&
     Number.isFinite(fps)&&fps>=1&&fps<=240&&Number(fps.toFixed(3))===fps)
@@ -49,10 +66,11 @@ function clock(job){
   if(m&&job===preciseJob(rate(m[1],m[2])))return rate(m[1],m[2]);
 }
 export function preciseShape(job){
+  if(job===reviewJob)return 'caseReview';
   if(job===choiceJob)return 'choiceRequest';
   if(clock(job))return 'frameRequest';
 }
-export const answerType=shape=>shape==='choiceRequest'?'choice':shape==='frameRequest'?'frame':null;
+export const answerType=shape=>shape==='choiceRequest'?'choice':shape==='frameRequest'?'frame':shape==='caseReview'?'review':null;
 
 function stamp(value,request){
   if(!request||typeof value!=='string'||value!=='Need input'&&
