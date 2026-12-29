@@ -36,6 +36,7 @@ export function projectDesk(run,load,getState){
     get('print').hidden=!ready||!!movie||!enabled;
     get('play-level').hidden=!ready;
     get('pin').hidden=!movie||movie.pinned;
+    get('sound-edit-link').hidden=!ready||!movie?.pinned;
     get('cut').hidden=!movie?.pinned||short||!!movie.cut;
     get('edit').hidden=!movie?.cut;
     get('download-movie').hidden=get('film-view').hidden=!movie;
@@ -47,6 +48,7 @@ export function projectDesk(run,load,getState){
       const file='/studio/library/assets/'+movie.asset+'/versions/'+movie.id;
       if(movie.cut)get('edit').href=root+'/content/cuts/'+movie.cut;
       get('download-movie').href=file+'/download';
+      if(original)get('sound-edit-link').href=root+'/content/sounds/edit?movie='+movie.id+'&fps='+original.plan.fps;
       if(get('watch').getAttribute('src')!==file+'/preview')get('watch').src=file+'/preview';
     }
   }

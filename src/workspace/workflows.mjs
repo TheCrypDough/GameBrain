@@ -305,7 +305,7 @@ job('scouting','Film','film-stage','location scouting exterior landscape outdoor
     ['cinematographer','Decide how much of the environment stays in focus.'],
     ['blender-camera-and-shots-specialist','Keep the subject clear as the camera moves.']
   ]);
-job('soundpost','Sound','content/sounds','sound editorial supervise spot dialogue cleanup room tone adr foley footsteps props spatial audio positional occlusion mono mix',
+job('soundpost','Sound','content/sounds/edit','sound editorial supervise spot dialogue cleanup room tone adr foley footsteps props spatial audio positional occlusion mono mix',
   'Edit dialogue, Foley and spatial sound','audio-performance-lead',
   'Protect the performance while the listener moves from a cut into play.',
   'Listen at the cut, through a player turn and in mono. Then mute. Can you still identify the event?',

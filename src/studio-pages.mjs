@@ -79,6 +79,7 @@ import { harborContent } from './harbor/page.mjs';
 import { planPage } from './production/page.mjs';
 import { sheetPage } from './frames/page.mjs';
 import { lightTable } from './light-table/page.mjs';
+import {soundEdit} from './sound-edit/page.mjs';
 import { castCrew } from './cast/crew.mjs';
 import { sceneSummary } from './cast/play-page.mjs';
 import { filmDimensions, filmQualities } from './blender-film.mjs';
@@ -1262,6 +1263,10 @@ export function harborPage(view) {
 
 export function productionPage(view) {
   return layout('Production plan',planPage(view,e),'studio');
+}
+
+export function soundEditPage(view){
+  return layout('Sound edit',soundEdit(view,e),'studio');
 }
 
 export function tablePage(view) {
@@ -5211,6 +5216,7 @@ export function contentPage(project, cuts, canRecord) {
         <a class="quiet" href="${path}/auditions">Test two characters</a>
         <a class="quiet" href="${path}/content/voice">Voice takes</a>
         ${canRecord ? `<a class="quiet" href="${path}/content/record-voice">Record voice</a>` : ''}
+        <a class="quiet" href="${path}/content/sounds/edit">Sound edit</a>
         <a class="quiet" href="${path}/content/sounds">Sound effects</a>
         <a class="quiet" href="${path}/content/score">Score Composer</a>
         <a class="quiet" href="${path}/content/music">Generate music</a>
@@ -7001,7 +7007,7 @@ export function soundEffectsPage(project, ready, cues, scope, { example, source,
   const heard = selected ? [selected, ...cues.filter(cue => cue.id !== selected.id)] : cues;
   return layout('Sound effects', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
     <h1>Sound effects</h1><p>Describe one sound. The Sound Effects Designer makes a private WAV with Earshot on this computer.</p>
-    <div class="row"><a class="quiet" href="${path}/design">Compare two sounds</a>
+    <div class="row"><a class="quiet" href="${path}/edit">Sound edit</a><a class="quiet" href="${path}/design">Compare two sounds</a>
       <a href="${base}/team/sound-effects-designer">Talk with the Sound Effects Designer</a></div></div>
     <div class="detail-grid studio-grid"><section class="panel" id="brief"><h2>${source ? 'Try another take' : 'Direct a sound'}</h2>
       ${!ready ? `<p>Set <code>GAMEBRAIN_EARSHOT</code> to the local Earshot 1.0.0 executable on the Studio host.</p>
@@ -8789,6 +8795,7 @@ export function specialistConversationPage(project, role, history, scope, guides
       ${['icon-artist', 'menu-and-hud-specialist', 'art-assets-lead'].includes(role.id) ? `<a class="quiet" href="${base}/art-direction/icons">Icon workshop</a>` : ''}
       ${['free-asset-scout', 'texture-and-materials-artist'].includes(role.id) ? `<a class="quiet" href="${base}/content/materials">Poly Haven materials</a>
         <a href="https://polyhaven.com/textures" target="_blank" rel="noreferrer">Poly Haven textures ↗</a>` : ''}
+      ${['supervising-sound-editor','dialogue-editor','adr-supervisor','foley-artist','spatial-audio-designer','audio-mixer'].includes(role.id)?`<a class="quiet" href="${base}/content/sounds/edit">Open Sound edit</a>`:''}
       ${role.id === 'sound-effects-designer' ? `<a class="quiet" href="${base}/content/sounds/design">Compare two sounds</a>` : ''}
       ${role.id === 'sound-effects-designer' ? '<a href="https://github.com/Leonxlnx/earshot/tree/main/skills/earshot" target="_blank" rel="noreferrer">Earshot guide ↗</a>' : ''}
       ${['sound-effects-designer', 'audio-performance-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/sounds">Sound effects</a>` : ''}

@@ -831,6 +831,20 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         });
       });
     },
+    saveSoundEdit(projectId,{title,duration},snapshot){
+      return write(()=>{
+        project(projectId);
+        const tool='GameBrain · Sound edit';
+        const prior=db.prepare(`${pinnedAssets} AND v.tool=? AND v.sha256=? AND v.preview='audio/wav'
+          AND a.title=? LIMIT 1`).get(projectId,tool,snapshot.sha256,title);
+        if(prior)return {assetId:prior.asset_id,versionId:prior.version_id};
+        const label=`Stereo mix · 48 kHz · ${duration.toFixed(3)} s`;
+        const saved=saveVersion(null,{title,label,tool,
+          rights:'Private sound edit. Verify permission and credit for recordings, voices and music before sharing.'},snapshot);
+        pinVersion(projectId,saved.versionId);
+        return saved;
+      });
+    },
     saveScore(projectId, {title,label}, snapshot) {
       return write(()=>{
         project(projectId);
