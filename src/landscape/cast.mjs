@@ -2,7 +2,9 @@ import {playerFrom} from './player.mjs';
 
 export function visitMenu(base,meetings,id,e){
   const link=`<a href="${base}/workspace?job=characters" target="_blank" rel="noopener">Write with the character team ↗</a>`;
-  const help=`${link}. Open the conversation, choose Meet in 3D and save a visit. Return here from the saved visit.`;
+  const help=`<a href="${base}/workspace/lineups?make=return" target="_blank" rel="noopener">Build a meeting with memory ↗</a>.
+    Review the four steps, then connect the character and companion teams. Choose Try scene in Producer room when their replies are ready.
+    For a conversation on its own, ${link}. Open Meet in 3D and save a visit.`;
   if(!meetings.length)return `<details class="ls-guest"><summary>Add a character to meet</summary><p>${help}</p></details>`;
   const rows=meetings.map(item=>{
     const {spec,version,workflow,output}=item;

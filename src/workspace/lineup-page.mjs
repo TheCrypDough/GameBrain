@@ -20,16 +20,38 @@ function assignment({key,work}){
 
 export function lineupEditor(view,base,e){
   const {copy,kind,piece,targets,selected,idea,excerpt}=view;
-  const steps=copy?.rows.map(row=>row.key);
+  const steps=copy?.rows.map(row=>row.key)??view.team?.steps;
   const title=copy?.title??selected?.name??'';
   const source=selected?`<p>From <a href="${base}/production/${selected.plan}/${piece}">${e(selected.name)}</a>
     · ${e(labels[selected.kind])}. Only the request you write here goes into draft assignments.</p>`:'';
   return `<form class="ln-editor" method="post" data-ln-form
-      data-ln-piece="${piece??''}" data-ln-targets="${e(JSON.stringify(targets??[]))}"
+      data-ln-preset="${e(view.team?.key??'')}" data-ln-piece="${piece??''}" data-ln-targets="${e(JSON.stringify(targets??[]))}"
       data-ln-steps="${e(JSON.stringify(steps??null))}">
     <div class="ln-intent">
       <p class="ws-kicker">${copy?'Fresh copy · original work stays in place':'Producer · private planning'}</p>
       <h2 id="ln-heading">${copy?'Reuse this lineup':'Who should work on this?'}</h2>${source}
+      <details class="ln-rehearse ln-results" data-ln-results>
+        <summary>Start with a result</summary>
+        <label>Find a team
+          <input type="search" autocomplete="off" data-ln-find placeholder="Anime, multiplayer, Unreal…">
+        </label>
+        <p class="ws-caption" role="status" data-ln-matches></p>
+        <label>What do you want to do?
+          <select data-ln-result></select>
+        </label>
+        <div data-ln-example hidden>
+          <p class="ws-caption" data-ln-size></p>
+          <ol data-ln-preview></ol>
+          <p data-ln-outcome></p>
+          <button type="button" data-ln-apply>Use this team</button>
+          <p class="ws-caption">Replaces the order and format. Your request stays as written. Undo restores the previous order.</p>
+        </div>
+      </details>
+      <div class="ln-picked" data-ln-picked hidden>
+        <strong data-ln-goal></strong>
+        <p data-ln-ask></p>
+        <details><summary>How to check the result</summary><p data-ln-check-team></p></details>
+      </div>
       <label>What are you making?
         <select data-ln-kind>${Object.entries(labels).map(([key,name])=>`<option value="${key}"${kind===key?' selected':''}>${e(name)}</option>`).join('')}</select>
       </label>

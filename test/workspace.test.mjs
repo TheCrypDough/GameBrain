@@ -18,6 +18,7 @@ import {findSpecialist,specialistTeams,studioLeadership,specialistConsultant} fr
 import {suggestConnections,suggestedPasses} from '../src/workspace/connections/suggest.mjs';
 import {sequencePlan} from '../src/workspace/sequence.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
+import {startingTeams} from '../src/workspace/starting-teams.mjs';
 import {suggest,workflowCatalog} from '../src/workspace/suggest.mjs';
 import {rankDirectory,pitchDestination} from '../src/workspace/entrance.mjs';
 import {positivePitch} from '../src/workspace/screen.mjs';
@@ -777,6 +778,24 @@ test('extended production plans cover all formats, people and teams with real ba
   };
   for(const key of Object.keys(labels))if(key!=='custom')check(startingSteps(key,''));
   const roles=[...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])];
+  const teams=startingTeams(workflows.values()),catalog=workflowCatalog();
+  assert.deepEqual(teams,startingTeams(catalog.workflows));
+  assert.equal(teams.length,80);
+  assert.equal(new Set(teams.map(t=>t.key)).size,teams.length);
+  const crew=new Set(),included=new Set();
+  for(const {key,title,kind,steps,ask,check:acceptance} of teams){
+    assert.ok(title.length<=100&&Object.hasOwn(labels,kind)&&ask&&acceptance,key);
+    check(steps);
+    for(const name of steps){
+      if(name.startsWith('@'))crew.add(name.slice(1));
+      else{
+        included.add(name);
+        for(const person of catalog.workflows.find(t=>t.key===name).ids)crew.add(person);
+      }
+    }
+  }
+  assert.deepEqual(crew,new Set(roles.map(role=>role.id)));
+  assert.deepEqual(included,new Set(workflows.keys()));
   const steps=[...workflows.keys(),...roles.map(person=>'@'+person.id)];
   for(let i=0;i<steps.length;i+=30)check(['@dreamer',...steps.slice(i,i+30),'@editor']);
   const stepsOut=check(['@npc-writer','characters','companion','@playability-specialist']);
@@ -787,6 +806,58 @@ test('extended production plans cover all formats, people and teams with real ba
   assert.deepEqual(shoot.at(-1).fields.map(o=>o.field),['point','risk']);
   assert.equal(s.missions.list(p,10).length,0);
 });
+
+test('choose a starting team on a phone, undo a change and review before dispatch',
+  {skip:!browser,timeout:32000},async t=>{
+    const {p,s,origin,cookie,send}=await host(t);
+    const path='/studio/projects/'+p+'/workspace/lineups';
+    for(const bad of ['','missing','return&idea=1','return&make=return','return&pending=1'])
+      assert.equal((await send(path+'?make='+bad)).status,400);
+    const {chromium}=await import('playwright-core');
+    const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+    t.after(()=>app.close());
+    const ui=await app.newPage({viewport:{width:340,height:812},hasTouch:true});
+    const [name,value]=cookie.split('='),errors=[];
+    await ui.context().addCookies([{name,value,url:origin}]);
+    ui.on('pageerror',e=>errors.push(e.message));
+    ui.setDefaultTimeout(6500);
+    const el=k=>ui.locator('[data-ln-'+k+']');
+    await ui.goto(origin+path+'?make=return');
+    await el('picked').waitFor();
+    assert.equal(await el('start').count(),0);
+    assert.equal(await el('brief').inputValue(),'');
+    const request='A lighthouse keeper remembers the last traveller.';
+    await el('brief').fill(request);
+    await el('title').fill('Cast and crew');
+    const browse=()=>el('results').locator('summary').tap();
+    await browse();
+    assert.equal(await el('result').locator('option').count(),80);
+    await el('find').fill('no-such-result-in-the-roster');
+    assert.ok(await el('example').isHidden());
+    await el('find').fill('anime');
+    assert.equal(await el('result').inputValue(),'cel');
+    await el('apply').tap();
+    assert.equal(await el('kind').inputValue(),'animation');
+    assert.equal(await el('brief').inputValue(),request);
+    await el('undo').tap();
+    assert.equal(await el('kind').inputValue(),'game');
+    assert.equal(await el('title').inputValue(),'Cast and crew');
+    await browse();
+    await el('find').fill('godot');
+    assert.equal(await el('result').inputValue(),'godot-specialist');
+    assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await browse();
+    assert.equal(await el('goal').innerText(),'Meet a character who remembers you');
+    await el('save').tap();
+    await ui.locator('[data-pr-recommend]').waitFor();
+    const id=new URL(ui.url()).searchParams.get('room');
+    const lineup=s.workflows.lineups.open(p,id);
+    assert.deepEqual(lineup.rows.map(row=>row.key),['@npc-writer','characters','companion','@playability-specialist']);
+    assert.ok(lineup.rows.every(r=>!r.work));
+    assert.equal(lineup.brief,request);
+    assert.equal(lineup.title,'Cast and crew');
+    assert.deepEqual(errors,[]);
+  });
 
 test('review and change the handoffs in a full production from a phone',
   {skip:!browser,timeout:35000},async t=>{
