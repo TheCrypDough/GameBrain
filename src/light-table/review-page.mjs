@@ -25,6 +25,18 @@ export function requestPanel(saved){
               <option value="review">Review my timing</option>
             </select>
           </label>
+          <div class="lt-pace">
+            <label class="lt-choice">Keep one hold
+              <select data-motion-step disabled>
+                <option value="">Leave timing open</option>
+                ${Array.from({length:saved.poses},(_,i)=>`<option value="${i+1}">Step ${i+1}</option>`).join('')}
+              </select>
+            </label>
+            <label data-motion-hold-row hidden>Frames
+              <input data-motion-hold type="number" min="1" max="240" step="1" required disabled>
+            </label>
+          </div>
+          <p class="lt-muted" data-motion-rule hidden>Studio fixes this hold and the frame rate. The Animator chooses the time spent on the other steps. Their lengths can change when this step starts.</p>
           <label>What should the action feel like?
             <textarea data-motion-question rows="4" maxlength="420" disabled placeholder="A short pause before the jump should make the landing feel heavy."></textarea>
           </label>
@@ -56,6 +68,7 @@ export function comparison(){
       <span data-compare-now></span>
     </div>
     <p>Same pictures and start time. The shorter version holds its last frame. Choose a step to jump to the Animator’s cue.</p>
+    <p class="lt-note" data-compare-fixed hidden></p>
     <p data-compare-same hidden>Both versions have the same timing. You can still read each cue and keep the Animator’s credit.</p>
     <div class="lt-row lt-steps" data-compare-steps></div>
     <p data-compare-cue dir="auto"></p>

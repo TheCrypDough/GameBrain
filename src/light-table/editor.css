@@ -53,6 +53,13 @@
 .lt .lt-visual ol li button[aria-pressed=true]{border-color:var(--sea);color:var(--sea)}
 .lt .lt-visual ol{max-height:10rem;overflow-y:auto;padding:4px}
 .lt .lt-visual .lt-choice{font-size:.9rem}
+.lt .lt-pace{display:flex;flex-wrap:wrap;gap:6px 1rem;align-items:start}
+.lt .lt-pace .lt-choice{flex:1 1 11rem;min-width:0}
+.lt .lt-pace [data-motion-hold-row]{font-size:.9rem}
+.lt .lt-pace input[type=number]{display:block;font:inherit;font-size:1rem;margin-top:6px;max-width:6rem}
+.lt .lt-direct [data-motion-rule]{margin:0 0 .9rem}
+.lt .lt-clock [data-compare-fixed]{color:var(--sea)}
+.lt .lt-steps [data-held]{text-decoration:underline;text-underline-offset:.24rem}
 .lt .lt-choice select{display:block;margin-block:6px 12px;font-size:1rem;width:100%;max-width:100%}
 .lt-library strong{overflow-wrap:anywhere}
 .lt-library [data-film-controls]{border-top:1px solid var(--rule);padding-top:.65rem}

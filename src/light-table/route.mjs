@@ -1,3 +1,4 @@
+import {checkPace} from './held-pace.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {maxFile} from './file.mjs';
 import {sourcePictures,restoreTake} from './stock.mjs';
@@ -84,9 +85,15 @@ export async function serveLightTable([,p,save,id,action],tools){
     }finally{busy.delete(store)}
   }
   if(action==='brief'&&request.method==='POST'&&record){
-    const fields=await formData(request,8*1024,['request','question','timing','reading','purpose']);
-    let timing;
-    try{timing=baseline(record.fps,record.plan.rows.map(r=>r.hold),fields.purpose);}
+    const fields=await formData(request,8*1024,['request','question','timing','reading','purpose'],['step','hold']);
+    let timing,pace;
+    try{
+      if('step' in fields||'hold' in fields){
+        if(!/^[1-9]\d?$/u.test(fields.step)||!/^[1-9]\d{0,2}$/u.test(fields.hold))throw new Error();
+        pace=checkPace({fps:record.fps,count:record.poses,step:Number(fields.step),hold:Number(fields.hold)});
+      }
+      timing=baseline(record.fps,record.plan.rows.map(r=>r.hold),fields.purpose,pace);
+    }
     catch{throw new StudioError('Choose a timing review.');}
     if(record.poses<2||fields.timing!==timing||!fields.question?.trim())
       throw new StudioError('Review the exact saved timing and add your question.');
@@ -97,7 +104,7 @@ export async function serveLightTable([,p,save,id,action],tools){
     if(brief.length>movementLimit)throw new StudioError('Shorten your question to fit the timing.');
     await libraryFiles.verify(record.version);check();
     const passes=suggestedPasses(suggestConnections(workflows.get('miniature')));
-    const work=store.workflows.planMovement(p,fields.request,brief,id,passes);
+    const work=store.workflows.planMovement(p,fields.request,brief,id,passes,pace);
     return json({id:work.id});
   }
   if(request.method!=='POST'||!record||!['print','cut','pin'].includes(action))

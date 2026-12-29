@@ -11,6 +11,37 @@ import {pack,unpack} from '../src/light-table/file.mjs';
 import {dimensions} from '../src/light-table/pictures.mjs';
 
 const sample=()=>({...empty(),rows:[{...pose(0),hold:4},pose(1),{...pose(0),x:10}]});
+
+test('a held exposure stays outside the model slots through a long shoot and an exact camera schedule',async()=>{
+  const {poseAssignment}=await import('../src/cels/assignment.mjs');
+  const {readMiniature}=await import('../src/light-table/role.mjs');
+  const {paceLine}=await import('../src/light-table/held-pace.mjs');
+  const {fitPictures}=await import('../src/light-table/spacing.mjs');
+  const {cameraGuide}=await import('../src/light-table/registration.mjs');
+  const approved={role:'animator',shape:'miniatureMotion'};
+  for(const count of [2,4,12,13,48]){
+    for(const step of [1,count]){
+      const pace={fps:30,count,step,hold:240},shared=paceLine(pace);
+      const task=poseAssignment({...approved,pace,shared});
+      const schema=task.format({properties:{timing:{}},required:['timing']},true).properties.timing;
+      assert.equal(schema.properties.open.maxItems,count-1);
+      assert.equal(schema.properties.fps,undefined);
+      const timing={open:Array(count-1).fill(15),...(count<=12&&{names:Array(count).fill('Hold the plank')})};
+      const response=task.read({timing});
+      assert.ok(response.timing.length<=240);
+      const data=readMiniature(response.timing);
+      assert.equal(data.poses[step-1].hold,240);
+      assert.equal(data.fps,30);assert.equal(data.frames,240+15*(count-1));
+      assert.equal(fitPictures({...data,pace},count+1),null);
+      const guide=cameraGuide([{author:'A',label:'Exposure sheet',proposal:response.timing}],'A');
+      assert.equal(guide.exposures[step-1].last,15*(step-1)+239);
+      assert.throws(()=>task.read({timing:{...timing,open:[...timing.open,4]}}));
+      assert.throws(()=>task.read({timing:{...timing,fps:12}}));
+      assert.throws(()=>poseAssignment({...approved,pace,shared:'Different direction'}));
+    }
+  }
+});
+
 const fixture=red=>encodePng(1,1,Buffer.from([0,red,77,30,255]),4);
 const picture=red=>({width:1,height:1,png:new Blob([fixture(red)]),note:'never export here'});
 

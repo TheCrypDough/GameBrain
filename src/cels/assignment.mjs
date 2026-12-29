@@ -1,3 +1,4 @@
+import {openHolds} from '../light-table/open-holds.mjs';
 import {targetLine,validTarget,matched,fitHolds} from './target.mjs';
 import {movementNames,readPairSheet} from './duet-roles.mjs';
 import {timingPlan,maxPoses} from './model.mjs';
@@ -52,6 +53,10 @@ function suggestedSheet(limit,duet=false,miniature=false){
 // Keep the persisted delivery as the same readable "timing" field. Only
 // the new request is structured, one name and a length for each drawing.
 export function poseAssignment(approved){
+  if(approved.pace){
+    if(approved.shape!=='miniatureMotion'||approved.role!=='animator'||approved.timing)throw new Error('Review the miniature assignment.');
+    return openHolds(approved);
+  }
   if(approved.shape==='miniatureMotion'&&approved.role==='animator'&&!approved.timing)return suggestedSheet(240,false,true);
   if(approved.shape==='pairMotion'&&approved.role==='cel-animator'&&!approved.timing)return suggestedSheet(240,true);
   if(!approved.timing){

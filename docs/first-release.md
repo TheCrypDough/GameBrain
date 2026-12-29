@@ -1676,6 +1676,8 @@ On the Light table, save two or more steps and open **Ask the animation team abo
 
 Choose **Try a different rhythm** or **Review my timing**. Read the exact request, including the frame rate and holds, then **Prepare workflow**. The take stays private. Studio shares the brief with the team when you send the work. The original pictures, take name and link are outside the brief.
 
+To protect a pause, set **Keep one hold** and enter its length in frames. Studio keeps the step count, frame rate and this duration. The Animator supplies the remaining holds. The step can start earlier or later if a previous hold changes. For more than twelve steps the camera receives numbered steps instead of action names. Send the original request unchanged for these constraints to apply. If you change the number of pictures, restore the step count before comparing or taking credit.
+
 Review the handoffs from styling through set building and animation to camera. After the team finishes, follow the saved take link in Workspace. **Compare timing** plays the same pictures on two clocks. Try a step button to see the Animator’s cue. Both edits start together and the shorter one rests on its last frame. If the proposal repeats your timing, Studio points that out.
 
 **Try proposed timing** changes your local edit. Undo, adjust or **Save new version**. Keeping the proposed timing also keeps its crew credit. The saved original stays available for film and gameplay.

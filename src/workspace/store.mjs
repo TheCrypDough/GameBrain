@@ -199,9 +199,9 @@ export function projectWorkflows(db,write,project,revision){
   function save(p,body,transaction){
     return writePlan(p,body,transaction);
   }
-  function planMovement(p,request,brief,motionTake,passes){
+  function planMovement(p,request,brief,motionTake,passes,pace){
     const {key,lead,goal,test,jobs}=workflows.get('miniature');
-    return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{motionTake,passes});
+    return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{motionTake,passes,...(pace&&{pace})});
   }
   function planReturn(p,request,brief,payoff,passes){
     const {key,lead,goal,test,jobs}=workflows.get('payoff');
@@ -636,7 +636,7 @@ export const workflowReview={
     const steps=sequence?sequence.slice(1).map(row=>findSpecialist(row.id).name+' receives · '+incoming(row)):[];
     const nextJobs=plan.meeting?.jobs;
     const routes=nextJobs?.length&&review.crew.includes('main-studio-agent')&&!plan.locks?.some(f=>f.role==='main-studio-agent'&&f.key==='route');
-    return {title,version,lead,...review,shapes,...(plan.correction?.omit&&{omit:plan.correction.omit}),...(routes&&{nextJobs}),...(sequence&&plan.meeting?.all&&{fullStudio:true}),...(plan.locks&&{locked:lockedValues(plan.locks)}),...(sequence&&{sequence}),...(plan.timing&&{timing:plan.timing}),
+    return {title,version,lead,...review,shapes,...(plan.correction?.omit&&{omit:plan.correction.omit}),...(routes&&{nextJobs}),...(sequence&&plan.meeting?.all&&{fullStudio:true}),...(plan.locks&&{locked:lockedValues(plan.locks)}),...(sequence&&{sequence}),...(plan.timing&&{timing:plan.timing}),...(plan.pace&&{pace:plan.pace}),
       link:'/workspace/'+id,reopen:'Return to this workflow',
       assembly:[goal,...(routes?['Main can recommend one of these makers for the next step.',
         ...nextJobs.map(([id,task])=>findSpecialist(id).name+' · '+task)]:[]),...(plan.locks??[]).map(instruction),[lead,...review.crew].filter(Boolean).map(r=>findSpecialist(r).name).join(' → '),...steps,test],

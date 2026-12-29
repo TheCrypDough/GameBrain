@@ -1,3 +1,4 @@
+import {paceLine} from './held-pace.mjs';
 import {comparePlans,position} from './reading.mjs';
 import {draw} from './pictures.mjs';
 import {get} from './view.mjs';
@@ -54,6 +55,9 @@ export function compareDesk(getState,selected,pause){
     const state=getState(),offer=selected(),result=comparePlans(state,offer);
     if(!result)return;
     const {a,b,fit}=result;
+    const rule=get('compare-fixed');
+    rule.hidden=!offer.pace;
+    rule.textContent=offer.pace?'Your direction · '+paceLine(offer.pace):'';
     length=result.length;
     const left=screen('original',a,state.pictures),right=screen('alternate',b,state.pictures);
     const lines=fit.map(({hold,note},i)=>{
@@ -62,6 +66,7 @@ export function compareDesk(getState,selected,pause){
       item.textContent=(i+1)+' · '+old.hold+'f → '+hold+'f';
       item.onclick=()=>{stop();paint(b.exposures[i].start/b.fps);};
       item.title=note;
+      if(offer.pace?.step===i+1){item.dataset.held='';item.textContent+=' · Fixed';}
       return item;
     });
     get('compare-steps').replaceChildren(...lines);

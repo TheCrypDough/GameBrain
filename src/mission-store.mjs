@@ -4234,6 +4234,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
                 ...(reviewDraft.omit&&studioWork.startsWith('workflow.')&&{omit:reviewDraft.omit}),
                 ...(role.id==='main-studio-agent'&&reviewDraft.nextJobs&&{nextJobs:reviewDraft.nextJobs}),
                 ...(studioWork.startsWith('workflow.')&&role.id==='cel-animator'&&reviewDraft.timing&&{timing:reviewDraft.timing}),
+                ...(studioWork.startsWith('workflow.')&&role.id==='animator'&&reviewDraft.pace&&{pace:reviewDraft.pace}),
                 ...(studioWork.startsWith('redraft.')&&{revision:reviewDraft.revision})};
             }
           }

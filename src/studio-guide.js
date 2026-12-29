@@ -250,7 +250,7 @@
     ['Choose the pictures', 'Add pictures or take a photo. Check the order before setting the rhythm. Try keeping the feet in the same place between poses.', '[data-light-table] [data-add]'],
     ['Feel a pause', 'Hold counts the frames spent on this picture. At 12 fps, a hold of 6 gives half a second. Try a short lift and a longer landing.', '[data-light-table] [data-hold]'],
     ['Keep an edit', 'Save the timing with the pictures. A saved take can become a movie or a player action.', '[data-light-table] [data-save]'],
-    ...(find('[data-motion-team]')?[['Bring in the crew', 'Ask the animation team for a different rhythm. Check what changed between two pictures before including the reading in your brief.', '[data-motion-team] summary']]:[]),
+    ...(find('[data-motion-team]')?[['Bring in the crew', 'Ask the team for a new rhythm. To protect a pause, choose Keep one hold and enter its length. The Animator will adjust the other steps.', '[data-motion-team] summary']]:[]),
     ...(find('[data-light-table] [data-compare]')?[['See both versions', 'Play both edits from the same start. Pause at the moment of contact. You can try the new timing before you save it.', '[data-light-table] [data-compare]']]:[])
   ]);
   if (find('[data-design-desk]')) add('Design across three views', [

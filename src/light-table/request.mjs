@@ -20,6 +20,11 @@ export function animationReview(root,url,getState,run){
   if(!form)return ()=>{};
   const request=get('motion-question'),send=get('motion-plan'),include=get('motion-include');
   const purpose=get('motion-purpose');
+  const step=get('motion-step'),hold=get('motion-hold');
+  // A disabled field reports valid even when its required value is missing.
+  // Keep the pending request intact if the creator edits and undoes the take.
+  let showPair;
+  const invalid=()=>step.value!==''&&(!Number.isInteger(hold.valueAsNumber)||hold.valueAsNumber<1||hold.valueAsNumber>240);
   const output=get('motion-result'),help=get('motion-why'),body=get('motion-packet');
   let state,pending=null,timing='',meter,reading='',busy=false,active=false,dirty=false;
   const code=()=>include.checked?meter.code:'';
@@ -27,13 +32,16 @@ export function animationReview(root,url,getState,run){
   function update(){
     if(meter){
       const {fps,rows}=state.plan;
-      timing=baseline(fps,rows.map(r=>r.hold),purpose.value);
+      hold.disabled=!active||!step.value;
+      get('motion-hold-row').hidden=get('motion-rule').hidden=!step.value;
+      const pace=step.value&&!invalid()?{fps,count:rows.length,step:Number(step.value),hold:hold.valueAsNumber}:null;
+      timing=baseline(fps,rows.map(r=>r.hold),purpose.value,pace);
     }
     const words=text(),left=movementLimit-words.length;
     body.textContent=words;
-    send.disabled=busy||!active||!request.value.trim()||left<0;
-    get('motion-budget').textContent=left<0?'Shorten by '+(-left)+' characters':left+' characters left';
-    get('motion-budget').classList.toggle('lt-check',left<0);
+    send.disabled=busy||!active||invalid()||!request.value.trim()||left<0;
+    get('motion-budget').textContent=invalid()?'Use 1 to 240 frames.':left<0?'Shorten by '+(-left)+' characters':left+' characters left';
+    get('motion-budget').classList.toggle('lt-check',invalid()||left<0);
     if(pending?.saved&&pending.text===words){send.disabled=true;output.hidden=false;}
     else output.hidden=true;
   }
@@ -41,7 +49,7 @@ export function animationReview(root,url,getState,run){
     if(meter||!active)return;
     const {plan,pictures}=state;
     const time=timeline(plan,pictures.length);
-    const compare=index=>{
+    showPair=index=>{
       for(const [side,i] of [['left',index-1],['right',index]]){
         const canvas=get('motion-'+side),scale=550/Math.max(time.width,time.height);
         canvas.width=Math.round(time.width*scale);canvas.height=Math.round(time.height*scale);
@@ -59,17 +67,22 @@ export function animationReview(root,url,getState,run){
       const cell=document.createElement('li');
       const button=document.createElement('button');button.type='button';button.className='quiet';
       button.textContent=(i+1)+' → '+(i+2)+' · '+(v/10)+'%';
-      button.onclick=()=>compare(i+1);cell.append(button);
+      button.onclick=()=>showPair(i+1);cell.append(button);
       return cell;
     }));
-    compare(meter.step-1);
+    showPair(meter.step-1);
     help.textContent=meter.values.every(v=>v===0)?
       'The drawings are very similar at this size. Watch the outline. Try a wider change if the action feels still.':
       'Watch that transition at normal speed. A sudden change can be the action itself, a camera move or a lighting change.';
     update();
   }
   get('motion-team').ontoggle=()=>{if(get('motion-team').open)inspect();};
-  purpose.onchange=include.onchange=request.oninput=()=>{
+  step.onchange=()=>{
+    hold.value=step.value?String(state.plan.rows[Number(step.value)-1].hold):'';
+    if(showPair)showPair(step.value?Math.max(1,Number(step.value)-1):meter.step-1);
+    request.oninput();
+  };
+  hold.oninput=purpose.onchange=include.onchange=request.oninput=()=>{
     get('motion-error').textContent='';update();
     dirty=!!request.value.trim()&&!(pending?.saved&&pending.text===text());
   };
@@ -83,6 +96,7 @@ export function animationReview(root,url,getState,run){
     const message=text();
     if(pending?.text!==message)pending={id:requestId(),text:message};
     const payload=new URLSearchParams({request:pending.id,question:request.value.trim(),timing,reading:code(),purpose:purpose.value});
+    if(step.value){payload.set('step',step.value);payload.set('hold',String(hold.valueAsNumber));}
     await run(async()=>{
       const err=get('motion-error');
       err.textContent='Preparing the workflow…';
@@ -93,7 +107,7 @@ export function animationReview(root,url,getState,run){
           throw new Error(result?.error||'Could not verify the workflow. Try preparing it again.');
         pending.saved=result.id;
         output.href=root+'/workspace/'+result.id;
-        dirty=false;err.textContent='Workflow saved. Review the assignments before sending.';
+        dirty=!!request.value.trim()&&message!==text();err.textContent='Workflow saved. Review the assignments before sending.';
       }catch(error){err.textContent=error.message;}
     });
     busy=false;update();
@@ -102,7 +116,7 @@ export function animationReview(root,url,getState,run){
   return ready=>{
     active=ready;
     if(ready)state=getState();
-    purpose.disabled=request.disabled=include.disabled=!ready;
+    step.disabled=purpose.disabled=request.disabled=include.disabled=!ready;
     get('motion-old').hidden=ready;
     if(ready&&get('motion-team').open)inspect();
     if(meter)update();else send.disabled=true;

@@ -1,3 +1,4 @@
+import {honorsPace} from './held-pace.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {readMiniature} from './role.mjs';
 import {reviewMove} from './registration.mjs';
@@ -20,11 +21,13 @@ export function shootingPlans({entry,threads}){
       task.contribution?.shape===(id==='animator'?'miniatureMotion':'craft-'+id)));
     if(seats.some(task=>!task))continue;
     const {fps,frames,poses}=readMiniature(seats[2].contribution.fields.timing);
+    const pace=entry.plan.pace;
+    if(!honorsPace({fps,poses},pace))continue;
     const crew=departments.map(([,label,keys],i)=>{
       const {id,specialist,contribution:c}=seats[i];
       return {label,name:specialist,task:id,fields:keys.map(k=>({value:c.fields[k],fixed:!!c.held?.includes(k)}))};
     });
-    proposals.push({mission,fps,frames,poses,crew,...reviewMove(entry.plan.brief,{frames},crew)});
+    proposals.push({mission,fps,frames,poses,crew,...(pace&&{pace}),...reviewMove(entry.plan.brief,{frames},crew)});
   }
   return proposals;
 }
