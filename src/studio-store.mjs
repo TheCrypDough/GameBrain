@@ -366,10 +366,11 @@ import {landscapeSchema,landscapeBuildSchema,landscapeStudio} from './landscape/
 import {visitSchema,characterVisits} from './figure/visit-store.mjs';
 import {runRehearsals} from './levels/team-play-store.mjs';
 import {playerSets,playerSchema} from './levels/player-store.mjs';
+import {lightTakes,lightSchema} from './light-table/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 208;
+export const studioSchemaVersion = 209;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -620,6 +621,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 205) db.exec(lookAssignmentSchema);
       if (version <= 206) migrateScoutTeam(db);
       if (version <= 207) db.exec(playerSchema);
+      if (version <= 208) db.exec(lightSchema);
     });
   } catch (error) {
     db.close();
@@ -1466,6 +1468,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     roomMovies,
     looks,
     cels,celMovies:celMovies(db,write,cels,library),
+    lightTakes:lightTakes(db,write,project,library,workflows),
     actors,actorShots:actorShots(db,write,actors,library),filmStage:scenes,
     stageDirection:stageDirection(db,write,scenes,workflows,project),
     landscapes,landscapeMovies:landscapeMovies(db,write,landscapes,library),

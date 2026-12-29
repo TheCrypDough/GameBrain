@@ -1,4 +1,5 @@
 import {proposals} from './directions.mjs';
+import {projectDesk} from './project.mjs';
 import {at,compact,empty,ensure,limits,pose,spriteMap,timeline} from './sequence.mjs';
 import {pack,unpack} from './file.mjs';
 import {board,draw,png,prepareAll,sheet} from './pictures.mjs';
@@ -7,9 +8,10 @@ import {desk,get,stage,download,setup,tell,metrics,expose,project} from './view.
 let state={plan:empty(),pictures:[],index:0,dirty:false},undo=null;
 let t,frame=0,playing=false,clock,busy=false,drag=null;
 const updateCrew=proposals(change);
+let updateDesk=()=>{};
 function refresh(rebuild=true){
   t=timeline(state.plan,state.pictures.length);
-  updateCrew(t);
+  updateCrew(t,state.credit);updateDesk();
   if(rebuild)expose(t,state.pictures,choose);
   setup(t,state.index);
   get('undo').disabled=!undo;
@@ -61,13 +63,17 @@ function set(next,message){
   frame=time.exposures[next.index]?.start??0;
   refresh();tell(message);
 }
-function change(fn,description){
+function change(fn,description,credit){
   if(busy)return;
   pause();drag=null;
   const plan=structuredClone(state.plan);
   try{
     const i=state.index,result=fn(plan,plan.rows[i],i);
-    set({...compact(plan,state.pictures),index:Number.isInteger(result)?result:i,dirty:true},
+    const prior=state.plan;
+    const same=prior.fps===plan.fps&&prior.rows.length===plan.rows.length&&
+      prior.rows.every(({hold,source},i)=>plan.rows[i].hold===hold&&plan.rows[i].source===source);
+    set({...compact(plan,state.pictures),index:Number.isInteger(result)?result:i,dirty:true,
+      credit:credit??(same?state.credit:null)},
       description??'Changed on this device · Save take to keep your edits.');
   }catch(error){fail(error)}
 }
@@ -136,12 +142,12 @@ async function run(fn){
   if(busy)return;
   pause();busy=true;drag=null;
   const focus=document.activeElement;
-  get('drop').inert=true;get('strip').inert=true;desk.querySelector('header').inert=true;
+  get('project-desk').inert=true;get('drop').inert=true;get('strip').inert=true;desk.querySelector('header').inert=true;
   desk.setAttribute('aria-busy','true');
-  try{await fn()}catch(error){fail(error)}
+  try{return await fn()}catch(error){fail(error)}
   finally{
     busy=false;
-    get('drop').inert=false;get('strip').inert=false;desk.querySelector('header').inert=false;
+    get('project-desk').inert=false;get('drop').inert=false;get('strip').inert=false;desk.querySelector('header').inert=false;
     desk.removeAttribute('aria-busy');
     if(desk.contains(focus))focus.focus({preventScroll:true});
   }
@@ -159,15 +165,16 @@ function add(files){
       `Added ${extra.length} · Save take to keep editing later.`);
   });
 }
+async function loadFile(file,credit=null){
+  const {plan,pictures}=await unpack(file);
+  const ready=await prepareAll(pictures.map(p=>p.png),[],progress,pictures);
+  set({plan,pictures:ready,index:0,dirty:false,credit},'Take reopened on this device.');
+  undo=null;get('undo').disabled=true;
+}
 function open(file){
   if(!file||busy)return;
   if(state.dirty&&state.plan.rows.length&&!confirm('Replace this unsaved take? Save it first to keep a copy.'))return;
-  run(async()=>{
-    const {plan,pictures}=await unpack(file);
-    const ready=await prepareAll(pictures.map(p=>p.png),[],progress,pictures);
-    set({plan,pictures:ready,index:0,dirty:false},'Take reopened on this device.');
-    undo=null;get('undo').disabled=true;
-  });
+  run(()=>loadFile(file));
 }
 for(const [key,input] of [['add','files'],['camera','photo'],['load','open']]){
   get(key).onclick=()=>{pause();get(input).click()};
@@ -208,4 +215,5 @@ get('timing').onclick=()=>run(()=>{
   const size=Number(get('size').value);
   download('sprites-'+size+'.json',new Blob([JSON.stringify(spriteMap(t,size),null,2)],{type:'application/json'}));
 });
+updateDesk=projectDesk(run,loadFile,()=>state);
 refresh();

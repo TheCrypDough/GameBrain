@@ -1263,8 +1263,11 @@ export function productionPage(view) {
   return layout('Production plan',planPage(view,e),'studio');
 }
 
+export function tablePage(view) {
+  return layout('Light table',lightTable(view.project,e,view),'studio');
+}
+
 export function frameSheetPage(view) {
-  if(view.animate)return layout('Light table',lightTable(view.project,e,view.crew),'studio');
   return layout('Panels and sprites',sheetPage(view,e),'studio');
 }
 
