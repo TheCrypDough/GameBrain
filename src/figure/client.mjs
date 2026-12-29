@@ -1,3 +1,4 @@
+import {editPoses} from './pose-client.mjs';
 import {comparisons} from './study-client.mjs';
 import {directTeam} from './crew-client.mjs';
 import {fittingSheet} from './fitting-sheet.mjs';
@@ -13,6 +14,7 @@ const original=structuredClone(data);
 const baseTake=reference??original;
 offerSettings(root,()=>[
   ['Performance',bodies[data.body][0]+', '+moves[data.motion][0]+', '+faces[data.face]],
+  ['Pose keys',(data.poses?.[data.motion]?.keys.length??0)+' set in this action'],
   ['Timing',timing(data).frames+' frames at 24 fps, tempo '+data.tempo+'%, intensity '+data.power+'%'],
   ['Costume',suits[data.suit]+(draped(data.suit)?', '+weaves[data.weave]+', crosswind '+data.breeze+'%':'')],
   ['Wardrobe colors',[data.fabric,data.trim,data.pants].join(' ')],
@@ -24,6 +26,8 @@ function fitReference(){
   other=structuredClone(baseTake);
   if($('sync').checked){
     for(const key of ['motion','power','travel','tempo','face','light'])other[key]=data[key];
+    if(data.poses)other.poses=structuredClone(data.poses);
+    else delete other.poses;
   }
   pair.build(other);
   referenceTime=timing(other).seconds;
@@ -115,7 +119,10 @@ function display(){
   $('ink').setAttribute('aria-pressed',camera.ink);
   slider.max=clock.frames;
 }
+const poses=editPoses({root,data,names:moves,now:()=>({index,frames:clock.frames}),stop,seek,
+  refresh:()=>{team.changed();update('poses');}});
 function show(){
+  poses.display();
   slider.value=index+1;
   $('code').textContent=String(index+1).padStart(2,'0')+' / '+clock.frames;
   stage?.draw(data,{...camera,time:index/24});
@@ -148,7 +155,7 @@ function update(change,reset=false){
   const progress=index/clock.frames;
   clock=timing(data);
   index=reset?0:Math.min(clock.frames-1,Math.round(progress*clock.frames));
-  if(['tempo','power','face','motion','travel','weave','breeze'].includes(change))stage?.retime(data);
+  if(['tempo','power','face','motion','travel','weave','breeze','poses'].includes(change))stage?.retime(data);
   else if(change!=='light')stage?.build(data);
   if(onPair)fitReference();
   changed();display();show();
@@ -172,6 +179,7 @@ function seek(n){
 for(const tab of root.querySelectorAll('[data-ac-tab]'))tab.onclick=()=>{
   for(const other of root.querySelectorAll('[data-ac-tab]'))other.setAttribute('aria-pressed',other===tab);
   for(const section of root.querySelectorAll('[data-ac-panel]'))section.hidden=section.id!=='ac-'+tab.dataset.acTab;
+  if(tab.dataset.acTab==='poses')poses.open();
 };
 for(const node of root.querySelectorAll('[data-ac-move]'))node.onclick=()=>{
   data.motion=node.dataset.acMove;

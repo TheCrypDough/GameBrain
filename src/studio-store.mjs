@@ -373,7 +373,7 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 212;
+export const studioSchemaVersion = 213;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -628,6 +628,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 209) db.exec(staffingSchema);
       if (version <= 210) db.exec(crewWorkSchema);
       if (version <= 211) db.exec(designSchema);
+      // Older readers reject pose keys in figure_take.settings. Keep
+      // existing takes byte-identical and keep older writers out.
+      if (version <= 212) db.exec('PRAGMA user_version=213;');
     });
   } catch (error) {
     db.close();
