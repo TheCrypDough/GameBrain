@@ -221,6 +221,14 @@ function soloBrief(view,base,e){
             <option value="teach"${teaching?' selected':''}>Teach me</option>
             ${preciseOptions(need)}
           </select></label>${timingBox(need,false,e)}`}
+        ${view.lineup?'':`<details data-ws-starters hidden>
+          <summary>Starting points from your specialist</summary>
+          <p class="ws-caption">Add a starting point to your brief and change it to suit your project.</p>
+          ${specialty(solo).slice(0,3).map(([,label,,prompt])=>`<button type="button" data-ws-starter class="ws-starter">
+            <strong>${e(label)}</strong><span dir="auto">${e(prompt)}</span>
+            <b>Add</b></button>`).join('')}
+          <small data-ws-short hidden>Shorten your brief to make room for the dimmed requests.</small>
+        </details>`}
         <label for="ws-brief">What would you like back?</label>
         <textarea id="ws-brief" readonly required rows="4" maxlength="${briefLimit}" dir="auto" placeholder="Name the result, the context and one thing to keep fixed.">${e(brief)}</textarea>
         <div data-ws-choices="${e(JSON.stringify({settings:choiceFields(source),limit:lockLimit,confirmed:view.confirmed,guide}))}">${fixedPanel()}</div>

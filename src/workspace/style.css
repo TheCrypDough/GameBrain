@@ -132,6 +132,17 @@
 .ws-solo .ws-brief>p {margin-top:12px}
 .ws-solo .ws-brief label {display:block; padding:8px 12px 0; font-weight:630}
 .ws-solo [role=alert]:empty {display:none}
+.ws-solo [data-ws-starters]{border-block:1px solid var(--edge);margin-block:8px 12px;padding:0 12px}
+.ws-solo [data-ws-starters] summary{min-height:44px;padding:11px 0;line-height:1.5}
+.ws-solo [data-ws-starters] .ws-caption{margin:0 0 10px}
+.ws .ws-solo .ws-starter{display:grid;width:100%;text-align:left;grid-template-columns:minmax(0,1fr) auto;
+  padding:12px 0;margin:0;gap:4px 14px;align-items:start;background:none;border:0;border-top:1px solid var(--edge);border-radius:0;white-space:normal;line-height:1.45}
+.ws .ws-solo .ws-starter strong{font-size:1rem;color:var(--ink)}
+.ws .ws-solo .ws-starter span{grid-column:1;font-weight:400;font-size:.9rem;color:var(--muted)}
+.ws .ws-solo .ws-starter b{grid-row:1 / span 2;grid-column:2;align-self:center;padding:6px;color:var(--aqua)}
+.ws .ws-solo .ws-starter:enabled:hover{background:var(--low)}
+.ws .ws-solo .ws-starter:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ws [data-ws-short]{display:block;color:var(--accent);margin-bottom:10px}
 .ws .ws-list a[data-ws-one] {display:inline-flex; align-items:center; min-height:44px; font-size:.9rem}
 .ws-composing .ws-open { padding-block:24px 18px }
 .ws-composing .ws-brief h1 { font-size:1.5rem }
@@ -305,6 +316,13 @@
 .ws .ws-replies dl {margin:3px 0 15px}
 .ws .ws-replies dt {font-weight:590;color:var(--accent);font-size:.9rem;padding-top:10px}
 .ws .ws-replies dd {margin:2px 0 4px;line-height:1.55;max-width:66ch}
+.ws .ws-replies .ws-written{border-left:3px solid var(--aqua);padding:12px 16px;margin-block:8px 12px;
+  background:var(--low);max-width:68ch}
+.ws .ws-replies .ws-written dt{padding:0;color:var(--aqua)}
+.ws .ws-replies .ws-written dd{font-size:1.13rem;line-height:1.5;margin:6px 0}
+.ws .ws-replies .ws-written .ws-line{margin:12px 0 0;padding:0;gap:8px}
+.ws .ws-replies .ws-assumption dt{color:var(--accent)}
+.ws .ws-replies .ws-assumption dd{font-style:italic}
 .ws .ws-replies .ws-line a {border-top:0;font-size:.93rem}
 .ws .ws-replies .ws-line button {font-weight:550}
 .ws .ws-replies>details>summary {font-weight:650;color:var(--ink)}

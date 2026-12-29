@@ -18,7 +18,7 @@ export function preciseControls(root,select,refresh){
     const frames=type==='frame';
     const review=type==='review';
     const compare=type==='compare';
-    const active=frames||review||compare||type==='choice';
+    const active=frames||review||compare||type==='choice'||type==='make';
     pair.hidden=a.disabled=b.disabled=!compare;
     reference.parentElement.hidden=reference.disabled=!review;
     box.hidden=!active;
@@ -26,7 +26,7 @@ export function preciseControls(root,select,refresh){
     if(!active)return {selection:{},valid:true};
     const need=compare?{type,optionA:clean(a),optionB:clean(b)}:review?{type,reference:reference.value.trim().replace(/\s+/gu,' ')}:frames?{type,frames:count.valueAsNumber,fps:fps.valueAsNumber}:{type};
     const job=preciseJob(need);
-    hint.textContent=compare?(job?'Describe what matters in the request. The specialist can choose A or B, or ask for a fact. The choice remains yours.':
+    hint.textContent=type==='make'?'Ask for one short item, up to 380 characters. Try a line of dialogue, a combat rule, a shot description or an ad. Download the draft on its own.':compare?(job?'Describe what matters in the request. The specialist can choose A or B, or ask for a fact. The choice remains yours.':
       'Give two different options, one line each. The specialist will weigh both against your request.'):review?'This one line stays fixed. The specialist explains risks and checks in words. Only numbers in the case can be cited.':!frames?'Describe the alternatives or constraint. You get one proposal and the trade-off. You decide.':
       job?'Frames 0–'+(need.frames-1)+' at '+need.fps+' fps. Name the event to time. The specialist can flag a missing cue.':
         'Count from frame 0. Enter 1–1,000,000 total frames and 1–240 fps with up to three decimal places.';
