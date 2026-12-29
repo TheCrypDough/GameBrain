@@ -18,6 +18,7 @@ import {printStage} from '../figure/stage-print.mjs';
 import {printActor} from '../figure/print.mjs';
 import {printCels} from '../cels/print.mjs';
 import {printPlanes} from '../multiplane/print.mjs';
+import {printChoices} from '../multiplane/game-export.mjs';
 import {printTake} from '../light-table/print.mjs';
 import {printReel} from '../manuscript/reel-print.mjs';
 import {importTake} from '../manuscript/reel-intake.mjs';
@@ -179,6 +180,13 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
       if(current)throw new StudioError('The local renderer is busy. Try again when it finishes.',409);
       current={key:job.key,done:0,total:1};
       try{return await printSprites(job,{browser,pageFor,env:checkBrowserEnvironment()});}
+      finally{current=null;}
+    },
+    async choices(job){
+      if(!ready)throw new StudioError('Enable the local browser renderer on the Studio host.',409);
+      if(current)throw new StudioError('The local renderer is busy. Try again when it finishes.',409);
+      current={key:job.key,done:0,total:1};
+      try{return await printChoices(job,{browser,pageFor,env:checkBrowserEnvironment()});}
       finally{current=null;}
     },
     async landscape(job){

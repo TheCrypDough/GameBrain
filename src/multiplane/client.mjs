@@ -1,3 +1,5 @@
+import {offerSettings} from '../workspace/guide-settings.mjs';
+import {shotSettings} from './choice.mjs';
 import {session,dragStage} from './session.mjs';
 import {artLayer,drawingLayer,gates,keyAt,limits,ordered,sample,uuid} from './model.mjs';
 import {monitor} from './frame.mjs';
@@ -59,6 +61,7 @@ function draw(){
   paint(canvas,shot,drawings,frame,camera);
   get('time').textContent=`${(frame/shot.fps).toFixed(2)} / ${(shot.frames/shot.fps).toFixed(2)} s`;
   get('bar').value=get('frame').value=frame;
+  library.playLink();
   get('ease').value=value.ease;
   get('unkey').disabled=frame===0||!keys.some(key=>key.frame===frame);
   get('key').disabled=keys.some(key=>key.frame===frame)||keys.length>=limits.keys;
@@ -216,6 +219,10 @@ root.inert=true;
 try{
   await library.init();
   refresh();transport();controls();
+  offerSettings(root,()=>{
+    const {shot,frame}=edit.state();
+    return shotSettings(shot,frame);
+  });
   get('controls').disabled=false;
   root.inert=false;
 }catch(error){

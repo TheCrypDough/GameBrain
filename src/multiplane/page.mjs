@@ -11,12 +11,12 @@ function sliders(prefix,rows){
 
 export function planesContent({project,view},e){
   const path='/studio/projects/'+project.id,desk=path+'/multiplane';
-  return `<div class="plane-desk" data-multiplane="${e(JSON.stringify(view))}" data-root="${path}">
+  return `<div class="plane-desk" data-guide-choices data-multiplane="${e(JSON.stringify(view))}" data-root="${path}">
     <div class="pl-row pl-head">
       <a class="pl-up" href="${path}/workspace">← ${e(project.title)}</a>
       <h1>Multiplane Studio</h1>
       <nav class="pl-row" aria-label="Animation"><a href="${path}/cels">Cel Studio</a>
-        <a href="#pl-movies">Export</a><a href="#pl-versions">Shots</a></nav>
+        <a data-pl="play-link" hidden>Hand control to a player</a><a href="#pl-movies">Export</a><a href="#pl-versions">Shots</a></nav>
     </div>
     <fieldset disabled data-pl="controls">
     <div class="pl-row pl-tools">
@@ -106,6 +106,7 @@ export function planesContent({project,view},e){
     <div class="pl-below">
       <div class="pl-panel" id="pl-movies">
         <div class="pl-row pl-between"><h2>Export</h2><button data-pl="still">Current frame PNG</button></div>
+        <small>To make the shot playable, save a take, find the frame where the player takes over and choose <b>Hand control to a player</b>.</small>
         <div data-pl="film" hidden>
           <p data-pl="film-status" role="status"></p>
           <small data-pl="film-format"></small>

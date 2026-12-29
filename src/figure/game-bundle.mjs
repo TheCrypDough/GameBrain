@@ -8,6 +8,9 @@ import {rollup} from '@rollup/wasm-node';
 
 const three=new URL(import.meta.resolve('three'));
 const modules=new Map([
+  ...['choice','model','plates','frame','offline','play'].map(name=>
+    ['multiplane/'+name+'.mjs',new URL('../multiplane/'+name+'.mjs',import.meta.url)]),
+  ...['model','paint'].map(name=>['cels/'+name+'.mjs',new URL('../cels/'+name+'.mjs',import.meta.url)]),
   ...['offline','trip','trip-controls','meeting','partner','escort','stride','traveller','traversal','compass','plan','scene','grid','mesh','light','surfaces','canopy']
     .map(name=>['landscape/'+name+'.mjs',new URL('../landscape/'+name+'.mjs',import.meta.url)]),
   ['environment/sampler.mjs',new URL('../environment-sampler.mjs',import.meta.url)],
@@ -37,7 +40,7 @@ const modules=new Map([
   ...['three.module.js','three.core.js'].map(file=>['cast/'+file,new URL(file,three)])
 ]);
 const job=await rollup({
-  input:({landscape:'landscape/offline.mjs',inside:'figure/inside-offline.mjs',quest:'quest/offline.mjs',voxel:'voxel/offline.mjs',life:'life/offline.mjs',shooter:'range/offline.mjs',stealth:'patrol/offline.mjs',levels:'levels/offline.mjs',
+  input:({multiplane:'multiplane/offline.mjs',landscape:'landscape/offline.mjs',inside:'figure/inside-offline.mjs',quest:'quest/offline.mjs',voxel:'voxel/offline.mjs',life:'life/offline.mjs',shooter:'range/offline.mjs',stealth:'patrol/offline.mjs',levels:'levels/offline.mjs',
     encounter:'encounter/offline.mjs',movement:'figure/game-client.mjs'})[workerData.game],
   plugins:[{
     name:'movement-player',
@@ -60,6 +63,6 @@ try{
     throw new Error('The game controller requires other files.');
   }
   const license=await readFile(new URL('../LICENSE',three),'utf8');
-  const code=((['levels','stealth'].includes(workerData.game)?'':'/* Three.js\n'+license+' */\n')+output[0].code).replace(/\r\n?/gu,'\n').replace(/<\/script/giu,'<\\/script');
+  const code=((['levels','stealth','multiplane'].includes(workerData.game)?'':'/* Three.js\n'+license+' */\n')+output[0].code).replace(/\r\n?/gu,'\n').replace(/<\/script/giu,'<\\/script');
   parentPort.postMessage(code);
 }finally{await job.close();}
