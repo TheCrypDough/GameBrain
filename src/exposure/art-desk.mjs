@@ -30,7 +30,7 @@ const sortFiles=new Intl.Collator('en',{numeric:true,sensitivity:'base'});
 const center=()=>({x:0,y:0,zoom:100});
 const firstUse=(pose,trial,art)=>trial.cells.find(cell=>sampleArt(art,trial,cell)?.pose===pose);
 
-export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written,alternate}){
+export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written,alternate,projectDrawings}){
   const at=name=>root.querySelector('[data-art-'+name+']');
   const shell=root.querySelector('[data-rl=shell]');
   const art=artwork(),track=at('track'),tray=at('tray'),image=at('image'),message=at('message');
@@ -53,6 +53,23 @@ export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written
   }
   const preview=registration({key,at,art,read,commit:changed,lock:()=>shell.disabled,
     selection:()=>({pose:list()[index],prior:list()[index-1],bg:track.value==='background'})});
+  const syncPins=projectDrawings?.(at,{pause,importOne});
+  function importOne(file,swap){
+    return busy(async()=>{
+      const old=list(),selected=old[index];
+      if(swap&&!selected||!swap&&track.value==='background'&&old.length)throw new Error('Check the active sequence again.');
+      const [added]=await decode([await file()],allArt(art).filter(item=>!swap||item!==selected));
+      if(swap){
+        const {x,y,zoom}=selected;
+        old[index]=Object.assign(added,{x,y,zoom});
+        release([selected]);
+      }else{
+        index=old.length;
+        art.tracks.set(track.value,[...old,added]);
+      }
+      changed();
+    });
+  }
   function dismiss(){
     pending=null;
     at('review').hidden=true;
@@ -93,6 +110,7 @@ export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written
       at('later').disabled=index===items.length-1;
       Array.from(thumbs.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
     }
+    syncPins?.({bg,count:items.length,index});
     preview();
   }
   function showSelected(){
@@ -161,7 +179,7 @@ export function artDesk(root,{key,pause,read,refresh,jump,apply,download,written
     if(shell.disabled)return;
     pause();
     shell.disabled=true;
-    try{await work();}
+    try{await work();return true;}
     catch(error){message.textContent=error.message||'Could not load the pictures.';}
     finally{shell.disabled=false;}
   }
