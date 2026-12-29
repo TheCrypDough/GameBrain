@@ -15,7 +15,7 @@ const status=el('status'),idle=status.textContent;
 const initial=JSON.stringify(data);
 const undo=[],redo=[];
 const team=directTeam({root,data,saved:credits,offers,refresh:()=>{undo.length=redo.length=0;sync();}});
-const dirty=()=>initial!==JSON.stringify(data)||team.dirty();
+const dirty=()=>initial!==JSON.stringify(data)||team.dirty()||root.hasAttribute('data-sounds-changed');
 
 function fail(issue){el('error').textContent=issue;}
 function display(){
@@ -83,7 +83,7 @@ box('vox').onclick=()=>{
   const link=document.createElement('a');link.href=url;link.download='GameBrain-island.vox';link.click();
   setTimeout(()=>URL.revokeObjectURL(url),10000);
 };
-connectLevel(root,{data,team,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,pause:game.pause,
+connectLevel(root,{soundChange:display,data,team,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,pause:game.pause,
   imported(){undo.length=redo.length=0;team.changed([],true);sync();}
 });
 display();

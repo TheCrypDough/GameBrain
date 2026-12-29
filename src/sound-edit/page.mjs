@@ -98,6 +98,13 @@ export function soundEdit(view,e){
             <a data-se-saved target="_blank" rel="noopener" hidden>Open pinned WAV →</a>
           </form>
           <p>Pin sends just the mix and title to your private project. Check rights and credits before release.</p>
+          <div class="se-flex" data-se-for-game hidden>
+            <label>Use the mix on an action<select data-se-game>
+              ${(view.levels??[]).map(row=>`<option value="${base}/levels/${row.id}">${e(row.title)} · v${row.version}</option>`).join('')}
+              ${[['','platformer'],['stealth','stealth level'],['shooter','first-person level'],['quest','quest'],['life','household'],['voxel','island']].map(([k,label])=>`<option value="${base}/levels${k?'?genre='+k:''}">New ${label}</option>`).join('')}
+            </select></label>
+            <a target="_blank" rel="noopener" data-se-to-level>Set action sounds ↗</a>
+          </div>
           ${view.canPrint?`<div class="se-print">
             <h3>Movie with sound</h3>
             <p data-se-plan></p>

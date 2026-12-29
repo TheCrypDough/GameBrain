@@ -173,6 +173,11 @@
     ['Tune a jump', 'In Movement try a different speed or peak and turn on the jump guide. The dotted arc assumes a full jump with no obstacles. Test the real landing.', '[data-lv-tab="motion"], [data-lv-screen]'],
     ['Work with a team', 'Use Platformer team to ask for a route, physics and controls. Keep the proposals that play well. Save the level for an offline game or a private revision.', '[data-ac-team] summary, [data-lv-save], [data-lv-fork]']
   ]);
+  if (find('[data-cue-edit]')) add('Play a sound on an action', [
+    ['Choose the event', 'Open Action sounds. Start with a successful action or a decision whose result you want the player to notice.', '[data-cue-edit] summary'],
+    ['Give it a sound', 'Open Sound edit to shape and pin a short mix, then refresh sounds here. Pick a mix and write the caption a player needs with the volume down.', '[data-cue-choice], [data-cue-text]'],
+    ['Try both ways', 'Turn Action sounds on. Try the move twice. Turn the sound off and check whether the caption is enough. Save the level to keep the assignments.', '[data-cue-power], [data-lv-save], [data-lv-fork]']
+  ]);
   if (find('[data-encounter]')) add('Teach an encounter', [
     ['Start slowly', 'Choose Half speed and press Play. Moving arrows show which lanes are about to be hit. The first warning gives you 30 extra frames.', '[data-ec-speed]'],
     ['Dodge or guard', 'Change lanes before the signal reaches you, or guard during the last part of the warning. A lit counter button means you can answer the attack.', '[data-ec-buttons]'],

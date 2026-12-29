@@ -17,7 +17,7 @@ const q=k=>root.querySelector('[data-q-'+k+']');
 const status=el('status'),idle=status.textContent;
 const team=directTeam({root,data,saved:credits,offers,refresh:sync});
 const original=JSON.stringify(data);
-const dirty=()=>original!==JSON.stringify(data)||team.dirty();
+const dirty=()=>original!==JSON.stringify(data)||team.dirty()||root.hasAttribute('data-sounds-changed');
 
 function fail(issue){
   el('error').textContent=issue;
@@ -110,7 +110,7 @@ function carry(id){
   if(!moves.length)return;
   try{sessionStorage.setItem(keyFor(id),JSON.stringify({moves,until:Date.now()+120000}));}catch{}
 }
-connectLevel(root,{data,team,carry,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,pause:game.pause,
+connectLevel(root,{soundChange:state,data,team,carry,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,pause:game.pause,
   imported(){team.changed([],true);sync();}
 });
 sync();

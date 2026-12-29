@@ -24,9 +24,10 @@ export function playtest(root,data,leave,getCast=()=>null){
     layout,problem,begin,hz,actionKey:'jump',actions,explain,
     displayGame:context=>displayGame(context,getCast()),
     step(run,input){
-      step(run,input);
+      const jumped=step(run,input);
       const cast=getCast();
       if(cast)advanceAction(run,cast.slots);
+      return jumped;
     },
     inputFor(held,press){
       return {axis:Number(held.has('right'))-Number(held.has('left')),press,held:held.has('jump')};

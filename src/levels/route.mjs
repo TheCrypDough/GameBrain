@@ -1,3 +1,4 @@
+import {gameSounds,cueChoices} from './sound-cues.mjs';
 import {servePlayer} from './player-route.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {serveRun} from './team-play-route.mjs';
@@ -11,12 +12,12 @@ import {levelModel} from './scenery-route.mjs';
 import {levelContent} from './page.mjs';
 import {levelKind,genreOf} from './kinds.mjs';
 
-export async function platformHTML(settings,art=null){
+export async function platformHTML(settings,art=null,sounds=null){
   const {readLevel,problem,layout,player}=levelKind(genreOf(settings));
   const data=readLevel(settings);
   const issue=problem(layout(data));
   if(issue)throw new StudioError(issue,409);
-  return standalone(player,escape=>levelContent({view:{data,art},portable:true},escape),genreOf(data));
+  return standalone(player,escape=>levelContent({view:{data,art,sounds},portable:true},escape),genreOf(data));
 }
 
 // Open a new level with the held and moving actions linked to the same
@@ -33,6 +34,8 @@ function startingActions(drawing,move,rest){
 export async function serveLevel([,p,id,action,before],tools){
   const {request,response,store,query,page,render,reply,formData,check}=tools;
   const project=store.project(p),book=store.levels,workflow=query.get('from');
+  if(!id&&!before&&request.method==='GET'&&query.size===1&&query.get('mixes')==='1')
+    return reply(response,{catalog:cueChoices(store,p).catalog});
   if(!id&&!before&&query.size===1&&query.has('tryTeams'))return serveRun(p,project,tools);
   const cast=query.get('cast');
   if(!id&&!before&&query.size===1&&(query.has('designer')||query.has('actions')||query.has('morePlayers')||
@@ -49,9 +52,11 @@ export async function serveLevel([,p,id,action,before],tools){
     if(request.method!=='GET')throw new StudioError('Download the kit from a saved level.',405);
     const take=book.open(p,id);
     const art=await gameArt(store,p,take.actor,tools.libraryFiles);
-    return downloadCourse(response,{...take,art},await platformHTML(take.data,art),check);
+    const sounds=await gameSounds(store,p,take,tools.libraryFiles,check);
+    return downloadCourse(response,{...take,art,sounds},await platformHTML(take.data,art,sounds),check);
   }
-  if(action)return releaseGame(p,id,action,tools,{game:async saved=>platformHTML(saved.data,await gameArt(store,p,saved.actor,tools.libraryFiles)),book,filename:'GameBrain-level.html'});
+  if(action)return releaseGame(p,id,action,tools,{game:async saved=>platformHTML(saved.data,
+    await gameArt(store,p,saved.actor,tools.libraryFiles),await gameSounds(store,p,saved,tools.libraryFiles,check)),book,filename:'GameBrain-level.html'});
   if(request.method==='GET'){
     if(before)return reply(response,book.page(p,Number(before)));
     const start=pitch?levelStart(store.studioIdea(p),project.media):null;
@@ -69,6 +74,7 @@ export async function serveLevel([,p,id,action,before],tools){
     view.built=id?book.built(p,id):null;
     view.canBuild=!!tools.webBuilds;
     view.canPin=!!tools.libraryFiles;
+    if(tools.libraryFiles||view.saved?.sounds)view.cueDeck=cueChoices(store,p,view.saved);
     view.model=id?store.library.levelSets.source(p,id):null;
     return page(response,render({project,view}));
   }

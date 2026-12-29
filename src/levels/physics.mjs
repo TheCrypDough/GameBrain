@@ -97,7 +97,8 @@ export function step(r,{axis=0,press=false,held=false}={}){
   r.flash=Math.max(0,r.flash-1);
   if(press)r.press=r.data.buffer+1;
   if(r.onFloor)r.edge=r.data.edge+1;
-  if(r.press>0&&r.edge>0){
+  const jumped=r.press>0&&r.edge>0;
+  if(jumped){
     r.vy=-r.physics.launch;
     r.press=0;r.edge=0;r.onFloor=false;r.carry=null;
   }
@@ -116,4 +117,5 @@ export function step(r,{axis=0,press=false,held=false}={}){
     r.trail.push([r.x,r.y]);
     if(r.trail.length>48)r.trail.shift();
   }
+  return jumped;
 }

@@ -1670,6 +1670,16 @@ Export the graded PNG, a 33³ display RGB .cube color table or the full look fil
 
 Studio schema 172 adds project look versions and choices. A project starts without an active direction. Keep the previous stopped backup for use with older Studio versions.
 
+### Action sounds
+
+Pin a stereo mix in [Sound edit](#sound-edit). Use **Set action sounds** to pick a recent level or start any of the six game types. In an existing level, open **Action sounds** and choose **Refresh sounds** to see new pins without reloading your draft.
+
+1. Pick the action that warrants feedback. A platformer can respond to an accepted jump, a landing or a pickup. A quest can mark a decision. A household can mark a missed meeting. The game advances even if an audio device is unavailable.
+2. Pick a mix and type a short caption. A blank caption uses the event label. **Listen** previews the track. **Action sounds on** loads the chosen WAVs for play. Captions can stay on independently. Clearing the selection removes that assignment.
+3. Test both the success and a near miss. A blocked move should stay quiet. Seek and rewind do not replay effects. Check the sound before adding a cinematic on the same action.
+4. Save the level. A version stores exact project pins. Removed pins must be restored or replaced before a new build. Assign up to eight events and 30 seconds of distinct stereo mixes. Each recording includes all audible voices, not just the contact. Check credits and permission before exporting.
+5. **Offline game** includes the assigned WAVs and captions with no source names or private notes. **Web + Godot project** also provides the WAVs under godot/ and a sounds.json map for engine import. The separate level JSON omits the sound choices.
+
 ### Sound edit
 
 Open **Content Studio → Sound edit**. A pinned movie is a muted timing guide. For a printed Light table action, **Add sound** opens that movie at the take’s frame rate. The [sound team](#finish-sound-for-film-and-play) has a direct link from a saved workflow. The proposal panel keeps each completed run separate and labels your fixed choices.

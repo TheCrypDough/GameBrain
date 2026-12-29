@@ -38,6 +38,7 @@ function updateButtons(){
   get('time').disabled=scene.frames===1;
   get('edit').hidden=!any;get('empty').hidden=any;
   if(get('saved'))get('saved').hidden=pinned?.edit!==scene;
+  if(get('for-game'))get('for-game').hidden=pinned?.edit!==scene;
   print.update();
 }
 function showTrack(){
@@ -246,6 +247,8 @@ if(get('pin'))get('pin').onsubmit=async event=>{
       throw new Error(file?.error||'Could not verify the pin. Check the Library or retry the same mix.');
     pinned={edit:submitted,versionId:file.versionId,title};
     output.href='/studio/library/assets/'+file.assetId+'#version-'+file.versionId;
+    const link=()=>{get('to-level').href=get('game').value+'#action-sounds/'+file.versionId;};
+    get('game').onchange=link;link();
     tell(pinned.edit===scene?'Stereo WAV pinned. Add it to a cut, or save the editable session separately.':'Earlier mix pinned. Your latest changes are still on this device.');
   }catch(error){tell(error.message);}
   finally{pinning=false;updateButtons();}

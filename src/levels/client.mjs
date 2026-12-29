@@ -54,7 +54,7 @@ function draw(){
 }
 function sync(){
   if(checked!==current)cancelSearch();
-  dirty=current!==saved;
+  dirty=current!==saved||root.hasAttribute('data-sounds-changed');
   const missing=casting?.selection()&&!casting.cast();
   status.textContent=dirty?'Unsaved edits':idle;
   if(el('save'))el('save').disabled=!!missing||!!previous&&!dirty;

@@ -16,6 +16,13 @@ export async function downloadCourse(response,take,html,recheck){
   const documents={'index.html':html,'level.json':json(portable)};
   const plan=genre==='quest'?questFiles:genre==='life'?householdFiles:genre==='voxel'?islandFiles:genre==='shooter'?courseFiles:boardFiles;
   const {path,profile,files,assets}=await plan(take,layout(data),portable.level);
+  if(take.sounds){
+    const {actions,clips}=take.sounds;
+    const sounds=actions.map(({clip,event,caption})=>({event,caption,file:'cue-'+(clip+1)+'.wav'}));
+    clips.forEach((clip,i)=>{assets['godot/cue-'+(i+1)+'.wav']=Buffer.from(clip,'base64');});
+    profile.sounds=sounds;
+    documents['godot/sounds.json']=json({version:1,sampleRate:48000,channels:2,actions:sounds});
+  }
   documents['godot/course.json']=json(profile);
   for(const file of files){
     const [name,sourceName=name]=Array.isArray(file)?file:[file];
