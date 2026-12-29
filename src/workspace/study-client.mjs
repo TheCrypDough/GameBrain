@@ -1,5 +1,5 @@
 import {requestId} from '../studio-request.mjs';
-import {reviewCrew} from './study-crew-client.mjs';
+import {reviewCrew,visitAssignment} from './study-crew-client.mjs';
 import {editRequest} from './study-edit-client.mjs';
 
 // Both editors keep a private draft until the owner has seen the exact
@@ -94,7 +94,13 @@ export function studyReview(root,info,current,kinds){
       if(record?.request!==request||typeof record.id!=='string'||record.id===info.id||
         !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(record.id))throw new Error('No matching receipt. Try again to check for this save.');
       dirty=false;
-      location.assign(root.dataset.back.slice(0,-info.id.length)+record.id);
+      const link=visitAssignment(root,info,record,notice,'Open assignment');
+      if(link){
+        saving=false;
+        get('shell').disabled=false;
+        save.disabled=true;
+        link.focus({preventScroll:true});
+      }
     }catch(error){
       notice.textContent=error instanceof TypeError||error.name==='SyntaxError'||error.name==='TimeoutError'?
         'Could not confirm the save. Try again with the same settings.':error.message;

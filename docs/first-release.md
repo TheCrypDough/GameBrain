@@ -595,6 +595,16 @@ Try **Animate titles people can read**. Enter your own words and set the shot to
 - **Save a project take** keeps rendered pictures and holds in the project Library when it is available. Open the take in **Light Table** to adjust the timing, print an MP4 or prepare motion for a game.
 - **Review handoff** shows exactly which two choices will be fixed for the specialist. Inspect the other choices and optional team connections. Save a new assignment, then review the team before starting it. Earlier versions stay available. Saving a take and saving a team assignment are independent.
 
+#### Animate your drawings and rendered frames
+
+In a timing sheet, open **Use your own artwork**. Add numbered PNG, JPEG or WebP pictures. Choose **Whole shot** for the sequence or select one phase to override it. A **Backdrop** fills the screen. With artwork loaded, an empty phase shows the backdrop or transparency. The sheet’s timing determines which exposures repeat or skip a picture. Check the unused count before exporting.
+
+Select a picture and expand **Frame this picture**. Drag it, set its position or zoom, and overlay the previous drawing to line up a point that should stay still. The overlay stays out of every export. On a pixel sheet the sprite strip keeps transparency and leaves out the backdrop. Keep the matching atlas JSON for the pivot and holds.
+
+**Save editable shot** includes even unused pictures, placement, the current settings and text. Keep that .gbshot file private. Use **Save both timings** to include both sets of settings and text. When reopening the shot, you can restore A and B or use the pictures alone. It contains prepared images up to 1280 pixels on the longer side. Keep full-size originals separately. To try a specialist’s timing, open the proposed version and load the shot with **Use pictures only**. Comparing versions uses the same pictures on both sides. Ask the team about the visible settings. The team cannot see your pictures.
+
+For a flattened film take choose **Download .gbframes**, or **Save a project take** to send the rendered images and holds to the project Library. An assignment or edit request saves no artwork. Its link opens separately so you can keep editing in this tab.
+
 #### Carry motion between devices
 
 On any exposure sheet choose **Download blank offline editor**. Open the downloaded HTML file in a browser that can run local scripts. The seven thumbnails switch between separate drafts on this page. It contains the editor and the original examples. No project, private brief or sign-in travels with it.

@@ -2,6 +2,22 @@ import {requestId} from '../studio-request.mjs';
 import {preciseJob} from './precise.mjs';
 import {alternatives} from './study-options.mjs';
 
+// Leaving a motion editor would discard artwork that lives only in the tab.
+export function visitAssignment(root,info,record,notice,label){
+  const url=root.dataset.back.slice(0,-info.id.length)+record.id;
+  if(!root.hasAttribute('data-xs-pictures')){
+    location.assign(url);
+    return;
+  }
+  const link=document.createElement('a');
+  link.href=url;
+  link.target='_blank';
+  link.rel='noopener';
+  link.textContent=label+' ↗';
+  notice.replaceChildren('Saved privately. Your artwork stays here. ',link);
+  return link;
+}
+
 const uuid=id=>typeof id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(id);
 function label(container,id,name,checked){
   const row=document.createElement('label'),box=document.createElement('input');

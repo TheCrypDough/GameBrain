@@ -255,5 +255,16 @@ export function variationDesk(root,fields,read,apply,form,screen){
     panel.hidden=quick.hidden=false;
     apply(pair[active]);
   }
-  return {sync,resume,paint:screens.paint};
+  function alternate(){
+    const current=read();
+    return pair&&current&&differences(fields,current.settings,pair[other()]).length?
+      {side:active,other:{...pair[other()]}}:null;
+  }
+  function restorePair(current,alternate){
+    active=alternate.side;
+    pair={[active]:{...current},[other()]:{...alternate.other}};
+    start.hidden=true;
+    panel.hidden=quick.hidden=false;
+  }
+  return {sync,resume,alternate,restorePair,paint:screens.paint};
 }

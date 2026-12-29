@@ -1,6 +1,6 @@
 import {referencePicker} from './editor-references-client.mjs';
 import {requestId} from '../studio-request.mjs';
-import {submit} from './study-crew-client.mjs';
+import {submit,visitAssignment} from './study-crew-client.mjs';
 
 // The extra invitations are a draft. Each person gets an independent
 // assignment after the creator sees the complete request in Canvas.
@@ -185,7 +185,7 @@ export function editRequest(root,info,read,markSaved){
     dirty=false;
     markSaved();
     status.textContent='Saved a private assignment.';
-    location.assign(root.dataset.back.slice(0,-info.id.length)+record.id);
+    return visitAssignment(root,info,record,status,'Open edit request');
   });
   return {sync,busy:()=>busy,dirty:()=>dirty};
 }

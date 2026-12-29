@@ -66,6 +66,12 @@
   const settings = ['Find a working client', 'Open Providers & models from the project team. Check ChatGPT through Codex, Claude through Claude Code or Google through Antigravity. Refresh after signing in on the host. A listed model still needs a successful reply.', '.provider-strip, a[href$="/providers"], a[href$="/team"]'];
   const scope = ['Choose one owner', 'Give one person the decision and a second person the test. Name the revision, what must stay the same and when to stop. Check whether dispatch is held.', '#scope, #organization, a[href$="/team"], a[href$="/missions"]'];
 
+  if (find('[data-art]')) add('Animate your own pictures', [
+    ['Choose a sequence', 'Open Use your own artwork. Add numbered drawings for the whole shot, then choose a phase to replace just that action. Try a separate backdrop.', '[data-art] > summary'],
+    ['Line up a pose', 'Select a thumbnail and open Frame this picture. Drag it or type the placement. Overlay the preceding picture to align the feet or a contact point.', '[data-art-framing] > summary, [data-art] > summary'],
+    ['Keep an editable copy', 'A .gbshot includes every loaded picture and the active timing. Keep it private. Use pictures only brings your drawings onto a different timing without changing the controls.', '[data-art-write], [data-art] > summary'],
+    ['Choose the output', 'The project take saves rendered pictures to the Library. For games, the pixel sheet exports a transparent sprite strip and matching atlas. The crew receives settings without pictures.', '[data-rl=take]']
+  ]);
   if (find('[data-edit]')) add('Ask for one change', [
     ['Start with a choice', 'Set the controls first. Ask for an edit shows changes the editor can try. A specialist can choose one or ask for input.', '[data-ed=open], [data-ed=role]'],
     ['Bring a detail', 'With a saved sheet or crew reply, open Use a crew reply or sheet. Check only the lines each invited person should see. The credits travel with them.', '[data-ed=references]:not([hidden]) summary, [data-ed=goal], [data-ed=open]'],

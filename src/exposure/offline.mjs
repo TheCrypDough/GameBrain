@@ -7,11 +7,11 @@ const tracks=[...root.querySelectorAll('[data-choice]')];
 const desks=new Map(),dirty=new Set();
 const canvas=document.createElement('canvas');
 let current;
-function thumbnail(tab,trial){
+function thumbnail(tab,trial,art){
   const image=tab.querySelector('canvas');
   const middle=trial.phases.length>1?1:0;
   const stills=trial.cells.filter(c=>c.phase===middle);
-  paint(canvas,tab.dataset.choice,trial,stills[Math.floor(stills.length/2)]);
+  paint(canvas,tab.dataset.choice,trial,stills[Math.floor(stills.length/2)],false,art);
   const c=image.getContext('2d');
   const zoom=Math.min(image.width/canvas.width,image.height/canvas.height);
   const w=canvas.width*zoom,h=canvas.height*zoom;
@@ -29,7 +29,7 @@ function review(panel,{key},read){
   }
   return {
     busy:()=>false,
-    review(){
+    review(art){
       notes.replaceChildren();
       const trial=read();
       if(!trial)return;
@@ -38,8 +38,9 @@ function review(panel,{key},read){
         p.textContent=value;
         notes.append(p);
       }
-      thumbnail(tab,trial);
+      thumbnail(tab,trial,art);
     },
+    written(){mark(false);},
     reset(){mark(false);},
     changed(){mark(true);}
   };

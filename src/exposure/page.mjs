@@ -35,6 +35,63 @@ export function exposurePage(info,base,e){
 }
 
 // The portable editor has no assignment, project links, team data or writer.
+function artDesk(){
+  return `<details class="xs-art" data-art>
+    <summary>Use your own artwork <span data-art-count></span></summary>
+    <p>Set the timing with your own drawings, renders or photos. Add them in numbered order to the whole shot or a single phase. A phase takes priority. The backdrop fills the screen.</p>
+    <label>Where to use the pictures<select data-art-track></select></label>
+    <div class="xs-buttons">
+      <input type="file" hidden accept="image/png,image/jpeg,image/webp" multiple data-art-image>
+      <button type="button" data-art-add>Add pictures</button>
+      <button type="button" data-art-replace hidden>Replace sequence</button>
+    </div>
+    <small>PNG, JPEG or WebP · up to 48 stills including the backdrop. Prepared images fit within 1280 pixels.</small>
+    <div data-art-tray hidden>
+      <div class="xs-thumbs" data-art-thumbs role="group" aria-label="Pictures in this sequence"></div>
+      <div class="xs-buttons">
+        <button type="button" data-art-earlier>Move earlier</button>
+        <button type="button" data-art-later>Move later</button>
+        <button type="button" data-art-remove>Remove picture</button>
+      </div>
+      <details data-art-framing>
+        <summary>Frame this picture</summary>
+        <p>Drag to move this picture or use the values below. The overlay is for alignment only.</p>
+        <div class="xs-registration">
+          <canvas data-art-place width="480" height="270" role="img" aria-label="Selected picture and backdrop"></canvas>
+        </div>
+        <label class="rl-check"><input type="checkbox" data-art-ghost>Overlay previous picture</label>
+        <div class="xs-adjust">
+          <label>Across %<input type="number" min="-100" max="100" data-art-x></label>
+          <label>Down %<input type="number" min="-100" max="100" data-art-y></label>
+          <label>Zoom %<input type="number" min="25" max="400" data-art-zoom></label>
+        </div>
+        <button type="button" data-art-center>Reset framing</button>
+      </details>
+    </div>
+    <label data-art-fit-label>Foreground sizing<select data-art-fit>
+      <option value="contain">Fit the image</option><option value="cover">Fill and crop</option>
+    </select></label>
+    <p data-art-usage></p>
+    <input type="file" hidden data-art-file accept=".gbshot">
+    <div class="xs-buttons">
+      <button type="button" data-art-write>Save editable shot</button>
+      <button type="button" data-art-both hidden>Save both timings</button>
+      <button type="button" data-art-read>Open shot</button>
+    </div>
+    <div data-art-review hidden>
+      <strong>Replace pictures in this sheet?</strong>
+      <p data-art-preview></p>
+      <div class="xs-buttons">
+        <button type="button" data-art-only>Use pictures only</button>
+        <button type="button" data-art-apply>Use pictures and timing</button>
+        <button type="button" data-art-cancel>Cancel</button>
+      </div>
+    </div>
+    <p role="status" data-art-message></p>
+    <small>Pictures stay in this tab until you export or save a project take. An editable .gbshot includes all loaded pictures, even unused ones, framing and the active timing settings including text. Both A and B use the same pictures. Choose Save both timings to include both sets of controls and text. The team gets no pictures.</small>
+  </details>`;
+}
+
 export function motionDesk(info,base,e){
   const {key,brief,name,saved}=info;
   const sheet=sheets[key];
@@ -65,6 +122,7 @@ export function motionDesk(info,base,e){
         </div>
         </div>
         <div class="xs-files">
+        ${artDesk()}
         <details>
           <summary>Inspect the exposures</summary>
           <p class="rl-note">The first frame is zero. A held picture counts once even when it stays on screen for several frames.</p>
@@ -88,8 +146,9 @@ export function motionDesk(info,base,e){
       <section class="rl-inputs">
         <div class="rl-row"><h2>${saved?'Saved timing':'Shape the shot'}</h2>
           <button type="button" class="xs-reset" data-rl="reset">${info.baseline?'Reset to original':saved?'Revert':'Reset'}</button></div>
-        <p class="rl-note">${saved?'Adjust a copy. Your saved exposure sheet stays intact.':
+        <p class="rl-note xs-demo-help">${saved?'Adjust a copy. Your saved exposure sheet stays intact.':
           'The preview uses original stand-ins. Change the timing and compare the result.'}</p>
+        <p class="rl-note xs-art-help">Both versions use your artwork. Timing controls set the holds. The team reviews the text and settings only. Save an editable shot to keep the pictures.</p>
         ${variationPanel(base)}
         <div class="rl-fields">${sheet.fields.map(control).join('')}</div>
         <p data-rl="error" role="alert"></p>
