@@ -184,7 +184,8 @@ export function producerContent(desk,base,e){
   const review=mode==='mission';
   return `<section class="ln-view">
     <a href="${base}/workspace/lineups?open=${lineup.id}">← ${e(lineup.title)}</a>
-    ${desk.parent?`<a href="?crew=${desk.parent.id}">All departments · ${e(desk.parent.title)}</a>`:''}
+    ${desk.parent?`<div class="ws-line"><a href="?crew=${desk.parent.id}">All departments · ${e(desk.parent.title)}</a>
+        <a href="?desk=${desk.parent.id}">Crew desk</a><a href="?leads=${desk.parent.id}">Lead reviews</a></div>`:''}
     <div class="ws-line ws-between">
       <h1>Producer room</h1>
       <div class="ws-line"><a href="${base}/providers">Models</a>
