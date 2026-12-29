@@ -12,7 +12,10 @@ import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 import {googleImageSpecialist} from '../src/google-image-runner.mjs';
 import {lookBrief,mixGrade,startingLook,techniques,worlds,readLook} from '../src/look/profiles.mjs';
+import {lookReviews} from '../src/look/crew.mjs';
 import {productions} from '../src/look/passes.mjs';
+import {lookPass,styleSeats,suggestedPass} from '../src/look/ensemble.mjs';
+import {workflows} from '../src/workspace/workflows.mjs';
 import {studioWorkReview} from '../src/creative-review.mjs';
 import {findSpecialist,specialistNamed,specialistTeams,specialistConsultant} from '../src/specialist-roster.mjs';
 import {studioLead} from '../src/lead-review.mjs';
@@ -236,6 +239,50 @@ test('adjust a private frame, save, export, reopen and explicitly add the brief 
   assert.deepEqual(errors,[]);
 });
 
+test('the combined team follows the two weighted techniques and the world on that version',()=>{
+  const variants=Object.keys(techniques);
+  for(const primary of variants){
+    const base=startingLook(primary);
+    assert.equal(styleSeats(base).length,1);
+    assert.ok(lookPass(suggestedPass(base),base).jobs.some(([id])=>id===styleSeats(base)[0].role));
+    for(const accent of variants)for(const world of Object.keys(worlds)){
+      const look={...base,accent,world,mix:accent===primary?0:50,direction:'D'.repeat(480),avoid:'V'.repeat(240)};
+      const seats=styleSeats(look);
+      const entry={version:7,id:'test',look};
+      const review=lookReviews.lookblend.view({looks:{open:()=>entry}},'p','test');
+      assert.equal(seats.length,1+Number(primary!==accent)+Number(world!=='free'));
+      if(seats.length>1)assert.equal(suggestedPass(look),'blend');
+      assert.equal(review.version,7);
+      assert.ok(review.question.length<=1600&&review.direction.length<=1600,primary+'/'+accent+'/'+world);
+      assert.ok(review.direction.includes(look.direction)&&review.direction.includes(look.avoid));
+      assert.doesNotMatch(review.question,/DDDDDD|VVVVVV/);
+      assert.equal(review.crew.length,seats.length+2);
+      assert.equal(new Set([review.lead,...review.crew]).size,review.crew.length+1);
+      for(const {part,role,key} of seats){
+        assert.ok(workflows.get(key).jobs.some(([id])=>id===role),key);
+        assert.ok(reviewPart(review,review.question,role).ask.includes(part));
+        assert.ok(reviewPart(review,review.direction,role).shared.includes(look.avoid));
+      }
+    }
+  }
+});
+
+test('a blend stays on the source look after changing the project direction',async t=>{
+  const {s,p,q}=await host(t);
+  const look={...proposal(),accent:'cutout',mix:30};
+  const firstLook=s.looks.save(p,{...first(),look});
+  const subject='lookblend.'+firstLook.active.id;
+  const review=studioWorkReview(s,p,subject);
+  assert.deepEqual(review.crew.slice(0,3),['anime-episode-director','paper-cutout-animator','futurist-designer']);
+  assert.ok(review.question.includes('Anime · 70% / Paper cutout · 30%'));
+  assert.ok(!review.question.includes(look.direction));
+  assert.ok(review.link.endsWith('#blend'));
+  assert.throws(()=>studioWorkReview(s,q,subject),{status:404});
+  s.looks.save(p,{...first(),base:firstLook.base,look:{...startingLook('pixel'),name:'New choice'}});
+  assert.deepEqual(studioWorkReview(s,p,subject),review);
+  assert.equal(s.missions.list(p,10).length,0);
+});
+
 test('a phone creator chooses a look crew and drafts the ordered discussion on its own version',
   {skip:!browser,timeout:35000},async t=>{
   const {s,p,cookie,origin,path,state}=await host(t);
@@ -252,8 +299,22 @@ test('a phone creator chooses a look crew and drafts the ordered discussion on i
   const el=k=>ui.locator('[data-'+k+']');
   await ui.goto(origin+path);
   await ui.locator('[data-pane=crew]').tap();
-  assert.equal(await el('crew-title').innerText(),productions.cel.goal);
+  assert.equal(await el('crew-title').innerText(),lookPass('blend',proposal()).goal);
+  assert.equal(await el('artists').locator('div').count(),2);
+  assert.equal(await el('artists').locator('a').first().getAttribute('href'),path.replace(/\/look$/u,'')+'/team/anime-episode-director');
+  assert.equal(await el('artists').locator('a').last().getAttribute('target'),'_blank');
+  assert.ok((await el('handoff').getAttribute('href')).endsWith('lookblend.'+firstLook.active.id));
+  assert.ok(!await el('crew-seats').isVisible());
+  await el('team-count').tap();
+  assert.equal(await el('crew-seats').locator('li').count(),5);
+  const to=await el('handoff').getAttribute('href');
+  await ui.goto(origin+path+'/'+firstLook.active.id+'#blend');
+  assert.ok(await el('artists').isVisible());
+  assert.equal(await el('handoff').getAttribute('href'),to);
+  assert.equal(await el('production').inputValue(),'blend');
+  assert.equal(s.missions.list(p,10).length,0);
   await el('production').selectOption('creature');
+  assert.ok(await el('artists').isHidden());
   const subject='lookcreature.'+firstLook.active.id;
   const draft=studioWorkReview(s,p,subject);
   assert.ok((await el('handoff').getAttribute('href')).endsWith(subject));

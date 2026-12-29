@@ -550,6 +550,15 @@ Review the suggested fixed wording. It keeps the moves, observations or teaching
 
 **Save assignment** records the chosen prefix and creates private work without dispatching it. Open **Replay this playtest** to inspect each step, or watch from the beginning. The replay checks the moves against that version’s rules. It cannot prove what an outside player saw, why they chose a move or whether a team’s suggestions will work. Downloaded games contain no review channel.
 
+#### Meet the crew for a saved look
+
+In **Look Studio → Style**, choose a base technique. Try **Anime** with **Paper cutout** at 30% and set the world to **Futurism**. Switch to **Crew**. The Anime Episode Director protects the drawing and timing, the Paper Cutout Animator proposes an overlap and the Futurist Designer connects a useful object to the setting. A color specialist and a readability specialist check the result under the Creative Direction Lead. Turning the mix down to zero releases the accent artist.
+
+Choose a name for a private conversation or **Team** to inspect that person’s workflow in a separate tab. These links open the usual tools with no notes attached. For the combined brief, **Save this version** and choose **Discuss in Canvas**. Review the team and message before sending. The standard question includes the saved settings and proposed work. Sharing the written direction is optional. Later edits cannot move this discussion to a different version.
+
+**All assignments** shows each job and the person responsible for it. Use **Download crew sheet** for a printable copy that includes your written direction and exclusions. It leaves out the source frame.
+
+
 #### Choose a visual style team
 
 In **Workspace**, try “Direct an anime cut”, “Design a future city” or “Animate a paper cutout”. Choose **Crew** to inspect the five assignments and their lead. In **Team lineups → Start with a result**, look under **Visual styles** to add someone upstream and a reviewer at the end. To work one-on-one, find the individual in **Studio team** or type **@** followed by their name in project search.

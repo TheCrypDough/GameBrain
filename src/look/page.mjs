@@ -139,7 +139,11 @@ export function lookContent({project,images,view,crew,from},e){
           <p data-crew-note></p>
           <button data-save-crew>Save this version</button>
           <a class="action" data-handoff hidden>Discuss in Canvas →</a>
-          <ol class="lk-people" data-crew-seats></ol>
+          <nav class="lk-artists" data-artists aria-label="Specialists for this look"></nav>
+          <details class="lk-all" data-all-assignments>
+            <summary data-team-count>All assignments</summary>
+            <ol class="lk-people" data-crew-seats></ol>
+          </details>
           <strong>Check together</strong>
           <p data-test></p>
           <button data-sheet>Download crew sheet</button>

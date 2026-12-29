@@ -1,4 +1,5 @@
-import {productions,suggestedPass} from './passes.mjs';
+import {productions} from './passes.mjs';
+import {lookPass,suggestedPass,mixedTitle,styleSeats} from './ensemble.mjs';
 import {visualPlan,controls,stops} from './profiles.mjs';
 
 function node(tag,text){
@@ -9,7 +10,8 @@ function node(tag,text){
 export function direct(root,get,look,download){
   const names=JSON.parse(get('crafts').dataset.crafts),project=root.dataset.root.slice(0,-5);
   const choice=get('production'),list=get('crew-seats'),handoff=get('handoff');
-  let chosen,record;
+  let chosen,record,lastKey;
+  choice.add(new Option(mixedTitle,'blend'));
   for(const [key,pass] of Object.entries(productions))choice.add(new Option(pass.title,key));
   choice.onchange=()=>{
     chosen=choice.value||undefined;
@@ -17,7 +19,7 @@ export function direct(root,get,look,download){
     update(record);
   };
   function select(key){
-    if(!Object.hasOwn(productions,key))return false;
+    if(key!=='blend'&&!Object.hasOwn(productions,key))return false;
     chosen=key;choice.value=key;
     root.querySelector('[data-pane="crew"]').click();
     return true;
@@ -26,26 +28,51 @@ export function direct(root,get,look,download){
   window.addEventListener('hashchange',()=>{
     if(select(location.hash.slice(1)))update(record);
   });
+  // Two entry points for each person. Open separately so even unsaved
+  // color and monitor changes stay in this tab. Never put look text in URLs.
+  function showArtists(active){
+    const wrap=get('artists');
+    wrap.hidden=!!chosen&&active!=='blend';
+    wrap.replaceChildren();
+    if(wrap.hidden)return;
+    for(const {part,label,role,key} of styleSeats(look)){
+      const cell=node('div',''),by=node('a',names[role].name+' ↗'),team=node('a','Team ↗');
+      by.href=project+'/team/'+role;
+      team.href=project+'/workspace?job='+key;
+      team.setAttribute('aria-label','Open the workflow with '+names[role].name+' in a new tab');
+      by.setAttribute('aria-label','Talk to '+names[role].name+' in a new tab');
+      for(const link of [by,team]){link.target='_blank';link.rel='noopener';}
+      cell.append(node('small',part+' · '+label),by,team);
+      wrap.append(cell);
+    }
+  }
   function update(current){
     record=current;
     const recommended=suggestedPass(look);
-    choice.options[0].textContent='Suggested · '+productions[recommended].title;
+    choice.options[0].textContent='Suggested · '+lookPass(recommended,look).title;
+    choice.options[1].hidden=recommended==='blend'&&chosen!=='blend';
     const key=chosen??recommended;
-    const {lead,goal,jobs,test}=productions[key];
+    const {lead,goal,jobs,test}=lookPass(key,look);
+    showArtists(key);
+    if(lastKey!==key)get('all-assignments').open=get('artists').hidden;
+    lastKey=key;
+    get('team-count').textContent='All assignments · '+(1+jobs.length)+' people';
     get('crew-title').textContent=goal;
     get('test').textContent=test;
     list.replaceChildren();
     for(const [i,[id,work]] of [[lead,'Set the order and brief each person.'],...jobs].entries()){
       const role=names[id],item=node('li',''),link=node('a',role.name);
       link.href=project+'/team/'+id;
+      link.target='_blank';
+      link.rel='noopener';
       const badge=node('span',i?String(i).padStart(2,'0'):'Lead');
       const info=node('details','');
       info.append(node('summary',role.title),node('p',role.check));
       item.append(badge,link,node('p',work),info);list.append(item);
     }
     get('crew-note').textContent=current?
-      'v'+current.version+' · Review the draft, team and model choices in Canvas before sending.':
-      'Save a version first to link the exact look to the team discussion.';
+      'v'+current.version+' · Review this draft in Canvas before sending.':
+      'Save this look to link the discussion to this version.';
     handoff.hidden=!current;
     get('save-crew').hidden=!!current;
     if(current)handoff.href=project+'/canvas?studioWork=look'+key+'.'+current.id;
@@ -67,7 +94,7 @@ export function direct(root,get,look,download){
       section{break-inside:avoid}ol{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:4px}
       li{flex:1;min-width:5em;font:14px/1.6 monospace}li div{height:3.5rem;print-color-adjust:exact}
       @media print{body{font-size:10pt;margin:auto;padding:0}h2,h3{break-after:avoid}}`));
-    const plan=visualPlan(look),job=productions[chosen??suggestedPass(look)];
+    const plan=visualPlan(look),job=lookPass(chosen??suggestedPass(look),look);
     body.append(node('small','GAMEBRAIN   /   PRIVATE VISUAL DIRECTION   /   '+(record?'v'+record.version:'Working copy')),
       node('h1',look.name||'Untitled'),node('p',plan.heading));
     const ramp=node('ol','');
