@@ -1680,6 +1680,14 @@ A shot holds up to ten layers and 720 frames. Frame numbers start at zero. Each 
 
 **Current frame PNG** uses the displayed frame. **Render and pin MP4** prints the saved take with its paper color, without sound, on a Studio host with the Library, local Chromium, FFmpeg and ffprobe. Start a separate film cut to add sound or more shots. The minimum cut length is 0.1 seconds.
 
+#### Bring pictures into a film or a playable scene
+
+In **Multiplane Studio**, use **Open Library** and pin an exact version to this project. Return to your shot and choose **Refresh pictures**. This keeps your unsaved keys and selects the newest addition. Choose **Add layer**, or select a plane and **Replace art** to keep its depth and animation. Choose a foreground character, background painting or transparent PNG. **Fit picture** and **Fill frame** center and resize the current key. Use the layer link to review the original and its credit.
+
+- Use still JPEGs or PNGs up to 4 MiB, 16 megapixels and 8192 pixels per edge. The stage keeps transparency and scales large pictures to 2048 pixels on the long side. Undo retains at most 48 megapixels of pictures. Keep every referenced version pinned when editing a take.
+- Save the take for a frame export, private movie or **Hand control to a player**. Select the cutout as the performer. Left and right move and mirror it. For a walk cycle, choose a saved Cel Studio action.
+- Check rights before sharing. A downloadable game contains the complete rendered pixels of every visible layer, including areas outside the crop, and both filmed endings. Remove private details in the source art first and supply any required credits separately. Hidden layers, Library identifiers, filenames, credit notes and embedded metadata are excluded. A previously downloaded copy stays playable after unpinning.
+
 #### Direct a camera key
 
 Save a Multiplane take, stop on a frame and choose **Direct this frame**. Select a visible reference plane. Describe the move you want. You can fix either axis of the layer pivot to the middle of the gate, focus on the layer or set defocus. A pivot at the middle of a drawing may be below the character’s eyes.

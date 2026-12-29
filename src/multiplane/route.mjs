@@ -1,13 +1,22 @@
 import {StudioError} from '../studio-fields.mjs';
 import {forEditor} from '../cels/movie-route.mjs';
-import {uuid} from './model.mjs';
+import {uuid,readShot,imageRefs} from './model.mjs';
+import {artwork} from '../motion/artwork.mjs';
 import {cameraFacts} from './crew-key.mjs';
 import {workflows} from '../workspace/workflows.mjs';
 import {suggestConnections,suggestedPasses} from '../workspace/connections/suggest.mjs';
 
-export async function servePlanes([,p,id,movie,drawing,before],tools){
+function available(desk,p,files){
+  return files?desk.images(p).map(({id,title,label,assetId,credit,rights})=>({id,title,label,assetId,credit,rights})):[];
+}
+
+export async function servePlanes([,p,id,movie,drawing,before,pictures],tools){
   const {request,response,store,query,page,render,reply,formData,check}=tools;
   const project=store.project(p),desk=store.planes;
+  if(pictures){
+    if(request.method!=='GET'||query.size)throw new StudioError('Refresh pictures from the shot.');
+    return reply(response,available(desk,p,tools.libraryFiles));
+  }
   const notes=query.get('notes'),drawingQuery=new URLSearchParams(query);
   drawingQuery.delete('notes');
   if(notes!==null&&(!notes||query.getAll('notes').length!==1||request.method!=='GET'||before||drawing))
@@ -60,6 +69,7 @@ export async function servePlanes([,p,id,movie,drawing,before],tools){
       }
     }
     const view=desk.view(p,id,cel,empty);
+    view.plates=available(desk,p,tools.libraryFiles);
     view.review=store.drawingNotes.view(p,'plane',id,notes);
     view.printing=Boolean(tools.libraryFiles&&tools.filmPrinter?.ready);
     view.film=id&&tools.libraryFiles?desk.movies.find(p,id):null;
@@ -72,6 +82,11 @@ export async function servePlanes([,p,id,movie,drawing,before],tools){
   let payload;
   try{payload=JSON.parse(data);}catch{throw new StudioError('Check the shot.');}
   check();
+  try{readShot(payload.shot);}catch(error){throw new StudioError(error.message);}
+  for(const version of imageRefs(payload.shot)){
+    await artwork(desk,p,tools.libraryFiles,version);
+    check();
+  }
   const {shot,...head}=desk.save(p,payload);
   return reply(response,{...head,request:payload.request});
 }

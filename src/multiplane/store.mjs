@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {shotGames} from './game-store.mjs';
 import {StudioError} from '../studio-fields.mjs';
-import {readShot,startShot,uuid,gates,artLayer,initialCamera} from './model.mjs';
+import {readShot,startShot,uuid,gates,artLayer,initialCamera,imageRefs} from './model.mjs';
 
 export const planeSchema=`
   CREATE TABLE IF NOT EXISTS plane_take(
@@ -29,7 +29,7 @@ function parsed(body){
   try{return readShot(body);}catch(error){throw new StudioError(error.message);}
 }
 
-export function projectPlanes(db,write,project,cels,library,insertRevision){
+export function projectPlanes(db,write,project,cels,library,insertRevision,images){
   function history(p,before=null){
     check(before===null||Number.isSafeInteger(before)&&before>0);
     const rows=db.prepare(`SELECT ${summary} FROM plane_take
@@ -50,7 +50,14 @@ export function projectPlanes(db,write,project,cels,library,insertRevision){
     return {id,version,name,frames,hasBack:back.length>0,clip:{size,paper,back,fps,
       poses:clip.poses.map(({hold,ink,paint})=>({hold,ink,paint}))}};
   }
+  function checkImages(p,shot){
+    const ids=imageRefs(shot);
+    if(!ids.length)return;
+    const pinned=new Set(images(p).map(row=>row.id));
+    check(ids.every(id=>pinned.has(id)),'Pin the same Library PNG or JPEG to this project. Open the original version of the picture to restore the link.',409);
+  }
   function sources(p,shot){
+    checkImages(p,shot);
     const data={};
     for(const {source} of shot.layers){
       if(source.kind!=='drawing')continue;
@@ -106,6 +113,7 @@ export function projectPlanes(db,write,project,cels,library,insertRevision){
   function keep(p,id,file,report){
     return write(()=>{
       const record=open(p,id);
+      checkImages(p,{layers:record.shot.layers.filter(layer=>layer.visible)});
       const [width,height]=gates[record.shot.size];
       if(report.id!==id||report.frames!==record.frames||report.fps!==record.fps||
         report.width!==width||report.height!==height||file.preview!=='video/mp4'||
@@ -118,6 +126,6 @@ export function projectPlanes(db,write,project,cels,library,insertRevision){
       return pin;
     });
   }
-  const games=shotGames(db,write,{open,history},insertRevision);
-  return {open,history,save,drawing,view,forPrint,movies:{find,keep},games};
+  const games=shotGames(db,write,{open,history,checkImages},insertRevision);
+  return {open,history,save,drawing,view,forPrint,images,movies:{find,keep},games};
 }

@@ -49,6 +49,9 @@ export function readShot(shot){
     if(src?.kind==='art'){
       fields(src,['kind','art']);
       requireThat(typeof src.art==='string'&&Object.hasOwn(scenery,src.art));
+    }else if(src?.kind==='image'){
+      fields(src,['kind','version']);
+      requireThat(uuid(src.version),'Choose a pinned Library picture.');
     }else{
       fields(src,['kind','cel','channel','mode','start']);
       requireThat(src.kind==='drawing'&&uuid(src.cel)&&['all','figure','back'].includes(src.channel)&&
@@ -61,6 +64,13 @@ export function readShot(shot){
 }
 export function artLayer(art,depth=1000,scale=100){
   return {name:scenery[art],visible:true,depth,source:{kind:'art',art},keys:[{...initialPose,scale}]};
+}
+export function imageLayer({id,title},depth=1800){
+  const name=title.slice(0,42).toWellFormed().trim()||'Image';
+  return {name,visible:true,depth,source:{kind:'image',version:id},keys:[{...initialPose}]};
+}
+export function imageRefs(shot){
+  return [...new Set(shot.layers.flatMap(({source})=>source.kind==='image'?[source.version]:[]))];
 }
 export function drawingLayer({id,name},depth=1000,channel='all'){
   const label=name.slice(0,42).toWellFormed().trim()||'Drawing';
@@ -106,6 +116,17 @@ export function keyAt(keys,frame,patch){
     requireThat(keys.length<limits.keys,'Move or remove a key to make room.');
     keys.push(value);keys.sort((a,b)=>a.frame-b.frame);
   }
+}
+// Center on this key only. Round in the direction of the chosen constraint.
+export function frameImage(shot,layer,frame,image,mode){
+  const camera=sample(shot.camera,frame),[w,h]=gates[shot.size];
+  const {width}=projection(camera,layer,initialPose,w,h);
+  const matchHeight=h*image.width/image.height;
+  const scale=mode==='fill'?Math.ceil(100*Math.max(w,matchHeight)/width-1e-8)
+    :Math.floor(100*Math.min(w,matchHeight)/width+1e-8);
+  if(mode==='fill'&&scale>layerRanges.scale[2])throw new Error('Move the camera closer or choose a longer lens to fill this frame.');
+  if(mode==='fit'&&scale<layerRanges.scale[1])throw new Error('Move the camera back or choose a wider lens to fit this picture.');
+  return {x:Math.round(camera.x),y:Math.round(camera.y),scale:Math.min(400,Math.max(2,scale)),angle:0};
 }
 export function projection(camera,layer,pose,w,h){
   const distance=layer.depth-camera.z,perCm=camera.lens*w/(36*distance);

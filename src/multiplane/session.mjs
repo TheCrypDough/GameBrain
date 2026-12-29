@@ -1,6 +1,6 @@
 import {bounds,readShot,keyAt,sample,projection,cameraRanges,layerRanges} from './model.mjs';
 
-const sourceIds=shot=>shot.layers.flatMap(({source})=>source.kind==='drawing'?[source.cel]:[]);
+const sourceIds=shot=>shot.layers.flatMap(({source})=>source.kind==='drawing'?[source.cel]:source.kind==='image'?['picture-'+source.version]:[]);
 
 // The log records geometry only. Each imported drawing stays in memory once,
 // even when used in multiple layers, channels or frames.
@@ -8,12 +8,18 @@ export function session(shot){
   const back=[],ahead=[];
   let state={shot:readShot(shot),track:-1,frame:0};
   let last=JSON.stringify(shot),gesture;
-  function compact(){
+  function compact(drawings={}){
     const keep=new Set(sourceIds(state.shot));
     for(const list of [back,ahead]){
       for(let i=list.length-1;i>=0;i--){
         const needed=sourceIds(list[i].shot);
-        if(i<list.length-60||keep.size+new Set(needed.filter(id=>!keep.has(id))).size>18){
+        const next=new Set([...keep,...needed]);
+        let pixels=0;
+        for(const id of next){
+          const image=drawings[id]?.image;
+          if(image)pixels+=image.width*image.height;
+        }
+        if(i<list.length-60||next.size>18||pixels>48000000){
           list.splice(0,i+1);break;
         }
         for(const id of needed)keep.add(id);

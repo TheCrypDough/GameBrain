@@ -1,7 +1,7 @@
 import {offerSettings} from '../workspace/guide-settings.mjs';
 import {shotSettings} from './choice.mjs';
 import {session,dragStage} from './session.mjs';
-import {artLayer,drawingLayer,gates,keyAt,limits,ordered,sample,uuid} from './model.mjs';
+import {artLayer,drawingLayer,imageLayer,frameImage,gates,keyAt,limits,ordered,sample,uuid} from './model.mjs';
 import {monitor} from './frame.mjs';
 import {crewPanel} from './crew-client.mjs';
 import {files} from './files.mjs';
@@ -90,6 +90,14 @@ function inspect({shot,track}){
   get('show').textContent=layer.visible?'Hide layer':'Show layer';
   get('remove').disabled=shot.layers.length===1;
   get('drawing').hidden=source.kind!=='drawing';
+  get('picture').hidden=source.kind!=='image';
+  if(source.kind==='image'){
+    const row=info.plates.find(item=>item.id===source.version);
+    const link=get('original');
+    link.textContent=row.title+' · '+row.label+' ↗';
+    link.href='/studio/library/assets/'+row.assetId+'#version-'+row.id;
+    get('credit').textContent=[row.credit,row.rights].filter(Boolean).join(' · ');
+  }
   if(source.kind==='drawing'){
     const row=library.labels[source.cel];
     get('source').textContent=row.name+' · v'+row.version+' ↗';
@@ -202,11 +210,19 @@ function controls(){
   get('remove').onclick=()=>change((shot,layer,state)=>{
     shot.layers.splice(state.track,1);state.track=-1;
   });
+  for(const mode of ['fit','fill'])get(mode).onclick=()=>apply(()=>{
+    const {shot,frame,track}=edit.state(),layer=shot.layers[track];
+    const {image}=drawings['picture-'+layer.source.version];
+    edit.key(frameImage(shot,layer,frame,image,mode));
+  });
   function insert(replace){
     const input=get('add-from').value;
     library.submit(async()=>{
-      if(uuid(input))await library.load(input);
-      const next=uuid(input)?drawingLayer(library.labels[input]):artLayer(input,1000,input==='walker'?12:100);
+      if(!replace&&edit.state().shot.layers.length>=limits.layers)throw new Error('Remove a layer or replace its art.');
+      const picture=input.startsWith('image:')&&info.plates.find(item=>item.id===input.slice(6));
+      if(picture)await library.image(picture.id);
+      else if(uuid(input))await library.load(input);
+      const next=picture?imageLayer(picture):uuid(input)?drawingLayer(library.labels[input]):artLayer(input,1000,input==='walker'?12:100);
       if(!change((shot,layer,state)=>{
         if(replace)layer.source=next.source;
         else state.track=shot.layers.push(next)-1;

@@ -482,7 +482,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'systems/pieces.mjs','systems/design.mjs','systems/play.mjs','systems/compare.mjs','systems/changes.mjs',
   'multiplane/play-client.mjs','multiplane/play.mjs','multiplane/choice.mjs',
   'workspace/drawing-notes-client.mjs',
-  'multiplane/crew-client.mjs','multiplane/crew-key.mjs',
+  'multiplane/crew-client.mjs','multiplane/crew-key.mjs','multiplane/image.mjs',
   'multiplane/client.mjs','multiplane/model.mjs','multiplane/plates.mjs','multiplane/frame.mjs','multiplane/files.mjs','multiplane/session.mjs',
   'cels/compare.mjs','cels/duet.mjs','cels/inbetweens.mjs','cels/acting.mjs','cels/blocking.mjs','cels/cast-drawing.mjs',
   'cels/client.mjs','cels/study.mjs','cels/movie.mjs','cels/target.mjs','cels/model.mjs','cels/paint.mjs','cels/draw.mjs','cels/project.mjs','cels/timeline.mjs','cels/export.mjs',
@@ -643,7 +643,7 @@ const filmStageRoute = new RegExp(`^/studio/projects/(${uuid})/(?:film-stage|act
 const actorShotRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/film(?:/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
 const actorRoute = new RegExp(`^/studio/projects/(${uuid})/actors(?:/(${uuid})(?:/(model|pose-brief))?|/history/([1-9][0-9]{0,15}))?$`);
 const planeChoiceRoute = new RegExp(`^/studio/projects/(${uuid})/multiplane/(?:(${uuid})/(art|play)(?:/history/([1-9][0-9]{0,15}))?|plays/(${uuid})(?:/(build|play\\.html))?)$`);
-const planeRoute = new RegExp(`^/studio/projects/(${uuid})/multiplane(?:/(${uuid})(?:/(movie|crew))?|/drawings/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
+const planeRoute = new RegExp(`^/studio/projects/(${uuid})/multiplane(?:/(${uuid})(?:/(movie|crew))?|/drawings/(${uuid})|/history/([1-9][0-9]{0,15})|/(pictures))?$`);
 const drawingNotesRoute = new RegExp(`^/studio/projects/(${uuid})/drawing-notes$`);
 const celRoute = new RegExp(`^/studio/projects/(${uuid})/cels(?:/(${uuid})(?:/(movie|sprite))?|/history/([1-9][0-9]{0,15}))?$`);
 const sheetRoute = new RegExp(`^/studio/projects/(${uuid})/look/sheets(?:/(?:(save)|(${uuid})(?:/(source))?))?$`);
@@ -2569,7 +2569,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const planeChoice=path.match(planeChoiceRoute);
         if(planeChoice){
           back='/studio/projects/'+planeChoice[1]+'/multiplane';
-          return await servePlaneChoice(planeChoice,{request,response,store,filmPrinter,webBuilds,query:url.searchParams,formData,page,
+          return await servePlaneChoice(planeChoice,{request,response,store,filmPrinter,webBuilds,libraryFiles,query:url.searchParams,formData,page,
             render:planeChoicePage,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});

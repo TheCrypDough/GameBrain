@@ -8,7 +8,10 @@ try{
     const bytes=Uint8Array.from(atob(image),c=>c.charCodeAt(0));
     pictures.push(await createImageBitmap(new Blob([bytes],{type:'image/png'})));
   }
-  for(const clip of Object.values(game.drawings))clip.pictures=pictures;
+  for(const clip of Object.values(game.drawings)){
+    if(Object.hasOwn(clip,'picture'))clip.image=pictures[clip.picture];
+    else clip.pictures=pictures;
+  }
   delete game.pictures;
   playScene(root).ready(game);
   root.querySelector('[data-scene=start]').disabled=false;

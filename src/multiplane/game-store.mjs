@@ -35,7 +35,9 @@ export function shotGames(db,write,desk,insertRevision){
   function validate(p,opening,data){
     const {shot}=desk.open(p,opening);
     try{readChoice(data,shot);}catch(error){throw new StudioError(error.message);}
-    for(const side of directions)if(data[side].take)desk.open(p,data[side].take);
+    const checkLinks=take=>desk.checkImages(p,{layers:take.layers.filter(l=>l.visible)});
+    checkLinks(shot);
+    for(const side of directions)if(data[side].take)checkLinks(desk.open(p,data[side].take).shot);
   }
   function save(p,opening,body){
     check(body&&Object.keys(body).length===3&&uuid(body.id)&&(body.previous===null||uuid(body.previous)));
@@ -79,6 +81,7 @@ export function shotGames(db,write,desk,insertRevision){
     return write(()=>{
       const saved=open(p,id);
       check(!saved.revision,'Open this build from its saved scene.',409);
+      validate(p,saved.opening,saved.data);
       const notes=`Multiplane Studio · playable scene ${saved.version}. Try both exits and skip the opening.`;
       const revision=insertRevision(p,{label,destination:'browser',notes},null,null,files);
       db.prepare('UPDATE plane_game SET revision=? WHERE id=?').run(revision,id);

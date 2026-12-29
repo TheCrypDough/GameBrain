@@ -71,6 +71,7 @@ function checkBrowserEnvironment(){
   return Object.fromEntries(Object.entries(process.env).filter(([k])=>names.test(k)));
 }
 async function pageFor(browser,plan,modules,mime='image/jpeg',photo,model){
+  const plates=photo instanceof Map?[...photo.keys()]:[];
   const page=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1,offline:true,serviceWorkers:'block'});
   await page.route('**/*',async route=>{
     const url=new URL(route.request().url());
@@ -78,7 +79,11 @@ async function pageFor(browser,plan,modules,mime='image/jpeg',photo,model){
     if(model)for(const [slot,item] of model){
       if(url.pathname==='/'+slot+'.glb')return route.fulfill({contentType:'model/gltf-binary',body:item.bytes});
     }
-    if(photo&&url.pathname==='/backdrop')return route.fulfill({contentType:photo.type,body:photo.bytes});
+    for(const [index,slot] of plates.entries())if(url.pathname==='/plate/'+index){
+      const item=photo.get(slot);
+      return route.fulfill({contentType:item.type,body:item.bytes});
+    }
+    if(photo&&!(photo instanceof Map)&&url.pathname==='/backdrop')return route.fulfill({contentType:photo.type,body:photo.bytes});
     if(url.pathname==='/')return route.fulfill({contentType:'text/html',
       headers:{'Content-Security-Policy':"default-src 'none'; script-src 'self'; base-uri 'none'; form-action 'none'"+(model?"; connect-src 'self' blob:; img-src blob:":photo?"; connect-src 'self'":'')},
       body:'<!doctype html><meta charset="utf-8"><body></body>'});
@@ -87,13 +92,14 @@ async function pageFor(browser,plan,modules,mime='image/jpeg',photo,model){
     return route.fulfill({contentType:'text/javascript',body:Buffer.isBuffer(file)?file:await readFile(file)});
   });
   await page.goto(origin+'/',{timeout:10000});
-  await page.evaluate(async({plan,mime,background,slots})=>{
+  await page.evaluate(async({plan,mime,background,slots,plates})=>{
     const {setup}=await import('/frame.mjs');
     const picture=setup(plan);
     for(const slot of slots)await picture.loadModel('/'+slot+'.glb',slot);
     if(background)await picture.loadImage('/backdrop');
+    for(const [index,slot] of plates.entries())await picture.loadImage('/plate/'+index,slot);
     window.studioFrame=n=>picture(n).toDataURL(mime,.94).split(',')[1];
-  },{plan,mime,background:!!photo,slots:model?[...model.keys()]:[]});
+  },{plan,mime,background:!!photo&&!(photo instanceof Map),slots:model?[...model.keys()]:[],plates});
   return page;
 }
 
