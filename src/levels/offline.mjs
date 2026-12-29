@@ -1,7 +1,10 @@
+import {loadDrawing} from './player-drawing.mjs';
 import {playtest} from './play.mjs';
 import {unpack} from './track.mjs';
 const root=document.querySelector('[data-lv-game]');
 import {crossing} from './crossing.mjs';
 import {watch} from '../levels/watch.mjs';
 const data=unpack(JSON.parse(root.dataset.lvGame),'Crossing');
-watch(root,playtest(root,data),()=>crossing(data));
+const cast=root.dataset.lvArt&&JSON.parse(root.dataset.lvArt);
+if(cast)cast.actions=await Promise.all(cast.actions.map(loadDrawing));
+watch(root,playtest(root,data,null,()=>cast),()=>crossing(data));

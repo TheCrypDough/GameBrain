@@ -1,4 +1,5 @@
 import {StudioError} from '../studio-fields.mjs';
+import {castingOptions,gameArt,readActor} from './actor.mjs';
 import {releaseGame} from '../figure/game-release.mjs';
 import {standalone} from '../figure/portable.mjs';
 import {levelStart} from './pitch.mjs';
@@ -7,32 +8,38 @@ import {levelModel} from './scenery-route.mjs';
 import {levelContent} from './page.mjs';
 import {levelKind,genreOf} from './kinds.mjs';
 
-export async function platformHTML(settings){
+export async function platformHTML(settings,art=null){
   const {readLevel,problem,layout,player}=levelKind(genreOf(settings));
   const data=readLevel(settings);
   const issue=problem(layout(data));
   if(issue)throw new StudioError(issue,409);
-  return standalone(player,escape=>levelContent({view:{data},portable:true},escape),genreOf(data));
+  return standalone(player,escape=>levelContent({view:{data,art},portable:true},escape),genreOf(data));
 }
 
 export async function serveLevel([,p,id,action,before],tools){
   const {request,response,store,query,page,render,reply,formData,check}=tools;
   const project=store.project(p),book=store.levels,workflow=query.get('from');
-  const genre=query.get('genre'),pitch=query.get('idea')==='1';
-  if(query.size&&(request.method!=='GET'||id||before||query.size!==1||!pitch&&workflow===null&&!['stealth','shooter','life','voxel','quest'].includes(genre)))
+  const genre=query.get('genre'),pitch=query.get('idea')==='1',drawing=query.get('drawing');
+  if(query.size&&(request.method!=='GET'||id||before||query.size!==1||!pitch&&workflow===null&&drawing===null&&!['stealth','shooter','life','voxel','quest'].includes(genre)))
     throw new StudioError('Start from a supported level, workflow or saved version.');
   if(action==='scenery.glb'||action==='set')return levelModel(p,id,action,tools);
   if(action==='course.zip'){
     if(request.method!=='GET')throw new StudioError('Download the kit from a saved level.',405);
     const take=book.open(p,id);
-    return downloadCourse(response,take,await platformHTML(take.data),check);
+    const art=await gameArt(store,p,take.actor);
+    return downloadCourse(response,{...take,art},await platformHTML(take.data,art),check);
   }
-  if(action)return releaseGame(p,id,action,tools,{game:saved=>platformHTML(saved.data),book,filename:'GameBrain-level.html'});
+  if(action)return releaseGame(p,id,action,tools,{game:async saved=>platformHTML(saved.data,await gameArt(store,p,saved.actor)),book,filename:'GameBrain-level.html'});
   if(request.method==='GET'){
     if(before)return reply(response,book.page(p,Number(before)));
     const start=pitch?levelStart(store.studioIdea(p),project.media):null;
     const view=book.view(p,id,workflow,start?.genre??genre??'scroll');
     if(start){view.data=start.data;view.hints=start.labels;}
+    if(genreOf(view.data)==='scroll'){
+      const first=drawing===null?null:readActor(p,'scroll',{idle:drawing,run:null,jump:null,fall:null},store.cels);
+      view.casting=castingOptions(store,p,view.saved?.actor??first);
+      view.fromDrawing=!!first;
+    }
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'");
     view.built=id?book.built(p,id):null;
@@ -45,6 +52,7 @@ export async function serveLevel([,p,id,action,before],tools){
   const {data}=await formData(request,32768,['data']);
   let body;
   try{body=JSON.parse(data);}catch{throw new StudioError('Check the level settings.');}
+  if(body?.actor)await gameArt(store,p,readActor(p,genreOf(body.data),body.actor,store.cels));
   check();
   const saved=book.save(p,body);
   return reply(response,{id:saved.id,version:saved.version},201);

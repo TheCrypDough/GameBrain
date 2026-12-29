@@ -1,5 +1,5 @@
 // The map editors and the household share the same version and release path.
-export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,before,pause,imported,carry}){
+export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,before,pause,imported,carry,casting}){
   const path=root.dataset.project+'/levels';
   const el=key=>root.querySelector('[data-lv-'+key+']');
   const status=el('status'),error=el('error');
@@ -17,6 +17,7 @@ export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,un
     before?.();
     try{
       const draft={previous:fork?null:previous,copied:fork?previous:null,workflow,sources:team.selected(),data:readLevel(data)};
+      if(casting)draft.actor=casting.selection();
       const key=JSON.stringify(draft);
       if(key!==pending?.key)pending={key,id:crypto.randomUUID()};
       busy=true;root.inert=true;pause();

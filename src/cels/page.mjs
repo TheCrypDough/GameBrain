@@ -104,7 +104,7 @@ export function celContent({project,view,palette},e){
     <div class="ce-breadcrumb"><a href="${path}/workspace">← ${e(project.title)}</a>
       <span aria-hidden="true">/</span><h1>Cel Studio</h1>
       <div class="ce-links"><button type="button" data-cel="direct">Direct poses</button><a href="#moves">Movement</a><a href="#exposure" data-cel="crew">${crew?'Crew notes':'Timing'}</a>
-      <a href="#versions">Actions</a><a href="#export">Export</a>
+      <a href="#versions">Actions</a><a data-cel="game" hidden>Play in a level</a><a href="#export">Export</a>
         ${action('focus','Focus on the desk')}</div>
     </div>
     <div class="ce-bar ce-title">

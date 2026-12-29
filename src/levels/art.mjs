@@ -1,4 +1,5 @@
 import {columns,visible,height} from './track.mjs';
+import {drawPlayer} from './player-drawing.mjs';
 import {arc,ferryX} from './physics.mjs';
 
 const palettes={
@@ -183,7 +184,7 @@ function tile(g,p,t,x,y,tick,lit){
     spark(g,x+.5,y-1.3,.62);
   }
 }
-export function paint(canvas,d,world,camera,{run,cursor,grid=true,arcOn=false,trace=false}={}){
+export function paint(canvas,d,world,camera,{run,cursor,grid=true,arcOn=false,trace=false,cast}={}){
   const g=canvas.getContext('2d'),p=palettes[d.theme],tick=run?.tick??0;
   g.setTransform(unit,0,0,unit,0,0);
   valley(g,p,camera,tick);
@@ -215,7 +216,9 @@ export function paint(canvas,d,world,camera,{run,cursor,grid=true,arcOn=false,tr
       }
     }
   }
-  runner(g,p,run,run?.x??world.start.x+.5,run?.y??world.start.y+1);
+  const x=run?.x??world.start.x+.5,y=run?.y??world.start.y+1;
+  if(cast)drawPlayer(g,cast,run,x,y);
+  else runner(g,p,run,x,y);
   g.resetTransform();
 }
 

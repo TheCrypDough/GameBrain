@@ -1,3 +1,4 @@
+import {readActor} from './actor.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {proposals,validSelection,verifyChoices} from '../figure/proposals.mjs';
 import {levelKind,genreOf} from './kinds.mjs';
@@ -26,7 +27,7 @@ function check(ok,message='Check the level and save again.',status=400){
 }
 const brief="id,version,workflow,genre,settings->>'$.title' AS title,created_at";
 
-export function levelStudio(db,write,project,workflows,insertRevision){
+export function levelStudio(db,write,project,workflows,insertRevision,cels){
   function recent(p,workflow){
     return db.prepare(`SELECT ${brief} FROM level_take WHERE project_id=? AND workflow=? ORDER BY rowid DESC LIMIT 6`)
       .all(p,workflow);
@@ -44,9 +45,10 @@ export function levelStudio(db,write,project,workflows,insertRevision){
     const {settings,credits,...record}=row;
     const {id:latest}=db.prepare('SELECT id FROM level_take WHERE project_id=? AND series=? ORDER BY version DESC LIMIT 1')
       .get(p,row.series);
-    const data=JSON.parse(settings);
+    const {actor=null,...data}=JSON.parse(settings);
     check(row.genre===genreOf(data),'This version does not match its level format.',409);
-    return {...record,latest,credits:JSON.parse(credits),data:levelKind(row.genre).readLevel(data)};
+    return {...record,latest,credits:JSON.parse(credits),data:levelKind(row.genre).readLevel(data),
+      ...(actor!==null&&{actor:readActor(p,row.genre,actor,cels)})};
   }
   function source(p,workflow){
     if(workflow===null)return null;
@@ -57,14 +59,18 @@ export function levelStudio(db,write,project,workflows,insertRevision){
     return {id:workflow,genre:plan.key,title:plan.title,runs:proposals(workflows.details(p,workflow).threads,kind.contract)};
   }
   function save(p,payload){
-    check(payload&&typeof payload==='object'&&!Array.isArray(payload)&&Object.keys(payload).length===6);
+    check(payload&&typeof payload==='object'&&!Array.isArray(payload)&&Object.keys(payload).length===(Object.hasOwn(payload,'actor')?7:6));
     const {id,previous,copied,workflow,data,sources}=payload;
     check(uuid(id)&&(previous===null||uuid(previous))&&(copied===null||previous===null&&uuid(copied))&&
       (workflow===null||uuid(workflow)));
     const genre=genreOf(data);
     validSelection(sources,genre==='quest'?14:genre==='voxel'?10:9);
+    const actor=Object.hasOwn(payload,'actor')?readActor(p,genre,payload.actor,cels):null;
     let settings;
-    try{settings=JSON.stringify(levelKind(genre).readLevel(data));}catch(error){throw new StudioError(error.message);}
+    try{
+      const level=levelKind(genre).readLevel(data);
+      settings=JSON.stringify(actor?{...level,actor}:level);
+    }catch(error){throw new StudioError(error.message);}
     return write(()=>{
       project(p);
       const same=db.prepare('SELECT * FROM level_take WHERE id=?').get(id);
@@ -76,6 +82,7 @@ export function levelStudio(db,write,project,workflows,insertRevision){
       }
       const parent=previous||copied?open(p,previous||copied):null;
       if(parent)check(parent.workflow===workflow&&parent.genre===genre);
+      if(parent?.actor)check(Object.hasOwn(payload,'actor'),'Review the player drawing before saving again.',409);
       if(previous)check(parent.latest===previous,'A newer version exists. Choose Save as new to keep both.',409);
       const crew=source(p,workflow);
       if(crew)check(crew.genre===genre,'Use settings for the same type of level.');

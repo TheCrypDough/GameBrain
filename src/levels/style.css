@@ -10,8 +10,14 @@
 .lv .lv-inspector {border-left:1px solid var(--line);padding-left:18px;gap:19px}
 .lv .lv-inspector .lv-row:first-child {gap:6px}
 .lv .lv-inspector [data-lv-tab] {flex:1 0 auto}
+.lv .lv-inspector .lv-row:has(> [data-lv-tab="player"]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .lv .lv-inspector label {gap:6px}
-.lv .lv-inspector select {width:100%}
+.lv .lv-inspector select {width:100%;min-width:0;max-width:100%;text-overflow:ellipsis}
+.lv [data-lv-casting] {display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.lv [data-lv-casting] label {grid-template-columns:minmax(0,1fr);min-width:0}
+.lv .lv-portrait {display:flex;gap:14px;align-items:center}
+.lv .lv-portrait p {margin:0 0 7px;line-height:1.45}
+.lv .lv-portrait canvas {border-radius:12px;background:radial-gradient(circle at 52% 32%,#e3cbc5,#928fae);width:104px;max-width:40%;height:auto;aspect-ratio:1}
 .lv .lv-inspector h2 {font-size:1.13rem}
 .lv button {min-height:44px}
 .ac.lv canvas {position:static;inset:auto;width:100%;height:auto;display:block;border-radius:10px;overflow:hidden;cursor:default;touch-action:manipulation}

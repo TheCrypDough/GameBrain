@@ -22,6 +22,8 @@ var retries := 0
 var won := false
 var flash := 0
 var stars := {}
+var action := "idle"
+var action_at := 0
 
 func _init(settings: Dictionary) -> void:
     data = settings
@@ -155,6 +157,20 @@ func step(axis: int, _vertical: int, pushed: bool, down: bool, _quiet: bool, _ta
         horizontal(ferry(ride,tick) - ferry(ride,tick-1))
     horizontal(data.pace / 60.0 * signi(axis))
     vertical()
+    var before := retries
     collect()
+    if data.has("actor"):
+        var slots: Dictionary = data.actor.slots
+        var next := "idle"
+        if grounded:
+            if axis and before == retries and slots.run >= 0:
+                next = "run"
+        elif vy >= 0 and slots.fall >= 0:
+            next = "fall"
+        elif slots.jump >= 0:
+            next = "jump"
+        if next != action or before != retries:
+            action = next
+            action_at = tick
     var aim := clampf(x - data.visible * 0.5 + facing * data.lead, 0, data.columns - data.visible)
     camera += (aim - camera) * 0.09
