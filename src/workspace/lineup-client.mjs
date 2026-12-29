@@ -57,6 +57,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
   catch(error){issue(info,error);return;}
   const areas=new Map();
   const members=new Map(catalog.people.map(p=>[p.id,p]));
+  const limits=new Map(startingTeams(catalog.workflows).map(team=>[JSON.stringify(team.steps),catalog.teamLimits?.[team.key]]));
   const entries=new Map();
   function index(key,area,name,lead,goal,check,words,roles){
     entries.set(key,{name,lead,goal,check,terms:clean([name,lead,area,key,words].join(' ')),roles});
@@ -112,6 +113,13 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     draw(focus,move);
   }
   function preview(){
+    const room=limits.get(JSON.stringify(steps)),capacity=el('capacity');
+    capacity.hidden=!room||room.limit>=brief.maxLength;
+    if(!capacity.hidden){
+      const size=brief.value.trim().length;
+      capacity.textContent='To combine earlier answers in step '+room.step+', aim for '+room.limit+
+        ' characters or fewer. '+(size<=room.limit?size+' used.':'You can keep all '+size+' characters and choose fewer answers in Producer.');
+    }
     const pass=firstPass(kind.value,brief.value);
     el('short').hidden=!pass;
     if(!pass)return;

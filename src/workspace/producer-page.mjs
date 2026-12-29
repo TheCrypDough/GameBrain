@@ -92,6 +92,32 @@ function comparisons({advice,rows,configured,allowed},e){
   </section>`;
 }
 
+function together({lineup,combined,rows,configured,allowed},e){
+  if(!combined)return '';
+  const {steps,joins,why,links,needsSpace,limit,bottleneck}=combined;
+  const ready=allowed&&configured&&rows.every(r=>!r.crew.some(m=>m.missing)&&!(r.plan.sequence&&r.lead.missing));
+  const label=n=>String(n).padStart(2,'0');
+  const render=({title,position,groups})=>{
+    const step='<a href="#assignment-'+position+'">'+label(position)+' · '+e(title)+'</a>';
+    const incoming=groups.map(g=>`<li><a href="#assignment-${g.position}">${label(g.position)} · ${e(g.fields[0].author)}</a>
+      <span>${g.fields.map(f=>e(f.label)).join(' · ')}</span></li>`).join('');
+    return `<li class="pr-weave-step" data-pr-together="${position}">
+      <div>${step}<small>${!groups.length?'Can start immediately':groups.length===1?'Waits for one step':'Combines '+groups.length+' steps'}</small></div>
+      ${incoming?`<ul>${incoming}</ul>`:'<span>Starts with your brief</span>'}</li>`;
+  };
+  return `<details class="pr-weave" data-pr-weave>
+      <summary>Bring the teams together <span>${needsSpace?'Needs a shorter brief':joins+(joins===1?' step combines':' steps combine')+' earlier answers'}</span></summary>
+      ${needsSpace?`<p data-pr-shorter>Step ${bottleneck} needs room for every answer. Try a request of at most ${limit} characters.
+        <a href="?copy=${lineup.id}">Shorten a fresh copy</a> or pick fewer fields below. Your original stays here.</p>`:''}
+      <p>${e(why)}</p>
+      <p class="ws-caption">Each step receives your brief and the fields listed here. It waits for every source. You can change the selections before sending.</p>
+      <ol>${steps.map(render).join('')}</ol>
+      ${needsSpace?'':ready?`<button class="ws-main" type="button" data-pr-join="${e(JSON.stringify(links))}">Use these handoffs</button>
+        <small data-pr-already hidden>To try this plan, clear the current selections first.</small>`:
+        '<p class="ws-caption">Review permissions and models to use this plan.</p>'}
+    </details>`;
+}
+
 function recommendation(desk,e){
   const {advice,rows,allowed,configured}=desk;
   if(!advice)return '';
@@ -230,6 +256,7 @@ export function producerContent(desk,base,e){
     ${sceneOptions(desk,base,e)}
     ${preview(desk,e)}
     <form method="post" data-pr-form="${lineup.id}" class="pr-room">
+      ${together(desk,e)}
       <aside>
         <p data-pr-alert role="alert"></p>
         ${pulse.steps.length?`<section data-pr-watch="${e(JSON.stringify(pulse))}" ${dispatch?'data-pr-worker':''} aria-label="Mission progress">
@@ -242,6 +269,7 @@ export function producerContent(desk,base,e){
         </section>`:''}
         <div data-pr-groups></div>
         ${recommendation(desk,e)}
+        ${desk.combined&&!desk.advice?.links?'<button type="button" data-pr-clear hidden>Clear selections</button>':''}
         <p class="ws-kicker"><span data-pr-missions>${active.length} ${active.length===1?'mission':'missions'}</span> · ${left} to prepare</p>
         ${!left?`<div data-pr-waiting${desk.batches.length?'':' hidden'}>
           <h2>Follow the handoffs</h2><p>Each team gets only the answers you chose from earlier missions. Check for new drafts below.</p></div>
