@@ -77,6 +77,7 @@ import { streetContent } from './street/page.mjs';
 import { harborContent } from './harbor/page.mjs';
 import { planPage } from './production/page.mjs';
 import { sheetPage } from './frames/page.mjs';
+import { lightTable } from './light-table/page.mjs';
 import { castCrew } from './cast/crew.mjs';
 import { sceneSummary } from './cast/play-page.mjs';
 import { filmDimensions, filmQualities } from './blender-film.mjs';
@@ -1263,6 +1264,7 @@ export function productionPage(view) {
 }
 
 export function frameSheetPage(view) {
+  if(view.animate)return layout('Light table',lightTable(view.project,e),'studio');
   return layout('Panels and sprites',sheetPage(view,e),'studio');
 }
 
@@ -5062,6 +5064,7 @@ export function projectPage({ project, idea, productionOrigin, creatorProfileId,
       <a href="${path}/cels">Cel Studio</a>
       <a href="${path}/content/frames">Panels and sprites</a>
       <a href="${path}/content/tripo">Generate a 3D model</a>
+      <a href="${path}/content/frames/animate">Light table</a>
     </section>
     <div class="detail-grid studio-grid" id="revisions"><section><div class="row"><h2>Revisions</h2>
       ${revisions.length >= 2 ? `<a class="quiet" href="${path}/comparisons">Compare revisions</a>` : ''}</div>

@@ -30,7 +30,7 @@ const starts={
   combat:['Open encounter','encounters'], board:['Open storyboards','content/storyboards'],
   drape:['Open Performance Studio','actors'],animate:['Open Performance Studio','actors'],coverage:['Open Film stage','film-stage'],
   play:['Open playable film','content/playable-film'],cel:['Open Cel Studio','cels'],duet:['Open Cel Studio','cels'],
-  miniature:['Open panels and sprites','content/frames'],
+  miniature:['Open Light table','content/frames/animate'],
   adaptation:['Open production plan','production'],staging:['Open Film stage','film-stage'],
   characters:['Open characters','characters'],direction:['Open Look Studio','look']
 };

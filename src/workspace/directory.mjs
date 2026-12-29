@@ -40,6 +40,7 @@ const tools={
     ['actors','Performance Studio','3d animation character full body acting rig rigging actor lighting pose walk run wardrobe GLB Blender'],
     ['cels','Cel Studio','hand drawn cartoon anime animation drawing 2d brush ink timeline exposure onion skin sprites'],
     ['content/frames','Panels and sprites','atlas sheet frame grid tiles 2d animation game assets'],
+    ['content/frames/animate','Light table','stop motion stopmotion animation puppet clay photos pictures sequence onion skin exposure timing sprites'],
     ['content/models','Blender models','3d build objects mesh'],
     ['content/tripo','Tripo models','3d generate object mesh'],
     ['content/materials','Poly Haven materials','textures surfaces pbr free assets']

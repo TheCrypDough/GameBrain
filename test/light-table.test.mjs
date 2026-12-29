@@ -1,0 +1,134 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {once} from 'node:events';
+import {readFile} from 'node:fs/promises';
+import {encodePng} from '../src/png.mjs';
+import {openStudio} from '../src/studio-store.mjs';
+import {createStudioServer} from '../src/studio-server.mjs';
+import {at,bounds,compact,empty,pose,spriteMap,timeline} from '../src/light-table/sequence.mjs';
+import {pack,unpack} from '../src/light-table/file.mjs';
+import {dimensions} from '../src/light-table/pictures.mjs';
+
+const sample=()=>({...empty(),rows:[{...pose(0),hold:4},pose(1),{...pose(0),x:10}]});
+const fixture=red=>encodePng(1,1,Buffer.from([0,red,77,30,255]),4);
+const picture=red=>({width:1,height:1,png:new Blob([fixture(red)]),note:'never export here'});
+
+test('film frames and game rectangles share exact exposure boundaries, even when a picture returns',()=>{
+  const plan=sample(),t=timeline(plan,2);
+  assert.equal(t.frames,8);
+  assert.deepEqual([0,3,4,5,6,7,8].map(i=>at(t,i)?.index),[0,0,1,1,2,2,undefined]);
+  const map=spriteMap(t,256);
+  assert.deepEqual(map.poses[2],{x:0,y:144,w:256,h:144,start:6,end:8,hold:2});
+  const cut=compact({...plan,rows:plan.rows.slice(1)},['a','b']);
+  assert.deepEqual(cut.pictures,['b','a']);
+  assert.equal(cut.plan.rows[0].source,0);
+  assert.equal(cut.plan.rows[1].x,10);
+  assert.deepEqual(bounds(100,80,100,100,pose(0),'contain'),[10,0,80,80]);
+  assert.deepEqual(bounds(100,80,100,100,{...pose(0),x:-20},'cover'),[-20,-10,100,100]);
+  for(const bad of [{fps:2.5},{screen:'constructor'},{fit:'bad'},{rows:[pose(1),pose(1)]},
+    {rows:[pose(1),{...pose(0),zoom:999}]},{rows:Array(6).fill({...pose(0),hold:240})}]){
+    assert.throws(()=>timeline({...plan,...bad},2));
+  }
+});
+
+test('a take round trips without directory paths, unused fields or a partial payload',async()=>{
+  const plan=sample(),original=pack({plan:{...plan,title:'hidden name'},pictures:[picture(10),picture(70)]});
+  const {plan:next,pictures}=await unpack(original);
+  assert.deepEqual(next,plan);
+  assert.equal(pictures.length,2);
+  assert.deepEqual(Buffer.from(await pictures[1].png.arrayBuffer()),fixture(70));
+  assert.deepEqual(dimensions(await pictures[0].png.arrayBuffer(),true),[1,1]);
+  assert.doesNotMatch(await original.text(),/hidden name|never export here/);
+  for(const file of [new Blob(['broken']),original.slice(0,-1),new Blob([original,'extra'])])await assert.rejects(unpack(file));
+  assert.throws(()=>pack({plan,pictures:[picture(1),{...picture(0),height:9000}]}));
+});
+
+async function host(t){
+  const s=openStudio(':memory:'),key=randomUUID();
+  const p=s.createProject({media:'film',title:'Light study',description:'One movement',creator:'Studio'});
+  const server=createStudioServer({store:s,accessKey:key,missionDispatch:false}).listen(0,'127.0.0.1');
+  await once(server,'listening');t.after(()=>{server.closeAllConnections();server.close();s.close()});
+  const origin='http://127.0.0.1:'+server.address().port;
+  const url=origin+'/studio/projects/'+p+'/content/frames/animate';
+  assert.notEqual((await fetch(url,{redirect:'manual'})).status,200);
+  const login=await fetch(origin+'/studio/sign-in',{redirect:'manual',method:'POST',headers:{origin},body:new URLSearchParams({key})});
+  const cookie=login.headers.get('set-cookie').split(';')[0];
+  const res=await fetch(url,{headers:{cookie}});
+  assert.match(await res.text(),/data-light-table/);
+  assert.equal((await fetch(url+'?source=x',{headers:{cookie},redirect:'manual'})).ok,false);
+  return {s,p,origin,url,cookie};
+}
+
+const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('prepare a mixed batch on a phone, retime, align, reopen and export without sending the images',
+  {skip:!browser,timeout:45000},async t=>{
+  const {s,p,origin,url,cookie}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true,acceptDownloads:true});
+  page.setDefaultTimeout(8000);
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:origin}]);
+  const errors=[],sent=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',req=>{if(req.method()!=='GET'||!req.url().startsWith(origin+'/'))sent.push(req.url())});
+  await page.goto(url);
+  const $=key=>page.locator('[data-'+key+']');
+  const file=(n,red)=>({name:'confidential-'+n+'.png',mimeType:'image/png',buffer:fixture(red)});
+  const change=async(key,n)=>{await $(key).fill(String(n));await $(key).blur()};
+  const download=async key=>{
+    const [file]=await Promise.all([page.waitForEvent('download'),$(key).click()]);
+    return readFile(await file.path());
+  };
+  await $('files').setInputFiles([file(10,0),file(1,255),file(2,128)]);
+  await $('poses').getByRole('button').nth(2).waitFor();
+  assert.equal(await $('screen-view').evaluate(c=>c.getContext('2d').getImageData(640,360,1,1).data[0]),255);
+  await change('hold',7);await $('next').click();await $('copy').click();
+  await $('left').click();await $('remove').click();await $('undo').click();
+  await $('ghost').check();await $('grid').check();
+  await page.getByText('Align this picture').click();
+  await change('x',-10);
+  await $('screen').selectOption('tall');
+  await $('fps').fill('0');await $('fps').blur();
+  assert.equal(await $('fps').inputValue(),'24');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  const stable=await download('save'),kept=await unpack(new Blob([stable]));
+  assert.equal(kept.plan.rows[1].x,-10);
+  assert.deepEqual(kept.plan.rows.map(r=>r.hold),[7,2,2,2]);
+  assert.equal(kept.pictures.length,3);
+  assert.doesNotMatch(stable.toString(),/confidential/);
+  await page.reload();
+  await $('open').setInputFiles({name:'take.gbframes',mimeType:'application/octet-stream',buffer:stable});
+  await $('poses').getByRole('button').nth(3).waitFor();
+  assert.equal(await $('screen').inputValue(),'tall');
+  await $('files').setInputFiles([file(4,0),{...file(5,0),buffer:Buffer.from('bad')}]);
+  await page.waitForSelector('[data-status][data-error]');
+  assert.equal(await $('poses').getByRole('button').count(),4);
+  // Step the actual animation clock between two held poses, without
+  // depending on machine speed or the display refresh rate.
+  assert.deepEqual(await page.evaluate(()=>{
+    const real=window.requestAnimationFrame;
+    const now=performance.now();
+    let tick;
+    try{
+      window.requestAnimationFrame=f=>{tick=f;return 0};
+      document.querySelector('[data-play]').click();
+      tick(now+425);
+      const label=()=>document.querySelector('[data-selection]').textContent;
+      const current=label();
+      document.querySelector('[data-next]').click();
+      return [current,label()];
+    }finally{window.requestAnimationFrame=real}
+  }),['Pose 3 of 4','Pose 4 of 4']);
+  await $('poses').getByRole('button').first().click();
+  await $('loop').uncheck();await $('play').click();
+  await page.waitForFunction(()=>document.querySelector('[data-time]').textContent==='Frame 12 / 12');
+  const map=JSON.parse(await download('timing'));
+  assert.equal(map.frames,13);
+  assert.equal(map.poses[1].start,7);
+  assert.deepEqual(dimensions(Uint8Array.from(await download('sheet')).buffer,true),[map.width,map.height]);
+  assert.deepEqual(dimensions(Uint8Array.from(await download('still')).buffer,true),[720,1280]);
+  assert.deepEqual(errors,[]);assert.deepEqual(sent,[]);
+  assert.equal(s.library.projectAssets(p).length,0);
+});

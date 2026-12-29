@@ -564,7 +564,7 @@ const passes={
   direction:['Visuals','look','art style styles concept art color gradients futurism futuristic stylized overall design'],
   draw:['Visuals','art-direction','drawing pose sketch illustration 2d animation motion'],
   creature:['Visuals','content/motion','rigging rig skeleton creature animation motion capture 3d modeling blender build'],
-  miniature:['Film','content/frames','stop motion miniature clay animation puppet'],
+  miniature:['Film','content/frames/animate','stop motion miniature clay animation puppet'],
   pixel:['Visuals','content/frames','pixel art sprites sheet atlas 2d tiles'],
   realism:['Visuals','look','photorealistic live action hyperrealism hyperreal vfx compositing rendering lighting'],
   wardrobe:['Cast','casting','fashion costume makeup wardrobe casting styling cloth'],
