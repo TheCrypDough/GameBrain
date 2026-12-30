@@ -19,7 +19,8 @@ export function crewOffer(p,chapter,tools,film=false,after=null){
   const blocked=!available(runner)?'Connect a text model in Providers & models to invite the crew.':
     (scope?!canConsultSpecialists(scope):!initialWorkspace)?'Allow planning for Local specialist conversations in Missions.':
     members.some(m=>runner.roleModelAvailable?.(m.model)===false)?'Review missing models in Providers & models.':'';
-  return {scopeId:scope?.id??'',mode:scope?.mode??'mission',requestId:randomUUID(),receipt,recent,blocked,
+  const guides=tools.store.manuscript.continuity.eligible(p,film?'film':'game');
+  return {guides,scopeId:scope?.id??'',mode:scope?.mode??'mission',requestId:randomUUID(),receipt,recent,blocked,
     seats:members.map(({name,job,model})=>({name,job,route:model?specialistModelName(model):localDefault(runner),assigned:!!model}))};
 }
 
@@ -48,10 +49,13 @@ export async function serveCrew(p,revision,offset,tools,film){
     const required=['requestId','scopeId','mode','direction','receipt',...(desk?['brief']:['decision','start','end'])];
     if(film)required.push('format');
     const optional=film?['finalImage']:['leftValue','rightValue',...(desk?['left','right','after','approach']:[])];
-    const fields=await formData(request,desk?18000:7500,required,optional);
+    const fields=await formData(request,desk?20000:9500,required,[...optional,'guidance']);
     check();
     if(!available(runner))throw new StudioError('Connect a text model before asking the team.',409);
-    const {decision,start,end,leftValue='',rightValue='',left='',right='',finalImage='',...draft}=fields;
+    const {decision,start,end,leftValue='',rightValue='',left='',right='',finalImage='',guidance,...draft}=fields;
+    if(guidance!==undefined){
+      try{draft.guidance=JSON.parse(guidance);}catch{throw new StudioError('Preview the selected guidance again.');}
+    }
     if(left.trim()||right.trim())draft.commands={left:left.trim(),right:right.trim()};
     if(desk)draft.brief=draft.brief.replace(/\r\n?/gu,'\n').trim();
     else{

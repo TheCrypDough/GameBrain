@@ -1,3 +1,22 @@
+function references(offer,film,root,e){
+  const options=offer.guides??[];
+  if(!options.length)return '';
+  return `<details class="ms-guides" data-sc-guides data-medium="${film?'film':'game'}">
+    <summary>Continuity · <span data-sc-count>None selected</span></summary>
+    <p>Choose up to four ${film?'Film':'Game'} or Shared references for this ${film?'linear film':'playable scene, including its opening'}.
+    <a href="${root}/manuscript/continuity" target="_blank" rel="noopener">Manage references ↗</a></p>
+    <div class="sc-choices">${options.map(x=>`<div>
+      <label><input type="checkbox" autocomplete="off" data-sc-ref value="${x.pick}">
+        <span>${e(x.name)}<small>${x.kind} · v${x.version} · ${x.medium==='all'?'Shared':film?'Film':'Game'}</small></span>
+      </label>
+      ${x.quoted?`<label><input type="checkbox" autocomplete="off" disabled data-sc-quote="${x.pick}">Include passage for ${e(x.name)}</label>`:''}
+    </div>`).join('')}</div>
+    <button type="button" class="quiet" data-sc-preview disabled>Preview guidance</button>
+    <p role="status" data-sc-status>Choose any source passages separately. Private notes stay out.</p>
+    <div data-sc-words></div>
+  </details>`;
+}
+
 export function crewPanel(view,e){
   if(!view.offer)return '';
   const {offer,base,root,chapter,crewId,film,moment,short}=view;
@@ -43,13 +62,15 @@ export function crewPanel(view,e){
         ${moment?'<label>Action B<input data-command-b maxlength="60" autocomplete="off" placeholder="Walk away"></label>':''}
         <label>After action B<input data-keep-b maxlength="100" placeholder="What changes instead?"></label>
       </details>`}
+      ${references(offer,film,root,e)}
+      <p data-sc-summary hidden>Open Continuity and preview the selected guidance to continue.</p>
       ${custom?'':`<p data-crew-model>${e(seats[0].route)}</p>`}
       <details class="ms-assignments"${custom?' open':''}>
         <summary>${desk?'Who receives this brief?':'Who receives this passage?'}</summary>
         <ol>${seats.map(({name,job,route})=>`<li><strong>${e(name)}</strong>
           <small>${e(route)}</small><span>${e(job)}</span></li>`).join('')}</ol>
       </details>
-      <p>Each assigned model gets ${desk?'only this brief':'the selected words'}, your direction, ${film?'frame shape, any last picture above':moment?'any actions and outcomes above':'any outcomes above'} and the crew’s earlier suggestions. Studio saves this discussion in the project. ${desk?'The rest of your notes stay out.':'Other chapter text stays out.'}</p>
+      <p>Each assigned model gets ${desk?'this brief':'the selected words'}, your direction, ${film?'frame shape, any last picture above':moment?'any actions and outcomes above':'any outcomes above'} any references you preview and select, and the crew’s earlier suggestions. Studio saves this discussion in the project. ${desk?'The rest of your notes stay out.':'Other chapter text stays out.'}</p>
       ${blocked?`<p>${e(blocked)}</p>`:`${scopeId?'':`<label data-crew-first>Planning permission for this project
         <select data-crew-mode><option value="mission">Approve each mission</option>
         <option value="yolo">Automatic planning</option></select></label>`}<p data-crew-terms>${disclosure}</p>
@@ -62,6 +83,7 @@ export function crewPanel(view,e){
     <div data-crew-board hidden>
       <p class="ms-kicker" data-crew-count></p>
       <p data-crew-destinations></p>
+      <section data-sc-sent hidden></section>
       ${short?'<small>Brief for this discussion</small><p class="ms-quote" dir="auto" data-crew-quote></p>':''}
       ${moment?`<small>Brief for this discussion</small><p class="ms-quote" dir="auto" data-crew-quote></p>
       <small data-crew-approach hidden>Develop a new choice · Your supplied actions and outcomes take priority</small>

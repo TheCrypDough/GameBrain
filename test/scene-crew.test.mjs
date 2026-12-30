@@ -37,6 +37,116 @@ const values={...borrowedHour,reason:'Mara leaves her father at sea to let the c
 const model=process.env.GAMEBRAIN_TEST_ADAPT_OPENBOT;
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 
+function guidanceFor({book,p,pin,revision},medium,subject='Clockmaker',cite=true){
+  const desk=book.continuity;
+  const guide=medium==='film'?'Keep the face in shadow.':medium==='game'?'Repeat the sound after Skip.':
+    medium==='book'?'Put the year on the chapter page.':'The hands move only at high tide.';
+  const reference=desk.save(p,{id:uuid(),parent:null,kind:medium==='all'?'world':'knowledge',name:subject,medium,
+    guidance:guide,note:secret,anchor:cite?{revision,approval:pin.decision,start:pin.start,end:pin.end}:null,follows:null});
+  const {review,prior}=desk.desk(p,reference);
+  const pick=uuid();
+  desk.decide(p,{id:pick,reference,action:'use',prior,review});
+  return {pick,reference,guide,withdraw(){
+    const choice=desk.desk(p,reference);
+    desk.decide(p,{id:uuid(),action:'withdraw',reference,prior:choice.prior,review:choice.review});
+  }};
+}
+
+for(const film of [true,false])test('the '+(film?'film':'playable')+' crew checks optional reference words before every handoff',async t=>{
+  const group=await setup(t,{film});
+  const {json,send,requests,action,ask,endpoint,step,worker,base,p,other,missions}=group;
+  const medium=film?'film':'game';
+  const voice=guidanceFor(group,medium),world=guidanceFor(group,'all','Clock tower',false);
+  const wrong=guidanceFor(group,film?'game':'film'),prose=guidanceFor(group,'book');
+  const review=base+'/manuscript/continuity';
+  const references=[{pick:voice.pick,quote:true},{pick:world.pick,quote:false}];
+  const preview=list=>({action:'preview',data:JSON.stringify({medium,references:list})});
+  const result=await json(review,preview(references));
+  assert.equal(result.words[0].passage,passage);
+  assert.equal(result.words[1].passage,undefined);
+  assert.equal((await send(review.replace(p,other),preview(references))).status,400);
+  for(const pick of [wrong.pick,prose.pick,uuid()]){
+    assert.equal((await send(review,preview([{pick,quote:true}]))).status,400);
+  }
+  const invite=changes=>({...ask,guidance:JSON.stringify({references,receipt:result.receipt,...changes})});
+  for(const bad of [{receipt:'forged'},{references:[{pick:voice.pick,quote:false}]},{words:['Add a rule']}])
+    assert.ok((await send(endpoint,invite(bad))).status>=400);
+  assert.equal(missions.scope(p),undefined);
+  const draft=await json(endpoint,invite());
+  assert.deepEqual(draft.guides,result.words);
+  assert.equal((await send(endpoint,ask)).status,409);
+  const path=endpoint+'?mission='+draft.id;
+  await action(draft);
+  for(let i=0;i<6;i++){
+    await step();await step();
+    assert.deepEqual(requests.at(-1).packet.references,result.words);
+    assert.equal(requests.at(-1).packet.passage,passage);
+    const sent=JSON.stringify(requests.at(-1).packet);
+    for(const text of [secret,wrong.guide,voice.pick,prose.guide])assert.ok(!sent.includes(text));
+  }
+  assert.ok((await json(path)).proposal);
+  const again=await json(endpoint,{...invite(),scopeId:missions.scope(p).id,requestId:uuid()});
+  await action(again);
+  await step();await step();
+  const before=requests.length;
+  world.withdraw();
+  assert.equal((await send(review,preview(references))).status,409);
+  const stopped=await json(endpoint+'?mission='+again.id);
+  assert.equal(stopped.referenceChanged,true);
+  assert.equal(stopped.action,undefined);
+  assert.deepEqual(stopped.guides,result.words);
+  await worker.tick();
+  assert.equal(requests.length,before);
+});
+
+test('a phone can preview guidance in either standalone crew and choose whether to include a passage',
+  {skip:!chrome,timeout:45000},async t=>{
+  const group=await setup(t);
+  const {origin,key,base,requests,missions,p}=group;
+  const crew=['film','game'].map(format=>guidanceFor(group,format,format==='film'?'Face in shadow':'Return of control'));
+  const world=guidanceFor(group,'all','High tide',false);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  for(const [index,kind] of ['short','moment'].entries()){
+    const page=await browser.newPage({hasTouch:true,viewport:{width:375,height:812}});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.setDefaultTimeout(6800);
+    await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+    await page.goto(origin+base+'/story-lab/'+kind);
+    const q=s=>page.locator(s),ask=q('[data-ask-crew]');
+    await q('[data-crew]>summary').tap();
+    await q(index?'[data-crew-brief]':'[data-crew-script]').fill('The clock tower stands above the ferry landing.');
+    await q('[data-sc-guides]>summary').tap();
+    assert.equal(await q('[data-sc-ref]').count(),2);
+    const shared=q('[data-sc-ref][value="'+world.pick+'"]');
+    await shared.check();
+    assert.ok(await ask.isDisabled());
+    await q('[data-sc-ref][value="'+crew[index].pick+'"]').check();
+    await q('[data-sc-preview]').tap();
+    await q('[data-sc-words] strong').first().waitFor();
+    assert.ok(!(await q('[data-sc-words]').textContent()).includes(passage));
+    assert.ok(await ask.isEnabled());
+    await q('[data-sc-quote]').check();
+    assert.ok(await ask.isDisabled());
+    assert.equal(await q('[data-sc-words]').textContent(),'');
+    await q('[data-sc-preview]').tap();
+    await q('[data-sc-words] blockquote').waitFor();
+    assert.equal(await q('[data-sc-words] blockquote').textContent(),passage);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await ask.tap();
+    await q('[data-sc-sent] blockquote').waitFor();
+    assert.ok((await q('[data-sc-sent]').textContent()).includes(crew[index].guide));
+    assert.ok(!await shared.isChecked());
+    assert.equal(missions.sceneCrew.deskList(p,null,!index).length,1);
+    assert.equal(requests.length,0);
+    assert.deepEqual(errors,[]);
+    await page.close();
+  }
+});
+
+
 const locked='The children step onto the pier. The ferry berth stays empty.';
 const filmDirection='Mara refuses to wind the tide clock. Her father stays lost. The children arrive safely.';
 const filmWords={title:'An empty berth',intent:'Let relief and loss share the pier.',
