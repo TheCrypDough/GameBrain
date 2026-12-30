@@ -221,7 +221,7 @@ export function productions(db,write,{project,studioIdea,insertProject,activeHol
   const assetSql=`SELECT v.id,p.project_id AS project,a.title||' · '||v.label AS label,v.sha256,v.created_at
     FROM project_library_version p JOIN library_version v ON v.id=p.version_id JOIN library_asset a ON a.id=v.asset_id
     WHERE p.project_id IN (?,?)`;
-  const work=pieceWork(db,write,{row,id,startingPiece});
+  const work=pieceWork(db,write,{row,id,startingPiece,actors,latestId});
   function sources(owner,key){
     const related=row(owner,key).project;
     return {revision:db.prepare(revisionSql+' ORDER BY v.created_at DESC').all(owner,related),
@@ -247,7 +247,7 @@ export function productions(db,write,{project,studioIdea,insertProject,activeHol
     });
   }
   return {start,latest,open,history,output,startingPiece,save,separate,origin,record,sources,workingTitle,name,
-    work,cast:productionCasting(db,write,{project,latest,actors,id}),
+    work,cast:productionCasting(db,write,{project,latest,actors,id,work}),
     audience:audiences(db,write,{row,latestId,id,shape,field}),
     choiceReview:(owner,subject)=>reviewChoice(db,owner,subject),
     improvement(owner,test){

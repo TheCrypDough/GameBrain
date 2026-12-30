@@ -57,7 +57,7 @@ export async function serveLevel([,p,id,action,before],tools){
   const genre=query.get('genre'),pitch=query.get('idea')==='1',drawing=query.get('drawing');
   const move=query.get('move'),rest=query.get('rest');
   const movement=query.size===3&&move!==null&&rest!==null&&drawing!==null;
-  const trial=!!id&&!action&&!before&&request.method==='GET'&&query.size===1&&query.has('trySetting');
+  const trial=!!id&&!action&&!before&&request.method==='GET'&&query.size===1&&(query.has('trySetting')||query.has('recast'));
   if(query.size&&!trial&&(request.method!=='GET'||id||before||
     !movement&&!planned&&(query.size!==1||!pitch&&workflow===null&&drawing===null&&cast===null&&decision===null&&!['stealth','shooter','life','voxel','quest'].includes(genre))))
     throw new StudioError('Start from a supported level, workflow or saved version.');
@@ -90,10 +90,10 @@ export async function serveLevel([,p,id,action,before],tools){
     if(decision!==null)view.proposed=book.stories.preview(p,decision);
     if(view.saved?.scenePin)view.origin=book.stories.context(p,view.saved.scenePin);
     if(start){view.data=start.data;view.hints=start.labels;view.back=start.back;}
-    if(id)view.back=store.production.work.back(p,'level',id,query.get('trySetting'));
+    if(id)view.back=store.production.work.back(p,'level',id,query.get('trySetting'),query.get('recast'));
     if(genreOf(view.data)==='quest'){
       const castForQuest=withActor?Object.fromEntries(questRoles.map(key=>[key,key===role?store.actors.open(p,performer).id:null])):view.saved?.questCast;
-      view.travelers=questPlayers(store.actors,p,'start',castForQuest);
+      view.travelers=questPlayers(store.actors,p,'start',castForQuest,view.back?.recast?.take);
     }
     if(genreOf(view.data)==='scroll'){
       const first=cast!==null?store.players.open(p,cast).actor:drawing===null?null:readActor(p,'scroll',startingActions(drawing,move,rest),store.cels,store.lightTakes);

@@ -30,7 +30,7 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
   const base='/studio/projects/'+owner+'/production',link=base+'/'+plan+'/'+piece;
   if(action==='cast'){
     if(request.method==='GET'){
-      if(query.size!==new Set(query.keys()).size||[...query.keys()].some(k=>!['from','take','before'].includes(k)))
+      if(query.size!==new Set(query.keys()).size||[...query.keys()].some(k=>!['from','take','before','older'].includes(k)))
         throw new StudioError('Choose one source and performance.');
       const cast=plans.cast.view(owner,plan,piece,Object.fromEntries(query));
       response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");

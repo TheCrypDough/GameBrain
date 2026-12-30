@@ -214,6 +214,8 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       const image=store.motion.images(p).find(v=>v.id===query.get('background'));
       if(!image)throw new StudioError('Pin the background image in this project first.',409);
       plan.set='photo';plan.plate=plateFor(image.id);panel='set';
+    }else if(record&&query.size===1&&query.has('recast')){
+      panel='cast';
     }else if(query.size&&!(record&&query.size===1&&query.has('trySetting')))throw new StudioError('Open a scene from the original performance.');
     if(libraryFiles?.retainRecording)response.setHeader('Permissions-Policy','microphone=(self), camera=(), display-capture=()');
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
@@ -223,7 +225,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     const locations=store.landscapes.history(p).rows.map(row=>store.landscapes.open(p,row.id));
     if(plan.site&&!locations.some(v=>v.id===plan.site.id))locations.unshift(store.landscapes.open(p,plan.site.id));
     const sites=locations.map(({id,title,version,data})=>({id,title,version,site:siteFor({id,data})}));
-    const back=start?.back??store.production.work.back(p,'scene',id,query.get('trySetting'));
+    const back=start?.back??store.production.work.back(p,'scene',id,query.get('trySetting'),query.get('recast'));
     return page(response,render({project,lead,record,back,reference,source:sources(store,p,reference?.board),plan,panel,match,recent,guest,finishTest,actingTest,
       game:project.media==='game'&&libraryFiles&&tools.webBuilds&&levelReturn(store,p,record,levels.get(record?.plan.piece?.version)?.take),
       blender:record&&{source:cameraSource(p,record),native:!!tools.performanceExporter,media:sceneMaterials(record,undefined,true)},

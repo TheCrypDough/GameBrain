@@ -1,4 +1,5 @@
 import {storySources,storyChoices} from '../manuscript/casting-guidance.mjs';
+import {playKinds} from './plan.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {inLineup} from '../workspace/lineup-transaction.mjs';
@@ -20,7 +21,7 @@ function demand(value,message='Choose a performance on the current production pl
   return value;
 }
 
-export function productionCasting(db,write,{project,latest,actors,id}){
+export function productionCasting(db,write,{project,latest,actors,id,work}){
   // A new plan can remove a linked project. Rebuild the allowed set on
   // every read and again inside the transaction, including for a retry.
   function context(owner,plan,piece,from){
@@ -38,7 +39,7 @@ export function productionCasting(db,write,{project,latest,actors,id}){
     const row=db.prepare('SELECT local FROM production_cast WHERE project_id=? AND source=?').get(target,source);
     return row?actors.open(target,row.local):null;
   }
-  function view(owner,plan,piece,{from=null,take=null,before=null}={}){
+  function view(owner,plan,piece,{from=null,take=null,before=null,older=null}={}){
     const ctx=context(owner,plan,piece,from);
     const {source,target}=ctx;
     demand(before===null||take===null&&/^[1-9][0-9]{0,15}$/u.test(before),'Choose a page of performances.',400);
@@ -46,7 +47,9 @@ export function productionCasting(db,write,{project,latest,actors,id}){
     const key=take===null?page.rows[0]?.id:id(take);
     const performance=key?actors.open(source.id,key):null;
     const local=!performance?null:source.id===target.id?performance:localTake(target.id,key);
-    return {...ctx,page,paged:before!==null,performance,local};
+    demand(!older||local&&take&&before===null,'Choose a local performer first.',400);
+    const options=local?work.list(owner,piece,older,{project:target.id,quests:playKinds.includes(ctx.selected.kind)}):null;
+    return {...ctx,page,paged:before!==null,performance,local,options};
   }
   function keep(owner,plan,piece,{from,take,target,name}){
     return inLineup(db,write,token=>{

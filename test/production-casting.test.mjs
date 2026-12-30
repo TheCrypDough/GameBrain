@@ -365,3 +365,116 @@ test('choose guidance from a linked book on a phone and see exactly what the cre
   assert.equal(store.missions.list(movie,1).length,0);
   assert.deepEqual(errors,[]);
 });
+
+async function repertory(t){
+  const env=await production(t);
+  const {store,p,save,movie,film,quest,game,fields,plan}=env;
+  const {coverage}=await import('../src/figure/stage.mjs');
+  const {initial}=await import('../src/quest/track.mjs');
+  const lead=save(movie,{...defaultFigure,name:'The first watch',motion:'walk'});
+  const partner=save(movie,{...defaultFigure,name:'The second watch',motion:'run'});
+  const scene={...coverage(true),title:'Two keepers at dusk'};
+  scene.a.finish='enter';
+  const {work}=store.production;
+  work.keep(movie,'scene',{id:uuid(),partner:partner.id,plan:scene,production:film.id},
+    (body,token)=>({id:store.filmStage.save(movie,lead.id,body,token)}));
+  const actor=store.production.cast.keep(p,plan.id,game.id,fields);
+  const ally=save(quest,{...defaultFigure,name:'A visitor'});
+  work.keep(quest,'level',{id:uuid(),production:game.id,previous:null,copied:null,workflow:null,sources:[],
+    data:{...initial,title:'Harbor lights'},questCast:{maker:null,envoy:null,ally:ally.id}},
+  (body,token)=>store.levels.save(quest,body,token));
+  const last=piece=>work.list(p,piece.id).rows[0];
+  return {...env,lead,partner,actor,ally,last,scene:last(film),level:last(game)};
+}
+
+test('a casting offer stays on a specific version, current piece and eligible local project',async t=>{
+  const {store,p,movie,other,film,game,take,lead,save,scene,level,actor,plan,send,at}=await repertory(t);
+  const secret=save(other,{...defaultFigure,name:'Another project'});
+  const link=scene.href+'?recast='+film.id+'.'+scene.id+'.'+take.id;
+  const gameLink=level.href+'?recast='+game.id+'.'+level.id+'.'+actor.id;
+  assert.equal((await send(link)).status,200);
+  assert.equal((await send(gameLink)).status,200);
+  for(const path of [link+'.other',link.replace(take.id,secret.id),link.replace(film.id,game.id),link.replace(movie,other),
+    link.replace(scene.id,level.id),link.replace(lead.id,take.id),gameLink.replace(actor.id,take.id),
+    gameLink.replace(level.id,scene.id),link+'&trySetting=1',gameLink+'&recast=']){
+    const response=await send(path);
+    assert.ok([400,404,409].includes(response.status),path+' '+response.status);
+    assert.doesNotMatch(await response.text(),/Another project/);
+  }
+  const next=store.production.save(p,{id:uuid(),parent:plan.id,vision:'New plan',
+    outputs:[{...firstOutput('film'),source:film.id}]});
+  assert.equal((await send(link)).status,404);
+  assert.equal((await send(gameLink)).status,404);
+  const piece=next.outputs[0];
+  assert.equal((await send(link.replace(film.id,piece.id))).status,200);
+  const html=await (await send(at(film).replace(plan.id,next.id).replace(film.id,piece.id)+'/cast?take='+take.id)).text();
+  assert.match(html,new RegExp('data-recast-save="'+scene.id+'"'));
+});
+
+test('try a replacement on a saved scene and a saved RPG, undo and keep both originals on a phone',
+  {skip:!chrome,timeout:55000},async t=>{
+  const {origin,accessKey,at,store,take,movie,film,quest,game,actor,ally,scene,level,lead,partner,last,save}=await repertory(t);
+  // An explicit version must work even when it is off the first page.
+  for(let i=0;i<26;i++)for(const target of [quest,movie])save(target,{...defaultFigure,name:'Other '+i});
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,reducedMotion:'reduce'});
+  page.setDefaultTimeout(8000);
+  const errors=[],el=k=>page.locator('[data-'+k+']');
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const open=async(piece,actor,source)=>{
+    await page.goto(origin+at(piece)+'/cast?take='+actor.id);
+    const option=el('recast-save="'+source.id+'"');
+    await option.waitFor();await fits();
+    await option.tap();
+    await el('recast').waitFor();
+    await fits();
+  };
+  const cast=role=>el('recast-role="'+role+'"').tap();
+  const original=store.filmStage.open(movie,lead.id,scene.versionId);
+  await open(film,take,scene);
+  await page.locator('[data-film-stage]:not([inert])').waitFor();
+  await cast('b');
+  await el('recast-undo').waitFor();
+  assert.equal(await el('fs-partner').inputValue(),take.id);
+  await el('recast-undo').tap();
+  assert.equal(await el('fs-partner').inputValue(),partner.id);
+  assert.equal(await el('fs-save').isDisabled(),true);
+  await cast('a');
+  await el('recast-undo').waitFor();
+  assert.equal(await el('fs-lead').inputValue(),take.id);
+  assert.equal(await el('fs-finish=a').inputValue(),'hold');
+  assert.equal(await el('fs-save').isEnabled(),true);
+  await fits();
+  await el('fs-play').tap();
+  await el('fs-next').tap();
+  await el('fs-save').tap();
+  await page.waitForURL('**/actors/'+take.id+'/stage/*');
+  const filmed=store.filmStage.open(movie,take.id,last(film).versionId);
+  assert.deepEqual(filmed.cast.map(c=>c.id),[take.id,partner.id]);
+  assert.deepEqual(filmed.plan,{...original.plan,a:{...original.plan.a,finish:'hold'}});
+  assert.deepEqual(store.filmStage.open(movie,lead.id,scene.versionId),original);
+  await open(game,actor,level);
+  const portrait=page.locator('[data-recast-role=maker] canvas');
+  const image=()=>portrait.evaluate(c=>c.toDataURL());
+  await portrait.waitFor();
+  const initialPortrait=await image();
+  await cast('envoy');
+  assert.equal(await el('q-cast=envoy').inputValue(),actor.id);
+  await el('recast-undo').tap();
+  assert.equal(await el('q-cast=envoy').inputValue(),'');
+  await cast('maker');
+  assert.equal(await el('q-cast=maker').inputValue(),actor.id);
+  assert.equal(await image()===initialPortrait,false);
+  assert.equal(await el('q-cast=ally').inputValue(),ally.id);
+  await fits();
+  await el('lv-fork').tap();
+  await page.waitForURL(url=>!url.pathname.endsWith(level.versionId));
+  const before=store.levels.open(quest,level.versionId),after=store.levels.open(quest,last(game).versionId);
+  assert.deepEqual(before.questCast,{maker:null,envoy:null,ally:ally.id});
+  assert.deepEqual(after.questCast,{...before.questCast,maker:actor.id});
+  assert.deepEqual(after.data,before.data);
+  assert.deepEqual(errors,[]);
+});

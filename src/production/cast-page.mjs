@@ -59,7 +59,28 @@ export function performancePreview({source,performance:take},browse,e,query=''){
   </section>`;
 }
 
-function assignment({source,selected,target,performance,local},url,e){
+function settingsForCast(options,piece,actor,browse,e){
+  if(!options?.rows.length&&!options?.older)return '';
+  const [first,...rest]=options.rows;
+  function option(row){
+    const title=row.title===row.label?row.label:row.title+' · '+row.label;
+    return `<a data-recast-save="${row.id}" href="${row.href}?recast=${piece}.${row.id}.${actor}">
+      <strong>${e(title)} →</strong>
+      <span>${e(row.detail)} · Plan v${row.planVersion}</span>
+    </a>`;
+  }
+  return `<section id="recast" class="pp-recast">
+    <h3>Try in saved work</h3>
+    <p>Open a version and choose the part. You can rehearse before saving.</p>
+    ${options.older?`<a href="${browse}#recast">Latest saves</a>`:''}
+    ${first?option(first):''}
+    ${rest.length?`<details ${options.older?'open':''}><summary>More saved versions</summary>
+      ${rest.map(option).join('')}</details>`:''}
+    ${options.before?`<a href="${browse}&amp;older=${options.before}#recast">Earlier saves →</a>`:''}
+  </section>`;
+}
+
+function assignment({source,selected,target,performance,local,options},url,e){
   const root='/studio/projects/'+target.id;
   if(!local)return `<p>You can change the local take without changing the original.</p>
     <form action="${url}" method="post" data-cast-keep>
@@ -72,6 +93,7 @@ function assignment({source,selected,target,performance,local},url,e){
   const actor=actorPath(target.id,local.id);
   return `<div id="use-cast">
     ${source.id!==target.id?`<p>Local copy · <strong>${e(label(local))}</strong></p>`:''}
+    ${settingsForCast(options,selected.id,local.id,url+'?from='+source.id+'&amp;take='+performance.id,e)}
     <a class="action" data-cast-lead href="${actor}/stage?startPiece=${selected.id}">Lead on Film stage →</a>
     ${playKinds.includes(selected.kind)?`<form action="${root}/levels" method="get" data-cast-quest>
       <input type="hidden" name="piece" value="${selected.id}"><input type="hidden" name="genre" value="quest">

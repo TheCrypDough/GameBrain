@@ -3,9 +3,25 @@ import {compareSaves} from './compare-work.mjs';
 
 // Include the source only on an explicit save. This control never appears
 // in a public player or in the exported content.
+function recastPrompt({kind,take,name,version},link,e){
+  const film=kind==='scene';
+  const parts=film?[['a','A · Lead'],['b','B · Partner']]:[['maker','Maker'],['envoy','Envoy'],['ally','Ally']];
+  return `<section class="pp-role" data-recast="${take}">
+    <div><strong>Try ${e(name)} · v${version}</strong> <a href="${e(link)}/cast?take=${take}">Change take →</a></div>
+    <p>${film?'The shots and dialogue stay with each role. Check the new actor against them.':
+      'The role keeps its abilities and choices. Try the new appearance in the game.'}</p>
+    <div${film?'':' class="pp-cast-roles"'}>${parts.map(([id,label])=>`<button type="button" data-recast-role="${id}">
+        ${film?'':'<canvas width="180" height="232" hidden aria-hidden="true"></canvas>'}${label}</button>`).join('')}
+      <button type="button" data-recast-undo hidden>Undo casting</button>
+    </div>
+    <p data-recast-message role="status"></p>
+  </section>`;
+}
+
 export function keepWithPiece(back,e){
   if(!back)return '';
   return `<div class="pp-remember" data-piece-origin>
+    ${back.recast?recastPrompt(back.recast,back.link,e):''}
     ${borrowNotice(back,e)}
     ${back.trial?'':`<a href="${e(back.link)}">← Production plan v${back.version}</a>`}
     ${back.piece?`<label><input type="checkbox" checked data-keep-piece value="${e(back.piece)}">Keep this save with the piece</label>`:

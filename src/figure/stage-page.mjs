@@ -76,7 +76,13 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
     <label>Start delay · frames<input type="number" data-fs-delay="${side}" min="0" max="575" step="1" inputmode="numeric"></label>
     <label>Motion<select data-fs-finish="${side}">${options(finishes)}</select></label>
   </div>`;
-  const cast=roles.rows.filter(r=>r.id!==lead.id);
+  const leadMenu=record&&!team&&!finishTest&&!actingTest;
+  const cast=roles.rows.filter(r=>leadMenu||r.id!==lead.id);
+  if(leadMenu)for(const row of [lead,back?.recast]){
+    const id=row?.id??row?.take;
+    if(id&&!cast.some(r=>r.id===id))cast.unshift({id,name:row.data?.name??row.name,version:row.version});
+  }
+  const performanceOptions=()=>cast.map(t=>`<option value="${t.id}">${e(t.name)} · v${t.version}</option>`).join('');
   const direct=side=>`<div class="fs-pair" data-fs-preview="${side}">
     ${Object.entries({motion:['Action',motions],body:['Build',bodies],face:['Gaze',faces],suit:['Outfit',suits]}).map(([key,[label,list]])=>
       `<label>${label}<select data-fs-performer="${side}" data-fs-trait="${key}">${options(list)}</select></label>`).join('')}
@@ -86,7 +92,7 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
   return `<section class="ac film-stage" inert data-film-stage="${e(JSON.stringify(config))}">
     <header class="ac-head">
       <div>
-        <div class="ac-links">${lead.id?`<a href="${actor}">← ${e(lead.data.name)} · v${lead.version}</a>`:`<a href="${base}/actors">← Performance Studio</a>`}
+        <div class="ac-links">${lead.id?`<a data-fs-lead-link href="${actor}">← ${e(lead.data.name)} · v${lead.version}</a>`:`<a href="${base}/actors">← Performance Studio</a>`}
           ${record?`<a href="${url}/${record.id}/inside" data-fs-inside>Make it playable →</a>`:''}
           <a href="${base}/branching-film">Branching film</a>
           ${drafts.length?'<a href="#playable-drafts">Rehearsals</a>':''}
@@ -231,13 +237,15 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
           </div>
           <div data-fs-panel="cast" hidden>
             <p>To cast your own character, pin a GLB with its animations in the <a href="/studio/library?kind=model" target="_blank" rel="noopener">project Library ↗</a>. Each mark can use its own model.</p>
-            <h2>A · ${e(lead.data.name)}</h2>
-            ${lead.id?`<p>${e(motions[lead.data.motion][0])} · Take v${lead.version}</p>`:
+            <h2 data-fs-lead-name>A · ${e(lead.data.name)}</h2>
+            ${leadMenu?`<label>A · Performance<select data-fs-lead>${performanceOptions()}</select></label>
+              <p>Save as new to keep this cast. Changing a performance replaces a custom model on that mark. A stationary take turns a walking entrance into a hold.</p>`:''}
+            ${lead.id?`<p data-fs-lead-detail>${e(motions[lead.data.motion][0])} · Take v${lead.version}</p>`:
               `<p>Preview take · saved with this scene</p>${direct('a')}`}${avatarPanel(models,plan,'a',e)}${performance('a')}
             <h2>Cast a second actor</h2>
             <label>B · Performance
               <select data-fs-partner><option value="">Solo</option><option value="stand-in">Studio partner · preview take</option>
-                ${cast.map(t=>`<option value="${t.id}">${e(t.name)} · v${t.version}</option>`).join('')}
+                ${performanceOptions()}
               </select>
             </label>
             <button data-fs-earlier="${roles.before??''}"${roles.before?'':' hidden'}>Load earlier takes</button>
@@ -333,7 +341,7 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
           <p>Open a rehearsal to see every version for that performance.</p>
         </details>`:''}
         <details id="saved-scenes">
-          <summary>${lead.id?'Saved scenes with this lead':'Saved scenes in this project'}</summary>
+          <summary>${leadMenu?'Saved scenes with '+e(lead.data.name):lead.id?'Saved scenes with this lead':'Saved scenes in this project'}</summary>
           ${lead.id?`<a href="${base}/film-stage#saved-scenes">All project scenes →</a>`:''}
           <ol data-fs-history>${history.rows.map(row=>`<li><a href="${base}/actors/${row.take}/stage/${row.id}${review}">${row.title?e(row.title)+' · ':''}Scene ${row.number} · ${row.shots} shot${row.shots===1?'':'s'} · ${row.printed?'Movie ready':'Saved'}${lead.id?'':' · '+e(row.lead)}</a></li>`).join('')}</ol>
           ${!history.rows.length?'<p>Save a scene to keep its cast, set and camera timing.</p>':''}
