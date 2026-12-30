@@ -64,9 +64,11 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
       models[slot].place(view.time??n,view,step);
       return models[slot].subject(avatar);
     });
-    const {distance,strength}=control?control.frame(scene,camera,subjects,w,h):frameCamera(T,camera,subjects,plan,n,w,h);
+    const focus=control?control.frame(scene,camera,subjects,w,h):frameCamera(T,camera,subjects,plan,n,w,h);
+    const {distance,strength}=focus;
+    picture.focus=focus;
     const keyed=plan.set==='key';
-    const paint=(world,view)=>lens.render(world,view,w,h,distance,keyed?0:strength,keyed?null:plan.style,compare);
+    const paint=(world,view)=>lens.render(world,view,w,h,distance,keyed?0:strength,keyed?null:plan.style,compare,focus.a!==undefined);
     if(site)environment.render(scene,camera,site,n/fps,paint);
     else{
       environment.update(n,camera,plan.plate);

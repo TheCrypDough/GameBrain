@@ -14,6 +14,11 @@ export function cameraTracks(value,source,plan){
   });
 }
 
+function returned({pull,...shot},track){
+  // A return has already captured any rack focus in its own focus keys.
+  return {...shot,track};
+}
+
 export function cameraDesk({root,el,all,source,read,paint,change,fail,stop,focus}){
   const input=el('load-cameras'),panel=el('camera-audition');
   const chosen=new Set();
@@ -41,7 +46,7 @@ export function cameraDesk({root,el,all,source,read,paint,change,fail,stop,focus
   function audition(compare=false){
     showSaved=compare;
     preview=showSaved?original:{...original,shots:original.shots.map((shot,i)=>
-      chosen.has(i)?{...shot,track:tracks[i]}:shot)};
+      chosen.has(i)?returned(shot,tracks[i]):shot)};
     paint(true);
   }
   function close(apply){
@@ -52,7 +57,7 @@ export function cameraDesk({root,el,all,source,read,paint,change,fail,stop,focus
     root.removeAttribute('data-fs-auditioning');
     focus();
     if(apply)change(n=>{
-      for(const i of chosen)n.plan.shots[i].track=accepted[i];
+      for(const i of chosen)n.plan.shots[i]=returned(n.plan.shots[i],accepted[i]);
     });
     const next=apply?el('save'):input;
     (next.disabled?el('play'):next).focus();

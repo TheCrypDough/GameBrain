@@ -105,7 +105,7 @@ export function lensPass(renderer,displayRGB=false){
   camera.position.z=1;
   let target;
   const grade=lookPass();
-  const uniforms={...grade.uniforms,picture:{value:null},depth:{value:null},plane:{value:1},aperture:{value:0},range:{value:new T.Vector2()}};
+  const uniforms={...grade.uniforms,picture:{value:null},depth:{value:null},plane:{value:1},rack:{value:false},aperture:{value:0},range:{value:new T.Vector2()}};
   const mat=new T.ShaderMaterial({
     defines:displayRGB?{GB_DISPLAY_RGB:1}:{},
     uniforms,depthTest:false,depthWrite:false,
@@ -114,13 +114,15 @@ export function lensPass(renderer,displayRGB=false){
       uniform sampler2D picture,depth;
       uniform vec2 range;
       uniform float plane,aperture;
+      uniform bool rack;
       ${materialPass}
       void main(){
         bool applyLook=finish.z>0.&&p.x>=compareAt;
         float block=applyLook&&finish.y>1.?max(1.,round(mix(1.,finish.y,finish.z)*min(frameSize.x,frameSize.y)/720.)):1.;
         vec2 q=block>1.?(floor(p*frameSize/block)+.5)*block/frameSize:p;
         float metres=eyeDepth(q);
-        float falloff=smoothstep(.34,4.5,abs(metres-plane));
+        float delta=abs(metres-plane);
+        float falloff=rack?smoothstep(.095,1.42,delta):smoothstep(.34,4.5,delta);
         float radius=1.+falloff*aperture;
         float lod=log2(radius);
         vec3 rgb=textureLod(picture,q,lod).rgb;
@@ -136,7 +138,7 @@ export function lensPass(renderer,displayRGB=false){
   const quad=new T.PlaneGeometry(2,2);
   scene.add(new T.Mesh(quad,mat));
   return {
-    render(world,lens,w,h,distance,strength,style,compare){
+    render(world,lens,w,h,distance,strength,style,compare,rack=false){
       if(!strength&&!style?.mix){renderer.render(world,lens);return;}
       grade.setup(style,w,h,compare&&style?.mix);
       if(!target||target.width!==w||target.height!==h){
@@ -150,6 +152,7 @@ export function lensPass(renderer,displayRGB=false){
       renderer.render(world,lens);
       renderer.setRenderTarget(null);
       uniforms.plane.value=distance;
+      uniforms.rack.value=rack;
       uniforms.aperture.value=strength*Math.min(w,h)/720;
       uniforms.range.value.set(lens.near,lens.far);
       renderer.render(scene,camera);

@@ -1,3 +1,4 @@
+import {attention} from './stage-focus.mjs';
 import {cuePanel} from './stage-cue-panel.mjs';
 import {voicePanel,dialogueStrip} from './stage-voice-panel.mjs';
 import {piecePanel,avatarPanel} from './stage-model-panel.mjs';
@@ -168,6 +169,25 @@ export function stageContent({blender,project,sites=[],lead,record,plan,source,d
             <label>Camera angle <span class="fs-reading" aria-hidden="true" data-fs-value="yaw"></span>
               <input type="range" min="-32" max="32" step="1" data-fs-shot="yaw">
             </label>
+            <div class="fs-rack">
+              <label>Focus on a performer
+                <select data-fs-pull>
+                  <option value="">Use camera focus</option>
+                  ${options(attention)}
+                  <option value="partial" disabled hidden>Part of an earlier move</option>
+                </select>
+              </label>
+              <div data-fs-pull-window hidden>
+                <div class="fs-pair">
+                  <label>Start · shot frame<input type="number" min="1" step="1" inputmode="numeric" data-fs-pull-from></label>
+                  <label>Finish · shot frame<input type="number" min="2" step="1" inputmode="numeric" data-fs-pull-to></label>
+                  <button data-fs-pull-mark="0">Start here</button>
+                  <button data-fs-pull-mark="1">Finish here</button>
+                </div>
+              </div>
+              <p data-fs-pull-reading hidden></p>
+              ${record?'<button data-fs-focus-team hidden>Ask the crew about this frame</button>':''}
+            </div>
             <label>Shot length <span class="fs-reading" aria-hidden="true" data-fs-value="frames"></span>
               <input type="range" min="3" max="240" step="1" data-fs-shot="frames">
             </label>

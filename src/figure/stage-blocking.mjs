@@ -4,6 +4,7 @@ import {mouth} from '../cast/model.mjs';
 import {buildActor} from './mesh.mjs';
 import {action} from './action.mjs';
 import {timing} from './recipe.mjs';
+import {actorFocus} from './stage-focus.mjs';
 import {frameAt,poseFrame,fps} from './stage.mjs';
 
 // The browser director and engine downloads share the same lens, marks,
@@ -57,7 +58,7 @@ export function frameCamera(T,camera,actors,plan,n,w,h){
     camera.position.set(x,y,z);
     camera.quaternion.set(qx,qy,qz,qw).normalize();
     camera.updateProjectionMatrix();
-    return {distance,strength};
+    return shot.pull?actorFocus(T,camera,actors,shot.pull[local]):{distance,strength};
   }
   const r=local/(shot.frames-1),t=r*r*(3-2*r);
   const stage=shot.view==='stage',pair=actors.length===2;
@@ -91,6 +92,7 @@ export function frameCamera(T,camera,actors,plan,n,w,h){
   camera.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
   camera.position.multiplyScalar(arm).add(centre);
   camera.lookAt(centre);camera.updateProjectionMatrix();
+  if(shot.pull)return actorFocus(T,camera,actors,shot.pull[local]);
   return {distance:arm,strength:{deep:0,soft:3,shallow:10}[shot.focus]};
 }
 

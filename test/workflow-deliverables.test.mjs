@@ -3509,8 +3509,8 @@ test('a phone creator tries the NPC team, changes one choice and saves a credite
     assert.deepEqual(errors,[]);
   });
 
-async function exercise(t,{makeSource,key='characters',ordered=false,live=false,replace=false,brief,limit=2,timing,passes,stopAfter,locks}={}){
-  const {s,p,packets,runner,worker,scopeId}=await localCrewHost(t,key,live,'mission');
+async function exercise(t,{makeSource,prepare,key='characters',ordered=false,live=false,replace=false,brief,limit=2,timing,passes,stopAfter,locks}={}){
+  const {s,p,packets,runner,worker,scopeId}=await localCrewHost(t,key,live,'mission',prepare);
   const {lead,goal,test,jobs}=workflows.get(key);
   const plan={key,lead,goal,test,...(timing&&{timing}),brief:brief??'A station clerk promised to hold a parcel until midnight. A stranger wants it.',
     jobs:structuredClone(jobs.slice(0,limit))};
@@ -4410,6 +4410,55 @@ test('a design crew previews the whole film without changing cameras or copying 
   assert.equal(s.stageDirection.destination(p,unbound.id).link,undefined);
   assert.equal(s.workflows.details(p,next).threads.length,0);
   assert.deepEqual(errors,[]);
+});
+
+test('a camera team can shift focus across a saved move without replacing a Blender lens', {timeout:480000},async t=>{
+  const live=!!process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
+  let scene;
+  const plan=coverage(true);
+  const track=Array.from({length:24},(_,i)=>[-1,1.1,(400+i)/100,0,0,0,1,40,3,3]);
+  plan.shots=[{...shot('stage',24),track}];
+  function makeSource(s,p){
+    scene=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
+    const workflow=s.stageDirection.prepare(p,scene.take,scene.id,{index:0,
+      note:'Shot 1 +9 · Focus 3.1m · A 3m B 5m. Shift attention from A to B as the clerk hears the door. Keep the dolly.'});
+    return s.workflows.open(p,workflow);
+  }
+  const {s,p,saved,packets,results}=await exercise(t,{live,key:'coverage',ordered:true,makeSource,
+    passes:[['film-director','intent','cinematographer'],['cinematographer','path','lighting-artist'],['lighting-artist','focus','editor']],
+    prepare:fields=>{if('focus' in fields)fields.focus='A to B';if('view' in fields)fields.view='Follow A';}});
+  assert.equal(results.length,6);
+  const crew=s.stageDirection,source=crew.open(p,scene.take,scene.id,saved.id);
+  assert.ok(!JSON.stringify(packets).includes('4.23,0,0,0,1,40,3,3'));
+  const focus=source.runs[0].people.flatMap(person=>person.settings).find(o=>o.control==='focus');
+  assert.ok(focus);
+  if(live&&!['rackAB','rackBA','holdA','holdB'].includes(focus.value)){
+    assert.match(limitReason({plan,cast:[{},{}]},0,focus),/Studio camera/);
+    return;
+  }
+  if(!live&&process.env.GAMEBRAIN_TEST_CHROMIUM){
+    const {page,errors}=await visit(t,s,p,saved.id,true);
+    await page.locator('[data-ws-stage]').tap();
+    await page.locator('[data-camera-review]:not([inert])').waitFor();
+    const at=k=>page.locator('[data-sc-'+k+']');
+    await at('all').tap();
+    assert.match(await at('attention-why').innerText(),/frames A.*ends focus on B/);
+    assert.equal(await at('switch-focus').getAttribute('aria-pressed'),'false');
+    await at('check-gaze').tap();
+    assert.equal(await at('time').inputValue(),await at('time').getAttribute('max'));
+    await at('switch-focus').tap();
+    assert.equal(await at('switch-focus').getAttribute('aria-pressed'),'true');
+    assert.match(await at('plane').innerText(),/Focus .* m · A/);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await at('clear').tap();
+    assert.deepEqual(errors,[]);
+  }
+  const savedId=crew.apply(p,scene.take,scene.id,saved.id,{id:randomUUID(),index:0,sources:[focus.token]});
+  const result=s.filmStage.open(p,scene.take,savedId);
+  assert.deepEqual(result.plan.shots[0].track,track);
+  assert.equal(result.plan.shots[0].pull.length,24);
+  assert.equal(crew.chosen(p,scene.take,savedId).credits[0].value,focus.value);
+  assert.equal(s.filmStage.open(p,scene.take,scene.id).plan.shots[0].pull,undefined);
 });
 
 test('film crew directions follow their exact source and only chosen settings reach a fresh scene',
