@@ -1215,7 +1215,7 @@ export function launchClipPage(view){
 }
 
 export function manuscriptPage(view) {
-  return layout(view.finder?'Find in this story':view.continuity?'Continuity':view.impact?'Review affected work':view.chapterMap?'Chapter map':view.reading?'Reading copy':view.pitch?'Plan with the team':'Manuscript',manuscriptContent(view,e),'studio');
+  return layout(view.progress?'Follow this passage':view.finder?'Find in this story':view.continuity?'Continuity':view.impact?'Review affected work':view.chapterMap?'Chapter map':view.reading?'Reading copy':view.pitch?'Plan with the team':'Manuscript',manuscriptContent(view,e),'studio');
 }
 export function chapterReelPage(view) {
   return layout('Film rehearsal',reelContent(view,e),'studio');

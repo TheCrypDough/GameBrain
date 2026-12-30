@@ -19,7 +19,7 @@ import {comparePassage} from './compare.mjs';
 import {tourMiniature} from '../first-hour.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map|continuity|outlines|find)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|impact|pitch|drafts|writers))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
+export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map|continuity|outlines|find)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|progress|impact|pitch|drafts|writers))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
 const passageFormFields=['id','decision','start','end'];
 
 // Keep the approved chapter and its editable text independent of the pitch.
@@ -122,6 +122,15 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
   if(blank==='map'){
     if(!get)throw new StudioError('Open the chapter map to review your adaptations.',405);
     return page(response,render({project,root,base,chapterMap:book.chapterMap(p,query)}));
+  }
+  if(op==='progress'){
+    if(!get)throw new StudioError('Open the passage to follow it.',405);
+    if(query.size!==3||!['decision','start','end'].every(k=>query.has(k)))
+      throw new StudioError('Choose a selection in an approved chapter.');
+    const pin={decision:query.get('decision'),start:offset(query.get('start')),end:offset(query.get('end'))};
+    const progress=book.progress(p,revision,pin,store);
+    response.setHeader('Cache-Control','private, no-store');
+    return page(response,render({project,base,root,progress}));
   }
   if(op==='impact'){
     if(!get)throw new StudioError('Open the source review to check affected work.',405);

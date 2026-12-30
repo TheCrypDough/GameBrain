@@ -29,7 +29,7 @@ export function crewPanel(view,e){
     scopeId?'Review the exact assignments before approving the mission.':
     'This enables Plan for specialist conversations and the Main Studio Agent. You approve each mission.';
   const path=short?'short/crew':moment?'moment/crew':chapter.id+'/'+(film?'film-crew':'crew');
-  return `<details class="ms-crew" data-crew${short?' id="film-crew"':''} data-endpoint="${base}/${path}"
+  return `<details class="ms-crew" data-crew${short?' id="film-crew"':chapter?' id="adapt-team"':''} data-endpoint="${base}/${path}"
       data-scope="${scopeId}" data-mode="${mode}" data-receipt="${receipt}" data-request="${requestId}"
       data-reopen="${e(crewId||'')}" data-project="${root}"${crewId?' open':''}>
     <summary>${film?'Ask the film crew':'Ask the scene crew'}</summary>

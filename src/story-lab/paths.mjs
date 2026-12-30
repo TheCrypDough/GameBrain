@@ -7,6 +7,7 @@ import {followChoices} from './follow-choices.mjs';
 
 const pin=/^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/u;
 const digest=key=>createHash('sha256').update(JSON.stringify(key)).digest('hex');
+export const storyPathApproval=(take,review)=>digest(take+'.'+review);
 const proof=take=>take.id+'.'+take.reviews[0].id;
 const title=take=>take.scene.title+' · Take '+take.version;
 const publicTake=take=>publicScene(take.scene,take.location);
@@ -55,7 +56,7 @@ export function createStoryPaths(db,write,lab,insertRevision){
 
   function resolve(p,id,{review,left,right}){
     const first=lab.approved(p,id,review);
-    const paths={opening:digest(proof(first)),left:null,right:null};
+    const paths={opening:storyPathApproval(first.id,first.reviews[0].id),left:null,right:null};
     const takes=[first];
     const scenes=[publicTake(first)],next={left:null,right:null};
     const added=new Map();

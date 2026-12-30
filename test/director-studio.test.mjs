@@ -401,6 +401,10 @@ test('a marked Director cut renders once, carries only opted-in sound and plays 
     const {build}=s.revisionWebBuild(p,row.id);
     assert.equal(s.catalog().length,0);
     assert.equal(s.storyMovies.desk(p,row.id).frame,127);
+    const {decision,start,end}=s.storyLab.open(p,sample.take).passage;
+    const progress=s.manuscript.progress(p,sample.first,{decision,start,end},s);
+    assert.equal(progress.scenes[0].cues.find(item=>item.id===cue.id).offset,7);
+    assert.equal(progress.editions.find(x=>x.id===row.id).sources[0].part,'Director · F127');
     await webBuilds.verify(build);
     assert.equal(await el('[data-source-desk] a').getAttribute('href'),path+'#movie');
     const bodies=await Promise.all(build.files.map(f=>readFile(join(root,'web-builds',build.id,f.path))));

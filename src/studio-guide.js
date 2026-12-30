@@ -428,6 +428,10 @@
     ['Start with a moment', 'Name what changes. A beat can be an idea or point to a particular chapter version.', '[data-ol-title]'],
     ['Test a reveal', 'Choose what needs to happen first. Move the reveal earlier and check what the audience can know.', '[data-ol-needs]'],
     ['Keep both paths', 'Save this order. From a saved outline, save an alternative and compare the two. This leaves all chapter approvals where they are.', '.ol-save button']]);
+  if (find('[data-passage-progress]')) add('Follow a passage into production', [
+    ['Verify the source', 'Check the chapter version and line. A later draft keeps its own approval. Ask the writing room to work on the selected passage.', '[data-passage-progress] blockquote'],
+    ['Try the moment', 'Watch a shot or try a choice. Check the clue again after skipping the opening. The crew links let you review the assignments before sending.', '[data-passage-progress] .pg-jump'],
+    ['Check the edition', 'Play a saved revision before asking the review council. A release keeps the exact version it used.', '[data-passage-progress] #editions']]);
   if (find('[data-story-finder]')) add('Track a detail across the story', [
     ['Look for a repeated detail', 'Try a name or a short phrase. Search uses the words you entered, ignoring case. Add earlier versions to see what changed.', '[data-story-finder] input[type=search]'],
     ['Follow a source', 'A chapter can have an approved version and a newer draft. Check the label. The link opens the original occurrence in another tab.', '[data-sf-kind] a, [data-story-finder] select']]);
