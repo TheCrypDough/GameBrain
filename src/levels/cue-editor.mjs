@@ -43,6 +43,11 @@ export function editSounds(root,changed,game,pause){
     if(!dub)return;
     const line=assigned.get(reply());
     q('mix').value=line?.version??'';
+    const source=bank.get(line?.version)?.source;
+    if(q('source-note')){
+      q('source-note').hidden=!source;
+      q('source-note').textContent=source?'From '+source.title+' · '+(source.start/48000).toFixed(2)+'–'+(source.end/48000).toFixed(2)+' s. Open the project voice to adjust the selection.':'';
+    }
     q('audition').disabled=!bank.get(line?.version)?.url;
     q('match').hidden=!stale.has(reply())||!singleLine(game,q('cue').value);
     const warning=get('stale');
@@ -107,6 +112,7 @@ export function editSounds(root,changed,game,pause){
       events.value=reply();display();
     };
     replyBooth({root,q,game,monitor,feedback,pause,
+      origin:()=>bank.get(assigned.get(reply())?.version)?.source,
       budget(){
         const ids=new Set([...assigned.values()].filter(r=>r.event!==reply()).map(r=>r.version));
         const reserved=[...ids].reduce((n,id)=>n+(bank.get(id)?.size??44)-44,0);

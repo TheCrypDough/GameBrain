@@ -115,6 +115,10 @@ export function bounce(scene,sources,{solo=-1,mono=false}={}){
   if(scale<1)for(let i=0;i<n;i++){L[i]*=scale;R[i]*=scale;}
   return {L,R,peak,loudest,scale,mixed};
 }
+export function voiceWave(pcm){
+  const mono=Float32Array.from(pcm,n=>n/32768);
+  return wave({L:mono,R:mono});
+}
 export function wave({L,R}){
   if(!L.length||L.length!==R.length||L.length>hz*maxTime)throw new Error('Check the mix duration.');
   const size=L.length*4,bytes=new ArrayBuffer(44+size),view=new DataView(bytes);

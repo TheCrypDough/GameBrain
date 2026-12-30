@@ -1,7 +1,9 @@
 import {moods,replies} from './replies.mjs';
 
 function booth(){
-  return `<button type="button" data-q-booth>Record this reply</button>
+  return `<div class="qr-row"><button type="button" data-q-booth>Record this reply</button>
+    <button type="button" data-q-library>Use a project voice</button></div>
+  <p data-q-source-note hidden></p>
   <dialog class="qr-booth" aria-labelledby="qr-booth-heading" data-q-studio>
     <header><h3 id="qr-booth-heading">Voice booth</h3><button type="button" data-q-mic-exit>Close</button></header>
     <div data-q-script></div>
@@ -9,6 +11,12 @@ function booth(){
     <div data-q-mic-ready>
       <button type="button" class="ac-main" data-q-mic-begin>Start microphone</button>
       <p>Speak after the countdown. Record up to 24 seconds. Audio stays on this device until you keep it.</p>
+    </div>
+    <div data-q-borrow hidden>
+      <label>Pinned WAV or MP3<select data-q-readings></select></label>
+      <button type="button" data-q-load-take>Open recording</button>
+      <button type="button" data-q-refresh-takes>Refresh</button>
+      <p>Hear up to the first minute. Keep a selection up to 30 seconds. The original stays in your Library.</p>
     </div>
     <div data-q-mic-live hidden>
       <meter min="0" max="1" value="0" data-q-input-level aria-label="Microphone level"></meter>

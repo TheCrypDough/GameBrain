@@ -60,12 +60,14 @@ export function checkCues(db,p,cues){
 }
 
 export function cueChoices(store,p,take){
+  const origins=store.library.voiceExcerpts.sources(p);
   const source=store.library.soundEditCatalog(p),seen=new Set(),repeated=new Set();
   for(const row of source){
     if(seen.has(row.title))repeated.add(row.title);
     seen.add(row.title);
   }
   const catalog=source.map(v=>({
+    ...(origins.has(v.version_id)&&{source:origins.get(v.version_id)}),
     id:v.version_id,title:v.title+' · '+v.label.split(' · ').at(-1)+(repeated.has(v.title)?' · '+v.version_id.slice(0,6):''),
     url:'/studio/library/assets/'+v.asset_id+'/versions/'+v.version_id+'/preview',size:v.size
   }));
