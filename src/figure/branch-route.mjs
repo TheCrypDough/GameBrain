@@ -1,3 +1,4 @@
+import {verifyLines} from './inside-line-audio.mjs';
 import {required,StudioError} from '../studio-fields.mjs';
 import {playRecord,sceneMaterials,branchMovie,scenePins,packScene} from './inside-save.mjs';
 import {preparePayoff,payoffTeam,payoffCredits,directionNotes} from './payoff-crew.mjs';
@@ -19,8 +20,8 @@ function playable(store,p,id){
   const {build}=store.revisionWebBuild(p,id);
   check(build.inside&&build.provenance?.source==='interactive-scene');
   const record=store.filmStage.open(p,build.inside.take,build.inside.scene);
-  const {settings}=playRecord(store,p,record,id);
-  return {record,settings};
+  const {settings,lines}=playRecord(store,p,record,id);
+  return {record,settings,lines};
 }
 
 function view(store,p,query){
@@ -35,8 +36,8 @@ function view(store,p,query){
   }
   const data=store.filmStage.films(p,ids);
   const {history}=data;
-  const sources=data.sources.map(({plan,settings,...row})=>({
-    ...row,settings:JSON.parse(settings),media:sceneMaterials({plan:JSON.parse(plan)})
+  const sources=data.sources.map(({plan,settings,hasLines,...row})=>({
+    ...row,settings:JSON.parse(settings),media:sceneMaterials({plan:JSON.parse(plan)},hasLines)
   }));
   for(const id of ids)check(sources.some(row=>row.id===id));
   return {base:'/studio/projects/'+p,previous,sources,history,team,first:ids[0]};
@@ -85,13 +86,16 @@ export async function serveBranchFilm(p,tools){
   }
   return packScene(async()=>{
     const scenes=rows.map(({id})=>playable(store,p,id));
-    check(body.include===true||!scenes.some(({record})=>sceneMaterials(record).length),
+    check(body.include===true||!scenes.some(({record,lines})=>sceneMaterials(record,lines).length),
       'Review every scene and confirm the media to include.',400);
     const content=await branchMovie(store,p,scenes,title,targets,libraryFiles,active,compiled);
     active();
     const id=await webBuilds.assemble([{path:'index.html',content}],build=>{
       active();
-      for(const {record} of scenes)scenePins(store,p,record);
+      for(const {record,settings,lines} of scenes){
+        scenePins(store,p,record);
+        verifyLines(store,p,settings,lines);
+      }
       return store.addRevision(p,{label,destination:'browser',
         notes:`Branching film with ${rows.length} scenes and ${count} possible routes. Check both watch and skip at each decision.`},
         null,null,{...build,branchFilm:{request:body.request,title,rows,memories,credits,directions},

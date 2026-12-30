@@ -1,5 +1,6 @@
 import {StudioError} from '../studio-fields.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
+import {verifyLines} from './inside-line-audio.mjs';
 import {readPlay,reactions} from './inside-rules.mjs';
 import {insideShapes,insideForms,insideLinks,encounterLocks} from './inside-roles.mjs';
 
@@ -14,7 +15,7 @@ export function cameraOrder(record,settings){
 
 export async function inviteInside(tools,p,record){
   const {formData,request,store,check,reply,response}=tools;
-  const {data}=await formData(request,32768,['data']);
+  const {data}=await formData(request,98304,['data']);
   let body,settings;
   try{
     body=JSON.parse(data);
@@ -37,7 +38,8 @@ export async function inviteInside(tools,p,record){
   }
   const brief=note+'\n'+cameraOrder(record,settings);
   const speaker=body.speaker===undefined?undefined:store.workflowOutputs.speaker(p,body.speaker,settings.talk??null).id;
-  const seat={scene:record.id,take:record.take,settings,...(speaker&&{speaker})};
+  const lines=verifyLines(store,p,settings,body.lines);
+  const seat={scene:record.id,take:record.take,settings,...(speaker&&{speaker}),...(lines&&{lines})};
   check();
   const entry=store.workflows.planStage(p,body.request,brief,seat,insideLinks,encounter);
   return reply(response,{id:entry.id},201);
@@ -82,7 +84,7 @@ export function sceneCrew(store,p,record,id){
   const groups=threads.map(({mission,tasks})=>({
     mission,items:tasks.flatMap(task=>suggestions(record.plan,task))
   })).filter(group=>group.items.length);
-  return {id,version:entry.version,settings,speaker:inside.speaker,groups};
+  return {id,version:entry.version,settings,speaker:inside.speaker,lines:inside.lines,groups};
 }
 
 // Reconstruct just the credited controls from an immutable build. That

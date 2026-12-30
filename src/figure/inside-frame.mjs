@@ -1,4 +1,5 @@
 import * as T from '../cast/three.module.js';
+import {mouth} from '../cast/model.mjs';
 import {buildActor} from './mesh.mjs';
 import {action} from './action.mjs';
 import {discard} from './stage-set.mjs';
@@ -36,6 +37,11 @@ function puppet(root,figure){
     current.time=Math.min(end-.00001,step>1?Math.floor(phase*24/step)*step/24:phase);
     current.setEffectiveWeight(blend);
     mixer.update(0);
+    const [open,width]=state.mouth??[0,100];
+    rig.opening.scale.set(...mouth.opening(open/100));
+    rig.lower.position.set(...mouth.position(open/100));
+    rig.lower.scale.set(...mouth.lower(open/100));
+    rig.lipFrame.scale.set(...mouth.frame(width/100));
   }
   return {show,dispose(){mixer.stopAllAction();mixer.uncacheRoot(rig.base);}};
 }

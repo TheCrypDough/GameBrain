@@ -1,7 +1,7 @@
 import {viewpointNotes,showViewpoint} from './inside-talk.mjs';
 import {readPlay} from './inside-rules.mjs';
 
-export function insideTeam(root,spec,{read,display,changed,busy,leave,source}){
+export function insideTeam(root,spec,{read,display,changed,busy,leave,source,recordings}){
   const el=k=>root.querySelector('[data-ip-'+k+']');
   const panel=el('team'),form=el('invite');
   const {team,plan}=spec;
@@ -38,24 +38,24 @@ export function insideTeam(root,spec,{read,display,changed,busy,leave,source}){
     event.preventDefault();
     if(busy()||writing)return;
     const message=el('invited');
-    let settings;
-    try{settings=read();}catch(e){message.textContent=e.message;return;}
+    let settings,lines;
+    try{settings=read();lines=recordings();}catch(e){message.textContent=e.message;return;}
     const note=form.elements.namedItem('note').value;
     const speaker=source();
     const encounter=locked();
-    const before=JSON.stringify([settings,note,speaker,encounter]);
+    const before=JSON.stringify([settings,note,speaker,encounter,lines]);
     if(stamp!==before){token=crypto.randomUUID();stamp=before;}
     writing=true;
     message.textContent='Preparing the crew…';
     try{
       const response=await fetch(location.pathname+'?crew=prepare',{method:'POST',redirect:'error',headers:{accept:'application/json'},
-        body:new URLSearchParams({data:JSON.stringify({request:token,note,settings,speaker,encounter})})});
+        body:new URLSearchParams({data:JSON.stringify({request:token,note,settings,speaker,encounter,lines})})});
       if(!response.headers.get('Content-Type')?.includes('application/json'))throw Error('Reopen this scene and sign in again.');
       const result=await response.json();
       if(!response.ok||!result.id)throw Error(result.error??'Check the brief and the scene.');
       const url=spec.base+'/workspace/'+encodeURIComponent(result.id);
       let same=false;
-      try{same=before===JSON.stringify([read(),form.elements.namedItem('note').value,source(),locked()]);}catch{}
+      try{same=before===JSON.stringify([read(),form.elements.namedItem('note').value,source(),locked(),recordings()]);}catch{}
       if(!same||busy()){
         const link=document.createElement('a');link.href=url;link.textContent='Open the prepared discussion';
         message.replaceChildren('Your later changes are still here. ',link);return;

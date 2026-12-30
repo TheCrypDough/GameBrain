@@ -22,7 +22,7 @@ const trail=[];
 let current=0,side,next,player,loading=false,quiet=false;
 let unlocked;
 function readyAudio(index){
-  if(!scenes[index].mouths||!window.AudioContext)return;
+  if(!window.AudioContext||!(scenes[index].mouths||scenes[index].speaking))return;
   if(!unlocked)unlocked=new AudioContext();
   if(unlocked.state==='suspended')void unlocked.resume();
 }
@@ -63,7 +63,7 @@ async function open(index,action){
       root.inert=true;
       decision(null);
     }
-    const media={};
+    const media={},lines={};
     let sound=null;
     for(const node of document.querySelectorAll('script[data-slot]')){
       if(Number(node.dataset.reel??0)!==index)continue;
@@ -71,6 +71,9 @@ async function open(index,action){
       const bytes=decode(node);
       if(slot==='audio'){
         sound={pcm:new Int16Array(bytes.buffer,0,bytes.length/2),mouths:spec.mouths};
+      }else if(slot.startsWith('say-')){
+        const key=slot.slice(4);
+        lines[key]={pcm:new Int16Array(bytes.buffer,0,bytes.length/2),mouths:spec.speaking[key]};
       }else{
         const url=URL.createObjectURL(new Blob([bytes],{type}));
         urls.push(url);
@@ -79,8 +82,8 @@ async function open(index,action){
     }
     const draw=await loadPicture(spec,canvas,media);
     player=playPicture(root,spec,draw,sound,film?{
-      decided:decision,quiet,changed:value=>quiet=value,context:unlocked
-    }:undefined);
+      lines,decided:decision,quiet,changed:value=>quiet=value,context:unlocked
+    }:{lines});
     if(film){
       root.inert=false;
       if(action&&!interrupted&&!document.hidden)el(action).click();

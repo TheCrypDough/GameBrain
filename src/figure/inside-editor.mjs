@@ -1,4 +1,5 @@
 import {frameAt,stageTime,sceneModels} from './stage.mjs';
+import {voiceDesk} from './inside-recordings.mjs';
 import {characterLines} from './inside-cast.mjs';
 import {spokenFields,viewpointNotes,showViewpoint} from './inside-talk.mjs';
 import {insideTeam} from './inside-team.mjs';
@@ -29,6 +30,9 @@ function words(talk){
   for(const key of lines)story(key).value=talk?.[key]??(key==='gate'?'none':'');
 }
 const casting=characterLines(spec,{el,story,include,words});
+const booth=voiceDesk(spec,{el,pause:()=>player?.pause(),busy:()=>packing,
+  changed(){generation++;dirty=true;refresh();}
+});
 if(include)el('example').onclick=()=>{
   if(Object.keys(spokenFields).some(k=>story(k).value))return;
   words({name:'June',greeting:'You have my brother’s coat. Did you see him?',
@@ -126,12 +130,13 @@ function refresh(){
   try{next=read();el('info').textContent='';}
   catch(e){el('info').textContent=e.message;}
   checkDirection(next,custom);
+  booth.sync(next);
   valid=!!next;
   if(!valid)player?.pause();
   for(const k of ['play','skip','restart','back','save'])el(k).disabled=!valid||k!=='save'&&!player;
   if(next){
     spec.settings=next;
-    player?.audition(next,n);
+    player?.audition(next,n,booth.sounds());
   }
 }
 
@@ -162,7 +167,7 @@ el('file').onchange=async e=>{
     if(input?.format!=='gamebrain-choices-v1')throw Error();
     const next=readPlay(input.settings,plan,figures.length===2);
     if(dirty&&!confirm('Replace the changes you have not saved?'))return;
-    casting.clear();display(next);credit('clear');
+    casting.clear();booth.clear();display(next);credit('clear');
     dirty=false;
     el('info').textContent='Choices loaded. Check each shot against this scene.';
   }catch{if(opening===generation)el('info').textContent='Choose a GameBrain choices file with matching actors and shot numbers.';}
@@ -172,8 +177,9 @@ el('save').onclick=()=>{
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));
   link.download='scene-choices.json';link.click();
-  dirty=false;
-  el('info').textContent='Check your downloads for scene-choices.json.';
+  dirty=!!booth.changed?.();
+  el('info').textContent=dirty?'Choices downloaded. Build a private revision to keep your recording changes.':
+    'Check your downloads for scene-choices.json.';
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 };
 async function soundFor(){
@@ -227,7 +233,11 @@ function packaging(){
     const message=el('progress');
     let settings;
     try{settings=read();}catch(e){message.textContent=e.message;return;}
-    const body={label:label.value,settings,include:!!include?.checked,crew:credit('read'),speaker:casting.source()};
+    let lines;
+    try{lines=booth.lines();}catch(e){message.textContent=e.message;return;}
+    const body={label:label.value,settings,include:!!include?.checked,crew:credit('read'),speaker:casting.source(),lines,
+      ...(lines&&{includeLines:form.elements.namedItem('includeLines').checked})};
+    booth.silence();
     const stamp=JSON.stringify(body);
     if(previous!==stamp){token=crypto.randomUUID();previous=stamp;}
     packing=true;
@@ -252,7 +262,7 @@ function packaging(){
   };
 }
 const credit=insideTeam(root,spec,{
-  read,display,source:casting.source,busy:()=>packing,
+  read,display,source:casting.source,recordings:booth.lines,busy:()=>packing,
   changed(){generation++;dirty=true;},
   leave(url){dirty=false;location.assign(url);}
 });
@@ -260,13 +270,14 @@ packaging();
 
 async function start(){
   display(spec.settings);
+  await booth.restore();
   const media={};
   if(plan.plate)media.plate=base+'/content/launch-clips/images/'+plan.plate.version;
   for(const [key,model] of sceneModels(plan))media[key]=source+'?model='+model.version;
   const sound=await soundFor();
   const draw=await loadPicture(spec,el('stage'),media);
   shotStrip(draw,sound);
-  player=playPicture(root,spec,draw,sound);
+  player=playPicture(root,spec,draw,sound,{lines:booth.sounds()});
   if(!valid)refresh();
 }
 start().catch(()=>{
