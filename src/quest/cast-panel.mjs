@@ -1,10 +1,10 @@
-import {roles} from './costume.mjs';
+import {roles,roleNames} from './costume.mjs';
 
-const labels={maker:'Maker',envoy:'Envoy',ally:'Recruited ally'};
+const labels={...roleNames,ally:'Recruited ally',keeper:'Quest keeper'};
 export function castPanel(base){
   return `<details data-q-casting class="qr-casting">
     <summary>Cast the 3D game</summary>
-    <p>Pick a performance from this project. The character keeps their appearance. The game directs the movement.</p>
+    <p>Pick a performance from this project. The character keeps their appearance. The keeper waits in town. Your ally joins you when recruited.</p>
     ${roles.map(role=>`<div class="qr-player">
       <canvas width="180" height="232" data-q-portrait="${role}" aria-hidden="true"></canvas>
       <div>

@@ -1,3 +1,4 @@
+import {roleNames} from '../quest/costume.mjs';
 import {borrowNotice} from './borrow.mjs';
 import {compareSaves} from './compare-work.mjs';
 
@@ -5,7 +6,7 @@ import {compareSaves} from './compare-work.mjs';
 // in a public player or in the exported content.
 function recastPrompt({kind,take,name,version},link,e){
   const film=kind==='scene';
-  const parts=film?[['a','A · Lead'],['b','B · Partner']]:[['maker','Maker'],['envoy','Envoy'],['ally','Ally']];
+  const parts=film?[['a','A · Lead'],['b','B · Partner']]:Object.entries(roleNames);
   return `<section class="pp-role" data-recast="${take}">
     <div><strong>Try ${e(name)} · v${version}</strong> <a href="${e(link)}/cast?take=${take}">Change take →</a></div>
     <p>${film?'The shots and dialogue stay with each role. Check the new actor against them.':

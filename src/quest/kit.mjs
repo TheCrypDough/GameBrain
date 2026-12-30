@@ -4,7 +4,7 @@ import {roles,outfit} from './costume.mjs';
 import {pack} from './track.mjs';
 import {scenery} from '../levels/scenery.mjs';
 
-// Each private export has at most three characters. Build them one at a
+// Each private export has at most four characters. Build them one at a
 // time without caching project-specific models between requests.
 let exporting=false;
 async function models(art,assets){

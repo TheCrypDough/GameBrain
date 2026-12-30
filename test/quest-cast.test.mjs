@@ -18,6 +18,9 @@ import {questPlayers,travelerArt} from '../src/quest/cast.mjs';
 const make=(s,p,name,fabric,previous=null)=>s.actors.save(p,{id:uuid(),design:null,previous,workflow:null,
   data:{...defaultFigure,name,fabric,body:'compact',suit:'mariner',motion:'guard',travel:true}});
 const draft=cast=>({id:uuid(),previous:null,copied:null,workflow:null,sources:[],data:initial,questCast:cast});
+function troupe(s,p){
+  return {...roster(s,p),keeper:make(s,p,'Private keeper','#d12759').id};
+}
 function roster(s,p){
   const maker=make(s,p,'Private lead','#2091b4');
   const envoy=make(s,p,'Private envoy','#aa1b23');
@@ -38,6 +41,13 @@ test('RPG casting resolves exact takes in one project, including earlier pages, 
     assert.throws(()=>s.levels.save(p,draft(value)));
   }
   assert.throws(()=>s.levels.save(other,draft(cast)));
+  assert.throws(()=>s.levels.save(p,draft({...cast,keeper:alien.id})));
+  assert.throws(()=>s.levels.save(p,draft({...cast,keeper:false})));
+  const host=s.levels.save(p,draft({...cast,keeper:next.id}));
+  for(const prior of [cast,null]){
+    assert.throws(()=>s.levels.save(p,{...draft(prior),copied:host.id}),/Review the keeper/);
+  }
+  assert.deepEqual(s.levels.save(p,{...draft({...cast,keeper:null}),copied:host.id}).questCast,cast);
   const {questCast,...stale}=draft(cast);
   for(const key of ['previous','copied']){
     assert.throws(()=>s.levels.save(p,{...stale,[key]:level.id}),/Review the quest cast/);
@@ -70,7 +80,7 @@ const godot=process.env.GAMEBRAIN_TEST_GODOT;
 test('an offline game and editable Godot models share appearance without private performance records',
   {timeout:75000},async t=>{
     const {s,p,send,tmp,base}=await stageHost(t);
-    const cast=roster(s,p);
+    const cast=troupe(s,p);
     const level=s.levels.save(p,draft(cast));
     const response=await send(base+'/levels/'+level.id+'/course.zip');
     assert.equal(response.status,200);
@@ -78,7 +88,7 @@ test('an offline game and editable Godot models share appearance without private
     try{
       for await(const item of zip.eachEntry()){
         const bytes=await buffer(await promisify(zip.openReadStream.bind(zip))(item));
-        for(const token of [p,level.id,...Object.values(cast),'Private lead','Private ally','Private envoy']){
+        for(const token of [p,level.id,...Object.values(cast),'Private lead','Private ally','Private envoy','Private keeper']){
           assert.equal(bytes.includes(token),false,item.fileName);
         }
         const file=join(tmp,item.fileName);
@@ -86,16 +96,16 @@ test('an offline game and editable Godot models share appearance without private
       }
     }finally{zip.close();}
     const html=await readFile(join(tmp,'index.html'),'utf8');
-    assert.ok(html.includes('#2091b4')&&html.includes('#0c6e49'));
+    assert.ok(html.includes('#2091b4')&&html.includes('#0c6e49')&&html.includes('#d12759'));
     assert.deepEqual(JSON.parse(await readFile(join(tmp,'level.json'),'utf8')),pack(initial));
     const root=join(tmp,'godot'),profile=JSON.parse(await readFile(join(root,'course.json'),'utf8'));
-    assert.deepEqual(profile.cast,['maker','envoy','ally']);
+    assert.deepEqual(profile.cast,['maker','envoy','ally','keeper']);
     for(const role of profile.cast){
       const bytes=await readFile(join(root,role+'.glb'));
       assert.equal(bytes.readUInt32LE(0),0x46546c67);
       assert.ok(bytes.includes('still')&&bytes.includes('run'));
     }
-    await t.test('Godot displays the chosen hero and recruited companion, then rewinds both',{skip:!godot},async()=>{
+    await t.test('Godot keeps the host in town as the hero recruits a companion and rewinds',{skip:!godot},async()=>{
       const invoke=async args=>{
         const {stdout,stderr}=await promisify(execFile)(godot,['--headless','--path',root,...args],
           {windowsHide:true,timeout:24000});
@@ -112,9 +122,10 @@ func play() -> void:
     root.add_child(game)
     await process_frame
     var players: Dictionary = game.cast_members
-    if players.size() != 3:
+    if players.size() != 4 or not players.keeper.model.visible:
         quit(1)
         return
+    var town: Vector3 = players.keeper.carrier.position
     game.advance("maker")
     if not players.maker.model.visible or players.envoy.model.visible or players.ally.model.visible:
         quit(2)
@@ -123,6 +134,9 @@ func play() -> void:
         game.advance(step)
     if not players.ally.model.visible or game.get_node("Traveler").visible:
         quit(3)
+        return
+    if not players.keeper.model.visible or players.keeper.carrier.position != town or players.keeper.animation.assigned_animation != "still":
+        quit(5)
         return
     game.seek(0)
     game.advance("envoy")
@@ -139,7 +153,7 @@ func play() -> void:
 test('cast a game on a phone, reopen the pinned edition, then film those performers on that set',
   {skip:!chrome,timeout:72000},async t=>{
     const {base,launch,s,p,cookie,tmp,send}=await stageHost(t);
-    const cast=roster(s,p);
+    const cast=troupe(s,p);
     const page=await (await launch()).newPage({viewport:{width:375,height:812},hasTouch:true,acceptDownloads:true});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
@@ -175,6 +189,7 @@ test('cast a game on a phone, reopen the pinned edition, then film those perform
     await lv('pin').tap();
     await lv('stop').selectOption('tower');
     const film=lv('film-as="maker"');
+    assert.match(await lv('film-as="keeper"').getAttribute('href'),/stop=tower&role=keeper/);
     assert.match(await film.getAttribute('href'),/stop=tower/);
     const [download]=await Promise.all([page.waitForEvent('download'),lv('html').tap()]);
     const file=join(tmp,'player.html');await download.saveAs(file);
@@ -192,6 +207,13 @@ test('cast a game on a phone, reopen the pinned edition, then film those perform
     assert.equal(scene.plan.piece.version,s.library.levelSets.source(p,id).version);
     const placement=questMark(initial,5,true);
     for(const [k,v] of Object.entries(placement))assert.equal(scene.plan.piece[k],v);
+    await page.goto(base+'/film-stage?level='+id+'&role=keeper&stop=town');
+    await page.locator('[data-film-stage]:not([inert])').waitFor();
+    assert.equal(await page.locator('[data-fs-partner]').inputValue(),cast.maker);
+    await page.locator('[data-fs-save]').tap();
+    await page.waitForURL(url=>url.pathname.includes('/actors/'+cast.keeper+'/stage/'));
+    const encounter=s.filmStage.open(p,cast.keeper,page.url().split('/').at(-1));
+    assert.deepEqual(encounter.cast.map(take=>take.id),[cast.keeper,cast.maker]);
     await page.context().setOffline(true);
     await page.goto(pathToFileURL(file).href);
     await q('view').tap();await q('journey').waitFor();

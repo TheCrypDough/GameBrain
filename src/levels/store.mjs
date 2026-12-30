@@ -101,6 +101,7 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels,takes
       if(parent?.sounds?.length)check(Object.hasOwn(payload,'sounds'),'Review the game sounds before saving again.',409);
       if(parent?.playHints?.length)check(Object.hasOwn(payload,'playHints'),'Review the action hints before saving again.',409);
       if(parent?.questCast)check(Object.hasOwn(payload,'questCast'),'Review the quest cast before saving again.',409);
+      if(parent?.questCast?.keeper)check(Object.hasOwn(payload.questCast??{},'keeper'),'Review the keeper before saving again.',409);
       if(parent?.scenePin)check(Object.hasOwn(payload,'scenePin'),'Review the Story Lab opening before saving again.',409);
       stories.verify(p,scenePin,parent?.scenePin,level.interlude);
       checkCues(db,p,sounds);
