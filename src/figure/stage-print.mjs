@@ -1,7 +1,7 @@
 import {publicSite} from './stage-site.mjs';
 import {stageLibraries} from './stage-libraries.mjs';
 import {plateSettings,pieceSettings,actorSettings} from './stage.mjs';
-import {publicStyle} from './stage-style.mjs';
+import {publicStyle,publicShot} from './stage-style.mjs';
 import {actorModules} from './print.mjs';
 import {printDrawings} from '../film-print/drawings.mjs';
 
@@ -22,7 +22,7 @@ export async function printStage(job,host){
   const model=job.model?await job.model():undefined;
   const {title,sound,cues,site,...settings}=plan;
   const audio=sound||cues?await job.sound():null;
-  const picture={...settings,...(audio&&{mouths:audio.mouths}),a:actorSettings(plan.a),b:actorSettings(plan.b),
+  const picture={...settings,shots:plan.shots.map(publicShot),...(audio&&{mouths:audio.mouths}),a:actorSettings(plan.a),b:actorSettings(plan.b),
     ...(site&&{site:publicSite(site)}),
     ...(plan.piece&&{piece:pieceSettings(plan.piece)}),...(plan.style&&{style:publicStyle(plan.style)}),...(photo&&{plate:plateSettings(plan.plate)})};
   return printDrawings(job,host,{modules,photo,model,plan:{figures,plan:picture},width,height,frames,fps,exposures,

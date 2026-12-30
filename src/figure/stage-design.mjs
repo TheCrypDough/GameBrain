@@ -1,5 +1,5 @@
 import {marks,lights,stageTime} from './stage.mjs';
-import {stageProfile,stageStyles,surfaceModes} from './stage-style.mjs';
+import {stageProfile,stageStyles,surfaceModes,shotStyle,finishOnly,colorScope} from './stage-style.mjs';
 
 export const designShapes={
   'blender-camera-and-shots-specialist':'sceneBlocking',
@@ -64,10 +64,10 @@ export function designSetting(shape,key,text){
   return {control:key,value:numeric.has(key)?Number(code):code};
 }
 
-export function designSettings(plan){
-  const {style}=plan;
+export function designSettings(plan,index){
+  const style=index===undefined?plan.style:shotStyle(plan,plan.shots[index]);
   return {marks:plan.marks,gap:plan.gap,light:plan.light,cueA:plan.a.delay,cueB:plan.b.delay,
-    finish:style?.source??'none',mix:style?.mix??0,texture:style?.texture??'clean',step:style?.step??1};
+    finish:style?.source??'none',mix:style?.mix??0,texture:style?.texture??'clean',step:plan.style?.step??1};
 }
 export const sceneControl=key=>Object.hasOwn(choices,key);
 export function designLabel(key,value){
@@ -86,7 +86,7 @@ export function designLimit({cast,plan},{control,value}){
 
 // Apply only chosen fields. Preserve an existing project grade, including
 // its source revision, unless the creator chooses a replacement.
-export function directScene(plan,values){
+export function directScene(plan,values,index){
   if(values.has('marks'))plan.marks=values.get('marks');
   if(values.has('gap'))plan.gap=values.get('gap');
   if(values.has('cueA'))plan.a.delay=values.get('cueA');
@@ -94,14 +94,21 @@ export function directScene(plan,values){
   if(values.has('light'))plan.light=values.get('light');
   const color=['finish','mix','texture'].some(k=>values.has(k));
   if(!color&&!values.has('step'))return;
-  const prior=plan.style;
+  const shot=plan.shots[index];
+  if(shot&&Object.hasOwn(shot,'look')){
+    if(color)shot.look=finishOnly(treatment(shot.look,values,true));
+    if(!values.has('step'))return;
+    plan.style=treatment(plan.style,new Map([['step',values.get('step')]]),false);
+  }else plan.style=treatment(plan.style,values,color);
+}
+function treatment(prior,values,color){
   const grade=values.has('finish')?stageProfile(values.get('finish')):prior??stageProfile('feature');
-  plan.style={...grade,mix:values.get('mix')??prior?.mix??(color?100:0),
+  return {...grade,mix:values.get('mix')??prior?.mix??(color?100:0),
     texture:values.get('texture')??prior?.texture??'clean',step:values.get('step')??prior?.step??1};
 }
 
 export function designBrief(record,index,note){
-  const {plan,cast,frames,shots}=record,settings=designSettings(plan);
+  const {plan,cast,frames,shots}=record,settings=designSettings(plan,index);
   const at=plan.shots[index],who=cast.map((r,i)=>{
     const side=i?'b':'a',actor=plan[side];
     const motion=actor.avatar?actor.avatar.motion?'model action '+actor.avatar.motion:'still model':r.data.motion;
@@ -111,6 +118,7 @@ export function designBrief(record,index,note){
     'Whole scene, '+frames+' frames at 24 fps. Review shot '+(index+1)+' at frame '+shots[index].start+' from zero, '+at.size+' on '+at.view+'.',
     who.join(', ')+(cast.length===1?'. Solo, no B.':'. '+marks[plan.marks]+', '+plan.gap+' cm.'),
     plan.set==='key'?'Green screen. No grade.':(plan.plate?'Image':plan.set)+(plan.piece?' and model':'')+'.',
+    colorScope(plan,index),
     ['light','finish','mix','texture','step'].map(key=>designLabel(key,settings[key])).join(', ')+'.',
     note
   ].filter(Boolean).join(' ');

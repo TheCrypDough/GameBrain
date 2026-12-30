@@ -72,6 +72,12 @@
   border-color:#49534f; font-weight:650; min-height:55px; font-size:.91rem; padding:6px 10px;
 }
 .film-stage .fs-strip button[aria-pressed=true] { background:#24463d; border-color:#81dfbf; color:#dcffed }
+.film-stage .fs-strip .fs-colors {height:4px;margin:6px 0 2px;border-radius:3px}
+.film-stage .fs-scope {margin-top:12px}
+.film-stage .fs-scope button[aria-pressed=true] {background:#24463d;border-color:#81dfbf;color:#dcffed}
+.film-stage [data-fs-panel=look] [hidden] {display:none!important}
+.film-stage [data-fs-panel=look] :is(button,label,select) {min-width:0;max-width:100%}
+.film-stage [data-fs-panel=look] .fs-pair:has([data-fs-timing][hidden]) {grid-template-columns:1fr}
 .film-stage .fs-strip span { display:block; color:#c4cfc7; font-size:.8rem; font-weight:450 }
 .film-stage .fs-edit { gap:7px }
 .film-stage .fs-edit button,.film-stage .fs-actions button { font-size:.84rem; padding:7px 10px }

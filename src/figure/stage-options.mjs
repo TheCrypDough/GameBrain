@@ -70,7 +70,7 @@ export function proposal(record,index,chosen){
   }
   const shot=plan.shots[index];
   if(focus&&focusMode(shot)!==focus)directFocus(shot,focus);
-  directScene(plan,scene);
+  directScene(plan,scene,index);
   addEffect(plan,index,effects);
   return readStage(plan,record.cast.length===2);
 }

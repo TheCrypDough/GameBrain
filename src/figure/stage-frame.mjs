@@ -2,7 +2,8 @@ import {modelSlot} from './stage-model.mjs';
 import {decodePlate,photoSet} from './stage-photo.mjs';
 import {lensPass} from './stage-material.mjs';
 import * as T from '../cast/three.module.js';
-import {stageTime,fps} from './stage.mjs';
+import {shotStyle} from './stage-style.mjs';
+import {stageTime,frameAt,fps} from './stage.mjs';
 import {scenery} from './stage-set.mjs';
 import {lighting} from './recipe.mjs';
 import {mark,performer,frameCamera} from './stage-blocking.mjs';
@@ -68,7 +69,8 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     const {distance,strength}=focus;
     picture.focus=focus;
     const keyed=plan.set==='key';
-    const paint=(world,view)=>lens.render(world,view,w,h,distance,keyed?0:strength,keyed?null:plan.style,compare,focus.a!==undefined);
+    const style=keyed?null:shotStyle(plan,frameAt(plan,n).shot);
+    const paint=(world,view)=>lens.render(world,view,w,h,distance,keyed?0:strength,style,compare,focus.a!==undefined);
     if(site)environment.render(scene,camera,site,n/fps,paint);
     else{
       environment.update(n,camera,plan.plate);

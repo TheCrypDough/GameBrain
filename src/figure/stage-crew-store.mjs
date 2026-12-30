@@ -204,7 +204,7 @@ export function stageDirection(db,write,stage,workflows,project){
       if(team==='soundscape'&&!choices.some(c=>c.control==='noise'))throw new StudioError('Select the sound itself before keeping its timing or level.');
       let plan;
       try{plan=proposal(current,index,choices);}catch(error){throw new StudioError(error.message);}
-      const credits=verifyChoices(runs,[],sources,{...plan.shots[index],focus:focusMode(plan.shots[index]),point:plan.site?.point,bearing:plan.site?.bearing,...designSettings(plan),...dubSettings(plan,current.plan),...effectSettings(plan,index,current.plan)});
+      const credits=verifyChoices(runs,[],sources,{...plan.shots[index],focus:focusMode(plan.shots[index]),point:plan.site?.point,bearing:plan.site?.bearing,...designSettings(plan,index),...dubSettings(plan,current.plan),...effectSettings(plan,index,current.plan)});
       check(!db.prepare('SELECT 1 FROM performance_scene WHERE id=?').get(id),'Save as a new scene.',409);
       const board=stage.boardFor(p,scene);
       stage.save(p,take,{id,plan,partner:current.cast[1]?.id??null,...(board&&{board:board.key})},token);

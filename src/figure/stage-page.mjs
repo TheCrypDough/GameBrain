@@ -38,7 +38,7 @@ export function stageContent({blender,project,sites=[],lead,record,plan,source,d
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
   const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
-  const pinned=plan.style?.source==='project'&&plan.style.look!==look?.id?plan.style:null;
+  const savedColors=[plan.style,...plan.shots.map(s=>s.look)].some(s=>s?.source==='project');
   const review=team?'/crew/'+team.id:'';
   const voiceCrew=team?.team==='dubbing',scouting=team?.team==='scouting';
   const config={base,url,reference,panel,review,guest:guest?.id,voiceCrew,scouting,cameraSource:blender?.source,id:record?.id??null,lead,partner,plan,printing,film,projectStyle,sites:sites.map(row=>row.site)};
@@ -225,20 +225,26 @@ export function stageContent({blender,project,sites=[],lead,record,plan,source,d
           ${voicePanel(voices,plan,e,recordable?base:null,!!record?.plan.sound,script)}
           ${cuePanel(voices,e,!!record)}
           <div data-fs-panel="look" hidden>
-            <h2>Scene look</h2>
-            <label>Color and finish
+            <h2>Color and finish</h2>
+            <div class="fs-pair fs-scope" role="group" aria-label="Where to apply color">
+              <button type="button" data-fs-scene-look aria-pressed="true">Scene default</button>
+              <button type="button" data-fs-shot-look aria-pressed="false">This shot</button>
+            </div>
+            <p data-fs-scope></p>
+            <label>Look
               <select data-fs-style>
+                <option value="inherit" data-fs-inherit hidden>Follow scene</option>
                 <option value="">Original light</option>
                 ${projectStyle?`<option value="project">Project look · v${projectStyle.version}</option>`:''}
-                ${pinned?`<option value="pinned">Saved look · v${pinned.version}</option>`:''}
+                ${savedColors?'<optgroup label="Earlier versions" data-fs-saved-looks hidden></optgroup>':''}
                 ${options(stageStyles)}
               </select>
             </label>
             <div data-fs-styled hidden>
-              <div class="fs-swatches" data-fs-palette aria-label="Scene palette"></div>
+              <div class="fs-swatches" data-fs-palette aria-label="Look palette"></div>
               <div class="fs-pair">
                 <label>Surface<select data-fs-surface>${options(surfaceModes)}</select></label>
-                <label>Actor timing<select data-fs-rate>${options(intervals)}</select></label>
+                <label data-fs-timing>Actor timing<select data-fs-rate>${options(intervals)}</select></label>
               </div>
               <label>Color strength <span class="fs-reading" aria-hidden="true" data-fs-strength></span>
                 <input data-fs-amount type="range" min="0" max="100" step="1">
@@ -246,7 +252,8 @@ export function stageContent({blender,project,sites=[],lead,record,plan,source,d
               <button type="button" aria-pressed="false" data-fs-compare>Compare colors</button>
             </div>
             <p data-fs-instruction></p>
-            <p>These controls change the finish and pose timing. The model, performance and camera cuts stay yours.</p>
+            <button type="button" data-fs-pin-look hidden>Keep this look on this shot</button>
+            <button type="button" data-fs-follow-look hidden>Use scene look</button>
             <a href="${base}/look" target="_blank" rel="noopener">Create a custom look ↗</a>
           </div>
           ${piecePanel(models,plan,e,base)}

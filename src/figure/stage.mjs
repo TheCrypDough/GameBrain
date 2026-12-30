@@ -2,7 +2,7 @@ import {readPull,retimePull} from './stage-focus.mjs';
 import {readSite,publicSite} from './stage-site.mjs';
 import {readCues} from './stage-cues.mjs';
 import {readVoices} from './stage-voice.mjs';
-import {readStyle,publicStyle} from './stage-style.mjs';
+import {readStyle,readFinish,publicStyle,publicShot} from './stage-style.mjs';
 import {timing,lights} from './recipe.mjs';
 import {formats} from './shot.mjs';
 
@@ -142,8 +142,8 @@ export function readStage(plan,pair){
   }
   if(!Array.isArray(plan.shots)||!integer(plan.shots.length,1,maxShots))throw new Error('Use 1 to 12 shots.');
   const shots=plan.shots.map(s=>{
-    const tracked=s&&Object.hasOwn(s,'track'),aimed=s&&Object.hasOwn(s,'pull');
-    if(!keys(s,['view','frames','focus','size','move','height','lens','yaw',...(tracked?['track']:[]),...(aimed?['pull']:[])])||!valid(views,s.view)||!valid(focusModes,s.focus)||
+    const tracked=s&&Object.hasOwn(s,'track'),aimed=s&&Object.hasOwn(s,'pull'),colored=s&&Object.hasOwn(s,'look');
+    if(!keys(s,['view','frames','focus','size','move','height','lens','yaw',...(tracked?['track']:[]),...(aimed?['pull']:[]),...(colored?['look']:[])])||!valid(views,s.view)||!valid(focusModes,s.focus)||
       !valid(sizes,s.size)||!valid(moves,s.move)||!valid(heights,s.height)||!integer(s.frames,3,240)||
       !integer(s.yaw,-32,32)||!Number.isSafeInteger(s.lens)||!Object.hasOwn(lenses,s.lens)){
       throw new Error('Use a camera setting from this stage and 3 to 240 frames per shot.');
@@ -151,7 +151,7 @@ export function readStage(plan,pair){
     if(s.view==='b'&&!pair)throw new Error('Add a second take or change the camera to A.');
     const {view,frames,focus,size,move,height,lens,yaw}=s;
     return {view,frames,focus,size,move,height,lens,yaw,...(tracked&&{track:readCameraTrack(s.track,frames)}),
-      ...(aimed&&{pull:readPull(s.pull,frames,pair)})};
+      ...(aimed&&{pull:readPull(s.pull,frames,pair)}),...(colored&&{look:readFinish(s.look)})};
   });
   const {format,set,light,gap}=plan;
   if(Object.hasOwn(plan,'balance')&&(!['a','b'].includes(plan.balance)||!plan.sound?.a||!plan.sound.b))
@@ -200,6 +200,6 @@ export function shotList(plan,pair){
     ...(plan.piece&&{model:pieceSettings(plan.piece)}),
     marks:marks[plan.marks],spacingCm:plan.gap,A:actorSettings(plan.a),...(pair&&{B:actorSettings(plan.b)}),
     shots:shots.map(({index,start,end,inMs,outMs})=>({
-      number:index+1,firstFrame:start,endExclusive:end,inMs,outMs,...plan.shots[index]
+      number:index+1,firstFrame:start,endExclusive:end,inMs,outMs,...publicShot(plan.shots[index])
     }))};
 }

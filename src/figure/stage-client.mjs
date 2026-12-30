@@ -4,7 +4,7 @@ import {soundDesk} from './stage-cue-client.mjs';
 import {voiceDesk} from './stage-voice-client.mjs';
 import {detach} from './stage-voice.mjs';
 import {stageModels} from './stage-model-client.mjs';
-import {stageProfile,exposure} from './stage-style.mjs';
+import {stageProfile,exposure,finishOnly,finishName,shotStyle,colorScope} from './stage-style.mjs';
 import {offerSettings} from '../workspace/guide-settings.mjs';
 import {plateFor,stageTime,timeShot,frameAt,poseFrame,readStage,shotList,shot,views,sizes,maxShots,maxDuration,
   moves as cameraMoves,heights,focusModes,sets,lights as stageLights} from './stage.mjs';
@@ -229,7 +229,7 @@ function availability(){
       'An audio lead and five specialists propose one new cue, timing, fades and levels. They see frame counts, cue starts and your note. Listen before saving a new scene.':voices?
       'An audio lead and five specialists propose timing, mouth movement and levels. They receive timing and peak measurements. Your audio stays private.':
       design?
-      'An art lead and six specialists propose staging, performance cues, lighting, color and motion across every shot. Review from shot '+(selected+1)+'.':
+      'An art lead and six specialists direct staging, lighting and timing across the scene. '+colorScope(plan,selected):
       s.track?'Compare face focus, timing and light while keeping your Blender camera. A timing change retimes its motion.':
       'A cinematics lead and five specialists propose framing, camera motion, focus and cut timing. Light affects the whole scene.';
   }
@@ -260,17 +260,44 @@ function availability(){
     'Enable the Library and local movie rendering on the Studio host to finish the MP4.';
 }
 
-let compare=false,focusCue;
+let compare=false,focusCue,justShot=false;
+const earlier=new Map();
+for(const style of [setup.plan.style,...setup.plan.shots.map(s=>s.look)]){
+  if(style?.source!=='project'||style.look===setup.projectStyle?.look||earlier.has(style.look))continue;
+  const key=earlier.size?'pinned'+earlier.size:'pinned';
+  earlier.set(style.look,{key,style});
+  el('saved-looks').hidden=false;
+  el('saved-looks').append(new Option('Saved look · v'+style.version,key));
+}
+
 function styleControls(){
-  const {style}=plan,keyed=plan.set==='key';
-  const pinned=style?.source==='project'&&style.look!==setup.projectStyle?.look;
-  el('style').value=pinned?'pinned':style?.source??'';
+  const s=selectedShot(),own=Object.hasOwn(s,'look'),keyed=plan.set==='key';
+  const style=justShot?shotStyle(plan,s):plan.style;
+  const id=earlier.get(style?.look)?.key??style?.source??'';
+  const count=plan.shots.filter(other=>Object.hasOwn(other,'look')).length;
+  const label='Shot '+(selected+1),different=!justShot&&own;
+  el('scene-look').setAttribute('aria-pressed',String(!justShot));
+  el('shot-look').setAttribute('aria-pressed',String(justShot));
+  el('shot-look').textContent=label+' only';
+  el('scope').textContent=justShot?
+    (own?label+' uses its own finish.':'This shot follows the scene. A change here makes it independent.')+
+    ' Actor timing stays at '+24/(plan.style?.step??1)+' poses/s.':
+    different?label+' keeps '+finishName(s.look)+'. Select “'+label+' only” to change it.':
+    count?count+' of '+plan.shots.length+' shots keep their own colors. Actor timing applies to all shots.':
+    'Choose a look for every shot, or select “'+label+' only” for a single cut.';
+  el('inherit').hidden=!justShot;
+  el('inherit').textContent='Follow scene · '+finishName(plan.style);
+  el('style').value=justShot&&!own?'inherit':id;
+  el('pin-look').hidden=!justShot||own;
+  el('follow-look').hidden=!own;
+  el('follow-look').textContent='Use scene look on shot '+(selected+1);
   el('styled').hidden=!style;
+  el('timing').hidden=justShot;
   el('surface').disabled=el('amount').disabled=keyed;
-  el('compare').disabled=keyed||!style?.mix;
-  if(!style?.mix||keyed)compare=false;
+  el('compare').disabled=keyed||!style?.mix||different;
+  if(el('compare').disabled)compare=false;
   if(style){
-    el('rate').value=style.step;
+    el('rate').value=plan.style?.step??1;
     el('surface').value=style.texture;
     el('amount').value=style.mix;
     el('strength').textContent=style.mix+'%';
@@ -284,9 +311,10 @@ function styleControls(){
   el('compare').setAttribute('aria-pressed',String(compare));
   el('compare').textContent=compare?'Show finished frame':'Compare colors';
   el('instruction').textContent=keyed?'Green screen keeps the original colors for compositing. Actor timing still applies.':
-    !style?'Try Cartoon, Anime or Comic print on the same shot. Save a scene to keep its colors, even when the project look changes.':
+    !style?'Original light keeps the colors of the set and cast.':
     compare?'Original colors on the left, treatment on the right. Frame PNG and MP4 always use the finished picture.':
     !style.mix?'Color is off. The pose rate still applies.':
+    justShot?'Play across the cut to see where the colors change.':
     style.step===1?'Both the performance and the camera update at 24 frames per second.':
       'Each pose lasts '+style.step+' frames. Watch the hand and eye line while the camera continues at 24 fps.';
 }
@@ -369,9 +397,18 @@ function strip(){
     const detail=document.createElement('span');
     detail.textContent=(s.track?'Camera':sizes[s.size])+' · '+s.frames+'f';
     b.append(detail);
+    const own=Object.hasOwn(s,'look'),style=shotStyle(plan,s);
+    const label=(own?'Shot look · ':'Scene · ')+finishName(style);
+    b.title=label;
+    if(plan.shots.some(row=>Object.hasOwn(row,'look'))){
+      const ribbon=document.createElement('span');
+      ribbon.className='fs-colors';
+      ribbon.style.background=style?.mix?'linear-gradient(90deg,'+style.palette.join(',')+')':'#9ca39f';
+      b.append(ribbon);
+    }
     b.onclick=()=>{if(!busy)seek(clock.shots[i].start);};
     b.disabled=!!busy;
-    b.setAttribute('aria-label','Shot '+(i+1)+', '+(s.track?'Blender camera':views[s.view]+', '+sizes[s.size])+', '+s.frames+' frames');
+    b.setAttribute('aria-label','Shot '+(i+1)+', '+(s.track?'Blender camera':views[s.view]+', '+sizes[s.size])+', '+s.frames+' frames, '+label);
     host.append(b);
   });
 }
@@ -599,14 +636,31 @@ for(const node of [...all('plan'),...all('shot')]){
   },node.type==='range'?node:null);
   node.onchange=node.onblur=()=>{drag=null;};
 }
-el('style').onchange=()=>change(n=>{
+function scope(local){
+  if(busy)return;
+  justShot=local;compare=false;paint(true);
+}
+el('scene-look').onclick=()=>scope(false);
+el('shot-look').onclick=()=>scope(true);
+el('pin-look').onclick=()=>change((n,s)=>{s.look=finishOnly(n.plan.style);});
+el('follow-look').onclick=()=>change((n,s)=>{delete s.look;});
+el('style').onchange=()=>change((n,s)=>{
   const id=el('style').value;
-  if(!id)delete n.plan.style;
-  else n.plan.style=id==='pinned'?setup.plan.style:id==='project'?setup.projectStyle:stageProfile(id);
+  if(id==='inherit'){delete s.look;return;}
+  const saved=[...earlier.values()].find(item=>item.key===id)?.style;
+  const palette=id==='project'?setup.projectStyle:saved??stageProfile(id);
+  if(justShot)s.look=finishOnly(palette);
+  else if(!palette)delete n.plan.style;
+  else n.plan.style={...palette,step:palette.step??n.plan.style?.step??1};
 });
-el('surface').onchange=()=>change(n=>{n.plan.style.texture=el('surface').value;});
+function finishControl(n,s){
+  if(!justShot)return n.plan.style;
+  if(!Object.hasOwn(s,'look'))s.look=finishOnly(n.plan.style);
+  return s.look;
+}
+el('surface').onchange=()=>change((n,s)=>{finishControl(n,s).texture=el('surface').value;});
 el('rate').onchange=()=>change(n=>{n.plan.style.step=Number(el('rate').value);});
-el('amount').oninput=()=>change(n=>{n.plan.style.mix=el('amount').valueAsNumber;},el('amount'));
+el('amount').oninput=()=>change((n,s)=>{finishControl(n,s).mix=el('amount').valueAsNumber;},el('amount'));
 el('amount').onchange=el('amount').onblur=()=>{drag=null;};
 el('compare').onclick=()=>{compare=!compare;paint(true);};
 for(const node of all('delay'))node.onchange=()=>change(n=>{n.plan[node.dataset.fsDelay].delay=node.valueAsNumber;});

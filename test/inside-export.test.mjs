@@ -18,7 +18,8 @@ import {siteFor,publicSite} from '../src/figure/stage-site.mjs';
 import {locationGround,openBearing} from '../src/figure/stage-ground.mjs';
 import {landKind,originalLand} from '../src/landscape/plan.mjs';
 import {readStage,shotList} from '../src/figure/stage.mjs';
-import {stageProfile} from '../src/figure/stage-style.mjs';
+import {startingLook} from '../src/look/profiles.mjs';
+import {stageProfile,finishOnly} from '../src/figure/stage-style.mjs';
 
 test('dialogue outside the playable frame ranges is omitted',()=>{
   const plan={...coverage(),shots:[shot('a',5),shot('a',4),shot('a',3)]};
@@ -127,6 +128,10 @@ test('a Film stage revision keeps its choices and plays offline with a backgroun
   plan.a.avatar={...avatarFor(actor),motion:1};
   plan.b.avatar={...avatarFor(actor),motion:2};
   plan.style=stageProfile('anime');
+  const savedLook=s.looks.save(p,{action:'adopt',base:null,source:null,
+    look:{...startingLook('feature'),name:'Secret grade',direction:'Secret finish',avoid:'Private'}}).active;
+  plan.shots[1].look=finishOnly(stageProfile('project',savedLook));
+  plan.shots[2].look=null;
   const scene=s.filmStage.save(p,a,{id:randomUUID(),plan,partner:b});
   const entry=base+'/actors/'+a+'/stage/'+scene+'/inside';
   const settings=firstPlay(plan);
@@ -157,7 +162,7 @@ test('a Film stage revision keeps its choices and plays offline with a backgroun
   assert.equal(html.match(/data-slot="a b"/gu)?.length,1);
   const image=html.match(/data-slot="plate" data-type="image\/png">([^<]+)</u);
   assert.ok(image&&!Buffer.from(image[1],'base64').includes('PRIVATE_PIXELS_SUFFIX'));
-  for(const value of [p,scene,a,b,photo,actor,id,body.request,body.label,plan.title,'Private name','Private library',
+  for(const value of [p,scene,a,b,photo,actor,id,savedLook.id,'Secret grade','Secret finish',body.request,body.label,plan.title,'Private name','Private library',
     'hidden.png','hidden.glb','A </script>','unsafe-inline'])assert.ok(!html.includes(value),value);
   await playOffline(launch,file,settings);
 });
