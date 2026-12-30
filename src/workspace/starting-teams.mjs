@@ -27,6 +27,10 @@ export function startingTeams(workflows){
     '@character-development-specialist @storyline-specialist narrative @cutaway-and-sequence-planner @continuity-editor',
     'Whose goal changes, and which clue should only make sense later?',
     'Read the reveal with the clue removed. Restore the clue if the reveal stops making sense.');
+  team('npcreply','game','Direct a quest conversation',
+    '@game-writer npcreply @playability-specialist',
+    'How should the keeper react when the player reconsiders? What does the ally see differently?',
+    'Rehearse the words and expressions, recruit the ally and return after both choices.');
   team('quest','game','Give a quest two real consequences',
     '@rpg-specialist characters quest @quest-writer @narrative-systems-designer',
     'What would make each answer cost something different?',

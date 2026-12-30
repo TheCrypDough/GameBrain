@@ -73,6 +73,7 @@ const cues=[
   [/\b(?:playable (?:cartoon|anime|drawing|sprite)|(?:player|animated) sprites?|(?:cartoon|anime|2d) platformer)\b/iu,'sprites scroll'],
   [/\b(?:side.?scroller|platformer)\b/iu,'scroll'],
   [/\b(?:life sim\w*|simulated lives)\b/iu,'life'],
+  [/\b(?:quest conversation|npc repl(?:y|ies)|npc reactions?|quest dialogue|direct a reply|keeper replies|quest giver)\b/iu,'npcreply'],
   [/\b(?:rpg|role.playing|mmorpg)\b/iu,'quest'],
   [/\b(?:stealth|infiltration)\b/iu,'stealth'],
   [/\b(?:online|multiplayer|mmorpg|mmo)\b/iu,'online'],

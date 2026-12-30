@@ -106,6 +106,7 @@ export async function serveLevel([,p,id,action,before],tools){
       "; script-src 'self'; connect-src 'self'");
     const saved=view.saved?.id;
     if(saved)view.direction=levelBrief(view.saved);
+    if(saved&&view.saved.genre==='quest')view.replyDirection=levelBrief(view.saved,true);
     view.built=saved?book.built(p,saved):null;
     view.canBuild=!!tools.webBuilds;
     view.canPin=!!tools.libraryFiles;

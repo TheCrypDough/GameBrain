@@ -11,6 +11,7 @@ const goals={
   universe:'worldbuilding|world building|lore|world rules|story bible|fictional world|invent a world',
   adapt:'adapt|adaptation|adapt a book|story into|novel into|book into|book film and game',
   arc:'series|episodes|storyline|narrative arc|story arc|season|foreshadowing',
+  npcreply:'quest conversation|npc replies|npc reactions|quest dialogue|direct a reply|keeper replies|quest giver',
   quest:'branching|rpg|role playing game|quests|quest|consequences|player choices',
   speak:'voice|voices|voiceover|voice over|voice acting|dubbing|dub|lip sync|lipsync|cast voices',
   character:'character design|character development|wardrobe|costume|makeup|fashion|outfit|casting',

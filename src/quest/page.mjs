@@ -19,7 +19,7 @@ function tools({crew,saved},base,e){
       <p>The maker pays one less to craft. The envoy needs one less to recruit. Each skill awards 2 XP once. A low reward can make the second route necessary.</p>
     </details>
     ${castPanel(base)}
-    ${replyPanel()}
+    ${replyPanel(saved)}
     <details><summary>People &amp; choices</summary>
       <p>You can reach the relic before accepting the offer. Refusing leaves that route open. The keeper pays once, after the decision.</p>
       <div class="ac-fields">${field('keeper')}${field('ally')}</div>

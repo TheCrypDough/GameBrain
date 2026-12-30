@@ -1,8 +1,9 @@
 import {moods,replies} from './replies.mjs';
 
-export function replyPanel(){
+export function replyPanel(saved){
   return `<details data-q-direct class="qr-direct">
     <summary>Direct a reply</summary>
+    ${saved?'<button type="button" data-q-invite>Ask the conversation team</button>':'<p>Save a version to invite the conversation team.</p>'}
     <p>Try a line and a look together. Rehearsing here leaves the player on the same turn.</p>
     <label>Moment<select data-q-cue>${Object.entries(replies).map(([cue,[role,title]])=>
       `<option value="${cue}">${role==='keeper'?'Keeper':'Ally'} · ${title}</option>`).join('')}</select></label>
@@ -11,6 +12,12 @@ export function replyPanel(){
       <div><strong dir="auto" data-q-try-name></strong>
         <p data-q-try-line dir="auto"></p></div>
     </div>
+    <section data-q-read-team hidden aria-label="Team proposal">
+      <div class="qr-row"><button type="button" data-q-preview-reply aria-pressed="false">Preview proposal</button>
+        <button type="button" data-q-undo-reply>Undo</button></div>
+      <p data-q-line-by dir="auto"></p><button type="button" data-q-use-line>Try line</button>
+      <p data-q-face-by></p><button type="button" data-q-use-face>Try expression</button>
+    </section>
     <label>Expression<select data-q-expression>
       <option value="">Automatic</option>
       ${Object.entries(moods).map(([key,name])=>`<option value="${key}">${name}</option>`).join('')}

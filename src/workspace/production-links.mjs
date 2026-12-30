@@ -50,6 +50,7 @@ const sources={
   fiction:'@prose-writer @character-development-specialist lore narrative',
   adaptation:'fiction lore',
   narrative:'@storyline-specialist adaptation lore fiction',
+  npcreply:'quest characters @game-writer',
   quest:'characters narrative lore design',
   characters:'@npc-writer @character-development-specialist narrative lore board',
   companion:'characters @npc-behavior-engineer quest',
@@ -166,7 +167,7 @@ function previous(rows,target){
 
 // A choice belongs with its consequence. Falling back to just one
 // branch of a proposed decision would change what the next team sees.
-const paired=new Set(['characters','payoff','takeover','quest','intercut']);
+const paired=new Set(['characters','payoff','takeover','quest','npcreply','intercut']);
 function selectAnswers(source,plan,fits){
   const fields=offer(source);
   if(!fields.length)return;

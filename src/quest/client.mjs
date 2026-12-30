@@ -1,3 +1,4 @@
+import {moods,spoken} from './replies.mjs';
 import {directReply} from './reply-client.mjs';
 import {castDesk} from './cast-client.mjs';
 import {storyDesk} from './story-client.mjs';
@@ -53,6 +54,7 @@ const el=key=>root.querySelector('[data-lv-'+key+']');
 const q=k=>root.querySelector('[data-q-'+k+']');
 const status=el('status'),idle=status.textContent;
 const team=directTeam({root,data,saved:credits,offers,refresh:sync,predictions,
+  describe:(key,value)=>key.endsWith('Face')?moods[value]??'Automatic':spoken.includes(key)&&!value?'Game line':String(value),
   keepOnOpen:data.interlude?['first','second','aLine','bLine','echoA','echoB']:[]});
 const desk=storyDesk({root,q,data,game,team,sync});
 const original=JSON.stringify(data);
@@ -71,7 +73,7 @@ function state(){
   if(el('set'))el('set').hidden=pending;
   q('results').replaceChildren();
 }
-const reply=directReply(q,data,cast.figures,key=>{
+const reply=directReply(q,data,cast.figures,offers,team,key=>{
   const field=fields.find(item=>item.dataset.qField===key);
   if(field)field.value=data[key];
   changed();

@@ -53,6 +53,8 @@ const plans={
     'Check whether a change of mind makes sense from what the character already knows.'),
   lore:via('storyline-specialist','seed','worldbuilding-specialist','law evidence','narrative-continuity-specialist',
     'Carry one rule of the world into a later scene. Look for the earliest moment someone can learn it.'),
+  npcreply:via('game-writer','moment','narrative-systems-designer','aLine bLine','playability-specialist',
+    'Compare the two keeper replies with the actions that earned them. Can a player identify which cause they helped?'),
   quest:via('game-writer','moment','quest-writer','first second','progression-designer',
     'Reward each route through the quest and test what happens when the objectives arrive out of order.'),
   companion:via('npc-writer','motive','npc-behavior-engineer','after gap','playability-specialist',
