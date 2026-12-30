@@ -121,3 +121,51 @@
 .ms.ol .ol-effects p { margin:.45rem 0; color:var(--muted) }
 .ms.ol .ol-effects p[data-open=true] span { color:var(--source) }
 .ms.ol .ol-effects p[data-open=false] span { color:var(--accent) }
+
+.ms.ol .ol-knowledge { border-block:1px solid var(--edge); margin-top:1.4rem; padding:.65rem 0; overflow-wrap:anywhere }
+.ms.ol .ol-knowledge summary { padding:.6rem 0; font-weight:650; cursor:pointer }
+.ms.ol .ol-knowledge summary span { color:var(--source); margin-left:.5rem; font-size:.92rem; font-weight:450 }
+.ms.ol .ol-knowledge p { line-height:1.5; margin:.4rem 0 .9rem }
+.ms.ol .ol-knowledge :is(input,select) { width:100%; min-width:0; max-width:100%; text-overflow:ellipsis; font:inherit }
+.ms.ol .ol-knowledge :is(label,div,section) { min-width:0 }
+.ms.ol .kn-tools { display:flex; flex-wrap:wrap; gap:.65rem; align-items:end; margin-bottom:.9rem }
+.ms.ol .kn-tools label { flex:1 1 15rem; margin:0 }
+.ms.ol .kn-tools button { min-height:44px }
+.ms.ol .kn-tools [data-kn-remove] { border-color:transparent; color:var(--muted) }
+.ms.ol .kn-desk { display:grid; gap:clamp(1.4rem,4vw,3.5rem); grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start }
+.ms.ol .kn-desk label { display:block; margin:0 0 .9rem }
+.ms.ol .kn-desk :is(input,select) { display:block; margin:.35rem 0 0; font-size:1rem; font-weight:400 }
+.ms.ol .kn-desk small { display:block; color:var(--muted); line-height:1.45 }
+.ms.ol .kn-desk label small { display:inline; font-size:.9rem; font-weight:400 }
+.ms.ol .kn-rehearsal { border-left:1px solid var(--edge); padding-left:clamp(1.1rem,2.2vw,2rem) }
+.ms.ol .kn-desk h3 { font-size:1.14rem; margin:.15rem 0 .8rem }
+.ms.ol .kn-desk [data-kn-result], .ms.ol .kn-desk [data-kn-difference]:not(:empty) { border-left:3px solid var(--source); padding:.65rem .9rem; background:var(--paper); margin-bottom:1rem }
+.ms.ol .kn-desk [data-kn-result][data-check=yes] { border-color:var(--accent) }
+.ms.ol .kn-desk [data-kn-result] p:last-child { margin-bottom:.25rem }
+.ms.ol .kn-desk [data-kn-difference] { font-size:.92rem; line-height:1.4 }
+.ms.ol .kn-walk { margin:1.2rem 0; padding-top:1rem; border-top:1px solid var(--edge) }
+.ms.ol .kn-walk b { display:block; color:var(--source); margin-top:.5rem }
+.ms.ol .kn-walk input[type=range] { padding:0; background:transparent; min-height:32px; accent-color:var(--source); cursor:ew-resize }
+.ms.ol .kn-walk .ms-line { gap:.5rem; margin-top:.7rem }
+.ms.ol .kn-walk button { padding:.55rem .75rem; min-height:44px }
+.ms.ol .kn-walk [data-kn-read]>p { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:1px 10px; align-items:baseline; padding:.48rem 0; margin:0; border-top:1px solid var(--edge) }
+.ms.ol .kn-walk strong { color:var(--source); font-size:.93rem }
+.ms.ol .kn-walk [data-kn-read] { margin-top:.7rem }
+.ms.ol .kn-walk [data-kn-read] small { font-size:.82rem; grid-column:1/-1 }
+.ms.ol .kn-walk svg { display:block; width:100%; height:16px; grid-column:1/-1 }
+.ms.ol .kn-line { fill:var(--rule) }
+.ms.ol .kn-lit { fill:var(--source) }
+.ms.ol .kn-here { fill:var(--accent) }
+.ms.ol .kn-rehearsal [role=status] p { font-weight:400 }
+.ms.ol .ol-knowledge .kn-mobile { display:none }
+@media(max-width:760px) {
+  .ms.ol .ol-knowledge .kn-mobile { display:block; min-height:44px; color:var(--accent); margin:0 0 .8rem; border-color:transparent; padding:.4rem 0 }
+}
+.ms.ol .kn-walk strong[data-seen=no] { color:var(--muted) }
+.ms.ol .ol-knowledge [hidden], .ms.ol .ol-knowledge [data-kn-status]:empty { display:none }
+@media(min-width:961px) and (min-height:1110px){.ms.ol .kn-rehearsal{position:sticky;top:5.5rem}}
+@media(max-width:760px){
+  .ms.ol .kn-desk { grid-template-columns:minmax(0,1fr); gap:.6rem }
+  .ms.ol .kn-rehearsal { padding:0; border:0 }
+  .ms.ol .kn-tools label { flex-basis:100% }
+}

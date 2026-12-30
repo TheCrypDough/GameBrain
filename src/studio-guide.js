@@ -495,6 +495,7 @@
   ]);
   if (find('[data-outline]')) add('Try a different story order', [
     ['Start with a moment', 'Name what changes. A beat can be an idea or point to a particular chapter version.', '[data-ol-title]'],
+    ['Follow a clue', 'Open Who knows what? Name the decision. Choose when a character and the audience learn the fact. Look for intentional surprises and clues the player could miss after Skip.', '[data-kn-desk] summary'],
     ['Test a reveal', 'Choose what needs to happen first. Move the reveal earlier and check what the audience can know.', '[data-ol-needs]'],
     ['Keep both paths', 'Save this order. From a saved outline, save an alternative and compare the two. This leaves all chapter approvals where they are.', '.ol-save button']]);
   if (find('[data-jt]')) add('Shape the cuts', [

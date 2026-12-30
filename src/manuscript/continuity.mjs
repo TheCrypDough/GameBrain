@@ -83,7 +83,7 @@ function text(value,label,max,optional=false){
 
 // Reuse the same dependency and chapter checks when a saved performance
 // uses an author's selection. Only the current choices can leave this desk.
-function selectionReader(db){
+export function selectionReader(db){
   const selected=db.prepare(`SELECT t.*,s.id AS pick FROM writing_selection s JOIN writing_reference t
     ON t.project=s.project AND t.thread=s.thread AND t.id=s.reference WHERE s.project=?
     AND s.rowid=(SELECT max(rowid) FROM writing_selection WHERE project=s.project AND thread=s.thread)

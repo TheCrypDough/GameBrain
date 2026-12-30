@@ -11,7 +11,7 @@ export async function serveOutlines(p,project,root,base,tools){
   const url=base+'/outlines';
   if(request.method==='POST'){
     if(query.size)wrong();
-    const {data}=await formData(request,2*1024*1024,['data']);
+    const {data}=await formData(request,4*1024*1024,['data']);
     let input;
     try{input=JSON.parse(data);}catch{wrong();}
     check();
@@ -31,7 +31,8 @@ export async function serveOutlines(p,project,root,base,tools){
     return {ref:x.id,revision:x.revision,name:x.name,medium:x.medium,issue:x.issue,
       before:parent?.revision,needs:parent?.name};
   });
-  const options={next:randomUUID(),limit:maxChapters,url,links,catalog:book.catalog(p)};
+  const guidance=active.map(({pick,id,version,name,medium,issue})=>({pick,id,version,name,medium,issue}));
+  const options={next:randomUUID(),limit:maxChapters,url,links,guidance,catalog:book.catalog(p)};
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
   const reading=current?.parent&&outlines.reading(p,id);
   const readers=current?.steps.length>1?writerChoices(p,current.id,'order',tools):null;

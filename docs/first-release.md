@@ -6208,6 +6208,17 @@ In **Manuscript → Outlines**, name a direction and choose Shared, Book, Film o
 
 Only saving an outline adds a version. This never changes chapter approvals, enlists the crew, reorders a release or makes an idea canon.
 
+#### Who knows what?
+
+In **Manuscript → Outlines**, open **Who knows what?** Choose **Trace a fact** and name the character, the fact and the decision it could affect. Try a simple question. Does the player know what a signal means before deciding whether to answer it?
+
+* Mark when the character and the reader, viewer or player learn the fact. A reveal counts **after** its beat. A clue inside the decision arrives too late for someone who must choose as it begins. Leave timing undecided when you are still exploring. **Stays hidden** means you intend to withhold it.
+* For a Shared or Game outline, mark what happens if the player skips the scene. Record a fallback cue you want to check in play. Choose your intent to see differences at the decision, including deliberate dramatic irony. Use **Earlier**, **Later** or the slider to check the whole story, including the moment after the final beat.
+* Move a reveal in the outline or change the timing here. Compare the same character, fact and decision in the same format against the saved version or another direction. The desk shows the earlier result when the decision moved or knowledge at that point changed. To remove a beat used by an observation, change the timing or remove the observation first.
+* Optionally cite active Continuity guidance. Earlier links remain in history. If guidance changed, review the link before relying on it. Saving a version or an alternative keeps its own timing and cue. Earlier versions stay intact.
+
+These are your planning choices. Check the finished shot, control handoff and fallback cue in the actual game. A reading copy and the standard writing invitation omit these private observations. Schema 258 adds them to the Studio database. Before upgrading, stop Studio and back up the database and managed assets together. For rollback use the earlier build with its matching backup in a separate directory.
+
 ### Ask the writing team about the order
 
 Open a saved outline with at least two beats. Choose **Ask the writing team about the order**. Start with two to eight consecutive beats. Their titles and setup links inside this range are included. To test when a reveal should land, choose **Which beat can move?** The rest keep their relative order. Add descriptions only when the readers need them. You may include one project rule and up to four current references in the same medium or Shared. Chapter text stays out unless you explicitly include a reference passage. Check the invitation before preparing a mission.

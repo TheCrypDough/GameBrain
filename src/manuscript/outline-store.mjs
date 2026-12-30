@@ -1,5 +1,6 @@
 import {StudioError} from '../studio-fields.mjs';
 import {media} from './continuity.mjs';
+import {checkKnowledge,knowledgeStore} from './knowledge-store.mjs';
 import {maxChapters} from './reading-copy.mjs';
 
 // An outline is a private arrangement. Its rows refer to immutable chapter
@@ -44,6 +45,7 @@ function clean(value,limit,oneLine=false){
 }
 
 export function createOutlines(db,write){
+  const knowledge=knowledgeStore(db);
   const one=db.prepare('SELECT * FROM story_outline WHERE project=? AND id=?');
   const latest=db.prepare('SELECT id FROM story_outline WHERE project=? AND thread=? ORDER BY version DESC LIMIT 1');
   const entry=db.prepare('SELECT chapter FROM chapter_version WHERE project_id=? AND id=?');
@@ -52,7 +54,7 @@ export function createOutlines(db,write){
   function open(p,id){
     const row=uuid(id)&&one.get(p,id);
     ensure(row,'Open an outline in this project.',404);
-    return {...row,steps:JSON.parse(row.steps),latest:latest.get(p,row.thread).id};
+    return {...row,steps:JSON.parse(row.steps),knowledge:JSON.parse(knowledge.text(id)),latest:latest.get(p,row.thread).id};
   }
   const origin=db.prepare(`SELECT r.mission,r.seat,r.task,t.specialist AS reader,
       (t.input ->> '$.writerRoom.start')+1 AS first,
@@ -64,7 +66,7 @@ export function createOutlines(db,write){
     WHERE s.project=? AND s.id=? AND t.input ->> '$.writerRoom.first'=s.parent`);
   function save(p,input,verify){
     const linked=input&&Object.hasOwn(input,'reading');
-    fields(input,['id','parent','fork','title','medium','note','steps',...(linked?['reading']:[])]);
+    fields(input,['id','parent','fork','title','medium','note','steps',...(input&&Object.hasOwn(input,'knowledge')?['knowledge']:[]),...(linked?['reading']:[])]);
     if(linked){
       fields(input.reading,['mission','seat']);
       const {seat,mission}=input.reading;
@@ -90,6 +92,7 @@ export function createOutlines(db,write){
     const transact=operation=>db.isTransaction?operation():write(operation);
     return transact(()=>{
       const before=parent&&open(p,parent);
+      const facts=checkKnowledge(Object.hasOwn(input,'knowledge')?input.knowledge:before?.knowledge??[],seen);
       const credit=linked?verify(p,before,input.reading,prepared,medium):null;
       const thread=!before||fork?id:before.thread;
       const version=!before||fork?1:before.version+1;
@@ -98,7 +101,7 @@ export function createOutlines(db,write){
       if(prior){
         const receipt=origin.get(p,id);
         const same=credit?receipt?.mission===credit.mission&&receipt.task===credit.task&&receipt.seat===credit.seat:!receipt;
-        ensure(same&&prior.project===p&&Object.entries(row).every(([key,value])=>prior[key]===value),
+        ensure(same&&prior.project===p&&JSON.stringify(facts)===knowledge.text(id)&&Object.entries(row).every(([key,value])=>prior[key]===value),
           'This save was already used. Reload the outline.',409);
         return id;
       }
@@ -111,6 +114,7 @@ export function createOutlines(db,write){
       }
       db.prepare('INSERT INTO story_outline(id,project,thread,version,parent,title,medium,note,steps,created) VALUES (?,?,?,?,?,?,?,?,?,?)')
         .run(id,p,thread,version,parent,title,medium,note,row.steps,new Date().toISOString());
+      knowledge.keep(p,id,medium,facts,before);
       if(credit)db.prepare('INSERT INTO story_outline_reading(outline,mission,task,seat) VALUES (?,?,?,?)')
         .run(id,credit.mission,credit.task,credit.seat);
       return id;
