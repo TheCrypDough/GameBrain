@@ -1,3 +1,4 @@
+import {lineLimit} from '../voice-direction.mjs';
 import {screenplayLimits as limits} from './format.mjs';
 
 const tag=(text,key,attributes='')=>`<button class="quiet" data-sc-${key} type="button" ${attributes}>${text}</button>`;
@@ -109,6 +110,15 @@ export function screenplayPage({base,project,screenplay},e){
           <a class="quiet" data-sc-play target="_blank" rel="noopener" hidden></a>
           <small data-sc-film-note></small>
         </div>`:''}
+        ${c&&c.chosen===c.id?`<details class="sc-audition" data-sc-auditions="${lineLimit}" hidden>
+          <summary>Audition dialogue · <span data-sc-line-count></span></summary>
+          <label>Spoken line<select data-sc-lines></select></label>
+          <blockquote data-sc-speech dir="auto"></blockquote>
+          <div class="sc-tools">
+            <a class="action" data-sc-audition target="_blank" rel="noopener">Direct this line ↗</a>
+            <small data-sc-speech-help></small>
+          </div>
+        </details>`:''}
         ${c?.boards.length?'<details data-sc-boards hidden></details>':''}
         ${c?.plays.length?'<details data-sc-games hidden></details>':''}
         <div data-sc-editor>

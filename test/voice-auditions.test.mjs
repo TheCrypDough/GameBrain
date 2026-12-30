@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { createLibraryFiles } from '../src/library-files.mjs';
+import { createOllamaBackend } from '../src/ollama-runner.mjs';
 import { createLmStudioModel } from '../src/lm-studio-model.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -60,16 +61,19 @@ test('the second reading changes one bounded setting and the lead has only measu
   assert.throws(() => voice.validate({ ...take, provider: 'elevenlabs', model: 'eleven_multilingual_v2', name: 'Preview', id: 'FixtureVoice12345' }));
 });
 
-test('character readings from local specialist handoffs to playback, decision and the next line',
-  { timeout: model ? 640000 : 90000 }, async t => {
-  if (model) assert.ok(espeak, 'Set GAMEBRAIN_TEST_ESPEAK for live voice missions.');
+const ollama = process.env.GAMEBRAIN_TEST_VOICE_OLLAMA;
+async function studio(t, useScript = false) {
+  const neural = Boolean(useScript && process.env.GAMEBRAIN_TEST_KOKORO_PYTHON);
+  const voiceModel = useScript ? ollama : model;
+  if (useScript && ollama) assert.ok(espeak || neural, 'Choose an installed local voice.');
+  if (!useScript && model) assert.ok(espeak, 'Set GAMEBRAIN_TEST_ESPEAK for live voice missions.');
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-audition-'));
   const store = openStudio(join(root, 'studio.sqlite'));
   const libraryFiles = createLibraryFiles({ storageDirectory: join(root, 'library') });
   const packets = [];
-  const live = model && createOpenBotTextBackend({ scratchRoot: join(root, 'text'),
+  const live = voiceModel && createOpenBotTextBackend({ scratchRoot: join(root, 'text'),
     executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE,
-    backend: createLmStudioModel({ model, address: process.env.GAMEBRAIN_LM_STUDIO_ORIGIN }) });
+    backend: useScript ? createOllamaBackend({ model: ollama }) : createLmStudioModel({ model, address: process.env.GAMEBRAIN_LM_STUDIO_ORIGIN }) });
   const localText = createLocalTextRunner({ jobs: store.ollamaJobs, backend: {
     provider: live?.provider ?? 'ollama', model: live?.model ?? 'fixture-audition',
     async installedDigest() { return live ? live.installedDigest() : 'a'.repeat(64); },
@@ -77,14 +81,16 @@ test('character readings from local specialist handoffs to playback, decision an
       packets.push(JSON.parse(request.messages[1].content));
       assert.match(request.messages[0].content, /cannot hear the audio/u);
       if (live) return live.complete(request);
-      const choice = request.format.required.includes('pace') ? sample
+      const choice = request.format.required.includes('pace') ? (neural ? { pace: 'measured' } : sample)
         : request.format.required.includes('change') ? { change: 'urgent' } : { pick: 'B', check: 'emphasis' };
       return { complete: true, message: { role: 'assistant', content: JSON.stringify(choice) } };
     }
   } });
   const reviewMedia = createReviewMedia({ storageDirectory: join(root, 'media') });
-  const voice = createVoiceRunner({ jobs: store.voiceJobs, scratchRoot: join(root, 'voice'), reviewMedia, espeak: espeak ?? 'espeak-ng' });
-  if (!espeak) Object.assign(voice, {
+  const voice = createVoiceRunner({ jobs: store.voiceJobs, scratchRoot: join(root, 'voice'), reviewMedia,
+    ...(neural ? { kokoroPython: process.env.GAMEBRAIN_TEST_KOKORO_PYTHON, kokoroModelDir: process.env.GAMEBRAIN_TEST_KOKORO_MODEL_DIR }
+      : { espeak: espeak ?? 'espeak-ng' }) });
+  if (!espeak && !neural) Object.assign(voice, {
     async options() { return [local]; },
     async draft({ script }) { return { ...local, script }; },
     ...createLocalWorker({ jobs: store.voiceJobs, async perform({ input: { voiceTake: take } }) {
@@ -140,6 +146,17 @@ test('character readings from local specialist handoffs to playback, decision an
     for (const task of details().tasks) assert.equal(task.run_state, 'completed', task.answer);
     return details();
   };
+  const browse = async () => {
+    const { chromium } = await import('playwright-core');
+    browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+    return browser.newPage({ viewport: { width: 375, height: 812 } });
+  };
+  return { store, project, root, base, send, post, origin, cookie, scope, finish, packets, browse, neural };
+}
+
+test('character readings from local specialist handoffs to playback, decision and the next line',
+  { timeout: model ? 640000 : 90000 }, async t => {
+  const { store, project, root, base, send, post, origin, cookie, scope, finish, packets, browse } = await studio(t);
   const path = base + '/content/voice/auditions';
   const card = { id: 'keeper', name: 'Mina', greeting: script, fallback: 'Keep your radio on.',
     version: '0', persona: 'Private voice notes', canon: 'One secret about a boat' };
@@ -230,9 +247,7 @@ test('character readings from local specialist handoffs to playback, decision an
     if (chrome) {
       const file = join(root, 'comparison.html');
       await writeFile(file, standalone);
-      const { chromium } = await import('playwright-core');
-      browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
-      const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
+      const page = await browse();
       const [name, value] = cookie.split('=');
       await page.context().addCookies([{ name, value, url: origin }]);
       const errors = [];
@@ -285,4 +300,94 @@ test('character readings from local specialist handoffs to playback, decision an
     const response = await (await send(path + '/' + ready.id)).text();
     assert.ok(response.includes('&lt;b&gt;Wait&lt;/b&gt;') && !response.includes(independent.script));
   }
+});
+
+test('audition a specific screenplay cue with three specialists and keep the private draft out',
+  { timeout: ollama ? 640000 : 125000 }, async t => {
+  const { store, packets, send, post, scope, project, base, finish, browse, origin, cookie, neural } = await studio(t, true);
+  const s = store.screenplays;
+  const line = 'Meet me by the blue boat. Bring both lamps.';
+  const body = ['She turns down the radio.', '@MIRA', '(whispering)', 'The stairs are wet.', '  '+line+'  ',
+    '', '@TESS', 'Do not let them see you.', '', '@MIRA', line].join('\n');
+  const entry = { key: randomUUID(), heading: 'EXT. JETTY - DAWN', body, notes: 'Private scene notes.', source: null };
+  const revision = s.save(project, { id: randomUUID(), parent: null, fork: false, title: 'Under the bridge', scenes: [entry] });
+  const decision = s.decide(project, { id: randomUUID(), prior: null, action: 'use', revision });
+  const path = base + '/content/voice/auditions';
+  const start = body.indexOf(line), end = start + line.length;
+  const scriptCue = ['script', decision, entry.key, start, end].join('.');
+  const target = path + '?scriptCue=' + scriptCue;
+  const name = 'MIRA';
+  const fields = { requestId: randomUUID(), scopeId: scope('mission'), voice: neural ? 'kokoro:af_sarah' : 'espeak:en-us',
+    scriptCue, character: name, script: line, seconds: '3', intent: 'Hurry your friend without waking anyone on shore.' };
+  const hidden = [entry.heading, entry.notes, 'Do not let them see you.', 'whispering', 'stairs are wet'];
+  const prep = await (await send(target)).text();
+  assert.ok(prep.includes('Screenplay v1') && prep.includes(line));
+  for (const v of hidden) assert.ok(!prep.includes(v));
+  const wrong = store.createProject({ title: 'Another project', media: 'game', creator: 'Test', description: 'Elsewhere' });
+  assert.equal((await send(target.replace(project, wrong))).status, 409);
+  assert.equal((await send(target.replace('.'+start+'.', '.'+(start+1)+'.'))).status, 409);
+  assert.equal((await send(target + '&cardId=someone')).status, 400);
+  for (const change of [{ character: 'TESS' }, { script: line.slice(2) }])
+    assert.equal((await send(path, { ...fields,...change })).status, 409);
+  let page;
+  const errors = [];
+  if (chrome) {
+    page = await browse();
+    page.on('pageerror', e => errors.push(e.message));
+    const [key, value] = cookie.split('=');
+    await page.context().addCookies([{ name: key, value, url: origin }]);
+    await page.goto(origin + base + '/manuscript/screenplays?script=' + revision);
+    const menu = page.locator('[data-sc-auditions]');
+    await menu.locator('summary').click();
+    const select = menu.locator('select');
+    assert.equal(await select.locator('option').count(), 4);
+    await select.selectOption('1');
+    assert.equal(await menu.locator('a').getAttribute('href'), target);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await select.selectOption('3');
+    assert.notEqual(await menu.locator('a').getAttribute('href'), target);
+    await page.locator('[data-sc-body]').fill('A changed scene.');
+    assert.ok(await menu.isHidden());
+  }
+  const draft = await post(path, fields);
+  assert.equal(await post(path, fields), draft);
+  const finished = await finish(draft);
+  const id = draft.split('/').at(-1);
+  const review = store.missions.auditions.read(project, id);
+  const { A, B, advice, takes } = review;
+  checkDirections({ A, B, advice }, neural ? 'kokoro' : 'espeak');
+  assert.ok(review.script.current);
+  assert.equal(review.request.scriptCue, scriptCue);
+  assert.equal(finished.tasks.length, 5);
+  assert.equal(review.replies.length, 3);
+  for (const v of [...hidden, decision, scriptCue, entry.key]) assert.ok(!JSON.stringify(packets).includes(v));
+  assert.equal(packets[0].comparison.line, line);
+  assert.equal(review.script.link, base + '/manuscript/screenplays?script=' + revision + '#scene-' + entry.key + '.' + start + '.' + end);
+  if (neural || espeak) {
+    t.diagnostic(finished.tasks.map(row => row.answer).join(' '));
+    assert.notEqual(takes.A.sha256, takes.B.sha256);
+    const res = await send(path + '/' + id + '/download', {});
+    assert.equal(res.status, 200);
+    const offline = await res.text();
+    assert.ok(offline.includes(line));
+    const text = offline.replace(/data:audio\/mpeg;base64,[^"]+/gu, '');
+    for (const v of [...hidden, scriptCue, project, revision, name]) assert.ok(!text.includes(v));
+  }
+  if (page) {
+    await page.goto(origin + path + '/' + id);
+    await page.getByRole('link', { name: 'Screenplay v1' }).click();
+    await page.waitForFunction(() => {
+      const b = document.querySelector('[data-sc-body]');
+      return b && b.selectionEnd > b.selectionStart;
+    });
+    assert.deepEqual(await page.locator('[data-sc-body]').evaluate(el => [el.selectionStart, el.selectionEnd]), [start, end]);
+    assert.deepEqual(errors, []);
+  }
+  const pending = await post(path, { ...fields, requestId: randomUUID() });
+  const stale = store.missions.details(project, pending.split('/').at(-1));
+  s.decide(project, { id: randomUUID(), revision, prior: decision, action: 'withdraw' });
+  assert.equal((await send(pending + '/authorize', { mode: 'mission', reviewed: stale.reviewKey })).status, 409);
+  assert.equal((await send(target)).status, 409);
+  assert.equal((await send(path, { ...fields, requestId: randomUUID() })).status, 409);
+  assert.ok((await (await send(path + '/' + id)).text()).includes('Earlier production choice'));
 });

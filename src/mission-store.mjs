@@ -7687,7 +7687,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (discussion && discussion.scopeId !== current.id) {
             throw new StudioError('Reopen the comparison under the current scope.', 409);
           }
-          if (input?.voiceAudition?.card) auditions.checkCharacter(projectId, input.voiceAudition);
+          if (input?.voiceAudition?.card || input?.voiceAudition?.scriptCue) auditions.checkCharacter(projectId, input.voiceAudition);
           if (input?.voiceAudition?.target) auditions.readings.plan(projectId, input.voiceAudition);
           if (input?.shotStudy) {
             if (input.shotStudy.scopeId !== current.id) throw new StudioError('Rehearse under the current project permissions.', 409);

@@ -24,19 +24,24 @@ function briefing(base, path, { voices, scope, localText, canRender, review, cha
   return `<div class="audition-brief">
     <h2>${request ? 'Try another reading' : 'Direct a line'}</h2>
     <p>Give the character a reason to speak. The crew will change one setting so you can hear what it does.</p>
+    ${character?.script ? `<p><a href="${e(character.script.link)}">Screenplay v${character.script.version}</a> · ${e(character.name)}</p>
+      <blockquote dir="auto">${e(character.line)}</blockquote>
+      <p class="muted">The team gets this speaker and line with the intention you enter. The rest of the scene stays private.
+        <a href="${path}">Write a different line</a>.</p>` : ''}
     ${!ready ? `<div class="audition-missing"><h3>Set up local readings</h3>
       ${!available ? '<p>Enable Kokoro or eSpeak NG with FFmpeg and FFprobe on the Studio host.</p>' : ''}
       ${!localText ? '<p>Connect a local text model for the three specialists.</p>' : ''}
       ${!canConsultSpecialists(scope) || !canRehearse(scope) ? `<p><a href="${base}/missions?agents=1#scope">Set project permissions</a>.
         Allow Plan for Local specialist conversations and Render for the Voice and Narration Specialist.</p>` : ''}
       </div>` : `<form action="${path}" method="post">${scopeFields(scope)}
-      ${character ? `${Object.entries(character.card).map(([key, value]) => field(key, value)).join('')}
+      ${character?.script ? field('scriptCue',character.scriptCue) : ''}
+      ${character?.card ? `${Object.entries(character.card).map(([key, value]) => field(key, value)).join('')}
         <p><a href="${base}/characters">Live characters</a> · ${e(character.card.cardLine)} · v${e(character.card.cardVersion)}</p>
         <p class="muted">The team gets this name and line without the character’s profile. <a href="${path}">Write a different line</a>.</p>` : ''}
       <div class="audition-fields"><label>Character<input name="character" dir="auto" required maxlength="80" placeholder="Mina, lighthouse keeper"
         value="${e(character?.name ?? request?.character ?? '')}"${character ? ' readonly' : ''}></label>
       <label>Time in seconds<input name="seconds" type="number" inputmode="decimal" min="0.5" max="60" step="0.01" required value="${request ? request.targetMs / 1000 : '3'}"></label></div>
-      ${character ? `<label>Spoken line<textarea name="script" rows="2" dir="auto" readonly>${e(character.line)}</textarea></label>`
+      ${character?.script ? field('script',character.line) : character ? `<label>Spoken line<textarea name="script" rows="2" dir="auto" readonly>${e(character.line)}</textarea></label>`
         : script('Spoken line', 'Three boats out. I count two lights.', request?.line)}
       <label>What does the character want?
         <textarea name="intent" required rows="2" dir="auto" maxlength="240" placeholder="Keep the rescue crew calm while you count again.">${e(request?.intent ?? '')}</textarea></label>
@@ -104,6 +109,7 @@ function comparison(path, options) {
   const end = Math.max(targetMs, ...Object.values(takes).map(take => take.playbackMs));
   return `<div class="audition-comparison">
     <div class="audition-label"><h2 dir="auto">${e(request.character)}</h2><span>${e(voice.name)} · ${e(voiceProviders[voice.provider])}</span></div>
+    ${review.script ? `<p><a href="${e(review.script.link)}">Screenplay v${review.script.version}</a> · ${review.script.current?'In production':'Earlier production choice'}</p>` : ''}
     ${request.card ? `<p class="muted">Saved ${e(request.card.cardLine)} · v${e(request.card.cardVersion)}</p>` : ''}
     <blockquote dir="auto">${e(request.line)}</blockquote><p dir="auto">${e(request.intent)}</p>
     ${B ? `<p class="audition-focus">${advice ? `<strong>Try ${advice.pick} first.</strong> ` : ''}${contrast(A, B, voice.provider)}</p>` : ''}

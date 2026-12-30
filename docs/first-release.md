@@ -379,6 +379,14 @@ Open a saved performance and choose **Film this take**. Choose a wide or vertica
 
 **Save shot** keeps the exact performance and camera together. Choose **Save another shot** to try a second setup without changing the first. With [local rendering](#render-the-film) and WebGL 2 available, choose **Render MP4**. Studio pins a silent 24 fps movie at 1280 × 720 or 720 × 1280 in the private Library. Download the clip or choose **Start rough cut** and **Open rough cut** to edit, add sound and combine shots. Returning to this shot reopens the same cut. Save changed camera settings before rendering a new movie.
 
+### Hear a line from a screenplay
+
+In **Manuscript → Screenplays**, choose a production version. Put @ and a character name on a line by itself. The following lines are dialogue until a blank line, new speaker, action or transition. Parenthetical directions stay out of the voice take.
+
+Open **Audition dialogue**, select a spoken line and choose **Direct this line**. Each line has its own place in the chosen scene, even when the words repeat. Use up to 80 characters for the speaker and 420 for one line. Give the speaker an intention and a time target. The Voice Specialist and Dialogue Performance Director choose two deliveries. Two local voice jobs render them. The Audio & Performance Lead compares the measured lengths and suggests what to listen for. You decide which to keep.
+
+The [local audition setup](#character-voice-auditions) and project permissions still apply. The voice team receives the speaker, line, time and direction you provide. Withdrawing the screenplay choice stops new work on those lines. Earlier audition reviews still open the original passage.
+
 ### Give control to the player in a rendered scene
 
 Use **Direct selected lines** and **Make these lines playable** on the same screenplay selection. Save the board and the take. Stage the board in 3D, save the camera edit and render it. Review and approve the take separately.

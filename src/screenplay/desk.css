@@ -1,5 +1,11 @@
 .script-desk { --page:#f8f4eb; --type:#201e1a; --edge:clamp(.85rem,2.5vw,1.7rem) }
 .script-desk [hidden] { display:none!important }
+.script-desk .sc-audition { border-bottom:1px solid var(--rule); margin:.45rem 0; padding:.45rem 0 .7rem }
+.script-desk .sc-audition summary { color:var(--source); cursor:pointer }
+.script-desk .sc-audition label { display:block; margin:.8rem 0 0; min-width:0 }
+.script-desk .sc-audition select { text-overflow:ellipsis }
+.script-desk .sc-audition blockquote { margin:.5rem 0 1rem; padding:.25rem .9rem; border-left:2px solid var(--source); overflow-wrap:anywhere }
+.script-desk .sc-audition small { flex:1 1 17rem }
 .script-desk :is(input,textarea,select) { width:100%; margin:.35rem 0 .5rem; font-size:1rem }
 .script-desk :is(h1,h2) { margin:0; line-height:1.15 }
 .script-desk h1 { margin-top:.3rem; font-size:clamp(2rem,4vw,3.4rem); letter-spacing:-.04em }

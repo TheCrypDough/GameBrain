@@ -1,6 +1,6 @@
 import {requestId} from '../studio-request.mjs';
 import {coachMoment} from '../workspace/guide-settings.mjs';
-import {paragraphs,sceneIssue,screenplayLimits} from './format.mjs';
+import {paragraphs,sceneIssue,screenplayLimits,dialogueCues} from './format.mjs';
 
 const desk=document.querySelector('[data-screenplay]');
 const {current,source,first,next,choice,url}=JSON.parse(desk.dataset.screenplay);
@@ -32,10 +32,55 @@ function message(text,problem=false){
   if(problem)status.scrollIntoView({block:'center'});
 }
 const studio=chapterBase.slice(0,chapterBase.lastIndexOf('/'));
+// Show just the active scene. Never dispatch an edited line with the
+// approval of the text it replaced, even when the two sound identical.
+function auditionMenu(scene){
+  const menu=get('auditions');
+  if(!menu)return;
+  menu.hidden=mode==='all'||dirty||pending||incoming||!!links.get(scene.key)?.changed;
+  if(menu.hidden)return;
+  if(menu.dataset.scene===scene.key){
+    menu.hidden=!get('lines').options.length;
+    return;
+  }
+  const cues=dialogueCues(scene.body);
+  const select=get('lines'),link=get('audition'),caption=get('speech'),help=get('speech-help');
+  menu.dataset.scene=scene.key;
+  menu.open=false;
+  menu.hidden=!cues.length;
+  select.replaceChildren();
+  link.removeAttribute('href');
+  caption.textContent='';
+  if(!cues.length)return;
+  const limit=Number(menu.dataset.scAuditions);
+  get('line-count').textContent=cues.length===1?'1 line':cues.length+' lines';
+  for(const [i,cue] of cues.entries()){
+    const words=cue.text.length>72?cue.text.slice(0,71).toWellFormed()+'…':cue.text;
+    select.add(new Option((i+1)+'. '+cue.name+' · '+words,String(i)));
+  }
+  const remembered=anchor==='#scene-'+scene.key?cues.findIndex(v=>v.start===+from&&v.end===+to):-1;
+  if(remembered>=0)select.selectedIndex=remembered;
+  function choose(){
+    const cue=cues[select.selectedIndex];
+    caption.textContent=cue.name+' · '+cue.text;
+    link.hidden=cue.name.length>80||cue.text.length>limit||cue.text.includes('[[');
+    link.removeAttribute('href');
+    if(link.hidden){
+      help.textContent='Use a name up to 80 characters and a line up to '+limit+' characters with no speech commands.';
+      return;
+    }
+    const path=['script',current.prior,scene.key,cue.start,cue.end].join('.');
+    link.href=studio+'/content/voice/auditions?scriptCue='+path;
+    help.textContent='Compare two local readings. Only this character and line go to the audition with the direction you give.';
+  }
+  select.onchange=choose;
+  choose();
+}
 function filmLink(){
   const link=get('film'),play=get('play');
   if(!link)return;
   const scene=active();
+  auditionMenu(scene);
   link.hidden=play.hidden=true;
   play.removeAttribute('href');
   link.removeAttribute('href');
