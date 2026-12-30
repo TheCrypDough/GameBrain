@@ -75,7 +75,8 @@ export function writingRoom({root,planned,drafts:{first,second,room}},e){
         <summary>What the team receives</summary>
         <div data-wr-sources></div>
       </details>
-      <p data-wr-explain></p>
+      <p data-wr-explain role="status"></p>
+      <div data-wr-recovery hidden></div>
       <div class="ms-line">
         <button type="button" class="action" data-wr-go></button>
         <button type="button" class="quiet" data-wr-refresh hidden>Refresh</button>

@@ -30,7 +30,7 @@ const critique={voice:'The exchange hides what she knows.',prose:'The key contra
   emotion:'The glove implicates her.',plot:'Keep the warning visible.',pacing:'End before the answer.'};
 const lead='Her glove caught in the shutter.\n\nA sliver of light escaped.\n\n“Not quite.”';
 const approval='Does she mean to let the light escape?';
-async function setup(t){
+async function setup(t,failTurn=()=>false){
   const root=await realpath(await mkdtemp(join(tmpdir(),'gb-writing-')));
   const store=openStudio(':memory:'),{manuscript:book,missions}=store;
   const packets=[];
@@ -40,6 +40,7 @@ async function setup(t){
       const input=JSON.parse(messages[1].content);
       assert.equal(JSON.stringify(messages).includes(secret),false);
       packets.push(input);
+      if(failTurn(input,packets.length))throw Error('Deliberate stop.');
       const result=format.required.includes('spoken')?{action:'Her neighbor waited.',spoken:'Still dark?',reply:'Not quite.',reason:'Let them disagree.'}:
         format.required.includes('beat')?{beat:'She looks away.',turn:'A warning escapes.',guard:'She cannot see the ship.'}:
         format.required.includes('voice')?{...critique,...Object.fromEntries(input.alternatives.map((row,i)=>['quote'+(i+1),row.passage]))}:
@@ -90,6 +91,140 @@ async function setup(t){
   const step=async()=>{for(let i=0;i<2;i++){assert.ok(await worker.tick());await runner.stop();}};
   return {store,book,missions,p,other,first,second,foreign,approved,ref,packets,origin,base,key,home,endpoint,json,send,invite,step,worker};
 }
+
+async function stopped(ctx){
+  const {endpoint,ref,json,invite,step}=ctx;
+  const mission=await json(endpoint,await invite(JSON.stringify({...ref,writers:writers.slice(0,2)})));
+  const path=endpoint+'&mission='+mission.id;
+  let progress=await json(path,{intent:'approve',reviewed:mission.reviewed});
+  for(let i=0;i<5&&!progress.failed;i++){
+    await step();
+    progress=await json(path);
+  }
+  assert.equal(progress.failed,true);
+  assert.equal(progress.action,null);
+  assert.doesNotMatch(JSON.stringify(progress),/Deliberate|writerContinue/u);
+  assert.doesNotMatch(JSON.stringify(progress.replies),/Private paragraph/u);
+  return {path,progress};
+}
+const again=({reviewed,retry})=>({intent:'continue',reviewed,requestId:retry.requestId,receipt:retry.receipt});
+
+test('a stopped writer and later editor resume only their unfinished turns, under the same author instructions',async t=>{
+  const ctx=await setup(t,(_input,n)=>[2,6].includes(n));
+  const {p,other,json,send,endpoint,missions,packets,step,worker}=ctx;
+  const {path,progress}=await stopped(ctx);
+  assert.equal(progress.retry.seats.length,4);
+  assert.equal(progress.retry.seats[0].name,'Prose Writer');
+  const body=again(progress);
+  for(const forged of [{receipt:'bad'},{reviewed:'old'},{requestId:undefined},{from:uuid()},{keep:'[]'}])
+    assert.ok((await send(path,{...body,...forged})).status>=400);
+  assert.equal((await send(path.replace(p,other),body)).status,404);
+  const next=await json(path,body);
+  assert.equal(next.action,'approve');
+  assert.equal(next.from,progress.id);
+  assert.equal(next.replies[0].kept,true);
+  assert.equal((await json(path)).next,next.id);
+  assert.equal((await json(path,body)).id,next.id);
+  assert.equal((await send(path,{...body,requestId:uuid()})).status,409);
+  assert.equal(missions.details(p,next.id).tasks.length,4);
+  assert.equal(await worker.tick(),false);
+  const middle=endpoint+'&mission='+next.id;
+  await json(middle,{intent:'approve',reviewed:next.reviewed});
+  for(let i=0;i<4;i++)await step();
+  const later=await json(middle);
+  assert.equal(later.retry.seats.length,1);
+  assert.equal(later.retry.seats[0].part,'edit');
+  assert.deepEqual(packets[1],packets[2]);
+  assert.ok(!JSON.stringify(packets[3]).includes(takes[0]));
+  const end=await json(middle,again(later));
+  assert.equal(end.replies.filter(row=>row.kept).length,4);
+  const last=endpoint+'&mission='+end.id;
+  await json(last,{intent:'approve',reviewed:end.reviewed});
+  await step();
+  const done=await json(last);
+  assert.equal(done.complete,true);
+  assert.equal(done.replies.at(-1).words.passage,lead);
+  assert.deepEqual(done.replies.slice(0,4).map(row=>row.words),later.replies.slice(0,4).map(row=>row.words));
+  assert.deepEqual(packets[5],packets[6]);
+  assert.equal((await json(path)).failed,true);
+  assert.equal((await json(middle)).next,end.id);
+  assert.equal((await send(last,{...body,reviewed:done.reviewed})).status,409);
+  assert.equal(await worker.tick(),false);
+});
+
+test('automatic mode waits for an explicit continuation and reuses one prepared mission on repeat submit',async t=>{
+  const ctx=await setup(t,(_input,n)=>n===1);
+  const {p,missions,step,json,invite,ref,endpoint,packets,worker}=ctx;
+  const selection=JSON.stringify({...ref,writers:writers.slice(0,2)});
+  await json(endpoint,await invite(selection));
+  const {workspace,agents}=missions.scope(p);
+  missions.saveScope(p,{workspace,mode:'yolo',actions:['plan'],agentIds:agents});
+  const initial=await json(endpoint,await invite(selection));
+  assert.equal(initial.state,'ready');
+  const path=endpoint+'&mission='+initial.id;
+  await step();
+  const earlier=await json(path);
+  assert.equal(earlier.retry.mode,'yolo');
+  assert.equal(await worker.tick(),false);
+  const next=await json(path,again(earlier));
+  assert.equal(next.state,'ready');
+  assert.equal((await json(path,again(earlier))).id,next.id);
+  await step();
+  const status=await json(endpoint+'&mission='+next.id);
+  assert.equal(status.replies[0].state,'completed');
+  assert.equal(packets.length,2);
+  assert.equal(status.replies.some(r=>r.kept),false);
+});
+
+test('a new project scope retires a retry even if no specialist finished',async t=>{
+  const ctx=await setup(t,()=>true),{p,missions,send,json}=ctx;
+  const {path,progress}=await stopped(ctx);
+  assert.equal(progress.retry.seats.length,5);
+  const {workspace,agents}=missions.scope(p);
+  missions.saveScope(p,{workspace,mode:'yolo',actions:['plan'],agentIds:agents});
+  assert.equal((await send(path,again(progress))).status,409);
+  const old=await json(path);
+  assert.equal(old.stale,true);
+  assert.equal(old.retry,undefined);
+});
+
+test('a phone author recovers only the editor without closing their unsaved draft',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:44000},async t=>{
+  const ctx=await setup(t,(_input,n)=>n===5);
+  const {origin,key,home,ref,step,packets}=ctx;
+  const {progress}=await stopped(ctx);
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  page.setDefaultTimeout(7500);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key}});
+  await page.goto(origin+home+'/drafts?with='+ref.second+'#writing-room='+progress.id);
+  const q=field=>page.locator('[data-wr-'+field+']'),manual=page.locator('[name=body]');
+  await q('continue').waitFor();
+  assert.match(await q('explain').textContent(),/stopped/u);
+  assert.match(await q('recovery').textContent(),/4 completed replies/u);
+  assert.equal(await q('recovery').locator('.mw-route').count(),1);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await manual.fill('Still mine.');
+  await q('continue').tap();
+  await q('go').waitFor();
+  const id=await q('history').inputValue();
+  assert.notEqual(id,progress.id);
+  assert.equal(await q('replies').locator('small').filter({hasText:'Kept'}).count(),4);
+  await page.getByRole('button',{name:'Earlier discussion'}).tap();
+  await page.getByRole('button',{name:'Open continuation'}).tap();
+  await page.getByRole('button',{name:'Approve and ask the team'}).tap();
+  await page.getByRole('button',{name:'Pause',exact:true}).waitFor();
+  await step();
+  await q('refresh').tap();
+  await q('jump').waitFor();
+  assert.equal(await q('history').inputValue(),id);
+  assert.equal(packets.length,6);
+  assert.equal(await manual.inputValue(),'Still mine.');
+  assert.deepEqual(errors,[]);
+});
 
 test('four writers work from the same plan, then the critic and editor compare only the selected material',async t=>{
   const {book,p,other,ref,missions,send,json,endpoint,approved,worker,packets,step,invite,base,foreign}=await setup(t);
