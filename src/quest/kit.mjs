@@ -1,35 +1,48 @@
 import {StudioError} from '../studio-fields.mjs';
 import {renderGlb} from '../cast/glb-worker.mjs';
-import {roles,outfit} from './costume.mjs';
+import {roles,costume,outfit} from './costume.mjs';
+import {replies,moods} from './replies.mjs';
+import {faceTarget} from '../figure/stage-acting.mjs';
 import {pack} from './track.mjs';
 import {scenery} from '../levels/scenery.mjs';
 
-// Each private export has at most four characters. Build them one at a
-// time without caching project-specific models between requests.
+// Only the four built-in costumes can live beyond a request. A real cast
+// is resolved afresh and generated one at a time inside this export.
+const defaults=new Map();
 let exporting=false;
 async function models(art,assets){
-  if(exporting)throw new StudioError('Another quest cast is exporting. Try again shortly.',409);
-  exporting=true;
+  const privateCast=roles.some(role=>art?.[role]);
+  if(privateCast&&exporting)throw new StudioError('Another quest cast is exporting. Try again shortly.',409);
+  if(privateCast)exporting=true;
   try{
-    const names=roles.filter(role=>art[role]);
     const made=new Map();
-    for(const role of names){
-      const figure=outfit(art[role]),key=JSON.stringify(figure);
-      if(!made.has(key))made.set(key,await renderGlb({figure,game:true}));
-      assets['godot/'+role+'.glb']=made.get(key);
+    for(const role of roles){
+      const figure=outfit(costume(role,art));
+      const facialRig=role==='keeper'||role==='ally';
+      const cache=art?.[role]?made:defaults;
+      const key=art?.[role]?JSON.stringify([figure,facialRig]):role;
+      if(!cache.has(key)){
+        const render=renderGlb({figure,game:true,facialRig});
+        cache.set(key,render);
+        render.catch(()=>cache.delete(key));
+      }
+      assets['godot/'+role+'.glb']=await cache.get(key);
     }
-    return names;
-  }finally{exporting=false;}
+  }finally{if(privateCast)exporting=false;}
 }
 
 export async function questFiles(take){
   const assets={'godot/Scenery.glb':scenery(take).bytes};
-  const profile={quest:pack(take.data)};
-  if(take.art)profile.cast=await models(take.art,assets);
+  const profile={
+    quest:pack(take.data),cast:roles,
+    defaultFaces:Object.fromEntries(Object.entries(replies).map(([cue,row])=>[cue,row[3]])),
+    expressions:Object.fromEntries(Object.keys(moods).map(key=>[key,key==='still'?[0,0,0]:faceTarget(key)]))
+  };
+  await models(take.art,assets);
   return {
     path:new URL('./kit/',import.meta.url),
     profile,
-    files:['README.md','project.godot','Quest.tscn','Quest.gd','Hud.gd','Rules.gd'],
+    files:['README.md','project.godot','Quest.tscn','Quest.gd','Hud.gd','Rules.gd','Portrait.gd'],
     assets
   };
 }
