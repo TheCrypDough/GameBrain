@@ -15,7 +15,8 @@ function stagedRows(root,board,e){
     const url=root+'/actors/'+s.take+'/stage/'+s.id;
     return `<div data-stage="${s.id}" class="pg-stage"><div><strong dir="auto">${e(s.label)}</strong>
       <small>Board v1${s.print?' · '+s.print:''}</small></div>
-      <div class="pg-actions"><a href="${url}">Film stage</a><a href="${url}/inside">Make it playable</a></div></div>`;
+      <div class="pg-actions"><a href="${url}">Film stage</a><a href="${url}/inside">Make it playable</a>
+        ${s.rehearsal?`<a href="${url}/inside?rehearsal=${s.rehearsal}">Resume rehearsal v${s.rehearsalNumber}</a>`:''}</div></div>`;
   });
   const label=stageKey.startsWith('fit.')?'Stage with adjusted timing':'Stage in 3D';
   return `<div class="pg-stages">${stages.length?`<details><summary>${count(stages.length,'3D performance')}</summary>${actions.join('')}</details>`:''}

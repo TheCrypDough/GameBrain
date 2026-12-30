@@ -4,7 +4,8 @@ import {voiceDesk} from './inside-recordings.mjs';
 import {characterLines} from './inside-cast.mjs';
 import {spokenFields,viewpointNotes,showViewpoint} from './inside-talk.mjs';
 import {insideTeam} from './inside-team.mjs';
-import {readPlay,sides,displayClock,reactions} from './inside-rules.mjs';
+import {keepWork} from './inside-drafts.mjs';
+import {readPlay,readRehearsal,firstPlay,sides,displayClock,reactions} from './inside-rules.mjs';
 import {recordings} from './stage-cues.mjs';
 import {analyze,voiceMix} from './stage-voice.mjs';
 import {loadPicture,playPicture} from './inside-player.mjs';
@@ -50,7 +51,7 @@ function display(data){
   refresh();
 }
 
-function read(){
+function fields(){
   const raw={};
   for(const key of ['name','slot','question'])raw[key]=edit(key).value;
   raw.at=edit('at').valueAsNumber;
@@ -60,7 +61,10 @@ function read(){
     for(const key of ['first','last'])raw[side][key]=Number(field(side,key).value);
   }
   if(include?.checked)raw.talk=Object.fromEntries(lines.map(key=>[key,story(key).value]));
-  return readPlay(raw,plan,figures.length===2);
+  return raw;
+}
+function read(){
+  return readPlay(fields(),plan,figures.length===2);
 }
 
 // Only suggest a literal action match. Irony and ambiguous choices can
@@ -169,7 +173,7 @@ el('file').onchange=async e=>{
     const next=readPlay(input.settings,plan,figures.length===2);
     if(dirty&&!confirm('Replace the changes you have not saved?'))return;
     casting.clear();booth.clear();display(next);credit('clear');
-    dirty=false;
+    dirty=privateEdits();
     el('info').textContent='Choices loaded. Check each shot against this scene.';
   }catch{if(opening===generation)el('info').textContent='Choose a GameBrain choices file with matching actors and shot numbers.';}
 };
@@ -178,8 +182,8 @@ el('save').onclick=()=>{
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));
   link.download='scene-choices.json';link.click();
-  dirty=!!booth.changed?.();
-  el('info').textContent=dirty?'Choices downloaded. Build a private revision to keep your recording changes.':
+  dirty=privateEdits()||!!booth.changed?.();
+  el('info').textContent=dirty?'Choices downloaded. Save a rehearsal to keep private edits and recordings.':
     'Check your downloads for scene-choices.json.';
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 };
@@ -232,12 +236,14 @@ function packaging(){
     event.preventDefault();
     if(packing)return;
     const message=el('progress');
+    if(saving()){message.textContent='Let this rehearsal finish saving first.';return;}
     let settings;
     try{settings=read();}catch(e){message.textContent=e.message;return;}
     let lines;
     try{lines=booth.lines();}catch(e){message.textContent=e.message;return;}
     const body={label:label.value,settings,include:!!include?.checked,crew:credit('read'),speaker:casting.source(),lines,
       ...(lines&&{includeLines:form.elements.namedItem('includeLines').checked})};
+    if(privateEdits()&&!confirm('Your unsaved crew brief or inactive conversation will stay out of this build. Leave without saving a rehearsal?'))return;
     booth.silence();
     const stamp=JSON.stringify(body);
     if(previous!==stamp){token=crypto.randomUUID();previous=stamp;}
@@ -262,8 +268,27 @@ function packaging(){
     }
   };
 }
+function privateFields(){
+  const parked=include&&!include.checked&&Object.fromEntries(lines.map(key=>[key,story(key).value.trim()]))||undefined;
+  return {parked,note:el('invite').elements.namedItem('note').value,department:el('department')?.value??'film'};
+}
+function privateStamp(){
+  const {parked,note,department}=privateFields();
+  return JSON.stringify([parked&&Object.keys(spokenFields).some(k=>parked[k])?parked:null,note,department]);
+}
+let storedPrivate;
+const privateEdits=()=>storedPrivate!==privateStamp();
+const saving=keepWork(spec,el,{
+  mark(){dirty=true;generation++;},saved(){storedPrivate=privateStamp();dirty=false;}, busy:()=>packing,
+  collect(){
+    const settings=readRehearsal(fields(),plan,figures.length===2);
+    const {parked}=privateFields();
+    return {settings,parked,lines:booth.lines(parked?{...settings,talk:parked}:settings),
+      speaker:casting.source(),crew:credit('read',settings)};
+  }
+});
 const credit=insideTeam(root,spec,{
-  read,display,source:casting.source,recordings:booth.lines,busy:()=>packing,
+  read,display,source:casting.source,recordings:booth.lines,busy:()=>packing||saving(),
   changed(){generation++;dirty=true;},
   leave(url){dirty=false;location.assign(url);}
 });
@@ -275,7 +300,14 @@ root.closest('main').addEventListener('gamebrain:guide',()=>{
 });
 
 async function start(){
-  display(spec.settings);
+  const initial=spec.settings;
+  display(initial);
+  if(spec.draft?.parked){
+    for(const key of lines)story(key).value=spec.draft.parked[key];
+    refresh();
+  }
+  storedPrivate=privateStamp();
+  if(!valid)spec.settings=firstPlay(plan);
   await booth.restore();
   const media={};
   if(plan.plate)media.plate=base+'/content/launch-clips/images/'+plan.plate.version;

@@ -18,12 +18,22 @@ export function firstPlay(plan){
 }
 
 export function readPlay(value,plan,pair){
+  return direction(value,plan,pair,false);
+}
+
+// Same cast, shot, type and length constraints as a playable cut. A writer
+// may leave words blank or give both actions a temporary identical name.
+export function readRehearsal(value,plan,pair){
+  return direction(value,plan,pair,true);
+}
+
+function direction(value,plan,pair,draft){
   const {frames,shots}=stageTime(plan);
   const check=(ok,why)=>{if(!ok)throw new Error(why);};
   const exact=(row,keys)=>check(row&&typeof row==='object'&&!Array.isArray(row)&&Object.keys(row).length===keys.length&&
     keys.every(k=>Object.hasOwn(row,k)),'Check this playable scene file.');
   function text(raw,name,limit){
-    check(typeof raw==='string'&&raw.trim()&&raw.length<=limit&&raw.isWellFormed()&&!/\p{Cc}/u.test(raw),
+    check(typeof raw==='string'&&(draft||raw.trim())&&raw.length<=limit&&raw.isWellFormed()&&!/\p{Cc}/u.test(raw),
       'Use 1–'+limit+' characters on one line for '+name+'.');
     return raw.trim();
   }
@@ -43,7 +53,7 @@ export function readPlay(value,plan,pair){
     result[side]={label:text(route.label,'the '+side+' action',30),reply:text(route.reply,'the '+side+' result',144),
       gesture,first,last};
   }
-  check(result.left.label.toLowerCase()!==result.right.label.toLowerCase(),'Give each choice a different name.');
+  check(draft||result.left.label.toLowerCase()!==result.right.label.toLowerCase(),'Give each choice a different name.');
   if(speaking)result.talk=readTalk(value.talk,pair,exact,text);
   return result;
 }

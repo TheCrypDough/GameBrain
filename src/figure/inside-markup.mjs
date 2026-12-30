@@ -184,28 +184,41 @@ function packagePanel(base,url,scene,pack,e){
   </details>`;
 }
 
-export function insideContent({base,url,record,source,settings,pack,team,castChoices=[],speaker,lines,tableId},e){
+export function insideContent({base,url,record,source,settings,pack,working,drafts=[],team,castChoices=[],speaker,lines,tableId},e){
   const {id,cast,plan}=record;
   const clock=stageTime(plan);
-  const spec={source:url,base,figures:cast.map(r=>r.data),plan,settings,team,castChoices,speaker,lines,tableId};
+  const draft=working&&{id:working.id,number:working.number,note:working.note,department:working.department,parked:working.parked};
+  const spec={source:url,base,draft,figures:cast.map(r=>r.data),plan,settings,team,castChoices,speaker,lines,tableId};
   return `<section class="ip ip-studio" data-ip-editor data-ip="${e(JSON.stringify(spec))}">
     <header class="ip-top">
       <div><a href="${url}/${id}">← Film stage · Scene ${record.number}</a>
         <h1>Make it playable</h1>${sourceLinks(base,source)}</div>
       <div class="ip-files">
+        <button data-ip-save-draft>Save rehearsal</button>
         <button data-ip-crew>Direct with crew</button>
-        <button data-ip-open>Open choices</button>
-        <input type="file" accept=".json,application/json" data-ip-file hidden>
-        <button data-ip-save>Save choices ↓</button>
-        ${pack?'<button class="ip-main" data-ip-prepare>Build and download</button>':''}
+        ${pack?'<button class="ip-main" data-ip-prepare aria-label="Build and download">Build<span class="ip-wide"> and download</span></button>':''}
       </div>
     </header>
+    <div class="ip-drafts">
+      <span data-ip-kept role="status">${working?`Rehearsal v${working.number}${working.incomplete?' · In progress':''} · Private`:'Save unfinished work privately in Studio.'}</span>
+      <details data-ip-history>
+        <summary>History (<span data-ip-total>${drafts.length}</span>)</summary>
+        <p>Each save keeps the choices, conversation, matching recordings, credits and unsent crew note. Unfinished words are welcome. Review sharing and media permissions again when you reopen.</p>
+        <ol data-ip-versions>${drafts.map(d=>`<li><a href="${url}/${id}/inside?rehearsal=${d.id}" target="_blank" rel="noopener">
+          v${d.number}${d.fromNumber?' from v'+d.fromNumber:''} · <bdi>${e(d.name||'Untitled')}</bdi> · F${d.frame}${d.incomplete?' · In progress':''} ↗</a></li>`).join('')}</ol>
+      </details>
+    </div>
     <div class="ip-desk">
       <div class="ip-monitor">
         ${front()}
         <section class="ip-reel"><p>Hand over after a shot</p>
           <div class="ip-strip" data-ip-strip></div>
         </section>
+        <div class="ip-files ip-transfer">
+          <button data-ip-open>Open choices</button>
+          <input type="file" accept=".json,application/json" data-ip-file hidden>
+          <button data-ip-save>Save choices ↓</button>
+        </div>
         <details class="ip-teach"><summary>How to direct a handoff</summary>
           <p>Stop on the last frame the audience needs to understand the choice. Try picking both sides without watching the opening. Can you tell what changes?</p>
           <p>The film mix pauses while you move. A conversation can play its own recordings. With two actors you can add a conversation. Tap the character’s name or press E to talk. When you confirm, your actor reacts and the film cuts to the shots you picked. Those shots keep their original blocking and sound. Movement stays inside the choice.</p>
@@ -230,7 +243,7 @@ export function insideContent({base,url,record,source,settings,pack,team,castCho
         <p>Each mark leads to a reaction, then a shot or a run of shots. Choose End here to finish on the reaction.</p>
         <p data-ip-animated hidden>Imported actors use their own motion when they move. Reaction choices apply to Studio performers.</p>
         ${sides.map(side=>branchEditor(settings,clock,e,side)).join('')}
-        <p>Save choices keeps the words and direction in a small JSON file. Recordings stay in the private revision. Use it again with a saved scene. Your original movie stays unchanged.</p>
+        <p>Save choices keeps the words and direction in a small JSON file. Save a rehearsal to keep matching recordings in Studio. Use it again with a saved scene. Your original movie stays unchanged.</p>
         <p role="status" data-ip-info></p>
       </div>
     </div>

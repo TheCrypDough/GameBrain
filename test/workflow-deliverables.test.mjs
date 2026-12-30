@@ -3735,6 +3735,13 @@ test('an encounter crew passes a private promise to the game decision and offers
   await ui('all').tap();
   await word('fallback').fill('I can only tell you where he worked.');
   assert.match(await ui('applied').innerText(),/^10 matching/);
+  await ui('save-draft').tap();
+  await page.waitForURL(url=>url.searchParams.has('rehearsal'));
+  await page.reload();
+  assert.match(await ui('applied').innerText(),/^10 matching/);
+  assert.equal(await word('fallback').inputValue(),'I can only tell you where he worked.');
+  await ui('save-draft').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-ip-kept]').textContent.startsWith('Saved v2'));
   if(!live){
     await word('greeting').fill('I lost my brother.');
     await word('return').fill('I hope you find your brother.');

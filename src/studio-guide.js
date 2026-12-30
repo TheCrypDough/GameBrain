@@ -95,6 +95,7 @@
       ['Try the replies', 'Return from the discussion. Try the set, then undo or choose individual fields. Review wording checks before saving. A field you rewrite no longer credits that suggestion.', find('[data-ip-all]') ? '[data-ip-all]' : '[data-ip-crew]']
     ], 'Propose two playable outcomes and a reaction for each. Check which one still reads clearly if the player skips the film.', 'film');
     if (find('[data-ip-build]')) add(pages.build, [
+      ['Stop anywhere', 'Save rehearsal keeps an unfinished line and a private crew note. Open History to compare versions. Return to one and save again to try another direction.', '[data-ip-save-draft]'],
       ['Keep the choices', 'Save choices downloads the words and directions. Reopen the file on a scene with matching actors and shots. A playable revision also keeps the selected recordings.', '[data-ip-save]'],
       ['Build a private revision', 'Name this version. Confirm you can use the media. Check every included take, including the parts of the original recordings you might not expect others to hear.', '[data-ip-build] [name=label]'],
       ['Check the offline copy', 'Download the HTML file after building. Open it offline in a WebGL 2 browser. Test watch, skip, both choices and mute. Anyone with the file can extract the included media.', find('[data-ip-download]') ? '[data-ip-download]' : '[data-ip-package] > summary'],
@@ -1230,7 +1231,7 @@
       activity = target.closest('[data-ip-booth]') ? pages.voice :
         target.closest('[data-ip-visits], [data-ip-exchange], [data-ip-talk]') ? pages.meeting :
         target.closest('[data-ip-team], [data-ip-crew]') ? pages.crew :
-        target.closest('[data-ip-package], [data-ip-prepare], [data-ip-save]') ? pages.build : pages.cut;
+        target.closest('[data-ip-package], [data-ip-prepare], [data-ip-save], [data-ip-save-draft], [data-ip-history]') ? pages.build : pages.cut;
     };
     playable.addEventListener('focusin', track);
     playable.addEventListener('pointerdown', track);

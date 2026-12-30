@@ -64,6 +64,87 @@ async function stageHost(t){
   return {s,p,other,tmp,libraryFiles,builds,base,send,launch,cookie};
 }
 
+test('a saved rehearsal keeps an unfinished line and private note without approving or publishing them',
+  {skip:!chrome,timeout:43000},async t=>{
+  const {s,p,other,base,send,launch,cookie}=await stageHost(t);
+  const make=()=>s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan:coverage(true)});
+  const a=make(),b=make(),entry=v=>base+'/actors/'+v.take+'/stage/'+v.id+'/inside';
+  const app=await launch(),page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(9500);
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:new URL(base).origin}]);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const at=k=>page.locator('[data-ip-'+k+']');
+  const note=at('invite').locator('textarea'),line=page.locator('[data-dialogue=return]');
+  const brief='Keep this note private <b>here</b>.\nWhat changes on return?';
+  const title='Ferry <script>one</script>';
+  await page.goto(entry(a));
+  await at('mode=ready').waitFor();
+  await page.locator('[data-edit=name]').fill(title);
+  await at('visits').locator(':scope > summary').tap();
+  await page.locator('[data-edit=speak]').check();
+  await at('example').tap();
+  await at('crew').tap();
+  await at('department').selectOption('meeting');
+  await note.fill(brief);
+  await Promise.all([page.waitForEvent('download'),at('save').tap()]);
+  assert.ok(await page.evaluate(()=>!dispatchEvent(new Event('beforeunload',{cancelable:true}))));
+  await page.locator('[data-ip-hold=greeting]').check();
+  await line.fill('');
+  const write=async n=>{
+    await at('save-draft').tap();
+    await page.waitForFunction(n=>document.querySelector('[data-ip-kept]').textContent.startsWith('Saved v'+n),n);
+    return page.url();
+  };
+  const first=await write(1);
+  const id=new URL(first).searchParams.get('rehearsal');
+  const drafts=s.filmStage.rehearsals;
+  assert.equal(drafts.open(p,a.id,id).note,brief);
+  assert.equal(drafts.list(p,a.id)[0].incomplete,1);
+  assert.equal(s.filmStage.interactive(p,a.take,a.id).length,0);
+  assert.equal((await send(first.replace(p,other))).status,404);
+  assert.equal((await send(entry(b)+'?rehearsal='+id)).status,404);
+  const payload={id,parent:null,note:brief,settings:drafts.open(p,a.id,id).settings,department:'meeting'};
+  const path=entry(a)+'?rehearsal=save';
+  assert.equal((await send(path,payload)).status,201);
+  assert.equal((await send(path,{...payload,note:'Altered'})).status,409);
+  assert.equal((await send(path,{...payload,id:randomUUID(),parent:randomUUID()})).status,404);
+  assert.equal((await send(path,{...payload,id:randomUUID(),settings:{...payload.settings,at:987654}})).status,400);
+  assert.equal((await send(entry(a),{settings:payload.settings,label:'Too soon',request:randomUUID()})).status,400);
+  await page.reload();
+  await at('mode=ready').waitFor();
+  assert.equal(await line.inputValue(),'');
+  assert.equal(await note.inputValue(),brief);
+  assert.equal(await at('department').inputValue(),'meeting');
+  assert.equal(await page.locator('[data-ip-hold]:checked').count(),0);
+  assert.ok(await at('play').isDisabled());
+  assert.equal(await page.locator('[data-edit=name]').inputValue(),title);
+  await line.fill('A boat answered your signal.');
+  assert.ok(await at('play').isEnabled());
+  const second=await write(2);
+  const next=new URL(second).searchParams.get('rehearsal');
+  assert.equal(drafts.open(p,a.id,next).parent,id);
+  await page.reload();
+  await at('mode=ready').waitFor();
+  assert.equal(await line.inputValue(),'A boat answered your signal.');
+  assert.equal(await at('versions').locator('a').count(),2);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const home=await (await send(base+'/film-stage')).text();
+  assert.ok(home.includes('?rehearsal='+next)&&!home.includes(brief.split('\n')[0]));
+  await page.goto(first);
+  await at('mode=ready').waitFor();
+  await page.locator('[data-edit=speak]').uncheck();
+  await write(3);
+  await page.reload();
+  await at('mode=ready').waitFor();
+  assert.equal(await page.locator('[data-edit=speak]').isChecked(),false);
+  assert.ok((await page.locator('[data-dialogue=greeting]').inputValue()).includes('brother'));
+  assert.equal(drafts.list(p,a.id)[0].parent,id);
+  assert.equal(drafts.open(p,a.id,next).settings.talk.return,'A boat answered your signal.');
+  assert.deepEqual(errors,[]);
+});
+
 test('a Film stage revision keeps its choices and plays offline with a background and shared GLB',
   {skip:!chrome||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:96000},async t=>{
   const {s,p,other,tmp,libraryFiles,builds,base,send,launch}=await stageHost(t);
@@ -427,6 +508,14 @@ test('a voiced meeting plays each exact response offline and travels into a bran
   await page.locator('[data-edit=slot]').selectOption('a');
   assert.ok(!await permission.isChecked());
   await at('prepare').tap();
+  await permission.check();
+  await at('save-draft').tap();
+  await page.waitForURL(url=>url.searchParams.has('rehearsal'));
+  await page.reload();
+  await page.locator('[data-ip-mode=ready]').waitFor();
+  assert.match(await at('spoken').innerText(),/4 of 4/);
+  await at('prepare').tap();
+  assert.equal(await permission.isChecked(),false);
   await permission.check();
   await at('build').locator('[name=label]').fill('Private voiced meeting');
   await at('build').locator('button').tap();

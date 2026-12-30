@@ -35,10 +35,11 @@ export function stageTiming(board,frames){
 
 export function boardStages(db,p,board){
   return db.prepare(`SELECT s.id,s.take,s.number,json_extract(s.settings,'$.title') AS title,
-      s.version_id,l.version_id IS NOT NULL AS pinned
+      s.version_id,l.version_id IS NOT NULL AS pinned,d.id AS rehearsal,d.number AS rehearsalNumber
     FROM performance_board r JOIN performance_scene s ON s.id=r.scene
     JOIN figure_take f ON f.id=s.take
     LEFT JOIN project_library_version l ON l.version_id=s.version_id AND l.project_id=f.project_id
+    LEFT JOIN performance_rehearsal d ON d.scene=s.id AND d.number=(SELECT max(n.number) FROM performance_rehearsal n WHERE n.scene=s.id)
     WHERE r.board=? AND r.version=1 AND f.project_id=?
     ORDER BY s.rowid DESC`).all(board,p);
 }

@@ -9,7 +9,7 @@ import {bodies,suits,faces,moves as motions} from './recipe.mjs';
 
 import {sitePanel} from './stage-site-panel.mjs';
 
-export function stageContent({project,sites=[],lead,record,plan,source,reference=null,match=null,recent=null,plays=null,script=null,start=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
+export function stageContent({project,sites=[],lead,record,plan,source,drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
   const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
@@ -39,6 +39,7 @@ export function stageContent({project,sites=[],lead,record,plan,source,reference
         <div class="ac-links">${lead.id?`<a href="${actor}">← ${e(lead.data.name)} · v${lead.version}</a>`:`<a href="${base}/actors">← Performance Studio</a>`}
           ${record?`<a href="${url}/${record.id}/inside" data-fs-inside>Make it playable →</a>`:''}
           <a href="${base}/branching-film">Branching film</a>
+          ${drafts.length?'<a href="#playable-drafts">Rehearsals</a>':''}
           <a href="#saved-scenes">Saved scenes</a><a href="${base}/content">Video studio</a>
           ${team?`<a href="${base}/workspace/${team.id}">Team discussion</a>`:''}</div>
         <h1>${title}</h1>
@@ -227,6 +228,11 @@ export function stageContent({project,sites=[],lead,record,plan,source,reference
         </fieldset>
         <div class="ac-save fs-actions"><button data-fs-undo>Undo</button><button data-fs-redo>Redo</button><button data-fs-reset>Reset scene</button></div>
         ${team?'':stageAssignment({base,url,record,assignments,chosen},e)}
+        ${drafts.length?`<details id="playable-drafts">
+          <summary>${record?'Playable rehearsals for this scene':'Recent playable rehearsals'}</summary>
+          <ul>${drafts.slice(0,6).map(d=>`<li><a href="${base}/actors/${d.take}/stage/${d.scene}/inside?rehearsal=${d.id}"><bdi>${e(d.name||'Untitled')}</bdi> · Scene ${d.performance} · v${d.number}${d.incomplete?' · In progress':''}</a></li>`).join('')}</ul>
+          <p>Open a rehearsal to see every version for that performance.</p>
+        </details>`:''}
         <details id="saved-scenes">
           <summary>${lead.id?'Saved scenes with this lead':'Saved scenes in this project'}</summary>
           ${lead.id?`<a href="${base}/film-stage#saved-scenes">All project scenes →</a>`:''}
