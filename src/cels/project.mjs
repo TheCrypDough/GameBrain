@@ -80,8 +80,9 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,s
       readClip(clip);
       busy=true;root.inert=true;
       notice('Saving this action…');
-      if(request?.clip!==clip||request?.previous!==previous){
-        request={id:requestId(),workflow:info.crew?.id??null,previous,clip};
+      const production=root.querySelector('[data-keep-piece]:checked')?.value;
+      if(request?.clip!==clip||request?.previous!==previous||request?.production!==production){
+        request={id:requestId(),production,workflow:info.crew?.id??null,previous,clip};
       }
       const head=await call(url,request);
       selected=head;last=clip;request=null;

@@ -13,6 +13,7 @@ import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createLibraryFiles } from '../src/library-files.mjs';
+import {initial as firstLevel} from '../src/levels/track.mjs';
 import { firstOutput } from '../src/production/plan.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { sceneExample } from '../src/story-lab/scene.mjs';
@@ -69,6 +70,7 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
   keeper.exec('BEGIN');
   keeper.prepare('SELECT count(*) FROM project').get();
   let project, revision, release, pendingRevision, asset, mission, trackedFeedback;
+  const linkedLevel=randomUUID();
   const pitch=randomUUID(),observation=randomUUID(),repeat=randomUUID();
   const chapterId=randomUUID(),approvalId=randomUUID(),takeId=randomUUID(),boardId=randomUUID();
   const player = { handle: 'recovery-player', password: 'A synthetic recovery password.' };
@@ -80,6 +82,9 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
     const campaign=store.production.audience;
     const piece=store.production.save(project,{id:randomUUID(),parent:null,vision:'A lost radio station.',
       outputs:[firstOutput('game')]}).outputs[0];
+    store.production.work.keep(project,'level',{id:linkedLevel,production:piece.id,previous:null,
+      copied:null,workflow:null,sources:[],data:{...firstLevel,title:'Station bridge'}},
+      (data,token)=>store.levels.save(project,data,token));
     store.marketing.saveBrief(project,{version:'0',audience:'Radio listeners',positioning:'Find a signal',goal:'Describe the station'});
     campaign.save(project,piece.id,{id:pitch,source:'',prior:'',audience:'Puzzle fans',positioning:'Tune the receiver',goal:'Identify the first clue'});
     campaign.use(project,piece.id,{head:pitch,draft:pitch,target:project,action:'apply',version:'1'});
@@ -267,6 +272,10 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
   const probe = openStudio(join(restored, 'studio.sqlite'));
   try {
     const current=probe.production.latest(project).outputs[0];
+    const [work]=probe.production.work.list(project,current.id).rows;
+    assert.equal(work.href,'/studio/projects/'+project+'/levels/'+linkedLevel);
+    assert.equal(probe.levels.open(project,linkedLevel).data.title,'Station bridge');
+    assert.equal(probe.production.work.back(project,'level',linkedLevel).piece,current.id);
     const restoredPitch=probe.production.audience.open(project,current.id);
     assert.equal(restoredPitch.attached,true);
     assert.equal(restoredPitch.draft.id,pitch);

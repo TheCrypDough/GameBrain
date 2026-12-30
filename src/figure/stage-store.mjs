@@ -83,7 +83,7 @@ export function filmStage(db,write,actors,library,looks,images,voiceArticulation
     catch{throw new StudioError('Choose an available build, motion, outfit and expression.');}
     return {id:mark==='a'?null:'stand-in',version:0,data};
   }
-  function firstScene(p,take,body){
+  function firstScene(p,take,body,outer){
     const preview=body&&Object.hasOwn(body,'preview');
     requireValue(body&&typeof body==='object'&&Object.keys(body).length===3+Number(preview)+Number(Object.hasOwn(body,'board'))&&Object.hasOwn(body,'partner')&&
       Object.hasOwn(body,'plan')&&uuid(body.id)&&(body.partner===null||body.partner==='stand-in'||uuid(body.partner)));
@@ -94,7 +94,7 @@ export function filmStage(db,write,actors,library,looks,images,voiceArticulation
     }
     // The first save creates only the stock takes that this scene needs.
     // Roll them back with it and reuse the untouched takes on the next save.
-    return inLineup(db,write,token=>{
+    return inLineup(db,lineupWriter(db,write,outer),token=>{
       const getMark=(mark,other)=>{
         const {data}=standIn(mark,body.preview?.[mark]);
         const found=db.prepare(`SELECT id FROM figure_take WHERE project_id=? AND name=? AND settings=?

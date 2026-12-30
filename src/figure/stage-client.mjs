@@ -911,7 +911,8 @@ async function saveScene(intent){
   stop();video.pause();
   busy='Saving scene…';root.inert=true;error.textContent='';availability();
   try{
-    const body=settings(),key=JSON.stringify(body);
+    const production=root.querySelector('[data-keep-piece]:checked')?.value;
+    const body={...settings(),production},key=JSON.stringify(body);
     if(key!==pending?.key)pending={key,id:crypto.randomUUID()};
     const saved=await request(url,{data:JSON.stringify({id:pending.id,...body,...(board&&{board:board.key})})});
     const target=setup.guest?'/inside?conversation='+setup.guest:setup.review;

@@ -1,3 +1,4 @@
+import {keepWithPiece} from '../production/work-page.mjs';
 import {finishPanel} from './stage-finish-page.mjs';
 import {actingPanel,actingInvitation} from './stage-rehearsal-page.mjs';
 import {attention} from './stage-focus.mjs';
@@ -56,7 +57,7 @@ function blenderPanel(config,action,e){
   </details>`;
 }
 
-export function stageContent({game,blender,project,sites=[],lead,record,plan,source,finishTest,finishHistory=[],actingTest,actingHistory=[],drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
+export function stageContent({game,blender,project,back,sites=[],lead,record,plan,source,finishTest,finishHistory=[],actingTest,actingHistory=[],drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
   const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
@@ -111,11 +112,12 @@ export function stageContent({game,blender,project,sites=[],lead,record,plan,sou
         </details>`:''}
       </div>
     </section>`:''}
+    ${keepWithPiece(back,e)}
     ${start?`<div data-fs-pitch class="fs-desk-link">
       <div><strong>${e(start.labels.join(' · '))}</strong>
         <p>Starting choices from ${start.back?'the production plan':'your idea'}. Press Play, then try a different performance in Cast.</p></div>
-      <div class="ac-links">${start.back?`<a href="${e(start.back.link)}">← Production plan v${start.back.version}</a>`:`<a href="${base}/idea">My idea</a>
-        <a href="${base}/${e(start.review)}">${e(start.reviewLabel)} →</a>`}</div>
+      ${start.back?'':`<div class="ac-links"><a href="${base}/idea">My idea</a>
+        <a href="${base}/${e(start.review)}">${e(start.reviewLabel)} →</a></div>`}
     </div>`:''}
     ${team?`<section class="fs-desk-link" data-fs-work>
       <div><strong>${e(team.title)}</strong>

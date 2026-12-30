@@ -162,3 +162,28 @@
   .pp .pp-first .action { flex:1 1 100% }
   .pp .pp-first details div { display:block; padding-bottom:1rem }
 }
+
+
+.pp-remember { display:flex; align-items:center; gap:.2rem 1.15rem; flex-wrap:wrap; font-size:.95rem; margin:.25rem 0; max-width:100% }
+.pp-remember a,.pp-remember label { min-height:44px; display:inline-flex; align-items:center; flex-direction:row; line-height:1.35 }
+.pp-remember label { cursor:pointer; gap:.65rem; font-weight:400; font-size:.95rem; margin:0 }
+.pp-remember label input[type=checkbox] { width:1.12rem; height:1.12rem; accent-color:var(--sea,#a4e2d2); margin:0; flex:none }
+.pp .pp-kept { margin-top:1rem; scroll-margin-top:1rem; padding-top:.9rem; border-top:1px solid var(--stroke) }
+.pp .pp-kept h3 { font-size:1.12rem; margin:.25rem 0 }
+.pp .pp-entry { display:grid; align-items:baseline; grid-template-columns:minmax(0,1fr) auto; gap:.2rem .75rem; padding:.85rem .9rem;
+  margin-block:.5rem; color:var(--ink); border-left:3px solid var(--stroke); background:#151915; text-decoration:none }
+.pp .pp-entry strong { font-size:1rem; font-weight:600 }
+.pp .pp-entry small { display:block; margin-top:.22rem }
+.pp .pp-entry div { min-width:0 }
+.pp .pp-restart { padding:0 }
+.pp .pp-restart>summary { padding-block:.75rem; cursor:pointer }
+.pp .pp-restart .pp-first { border:none; margin:0; padding-top:.35rem }
+.pp .pp-entry span,.pp .pp-entry small { color:#c4cdc6; font-size:.9rem }
+.pp .pp-entry strong::after { content:' ↗'; color:var(--sea) }
+.pp .pp-entry:hover,.pp .pp-kept>.pp-entry { background:#203129; border-color:var(--sea) }
+.pp .pp-kept details { margin-top:.15rem; border:none; padding:0 }
+.pp .pp-kept summary,.pp .pp-more { cursor:pointer; line-height:1.5; padding:.65rem 0 }
+.pp .pp-more { display:inline-flex; min-height:44px }
+@media(max-width:640px){
+  .pp .pp-entry { grid-template-columns:minmax(0,1fr) }
+}

@@ -94,7 +94,7 @@ test('schema 248 gains audience drafts and a stopped reopen retains the prior ca
     store.marketing.saveBrief(p,{audience:'Before',positioning:'A question',goal:'One reader',version:'0'});
   }finally{store.close()}
   const db=new DatabaseSync(path);
-  try{db.exec('DROP TABLE audience_credit; DROP TABLE audience_handoff; DROP TABLE audience_study; PRAGMA user_version=248;')}finally{db.close()}
+  try{db.exec('DROP TABLE production_work; DROP TABLE audience_credit; DROP TABLE audience_handoff; DROP TABLE audience_study; PRAGMA user_version=248;')}finally{db.close()}
   store=openStudio(path);
   try{
     const desk=store.production.audience;

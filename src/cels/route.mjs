@@ -29,6 +29,7 @@ export async function serveCels([,p,id,movie,before],tools){
     if(before)return reply(response,store.cels.page(p,Number(before)));
     const view=store.cels.view(p,id,from);
     view.review=store.drawingNotes.view(p,'cel',id,notes);
+    if(id)view.back=store.production.work.back(p,'drawing',id);
     if(planned)view.study=fromPiece(store,p,query.get('piece'),'cels');
     else if(pitch)view.study=drawnStart(store.studioIdea(p),project.media);
     view.printing=Boolean(tools.libraryFiles&&tools.filmPrinter?.ready);
@@ -43,6 +44,6 @@ export async function serveCels([,p,id,movie,before],tools){
   let payload;
   try{payload=JSON.parse(data);}catch{throw new StudioError('Check this action.');}
   check();
-  const {clip,...head}=store.cels.save(p,payload);
+  const {clip,...head}=store.production.work.keep(p,'drawing',payload,(body,token)=>store.cels.save(p,body,token));
   return reply(response,head);
 }

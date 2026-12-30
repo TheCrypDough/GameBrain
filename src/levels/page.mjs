@@ -1,3 +1,4 @@
+import {keepWithPiece} from '../production/work-page.mjs';
 import {directionPanel} from './direction-page.mjs';
 import {hintControls} from './hint-page.mjs';
 import {cueControls} from './cue-page.mjs';
@@ -180,7 +181,7 @@ export function levelContent({project,view,portable=false},e){
     ${portable?(view.rehearsal?'':rpg?'<h1>Branching quest</h1>':island?'<h1>Island trail</h1>':home?'<h1>Household</h1>':shooter?'<h1>Beacon run</h1>':stealth?'<h1>Night watch</h1>':'<h1>Crossing</h1>'):`<header class="ac-head">
       <div>
         <div class="ac-links">
-          ${view.back?`<a href="${e(view.back.link)}">← Production plan v${view.back.version}</a>`:
+          ${view.back?'':
             view.hints?`<a href="${base}/idea">← My idea</a>`:''}
           <a href="${base}/workspace">← Workspace</a>
           <a href="${base}/workspace${crew?'/'+crew.id:rpg?'?job=quest':island?'?job=voxel':home?'?job=life':shooter?'?job=shooter':stealth?'?job=stealth':'?job=scroll'}">${crew?'Crew replies':rpg?'Quest team':island?'Island team':home?'Household team':shooter?'First-person team':stealth?'Stealth team':'Platformer team'}</a>
@@ -201,6 +202,7 @@ export function levelContent({project,view,portable=false},e){
       </div>
     </header>
     <div class="ac-status">
+      ${keepWithPiece(view.back,e)}
       <span data-lv-status role="status">${saved?'Saved privately · v'+saved.version:'Private draft'}</span>
       ${current?'':`<a href="${path}/${saved.latest}">Open latest</a>`}
       ${saved?.previous?`<a href="${path}/${saved.previous}">Earlier version</a>`:''}

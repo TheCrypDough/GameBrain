@@ -85,6 +85,7 @@ export async function serveLevel([,p,id,action,before],tools){
     if(decision!==null)view.proposed=book.stories.preview(p,decision);
     if(view.saved?.scenePin)view.origin=book.stories.context(p,view.saved.scenePin);
     if(start){view.data=start.data;view.hints=start.labels;view.back=start.back;}
+    if(id)view.back=store.production.work.back(p,'level',id);
     if(genreOf(view.data)==='quest')view.travelers=questPlayers(store.actors,p,'start',view.saved?.questCast);
     if(genreOf(view.data)==='scroll'){
       const first=cast!==null?store.players.open(p,cast).actor:drawing===null?null:readActor(p,'scroll',startingActions(drawing,move,rest),store.cels,store.lightTakes);
@@ -110,6 +111,6 @@ export async function serveLevel([,p,id,action,before],tools){
   try{body=JSON.parse(data);}catch{throw new StudioError('Check the level settings.');}
   if(body?.actor)await gameArt(store,p,readActor(p,genreOf(body.data),body.actor,store.cels,store.lightTakes),tools.libraryFiles);
   check();
-  const saved=book.save(p,body);
+  const saved=store.production.work.keep(p,'level',body,(data,token)=>book.save(p,data,token));
   return reply(response,{id:saved.id,version:saved.version},201);
 }

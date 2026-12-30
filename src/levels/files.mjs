@@ -22,7 +22,8 @@ export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,un
     if(busy)return;
     before?.();
     try{
-      const draft={previous:fork?null:previous,copied:fork?previous:null,workflow,sources:team.selected(),data:readLevel(data)};
+      const production=root.querySelector('[data-keep-piece]:checked')?.value;
+      const draft={production,previous:fork?null:previous,copied:fork?previous:null,workflow,sources:team.selected(),data:readLevel(data)};
       if(casting)draft.actor=casting.selection();
       if(story)draft.scenePin=story();
       if(travelers)draft.questCast=travelers();

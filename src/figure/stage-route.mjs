@@ -223,7 +223,8 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     const locations=store.landscapes.history(p).rows.map(row=>store.landscapes.open(p,row.id));
     if(plan.site&&!locations.some(v=>v.id===plan.site.id))locations.unshift(store.landscapes.open(p,plan.site.id));
     const sites=locations.map(({id,title,version,data})=>({id,title,version,site:siteFor({id,data})}));
-    return page(response,render({project,lead,record,reference,source:sources(store,p,reference?.board),plan,panel,match,recent,guest,finishTest,actingTest,
+    const back=start?.back??store.production.work.back(p,'scene',id);
+    return page(response,render({project,lead,record,back,reference,source:sources(store,p,reference?.board),plan,panel,match,recent,guest,finishTest,actingTest,
       game:project.media==='game'&&libraryFiles&&tools.webBuilds&&levelReturn(store,p,record,levels.get(record?.plan.piece?.version)?.take),
       blender:record&&{source:cameraSource(p,record),native:!!tools.performanceExporter,media:sceneMaterials(record,undefined,true)},
       drafts:shots.rehearsals.list(p,id),
@@ -253,8 +254,9 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     if(body?.plan?.sound||body?.plan?.cues)await stageAudio(shots,p,libraryFiles,body.plan.sound,null,null,body.plan.cues);
     if(body?.plan?.plate)await artwork(store.motion,p,libraryFiles,body.plan.plate.version);
     current();
-    if(!take||body?.partner==='stand-in')return reply(response,shots.firstScene(p,take,body),201);
-    return reply(response,{id:shots.save(p,take,body)},201);
+    const saved=store.production.work.keep(p,'scene',body,(data,token)=>
+      !take||data?.partner==='stand-in'?shots.firstScene(p,take,data,token):{id:shots.save(p,take,data,token)});
+    return reply(response,saved,201);
   }
   return finishCameraMovie(tools,{p,take,id,current,shots,record,stage:true});
 }

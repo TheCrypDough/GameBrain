@@ -1,3 +1,4 @@
+import {lineupWriter} from '../workspace/lineup-transaction.mjs';
 import {pairProposals} from './pair-proposals.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {StudioError} from '../studio-fields.mjs';
@@ -67,14 +68,14 @@ export function projectCels(db,write,project,workflows){
     const {id:latest}=db.prepare('SELECT id FROM cel_version WHERE action_id=? ORDER BY version DESC LIMIT 1').get(row.action_id);
     return {...head,clip:JSON.parse(drawing),latest};
   }
-  function save(p,body){
+  function save(p,body,token){
     check(body&&typeof body==='object'&&Object.keys(body).length===4&&uuid(body.id)&&
       (body.previous===null||uuid(body.previous)));
     let clip;
     try{clip=readClip(body.clip);}catch(error){throw new StudioError(error.message);}
     const drawing=JSON.stringify(clip);
     const {id,previous,workflow}=body;
-    return write(()=>{
+    return lineupWriter(db,write,token)(()=>{
       project(p);
       origin(p,workflow);
       const exists=db.prepare('SELECT project_id,previous,workflow,drawing FROM cel_version WHERE id=?').get(id);
