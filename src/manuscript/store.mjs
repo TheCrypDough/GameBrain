@@ -3,6 +3,16 @@ import {chapterMap,workFromApproval} from './chapter-map.mjs';
 import {pitchOpenings} from '../production/plan.mjs';
 
 export const chapterLimit=60000;
+export const draftComparisonSchema=`
+  CREATE TABLE IF NOT EXISTS chapter_comparison (
+    revision TEXT PRIMARY KEY REFERENCES chapter_version(id),
+    source_a TEXT NOT NULL REFERENCES chapter_version(id),
+    source_b TEXT NOT NULL REFERENCES chapter_version(id),
+    reason TEXT NOT NULL,
+    CHECK(source_a<>source_b AND revision<>source_a AND revision<>source_b)
+  ) STRICT;
+  PRAGMA user_version=233;
+`;
 export const manuscriptSchema=`
   CREATE TABLE IF NOT EXISTS chapter_version (
     id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES project(id),
@@ -98,6 +108,36 @@ export function createManuscript(db,write,project,insertProject){
   function save(p,input){
     return db.isTransaction?writeDraft(p,input):write(()=>writeDraft(p,input));
   }
+  // Read these notes only on the author's desk. A normal open is also used
+  // to assemble adaptations, reading copies and selected crew context.
+  function comparison(p,revision){
+    return db.prepare(`SELECT a.id AS first,a.title AS titleA,a.version AS versionA,
+        b.id AS second,b.title AS titleB,b.version AS versionB,c.reason
+      FROM chapter_comparison c JOIN chapter_version v ON v.id=c.revision
+      JOIN chapter_version a ON c.source_a=a.id AND a.project_id=v.project_id
+      JOIN chapter_version b ON c.source_b=b.id AND b.project_id=v.project_id
+      WHERE v.project_id=? AND v.id=?`).get(p,requireUuid(revision));
+  }
+  function combine(p,input){
+    shape(input,['id','parent','title','body','first','second','reason']);
+    return write(()=>{
+      const {id,parent,title,body,first,second}=input;
+      const a=open(p,first),b=open(p,second);
+      if(first===second)throw new StudioError('Choose two different drafts.');
+      if(parent!==null&&parent!==first&&!(parent===second&&a.chapter===b.chapter))
+        throw new StudioError('Continue the first chapter or start a separate chapter.');
+      const reason=typeof input.reason==='string'&&!input.reason.trim()?'':clean(input.reason,1200,'Writing note').trim();
+      const prior=db.prepare('SELECT 1 FROM chapter_version WHERE id=?').get(requireUuid(id));
+      if(prior){
+        const receipt=comparison(p,id);
+        if(receipt?.first!==first||receipt.second!==second||receipt.reason!==reason)stale();
+      }
+      const result=writeDraft(p,{id,parent,title,body});
+      if(!prior)db.prepare('INSERT INTO chapter_comparison(revision,source_a,source_b,reason) VALUES(?,?,?,?)')
+        .run(id,first,second,reason);
+      return result;
+    });
+  }
   function start(input){
     shape(input,['id','work','title','body']);
     const {id,title,body}=input;
@@ -167,7 +207,7 @@ export function createManuscript(db,write,project,insertProject){
       .all(p,decision,start,end);
     return {takes,boards};
   }
-  return {list,catalog,open,start,save,decide,passage,takes,adaptations,
+  return {list,catalog,open,start,save,combine,comparison,decide,passage,takes,adaptations,
     chapterMap(p,query){project(p);return chapterMap(db,p,query)},
     workFromApproval(p,id){project(p);return workFromApproval(db,p,requireUuid(id))}
   };

@@ -661,6 +661,10 @@ Each team brings five contributors together under the Game Systems Lead. Review 
 
 ### Collect drafts from the crew
 
+**Try on screen** opens one specialist draft or one field on a saved production sheet. Use **Screen test** on a workflow to start with your own words. Try a subtitle, game hint or title in a wide, tall or square frame. Play a single cue or the sequence. Enter seconds to three decimal places. Read the line at the chosen speed. An advisory word count can spot a missed limit in a draft. Check the meaning yourself.
+
+Save the cues file before leaving. The editor holds up to 24 cues in this tab. The JSON file keeps event names, layout, timing and words. A local still stays out of the file. Download WebVTT or SRT for another editor. For a Studio film, choose **Captions → Bring in a screen test** in the cut. Inspect the text before filling in the form. Undo is available until you type over the imported text. Check the language and choose **Save captions** separately.
+
 **Try a suggestion.** In Team lineups → Crew replies, open a specialist reply
 and choose **Record what happened**. Pick one proposed line, name the cut,
 build or device, and write what you tried and what you saw or heard. The agent
@@ -5676,6 +5680,16 @@ Schema 119 keeps saved worlds, their voyages and linked browser builds. [Rule, s
 Already writing? Choose **Studio → Start a book**. Give the project and chapter a title, then write, paste or **Bring in a text file**. Saving the first draft creates one private project. Your project title appears in Studio. The chapter stays out of pitches and listings. You can return from **Open manuscript** in Projects. Filter by **Has manuscript** to find books and any film or game projects with chapters.
 
 Open a UTF-8 `.txt` or `.md` file up to 4 MB in the browser. Markdown stays plain text. Select a passage or add the whole file if it fits. Check the text at the end of your draft. **Undo addition** works until your next edit. The file name and unselected material stay out of the saved draft. Adding text leaves your original file unchanged. For longer works, bring in one chapter at a time with **New chapter**.
+
+### Compare and combine drafts
+
+Open any saved chapter and choose **Compare drafts**. If you have only one version, choose **Make another draft**. Use **Choose another pair** to pick an older version or another chapter in this project. Open the pair to see both sources. Save any work in progress before switching pairs.
+
+Choose **Next change** to step through changed passages. Common lines help locate differences. Repetitions may keep several changes together. **Both in full** restores the complete text. Highlight a passage, then add the selection from A or B. Without a selection the button adds everything visible on that side. Each addition starts a paragraph. You can undo additions until you edit the combined text yourself.
+
+Choose **Save as**. Two versions of the same chapter can continue its latest draft if that draft is in the pair. When comparing separate chapters, the default creates a new chapter. You can continue A if it is current. Otherwise the separate chapter keeps both histories intact. Optionally add a private note under **What do you want to keep?** Then **Save private draft**. The result links to both immutable versions under **Drafts compared** and has no effect on approval.
+
+Schema 233 adds the source pair and writing note. They stay out of normal chapter text, adaptation prompts and reading copies. The comparison works locally with no model or merge service.
 
 ### Start from a pitch
 

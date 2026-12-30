@@ -1,6 +1,7 @@
 import {chooseReplacement} from './rework-client.mjs';
 import {scenePanel} from './crew-client.mjs';
 import {changeText,openText} from './file-client.mjs';
+import {editDraftPair} from './draft-client.mjs';
 const desk=document.querySelector('[data-manuscript]');
 const area=desk.querySelector('textarea[name=body], [data-body]');
 const adapt=desk.querySelector('[data-adapt]');
@@ -14,6 +15,7 @@ function count(){
 }
 count();
 area.addEventListener('input',count);
+if(desk.hasAttribute('data-draft-desk'))editDraftPair(desk,area);
 function markDirty(){
   dirty=true;
   for(const link of desk.querySelectorAll('a[data-format], a[data-source-impact]')){

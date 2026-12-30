@@ -456,6 +456,141 @@ test('a reading preview and both formats use the same private selection without 
 });
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('draft comparisons preserve the precise pair, prior approval and a private choice across schema 232 and reopen',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'gb-draft-pair-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true,maxRetries:3}));
+  const file=join(dir,'studio.sqlite'),initial=openStudio(file);
+  let p,q,first,second,approval,other;
+  try{
+    p=initial.createProject(project);
+    q=initial.createProject(project);
+    first=initial.manuscript.save(p,draft());
+    approval=initial.manuscript.decide(p,choose(first.id)).accepted;
+    second=initial.manuscript.save(p,{...draft(first.id),body:'The lift stops.'});
+    other=initial.manuscript.save(q,draft());
+  }finally{initial.close();}
+  const db=new DatabaseSync(file);
+  try{db.exec('DROP TABLE chapter_comparison; PRAGMA user_version=232;');}finally{db.close();}
+  const data={...draft(second.id),body:'The lift stops.\n\n'+passage,first:first.id,second:second.id,reason:'Private pace note.'};
+  const store=openStudio(file),book=store.manuscript;
+  try{
+    assert.throws(()=>book.combine(p,{...data,second:other.id}),status(404));
+    assert.throws(()=>book.combine(p,{...data,second:first.id}),status(400));
+    assert.throws(()=>book.combine(p,{...data,reason:'a'.repeat(1201)}),status(400));
+    assert.throws(()=>book.combine(p,{...data,id:second.id}),status(409));
+    assert.throws(()=>book.combine(p,{...data,parent:first.id}),status(409));
+    assert.equal(book.open(p,first.id).latest,second.id);
+    const combined=book.combine(p,data);
+    assert.deepEqual(book.combine(p,data),combined);
+    assert.deepEqual(combined.accepted,approval);
+    assert.throws(()=>book.combine(p,{...data,reason:'Different'}),status(409));
+    const otherChapter=book.save(p,draft());
+    assert.throws(()=>book.combine(p,{...data,id:uuid(),parent:otherChapter.id,second:otherChapter.id}),status(400));
+    const separate=book.combine(p,{...data,id:uuid(),second:otherChapter.id,parent:null});
+    assert.equal(separate.version,1);
+    assert.equal(book.open(p,otherChapter.id).latest,otherChapter.id);
+    assert.equal(book.comparison(q,combined.id),undefined);
+  }finally{store.close();}
+  const reopened=openStudio(file);
+  try{
+    const saved=reopened.manuscript,third=saved.open(p,data.id);
+    assert.equal(saved.open(p,first.id).body,first.body);
+    assert.equal(saved.open(p,second.id).body,second.body);
+    assert.equal(third.body,data.body);
+    assert.equal(third.version,3);
+    assert.deepEqual(third.accepted,approval);
+    assert.equal(saved.comparison(p,third.id).reason,data.reason);
+    assert.equal(saved.comparison(p,third.id).second,second.id);
+    assert.equal(JSON.stringify([third,saved.catalog(p),saved.list(p)]).includes(data.reason),false);
+  }finally{reopened.close();}
+});
+
+test('draft comparisons keep ambiguous repeats together and find later differences in long texts',async()=>{
+  const {differences}=await import('../src/manuscript/draft-differences.mjs');
+  assert.deepEqual(differences('a\n\nb','a\n\nb'),[]);
+  const rows=differences('A\nx\nx\nB\nend','A\nq\nx\nB\nnew');
+  assert.deepEqual(rows.map(({a,b,fromA})=>[a,b,fromA]),[['x','q',2],['end','new',5]]);
+  assert.deepEqual(differences('A\nA','A').map(x=>[x.linesA,x.linesB]),[[1,0]]);
+  const many='x\n'.repeat(29990);
+  assert.equal(differences(many+'✦',many+'—')[0].fromA,29991);
+  assert.deepEqual(differences('A\nB','A\n\nB').map(x=>[x.linesA,x.linesB]),[[0,1]]);
+});
+
+test('a phone compares two of six alternatives and saves an edited third draft without approving it',
+ {skip:!chrome,timeout:38000},async t=>{
+  const {studio,p,q,book,home,send,origin,key}=await serverFor(t);
+  assert.match(await (await send(home)).text(),/data-compose/);
+  assert.match(await (await send(home+'/new')).text(),/data-compose/);
+  const title='The last crossing';
+  const a=book.save(p,{...draft(),title,body:'The ferry pulled away.\n\nI kept the second ticket.\n\nThe pier fell quiet.'});
+  const approval=book.decide(p,choose(a.id)).accepted;
+  const b=book.save(p,{...draft(a.id),title,body:'The ferry pulled away.\n\nShe waved from the far bank.\n\nThe pier fell quiet.'});
+  const extras=Array.from({length:4},(_,i)=>book.save(p,{...draft(),title:'Alternate '+i,body:'Private unused alternative '+i}));
+  const other=book.save(q,draft());
+  const path=home+'/'+b.id+'/drafts';
+  assert.equal((await send(path+'?with='+other.id)).status,404);
+  assert.equal((await send(path+'?with='+a.id+'&with='+b.id)).status,400);
+  const pair=await (await send(path)).text();
+  assert.ok(!pair.includes('Private unused alternative'));
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+  const failures=[],posts=[];
+  page.on('pageerror',e=>failures.push(e.message));
+  page.setDefaultTimeout(6000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key},maxRedirects:0});
+  page.on('request',r=>{
+    if(!r.url().startsWith(origin+'/'))failures.push('Unexpected request');
+    if(r.method()!=='GET')posts.push(new URL(r.url()).pathname);
+  });
+  const at=q=>page.locator(q),tap=name=>page.getByRole('button',{name,exact:true}).tap();
+  await page.goto(origin+home+'/'+b.id);
+  await page.getByRole('link',{name:'Compare drafts'}).tap();
+  await at('[data-draft-desk]').waitFor();
+  assert.equal(await at('[name=with] option').count(),5);
+  assert.equal(await at('[name=parent]').inputValue(),b.id);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await tap('Next change');
+  assert.equal(await at('[data-source=A] textarea').inputValue(),'She waved from the far bank.');
+  await tap('Add change A');
+  await tap('Add change B');
+  await tap('Undo addition');
+  await tap('Both in full');
+  await at('[data-source=B] textarea').evaluate(el=>{
+    el.setSelectionRange(el.value.indexOf('I kept'),el.value.indexOf('ticket.')+7);
+    el.dispatchEvent(new Event('select'));
+  });
+  await tap('Add selection B');
+  const combined='She waved from the far bank.\n\nI kept the second ticket.';
+  assert.equal(await at('[name=body]').inputValue(),combined);
+  const revised=combined+' For tomorrow.';
+  await at('[name=body]').fill(revised);
+  assert.ok(await at('[data-revert]').isDisabled());
+  await at('.md-note summary').tap();
+  await at('[name=reason]').fill('Private note on the rhythm.');
+  assert.deepEqual(posts,[]);
+  await tap('Save private draft');
+  await at('[data-body]').waitFor();
+  const third=book.open(p,book.list(p)[0].id);
+  assert.equal(third.version,3);
+  assert.equal(third.body,revised);
+  assert.deepEqual(third.accepted,approval);
+  assert.deepEqual(posts,[path]);
+  assert.equal(studio.missions.list(p,1).length,0);
+  await at('.md-history summary').tap();
+  assert.match(await at('.md-history').innerText(),/Private note on the rhythm/);
+  await page.getByRole('link',{name:'Reopen this comparison'}).tap();
+  assert.equal(await at('[data-source=A] textarea').inputValue(),b.body);
+  assert.equal(await at('[data-source=B] textarea').inputValue(),a.body);
+  await at('.md-choose summary').tap();
+  await at('[name=with]').selectOption(extras[0].id);
+  await tap('Open pair');
+  await page.waitForURL('**/drafts?with='+extras[0].id);
+  assert.equal(await at('[name=parent]').inputValue(),'');
+  assert.equal(await at('[data-source=B] textarea').inputValue(),extras[0].body);
+  assert.deepEqual(failures,[]);
+});
+
 test('a writer can begin from Studio, recover a failed save and find the private chapter again on a phone',
   {skip:!chrome,timeout:45000},async t=>{
   const {studio,book,origin,key}=await serverFor(t);
@@ -735,6 +870,7 @@ test('a phone can write, choose a repeated passage, watch, play after Skip and m
   };
   await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
   await ui.goto(origin+base);
+  await ui.getByText('All project tools',{exact:true}).click();
   await find('a[href="'+home+'"]').first().click();
   await find('[data-compose] input[name=title]').fill('A stop between floors');
   await find('[name=body]').fill('\n'+draft().body);

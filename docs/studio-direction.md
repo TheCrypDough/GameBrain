@@ -14,6 +14,22 @@ Specialist interactions should guide the work. Use OpenBot as the starting point
 
 For example, a creator asks for an elevator that stops between floors. The lead asks what the audience should feel. The Film Director and Sound Designer can try a long silence before the bell. For a playable scene, the Gameplay Designer can make the bell a response to a choice. Let the creator watch or play the alternatives, hear why the timing matters and direct the next change. Show who owns the work, what they handed over and which approval or test comes next. The creator should be able to learn by directing the team without first learning every tool.
 
+### Writing, film and play
+
+The author can outline, brainstorm, write alone, invite feedback or ask for a draft. A suggestion can become a book passage, a shot, a scene the player controls or all three. A finished book, a standalone film and a game each need their own production and release paths. The author decides which version is true for each medium.
+
+**What to reuse.** Manuscript stores earlier versions alongside the version approved for adaptation. The chapter map follows a selected passage into a film and a playable scene. Story lab has a character interview, an author review and a local test for the clue, the moment of control, two actions and their consequences. The story bible supports scoped facts. Crew discussions, independent proposals, handoffs, revisions and selected context already exist in Studio. Director retains its board, camera and timing tools under the [combined studio plan](https://github.com/TheCrypDough/GameBrain/issues/341).
+
+**Implementation order** · Updated December 30, 2026
+
+1. **Compare alternatives.** Start with two of six saved alternatives, find changes, combine passages and edit freely. Reopen the two originals and the result after a restart. Keep the writer’s reasoning private and the approved source stable. The [manual comparison](first-release.md#compare-and-combine-drafts) is the first step.
+2. **Trace a decision.** Change a motive. Follow what the viewpoint character knows, their voice, the clue, the response, the later payoff and what the player can still discover after Skip. Compare both branches against uninterrupted play. Distinguish direct changes, connected details to inspect and unresolved questions. Extend that trace across later scenes and dependencies on earlier chapters.
+3. **Ask the right people.** Let the author select exact source versions, project rules and visible passages. Preview recipients, references and model assignments. Start from a planner’s beats and invite two to four independent writers. Have a critic compare voice, prose, emotion, plot and pacing. Let the editor propose a combination. Keep each input and output available, including disagreements. Only the author can adopt the result.
+4. **Maintain the writing record.** Keep an evolving outline, character interviews and voice examples, point of view and knowledge limits, relationships, world rules, chronology, emotional turns, themes and open setups with intended payoffs. Show which source supports each proposal. A confirmed change should update affected working documents together with a reviewable history, conflicts and recovery. Keep inferred changes pending. Keep search indexes rebuildable from the originals.
+5. **Move from scene to production.** Give the creator one progress view for prose, screenplay, boards, game choices and release. From the approved beat, prepare dialogue, action, timed shots, lens, movement, lighting, design, image and video directions, effects, sound and score. Let the creator choose which project guides and tool instructions apply. Track revised shots back to their exact source. Test the standalone cut, the playable cut and return to control before retiring a separate interface.
+
+These checks describe the work still to prove as well as existing pieces. They do not authorize automatic rewriting of approved material, access to a private library, paid generation or publication. A series-specific guide belongs only to its own project.
+
 ## Equal production paths
 
 On December 13, 2026 the founder reaffirmed that GameBrain is both a game studio and a video studio. A film, series, Short or other standalone video is a finished work in its own right. Interactive films combine the two paths by choice.
