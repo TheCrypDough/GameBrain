@@ -1,3 +1,5 @@
+import {faces,moods,spoken,replyLimit,replyFields} from './replies.mjs';
+
 export const places=['town','mine','shop','camp','vault','tower','gate'];
 export const purposes=['Meet the keeper','Find supplies','Craft a tool','Win an ally','Recover the relic','Choose a side','Leave the region'];
 export const names={
@@ -74,7 +76,9 @@ function readInterlude(value){
 }
 export function readLevel(data){
   const scene=data&&Object.hasOwn(data,'interlude');
-  if(!sameKeys(data,scene?{...initial,interlude:null}:initial)||data.genre!=='quest')throw new Error('Check the quest format.');
+  const template={...initial,...(scene&&{interlude:null})};
+  for(const key of replyFields)if(data&&Object.hasOwn(data,key))template[key]=null;
+  if(!sameKeys(data,template)||data.genre!=='quest')throw new Error('Check the quest format.');
   const out={genre:'quest',title:line(data.title,'title',80)};
   for(const [k,[label,limit]] of Object.entries(names))out[k]=line(data[k],label,limit);
   for(const [k,[label,list]] of Object.entries(options)){
@@ -91,18 +95,23 @@ export function readLevel(data){
   });
   out.roads=[...data.roads].sort();
   if(scene)out.interlude=readInterlude(data.interlude);
+  for(const key of spoken)if(Object.hasOwn(data,key))out[key]=line(data[key],'this reply',replyLimit);
+  for(const key of faces)if(Object.hasOwn(data,key)){
+    if(typeof data[key]!=='string'||!Object.hasOwn(moods,data[key]))throw new Error('Choose a face for this reply.');
+    out[key]=data[key];
+  }
   const reason=problem(out);
   if(reason)throw new Error(reason);
   return out;
 }
 export const layout=d=>readLevel(d);
-const versionFor=d=>d.interlude||d.first.length>58||d.second.length>58||d.echoA.length>154||d.echoB.length>154?2:1;
+const versionFor=d=>replyFields.some(key=>Object.hasOwn(d,key))?3:d.interlude||d.first.length>58||d.second.length>58||d.echoA.length>154||d.echoB.length>154?2:1;
 export function pack(data){
   const {title,...level}=readLevel(data);
   return {format:'gamebrain.quest',version:versionFor(level),level};
 }
 export function unpack(raw,title='Branching quest'){
-  if(!sameKeys(raw,{format:'',version:0,level:0})||raw.format!=='gamebrain.quest'||![1,2].includes(raw.version)||
+  if(!sameKeys(raw,{format:'',version:0,level:0})||raw.format!=='gamebrain.quest'||![1,2,3].includes(raw.version)||
     !raw.level||Object.hasOwn(raw.level,'title'))throw new Error('Choose a GameBrain quest file.');
   const data=readLevel({...raw.level,title});
   if(versionFor(data)!==raw.version)throw new Error('Check the quest file version.');

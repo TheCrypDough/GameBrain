@@ -229,6 +229,8 @@ func display(skipped := false) -> void:
     caption(story,"Turn %d    ·    %d XP    /    Pass needs %d" % [m.steps,m.xp,d.gateXP],17,MINT)
     caption(story,line[0],26,INK)
     caption(story,line[1],20,INK)
+    if d.has("inviteLine") and m.here == 3 and not m.friend and rules.gift() > 0:
+        caption(story,"Gift · %d %s" % [rules.gift(),d.supply],17,MINT)
     caption(story,rules.guidance(),18,AMBER)
     for id in available:
         if not id.begins_with("go"):

@@ -1,3 +1,4 @@
+import {directReply} from './reply-client.mjs';
 import {castDesk} from './cast-client.mjs';
 import {storyDesk} from './story-client.mjs';
 import {questGame} from './play.mjs';
@@ -62,7 +63,7 @@ function fail(issue){
   if(issue)el('error').scrollIntoView({block:'nearest'});
 }
 function state(){
-  desk.update();cast.names();
+  desk.update();cast.names();reply();
   const pending=dirty();
   status.textContent=pending?'Unsaved quest':idle;
   if(el('save'))el('save').disabled=!!previous&&!pending;
@@ -70,6 +71,11 @@ function state(){
   if(el('set'))el('set').hidden=pending;
   q('results').replaceChildren();
 }
+const reply=directReply(q,data,cast.figures,key=>{
+  const field=fields.find(item=>item.dataset.qField===key);
+  if(field)field.value=data[key];
+  changed();
+});
 function sync(){
   for(const field of fields)field.value=data[field.dataset.qField];
   fail('');state();game.revise();mapControls();

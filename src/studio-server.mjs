@@ -464,7 +464,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'landscape/trip.mjs','landscape/trip-controls.mjs','landscape/meeting.mjs','landscape/partner.mjs','landscape/escort.mjs','landscape/stride.mjs','landscape/traveller.mjs','landscape/shots.mjs','landscape/shot-desk.mjs','landscape/move-design.mjs','landscape/camera-proposals.mjs','landscape/traversal.mjs','landscape/compass.mjs',
   'landscape/versions.mjs','landscape/movie-client.mjs','landscape/brief.mjs','landscape/mesh.mjs','landscape/ground-color.mjs','landscape/kit.mjs','landscape/model.mjs','landscape/surfaces.mjs','landscape/canopy.mjs','landscape/light.mjs','landscape/scene.mjs','landscape/direction.mjs','landscape/finish-client.mjs','landscape/client.mjs',
   'blocks/volume.mjs','blocks/palette.mjs','blocks/surface.mjs','blocks/vox.mjs',
-  'quest/track.mjs','quest/rules.mjs','quest/rehearse.mjs','quest/atlas.mjs','quest/play.mjs','quest/client.mjs','quest/story-client.mjs','quest/interlude.mjs',
+  'quest/track.mjs','quest/rules.mjs','quest/replies.mjs','quest/portrait.mjs','quest/reply-client.mjs','quest/rehearse.mjs','quest/atlas.mjs','quest/play.mjs','quest/client.mjs','quest/story-client.mjs','quest/interlude.mjs',
   'quest/roads.mjs','quest/journey.mjs','quest/terrain.mjs','quest/scene.mjs','quest/arrival.mjs','quest/costume.mjs','quest/cast-client.mjs',
   'quest/party-rules.mjs','quest/party-client.mjs',
   'quest/party-roles.mjs','quest/party-setup-client.mjs',

@@ -17,6 +17,7 @@ const faces={
   hurt:['Hurt',-.94,-.96,.13],
   suspicion:['Suspicion',-.19,.81,-.62]
 };
+export const faceTarget=face=>faces[face].slice(1);
 export const expressions=Object.fromEntries(Object.entries(faces).map(([k,[name]])=>[k,name]));
 export function performing(beat,part){
   return !!beat&&(beat[part]!=='none'||!!beat[part+'Face']);

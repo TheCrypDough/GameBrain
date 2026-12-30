@@ -113,7 +113,7 @@ export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,un
       if(file.size>16384)throw new Error('size');
       const raw=JSON.parse(await file.text());
       const next=unpack(raw,data.title);
-      if(quest)delete data.interlude;
+      if(quest)for(const key of Object.keys(data))if(!Object.hasOwn(next,key))delete data[key];
       Object.assign(data,next);
       imported();
     }catch{fail('Choose a valid GameBrain '+(quest?'quest':island?'island':life?'household':shooter?'first-person':stealth?'patrol':'platformer')+' JSON up to 16 KiB. Your draft is unchanged.');}

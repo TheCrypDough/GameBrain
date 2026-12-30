@@ -1,3 +1,4 @@
+import {replyPanel} from './reply-panel.mjs';
 import {castPanel} from './cast-panel.mjs';
 import {crewPanel} from '../figure/crew-page.mjs';
 import {names,options,places,purposes} from './track.mjs';
@@ -18,6 +19,7 @@ function tools({crew,saved},base,e){
       <p>The maker pays one less to craft. The envoy needs one less to recruit. Each skill awards 2 XP once. A low reward can make the second route necessary.</p>
     </details>
     ${castPanel(base)}
+    ${replyPanel()}
     <details><summary>People &amp; choices</summary>
       <p>You can reach the relic before accepting the offer. Refusing leaves that route open. The keeper pays once, after the decision.</p>
       <div class="ac-fields">${field('keeper')}${field('ally')}</div>
@@ -117,6 +119,7 @@ export function questPage(view,base,e,portable,files){
         <canvas data-ac-canvas data-q-map-view width="1200" height="720" tabindex="0" aria-label="Quest map. Use the named travel buttons below to follow a road."></canvas>
         <div class="qr-band" data-q-bag></div>
         <section class="qr-story" aria-label="Current encounter">
+          <canvas width="280" height="280" data-q-face role="img" hidden></canvas>
           <div class="qr-row"><strong data-q-speaker dir="auto"></strong><span data-q-count></span></div>
           <p data-q-line aria-live="polite" dir="auto"></p>
           <button data-q-watch hidden>Replay opening</button>
