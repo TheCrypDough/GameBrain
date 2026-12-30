@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
+import { decodeVoice, listeningCopy } from './voice-audio.mjs';
 import { inspectMedia } from './inspect-media.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { StudioError, required } from './studio-fields.mjs';
@@ -28,8 +29,7 @@ async function verifyDecode(ffmpeg, file, audition) {
     return;
   }
   // Count actual decoded samples. MP3 file duration can include encoder padding.
-  const { stdout } = await execute(ffmpeg, [...args, '-ac', '1', '-ar', '44100', '-f', 's16le', 'pipe:1'],
-    { timeout: 30_000, windowsHide: true, encoding: 'buffer', maxBuffer: 44100 * 2 * 300 });
+  const stdout = await decodeVoice(ffmpeg, file);
   const count = stdout.length / 2;
   const playbackMs = Math.round(count * 1000 / 44100);
   if (!playbackMs || !Number.isInteger(count)) throw new Error();
@@ -175,6 +175,7 @@ export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, loadReferenc
 
   return {
     ...createLocalWorker({ jobs, perform }), options, validate,
+    listeningCopy: listeningCopy({ ffmpeg, scratchRoot, reviewMedia, byteLimit: voiceByteLimit }),
     async draftLocalNarrator(input) {
       const voice = (await options()).find(candidate => isLocalVoice(candidate) && voiceKey(candidate) === input.voice);
       if (!voice) throw new StudioError('Choose an available local voice to record the Screenwriter handoff.', 409);

@@ -196,6 +196,14 @@ async function review(){
       data.state==='draft'?'Open the mission for approval. Refresh here when it runs.':'Open the mission for progress, then refresh.');
   monitor.hidden=false;
   get('recast').hidden=!add;
+  const save=get('file');
+  if(save.dataset.reading!==id){
+    save.reset();get('export').open=false;
+  }
+  save.dataset.reading=id;
+  save.action=base+'/listen?download='+encodeURIComponent(id);
+  save.elements.gap.closest('label').hidden=rows.length===1;
+  get('export').hidden=done.length!==rows.length||!spec.canJoin;
   const list=get('takes');
   list.replaceChildren();
   for(const [i,row] of rows.entries()){

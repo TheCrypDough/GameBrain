@@ -60,6 +60,19 @@ export function narrationPage({base,chapter:c,root,aloud},e){
             </div>
           </div>
           <button type="button" data-na-recast>Direct another reading</button>
+          <details data-na-export hidden>
+            <summary>Listen offline</summary>
+            <form method="post" data-na-file autocomplete="off">
+              <p>One HTML file includes every line shown here, its audio and captions. Anyone with the file can open it.</p>
+              <label>Optional title<input type="text" name="title" maxlength="120" dir="auto" placeholder="Private reading"></label>
+              <label>Pause between lines<select name="gap">
+                <option value="0">None</option><option value="160" selected>Short · 0.16 s</option>
+                <option value="350">Breath · 0.35 s</option><option value="700">Long · 0.70 s</option>
+              </select></label>
+              <button type="submit" class="action">Download reading</button>
+              <p>Open in a browser to play or save MP3, text, WebVTT and SRT files.</p>
+            </form>
+          </details>
         </aside>
         <section><h2>Listen by line</h2><ol data-na-takes></ol></section>
       </div>

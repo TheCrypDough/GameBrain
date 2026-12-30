@@ -3,6 +3,7 @@ import {canRehearse} from '../voice-auditions.mjs';
 import {voiceProviders} from '../voice-runner.mjs';
 import {revisionId} from '../figure/branch-rules.mjs';
 import {cast,optionKey,voiceList} from '../figure/inside-table-route.mjs';
+import {download} from './download.mjs';
 import {maxParts} from './reading-lines.mjs';
 
 function fields(row,keys){
@@ -20,6 +21,7 @@ export async function readAloud(p,revision,view,tools){
     const scope=store.missions.scope(p);
     const aloud={
       scope:canRehearse(scope)?{id:scope.id,mode:scope.mode}:null,dispatch:!!dispatch,storage:!!reviewMedia,
+      canJoin:!!reviewMedia&&!!runner.listeningCopy,
       choices:options.map(v=>({id:optionKey(v),name:v.name,provider:voiceProviders[v.provider]})),
       recent:narration.recent(p,chapter)
     };
@@ -27,6 +29,8 @@ export async function readAloud(p,revision,view,tools){
       "; script-src 'self'; connect-src 'self'; media-src 'self'");
     return page(response,render({...view,aloud,chapter}));
   }
+  if(request.method==='POST'&&query.size===1&&query.has('download')&&reviewMedia)
+    return download(p,chapter,query.get('download'),tools);
   if(request.method!=='POST'||query.size)throw new StudioError('Open a private reading first.',405);
   if(!reviewMedia)throw new StudioError('Enable local recording storage on the Studio host.',409);
   const {data}=await formData(request,16384,['data']);

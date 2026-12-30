@@ -6459,6 +6459,15 @@ Withdrawing a chapter approval stops further handoffs and use of the old suggest
 
 Schema 159 adds chapter versions, author decisions and passage links. Take a [stopped Studio backup](#verified-studio-backup-and-restore) before upgrading. To go back, restore that backup and matching files with the earlier build. [Manuscript tests](../test/manuscript.test.mjs) cover upgrade, revision conflicts, privacy and a phone-sized browser. [Recovery test](../test/studio-recovery.test.mjs) checks the exact passage and a separate later draft after relocation.
 
+### Hear a chapter in character
+
+Open a saved chapter in **Manuscript** and choose **Hear this draft**. For a shorter reading, highlight a passage and choose **Hear selected words**. You can hear older drafts without changing which version goes to the film or game.
+
+1. **Direct** shows up to twelve lines at a time. Start with one narrator or add up to five more voices. Choose the speaker beside each line. A quote mark is a cue to check the speaker. The author decides who says it.
+2. Check the section, then prepare the reading. The Voice and Narration Specialist needs Render in this project's scope and a local voice with FFmpeg. In approval mode, open the mission and review it. Automatic mode starts on submission. **Refresh** in **Listen** when the mission finishes.
+3. **Play from start** follows the list while the page is visible. Choose a single line and use **Find in chapter** to return to its exact words. **Direct another reading** keeps the roles and lets you change the delivery without replacing the first take.
+4. Once every line is recorded, choose **Listen offline** on a host with the voice worker. Choose a pause and optionally enter a title. Open the downloaded HTML in a browser. You can listen continuously, jump between lines or save the MP3, transcript and WebVTT or SRT captions. Each file contains the selected reading. No Studio login is needed to open it. Keep these files private.
+
 ### Make a private reading copy
 
 After saving a chapter, open **Manuscript → Reading copy**. Enter a title and a language code such as `en`, `es` or `pt-BR`. The author field starts blank. Choose a draft and **Add**, or use **Add all** to take the versions currently shown. Try **Earlier**, **Later** and **Remove** to change the reading order. Your manuscript order and approved adaptation sources stay the same.

@@ -45,6 +45,10 @@
 .ms-aloud .na-play .ms-line {gap:.25rem .8rem}
 .ms-aloud li[aria-current=true] {background:#202725;border-color:var(--source);padding-inline:.85rem}
 .ms-aloud .na-play blockquote {max-height:32vh;overflow:auto}
+.ms-aloud aside :is([data-na-file], [data-na-export]) {min-width:0}
+.ms-aloud aside [data-na-file] {display:grid;gap:.85rem;margin-top:.5rem}
+.ms-aloud aside [data-na-file] label {min-width:0;margin:0}
+.ms-aloud [data-na-monitor] aside:has(details[open]) {position:static}
 @media(max-width:49rem),(max-height:39rem){
   .ms-aloud .na-desk aside {position:static}
 }

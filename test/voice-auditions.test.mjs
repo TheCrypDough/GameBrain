@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -1160,6 +1160,12 @@ test('a private reading records exact chapter offsets, rechecks authority and ne
   const {id}=await result.json();
   assert.equal((await (await start({})).json()).id,id);
   assert.equal((await start({lines:lines.slice(0,2)})).status,409);
+  const download=url+'?download='+id;
+  const options={gap:'0',title:''};
+  assert.equal((await send(download,options)).status,409);
+  assert.equal((await send(download,{...options,gap:'-5'})).status,400);
+  assert.equal((await send(download,{...options,job:randomUUID()})).status,400);
+  assert.equal((await send(download,{...options,title:'A\nB'})).status,400);
   const draft=store.missions.details(project,id);
   assert.equal(draft.state,'draft');
   const scopeId=scope('yolo');
@@ -1180,7 +1186,7 @@ test('a private reading records exact chapter offsets, rechecks authority and ne
 
 test('hear a selected draft in two voices and find the exact quote after a newer chapter is approved',
   {skip:!chrome||(!espeak&&!process.env.GAMEBRAIN_TEST_KOKORO_PYTHON),timeout:160000},async t=>{
-  const {store,project,base,send,scope,finish,origin,cookie,neural,browse}=await studio(t,true);
+  const {store,project,base,send,scope,finish,origin,cookie,neural,browse,root}=await studio(t,true);
   const title='The Night Ferry';
   const phrase='The rope slipped through her fingers. “Let it go.”';
   const body='The note under the door was unsigned.\n'+phrase+'\nShe remembered the warning.\n'+phrase;
@@ -1224,6 +1230,65 @@ test('hear a selected draft in two voices and find the exact quote after a newer
   assert.equal(await n('quote').innerText(),'“Let it go.”');
   const mark=body.lastIndexOf('“');
   assert.equal(await n('source').getAttribute('href'),path+'#words-'+mark+'-'+b);
+  const other=base+'/manuscript/'+next.id+'/listen?download='+id;
+  assert.equal((await send(other,{title,gap:'350'})).status,409);
+  await n('export').locator('summary').click();
+  await page.getByLabel('Optional title').fill(title);
+  await page.getByLabel('Pause between lines').selectOption('350');
+  const saving=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Download reading'}).click();
+  const saved=await saving,file=join(root,'reading.html');
+  assert.equal(saved.suggestedFilename(),'GameBrain-reading.html');
+  await saved.saveAs(file);
+  const contents=await readFile(file,'utf8');
+  for(const hidden of ['unsigned','warning','Boatswain','Weather Signal',chapter.id,id,project,'af_sarah'])
+    assert.ok(!contents.includes(hidden));
+  const requests=[];
+  const reader=await page.context().browser().newPage();
+  reader.on('request',r=>{if(!/^(file|data):/u.test(r.url()))requests.push(r.url().slice(0,100));});
+  reader.on('pageerror',e=>errors.push(e.message));
+  reader.setDefaultTimeout(7000);
+  await reader.setViewportSize({width:320,height:690});
+  await reader.goto(pathToFileURL(file).href);
+  await reader.locator('#play').waitFor();
+  assert.equal(await reader.title(),title);
+  assert.ok(await reader.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const {readings}=await (await send(url+'?reading='+id)).json();
+  const cues=reader.locator('[data-time]');
+  assert.equal(await cues.count(),2);
+  const second=readings[0].ms+350;
+  assert.equal(Number(await cues.last().getAttribute('data-time')),second);
+  await cues.last().click();
+  await reader.waitForFunction(()=>!document.querySelector('audio').paused);
+  assert.equal(await cues.last().getAttribute('aria-current'),'true');
+  await reader.locator('#prev').click();
+  assert.equal(await cues.first().getAttribute('aria-current'),'true');
+  await reader.locator('#speed').selectOption('1.25');
+  await reader.waitForFunction(()=>document.querySelector('audio').ended);
+  assert.equal(await cues.last().getAttribute('aria-current'),'true');
+  const buttons=reader.locator('footer a');
+  const files=[];
+  for(const button of await buttons.all()){
+    const next=reader.waitForEvent('download');
+    await button.click();
+    const download=await next;
+    files.push(await readFile(await download.path()));
+  }
+  const [mp3,vtt,srt,words]=files;
+  assert.ok(mp3.length>2000);
+  const {decodeVoice}=await import('../src/voice-audio.mjs');
+  const mix=join(root,'offline.mp3');
+  await writeFile(mix,mp3);
+  const pcm=await decodeVoice(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',mix);
+  assert.ok(Math.abs(pcm.length/2/44.1-second-readings[1].ms)<=1);
+  const quiet=Math.ceil((readings[0].ms+1)*44.1);
+  assert.equal(pcm.subarray((quiet+2000)*2,(quiet+10000)*2).some(Boolean),false);
+  assert.equal(words.toString(),phrase.replace(' “','\n\n“')+'\n');
+  const {timestamp}=await import('../src/workspace/caption-text.mjs');
+  assert.ok(vtt.toString().includes(timestamp(second)+' --> '));
+  assert.ok(srt.toString().includes(timestamp(second).replace('.',',')+' --> '));
+  assert.deepEqual(requests,[]);
+  await reader.close();
   await n('source').click();
   await page.waitForFunction(pos=>document.querySelector('[data-body]')?.selectionStart===pos,mark);
   await page.goto(origin+url+'#reading/'+id);
