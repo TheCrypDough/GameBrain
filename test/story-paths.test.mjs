@@ -94,6 +94,30 @@ test('the author can vary a motive, hand control back with or without Skip and k
     assert.equal(await ui('[data-theater] [data-line]').innerText(),how==='skip'?scene.reminder:scene.line);
     assert.equal(await ui('[data-theater] [data-clue]').innerText(),scene.clue);
     assert.equal(await ui('[data-theater] [data-frame]').innerText(),'F'+scene.handoff);
+    if(branch==='left'){
+      await ui('.gb-coach').tap();
+      const moment=ui('.gb-moment'),line=ui('.gb-specialist textarea');
+      assert.ok(await moment.isVisible());
+      assert.equal(await ui('.gb-tutor h2').innerText(),'Check what the player knows');
+      if(how==='watch'){
+        assert.match(await moment.textContent(),/Clue at F.*Control at F/);
+        await moment.locator('button').tap();
+        assert.equal(await ui('.gb-specialist select').inputValue(),'@playable-film-assembly-specialist');
+        await line.fill('Keep my draft.');
+      }else{
+        assert.equal(await moment.locator('strong').textContent(),'After Skip · Control at F'+scene.handoff+' · 24 fps');
+        await moment.locator('button').tap();
+        assert.equal(await ui('.gb-specialist select').inputValue(),'@playability-specialist');
+        assert.match(await line.inputValue(),/^Keep my draft\.\nAfter Skip/);
+        assert.ok(!(await line.inputValue()).includes(scene.reminder));
+        assert.ok(!(await line.inputValue()).includes(scene.clue));
+        await line.fill('x'.repeat(420));
+        await moment.locator('button').tap();
+        assert.match(await moment.locator('small').innerText(),/unchanged/);
+        assert.equal(await line.inputValue(),'x'.repeat(420));
+      }
+      await page.keyboard.press('Escape');
+    }
     await ui('[data-theater] [data-choice='+branch+']').tap();
     await ui('[data-theater] [data-next-beat]').tap();
     assert.equal(await ui('[data-theater] [data-line]').innerText(),scene[branch+'Later']);

@@ -624,6 +624,13 @@ test('a writer can begin from Studio, recover a failed save and find the private
   await at('[data-body]').waitFor();
   const p=new URL(page.url()).pathname.split('/')[3];
   assert.equal(await at('[data-body]').inputValue(),prose);
+  await at('[data-body]').evaluate(area=>area.setSelectionRange(0,'The conductor'.length));
+  await at('.gb-coach').tap();
+  assert.equal(await at('.gb-moment strong').textContent(),'Selection · 2 words');
+  await at('.gb-moment button').tap();
+  assert.doesNotMatch(await at('.gb-specialist textarea').inputValue(),/conductor|Last Station|platform|ticket/);
+  await page.keyboard.press('Escape');
+  assert.equal(await at('[data-body]').inputValue(),prose);
   assert.equal(studio.project(p).title,'Last Station');
   assert.equal(book.open(p,book.list(p)[0].id).accepted,null);
   await page.goto(origin+'/studio');

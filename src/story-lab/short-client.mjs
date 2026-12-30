@@ -1,3 +1,4 @@
+import {coachMoment} from '../workspace/guide-settings.mjs';
 import {filmShots} from '../manuscript/film.mjs';
 import {reel,prepareFilm} from '../manuscript/film-client.mjs';
 import {scenePanel} from '../manuscript/crew-client.mjs';
@@ -70,6 +71,22 @@ const start=document.querySelector('[data-choice-start]');
 const original=start&&JSON.parse(start.dataset.choiceStart);
 const untouched=()=>original&&Object.keys(original).every(key=>at(key).value===at(key).defaultValue)&&
   [1,2,3].every(n=>!at('notes'+n).value);
+coachMoment(form,()=>{
+  if(monitor.querySelector('[data-film-player]').hidden||!loaded)return;
+  const shot=player.shot(),frame=player.frame();
+  const fromGame=untouched();
+  const durations=filmShots.map((_,i)=>fromGame?original['frames'+(i+1)]:at('frames'+(i+1)).valueAsNumber);
+  const start=durations.slice(0,shot-1).reduce((a,b)=>a+b,0);
+  const missing=!fromGame&&!at('picture'+shot).value.trim();
+  return {role:missing?'storyboard-artist':shot===2?'editor':'film-director',
+    mark:'Shot '+shot+' · Timeline F'+frame+' · '+(frame-start+1)+' of '+durations[shot-1]+' frames at 24 fps',
+    hint:missing?'This shot is using a rehearsal prompt. Describe one thing the audience can see change before the cut.':
+      shot===2?'Watch the cut on either side. The middle shot should make the last image feel like a consequence.':
+      shot===1?'Freeze the opening. What should the audience notice before the camera moves?':
+        'Try a silent screening. Look for a visible answer to the question raised by the first shot.',
+    question:missing?'How can I plan a clear action and a readable silhouette for this shot in a three-shot film?':
+      'Give me a hands-on timing check for this shot in a three-shot film. Explain what to look for at the cut.'};
+});
 function update(field){
   const fromGame=untouched();
   const frames=filmShots.map((_,i)=>fromGame?original['frames'+(i+1)]:at('frames'+(i+1)).valueAsNumber);

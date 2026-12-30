@@ -73,7 +73,17 @@
     ['Keep an editable copy', 'A .gbshot includes every loaded picture and the active timing. Choose Save both timings to keep A and B together. Keep it private. Use pictures only brings your drawings onto a different timing without changing the controls.', '[data-art-write], [data-art] > summary'],
     ['Choose the output', 'The project take saves rendered pictures to the Library. For games, the pixel sheet exports a transparent sprite strip and matching atlas. The crew receives settings without pictures.', '[data-rl=take]']
   ]);
-  if (find('[data-edit]')) add('Ask for one change', [
+  if (find('[data-rehearse-control]')) add('Test a playable choice', [
+    ['Check what the player knows', 'Try the choice after watching, then after Skip. Before pressing either button, say what’s at stake. The answer should be clear on both routes.', '[data-rehearse-control]'],
+    ['Follow the reaction', 'Pick one action. Use Next beat to find the consequence. What changed in the world because of that decision?', '[data-theater] [data-next-beat], [data-handoff="watch"]'],
+    ['Compare both paths', 'Return to the choice review and play the other action. Use the Guide on either result to prepare a question about that moment.', '[data-handoff="skip"]']
+  ]);
+  if (find('[data-mt-form]')) add('Meet the department heads', [
+    ['Frame one decision', 'Describe the part you’re torn about and what must stay true. Pick a workflow if you already know the next step.', '[data-mt-topic]'],
+    ['Choose the perspectives', 'Start with the suggested departments. Open Change departments to replace one, or preview the whole studio. In a small meeting the first department speaks directly to Main.', '[data-mt-choices]:not([hidden]) summary, [data-mt-pick]'],
+    ['Read the order', 'Check who gets the director’s proposal and what the producer passes along. Saving keeps the meeting private. Review the models in Canvas before you send.', '[data-mt-heading]']
+  ]);
+  if (find('.rl-edit[data-edit]')) add('Ask for one change', [
     ['Start with a choice', 'Set the controls first. Ask for an edit shows changes the editor can try. A specialist can choose one or ask for input.', '[data-ed=open], [data-ed=role]'],
     ['Bring a detail', 'With a saved sheet or crew reply, open Use a crew reply or sheet. Check only the lines each invited person should see. The credits travel with them.', '[data-ed=references]:not([hidden]) summary, [data-ed=goal], [data-ed=open]'],
     ['Review the request', 'Set a goal and a required outcome. Check the recipients, shared wording and model in Canvas before sending. You decide which changes to keep.', '[data-ed=save], [data-ed=open]']
@@ -909,7 +919,7 @@
     ['Give one decision', 'From a book, film and game proposal, use Prepare crew brief. Or write your own under Ask the scene crew. Nothing goes to a model on copy.', '[data-starter]:not([hidden]) [data-prepare], [data-desk] [data-crew] > summary'],
     ['Choose the stakes', 'Keep both button labels, both outcomes or all four. Check which model each person will use. In automatic mode the invitation starts work immediately.', '[data-crew-compose]:not([hidden]) .ms-kept summary, [data-crew-quote]'],
     ['Compare the choices', 'Play both paths after Skip. If the crew invented a consequence, open My version and change it. Try it again and save a draft copy. Your edits stay out of the crew discussion.', '[data-crew-check-mode]:not([hidden]), [data-crew-message]']]);
-  if (find('[data-handoff]')) add('Give the player a choice', [
+  if (find('details[data-handoff]')) add('Give the player a choice', [
     ['Find the last picture', 'Pause after the clue but before the result. Open Let the player choose. Step one frame earlier. Is the clue still clear?', '[data-handoff] summary'],
     ['Choose a scene', 'The approved scene supplies both endings. If you need another one, draft and approve it in a separate tab. Then return here and choose Check again.', '[data-handoff] select, [data-write-choice]'],
     ['Try both timings', 'Open Review playable cut and replay both timings. Play each choice after watching and after Skip. Save a private cut when the moment works.', '[data-review-choice], [data-recheck]']]);
