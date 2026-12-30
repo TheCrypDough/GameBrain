@@ -273,6 +273,10 @@
     ['Stay on the evidence', 'Choose the closest moment. The brief shows the lanes, timing, last inputs and result at this tick. Pause to keep it still.', '[data-er-time]'],
     ['Invite the right crew', 'Pick a team and read exactly what they will receive. Prepare a workflow, then decide whether to start a mission.', '[data-er-team]']
   ]);
+  if (find('[data-q-company]')) add('Cast several replies', [
+    ['Choose the words', 'Select the replies you want to hear together. Include the refusal as well as the offer to hear how the relationship changes.', '[data-q-company]'],
+    ['Direct each part', 'Try different voices for the keeper and the ally. Leave room for the player to answer.', '[data-q-company]'],
+    ['Keep what works', 'Play the readings in order, then choose which replies to keep. Your other takes are still available.', '[data-q-company]']]);
   if (find('[data-q-map-view]')) add('Build a branching RPG quest', [
     ['Try a refusal', 'Choose a class and decline the offer. You can still gather material, make a tool or recruit an ally, and return to the keeper.', '[data-q-actions]'],
     ['Play a scene on the map', 'Open Story at the decision site and compare a take you approved in Story Lab. Use these paths to try it. Watch the opening, then skip. Can you still see the clue and choose for yourself?', '[data-q-source]'],
@@ -584,6 +588,11 @@
       'Pause just before the important detail appears. What would someone expect to see next?', '[data-view=watch]']]:[]),
     ...(find('[data-blocks]')?[['Check the take', 'Read what stopped the rehearsal. Open the saved take and revise the scene there.', '[data-view=play]']]:
       find('[data-view=play]')?[['Try the other choice', 'Play once. Play again and skip the opening. Reach the later consequence on both paths to compare them.', '[data-view=play]']]:[])]);
+  else if (find('.ms-aloud')) add('Hear your draft', [
+    ['Choose a voice', 'In Direct, use one narrator or add voices. Mark who speaks each line, including any quoted words.', '[data-na-direct]'],
+    ['Check the section', 'Read the lines in this section before you record. For a shorter selection, return to the chapter and highlight just the words you want to hear.', '[data-na-back]'],
+    ['Listen again', 'In Listen, open the mission for approval or progress. Refresh when it finishes. Choose a line and use Find in chapter to return to those words.', '[data-na-listen]'],
+    ['Keep a listening copy', 'After every line finishes, open Listen offline and choose the pause. The file contains all the spoken lines in this reading.', '[data-na-listen]']]);
   else if (find('[data-book-form]')) add('Make a reading copy', [
     ['Choose your draft', 'Pick a version beside each chapter and use Add. You can include an earlier draft without changing the version used for the film or game.', '#available'],
     ['Set the order', 'Use Earlier and Later to place the chapters. Remove leaves the draft in your manuscript.', '#in-copy'],
@@ -1331,7 +1340,7 @@
       // rows about to scroll into view, before sampling smaller controls.
       const reserved = [...main.querySelectorAll('.jt-side, .jt-copy .jt-top, .jt-copy [data-jt-total], .jt-room form, .stage-inspector > p, .stage-monitor .stage-note, .stage-monitor [data-next], .stage-monitor .stage-controls, [data-compose], [data-reading][open], .lc-motion, .lc-queue, iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .fn #fn-error, .ed-save, .ed [data-pauses][open], .ed [data-channels][open], .ed [data-labels][open], [data-compare-edits][open], [data-edit-decision] form, [data-edit-decision] .decision-excerpt, .ct-stage, .ct-result, .ct-source, .cf-picture, .cf-comment, .cf-inbox, [data-cf-compose] .cf-reader, [data-cf-status], [data-cf-exchange][open], [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider], .qr-story, .qr-source .qr-row, .qr-source .qr-check, .qr-source [data-q-content] p, .qr-source [data-q-diff]>p, .quest-uses li, [data-q-prediction], .lv-direction .lv-row, .pj-piece>div:first-child, .pj-piece details p, .pj-pieces>p, .pj-pieces h2, .pj-name[open], .pj-action>p, .sq-lines, .sq-scenes h2, .sq-gaps, .sq-desk aside, .sq-desk header, [data-views], [data-try-form], #compare-crew, .fs-transport, [data-try-change], .ce-msg')]
         .map(node => node.getBoundingClientRect());
-      for (const part of main.querySelectorAll('[data-three-films] :is(video, #decision, .check, #picture-text), .ms video, [data-handoff][open], [data-film-mark], [data-desk] [data-lesson], [data-desk] .fm-frame, [data-desk] [data-crew][open], [data-lines] .fm-block, [data-continuity][open], [data-story-run], [data-lessons], [data-path-form] .sp-quote, [data-transition-screen], .st-paper, .st [data-scene-notes], [data-route-film], [data-route-review] video, [data-chapter-map] .mp-list, .ms-adapt:has([data-rework]), .mi-offer, [data-impact-review] :is(.mi-quotes,.mi-work,.mi-selections)'))
+      for (const part of main.querySelectorAll('[data-three-films] :is(video, #decision, .check, #picture-text), .ms video, .ms-aloud :is(li, .na-play, .na-top, .na-send, [data-na-export]), [data-handoff][open], [data-film-mark], [data-desk] [data-lesson], [data-desk] .fm-frame, [data-desk] [data-crew][open], [data-lines] .fm-block, [data-continuity][open], [data-story-run], [data-lessons], [data-path-form] .sp-quote, [data-transition-screen], .st-paper, .st [data-scene-notes], [data-route-film], [data-route-review] video, [data-chapter-map] .mp-list, .ms-adapt:has([data-rework]), .mi-offer, [data-impact-review] :is(.mi-quotes,.mi-work,.mi-selections)'))
         reserved.push(part.getBoundingClientRect());
       // At phone widths the corner of a wrapped link can fall between
       // sample points. Reserve its entire hit target, including the edge.

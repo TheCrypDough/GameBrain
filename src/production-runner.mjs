@@ -386,6 +386,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       return sourceReview.draft(workspace, input);
     },
     voiceOptions() { return voice?.options() ?? []; },
+    listeningCopy: voice?.listeningCopy,
     async localTextReady() { return await localText?.ready().catch(() => false) ?? false; },
     canReviewClues: Boolean(localText?.canReviewClues),
     async defaultReader() {
