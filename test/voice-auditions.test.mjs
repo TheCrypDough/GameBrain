@@ -24,6 +24,7 @@ import { createVoiceRunner, voiceSpecialist } from '../src/voice-runner.mjs';
 import { auditionLine, checkDirections, checks, deliverySettings, scriptHash, voiceAdvice } from '../src/voice-direction.mjs';
 
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+const filmPrinting=Boolean(chrome&&process.env.GAMEBRAIN_TEST_FFMPEG);
 const model = process.env.GAMEBRAIN_TEST_VOICE_LM_STUDIO;
 const espeak = process.env.GAMEBRAIN_TEST_ESPEAK;
 const sample = { pace: 'measured', pitch: 'middle', spacing: 'light' };
@@ -106,7 +107,9 @@ async function studio(t, useScript = false) {
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText, voice });
   const accessKey = randomUUID();
   const webBuilds = createWebBuilds({storageDirectory:join(root,'builds')});
-  const server = createStudioServer({ store, runner, accessKey, libraryFiles, reviewMedia, webBuilds });
+  const {createFilmPrinter}=await import('../src/film-print/printer.mjs');
+  const filmPrinter=filmPrinting&&createFilmPrinter({browser:chrome,scratchRoot:join(root,'print'),enabled:true});
+  const server = createStudioServer({ store, runner, accessKey, libraryFiles, reviewMedia, webBuilds,filmPrinter });
   let clock = Date.now();
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => clock });
   let browser;
@@ -701,7 +704,15 @@ test('record a whole Film stage exchange, listen, cut to each reply and undo as 
     const {store,project,base,scope,finish,browse,origin,cookie,neural,send}=await studio(t,true);
     const {coverage,shot}=await import('../src/figure/stage.mjs');
     const plan={...coverage(true),shots:[shot('stage',14)]};
-    const film=store.filmStage.firstScene(project,null,{id:randomUUID(),partner:'stand-in',plan});
+    const words=['You left the porch light on.','For your brother.','He lives here now.'];
+    const {moonBoard}=await import('../src/moon/study.mjs');
+    const body='@PIP\n'+words[0]+'\n\n@MOSS\nIt was dark.\n\n@PIP\n'+words[2];
+    const script={key:randomUUID(),heading:'EXT. PORCH - NIGHT',body,notes:'Keep the actor waiting.',source:null};
+    const revision=store.screenplays.save(project,{id:randomUUID(),parent:null,fork:false,title:'At home',scenes:[script]});
+    const decision=store.screenplays.decide(project,{id:randomUUID(),prior:null,action:'use',revision});
+    const board=store.chapterFilms.saveShort(project,{...moonBoard,id:randomUUID(),format:'landscape',frames1:'30',frames2:'60',frames3:'60'},
+      ['script',decision,script.key,0,body.length].join('.'));
+    const film=store.filmStage.firstScene(project,null,{id:randomUUID(),partner:'stand-in',plan,board:'exact.'+board});
     const target=base+'/actors/'+film.take+'/stage/',scene=target+film.id;
     scope('mission');
     const page=await browse();
@@ -720,12 +731,8 @@ test('record a whole Film stage exchange, listen, cut to each reply and undo as 
     await at('table-open').click();
     await get('voice="a"').selectOption(neural?'kokoro:af_sarah':'espeak:en-us');
     await get('voice="b"').selectOption(neural?'kokoro:am_michael':'espeak:en-gb');
-    const words=['You left the porch light on.','For your brother.','He lives here now.'];
-    const fields=get('lines').locator('textarea');
-    for(const [i,line] of words.entries()){
-      if(i)await get('add').click();
-      await fields.nth(i).fill(line);
-    }
+    await get('all').click();
+    await get('lines').locator('textarea').nth(1).fill(words[1]);
     assert.ok(await frame());
     await get('run').click();
     await get('mission').waitFor();
@@ -772,6 +779,76 @@ test('record a whole Film stage exchange, listen, cut to each reply and undo as 
       atFrame+=Math.ceil(row.ms*24/1000)+3;
     }
     assert.equal(saved.frames,atFrame-3);
+    if(filmPrinting){
+      await ready();
+      await at('wave').waitFor();
+      await at('render').click();
+      await at('download').waitFor({timeout:110000});
+      await at('cut').click();
+      await at('subtitles').waitFor();
+      const cutPath=new URL(await at('subtitles').getAttribute('href'),origin).pathname;
+      const cut=cutPath.split('/').at(-1);
+      await at('subtitles').click();
+      const captions=page.locator('#captions'),dialogue=captions.locator('[data-spoken-cues]');
+      const field=captions.locator('[name="cues"]'),use=dialogue.locator('[data-use-speech]');
+      await use.waitFor();
+      const expected=store.content.stageCaptions(project,cut);
+      assert.equal(expected.count,3);
+      assert.deepEqual(expected.text.split('\n\n').map(part=>part.split('\n')[1]),words);
+      assert.equal(await dialogue.locator('textarea').inputValue(),expected.text);
+      assert.ok(await frame());
+      await field.fill('Keep this edit.');
+      await use.click();
+      assert.equal(await field.inputValue(),expected.text);
+      assert.equal(store.content.captionTrack(project,cut),null);
+      await dialogue.locator('[data-restore]').click();
+      assert.equal(await field.inputValue(),'Keep this edit.');
+      await use.click();
+      const edited=expected.text.replace('He lives here now.','He lives here now!');
+      await field.fill(edited);
+      assert.ok(await dialogue.locator('[data-restore]').isHidden());
+      const save=captions.getByRole('button',{name:'Save captions'});
+      await Promise.all([page.waitForEvent('framenavigated',{predicate:f=>f===page.mainFrame()}),save.click()]);
+      const track=store.content.captionTrack(project,cut);
+      assert.equal(track.cues.at(-1).text,'He lives here now!');
+      assert.deepEqual(track.cues.map(v=>v.start),readings.map(row=>Math.round(saved.plan.sound[row.key].at*1000/24)));
+      const files=[];
+      for(const type of ['srt','vtt']){
+        const link=await captions.locator('a[download="captions.'+type+'"]').getAttribute('href');
+        const file=await send(link);
+        assert.equal(file.status,200);
+        const content=await file.text();
+        assert.ok(content.includes('He lives here now!'));
+        assert.ok(content.startsWith(type==='srt'?'1\r\n00:00:00,000':'WEBVTT'));
+        for(const secret of [project,board,id,'MOSS','PIP',script.notes,'It was dark.'])assert.ok(!content.includes(secret));
+        files.push(link);
+      }
+      const check=()=>store.content.stageCaptions(project,cut);
+      const post=key=>send(cutPath+'/captions',{fromStage:key,cues:edited,label:'Dialogue',language:'en'});
+      assert.equal((await post(expected.key)).status,409);
+      const second=check();
+      const clips=store.content.details(project,cut).clips;
+      store.content.moveClip(project,cut,clips[1].id,'up');
+      const reordered=check();
+      assert.equal((await post(second.key)).status,409);
+      assert.deepEqual(reordered.text.split('\n\n').map(part=>part.split('\n')[1]),[words[1],words[0],words[2]]);
+      await page.reload();
+      await use.click();
+      const correction=reordered.text.replace('your brother','your brother, Sam');
+      await field.fill(correction);
+      store.screenplays.decide(project,{id:randomUUID(),revision,prior:decision,action:'withdraw'});
+      await save.click();
+      await captions.locator('[data-recheck]').waitFor();
+      assert.equal(await field.inputValue(),correction);
+      assert.deepEqual(errors.splice(0),[[origin+cutPath+'/captions',409]]);
+      assert.equal((await post(reordered.key)).status,409);
+      assert.equal(check().count,1);
+      assert.equal(check().manual,2);
+      assert.ok(check().text.includes(words[1]));
+      assert.deepEqual(store.content.captionTrack(project,cut),track);
+      store.content.setCaptions(project,cut,{cues:expected.text,label:'Revised',language:'en'});
+      for(const path of files)assert.equal((await send(path)).status,409);
+    }
     assert.deepEqual(store.filmStage.open(project,film.take,film.id).plan,plan);
     assert.deepEqual(errors,[]);
   });
@@ -808,4 +885,26 @@ test('arranging a table read protects existing lines and camera timing until an 
   }
   assert.throws(()=>arrangeReading(plan,true,[{...cues[0],ms:24001}],{camera:'speakers'}),/of 576/);
   assert.deepEqual(plan,before);
+});
+
+test('spoken captions follow complete spans through repeated shots, overlaps and unrelated footage',async()=>{
+  const {spokenCues}=await import('../src/figure/stage-subtitles.mjs');
+  const {parseCaptions}=await import('../src/captions.mjs');
+  const clip=(version_id,start_ms,end_ms)=>({version_id,start_ms,end_ms});
+  const v=(at,more={})=>({version:'speech',volume:90,at,length:0,trim:0,...more});
+  const scenes=new Map([['movie',{frames:96,sound:{a:v(6),b:v(12),a2:v(30,{length:5}),a3:v(56,{volume:0}),
+    b2:v(38,{trim:2}),b3:v(55,{version:'upload'}),b4:v(85)}}]]);
+  const read=id=>id==='speech'?{ms:700,text:'A little rain.'}:null;
+  const answer=spokenCues([clip('title',0,700),clip('movie',0,500),clip('movie',500,4000),
+    clip('movie',250,1200),clip('movie',700,900)],scenes,read);
+  assert.equal(answer.count,4);
+  assert.equal(answer.unrelated,1);
+  assert.equal(answer.manual,1);
+  assert.equal(answer.partial,5);
+  assert.deepEqual(parseCaptions({label:'Film',language:'en',cues:answer.text}).cues.map(({start,end})=>[start,end]),
+    [[950,1650],[1200,1900],[4700,5400],[4950,5650]]);
+  assert.equal(spokenCues([clip('movie',0,200)],scenes,read),null);
+  const long=spokenCues(Array(32).fill(clip('movie',0,4000)),scenes,()=>({ms:700,text:'a'.repeat(420)}));
+  assert.ok(long.full);
+  assert.equal(long.text,'');
 });

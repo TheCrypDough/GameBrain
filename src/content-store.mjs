@@ -2,6 +2,7 @@ import {readShots,fps as landscapeFps} from './landscape/shots.mjs';
 import {joinStore,trimLinks} from './joins/store.mjs';
 import {screenplaySequence,cutScript} from './screenplay/sequence.mjs';
 import {stageTime} from './figure/stage.mjs';
+import {filmedDialogue} from './figure/stage-subtitles.mjs';
 import { randomUUID } from 'node:crypto';
 import { maxBlenderFrames } from './blender-runner.mjs';
 import { filmQualities } from './blender-film.mjs';
@@ -1055,12 +1056,25 @@ export function createContentStore(db, write, project, storyboards, library, can
         storyboard: cutStoryboard(id), sources, ...timeline,
         audioSources: db.prepare(`${audioSources} ORDER BY a.title, v.created_at DESC`).all(projectId) };
     },
+    captionTrack(projectId,id) {
+      cut(projectId,id);
+      return captions(id);
+    },
+    stageCaptions(projectId,id) {
+      cut(projectId,id);
+      return filmedDialogue(db,projectId,clips(id),captions(id));
+    },
     setCaptions(projectId, id, fields) {
       write(() => {
         cut(projectId, id);
         if (fields.clear === 'yes') {
           db.prepare('DELETE FROM content_caption WHERE cut_id = ?').run(id);
           return;
+        }
+        if(fields.fromStage){
+          const draft=filmedDialogue(db,projectId,clips(id),captions(id));
+          if(!draft?.text||draft.key!==fields.fromStage)
+            throw new StudioError('The cut, dialogue approval or saved captions changed. Reopen the cut and check the lines again.',409);
         }
         const track = parseCaptions(fields);
         db.prepare(`INSERT INTO content_caption VALUES (?, ?) ON CONFLICT(cut_id)

@@ -18,6 +18,7 @@ import { announcementCampaignPath } from './project-announcement-store.mjs';
 import { gameDesignMarkdown } from './game-design-store.mjs';
 import { createBrowserQaRunner } from './browser-qa-runner.mjs';
 import { verifyCaptions, webVtt } from './captions.mjs';
+import { subRip } from './workspace/caption-text.mjs';
 import {connectFilmCues} from './workspace/cue-page.mjs';
 import { reviewedSpeechTrack } from './speech-captions.mjs';
 import { comparisonVideoPlan } from './comparison-video.mjs';
@@ -7730,9 +7731,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return await pinGameScene({ render, fields, games, reviewed, request, response, session, origin });
           }
           if (method === 'GET' && cutId && !operation) {
-            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'; script-src '${guideHash}' '${filmCueHash}'`);
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'; connect-src 'self'; script-src '${guideHash}' '${filmCueHash}'`);
             const details = content.details(projectId, cutId);
             details.filmCueHash=filmCueHash;
+            details.filmedDialogue=content.stageCaptions(projectId,cutId);
             const scope = store.missions.scope(projectId);
             const canNarrate = details.clips.length && reviewMedia && runner.filmRenderConfigured &&
               canRenderCut(scope) && scope.agents.includes(voiceSpecialist.id);
@@ -7862,8 +7864,21 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             content.setNarration(projectId, cutId, await formData(request));
             return redirect(response, back);
           }
+          if (method === 'GET' && cutId && operation==='captions' && !clipId) {
+            const track=content.captionTrack(projectId,cutId);
+            const format=url.searchParams.get('format');
+            if(!track||!['vtt','srt'].includes(format))throw new StudioError('Choose a saved caption track and format.',404);
+            if(track.sha256!==url.searchParams.get('track'))throw new StudioError('The captions changed. Reopen this cut before downloading.',409);
+            verifyCaptions(track);
+            const body=format==='srt'?subRip(track):webVtt(track);
+            response.writeHead(200,{'Content-Disposition':'attachment; filename="captions.'+format+'"',
+              'Content-Type':format==='srt'?'application/x-subrip; charset=utf-8':'text/vtt; charset=utf-8',
+              'Content-Length':Buffer.byteLength(body),'Cross-Origin-Resource-Policy':'same-origin'});
+            return response.end(body);
+          }
           if (method === 'POST' && operation === 'captions' && !clipId) {
             content.setCaptions(projectId, cutId, await formData(request, 256 * 1024));
+            if(request.headers.accept==='application/json')return canvasReply(response,{saved:true});
             return redirect(response, back);
           }
           if (method === 'POST' && operation === 'cue-review' && !clipId) {
