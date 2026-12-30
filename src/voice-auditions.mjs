@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { required, StudioError } from './studio-fields.mjs';
+import {questReading} from './quest/voice-audition.mjs';
 import { scriptReading } from './screenplay/dialogue.mjs';
 import { characterReading } from './npc-preview.mjs';
 import { canConsultSpecialists, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
@@ -35,6 +36,10 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
   experimentWork, repairResult, batchIdPattern, projectDecisions, designs }) {
   function selectedLine(projectId, fields) {
     const card = [fields.cardId, fields.cardVersion, fields.cardLine].some(value => value !== undefined);
+    if (fields.questCue !== undefined) {
+      if (card || fields.scriptCue !== undefined) throw changed();
+      return questReading(db, projectId, fields.questCue);
+    }
     if (!card && fields.scriptCue !== undefined) return scriptReading(db, projectId, fields.scriptCue);
     if (card) {
       if (fields.scriptCue !== undefined) throw new StudioError('Choose one character or screenplay line.');
@@ -43,6 +48,12 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
   }
 
   function checkCharacter(projectId, request, source) {
+    if (request.questCue !== undefined) {
+      source ??= questReading(db, projectId, request.questCue);
+      if (request.card || request.scriptCue || source.questCue !== request.questCue ||
+          source.name !== request.character || source.line !== request.line) throw changed();
+      return;
+    }
     if (request.scriptCue) {
       source ??= scriptReading(db, projectId, request.scriptCue);
       if (request.card || source.scriptCue !== request.scriptCue || source.name !== request.character || source.line !== request.line)
@@ -79,7 +90,8 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
       const request = performance(fields, voiceTake);
       const source = selectedLine(projectId, fields);
       if (source) {
-        if (source.scriptCue) request.scriptCue = source.scriptCue;
+        if (source.questCue) request.questCue = source.questCue;
+        else if (source.scriptCue) request.scriptCue = source.scriptCue;
         else request.card = source.card;
         checkCharacter(projectId, request, source);
       }
@@ -111,6 +123,11 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
     const request = JSON.parse(rows[0]?.input ?? 'null')?.voiceAudition;
     if (!request || request.source || request.dialogue || rows.length !== steps.length) throw new StudioError('Open a saved voice audition.', 404);
     const result = { id, request, state, replies: [], takes: {}, failed: rows.some(row => row.run_state === 'failed') };
+    if (request.questCue) {
+      const source = questReading(db, projectId, request.questCue);
+      checkCharacter(projectId, request, source);
+      result.quest = source.quest;
+    }
     if (request.scriptCue) result.script = scriptReading(db, projectId, request.scriptCue, true).script;
     for (const [i, row] of rows.entries()) {
       const [specialist, , letter] = steps[i];
@@ -149,6 +166,12 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
       source: { id, pick, takeId, sha256: review.takes[pick].sha256 } };
   }
 
+  function questPick(projectId, id, { pick, takeId }) {
+    const result = read(projectId, id);
+    if (!result.quest || !['A','B'].includes(pick) || !takeId || result.takes[pick]?.id !== takeId) throw changed();
+    return { link: result.quest.link, take: result.takes[pick] };
+  }
+
   function nextLine({ request, delivery }, script) {
     return { ...request.voice, title: request.character + ' · Next line', delivery, script: auditionLine(script) };
   }
@@ -180,7 +203,7 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
     authority(projectId, request, !request.source && !request.meeting && !request.dialogue);
     if (request.dialogue) return dialogue.verify(projectId, request, claim, input);
     if (request.meeting) return table.verify(projectId, request, claim, input);
-    if (request.scriptCue) checkCharacter(projectId, request);
+    if (request.scriptCue || request.questCue) checkCharacter(projectId, request);
     if (request.target) return readings.verify(projectId, request, position, claim.agent_id, input);
     if (request.source) {
       const selected = selection(projectId, request.source.id, request.source);
@@ -220,5 +243,5 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
   const table = createTableReads(batches), dialogue = createSceneReads(batches);
   const readings = createReadings({ db, write, designs, mission, tasks, select: selection, authority, prior,
     create, insertTask, startReady, repairResult });
-  return { draft, read, recent, prepare, reuse, decide, selectedLine, checkCharacter, readings, table, dialogue };
+  return { draft, read, recent, prepare, reuse, decide, selectedLine, checkCharacter, readings, table, dialogue, questPick };
 }

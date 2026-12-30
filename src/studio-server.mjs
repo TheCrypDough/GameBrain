@@ -720,7 +720,7 @@ const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcri
 const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})/frames/([1-9][0-9]?)$`);
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|transcribe|narrated-render|narration|captions|audio-cues|cue-review|listen|cinematic|radio|trailer|joins)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review|rehearse|stage-team|takes))?)?)?$`);
-const auditionRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice/auditions(?:/(${uuid})(?:/(reuse|direction|download))?)?$`);
+const auditionRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice/auditions(?:/(${uuid})(?:/(reuse|direction|download|quest))?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const recordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/(?:cuts/(${uuid})/)?record-voice$`);
 const promoRoute = new RegExp(`^/studio/projects/(${uuid})/content/cuts/(${uuid})/trailers/([a-f0-9]{64})$`);
@@ -6232,6 +6232,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return response.end(html);
           }
           const validate = (task, input) => runner.validateTask(task, input);
+          if (action === 'quest') {
+            if (!reviewMedia || !libraryFiles) throw new StudioError('Connect local media and the project Library.',409);
+            const selected = auditions.questPick(projectId,id,fields);
+            const take = store.content.voiceTake(projectId,selected.take.id);
+            if (take.audio.sha256 !== selected.take.sha256) throw new StudioError('Reopen the original reading.',409);
+            checkSession();
+            const saved = await pinRender(projectId,take.id,take.audio,{title:take.title,label:'Voice take',
+              credit:take.voice.name,tool:voiceProviders[take.voice.provider]});
+            checkSession();
+            return redirect(response,selected.link+'/'+saved.versionId);
+          }
           if (action === 'reuse') {
             if (!reviewMedia || !runner.draftVoice) throw new StudioError('Local speech is unavailable.', 409);
             const next = auditions.reuse(projectId, id, fields, validate);

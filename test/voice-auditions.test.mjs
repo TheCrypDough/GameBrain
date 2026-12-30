@@ -908,3 +908,83 @@ test('spoken captions follow complete spans through repeated shots, overlaps and
   assert.ok(long.full);
   assert.equal(long.text,'');
 });
+
+test('audition one saved quest reply, perform two local takes and bring one back to that turn',
+  {timeout:ollama?620000:135000},async t=>{
+    const {initial}=await import('../src/quest/track.mjs');
+    const {store,project,base,scope,send,post,finish,packets,neural,browse,origin,cookie}=await studio(t,true);
+    const level=randomUUID(),voice=neural?'kokoro:af_sarah':'espeak:en-us';
+    const line='Come back before the lamps go out.';
+    const secret='The key is in a hollow stair.';
+    const data={...initial,keeper:'Ivy',refusal:line,aLine:secret};
+    const draft={id:level,previous:null,data,sources:[],workflow:null,copied:null};
+    store.levels.save(project,draft);
+    const url=base+'/levels/'+level,path=base+'/content/voice/auditions';
+    const cue=level+'.refused';
+    const form={requestId:randomUUID(),scopeId:scope('mission'),character:'Ivy',script:line,questCue:cue,
+      seconds:'3',intent:'Get the traveller home without admitting you fear the dark.',voice};
+    assert.equal((await send(path+'?questCue='+level+'.invite')).status,409);
+    const other=store.createProject({media:'game',title:'Elsewhere',creator:'Studio',description:'A different road.'});
+    assert.equal((await send('/studio/projects/'+other+'/content/voice/auditions?questCue='+cue)).status,409);
+    for(const changes of [{script:'Different line.'},{character:'Other person'},{cardId:'other'},
+      {scriptCue:'also'},{questCue:level+'.constructor'}])
+      assert.equal((await send(path,{...form,...changes})).status,409);
+    const page=chrome&&await browse(),errors=[];
+    const q=k=>page.locator('[data-q-'+k+']');
+    if(page){
+      page.on('pageerror',e=>errors.push(e.message));
+      page.setDefaultTimeout(11000);
+      const [name,value]=cookie.split('=');
+      await page.context().addCookies([{name,value,url:origin}]);
+      await page.goto(origin+url);
+      await q('action="maker"').click();await q('action="decline"').click();
+      await q('direct').locator('summary').click();await q('cue').selectOption('refused');
+      await q('spoken').fill('Not saved');
+      assert.ok(await q('ask-voice').isHidden());
+      await q('spoken').fill(line);
+      await q('ask-voice').click();
+      await page.waitForURL(origin+path+'?questCue='+cue);
+      assert.equal(await page.locator('[name="questCue"]').inputValue(),cue);
+      assert.equal(await page.locator('[name="script"]').inputValue(),line);
+      assert.ok(!await page.content().then(s=>s.includes(secret)));
+    }
+    const mission=await post(path,form),id=mission.split('/').at(-1),review=path+'/'+id;
+    assert.equal(await post(path,form),mission);
+    assert.equal((await send(review+'/quest',{pick:'B',takeId:'wrong'})).status,409);
+    const newer=store.levels.save(project,{...draft,id:randomUUID(),previous:level,data:{...data,refusal:'Take the lantern.'}});
+    const done=await finish(mission);
+    assert.equal(done.tasks.length,5);
+    const {takes,quest,request,advice}=store.missions.auditions.read(project,id);
+    assert.equal(quest.link,url+'#reply/refused');
+    assert.equal(request.line,line);assert.equal(quest.version,1);
+    assert.ok(advice.check);
+    assert.notEqual(takes.A.sha256,takes.B.sha256);
+    for(const hidden of [secret,level,cue,'Take the lantern.'])assert.ok(!JSON.stringify(packets).includes(hidden));
+    assert.equal((await send(review+'/quest',{pick:'A',takeId:takes.B.id})).status,409);
+    if(!chrome||!neural&&!espeak)return;
+    await page.goto(origin+review);
+    const b=page.locator('[data-take="B"]');
+    await b.locator('summary').click();
+    await b.getByRole('button',{name:'Pin B and return to the reply'}).click();
+    await q('studio').waitFor();
+    const version=page.url().split('/').at(-1);
+    assert.ok(page.url().startsWith(origin+url+'#reply/refused/'));
+    await q('load-take').click();await q('take').waitFor();
+    assert.equal(await q('readings').inputValue(),version);
+    assert.equal(await q('mix').inputValue(),'');
+    assert.equal(await q('cue').inputValue(),'refused');
+    assert.equal(await q('spoken').inputValue(),line);
+    assert.equal(await q('count').innerText(),'Turn 2');
+    assert.equal(store.filmStage.voice(project,version).sha256,takes.B.sha256);
+    await q('pin-voice').click();await q('studio').waitFor({state:'hidden'});
+    const kept=await q('mix').inputValue();
+    assert.ok(kept&&kept!==version);
+    await page.locator('[data-lv-fork]').click();
+    await page.waitForURL(u=>u.pathname!==url);
+    const fork=store.levels.open(project,page.url().split('/').at(-1));
+    assert.equal(fork.sounds[0].event,'say-refused');
+    assert.equal(fork.sounds[0].version,kept);
+    assert.equal(fork.data.refusal,line);
+    assert.equal(store.levels.open(project,newer.id).data.refusal,'Take the lantern.');
+    assert.deepEqual(errors,[]);
+  });
