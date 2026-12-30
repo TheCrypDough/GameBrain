@@ -1,11 +1,12 @@
 import {writingDesk} from './writer-client.mjs';
 import {selectRange,orderCard} from './order-client.mjs';
+import {knowledgeDesk} from './knowledge-client.mjs';
 import {coachMoment} from '../workspace/guide-settings.mjs';
 import {requestId} from '../studio-request.mjs';
 import {checkOrder,compareOrder} from './outline-order.mjs';
 
 const panel=document.querySelector('[data-outline]');
-const {catalog,current,compare,limit,links,url,next}=JSON.parse(panel.dataset.outline);
+const {catalog,current,compare,limit,links,guidance,url,next}=JSON.parse(panel.dataset.outline);
 const base=url.slice(0,url.lastIndexOf('/'));
 const get=name=>panel.querySelector('[data-ol-'+name+']');
 const form=get('form'),field=name=>form.elements.namedItem(name);
@@ -22,6 +23,7 @@ function offerLink(){
   return match&&get('link').checked?{mission:trial.mission,seat:trial.seat}:undefined;
 }
 const active=()=>steps[index];
+const knowledge=knowledgeDesk(panel,{current,compare,guidance,edit,base,active,rows:()=>steps,medium:()=>field('medium').value});
 coachMoment(panel,()=>{
   const first=steps.findIndex(step=>step.key===active().needs);
   const mark='Beat '+(index+1)+' of '+steps.length;
@@ -138,6 +140,7 @@ function focusStep(i,focus=false){
     list.scrollTop=row.offsetTop-8;
 }
 function draw(){
+  knowledge.refresh();
   offerLink();
   const flags=checkOrder(steps,links,field('medium').value);
   const diff=compare&&compareOrder(steps,compare.steps,catalog);
@@ -236,6 +239,10 @@ function insert(at){
 get('add').onclick=()=>insert(steps.length);
 get('insert').onclick=()=>insert(index+1);
 get('remove').onclick=()=>{
+  if(knowledge.uses(active().key)){
+    status.textContent='A fact in Who knows what? uses this beat. Change the timing or remove the observation first.';
+    return;
+  }
   const i=steps.findIndex(s=>s.needs===active().key);
   if(i>=0){
     status.textContent='Beat '+(i+1)+' needs this one. Change its setup before removing this beat.';
@@ -259,6 +266,10 @@ get('undo').onclick=()=>{
   if(!previous)return;
   const {steps:original,index:to}=previous;
   const retained=new Set(original.map(x=>x.key));
+  if(steps.some(s=>!retained.has(s.key)&&knowledge.uses(s.key))){
+    status.textContent='A fact in Who knows what? uses the new beat. Change its timing before undoing the insertion.';
+    return;
+  }
   const linked=original.filter(x=>x.revision).map(x=>versions.get(x.revision).chapter);
   if(new Set(linked).size!==linked.length){
     status.textContent='Unlink the chapter you reassigned before undoing its removal.';
@@ -283,7 +294,7 @@ function empty(step){
 if(get('collect'))get('collect').onclick=()=>{
   const chapters=new Set(steps.map(s=>versions.get(s.revision)?.chapter));
   const add=catalog.map(group=>group[0]).filter(c=>!chapters.has(c.chapter));
-  const clean=steps.length===1&&empty(steps[0]);
+  const clean=steps.length===1&&empty(steps[0])&&!knowledge.uses(steps[0].key);
   if(steps.length+add.length-Number(clean)>limit){
     status.textContent='Choose individual chapters. An outline holds up to '+limit+' beats.';
     return;
@@ -304,14 +315,17 @@ form.onsubmit=async event=>{
     status.textContent='Give beat '+(unnamed+1)+' a title or remove it.';
     return;
   }
+  if(!knowledge.check())return;
   const reading=offerLink();
-  const data=JSON.stringify({id:next,reading,parent:current?.id??null,fork:event.submitter?.value==='fork',
+  const data=JSON.stringify({id:next,reading,knowledge:knowledge.facts,parent:current?.id??null,fork:event.submitter?.value==='fork',
     title:field('title').value,medium:field('medium').value,note:field('note').value,steps});
   sending=get('edit').disabled=true;
   status.textContent='Saving this order…';
   try{
     const r=await fetch(url,{method:'POST',body:new URLSearchParams({data}),headers:{Accept:'application/json'}});
     if(!r.ok){
+      const problem=await r.json().catch(()=>null);
+      if(problem?.error){status.textContent=problem.error;return;}
       status.textContent=r.status===409?'Another version was saved. Keep your work as an alternative.':
         reading?'Check your reader and chapter links. You can also save without the link to the reader.':
         'Check the title and selected chapters, and make sure you are signed in.';

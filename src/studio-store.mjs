@@ -408,9 +408,10 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
+import {knowledgeSchema} from './manuscript/knowledge-store.mjs';
 import {inheritSceneLinks,sceneGameSchema} from './film-pack/transfers.mjs';
 import {sceneSetSchema,sceneSets} from './film-pack/store.mjs';
-export const studioSchemaVersion = 257;
+export const studioSchemaVersion = 258;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -715,6 +716,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 254) db.exec(bookEditionSchema);
       if (version <= 255) db.exec(sceneSetSchema);
       if (version <= 256) db.exec(sceneGameSchema);
+      if (version <= 257) db.exec(knowledgeSchema);
     });
   } catch (error) {
     db.close();

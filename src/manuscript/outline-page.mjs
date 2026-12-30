@@ -1,3 +1,4 @@
+import {knowledgePanel} from './knowledge-page.mjs';
 import {writingRoom} from './writer-page.mjs';
 import {media} from './continuity.mjs';
 
@@ -83,6 +84,7 @@ export function outlinePage({outline,base,root,project},e){
           </div>
         </div>
         <div data-ol-flags></div>
+        ${knowledgePanel()}
         <div class="ol-attribution" data-ol-credit hidden>
           <label><input type="checkbox" data-ol-link> <span data-ol-by></span></label>
           <small>This private link covers the order only. Your wording and chapter decisions stay yours.</small>
