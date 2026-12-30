@@ -624,6 +624,9 @@
     ['Look at the same words', 'Read the sentence around the marked words. Even a perfect match can mean something else if the speaker or the setting changed.', '.mi-quotes'],
     ['Check the film or game', 'Open the work from this selection. Can a viewer see the important detail? Can a player find it after skipping the opening?', '[data-screen-source]'],
     ['Keep control', 'Return to the chapter when you are ready. Reviewing a passage leaves the current approval and every adaptation intact.', '.ms-heading a']]);
+  else if (find('[data-edition-map]')) add('Follow a book into production', [
+    ['Check the source', 'A book edition can use a different version from the source you approved for film or play. Check source highlights missing approvals and differences.', '.mp-filter'],
+    ['Follow one selection', 'Open a chapter. Compare versions, follow the exact words into production or try the film and playable scene together. The chapter number comes from this edition.', '.mp-list']]);
   else if (find('[data-chapter-map]')) add('Follow a chapter', [
     ['Find the source', 'A newer draft can sit beside an approved version while you keep writing. Filter by Newer draft to see which chapters have both.', '.mp-filter'],
     ['Look for a changed source', 'An earlier approval stays with the film or game that used it. Reopening the original words lets you judge whether that adaptation still works.', '.mp-list [data-chapter]'],

@@ -1,4 +1,5 @@
 import {progressUrl} from './progress-page.mjs';
+import {views} from './edition-map.mjs';
 import {filters} from './chapter-map.mjs';
 
 const count=(n,label)=>n+' '+label+(n===1?'':'s');
@@ -15,9 +16,10 @@ export function screeningUrl(base,{revision,boards,takes}){
 }
 
 function selection(base,root,chapter,passage,index,e){
-  const {boards,takes,revision,sourceVersion,active}=passage;
+  const {boards,takes,revision,sourceVersion,active,scripts=[]}=passage;
   const chapterUrl=base+'/'+revision;
-  const match=active?'Open chapter':revision===chapter.source?'Earlier approval':'Earlier source';
+  const match=chapter.book?(active?'Approved':'Earlier approval')+(revision===chapter.book.id?' · In book':' · Different from book'):
+    active?'Open chapter':revision===chapter.source?'Earlier approval':'Earlier source';
   const link=(row,film)=>{
     const target=film?root+'/content/storyboards/'+row.id+'/'+row.version:root+'/story-lab/'+row.id;
     const label=film?'Board v'+row.version:'Take '+row.version;
@@ -33,16 +35,18 @@ function selection(base,root,chapter,passage,index,e){
   const screening=screeningLabel(passage);
   return `<section class="mp-passage" data-passage-group>
     <div class="mp-source">
-      <h3>Selection ${index+1}</h3>
+      <h3>${passage.line?`Line ${passage.line} · Column ${passage.column}`:'Selection '+(index+1)}</h3>
       <a href="${chapterUrl}"${active?'':' class="mp-earlier"'}>${match} · v${sourceVersion}</a>
     </div>
     <div class="mp-screen">
-      <a href="${screeningUrl(base,passage)}" data-chapter-compare>${screening} <span aria-hidden="true">→</span></a>
+      ${boards.length||takes.length?`<a href="${screeningUrl(base,passage)}" data-chapter-compare>${screening} <span aria-hidden="true">→</span></a>`:''}
       <a href="${progressUrl(base,passage)}" data-follow>Follow this passage</a>
       ${boards[0]?.version>1?'<small>The comparison uses the original board.</small>':''}
       ${takes.length>1||boards.length>1?'<small>Switch versions in the comparison.</small>':''}
     </div>
     <div class="mp-items">
+      ${scripts.map(s=>`<a href="${base}/screenplays?script=${s.id}#scene-${s.key}">
+        <span>${s.chosen===s.id?'Chosen script':'Draft script'} v${s.version} · Scene ${s.position+1}</span><bdi>${e(s.title)}</bdi></a>`).join('')}
       ${boards.map(row=>link(row,true)).join('')}
       ${takes.map(row=>link(row,false)).join('')}
     </div>
@@ -79,6 +83,38 @@ function entry({base,root},row,open,e){
   </details>`;
 }
 
+function bookEntry({base,root},row,open,e){
+  const {book,decisionVersion,source,passages,same,action,id,version}=row;
+  const bookUrl=base+'/'+book.id;
+  const chosen=same?'Approved for adaptation':source?'Approved source v'+decisionVersion:
+    action==='withdraw'?'Approval withdrawn':'No source approval';
+  const other=source&&!same;
+  const behind=id!==book.id;
+  const countLabel=[row.scripts&&count(row.scripts,'script link'),workLabel(row)].filter(Boolean).join(' · ');
+  const link=source?`<a href="${base}/${source}#adapt">Adapt ${same?'a passage':'approved v'+decisionVersion}</a>`:
+    `<a href="${base}/${id}">Review draft v${version}</a>`;
+  const check=other?'The book and the approved source differ. Compare them before changing an adaptation.':
+    !same?'Choose a source in Manuscript before adapting. The book stays as saved.':
+    row.check?'Some scenes still use an earlier approval. Open their original words before revising them.':'';
+  return `<details data-chapter${open?' open':''}>
+    <summary class="mp-row">
+      <span class="mp-no">${String(row.number).padStart(2,'0')}</span>
+      <span class="mp-name"><bdi>${e(book.title)}</bdi> <small>Book v${book.version}</small>
+        <span class="mp-state">${chosen}${row.check?' <strong>Check source</strong>':''}</span>
+      </span>
+      <span class="mp-count">${countLabel||'No linked scenes'}</span><span class="mp-fold" aria-hidden="true"></span>
+    </summary>
+    ${check?`<p class="mp-tip">${check}</p>`:''}
+    <div class="mp-actions">
+      <a href="${bookUrl}">Open book v${book.version}</a>
+      ${other?`<a href="${bookUrl}/drafts?with=${source}">Compare with approved v${decisionVersion}</a>`:''}
+      ${behind&&id!==source?`<a href="${bookUrl}/drafts?with=${id}">Compare with newest v${version}</a>`:''}
+      ${link}
+    </div>
+    ${passages.map((item,i)=>selection(base,root,row,item,i,e)).join('')}
+  </details>`;
+}
+
 const explanations={
   all:'Open a chapter to see the film boards and playable scenes made from its passages.',
   changed:'At least one adaptation uses an earlier or withdrawn approval. Open the original passage before you revise it.',
@@ -87,22 +123,24 @@ const explanations={
 };
 
 export function chapterMapPage(view,e){
-  const {base,root,project,chapterMap:{rows,show,counts,page,pages}}=view;
-  const link=(filter,n=1)=>base+'/map?show='+filter+(n>1?'&amp;page='+n:'');
-  return `<div class="ms mp" data-chapter-map>
+  const {base,root,project,chapterMap:{rows,show,counts,page,pages,edition}}=view;
+  const prefix=edition?'edition='+edition.id+'&amp;':'';
+  const link=(filter,n=1)=>base+'/map?'+prefix+'show='+filter+(n>1?'&amp;page='+n:'');
+  return `<div class="ms mp" data-chapter-map${edition?' data-edition-map':''}>
     <nav class="ms-heading" aria-label="Writing tools"><a href="${base}">← Manuscript</a>
+      ${edition?`<a href="${base}/reading?edition=${edition.id}">← Edition ${edition.number}</a>`:''}
       <a href="${base}/find" target="_blank" rel="noopener">Find in this story ↗</a>
       <a href="${base}/new">New chapter</a></nav>
     <p class="ms-kicker">Private · ${e(project.title)}</p>
-    <h1>Chapter map</h1>
-    <p>${explanations[show]}</p>
+    <h1>${edition?`<bdi>${e(edition.title)}</bdi> · Edition ${edition.number}`:'Chapter map'}</h1>
+    <p>${edition?'Count chapters with linked work. Check source flags missing approvals and differences, including earlier work.':explanations[show]}</p>
     <nav class="mp-filter" aria-label="Filter chapters">
-      ${Object.entries(filters).map(([key,label])=>`<a href="${link(key)}"${show===key?' aria-current="page"':''}>${label} <span>${counts[key]}</span></a>`).join('')}
+      ${Object.entries(edition?views:filters).map(([key,label])=>`<a href="${link(key)}"${show===key?' aria-current="page"':''}>${label} <span>${counts[key]}</span></a>`).join('')}
     </nav>
     <div class="mp-list">
-      ${rows.map((row,i)=>entry(view,row,i===0,e)).join('')}
+      ${rows.map((row,i)=>(edition?bookEntry:entry)(view,row,i===0,e)).join('')}
       ${rows.length?'':!counts.all?`<p>Start with a private draft. <a href="${base}/new">Write a chapter</a></p>`:
-        `<p>No chapters match this filter. <a href="${base}/map">Show all chapters</a></p>`}
+        `<p>No chapters match this filter. <a href="${link('all')}">Show all chapters</a></p>`}
     </div>
     ${pages>1?`<nav class="mp-pagination" aria-label="Chapter pages">
       ${page>1?`<a href="${link(show,page-1)}">← Previous</a>`:''}

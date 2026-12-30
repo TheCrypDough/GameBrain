@@ -63,13 +63,18 @@ function entry(row,items,index){
     drafts:!!row.source&&row.source!==row.id,ready:!!row.source&&!current};
 }
 
+export function mappedChapters(db,p){
+  const work=Map.groupBy(db.prepare(links(false)).all(p,p,p),item=>item.chapter);
+  return db.prepare(chapters).all(p).map((row,i)=>entry(row,work.get(row.chapter)??[],i));
+}
+
 export function chapterMap(db,p,query){
   const show=query.get('show')??'all',raw=query.get('page')??'1';
   if(!Object.hasOwn(filters,show)||!/^[1-9]\d{0,6}$/u.test(raw)||
     query.size!==Number(query.has('show'))+Number(query.has('page')))
     throw new StudioError('Choose a chapter map filter and page.');
-  const byChapter=Map.groupBy(db.prepare(links(false)).all(p,p,p),item=>item.chapter);
-  const rows=db.prepare(chapters).all(p).map((row,i)=>entry(row,byChapter.get(row.chapter)??[],i));
+  const rows=mappedChapters(db,p);
+
   const counts={all:rows.length};
   for(const key of ['changed','drafts','ready'])counts[key]=rows.filter(row=>row[key]).length;
   const page=Number(raw),pages=Math.max(1,Math.ceil(counts[show]/pageSize));

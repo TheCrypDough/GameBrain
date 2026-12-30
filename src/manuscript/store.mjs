@@ -8,6 +8,7 @@ import {lookInStory} from './look.mjs';
 import {connection} from './challenge.mjs';
 import {passageProgress} from './progress.mjs';
 import {searchStory} from './find.mjs';
+import {editionMap} from './edition-map.mjs';
 import {chapterMap,workFromApproval} from './chapter-map.mjs';
 import {pitchOpenings} from '../production/plan.mjs';
 
@@ -223,7 +224,7 @@ export function createManuscript(db,write,project,insertProject){
     connection(p,view,token=null,selected=null){project(p);return connection(db,p,view,token,selected);},
     look(p,fields){project(p);return lookInStory(db,p,book,fields);},
     find(p,fields){project(p);return searchStory(db,p,()=>book.continuity.forSearch(p),fields);},
-    chapterMap(p,query){project(p);return chapterMap(db,p,query)},
+    chapterMap(p,query){project(p);return query.has('edition')?editionMap(db,p,query):chapterMap(db,p,query)},
     workFromApproval(p,id){project(p);return workFromApproval(db,p,requireUuid(id))}
   };
   book.editions=createBookEditions(db,write,book);

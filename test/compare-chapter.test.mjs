@@ -904,3 +904,100 @@ test('the phone follows a passage from the map to each crew with the original wo
   assert.deepEqual(sent,[]);
   assert.deepEqual(errors,[]);
 });
+
+async function editionSource(t){
+  const ctx=await setup(t),{store,p,book,pin,other,game,board,v}=ctx;
+  const {readingCopy}=await import('../src/manuscript/reading-copy.mjs');
+  const script={id:uuid(),title:'Before sunrise',parent:null,fork:false,scenes:[{
+    key:uuid(),heading:'EXT. BOAT HOUSE - DAWN',body:'The second bell rings.',notes:'Private script note',source:other}]};
+  const scripts=store.screenplays;
+  scripts.save(p,script);
+  scripts.decide(p,{id:uuid(),prior:null,revision:script.id,action:'use'});
+  const revised=scripts.save(p,{...script,parent:script.id,id:uuid(),title:'Unchosen script'});
+  const boardId=board(pin),scene=game(pin,{title:'Last call'});
+  const changed=book.save(p,{id:uuid(),parent:v.id,title:'A choice at the rail',body:'New ending.'});
+  const opening=book.save(p,{id:uuid(),parent:null,title:'The crossing',body:'Unapproved opening.'});
+  const keep=ids=>{
+    const input={title:'Crossing at sunrise',byline:'',language:'en',selection:JSON.stringify(ids)};
+    return book.editions.keep(p,{...input,review:readingCopy(book,p,input).review});
+  };
+  const edition=keep([opening.id,changed.id]),initial=keep([v.id]);
+  const base='/studio/projects/'+p+'/manuscript';
+  return {...ctx,revised,script,boardId,scene,opening,changed,edition,initial,base,map:base+'/map?edition='};
+}
+
+test('an edition follows exact approvals into scripts, boards and play even when the book chooses another draft',async t=>{
+  const {p,q,book,edition,map,v,pin,other,send,initial,changed,revised,script,base,decision}=await editionSource(t);
+  const get=(id,show='all')=>book.chapterMap(p,new URLSearchParams({edition:id,show}));
+  const view=get(edition);
+  assert.deepEqual(view.counts,{all:2,check:2,film:1,script:1,play:1});
+  assert.deepEqual(view.rows.map(row=>row.book.title),['The crossing','A choice at the rail']);
+  const [chapter]=get(edition,'script').rows;
+  assert.equal(chapter.number,2);
+  assert.equal(chapter.same,false);
+  assert.equal(chapter.book.id,changed.id);
+  assert.equal(chapter.source,v.id);
+  const [screen,prose]=chapter.passages;
+  assert.equal(screen.start,pin.start);
+  assert.equal(screen.boards.length,1);
+  assert.equal(screen.takes.length,1);
+  assert.equal(screen.scripts,undefined);
+  assert.equal(prose.start,other.start);
+  assert.deepEqual([screen.line,screen.column,prose.line,prose.column],[3,1,7,1]);
+  assert.deepEqual(prose.scripts.map(row=>row.id),[revised,script.id]);
+  assert.equal(prose.scripts[1].chosen,script.id);
+  assert.equal(get(initial,'check').rows.length,0);
+  assert.equal((await send(map+edition,undefined,false)).status,303);
+  assert.equal((await send(map.replace(p,q)+edition)).status,404);
+  for(const tail of ['&extra=x','&edition='+initial,'&show=__proto__','&page=2','&show=all&show=check'])
+    assert.equal((await send(map+edition+tail)).status,400);
+  const html=await (await send(map+edition+'&show=film')).text();
+  assert.match(html,/Chosen script v1/);
+  assert.match(html,/Draft script v2/);
+  assert.match(html,/Read, watch and play/);
+  assert.ok(html.includes(base+'/'+changed.id+'/drafts?with='+v.id));
+  assert.doesNotMatch(html,/Private script note|Secret introduction|The second bell rings|Excluded ending|Private casting note/);
+  book.decide(p,{id:uuid(),revision:changed.id,prior:decision,action:'approve'});
+  const later=get(edition,'play').rows[0];
+  assert.equal(later.same,true);
+  assert.equal(later.check,true);
+  assert.ok(later.passages.every(row=>!row.active));
+  assert.equal(get(initial,'check').rows.length,1);
+  assert.equal(book.editions.open(p,initial).copy.chapters[0].id,v.id);
+});
+
+test('a phone follows a saved edition into the right occurrence and back without opening another version',
+  {skip:!chrome,timeout:28000},async t=>{
+  const {origin,key,p,book,base,map,edition,other,v,scene,boardId}=await editionSource(t);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(6500);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin}});
+  const el=q=>page.locator(q);
+  await page.goto(origin+base+'/reading?edition='+edition);
+  await el('[data-book-map]').tap();
+  await page.waitForURL(origin+map+edition);
+  await el('.mp-filter a[href*="show=script"]').tap();
+  await el('[data-chapter] [data-follow]').first().waitFor();
+  assert.equal(await el('[data-chapter] .mp-no').textContent(),'02');
+  assert.equal(await el('[data-chapter-compare]').count(),1);
+  const comparison=await el('[data-chapter-compare]').getAttribute('href');
+  assert.ok(comparison.includes('take='+scene.id)&&comparison.includes('board='+boardId));
+  for(const width of [320,375,1280]){
+    await page.setViewportSize({width,height:812});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }
+  await el('[data-follow]').nth(1).tap();
+  await page.waitForURL(u=>u.pathname.endsWith('/'+v.id+'/progress'));
+  assert.equal(new URL(page.url()).searchParams.get('start'),String(other.start));
+  await el('#scripts').waitFor();
+  assert.match(await el('#scripts').innerText(),/Before sunrise/);
+  await page.goBack();
+  await page.getByRole('link',{name:'← Edition 1'}).tap();
+  await el('.ms-edition').waitFor();
+  assert.equal(book.editions.list(p).length,2);
+  assert.deepEqual(errors,[]);
+});
