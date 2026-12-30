@@ -10,6 +10,8 @@ import {StudioError} from '../studio-fields.mjs';
 import {proposals,validSelection,verifyChoices} from '../figure/proposals.mjs';
 import {levelKind,genreOf} from './kinds.mjs';
 
+import {levelColor,chooseColor} from './color.mjs';
+
 export const levelSchema=`
   CREATE TABLE IF NOT EXISTS level_take(
     id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES project(id),
@@ -34,7 +36,7 @@ function check(ok,message='Check the level and save again.',status=400){
 }
 const brief="id,version,workflow,genre,settings->>'$.title' AS title,created_at";
 
-export function levelStudio(db,write,project,workflows,insertRevision,cels,takes,storyLab,actors){
+export function levelStudio(db,write,project,workflows,insertRevision,cels,takes,storyLab,actors,looks){
   const stories=questStories(db,storyLab);
   function recent(p,workflow){
     return db.prepare(`SELECT ${brief} FROM level_take WHERE project_id=? AND workflow=? ORDER BY rowid DESC LIMIT 6`)
@@ -53,9 +55,10 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels,takes
     const {settings,credits,...record}=row;
     const {id:latest}=db.prepare('SELECT id FROM level_take WHERE project_id=? AND series=? ORDER BY version DESC LIMIT 1')
       .get(p,row.series);
-    const {actor=null,sounds,playHints,scenePin,questCast,...data}=JSON.parse(settings);
+    const {actor=null,sounds,playHints,scenePin,questCast,color,...data}=JSON.parse(settings);
     check(row.genre===genreOf(data),'This version does not match its level format.',409);
     return {...record,latest,credits:JSON.parse(credits),data:levelKind(row.genre).readLevel(data),
+      ...(color&&{color:levelColor(looks.open(p,color.id),color.mix)}),
       ...(scenePin&&{scenePin:readPin(row.genre,scenePin)}),
       ...(questCast&&{questCast:readQuestCast(actors,p,row.genre,questCast)}),
       ...(sounds&&{sounds:readCues(row.genre,sounds)}),
@@ -74,11 +77,12 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels,takes
       runs:proposals(workflows.details(p,workflow).threads,replies?replyContract:kind.contract)};
   }
   function save(p,payload,token){
-    check(payload&&typeof payload==='object'&&!Array.isArray(payload)&&Object.keys(payload).length===6+Number(Object.hasOwn(payload,'actor'))+Number(Object.hasOwn(payload,'sounds'))+Number(Object.hasOwn(payload,'playHints'))+Number(Object.hasOwn(payload,'scenePin'))+Number(Object.hasOwn(payload,'questCast')));
+    check(payload&&typeof payload==='object'&&!Array.isArray(payload)&&Object.keys(payload).length===6+Number(Object.hasOwn(payload,'actor'))+Number(Object.hasOwn(payload,'sounds'))+Number(Object.hasOwn(payload,'playHints'))+Number(Object.hasOwn(payload,'scenePin'))+Number(Object.hasOwn(payload,'questCast'))+Number(Object.hasOwn(payload,'color')));
     const {id,previous,copied,workflow,data,sources}=payload;
     check(uuid(id)&&(previous===null||uuid(previous))&&(copied===null||previous===null&&uuid(copied))&&
       (workflow===null||uuid(workflow)));
     const genre=genreOf(data);
+    const color=Object.hasOwn(payload,'color')?chooseColor(looks,p,payload.color):null;
     const questCast=Object.hasOwn(payload,'questCast')?readQuestCast(actors,p,genre,payload.questCast):null;
     const scenePin=Object.hasOwn(payload,'scenePin')&&payload.scenePin!==null?readPin(genre,payload.scenePin):null;
     if(Object.hasOwn(payload,'scenePin'))check(genre==='quest');
@@ -92,7 +96,7 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels,takes
     try{
       level=levelKind(genre).readLevel(data);
       if(sounds.some(r=>r.event==='say-invite'))check(singleLine(level,'invite'),priceHint);
-      settings=JSON.stringify({...level,...(actor&&{actor}),...(sounds.length&&{sounds}),...(playHints.length&&{playHints}),...(scenePin&&{scenePin}),...(questCast&&{questCast})});
+      settings=JSON.stringify({...level,...(actor&&{actor}),...(sounds.length&&{sounds}),...(playHints.length&&{playHints}),...(scenePin&&{scenePin}),...(questCast&&{questCast}),...(color&&{color})});
     }catch(error){throw new StudioError(error.message);}
     return lineupWriter(db,write,token)(()=>{
       project(p);
@@ -105,6 +109,7 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels,takes
       }
       const parent=previous||copied?open(p,previous||copied):null;
       if(parent)check(parent.genre===genre);
+      if(parent?.color)check(Object.hasOwn(payload,'color'),'Review the level colors before saving again.',409);
       if(parent?.actor)check(Object.hasOwn(payload,'actor'),'Review the player drawing before saving again.',409);
       if(parent?.sounds?.length)check(Object.hasOwn(payload,'sounds'),'Review the game sounds before saving again.',409);
       if(parent?.playHints?.length)check(Object.hasOwn(payload,'playHints'),'Review the action hints before saving again.',409);

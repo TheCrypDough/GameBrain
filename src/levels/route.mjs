@@ -1,3 +1,4 @@
+import {levelColor} from './color.mjs';
 import {projectVoice} from '../quest/project-voice.mjs';
 import {serveEnsemble} from '../quest/ensemble-route.mjs';
 import {roles as questRoles} from '../quest/costume.mjs';
@@ -18,12 +19,12 @@ import {levelModel} from './scenery-route.mjs';
 import {levelContent} from './page.mjs';
 import {levelKind,genreOf} from './kinds.mjs';
 
-export async function platformHTML(settings,art=null,sounds=null,playHints=[]){
+export async function platformHTML(settings,art=null,sounds=null,playHints=[],playerColor=null){
   const {readLevel,problem,layout,player}=levelKind(genreOf(settings));
   const data=readLevel(settings);
   const issue=problem(layout(data));
   if(issue)throw new StudioError(issue,409);
-  return standalone(player,escape=>levelContent({view:{data,art,sounds,playHints},portable:true},escape),player==='quest'?'questroads':genreOf(data));
+  return standalone(player,escape=>levelContent({view:{data,art,sounds,playHints,playerColor},portable:true},escape),player==='quest'?'questroads':genreOf(data));
 }
 
 // Open a new level with the held and moving actions linked to the same
@@ -83,10 +84,10 @@ export async function serveLevel([,p,id,action,before],tools){
     const take=book.open(p,id);
     const art=await levelArt(take);
     const sounds=await gameSounds(store,p,take,tools.libraryFiles,check);
-    return downloadCourse(response,{...take,art,sounds},await platformHTML(take.data,art,sounds,take.playHints),check);
+    return downloadCourse(response,{...take,art,sounds},await platformHTML(take.data,art,sounds,take.playHints,take.color),check);
   }
   if(action)return releaseGame(p,id,action,tools,{game:async saved=>platformHTML(saved.data,
-    await levelArt(saved),await gameSounds(store,p,saved,tools.libraryFiles,check),saved.playHints),book,filename:'GameBrain-level.html'});
+    await levelArt(saved),await gameSounds(store,p,saved,tools.libraryFiles,check),saved.playHints,saved.color),book,filename:'GameBrain-level.html'});
   if(request.method==='GET'){
     if(before)return reply(response,book.page(p,Number(before)));
     const start=planned?fromPiece(store,p,query.get('piece'),'levels',genre):
@@ -109,6 +110,7 @@ export async function serveLevel([,p,id,action,before],tools){
     }
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'"+(view.saved?.genre==='quest'&&tools.libraryFiles?"; media-src 'self'":""));
+    view.projectColor=levelColor(store.looks.current(p));
     const saved=view.saved?.id;
     if(saved)view.direction=levelBrief(view.saved);
     if(saved&&view.saved.genre==='quest')view.replyDirection=levelBrief(view.saved,true);

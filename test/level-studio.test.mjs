@@ -167,6 +167,9 @@ test('a phone creator edits a level, plays offline, opens in private Canvas, nee
   release=()=>{if(!closed){server.closeAllConnections();server.close();s.close();closed=true;}};
   const create=()=>s.createProject({title:'Private game',creator:'Studio',description:'Internal request',media:'game'});
   const p=create(),q=create();
+  const {startingLook}=await import('../src/look/profiles.mjs');
+  const look={...startingLook('anime'),name:'Private game colors',direction:'Private palette notes'};
+  const chosen=s.looks.save(p,{action:'adopt',look,source:null,base:null}).active;
   const path=origin+'/studio/projects/'+p+'/levels';
   const login=await fetch(origin+'/studio/sign-in',{redirect:'manual',method:'POST',headers:{origin},body:new URLSearchParams({key})});
   const [name,value]=login.headers.get('set-cookie').split(';')[0].split('=');
@@ -182,6 +185,7 @@ test('a phone creator edits a level, plays offline, opens in private Canvas, nee
   const at=k=>page.locator('[data-lv-'+k+']');
   const post=(path,label,from=origin)=>page.request.post(path+'/build',{form:{data:JSON.stringify({label})},headers:{origin:from}});
   await page.goto(path);
+  await at('color').selectOption('project');
   await at('brush="*"').tap();
   const stage=at('screen');
   await stage.tap({position:{x:69,y:99}});
@@ -243,6 +247,7 @@ test('a phone creator edits a level, plays offline, opens in private Canvas, nee
   await at('html').waitFor();
   const url=page.url(),take=s.levels.open(p,url.split('/').at(-1));
   assert.deepEqual(take.data,draft);
+  assert.equal(take.color.id,chosen.id);
   const label='Playable version';
   assert.equal((await post(url.replace(p,q),label)).status(),404);
   assert.equal((await post(url,label,'https://example.org')).status(),403);
@@ -256,7 +261,7 @@ test('a phone creator edits a level, plays offline, opens in private Canvas, nee
   const [download]=await Promise.all([page.waitForEvent('download'),at('html').click()]);
   await download.saveAs(local);
   const html=await readFile(local,'utf8');
-  for(const text of [take.id,p,key,'Private test level','Internal request','/studio/projects/']){
+  for(const text of [take.id,p,key,chosen.id,look.name,look.direction,'Private test level','Internal request','/studio/projects/']){
     assert.equal(html.includes(text),false,text);
   }
   assert.match(html,/Moonrise/u);
@@ -284,6 +289,7 @@ test('a phone creator edits a level, plays offline, opens in private Canvas, nee
   assert.throws(()=>s.publish(p,rid),/acceptance/);
   await at('canvas').click();
   const player=page.frameLocator('iframe.web-player');
+  assert.ok(await player.locator('[data-lv-tones]').isChecked());
   await player.locator('[data-lv-pause]').click();
   assert.equal(await player.locator('[data-lv-signal]').textContent(),'Paused');
   await page.goto(origin+review);

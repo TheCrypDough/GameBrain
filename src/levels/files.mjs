@@ -1,3 +1,4 @@
+import {colorControls} from './color-client.mjs';
 import {directLevel} from './direction-client.mjs';
 import {editHints} from './hint-editor.mjs';
 import {editSounds} from './cue-editor.mjs';
@@ -6,6 +7,7 @@ export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,un
   const path=root.dataset.project+'/levels';
   const sounds=editSounds(root,soundChange,data,pause);
   const hints=editHints(root,soundChange);
+  const color=colorControls(root,soundChange);
   const el=key=>root.querySelector('[data-lv-'+key+']');
   const status=el('status'),error=el('error');
   const quest=data.genre==='quest',island=data.genre==='voxel',life=data.genre==='life',shooter=data.genre==='shooter',stealth=data.genre==='stealth';
@@ -29,6 +31,7 @@ export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,un
       if(travelers)draft.questCast=travelers();
       if(sounds)draft.sounds=sounds();
       if(hints)draft.playHints=hints();
+      if(color)draft.color=color();
       const key=JSON.stringify(draft);
       if(key!==pending?.key)pending={key,id:crypto.randomUUID()};
       busy=true;root.inert=true;pause();

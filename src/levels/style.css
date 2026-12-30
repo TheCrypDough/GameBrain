@@ -211,3 +211,20 @@
   .lv .lv-pad {gap:5px}
   .lv .lv-pad button {padding-inline:4px}
 }
+
+.lv .lv-tones { margin:6px 0 12px; gap:6px 16px; align-items:center; flex-wrap:wrap; font-size:.92rem }
+.lv .lv-tones label { display:flex; gap:8px; align-items:center; min-height:42px; margin:0; max-width:100%; flex-wrap:wrap }
+.lv .lv-tones :is(input,select) { margin:0; min-width:0; width:auto }
+.lv .lv-tones :is(input,select):disabled { opacity:.55 }
+.lv .lv-tones .lv-tone-range { flex:1 1 220px; max-width:300px }
+.lv .lv-tone-range input { flex:1; min-width:100px; accent-color:var(--accent); padding:0 }
+.lv .lv-tone-range output { min-width:4ch; text-align:right; font-variant-numeric:tabular-nums }
+.lv .lv-tone-switch input[type=checkbox] { accent-color:var(--accent); width:18px; min-height:0; height:18px }
+.lv .lv-tone-switch { cursor:pointer }
+.lv .lv-tones .lv-palette-off { display:none }
+.lv .lv-tone-map { position:absolute; width:0; height:0; pointer-events:none }
+.lv .lv-tones .ac-hint { width:100%; margin:0 }
+.lv .lv-tones a { display:flex; align-items:center; min-height:44px }
+.lv:has([data-lv-tones]:checked) :is(canvas[data-ac-canvas],canvas[data-q-journey],canvas[data-q-face],canvas[data-q-cut],canvas[data-rg-view]) { filter:url("#lv-tones") }
+.lv:has([data-lv-tones]:checked) .rg-scene:has([data-rg-view]:not([hidden])) [data-lv-screen] { filter:none }
+.lv.lv-testing .lv-tones .ac-hint { display:none }

@@ -319,6 +319,10 @@
     ['Tune a jump', 'In Movement try a different speed or peak and turn on the jump guide. The dotted arc assumes a full jump with no obstacles. Test the real landing.', '[data-lv-tab="motion"], [data-lv-screen]'],
     ['Work with a team', 'Use Platformer team to ask for a route, physics and controls. Keep the proposals that play well. Save the level for an offline game or a private revision.', '[data-ac-team] summary, [data-lv-save], [data-lv-fork]']
   ]);
+  if (find('[data-lv-color-panel]')) add('Check colors in play', [
+    ['Borrow a look', 'Choose a project version. Keep an eye on the next step, target or character as you play.', '[data-lv-color]'],
+    ['Check the original', 'Switch Show colors off and on to compare. Reduce Strength if a detail disappears. Choose Original art to remove the look before saving.', '[data-lv-tones]']
+  ]);
   if (find('[data-lv-invite]')) add('Direct your level team', [
     ['Start from a save', 'Open the team for this version. Change the request to describe what a player should feel. Add the measured result only if you want the team to use it.', '[data-lv-invite] summary'],
     ['Hold a decision', 'Open a specialist and choose settings they must keep. Their teammates can build on their answer. A checked value goes into the request.', '[data-lv-invite] .lv-person summary'],

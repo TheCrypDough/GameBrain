@@ -68,7 +68,7 @@ const team=directTeam({root,data,saved:credits,offers,refresh:sync,predictions,
   keepOnOpen:data.interlude?['first','second','aLine','bLine','echoA','echoB']:[]});
 const desk=storyDesk({root,q,data,game,team,sync});
 const original=JSON.stringify(data);
-const dirty=()=>original!==JSON.stringify(data)||desk.sourceChanged()||cast.dirty()||team.dirty()||root.matches('[data-sounds-changed],[data-hints-changed]');
+const dirty=()=>original!==JSON.stringify(data)||desk.sourceChanged()||cast.dirty()||team.dirty()||root.matches('[data-sounds-changed],[data-hints-changed],[data-color-changed]');
 
 function fail(issue){
   el('error').textContent=issue;
