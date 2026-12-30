@@ -8,6 +8,7 @@ import {reworkPage} from './rework.mjs';
 import {impactLink,impactPage} from './impact-page.mjs';
 import {plannedPage} from './beat-page.mjs';
 import {outlinePage} from './outline-page.mjs';
+import {consequencesPage} from './consequences-page.mjs';
 import {continuityPage} from './continuity-page.mjs';
 import {progressPage} from './progress-page.mjs';
 import {screenplayPage} from '../screenplay/page.mjs';
@@ -246,6 +247,7 @@ export function manuscriptContent(view,e){
   if(view.finder)return finderPage(view,e);
   if(view.planned)return plannedPage(view,e);
   if(view.outline)return outlinePage(view,e);
+  if(view.trace)return consequencesPage(view,e);
   if(view.continuity)return continuityPage(view,e);
   if(view.drafts)return draftDesk(view,e);
   if(view.pitch)return pitchPage(view,e);
