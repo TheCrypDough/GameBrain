@@ -36,8 +36,8 @@ export function crewPanel(view,e){
     <p>${moment?'Give six specialists one decision. Watch their proposal or play either ending before you put a line in your draft.':
       film?'Six specialists can propose three shots, sound directions and the timing of each cut.':'Six specialists can turn the selected passage into a film scene with two playable endings.'} You choose what to use.</p>
     <div data-crew-compose>
-      ${view.script?`<label>Scene ${view.script.position+1} · Film brief
-        <textarea readonly rows="6" data-crew-script>${e(view.script.brief)}</textarea></label>
+      ${view.script?`<label>Scene ${view.script.position+1} · ${film?'Film':'Playable scene'} brief
+        <textarea readonly rows="6" ${film?'data-crew-script':'data-crew-brief'}>${e(view.script.brief)}</textarea></label>
         <p>Only this heading and excerpt come from the screenplay. Check the direction and any extra guidance below before sending.</p>`:
         choice?`<label>From path ${choice.side}
         <textarea readonly rows="6" data-crew-script>${e(choice.brief)}</textarea></label>
@@ -48,12 +48,12 @@ export function crewPanel(view,e){
         <button type="button" class="quiet" data-crew-copy-opening>${view.ending?'Prepare this ending for the crew':'Copy pictures 1 and 2'}</button>
         <p data-crew-copy-note role="status"></p>
         <p>${view.ending?`Pictures 1 and 2 become the brief. The direction includes your approved outcome, “${e(view.ending.change)}” and picture 3 stays fixed. Review the copy before sending.`:'The crew receives the text above only when you ask.'} Changes to the pictures won’t update the copy.</p>`:''}
-      ${moment?`<label>Rehearsal brief
+      ${moment&&!view.script?`<label>Rehearsal brief
         <textarea data-crew-brief rows="4" maxlength="1100" autocomplete="off"
           placeholder="Who must decide? Name two actions and what each one costs."></textarea></label>
         <p>${view.prior?'Include only what the crew needs to know. They can suggest the next dilemma, or you can give them both actions below.':
           (view.sources?.length?'Write here or copy from Read alongside your scene. ':'')+'Name the person facing the choice. The brief stays separate from the book.'}</p>`:''}
-      ${moment&&!view.prior?`<label class="ms-radio"><input type="checkbox" data-crew-develop autocomplete="off">
+      ${moment&&!view.prior?`<label class="ms-radio"><input type="checkbox" data-crew-develop autocomplete="off"${view.script?' checked':''}>
         <span>Develop a new choice <small>The crew can propose actions and consequences. Any pairs you give them below stay fixed.</small></span></label>`:''}
       <label>${short?'Direction for the crew':view.prior?'Where should the next choice take us?':'What should survive the adaptation?'} · Optional
         <textarea data-direction rows="2" maxlength="240" placeholder="${view.prior?'What could they lose by trying to put things right?':film?'Stay with the face until the bell stops.':'Keep the cost of both actions visible.'}">${choice?e(choice.direction):''}</textarea></label>

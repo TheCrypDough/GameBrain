@@ -33,10 +33,11 @@ function message(text,problem=false){
 }
 const studio=chapterBase.slice(0,chapterBase.lastIndexOf('/'));
 function filmLink(){
-  const link=get('film');
+  const link=get('film'),play=get('play');
   if(!link)return;
   const scene=active();
-  link.hidden=true;
+  link.hidden=play.hidden=true;
+  play.removeAttribute('href');
   link.removeAttribute('href');
   get('to-film').hidden=mode==='all';
   const note=get('film-note');
@@ -52,14 +53,41 @@ function filmLink(){
   const start=chosen?body.selectionStart:0,end=chosen?body.selectionEnd:scene.body.length;
   const lines=scene.body.slice(start,end);
   if(!lines.isWellFormed()||!lines.trim()||lines.length>900){
-    note.textContent='Highlight up to 900 characters in Write to film part of this scene.';
+    note.textContent='Highlight up to 900 characters in Write to adapt part of this scene.';
     return;
   }
-  link.href=studio+'/story-lab/short?path='+['script',current.prior,scene.key,start,end].join('.');
+  const path=['script',current.prior,scene.key,start,end].join('.');
+  link.href=studio+'/story-lab/short?path='+path;
+  play.href=studio+'/story-lab/moment?path='+path;
+  play.hidden=false;
+  play.textContent=chosen?'Make these lines playable ↗':'Make this scene playable ↗';
   link.hidden=false;
   link.textContent=chosen?'Direct selected lines ↗':'Direct this scene ↗';
-  note.textContent=chosen?'Review '+lines.length+' characters with the film crew or direct them yourself.':
-    'Open a shot board or highlight fewer lines in Write. No notes go to the crew.';
+  note.textContent=chosen?'Review '+lines.length+' characters with either crew or work on your own.':
+    'Choose the whole scene or highlight a passage. Private notes stay here.';
+}
+function showPlays(){
+  const list=get('games');
+  if(!list)return;
+  const matches=current.plays.filter(item=>item.scene===active().key);
+  list.hidden=!matches.length;
+  list.replaceChildren();
+  if(!matches.length)return;
+  add(list,'summary','Playable adaptations · '+matches.length);
+  for(const item of matches){
+    const row=add(list,'p','');
+    const link=add(row,'a',item.title+' · Take '+item.version+' ↗');
+    link.target='_blank';
+    link.rel='noopener';
+    link.href=studio+'/story-lab/'+item.id;
+    add(row,'small',' · Characters '+(item.start+1)+'–'+item.end+(current.prior===item.decision?'':' · Earlier choice'));
+    if(item.story!==item.id){
+      const first=add(row,'a',' · First take ↗');
+      first.target='_blank';
+      first.rel='noopener';
+      first.href=studio+'/story-lab/'+item.story;
+    }
+  }
 }
 function showBoards(){
   const list=get('boards');
@@ -163,6 +191,7 @@ function select(i,view=mode==='all'?'scene':mode){
   body.value=s.body;
   body.setSelectionRange(0,0);
   showBoards();
+  showPlays();
   notes.value=s.notes;
   get('unlinked').hidden=!!link;
   if(link){

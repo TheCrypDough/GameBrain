@@ -48,7 +48,7 @@ export async function serveCrew(p,revision,offset,tools,film){
     if(!post)throw new StudioError('Choose a crew discussion.',404);
     const required=['requestId','scopeId','mode','direction','receipt',...(desk?['brief']:['decision','start','end'])];
     if(film)required.push('format');
-    const optional=film?['finalImage',...(desk?['path']:[])]:['leftValue','rightValue',...(desk?['left','right','after','approach']:[])];
+    const optional=film?['finalImage',...(desk?['path']:[])]:['leftValue','rightValue',...(desk?['left','right','after','approach','path']:[])];
     const fields=await formData(request,desk?20000:9500,required,[...optional,'guidance']);
     check();
     if(!available(runner))throw new StudioError('Connect a text model before asking the team.',409);

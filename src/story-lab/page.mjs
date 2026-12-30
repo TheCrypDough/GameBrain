@@ -1,3 +1,4 @@
+import {scriptHref} from '../screenplay/shots.mjs';
 import {progressUrl} from '../manuscript/progress-page.mjs';
 import {directorScene,sceneBookmarks} from '../director/story-page.mjs';
 import {filmPlan} from './film.mjs';
@@ -54,6 +55,11 @@ export function stage(onLocation=false,sharedControls=false){
   </section>`;
 }
 
+function scriptInfo({scriptOrigin:s,project}){
+  if(!s)return '';
+  return `<p data-script-origin><a href="${scriptHref('/studio/projects/'+project.id,s)}">Adapted from screenplay v${s.version} · Scene ${s.position+1} · Characters ${s.start+1}–${s.end}</a>${s.current?'':' · Earlier production choice'}</p>`;
+}
+
 function passageInfo(take,project,e){
   const pin=take?.passage;
   if(!pin)return '';
@@ -94,6 +100,7 @@ function editor(view,e){
       ${sources.map(f=>`<option value="${f.id}.${f.version}"${source?.id===f.id&&source.version===f.version?' selected':''}>${e(f.title)} · v${f.version}</option>`).join('')}
     </select></label>
     <p class="sl-help">Available facts apply to the whole project in both film and play. <a href="/studio/projects/${project.id}/bible">Open Story bible</a></p>
+    ${scriptInfo(view)}
     <p data-source-line class="sl-quote"${source?'':' hidden'}>${source?e(source.direction):''}</p>
     ${passageInfo(take,project,e)}
     ${write('prose')}
@@ -420,6 +427,7 @@ function setControls(view,e){
 function takeInfo(view,e){
   const {take,base,project}=view,{scene,source}=take,url=base+'/'+take.id;
   return `<aside class="sl-info">
+    ${scriptInfo(view)}
     <span class="sl-tag">${statuses[take.status]} · Take ${take.version}</span>
     ${source?`<p class="sl-quote">${e(source.direction)}</p><a href="/studio/projects/${project.id}/bible?v=${source.version}#fact-${source.id}">${e(source.title)} · Story bible v${source.version}</a>`:''}
     ${passageInfo(take,project,e)}

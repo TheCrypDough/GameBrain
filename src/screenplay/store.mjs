@@ -1,4 +1,5 @@
 import {StudioError} from '../studio-fields.mjs';
+import {scriptPlays} from './play.mjs';
 import {readScriptSelection,scriptBoards} from './shots.mjs';
 import {sceneIssue,screenplayLimits as limits} from './format.mjs';
 
@@ -103,7 +104,7 @@ export function createScreenplays(db,write,book){
       return [issue,links[i]?.changed?'The chapter approval changed. Choose a current passage or unlink this scene.':'']
         .filter(Boolean).map(reason=>({index:i,reason}));
     });
-    return {...row,links,decisions,problems,boards:scriptBoards(db,p,row.id),prior:decision?.id??null,chosen:decision?.action==='use'?decision.revision:null};
+    return {...row,links,decisions,problems,boards:scriptBoards(db,p,row.id),plays:scriptPlays(db,p,row.id),prior:decision?.id??null,chosen:decision?.action==='use'?decision.revision:null};
   }
   function save(p,input){
     const {id,parent,fork,title,scenes}=normalize(input);

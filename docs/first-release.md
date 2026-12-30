@@ -5740,7 +5740,15 @@ Choose **Review the crew brief** to rehearse with six specialists. The script su
 
 Save the storyboard and open its **Screenplay** link to return to the highlighted lines. The script lists boards by scene under **Saved shot boards** when you reopen it. Each board retains its original script choice. A linked scene also keeps its chapter passage, so you can follow the same moment from the book.
 
-Scripts and shot links are additive in Studio schemas 239 and 240. Older Studio software needs its own pre-upgrade backup.
+### Give the player a choice in the same scene
+
+Choose **Make this scene playable** beside the film action. If you highlight words first the button changes to **Make these lines playable**. You can copy part of the excerpt into the opening, clue or action fields. Choose the last detail the player needs before control changes hands.
+
+**Ask the scene crew** shows the screenplay heading and the selected words. Private notes and other scenes stay out. **Develop a new choice** starts on. Give the team both actions and outcomes to keep, or let them propose a pair. Review the scope and the six assignments. Try **Start after Skip**, choose a path, and check the later consequence. Save as a proposal for a separate review. Choosing the script never approves the game.
+
+A changed production choice or linked passage stops new requests, handoffs and first saves from that excerpt. Once saved the adaptation has its own history. It keeps a link to the original words and, for an adaptation of a book, the original passage. Under **Playable adaptations** on the script you can open the first and latest takes. Later edits to either medium leave the other intact.
+
+Scripts and their shot and playable scene links are additive in Studio schemas 239 through 241. Older Studio software needs its own pre-upgrade backup.
 
 ### Find in this story
 

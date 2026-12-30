@@ -47,7 +47,7 @@ function production({current:c,url},e){
 export function screenplayPage({base,project,screenplay},e){
   const {url,current:c,source,next,choice,first}=screenplay;
   const config={url,current:c&&{id:c.id,title:c.title,version:c.version,scenes:c.scenes,links:c.links,
-    boards:c.boards,prior:c.prior,chosen:c.chosen,latest:c.latest},source,next,choice,first};
+    boards:c.boards,plays:c.plays,prior:c.prior,chosen:c.chosen,latest:c.latest},source,next,choice,first};
   const older=c&&c.id!==c.latest;
   return `<div class="ms script-desk" data-screenplay="${e(JSON.stringify(config))}">
     ${shelf(screenplay,base,e)}
@@ -106,9 +106,11 @@ export function screenplayPage({base,project,screenplay},e){
         </div>
         ${c&&c.chosen===c.id?`<div class="sc-tools sc-to-film" data-sc-to-film>
           <a class="action" data-sc-film target="_blank" rel="noopener" hidden></a>
+          <a class="quiet" data-sc-play target="_blank" rel="noopener" hidden></a>
           <small data-sc-film-note></small>
         </div>`:''}
         ${c?.boards.length?'<details data-sc-boards hidden></details>':''}
+        ${c?.plays.length?'<details data-sc-games hidden></details>':''}
         <div data-sc-editor>
           <label>Scene heading<input data-sc-heading dir="auto" maxlength="${limits.heading}" placeholder="INT. FERRY TERMINAL – NIGHT"></label>
           <div class="sc-tools sc-compose" role="group" aria-label="Add to script">

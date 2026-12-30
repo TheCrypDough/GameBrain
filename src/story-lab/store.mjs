@@ -3,6 +3,8 @@ import {filmPlan,filmStamp,millis,verifiedFilm} from './film.mjs';
 import {forecast,sceneFields,rubric,storyChecks,storyShots} from './scene.mjs';
 import {directLocation,locationFor,saveLocation,stageChoices} from './location.mjs';
 import {sceneDiscussion} from './scene-discussion.mjs';
+import {readScriptSelection} from '../screenplay/shots.mjs';
+import {playOrigin,playPath,savePlayOrigin} from '../screenplay/play.mjs';
 import {choiceOrigin,previousChoice} from './continuation.mjs';
 
 export const beatSchema=`
@@ -150,7 +152,9 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
     return save(p,{id,parent:key,scene:take.scene,fact},selection);
   }
   function save(p,data,selection,beforeInsert,afterInsert){
-    exact(data,['id','parent','fact','scene','passage','after']);
+    exact(data,['id','parent','fact','scene','passage','after','path']);
+    if(data.path!==undefined&&(data.parent!==null||data.after!==undefined||data.passage||data.fact))
+      throw new StudioError('Start a separate playable scene for these lines.');
     if(data.after!==undefined&&(data.parent!==null||data.passage||data.fact))
       throw new StudioError('Start a separate proposal after the chosen action.');
     const id=validId(data.id),parent=data.parent===null?null:validId(data.parent);
@@ -165,12 +169,13 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
       project(p);
       const previous=parent?open(p,parent):null;
       const location=selection?directLocation(library.places.rooms,p,selection):previous?.location??null;
-      const pin=data.passage??(parent?pinFor(parent):null);
+      const script=data.path===undefined?null:readScriptSelection(db,p,data.path);
+      const pin=script?.chapter?.pin??data.passage??(parent?pinFor(parent):null);
       const passage=pin===null?null:manuscript.passage(p,pin);
       const prior=db.prepare('SELECT * FROM beat_take WHERE id=?').get(id);
       if(prior){
         if(prior.project_id!==p||prior.parent!==parent||prior.content!==content||prior.fact!==fact||prior.fact_version!==fv||
-          previousChoice(db,id)!==(data.after??null)||
+          previousChoice(db,id)!==(data.after??null)||playPath(db,p,id)!==data.path||
           !samePassage(pin,pinFor(id))||JSON.stringify(location)!==JSON.stringify(locationFor(db,id)))stale();
         return open(p,id);
       }
@@ -183,6 +188,7 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
       db.prepare('INSERT INTO beat_take VALUES (?,?,?,?,?,?,?,?,?)').run(id,p,story,version,parent,fact,fv,content,now());
       if(pin)db.prepare('INSERT INTO beat_passage VALUES(?,?,?,?)').run(id,pin.decision,pin.start,pin.end);
       if(after)db.prepare('INSERT INTO beat_continuation VALUES (?,?,?)').run(id,after.review,after.arm);
+      if(script)savePlayOrigin(db,id,script);
       saveLocation(db,id,location);
       afterInsert?.();
       return open(p,id);
@@ -291,5 +297,6 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
       JOIN beat_take b ON b.project_id=d.project_id AND 'beat.'||b.id=d.subject AND b.version=d.version
       WHERE d.project_id=? AND d.mission_id=?`).get(p,mission);
   }
-  return {open,save,review,list,independentChoices,history,board,sources,origin,related,approved,currentApproval,print,place,locations,direct,discussion,missionTake,continuedFrom};
+  return {open,save,review,list,independentChoices,history,board,sources,origin,related,approved,currentApproval,print,place,locations,direct,discussion,missionTake,continuedFrom,
+    scriptOrigin:(p,take)=>playOrigin(db,p,take.story)};
 }

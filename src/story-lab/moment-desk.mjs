@@ -263,7 +263,8 @@ export function mountDesk(loadWalk,connectCrew,connectOpening,exampleScene){
       const response=await fetch(form.action,{method:'POST',body,headers:{Accept:'application/json'},redirect:'error'});
       const result=await response.json();
       if(!response.ok){
-        feedback.textContent=(response.status===409&&fields.namedItem('after')?'Check the earlier choice and approval in a new tab. Save a draft file to keep your edits.':
+        feedback.textContent=(response.status===409&&fields.namedItem('path')?'Check the screenplay and its chapter approval in a new tab. Save a draft file to keep these lines.':
+          response.status===409&&fields.namedItem('after')?'Check the earlier choice and approval in a new tab. Save a draft file to keep your edits.':
           response.status===409?'This draft was saved in another tab. Compare it before starting a new one.':
           response.status===401?'Sign in again in a new tab.':result.error||'Check your entries.')+' Your lines are still here.';
         return;
