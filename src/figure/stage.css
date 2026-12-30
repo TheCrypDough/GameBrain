@@ -11,6 +11,12 @@
 .ac.film-stage .fs-mic [data-fs-mic-tip] { color:#c8d7d2; font-size:.87rem; margin-bottom:0 }
 .ac.film-stage .fs-mic [data-fs-take-name] { display:block; width:100% }
 @media(max-height:540px){.ac.film-stage .fs-mic canvas {max-height:29dvh}}
+.ac.film-stage .fs-pass { min-width:0; margin:.7rem 0; padding:.7rem .8rem; background:#24221e; border-left:2px solid #eeb769; overflow-wrap:anywhere }
+.ac.film-stage .fs-pass summary { color:#ffda9a; font-weight:650 }
+.ac.film-stage .fs-pass select { width:100%; max-width:100%; margin:.4rem 0 }
+.ac.film-stage .fs-pass label { display:block; min-width:0 }
+.ac.film-stage .fs-pass .ac-links { flex-wrap:wrap; margin-block:.4rem }
+.ac.film-stage .fs-pass p { line-height:1.4; margin:.45rem 0; color:#f3eada; font-size:.94rem }
 .film-stage .fs-board { min-width:0; padding:.7rem .8rem; margin:.6rem 0; border-left:2px solid #92e7c9; background:#171f1e; overflow-wrap:anywhere }
 .film-stage .fs-board-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.45rem; margin-bottom:.45rem }
 .film-stage .fs-board-row a { min-width:0; color:#bdf9e4; font-weight:650 }

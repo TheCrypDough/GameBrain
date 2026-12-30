@@ -33,7 +33,7 @@ export function cutReviewPath(take,cut,discussion){
 function reference(reels,p,{take,cut},lab){
   try{
     const {version,passage}=lab.approved(p,take,cut.review);
-    reels.opening(p,passage,cut);
+    reels.opening(p,passage,cut,take);
     return {version};
   }catch(error){
     if(!(error instanceof StudioError))throw error;
@@ -112,7 +112,8 @@ function view(store,p,{take,cut}){
   const {board,version,review,frame}=cut;
   const opening=store.storyMovies.opening(p,take,review,cut);
   const {scene,version:number}=store.storyLab.approved(p,take,review);
-  const entry=store.chapterReels.get(p,board,version).choices[opening.shot-1];
+  const entry=opening.stage?{clip:true,from:frame-opening.offset,sound:opening.sound}:
+    store.chapterReels.get(p,board,version).choices[opening.shot-1];
   const selected=entry.picture??entry;
   const effect=entry.effect&&entry.effect.at<=opening.offset?entry.effect:null;
   const media=selected.clip?'Footage · source F'+(selected.from+opening.offset):selected==='card'?'Written card':'Still';

@@ -108,7 +108,8 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     const locations=store.landscapes.history(p).rows.map(row=>store.landscapes.open(p,row.id));
     if(plan.site&&!locations.some(v=>v.id===plan.site.id))locations.unshift(store.landscapes.open(p,plan.site.id));
     const sites=locations.map(({id,title,version,data})=>({id,title,version,site:siteFor({id,data})}));
-    return page(response,render({project,lead,record,reference,plan,panel,team,models,start,standby,sites,
+    return page(response,render({project,lead,record,reference,plan,panel,
+      plays:record&&reference?store.screenplays.stagePlays(p,reference.board,store.storyLab):null,team,models,start,standby,sites,
       recordable:!!libraryFiles?.retainRecording,
       voices:libraryFiles?shots.voices(p):[],
       plates:libraryFiles?store.motion.images(p).map(({id,title,label})=>({id,title,label})):[],

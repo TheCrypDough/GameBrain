@@ -19,6 +19,29 @@ const undo=[],redo=[];
 let plan=structuredClone(setup.plan),partner=setup.partner,clock=stageTime(plan),film=setup.film;
 let frame=0,selected=-1,draw,playing=false,raf,dirty=false,busy='',leaving=false,pending;
 const selectedShot=()=>plan.shots[selected];
+const handoff=el('pass'),takeMenu=el('pass-take');
+function offerPlay(){
+  if(!takeMenu)return;
+  const option=takeMenu.selectedOptions[0],link=el('pass-link');
+  const path=base+'/story-lab/'+option.value;
+  el('pass-source').href=path;
+  link.removeAttribute('href');
+  link.hidden=true;
+  el('pass-note').textContent=dirty?'Save the new camera edit before choosing a handoff.':
+    busy||playing?'Pause on the last picture before the choice.':
+    !film?'Render this stage scene to connect the choices.':
+    !film.pinned?'Pin this movie to the project again.':'Keep frames 0–'+frame+' · '+((frame+1)/24).toFixed(2)+' seconds. Review both paths before saving.';
+  if(dirty||busy||playing||!film?.pinned)return;
+  link.href=path+'/cut?'+new URLSearchParams({board:setup.reference.board,version:film.id,review:option.dataset.review,frame});
+  link.textContent='Review cut at F'+frame+' ↗';
+  link.hidden=false;
+}
+if(handoff){
+  handoff.ontoggle=()=>{
+    if(handoff.open){stop();video.pause();availability();}
+  };
+  if(takeMenu)takeMenu.onchange=offerPlay;
+}
 const button=(name,flag)=>{el(name).disabled=!!busy||flag;};
 const current=()=>({plan,lead,partner,frame});
 offerSettings(root,()=>{
@@ -155,6 +178,7 @@ function availability(){
   const s=selectedShot(),local=frame-clock.shots[selected].start;
   const full=plan.shots.length>=maxShots,remaining=maxDuration-clock.frames;
   dirty=JSON.stringify(settings())!==original;
+  offerPlay();
   el('status').textContent=busy||`${dirty?'Unsaved · ':''}${clock.width} × ${clock.height} · 24 fps · ${(clock.frames/24).toFixed(2)} s · ${partner?'Two performances':'Solo'}`;
   for(const node of all('performer'))node.disabled=!!busy;
   for(const node of all('jump'))node.disabled=!!busy;
@@ -351,6 +375,7 @@ if(board){
 }
 function paint(force=false){
   followBoard();
+  if(handoff?.open&&!playing)offerPlay();
   const {interval,local}=frameAt(plan,frame);
   const changed=selected!==interval.index;
   selected=interval.index;
@@ -412,7 +437,7 @@ function hear(start,end){
   let tick;
   try{tick=lines.clock(start,end);}
   catch{stop();fail('Enable sound in this browser to hear the line.');return;}
-  playing=true;play.textContent='Pause';
+  playing=true;play.textContent='Pause';offerPlay();
   function step(){
     if(!playing)return;
     const n=Math.floor(tick());
@@ -699,6 +724,11 @@ try{
   draw=preview({figures:partner?[lead.data,partner.data]:[lead.data],plan},canvas,.75);
 }catch{disableMonitor();}
 tab(setup.panel);strip();paint(true);root.inert=false;
+if(handoff&&/^#story-frame-\d{1,3}$/u.test(location.hash)){
+  handoff.open=true;
+  seek(Number(location.hash.slice('#story-frame-'.length)));
+  handoff.scrollIntoView({block:'center'});
+}
 if(location.hash==='#saved-scenes'){
   const list=el('history').closest('details');list.open=true;list.scrollIntoView();
 }

@@ -150,8 +150,9 @@ export function cutPage({root,projectId,take,cut,opening,trial,films,available,s
   const gap=seconds(Math.abs(frame-trial.frame))+(trial.frame<frame?' earlier':' later');
   const total=2*(scene.reaction+scene.payoff);
   const story=root+'/story-lab/'+take.id;
-  const board=root+'/content/storyboards/'+cut.board+'/1/reel?print='+asset.id+'#film';
-  const compare=passage&&root+'/manuscript/'+passage.revision+'/compare?board='+cut.board+'&amp;take='+take.id+
+  const board=opening.stage?root+'/actors/'+opening.stage.take+'/stage/'+opening.stage.id+'#story-frame-'+frame:
+    root+'/content/storyboards/'+cut.board+'/1/reel?print='+asset.id+'#film';
+  const compare=!opening.stage&&passage&&root+'/manuscript/'+passage.revision+'/compare?board='+cut.board+'&amp;take='+take.id+
     '&amp;frame='+frame+'&amp;review='+cut.review+'&amp;print='+asset.id;
   const play=id=>root+'/revisions/'+id+'/play';
   const controls=saved?`<a class="action" href="${play(saved)}">Open this playable cut</a>`:
@@ -167,7 +168,7 @@ export function cutPage({root,projectId,take,cut,opening,trial,films,available,s
     <nav aria-label="Cut navigation">${compare?`<a href="${compare}">← Compare</a>`:''}
       <a href="${board}">${compare?'':'← '}Original movie</a><a href="${story}">Take ${version}</a></nav>
     <header>
-      <p class="ms-kicker">Playable cut · Private review</p>
+      <p class="ms-kicker">Playable cut · Private review${opening.stage?' · Film stage · Scene '+opening.stage.number:''}</p>
       <h1 dir="auto">${e(scene.title)}</h1>
     </header>
     <div class="ms-screening">
