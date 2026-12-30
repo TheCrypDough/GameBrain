@@ -314,5 +314,7 @@ form.onsubmit=async event=>{
     sending=get('edit').disabled=false;
   }
 };
-focusStep(0);
+const requested=steps.findIndex(step=>location.hash==='#beat-'+step.key);
+focusStep(Math.max(0,requested));
+if(requested>=0)get('title').scrollIntoView({block:'center'});
 get('edit').disabled=false;

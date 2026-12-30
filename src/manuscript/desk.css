@@ -183,6 +183,7 @@
 .ms :is(input,textarea)::placeholder { color:#a8aa9f; opacity:1 }
 .ms :disabled { opacity:.55; cursor:default }
 .ms #adapt { scroll-margin-top:1.2rem }
+.ms .ms-reader textarea.ms-measure { box-sizing:border-box; visibility:hidden; position:absolute; left:0; top:0; min-height:0; height:1px; border:0; overflow:hidden }
 .ms .ms-reader { margin-top:.75rem; color:var(--muted) }
 .ms .ms-reader textarea { background:var(--panel); height:clamp(15rem,48vh,38rem); border-color:var(--rule) }
 .ms .ms-quote { font-size:1.12rem; margin:.75rem 0; padding:.25rem .85rem; border-left:2px solid var(--source); overflow:auto; max-height:15rem }

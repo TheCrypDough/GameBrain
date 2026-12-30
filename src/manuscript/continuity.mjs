@@ -344,5 +344,8 @@ export function createContinuity(db,write,open){
     const receipt=createHash('sha256').update(JSON.stringify([p,medium,references,words])).digest('hex');
     return {words,changed,receipt};
   }
-  return {save,decide,reviseTogether,desk,eligible,packet,preview};
+  function forSearch(p){
+    return new Map([...state(p).byPick.values()].map(x=>[x.id,x.issue?'Check again':'In use']));
+  }
+  return {save,decide,reviseTogether,desk,eligible,packet,preview,forSearch};
 }

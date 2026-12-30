@@ -428,6 +428,9 @@
     ['Start with a moment', 'Name what changes. A beat can be an idea or point to a particular chapter version.', '[data-ol-title]'],
     ['Test a reveal', 'Choose what needs to happen first. Move the reveal earlier and check what the audience can know.', '[data-ol-needs]'],
     ['Keep both paths', 'Save this order. From a saved outline, save an alternative and compare the two. This leaves all chapter approvals where they are.', '.ol-save button']]);
+  if (find('[data-story-finder]')) add('Track a detail across the story', [
+    ['Look for a repeated detail', 'Try a name or a short phrase. Search uses the words you entered, ignoring case. Add earlier versions to see what changed.', '[data-story-finder] input[type=search]'],
+    ['Follow a source', 'A chapter can have an approved version and a newer draft. Check the label. The link opens the original occurrence in another tab.', '[data-sf-kind] a, [data-story-finder] select']]);
   if (find('[data-ct-together]')) add('Review linked changes', [
     ['Start with the cause', 'Compare your new motive with the one in use. Select the first clue you want to carry forward. You can leave other links paused.', '[data-ct-include]:enabled'],
     ['Follow the effect', 'Read the proposed clue and payoff in order. Keep the earlier wording or revise it. Private notes and the exact pinned passage stay with each link.', '[data-ct-line-editor]:not([hidden]) textarea, [data-ct-impact]'],

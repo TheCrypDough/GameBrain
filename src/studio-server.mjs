@@ -420,6 +420,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./director/desk.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/beat.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/outline.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./manuscript/find.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/continuity.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/desk.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/draft.css', import.meta.url), 'utf8') + '\n' +

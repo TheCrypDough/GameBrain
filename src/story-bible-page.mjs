@@ -119,6 +119,7 @@ export function storyBiblePage(model) {
     <h1>Story bible</h1>
     <p>Choose what must stay true across scenes, shots and player choices.</p></div>
     <nav class="row" aria-label="Story bible">
+      <a href="${base}/manuscript/find" target="_blank" rel="noopener">Find in this story ↗</a>
       <a href="${base}/story-lab">Story lab</a>
       ${current?`<a href="#choose">${model.selected?'Edit scope':'Add a fact'}</a>`:`<a href="${path}">Current version · ${latest}</a>`}
       ${current && arranged.length?`<a href="${path}/check">Check continuity</a>`:''}

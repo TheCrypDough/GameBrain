@@ -1215,7 +1215,7 @@ export function launchClipPage(view){
 }
 
 export function manuscriptPage(view) {
-  return layout(view.continuity?'Continuity':view.impact?'Review affected work':view.chapterMap?'Chapter map':view.reading?'Reading copy':view.pitch?'Plan with the team':'Manuscript',manuscriptContent(view,e),'studio');
+  return layout(view.finder?'Find in this story':view.continuity?'Continuity':view.impact?'Review affected work':view.chapterMap?'Chapter map':view.reading?'Reading copy':view.pitch?'Plan with the team':'Manuscript',manuscriptContent(view,e),'studio');
 }
 export function chapterReelPage(view) {
   return layout('Film rehearsal',reelContent(view,e),'studio');
@@ -5277,6 +5277,7 @@ export function storyboardListPage(project, boards, brief, plan) {
   const path = storyboardPath(project.id);
   return layout('Storyboards', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
       <h1>Storyboards</h1><p>${e(project.title)}</p>
+      <a href="${base}/manuscript/find" target="_blank" rel="noopener">Find in this story ↗</a> ·
       <a href="${base}/content/director">Review a Director sequence</a></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Sequences</h2>
       ${boards.length ? `<ul class="index">${boards.map(board => `<li><a href="${path}/${e(board.id)}">${e(board.title)}</a>
@@ -5498,6 +5499,7 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
     <button class="quiet">${label}</button></form>`;
   const allFootage = selected.shots.length && selected.shots.every(shot => shot.video);
   return layout(selected.title, `<div class="hero"><a class="back" href="${base}">← Storyboards</a><h1>${e(selected.title)}</h1>
+      <a href="${projectPath(project.id)}/manuscript/find" target="_blank" rel="noopener">Find in this story ↗</a>
       ${street?`<p><a href="${projectPath(project.id)}/street/${street.street}#film">Street set · v${street.version}</a> · Camera directions on board v1, filmed shots on v2</p>`:''}
       ${beat?`<p><a href="${projectPath(project.id)}/story-lab/${beat.take}">Story lab · Source take ${beat.version}</a> · First staged on board v1</p>`:''}
       <p>${e(cutFormats[selected.format])} · Version ${selected.version}</p><p class="prose">${e(selected.intent)}</p>

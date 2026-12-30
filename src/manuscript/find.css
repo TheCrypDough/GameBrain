@@ -1,0 +1,35 @@
+.ms.sf { max-width:63rem; margin-inline:auto; overflow-wrap:anywhere }
+.sf header { margin:2rem 0 1.4rem }
+.sf h1 { margin:.4rem 0; font-size:clamp(2rem,4vw,3.4rem); line-height:1.1; letter-spacing:-.035em }
+.sf h2 { font-size:clamp(1.35rem,3vw,1.9rem); line-height:1.2 }
+.sf [role=search] { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,1fr) auto; align-items:end; gap:.4rem 1rem }
+.sf label { margin:0; display:grid; gap:.45rem; min-width:0 }
+.sf [role=search] :is(select,input[type=search],button) { width:100%; min-width:0; font-size:1rem; min-height:48px; margin:0 }
+.sf button { min-height:44px }
+.sf [role=search] button { padding-inline:1.75rem }
+.sf [role=search] .sf-history { display:flex; align-items:center; min-height:44px; grid-column:1/-1; gap:.65rem; cursor:pointer }
+.sf .sf-history input { width:1.2rem; height:1.2rem; min-height:0; margin:0; accent-color:var(--source) }
+.sf .sf-scope { max-width:70ch; margin:0; color:var(--muted); font-size:.95rem }
+.sf #matches,.sf .sf-empty { margin-top:2rem; border-top:1px solid var(--rule); padding-top:.65rem; scroll-margin-top:1.5rem }
+.sf dt,.sf h3 { color:var(--source); font-weight:650; margin:1rem 0 .5rem }
+.sf dd { margin:0 }
+.sf .sf-group { margin-top:1.5rem }
+.sf #matches h2 { margin-bottom:.25rem }
+.sf #matches nav { display:flex; flex-wrap:wrap; margin:0; gap:.1rem 1.15rem }
+.sf #matches nav a,.sf .sf-again { display:inline-flex; align-items:center; min-height:44px }
+.sf #matches > p { margin:.25rem 0; color:var(--muted) }
+.sf #find,.sf .sf-group { scroll-margin-top:1rem }
+.sf h3 span { color:var(--muted); font-size:1rem; margin-inline-start:.4rem }
+.sf ol { list-style:none; padding:0; margin:.55rem 0 }
+.sf li a { display:block; padding:1rem 0; border-top:1px solid var(--rule); color:var(--ink); text-decoration:none }
+.sf li a:hover strong,.sf li a:focus-visible strong { color:var(--accent); text-decoration:underline; text-underline-offset:.25em }
+.sf .sf-credit,.sf .sf-pages { display:flex; align-items:baseline; gap:.25rem 1rem; justify-content:space-between; flex-wrap:wrap }
+.sf .sf-credit span,.sf small { font-size:.9rem; color:var(--muted) }
+.sf li p { margin:.5rem 0 .25rem; font:1.15rem/1.55 Georgia,serif; color:inherit }
+.sf mark { color:#101811; background:#a7e6c9; border-radius:.1em }
+.sf .sf-pages { align-items:center; border-top:1px solid var(--rule); padding-top:1rem }
+@media(max-width:37rem){
+  .sf [role=search] { grid-template-columns:minmax(0,1fr) auto; gap:.7rem }
+  .sf #matches h2 { padding-inline-end:3rem }
+  .sf [role=search] label:first-child { grid-column:1/-1 }
+}

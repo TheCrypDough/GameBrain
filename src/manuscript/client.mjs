@@ -24,8 +24,19 @@ const range=/^#words-(\d{1,5})-(\d{1,5})$/u.exec(location.hash);
 if(range&&area.hasAttribute('data-body')){
   const start=Number(range[1]),end=Number(range[2]);
   if(start<end&&end<=area.value.length&&area.value.slice(start,end).isWellFormed()){
+    // A programmatic selection doesn't scroll inside a readonly textarea.
+    // Measure the same wrapped lines without touching the saved source.
+    const measure=area.cloneNode(false);
+    measure.removeAttribute('data-body');
+    measure.classList.add('ms-measure');
+    measure.style.width=area.clientWidth+'px';
+    measure.value=area.value.slice(0,start+1);
+    area.after(measure);
+    const y=measure.scrollHeight-parseFloat(getComputedStyle(measure).paddingBottom);
+    measure.remove();
     area.focus({preventScroll:true});
     area.setSelectionRange(start,end);
+    area.scrollTop=y-area.clientHeight/2;
     area.scrollIntoView({block:'center'});
   }
 }

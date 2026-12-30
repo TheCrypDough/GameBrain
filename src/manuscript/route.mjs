@@ -19,7 +19,7 @@ import {comparePassage} from './compare.mjs';
 import {tourMiniature} from '../first-hour.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map|continuity|outlines)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|impact|pitch|drafts|writers))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
+export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map|continuity|outlines|find)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|impact|pitch|drafts|writers))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
 const passageFormFields=['id','decision','start','end'];
 
 // Keep the approved chapter and its editable text independent of the pitch.
@@ -89,6 +89,14 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     return redirect(response,'/studio/projects/'+book.start(input)+'/manuscript/'+input.id);
   }
   const project=store.project(p);
+  if(blank==='find'){
+    if(query.size||!get&&request.method!=='POST')throw new StudioError('Use Find in this story.');
+    response.setHeader('Cache-Control','private, no-store');
+    const fields=get?null:await formData(request,2048,['q','scope'],['archive','page']);
+    check();
+    const finder=get?{}:book.find(p,{page:'1',...fields});
+    return page(response,render({project,root,base,finder}));
+  }
   if(blank==='outlines')return serveOutlines(p,project,root,base,tools);
   if(blank==='continuity')return serveContinuity(p,project,root,base,tools);
   if(op==='writers')return serveWriterRoom(p,revision,tools);

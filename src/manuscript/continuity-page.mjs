@@ -187,6 +187,7 @@ export function continuityPage({root,base,project,continuity:v},e){
   const revise=row?.id===latest?.id;
   return `<div class="ms ct" data-ct data-endpoint="${url}" data-decision="${e(JSON.stringify(pick))}">
     <nav aria-label="Continuity"><a href="${base}">← Manuscript</a>
+      <a href="${base}/find" target="_blank" rel="noopener">Find in this story ↗</a>
       <a href="${base}/map">Chapter map</a><a href="${root}/bible">Story bible</a>
       <a href="${root}">${e(project.title)}</a></nav>
     <div class="ct-top"><div><p class="ms-kicker">Writer’s desk</p><h1>Continuity</h1></div>

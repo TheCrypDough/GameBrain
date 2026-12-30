@@ -23,6 +23,9 @@ const tools={
   ],
   Write:[
     ['manuscript','Manuscript','author chapter book novel draft write adapt'],
+    ['manuscript/find','Find in this story','search clues passages names outlines continuity story bible boards shot choices'],
+    ['manuscript/continuity','Continuity','author guidance character voice motivation clue payoff point of view'],
+    ['manuscript/outlines','Outlines','structure plot alternate beats dependencies'],
     ['manuscript/map','Chapter map','book chapters structure outline links impact'],
     ['manuscript/reading','Reading copy','export book epub html'],
     ['bible','Story bible','canon narrative worldbuilding character continuity'],
