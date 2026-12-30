@@ -93,16 +93,23 @@ export function pieceWork(db,write,{row,id,startingPiece}){
     const rows=db.prepare(details+filter+' AND w.rowid<? ORDER BY w.rowid DESC LIMIT 25').all(...params,after);
     return {rows:rows.slice(0,24).map(describe),before:rows.length>24?rows[23].id:null,older:before!==null};
   }
-  function evidence(owner,chosen,link){
+  function resolve(owner,chosen,link){
     const found=db.prepare(details+' WHERE p.project_id=? AND o.lineage=? AND p.version<=? AND w.id=?')
       .get(owner,chosen.lineage,chosen.version,id(link));
     if(!found)throw new StudioError('Choose a saved editor version from this piece.',404);
-    const saved=describe(found);
+    return found;
+  }
+  function evidence(owner,chosen,link){
+    const saved=describe(resolve(owner,chosen,link));
     return {...saved,settings:settingsFor(db,saved),label:saved.title===saved.label?saved.title:saved.title+' · '+saved.label};
   }
   function compare(owner,key,first,second){
     const chosen=row(owner,key);
     return [first,second].map(link=>evidence(owner,chosen,link));
   }
-  return {list,keep,back,evidence,compare};
+  function source(owner,key,link){
+    const found=resolve(owner,row(owner,key),link);
+    return {...describe(found),take:found.take};
+  }
+  return {list,keep,back,evidence,compare,source};
 }

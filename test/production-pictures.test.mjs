@@ -1,0 +1,166 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID as uuid} from 'node:crypto';
+import {chromium} from 'playwright-core';
+import {firstAction} from '../src/cels/study.mjs';
+import {pictureFor} from '../src/production/picture.mjs';
+import {studio} from './fixtures/scene-studio.mjs';
+import {firstOutput} from '../src/production/plan.mjs';
+import {fromPiece} from '../src/production/starters.mjs';
+
+const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+
+test('a silent scene preserves both performances without dialogue, sound or personal notes',()=>{
+  const beat={speaker:'nod',listener:'lean',offset:5,lag:3,span:24,power:80};
+  const plan={title:'Private title',shots:[],a:{},b:{},sound:{a2:{version:'private',at:11,beat}},balance:'a',
+    cues:[{text:'Private line'}],site:{id:'private',clock:0},style:{look:'Private look',step:1}};
+  const cast=['Private A','Private B'].map(name=>({data:{name}}));
+  const picture=pictureFor({filmStage:{open:()=>({cast,plan})}},{kind:'scene',project:'test'});
+  assert.doesNotMatch(JSON.stringify(picture),/private|sound|cues|balance/iu);
+  assert.deepEqual(picture.plan.acting,{
+    a:[{move:'nod',peak:16,span:24,power:.8}],b:[{move:'lean',peak:19,span:24,power:.8}]
+  });
+  assert.equal(plan.sound.a2.beat,beat);
+});
+
+async function pictures(t){
+  const {store,p,other,send,origin,accessKey}=await studio(t);
+  const {production,cels,filmStage,levels}=store;
+  const {work}=production;
+  const plan=production.save(p,{id:uuid(),parent:null,vision:'Private story notes.',
+    outputs:[{...firstOutput('game'),name:'The lookout',action:'Two friends at a plaza. Two shots. A 6 second anime scene.'},
+      {...firstOutput('film'),name:'Private film'}]});
+  const [piece,otherPiece]=plan.outputs;
+  const latest=()=>work.list(p,piece.id).rows[0];
+  const drawing=(title,fps,hold)=>{
+    const clip=firstAction(fromPiece(store,p,piece.id,'cels'));
+    clip.name=title;clip.fps=fps;
+    clip.poses=clip.poses.slice(0,4);
+    for(const pose of clip.poses){pose.hold=hold;pose.note='Private dialogue';}
+    work.keep(p,'drawing',{production:piece.id,previous:null,workflow:null,id:uuid(),clip},
+      (body,token)=>cels.save(p,body,token));
+    return latest();
+  };
+  const scene=(title,light)=>{
+    const {plan,a,b}=fromPiece(store,p,piece.id,'stage');
+    plan.title=title;
+    if(light)plan.light=light;
+    const preview=b?{a,b}:{a};
+    work.keep(p,'scene',{production:piece.id,id:uuid(),partner:b?'stand-in':null,preview,plan},
+      (body,token)=>filmStage.firstScene(p,null,body,token));
+    return latest();
+  };
+  const level=genre=>{
+    const {data}=fromPiece(store,p,piece.id,'levels',genre);
+    data.title='Private level';
+    work.keep(p,'level',{production:piece.id,previous:null,workflow:null,id:uuid(),copied:null,sources:[],data},
+      (body,token)=>levels.save(p,body,token));
+    return latest();
+  };
+  const path='/studio/projects/'+p+'/production/'+plan.id+'/'+piece.id;
+  const link=(a,b)=>origin+path+'?compare='+a.id+'&with='+b.id+'#compare-saves';
+  return {p,other,work,piece,otherPiece,path,link,send,origin,accessKey,scene,level,drawing};
+}
+
+test('picture previews only expose the linked visual version within the selected plan',async t=>{
+  const {p,other,work,piece,otherPiece,path,send,drawing,scene,level}=await pictures(t);
+  const rows=[drawing('Private pose',12,3),scene('Private scene'),level('quest'),level('life')];
+  for(const row of rows){
+    const url=path+'/picture?work='+row.id;
+    const response=await send(url);
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('Cache-Control'),/no-store/);
+    const data=await response.json();
+    assert.equal(data.kind,row.kind);
+    assert.doesNotMatch(JSON.stringify(data),/private|dialogue|Studio lead|Studio partner|Studio guest/i);
+    if(data.plan)assert.ok(!['sound','cues','balance','title'].some(key=>Object.hasOwn(data.plan,key)));
+    assert.equal((await send(url.replace(piece.id,otherPiece.id))).status,404);
+    assert.equal((await send(url.replace(p,other))).status,404);
+    assert.equal((await send(url+'&work='+row.id)).status,400);
+    assert.notEqual((await send(url,undefined,false)).status,200);
+    assert.equal((await send(path+'/picture?work='+row.versionId)).status,404);
+  }
+  assert.deepEqual(work.list(p,piece.id).rows,rows.reverse());
+});
+
+test('compare motion by time or progress and inspect six maps on a phone',{skip:!chrome,timeout:60000},async t=>{
+  const {p,work,piece,link,origin,accessKey,scene,level,drawing}=await pictures(t);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  ui.setDefaultTimeout(10000);
+  const errors=[];
+  ui.on('pageerror',e=>errors.push(e.message));
+  const el=s=>ui.locator(s),at=k=>el('[data-view-'+k+']');
+  const labels=()=>at('label').allTextContents();
+  const slide=async(k,n)=>at(k).evaluate((node,n)=>{node.value=n;node.dispatchEvent(new Event('input'));},n);
+  await ui.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  async function compare(a,b){
+    await ui.goto(link(a,b));
+    await ui.waitForFunction(()=>document.querySelectorAll('[data-view-frame][data-ready]').length===2||
+      !!document.querySelector('[data-view-status]')?.textContent);
+    assert.equal(await at('status').textContent(),'');
+    assert.equal(await el('.pp-screens a').first().getAttribute('href'),a.href);
+    assert.equal(await el('.pp-screens a').last().getAttribute('href'),b.href);
+    assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  const first=drawing('Start',8,2),second=drawing('Longer',12,6);
+  await compare(first,second);
+  assert.equal(await at('scrub').getAttribute('max'),'23');
+  await slide('scrub',12);
+  assert.deepEqual(await labels(),['Pose 4 of 4 · Frame 8 / 8','Pose 3 of 4 · Frame 13 / 24']);
+  await at('progress').check();
+  assert.deepEqual(await labels(),['Pose 3 of 4 · Frame 5 / 8','Pose 3 of 4 · Frame 13 / 24']);
+  await el('[data-side="1"]').tap();
+  assert.equal(await at('frame').first().isVisible(),false);
+  await el('[data-view-step="1"]').tap();
+  await el('[data-side="both"]').tap();
+  assert.equal(await at('scrub').inputValue(),'13');
+  await slide('scrub',23);
+  assert.match((await labels())[0],/8 \/ 8$/);
+  await at('play').tap();
+  await ui.waitForFunction(()=>Number(document.querySelector('[data-view-scrub]').value)<23);
+  await el('#compare-saves>summary').tap();
+  await ui.waitForFunction(()=>document.querySelector('[data-view-play]').textContent==='Play');
+  const day=scene('First light'),night=scene('Amber','amber');
+  await compare(day,night);
+  await slide('scrub',90);
+  assert.match((await labels())[0],/Shot 2 of 2 · Frame 91/);
+  assert.ok(await el('canvas[role=img]').first().evaluate(c=>c.toDataURL().length>4000));
+  await el('#compare-saves').evaluate(n=>n.scrollIntoView({block:'start'}));
+  await ui.waitForFunction(()=>{
+    const floating=document.querySelector('.gb-coach:not([data-dock=off])');
+    if(!floating)return true;
+    const a=floating.getBoundingClientRect(),b=document.querySelector('[data-views]').getBoundingClientRect();
+    return a.bottom<=b.top||a.top>=b.bottom||a.right<=b.left||a.left>=b.right;
+  });
+  await el('[data-side="split"]').tap();
+  await slide('wipe',35);
+  await at('expand').tap();
+  await el('dialog[open] [data-view-scrub]').waitFor();
+  assert.equal(await at('scrub').inputValue(),'90');
+  assert.ok(await el('.pp-monitor').first().evaluate(n=>{
+    const r=n.getBoundingClientRect(),b=document.querySelectorAll('.pp-monitor')[1].getBoundingClientRect();
+    return r.x===b.x&&r.y===b.y&&r.width===b.width&&r.height===b.height&&getComputedStyle(n).clipPath.includes('65%');
+  }));
+  await ui.keyboard.press('Escape');
+  await el('details>[data-views]').waitFor();
+  assert.equal(await at('scrub').inputValue(),'90');
+  assert.equal(await at('wipe').inputValue(),'35');
+  assert.ok(await at('expand').evaluate(n=>document.activeElement===n));
+  await compare(level('shooter'),level('stealth'));
+  assert.deepEqual(await labels(),['Arena layout','Patrol routes']);
+  assert.equal(await at('time').isVisible(),false);
+  await compare(level('quest'),level('voxel'));
+  assert.deepEqual(await labels(),['Quest map','Island from above']);
+  await compare(level('life'),level('scroll'));
+  await slide('column',40);
+  assert.deepEqual(await labels(),['Starting rooms','Tiles 41–64']);
+  await ui.route('**/picture?work='+second.id,r=>r.abort());
+  await ui.goto(link(first,second));
+  await at('time').waitFor();
+  assert.match((await labels())[1],/unavailable/);
+  assert.equal(await at('scrub').getAttribute('max'),'7');
+  assert.equal(work.list(p,piece.id).rows.length,10);
+  assert.deepEqual(errors,[]);
+});

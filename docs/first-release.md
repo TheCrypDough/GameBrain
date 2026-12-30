@@ -5962,6 +5962,16 @@ Try this private brief.
 6. **Record a test** against a specific revision, pinned Library asset or named outside build. Describe the setting, the result and what to protect or change. The log shows the latest report for each milestone and retains earlier reports. A new version starts without test results. A device report or distribution receipt records what the owner saw. Official revision reviews and release decisions still happen separately.
 7. **Give another agent a brief** downloads a local JSON file. **Exercise only** contains the format, version, general exercise, checks and roles. **Include my creative brief** adds the entire vision and the selected piece’s fields, which can mention other work. Inspect the file before sharing. Neither packet bundles project files, test notes, provider settings or messages.
 
+### Compare two saves
+
+Open one piece and choose a starter. An editor can open with a camera setup, drawing exercise or level layout based on that piece. Review the controls and make your own changes. Leave **Keep this save with the piece** checked to add a shortcut to this exact version. Clear it for a separate save. Editing a production plan keeps earlier work in reach.
+
+In **Compare two saves**, select **Before** and **Now**. Choose **Both** to inspect them together or **Expand** to work with more room. **Wipe** slides one picture over the other when the proportions match. The life sim’s responsive room view uses side by side comparison. Drag the timeline, play or step one frame at a time. The faster frame rate sets the shared clock. The shorter version holds its last frame. **Match progress** aligns the first and last frames when the timings differ.
+
+The comparison shows silent 3D staging and body language, cel animation and level layouts. Follow a title to the original editor for lip sync, sound or live gameplay. Named settings appear below the pictures. Compare shots and drawings by their position in each version. Recording a test of a specific save keeps that version with the observation even after the next edit.
+
+Schema 251 adds links to saved scenes, drawings and levels. Back up Studio and its managed assets before updating. An older client needs its matching backup.
+
 Schema 118 adds production history, piece identities, linked projects and observations to the Studio database. [Production tests](../test/production.test.mjs) exercise the 117 upgrade, retry and conflict handling, cross-project checks, exact evidence, private exports and browser handoff to the team. Real headset, phone, native engine, large-population and store validation require their own evidence.
 
 ## Shared world
