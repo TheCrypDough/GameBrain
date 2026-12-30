@@ -39,13 +39,20 @@ export async function questFiles(take){
     defaultFaces:Object.fromEntries(Object.entries(replies).map(([cue,row])=>[cue,row[3]])),
     expressions:Object.fromEntries(Object.keys(moods).map(key=>[key,key==='still'?[0,0,0]:faceTarget(key)]))
   };
-  // Save the 24 fps jaw curve once per recording, even if an actor uses
+  // Save the 24 fps speech curves once per recording, even if an actor uses
   // it for several moments. Only a game with spoken replies needs this.
   for(const {event,clip} of take.sounds?.actions??[]){
     if(!event.startsWith('say-'))continue;
     const file='cue-'+(clip+1)+'.wav';
     profile.speech??={};
     if(profile.speech[file])continue;
+    const motion=take.sounds.lips?.[clip];
+    if(motion){
+      profile.speech[file]=motion.opening;
+      profile.widths??={};
+      profile.widths[file]=motion.width??[];
+      continue;
+    }
     const bytes=Buffer.from(take.sounds.clips[clip],'base64');
     profile.speech[file]=stereoGaps(new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength));
   }

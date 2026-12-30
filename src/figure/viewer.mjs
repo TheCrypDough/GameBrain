@@ -98,7 +98,7 @@ export function viewer(canvas){
     span=top+(data.motion==='jump' ? .45 : data.motion==='run' ? .17 : .09);
     target=span*.463;
   }
-  function draw(data,{time,yaw,pitch,zoom,guides,ink,shift=0,rise=0,sprite=false,portrait=false,jaw},size,transparent=false){
+  function draw(data,{time,yaw,pitch,zoom,guides,ink,shift=0,rise=0,sprite=false,portrait=false,jaw,lipWidth=1},size,transparent=false){
     const w=size?.w??Math.max(1,Math.round(canvas.clientWidth*Math.min(2,devicePixelRatio)));
     const h=size?.h??Math.max(1,Math.round(canvas.clientHeight*Math.min(2,devicePixelRatio)));
     if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false);
@@ -107,6 +107,7 @@ export function viewer(canvas){
     key.color.setHex(main);key.intensity=intensity;rim.color.setHex(rimColor);rim.intensity=rimLevel;
     mixer.setTime(Math.min(time,clip.duration-.000001));
     if(jaw!==undefined){
+      rig.lipFrame.scale.set(...mouth.frame(lipWidth));
       rig.opening.scale.set(...mouth.opening(jaw));
       rig.lower.position.set(...mouth.position(jaw));
       rig.lower.scale.set(...mouth.lower(jaw));

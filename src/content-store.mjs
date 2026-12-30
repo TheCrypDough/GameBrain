@@ -2,6 +2,7 @@ import {readShots,fps as landscapeFps} from './landscape/shots.mjs';
 import {joinStore,trimLinks} from './joins/store.mjs';
 import {screenplaySequence,cutScript} from './screenplay/sequence.mjs';
 import {stageTime} from './figure/stage.mjs';
+import {speechWindow,frameMarks} from './figure/stage-voice.mjs';
 import {filmedDialogue} from './figure/stage-subtitles.mjs';
 import { randomUUID } from 'node:crypto';
 import { maxBlenderFrames } from './blender-runner.mjs';
@@ -204,6 +205,19 @@ export function createContentStore(db, write, project, storyboards, library, can
     FROM project_library_version p JOIN library_version v ON v.id = p.version_id
     JOIN library_asset a ON a.id = v.asset_id WHERE p.project_id = ? AND lower(v.filename) LIKE '%.blend'
   `;
+  function voiceTiming(projectId, selection) {
+    const {take,start,count} = library.voiceExcerpts.window(projectId,selection);
+    const row = db.prepare(`${completedVoice} AND j.id IN (SELECT render_id FROM library_render WHERE version_id = ?)
+      AND j.result ->> '$.voice.provider' = 'kokoro' AND j.result ->> '$.audio.sha256' = ?`)
+      .get(projectId, take.version_id, take.sha256);
+    if (!row) return;
+    const { articulation } = JSON.parse(row.result);
+    if (articulation !== undefined && (typeof articulation !== 'string' || !/^[.pfuosaen]{1,288}$/u.test(articulation))) {
+      throw new StudioError('Reopen the selected voice take and check its timing.', 409);
+    }
+    const window=speechWindow(articulation,start,count);
+    return window && {...window,count};
+  }
   function blenderSource(projectId, versionId) {
     const source = db.prepare(`${blenderVersions} AND v.id = ?`).get(projectId, versionId ?? '');
     if (!source) throw new StudioError('Pin the .blend file version to this project before using it.', 409);
@@ -436,6 +450,7 @@ export function createContentStore(db, write, project, storyboards, library, can
   }
 
   return {
+    voiceTiming,
     blenderSources(projectId) {
       return db.prepare(`${blenderVersions} ORDER BY a.title, v.created_at DESC`).all(projectId);
     },
@@ -552,16 +567,9 @@ export function createContentStore(db, write, project, storyboards, library, can
         AND j.result ->> '$.audio.sha256' = ?`).get(projectId, take.version_id, take.sha256);
       if (row && row.script !== line) throw new StudioError('This voice take was made for different words. Check the line or choose a new recording.', 409);
     },
-    voiceArticulation(projectId, take) {
-      const row = db.prepare(`${completedVoice} AND j.id IN (SELECT render_id FROM library_render WHERE version_id = ?)
-        AND j.result ->> '$.voice.provider' = 'kokoro' AND j.result ->> '$.audio.sha256' = ?`)
-        .get(projectId, take.version_id, take.sha256);
-      if (!row) return;
-      const { articulation } = JSON.parse(row.result);
-      if (articulation !== undefined && (typeof articulation !== 'string' || !/^[.pfuosaen]{1,288}$/u.test(articulation))) {
-        throw new StudioError('Reopen the selected voice take and check its timing.', 409);
-      }
-      return articulation;
+    voiceArticulation(projectId,take) {
+      const timing=voiceTiming(projectId,take);
+      return frameMarks(timing,0,timing?.count);
     },
     soundTakes(projectId) {
       return db.prepare(`${completedSound} ORDER BY j.created_at DESC, j.rowid DESC LIMIT 48`).all(projectId).map(renderRecord);

@@ -28,12 +28,14 @@ export async function projectVoice(p,action,{store,libraryFiles,request,response
   };
   validate();
   const bytes=await loadVoice(store.filmStage,p,libraryFiles,version);
-  validate();
+  const take=validate();
   if(bytes.length<hz/5)throw new StudioError('Use a recording at least a tenth of a second long.');
   // Preview and save read the same immutable pin. The digest also detects
   // a change in the decoder output in between. Never accept replacement PCM.
   const digest=createHash('sha256').update(bytes).digest('hex');
   if(!keep){
+    const timing=store.content.voiceTiming(p,take);
+    if(timing)response.setHeader('X-GameBrain-Mouth',timing.offset+'.'+timing.marks);
     response.setHeader('X-GameBrain-Recording',digest);
     response.setHeader('Content-Type','application/octet-stream');
     response.setHeader('Content-Disposition','attachment; filename="reading.pcm"');

@@ -50,13 +50,14 @@ export function replyBooth({root,q,game,monitor,budget,assign,feedback,pause,ori
   const base=root.dataset.project;
   let session,take,saving=false,cue,words,edge,playing=false;
   let first=0,last=0,limit=0,bars,frame;
-  let borrowing=false,source;
+  let borrowing=false,source,timing;
   const library=q('library');
   const voices=projectReadings({q,base,origin,report,words:()=>words,
-    receive(pcm,receipt,old){
+    receive(pcm,receipt,old,mouth){
+      timing=mouth;
       source=receipt;
       const note=pcm.length===hz*60?'First 60 seconds. ':'';
-      finish(pcm,note+'Select the line and check the performance. The original stays pinned.');
+      finish(pcm,note+(mouth?'Speech timing available. Try the line with the face.':'Select the line and check the performance.')+' The original stays pinned.');
       if(old&&old.end<=pcm.length)select(old.start/step,Math.ceil(old.end/step));
     }
   });
@@ -161,7 +162,7 @@ export function replyBooth({root,q,game,monitor,budget,assign,feedback,pause,ori
   }
   function begin(fromLibrary){
     if(dialog.open||root.inert||saving||take||session)return;
-    borrowing=fromLibrary;source=null;
+    borrowing=fromLibrary;source=timing=null;
     if(document.hidden)return;
     cue=q('cue').value;
     if(!singleLine(game,cue)){feedback(priceHint);q('share-price').focus();return;}
@@ -197,7 +198,7 @@ export function replyBooth({root,q,game,monitor,budget,assign,feedback,pause,ori
     if(playing){quiet();return;}
     if(!take||saving)return;
     playing=true;hear.textContent='Stop playback';
-    const ok=await monitor.tryTake(selection(),'say-'+cue);
+    const ok=await monitor.tryTake(selection(),'say-'+cue,timing,bounds()[0]);
     if(!ok&&playing){quiet();report('Enable browser audio or download the selected WAV.');}
   };
   root.addEventListener('gb-quest-voice',({detail})=>{
@@ -221,7 +222,7 @@ export function replyBooth({root,q,game,monitor,budget,assign,feedback,pause,ori
   redo.onclick=()=>{
     if(saving)return;
     quiet();take=bars=null;
-    source=null;mode();
+    source=timing=null;mode();
     report(borrowing?'Choose another recording. Your draft is unchanged.':'Take discarded. Your earlier assignment is unchanged.');
     (borrowing?q('readings'):start).focus();
   };

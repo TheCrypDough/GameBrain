@@ -1,4 +1,4 @@
-import {stereoGaps} from '../figure/stage-voice.mjs';
+import {lineMotion} from '../figure/stage-voice.mjs';
 import {listenForActions} from './film.mjs';
 
 // The project provides verified stereo PCM. Copy samples directly to avoid
@@ -25,7 +25,7 @@ function unpack(encoded){
 
 const players=new WeakMap();
 export const playerFor=root=>players.get(root);
-export function actionMonitor(root,load,message){
+export function actionMonitor(root,load,message,shape){
   const get=id=>root.querySelector('[data-cue-'+id+']');
   const power=get('power'),caption=get('now'),show=get('captions');
   const voices=new Map(),clips=new Map();
@@ -41,10 +41,11 @@ export function actionMonitor(root,load,message){
     const elapsed=()=>Math.max(0,context.currentTime-start);
     const read=()=>{
       const n=Math.floor(elapsed()*24);
-      return frames[n]??0;
+      return frames.opening[n]??0;
     };
+    const width=()=>frames.width?.[Math.floor(elapsed()*24)]??100;
     reading={voice,preview};
-    root.dispatchEvent(new CustomEvent('gb-quest-voice',{detail:{preview,cue,read,elapsed}}));
+    root.dispatchEvent(new CustomEvent('gb-quest-voice',{detail:{preview,cue,read,width,elapsed}}));
   }
   function release(voice){
     if(!reading||reading.voice!==voice)return;
@@ -122,7 +123,7 @@ export function actionMonitor(root,load,message){
     }
     await context.resume();
   }
-  async function listen(one,event='preview',take=null){
+  async function listen(one,event='preview',take=null,timing,startAt=0){
     if(document.hidden)return;
     if(one!=null&&voices.has('preview')){stop();return;}
     stop();const at=turn,preview=one!=null;
@@ -138,7 +139,7 @@ export function actionMonitor(root,load,message){
         if(at!==turn)return;
         const clip=pcm(context,data);
         if(preview?rehearsal:actions.some(a=>a.clip===id&&a.event.startsWith('say-')))
-          motion.set(clip,stereoGaps(new DataView(data)));
+          motion.set(clip,(!take&&shape?.(id,new DataView(data)))||lineMotion(new DataView(data),timing,startAt));
         ready.set(id,clip);
       }
       message('');
@@ -174,7 +175,7 @@ export function actionMonitor(root,load,message){
       hear([currentLine]);
     },
     stop,
-    tryTake:(data,event)=>listen('local',event,data),
+    tryTake:(data,event,timing,start)=>listen('local',event,data,timing,start),
     preview:listen,
     endRehearsal(){if(rehearsal){stop();message('');}},
     assign(rows){
@@ -190,8 +191,8 @@ export function actionMonitor(root,load,message){
 export function playSounds(root){
   const area=root.querySelector('[data-lv-sounds]');
   if(!area)return;
-  const {clips,actions}=JSON.parse(area.dataset.lvSounds);
+  const {clips,actions,lips}=JSON.parse(area.dataset.lvSounds);
   area.remove();
   const say=text=>{root.querySelector('[data-cue-now]').textContent=text;};
-  actionMonitor(root,i=>unpack(clips[i]),say).assign(actions);
+  actionMonitor(root,i=>unpack(clips[i]),say,i=>lips?.[i]).assign(actions);
 }

@@ -18,11 +18,11 @@ export function replyPose(figure,face){
 export function portrait(canvas,cast){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let monitor,prior='',frame=0,revision=0,failed=false;
-  let active='',read=null,redraw;
+  let active='',read=null,width,redraw;
   const trial=canvas.hasAttribute('data-q-try-face');
   canvas.closest('[data-lv-game]').addEventListener('gb-quest-voice',({detail})=>{
     if(detail.preview!==trial||!active||failed||detail.read&&detail.cue!==active)return;
-    read=detail.read;
+    read=detail.read; width=detail.width;
     redraw?.();
   });
   reduced.addEventListener('change',()=>redraw?.());
@@ -57,9 +57,9 @@ export function portrait(canvas,cast){
         if(turn!==revision)return;
         const time=reduced.matches||face==='still'?peak/24:Math.min(peak/24,Math.max(0,now-start)/1000);
         const speaking=read&&!reduced.matches;
-        const jaw=speaking?read()/100:0;
+        const jaw=speaking?read()/100:0,lipWidth=speaking?width()/100:1;
         try{
-          monitor.draw(take,{time,yaw:role==='keeper'?-9:9,pitch:3,zoom:2.5,portrait:true,guides:false,jaw},
+          monitor.draw(take,{time,yaw:role==='keeper'?-9:9,pitch:3,zoom:2.5,portrait:true,guides:false,jaw,lipWidth},
             {w:280,h:280},true);
           canvas.hidden=false;
           if(time<peak/24||speaking)frame=requestAnimationFrame(draw);
