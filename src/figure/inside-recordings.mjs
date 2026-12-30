@@ -1,3 +1,4 @@
+import {tableRead} from './inside-table.mjs';
 import {cueNames,cueKeys,linePin,sameLine} from './inside-voice.mjs';
 import {sampleRate,perFrame} from './stage-voice.mjs';
 import {soundtrack} from './inside-player.mjs';
@@ -41,6 +42,20 @@ export function voiceDesk(spec,{el,changed,pause,busy}){
   function sounds(){
     return Object.fromEntries(current().map(key=>[key,entries.get(key).clip]));
   }
+  const table=tableRead(spec,{el,busy,
+    halt(){pause();silence();},
+    pinned:(key,job)=>matching(key)?.job===job,
+    async keep(key,pin,info,job,before){
+      const clip=await load(pin,key);
+      if(busy()||playbook!==before||!sameLine(playbook,key,pin))return false;
+      if(!names.has(pin.version)){
+        names.set(pin.version,info.label);
+        list.add(new Option(info.label,pin.version));
+      }
+      entries.set(key,{pin,clip,job});part.value=key;
+      choose();changed();return true;
+    }
+  });
   function silence(){
     ticket++;
     sample.stop();
@@ -85,7 +100,7 @@ export function voiceDesk(spec,{el,changed,pause,busy}){
   }
   function sync(next){
     if(!next||next.slot!==playbook?.slot||JSON.stringify(next.talk)!==JSON.stringify(playbook?.talk))reset();
-    playbook=next;
+    playbook=next;table.sync(next);
     panel();
   }
   function choose(){
@@ -116,12 +131,12 @@ export function voiceDesk(spec,{el,changed,pause,busy}){
   list.onchange=()=>{reset();panel();};
   inspect.onclick=refresh;
   box.ontoggle=()=>{
-    if(!box.open)silence();
+    if(!box.open){silence();table.pause();}
     else if(!loaded)void refresh();
   };
   play.onclick=async()=>{
     if(busy()||!playbook?.talk||play.disabled)return;
-    reset();pause();
+    reset();pause();table.pause();
     const request=ticket,key=part.value;
     try{
       const pin=linePin(playbook,key,list.value);
@@ -147,11 +162,11 @@ export function voiceDesk(spec,{el,changed,pause,busy}){
     entries.delete(part.value);choose();changed();
     message.textContent='This line will appear as text only.';
   };
-  for(const action of ['play','skip','restart','back'])el(action).addEventListener('click',silence);
-  window.addEventListener('blur',silence);
+  for(const action of ['play','skip','restart','back'])el(action).addEventListener('click',()=>{silence();table.pause();});
+  window.addEventListener('blur',()=>{silence();table.pause();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)silence();});
   window.addEventListener('pagehide',event=>{silence();if(!event.persisted)sample.close();});
-  return {sync,silence,sounds,lines,
+  return {sync,silence(){silence();table.pause();},sounds,lines,
     changed(){return restoring||JSON.stringify(spec.lines)!==JSON.stringify(lines());},
     clear(){entries.clear();choose();},
     async restore(){

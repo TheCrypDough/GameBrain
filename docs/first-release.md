@@ -437,6 +437,14 @@ A scene holds 1–12 shots at 24 fps, 3–240 frames each, up to 24 seconds tota
 
 On a host with movie rendering enabled, render a private MP4. **Start rough cut** creates one editable clip per camera shot using cumulative boundaries. Each clip includes the rendered dialogue. Add captions, music or effects there. **Source scene** returns to the saved cameras and exact takes. Save another version to keep the earlier edit. You can make a film without a game.
 
+### Record both performers in one local session
+
+Complete a conversation in **Make it playable → Talk to a character**. Open **Cast recordings → Make a local table read**. Use a host with Kokoro or eSpeak NG, FFmpeg, voice storage and Library storage. Enable Render for the Voice and Narration Specialist in this project. Pick the partner and player voices and their pace. Review the four lines.
+
+In approval mode, prepare the mission and open it in a new tab. Approve when the words, voices and pace are right. Automatic mode queues the four local performances when you submit. If the host has dispatch off, the work waits. **Check for takes** on the original tab. Listen and select **Pin and use this take** for each recording you want. This attaches it to the draft and pins it in the project Library. The game still needs a private build. A changed line or actor can’t inherit the earlier performance.
+
+If the editor closed, the mission can reopen the four lines and original scene in a fresh copy. Save your other choices before leaving the editor. You can also pick an earlier reading in a saved revision of that scene.
+
 ### Let both characters speak during play
 
 Open **Make it playable → Talk to a character** on a two-person scene. Finish a conversation or try the example. Under **Cast recordings**, choose the first meeting, the player’s promise, the reply if pressed or the return. Pick a WAV or MP3 pinned to this project. **Listen**, check the words and speaker, then **Use this take**. You can voice just one part. Each line takes up to 24 seconds of audio. A recording from a completed Studio voice job must match its original text. An uploaded file needs your own listening check.

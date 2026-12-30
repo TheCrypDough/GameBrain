@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { createWebBuilds } from '../src/web-build.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createOllamaBackend } from '../src/ollama-runner.mjs';
 import { createLmStudioModel } from '../src/lm-studio-model.mjs';
@@ -104,7 +105,8 @@ async function studio(t, useScript = false) {
   });
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText, voice });
   const accessKey = randomUUID();
-  const server = createStudioServer({ store, runner, accessKey, libraryFiles, reviewMedia });
+  const webBuilds = createWebBuilds({storageDirectory:join(root,'builds')});
+  const server = createStudioServer({ store, runner, accessKey, libraryFiles, reviewMedia, webBuilds });
   let clock = Date.now();
   const worker = createMissionWorker({ missions: store.missions, runner, clock: () => clock });
   let browser;
@@ -394,6 +396,154 @@ async function stageReading({ store, project, base, page, origin, send, path, id
     assert.ok(!(await (await send(path+'/'+id)).text()).includes(href));
   };
 }
+
+test('an automatic table read queues only the four local renders under its original scope',async t=>{
+  const {store,project,base,send,scope}=await studio(t);
+  const {coverage}=await import('../src/figure/stage.mjs');
+  const plan=coverage(true);
+  const scene=store.filmStage.firstScene(project,null,{id:randomUUID(),partner:'stand-in',plan});
+  const path=base+'/actors/'+scene.take+'/stage/'+scene.id+'/inside';
+  const catalog=await (await send(path+'?audio=table')).json();
+  const id=catalog.choices[0].id;
+  const actor={id,pace:'measured'};
+  const submit=body=>send(path+'?audio=cast',{data:JSON.stringify(body)});
+  const body={scopeId:scope('mission'),requestId:randomUUID(),slot:'b',partner:actor,player:actor,
+    talk:{name:'Fisher',greeting:'Any news?',choice:'I will go.',fallback:'Wait.',return:'Take this.',gate:'none'}};
+  assert.equal((await submit({...body,requestId:[body.requestId]})).status,400);
+  assert.equal((await submit({...body,player:{...actor,pace:'invented'}})).status,409);
+  assert.equal((await submit({...body,talk:{...body.talk,secret:'Hold this.'}})).status,400);
+  const first=(await (await submit(body)).json()).id;
+  const previous=store.missions.details(project,first);
+  assert.equal(previous.state,'draft');
+  const current=scope('yolo');
+  assert.equal((await submit({...body,requestId:randomUUID()})).status,409);
+  assert.throws(()=>store.missions.authorize(project,first,'mission',previous.reviewKey));
+  const second=(await (await submit({...body,scopeId:current,requestId:randomUUID()})).json()).id;
+  const ready=store.missions.details(project,second);
+  assert.equal(ready.state,'ready');
+  assert.equal(ready.tasks.length,4);
+  assert.ok(ready.tasks.every(t=>t.action==='render'&&t.agent_id===voiceSpecialist.id));
+  assert.equal(store.filmStage.voices(project).length,0);
+  assert.equal(store.missions.auditions.recent(project).length,0);
+});
+
+test('one private table read records both local actors and lets the creator keep matching takes',
+  {skip:!chrome||(!espeak&&!process.env.GAMEBRAIN_TEST_KOKORO_PYTHON),timeout:180000},async t=>{
+  const {store,root,project,base,send,scope,finish,browse,origin,cookie,neural}=await studio(t,true);
+  const {coverage,shot}=await import('../src/figure/stage.mjs');
+  const plan={...coverage(true),shots:[shot('stage',36),shot('a',29),shot('b',32)]};
+  const film=store.filmStage.firstScene(project,null,{id:randomUUID(),partner:'stand-in',plan});
+  const scene=base+'/actors/'+film.take+'/stage/'+film.id+'/inside';
+  const talk={name:'June',gate:'right',greeting:'There’s an empty seat on that boat. My sister should be in it.',
+    fallback:'No. I won’t tell you where she’s hiding.',choice:'I’ll stay and signal her.',
+    return:'Two short flashes. She’ll know it’s me. Here’s the key.'};
+  const actor=id=>({id,pace:'steady'});
+  const fields={requestId:randomUUID(),slot:'a',talk,partner:actor(neural?'kokoro:af_sarah':'espeak:en-us'),
+    player:actor(neural?'kokoro:am_michael':'espeak:en-gb')};
+  const make=data=>send(scene+'?audio=cast',{data:JSON.stringify(data)});
+  const keep=data=>send(scene+'?audio=keep',{data:JSON.stringify(data)});
+  assert.equal((await make({...fields,scopeId:randomUUID()})).status,409);
+  fields.scopeId=scope('mission');
+  assert.equal((await make({...fields,player:actor('elevenlabs:test')})).status,409);
+  const page=await browse();
+  const errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:origin}]);
+  page.setDefaultTimeout(18000);
+  const at=k=>page.locator('[data-ip-'+k+']');
+  const word=k=>page.locator('[data-dialogue="'+k+'"]');
+  await page.goto(origin+scene);
+  await page.locator('[data-ip-mode=ready]').waitFor();
+  await at('visits').locator('summary').first().click();
+  await page.locator('[data-edit=speak]').check();
+  for(const [key,text] of Object.entries(talk)){
+    if(key==='gate')await word(key).selectOption(text);
+    else await word(key).fill(text);
+  }
+  await at('booth').locator('summary').first().click();
+  await at('table').locator('summary').first().click();
+  await at('partner').selectOption(fields.partner.id);
+  await at('player').selectOption(fields.player.id);
+  const creating=page.waitForRequest(r=>r.url().endsWith('?audio=cast'));
+  await at('record').click();
+  const submitted=JSON.parse(new URLSearchParams((await creating).postData()).get('data'));
+  fields.requestId=submitted.requestId;
+  assert.deepEqual(submitted,fields);
+  await at('mission').waitFor();
+  const path=await at('mission').getAttribute('href');
+  const id=path.split('/').at(-1);
+  const reopen=scene+'?table='+id;
+  await page.waitForFunction(()=>!document.querySelector('[data-ip-table-refresh]').disabled);
+  assert.equal((await (await make(fields)).json()).id,id);
+  assert.equal((await make({...fields,slot:'b'})).status,409);
+  assert.equal(store.missions.details(project,id).tasks.length,4);
+  assert.equal(store.filmStage.voices(project).length,0);
+  await word('return').fill('Changed while the crew was reading.');
+  await finish(path);
+  assert.equal(store.filmStage.voices(project).length,0);
+  assert.ok((await (await send(path)).text()).includes(reopen));
+  const read=await (await send(scene+'?reading='+id)).json();
+  assert.equal(read.readings.length,4);
+  assert.ok(read.readings.every(row=>row.job&&row.ms>0&&row.ms<=24000));
+  const first=read.readings[0];
+  const pick={id,key:first.key,job:first.job,slot:'a',who:first.who,line:first.line};
+  for(const patch of [{slot:'b'},{line:'Extra'},{who:'You'},{job:read.readings[1].job}])
+    assert.equal((await keep({...pick,...patch})).status,409);
+  await at('table-refresh').click();
+  const item=key=>at('reading="'+key+'"');
+  await item('return').locator('button').waitFor();
+  assert.match(await item('return').locator('button').innerText(),/Different/);
+  assert.ok(await item('return').locator('button').isDisabled());
+  await word('return').fill(talk.return);
+  const firstAudio=item('greeting').locator('audio');
+  await firstAudio.evaluate(async el=>{await el.play();el.pause();});
+  assert.ok(await firstAudio.evaluate(audio=>audio.duration>0));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  for(const {key} of read.readings){
+    const use=item(key).locator('button');
+    await use.click();
+    await page.waitForFunction(key=>document.querySelector('[data-ip-reading="'+key+'"] button').textContent==='In this draft',key);
+  }
+  assert.match(await at('spoken').innerText(),/4 of 4/);
+  assert.equal(store.filmStage.voices(project).length,4);
+  const pinned=await (await keep(pick)).json();
+  assert.equal(store.filmStage.voices(project).length,4);
+  assert.equal(Boolean(store.filmStage.articulation(project,pinned.version)),neural);
+  await at('prepare').click();
+  await at('build').locator('[name=label]').fill('Ferry voices');
+  await at('build').locator('[name=includeLines]').check();
+  await at('build').locator('button').click();
+  await at('download').waitFor();
+  await page.locator('[data-ip-mode=ready]').waitFor();
+  const revision=new URL(page.url()).searchParams.get('revision');
+  const html=await (await send(base+'/revisions/'+revision+'/play/export?format=html')).text();
+  for(const value of [project,film.take,id,pinned.version,first.job,first.voice,fields.partner.id,fields.scopeId])
+    assert.ok(!html.includes(value));
+  assert.ok(html.includes('data-slot="say-choice"'));
+  const saved=join(root,'performance.html');
+  await writeFile(saved,html);
+  await page.goto(origin+reopen);
+  await page.locator('[data-ip-mode=ready]').waitFor();
+  await item('choice').locator('audio').waitFor();
+  assert.equal(await word('choice').inputValue(),talk.choice);
+  const other=store.filmStage.firstScene(project,null,{id:randomUUID(),partner:'stand-in',plan});
+  const different=base+'/actors/'+other.take+'/stage/'+other.id+'/inside';
+  assert.equal((await send(different+'?reading='+id)).status,409);
+  await page.context().setOffline(true);
+  await page.goto(pathToFileURL(saved).href);
+  await at('skip').click();
+  await at('talk').click();
+  await at('repeat').waitFor();
+  await at('promise').click();
+  assert.equal(await at('line').innerText(),talk.choice);
+  await at('away').click();await at('talk').click();
+  await at('exchange').waitFor();
+  assert.equal(await at('line').innerText(),talk.return);
+  await at('away').click();
+  await at('right').click();await at('choose').click();await at('result').waitFor();
+  assert.deepEqual(errors,[]);
+});
 
 test('audition a specific screenplay cue with three specialists and keep the private draft out',
   { timeout: ollama ? 640000 : 125000 }, async t => {

@@ -473,7 +473,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'figure/atlas-client.mjs','figure/atlas-frame.mjs','figure/atlas.mjs',
   'figure/payoff-roles.mjs','figure/payoff-client.mjs',
   'figure/branch-client.mjs','figure/branch-rules.mjs','figure/branch-memory.mjs',
-  'figure/inside-voice.mjs','figure/inside-recordings.mjs',
+  'figure/inside-voice.mjs','figure/inside-recordings.mjs','figure/inside-table.mjs',
   'figure/inside-team.mjs','figure/inside-cast.mjs','figure/inside-editor.mjs','figure/inside-player.mjs','figure/inside-frame.mjs','figure/inside-talk.mjs','figure/inside-rules.mjs',
   'figure/visit-team-client.mjs','figure/game-client.mjs','figure/game-motion.mjs','figure/game-visit.mjs','figure/conversation.mjs','figure/game-scene.mjs','figure/game-garden.mjs',
   'figure/stage-review.mjs','figure/stage-options.mjs','figure/stage-effects.mjs','figure/stage-dialogue.mjs','figure/stage-design.mjs',
@@ -2575,7 +2575,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(filmStage){
           back='/studio/projects/'+filmStage[1]+(filmStage[2]?'/actors/'+filmStage[2]:'/content');
           return await serveFilmStage(filmStage,{request,response,store,query:url.searchParams,formData,page,filmPrinter,libraryFiles,webBuilds,
-            render:filmStagePage,insidePage,reply:canvasReply,pinRender,reviewMedia,check(){
+            render:filmStagePage,insidePage,reply:canvasReply,pinRender,reviewMedia,runner,dispatch:missionDispatch,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

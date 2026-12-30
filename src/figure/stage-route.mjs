@@ -1,4 +1,5 @@
 import {siteFor} from './stage-site.mjs';
+import {serveTable} from './inside-table-route.mjs';
 import {previewLine} from './inside-line-audio.mjs';
 import {loadVoice,stageAudio} from './stage-audio.mjs';
 import {inviteInside,sceneCrew,buildTeam} from './inside-crew.mjs';
@@ -48,12 +49,14 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     return speech(p,query.get('speech'),tools);
   const record=id?shots.open(p,take,id):null;
   if(inside){
+    if(query.has('reading'))return serveTable(tools,p,record,'read');
+    if(['cast','table','keep'].includes(query.get('audio')))return serveTable(tools,p,record,query.get('audio'));
     if(record?.cast.length===2&&query.size===1&&query.get('audio')==='line'&&request.method==='POST')return previewLine(tools,p);
     if(record?.cast.length===2&&query.size===1&&query.get('audio')==='list'&&request.method==='GET')
       return reply(response,{rows:libraryFiles?shots.voices(p):[]});
     if(record&&request.method==='POST'&&query.size===1&&query.get('crew')==='prepare')return inviteInside(tools,p,record);
     if(record&&request.method==='POST'&&!query.size)return buildInside(tools,p,record);
-    if(request.method!=='GET'||!record||query.size&&!(query.size===1&&(query.has('revision')||query.has('crew')||query.has('conversation')||query.get('cast')==='recent')))
+    if(request.method!=='GET'||!record||query.size&&!(query.size===1&&(query.has('revision')||query.has('crew')||query.has('conversation')||query.has('table')||query.get('cast')==='recent')))
       throw new StudioError('Open a saved Film stage scene.',404);
     if(query.has('cast'))return reply(response,{rows:store.workflowOutputs.castChoices(p)});
     const team=query.has('crew')?sceneCrew(store,p,record,query.get('crew')):null;
@@ -62,14 +65,16 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self' blob:; img-src blob:; media-src 'self'");
     const pack=tools.webBuilds?{previous,media:sceneMaterials(record),recent:shots.interactive(p,take,id)}:null;
+    const table=query.has('table')?store.missions.auditions.table.review(p,record,query.get('table')):null;
     const matching=query.get('conversation');
     if(matching!==null&&(!matching||record.cast.length!==2))throw new StudioError('Choose a two-person scene first.',404);
     const speaker=matching??team?.speaker??previous?.speaker;
     const castChoices=record.cast.length===2?store.workflowOutputs.castChoices(p,speaker):[];
     const settings=team?.settings??previous?.settings??firstPlay(record.plan);
+    if(table){settings.slot=table.slot;settings.talk=table.talk;}
     if(matching)settings.talk={...castChoices[0].words,gate:'none'};
     return page(response,tools.insidePage({base,url,record,pack,team:team??buildTeam(previous),settings,castChoices,speaker,
-      lines:team?.lines??previous?.lines}));
+      lines:team?.lines??previous?.lines,tableId:table?.id}));
   }
   let lead=record?.cast[0]??(take?shots.performer(p,take):shots.standIn('a'));
   if(request.method==='GET'){

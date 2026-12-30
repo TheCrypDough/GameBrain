@@ -401,7 +401,7 @@ test('a voiced meeting plays each exact response offline and travels into a bran
   await at('visits').locator('summary').first().tap();
   await page.locator('[data-edit=speak]').check();
   await at('example').tap();
-  await at('booth').locator('summary').tap();
+  await at('booth').locator(':scope > summary').tap();
   for(const [i,key] of cueKeys.entries()){
     await at('part').selectOption(key);
     await at('sample').selectOption(versions[i]);

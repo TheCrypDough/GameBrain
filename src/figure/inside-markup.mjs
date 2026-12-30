@@ -20,6 +20,9 @@ function branchEditor(settings,clock,e,side){
   </fieldset>`;
 }
 
+const paces=`<option value="measured">Measured</option><option value="steady" selected>Steady</option>
+  <option value="urgent">Urgent</option>`;
+
 function conversationPanel(pair,base,open){
   if(!pair)return '<p>To let the player talk to a character, add a second performer on Film stage and save a new scene.</p>';
   return `<details class="ip-team" data-ip-visits${open?' open':''}>
@@ -64,6 +67,30 @@ function conversationPanel(pair,base,open){
       <p>Talk, make the promise, step away and talk again. Try the other ending without talking. Restart clears the memory.</p>
       <details class="ip-record" data-ip-booth>
         <summary>Cast recordings <span data-ip-spoken></span></summary>
+        <details class="ip-table" data-ip-table>
+          <summary>Make a local table read</summary>
+          <p>Record all four lines in one mission. No voice service account needed.</p>
+          <p data-ip-available></p>
+          <a data-ip-table-access target="_blank" rel="noopener" href="${base}/missions?agents=1#scope" hidden>Set project permissions ↗</a>
+          <div data-ip-casting hidden>
+            <label><span data-ip-character>Character</span><select data-ip-partner></select></label>
+            <label>Character pace<select data-ip-partner-pace>${paces}</select></label>
+            <label>Your character<select data-ip-player></select></label>
+            <label>Your pace<select data-ip-player-pace>${paces}</select></label>
+            <details>
+              <summary>Review all four lines</summary>
+              <dl data-ip-rehearsal></dl>
+            </details>
+            <button type="button" class="ip-main" data-ip-record>Prepare table read</button>
+          </div>
+          <div class="ip-files">
+            <a data-ip-mission target="_blank" rel="noopener" hidden>Open mission ↗</a>
+            <button type="button" data-ip-table-refresh>Check for takes</button>
+          </div>
+          <p role="status" data-ip-session></p>
+          <label data-ip-library-reads hidden>Table reads for this scene<select data-ip-recent-reads></select></label>
+          <div data-ip-reads></div>
+        </details>
         <p>Each line can play a different voice. Leave a line as text to keep it silent.</p>
         <label>Line to perform<select data-ip-part>
           <option value="greeting">First meeting</option>
@@ -156,10 +183,10 @@ function packagePanel(base,url,scene,pack,e){
   </details>`;
 }
 
-export function insideContent({base,url,record,settings,pack,team,castChoices=[],speaker,lines},e){
+export function insideContent({base,url,record,settings,pack,team,castChoices=[],speaker,lines,tableId},e){
   const {id,cast,plan}=record;
   const clock=stageTime(plan);
-  const spec={source:url,base,figures:cast.map(r=>r.data),plan,settings,team,castChoices,speaker,lines};
+  const spec={source:url,base,figures:cast.map(r=>r.data),plan,settings,team,castChoices,speaker,lines,tableId};
   return `<section class="ip ip-studio" data-ip-editor data-ip="${e(JSON.stringify(spec))}">
     <header class="ip-top">
       <div><a href="${url}/${id}">← Film stage · Scene ${record.number}</a>
