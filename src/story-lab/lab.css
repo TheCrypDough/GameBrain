@@ -1,5 +1,31 @@
 /* A private rehearsal uses the packaged player. Keep both choices,
    the line and the timer next to the picture on a wide display. */
+.sl.jf { --sea:#9ee1cc;--source:var(--sea);max-width:76rem;margin-inline:auto;overflow-wrap:anywhere }
+.jf [hidden] { display:none!important }
+.jf .jf-choices,.jf .jf-review { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem clamp(1rem,3vw,2.6rem);margin:1.3rem 0 }
+.jf .jf-review { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) }
+.jf .jf-monitor { min-width:0 }
+.jf [data-join-review]:focus { outline:0 }
+.jf [data-join-position],.jf [data-join-label] { display:block;font:.88rem/1.5 var(--mono);margin:.55rem 0;color:var(--sea) }
+.jf [data-join-caption] { min-height:5rem }
+.jf [data-join-form] > p,.jf .jf-review > div:nth-child(2) > p { color:var(--muted);font-size:.94rem;line-height:1.5 }
+.jf [data-join-review] button { min-height:44px }
+.jf .jf-branch [data-join-at] { font-size:1.03rem }
+.jf video { width:100%;max-height:52vh;aspect-ratio:16/9;background:#090b0c;object-fit:contain }
+.jf [data-join-review] { border-top:1px solid var(--source);padding:1rem 0;scroll-margin:1rem;margin-block:1rem 3rem }
+.jf [data-join-position],.jf small { color:var(--source);font-variant-numeric:tabular-nums;line-height:1.5 }
+.jf [data-join-scrub] { width:100%;padding-inline:0;min-height:42px;accent-color:var(--source) }
+.jf .jf-choices section,.jf .jf-branch { border-top:1px solid var(--rule);padding:.8rem 0;min-width:0 }
+.jf .jf-branch { display:flex;flex-wrap:wrap;align-items:center;gap:.6rem }
+.jf .jf-branch button:first-child { flex-basis:100%;text-align:left;white-space:normal }
+.jf .jf-branch [aria-pressed=true] { color:var(--ink);border-color:var(--source);box-shadow:inset .2rem 0 var(--source) }
+.jf .sl-actions { align-items:center;flex-wrap:wrap }
+.jf .sl-actions label,.jf select,.jf a { max-width:100%;min-width:0 }
+.jf [data-join-caption] h3,.jf .jf-choices h2 { margin-top:.3rem }
+@media(max-width:54rem){
+  .jf .jf-choices,.jf .jf-review { grid-template-columns:minmax(0,1fr);gap:.5rem }
+  .jf video { max-height:32vh }
+}
 .sl-screening { max-width:70rem; margin:0 auto 4rem; overflow-wrap:anywhere }
 .sl-screening [hidden] { display:none !important }
 .sl-screening [data-film-sources] { margin:.8rem 0; border-top:1px solid var(--rule); padding:.5rem 0 }

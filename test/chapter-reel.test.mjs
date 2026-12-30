@@ -2472,6 +2472,98 @@ async function checkPlacedCut(ctx,{browser,context,phone,ordered,take,review,row
   await original.close();
 }
 
+test('join two approved path reels once, trim the other openings and keep each payoff on its own clock',
+  {skip:!live,timeout:120000},async t=>{
+  const ctx=await host(t);
+  const {base,p,q,origin,key,send,store,webBuilds,value,source,reels}=ctx;
+  const take=approved(ctx),{scene}=take,proof=take.reviews[0].id;
+  const route=base+'/story-lab/'+take.id+'/join';
+  const cue=(await pinNoise(ctx)).versionId;
+  async function print(arm,timing){
+    const board=store.chapterFilms.saveShort(p,{...value,id:uuid(),format:'landscape',
+      title:arm==='left'?'The signal':'An empty sea',picture1:scene.opening,picture2:scene[arm+'Reply'],picture3:scene[arm+'Later'],
+      frames1:String(timing[0]),frames2:String(timing[1]),frames3:String(timing[2])},[take.id,proof,arm].join('.'));
+    // Sound in the unused opening must not survive the cut.
+    const audio=arm==='left'?{cue1:cue,at1:1,level1:60,cue3:cue,at3:1,level3:60}:{cue2:cue,at2:2,level2:60};
+    const result=await send(base+'/content/storyboards/'+board+'/1/reel/render',{...cards,...audio});
+    assert.equal(result.status,303);
+    return reels.history(p,board)[0].versionId;
+  }
+  const left=await print('left',[13,16,12]);
+  assert.equal((await send(route)).status,200);
+  const right=await print('right',[24,21,11]);
+  const choice={left,right,review:proof,lead:'right'};
+  const url=route+'?'+new URLSearchParams(choice);
+  assert.equal((await send(url,false,false)).status,303);
+  assert.equal((await send(route,choice,false)).status,401);
+  assert.equal((await send(url.replace(p,q))).status,404);
+  for(const diff of [{review:uuid()},{lead:'middle'},{left:right},{left:right,right:left},{extra:'1'}])
+    assert.ok((await send(route,{...choice,...diff})).status>=400);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(10000);
+  const errors=[],get=selector=>page.locator(selector);
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key}});
+  await page.goto(origin+route);
+  await get('[data-join-form] .action').tap();
+  await page.getByText(/Opening from B · F23/u).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await get('[data-join-skip]').tap();
+  assert.ok((await get('[data-join-caption]').textContent()).includes(scene.reminder));
+  await get('[data-join-at="1"]').tap();
+  assert.equal(await get('[data-join-scrub]').inputValue(),'13');
+  assert.equal(await get('[data-join-caption] h3').textContent(),scene.leftReply);
+  await get('[data-join-end="2"]').tap();
+  assert.equal(await get('[data-join-scrub]').inputValue(),'45');
+  assert.equal(await get('[data-join-caption] h3').textContent(),scene.rightLater);
+  await page.waitForFunction(()=>document.querySelector('[data-join-review] video:not([hidden])').readyState>=2);
+  await get('select[name=lead]').selectOption('left');
+  assert.ok(await get('[data-join-review]').isHidden());
+  await get('select[name=lead]').selectOption('right');
+  await get('[data-make-movie]').tap();
+  await page.waitForURL('**/revisions/*/play',{timeout:49000});
+  const id=page.url().split('/').at(-2),desk=store.storyMovies.desk(p,id);
+  assert.equal(desk.frame,23);
+  assert.equal(desk.path.split('?')[0],'/story-lab/'+take.id+'/join');
+  assert.deepEqual(Object.fromEntries(new URL(desk.path,origin).searchParams),choice);
+  const saved=await send(route,choice);
+  assert.equal(saved.headers.get('location'),base+'/revisions/'+id+'/play');
+  const movie=page.frameLocator('.saved-movie iframe');
+  await movie.locator('#untimed').check();
+  await movie.locator('#start-film').tap();
+  await movie.locator('#skip-opening').tap();
+  await movie.getByRole('button',{name:scene.left,exact:true}).tap();
+  await movie.getByRole('button',{name:'Start over'}).waitFor();
+  const {build}=store.revisionWebBuild(p,id);
+  await webBuilds.verify(build);
+  assert.deepEqual([...(await filmOutcomes(build,webBuilds)).keys()],['s1-s2','s1-s3','s1-s3-wait']);
+  const media=new Map();
+  for(const item of build.files.filter(f=>f.path.endsWith('.mp4'))){
+    const file=join(source,'web-builds',build.id,item.path);
+    const report=await inspectMedia(file,{formatWhitelist:'mov'});
+    media.set(report.streams[0].frameCount,await soundWindow(file));
+  }
+  assert.deepEqual([...media.keys()].sort((a,b)=>a-b),[24,28,32]);
+  assert.ok(media.get(24)(1,21)<10);
+  assert.ok(media.get(28)(1,14)<10&&media.get(28)(19,24)>100);
+  assert.ok(media.get(32)(5,16)>100&&media.get(32)(23,30)<10);
+  const link=await page.getByRole('link',{name:'Download offline movie'}).getAttribute('href');
+  const exported=await send(link);
+  assert.equal(exported.status,200);
+  const offline=await exported.text();
+  for(const value of [take.id,proof,left,right,scene.secret,'/story-lab/','studioSource'])assert.ok(!offline.includes(value));
+  await page.goto(origin+url);
+  await get('[data-join-saved]').waitFor();
+  store.library.unpin(p,left);
+  assert.equal((await send(route,choice)).status,409);
+  assert.equal(store.storyMovies.desk(p,id).changed,'film');
+  assert.equal(store.storyLab.approved(p,take.id,proof).version,1);
+  assert.deepEqual(errors,[]);
+});
+
 test('review filmed endings on a phone, pack the exact reels and watch both outcomes with no connection',
   {skip:!live,timeout:process.env.GAMEBRAIN_TEST_ENDING_OPENBOT?360000:125000},async t=>{
   const ctx=await host(t,{recording:true,ending:true}),{base,origin,store,p,send,reels,value,key,root,source,dir,webBuilds}=ctx;

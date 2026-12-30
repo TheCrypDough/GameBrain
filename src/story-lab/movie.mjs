@@ -37,7 +37,9 @@ export async function movieReply({request,response,redirect},produce){
 // private link lives with the revision, outside the audience's web files.
 const key=parts=>createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 const source=(take,review,cut)=>key([take,review,cut.board,cut.version,...endingIds(cut)]);
-const link=(take,review,cut)=>cut?key([source(take,review,cut),cut.frame,...spotParts(cut)]):key([take,review]);
+const pairSource=(take,review,cut)=>['paths',take,review,cut.left,cut.right,cut.lead].join('.');
+const pairCut=cut=>cut?.kind==='paths';
+const link=(take,review,cut)=>pairCut(cut)?key(pairSource(take,review,cut)):cut?key([source(take,review,cut),cut.frame,...spotParts(cut)]):key([take,review]);
 export function createStoryMovies(db,write,lab,insertRevision,reels,director){
   const lookup=db.prepare(`SELECT r.id FROM revision r JOIN revision_web_build w ON w.revision_id=r.id
     WHERE r.project_id=? AND json_extract(w.build,'$.playableFilm.storyReview')=?`);
@@ -60,7 +62,12 @@ export function createStoryMovies(db,write,lab,insertRevision,reels,director){
       try{
         if(subject.startsWith('director.'))return director.desk(p,revision,subject,receipt);
         let take,review,cut;
-        if(subject.startsWith('cut.')){
+        if(subject.startsWith('paths.')){
+          const pieces=subject.split('.');
+          if(pieces.length!==6||!['left','right'].includes(pieces[5]))return;
+          [,take,review]=pieces;
+          cut={kind:'paths',left:pieces[3],right:pieces[4],lead:pieces[5]};
+        }else if(subject.startsWith('cut.')){
           ({take,cut}=parseCutSubject(subject));
           review=cut.review;
         }else{
@@ -74,6 +81,11 @@ export function createStoryMovies(db,write,lab,insertRevision,reels,director){
         if(!lab.currentApproval(entry,review))return {path,version,changed:'take'};
         if(!cut)return {path,version};
         try{
+          if(pairCut(cut)){
+            const {frame}=reels.choicePair(p,take,review,cut);
+            const {left,right,lead}=cut;
+            return {path:path+'/join?'+new URLSearchParams({review,left,right,lead}),version,frame};
+          }
           reels.opening(p,passage,cut);
         }catch(error){
           if(!(error instanceof StudioError))throw error;
@@ -96,7 +108,7 @@ export function createStoryMovies(db,write,lab,insertRevision,reels,director){
     save(p,take,review,build,cut){
       return write(()=>{
         const {scene,version,passage}=lab.approved(p,take,review);
-        const from=cut&&reels.opening(p,passage,cut);
+        const from=pairCut(cut)?reels.choicePair(p,take,review,cut):cut&&reels.opening(p,passage,cut);
         if(find(p,take,review,cut))throw new StudioError('Open the playable movie already made from this review.',409);
         const name='Playable film · '+scene.title.slice(0,43).toWellFormed()+' · v'+version+(from?' · F'+from.frame:'');
         const used=db.prepare('SELECT 1 FROM revision WHERE project_id=? AND label=?');
@@ -105,8 +117,8 @@ export function createStoryMovies(db,write,lab,insertRevision,reels,director){
         // These clips came directly from the camera and have no timeline job
         // IDs. Never let a matching title or temporary preview stand for one.
         const playableFilm={...build.playableFilm,sourceRenders:[],storyReview:link(take,review,cut),
-          studioSource:cut?cutSubject(take,cut):'take.'+take+'.'+review};
-        if(from)playableFilm.chapterCut={source:source(take,review,cut),frame:from.frame,shot:from.shot,offset:from.offset,...spotFields(cut.spots)};
+          studioSource:pairCut(cut)?pairSource(take,review,cut):cut?cutSubject(take,cut):'take.'+take+'.'+review};
+        if(from&&!pairCut(cut))playableFilm.chapterCut={source:source(take,review,cut),frame:from.frame,shot:from.shot,offset:from.offset,...spotFields(cut.spots)};
         return insertRevision(p,{label,destination:'browser',
           notes:'Story lab · '+scene.title+' · Take '+version+'. Check both choices and the ending when you wait.'},
           null,null,{...build,playableFilm});
@@ -151,7 +163,7 @@ function graphFor(scene,previews,cuts,points){
       const {echo,paid}=trace(scene,'play',branch);
       node.pictureText={fps:24,cues:[
         {start:0,line:scene[branch+'Reply'],clue:echo},
-        {start:opening.frame-opening.offset,line:paid,clue:''}
+        {start:opening.frame-opening.offset-(opening.fromFrame??0),line:paid,clue:''}
       ]};
       return;
     }
@@ -214,7 +226,8 @@ export async function renderClips({key,cuts,graph,filmPrinter,webBuilds,check,sa
           libraryFiles,check,save:(file,report)=>{
             check();
             if(report.version!==1||report.status!=='verified'||!report.closed||report.source!==chapter.asset.sha256||
-              report.fps!==24||report.frames!==chapter.frame+1)throw new StudioError('Check the chapter opening.',409);
+              report.fps!==24||(report.fromFrame??0)!==(chapter.fromFrame??0)||
+              report.frames!==chapter.frame+1-(chapter.fromFrame??0))throw new StudioError('Check the chapter opening.',409);
             return retain(file,report);
           }});
         previews.push(first);

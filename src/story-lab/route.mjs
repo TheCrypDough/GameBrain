@@ -9,6 +9,7 @@ import {directLocation,hasSetGeometry} from './location.mjs';
 import {borrowedHour,tideMarks} from './borrowed-hour.mjs';
 import {morningPreview,keepMorning} from './next-morning.mjs';
 import {serveDirectorCue} from '../director/story-route.mjs';
+import {serveJoinedFilms} from './join-films.mjs';
 import {serveMoment} from './moment.mjs';
 import {serveShort} from './short.mjs';
 import {serveOpeningFilm} from './first-film-route.mjs';
@@ -20,7 +21,7 @@ import {serveRouteFilm} from './route-film-route.mjs';
 
 const id='[0-9a-f]{8}(?:-[a-f0-9]{4}){3}-[0-9a-f]{12}';
 const editorExports=['godot','three','unity','unreal','blender'];
-export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|director-cue|tide|morning|moment|moment/crew|moment/film|short|short/open|short/pair|short/crew|desk)|/(${id})(?:/(edit|review|director-cue|board|export|${editorExports.join('|')}|render|progress|playable|cut|screen|path-film|paths|transition|movie-progress|place|captions|location))?)?$`);
+export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|director-cue|tide|morning|moment|moment/crew|moment/film|short|short/open|short/pair|short/crew|desk)|/(${id})(?:/(edit|review|director-cue|board|export|${editorExports.join('|')}|render|progress|playable|cut|screen|join|path-film|paths|transition|movie-progress|place|captions|location))?)?$`);
 
 function input({id,parent,fact,...scene}){
   for(const [key,[,rule]] of Object.entries(sceneFields))if(Array.isArray(rule)){
@@ -38,6 +39,7 @@ export async function serveStoryLab([,p,blank,id,op],tools){
   if(blank==='moment/film')return serveOpeningFilm(p,tools);
   if(blank==='moment/crew')return serveCrew(p,null,null,tools,false);
   if(blank==='short/crew')return serveCrew(p,null,null,tools,true);
+  if(op==='join')return serveJoinedFilms(p,id,tools);
   if(op==='cut')return serveCut(p,id,tools);
   if(op==='screen')return serveScreen(p,id,tools);
   if(op==='path-film')return serveRouteFilm(p,id,tools);

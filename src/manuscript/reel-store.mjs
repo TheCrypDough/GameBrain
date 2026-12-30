@@ -119,6 +119,32 @@ export function createChapterReels(db,write,boards,films,library,images,filmScor
       WHERE id<>? AND EXISTS(SELECT 1 FROM project_library_version l WHERE l.project_id=? AND l.version_id=prints.id)
       ORDER BY seq DESC`).all(p,exclude,p);
   }
+  function choiceMenu(p,take,review){
+    const boards=new Map(films.forTake(p,take).filter(row=>row.review===review).map(row=>[row.board,row]));
+    return endingChoices(p,'').flatMap(row=>{
+      const ref=boards.get(row.board);
+      if(!ref)return [];
+      return [{...row,arm:ref.arm}];
+    });
+  }
+  // Both sources have a first shot. Show it from just one of them. A
+  // branch always starts with its own second picture and audio sample.
+  function choicePair(p,take,review,cut){
+    const menu=choiceMenu(p,take,review);
+    const arms=['left','right'];
+    const parts=arms.map(arm=>{
+      const row=menu.find(r=>r.id===cut[arm]&&r.arm===arm);
+      if(!row)throw new StudioError('Select the current pinned rehearsal for each path.',409);
+      const {frames}=films.origin(p,row.board,1);
+      const full=completeFilm(p,row.id);
+      return {row,frames,full};
+    });
+    if(!arms.includes(cut.lead)||parts[0].full.format!==parts[1].full.format)
+      throw new StudioError('Choose an opening and use the same frame shape for both films.',409);
+    const {row,frames}=parts[arms.indexOf(cut.lead)];
+    const start=opening(p,null,{board:row.board,version:row.id,frame:frames[0]-1});
+    return {...start,endings:parts.map(({frames,full})=>({...full,fromFrame:frames[0]}))};
+  }
   function completeFilm(p,version){
     const row=db.prepare(`SELECT r.storyboard_id AS board,s.first+s.middle+s.last AS frames
       FROM short_reel r JOIN storyboard b ON b.id=r.storyboard_id
@@ -159,5 +185,5 @@ export function createChapterReels(db,write,boards,films,library,images,filmScor
     });
   }
   const discussion=(p,subject,key)=>discussionFor(db,p,subject,1,key);
-  return {plan,history,get,find,save,place,opening,endingChoices,effects,verified,discussion};
+  return {plan,history,get,find,save,place,opening,endingChoices,choiceMenu,choicePair,effects,verified,discussion};
 }

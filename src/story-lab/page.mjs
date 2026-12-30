@@ -9,6 +9,7 @@ import {routeFilmLinks,routeFilmPage} from './route-film-page.mjs';
 import {transitionPage} from './transition-page.mjs';
 import {momentContent} from './moment-page.mjs';
 import {shortPage} from './short-page.mjs';
+import {joinedFilmsPage} from './join-page.mjs';
 import {filmPaths} from './film-choice.mjs';
 import {crewPanel} from '../manuscript/crew-page.mjs';
 import {sceneNotes,comparison} from './notes-page.mjs';
@@ -455,6 +456,7 @@ function example(view,e){
 }
 
 export function storyLabContent(view,e){
+  if(view.joinFilms)return joinedFilmsPage(view.joinFilms,e);
   if(view.link)return directorScene(view,e,stage);
   if(view.morning)return morningPage(view,e,stage);
   if(view.paths)return pathsPage(view,e,stage);

@@ -6018,6 +6018,16 @@ Try this in a film or game project, or use **Write a playable scene** in the [pr
 
 Schema 120 stores the immutable takes, decisions and exact first board links. [Story lab tests](../test/story-lab.test.mjs) cover route timing, dependency forecasts, private drafts, revision conflicts, offline playback and a cold reopen. [Tour tests](../test/first-session.test.mjs) check that trying the example creates no automatic author decision or assignment.
 
+### Join two filmed choices in one movie
+
+Start with [a short film for each action](#film-one-path-of-a-playable-take) of the same approved take. On the take, choose **Join both paths in a playable movie**. Use **Make MP4** for any missing rehearsals. Both films need the same frame shape. Pinned choices are specific to this approval.
+
+1. Choose the two rehearsals and which opening to show. **Check the cut** holds the last frame of that first shot. Try **Skip** and check what the viewer would know without watching.
+2. Select A or B to see where that film takes over. Scrub to compare frames. **See payoff** jumps to the first frame of shot 3. These previews are silent.
+3. **Make private playable movie** joins the chosen opening with the second and third shots of each path. The picture and sound of the unused opening are left out. The player uses the approved actions, recovery line and later consequences. Check both choices and let the timer run once. The original take and both films stay intact.
+
+Changing either rehearsal or switching openings creates a different cut. Repeating the same selection opens the saved player. Older players keep their own sources. Review the words, pictures and audio before sharing.
+
 ### Film one path of a playable take
 
 In **Story lab**, open an approved take and choose **Film a choice**. Pick the path to follow. You can make a film of either ending, including the one the game usually leaves to the player.

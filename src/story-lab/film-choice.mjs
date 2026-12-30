@@ -39,6 +39,7 @@ export function filmPaths(root,take,films,e){
     ${ready?`<p>Make a short film from one path. Direct it yourself or let six specialists propose shots, sound and timing.</p>
       <div class="sl-actions">${paths.map(arm=>`<a class="${arm===scene.film?'action':'quiet'}" data-film-arm="${arm}"
         href="${base}/short?path=${afterChoice(id,reviews[0].id,arm)}">Film ${arm==='left'?'A':'B'} · <bdi>${e(scene[arm])}</bdi></a>`).join('')}</div>`:''}
+    ${ready&&films.some(row=>row.review===reviews[0].id)?`<p><a class="action" data-join-paths href="${base}/${id}/join">Join both paths in a playable movie</a></p>`:''}
     ${films.length?`<h4>Films from this take</h4><ul>${films.map(row=>`<li>
       <a href="${root}/content/storyboards/${row.board}/1#film-timing">${row.arm==='left'?'A':'B'} · <bdi>${e(row.title)}</bdi></a>
       ${ready&&row.review===reviews[0].id?'':' · Earlier approval'}</li>`).join('')}</ul>`:''}
