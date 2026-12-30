@@ -17,6 +17,7 @@ import { parseCaptions } from '../src/captions.mjs';
 import { chromium } from 'playwright-core';
 import { openStudio } from '../src/studio-store.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
+const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 
 const sample=(title,media='game')=>({title,media,creator:'Hale',description:'Test the approach.'});
 const revision={label:'Storm rehearsal',destination:'browser',notes:'Keep the light bright.'};
@@ -87,6 +88,89 @@ test('project home returns to the right take, scene and draft without starting a
   assert.deepEqual(s.projectActivity(p),activity);
   const id=s.addRevision(p,{...revision,url:'https://example.org/build'});
   assert.ok((await (await get(base)).text()).includes('href="#revision-'+id+'">Review revision'));
+});
+
+test('recent writing, location and production versions reopen without copying their private titles to the floor',async t=>{
+  const s=open(t),p=s.createProject(sample('North Bay','film'));
+  const q=s.createProject(sample('Other project'));
+  const title='Unsent title for the crew',uuid=randomUUID;
+  const {firstOutput}=await import('../src/production/plan.mjs');
+  const {landKind,originalLand}=await import('../src/landscape/plan.mjs');
+  const {sources,loadScene}=await import('../src/scout/scene.mjs');
+  const src=sources(s.library,p,'bell-hill'),data=await loadScene(src);
+  const fields={id:uuid(),stamp:src.digest,key:src.key,latest:'',from:'',permissions:'',plan:JSON.stringify(data.scene.plan)};
+  s.scouts.save(p,fields,data);
+  const landscape=s.landscapes.save(p,{id:uuid(),previous:null,copied:null,workflow:null,title,
+    sources:[],data:{kind:landKind,land:originalLand,surface:'autumn',frame:{clock:13,tilt:14,turn:-18,distance:225}}});
+  const output={...firstOutput('mmo'),name:'Harbor',tool:'Unreal Engine',target:'Android',channel:'Steam'};
+  const plan=s.production.save(p,{id:uuid(),parent:null,vision:title,outputs:[output]});
+  const script=s.screenplays.save(p,{id:uuid(),parent:null,fork:false,title,
+    scenes:[{key:uuid(),heading:'EXT. WHARF - DUSK',body:'The wind rises.',notes:title,source:null}]});
+  const outline=uuid();
+  s.manuscript.outlines.save(p,{id:outline,parent:null,fork:false,note:title,medium:'all',title,
+    steps:[{key:uuid(),title:'Call',detail:'The door swings.',revision:null,needs:null},
+           {key:uuid(),title:'Listen',detail:'Hold still.',revision:null,needs:null}]});
+  const item=s.manuscript.continuity.save(p,{id:uuid(),parent:null,kind:'setup',name:title,medium:'all',
+    guidance:'Tie the bell rope before night.',follows:null,note:title,anchor:null});
+  const floor=s.floor(),active=s.projectActivity(p);
+  assert.ok(!JSON.stringify(floor).includes(title));
+  assert.deepEqual(active.recent,floor.rooms.find(room=>room.id===p).recent);
+  assert.equal(s.projectActivity(q).recent.length,0);
+  const paths=active.recent.map(r=>r.path);
+  for(const path of ['/scout/'+fields.id,'/landscape/'+landscape.id,'/manuscript/screenplays?script='+script,
+    '/manuscript/outlines?plan='+outline,'/manuscript/continuity?ref='+item+'#reference'])assert.ok(paths.includes(path),path);
+  assert.ok(paths.some(x=>x.startsWith('/production/'+plan.id+'/')));
+  const {enter}=await serving(t,s),get=await enter();
+  for(const path of paths){
+    const res=await get('/studio/projects/'+p+path);
+    assert.equal(res.status,200,path);
+    await res.text();
+  }
+});
+
+test('project coaching resumes a private rehearsal and offers teaching or a department meeting',
+  {skip:!chrome,timeout:30000},async t=>{
+  const s=open(t),p=s.createProject(sample('Harbor lights','film'));
+  const {firstPlay}=await import('../src/figure/inside-rules.mjs');
+  const plan=coverage(true);
+  const {take,id}=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
+  const {ui,go,errors,origin}=await browser(t,s),base='/studio/projects/'+p;
+  const path=base+'/actors/'+take+'/stage/'+id+'/inside';
+  const rehearsal=randomUUID(),note='Only I should see this line.';
+  const settings={...firstPlay(plan),question:'',name:'Private rehearsal'};
+  const saved=await ui.request.post(origin+path+'?rehearsal=save',{headers:{origin},
+    form:{data:JSON.stringify({id:rehearsal,parent:null,note,settings,department:'meeting'})}});
+  assert.equal(saved.status(),201);
+  const before=s.projectActivity(p);
+  assert.equal(before.recent[0].desk,'performance_rehearsal');
+  assert.ok(!JSON.stringify(s.floor()).includes(note));
+  await go(base);
+  const panel=ui.locator('[data-pj-coach]');
+  assert.equal(await ui.locator('.pj-action a.action').getAttribute('href'),path+'?rehearsal='+rehearsal);
+  assert.match(await ui.locator('.pj-action>p').innerText(),/missing lines/);
+  await panel.locator('summary').tap();
+  for(const width of [320,360,768,1280,375]){
+    await ui.setViewportSize({width,height:812});
+    assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  const request='How might a character make a promise through a gesture?';
+  await panel.locator('select').selectOption('@dialogue-specialist');
+  await panel.locator('textarea').fill(request);
+  for(const purpose of ['teach','work','heads']){
+    const [next]=await Promise.all([ui.context().waitForEvent('page'),panel.locator('button[value='+purpose+']').tap()]);
+    await next.waitForLoadState('domcontentloaded');
+    assert.equal(next.url(),origin+base+'/workspace');
+    assert.ok(!await next.evaluate(()=>window.opener));
+    assert.ok(!(await next.content()).includes(note));
+    if(purpose!=='heads'){
+      assert.equal(await next.locator('[data-ws-solo]').getAttribute('data-ws-solo'),'dialogue-specialist');
+      assert.equal(await next.locator('[data-ws-purpose]').inputValue(),purpose);
+      assert.equal(await next.locator('#ws-brief').inputValue(),request);
+    }else assert.ok((await next.content()).includes(request));
+    await next.close();
+  }
+  assert.deepEqual(s.projectActivity(p),before);
+  assert.deepEqual(errors,[]);
 });
 
 test('a held task needing a decision outranks a newer draft or revision',async t=>{
@@ -213,7 +297,6 @@ test('only the signed-in owner can see rooms and changes, with no posting or act
   assert.equal((await get('/studio/floor','POST')).status,405);
 });
 
-const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 async function browser(t,studio,extra={}) {
   const {origin,accessKey}=await serving(t,studio,extra);
   const b=await chromium.launch({executablePath:chrome,chromiumSandbox:true});

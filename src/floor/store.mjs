@@ -47,6 +47,11 @@ SELECT * FROM work ORDER BY priority, at DESC, mission, position LIMIT ?`;
 // identities on both pages, including the parent of a nested scene or sheet.
 const desks = {
   chapter_version:['Manuscript', '/manuscript/', 'created'],
+  screenplay_revision:['Screenplay','/manuscript/screenplays?script=','created'],
+  story_outline:['Outline','/manuscript/outlines?plan=','created'],
+  writing_reference:['Continuity','/manuscript/continuity?ref=','created'],
+  landscape_take:['Landscape','/landscape/'],
+  location_scout:['Location scout','/scout/','created'],
   beat_take:['Story lab', '/story-lab/', 'created'],
   actor_pair:['Character test', '/auditions/', 'created'],
   harbor_world:['Shared world', '/harbor/', 'created'],
@@ -69,27 +74,48 @@ const desks = {
   workflow_output:['Production sheet','/workspace/','created_at','d.version','/output/',null,'workflow'],
   quest_party:['Quest party','/parties/play/','updated','d.step','', 'level_take','level']
 };
-const recentDesks = Object.entries(desks).map(([table,[,,date='created_at',version='d.version',,parent,key]]) =>
-  `SELECT * FROM (SELECT '${table}' AS desk,d.id,${version} AS version,d.${date} AS saved,
-    ${key?'d.'+key:'NULL'} AS owner FROM ${table} d
-    ${parent?`JOIN ${parent} p ON p.id=d.${key}`:''}
-    WHERE ${parent?'p':'d'}.project_id=$project ORDER BY d.${date} DESC,d.rowid DESC LIMIT 1)`)
-  .join(' UNION ALL ')+' ORDER BY saved DESC, desk';
+const books=new Set(['screenplay_revision','story_outline','writing_reference']);
+const recentDesks = [
+  ...Object.entries(desks).map(([table,[,,date='created_at',version='d.version',,parent,key]]) =>
+    `SELECT * FROM (SELECT '${table}' AS desk,d.id,${version} AS version,d.${date} AS saved,
+      ${key?'d.'+key:'NULL'} AS owner,NULL AS scene FROM ${table} d
+      ${parent?`JOIN ${parent} p ON p.id=d.${key}`:''}
+      WHERE ${parent?'p':'d'}.${books.has(table)?'project':'project_id'}=$project ORDER BY d.${date} DESC,d.rowid DESC LIMIT 1)`),
+  `SELECT * FROM (SELECT 'performance_rehearsal',d.id,d.number,d.created_at,s.take,d.scene
+    FROM performance_rehearsal d JOIN performance_scene s ON s.id=d.scene
+    JOIN figure_take t ON t.id=s.take WHERE t.project_id=$project
+    ORDER BY d.created_at DESC,d.rowid DESC LIMIT 1)`,
+  `SELECT * FROM (SELECT 'production_plan',o.id,d.version,d.created_at,d.id,NULL
+    FROM production_plan d JOIN production_output o ON o.plan_id=d.id
+    WHERE d.project_id=$project ORDER BY d.created_at DESC,d.rowid DESC,o.position LIMIT 1)`
+].join(' UNION ALL ')+' ORDER BY saved DESC, desk';
 
 function recentWork(statement,project){
-  return statement.all({$project:project}).map(({desk,version,id,saved,owner})=>{
+  return statement.all({$project:project}).map(({desk,version,id,saved,owner,scene})=>{
+    if(desk==='performance_rehearsal')return {desk,label:'Playable rehearsal · v'+version,saved,
+      path:'/actors/'+encodeURIComponent(owner)+'/stage/'+encodeURIComponent(scene)+'/inside?rehearsal='+encodeURIComponent(id)};
+    if(desk==='production_plan')return {desk,label:'Production plan · v'+version,saved,
+      path:'/production/'+encodeURIComponent(owner)+'/'+encodeURIComponent(id)};
     const [label,base,,,sub]=desks[desk];
     const suffix=desk==='quest_party'?'Step ':desk==='performance_scene'?'Scene ':desk==='figure_shot'?'Shot ':'v';
-    return {label:label+(version==null?'':' · '+suffix+version),
-      path:base+(sub?encodeURIComponent(owner)+sub:'')+encodeURIComponent(id),saved};
+    return {desk,label:label+(version==null?'':' · '+suffix+version),
+      path:base+(sub?encodeURIComponent(owner)+sub:'')+encodeURIComponent(id)+(desk==='writing_reference'?'#reference':''),saved};
   });
 }
 
 const alertsByKind=`SELECT kind,count(*) AS n FROM (${flags}) WHERE project_id=? GROUP BY kind`;
 
 export function projectActivity(db,id){
+  const recent=recentWork(db.prepare(recentDesks),id);
+  let coach;
+  if(recent[0]?.desk==='performance_rehearsal'){
+    const row=db.prepare(`SELECT d.content->>'$.incomplete' AS incomplete, json_type(d.content,'$.settings.talk') AS talk
+      FROM performance_rehearsal d JOIN performance_scene s ON s.id=d.scene
+      JOIN figure_take t ON t.id=s.take WHERE t.project_id=? ORDER BY d.created_at DESC,d.rowid DESC LIMIT 1`).get(id);
+    coach=row.incomplete?'unfinished_rehearsal':row.talk?'conversation_rehearsal':undefined;
+  }
   return {
-    recent:recentWork(db.prepare(recentDesks),id),
+    recent,coach,
     lastCrew:db.prepare('SELECT id FROM crew_call WHERE project_id=? ORDER BY rowid DESC LIMIT 1').get(id)?.id,
     alerts:Object.fromEntries(db.prepare(alertsByKind).all(id).map(row=>[row.kind,row.n])),
     tasks:db.prepare(jobs).all(id,visibleTasks).map(task),
