@@ -192,5 +192,29 @@ export function workflowOutputs(db,write,{project,workflows,storyboards,manuscri
     return {selected:requested!==null,rows:rows.map(({snapshot,...record})=>
       ({...record,...trailerCopy(JSON.parse(snapshot).fields)}))};
   }
-  return {save,start,history,open,shelf,trailerChoices};
+  // A saved character is immutable. Its live NPC card may have changed.
+  // Only the player-facing exchanges go to the stage or the game.
+  const speakers=`SELECT id,workflow,created_at,snapshot FROM workflow_output
+    WHERE project_id=? AND kind='characters' AND length(trim(snapshot->>'$.fields.choice'))>0
+      AND length(trim(snapshot->>'$.fields.return'))>0`;
+  function reading({snapshot,...row}){
+    const {fields}=JSON.parse(snapshot);
+    const words=Object.fromEntries(['name','greeting','choice','fallback','return'].map(key=>
+      [key,fields[key].trim().replace(/\s*[\r\n\t]\s*/gu,' ')]));
+    return {...row,words};
+  }
+  function speaker(p,id,match){
+    const item=uuid(id)&&db.prepare(speakers+' AND id=?').get(p,id);
+    if(!item)throw new StudioError('Choose a saved character with a promise and return from this project.',404);
+    const row=reading(item);
+    if(match!==undefined&&!Object.entries(row.words).every(([key,value])=>match?.[key]===value))
+      throw new StudioError('Only unchanged lines can credit this character. Review your edits.',409);
+    return row;
+  }
+  function castChoices(p,selected){
+    const rows=db.prepare(speakers+' ORDER BY rowid DESC LIMIT 12').all(p).map(reading);
+    if(!selected)return rows;
+    return [speaker(p,selected),...rows.filter(row=>row.id!==selected)];
+  }
+  return {save,start,history,open,shelf,trailerChoices,speaker,castChoices};
 }

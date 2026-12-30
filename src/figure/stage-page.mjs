@@ -9,14 +9,14 @@ import {bodies,suits,faces,moves as motions} from './recipe.mjs';
 
 import {sitePanel} from './stage-site-panel.mjs';
 
-export function stageContent({project,sites=[],lead,record,plan,reference=null,match=null,recent=null,plays=null,script=null,start=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
+export function stageContent({project,sites=[],lead,record,plan,reference=null,match=null,recent=null,plays=null,script=null,start=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
   const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
   const pinned=plan.style?.source==='project'&&plan.style.look!==look?.id?plan.style:null;
   const review=team?'/crew/'+team.id:'';
   const voiceCrew=team?.team==='dubbing',scouting=team?.team==='scouting';
-  const config={base,url,reference,panel,review,voiceCrew,scouting,id:record?.id??null,lead,partner,plan,printing,film,projectStyle,sites:sites.map(row=>row.site)};
+  const config={base,url,reference,panel,review,guest:guest?.id,voiceCrew,scouting,id:record?.id??null,lead,partner,plan,printing,film,projectStyle,sites:sites.map(row=>row.site)};
   const options=index=>Object.entries(index).map(([value,label])=>
     `<option value="${value}">${e(Array.isArray(label)?label[0]:label)}</option>`).join('');
   const slider=(key,label,min,max)=>`<label>${label} <span class="fs-reading" aria-hidden="true" data-fs-read="${key}"></span>
@@ -46,9 +46,21 @@ export function stageContent({project,sites=[],lead,record,plan,reference=null,m
       <div class="ac-save">
         <label class="ac-name"><span class="sr-only">Scene name</span><input data-fs-name dir="auto" placeholder="Name this scene" maxlength="80" value="${e(plan.title??'')}"></label>
         <button data-fs-still>Frame PNG ↓</button><button data-fs-list>Shot list ↓</button>
-        <button data-fs-save class="ac-main">${record?'Save as new':team?'Save and compare':'Save scene'}</button>
+        <button data-fs-save class="ac-main">${record?'Save as new':team?'Save and compare':guest?'Save and play':'Save scene'}</button>
       </div>
     </header>
+    ${guest?`<section class="fs-desk-link" data-fs-guest>
+      <div><strong>Meet ${e(guest.words.name)}</strong>
+        <p dir="auto">${e(guest.words.greeting)}</p>
+        <p>Use two performers. Save to try the conversation in the game. The film and character keep their own versions.</p>
+      </div>
+      <div class="ac-links">
+        <a href="${base}/workspace/${guest.workflow}/output/${guest.id}">Original character</a>
+        ${guest.scenes.length?`<details><summary>Use an existing scene</summary>
+          ${guest.scenes.map(row=>`<p><a href="${base}/actors/${row.take}/stage/${row.id}/inside?conversation=${guest.id}">${e(row.title||row.lead)} · Scene ${row.number}</a></p>`).join('')}
+        </details>`:''}
+      </div>
+    </section>`:''}
     ${start?`<div data-fs-pitch class="fs-desk-link">
       <div><strong>${e(start.labels.join(' · '))}</strong>
         <p>Starting choices from your idea. Press Play, then try a different performance in Cast.</p></div>

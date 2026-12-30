@@ -145,7 +145,9 @@ export function playRecord(store,p,record,id){
   const item=build.inside;
   if(!item||item.take!==record.take||item.scene!==record.id||build.provenance?.source!=='interactive-scene')
     throw new StudioError('Open this revision from its saved scene.',404);
-  return {id,label,crew:item.crew,settings:readPlay(item.settings,record.plan,record.cast.length===2)};
+  const settings=readPlay(item.settings,record.plan,record.cast.length===2);
+  if(item.speaker!==undefined)store.workflowOutputs.speaker(p,item.speaker,settings.talk??null);
+  return {id,label,crew:item.crew,speaker:item.speaker,settings};
 }
 
 function reference(crew){
@@ -174,10 +176,13 @@ export async function buildInside(tools,p,record){
   };
   check();
   const {id:scene,take}=record;
+  const verifySpeaker=()=>body.speaker===undefined?undefined:
+    store.workflowOutputs.speaker(p,body.speaker,settings.talk??null).id;
+  const speaker=verifySpeaker();
   const prior=store.filmStage.built(p,body.request);
   if(prior){
     const saved=playRecord(store,p,record,prior);
-    if(saved.label!==label||JSON.stringify(saved.settings)!==JSON.stringify(settings)||
+    if(saved.label!==label||saved.speaker!==speaker||JSON.stringify(saved.settings)!==JSON.stringify(settings)||
         JSON.stringify(reference(saved.crew))!==JSON.stringify(body.crew))
       throw new StudioError('This request already saved a different direction.',409);
     await webBuilds.verify(store.revisionWebBuild(p,prior).build);check();
@@ -194,11 +199,12 @@ export async function buildInside(tools,p,record){
       check();
       // Recheck each pin after media conversion and before the SQLite write.
       scenePins(store,p,record);
+      verifySpeaker();
       if(crew&&JSON.stringify(crew)!==JSON.stringify(resolve()))
         throw new StudioError('The crew changed. Review these replies again.',409);
       return store.addRevision(p,{label,destination:'browser',
         notes:`Playable scene ${record.number}. Take control at frame ${settings.at} and try both paths. Check each reaction and ending.`},
-        null,null,{...build,inside:{scene,take,settings,request:body.request,...(crew&&{crew})},
+        null,null,{...build,inside:{scene,take,settings,request:body.request,...(speaker&&{speaker}),...(crew&&{crew})},
           provenance:{source:'interactive-scene',engine:'three',version:1,offlineHtml:true}});
     });
     return reply(response,{id},201);

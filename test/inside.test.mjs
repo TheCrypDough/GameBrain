@@ -159,7 +159,7 @@ test('a phone director walks both branches of the same saved scene and can carry
   await at('skip').tap();
   await state('move');
   await at('restart').tap();
-  await at('visits').locator('summary').tap();
+  await at('visits').locator(':scope > summary').tap();
   await page.locator('[data-edit=speak]').check();
   await at('example').tap();
   const field=k=>page.locator('[data-dialogue='+k+']');

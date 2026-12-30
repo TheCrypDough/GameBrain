@@ -1,4 +1,5 @@
 import {frameAt,stageTime,sceneModels} from './stage.mjs';
+import {characterLines} from './inside-cast.mjs';
 import {spokenFields} from './inside-talk.mjs';
 import {insideTeam} from './inside-team.mjs';
 import {readPlay,sides,displayClock,reactions} from './inside-rules.mjs';
@@ -27,6 +28,7 @@ function words(talk){
   include.checked=!!talk;
   for(const key of lines)story(key).value=talk?.[key]??(key==='gate'?'none':'');
 }
+const casting=characterLines(spec,{el,story,include,words});
 if(include)el('example').onclick=()=>{
   if(Object.keys(spokenFields).some(k=>story(k).value))return;
   words({name:'June',greeting:'You have my brother’s coat. Did you see him?',
@@ -105,6 +107,7 @@ function refresh(){
     el('words').hidden=!include.checked;
     el('example').hidden=Object.keys(spokenFields).some(k=>story(k).value);
   }
+  casting.sync();
   const custom=!!plan[edit('slot').value].avatar;
   el('animated').hidden=!custom;
   for(const side of sides){
@@ -151,7 +154,7 @@ el('file').onchange=async e=>{
     if(input?.format!=='gamebrain-choices-v1')throw Error();
     const next=readPlay(input.settings,plan,figures.length===2);
     if(dirty&&!confirm('Replace the changes you have not saved?'))return;
-    display(next);credit('clear');
+    casting.clear();display(next);credit('clear');
     dirty=false;
     el('info').textContent='Choices loaded. Check each shot against this scene.';
   }catch{if(opening===generation)el('info').textContent='Choose a GameBrain choices file with matching actors and shot numbers.';}
@@ -216,7 +219,7 @@ function packaging(){
     const message=el('progress');
     let settings;
     try{settings=read();}catch(e){message.textContent=e.message;return;}
-    const body={label:label.value,settings,include:!!include?.checked,crew:credit('read')};
+    const body={label:label.value,settings,include:!!include?.checked,crew:credit('read'),speaker:casting.source()};
     const stamp=JSON.stringify(body);
     if(previous!==stamp){token=crypto.randomUUID();previous=stamp;}
     packing=true;
@@ -241,7 +244,7 @@ function packaging(){
   };
 }
 const credit=insideTeam(root,spec,{
-  read,display,busy:()=>packing,
+  read,display,source:casting.source,busy:()=>packing,
   changed(){generation++;dirty=true;},
   leave(url){dirty=false;location.assign(url);}
 });

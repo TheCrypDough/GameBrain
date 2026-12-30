@@ -1,6 +1,6 @@
 import {readPlay} from './inside-rules.mjs';
 
-export function insideTeam(root,spec,{read,display,changed,busy,leave}){
+export function insideTeam(root,spec,{read,display,changed,busy,leave,source}){
   const el=k=>root.querySelector('[data-ip-'+k+']');
   const panel=el('team'),form=el('invite');
   const {team,plan}=spec;
@@ -17,19 +17,20 @@ export function insideTeam(root,spec,{read,display,changed,busy,leave}){
     let settings;
     try{settings=read();}catch(e){message.textContent=e.message;return;}
     const note=form.elements.namedItem('note').value;
-    const before=JSON.stringify([settings,note]);
+    const speaker=source();
+    const before=JSON.stringify([settings,note,speaker]);
     if(stamp!==before){token=crypto.randomUUID();stamp=before;}
     writing=true;
     message.textContent='Preparing the crew…';
     try{
       const response=await fetch(location.pathname+'?crew=prepare',{method:'POST',redirect:'error',headers:{accept:'application/json'},
-        body:new URLSearchParams({data:JSON.stringify({request:token,note,settings})})});
+        body:new URLSearchParams({data:JSON.stringify({request:token,note,settings,speaker})})});
       if(!response.headers.get('Content-Type')?.includes('application/json'))throw Error('Reopen this scene and sign in again.');
       const result=await response.json();
       if(!response.ok||!result.id)throw Error(result.error??'Check the brief and the scene.');
       const url=spec.base+'/workspace/'+encodeURIComponent(result.id);
       let same=false;
-      try{same=before===JSON.stringify([read(),form.elements.namedItem('note').value]);}catch{}
+      try{same=before===JSON.stringify([read(),form.elements.namedItem('note').value,source()]);}catch{}
       if(!same||busy()){
         const link=document.createElement('a');link.href=url;link.textContent='Open the prepared discussion';
         message.replaceChildren('Your later changes are still here. ',link);return;

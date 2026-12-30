@@ -199,7 +199,7 @@ function availability(){
   button('left',!selected);button('right',selected===plan.shots.length-1);
   button('less',s.frames===3);button('plus',s.frames===240||!remaining);
   for(const node of all('span'))node.disabled=!!busy||+node.dataset.fsSpan>s.frames+remaining;
-  button('save',incomplete()||!!id&&!dirty||setup.voiceCrew&&!plan.sound||setup.scouting&&!plan.site);button('reset',!dirty);button('undo',!undo.length);button('redo',!redo.length);
+  button('save',incomplete()||!!setup.guest&&!partner||!!id&&!dirty||setup.voiceCrew&&!plan.sound||setup.scouting&&!plan.site);button('reset',!dirty);button('undo',!undo.length);button('redo',!redo.length);
   button('play',!draw||incomplete());button('still',!draw||incomplete());button('back',!frame);button('next',frame===clock.frames-1);
   button('list',false);button('earlier',false);button('older',false);
   time.disabled=el('input').disabled=el('name').disabled=!!busy;
@@ -696,7 +696,8 @@ el('save').onclick=async()=>{
     const body=settings(),key=JSON.stringify(body);
     if(key!==pending?.key)pending={key,id:crypto.randomUUID()};
     const saved=await request(url,{data:JSON.stringify({id:pending.id,...body,...(board&&{board:board.key})})});
-    leaving=true;location.assign(base+'/actors/'+(saved.take??lead.id)+'/stage/'+saved.id+setup.review);
+    const target=setup.guest?'/inside?conversation='+setup.guest:setup.review;
+    leaving=true;location.assign(base+'/actors/'+(saved.take??lead.id)+'/stage/'+saved.id+target);
   }catch(err){fail(err.message);busy='';root.inert=false;availability();}
 };
 async function finish(action){

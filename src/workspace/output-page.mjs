@@ -109,6 +109,7 @@ function saved({output},base,path,e){
       <a class="ws-main" data-open-native href="${destination(base,output)}">${edition.destination} →</a>
       <a class="ws-run" href="${path}#outputs">Back to workflow</a>
       ${kind==='characters'?`<a class="ws-run" data-visit-game href="${path}/output/${output.id}/meet">Meet in 3D →</a>
+        ${fields.choice?.trim()&&fields.return?.trim()?`<a class="ws-run" data-movie-character href="${base}/film-stage?conversation=${output.id}">Meet in a playable film →</a>`:''}
         <a href="${base}/characters">Edit current card</a>`:''}
     </div>
     <p>This copy stays as saved. ${kind==='characters'?'Character studio uses the latest card. ':''}Only unchanged inserts link back to crew drafts. Later edits happen in the project editor.</p>

@@ -59,7 +59,7 @@ async function stageHost(t){
     app=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
     return app;
   };
-  return {s,p,other,tmp,libraryFiles,builds,base,send,launch};
+  return {s,p,other,tmp,libraryFiles,builds,base,send,launch,cookie};
 }
 
 test('a Film stage revision keeps its choices and plays offline with a background and shared GLB',
@@ -194,6 +194,104 @@ async function playOffline(launch,file,settings){
   assert.ok((await page.locator('[data-ip-clock]').innerText()).includes('Shot 2'));
   assert.deepEqual(issues,[]);
 }
+
+async function movieGuest(s,p,name){
+  const {workflows}=await import('../src/workspace/workflows.mjs');
+  const {lead,jobs,goal,test}=workflows.get('characters');
+  const {id}=s.workflows.save(p,{plan:{key:'characters',brief:'Private brief',lead,jobs,goal,test},request:randomUUID(),parent:null});
+  const fields={name,persona:'Unpublished motive',canon:'Private secret',greeting:'Where is the lighthouse?',fallback:'The tide is turning.',
+    choice:'I lit the lamp.',return:'You lit the lamp.\n \t \n\nThe boats came home.',trigger:'Private entrance cue',
+    reaction:'Private prop',interrupt:'Private blocking',remember:'Private memory',forget:'Private boundary',offline:'Private advice'};
+  const output=s.workflowOutputs.save(p,id,{request:randomUUID(),previous:0,sources:{},fields});
+  return {id,output};
+}
+
+test('a saved output can cast its exact player lines without exposing the private character or changing the film',
+  {skip:!chrome,timeout:100000},async t=>{
+  const {s,p,other,base,send,launch,cookie}=await stageHost(t);
+  const {id,output}=await movieGuest(s,p,'Rae <b>& "Tide"</b>');
+  const foreign=await movieGuest(s,other,'Foreign name');
+  const stage=base+'/film-stage?conversation=';
+  assert.equal((await send(stage+foreign.output)).status,404);
+  assert.equal((await send(stage+'not-an-id')).status,404);
+  const row=s.workflowOutputs.speaker(p,output);
+  assert.equal(row.words.return,'You lit the lamp. The boats came home.');
+  const app=await launch(),page=await app.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(18000);
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:new URL(base).origin}]);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const at=k=>page.locator('[data-ip-'+k+']');
+  const word=k=>page.locator('[data-dialogue="'+k+'"]');
+  const outputURL=base+'/workspace/'+id+'/output/'+output;
+  await page.goto(outputURL);
+  await page.locator('[data-movie-character]').tap();
+  await page.locator('[data-film-stage]:not([inert])').waitFor();
+  assert.equal(page.url(),stage+output);
+  assert.equal(s.filmStage.history(p).rows.length,0);
+  assert.ok((await page.locator('[data-fs-guest]').innerText()).includes(row.words.name));
+  await page.locator('[data-fs-save]').tap();
+  await page.locator('[data-ip-mode=ready]').waitFor();
+  const entry=page.url().split('?')[0];
+  assert.equal(s.filmStage.history(p).rows.length,1);
+  assert.ok(await page.locator('[data-edit=speak]').isChecked());
+  assert.equal(await word('name').inputValue(),row.words.name);
+  assert.equal(await word('return').inputValue(),row.words.return);
+  assert.equal(await at('original').evaluate(a=>a.href),outputURL);
+  const hidden=['Unpublished motive','Private secret','Private memory','Private blocking','Private brief','Foreign name'];
+  for(const detail of hidden)assert.ok(!(await page.content()).includes(detail));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  for(let i=0;i<12;i++)await movieGuest(s,p,'Guest '+i);
+  const later=await movieGuest(s,p,'Next guest');
+  assert.ok(!s.workflowOutputs.castChoices(p).some(r=>r.id===output));
+  await at('load-lines').tap();
+  await page.waitForFunction(id=>document.querySelector('[data-ip-candidate]').value===id,later.output);
+  assert.equal(await word('name').inputValue(),row.words.name);
+  await word('gate').selectOption('right');
+  await at('use-words').tap();
+  assert.equal(await word('name').inputValue(),'Next guest');
+  await at('restore-words').tap();
+  assert.equal(await word('gate').inputValue(),'right');
+  assert.equal(await word('name').inputValue(),row.words.name);
+  await word('return').fill('You lit the beacon.');
+  assert.match(await at('credit-state').innerText(),/paused/);
+  await word('return').fill(row.words.return);
+  assert.match(await at('credit-state').innerText(),/credited/);
+  await at('prepare').tap();
+  await at('build').locator('[name=label]').fill('My first playable scene');
+  await at('build').locator('button').tap();
+  await at('download').waitFor();
+  await at('credited').waitFor();
+  const revision=new URL(page.url()).searchParams.get('revision');
+  const saved=s.revisionWebBuild(p,revision).build.inside;
+  assert.equal(saved.speaker,output);
+  assert.equal(saved.settings.talk.gate,'right');
+  assert.equal(await at('original').evaluate(a=>a.href),outputURL);
+  const html=await (await send(base+'/revisions/'+revision+'/play/export?format=html')).text();
+  for(const item of [...hidden,id,p,output,later.output,revision])assert.ok(!html.includes(item));
+  assert.ok(html.includes(row.words.return));
+  const body={label:'Another reading',settings:saved.settings,speaker:output,request:randomUUID()};
+  assert.equal((await send(entry,{...body,speaker:foreign.output})).status,404);
+  assert.equal((await send(entry,{...body,request:saved.request,speaker:undefined})).status,409);
+  const edit=structuredClone(body);edit.settings.talk.choice='I did not.';
+  assert.equal((await send(entry,edit)).status,409);
+  assert.equal((await send(entry+'?crew=prepare',{...edit,note:'A late arrival.'})).status,409);
+  const invite=await send(entry+'?crew=prepare',{...body,note:'A late arrival.'});
+  assert.equal(invite.status,201);
+  const crew=await invite.json();
+  assert.equal(s.workflows.details(p,crew.id).entry.plan.inside.speaker,output);
+  await page.goto(entry+'?crew='+crew.id);
+  await at('credited').waitFor();
+  assert.equal(await at('original').evaluate(a=>a.href),outputURL);
+  await page.goto(stage+output);
+  await page.locator('[data-fs-guest] summary').tap();
+  await page.locator('[data-fs-guest] details a').tap();
+  await at('credited').waitFor();
+  assert.equal(await word('name').inputValue(),row.words.name);
+  assert.equal(s.filmStage.history(p).rows.length,1);
+  assert.deepEqual(errors,[]);
+});
 
 test('the second visit opens one ending in an offline film with a game character',
   {skip:!chrome,timeout:115000},async t=>{

@@ -63,6 +63,12 @@
 .ip-exchange button,.ip [data-ip-talk]{max-width:100%;overflow-wrap:anywhere}
 .ip [data-ip-talk]{margin-top:10px;border-color:var(--sea);color:var(--sea)}
 .ip .ip-words>button{justify-self:start}
+.ip .ip-read{display:grid;gap:10px;min-width:0;padding-block:6px 12px;border-bottom:1px solid var(--edge)}
+.ip .ip-read summary{font-size:.95rem}
+.ip .ip-read dt{color:var(--dim);font-size:.88rem;margin-top:8px}
+.ip .ip-read dd{margin:2px 0 8px}
+.ip .ip-read select{min-width:0;text-overflow:ellipsis}
+.ip [data-ip-credited]{padding-left:9px;border-left:2px solid var(--sea)}
 .ip [data-ip-visits] .ip-consent{min-height:44px;align-items:center}
 .ip .ip-consent{display:flex;gap:9px;align-items:flex-start}
 .ip .ip-consent input{width:20px;height:20px;min-height:20px;flex-shrink:0;accent-color:var(--gold)}

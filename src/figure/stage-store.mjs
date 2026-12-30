@@ -60,7 +60,7 @@ export function filmStage(db,write,actors,library,looks,images,voiceArticulation
     requireValue(row,'Pin the same PNG or JPEG to this project again, or choose another background.',409);
     return row;
   }
-  function history(p,take,before=Number.MAX_SAFE_INTEGER,spokenOnly=false,outdoorOnly=false){
+  function history(p,take,before=Number.MAX_SAFE_INTEGER,spokenOnly=false,outdoorOnly=false,pairsOnly=false){
     requireValue(Number.isSafeInteger(before)&&before>0);
     const order=take?'s.number':'s.rowid';
     const rows=db.prepare(`SELECT s.id,s.take,s.number,s.partner IS NOT NULL AS pair,
@@ -68,8 +68,8 @@ export function filmStage(db,write,actors,library,looks,images,voiceArticulation
       json_array_length(s.settings,'$.shots') AS shots,s.version_id IS NOT NULL AS printed
       FROM performance_scene s JOIN figure_take t ON s.take=t.id
       WHERE t.project_id=? AND (?=0 OR json_type(s.settings,'$.sound')='object')
-        AND (?=0 OR json_type(s.settings,'$.site')='object') ${take?'AND s.take=?':''} AND ${order}<? ORDER BY ${order} DESC LIMIT 13`)
-      .all(p,Number(spokenOnly),Number(outdoorOnly),...(take?[take]:[]),before);
+        AND (?=0 OR s.partner IS NOT NULL) AND (?=0 OR json_type(s.settings,'$.site')='object') ${take?'AND s.take=?':''} AND ${order}<? ORDER BY ${order} DESC LIMIT 13`)
+      .all(p,Number(spokenOnly),Number(pairsOnly),Number(outdoorOnly),...(take?[take]:[]),before);
     return {rows:rows.slice(0,12),before:rows.length>12?rows[11].cursor:null};
   }
   function standIn(mark,choices=undefined){
