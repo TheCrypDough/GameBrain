@@ -134,7 +134,8 @@ function view(store,p,{take,cut}){
   const assembly=['Shot '+shot+' · F'+frame+' · +'+offset+' from the start of this shot.',shared[1],audio,skip,timer];
   if(cut.spots)assembly.push('The player can also tap A or B on this held picture. The same two buttons stay available.');
   if(opening.endings)opening.endings.forEach((film,i)=>{
-    assembly.push('Ending '+(i?'B':'A')+' · '+film.frames+' frames. The last shot starts at F'+(film.frame-film.offset)+'.');
+    const from=film.fromFrame??0;
+    assembly.push('Ending '+(i?'B':'A')+' · '+(film.frames-from)+' frames. The last shot starts at F'+(film.frame-film.offset-from)+'.');
   });
   // The five seconds belong to gameplay. The soundtrack ends at the
   // handoff. Send each department just the facts needed for its test.

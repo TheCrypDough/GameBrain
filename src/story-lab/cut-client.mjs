@@ -12,6 +12,14 @@ const frames=times.map(b=>Number(b.dataset.timing));
 const sound=root.querySelector('[data-opening-sound]');
 const form=root.querySelector('[data-print-movie]');
 const render=form?.querySelector('[data-make-movie]');
+const stages=root.querySelector('[data-staged-endings]');
+if(stages){
+  if(location.hash==='#stage-endings')stages.open=true;
+  stages.querySelector('[data-refresh-stages]').onclick=()=>{
+    history.replaceState(null,'','#stage-endings');
+    location.reload();
+  };
+}
 const menu=root.querySelector('[data-select-endings]');
 const fps=24;
 const place=root.querySelector('[data-place-cut]');
@@ -138,7 +146,7 @@ both.onclick=()=>{if(!render?.disabled)pair?hold():play(0,true)};
 // A trial is strictly for playback. Reviewing it opens its own pinned
 // URL. The original form, discussion and crew links are never retargeted.
 form?.addEventListener('submit',event=>{
-  if(index!==0||menu?.open){event.preventDefault();event.stopImmediatePropagation();return}
+  if(index!==0||menu?.open||stages?.open){event.preventDefault();event.stopImmediatePropagation();return}
   rehearsal.stop();
   hold(0);
 });

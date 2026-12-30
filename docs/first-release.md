@@ -387,6 +387,12 @@ On your saved stage open **Give control to the player**. The menu matches the ex
 
 Pause on the desired last picture using the **stage timeline**. The first picture is F0, so the 37th picture is F36. Review the cut, compare timing, check Skip and choose whether to make a private playable movie. The cut uses the rendered cameras and mix, even when you changed the timing from the board. The player gets the original clue and two actions. Choosing an action plays its consequence. A new take requires a new review. Keep the opening pinned for new cuts. Existing saved movies retain their own copy.
 
+### Give each choice a 3D ending
+
+On that same review, open **Stage both endings in 3D**. **Stage A in 3D** creates a board for that choice and opens it in a second tab. You can also open a board you made with **Film a choice**. Use shot one to check the setup. Begin the reaction in shot two and reserve the final shot for the payoff. Render the movie and keep it pinned. Do the same for B.
+
+Back in the first tab, choose **Check for new performances** and select a movie for each path. They need the same frame shape as the opening and at least three shots. **Review both performances** loads the pair for rehearsal. The player sees the opening just once. The first picture and sound of each ending come from the start of its second shot, including any camera edits. The last shot changes the caption to the approved payoff. Try both choices and Skip before saving the playable cut. **Return to written endings** reopens the same decision without the two stage films. All saved versions remain playable.
+
 ### From board to 3D blocking
 
 Open **Shot timing** on the first version of a timed three-shot storyboard. Choose **Stage these shots in 3D** for two stand-ins, a wide view and two closer angles. The stage uses the board’s frame shape and 24 fps timing. If a shot falls outside 3–240 frames or the total exceeds 576, review the proposed timing before choosing **Try adjusted timing on Film stage**. Your original board keeps its cuts.

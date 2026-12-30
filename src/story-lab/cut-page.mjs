@@ -38,8 +38,59 @@ export function rehearsalMenu(root,take,ref,e){
   </details>`;
 }
 
+function stageMenu({root,take,cut,staged,opening},e){
+  if(!staged)return '';
+  const {format}=opening;
+  const {endingA,endingB,...base}=cut;
+  const desk=root+'/story-lab/'+take.id+'/cut';
+  const returnTo=e(root+cutReviewPath(take.id,base));
+  const selected=opening.endings?.[0].stage&&opening.endings;
+  const label=film=>`${e(film.title)} · Scene ${film.stage.number} · ${seconds(film.frames-film.fromFrame)}`;
+  const link=film=>root+'/actors/'+film.stage.take+'/stage/'+film.stage.id+'#story-frame-'+film.fromFrame;
+  const clips=staged.clips.filter(v=>v.shot>=3&&v.format===format);
+  const paths=['left','right'].map((arm,i)=>{
+    const side=i?'B':'A',name=e(take.scene[arm]);
+    const films=clips.filter(v=>v.arm===arm);
+    const boards=staged.boards.filter(v=>v.arm===arm);
+    const board=boards[0];
+    const selectedId=selected?.[i]?.asset.id;
+    return {films,
+      line:`<div class="ms-stage-arm">
+          <strong>${side} · <bdi>${name}</bdi></strong>
+          ${board?`<a href="${root}/content/storyboards/${board.board}/1#film-timing" target="_blank" rel="noopener">Open latest board ↗</a>`:''}
+          <form method="post" action="${desk}?block=${arm}" data-block="${side}" target="_blank" rel="noopener">
+            ${pins(cut,e)}<input type="hidden" name="request" value="${randomUUID()}">
+            <button class="quiet">${board?'New board for':'Stage'} ${side} in 3D ↗</button>
+          </form>
+          ${films.length?`<a href="${link(films[0])}" target="_blank" rel="noopener">Watch latest ↗</a>`:
+            staged.clips.some(v=>v.arm===arm)?`<small>Use at least three shots and ${format} framing.</small>`:''}
+        </div>`,
+      select:`<label><span>${side} · <bdi>${name}</bdi></span>
+        <select name="ending${side}" required>
+          <option value="">Choose a performance</option>
+          ${films.map(f=>`<option value="${f.asset.id}"${f.asset.id===selectedId?' selected':''}>${label(f)}</option>`).join('')}
+        </select></label>`};
+  });
+  const current=selected?`<div data-selected-endings>
+    ${selected.map((v,i)=>`<p><b>${i?'B':'A'}</b> · <a href="${link(v)}" target="_blank" rel="noopener">${label(v)} ↗</a></p>`).join('')}
+    <a href="${returnTo}">Return to written endings</a></div>`:'';
+  return `${current}<details id="stage-endings" data-staged-endings>
+    <summary>${selected?'Change 3D endings':'Stage both endings in 3D'}</summary>
+    <p>Start each path on shot two. The player has seen the opening. Use your final shot for what changes later.</p>
+    ${paths.every(p=>p.films.length)?`<form method="get" action="${desk}" data-pick-stages>
+      ${pins(cut,e,cut.spots?[...keys,'spots']:keys)}
+      ${paths.map(p=>p.select).join('')}
+      <button class="action">Review both performances</button></form>`:''}
+    ${paths.every(p=>p.films.length)?'<details><summary>Direct another version</summary>':''}
+    <p>Save one board per path. On Film stage, render a ${format} movie with at least three shots. Then return to this tab.</p>
+    ${paths.map(p=>p.line).join('')}
+    ${paths.every(p=>p.films.length)?'</details>':''}
+    <button type="button" class="quiet" data-refresh-stages>Check for new performances</button>
+  </details>`;
+}
+
 function endingMenu({root,take,cut,films,opening},e){
-  if(!films)return '';
+  if(!films||opening.endings?.[0].stage)return '';
   const standalone=root+'/story-lab/short';
   const print=film=>`<bdi>${e(film.title)}</bdi> · Rehearsal ${film.number} · ${seconds(film.frames)}`;
   const {board,version,review,frame}=cut;
@@ -79,8 +130,8 @@ function previewFilm(ending,label){
   if(!ending)return '';
   const start=ending.frame-ending.offset;
   return `<video controls playsinline muted preload="metadata" aria-label="Ending ${label}"
-    data-ending-payoff="${start}" src="/studio/library/assets/${ending.assetId}/versions/${ending.asset.id}/preview"></video>
-    <p class="ms-ending-time">Shot 3 at F${start} · ${seconds(start)}${ending.sound?' · Sound available':''}</p>`;
+    data-ending-from="${ending.fromFrame??0}" data-ending-payoff="${start}" src="/studio/library/assets/${ending.assetId}/versions/${ending.asset.id}/preview"></video>
+    <p class="ms-ending-time">Shot ${ending.shot} at F${start-(ending.fromFrame??0)} · ${seconds(start-(ending.fromFrame??0))}${ending.sound?' · Sound available':''}</p>`;
 }
 
 function choicePreview(scene,e,endings){
@@ -139,7 +190,7 @@ function cutNote(root,take,cut){
   </details>`;
 }
 
-export function cutPage({root,projectId,take,cut,opening,trial,films,available,saved,history,discussion},e){
+export function cutPage({root,projectId,take,cut,opening,trial,films,staged,available,saved,history,discussion},e){
   const {scene,version,passage}=take;
   const {frame,assetId,asset,endings}=opening;
   const timings=[opening,trial];
@@ -212,6 +263,7 @@ export function cutPage({root,projectId,take,cut,opening,trial,films,available,s
       <aside>
         ${choicePreview(scene,e,endings)}
         <div data-at-held>
+          ${stageMenu({root,take,cut,staged,opening},e)}
           ${endingMenu({root,take,cut,films,opening},e)}
           <div data-save-reviewed>
             ${points?'<p>Players can tap the picture where both marks fit. The two buttons are always available.</p>':''}

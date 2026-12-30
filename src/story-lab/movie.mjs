@@ -80,24 +80,27 @@ export function createStoryMovies(db,write,lab,insertRevision,reels,director){
         const entry=lab.open(p,take),{version,passage}=entry;
         if(!lab.currentApproval(entry,review))return {path,version,changed:'take'};
         if(!cut)return {path,version};
+        let stagedPair=false;
         try{
           if(pairCut(cut)){
             const {frame}=reels.choicePair(p,take,review,cut);
             const {left,right,lead}=cut;
             return {path:path+'/join?'+new URLSearchParams({review,left,right,lead}),version,frame};
           }
-          reels.opening(p,passage,cut,take);
+          stagedPair=!!reels.opening(p,passage,cut,take).endings?.[0].stage;
         }catch(error){
           if(!(error instanceof StudioError))throw error;
           return {path,version,changed:'film'};
         }
-        return {path:cutReviewPath(take,cut),version,frame:cut.frame,...(passage===null&&{direct:true})};
+        return {path:cutReviewPath(take,cut),version,frame:cut.frame,...(passage===null&&!stagedPair&&{direct:true})};
       }catch(error){
         if(!(error instanceof StudioError))throw error;
       }
     },
     opening(p,take,review,cut){
-      return reels.opening(p,lab.approved(p,take,review).passage,cut,take);
+      const {passage}=lab.approved(p,take,review);
+      if(cut.review!==undefined&&cut.review!==review)throw new StudioError('Check the approved take.',409);
+      return reels.opening(p,passage,{...cut,review},take);
     },
     discussion(p,take,cut,key){
       return discussionFor(db,p,cutSubject(take.id,cut),take.version,key);
@@ -108,6 +111,7 @@ export function createStoryMovies(db,write,lab,insertRevision,reels,director){
     save(p,take,review,build,cut){
       return write(()=>{
         const {scene,version,passage}=lab.approved(p,take,review);
+        if(cut&&!pairCut(cut)&&cut.review!==review)throw new StudioError('Check the approved take.',409);
         const from=pairCut(cut)?reels.choicePair(p,take,review,cut):cut&&reels.opening(p,passage,cut,take);
         if(find(p,take,review,cut))throw new StudioError('Open the playable movie already made from this review.',409);
         const name='Playable film · '+scene.title.slice(0,43).toWellFormed()+' · v'+version+(from?' · F'+from.frame:'');
@@ -157,7 +161,7 @@ function graphFor(scene,previews,cuts,points){
   graph.scenes.forEach((node,i)=>{
     const {plan,range,opening}=cuts[i];
     if(opening&&i){
-      // Use the approved consequences. The third shot of each film sets
+      // Use the approved consequences. The last shot of each film sets
       // its own payoff frame, independent of the other film and the game.
       const branch=i===1?'left':'right';
       const {echo,paid}=trace(scene,'play',branch);
