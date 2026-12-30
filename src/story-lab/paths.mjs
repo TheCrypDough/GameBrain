@@ -3,6 +3,7 @@ import {StudioError} from '../studio-fields.mjs';
 import {publicScene} from './scene.mjs';
 import {discussionFor} from './scene-discussion.mjs';
 import {readTransition} from './transition.mjs';
+import {followChoices} from './follow-choices.mjs';
 
 const pin=/^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/u;
 const digest=key=>createHash('sha256').update(JSON.stringify(key)).digest('hex');
@@ -157,5 +158,6 @@ export function createStoryPaths(db,write,lab,insertRevision){
     const fields={review,left:pins.get(left)??'',right:pins.get(right)??''};
     return {id,fields};
   }
-  return {options,plan,withPassage,readingSelection,save,linkedSources,saveMovie,transition,tryOpening};
+  return {options,plan,withPassage,readingSelection,save,linkedSources,saveMovie,transition,tryOpening,
+    laterScenes:(p,id)=>followChoices(db,p,id,digest)};
 }

@@ -9,7 +9,7 @@ import {createWebBuilds} from '../src/web-build.mjs';
 import {studio} from './fixtures/scene-studio.mjs';
 import {nextMorning,register,postage} from './fixtures/story-crossing.mjs';
 import {borrowedHour,tideMarks} from '../src/story-lab/borrowed-hour.mjs';
-import {publicScene} from '../src/story-lab/scene.mjs';
+import {publicScene,sceneExample} from '../src/story-lab/scene.mjs';
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 
@@ -29,6 +29,82 @@ function reapprove(lab,p,take){
   lab.review(p,take.id,{id,prior:previous.id,decision:'approve',answers:previous.answers,note:'Reviewed again.'});
   return take.id+'.'+id;
 }
+
+test('a changed motive traces exact earlier choices, later clues and payoffs without moving a saved edition',async t=>{
+  const {store,p,other,lab,first,left,right,fields,build,save,send,base}=await setUp(t);
+  const next=lab.save(p,{parent:null,id:randomUUID(),scene:register,fact:null,
+    after:first.id+'.'+fields.review+'.left'});
+  const written=save({...next.scene,title:'Later <draft>',clue:'A strip of blue cloth.'},null,next.id);
+  const result=await build();
+  assert.equal(result.status,303);
+  const edited=save({...left.scene,title:'Another edit'},undefined,left.id);
+  const changed=save({...first.scene,want:'Keep the new passenger out of danger.'},undefined,first.id);
+  const links=store.storyPaths.laterScenes(p,changed.id);
+  assert.equal(links.length,3);
+  assert.ok(links.every(link=>link.from===first.id));
+  assert.equal(links.find(link=>!link.edition).to,written.id);
+  assert.equal(links.find(link=>link.edition&&link.arm==='left').to,left.id);
+  assert.equal(links.find(link=>link.edition&&link.arm==='right').to,right.id);
+  assert.ok(links.every(link=>link.to!==edited.id));
+  assert.deepEqual(store.storyPaths.laterScenes(other,changed.id),[]);
+  const html=await (await send(base+'/'+changed.id)).text();
+  assert.match(html,/A strip of blue cloth/);
+  assert.match(html,/Later &lt;draft&gt;/);
+  assert.ok(!html.includes('Hidden author notes.'));
+  const after=save({...changed.scene,voice:'Ask quiet questions.'},undefined,changed.id);
+  assert.deepEqual(store.storyPaths.laterScenes(p,after.id),links);
+  assert.equal(lab.open(p,first.id).reviews[0].id,fields.review);
+  assert.deepEqual(lab.open(p,first.id).scene,first.scene);
+});
+
+test('the author can vary a motive, hand control back with or without Skip and keep both the prose and board',
+ {skip:!chrome,timeout:36000},async t=>{
+  const {store,p,lab,origin,accessKey,base,approve}=await studio(t);
+  const scene={...sceneExample,style:'cards'},book=store.manuscript;
+  const chapter=book.save(p,{id:randomUUID(),title:'The signal',parent:null,body:scene.prose});
+  const decision=randomUUID();
+  book.decide(p,{id:decision,revision:chapter.id,action:'approve',prior:null});
+  const first=lab.save(p,{parent:null,id:randomUUID(),scene,fact:null,passage:{decision,start:0,end:scene.prose.length}});
+  const review=approve(first),board=lab.board(p,first.id);
+  const next=lab.save(p,{parent:null,id:randomUUID(),scene:{...scene,title:'The broken oar',
+    opening:'The oar is split clean through. There is blue paint on the blade.',
+    clue:'A blue boat waits at the pier.',reminder:'The paint matches the boat at the pier.'},fact:null,
+    after:first.id+'.'+review+'.right'});
+  const revised=lab.save(p,{id:randomUUID(),parent:first.id,fact:null,
+    scene:{...scene,want:'Keep the second boat from spotting the reef.'}});
+  assert.deepEqual(revised.impact.changed,['want']);
+  for(const key of ['clue','reminder','echo','line','leftLater','rightLater'])assert.ok(revised.impact.revisit.includes(key));
+  assert.equal(revised.passage.decision,decision);
+  const browser=await (await import('playwright-core')).chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(5000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(origin+'/studio/sign-in',{form:{key:accessKey},headers:{origin},maxRedirects:0});
+  await page.goto(origin+base+'/'+revised.id);
+  const ui=s=>page.locator(s);
+  await ui('[data-following] summary').first().tap();
+  assert.match(await ui('[data-following] summary').first().innerText(),/1 linked choice$/);
+  assert.equal(await ui('[data-later] a[href$="/'+next.id+'"]').count(),1);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  for(const [how,branch] of [['watch','left'],['skip','right'],['skip','left'],['watch','right']]){
+    await ui('[data-handoff='+how+']').tap();
+    assert.equal(await ui('[data-theater] [data-control]').isVisible(),true);
+    assert.equal(await ui('[data-theater] [data-line]').innerText(),how==='skip'?scene.reminder:scene.line);
+    assert.equal(await ui('[data-theater] [data-clue]').innerText(),scene.clue);
+    assert.equal(await ui('[data-theater] [data-frame]').innerText(),'F'+scene.handoff);
+    await ui('[data-theater] [data-choice='+branch+']').tap();
+    await ui('[data-theater] [data-next-beat]').tap();
+    assert.equal(await ui('[data-theater] [data-line]').innerText(),scene[branch+'Later']);
+    await ui('[data-theater] a[href="#consequences"]').tap();
+  }
+  assert.equal(book.open(p,chapter.id).body,scene.prose);
+  assert.equal(book.open(p,chapter.id).accepted.id,decision);
+  assert.equal(lab.open(p,first.id).board.id,board.id);
+  assert.equal(lab.open(p,revised.id).status,'draft');
+  assert.deepEqual(errors,[]);
+});
 
 test('story paths require current same-project author decisions, including on a single scene',async t=>{
   const {first,right,left,save,send,url,base,p,other,fields,build,store}=await setUp(t);

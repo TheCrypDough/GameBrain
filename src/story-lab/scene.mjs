@@ -52,7 +52,7 @@ export const rubric={
 
 const outgoing={
   fact:['prose','pov','clue','want'],prose:['opening','picture','want','turn','theme'],
-  actor:['want','pov','voice','turn'],want:['line','left','right','bridge'],secret:['line','voice','bridge'],
+  actor:['want','pov','voice','turn'],want:['clue','line','left','right','bridge'],secret:['clue','line','voice','bridge'],
   pov:['opening','clue','line'],voice:['line','leftReply','rightReply'],forbidden:['line'],
   turn:['bridge','leftReply','rightReply'],bridge:['line','leftReply','rightReply'],
   theme:['echo','leftLater','rightLater'],style:['picture','clue'],picture:['reveal','clue'],sound:['reveal','echo'],
