@@ -169,14 +169,14 @@ export function board(canvas){
     clear(marks);
     batches(marks,add=>signs(add,data,paths,m,options,goal));
     const hero=costume(m.hero||'maker',figures),ally=m.friend&&costume('ally',figures);
-    const keeper=figures?.keeper;
+    const keeper=costume('keeper',figures);
     const who=JSON.stringify([hero,ally,keeper]);
     if(who!==cast){
       for(const player of Object.values(people))player.stop();
       clear(actors);
       people={hero:character(actors,hero,.55)};
       if(ally)people.ally=character(actors,ally,.44);
-      if(keeper)people.host=character(actors,keeper,.51);
+      people.host=character(actors,keeper,.51);
       cast=who;
     }
     locations=options.map(i=>({i,point:data.points[i]}));

@@ -13,6 +13,7 @@ import {openStudio} from '../src/studio-store.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {arrival} from '../src/quest/arrival.mjs';
 import {initial,pack} from '../src/quest/track.mjs';
+import {cueAt} from '../src/quest/replies.mjs';
 import {replay,readRun,saveRun,actions,moment} from '../src/quest/rules.mjs';
 import {rehearse} from '../src/quest/rehearse.mjs';
 import {questLines} from '../src/quest/story.mjs';
@@ -49,7 +50,8 @@ test('an RPG kit keeps the branching quest, geometry and dialogue without privat
   const dir=await mkdtemp(join(tmpdir(),'gb-quest-kit-'));
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
   const names=['README.md','index.html','level.json','godot/project.godot','godot/course.json','godot/Rules.gd',
-    'godot/Quest.gd','godot/Quest.tscn','godot/Hud.gd','godot/Scenery.glb'];
+    'godot/Quest.gd','godot/Quest.tscn','godot/Hud.gd','godot/Scenery.glb','godot/Portrait.gd',
+    'godot/maker.glb','godot/envoy.glb','godot/keeper.glb','godot/ally.glb'];
   const files=new Map();
   try{
     for await(const entry of zip.eachEntry()){
@@ -86,7 +88,7 @@ test('an RPG kit keeps the branching quest, geometry and dialogue without privat
         const path=rehearse(d,hero,end,hero==='maker'?'decline':'skip');
         trials.push({quest:pack(d),steps:path.map(({key,after})=>({
           key,state:after,place:key.startsWith('go')?(arrival(d,after)??''):'',available:actions(d,after).filter(a=>!a.blocked).map(a=>a.key),
-          line:Object.values(moment(d,after))
+          cue:cueAt(d,after),line:Object.values(moment(d,after))
         }))});
       }
     }
@@ -125,6 +127,7 @@ func play() -> void:
             assert(actual == row.state, str(actual) + " vs " + str(row.state))
             var buttons = JSON.parse_string(JSON.stringify(rules.actions().keys()))
             assert(buttons == row.available, row.key + " · " + str(buttons) + " vs " + str(row.available))
+            assert(rules.reply_cue() == row.cue)
             assert(rules.dialogue() == row.line, row.key + " · " + str(rules.dialogue()) + " vs " + str(row.line))
         assert(rules.m.finished and not rules.press("claim"))
     room.rules = original

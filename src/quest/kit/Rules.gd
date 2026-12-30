@@ -164,6 +164,21 @@ func guidance() -> String:
         paths.append("%s · %d %s" % [d.camp,gift(),d.supply])
     return "Gather at %s. Try %s." % [d.mine," or ".join(paths)]
 
+func reply_cue() -> String:
+    if m.finished:
+        return ""
+    if m.here == 0:
+        if m.end != "":
+            return m.end
+        if m.route != "":
+            return "relic"
+        return "offer" if m.pledge == "open" else m.pledge
+    if m.here == 3:
+        if m.friend:
+            return "joined"
+        return "welcome" if gift() == 0 else "invite"
+    return ""
+
 func dialogue(skipped := false) -> Array:
     var place: String = d[PLACES[m.here]]
     if m.finished:

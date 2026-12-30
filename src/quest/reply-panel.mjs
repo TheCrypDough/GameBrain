@@ -21,6 +21,6 @@ export function replyPanel(){
       <button type="button" data-q-replay-face>Replay expression</button>
       <button type="button" data-q-natural>Use game line</button>
     </div>
-    <p>A quest file includes your words and expressions. The browser animates the faces.</p>
+    <p>A quest file includes your words and expressions. The browser and Godot animate the faces.</p>
   </details>`;
 }

@@ -1,5 +1,7 @@
 extends Control
 
+const Portrait = preload("res://Portrait.gd")
+var portrait
 var host
 var steady: CheckBox
 var labels := []
@@ -93,7 +95,8 @@ func setup(scene: Node) -> void:
         tag.size = Vector2(116,36)
         tag.tooltip_text = tag.text
         tag.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-        tag.position = host.get_node("Camera").unproject_position(host.mark(i)) + Vector2(-58,22)
+        # Keep the south entrance, the party and the keeper above the label.
+        tag.position = host.get_node("Camera").unproject_position(host.mark(i)) + Vector2(-58,54)
         tag.add_theme_color_override("font_disabled_color",Color("#bdccc5"))
         labels.append(tag)
     message = fixed("",Vector2(30,707),Vector2(776,52),16,AMBER)
@@ -194,6 +197,7 @@ func end_opening(skipped: bool) -> void:
             break
 
 func clear_story() -> void:
+    portrait = null
     for child in story.get_children():
         story.remove_child(child)
         child.queue_free()
@@ -227,7 +231,19 @@ func display(skipped := false) -> void:
     message.text = "Choose a highlighted place or use the travel actions." if m.hero != "" and not m.finished else ""
     var line: Array = rules.dialogue(skipped)
     caption(story,"Turn %d    ·    %d XP    /    Pass needs %d" % [m.steps,m.xp,d.gateXP],17,MINT)
-    caption(story,line[0],26,INK)
+    var cue: String = rules.reply_cue()
+    if cue == "":
+        caption(story,line[0],26,INK)
+    else:
+        var greeting := HBoxContainer.new()
+        greeting.add_theme_constant_override("separation",16)
+        story.add_child(greeting)
+        portrait = Portrait.new()
+        greeting.add_child(portrait)
+        portrait.setup(host,cue,steady)
+        var speaker := caption(greeting,line[0],26,INK)
+        speaker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        speaker.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     caption(story,line[1],20,INK)
     if d.has("inviteLine") and m.here == 3 and not m.friend and rules.gift() > 0:
         caption(story,"Gift · %d %s" % [rules.gift(),d.supply],17,MINT)

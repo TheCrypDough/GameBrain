@@ -121,17 +121,37 @@ func play() -> void:
     var game = load("res://Quest.tscn").instantiate()
     root.add_child(game)
     await process_frame
+    var hud = game.get_node("HUD/Panel")
+    var host = hud.portrait
+    if host == null or not host.visible or host.mood != "doubt" or host.targets.size() != 16:
+        print("Missing face ",host, " ",host.targets.size() if host else -1)
+        quit(6)
+        return
+    hud.steady.button_pressed = true
     var players: Dictionary = game.cast_members
     if players.size() != 4 or not players.keeper.model.visible:
         quit(1)
         return
     var town: Vector3 = players.keeper.carrier.position
+    var screen = game.get_node("Camera").unproject_position(town)
+    assert(not hud.labels[0].get_global_rect().has_point(screen))
     game.advance("maker")
     if not players.maker.model.visible or players.envoy.model.visible or players.ally.model.visible:
         quit(2)
         return
     for step in ["go1","gather","go3","recruit"]:
         game.advance(step)
+    var friend = hud.portrait
+    if friend == null or friend.mood != "grin" or friend.is_processing():
+        quit(7)
+        return
+    var active := 0
+    for row in friend.targets:
+        var actual: float = row[0].get_blend_shape_value(row[1])
+        assert(is_equal_approx(actual,row[2]))
+        if actual > 0:
+            active += 1
+    assert(active == 6)
     if not players.ally.model.visible or game.get_node("Traveler").visible:
         quit(3)
         return

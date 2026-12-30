@@ -14,6 +14,9 @@ async function figure(){
   if(workerData.game){
     const {moves}=await import('../figure/recipe.mjs');
     const clips=Object.keys(moves).map(motion=>action(T,rig,{...workerData.figure,motion,travel:false}));
+    // Native quest close-ups direct these shapes on a second instance.
+    // Keep them outside locomotion clips so playback cannot reset the face.
+    if(workerData.facialRig)rig.expressionKeys();
     return {scene:rig.base,clips};
   }
   return {scene:rig.base,clip:action(T,rig,workerData.figure)};
