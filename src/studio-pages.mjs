@@ -22,6 +22,7 @@ import { availableRecordingPauses, browserQaPlanLimit, browserQaProfiles, browse
 import { returnMove, returnGoal } from './cinematic-check.mjs';
 import { repairAttempts, repairMinutes } from './browser-repair.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
+import {filmCuePicker} from './workspace/cue-page.mjs';
 import { audioCueKinds, blenderFormats, cutFormats, maxAudioCues } from './content-store.mjs';
 import { shotRoles } from './shot-direction.mjs';
 import { moveEditor, shelfLinks } from './moves/page.mjs';
@@ -7366,7 +7367,7 @@ function listenToCut(path, render, trials, scopeId, automatic, canCompare) {
 }
 
 export function cutPage(project, { cut, feedback, scene, landscape, highlight, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions, sourceFrameRate,
-  cueTrials = [], canCompare, changedTiming }, renders,
+  cueTrials = [], canCompare, changedTiming, filmCueHash }, renders,
   { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots, renderAccess,
     transcripts = [], canTranscribe, canRecord, canUseInGame } = {}) {
   const path = cutPath(project.id, cut.id);
@@ -7488,6 +7489,7 @@ export function cutPage(project, { cut, feedback, scene, landscape, highlight, e
         : audioCues.length < maxAudioCues ? `<details><summary>Add an audio cue</summary>${audioCueForm(cuePath, audioOptions)}</details>` : ''}
     </section>
     <section class="panel feedback" id="captions"><h2>Captions</h2>
+      ${filmCuePicker(clips,filmCueHash)}
       <form method="post" action="${path}/captions">
         <label>Track label<input name="label" maxlength="80" value="${e(captions?.label ?? 'English')}" required></label>
         <label>Language tag<input name="language" maxlength="35" value="${e(captions?.language ?? 'en')}" required></label>

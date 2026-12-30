@@ -12,7 +12,7 @@ function download(type,section,chosen){
   saveText(value,mime,'GameBrain-workflow-'+version+(type==='text'?'.txt':'.json'));
 }
 
-function saveText(value,mime,name){
+export function saveText(value,mime,name){
   const url=URL.createObjectURL(new Blob([value],{type:mime+';charset=utf-8'}));
   const a=document.createElement('a');
   a.download=name;
@@ -24,7 +24,7 @@ const selected=section=>[...section.querySelectorAll('[data-piece]:checked')];
 function focusKey(element){
   const thread=element.closest('[data-thread]')?.dataset.thread;
   const task=element.closest('[data-task]')?.dataset.task;
-  const action=element.dataset.export||element.getAttribute('href')||
+  const action=element.dataset.scSource||element.dataset.export||element.getAttribute('href')||
     (element.closest('[data-draft-words]')?'wording-'+element.localName:
       element.closest('[data-received]')?'received':element.localName);
   return JSON.stringify([thread,task,action]);

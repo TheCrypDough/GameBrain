@@ -1,0 +1,65 @@
+.ws .sc-dialog {
+  width:min(1020px,calc(100vw - 36px)); max-width:100%;
+  max-height:calc(100dvh - 36px); padding:0; margin:auto; overscroll-behavior:contain;
+  border:1px solid #54584f; border-radius:16px; background:#181b19; color:var(--ink);
+  box-shadow:0 24px 80px rgb(0 0 0/.45); scrollbar-gutter:stable;
+}
+.ws .sc-dialog::backdrop {background:rgb(6 9 9/.78)}
+.ws .sc-head {display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:16px 22px;background:#181b19;position:sticky;top:0;z-index:2;border-bottom:1px solid var(--edge)}
+.ws .sc-head h2 {font-size:1.45rem}
+.ws .sc-body {display:grid;grid-template-columns:1.5fr 1fr}
+.ws .sc-monitor,.ws .sc-editor,.ws .sc-foot,.ws .sc-offer,.ws [data-sc=copy] {
+  display:grid;align-content:start;gap:12px;min-width:0;padding:20px 22px;
+  margin:0;background:none;border:0;border-radius:0;
+}
+.ws .sc-monitor {background:#111412}
+.ws .sc-foot {border-top:1px solid var(--edge)}
+.ws .sc-offer,.ws [data-sc=copy] {border-inline-start:3px solid var(--aqua);background:var(--low);padding:14px}
+.ws .sc-offer [data-sc=incoming] {white-space:pre-wrap;max-height:7.5rem;overflow:auto}
+.ws .sc-settings {display:grid;gap:12px;grid-template-columns:1fr 1fr}
+.ws .sc-transport {display:grid;gap:10px;grid-template-columns:auto 1fr auto;align-items:center}
+.ws .sc-transport input {accent-color:var(--accent);padding:0}
+.ws .sc-transport [data-sc=time] {font:500 .86rem ui-monospace,monospace;color:var(--aqua);font-variant-numeric:tabular-nums}
+.ws .sc-dialog .ws-line {margin:0;gap:8px}
+.ws .sc-dialog [data-sc=play] {min-width:84px}
+.ws .sc-dialog [data-sc=state]:empty {display:none}
+.ws .sc-dialog :is(button,input,textarea,select) {scroll-margin-block-start:105px}
+.ws .sc-dialog .sc-warning {font-size:.9rem;color:#ffc197}
+.ws .sc-matte {display:grid;place-items:center;background:#090d0e;border-radius:8px;overflow:hidden}
+.ws .sc-view {position:relative;isolation:isolate;overflow:hidden;width:100%;aspect-ratio:16/9;container-type:size}
+.ws .sc-view[data-frame=tall] {width:min(100%,32dvh);aspect-ratio:9/16}
+.ws .sc-view[data-frame=square] {width:min(100%,54dvh);aspect-ratio:1}
+.ws .sc-view canvas,.ws .sc-scene,.ws .sc-scene i {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ws .sc-scene {
+  background:radial-gradient(circle at 68% 32%,#fff4d2 0 9cqmin,transparent 9.25cqmin),
+    linear-gradient(168deg,#344f60 3%,#a47977 28%,#fbaa78 50%,#a36776 64%,#252435 95%);
+}
+.ws .sc-scene i:first-child {background:linear-gradient(162deg,#91656c,#423f5c);
+  clip-path:polygon(0 52%,18% 31%,22% 32%,34% 19%,55% 55%,65% 51%,71% 56%,83% 28%,92% 39%,100% 31%,100% 100%,0 100%)}
+.ws .sc-scene i:nth-child(2) {background:linear-gradient(8deg,#16222d 10%,#455166);
+  clip-path:polygon(0 30%,15% 45%,27% 49%,49% 65%,68% 61%,83% 46%,88% 49%,100% 30%,100% 100%,0 100%)}
+.ws .sc-scene i:last-child {background:linear-gradient(#a67671 58%,#162535 99%);
+  clip-path:polygon(0 86%,48% 65%,70% 64%,51% 70%,89% 93%,68% 100%,0 100%)}
+.ws .sc-scene::after {content:"";position:absolute;inset:0;box-shadow:inset 0 0 20cqmin #060c1659}
+.ws .sc-safe {display:flex;justify-content:center;align-items:end;position:absolute;
+  inset:8% 7%;line-height:1.22;text-align:center}
+.ws .sc-safe span {min-width:0;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;
+  text-wrap:balance;background:#070914cc;color:white;font:560 max(.875rem,5.5cqmin)/1.23 system-ui,sans-serif;
+  padding:.22em .5em;border-radius:.16em}
+.ws .sc-safe span:empty {display:none}
+.ws .sc-view[data-mode=title] .sc-safe {align-items:center}
+.ws .sc-view[data-mode=title] .sc-safe span {font:italic 600 10cqmin/1.05 Georgia,serif;color:#fff4db;
+  letter-spacing:-.03em;background:none;text-shadow:0 .06em .12em #100f18,0 0 .6em #100f18}
+.ws .sc-view[data-mode=hint] .sc-safe {align-items:start;justify-content:start;text-align:start}
+.ws .sc-view[data-mode=hint] .sc-safe span {background:#0d1b22ed;color:#f9f7e6;
+  padding:.65em .85em;border-inline-start:.2em solid #f6bf6a;font-size:max(.875rem,5cqmin);text-wrap:pretty}
+@media (max-width:785px){
+  .ws .sc-dialog {width:100%;max-height:100dvh;border-radius:0;scrollbar-gutter:auto}
+  .ws .sc-body {grid-template-columns:1fr}
+  .ws .sc-monitor,.ws .sc-editor,.ws .sc-foot,.ws .sc-head {padding:14px}
+  .ws .sc-dialog :is(select,button) {padding-inline:9px}
+  .ws .sc-dialog .ws-kicker {display:none}
+  .ws .sc-dialog .sc-settings {gap:8px}
+  .ws .sc-view[data-frame=tall] {width:min(100%,23dvh)}
+}

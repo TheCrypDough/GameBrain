@@ -71,6 +71,7 @@ export function sheetView(output,base,path,e){
     <dl class="ws-output">${section.fields.filter(f=>fields[f.key]).map(({key,label})=>{
       const link=links[key];
       return `<div><dt>${e(label)}</dt><dd class="ws-pre" dir="auto">${e(fields[key])}</dd>
+        <dd><button type="button" data-sc-source="${e(key)}" aria-label="Try on screen · ${e(label)}">Try on screen</button></dd>
         ${link?`<dd><a href="${base}/missions/${link.mission}#task-${link.id}">${e(link.name)} ↗</a></dd>`:''}</div>`;
     }).join('')}</dl>
   </section>`).join('')}`;

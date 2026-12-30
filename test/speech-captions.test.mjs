@@ -259,7 +259,7 @@ async function checkPhone({ cookie, origin, mission, watch }) {
     await caption(2).fill('New line.');
     await phone.locator('[name=start-2]').fill('0.1');
     await phone.getByText('Download edited WebVTT').tap();
-    assert.match(await phone.locator('[role=status]').textContent(), /Check line 2/u);
+    assert.match(await phone.locator('.transcript-player [role=status]').textContent(), /Check line 2/u);
     await phone.locator('[name=start-2]').fill(await phone.locator('[name=end-1]').inputValue());
     const downloading = phone.waitForEvent('download');
     await phone.getByText('Download edited WebVTT').tap();
