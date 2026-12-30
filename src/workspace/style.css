@@ -53,6 +53,14 @@
 .ws-match .action {min-height:46px}
 .ws-cut-pick {border-left:2px solid var(--aqua);padding:5px 12px;margin:12px 0;overflow-wrap:anywhere}
 .ws-cut-pick a {color:var(--aqua);font-weight:600}
+.ws-playback {margin:10px 0 4px}
+.ws-playback summary {color:var(--aqua);cursor:pointer}
+.ws .ws-playback form {display:block}
+.ws .ws-playback button {margin-top:10px}
+.ws-match blockquote {border-left:2px solid var(--rule);margin:10px 0;padding-left:12px;white-space:pre-wrap}
+.ws .ws-playback label {display:block}
+.ws .ws-playback :is(textarea,input) {margin-top:6px}
+.ws .ws-playback p {margin:6px 0 16px}
 .ws-cut-pick p {margin:6px 0 0;white-space:pre-wrap}
 .ws-cut-choices strong{font-variant-numeric:tabular-nums;color:var(--accent);font-size:1.3rem}
 .ws [role=alert]:not(:empty) { color:var(--danger); font-size:.94rem }

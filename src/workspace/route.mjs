@@ -318,7 +318,16 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const lineup=step??(details?book.lineups.locate(p,section):null);
     const recent=!details&&!step&&!solo?book.lineups.history(p).items[0]:null;
     const intercut=details&&!action?cutChoices(details):null;
-    if(intercut)intercut.desk=placementDesk(store,p,details.entry);
+    if(intercut){
+      intercut.revised=details.entry.revised;
+      if(!intercut.playback)intercut.desk=placementDesk(store,p,details.entry);
+      else if(intercut.playback.earlier&&intercut.replies.some(turn=>turn.exact)){
+        const {mission,stamps}=intercut.playback.earlier;
+        const original=cutChoices(book.details(p,intercut.playback.workflow,mission));
+        const before=original?.replies.find(row=>row.exact);
+        if(before)intercut.prior={voices:before.voices.filter(v=>stamps.includes(v.stamp))};
+      }
+    }
     const visitTeam=details?.entry.plan.key==='companion'&&!action?store.visits.desk(p,section):null;
     const hasPlayReplay=!!(details&&!action&&book.playReviews.has(details.entry.id));
     const study=details&&!action&&!hasPlayReplay?details.entry:null;

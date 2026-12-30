@@ -11,8 +11,8 @@ function key(p,entry,mode){
   return [hash.slice(0,8),hash.slice(8,12),hash.slice(12,16),hash.slice(16,20),hash.slice(20,32)].join('-');
 }
 
-export function placementComparisons(db,write,insertRevision){
-  const named=db.prepare('SELECT 1 FROM revision WHERE project_id=? AND label=?');
+export function placementReader(db){
+
   const find=db.prepare(`SELECT c.*,json_extract(l.build,'$.cinematic.placement') AS a,
     json_extract(r.build,'$.cinematic.placement') AS b
     FROM revision_comparison c JOIN revision_web_build l ON l.revision_id=c.baseline_id
@@ -40,6 +40,12 @@ export function placementComparisons(db,write,insertRevision){
     return {versions,pairs};
   }
 
+  return read;
+}
+
+export function placementComparisons(db,write,insertRevision){
+  const named=db.prepare('SELECT 1 FROM revision WHERE project_id=? AND label=?');
+  const read=placementReader(db);
   function save(p,entry,mode,prepared){
     return write(()=>{
       const {versions,pairs}=read(p,entry);

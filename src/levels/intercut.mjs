@@ -40,16 +40,16 @@ export function cutChoices(details){
   if(entry.plan.key!=='intercut'||!entry.plan.cut)return;
   const {options,revision}=entry.plan.cut;
   const replies=threads.map(thread=>({
-    mission:thread.mission,
+    mission:thread.mission,exact:thread.sameMoments,
     voices:thread.tasks.flatMap(task=>{
       const {role,contribution}=task;
       if(!contribution||contribution.shape!==intercutShapes[role])return [];
       const {moment,reason}=contribution.fields;
       const [field,craft]=intercutForms[contribution.shape][2];
-      return [{name:findSpecialist(role).name,moment,reason,craft,detail:contribution.fields[field],task:task.id,stamp:draftStamp(task)}];
+      return [{role,name:findSpecialist(role).name,moment,reason,craft,detail:contribution.fields[field],task:task.id,stamp:draftStamp(task)}];
     })
   })).filter(group=>group.voices.length);
-  return {id:entry.id,version:entry.version,revision,options,replies,brief:entry.plan.brief};
+  return {id:entry.id,version:entry.version,revision,options,replies,brief:entry.plan.brief,playback:entry.plan.playback};
 }
 
 export function tryIntercut(context,query){
