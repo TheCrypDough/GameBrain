@@ -219,6 +219,14 @@ Try “Give an NPC a memory that changes the second conversation.” The NPC Wri
 
 From a signed-in project page, use **Find in project** or Ctrl K (Command K on a Mac). Start the search with `@` for a person, `>` for a workflow or `#` for a tool. Open results in a fresh tab to preserve the page you are editing. From a profile choose **Give an individual assignment** for a saved, structured draft or **Workflows with this person** to assemble a team. You can assign a lead individually too. On an existing workflow, **Ask just this person** prepares that contributor’s assignment with the shared instructions. Only that person is selected. The reply stays with the original workflow for comparison and council review. Check what you share if you change the recipients or text in Canvas. From an original pitch use **Find a crew for this idea** and choose a passage when the idea exceeds 420 characters.
 
+### Direct an audition
+
+From a saved Performance Studio take, choose **Audition**. From [production casting](#cast-a-character-across-a-production), choose **Direct an audition** once the performance belongs to the destination project. Watch the gesture and look at the face. Choose an audience goal or write your own. Describe what the character wants. Tick a gesture, expression, garment or light to keep it fixed in the assignment.
+
+**Prepare the audition** saves a private workflow. Review the exact text, roles, model choices and connections before you ask the team. The Creative Director coordinates the work. Character Development proposes a gesture and gaze, Casting sets expression and tempo, Costume considers movement and color, then Makeup checks the face under the light. The shared request includes your direction and the listed settings. The private take title, recording, picture and portrait stay out.
+
+Choose **Try the audition** in Workspace. Performance Studio reopens the exact starting take, even if you saved another version later. Try a group or one setting, compare and undo. If a note mentions another named option, check it against the choice you kept. The wording check recognizes specific phrases and can also flag a deliberate comparison. The visible controls set the result. Saving creates a separate take with credit for the settings you used.
+
 ### Dress an actor for a scene and a game
 
 Ask **Cast and dress the character** in Workspace. The Character Development Specialist sets the gesture and gaze, Casting directs the expression and tempo, Fashion chooses a garment and two colors, and Makeup sets a treatment and preview light. The production sheet keeps their acting notes. The Cloth and Deformation Specialist can receive the exact costume and movement notes through the Producer room.

@@ -65,3 +65,37 @@ function setting(shape,key,value){
   return {control,value:items===dyes?items[id][1]:items===pace?Number(id):id};
 }
 export const wardrobeContract={forms:wardrobeForms,shapes:wardrobeShapes,setting};
+
+// A note may compare two options deliberately. Point to the exact phrase
+// without treating prose as a setting, a decision or proof of a mistake.
+const otherTerms={
+  suit:{
+    rally:/\b(?:rally |leather )?jacket\b/iu,orbit:/\b(?:orbital|space) suit\b/iu,
+    tailor:/\btailored (?:vest|suit)\b/iu,knit:/\bstreet knit\b/iu,
+    mantle:/\b(?:courier )?mantle\b/iu,scarf:/\b(?:wind )?scarf\b/iu,mariner:/\b(?:mariner|split) coat\b/iu
+  },
+  motion:{
+    still:/\b(?:stand(?:ing)? still|still pose)\b/iu,walk:/\b(?:walk cycle|walking pose)\b/iu,
+    run:/\b(?:run cycle|running pose)\b/iu,jump:/\b(?:jump arc|jumping pose)\b/iu,
+    greet:/\b(?:wave gesture|waving hand)\b/iu,guard:/\bguard (?:pose|stance)\b/iu
+  },
+  'look.expression':{
+    frown:/\bdetermined expression\b/iu,soft:/\bwarm expression\b/iu,alert:/\bwatchful expression\b/iu
+  },
+  light:{
+    atelier:/\bstudio lighting\b/iu,amber:/\blate sun\b/iu,frost:/\bblue hour\b/iu,graphic:/\bgraphic lighting\b/iu
+  }
+};
+export function checkAudition(people){
+  const kept=people.flatMap(p=>p.settings).filter(s=>s.held&&Object.hasOwn(otherTerms,s.control));
+  if(!kept.length)return [];
+  const notes=[];
+  for(const person of people){
+    const text=[...person.notes.map(row=>row.text),person.check,person.handoff].join('\n');
+    for(const setting of kept){
+      const found=Object.entries(otherTerms[setting.control]).find(([id,re])=>id!==setting.value&&re.test(text));
+      if(found)notes.push({name:person.name,choice:setting.text,mention:found[1].exec(text)[0]});
+    }
+  }
+  return notes;
+}

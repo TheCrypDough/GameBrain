@@ -58,8 +58,13 @@ export function actorStudio(db,write,project,workflows){
     const {entry,threads}=workflows.details(p,workflow);
     if(rehearsal(entry.plan))return [];
     if(entry.plan.key==='posecrew')return proposals(threads,poseContract);
-    return proposals(threads,entry.plan.key==='wardrobe'?wardrobeContract:entry.plan.key==='drape'?drapeContract:undefined,
-      menuHints(entry.plan.brief,choiceFields(entry.plan)));
+    // A character may want somebody else to walk past. Only explicit
+    // menu labels in their direction count as controls to compare.
+    const plan=entry.plan,fields=choiceFields(plan);
+    const hints=plan.castTake?
+      menuHints(plan.brief.split('\n').slice(0,-1).join('\n'),fields).filter(hint=>hint.labeled):
+      menuHints(plan.brief,fields);
+    return proposals(threads,plan.key==='wardrobe'?wardrobeContract:plan.key==='drape'?drapeContract:undefined,hints);
   }
   function open(p,id){
     check(uuid(id));
@@ -89,6 +94,9 @@ export function actorStudio(db,write,project,workflows){
         const take=plan.poseTake?open(p,plan.poseTake):null;
         crew.focus=take?poseTarget(take.data,plan.poseFrame):poseTarget({...defaultFigure,motion:'still'},48);
         crew.poseTake=take?.id??null;
+      }else if(plan.key==='wardrobe'&&plan.castTake){
+        crew.castTake=plan.castTake;
+        crew.canFit=false;
       }
     }
     return {portrait,crew};
@@ -112,6 +120,8 @@ export function actorStudio(db,write,project,workflows){
       if(crew?.focus){
         if(!previous&&!body.copyOf)check(fittedFrom===crew.poseTake,'Use the performance this crew reviewed.');
         if(!crew.poseTake)check(design===null,'Start from the neutral pose study.');
+      }else if(crew?.castTake){
+        if(!previous&&!body.copyOf)check(fittedFrom===crew.castTake,'Use the performance this team directed.');
       }else if(fittedFrom)check(crew?.canFit,'Choose a wardrobe, fabric or animation team.');
       const existing=db.prepare('SELECT * FROM figure_take WHERE id=?').get(id);
       if(existing){
@@ -149,11 +159,14 @@ export function actorStudio(db,write,project,workflows){
       if(plan.key==='posecrew'){
         check(fittedFrom===null&&design===null,'Open this pose using the original workflow.');
         fittedFrom=plan.poseTake??null;
+      }else if(plan.key==='wardrobe'&&plan.castTake){
+        check(fittedFrom===null&&design===null,'Open this audition using the original workflow.');
+        fittedFrom=plan.castTake;
       }
     }
     const base=fittedFrom?open(p,fittedFrom):null;
     const {portrait,crew}=origin(p,saved?saved.design:base?base.design:design,saved?saved.workflow:workflow);
-    if(base)check(crew?.canFit||crew?.poseTake===base.id,'Choose a wardrobe, fabric or animation team.');
+    if(base)check(crew?.canFit||crew?.poseTake===base.id||crew?.castTake===base.id,'Choose a wardrobe, fabric or animation team.');
     if(crew?.rehearsal){
       crew.notes=performanceNotes(workflows.details(p,crew.id).threads);
       crew.runs=[];

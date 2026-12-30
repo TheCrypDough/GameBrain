@@ -8,6 +8,20 @@ const play=actions.querySelector('[data-reel]');
 const zoom=actions.querySelector('[data-closeup]');
 const turn=actions.querySelector('[data-turn]');
 const actor=JSON.parse(canvas.dataset.castView);
+const audition=document.querySelector('.pp-audition');
+if(audition){
+  const focus=audition.elements.direction;
+  function changeDirection(){
+    const sample=focus.selectedOptions[0].dataset.direction;
+    const brief=audition.querySelector('[data-direction-share]');
+    brief.textContent=sample;
+    brief.hidden=!sample;
+    audition.elements.note.required=!sample;
+  }
+  focus.addEventListener('change',changeDirection);
+  window.addEventListener('pageshow',changeDirection);
+  changeDirection();
+}
 const {seconds}=timing(actor);
 let reel,observer,playing=false,time=0,last=0,frame;
 

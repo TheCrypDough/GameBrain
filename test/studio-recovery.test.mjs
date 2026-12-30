@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import {initial as firstLevel} from '../src/levels/track.mjs';
+import {defaultFigure} from '../src/figure/recipe.mjs';
 import { firstOutput } from '../src/production/plan.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { sceneExample } from '../src/story-lab/scene.mjs';
@@ -70,7 +71,8 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
   keeper.exec('BEGIN');
   keeper.prepare('SELECT count(*) FROM project').get();
   let project, revision, release, pendingRevision, asset, mission, trackedFeedback;
-  const linkedLevel=randomUUID();
+  const linkedLevel=randomUUID(),performer=randomUUID();
+  let role,movie;
   const pitch=randomUUID(),observation=randomUUID(),repeat=randomUUID();
   const chapterId=randomUUID(),approvalId=randomUUID(),takeId=randomUUID(),boardId=randomUUID();
   const player = { handle: 'recovery-player', password: 'A synthetic recovery password.' };
@@ -81,7 +83,12 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
     store.postBrief(project, { id: randomUUID(), brief });
     const campaign=store.production.audience;
     const piece=store.production.save(project,{id:randomUUID(),parent:null,vision:'A lost radio station.',
-      outputs:[firstOutput('game')]}).outputs[0];
+      outputs:[firstOutput('game'),firstOutput('film')]}).outputs[0];
+    const story=store.production.latest(project);
+    movie=store.production.separate(project,story.outputs[1].id);
+    store.actors.save(movie,{id:performer,previous:null,workflow:null,design:null,
+      data:{...defaultFigure,name:'Signal runner',suit:'mariner',motion:'guard'}});
+    role=store.production.cast.keep(project,story.id,piece.id,{from:movie,take:performer,target:project,name:'Radio host'}).id;
     store.production.work.keep(project,'level',{id:linkedLevel,production:piece.id,previous:null,
       copied:null,workflow:null,sources:[],data:{...firstLevel,title:'Station bridge'}},
       (data,token)=>store.levels.save(project,data,token));
@@ -272,6 +279,10 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
   const probe = openStudio(join(restored, 'studio.sqlite'));
   try {
     const current=probe.production.latest(project).outputs[0];
+    const cast=probe.production.cast.view(project,current.plan,current.id,{from:movie,take:performer});
+    assert.equal(cast.performance.name,'Signal runner');
+    assert.equal(cast.local.id,role);
+    assert.deepEqual(cast.local.data,{...cast.performance.data,name:'Radio host'});
     const [work]=probe.production.work.list(project,current.id).rows;
     assert.equal(work.href,'/studio/projects/'+project+'/levels/'+linkedLevel);
     assert.equal(probe.levels.open(project,linkedLevel).data.title,'Station bridge');

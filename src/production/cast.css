@@ -25,6 +25,15 @@
 .pp-cast-right form {border-top:1px solid var(--stroke);padding-top:1.05rem;margin:1.15rem 0}
 .pp-cast-right :is(.action,button) {display:inline-flex;justify-content:center;align-items:center;min-height:44px;margin:.3rem 0}
 .pp-cast-move {border-top:1px solid var(--stroke);margin-top:1.3rem;padding-top:.7rem}
+.pp-audition label {display:block}
+.pp-audition textarea {display:block;margin:.4rem 0 1rem;min-height:5.3rem}
+.pp-audition fieldset {display:flex;flex-wrap:wrap;gap:0 .8rem;padding:.25rem .8rem .5rem;border-radius:8px;border:1px solid var(--stroke);min-width:0}
+.pp-audition legend {color:var(--sea)}
+.pp-audition fieldset label {display:flex;align-items:center;gap:.43rem;margin:0;min-height:44px;cursor:pointer}
+.pp-audition fieldset input {width:20px;height:20px;min-height:0;accent-color:var(--sea)}
+.pp-audition summary {min-height:44px;cursor:pointer}
+.pp-audition .action {margin-top:.85rem}
+.pp-audition p strong {font-weight:600;color:var(--ink)}
 @media(max-width:760px) {
   .pp-cast .pp-cast-jump {display:inline-flex;align-items:center;min-height:44px}
   .pp-cast-main,.pp-cast-pick {grid-template-columns:minmax(0,1fr);gap:.85rem}

@@ -696,7 +696,7 @@ const stageCrewRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/
 const branchFilmRoute=new RegExp(`^/studio/projects/(${uuid})/branching-film$`);
 const filmStageRoute = new RegExp(`^/studio/projects/(${uuid})/(?:film-stage|actors/(${uuid})/stage(?:/(${uuid})(/inside)?)?)$`);
 const actorShotRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/film(?:/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
-const actorRoute = new RegExp(`^/studio/projects/(${uuid})/actors(?:/(${uuid})(?:/(model|pose-brief))?|/history/([1-9][0-9]{0,15}))?$`);
+const actorRoute = new RegExp(`^/studio/projects/(${uuid})/actors(?:/(${uuid})(?:/(model|pose-brief|audition))?|/history/([1-9][0-9]{0,15}))?$`);
 const planeChoiceRoute = new RegExp(`^/studio/projects/(${uuid})/multiplane/(?:(${uuid})/(art|play)(?:/history/([1-9][0-9]{0,15}))?|plays/(${uuid})(?:/(build|play\\.html))?)$`);
 const planeRoute = new RegExp(`^/studio/projects/(${uuid})/multiplane(?:/(${uuid})(?:/(movie|crew))?|/drawings/(${uuid})|/history/([1-9][0-9]{0,15})|/(pictures))?$`);
 const drawingNotesRoute = new RegExp(`^/studio/projects/(${uuid})/drawing-notes$`);
@@ -2606,7 +2606,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const actor=path.match(actorRoute);
         if(actor){
           back='/studio/projects/'+actor[1]+'/actors';
-          return await serveFigure(actor,{request,response,store,query:url.searchParams,formData,page,
+          return await serveFigure(actor,{request,response,store,query:url.searchParams,formData,page,redirect,
             render:actorPage,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});

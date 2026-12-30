@@ -1,4 +1,5 @@
 import {suggestedPasses,suggestConnections} from '../workspace/connections/suggest.mjs';
+import {auditionRoute} from './audition.mjs';
 import {workflows} from '../workspace/workflows.mjs';
 import {poseBaseline,poseBrief,poseTarget,canDirect} from './pose-focus.mjs';
 import {StudioError} from '../studio-fields.mjs';
@@ -40,6 +41,7 @@ export async function serveFigure([,p,id,model,before],tools){
   if(query.size&&(request.method!=='GET'||id||before||query.size!==Number(design!==null)+Number(workflow!==null)+Number(fittedFrom!==null))){
     throw new StudioError('Open a performance from your project.');
   }
+  if(model==='audition')return auditionRoute(p,id,{...tools,project});
   if(model==='pose-brief'){
     if(request.method!=='POST')throw new StudioError('Prepare a pose from a saved take.',405);
     const {data}=await formData(request,8192,['data']);

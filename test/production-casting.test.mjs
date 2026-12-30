@@ -182,3 +182,43 @@ test('schema 251 gains casting, keeps old performances and recovers only complet
     assert.equal(store.actors.page(target).rows.length,1);
   }finally{store.close()}
 });
+
+test('preview an audition on a phone, fix a gesture and open the untouched take from the team',
+  {skip:!chrome,timeout:42000},async t=>{
+  const {movie,film,take,at,store,origin,accessKey}=await production(t);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  ui.setDefaultTimeout(8000);
+  const errors=[],el=s=>ui.locator(s);
+  ui.on('pageerror',e=>errors.push(e.message));
+  await ui.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await ui.goto(origin+at(film)+'/cast');
+  await el('[data-cast-audition]').tap();
+  await el('[data-reel]').waitFor();
+  const focus=el('select[name=direction]'),note=el('[name=note]');
+  await focus.selectOption('own');
+  assert.equal(await note.evaluate(el=>el.required),true);
+  await note.fill('She needs him to pass without recognizing her.');
+  await focus.selectOption('game');
+  assert.match(await el('[data-direction-share]').textContent(),/game distance/);
+  await el('input[name=gesture]').check();
+  assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await el('.pp-audition button.action').tap();
+  await ui.waitForURL('**/workspace/*');
+  const id=ui.url().split('/').at(-1);
+  const {plan}=store.workflows.open(movie,id);
+  assert.equal(plan.castTake,take.id);
+  assert.match(plan.brief,/without recognizing/);
+  assert.equal(plan.locks[0].value,'Wave');
+  assert.equal(store.missions.list(movie,1).length,0);
+  await el('a[href$="/actors?from='+id+'"]').first().tap();
+  await el('[data-ac-fallback]').waitFor({state:'hidden'});
+  assert.equal(await el('[data-ac-choose]').count(),0);
+  assert.equal(store.actors.page(movie).rows.length,1);
+  await el('[data-ac-save]').tap();
+  await el('[data-ac-model]').waitFor();
+  const local=store.actors.page(movie).rows[0].id;
+  assert.equal(store.actors.open(movie,local).copyOf,take.id);
+  assert.deepEqual(errors,[]);
+});
