@@ -21,13 +21,14 @@ const digest=body=>"'sha256-"+createHash('sha256').update(body).digest('base64')
 const text=raw=>raw.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const source=async path=>(await readFile(new URL(path,import.meta.url),'utf8')).replace(/\r\n?/gu,'\n');
 
-export function sceneMaterials({plan},lines){
+export function sceneMaterials({plan},lines,full=false){
+  const mix=full?' in the full performance':' heard on either path';
   const media=[];
   if(lines)media.push('selected recordings of the playable conversation');
   if(plan.site)media.push('landscape settings, weather and position');
   if(plan.plate)media.push('background image');
-  if(plan.cues)media.push('mixed sound cues heard on either path');
-  if(plan.sound)media.push('mixed dialogue heard on either path');
+  if(plan.cues)media.push('mixed sound cues'+mix);
+  if(plan.sound)media.push('mixed dialogue'+mix);
   if(sceneModels(plan).length)media.push('full 3D models with embedded textures and animation');
   return media;
 }
@@ -56,8 +57,8 @@ async function mediaFor(store,p,record,spec,files,check,lines){
   const media=packMedia();
   if(plan.sound||plan.cues){
     const {mouths,pcm}=await stageAudio(store.filmStage,p,files,plan.sound,frames,plan.balance,plan.cues);
-    const keep=audibleFrames(record,spec.settings);
-    for(let i=0;i<frames;i++){
+    const keep=spec.settings&&audibleFrames(record,spec.settings);
+    for(let i=0;keep&&i<frames;i++){
       if(keep[i])continue;
       pcm.fill(0,i*perFrame,(i+1)*perFrame);
       for(const poses of Object.values(mouths))poses[i]=[0,100];
@@ -78,6 +79,15 @@ async function mediaFor(store,p,record,spec,files,check,lines){
     media.put(slots,'model/gltf-binary',await portableModel(model.bytes,media.remaining()));
   }
   return media;
+}
+
+// An ordinary saved performance has no player or branch. Its mix spans
+// the full cut. Reuse the same audience-only models, picture and voice
+// processing without requiring a web revision or generating a web page.
+export async function stagePacket(store,p,record,files,check){
+  const scene=publicPicture(record);
+  const media=await mediaFor(store,p,record,scene,files,check);
+  return {scene,assets:media.assets()};
 }
 
 async function movie(store,p,record,settings,files,check,lines){

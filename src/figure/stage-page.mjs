@@ -9,7 +9,25 @@ import {bodies,suits,faces,moves as motions} from './recipe.mjs';
 
 import {sitePanel} from './stage-site-panel.mjs';
 
-export function stageContent({project,sites=[],lead,record,plan,source,drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
+function blenderPanel(config,action,e){
+  if(!config)return '';
+  const {media,native}=config;
+  return `<details data-fs-blender>
+    <summary>Edit in Blender</summary>
+    <form method="post" action="${action}?export=blender">
+      <p>Continue this saved performance with editable camera cuts, actors, motion and lighting. Studio keeps the original. Grading, weather and depth of field will look different.</p>
+      ${media.length?`<label class="fs-blender-media"><input type="checkbox" name="include" value="yes" required>
+        <span>Include the ${e(new Intl.ListFormat('en').format(media))}. I have permission to use this material.</span></label>`:''}
+      <div class="ac-save">
+        ${native?'<button name="format" value="blend" class="ac-main">Download .blend ↓</button>':''}
+        <button name="format" value="kit">Blender kit ↓</button>
+      </div>
+      <p>${native?'Open the .blend file and press Space to play. ':''}The kit includes source models and instructions for building the same scene on another computer.</p>
+    </form>
+  </details>`;
+}
+
+export function stageContent({blender,project,sites=[],lead,record,plan,source,drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
   const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
@@ -103,6 +121,7 @@ export function stageContent({project,sites=[],lead,record,plan,source,drafts=[]
             <a data-fs-edit>Open rough cut →</a><a data-fs-download download="scene.mp4">MP4 ↓</a>
           </div>
           <p data-fs-message></p>
+          ${record?blenderPanel(blender,url+'/'+record.id,e):''}
           <video data-fs-video controls playsinline preload="metadata" aria-label="Saved scene"></video>
         </div>
       </section>

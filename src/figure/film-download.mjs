@@ -7,9 +7,17 @@ import {revisionId} from './branch-rules.mjs';
 import {godotFilm} from './film-godot.mjs';
 
 export function convertFilm(page,branch,response){
+  return convert({page,branch},[page],response);
+}
+
+export function convertPerformance(packet,response){
+  return convert({packet},[],response);
+}
+
+function convert(workerData,transferList,response){
   return new Promise((resolve,reject)=>{
     const task=new Worker(new URL('./film-worker.mjs',import.meta.url),{
-      workerData:{page,branch},transferList:[page],execArgv:[]
+      workerData,transferList,execArgv:[]
     });
     const cancel=()=>void task.terminate();
     const timer=setTimeout(cancel,90000);

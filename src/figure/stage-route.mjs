@@ -1,5 +1,6 @@
 import {siteFor} from './stage-site.mjs';
 import {serveTable} from './inside-table-route.mjs';
+import {downloadPerformance} from './stage-blender.mjs';
 import {downloadFilm} from './film-download.mjs';
 import {previewLine} from './inside-line-audio.mjs';
 import {loadVoice,stageAudio} from './stage-audio.mjs';
@@ -93,6 +94,8 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       team:team??buildTeam(creditedRehearsal(working)??previous),settings,castChoices,speaker,
       lines:team?.lines??working?.lines??previous?.lines,tableId:table?.id}));
   }
+  if(record&&request.method==='POST'&&query.size===1&&query.get('export')==='blender')
+    return downloadPerformance(tools,p,record);
   let lead=record?.cast[0]??(take?shots.performer(p,take):shots.standIn('a'));
   if(request.method==='GET'){
     if(query.size===1&&!id){
@@ -186,6 +189,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     if(plan.site&&!locations.some(v=>v.id===plan.site.id))locations.unshift(store.landscapes.open(p,plan.site.id));
     const sites=locations.map(({id,title,version,data})=>({id,title,version,site:siteFor({id,data})}));
     return page(response,render({project,lead,record,reference,source:sources(store,p,reference?.board),plan,panel,match,recent,guest,
+      blender:record&&{native:!!tools.performanceExporter,media:sceneMaterials(record,undefined,true)},
       drafts:shots.rehearsals.list(p,id),
       script:reference?store.screenplays.dialogue(p,reference.board):null,
       plays:record&&reference?store.screenplays.stagePlays(p,reference.board,store.storyLab):null,team,models,start,standby,sites,
