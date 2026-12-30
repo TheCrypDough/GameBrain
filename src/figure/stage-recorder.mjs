@@ -16,9 +16,12 @@ export function recordingBooth({el,base,state,pause,redraw,keep}){
   function show(n,mouths){
     n=Math.min(n,end-1);
     try{
-      const {draw,plan}=state();
+      const {draw,boothFrame}=state();
       if(!draw)throw Error();
-      const picture=draw(n,plan,.5,false,mouths);
+      const picture=boothFrame(n,mouths);
+      if(monitor.width!==picture.width||monitor.height!==picture.height){
+        monitor.width=picture.width;monitor.height=picture.height;
+      }
       ctx.drawImage(picture,0,0,monitor.width,monitor.height);
       frame=n;
     }catch{

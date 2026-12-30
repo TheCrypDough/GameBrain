@@ -39,3 +39,26 @@ export async function stageHost(t,options=()=>({})){
   };
   return {s,p,other,tmp,libraryFiles,builds,base,send,launch,cookie};
 }
+
+
+// Software WebGL can differ by one quantization step at a few edges.
+// Compare decoded channels, with a strict bound on peak error and area.
+export const sameStagePicture=(view,reference)=>view.evaluate(async(canvas,data)=>{
+  const bytes=Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0));
+  const img=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+  if(img.width!==canvas.width||img.height!==canvas.height){img.close();return false;}
+  const copy=document.createElement('canvas');
+  copy.width=canvas.width;copy.height=canvas.height;
+  const ctx=copy.getContext('2d',{willReadFrequently:true});
+  function pixels(source){
+    ctx.drawImage(source,0,0);
+    return ctx.getImageData(0,0,copy.width,copy.height).data;
+  }
+  const a=pixels(img),b=pixels(canvas);
+  img.close();
+  let changed=0;
+  for(let k=0;k<a.length;k++)if(a[k]!==b[k]){
+    if(Math.abs(a[k]-b[k])>1||++changed>a.length/10000)return false;
+  }
+  return true;
+},reference);

@@ -62,6 +62,6 @@ export function modelSlot(scene){
       if(current)current.pivot.visible=!!piece;
       if(piece)current.place(n,piece,step);
     },
-    subject(avatar){return current.subject(avatar);},close
+    subject(avatar){return {...current.subject(avatar),monitor:current.pivot};},close
   };
 }

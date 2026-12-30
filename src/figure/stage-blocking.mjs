@@ -50,7 +50,7 @@ export function performer(T,scene,data){
     rig.head.getWorldPosition(face);
     return [time,rig.base.position.z+rig.frame.position.z];
   }
-  return {top,face,headRadius,place,animation:{rig,clip},show(visible){group.visible=visible;},dispose(){
+  return {top,face,headRadius,monitor:group,place,animation:{rig,clip},show(visible){group.visible=visible;},dispose(){
     mixer.stopAllAction();mixer.uncacheRoot(rig.base);
     scene.remove(group);discard(group);
   }};

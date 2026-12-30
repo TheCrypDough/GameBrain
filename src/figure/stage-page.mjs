@@ -135,7 +135,15 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
       <section class="ac-preview" aria-label="Scene monitor">
         <div class="fs-screen">
           <canvas data-fs-view width="1280" height="720" aria-label="Stage preview"></canvas>
-          ${rehearsal?'<button type="button" data-fs-cast-view aria-pressed="true">Rehearsal · Show cut</button>':''}
+          <div data-fs-monitor-labels aria-hidden="true" hidden><span>A</span><span>B</span></div>
+          <div data-fs-cast-view role="group" aria-label="Voice rehearsal monitor" hidden>
+            <button type="button" data-fs-monitor-mode="cut">Cut</button>
+            <button type="button" data-fs-monitor-mode="stage">Stage</button>
+            <button type="button" data-fs-monitor-mode="faces">Faces</button>
+            <button type="button" data-fs-monitor-back aria-label="Previous rehearsal frame">‹</button>
+            <span data-fs-monitor-frame></span>
+            <button type="button" data-fs-monitor-next aria-label="Next rehearsal frame">›</button>
+          </div>
           <p data-fs-missing hidden role="status"></p>
           <p data-fs-off hidden>WebGL 2 is unavailable. Set the shots here and render on a compatible Studio host.</p>
         </div>

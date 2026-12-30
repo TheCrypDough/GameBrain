@@ -9,7 +9,7 @@ function actingPanel(invitation){
   return `<details data-fs-acting class="fs-parts fs-acting">
     <summary>Body language <span data-fs-beat-name></span></summary>
     ${invitation}
-    <p>Direct just this line. Let the listener’s face change before they say a word.</p>
+    <p>Try Faces above to see the eyes and mouth. Cut shows what the audience will see.</p>
     <div class="fs-pair">
       <label>Speaker<select data-fs-beat-speaker>${options}</select></label>
       <label>Speaker’s face<select data-fs-beat-speaker-face>${faces}</select></label>
