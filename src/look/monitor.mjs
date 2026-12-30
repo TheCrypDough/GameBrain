@@ -1,3 +1,4 @@
+import {clipPlayer} from './clip-player.mjs';
 import {lightStudy} from './study.mjs';
 import {gradePixels} from './grade.mjs';
 import {startingLook} from './profiles.mjs';
@@ -10,12 +11,16 @@ function graded(image,look){
 
 export function monitor(root,get,look,download){
   const raw=make(),result=make(),display=get('display'),source=get('source'),file=get('file');
-  const video=get('clip'),seek=get('seek'),wipe=get('wipe'),line=get('image-line');
+  const video=get('clip'),wipe=get('wipe'),line=get('image-line');
   const draw=display.getContext('2d'),input=raw.getContext('2d',{willReadFrequently:true});
   const output=result.getContext('2d');
-  let pixels,scheduled=0,sequence=0,clipURL,clipFrame,loading=false;
+  let pixels,scheduled=0,sequence=0,clipURL,loading=false;
+  const player=clipPlayer({get,failed,waiting(){loading=get('png').disabled=true;},show(video,moving){
+    capture('Local clip',video,video.videoWidth,video.videoHeight,moving);
+  }});
   function drawSplit(){
     if(!pixels)return;
+    draw.clearRect(0,0,display.width,display.height);
     draw.drawImage(result,0,0);
     const w=Math.round(display.width*Number(wipe.value)/100);
     if(w>0){
@@ -39,23 +44,30 @@ export function monitor(root,get,look,download){
   get('before').onclick=()=>{wipe.value='100';drawSplit();};
   get('after').onclick=()=>{wipe.value='0';drawSplit();};
 
-  function capture(description,medium,width,height){
+  function resize(canvas,width,height){
+    if(canvas.width!==width)canvas.width=width;
+    if(canvas.height!==height)canvas.height=height;
+  }
+  function capture(description,medium,width,height,moving=false){
     if(medium){
       if(!width || !height || width*height>64000000)throw new Error('Choose a frame under 64 megapixels.');
-      const factor=Math.min(1,1920/Math.max(width,height),Math.sqrt(2073600/(width*height)));
-      raw.width=Math.max(1,Math.round(width*factor));raw.height=Math.max(1,Math.round(height*factor));
+      const side=moving?720:1920,limit=moving?230400:2073600;
+      const factor=Math.min(1,side/Math.max(width,height),Math.sqrt(limit/(width*height)));
+      resize(raw,Math.max(1,Math.round(width*factor)),Math.max(1,Math.round(height*factor)));
+      input.clearRect(0,0,raw.width,raw.height);
       input.drawImage(medium,0,0,raw.width,raw.height);
     }else lightStudy(raw);
     pixels=input.getImageData(0,0,raw.width,raw.height);
-    display.width=result.width=raw.width;display.height=result.height=raw.height;
-    line.textContent=description+' · '+raw.width+' × '+raw.height;
-    swatches();
-    loading=get('png').disabled=false;
-    request();
+    resize(display,raw.width,raw.height);resize(result,raw.width,raw.height);
+    const label=(moving?'Muted · Fast preview':description)+' · '+raw.width+' × '+raw.height;
+    if(line.textContent!==label)line.textContent=label;
+    if(!moving)swatches();
+    loading=false;get('png').disabled=moving;
+    if(scheduled)cancelAnimationFrame(scheduled);
+    render();
   }
   function stopClip(){
-    clearTimeout(clipFrame);clipFrame=0;
-    video.onloadeddata=video.onseeked=video.onerror=null;
+    player.reset();
     if(clipURL){
       video.removeAttribute('src');video.load();
       URL.revokeObjectURL(clipURL);clipURL=null;
@@ -91,33 +103,8 @@ export function monitor(root,get,look,download){
       }).finally(()=>{if(local)URL.revokeObjectURL(url);});
       return;
     }
-    clipURL=url;
-    function frame(){
-      if(sequence!==ticket || video.seeking || video.readyState<2 || clipFrame)return;
-      try{
-        if(!Number.isFinite(video.duration)||video.duration<=0)throw new Error();
-        capture('Local clip',video,video.videoWidth,video.videoHeight);
-        get('time').textContent=video.currentTime.toFixed(2)+'s';
-      }catch{failed('Choose a smaller clip this browser can decode.');}
-    }
-    video.onloadeddata=()=>{
-      seek.max=String(Math.max(0,video.duration-.01));seek.value='0';
-      get('seek-row').hidden=false;frame();
-    };
-    video.onseeked=frame;
-    video.onerror=()=>{if(sequence===ticket)failed('This video could not be decoded.');};
-    video.src=url;
+    clipURL=url;player.open(url);
   }
-  seek.oninput=()=>{
-    loading=get('png').disabled=true;
-    get('time').textContent=Number(seek.value).toFixed(2)+'s';
-    clearTimeout(clipFrame);
-    clipFrame=setTimeout(()=>{
-      clipFrame=0;
-      if(video.currentTime===Number(seek.value))video.onseeked();
-      else video.currentTime=Number(seek.value);
-    },70);
-  };
   source.onchange=()=>preview(source.value);
   get('import').onclick=()=>file.click();
   file.onchange=()=>{
@@ -133,7 +120,7 @@ export function monitor(root,get,look,download){
     preview(URL.createObjectURL(item),clip,true);
   };
   get('png').onclick=()=>{
-    if(loading)return;
+    if(loading||get('png').disabled)return;
     if(scheduled){cancelAnimationFrame(scheduled);render();}
     result.toBlob(blob=>{
       if(blob)download(blob,'gamebrain-frame.png');
@@ -155,5 +142,5 @@ export function monitor(root,get,look,download){
     }
   }
   capture('Light study');
-  return {render:request,frame:()=>loading?null:pixels};
+  return {render:request,frame(){player.pause();return loading||clipURL&&(video.seeking||video.readyState<2)?null:pixels;}};
 }

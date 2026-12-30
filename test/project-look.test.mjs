@@ -444,3 +444,78 @@ test('match a reference locally, audition its colors and offer only the values t
   assert.doesNotMatch(posts.join(''),/Private-reference-017|data%3A|base64/);
   assert.deepEqual(errors,[]);
 });
+
+test('play, loop and slow a graded clip, pause for a detailed frame and keep every byte local',
+  {skip:!browser||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:40000},async t=>{
+  const {state,cookie,origin,path}=await host(t);
+  const {execFileSync}=await import('node:child_process');
+  const clip=join(state,'private-motion.webm');
+  execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=960x540:rate=24:duration=2.5',
+    '-c:v','libvpx','-threads','2','-deadline','realtime','-an',clip],{windowsHide:true,timeout:15000});
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:320,height:646}});
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{url:origin,name,value}]);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{
+    if(r.method()!=='GET'||!r.url().startsWith(origin)&&!r.url().startsWith('blob:'))errors.push(r.url().slice(0,94));
+  });
+  page.setDefaultTimeout(6500);
+  const at=k=>page.locator('[data-'+k+']');
+  const jump=async target=>{
+    await at('seek').fill(String(target));
+    await page.waitForFunction(t=>{
+      const video=document.querySelector('[data-clip]');
+      return !document.querySelector('[data-png]').disabled&&Math.abs(video.currentTime-t)<.01;
+    },target);
+  };
+  await page.goto(origin+path);
+  await at('file').setInputFiles(clip);
+  await page.getByText(/Local clip · 960/).waitFor();
+  await at('lk-window').locator('summary').click();
+  await at('lk-out').click();
+  assert.match(await at('lk-motion-note').textContent(),/0.1 seconds/);
+  await jump(.36);await at('lk-in').click();
+  await jump(1.23);await at('lk-out').click();
+  assert.equal(await at('lk-region').textContent(),'0.36 s – 1.23 s');
+  assert.ok(await at('lk-loop').isChecked());
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await at('lk-speed').selectOption('0.5');
+  await at('wipe').fill('55');
+  await at('clip').evaluate(v=>{
+    v.dataset.returns='0';
+    v.addEventListener('seeked',()=>{ if(v.currentTime<.6)v.dataset.returns=String(+v.dataset.returns+1); });
+  });
+  await at('lk-play').click();
+  await page.getByText(/Muted · Fast preview · 640/).waitFor();
+  assert.ok(await at('png').isDisabled());
+  assert.ok(await at('clip').evaluate(v=>v.muted&&!v.paused&&v.playbackRate===.5));
+  await page.waitForFunction(()=>{
+    const v=document.querySelector('[data-clip]');
+    return +v.dataset.returns>=2&&v.currentTime>.47&&v.currentTime<1.02;
+  });
+  assert.equal(await at('wipe').inputValue(),'55');
+  await at('find-colors').click();
+  await at('palette-dialog').waitFor();
+  assert.ok(await at('clip').evaluate(v=>v.paused));
+  assert.equal(await at('display').evaluate(c=>c.width),960);
+  assert.ok(await at('png').isEnabled());
+  await at('lp-cancel').click();
+  await at('lk-clear-loop').click();
+  assert.ok(!await at('lk-loop').isChecked());
+  await at('lk-speed').selectOption('1');
+  await jump(2.19);await at('lk-play').click();
+  await page.waitForFunction(()=>document.querySelector('[data-clip]').ended&&
+    !document.querySelector('[data-png]').disabled);
+  assert.equal(await at('lk-play').textContent(),'Play look');
+  await at('lk-play').click();
+  await page.getByText(/Muted · Fast preview/).waitFor();
+  await at('source').selectOption('');
+  await page.getByText(/Light study ·/).waitFor();
+  assert.ok(await at('lk-motion').isHidden());
+  assert.ok(await at('clip').evaluate(v=>v.paused&&!v.hasAttribute('src')));
+  assert.deepEqual(errors,[]);
+});
