@@ -5,6 +5,7 @@ import { frameReview } from './frame-notes/crew.mjs';
 import { shotReview } from './shot-review/review.mjs';
 import { auditionReview } from './auditions/review.mjs';
 import {joinReview,joinReturn} from './joins/review.mjs';
+import {challengeReview} from './manuscript/challenge.mjs';
 import {passageReview} from './screenplay/review.mjs';
 import { beatReview } from './story-lab/review.mjs';
 import { mixReview,parseMixSubject } from './manuscript/mix-review.mjs';
@@ -41,6 +42,7 @@ export const creativeReviewSchema=`
 
 const types={
   ...lookReviews,
+  connection:challengeReview,
   workflow:workflowReview,redraft:revisionRequest,
   covers:coverReview,
   feedback:feedbackReview,

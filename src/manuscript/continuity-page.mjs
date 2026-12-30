@@ -1,4 +1,5 @@
 import {kinds,media,maxLinked} from './continuity.mjs';
+import {challengePanel} from './challenge-page.mjs';
 
 const entry=(url,id)=>url+'?ref='+id+'#reference';
 const pick=(url,id)=>url+'?after='+id+'#reference';
@@ -150,6 +151,7 @@ function composer(view,e){
     <label>Name<input name="name" required maxlength="70" value="${e(row?.name??'')}" placeholder="Character, object or moment"></label>
     <label>Guidance <span data-ct-hint>${e(kinds[kind][1])}</span>
       <textarea rows="3" required maxlength="280" name="guidance" dir="auto">${e(row?.guidance??(view.topic==='question'&&seed?.text.length<=280?seed.text:''))}</textarea></label>
+    ${view.connection?'<p data-ct-trying role="status"></p><button type="button" class="quiet" data-ct-undo hidden>Undo suggested direction</button>':''}
     <label>Follows an earlier reference <small>Optional</small>
       <select name="follows">
         ${old?'<option value="outdated" selected disabled>Choose a replacement or remove the link</option>':''}
@@ -192,11 +194,12 @@ export function continuityPage({root,base,project,continuity:v},e){
       <a href="${url}?promises=1">Questions and payoffs</a><a href="${base}/map">Chapter map</a><a href="${root}/bible">Story bible</a>
       <a href="${root}">${e(project.title)}</a></nav>
     <div class="ct-top"><div><p class="ms-kicker">Writer’s desk</p><h1>Continuity</h1></div>
-      <p>Keep a voice consistent or follow a clue to its payoff. Only guidance you select in the writing room goes to the team.</p></div>
+      <p>Keep a voice consistent or follow a clue to its payoff. Choose what guidance to share with the team each time.</p></div>
     <div class="ct-work">
       ${shelf(v,e)}
       <section class="ct-main" id="reference" aria-label="Reference">
         ${row?trail({...v,base},e):''}
+        ${challengePanel(v,root,e)}
         ${!row?composer(v,e):revise?`<details class="ct-revise" data-ct-revise${row.issue?' open':''}>
           <summary>${used?.id===row.id?'Try a revision':'Edit in a new draft'}</summary>${composer(v,e)}</details>`:''}
         <p role="status" tabindex="-1" data-ct-status></p>

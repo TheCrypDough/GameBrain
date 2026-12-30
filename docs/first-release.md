@@ -6012,6 +6012,14 @@ From a question or clue in use, choose **Find possible answers**. Studio looks f
 
 Earlier versions stay readable. Only a latest draft or approved chapter can supply a new link, up to 300 characters. An outline checks linked chapters in its saved order. A single pass reads up to 300 chapters or three million characters and reports any remainder.
 
+### Challenge a story connection with the team
+
+Save a payoff or deliberate mystery directly linked to a selected question or clue. Open **Review with the story team** on the latest draft. Continuity and Character Development join every review. Book adds the Prose Writer, Film adds the Film Director and Game adds the Gameplay Designer and Playability Specialist. Shared invites all six. Change the invitees in Canvas.
+
+The basic brief asks for practical checks without either guidance line. For a direction grounded in your own words, open **Include both guidance lines**, read the text and choose **Use this text for the draft**. Chapter passages and private notes are never automatically attached. Choose your crew and models, then save the mission. Normal approval and automatic project settings still apply. Editing the brief can turn it into a general conversation.
+
+Return from Canvas using **Story connection**. Check for replies. Open **Compare the direction** for a structured proposal. A specialist can choose an exact detail and a way of presenting it. A specialist may still introduce a detail, contradict the story or miss the point of a deliberate mystery. Check the earlier clue and both versions. **Try in my draft** keeps the original guidance and appends only the direction within the 280-character limit. The specialist’s free-form reasoning stays in the discussion. Undo, edit or save another draft. Your selection stays in use until you choose to change it. Older discussions reopen on their own versions.
+
 ### Follow a change into production
 
 In **Manuscript → Continuity**, open a saved motivation or another reference and choose **Follow the consequences**. Keep the writing desk open in its tab. If a new draft would replace selected guidance, compare the two and follow the version in use. You can also reopen an earlier version to trace the selections made from it.

@@ -67,6 +67,8 @@ export async function serveContinuity(p,project,root,base,tools){
   }
   let seed=null;
   if(query.has('chapter')&&query.size===1)return reply(response,chapter(query.get('chapter')));
+  const discussion=query.get('discussion');
+  if(discussion!==null&&(id===null||query.size!==2))invalid();
   const topic=query.get('topic'),target=query.get('medium');
   if(topic!==null&&!['question','setup','payoff','mystery'].includes(topic))invalid();
   if(target!==null&&!formats.includes(target)&&target!=='all')invalid();
@@ -78,7 +80,7 @@ export async function serveContinuity(p,project,root,base,tools){
     if(!c.enabled||start<0||end<=start||end>c.body.length||end-start>300||!c.body.slice(start,end).isWellFormed())invalid();
     seed={revision:from,approval:c.approval,start,end,text:c.body.slice(start,end),title:c.title,version:c.version,
       line:c.body.slice(0,start).split('\n').length};
-  }else if(query.size!==extras+((after!==null||id!==null)?1:0))invalid();
+  }else if(query.size!==extras+Number(discussion!==null)+((after!==null||id!==null)?1:0))invalid();
   const view=desk.desk(p,id);
   response.setHeader('Cache-Control','private, no-store');
   if(after!==null){
@@ -88,5 +90,6 @@ export async function serveContinuity(p,project,root,base,tools){
   const catalog=book.catalog(p);
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
   return page(response,render({project,root,base,continuity:{...view,url,seed,catalog,after,topic,target,
+    connection:id?book.connection(p,view,discussion):null,
     next:randomUUID(),choice:randomUUID(),batch:randomUUID()}}));
 }

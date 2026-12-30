@@ -510,6 +510,9 @@
   if (find('[data-story-finder]')) add('Track a detail across the story', [
     ['Look for a repeated detail', 'Try a name or a short phrase. Search uses the words you entered, ignoring case. Add earlier versions to see what changed.', '[data-story-finder] input[type=search]'],
     ['Follow a source', 'A chapter can have an approved version and a newer draft. Check the label. The link opens the original occurrence in another tab.', '[data-sf-kind] a, [data-story-finder] select']]);
+  if (find('[data-ct-connection]')) add('Test a story connection', [
+    ['Choose the question', 'The team can suggest a check without any story text. In Canvas, include both guidance lines to focus the team on a detail from your own words.', '.ct-ask, #connection'],
+    ['Keep the last word', 'Try one suggestion in a new draft. Undo it or edit freely. Using the new version as guidance is a separate choice.', '[data-ct-try], [data-ct-answer], #connection']]);
   if (find('[data-ct-together]')) add('Review linked changes', [
     ['Start with the cause', 'Compare your new motive with the one in use. Select the first clue you want to carry forward. You can leave other links paused.', '[data-ct-include]:enabled'],
     ['Follow the effect', 'Read the proposed clue and payoff in order. Keep the earlier wording or revise it. Private notes and the exact pinned passage stay with each link.', '[data-ct-line-editor]:not([hidden]) textarea, [data-ct-impact]'],
