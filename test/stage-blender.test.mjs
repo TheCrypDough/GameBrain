@@ -76,7 +76,13 @@ test('ordinary Film stage exports a self-contained Blender shoot without requiri
     shots:[shot('stage',9),shot('a',9),shot('b',9)],piece:pieceFor(model),sound:{a:voiceFor(voice)}};
   plan.sound.a.beat={...newBeat(),speaker:'appeal'};
   plan.b.avatar={...avatarFor(model),motion:2};
-  const {take,id}=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
+  const take=s.actors.save(p,{id:randomUUID(),previous:null,workflow:null,design:null,
+    data:{...defaultFigure,name:'Private character',motion:'still',poses:{still:{frames:96,keys:[
+      [0,'smooth',...Array(15).fill(0)],
+      [8,'smooth',...Array(11).fill(0),20,90,-40,50],
+      [20,'smooth',...Array(15).fill(0)]
+    ]}}}}).id;
+  const {id}=s.filmStage.firstScene(p,take,{id:randomUUID(),partner:'stand-in',plan});
   const entry=base+'/actors/'+take+'/stage/'+id;
   const url=entry+'?export=blender';
   const origin=new URL(base).origin;

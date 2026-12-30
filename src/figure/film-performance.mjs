@@ -19,6 +19,7 @@ export function filmedAction(T,{rig,clip},place,frames,fps){
     times.push(i/fps);
     for(const c of channels){
       if(c.node===rig.frame&&c.property==='position')c.values.push(0,0,0);
+      else if(c.property==='morphTargetInfluences')c.values.push(...c.node[c.property]);
       else c.values.push(...c.node[c.property].toArray());
     }
   }

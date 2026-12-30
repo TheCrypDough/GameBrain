@@ -7,13 +7,19 @@ export const channels=[
   ['blink','Close eyes',0,100,'%'],
   ['twist','Chest left',-35,35,'°'],['lean','Lean forward',-12,16,'°'],
   ['left','Left reach',-25,85,'°'],['right','Right reach',-25,85,'°'],
-  ['curlLeft','Left elbow',-35,100,'°'],['curlRight','Right elbow',-35,100,'°']
+  ['curlLeft','Left elbow',-35,100,'°'],['curlRight','Right elbow',-35,100,'°'],
+  ['eyesUp','Eyes up',-100,100,'%'],['corners','Mouth corners',-100,100,'%'],
+  ['brow','Brow angle',-100,100,'%'],['lift','Brow height',-100,100,'%']
 ];
 export const curves={smooth:'Ease in and out',linear:'Even speed',hold:'Hold until next key'};
 export const capacity=12;
 const check=ok=>{if(!ok)throw new Error('Check the motion, frame order and values in the pose track.');};
 const object=o=>o&&typeof o==='object'&&!Array.isArray(o);
 export const neutral=()=>channels.map(()=>0);
+const firstFace=11;
+export function animatesFace(poses){
+  return Object.values(poses??{}).some(track=>track.keys.some(row=>row.slice(2+firstFace+1).some(Boolean)));
+}
 
 // Rebuild in stable gesture order. The length at the last edit is saved
 // with each track so experimenting with speed never accumulates rounding.
@@ -30,11 +36,13 @@ export function readPoses(input,moves){
     let last=-1;
     const clean=[];
     for(const row of keys){
-      check(Array.isArray(row)&&row.length===channels.length+2);
+      // Preserve the exact eleven-channel representation of earlier takes.
+      // Only an actual pose edit expands a track to include facial controls.
+      check(Array.isArray(row)&&(row.length===firstFace+2||row.length===channels.length+2));
       const [frame,curve,...values]=row;
       check(Number.isInteger(frame)&&frame>last&&frame<frames);
       check(typeof curve==='string'&&Object.hasOwn(curves,curve));
-      check(channels.every(([, ,lo,hi],i)=>Number.isInteger(values[i])&&values[i]>=lo&&values[i]<=hi));
+      check(values.every((v,i)=>Number.isInteger(v)&&v>=channels[i][2]&&v<=channels[i][3]));
       clean.push([frame,curve,...values]);
       last=frame;
     }
@@ -50,7 +58,7 @@ export function keysAt(track,frames){
   return track.keys.map(([frame,...tail],i)=>{
     const near=Math.round(frame*frames/track.frames);
     last=Math.max(last+1,Math.min(near,frames-track.keys.length+i));
-    return [last,...tail];
+    return [last,...tail,...Array(channels.length+1-tail.length).fill(0)];
   });
 }
 
@@ -65,5 +73,8 @@ export function poseAt(keys,frames,time){
   }
   const f=(x-left[0])/(right[0]-left[0]);
   const weight=left[1]==='hold'&&f<1?0:left[1]==='smooth'?f*f*(3-2*f):f;
-  return channels.map((_,i)=>left[i+2]+(right[i+2]-left[i+2])*weight);
+  return channels.map((_,i)=>{
+    const a=left[i+2]??0,b=right[i+2]??0;
+    return a+(b-a)*weight;
+  });
 }

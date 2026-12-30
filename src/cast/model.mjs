@@ -145,10 +145,10 @@ export function makeCharacter(T, fields, headOnly = false, animateGaze = false) 
   });
   const lipFrame = node('LipFrame', head);
   parent = lipFrame;
-  ribbon('Lip', lipColor, lips(.014, .013), .019);
+  const upperLip = ribbon('Lip', lipColor, lips(.014, .013), .019);
   const lower = node('LowerLip', lipFrame);
   parent = lower;
-  ribbon('Vermilion', mix(lipColor, '#ff966f', .28), lips(-.024, -.003), .021);
+  const lowerLip = ribbon('Vermilion', mix(lipColor, '#ff966f', .28), lips(-.024, -.003), .021);
   const opening = node('Mouth', lipFrame, 0, -.214, face(0, -.214) + .019);
   parent = opening;
   const inside = oval('Aperture', '#401b26', 0, -.044, -.004, .188, .055, .018);
@@ -163,7 +163,7 @@ export function makeCharacter(T, fields, headOnly = false, animateGaze = false) 
   oval('Teeth', '#f8dbc2', 0,-.015,.009,.103,.017,.006);
   opening.scale.y = .02;
   parent = lipFrame;
-  ribbon('Smile', '#592631', lips(.001, .002).map(([x, y, z]) => [x, y, z + .012]), .012);
+  const mouthLine = ribbon('Smile', '#592631', lips(.001, .002).map(([x, y, z]) => [x, y, z + .012]), .012);
   parent = head;
   const dark = shade(hair, .42);
   if (look.beard !== 'smooth') {
@@ -187,7 +187,8 @@ export function makeCharacter(T, fields, headOnly = false, animateGaze = false) 
     });
   }
   const lids = node('Eyes', head);
-  const gaze=[];
+  const gaze=[], brows=[];
+  const brow = { alert: -.012, soft: -.052, frown: .092 }[look.expression];
   for (const s of [-1, 1]) {
     oval('Ear', skin, .65 * s, .065, -.002, .117, .19, .092).rotation.z = -s * .26;
     oval('InnerEar', shadow, .671 * s, .075, .065, .061, .112, .031);
@@ -211,11 +212,12 @@ export function makeCharacter(T, fields, headOnly = false, animateGaze = false) 
     ribbon('Lash', ink, [[-.151*s,.02,.021],[-.09*s,.09,.036],[.012*s,.11,.038],
       [.11*s,.087,.036],[.172*s,.045,.012],[.217*s,.085,-.017]], look.makeup === 'line' ? .024 : .016);
     parent = head;
-    const brow = { alert: -.012, soft: -.052, frown: .092 }[look.expression];
-    ribbon('Brow', dark, [0,.36,.62,1].map(f => {
+    // Both sides use the actor's resting expression as the zero pose.
+    const eyebrow=ribbon('Brow', dark, [0,.36,.62,1].map(f => {
       const bx = (.116 + .317 * f) * s, by = .385 + sin(f * .9 * pi) * .052 + (f - .5) * brow;
       return [bx, by, face(bx, by) + .018];
     }), .037);
+    brows.push(eyebrow);
     if (look.makeup === 'salt') {
       for (const [fx, fy, r] of [[.26,.048,.009],[.316,.021,.012],[.356,.063,.012],[.386,.006,.009],
         [.423,.045,.01],[.208,.005,.007],[.165,.046,.007]]) {
@@ -306,7 +308,43 @@ export function makeCharacter(T, fields, headOnly = false, animateGaze = false) 
   }
   if (look.face === 'long') head.scale.set(.955,1.039,1);
   if (look.face === 'wide') head.scale.set(1.05,.978,1);
-  if (headOnly) return { head, lids, opening, lower, lipFrame, gaze };
+  // Lazily add shape keys only for full-body performances with facial
+  // animation. Keep each vertex on the curved facial surface. Speech can
+  // still narrow the whole mouth and open the jaw on its own clock.
+  function expressionKeys() {
+    const lips=[upperLip,lowerLip,mouthLine,inside];
+    function shapes(mesh,targets) {
+      const geo=mesh.geometry;
+      if(geo.morphAttributes.position)return;
+      const basis=geo.attributes.position;
+      const offsets=[];
+      for(const [name,shift] of Object.entries(targets)){
+        const delta=basis.clone();
+        delta.name=name;
+        for(let i=0;i<basis.count;i++){
+          const x=basis.getX(i),y=basis.getY(i)+mesh.position.y+(mesh===inside?opening.position.y:0);
+          const next=y+shift(x);
+          delta.setXYZ(i,0,next-y,face(x,next)-face(x,y));
+        }
+        offsets.push(delta);
+      }
+      geo.morphTargetsRelative=true;
+      geo.morphAttributes.position=offsets;
+      geo.boundingBox=geo.boundingSphere=null;
+      mesh.updateMorphTargets();
+      mesh.material.needsUpdate=true;
+    }
+    for(const mesh of lips){
+      const corner=target=>x=>(target-smile)*min(1,(x/.207)**2);
+      shapes(mesh,{Smile:corner(.096),Frown:corner(-.057)});
+    }
+    for(const mesh of brows){
+      const slope=target=>x=>(target-brow)*max(-.5,min(.5,(abs(x)-.116)/.317-.5));
+      shapes(mesh,{Furrow:slope(.118),Worry:slope(-.114),Raise:()=>.077,Lower:()=>-.023});
+    }
+    return {lips,brows};
+  }
+  if (headOnly) return { head, lids, opening, lower, lipFrame, gaze, expressionKeys };
   parent = body;
   loft('Neck', skin, [[.843,.348,.343],[1.08,.302,.286],[1.546,.285,.282],[1.735,.323,.303]]);
   const slicker = look.wardrobe === 'slicker';

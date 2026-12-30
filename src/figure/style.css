@@ -162,6 +162,8 @@
 .ac .pt-track { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:5px; margin:13px 0 9px }
 .ac .pt-ask textarea { box-sizing:border-box; width:100%; resize:vertical; min-height:82px; background:#151a18; color:var(--ink); border:1px solid #737f78; border-radius:6px; padding:10px; font:inherit }
 .ac .pt-share { white-space:pre-wrap; font-size:.89rem; margin-block:8px }
+.ac .pt-expressions {margin:8px 0;gap:6px}
+.ac .pt-expressions button {font-size:.9rem;padding-inline:9px}
 .ac .pt-target { color:var(--quiet); font-size:.9rem; margin:8px 0; border-left:2px solid var(--mint); padding:3px 12px }
 .ac .pt-target p { margin:6px 0 }
 .ac .pt-target strong { color:var(--mint) }
