@@ -21,7 +21,7 @@ import {tourMiniature} from '../first-hour.mjs';
 import {readAloud} from './narration-route.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map|continuity|outlines|find|screenplays)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|progress|impact|pitch|drafts|writers|listen))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
+export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map|continuity|outlines|find|screenplays)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|progress|impact|pitch|drafts|writers|listen))?|/(reading)(?:/(preview|arrange|html|epub|save))?)?$`);
 const passageFormFields=['id','decision','start','end'];
 
 // Keep the approved chapter and its editable text independent of the pitch.
@@ -50,12 +50,17 @@ function sketch(input,prose){
 }
 
 async function readingDesk(p,step,view,tools){
-  const {store,request,response,formData,check,page,render}=tools;
+  const {store,request,response,formData,check,page,render,redirect,query}=tools;
   const book=store.manuscript;
+  const {editions}=book;
   const arrange=copy=>{
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'");
-    return page(response,render({...view,reading:true,catalog:book.catalog(p),copy}));
+    return page(response,render({...view,reading:true,catalog:book.catalog(p),copy,shelf:editions.list(p)}));
   };
+  if(request.method==='GET'&&!step&&query.has('edition')){
+    const saved=editions.open(p,query.get('edition'),query.get('against'));
+    return page(response,render({...view,reading:true,...saved,shelf:editions.list(p)}));
+  }
   if(request.method==='GET'&&!step)return arrange(tools.query.has('outline')?
     outlineReading(book,p,tools.query.get('outline')):null);
   if(request.method!=='POST'||!step)throw new StudioError('Method not allowed.',405);
@@ -63,8 +68,9 @@ async function readingDesk(p,step,view,tools){
   if(step!=='preview')fields.push('review');
   const input=await formData(request,32*1024,fields);
   check();
+  if(step==='save')return redirect(response,view.base+'/reading?edition='+editions.keep(p,input));
   const copy=readingCopy(book,p,input);
-  if(step==='preview')return page(response,render({...view,reading:true,copy}));
+  if(step==='preview')return page(response,render({...view,reading:true,copy,saved:editions.saved(p,copy.review)}));
   verifyCopy(copy,input.review);
   if(step==='arrange')return arrange(copy);
   const portable=step==='epub';
@@ -175,7 +181,8 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
   const resume=query.size===1&&['take','crew','filmCrew'].some(k=>query.has(k));
   const rework=query.size===2&&query.has('source')&&(query.has('take')||query.has('board'));
   if(query.size&&!(get&&revision&&!op&&(selecting||resume||rework))&&
-      !(get&&reading&&!step&&query.size===1&&query.has('outline')))
+      !(get&&reading&&!step&&(query.size===1&&query.has('outline')||
+        query.has('edition')&&query.size===1+Number(query.has('against')))))
     throw new StudioError('Open one chapter at a time.');
   if(reading)return readingDesk(p,step,{root,base,project},tools);
   if(get&&(!op||op==='edit')){

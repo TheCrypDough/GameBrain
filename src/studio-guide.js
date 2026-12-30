@@ -607,8 +607,13 @@
     ['Choose your draft', 'Pick a version beside each chapter and use Add. You can include an earlier draft without changing the version used for the film or game.', '#available'],
     ['Set the order', 'Use Earlier and Later to place the chapters. Remove leaves the draft in your manuscript.', '#in-copy'],
     ['Preview before downloading', 'Check your title and byline. Leave the author blank if you prefer to read anonymously.', '[data-book-form] button[type=submit]']]);
+  else if (find('.ms-book .ms-edition')) add('Read a saved edition', [
+    ['Check the versions', 'Open a chapter or compare it with the newest draft. This edition keeps its order and text even after a rewrite.', '[data-preview-text]'],
+    ['Compare two editions', 'When you have more than one edition, choose another here. Look for a chapter added, omitted or moved, then compare the actual words.', '.ms-edition'],
+    ['Try a new order', 'Make another edition starts with the same chapters. Rearrange or replace a draft, preview and save. Every earlier edition stays available.', '.ms-book-check form[method=post]']]);
   else if (find('[data-preview-text]')) add('Check your reading copy', [
     ['Read a chapter', 'Open each title to check the text. Change selection brings back this order and these exact versions.', '[data-preview-text]'],
+    ['Keep the order', 'Save a private edition to return to these chapter versions after you revise. Choose Saved editions on the Reading copy page to find it.', '.ms-book-check form'],
     ['Choose a format', 'Use EPUB in a reading app or HTML in a browser. Keep the file private. It includes the complete text you chose.', '.ms-book-check form']]);
   else if (find('[data-book-pitch]')) add('Plan with the team', [
     ['Choose formats', 'Pick the formats you want to try together. Choose Just my words to describe a different mix.', '[data-book-pitch] select'],

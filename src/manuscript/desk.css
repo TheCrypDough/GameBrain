@@ -567,6 +567,26 @@
 .ms-book .ms-book-check li { padding:.3rem 0 }
 .ms-book .ms-book-check summary { font-size:1.12rem }
 .ms-book .ms-book-check form { margin:1.5rem 0 1rem }
+.ms-book .ms-editions { display:flex; align-items:flex-end; flex-wrap:wrap; gap:.75rem; padding:.75rem 0; margin:0 0 1rem; border-bottom:1px solid var(--rule) }
+.ms-book .ms-editions label { flex:1 1 16rem; min-width:0; margin:0 }
+.ms-book .ms-editions select { display:block; margin-top:.4rem; width:100%; text-overflow:ellipsis; min-height:44px }
+.ms-book .ms-editions :is(button,a) { min-height:44px; margin:0; align-content:center }
+.ms-book .ms-edition { padding:.8rem 0; margin:1rem 0; border-block:1px solid var(--rule) }
+.ms-book .ms-edition .ms-line { align-items:baseline; justify-content:space-between }
+.ms-book .ms-edition p { margin-block:.4rem }
+.ms-book .ms-edition .ms-editions { margin:.25rem 0; border:0 }
+.ms-book .ms-edition-diff { margin:.6rem 0; padding-left:.9rem; border-left:2px solid var(--source) }
+.ms-book .ms-edition-actions { display:flex; align-items:center; gap:.15rem .9rem; flex-wrap:wrap }
+.ms-book .ms-edition-actions strong { color:var(--source); font-size:.96rem }
+.ms-book .ms-edition-actions a { min-height:44px; align-content:center; font-size:.96rem }
+.ms-book li .ms-edition-actions a:first-of-type { color:var(--muted) }
+.ms-book [data-preview-text] li:target { border-top:2px solid var(--source); scroll-margin-top:1rem }
+.ms-book .ms-edition-diff:target { scroll-margin-top:1rem }
+@media (max-width:600px) {
+  .ms-book:has(.ms-edition) .ms-heading { display:none }
+  .ms-book .ms-edition { margin-block:.6rem; padding-block:.4rem }
+  .ms-book .ms-edition-diff { margin-bottom:.1rem }
+}
 .ms-book .ms-book-check .ms-quote { max-height:min(58vh,38rem) }
 @media(max-width:850px) {
   .ms-book .ms-book-lists { grid-template-columns:minmax(0,1fr);gap:.85rem }
