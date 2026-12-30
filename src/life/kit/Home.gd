@@ -17,7 +17,7 @@ func _ready() -> void:
     profile = JSON.parse_string(FileAccess.get_file_as_string("res://course.json"))
     if profile.has("levelColors"):
         add_child(load("res://LevelColors.gd").new(profile.levelColors))
-    if profile.has("sounds") or profile.has("playHints"):
+    if profile.has("sounds") or profile.has("playHints") or profile.has("films"):
         sounds = load("res://ActionSounds.gd").new()
         sounds.kind = "life"
         add_child(sounds)

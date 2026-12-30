@@ -15,7 +15,7 @@ func _ready() -> void:
     profile = JSON.parse_string(FileAccess.get_file_as_string("res://course.json"))
     if profile.has("levelColors"):
         add_child(load("res://LevelColors.gd").new(profile.levelColors))
-    if profile.has("sounds") or profile.has("playHints"):
+    if profile.has("sounds") or profile.has("playHints") or profile.has("films"):
         sounds = load("res://ActionSounds.gd").new()
         sounds.kind = "quest"
         add_child(sounds)
@@ -189,6 +189,9 @@ func hear(manual := true) -> void:
         var file: String = sounds.entries[event].file
         face.speak(player,profile.get("speech",{}).get(file,[]),profile.get("widths",{}).get(file,[]))
 
+func screen(event: String) -> bool:
+    return event != "" and sounds != null and sounds.cinema != null and sounds.cinema.screen([event])
+
 func advance(key: String) -> void:
     var old: int = rules.m.here
     var before: String = rules.reply_cue()
@@ -200,7 +203,10 @@ func advance(key: String) -> void:
         refresh(old != rules.m.here and not $HUD/Panel.steady.button_pressed)
         if old != rules.m.here:
             pending_arrival = arrival()
-        if key == "go5":
+        if screen(pending_arrival if old != rules.m.here else key):
+            var skipped: bool = await sounds.cinema.returned
+            $HUD/Panel.after_film(skipped)
+        elif key == "go5":
             $HUD/Panel.play_opening()
         if not $HUD/Panel.cut_active:
             landed()

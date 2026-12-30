@@ -1,0 +1,163 @@
+import {execFile} from 'node:child_process';
+import {createReadStream} from 'node:fs';
+import {mkdir,mkdtemp,rm,stat,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {promisify} from 'node:util';
+import {inspectMedia} from '../inspect-media.mjs';
+import {storyWave} from '../story-wave.mjs';
+import {StudioError} from '../studio-fields.mjs';
+import {returnAnchors,returnSounds} from '../transition-cues.mjs';
+import {levelFootage} from './events.mjs';
+import {downloadCourse} from './kit.mjs';
+import {verifiedLevelMovie} from './movie.mjs';
+import {readyCourse} from './route.mjs';
+
+const run=promisify(execFile);
+const invalid=()=>new StudioError('Choose a saved Level Studio game with film in this project.',409);
+const large=()=>new StudioError('Use up to five minutes of distinct clips and 256 MiB of converted video. The browser download is still available.',413);
+const unreadable=()=>new StudioError('Use a readable MP4 or WebM with one picture track up to 4096 by 2160 pixels. Check that Studio has FFmpeg with Theora and Vorbis support.',409);
+
+function exitCue({kind,label,anchor,sound},sounds){
+  if(typeof label!=='string'||!label.trim()||label.length>120)throw invalid();
+  if(kind==='landmark'&&returnAnchors.includes(anchor))return {kind,label,anchor};
+  if(kind!=='sound'||!Object.hasOwn(returnSounds,sound))throw invalid();
+  const file='return-'+sound+'.wav';
+  sounds['godot/'+file]=storyWave(sound);
+  return {kind,label,file};
+}
+
+// Read the actual saved caption timings. A newer Library take or recut must
+// never change the text attached to an older playable scene.
+function program(genre,cues,html){
+  const allowed=new Set(levelFootage(genre==='quest'?'questroads':genre).map(([event])=>event));
+  const text=html.match(/<script type="application\/json" id="gb-cinematic-tracks">([^<]*)<\/script>/u)?.[1];
+  const tracks=text?JSON.parse(text):{};
+  const sounds={};
+  const films=cues.map(({event,file,scene,returnCue})=>{
+    if(!allowed.delete(event))throw invalid();
+    const film={event,file:file.replace(/\.[^.]+$/u,'.ogv')};
+    if(scene?.captions){
+      const rows=tracks[scene.captions.file];
+      if(!Array.isArray(rows)||!rows.length)throw invalid();
+      film.captions=rows.map(([start,end,line])=>{
+        if(!Number.isSafeInteger(start)||start<0||!Number.isSafeInteger(end)||end<=start||typeof line!=='string')throw invalid();
+        return [start,end,line];
+      });
+    }
+    if(returnCue)film.returnCue=exitCue(returnCue,sounds);
+    return film;
+  });
+  return {films,sounds};
+}
+
+// Native desktop Godot ships with Theora. Keep the saved browser originals,
+// encode one local copy per file and bound both encoder time and disk usage.
+async function transcode(input,output,budget,signal){
+  try{
+    const source=await inspectMedia(input,{formatWhitelist:input.endsWith('.mp4')?'mov':'matroska,webm'});
+    if(source.durationSeconds>budget.seconds+0.05)throw large();
+    const pictures=source.streams.filter(s=>s.type==='video');
+    const [picture]=pictures;
+    if(pictures.length!==1||![picture.width,picture.height].every(v=>v>=32&&v<=4096)||
+       picture.width*picture.height>4096*2160)throw unreadable();
+    const audio=source.streams.some(s=>s.type==='audio');
+    const rate=picture.frameRate??'';
+    const [n,d]=rate.split('/').map(Number);
+    const fps=/^\d{1,7}\/\d{1,7}$/u.test(rate)&&n/d>=10&&n/d<=30?rate:'30';
+    const scale="scale=w='max(2,2*trunc(min(min(1280,iw*sar),720*dar)/2))':h='max(2,2*trunc(min(min(720,ih),1280/dar)/2))',setsar=1";
+    const args=[
+      '-hide_banner','-nostdin','-v','error','-xerror','-n','-filter_threads','2',
+      '-protocol_whitelist','file','-format_whitelist',input.endsWith('.mp4')?'mov':'matroska,webm','-threads','2','-i',input,
+      '-map','0:v:0','-map','0:a:0?','-map_metadata','-1','-map_chapters','-1','-sn','-dn',
+      '-vf',scale,'-r',fps,'-c:v','libtheora','-q:v','7','-pix_fmt','yuv420p','-threads','2',
+      '-c:a','libvorbis','-q:a','4','-ar','48000','-ac','2',
+      '-fs',String(budget.bytes),'-t',String(budget.seconds+1),'-f','ogg',output
+    ];
+    const ffmpeg=process.env.GAMEBRAIN_FFMPEG??'ffmpeg';
+    const options={windowsHide:true,signal,timeout:180000,maxBuffer:128*1024};
+    const encode=async intra=>{
+      // Some Windows Theora encoders produce corrupt interframes with exit code
+      // zero and a valid header. Read every packet before delivering a project.
+      await run(ffmpeg,intra?[...args.slice(0,-1),'-g','1',output]:args,options);
+      if((await stat(output)).size>=budget.bytes)throw large();
+      try{
+        const {stderr}=await run(ffmpeg,['-nostdin','-v','error','-xerror','-threads','2','-protocol_whitelist','file',
+          '-format_whitelist','ogg','-i',output,'-map','0:v:0','-map','0:a:0?','-f','null','-'],options);
+        if(!stderr.trim())return;
+      }catch(error){
+        if(signal.aborted||error.killed)throw error;
+      }
+      if(intra)throw unreadable();
+      await rm(output);
+      await encode(true);
+    };
+    await encode(false);
+    const {size}=await stat(output);
+    const movie=await inspectMedia(output,{formatWhitelist:'ogg'});
+    const {durationSeconds,streams}=movie;
+    if(durationSeconds>budget.seconds+0.1)throw large();
+    if(!(durationSeconds>0)||!streams.some(s=>s.type==='video'&&s.codec==='theora')||
+      audio&&!streams.some(s=>s.type==='audio'&&s.codec==='vorbis')||
+      source.durationSeconds&&Math.abs(durationSeconds-source.durationSeconds)>0.2)throw unreadable();
+    budget.seconds=Math.max(0,budget.seconds-durationSeconds);
+    budget.bytes-=size;
+    return size;
+  }catch(error){
+    if(error instanceof StudioError)throw error;
+    if(error.code==='ENOENT')throw new StudioError('Install FFmpeg and ffprobe on the Studio host, then try again.',409);
+    if(signal.aborted)throw new StudioError('Game and film download stopped.',409);
+    throw unreadable();
+  }
+}
+
+export function createLevelFilmExport({store,webBuilds,libraryFiles,scratchRoot}){
+  let busy=false;
+  return async (response,p,revision,check)=>{
+    if(busy)throw new StudioError('Another Godot film is converting. Try again after the download.',409);
+    const {build}=store.revisionWebBuild(p,revision);
+    const cut=build.cinematic;
+    const id=cut?.kind==='level'&&store.levels.sourceTake(p,cut.revisionId);
+    if(!id)throw invalid();
+    const controller=new AbortController();
+    const {signal}=controller;
+    const cancel=()=>controller.abort();
+    const recheck=()=>{
+      if(signal.aborted||response.destroyed)throw new StudioError('Game and film download stopped.',409);
+      check();
+    };
+    busy=true;
+    let scratch;
+    response.once('close',cancel);
+    try{
+      recheck();
+      const {clips,html,page}=await verifiedLevelMovie(store,p,build,webBuilds);
+      const take=await readyCourse(store,p,id,libraryFiles,recheck);
+      const movie=program(take.genre,cut.cues,html);
+      const budget={seconds:300,bytes:256*1024*1024};
+      const files=[];
+      await mkdir(scratchRoot,{recursive:true,mode:0o700});
+      scratch=await mkdtemp(join(scratchRoot,'level-film-'));
+      for(const clip of clips){
+        recheck();
+        const file=clip.path.slice('gb-cinematics/'.length);
+        const input=join(scratch,file);
+        const name=file.replace(/\.[^.]+$/u,'.ogv');
+        const path=join(scratch,name);
+        await writeFile(input,webBuilds.archiveChunks(build,clip),{flag:'wx',mode:0o600,signal});
+        recheck();
+        const size=await transcode(input,path,budget,signal);
+        files.push({path:'godot/'+name,version:{path,size}});
+      }
+      recheck();
+      const path=join(scratch,'index.html');
+      await writeFile(path,page(),{flag:'wx',mode:0o600,signal});
+      files.push({path:'index.html',version:{path,size:(await stat(path)).size}});
+      const archiveChunks=version=>createReadStream(version.path);
+      return await downloadCourse(response,take,null,recheck,{...movie,files,archiveChunks});
+    }finally{
+      response.off('close',cancel);
+      busy=false;
+      if(scratch)await rm(scratch,{recursive:true,force:true,maxRetries:4});
+    }
+  };
+}

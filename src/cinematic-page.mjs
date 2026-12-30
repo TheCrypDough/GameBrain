@@ -270,6 +270,10 @@ export function cinematicPage(project, settings) {
       </form>` : settings.cuts?.length ? '' : `<p>Pin an MP4 or WebM to this game to choose your first event.</p>`}
       <p>Game source · <a href="${base}/canvas?revision=${revisionId}">${e(label)}</a></p>
       ${settings.carry ? `<p><a href="${base}/revisions/${currentId}/play/export?format=html" download>Download game and film</a> · One HTML file with the saved scenes. Open it offline in a browser. Save any new edits first.</p>` : ''}
+      ${settings.carry && settings.nativeFilm ? `<form method="post" action="${base}/revisions/${currentId}/play/export?format=godot-film">
+        <button class="action">Download game and film for Godot</button>
+        <p class="meta">Editable Godot 4 project and the offline browser game. Studio converts the saved clips locally using FFmpeg and ffprobe. Allow time for up to five minutes of footage.</p>
+      </form>` : ''}
       ${previous ? `<p><a href="${base}/revisions/${currentId}/cinematics/returns">Compare two cues in the saved game</a></p>` : ''}
       <p><a href="${base}/content">Open Content Studio</a> to make a cut or <a href="/studio/library">Open Library</a> to pin a finished clip, including a render exported from Director.</p>
     </section><div>${team(base, settings)}<section class="panel">${coaching(source.kind)}
