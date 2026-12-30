@@ -354,6 +354,9 @@ async function stageReading({ store, project, base, page, origin, send, path, id
       await page.waitForFunction(()=>document.querySelector('[data-fs-duration]').textContent.includes('Frames 21'));
       const version = await at('line').inputValue();
       assert.equal(store.filmStage.voice(project,version).sha256,takes.A.sha256);
+      const pin=store.filmStage.voice(project,version);
+      store.content.verifyVoiceLine(project,pin,line);
+      assert.throws(()=>store.content.verifyVoiceLine(project,pin,line+' Different.'),{status:409});
       assert.equal(await at('speech').isVisible(),neural);
       if(neural){
         assert.ok(await at('speech').isChecked());

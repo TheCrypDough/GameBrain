@@ -62,7 +62,28 @@ function conversationPanel(pair,base,open){
         <option value="right">Unlock the right path</option>
       </select></label>
       <p>Talk, make the promise, step away and talk again. Try the other ending without talking. Restart clears the memory.</p>
-      <p>These lines will appear in the game and the choices file. They work offline as text.</p>
+      <details class="ip-record" data-ip-booth>
+        <summary>Cast recordings <span data-ip-spoken></span></summary>
+        <p>Each line can play a different voice. Leave a line as text to keep it silent.</p>
+        <label>Line to perform<select data-ip-part>
+          <option value="greeting">First meeting</option>
+          <option value="choice">Player’s promise</option>
+          <option value="fallback">If pressed</option>
+          <option value="return">On returning</option>
+        </select></label>
+        <div class="ip-quote"><strong data-ip-who dir="auto"></strong><p data-ip-excerpt dir="auto"></p></div>
+        <p data-ip-using></p>
+        <button type="button" data-ip-clear-voice hidden>Remove recording</button>
+        <label>Pinned recording<select data-ip-sample><option value="">Choose a recording</option></select></label>
+        <div class="ip-files">
+          <button type="button" data-ip-hear disabled>Listen</button>
+          <button type="button" data-ip-assign disabled>Use this take</button>
+        </div>
+        <p role="status" data-ip-listening></p>
+        <p>Pin a WAV or MP3 of up to 24 seconds in the <a href="/studio/library?kind=audio" target="_blank" rel="noopener">Library ↗</a>. Listen for other sounds in the file. Studio performers move their lips. Imported models keep their own motion.</p>
+        <button type="button" data-ip-rescan>Refresh recordings</button>
+      </details>
+      <p data-ip-stale hidden></p>
     </div>
   </details>`;
 }
@@ -83,6 +104,7 @@ export function front(){
         <div aria-live="polite"><strong data-ip-speaker dir="auto"></strong><p data-ip-line dir="auto"></p><span data-ip-memory></span></div>
         <button data-ip-promise class="ip-main" dir="auto"></button>
         <div class="ip-files">
+          <button data-ip-repeat hidden>Hear again</button>
           <button data-ip-ask>Press for more</button>
           <button data-ip-retract>Change my mind</button>
           <button data-ip-away>Step away</button>
@@ -120,6 +142,11 @@ function packagePanel(base,url,scene,pack,e){
       <p>The single HTML file includes both outcomes, the cast and all shot settings. Anyone with a copy can extract the contents.</p>
       ${media.length?`<label class="ip-consent"><input type="checkbox" name="include" required>
         <span>Include the ${e(new Intl.ListFormat('en').format(media))}. I have permission to use this material.</span></label>`:''}
+      <label class="ip-consent" data-ip-line-permission hidden>
+        <input type="checkbox" name="includeLines" disabled>
+        <span data-ip-agree-lines></span>
+      </label>
+      <p data-ip-line-notice hidden></p>
       <button class="ip-main">Build private revision</button>
       <p role="status" data-ip-progress></p>
     </form>
@@ -129,10 +156,10 @@ function packagePanel(base,url,scene,pack,e){
   </details>`;
 }
 
-export function insideContent({base,url,record,settings,pack,team,castChoices=[],speaker},e){
+export function insideContent({base,url,record,settings,pack,team,castChoices=[],speaker,lines},e){
   const {id,cast,plan}=record;
   const clock=stageTime(plan);
-  const spec={source:url,base,figures:cast.map(r=>r.data),plan,settings,team,castChoices,speaker};
+  const spec={source:url,base,figures:cast.map(r=>r.data),plan,settings,team,castChoices,speaker,lines};
   return `<section class="ip ip-studio" data-ip-editor data-ip="${e(JSON.stringify(spec))}">
     <header class="ip-top">
       <div><a href="${url}/${id}">← Film stage · Scene ${record.number}</a>
@@ -153,7 +180,7 @@ export function insideContent({base,url,record,settings,pack,team,castChoices=[]
         </section>
         <details class="ip-teach"><summary>How to direct a handoff</summary>
           <p>Stop on the last frame the audience needs to understand the choice. Try picking both sides without watching the opening. Can you tell what changes?</p>
-          <p>The shot and voice pause while you move. With two actors you can add a conversation. Tap the character’s name or press E to talk. When you confirm, your actor reacts and the film cuts to the shots you picked. Those shots keep their original blocking and sound. Movement stays inside the choice.</p>
+          <p>The film mix pauses while you move. A conversation can play its own recordings. With two actors you can add a conversation. Tap the character’s name or press E to talk. When you confirm, your actor reacts and the film cuts to the shots you picked. Those shots keep their original blocking and sound. Movement stays inside the choice.</p>
           <p>Use the arrows or WASD to move and Space to confirm. You can also tap a destination, then confirm. Escape pauses. Stay inside the lit acting area. Imported scenery has no collision mesh.</p>
         </details>
       </div>
@@ -175,7 +202,7 @@ export function insideContent({base,url,record,settings,pack,team,castChoices=[]
         <p>Each mark leads to a reaction, then a shot or a run of shots. Choose End here to finish on the reaction.</p>
         <p data-ip-animated hidden>Imported actors use their own motion when they move. Reaction choices apply to Studio performers.</p>
         ${sides.map(side=>branchEditor(settings,clock,e,side)).join('')}
-        <p>Save choices keeps the direction as a small JSON file. Use it again with a saved scene. Your original movie stays unchanged.</p>
+        <p>Save choices keeps the words and direction in a small JSON file. Recordings stay in the private revision. Use it again with a saved scene. Your original movie stays unchanged.</p>
         <p role="status" data-ip-info></p>
       </div>
     </div>

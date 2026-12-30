@@ -1,4 +1,5 @@
 import {siteFor} from './stage-site.mjs';
+import {previewLine} from './inside-line-audio.mjs';
 import {loadVoice,stageAudio} from './stage-audio.mjs';
 import {inviteInside,sceneCrew,buildTeam} from './inside-crew.mjs';
 import {buildInside,sceneMaterials,playRecord} from './inside-save.mjs';
@@ -47,6 +48,9 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     return speech(p,query.get('speech'),tools);
   const record=id?shots.open(p,take,id):null;
   if(inside){
+    if(record?.cast.length===2&&query.size===1&&query.get('audio')==='line'&&request.method==='POST')return previewLine(tools,p);
+    if(record?.cast.length===2&&query.size===1&&query.get('audio')==='list'&&request.method==='GET')
+      return reply(response,{rows:libraryFiles?shots.voices(p):[]});
     if(record&&request.method==='POST'&&query.size===1&&query.get('crew')==='prepare')return inviteInside(tools,p,record);
     if(record&&request.method==='POST'&&!query.size)return buildInside(tools,p,record);
     if(request.method!=='GET'||!record||query.size&&!(query.size===1&&(query.has('revision')||query.has('crew')||query.has('conversation')||query.get('cast')==='recent')))
@@ -64,7 +68,8 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     const castChoices=record.cast.length===2?store.workflowOutputs.castChoices(p,speaker):[];
     const settings=team?.settings??previous?.settings??firstPlay(record.plan);
     if(matching)settings.talk={...castChoices[0].words,gate:'none'};
-    return page(response,tools.insidePage({base,url,record,pack,team:team??buildTeam(previous),settings,castChoices,speaker}));
+    return page(response,tools.insidePage({base,url,record,pack,team:team??buildTeam(previous),settings,castChoices,speaker,
+      lines:team?.lines??previous?.lines}));
   }
   let lead=record?.cast[0]??(take?shots.performer(p,take):shots.standIn('a'));
   if(request.method==='GET'){

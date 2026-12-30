@@ -65,7 +65,14 @@
 .ip-words,.ip-exchange{display:grid;gap:12px;margin-top:10px;min-width:0}
 .ip .ip-exchange{margin-top:0;border-left:3px solid var(--sea);padding-left:12px}
 .ip .ip-exchange p{font-size:1.04rem;color:var(--chalk)}
-.ip-exchange strong,.ip [data-ip-memory],.ip [data-ip-cast]{color:var(--sea)}
+.ip-exchange strong,.ip [data-ip-memory],.ip [data-ip-cast],.ip [data-ip-spoken],.ip-quote strong{color:var(--sea)}
+.ip-record{padding:12px 0;border-block:1px solid var(--edge);min-width:0;overflow-wrap:anywhere}
+.ip-record .ip-quote{border-left:3px solid var(--sea);padding:0 10px}
+.ip .ip-quote p{margin-top:4px;font-size:1.08rem}
+.ip .ip-record select{min-width:0;text-overflow:ellipsis}
+.ip .ip-record label{min-width:0;grid-template-columns:minmax(0,1fr)}
+.ip [data-ip-stale],.ip [data-ip-line-notice]{color:var(--gold)}
+.ip .ip-record [data-ip-assign]:enabled{background:var(--gold);color:#16150f}
 .ip-exchange button,.ip [data-ip-talk]{max-width:100%;overflow-wrap:anywhere}
 .ip [data-ip-talk]{margin-top:10px;border-color:var(--sea);color:var(--sea)}
 .ip .ip-words>button{justify-self:start}

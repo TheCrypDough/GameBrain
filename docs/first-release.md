@@ -437,6 +437,14 @@ A scene holds 1–12 shots at 24 fps, 3–240 frames each, up to 24 seconds tota
 
 On a host with movie rendering enabled, render a private MP4. **Start rough cut** creates one editable clip per camera shot using cumulative boundaries. Each clip includes the rendered dialogue. Add captions, music or effects there. **Source scene** returns to the saved cameras and exact takes. Save another version to keep the earlier edit. You can make a film without a game.
 
+### Let both characters speak during play
+
+Open **Make it playable → Talk to a character** on a two-person scene. Finish a conversation or try the example. Under **Cast recordings**, choose the first meeting, the player’s promise, the reply if pressed or the return. Pick a WAV or MP3 pinned to this project. **Listen**, check the words and speaker, then **Use this take**. You can voice just one part. Each line takes up to 24 seconds of audio. A recording from a completed Studio voice job must match its original text. An uploaded file needs your own listening check.
+
+Take control and walk over. Try pressing for more, making a promise, stepping away and returning. **Hear again** restarts just that line. Pause preserves your position. Mute carries across scenes. Studio figures use speech timing when it is available and sound levels otherwise. Imported models use their own animation. Text is always available.
+
+Editing a line or changing the cast holds affected recordings out of playback and the next save. Restore the words and actor before leaving to hear them again. Check the list when you build a private revision. The offline game includes the full sound of each selected recording, including any background noise. Anyone with the file can extract those sounds. The source files, private Library labels and pin IDs stay in Studio. A connected film includes those sounds after its own confirmation. A choices JSON file keeps the words only.
+
 ### Direct a character encounter with six specialists
 
 Open **Make it playable → Direct with crew** on a two-person scene. Choose **Encounter crew** and describe the decision. Start with just the situation, or check the existing words to keep. Each check shares those words and fixes that field. Leave unchecked words private. If a line exceeds the field limit it stays in your scene and cannot be checked. Preparing the discussion lets you review it before sending.

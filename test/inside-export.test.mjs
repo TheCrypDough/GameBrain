@@ -13,6 +13,8 @@ import {createLibraryFiles} from '../src/library-files.mjs';
 import {renderGlb} from '../src/cast/glb-worker.mjs';
 import {encodePng} from '../src/png.mjs';
 import {connectScenes,alternatives,sceneMemory,recall} from '../src/figure/branch-rules.mjs';
+import {waveBlob} from '../src/voice-wave.js';
+import {cueKeys,linePin,readLines,spokenPart} from '../src/figure/inside-voice.mjs';
 import {audibleFrames} from '../src/figure/inside-save.mjs';
 import {firstPlay} from '../src/figure/inside-rules.mjs';
 import {defaultFigure} from '../src/figure/recipe.mjs';
@@ -349,6 +351,150 @@ test('the second visit opens one ending in an offline film with a game character
   assert.match(await at('right').innerText(),/Locked/);
   await at('left').tap();await at('choose').tap();await done();
   assert.equal(await at('outcome').innerText(),settings.left.reply);
+  assert.deepEqual(errors,[]);
+});
+
+test('spoken encounters bind the words to the right speaker and measure the whole recording',()=>{
+  const play={slot:'a',talk:{name:'June',greeting:'Hello.',choice:'I promise.',fallback:'Not yet.',return:'Thank you.'}};
+  const pins=Object.fromEntries(cueKeys.map(key=>[key,linePin(play,key,randomUUID())]));
+  assert.deepEqual(readLines(play,pins),pins);
+  assert.equal(pins.greeting.slot,'b');
+  assert.equal(pins.choice.slot,'a');
+  for(const v of [null,[],{},{first:pins.greeting},{choice:pins.greeting},{greeting:{...pins.greeting,extra:'bad'}}])
+    assert.throws(()=>readLines(play,v));
+  assert.throws(()=>readLines({...play,slot:'b'},pins));
+  assert.throws(()=>readLines({...play,talk:{...play.talk,name:'May'}},pins));
+  const mix=spokenPart(new Int16Array(4001).fill(2800));
+  assert.equal(mix.mouths.length,3);
+  assert.ok(mix.mouths[0][0]>0);
+  assert.equal(mix.pcm.length,6000);
+  assert.throws(()=>spokenPart(new Int16Array(24*48000+1)));
+});
+
+test('a voiced meeting plays each exact response offline and travels into a branching movie',
+  {skip:!chrome||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:120000},async t=>{
+  const {s,p,other,tmp,base,send,launch,cookie,libraryFiles}=await stageHost(t);
+  const plan={...coverage(true),shots:[shot('stage',19),shot('a',21)]};
+  const film=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
+  const entry=base+'/actors/'+film.take+'/stage/'+film.id+'/inside';
+  const versions=[];
+  // Distinguishable non-musical audio envelopes, one for each dialogue state.
+  for(const [i,key] of [...cueKeys,'foreign'].entries()){
+    const pcm=Int16Array.from({length:48000*(i+2)},(_,n)=>((n*103)%6553)-3277);
+    const bytes=Buffer.from(await waveBlob(pcm,48000).arrayBuffer());
+    const [pin]=await libraryFiles.retainGeneratedSet([{filename:'private-'+key+'.wav',bytes}],([file])=>[
+      s.library.save(null,{title:'Private reading '+i,label:'Hidden directions · '+key,rights:'Synthetic test'},file)]);
+    s.library.pin(i===4?other:p,pin.assetId,pin.versionId);
+    versions.push(pin.versionId);
+  }
+  const app=await launch();
+  const page=await app.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(14000);
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:new URL(base).origin}]);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const at=k=>page.locator('[data-ip-'+k+']');
+  const word=k=>page.locator('[data-dialogue="'+k+'"]');
+  await page.goto(entry);
+  await page.locator('[data-ip-mode=ready]').waitFor();
+  await at('visits').locator('summary').first().tap();
+  await page.locator('[data-edit=speak]').check();
+  await at('example').tap();
+  await at('booth').locator('summary').tap();
+  for(const [i,key] of cueKeys.entries()){
+    await at('part').selectOption(key);
+    await at('sample').selectOption(versions[i]);
+    assert.ok(await at('assign').isDisabled());
+    await at('hear').tap();
+    await at('assign').tap();
+    assert.match(await at('using').innerText(),/In use/);
+  }
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.doesNotMatch(await at('sample').innerText(),/Private reading 4/);
+  const permission=at('build').locator('[name=includeLines]');
+  await at('prepare').tap();
+  await permission.check();
+  const before=await word('return').inputValue();
+  await word('return').fill('Other words.');
+  assert.match(await at('spoken').innerText(),/3 of 4/);
+  assert.ok(!await permission.isChecked());
+  await word('return').fill(before);
+  assert.match(await at('spoken').innerText(),/4 of 4/);
+  await page.locator('[data-edit=slot]').selectOption('b');
+  assert.match(await at('spoken').innerText(),/0 of 4/);
+  assert.ok(!await permission.isVisible());
+  await page.locator('[data-edit=slot]').selectOption('a');
+  assert.ok(!await permission.isChecked());
+  await at('prepare').tap();
+  await permission.check();
+  await at('build').locator('[name=label]').fill('Private voiced meeting');
+  await at('build').locator('button').tap();
+  await at('download').waitFor();
+  await page.locator('[data-ip-mode=ready]').waitFor();
+  assert.match(await at('spoken').innerText(),/4 of 4/);
+  const id=new URL(page.url()).searchParams.get('revision');
+  const {settings,lines,request}=s.revisionWebBuild(p,id).build.inside;
+  assert.deepEqual(cueKeys.map(key=>lines[key].version),versions.slice(0,4));
+  const body={label:'Private voiced meeting',settings,lines,includeLines:true,request};
+  assert.equal((await send(entry,body)).status,200);
+  assert.equal((await send(entry,{...body,includeLines:false})).status,400);
+  assert.equal((await send(entry,{...body,lines:undefined})).status,409);
+  assert.equal((await send(entry,{...body,lines:{choice:{...lines.choice,version:versions[4]}}})).status,409);
+  assert.equal((await send(entry,{...body,lines:{choice:{...lines.choice,speaker:'June'}}})).status,400);
+  const otherBuild=await send(entry,{label:'Plain ending',settings:firstPlay(plan),request:randomUUID()});
+  const next=(await otherBuild.json()).id;
+  const branch={label:'Private branches',title:'Meet again',request:randomUUID(),
+    rows:[{id,left:next,right:null},{id:next,left:null,right:null}]};
+  const route=base+'/branching-film';
+  assert.match(await (await send(route+'?source='+id)).text(),/selected recordings/);
+  assert.equal((await send(route,branch)).status,400);
+  const built=await send(route,{...branch,include:true});
+  assert.equal(built.status,201,built.ok?'':await built.text());
+  const html=await (await send(base+'/revisions/'+(await built.json()).id+'/play/export?format=html')).text();
+  for(const value of [p,id,...versions,film.take,request,'Private reading','Hidden directions','private-choice.wav'])assert.ok(!html.includes(value));
+  const file=join(tmp,'spoken.html');
+  await writeFile(file,html);
+  await page.addInitScript(()=>{
+    window.events=[];
+    const {start,stop}=AudioBufferSourceNode.prototype;
+    AudioBufferSourceNode.prototype.start=function(...args){
+      events.push(['play',this.buffer.length,args[1]]);
+      return start.apply(this,args);
+    };
+    AudioBufferSourceNode.prototype.stop=function(...args){
+      events.push(['stop',this.buffer.length]);
+      return stop.apply(this,args);
+    };
+  });
+  page.on('request',r=>{if(/^https?:/u.test(r.url()))errors.push(r.url());});
+  await page.context().setOffline(true);
+  await page.goto(pathToFileURL(file).href);
+  const last=()=>page.evaluate(()=>events.at(-1));
+  const check=async i=>assert.deepEqual(await last(),['play',(i+2)*48000,0]);
+  await at('skip').tap();await at('talk').tap();await at('exchange').waitFor();
+  await check(0);
+  await at('ask').tap();await check(2);
+  await at('promise').tap();await check(1);
+  await at('repeat').tap();await check(1);
+  await page.waitForTimeout(135);
+  await at('play').tap();
+  assert.deepEqual(await last(),['stop',3*48000]);
+  await at('play').tap();
+  assert.ok((await last())[2]>0);
+  await at('mute').tap();
+  assert.equal(await at('mute').innerText(),'Unmute');
+  await at('away').tap();
+  assert.deepEqual(await last(),['stop',3*48000]);
+  await at('talk').tap();await at('exchange').waitFor();await check(3);
+  await at('away').tap();await at('left').tap();await at('choose').tap();
+  await at('next').tap();
+  await at('left').waitFor();
+  assert.ok(await at('mute').isHidden());
+  await at('previous').tap();await at('talk').tap();
+  await at('exchange').waitFor();
+  assert.equal(await at('mute').innerText(),'Unmute');
+  await check(0);
   assert.deepEqual(errors,[]);
 });
 

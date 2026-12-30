@@ -535,8 +535,17 @@ export function createContentStore(db, write, project, storyboards, library, can
       if (!row) throw new StudioError('Voice take not found in this project.', 404);
       return renderRecord(row);
     },
-    // Only a recording pinned from its own completed job in this project
-    // carries mouth cues. Never match another take by name or script.
+    // Check speech against its own completed job in this project.
+    // Never match another take by name or script.
+    // Uploaded audio has no trusted transcript and needs the creator's
+    // ear. For an exact pin of a Studio render, verify the original text.
+    verifyVoiceLine(projectId, take, line) {
+      const row = db.prepare(`SELECT j.input ->> '$.voiceTake.script' AS script ${completedTask}
+        ${finishedInProject} AND j.provider = 'voice'
+        AND j.id IN (SELECT render_id FROM library_render WHERE version_id = ?)
+        AND j.result ->> '$.audio.sha256' = ?`).get(projectId, take.version_id, take.sha256);
+      if (row && row.script !== line) throw new StudioError('This voice take was made for different words. Check the line or choose a new recording.', 409);
+    },
     voiceArticulation(projectId, take) {
       const row = db.prepare(`${completedVoice} AND j.id IN (SELECT render_id FROM library_render WHERE version_id = ?)
         AND j.result ->> '$.voice.provider' = 'kokoro' AND j.result ->> '$.audio.sha256' = ?`)

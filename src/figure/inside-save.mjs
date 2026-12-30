@@ -5,10 +5,12 @@ import {StudioError,required} from '../studio-fields.mjs';
 import {artwork} from '../motion/artwork.mjs';
 import {stageSources} from './stage-glb.mjs';
 import {stageAudio} from './stage-audio.mjs';
+import {verifyLines,packLines} from './inside-line-audio.mjs';
 import {actorSettings,plateSettings,pieceSettings,sceneModels} from './stage.mjs';
 import {publicStyle} from './stage-style.mjs';
 import {publicSite} from './stage-site.mjs';
 import {perFrame} from './stage-voice.mjs';
+import {readLines} from './inside-voice.mjs';
 import {readPlay,clockFor,sides} from './inside-rules.mjs';
 import {portableModel,pictureBytes,packMedia} from './inside-media.mjs';
 import {castCredits} from './inside-crew.mjs';
@@ -19,8 +21,9 @@ const digest=body=>"'sha256-"+createHash('sha256').update(body).digest('base64')
 const text=raw=>raw.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const source=async path=>(await readFile(new URL(path,import.meta.url),'utf8')).replace(/\r\n?/gu,'\n');
 
-export function sceneMaterials({plan}){
+export function sceneMaterials({plan},lines){
   const media=[];
+  if(lines)media.push('selected recordings of the playable conversation');
   if(plan.site)media.push('landscape settings, weather and position');
   if(plan.plate)media.push('background image');
   if(plan.cues)media.push('mixed sound cues heard on either path');
@@ -48,7 +51,7 @@ export function audibleFrames(record,play){
   return keep;
 }
 
-async function mediaFor(store,p,record,spec,files,check){
+async function mediaFor(store,p,record,spec,files,check,lines){
   const {plan,frames}=record;
   const media=packMedia();
   if(plan.sound||plan.cues){
@@ -63,6 +66,7 @@ async function mediaFor(store,p,record,spec,files,check){
     media.put(['audio'],'audio/pcm',Buffer.from(pcm.buffer,pcm.byteOffset,pcm.byteLength));
     check();
   }
+  await packLines(store,p,files,lines,spec,media,check);
   if(plan.plate){
     const image=await artwork(store.motion,p,files,plan.plate.version);
     media.put(['plate'],'image/png',await pictureBytes(image.bytes,image.type));
@@ -76,18 +80,18 @@ async function mediaFor(store,p,record,spec,files,check){
   return media;
 }
 
-async function movie(store,p,record,settings,files,check){
+async function movie(store,p,record,settings,files,check,lines){
   const spec=publicPicture(record,settings);
-  const media=await mediaFor(store,p,record,spec,files,check);
+  const media=await mediaFor(store,p,record,spec,files,check,lines);
   return packageMovie(spec,settings.name,media);
 }
 
 export async function branchMovie(store,p,rows,title,targets,files,check,compiled){
   const scenes=[],collection=[];
   let room=packMedia().remaining();
-  for(const {record,settings} of rows){
+  for(const {record,settings,lines} of rows){
     const spec=publicPicture(record,settings);
-    const pack=await mediaFor(store,p,record,spec,files,check);
+    const pack=await mediaFor(store,p,record,spec,files,check,lines);
     room-=pack.size();
     if(room<0)throw new StudioError('Keep the film under 48 MiB of media. Shorten the branch or use smaller models and pictures.',413);
     scenes.push(spec);
@@ -147,7 +151,7 @@ export function playRecord(store,p,record,id){
     throw new StudioError('Open this revision from its saved scene.',404);
   const settings=readPlay(item.settings,record.plan,record.cast.length===2);
   if(item.speaker!==undefined)store.workflowOutputs.speaker(p,item.speaker,settings.talk??null);
-  return {id,label,crew:item.crew,speaker:item.speaker,settings};
+  return {id,label,crew:item.crew,speaker:item.speaker,settings,lines:readLines(settings,item.lines)};
 }
 
 function reference(crew){
@@ -159,7 +163,7 @@ let packing=false;
 export async function buildInside(tools,p,record){
   const {store,libraryFiles,webBuilds,formData,request,response,reply}=tools;
   if(!webBuilds)throw new StudioError('Enable browser builds on this Studio host.',409);
-  const {data}=await formData(request,32768,['data']);
+  const {data}=await formData(request,98304,['data']);
   let body,settings;
   try{
     body=JSON.parse(data);
@@ -179,10 +183,14 @@ export async function buildInside(tools,p,record){
   const verifySpeaker=()=>body.speaker===undefined?undefined:
     store.workflowOutputs.speaker(p,body.speaker,settings.talk??null).id;
   const speaker=verifySpeaker();
+  if(body.lines!==undefined&&body.includeLines!==true)
+    throw new StudioError('Confirm which conversation recordings to include in this copy.');
+  const lines=verifyLines(store,p,settings,body.lines);
   const prior=store.filmStage.built(p,body.request);
   if(prior){
     const saved=playRecord(store,p,record,prior);
-    if(saved.label!==label||saved.speaker!==speaker||JSON.stringify(saved.settings)!==JSON.stringify(settings)||
+    if(saved.label!==label||saved.speaker!==speaker||JSON.stringify(saved.lines)!==JSON.stringify(lines)||
+        JSON.stringify(saved.settings)!==JSON.stringify(settings)||
         JSON.stringify(reference(saved.crew))!==JSON.stringify(body.crew))
       throw new StudioError('This request already saved a different direction.',409);
     await webBuilds.verify(store.revisionWebBuild(p,prior).build);check();
@@ -193,18 +201,19 @@ export async function buildInside(tools,p,record){
   const resolve=()=>castCredits(store,p,record,settings,body.crew,basis?playRecord(store,p,record,basis):null);
   const crew=resolve();
   return packScene(async()=>{
-    const content=await movie(store,p,record,settings,libraryFiles,check);
+    const content=await movie(store,p,record,settings,libraryFiles,check,lines);
     check();
     const id=await webBuilds.assemble([{path:'index.html',content}],build=>{
       check();
       // Recheck each pin after media conversion and before the SQLite write.
       scenePins(store,p,record);
       verifySpeaker();
+      verifyLines(store,p,settings,lines);
       if(crew&&JSON.stringify(crew)!==JSON.stringify(resolve()))
         throw new StudioError('The crew changed. Review these replies again.',409);
       return store.addRevision(p,{label,destination:'browser',
         notes:`Playable scene ${record.number}. Take control at frame ${settings.at} and try both paths. Check each reaction and ending.`},
-        null,null,{...build,inside:{scene,take,settings,request:body.request,...(speaker&&{speaker}),...(crew&&{crew})},
+        null,null,{...build,inside:{scene,take,settings,request:body.request,...(lines&&{lines}),...(speaker&&{speaker}),...(crew&&{crew})},
           provenance:{source:'interactive-scene',engine:'three',version:1,offlineHtml:true}});
     });
     return reply(response,{id},201);

@@ -7,6 +7,7 @@ import {poseTarget,poseBaseline,poseBrief,applyPose} from '../src/figure/pose-fo
 import {firstPlay} from '../src/figure/inside-rules.mjs';
 import {payoffBrief,payoffPasses} from '../src/figure/payoff-roles.mjs';
 import {payoffTeam,payoffCredits} from '../src/figure/payoff-crew.mjs';
+import {linePin} from '../src/figure/inside-voice.mjs';
 import {insideLinks,encounterLead,encounterPlan,encounterJobs} from '../src/figure/inside-roles.mjs';
 import {cameraOrder,sceneCrew,castCredits,buildTeam} from '../src/figure/inside-crew.mjs';
 import {coverage,shot} from '../src/figure/stage.mjs';
@@ -3649,17 +3650,20 @@ test('only selected character lines travel to the encounter crew and come back a
   const plan=coverage(true);
   const talk={name:'Ada',greeting:'The gallery is closed.',choice:'I will keep watch.',
     fallback:'Confidential refusal.',return:'Private payoff.',gate:'left'};
+  const pinned=randomUUID();
   const settings={...firstPlay(plan),talk};
   let record;
   function makeSource(s,p){
     const {take,id}=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
     record=s.filmStage.open(p,take,id);
     return s.workflows.planStage(p,randomUUID(),'Watch the gallery.\n'+cameraOrder(record,settings),
-      {take,scene:id,settings},insideLinks,[['npc-writer','name',talk.name],['dialogue-specialist','choice',talk.choice]]);
+      {take,scene:id,settings,lines:{return:linePin(settings,'return',pinned)}},insideLinks,[['npc-writer','name',talk.name],['dialogue-specialist','choice',talk.choice]]);
   }
   const {s,p,saved,packets}=await exercise(t,{key:'takeover',makeSource,ordered:true});
   const log=JSON.stringify(packets);
   assert.doesNotMatch(log,/Confidential refusal|Private payoff|gallery is closed/);
+  assert.ok(!log.includes(pinned));
+  assert.equal(sceneCrew(s,p,record,saved.id).lines.return.version,pinned);
   assert.ok(packets[2].handoff.read.some(f=>f.proposal===talk.name&&f.fixed));
   assert.ok(packets[3].handoff.read.some(f=>f.proposal===talk.choice&&f.fixed));
   const group=sceneCrew(s,p,record,saved.id).groups[0];
