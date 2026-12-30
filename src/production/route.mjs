@@ -54,6 +54,7 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
     return page(response,render({base,project,saved,selected,current,focus,next:randomUUID(),hasIdea:!!store.studioIdea(owner),
       origin:plans.origin(owner),latest:saved?.id===current[0]?.id,
       sources:selected?plans.sources(owner,selected.id):null,
+      retests:selected?plans.retests(owner,selected):null,
       feedback:selected?plans.feedback(owner,selected,thread):null,
       active:selected?.project?store.project(selected.project):project,
       editor:edit?{id:randomUUID(),parent:null,...(saved?draft(saved):plans.start(owner))}:null}));
@@ -76,7 +77,7 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
       return redirect(response,'/studio/projects/'+plans.separate(owner,piece));
     }
     if(action==='observe'){
-      const fields=await formData(request,24000,['id','stage','result','proof','where','label','observed','keep','next']);
+      const fields=await formData(request,24000,['id','stage','result','proof','where','label','observed','keep','next'],['retest','advice']);
       check();
       plans.record(owner,piece,readNote(fields));
       return redirect(response,link+'#observations');

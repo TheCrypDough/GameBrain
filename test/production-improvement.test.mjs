@@ -145,4 +145,23 @@ test('a creator shares only the observed behavior with three specialists and reo
   assert.equal(html.match(/data-improvement-reply/gu)?.length,3);
   assert.doesNotMatch(html,/<script>bad/);
   assert.deepEqual(target.notes.map(n=>n.result),['revise','revise']);
+  const suggestion=post.replies[1];
+  const again={...note(),observed:'First input works on the replacement build.',label:'Second build',
+    retest:test.id,advice:suggestion.sourceTask,result:'pass'};
+  for(const wrong of [{retest:target.notes[0].id},{stage:'candidate'},{advice:uuid()},{retest:uuid()},{retest:undefined}]){
+    assert.throws(()=>production.record(p,row.id,{...again,...wrong}));
+  }
+  assert.throws(()=>production.record(p,saved.outputs[1].id,again),{status:409});
+  const response=await send(rootPath+url+'/observe',again);
+  assert.equal(response.status,303);
+  production.record(p,row.id,again);
+  const repeated=production.output(p,row.id);
+  assert.equal(repeated.notes.length,3);
+  assert.equal(repeated.notes[0].retest,test.id);
+  assert.equal(production.retests(p,repeated).get(again.id).body,suggestion.body);
+  assert.throws(()=>production.record(p,row.id,{...again,advice:post.replies[0].sourceTask}),{status:409});
+  const resultHtml=await (await send(rootPath+url)).text();
+  assert.match(resultHtml,/Tested a suggestion from Debugging Specialist/);
+  assert.match(resultHtml,/First input works/);
+  assert.doesNotMatch(resultHtml,/<script>bad/);
 });

@@ -54,19 +54,62 @@ function milestones(desk,report){
       open(a,true);
     }
   });
+  const box=report.querySelector('[data-repeating]');
+  const source=report.elements.retest,advice=report.elements.advice;
+  function hasDraft(){
+    if(!box.hidden)return true;
+    return [...report.querySelectorAll('input:not([type=hidden]),textarea,select:not([name=stage])')]
+      .some(f=>f.tagName==='SELECT'?f.selectedIndex>0:f.value.trim()!=='');
+  }
+  function scrollToTest(){
+    form.open=true;
+    form.scrollIntoView({block:'start'});
+    stage.focus({preventScroll:true});
+  }
   for(const a of desk.querySelectorAll('[data-log-step]'))a.addEventListener('click',event=>{
     if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
     event.preventDefault();
-    form.open=true;
-    const fields=[...report.querySelectorAll('input:not([type=hidden]),textarea,select:not([name=stage])')];
-    const draft=fields.some(f=>f.tagName==='SELECT'?f.selectedIndex>0:f.value.trim()!=='');
+    const draft=hasDraft();
     const different=stage.value!==a.dataset.logStep;
     status.textContent=different&&draft?'You have a test in progress. Its milestone is unchanged.':'';
     if(!draft)stage.value=a.dataset.logStep;
-    form.scrollIntoView({block:'start'});
-    stage.focus({preventScroll:true});
+    scrollToTest();
   });
   stage.addEventListener('change',()=>{status.textContent=''});
+  for(const button of document.querySelectorAll('.pp-result [data-retest]')){
+    button.hidden=false;
+    button.addEventListener('click',()=>{
+      if(hasDraft()){
+        status.textContent='A report is in progress. Finish it or clear the form before starting a retest.';
+        scrollToTest();
+        return;
+      }
+      const article=button.closest('.pp-result'),reply=button.closest('[data-improvement-reply]');
+      stage.value=button.dataset.milestone;
+      for(const option of stage.options)option.disabled=!option.selected;
+      source.value=button.dataset.retest;
+      source.disabled=false;
+      advice.value=button.dataset.advice??'';
+      advice.disabled=!advice.value;
+      const title=article.querySelector('h4').textContent;
+      box.querySelector('[data-source-title]').textContent='Retesting · '+title;
+      box.querySelector('[data-source-observed]').textContent='Before · '+article.querySelector('[data-observed]').textContent;
+      box.querySelector('[data-retry-proposal]').textContent=reply?
+        reply.querySelector('h4').textContent+' · '+reply.querySelector('p').textContent:'';
+      box.hidden=false;
+      status.textContent='';
+      scrollToTest();
+    });
+  }
+  box.querySelector('[data-standalone]').addEventListener('click',event=>{
+    event.preventDefault();
+    source.value=advice.value='';
+    source.disabled=advice.disabled=true;
+    for(const option of stage.options)option.disabled=false;
+    box.hidden=true;
+    status.textContent='The link to the earlier test was removed. Your entries are unchanged.';
+    scrollToTest();
+  });
 }
 
 function edit(form){
