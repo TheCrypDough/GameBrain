@@ -3,6 +3,7 @@ import { e, layout, projectPath } from './studio-pages.mjs';
 import {intercutForm,tryPanel} from './levels/intercut-page.mjs';
 import { maxCues } from './game-cinematics.mjs';
 import { storyEvent } from './story-game.mjs';
+import {linksToSet} from './film-pack/game-page.mjs';
 import { cueVerdicts, sceneChange } from './revision-comparison.mjs';
 import { returnAnchors, returnSounds } from './transition-cues.mjs';
 import { returnGoal, returnMove, returnSummary } from './cinematic-check.mjs';
@@ -247,6 +248,7 @@ export function cinematicPage(project, settings) {
     </div><div class="detail-grid studio-grid game-cinematics">
     <section class="panel"><h2>Choose the moment</h2>
       ${settings.retryExit ? `<p><strong>Retest ${e(settings.retryExit.event)}</strong> · Replace just this video or its captions. Keep the other events and gameplay cues as they are.</p>` : ''}
+      ${linksToSet(settings.sceneOrigins)}
       ${setNote(base,settings)}
       ${tryPanel(base,settings,e)}
       ${intercutForm(settings,e,clipOptions,clipPreview)}

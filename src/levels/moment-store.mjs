@@ -67,7 +67,7 @@ export function placementComparisons(db,write,insertRevision){
         while(named.get(p,title))
           title=stem+' · '+(++n);
         versions[moment]=insertRevision(p,{label:title,destination:'browser',
-          notes:'Film placement '+moment+' · '+label+'. Watch and skip, then try the next move.'},null,null,build);
+          notes:'Film placement '+moment+' · '+label+'. Watch and skip, then try the next move.'},null,null,build,null,{sceneParent:versions.saved});
       }
       const id=key(p,entry,mode);
       const prompt=base==='saved'?

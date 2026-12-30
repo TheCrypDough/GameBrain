@@ -194,7 +194,7 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
           throw new StudioError('Reopen your saved game and check the comparison.', 409);
         }
         const add = (variant, suffix, notes) => insertRevision(projectId, { label: name + ' · ' + suffix,
-          destination: 'browser', notes: `On ${pair.event}, after Skip or full playback. ${notes}` }, null, null, variant);
+          destination: 'browser', notes: `On ${pair.event}, after Skip or full playback. ${notes}` }, null, null, variant, null, {sceneParent:pair.revisionId});
         const before = add(left, 'Marker', `${visual.label} (${visual.anchor}).`);
         const after = add(right, 'Sound', `${storySounds[audio.sound]} with the caption “${audio.label}”.`);
         const criterion = `After ${storyEvent(left.cinematic.kind, pair.event).label}, which cue makes the next action easier to find? Check both Skip and full playback.`;

@@ -2310,7 +2310,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(setMatch){
           back='/studio/projects/'+setMatch[1]+'/content/scenes'+(setMatch[2]?'/'+setMatch[2]:'');
           return await serveSceneSets(setMatch,{store,request,response,query:url.searchParams,formData,nativeFilmExport,
-            libraryFiles,reviewMedia,page,json:canvasReply,redirect,guideHash,editorHash:setEditorHash,check(){
+            webBuilds,libraryFiles,reviewMedia,page,json:canvasReply,redirect,guideHash,editorHash:setEditorHash,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }
@@ -2981,6 +2981,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const rehearsal = source.kind === 'custom' ? `; frame-src ${origin}/screen-assets/; connect-src 'self'` : '';
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; media-src 'self'" + rehearsal);
             return page(response, cinematicPage(project, { revisionId, label, currentId, current, previous, source, checkedEvent, eventReport, retryExit,
+              sceneOrigins:store.sceneSets.origins(projectId,currentId),
               scenePlayer:Boolean(nativeFilmExport&&webBuilds&&libraryFiles),
               nativeFilm:nativeFilmExport && webBuilds && libraryFiles && current.build.cinematic?.kind==='level' && store.levels.original(projectId,current.build.cinematic.revisionId),
               carry:canCarryLevel(store,projectId,current.build),canCompare:canCompareMoments(discussion),trial,
@@ -3026,7 +3027,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if (review) candidate.cinematic.recut = { ...change, id: review };
               return store.addRevision(projectId, { destination: 'browser', label: name,
                 notes: `Cinematics on ${label}. Video events in this game are ${events}. Test each event to the end and again with Skip.`
-              }, null, null, candidate);
+              }, null, null, candidate, null, {sceneParent:currentId});
             });
           if (retry) return redirect(response, `${base}/workbench/browser-qa/${retry.id}/retest#game-${id}`);
           return redirect(response, `${base}/canvas?revision=${id}`);

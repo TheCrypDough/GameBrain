@@ -1,3 +1,4 @@
+import {transfers} from './transfers.mjs';
 import {randomUUID} from 'node:crypto';
 import {isGameEvent} from '../cinematic-player.mjs';
 import {maxCues} from '../game-cinematics.mjs';
@@ -55,7 +56,7 @@ function selection(kind,id,media,track){
   return [kind,id,media.sha256,track?.sha256??''].join(':');
 }
 
-export function sceneSets(db,write,project,content,library){
+export function sceneSets(db,write,project,content,library,insertRevision){
   function options(p){
     project(p);
     const list=[];
@@ -85,7 +86,7 @@ export function sceneSets(db,write,project,content,library){
       const {preview,captions}=render;
       if(!playable(preview?.type)||selection(kind,id,preview,captions)!==key)throw lost();
       if(captions)verifyCaptions(captions,Math.round(render.durationSeconds*1000));
-      return {kind,media:preview,type:preview.type,captions};
+      return {kind,id,media:preview,type:preview.type,captions,durationSeconds:render.durationSeconds};
     }
     if(kind!=='pin')throw lost();
     const pin=library.videoSource(p,id,{optional:true});
@@ -149,5 +150,5 @@ export function sceneSets(db,write,project,content,library){
       (SELECT 1 FROM film_scene_set b WHERE b.project=a.project AND b.series=a.series AND b.number>a.number)
       ORDER BY a.rowid DESC`).all(p);
   }
-  return {options,get,plan,save,history,discussions};
+  return {options,get,plan,save,history,discussions,...transfers(db,write,library,insertRevision)};
 }

@@ -5,7 +5,10 @@ import {studioWorkReview} from '../src/creative-review.mjs';
 import {specialistConsultant} from '../src/specialist-roster.mjs';
 import {studioLead} from '../src/lead-review.mjs';
 import {createLocalTextRunner} from '../src/local-text-runner.mjs';
-import {mkdir,mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {readyForTouch} from '../src/browser-qa-runner.mjs';
+import {levelKind} from '../src/levels/kinds.mjs';
+import {createWebBuilds,webBuildFingerprint} from '../src/web-build.mjs';
+import {mkdir,mkdtemp,readdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {buffer} from 'node:stream/consumers';
@@ -33,12 +36,13 @@ async function project(t,real){
   const from=join(root,'from');
   await mkdir(from);
   const libraryFiles=createLibraryFiles({storageDirectory:join(from,'library'),sourceDirectory:root});
+  const webBuilds=createWebBuilds({storageDirectory:join(from,'web-builds')});
   const reviewMedia=createReviewMedia({storageDirectory:join(from,'review-media')});
   let runner;
   const context=await studio(t,store=>{
     const ffmpeg=createFilmRunner({jobs:store.ffmpegJobs,scratchRoot:join(root,'jobs'),libraryFiles,reviewMedia});
     runner=createProductionRunner({openBot:{async listAgents(){return [];}},ffmpeg});
-    return {runner,libraryFiles,reviewMedia,environmentScratchRoot:join(root,'exports')};
+    return {runner,webBuilds,libraryFiles,reviewMedia,environmentScratchRoot:join(root,'exports')};
   },join(from,'studio.sqlite'));
   t.after(()=>runner.stop());
   t.after(()=>rm(root,{force:true,recursive:true,maxRetries:4}));
@@ -78,7 +82,7 @@ async function project(t,real){
     return {take,where};
   }
   const save=(entries,at=path)=>send(at,{data:JSON.stringify({title:'Private scene set',entries})});
-  return {...context,root,from,libraryFiles,reviewMedia,assetId,versionId,pin,base,path,render,post,save};
+  return {...context,root,from,webBuilds,libraryFiles,reviewMedia,assetId,versionId,pin,base,path,render,post,save};
 }
 
 async function unpack(response){
@@ -372,4 +376,177 @@ test('an approved lead and six specialists pass the saved continuity fact throug
   const page=await (await send(link)).text();
   assert.ok(page.includes('What the crew recommends'));
   assert.ok(page.includes(fields.fact));
+});
+
+async function playableSet(t,real=false){
+  const context=await project(t,real);
+  const {store,send,p,save,render,pin}=context;
+  const target=store.createProject({title:'Lantern Crossing',media:'game',creator:'Test creator',description:'Test both routes.'});
+  const data=levelKind('quest').initial;
+  const level=store.levels.save(target,{id:randomUUID(),workflow:null,previous:null,copied:null,data,sources:[]});
+  const home='/studio/projects/'+target;
+  const response=await send(home+'/levels/'+level.id+'/build',{data:JSON.stringify({label:'The crossing'})});
+  if(response.status!==201)assert.fail((await response.text()).slice(-450));
+  const {id}=await response.json();
+  const movie=real?(await render()).take:null;
+  const footage=real?store.sceneSets.options(p).find(o=>o.kind==='render'&&o.id===movie.id).source:pin;
+  const records=[{source:footage,event:'Meet.Maker',returnCue:mark},{source:pin,event:'Go.Downriver',returnCue:sound}];
+  const {location}=await (await save(records)).json();
+  const key=location.split('/').at(-1);
+  const get=id=>store.revisionWebBuild(target,id).build;
+  const apply=(game=id)=>location+'/game?game='+target+'/'+game;
+  const form=(game=id)=>({fingerprint:webBuildFingerprint(get(game)),label:'Two roles',when0:'maker',when1:'envoy'});
+  return {...context,target,data,home,id,movie,records,location,key,get,apply,form};
+}
+
+test('a private scene set moves to game actions atomically and leaves other actions intact',async t=>{
+  const {id,home,get,form,location,apply,key,store,send,p,other,post,target,versionId,assetId}=await playableSet(t);
+  const initial=get(id),path=apply(),fields=form();
+  assert.equal((await send(path,fields,false)).status,401);
+  assert.equal((await send(path,fields,true,'https://outside.invalid')).status,403);
+  assert.equal((await send(path.replace(p,other))).status,404);
+  assert.equal((await send(path.replace(target,other))).status,409);
+  assert.equal((await send(path,{...fields,fingerprint:'stale'})).status,409);
+  for(const patch of [{when0:'envoy'},{when1:'not-real'},{when0:'',when1:''},{secret:'no'},{clip0:versionId}]){
+    assert.equal((await send(path,{...fields,...patch})).status,400);
+  }
+  assert.deepEqual(store.library.projectAssets(target),[]);
+  store.library.unpin(p,versionId);
+  assert.equal((await send(path,fields)).status,409);
+  store.library.pin(p,assetId,versionId);
+  const copy=(await post(path,fields)).split('=').at(-1);
+  assert.deepEqual(get(id),initial);
+  const built=get(copy);
+  const moments=build=>build.cinematic.cues.map(cue=>[cue.event,cue.returnCue]);
+  assert.deepEqual(moments(built),[['maker',mark],['envoy',sound]]);
+  assert.equal(built.cinematic.revisionId,id);
+  assert.equal(store.library.projectAssets(target).length,1);
+  assert.equal(store.sceneSets.copies(p,key)[0].id,copy);
+  const studio=await (await send(location)).text();
+  assert.ok(studio.includes(home+'/canvas?revision='+copy));
+  const editor=await (await send(home+'/revisions/'+copy+'/cinematics')).text();
+  assert.ok(editor.includes(location+'#scene-2'));
+  const change={...form(copy),when0:'',when1:'maker',label:'Only one change'};
+  assert.equal((await send(apply(copy),change)).status,409);
+  assert.equal((await send(apply(copy),{...change,replace1:'maker'})).status,409);
+  const edited=(await post(apply(copy),{...change,replace0:'maker'})).split('=').at(-1);
+  assert.deepEqual(moments(get(edited)),[['envoy',sound],['maker',sound]]);
+  assert.equal(get(edited).cinematic.revisionId,id);
+  assert.deepEqual(get(copy),built);
+  const links=id=>store.sceneSets.origins(target,id).map(x=>[x.slot,x.event,x.id]);
+  assert.deepEqual(links(edited),[[1,'envoy',key],[1,'maker',key]]);
+  const next=await post(home+'/revisions/'+edited+'/cinematics',{label:'Just one',
+    fingerprint:webBuildFingerprint(initial),clip0:versionId,when0:'envoy'});
+  assert.deepEqual(links(next.split('=').at(-1)),[[1,'envoy',key]]);
+});
+
+test('a phone maps finished scenes to a game, keeps captions, skips and returns to play',
+  {skip:!chrome||!video,timeout:60000},async t=>{
+  const c=await playableSet(t,true);
+  const {accessKey,origin,store,p,from,root,home,data,id,key,movie,get,target,form,apply,location,send,webBuilds}=c;
+  const original=get(id);
+  const stored=()=>Promise.all(['library','web-builds'].map(async name=>(await readdir(join(from,name))).sort()));
+  const before=await stored();
+  const bad=await send(apply(),{...form(),label:'The crossing'});
+  assert.equal(bad.status,409,(await bad.text()).slice(-365));
+  assert.deepEqual(await stored(),before);
+  assert.equal(store.library.savedRender(movie.id,movie.preview),null);
+  assert.deepEqual(store.library.projectAssets(target),[]);
+  assert.deepEqual(store.sceneSets.copies(p,key),[]);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  try{
+    const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+    page.setDefaultTimeout(11000);
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    await page.request.post(origin+'/studio/sign-in',{headers:{Origin:origin},form:{key:accessKey}});
+    await page.goto(origin+location);
+    const picker=page.locator('.gbset-pick');
+    await picker.locator('select').selectOption(target+'/'+id);
+    await picker.locator('button').tap();
+    const panel=page.locator('.gbset-match');
+    await panel.waitFor();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    for(const [slot,name] of ['maker','envoy'].entries())await panel.locator('[name=when'+slot+']').selectOption(name);
+    await panel.locator('button').tap();
+    await page.waitForURL(origin+home+'/canvas?revision=*');
+    const copy=new URL(page.url()).searchParams.get('revision');
+    assert.deepEqual(get(id),original);
+    const game=get(copy);
+    const [first,second]=game.cinematic.cues;
+    assert.equal(first.scene.captions.sha256,movie.captions.sha256);
+    assert.equal(second.scene,undefined);
+    assert.equal(store.content.gameScene(target,first.versionId).captions.sha256,movie.captions.sha256);
+    assert.equal(store.library.projectAssets(target).length,2);
+    for(const file of game.files.filter(f=>/\.(js|html|vtt)$/u.test(f.path))){
+      const text=(await buffer(webBuilds.archiveChunks(game,file))).toString();
+      for(const word of [movie.id,first.versionId,key,p,'Private cut','Private scene set','Meet.Maker','Internal track',sample])
+        assert.ok(!text.includes(word),file.path+' contains '+word);
+    }
+    await readyForTouch(page);
+    const frame=page.frameLocator('iframe.web-player');
+    const dialog=frame.locator('#gb-cinematic[data-gb-event="maker"]');
+    for(const skip of [true,false]){
+      await frame.locator('[data-q-action=maker]').tap();
+      await dialog.waitFor();
+      const film=dialog.locator('video');
+      await film.evaluate(v=>v.play());
+      await film.evaluate(v=>new Promise((resolve,reject)=>{
+        const until=performance.now()+4000;
+        function check(){
+          if(v.textTracks[0]?.cues?.length)resolve();
+          else if(performance.now()>until)reject(new Error('Missing caption track'));
+          else requestAnimationFrame(check);
+        }
+        check();
+      }));
+      if(skip)await dialog.locator('#gb-skip').tap();
+      await dialog.waitFor({state:'detached'});
+      assert.ok((await frame.locator('[data-q-bag]').innerText()).includes(data.maker));
+      await frame.locator('[data-q-back]').tap();
+    }
+    await frame.locator('[data-q-action=envoy]').tap();
+    await frame.locator('#gb-cinematic[data-gb-event="envoy"] #gb-skip').tap();
+    assert.deepEqual(errors,[]);
+    const revised=await send(home+'/revisions/'+copy+'/cinematics');
+    assert.ok((await revised.text()).includes(location+'#scene-1'));
+    const to=join(root,'restored'),backup=join(root,'backup');
+    await backupStudio(from,backup);
+    await restoreStudioBackup(backup,to);
+    const recovered=openStudio(join(to,'studio.sqlite'));
+    try{
+      assert.equal(recovered.sceneSets.copies(p,key)[0].id,copy);
+      assert.equal(recovered.content.gameScene(target,first.versionId).captions.sha256,movie.captions.sha256);
+      assert.deepEqual(recovered.revisionWebBuild(target,copy).build,game);
+    }finally{recovered.close();}
+  }finally{await app.close();}
+});
+
+test('named exports and numbered moves use their own event types and reject a pin lost during assembly',async t=>{
+  const {webBuilds,store,target,apply,send,form,get,post,p,versionId}=await playableSet(t);
+  const game=(label,script)=>webBuilds.assemble([{path:'index.html',
+    content:Buffer.from('<!doctype html><html><head></head><body><script>'+script+'</script></body></html>')}],
+    build=>store.addRevision(target,{label,notes:'Own game',destination:'browser'},null,null,build));
+  const custom=await game('Named','window.GameBrainCinematics?.play("Meet.Maker");');
+  const fields={...form(custom),when0:'custom',when1:'',event0:'Meet.Maker',event1:''};
+  assert.equal((await send(apply(custom),{...fields,event0:'not an event'})).status,400);
+  const named=(await post(apply(custom),fields)).split('=').at(-1);
+  assert.deepEqual(get(named).cinematic.cues.map(x=>x.event),['Meet.Maker']);
+  const guided=await game('Guided',`get("status").textContent=play(turn,art.getElementById("scene"));
+    get("action").onclick=()=>{turn++;render()};get("reset").onclick=()=>{turn=0};`);
+  const moves={...form(guided),label:'Moves',when0:'',move0:'',when1:'move',move1:'7'};
+  assert.equal((await send(apply(guided),{...moves,move1:'0'})).status,400);
+  const mapped=(await post(apply(guided),moves)).split('=').at(-1);
+  assert.deepEqual(get(mapped).cinematic.cues.map(x=>x.event),['move-7']);
+  const assemble=webBuilds.assemble;
+  try{
+    webBuilds.assemble=(entries,keep)=>assemble(entries,build=>{
+      store.library.unpin(p,versionId);
+      return keep(build);
+    });
+    const response=await send(apply(custom),{...fields,label:'Late pin'});
+    assert.equal(response.status,409);
+    assert.ok(!store.cinematicGames(target).some(item=>item.label==='Late pin'));
+  }finally{webBuilds.assemble=assemble;}
 });
