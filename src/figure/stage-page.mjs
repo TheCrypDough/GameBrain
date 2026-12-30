@@ -153,7 +153,7 @@ export function stageContent({game,blender,project,sites=[],lead,record,plan,sou
           <div class="ac-save">
             <button data-fs-render class="ac-main">Render MP4</button><button data-fs-pin>Pin movie</button>
             <button data-fs-cut class="ac-main">Start rough cut</button>
-            <a data-fs-edit>Open rough cut →</a><a data-fs-download download="scene.mp4">MP4 ↓</a>
+            <a data-fs-edit>Open rough cut →</a><a data-fs-subtitles hidden>Captions →</a><a data-fs-download download="scene.mp4">MP4 ↓</a>
           </div>
           <p data-fs-message></p>
           ${gamePanel(game,base,e)}

@@ -620,6 +620,14 @@ Listen to the takes and select the ones to place. Choose a pause and start frame
 
 **Pin and place selected lines** keeps each chosen take in the project Library. By default the new lines use free slots. Listen for overlap with existing voices. Replacing dialogue and balance is a separate choice. Undo restores the entire edit in one step. The pins remain available. Save a new scene, ask the sound crew to review the focus lines or render an MP4.
 
+### Caption a performance
+
+After rendering a scene with dialogue, choose **Start rough cut → Captions**. Read the proposed lines in **Caption the filmed dialogue**. GameBrain follows complete local voice takes through cuts, repeats and reordering. A camera change within one continuous recording keeps the line together. Muted voices are left out.
+
+**Use filmed dialogue** replaces the caption text in the form. Undo before typing, or edit the words and timing. Check the language, overlapping speakers, any trimmed lines, other footage and added sound. Listen for words on uploaded recordings and lines without current screenplay approval. Add these by hand. **Save captions** keeps the track with the cut. If you change the cut later, review the times again. The saved track stays as you wrote it.
+
+Download **WebVTT** for a web player or **SRT** for another editor. The files carry timed text only. Check for private words before sharing.
+
 ### Direct a shot with the film crew
 
 Select a shot on a saved Film stage, choose **Direct shot with the crew** and add an optional direction. Preparing the brief creates a private Workspace assignment. Choose whether to send it in Canvas. The brief includes motion labels and delays, the target camera, scene lighting and timing. Cast names and media are left out. A Film Director, Animation Layout Artist, Cinematographer, Lighting Artist and Editor can work independently or in a handoff with the Cinematics & Editorial Lead.

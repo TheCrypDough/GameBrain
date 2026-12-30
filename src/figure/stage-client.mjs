@@ -264,12 +264,16 @@ function availability(){
   }
   el('cut').hidden=!show||!!film.cut;
   el('edit').hidden=!show||!film.cut;
+  el('subtitles').hidden=!show||!film.cut||!plan.sound;
   el('download').hidden=video.hidden=!show;
   if(show){
     const asset='/studio/library/assets/'+film.asset+'/versions/'+film.id;
     el('download').href=asset+'/download';
     if(video.getAttribute('src')!==asset+'/preview')video.src=asset+'/preview';
-    if(film.cut)el('edit').href=base+'/content/cuts/'+film.cut;
+    if(film.cut){
+      el('edit').href=base+'/content/cuts/'+film.cut;
+      el('subtitles').href=el('edit').href+'#captions';
+    }
   }
   el('message').textContent=show?'The rough cut opens each camera shot separately. Edit the mix and captions in the editor.':
     film?'Pin the saved movie to use it again.':printing?(plan.cues?'Render with sound. Check permission for the recordings before sharing.':plan.sound?

@@ -7406,7 +7406,7 @@ export function joinPage(p,id,model){
 }
 
 export function cutPage(project, { cut, feedback, script, trims, scene, landscape, highlight, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions, sourceFrameRate,
-  cueTrials = [], canCompare, changedTiming, filmCueHash }, renders,
+  cueTrials = [], canCompare, changedTiming, filmCueHash, filmedDialogue }, renders,
   { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots, renderAccess,
     transcripts = [], canTranscribe, canRecord, canUseInGame } = {}) {
   const path = cutPath(project.id, cut.id);
@@ -7530,7 +7530,10 @@ export function cutPage(project, { cut, feedback, script, trims, scene, landscap
         : audioCues.length < maxAudioCues ? `<details><summary>Add an audio cue</summary>${audioCueForm(cuePath, audioOptions)}</details>` : ''}
     </section>
     <section class="panel feedback" id="captions"><h2>Captions</h2>
-      ${filmCuePicker(clips,filmCueHash)}
+      ${captions ? `<p>Saved captions · ${e(captions.label)} ·
+        <a href="${path}/captions?format=vtt&amp;track=${e(captions.sha256)}" download="captions.vtt">Download WebVTT</a> ·
+        <a href="${path}/captions?format=srt&amp;track=${e(captions.sha256)}" download="captions.srt">Download SRT</a></p>` : ''}
+      ${filmCuePicker(clips,filmCueHash,filmedDialogue,e)}
       <form method="post" action="${path}/captions">
         <label>Track label<input name="label" maxlength="80" value="${e(captions?.label ?? 'English')}" required></label>
         <label>Language tag<input name="language" maxlength="35" value="${e(captions?.language ?? 'en')}" required></label>
@@ -7538,6 +7541,8 @@ export function cutPage(project, { cut, feedback, script, trims, scene, landscap
         <p class="muted">Use WebVTT timestamps followed by caption text on the next line. Leave a blank line between cues.</p>
         <p><code>00:00.000 --&gt; 00:02.500</code></p>
         <button class="quiet">Save captions</button>
+        ${filmedDialogue?.text?`<p data-caption-save role="status" tabindex="-1"></p>
+          <a hidden data-recheck href="${path}#captions" target="_blank" rel="noopener">Check current captions in a new tab ↗</a>`:''}
       </form>
       ${captions ? `<form method="post" action="${path}/captions"><input type="hidden" name="clear" value="yes">
         <button class="quiet">Clear caption track</button></form>` : ''}

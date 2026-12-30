@@ -76,10 +76,29 @@ export function screenCues(){
   </dialog>`;
 }
 
-export function filmCuePicker(clips,hash){
+function recordedPreview(draft,escape){
+  if(!draft)return '';
+  const {count,manual,partial,unrelated,full}=draft;
+  const total=count===1?'1 complete line':count+' complete lines';
+  return `<details data-spoken-cues open>
+    <summary>Caption the filmed dialogue · ${total}</summary>
+    <p>Timing follows the recorded takes across camera cuts. Check overlaps and pauses by ear. Only the dialogue goes into the form.</p>
+    ${partial?`<p class="muted">Listen for trimmed speech (${partial}). Add the words you still hear by hand.</p>`:''}
+    ${manual?`<p class="muted">Some takes have no current verified text (${manual}). Check the recording or its screenplay approval.</p>`:''}
+    ${unrelated?'<p class="muted">Check other footage and any extra audio for missing speech.</p>':''}
+    ${full?'<p>Too much text for one caption track. Use a shorter cut or write the captions by hand.</p>':
+      draft.text?`<label>Timed dialogue<textarea readonly rows="6" dir="auto">${escape(draft.text)}</textarea></label>
+      <p class="muted">This replaces the text in the form. You can undo before editing or saving.</p>
+      <button type="button" class="quiet" data-use-speech="${draft.key}">Use filmed dialogue</button>`:''}
+    <button type="button" class="quiet" data-restore hidden>Undo dialogue</button>
+    <p role="status" data-result></p>
+  </details>`;
+}
+
+export function filmCuePicker(clips,hash,draft,escape){
   if(!hash)return '';
   const length=clips.reduce((total,clip)=>total+clip.end_ms-clip.start_ms,0);
-  return `<details data-film-cues="${length}"><summary>Bring in a screen test</summary>
+  return `${recordedPreview(draft,escape)}<details data-film-cues="${length}"><summary>Bring in a screen test</summary>
     <p class="muted">Open the cues JSON from a workflow. Review the words and timestamps before changing the caption form. Event names and styling stay out of the cut.</p>
     <label>Screen cues file<input type="file" accept=".json,application/json"></label>
     <p role="status" data-result></p>
@@ -123,24 +142,81 @@ export function connectFilmCues({captionText,readTrack,cueFileLimit}){
         (editor.value?' Importing replaces the text in the form.':'');
     }catch(error){if(id===serial)result.textContent=error.message;}
   };
-  accept.onclick=()=>{
-    before=editor.value;
-    editor.value=preview.value;
-    restore.hidden=false;
-    clear();
-    result.textContent='In the form. Check the language and choose Save captions to keep these words.';
+  const speech=panel.closest('#captions').querySelector('[data-spoken-cues]');
+  const use=speech?.querySelector('[data-use-speech]');
+  const link=document.createElement('input');
+  link.type='hidden';
+  link.name='fromStage';
+  editor.form.append(link);
+  function resetUndo(){
+    if(!before)return;
+    before.undo.hidden=true;
+    before.status.textContent='';
+    before=undefined;
+  }
+  function fill(section,key=''){
+    resetUndo();
+    const status=section.querySelector('[data-result]'),undo=section.querySelector('[data-restore]');
+    before={value:editor.value,key:link.value,status,undo};
+    editor.value=section.querySelector('textarea').value;
+    link.value=key;
+    undo.hidden=false;
+    status.textContent='In the form. Check the language and choose Save captions to keep these words.';
     editor.focus();
-  };
-  restore.onclick=()=>{
-    editor.value=before;
-    restore.hidden=true;
-    result.textContent='Restored the previous caption text in the form.';
+  }
+  function undo(){
+    editor.value=before.value;
+    link.value=before.key;
+    const {status}=before;
+    resetUndo();
+    status.textContent='Restored the previous caption text in the form.';
     editor.focus();
-  };
-  editor.addEventListener('input',()=>{
-    if(!restore.hidden){
-      restore.hidden=true;
-      result.textContent='Your form has further edits. Save captions to keep them.';
+  }
+  // Keep unsaved corrections visible on conflicts, invalid timings
+  // and dropped connections. A new tab can review the current sources.
+  if(use)editor.form.addEventListener('submit',async event=>{
+    if(!link.value)return;
+    event.preventDefault();
+    const form=editor.form,section=panel.closest('#captions');
+    if(section.inert)return;
+    const message=form.querySelector('[data-caption-save]');
+    const reopen=form.querySelector('[data-recheck]');
+    const body=new URLSearchParams(new FormData(form));
+    section.inert=true;
+    message.textContent='Saving captions…';
+    reopen.hidden=true;
+    try{
+      const res=await fetch(form.action,{method:'POST',headers:{Accept:'application/json'},body,
+        signal:AbortSignal.timeout(15000),redirect:'error'});
+      const reply=await res.json();
+      if(res.ok&&reply.saved){
+        location.hash='captions';
+        location.reload();
+        return;
+      }
+      message.textContent=reply.error||'Check the cut before saving again.';
+      reopen.hidden=res.status!==409;
+    }catch{
+      message.textContent='Save unconfirmed. Your edits are still here. Check the saved cut before retrying.';
+      reopen.hidden=false;
+    }finally{
+      section.inert=false;
+      message.focus();
     }
+  });
+  if(use){
+    use.onclick=()=>fill(speech,use.dataset.useSpeech);
+    speech.querySelector('[data-restore]').onclick=undo;
+  }
+  accept.onclick=()=>{
+    fill(panel);
+    clear();
+  };
+  restore.onclick=undo;
+  editor.addEventListener('input',()=>{
+    if(!before)return;
+    const {status}=before;
+    resetUndo();
+    status.textContent='Your form has further edits. Save captions to keep them.';
   });
 }
