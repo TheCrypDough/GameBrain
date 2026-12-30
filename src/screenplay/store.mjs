@@ -79,6 +79,17 @@ const selection=`(SELECT d.revision FROM screenplay_decision d WHERE d.thread=v.
 const latest=`(SELECT id FROM screenplay_revision WHERE thread=v.thread ORDER BY version DESC LIMIT 1)`;
 const pinSql='WHERE v.project=? AND s.decision=? AND s.start=? AND s.end=?';
 
+export function screenplaySources(db,p){
+  return db.prepare(`SELECT * FROM (
+    SELECT v.id,v.title,v.version,s.key,s.position,s.decision,s.start,s.end,
+      d.chapter,d.revision,c.version AS sourceVersion,${latest} AS latest,${selection} AS chosen
+    FROM screenplay_revision v JOIN screenplay_scene s ON v.id=s.revision
+    JOIN chapter_decision d ON d.id=s.decision AND d.action='approve'
+    JOIN chapter_version c ON c.id=d.revision AND c.project_id=v.project AND c.chapter=d.chapter
+    WHERE v.project=?
+  ) WHERE id=chosen OR id=latest ORDER BY chapter,sourceVersion DESC,start,end,version DESC,position`).all(p);
+}
+
 export function createScreenplays(db,write,book){
   const version=db.prepare('SELECT * FROM screenplay_revision WHERE project=? AND id=?');
   const list=db.prepare(`SELECT v.id,v.thread,v.version,v.title,v.parent,

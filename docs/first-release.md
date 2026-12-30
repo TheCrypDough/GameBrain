@@ -6532,6 +6532,12 @@ At preview choose **Save private edition**. This keeps the exact title, byline, 
 * Use **Compare with** to check the two orders. Choose **First change** and **Next change** to step through revisions, moves and additions. Open **Omitted chapters** for removals or **See the other side** to reverse the comparison. **Compare with v…** opens the exact pair of chapter drafts.
 * Download EPUB or HTML from either edition. These files contain your chosen book details and prose. Studio’s version labels, proposal history and notes outside the prose stay private.
 
+#### Follow an edition into film and play
+
+Open a saved edition and choose **Follow this edition into film and play**. The chapter numbers follow the book. **Check source** finds chapters with no current approval, an approved version different from the book or work linked to an earlier approval. A difference can be intentional. Open the book, compare drafts or adapt the approved source. You still decide whether a draft should become an adaptation source.
+
+**Screenplay**, **Film boards** and **Playable scenes** count chapters with links to that kind of work. Expand a chapter to see the latest script drafts and any versions chosen for production, the latest story takes and the boards. A chosen script and a newer draft can both refer to one passage. The line and column belong to the exact source version shown beside them. Follow the source or compare film and play on the same selection. Older scripts and superseded takes stay available in their own histories. Unlinked work cannot be matched by title.
+
 Schema 255 adds a private table for saved editions. Existing chapters and approvals keep their original versions. Before upgrading an existing Studio, keep a backup of the database and matching managed assets. Restore that pair with the previous build for rollback.
 
 ## Story lab
