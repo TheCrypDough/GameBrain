@@ -147,7 +147,7 @@ async function soundFor(){
     if(sources.has(version))continue;
     const response=await fetch(source+'?voice='+version);
     if(!response.ok||response.headers.get('content-type')!=='application/octet-stream')throw Error();
-    sources.set(version,analyze(new Int16Array(await response.arrayBuffer())));
+    sources.set(version,analyze(new Int16Array(await response.arrayBuffer()),response.headers.get('X-GameBrain-Mouth')));
   }
   return voiceMix(plan.sound,sources,clock.frames,plan.balance,plan.cues);
 }

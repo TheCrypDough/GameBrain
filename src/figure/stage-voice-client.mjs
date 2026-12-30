@@ -1,6 +1,6 @@
 import {recordingBooth} from './stage-recorder.mjs';
 import {listener} from './stage-listen.mjs';
-import {voiceFor,detach,sourceFrame,lengthOf,shapeAt,markLimit,placeKey} from './stage-voice.mjs';
+import {voiceFor,detach,sourceFrame,lengthOf,shapeAt,markLimit,placeKey,speechJumps} from './stage-voice.mjs';
 
 function waveform(canvas,clock,sound,slot,sources){
   const c=canvas.getContext('2d'),w=canvas.width/clock.frames;
@@ -96,9 +96,9 @@ function dialogueDesk({el,base,request,loading,place,state}){
     const cue=lines.value;
     report('Checking this take…');
     try{
-      const {label,version}=await loading(()=>request(url,{cue,job:t.job}));
+      const {label,version,speech}=await loading(()=>request(url,{cue,job:t.job}));
       t.pin=version;
-      if(!place(side,frame,label,version))throw Error('The take is pinned. Select it under Voice take.');
+      if(!place(side,frame,label,version,speech))throw Error('The take is pinned. Select it under Voice take.');
       report('Take '+t.pick+' placed. Play the line, then save the scene to keep it.');
     }catch(error){report(error.message)}
   };
@@ -186,7 +186,21 @@ export function voiceDesk({url,base,request,loading,el,all,state,seek,tab,change
     const at=take?sourceFrame(v,take,frame):-1;
     const shape=take?shapeAt(v,take,frame):[0,100];
     const locked=v.keys.some(k=>k[0]===at);
-    el('shape').textContent=(at<0?'Outside line':(locked?'Hand set':'Automatic')+' · '+shape[0]+'% open')+
+    const timed=!!(v.speech&&take?.speech);
+    el('timing-option').hidden=!take?.speech&&!v.speech;
+    el('speech').checked=!!v.speech;
+    el('speech').disabled=!!busy;
+    el('check-words').hidden=!timed;
+    const jumps=speechJumps(v,take,clock.frames,frame);
+    for(const button of all('phoneme')){
+      const target=jumps[button.dataset.fsPhoneme];
+      button.disabled=!!busy||target===undefined;
+      button.onclick=()=>{if(target!==undefined)seek(target);};
+    }
+    const mark=timed&&take.articulation[at];
+    const how=locked?'Hand set':!mark?'Volume':mark==='p'?'M, B or P':
+      mark==='o'||mark==='u'?'Round vowel':mark==='e'?'Wide vowel':mark==='.'?'Rest':'Speech';
+    el('shape').textContent=(at<0?'Outside line':how+' · '+shape[0]+'% open')+
       ' · '+v.keys.length+' / '+markLimit+' keys';
     for(const b of all('lip'))b.disabled=!!busy||at<0||!locked&&(!b.dataset.fsLip||v.keys.length===markLimit);
     const keys=v.keys.filter(([i])=>i>=v.trim&&i<v.trim+length).map(([i])=>v.at+i-v.trim-v.advance)
@@ -216,6 +230,10 @@ export function voiceDesk({url,base,request,loading,el,all,state,seek,tab,change
   el('detach').onclick=()=>change(({plan})=>detach(plan,side));
   el('place-line').onclick=()=>edit(v=>{v.at=state().frame;});
   el('retry-line').onclick=()=>player.retry();
+  el('speech').onchange=e=>{
+    const use=e.target.checked;
+    edit(v=>{if(use)v.speech=true;else delete v.speech;});
+  };
   for(const input of all('line-unit')){
     const k=input.dataset.fsLineUnit;
     input.oninput=()=>edit(v=>{v[k]=+input.value-Number(k==='at');},input);
@@ -238,13 +256,13 @@ export function voiceDesk({url,base,request,loading,el,all,state,seek,tab,change
     const n=here().at;
     hear(n,Math.min(n+lengthOf(here(),record()),state().clock.frames));
   };
-  function place(role,start,label,id){
+  function place(role,start,label,id,speech=false){
     const select=el('line');
     if(![...select.options].some(o=>o.value===id))select.add(new Option(label+' · Voice take',id));
     change(({plan})=>{
       const prior=plan.sound?.[role];
       if(prior?.version===id)prior.at=start;
-      else (plan.sound??={})[role]=voiceFor(id,start);
+      else (plan.sound??={})[role]={...voiceFor(id,start),...(speech&&{speech:true})};
     });
     const line=state().plan.sound?.[role];
     return line?.version===id&&line.at===start;

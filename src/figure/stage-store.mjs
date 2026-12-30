@@ -27,7 +27,7 @@ const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}
 function requireValue(ok,message='Check the scene and its performers.',status=400){
   if(!ok)throw new StudioError(message,status);
 }
-export function filmStage(db,write,actors,library,looks,images){
+export function filmStage(db,write,actors,library,looks,images,voiceArticulation){
   const eligible=`FROM project_library_version b JOIN library_version v ON v.id=b.version_id
     JOIN library_asset a ON a.id=v.asset_id WHERE b.project_id=? AND a.kind='model'
     AND lower(v.filename) LIKE '%.glb' AND v.size BETWEEN 1 AND ?`;
@@ -49,6 +49,11 @@ export function filmStage(db,write,actors,library,looks,images){
     const item=uuid(id)&&db.prepare(`SELECT v.id AS version_id,v.size,v.sha256,v.filename ${spoken} AND v.id=?`).get(p,id);
     requireValue(item,'Pin the original MP3 or WAV in this project or replace the line.',409);
     return item;
+  }
+  const articulation=(p,id)=>voiceArticulation?.(p,voice(p,id));
+  function verifyRecording(p,v){
+    const take=voice(p,v.version);
+    if(v.speech)requireValue(voiceArticulation?.(p,take),'Pin the original voice with its speech timing.',409);
   }
   function plate(p,id){
     const row=images(p).find(r=>r.id===id);
@@ -153,7 +158,7 @@ export function filmStage(db,write,actors,library,looks,images){
           'The set differs from its saved landscape. Reopen that version.',409);
       }
       if(plan.plate)plate(p,plan.plate.version);
-      for(const v of recordings(plan.sound,plan.cues))voice(p,v.version);
+      for(const v of recordings(plan.sound,plan.cues))verifyRecording(p,v);
       for(const [,item] of sceneModels(plan))model(p,item.version);
       for(const [key,who] of [['a',take],['b',partner]]){
         if(!who)continue;
@@ -188,7 +193,7 @@ export function filmStage(db,write,actors,library,looks,images){
         Number.isSafeInteger(file.size)&&file.size>0,'Check the rendered scene against the saved cameras.',409);
       requireValue(!find(p,take,id),'This scene has already been rendered.',409);
       if(record.plan.plate)plate(p,record.plan.plate.version);
-      for(const v of recordings(record.plan.sound,record.plan.cues))voice(p,v.version);
+      for(const v of recordings(record.plan.sound,record.plan.cues))verifyRecording(p,v);
       for(const [,item] of sceneModels(record.plan))model(p,item.version);
       const pin=library.saveStageMovie(p,record,file);
       db.prepare('UPDATE performance_scene SET version_id=?,report=? WHERE id=?').run(pin.versionId,JSON.stringify(report),id);
@@ -221,6 +226,6 @@ export function filmStage(db,write,actors,library,looks,images){
       ORDER BY r.id IN(SELECT value FROM json_each(?)) DESC,r.rowid DESC LIMIT 72`).all(p,JSON.stringify(pin));
     return {history,sources};
   }
-  return {setupFor,matched,fromBoard:(p,key)=>boardSetup(db,p,key),boardFor:(p,id)=>stagedBoard(db,p,id),
+  return {articulation,setupFor,matched,fromBoard:(p,key)=>boardSetup(db,p,key),boardFor:(p,id)=>stagedBoard(db,p,id),
     stagesFor:(p,id)=>boardStages(db,p,id),films,filmRequest,built,interactive,open,history,performer,models,model,voices,voice,standIn,firstScene,save,find,keep};
 }

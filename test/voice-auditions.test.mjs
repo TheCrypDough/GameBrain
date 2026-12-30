@@ -302,7 +302,7 @@ test('character readings from local specialist handoffs to playback, decision an
   }
 });
 
-async function stageReading({ store, project, base, page, origin, send, path, id, takes, body, scriptCue, line, recorded }){
+async function stageReading({ store, project, base, page, origin, send, path, id, takes, body, scriptCue, line, recorded, neural }){
   const { moonBoard } = await import('../src/moon/study.mjs');
   const source = scriptCue.split('.').slice(0,3).join('.');
   const setup = start => store.chapterFilms.saveShort(project, {
@@ -354,6 +354,21 @@ async function stageReading({ store, project, base, page, origin, send, path, id
       await page.waitForFunction(()=>document.querySelector('[data-fs-duration]').textContent.includes('Frames 21'));
       const version = await at('line').inputValue();
       assert.equal(store.filmStage.voice(project,version).sha256,takes.A.sha256);
+      assert.equal(await at('speech').isVisible(),neural);
+      if(neural){
+        assert.ok(await at('speech').isChecked());
+        await at('phoneme="closed"').click();
+        assert.match(await at('shape').textContent(),/M, B or P · 0% open/);
+        await at('lip="95,105"').click();
+        assert.match(await at('shape').textContent(),/Hand set · 95%/);
+        await at('lip=""').click();
+        await at('phoneme="round"').click();
+        assert.match(await at('shape').textContent(),/Round vowel/);
+        await at('speech').uncheck();
+        assert.match(await at('shape').textContent(),/Volume/);
+        await at('speech').check();
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      }
       await at('hear').click();
       await at('save').click();
       await page.waitForURL(url=>url.pathname!==scene);
@@ -361,6 +376,12 @@ async function stageReading({ store, project, base, page, origin, send, path, id
       const saved = store.filmStage.open(project,stage.take,page.url().split('/').at(-1));
       assert.equal(saved.plan.sound.a.at,20);
       assert.equal(saved.plan.sound.a.version,version);
+      assert.equal(saved.plan.sound.a.speech,neural||undefined);
+      if(neural){
+        await at('tab="voices"').click();
+        await at('speech').waitFor();
+        assert.ok(await at('speech').isChecked());
+      }
       assert.equal(store.filmStage.open(project,stage.take,stage.id).plan.sound,undefined);
     }
   }
@@ -432,7 +453,7 @@ test('audition a specific screenplay cue with three specialists and keep the pri
   for (const v of [...hidden, decision, scriptCue, entry.key]) assert.ok(!JSON.stringify(packets).includes(v));
   assert.equal(packets[0].comparison.line, line);
   assert.equal(review.script.link, base + '/manuscript/screenplays?script=' + revision + '#scene-' + entry.key + '.' + start + '.' + end);
-  const changed = await stageReading({ store, project, base, page, origin, send, path, id, takes, body, scriptCue, line, recorded: neural || espeak });
+  const changed = await stageReading({ store, project, base, page, origin, send, path, id, takes, body, scriptCue, line, recorded: neural || espeak, neural });
   if (neural || espeak) {
     t.diagnostic(finished.tasks.map(row => row.answer).join(' '));
     assert.notEqual(takes.A.sha256, takes.B.sha256);

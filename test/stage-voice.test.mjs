@@ -9,13 +9,45 @@ import {once} from 'node:events';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {analyze,voiceFor,voiceMix,perFrame,shapeAt,placeKey,listeningPoints} from '../src/figure/stage-voice.mjs';
+import {analyze,voiceFor,voiceMix,perFrame,shapeAt,placeKey,listeningPoints,speechJumps} from '../src/figure/stage-voice.mjs';
 import {coverage,readStage,shot,shotList} from '../src/figure/stage.mjs';
 import {createFilmPrinter} from '../src/film-print/printer.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {openStudio} from '../src/studio-store.mjs';
 import {waveBlob} from '../src/voice-wave.js';
+
+test('speech shapes follow the take through edits and never change the audio or earlier volume tracks',()=>{
+  const basic=voiceFor(randomUUID(),4);
+  const v={...basic,speech:true,trim:1,advance:2,amount:100};
+  const plan={...coverage(),sound:{a:v}};
+  assert.deepEqual(readStage(plan,false),plan);
+  for(const speech of [false,null,{},'p'])assert.throws(()=>readStage({...plan,sound:{a:{...v,speech}}},false));
+  const pcm=new Int16Array(perFrame*15).fill(6000);
+  const take=analyze(pcm,'peppuuuepep');
+  const raw=analyze(pcm),sources=new Map([[v.version,take]]);
+  assert.deepEqual(speechJumps(v,take,16,0),{wide:2,closed:3,round:5});
+  assert.deepEqual(speechJumps(v,take,16,3),{wide:8,closed:9,round:5});
+  assert.deepEqual(speechJumps(v,take,8,5),{wide:2,closed:3,round:5});
+  assert.deepEqual(speechJumps({...v,at:0},take,1,0),{closed:0});
+  assert.deepEqual(speechJumps({...v,length:3},take,16,7),{wide:2,closed:3});
+  assert.equal(shapeAt(v,take,3)[0],0);
+  assert.ok(shapeAt(v,take,6)[1]<80);
+  assert.ok(shapeAt(v,take,2)[1]>100);
+  const prior={...v};delete prior.speech;
+  assert.deepEqual(shapeAt(v,take,12),shapeAt(prior,raw,12));
+  assert.ok(shapeAt(prior,take,3)[0]>0);
+  const original=voiceMix({a:prior},new Map([[v.version,raw]]),16);
+  assert.deepEqual(voiceMix({a:prior},sources,16),original);
+  assert.deepEqual(voiceMix({a:v},sources,16).pcm,original.pcm);
+  assert.throws(()=>voiceMix({a:v},new Map([[v.version,raw]]),16),/Mouth timing/);
+  placeKey(v,2,60,66);
+  v.at=8;
+  assert.deepEqual(shapeAt(v,take,7),[60,66]);
+  placeKey(v,2,null);
+  assert.equal(shapeAt(v,take,7)[0],0);
+  assert.ok(!JSON.stringify(shotList(plan,false)).includes(take.articulation));
+});
 
 test('a voice uses project pins, one shape per source frame and the continuous 24 fps clock',()=>{
   const v=voiceFor(randomUUID(),4),plan=coverage();
