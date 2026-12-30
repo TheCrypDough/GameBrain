@@ -1,4 +1,4 @@
-import {draftComparison} from './draft-comparison.mjs';
+import {draftChecks,draftComparison} from './draft-comparison.mjs';
 import {poseQuestions} from './pose-questions.mjs';
 import {roleSkill} from '../role-skills.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
@@ -70,6 +70,7 @@ function card(task,base,id,e,hints,canCorrect,workflow,plan){
     <dl>${fieldList(shape).map(([key,name])=>`<div${shape==='draftRequest'&&['material','assumption'].includes(key)?
       ' class="'+(key==='material'?'ws-written':'ws-assumption')+'"':''}>
       <dt>${e(name)}${held?.includes(key)?' · Fixed by creator':''}</dt><dd dir="auto">${e(fields[key])}${held?.includes(key)?'':approvalNotice(fields[key])}</dd>
+      ${shape==='draftRequest'&&key==='material'?draftChecks(fields.material,plan,canCorrect&&!held?.includes(key),e):''}
       ${shape==='draftRequest'&&key==='material'?'<dd class="ws-line"><button type="button" data-material>Download draft text</button><button type="button" data-append>Use draft in my note</button></dd>':''}
       ${shape==='draftRequest'&&key==='material'?draftComparison(fields.material,plan.brief,canCorrect&&!held?.includes(key),e,plan.inputs):''}
     </div>`).join('')}</dl>

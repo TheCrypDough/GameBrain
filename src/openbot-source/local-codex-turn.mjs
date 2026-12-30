@@ -30,20 +30,23 @@ export class TurnCleanupError extends Error {
   }
 }
 
-// A Windows subprocess may hold its old working directory after the
-// protocol has closed. Once recursive removal reaches the root, only
-// retry that empty directory. Never revisit its contents or the model.
-async function clearTurn(scratch) {
+// Windows can reject removal of a process's working directory before
+// the recursive remover even visits CODEX_HOME. Clear that private child
+// first. A lingering root lock then needs only an empty-directory retry.
+const releasing = error => error.code === 'EBUSY' || error.code === 'ENOTEMPTY';
+async function clearTurn(scratch, privateConfig) {
+  const options = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 };
+  await rm(privateConfig, options);
   try {
-    await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    await rm(scratch, options);
   } catch (cause) {
-    if (process.platform !== 'win32' || cause.code !== 'EBUSY' || cause.syscall !== 'rmdir' || cause.path !== scratch) throw cause;
+    if (process.platform !== 'win32' || !releasing(cause) || cause.syscall !== 'rmdir' || cause.path !== scratch) throw cause;
     for (const ms of [250, 500, 750, 1000, 1500, 2000, 2000]) {
       await delay(ms);
       try { await rmdir(scratch); return; }
       catch (error) {
         if (error.code === 'ENOENT') return;
-        if (error.code !== 'EBUSY') throw error;
+        if (!releasing(error)) throw error;
       }
     }
     throw cause;
@@ -54,11 +57,11 @@ export async function runLocalCodexTurn({ scratchRoot, executable, model, prompt
   open = openCodexStdio, turnTimeout = 120_000, deliverable = 'text handoff' }) {
   await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
   const scratch = await mkdtemp(join(await realpath(scratchRoot), 'codex-turn-'));
+  const privateConfig = join(scratch, 'codex');
   let client;
   let modelBridge;
   const turn = textTurn();
   try {
-    const privateConfig = join(scratch, 'codex');
     await mkdir(privateConfig, { mode: 0o700 });
     modelBridge = await openLocalModelBridge({ model, prompt, timeout: turnTimeout, produceEvents });
     const env = { CODEX_HOME: privateConfig, GAMEBRAIN_CODEX_REVIEW_TOKEN: modelBridge.token };
@@ -79,7 +82,7 @@ export async function runLocalCodexTurn({ scratchRoot, executable, model, prompt
       await modelBridge?.stop();
     } finally {
       try { await client?.stop(); } finally {
-        try { await clearTurn(scratch); }
+        try { await clearTurn(scratch, privateConfig); }
         catch (cause) { throw new TurnCleanupError(cause); }
       }
     }

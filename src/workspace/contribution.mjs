@@ -42,6 +42,7 @@ import {findSpecialist} from '../specialist-roster.mjs';
 import {checkProposalVoice} from '../creative-guide.mjs';
 import {offBrief,phrases} from './wording.mjs';
 import {skillAdvice,roleSkill} from '../role-skills.mjs';
+import {guideDraft} from './draft-constraints.mjs';
 import {draftDirection,focusedHandoff} from './draft-text.mjs';
 import {sceneAssignment} from '../scene-assignment.mjs';
 
@@ -628,6 +629,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
     if(packet.fields.check)packet.fields.check='How can the creator observe each step in the order from creatorBrief? Use only the original actions. Never require additional controls to see the result.';
   }
   focusedHandoff(packet,role,focus);
+  guideDraft(packet,focus);
   if(approved.comparePicks&&packet.creatorBrief&&['craft-producer-coordinator','craft-main-studio-agent'].includes(shape)){
     packet.stage='Answer the creator’s question with one practical direction the team can try. Combine compatible recommendations. Where A and B are alternatives, weigh each reason and recommend one direction. When no lead chose an option, ask for the missing fact. Mention a real conflict if there is one. Keep the original order, triggers and any correction. Avoid invented dates and approvals. Do not describe the review process.';
     const key=shape==='craft-producer-coordinator'?'scope':'intent';
