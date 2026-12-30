@@ -14,7 +14,8 @@ const shape=(item,keys)=>item&&typeof item==='object'&&!Array.isArray(item)&&
   Object.keys(item).length===keys.length&&keys.every(key=>Object.hasOwn(item,key));
 const relevant=f=>!f.replacedBy&&f.medium==='both'&&f.place.kind==='project';
 const summary=source=>[source.A&&'Draft A\n'+source.A,source.B&&'Draft B\n'+source.B,
-  source.rule&&'Story rule · '+source.rule.title+'\n'+source.rule.direction].filter(Boolean).join('\n\n');
+  source.rule&&'Story rule · '+source.rule.title+'\n'+source.rule.direction,
+  ...(source.references??[]).map(x=>x.topic+' · '+x.name+'\n'+x.guide+(x.passage?'\n'+x.passage:''))].filter(Boolean).join('\n\n');
 const goal=ref=>'Plan one beat, write independent alternatives, compare them and propose an edit for the author. Leave approvals and source drafts unchanged.'+
   (ref.direction?'\nAuthor direction · '+ref.direction:'');
 const permission='Allow planning for Local specialist conversations in Missions.';
@@ -27,12 +28,14 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
     ORDER BY m.rowid DESC LIMIT 24`);
   function choices(p,first,second){
     const rules=storyBible.read(p).facts.filter(relevant).map(({id,version,title})=>({id,version,title}));
-    return {rules,recent:recent.all(p,first,second)};
+    return {rules,references:manuscript.continuity.eligible(p),recent:recent.all(p,first,second)};
   }
   // Offsets are UTF-16 textarea positions in two immutable chapter versions.
   // Resolve the words here so repeated lines never pick the first match by accident.
   function resolve(p,ref){
-    check(shape(ref,['version','first','second','A','B','rule','direction','writers'])&&ref.version===1&&ref.first!==ref.second);
+    const keys=['version','first','second','A','B','rule','direction','writers'];
+    if(ref?.version===2)keys.push('references');
+    check(shape(ref,keys)&&[1,2].includes(ref.version)&&ref.first!==ref.second);
     const crew=seatsFor(ref.writers);
     check(crew,'Invite two to four different writers.',400);
     check(typeof ref.direction==='string'&&ref.direction.length<=400&&ref.direction===ref.direction.trim()&&
@@ -60,11 +63,16 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
       source.rule={title:rule.title,direction:rule.direction};
       replaced=!storyBible.read(p).facts.some(match);
     }
+    if(ref.version===2){
+      const list=manuscript.continuity.packet(p,ref.references);
+      source.references=list.words;
+      replaced||=list.changed;
+    }
     return {crew,source,labels,replaced};
   }
   function preview(p,ref,host){
     const {source,labels,crew,replaced}=resolve(p,ref);
-    check(!replaced,'This story rule has changed. Review the current one before inviting writers.');
+    check(!replaced,ref.version===2?'A writing reference or rule changed. Review the current guidance before sending.':'This story rule has changed. Review the current one before inviting writers.');
     const current=scope(p);
     const scopeId=current?.id??'',mode=current?.mode??'mission';
     const seats=crew.map(({id,name,job,part})=>({id,name,job,part,model:consultations.modelReference(p,id)}));

@@ -1,0 +1,157 @@
+import {kinds,media} from './continuity.mjs';
+
+const entry=(url,id)=>url+'?ref='+id+'#reference';
+const pick=(url,id)=>url+'?after='+id+'#reference';
+const title=(x,e)=>e(x.name)+' · v'+x.version;
+const caption=x=>kinds[x.kind][0]+' · '+media[x.medium];
+
+function shelf({url,items,row,active,openSetups},e){
+  const setups=new Set(openSetups.map(x=>x.pick));
+  const flagged=active.filter(r=>r.issue).length;
+  return `<aside class="ct-shelf" aria-label="References">
+    <div class="ms-line"><strong>My references</strong><a href="${url}#reference">+ New</a></div>
+    ${items.length?`<label class="ct-search">Find a name, topic or line<input type="search" data-ct-search autocomplete="off"></label>
+    <label>Show<select data-ct-filter>
+      <option value="">All · ${items.length}</option>
+      <option value="active">In use · ${active.length}</option>
+      <option value="review">Check again · ${flagged}</option>
+      <option value="open">Clues awaiting payoff · ${setups.size}</option>
+      <option value="draft">Unselected drafts</option>
+      ${Object.entries(kinds).map(([id,[label]])=>`<option value="${id}">${label}</option>`).join('')}
+    </select></label>
+    <ol data-ct-list>${items.map(x=>{
+      const live=x.used,pending=!live||x.id!==live.id;
+      const flags=[x.kind,live&&'active',live?.issue&&'review',setups.has(live?.pick)&&'open',pending&&'draft'].filter(Boolean);
+      return `<li data-ct-types="${flags.join(' ')}">
+        <a href="${entry(url,x.id)}"${row?.thread===x.thread?' aria-current="page"':''}>
+          <strong>${e(x.name)}</strong><small>${caption(x)}</small>
+          <span>${live?'In use v'+live.version:''}${pending?(live?' · ':'')+'Draft v'+x.version:''}</span>
+          ${live?.issue?'<b>Check again</b>':setups.has(live?.pick)?'<b>Awaiting payoff</b>':''}
+          <span hidden>${e(x.guidance+' '+(live?live.name+' '+live.guidance:''))}</span>
+        </a></li>`;
+    }).join('')}</ol><p hidden data-ct-empty>No matches. Try a different filter.</p>`:
+      '<p>Begin with one person. Record what they know or the way they speak. Follow it to a clue, a choice or a later discovery.</p>'}
+  </aside>`;
+}
+function trail(view,e){
+  const {url,used,row,before,latest,effects,source,history,decisions}=view;
+  const canUse=latest.id===row.id&&used?.id!==row.id&&!row.issue;
+  const inUse=used?.id===row.id;
+  return `<div class="ct-detail">
+    <div class="ms-line">
+      <span class="ms-kicker">${caption(row)} · v${row.version}</span>
+      <span class="ct-state">${inUse?'In use':latest.id===row.id?'Draft':'Earlier version'}</span>
+    </div>
+    <h2>${e(row.name)}</h2>
+    <p class="ct-words" dir="auto">${e(row.guidance)}</p>
+    ${source?`<figure>
+      <blockquote dir="auto">${e(source.sample)}</blockquote>
+      <figcaption><a href="${view.base}/${row.revision}#words-${row.start}-${row.end}">${e(source.title)} · v${source.version} · Line ${source.line}</a>
+      · ${row.approval?'From an approval':'From a draft'}</figcaption></figure>`:''}
+    ${row.private_note?`<details class="ct-private"><summary>Private notes · never sent to writers</summary>
+      <p dir="auto">${e(row.private_note)}</p></details>`:''}
+    ${before?`<div class="ct-before"><span>Follows</span>
+      <a href="${entry(url,before.id)}">${title(before,e)}</a>
+      <p dir="auto">${e(before.guidance)}</p>
+      ${before.replacement&&before.replacement.id!==before.id?
+        `<a href="${entry(url,before.replacement.id)}">See current v${before.replacement.version}</a>`:''}</div>`:''}
+    ${row.issue?`<p class="ct-warn" data-ct-warning>${row.issue} Review the source and save a new draft. This version stays out of new requests.</p>`:''}
+    ${used&&!inUse?`<div class="ct-used"><a href="${entry(url,used.id)}">In use · ${title(used,e)}</a>
+      <p dir="auto">${e(used.guidance)}</p>${used.issue?`<b>${used.issue}</b>`:''}</div>`:''}
+    ${latest.id!==row.id?`<a href="${entry(url,latest.id)}">Open latest draft · v${latest.version}</a>`:''}
+    ${effects.length?`<section class="ct-effect" data-ct-impact>
+      <h3>Review after a change · ${effects.length}</h3>
+      <p>These references keep their wording. A change to v${used.version} pauses their use until you check each link.</p>
+      <ol>${effects.map(x=>`<li><a href="${entry(url,x.id)}">${title(x,e)}</a> · ${kinds[x.kind][0]}
+        <p>${e(x.guidance)}</p></li>`).join('')}</ol></section>`:''}
+    <div class="ms-line ct-actions">
+      ${canUse?`<button type="button" class="action" data-ct-decide="use">${used?'Replace v'+used.version+' with v'+row.version:'Use as guidance'}</button>`:''}
+      ${inUse&&!row.issue?`<a href="${pick(url,used.pick)}">${row.kind==='setup'?'Add a payoff':'Follow this with a new note'}</a>`:''}
+      ${inUse?'<button type="button" class="quiet" data-ct-decide="withdraw">Withdraw guidance</button>':''}
+    </div>
+    ${canUse?'<p>Using a version makes it available for selection. You choose what to send each time. The chapter, story bible and adaptations stay unchanged.</p>':''}
+    <details class="ct-history"><summary>Versions and decisions · ${history.length}</summary>
+      <ol>${history.map(x=>`<li><a href="${entry(url,x.id)}">${title(x,e)}</a> · ${x.created.slice(0,10)}</li>`).join('')}</ol>
+      ${decisions.length?`<h3>Decisions</h3><ol>${decisions.map(x=>`<li>${x.action==='use'?'Selected':'Withdrew'}
+        <a href="${entry(url,x.id)}">v${x.version}</a> · ${x.created.slice(0,16).replace('T',' ')} UTC</li>`).join('')}</ol>`:''}
+    </details>
+  </div>`;
+}
+
+function composer(view,e){
+  const {catalog,row,source,active,seed,after,chain,next}=view;
+  const anchor=source?{revision:row.revision,approval:row.approval,start:row.start,end:row.end,
+    ...source,text:source.sample}:seed;
+  const linked=active.find(x=>x.pick===after);
+  const kind=row?.kind??(linked?.kind==='setup'?'payoff':linked?'beat':'voice');
+  const medium=row?.medium??linked?.medium??'all';
+  const follows=row?.follows??after;
+  const prior=active.filter(x=>!x.issue&&!chain?.has(x.pick));
+  const old=follows&&!prior.some(x=>x.pick===follows);
+  return `<form method="post" class="ct-form" data-ct-edit data-id="${next}" data-parent="${row?.id??''}">
+    <h2>${row?'Revise this reference':linked?.kind==='setup'?'Plan the payoff':'New reference'}</h2>
+    <div class="ct-pair">
+      <label>Topic<select name="kind">
+        ${Object.entries(kinds).map(([id,[label,prompt]])=>`<option value="${id}" data-hint="${e(prompt)}"${id===kind?' selected':''}>${label}</option>`).join('')}
+      </select></label>
+      <label>Where does it apply?<select name="medium">
+        ${Object.entries(media).map(([id,label])=>`<option value="${id}"${id===medium?' selected':''}>${label}</option>`).join('')}
+      </select></label>
+    </div>
+    <p data-ct-scope>Only Book and Shared references can go to the writing room. Film and Game stay here for planning.</p>
+    <label>Name<input name="name" required maxlength="70" value="${e(row?.name??'')}" placeholder="Character, object or moment"></label>
+    <label>Guidance <span data-ct-hint>${e(kinds[kind][1])}</span>
+      <textarea rows="3" required maxlength="280" name="guidance" dir="auto">${e(row?.guidance??'')}</textarea></label>
+    <label>Follows an earlier reference <small>Optional</small>
+      <select name="follows">
+        ${old?'<option value="outdated" selected disabled>Choose a replacement or remove the link</option>':''}
+        <option value="">No earlier reference</option>
+        ${prior.map(x=>`<option value="${x.pick}" data-medium="${x.medium}" data-guide="${e(x.guidance)}"${follows===x.pick?' selected':''}>${kinds[x.kind][0]} · ${title(x,e)}</option>`).join('')}
+      </select>
+    </label><p data-ct-earlier></p>
+    <section class="ct-anchor">
+      <strong>Passage <small>Optional · up to 300 characters</small></strong>
+      <div data-ct-quote data-anchor="${e(JSON.stringify(anchor))}"${anchor?'':' hidden'}>
+        <blockquote dir="auto" data-ct-sample></blockquote>
+        <div class="ms-line"><span data-ct-line></span>
+          <button type="button" class="quiet" data-ct-remove>Remove passage</button>
+        </div>
+      </div>
+      ${catalog.length?`<details data-ct-library><summary>Choose words from a chapter</summary>
+        <label>Chapter version<select data-ct-chapter><option value="">Select a version</option>
+        ${catalog.flat().map(x=>`<option value="${x.id}">${e(x.title)} · v${x.version}</option>`).join('')}</select></label>
+        <p data-ct-prompt role="status"></p>
+        <label data-ct-reader hidden>Highlight the exact words
+          <textarea dir="auto" rows="6" readonly data-ct-body></textarea></label>
+        <button type="button" class="quiet" data-ct-use disabled>Use highlighted words</button>
+      </details>`:'<p>You can add a source after saving a chapter.</p>'}
+    </section>
+    <label>Private notes <small>Never sent to writers</small>
+      <textarea rows="2" name="note" dir="auto" maxlength="1800">${e(row?.private_note??'')}</textarea></label>
+    <div class="ms-line">
+      <button class="action" type="submit" data-ct-save>Save draft</button>
+      <span>Saving keeps your current guidance in place.</span>
+    </div>
+  </form>`;
+}
+export function continuityPage({root,base,project,continuity:v},e){
+  const {row,latest,choice,prior,review,used,url}=v;
+  const pick=row?{id:choice,prior,review,reference:row.id}:null;
+  const revise=row?.id===latest?.id;
+  return `<div class="ms ct" data-ct data-endpoint="${url}" data-decision="${e(JSON.stringify(pick))}">
+    <nav aria-label="Continuity"><a href="${base}">← Manuscript</a>
+      <a href="${base}/map">Chapter map</a><a href="${root}/bible">Story bible</a>
+      <a href="${root}">${e(project.title)}</a></nav>
+    <div class="ct-top"><div><p class="ms-kicker">Writer’s desk</p><h1>Continuity</h1></div>
+      <p>Keep a voice consistent or follow a clue to its payoff. Only guidance you select in the writing room goes to the team.</p></div>
+    <div class="ct-work">
+      ${shelf(v,e)}
+      <section class="ct-main" id="reference" aria-label="Reference">
+        ${row?trail({...v,base},e):''}
+        ${!row?composer(v,e):revise?`<details class="ct-revise" data-ct-revise${row.issue?' open':''}>
+          <summary>${used?.id===row.id?'Try a revision':'Edit in a new draft'}</summary>${composer(v,e)}</details>`:''}
+        <p role="status" tabindex="-1" data-ct-status></p>
+      </section>
+    </div>
+  </div><script type="module" src="/manuscript/continuity-client.mjs"></script>`;
+}

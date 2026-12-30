@@ -36,6 +36,10 @@
 .md-writers [data-wr-title]{scroll-margin:1.8rem}
 .md-writers h3{font-size:1.1rem}
 .md-writers p{max-width:76ch}
+.md-writers .mw-sources{border-block:1px solid var(--rule);margin:.5rem 0 1rem;padding:.4rem 0}
+.md-writers .mw-sources summary{min-height:44px;align-content:center}
+.md-writers .mw-sources .mw-authors>div{min-width:0;overflow-wrap:anywhere}
+.md-writers .mw-sources label+label{padding-top:.3rem;border:0;font-size:.94rem}
 .md-writers .mw-tools{align-items:end;margin:.6rem 0 1rem}
 .md-writers .mw-tools label{flex:1 1 19rem}
 .md-writers :is(.md-target,.md-pair){margin:.75rem 0;align-items:start}

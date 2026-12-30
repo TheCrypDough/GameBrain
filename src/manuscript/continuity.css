@@ -1,0 +1,50 @@
+.ms.ct { max-width:75rem; margin-inline:auto; overflow-wrap:anywhere }
+.ms.ct [hidden] { display:none }
+.ct .ct-top { display:flex; align-items:end; justify-content:space-between; flex-wrap:wrap; gap:1.25rem; margin:1.6rem 0 1.9rem }
+.ct .ct-top h1 { font-size:clamp(2rem,4.7vw,4.1rem); margin:0; line-height:1.06 }
+.ct .ct-top p { max-width:45ch; margin:0 }
+.ct .ct-work { display:grid; grid-template-columns:minmax(14rem,1fr) minmax(0,2.15fr); gap:clamp(1rem,4vw,4rem); align-items:start }
+.ct .ct-work>* { min-width:0 }
+.ct .ct-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem }
+.ct .ct-shelf>.ms-line { justify-content:space-between; padding-bottom:.6rem; border-bottom:1px solid var(--rule) }
+.ct .ct-shelf ol { max-height:67vh; overflow:auto }
+.ct .ct-shelf a,.ct .ct-actions a { min-height:44px; align-content:center }
+.ct .ct-shelf li a { display:grid; gap:.22rem; padding:.8rem .75rem; border-bottom:1px solid var(--rule); border-left:3px solid transparent; text-decoration:none; color:inherit }
+.ct .ct-shelf li a:is(:hover,[aria-current]) { border-left-color:var(--accent); background:var(--panel) }
+.ct .ct-shelf li a:focus-visible { outline-offset:-2px }
+.ct .ct-shelf li span,.ct .ct-shelf li small,.ct .ct-form label>span,.ct .ct-form small { color:var(--muted); font-size:.9rem; font-weight:400 }
+.ct .ct-shelf li b,.ct .ct-state,.ct .ct-warn,.ct .ct-used b,.ct [data-ct-status]:not(:empty) { color:var(--accent) }
+.ct .ct-main { scroll-margin-block:1rem; padding-bottom:4rem }
+.ct .ct-main h2 { font-size:clamp(1.5rem,2.6vw,2.4rem); line-height:1.2; margin:.5rem 0 1rem }
+.ct .ct-form,.ct .ct-used { background:var(--panel); padding:clamp(.9rem,2vw,1.5rem); border:1px solid var(--rule); border-radius:.6rem; margin:.35rem 0 1rem }
+.ct .ct-work label { display:grid; gap:.45rem; margin:0 0 1.15rem; min-width:0 }
+.ct .ct-work .ct-search { margin-top:1rem }
+.ct .ct-work :is(select,input,textarea,button) { max-width:100%; min-height:44px; font-size:1rem; min-width:0 }
+.ct .ct-work :is(select,input,textarea) { width:100%; line-height:1.55 }
+.ct .ct-work textarea { resize:vertical }
+.ct .ct-work summary { cursor:pointer; padding:.72rem 0; min-height:44px; align-content:center }
+.ct .ct-work details { border-top:1px solid var(--rule) }
+.ct .ct-form .ms-line span,.ct [data-ct-scope] { color:var(--muted); font-size:.93rem }
+.ct .ct-main figure,.ct .ct-before,.ct .ct-anchor { padding:.9rem 0; margin:.7rem 0 1.2rem; border-block:1px solid var(--rule) }
+.ct .ct-anchor details { border:0 }
+.ct .ct-main blockquote,.ct .ct-main .ct-words { font:clamp(1.2rem,1.55vw,1.48rem)/1.55 Georgia,serif; white-space:pre-wrap; color:inherit; margin:.35rem 0 1rem }
+.ct .ct-main blockquote { border-left:2px solid var(--source); padding-left:1rem; font-size:1.12rem }
+.ct .ct-main p { white-space:pre-wrap }
+.ct .ct-main .ct-effect p,.ct .ct-main figcaption { max-width:60ch }
+.ct .ct-main .ct-before p,.ct .ct-used p { margin:.5rem 0 0; color:inherit }
+.ct .ct-actions { margin:1.1rem 0 }
+.ct .ct-effect ol { margin-left:.3rem; border-left:1px solid var(--rule); padding-left:1rem }
+.ct .ct-effect ol li { position:relative; padding:.1rem 0 .4rem }
+.ct .ct-effect li::before { content:""; display:block; width:.56rem; height:.56rem; position:absolute; left:-1.33rem; top:.6rem; border-radius:50%; background:var(--source) }
+.ct .ct-effect li p { margin:.08rem 0 .55rem }
+.ct .ct-main figure { margin:.25rem 0 1rem; padding:.5rem 0 }
+.ct .ct-main figure blockquote { margin:.25rem 0 .55rem }
+.ct .ct-history li,.ct .ct-effect li { padding:.3rem 0 }
+.ct .ct-revise>summary { font-size:1.15rem }
+.ct [data-ct-status] { margin:1.2rem 0 }
+@media (max-width:46rem) {
+  .ct .ct-work,.ct .ct-pair { display:block }
+  .ct .ct-shelf ol { max-height:15.5rem }
+  .ct .ct-shelf { margin-bottom:1.4rem }
+  .ct .ct-top { gap:.65rem; margin:1rem 0 }
+}

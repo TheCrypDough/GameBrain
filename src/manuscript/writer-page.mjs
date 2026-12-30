@@ -1,5 +1,5 @@
 export function writingRoom({root,drafts:{first,second,room}},e){
-  const {writers,rules,recent}=room;
+  const {writers,rules,references=[],recent}=room;
   const endpoint=root+'/manuscript/'+first.id+'/writers?with='+second.id;
   return `<details class="md-writers" id="writing-room" data-writing data-first="${first.id}" data-second="${second.id}" data-endpoint="${endpoint}">
     <summary>Writing room <span>Compare independent takes with your team</span></summary>
@@ -29,6 +29,19 @@ export function writingRoom({root,drafts:{first,second,room}},e){
           ${rules.map(rule=>`<option value="${rule.id}" data-version="${rule.version}">v${rule.version} · ${e(rule.title)}</option>`).join('')}</select>
         </label>
       </div>
+      <details class="mw-sources" data-wr-desk>
+        <summary>Continuity · ${references.length} available</summary>
+        <p>Choose up to four Book or Shared references for this invitation. Only include a source passage if the team should read the quoted words.
+          <a href="${root}/manuscript/continuity" target="_blank" rel="noopener">Manage references ↗</a>
+        </p>
+        ${references.length?`<div class="mw-authors">${references.map(x=>`<div>
+          <label><input type="checkbox" data-wr-ref value="${x.pick}">
+            <span><strong>${e(x.name)}</strong><small>${x.kind} · v${x.version}</small></span>
+          </label>
+          ${x.quoted?`<label><input type="checkbox" data-wr-quote="${x.pick}" disabled> Include passage for ${e(x.name)}</label>`:''}
+        </div>`).join('')}</div>`:
+          '<p>Save a reference and select Use as guidance. Return here and reopen this comparison to see it.</p>'}
+      </details>
       <fieldset><legend>Invite two to four writers</legend>
         <div class="mw-authors">${writers.map(({id,name,job,route},i)=>`<label>
           <input type="checkbox" data-wr-writer data-name="${e(name)}" value="${id}" ${i<2?'checked':''}>

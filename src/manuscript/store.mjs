@@ -1,4 +1,5 @@
 import {StudioError,choice} from '../studio-fields.mjs';
+import {createContinuity} from './continuity.mjs';
 import {chapterMap,workFromApproval} from './chapter-map.mjs';
 import {pitchOpenings} from '../production/plan.mjs';
 
@@ -207,7 +208,7 @@ export function createManuscript(db,write,project,insertProject){
       .all(p,decision,start,end);
     return {takes,boards};
   }
-  return {list,catalog,open,start,save,combine,comparison,decide,passage,takes,adaptations,
+  return {continuity:createContinuity(db,write,open),list,catalog,open,start,save,combine,comparison,decide,passage,takes,adaptations,
     chapterMap(p,query){project(p);return chapterMap(db,p,query)},
     workFromApproval(p,id){project(p);return workFromApproval(db,p,requireUuid(id))}
   };

@@ -90,6 +90,21 @@ export function writingDesk(desk,sources,append){
     ui('use="'+source.side+'"').onclick=()=>choose(source);
     ui('clear="'+source.side+'"').onclick=()=>choose(source,true);
   }
+  const references=[...room.querySelectorAll('[data-wr-ref]')];
+  const quote=box=>ui('quote="'+box.value+'"');
+  function updateReferences(){
+    const picks=references.filter(box=>box.checked);
+    for(const box of references){
+      box.disabled=picks.length>=4&&!box.checked;
+      const linked=quote(box);
+      if(linked){
+        linked.disabled=!box.checked;
+        if(!box.checked)linked.checked=false;
+      }
+    }
+  }
+  for(const box of references)box.onchange=updateReferences;
+  updateReferences();
   const boxes=[...room.querySelectorAll('[data-wr-writer]')],opening=ui('opening');
   function updateRoster(){
     const old=opening.value;
@@ -108,7 +123,8 @@ export function writingDesk(desk,sources,append){
   function read(){
     const rule=ui('rule').selectedOptions[0];
     const writers=boxes.filter(box=>box.checked).map(box=>box.value).sort((a,b)=>Number(b===opening.value)-Number(a===opening.value));
-    return JSON.stringify({version:1,first,second,...pins,rule:rule.value?{id:rule.value,version:Number(rule.dataset.version)}:null,
+    const selected=references.filter(box=>box.checked).map(box=>({pick:box.value,quote:!!quote(box)?.checked}));
+    return JSON.stringify({version:selected.length?2:1,...(selected.length&&{references:selected}),first,second,...pins,rule:rule.value?{id:rule.value,version:Number(rule.dataset.version)}:null,
       direction:ui('aim').value.replace(/\r\n?/gu,'\n').trim(),writers});
   }
   function showSources({source,labels}){
@@ -119,8 +135,12 @@ export function writingDesk(desk,sources,append){
     }
     for(const side of ['A','B'])if(source[side])piece(side+' · '+labels[side].title+' · v'+labels[side].version,source[side]);
     if(source.rule)piece('Rule · '+source.rule.title,source.rule.direction);
+    for(const x of source.references??[]){
+      piece(x.topic+' · '+x.name,x.guide);
+      if(x.passage)piece('Selected words · '+x.name,x.passage);
+    }
     if(source.direction)piece('Your direction',source.direction);
-    area.append(element('p','The team receives these words and the selected rule if shown. Chapter titles, private notes and your draft below stay out of the model request.'));
+    area.append(element('p','The team receives only the words shown here as project context. Chapter titles, private notes and your draft below stay out of the model request.'));
   }
   const names={plan:'Plan',write:'Independent draft',critic:'Critique',edit:'Proposed edit'};
   const labels={guard:'Knowledge limit',openingFrom:'Opening from',endingFrom:'Ending from',reason:'Why',question:'For the author'};
@@ -192,7 +212,7 @@ export function writingDesk(desk,sources,append){
     ui('explain').textContent=!id?(blocked||(mode==='yolo'?
       'Automatic mode. Sending starts this team under the existing project permissions.':
       'Prepare a mission to review. No model runs until approval.')):
-      stale?'A rule or permission has changed. Read the earlier proposals here. Use a new invitation to continue.':
+      stale?'A reference, rule or permission has changed. Read the earlier proposals here. Use a new invitation to continue.':
       complete?'Choose passages to add below or write your own. Every reply stays available. You decide what to keep.':
       action==='approve'?'Review the excerpts and model for each role. Approving will send the selected words to those models.':
       action==='resume'?'This discussion is paused.':!dispatch?'Dispatch is off on this host. Open the full mission to check its status.':
