@@ -1,0 +1,18 @@
+.ms.lk { max-width:65rem }
+.lk .lk-find { margin:1.15rem 0 0 }
+.lk .lk-find .qp-filters { padding:1.1rem 0 .9rem }
+.lk .lk-find input { width:100%; min-width:0; max-width:100%; min-height:44px; font-size:1rem; margin:0 }
+.lk .lk-find p,.lk #found p { font-size:.95rem; max-width:77ch; margin:0 0 .65rem }
+.lk .lk-focus { padding-left:1.1rem; border-left:2px solid var(--source) }
+.lk .lk-focus p { color:inherit; margin-bottom:.35rem }
+.lk .lk-focus blockquote { font-size:1rem; color:var(--muted); margin:.3rem 0 }
+.lk #found { padding-top:.5rem; scroll-margin-top:4rem }
+.lk #found h2 { font-size:1.35rem; margin:.8rem 0 .25rem }
+.lk #found ol { padding:0; list-style:none; margin:.5rem 0 1.25rem }
+.lk #found li { border-top:1px solid var(--rule); padding:1.25rem 0 }
+.lk .lk-position,.lk .lk-ref { display:flex; flex-wrap:wrap; column-gap:.8rem; align-items:baseline; color:var(--muted); font-size:.94rem }
+.lk #found blockquote { font:1.4rem/1.45 var(--serif,Georgia,serif); max-width:60ch; margin:.5rem 0 .85rem; padding:0; border:0 }
+.lk #found .ms-line { gap:0 1.25rem; align-items:center }
+.lk #found a { display:inline-block; align-content:center; min-height:44px }
+.lk .lk-keep { color:var(--source) }
+.lk #found p.qp-alert { color:var(--accent) }

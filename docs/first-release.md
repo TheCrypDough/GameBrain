@@ -6004,6 +6004,14 @@ Open one format. **Plan an answer** or **Plan a payoff** starts a draft linked d
 
 Use **Filter and compare outlines** to try two saved orders. The order check needs exact chapter versions and both passages in the same format. Two references in the same chapter use their actual positions. An early payoff can be a deliberate flashback. A missing chapter or different version leaves the order unverified. Check the actual cut and both play paths separately.
 
+### Find questions in the text
+
+Open **Questions and payoffs → Find questions in the text** or **Find questions in this chapter**. Choose the latest drafts, approved sources, an exact chapter version or the chapters in a saved outline. Studio finds sentences with question marks, including repeated lines. **Track this question** opens a private draft at that exact passage. For short questions, edit the suggested guidance before saving.
+
+From a question or clue in use, choose **Find possible answers**. Studio looks for words from your guidance, name and linked passage. You can enter different words, such as a name or object. This search runs on the Studio host and sends no manuscript to a model. A word match can miss an implied connection or find an unrelated one. Check the context and choose **Draft a linked payoff** for the format you want. You still decide whether to use that draft.
+
+Earlier versions stay readable. Only a latest draft or approved chapter can supply a new link, up to 300 characters. An outline checks linked chapters in its saved order. A single pass reads up to 300 chapters or three million characters and reports any remainder.
+
 ### Follow a change into production
 
 In **Manuscript → Continuity**, open a saved motivation or another reference and choose **Follow the consequences**. Keep the writing desk open in its tab. If a new draft would replace selected guidance, compare the two and follow the version in use. You can also reopen an earlier version to trace the selections made from it.

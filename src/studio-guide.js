@@ -514,6 +514,9 @@
     ['Start with the cause', 'Compare your new motive with the one in use. Select the first clue you want to carry forward. You can leave other links paused.', '[data-ct-include]:enabled'],
     ['Follow the effect', 'Read the proposed clue and payoff in order. Keep the earlier wording or revise it. Private notes and the exact pinned passage stay with each link.', '[data-ct-line-editor]:not([hidden]) textarea, [data-ct-impact]'],
     ['Make the decision', 'Review each change before you use the versions together. Earlier wording stays in the history. These selections never rewrite a chapter.', '[data-ct-confirm]:not([hidden]), [data-ct-check]']]);
+  if (find('[data-look]')) add('Notice a question or a possible answer', [
+    ['Choose the version', 'Try an outline, approved chapters or the latest drafts. Use a single chapter to compare with earlier words.', '.lk-find'],
+    ['Read before deciding', 'A repeated word might lead to a clue. Read it in context. Creating a draft leaves every earlier choice in place.', '[data-found-passage], #found']]);
   if (find('[data-qp]')) add('Check what the audience knows', [
     ['Plant one question', 'Name what the audience wants to know. Save it and choose Use as guidance. You can still change your mind later.', '.qp-new a'],
     ['Check each format', 'A novel can explain the clue while the film leaves it open. Follow one question to a payoff or mark it as a deliberate mystery.', '[data-qp-row], .qp-tabs'],

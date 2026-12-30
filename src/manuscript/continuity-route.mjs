@@ -19,6 +19,16 @@ const number=value=>value!==null&&/^(0|[1-9][0-9]{0,5})$/u.test(value)?Number(va
 export async function serveContinuity(p,project,root,base,tools){
   const {store,request,response,query,page,reply,redirect,render,formData,check}=tools;
   const book=store.manuscript,desk=book.continuity,url=base+'/continuity';
+  if(query.has('look')){
+    const get=request.method==='GET',look=query.get('look'),pick=query.get('pick');
+    const allowed=get?['look','pick','source','medium']:['look','pick'];
+    if((!get&&request.method!=='POST')||[...query.keys()].some(k=>!allowed.includes(k)||query.getAll(k).length!==1))invalid();
+    const fields=get?{source:query.get('source')??'latest',medium:query.get('medium')??'all'}:
+      await formData(request,2048,['source','medium'],look==='answers'?['words','page']:['page']);
+    check();
+    response.setHeader('Cache-Control','private, no-store');
+    return page(response,render({project,root,base,look:book.look(p,{look,pick,...fields})}));
+  }
   if(request.method==='POST'){
     const linked=query.size===1&&query.get('review')==='linked';
     if(query.size&&!linked)invalid();
@@ -63,7 +73,7 @@ export async function serveContinuity(p,project,root,base,tools){
   const extras=Number(topic!==null)+Number(target!==null);
   if(extras&&(id!==null||!topic||((after!==null)!==['payoff','mystery'].includes(topic))))invalid();
   if(from!==null){
-    if(query.size!==3+extras)invalid();
+    if(after!==null&&topic!=='payoff'||query.size!==3+extras+Number(after!==null))invalid();
     const start=number(query.get('start')),end=number(query.get('end')),c=chapter(from);
     if(!c.enabled||start<0||end<=start||end>c.body.length||end-start>300||!c.body.slice(start,end).isWellFormed())invalid();
     seed={revision:from,approval:c.approval,start,end,text:c.body.slice(start,end),title:c.title,version:c.version,
