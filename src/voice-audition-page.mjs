@@ -19,11 +19,15 @@ const script = (label, placeholder, value = '') => `<label>${label}
 
 function briefing(base, path, { voices, scope, localText, canRender, review, character }) {
   const request = review?.request;
+  if(review?.quest) character={name:request.character,line:request.line,questCue:request.questCue,quest:review.quest};
   const available = canRender && voices.length;
   const ready = available && canRehearse(scope) && localText && canConsultSpecialists(scope);
   return `<div class="audition-brief">
     <h2>${request ? 'Try another reading' : 'Direct a line'}</h2>
     <p>Give the character a reason to speak. The crew will change one setting so you can hear what it does.</p>
+    ${character?.quest?`<p><a href="${e(character.quest.link)}">Quest v${character.quest.version} · ${e(character.quest.title)}</a></p>
+      <p class="muted">The specialists get the speaker, this line, your intention and the time limit. Other replies and your playthrough stay private.
+        <a href="${path}">Audition a different line</a>.</p>`:''}
     ${character?.script ? `<p><a href="${e(character.script.link)}">Screenplay v${character.script.version}</a> · ${e(character.name)}</p>
       <blockquote dir="auto">${e(character.line)}</blockquote>
       <p class="muted">The team gets this speaker and line with the intention you enter. The rest of the scene stays private.
@@ -34,6 +38,7 @@ function briefing(base, path, { voices, scope, localText, canRender, review, cha
       ${!canConsultSpecialists(scope) || !canRehearse(scope) ? `<p><a href="${base}/missions?agents=1#scope">Set project permissions</a>.
         Allow Plan for Local specialist conversations and Render for the Voice and Narration Specialist.</p>` : ''}
       </div>` : `<form action="${path}" method="post">${scopeFields(scope)}
+      ${character?.quest ? field('questCue',character.questCue) : ''}
       ${character?.script ? field('scriptCue',character.scriptCue) : ''}
       ${character?.card ? `${Object.entries(character.card).map(([key, value]) => field(key, value)).join('')}
         <p><a href="${base}/characters">Live characters</a> · ${e(character.card.cardLine)} · v${e(character.card.cardVersion)}</p>
@@ -87,6 +92,10 @@ function reading(path, { review, scope, voices, canPin, canRender, recordings, s
     <div class="audition-meta"><span>${deliveryLabel(review[pick])}</span>
       <button type="button" data-replay hidden>Restart ${pick}</button></div>
     ${recordings ? '' : `<details><summary>Use take ${pick}</summary>
+      ${canPin&&review.quest?`<form method="post" action="${href}/quest">${evidence}
+        <button class="action">Pin ${pick} and return to the reply</button>
+        <p class="muted">Open the pinned voice in Quest v${review.quest.version} · ${e(review.quest.title)}. Review the selection there before assigning it.</p>
+      </form>`:''}
       ${canPin&&stages?.length?`<div class="audition-stages">
         <p>Choose a stage, then place this line at the playhead.</p>
         ${stages.map(v=>`<a href="${path.slice(0,path.indexOf('/content/voice/'))}/actors/${v.take}/stage/${v.id}#reading-${take.id}" target="_blank" rel="noopener">Take ${pick} on ${e(v.title)} · Scene ${v.number} ↗</a>`).join('')}
@@ -113,6 +122,7 @@ function comparison(path, options) {
   const end = Math.max(targetMs, ...Object.values(takes).map(take => take.playbackMs));
   return `<div class="audition-comparison">
     <div class="audition-label"><h2 dir="auto">${e(request.character)}</h2><span>${e(voice.name)} · ${e(voiceProviders[voice.provider])}</span></div>
+    ${review.quest?`<p><a href="${e(review.quest.link)}">Quest v${review.quest.version} · ${e(review.quest.title)}</a></p>`:''}
     ${review.script ? `<p><a href="${e(review.script.link)}">Screenplay v${review.script.version}</a> · ${review.script.current?'In production':'Earlier production choice'}</p>` : ''}
     ${request.card ? `<p class="muted">Saved ${e(request.card.cardLine)} · v${e(request.card.cardVersion)}</p>` : ''}
     <blockquote dir="auto">${e(request.line)}</blockquote><p dir="auto">${e(request.intent)}</p>

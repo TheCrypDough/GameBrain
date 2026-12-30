@@ -3,7 +3,7 @@
 export function projectReadings({q,base,origin,report,receive,words}){
   const dialog=q('studio'),select=q('readings'),open=q('load-take'),refresh=q('refresh-takes');
   const path=base+'/levels?replyAudio=';
-  let reading;
+  let reading,suggested;
   function cancel(){
     reading?.abort();reading=null;
   }
@@ -39,6 +39,12 @@ export function projectReadings({q,base,origin,report,receive,words}){
         if(!current())return;
         select.replaceChildren(new Option(rows.length?'Choose a project recording':'No pinned recordings',''));
         for(const row of rows)select.add(new Option(row.title+' · '+row.label+' · '+row.id.slice(0,6),row.id));
+        if(suggested){
+          if(rows.some(row=>row.id===suggested))select.value=suggested;
+          report(select.value?'Audition pinned. Open the recording to try it with the character.':
+            'This audition is no longer pinned. Refresh the list or choose another voice.');
+          return;
+        }
         if(old&&rows.some(row=>row.id===old.id))select.value=old.id;
         report(!rows.length?'Pin a WAV or MP3 in the project Library first.':select.value?
           'Open the original to adjust the selected words.':'Choose a recording to review with this line.');
@@ -53,6 +59,9 @@ export function projectReadings({q,base,origin,report,receive,words}){
   open.onclick=()=>{if(select.value)void load(select.value);};
   refresh.onclick=()=>void load();
   return {cancel,show(){
-    cancel();select.replaceChildren();void load();
+    cancel();
+    suggested=q('library').dataset.reading;
+    delete q('library').dataset.reading;
+    select.replaceChildren();void load();
   }};
 }

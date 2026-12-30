@@ -71,6 +71,8 @@ export function replyPanel(saved,canPin){
         <button type="button" data-q-share-price>Try “Bring me a gift. I’ll show you the way.”</button>
       </div>
       ${canPin?booth():''}
+      ${canPin&&saved?`<p><a data-q-ask-voice hidden>Audition two readings with the voice team</a>
+        <span data-q-save-voice hidden>Save a version to audition your changes.</span></p>`:''}
       <label>Recorded voice<select data-q-mix></select></label>
       <div class="qr-row"><button type="button" data-q-audition>Listen</button>
         <button type="button" data-q-match hidden>Keep this recording</button>

@@ -1,4 +1,4 @@
-import {moods,spoken} from './replies.mjs';
+import {moods,spoken,replies,singleLine} from './replies.mjs';
 import {directReply} from './reply-client.mjs';
 import {castDesk} from './cast-client.mjs';
 import {storyDesk} from './story-client.mjs';
@@ -53,6 +53,16 @@ playSettings(root,data,options,[
 const el=key=>root.querySelector('[data-lv-'+key+']');
 const q=k=>root.querySelector('[data-q-'+k+']');
 const status=el('status'),idle=status.textContent;
+const audition=q('ask-voice');
+function auditionLink(){
+  if(!audition)return;
+  const cue=q('cue').value,unsaved=dirty();
+  audition.hidden=unsaved||!singleLine(data,cue);
+  q('save-voice').hidden=!unsaved;
+  if(audition.hidden)audition.removeAttribute('href');
+  else audition.href=root.dataset.project+'/content/voice/auditions?questCue='+previous+'.'+cue;
+}
+q('cue').addEventListener('change',auditionLink);
 const team=directTeam({root,data,saved:credits,offers,refresh:sync,predictions,
   describe:(key,value)=>key.endsWith('Face')?moods[value]??'Automatic':spoken.includes(key)&&!value?'Game line':String(value),
   keepOnOpen:data.interlude?['first','second','aLine','bLine','echoA','echoB']:[]});
@@ -66,7 +76,7 @@ function fail(issue){
 }
 function state(){
   desk.update();cast.names();reply();
-  const pending=dirty();
+  const pending=dirty();auditionLink();
   status.textContent=pending?'Unsaved quest':idle;
   if(el('save'))el('save').disabled=!!previous&&!pending;
   if(el('deliver'))el('deliver').hidden=pending;
@@ -180,3 +190,32 @@ if(variation){
   el('error').textContent=problem(data);
 }
 root.inert=false;
+if(previous&&audition){
+  const savedTurn='gamebrain.quest.audition';
+  audition.onclick=event=>{
+    if(dirty()||audition.hidden){event.preventDefault();return;}
+    try{
+      sessionStorage.setItem(savedTurn,JSON.stringify({id:previous,cue:q('cue').value,
+        moves:game.moves(),until:Date.now()+2*60*60*1000}));
+    }catch{ /* A session without storage can still audition the saved line. */ }
+  };
+  const target=location.hash.match(/^#reply\/([a-z]+)(?:\/([a-f0-9-]{36}))?$/u);
+  if(target&&Object.hasOwn(replies,target[1])&&!dirty()){
+    const [,cue,version]=target;
+    try{
+      const row=JSON.parse(sessionStorage.getItem(savedTurn));
+      if(row?.id===previous&&row.cue===cue&&Number.isFinite(row.until)&&row.until>=Date.now()){
+        sessionStorage.removeItem(savedTurn);
+        if(Array.isArray(row.moves)&&row.moves.length<=2048)game.resume(row.moves);
+      }
+    }catch{ /* Keep the line available if the playtest is no longer readable. */ }
+    q('direct').open=true;
+    q('cue').value=cue;
+    q('cue').dispatchEvent(new Event('change'));
+    q('direct').scrollIntoView({block:'start'});
+    if(version){
+      q('library').dataset.reading=version;
+      q('library').click();
+    }else q('cue').focus({preventScroll:true});
+  }
+}
