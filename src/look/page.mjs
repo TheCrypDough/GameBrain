@@ -70,6 +70,22 @@ export function lookContent({project,images,view,crew,from},e){
           <video data-clip muted playsinline hidden></video>
         </div>
         <label data-seek-row hidden>Choose a frame <output data-time></output><input type="range" data-seek min="0" max="0" step="0.01" value="0"></label>
+        <div class="lk-motion" data-lk-motion hidden>
+          <div class="lk-playbar">
+            <button data-lk-play aria-pressed="false">Play look</button>
+            <select data-lk-speed aria-label="Playback speed">
+              <option value="0.25">¼ speed</option><option value="0.5">½ speed</option><option value="1" selected>1× speed</option>
+            </select>
+            <label><input type="checkbox" data-lk-loop> Loop</label>
+          </div>
+          <details data-lk-window><summary>Set loop points <span data-lk-region></span></summary>
+            <div class="lk-actions">
+              <button data-lk-in>Set start</button><button data-lk-out>Set end</button><button data-lk-clear-loop>Whole clip</button>
+            </div>
+            <p>Choose a frame, then set the start or end. Play muted. Pause for full preview detail.</p>
+          </details>
+          <p role="status" data-lk-motion-note></p>
+        </div>
         <div class="lk-wipe">
           <button data-before>Original</button>
           <input aria-label="Original on the left, treatment on the right" type="range" min="0" max="100" value="0" data-wipe>

@@ -144,3 +144,22 @@
   .lk-stage canvas { max-height:32svh }
   .look :is(button,input,textarea,select,summary) { scroll-margin-top:34svh }
 }
+
+.look [data-seek-row] { margin:10px 0 0 }
+.look [data-time],.look [data-lk-region] { font-variant-numeric:tabular-nums; color:var(--lk-light); margin-left:.5rem; white-space:nowrap }
+.lk-motion,.lk-playbar { display:flex; align-items:center; gap:7px 14px; flex-wrap:wrap }
+.lk-playbar { gap:7px; flex:auto }
+.look .lk-motion select { width:auto; font-size:.88rem; padding-inline:8px 15px }
+.look .lk-motion label { display:flex; gap:6px; align-items:center; margin:0; min-height:43px; padding-inline:4px; cursor:pointer }
+.look .lk-motion input[type=checkbox] { margin:0; min-height:0; width:18px; height:18px; accent-color:var(--accent) }
+.look .lk-motion [data-lk-play] { min-width:6.1rem; background:var(--lk-light); color:#101c19; font-weight:700 }
+.look .lk-motion [data-lk-play]:hover:enabled { background:#cce6e1 }
+.look .lk-motion summary { font-size:.85rem; cursor:pointer }
+.look .lk-motion details[open],.look .lk-motion p { flex-basis:100% }
+.look .lk-motion p { margin:1px 0 }
+.look .lk-motion p:empty { display:none }
+@media(max-width:440px) {
+  .look .lk-playbar :is(button,select) { padding-inline:6px }
+  .look .lk-motion [data-lk-play] { min-width:5rem }
+  .look .lk-playbar { gap:4px; justify-content:space-between }
+}
