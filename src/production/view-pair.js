@@ -1,6 +1,7 @@
 import {viewFrame} from './view-frame.js';
 
 export async function showPair(root){
+  const delta=root.dataset.viewTrial?JSON.parse(root.dataset.viewTrial):null;
   const find=k=>root.querySelector('[data-view-'+k+']');
   const play=find('play'),scrub=find('scrub'),clock=find('clock'),progress=find('progress'),column=find('column');
   const steps=root.querySelectorAll('[data-view-step]');
@@ -44,7 +45,7 @@ export async function showPair(root){
     if(panel.n===n&&panel.pan===pan)return;
     try{
       const label=view.draw(n,pan);
-      panel.label.textContent=label+(view.frames?' · Frame '+(n+1)+' / '+view.frames:'');
+      panel.label.textContent=label+(view.frames&&!view.exercises?' · Frame '+(n+1)+' / '+view.frames:'');
       panel.n=n;panel.pan=pan;
       panel.el.dataset.ready='';
     }catch{unavailable(panel);}
@@ -52,7 +53,7 @@ export async function showPair(root){
   function update(){
     for(const panel of panels)render(panel);
     scrub.value=String(frame);
-    clock.textContent=progress.checked?Math.round(100*frame/Math.max(1,last))+'%':(frame/fps).toFixed(2)+' s';
+    clock.textContent=panels.some(p=>p.view?.exercises)?'Step '+frame+' / '+last:progress.checked?Math.round(100*frame/Math.max(1,last))+'%':(frame/fps).toFixed(2)+' s';
     scrub.setAttribute('aria-valuetext',clock.textContent);
     for(const btn of steps)btn.disabled=btn.dataset.viewStep==='1'?frame===last:!frame;
   }
@@ -69,7 +70,7 @@ export async function showPair(root){
   };
   wipe.oninput=()=>{
     screens.style.setProperty('--wipe',wipe.value+'%');
-    wipe.setAttribute('aria-valuetext',wipe.value+'% Before');
+    wipe.setAttribute('aria-valuetext',wipe.value+(delta?'% Trial':'% Before'));
   };
   const dialog=document.createElement('dialog');
   dialog.className='pp pp-theater';
@@ -89,13 +90,23 @@ export async function showPair(root){
     expand.textContent='Expand';
     expand.focus({preventScroll:true});
   };
-  await Promise.all(panels.map(async panel=>{
+  await Promise.all(panels.map(async (panel,index)=>{
     const {el,canvas,task}=panel;
     canvas.addEventListener('webglcontextlost',()=>unavailable(panel),{once:true});
     try{
       const response=await fetch(el.dataset.viewFrame,{signal:task.signal,cache:'no-store',redirect:'error'});
       if(!response.ok)throw Error();
-      const view=await viewFrame(await response.json(),canvas,task.signal);
+      const payload=await response.json();
+      if(delta&&index===0){
+        const {key,index:i,value}=delta;
+        const {kind,data,plan,clip}=payload;
+        const target=kind==='level'?data:kind==='scene'?(i===undefined?plan:plan.shots[i]):(i===undefined?clip:clip.poses[i]);
+        if(!Object.hasOwn(target,key)||typeof target[key]!==typeof value)throw Error('Choose a valid setting.');
+        target[key]=value;
+      }
+      const view=delta&&payload.kind==='level'?
+        await (await import('./rehearse-level.js')).rehearse(payload,canvas,task.signal):
+        await viewFrame(payload,canvas,task.signal);
       if(task.signal.aborted)return;
       panel.view=view;
       render(panel);
@@ -115,11 +126,35 @@ export async function showPair(root){
   const timed=views.filter(v=>v.frames);
   if(!timed.length)return;
   fps=Math.max(...timed.map(v=>v.fps));
-  last=Math.max(...timed.map(v=>Math.ceil(v.frames*fps/v.fps)))-1;
+  const reset=()=>{
+    last=Math.max(...timed.map(v=>Math.ceil(v.frames*fps/v.fps)))-1;
+    play.disabled=last===0;
+    scrub.max=String(last);
+    frame=0;
+  };
+  reset();
   find('time').hidden=false;
-  play.disabled=last===0;
-  scrub.max=String(last);
-  find('mode').hidden=timed.length<2;
+
+
+  const exercise=timed[0].exercises;
+  find('mode').hidden=timed.length<2||!!exercise;
+  if(exercise){
+    const routes=find('route');
+    find('exercise').hidden=false;
+    for(const [i,label] of exercise.entries())routes.add(new Option(label,String(i)));
+    routes.disabled=exercise.length===1;
+    routes.onchange=()=>{
+      pause();
+      for(const panel of panels){
+        if(!panel.view)continue;
+        try{
+          panel.view.start(routes.selectedIndex);
+          panel.n=undefined;
+        }catch{unavailable(panel);}
+      }
+      reset();update();
+    };
+  }
   for(const btn of steps)btn.onclick=()=>{
     pause();
     frame=Math.max(0,Math.min(last,frame+Number(btn.dataset.viewStep)));

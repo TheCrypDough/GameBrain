@@ -300,3 +300,17 @@
 .pp .pp-vote p.prose { white-space:pre-wrap; font-size:1rem }
 .pp .pp-vote strong { color:var(--sea) }
 .pp .pp-vote small { overflow-wrap:anywhere; font-size:.9rem }
+
+.pp .pp-proof { display:flex; align-items:baseline; flex-wrap:wrap; column-gap:1rem; padding:.5rem 0; line-height:1.55 }
+.pp .pp-proof strong { flex-basis:100%; color:var(--sea); font-size:1.12rem }
+.pp .pp-proof small { flex-basis:100%; margin-top:.28rem; color:var(--muted); font-size:.91rem }
+.pp .pp-visual [data-view-exercise] select { display:block; margin:.3rem 0 .6rem; text-overflow:ellipsis; font-size:1rem }
+.pp .pp-visual [data-view-exercise] select:disabled { color:var(--ink); opacity:1 }
+.pp .pp-try [data-try-preview],.pp .pp-original { min-height:44px; display:inline-flex; align-items:center; color:var(--sea); font-weight:600 }
+.pp .pp-try [data-try-preview] { flex-basis:100% }
+.pp .pp-visual[data-view-trial] [data-view-clock] { font-size:.92rem; font-variant-numeric:tabular-nums }
+@container(max-width:340px){
+  .pp .pp-visual[data-view-trial] .pp-row { gap:.32rem }
+  .pp .pp-visual[data-view-trial] [data-view-clock] { font-size:.8rem }
+  .pp .pp-visual[data-view-trial] [data-view-play] { min-width:4.5rem }
+}

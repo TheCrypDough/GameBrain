@@ -1,11 +1,11 @@
 import {publicActing} from '../figure/stage-acting.mjs';
 import {publicSite} from '../figure/stage-site.mjs';
 import {publicShot,publicStyle} from '../figure/stage-style.mjs';
-import {places} from '../quest/track.mjs';
+import {options as questControls,places} from '../quest/track.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
 // Authenticated, picture-only material for a saved production comparison.
-// No cut, audio files, crew notes or playable state cross this boundary.
+// No cut, audio files, crew notes or saved player progress cross this boundary.
 export function pictureFor(store,row){
   const {kind,project,versionId,take}=row;
   if(kind==='drawing'){
@@ -23,7 +23,7 @@ export function pictureFor(store,row){
   if(kind!=='level')throw new StudioError('Choose a saved visual version.',404);
   const {data,genre}=store.levels.open(project,versionId);
   if(genre==='quest'){
-    const fields=['theme','points','roads','memory',...places];
+    const fields=['points','roads',...Object.keys(questControls),...places];
     return {kind,genre,data:Object.fromEntries(fields.map(k=>[k,data[k]]))};
   }
   if(genre==='life')return {kind,genre,data:{...data,title:'Household',nameA:'A',nameB:'B'}};
@@ -41,7 +41,17 @@ export function pictureRoute(owner,plan,piece,{store,request,response,query}){
   response.end(JSON.stringify(data));
 }
 
-export function together(link,[before,now],e){
+export function together(link,[before,now],e,view){
+  const choice=view.trial?view.meeting.option:null;
+  const first=choice?'Trial':'Before';
+  const trial=choice&&{...now,title:'Edit trial',detail:'One change',
+    href:now.href+'?trySetting='+[view.selected.id,before.id,now.id,choice.id].join('.')};
+  const delta=choice&&{index:choice.index,key:choice.key,value:choice.was};
+  const cue=choice?`<div class="pp-proof">
+    <strong>${e(choice.label)}</strong>
+    <span>Trial · ${e(choice.from)}</span><span>Now · ${e(choice.to)}</span>
+    <small>Both start from ${e(now.title)}. Only the trial uses this setting from Before.</small>
+  </div>`:'';
   const panel=(r,label)=>`<figure data-view-frame="${e(link+'/picture?work='+r.id)}">
     <figcaption><b>${label}</b><a href="${e(r.href)}" target="_blank" rel="noopener">${e(r.title)} ↗</a></figcaption>
     <div class="pp-monitor"><canvas role="img" aria-label="${label} · ${e(r.title)}"></canvas></div>
@@ -50,17 +60,21 @@ export function together(link,[before,now],e){
   </figure>`;
   const level=before.kind==='level'||now.kind==='level';
   const scene=before.kind==='scene'||now.kind==='scene';
-  return `<section class="pp-visual" data-views aria-label="Picture comparison">
+  return `<section class="pp-visual" data-views aria-label="Picture comparison"${choice?` data-view-trial="${e(JSON.stringify(delta))}"`:''}>
+    ${cue}
     <div class="pp-tools">
     <div class="pp-sides" role="group" aria-label="Pictures to show">
-      <button data-side="0" type="button" aria-pressed="false">Before</button>
+      <button data-side="0" type="button" aria-pressed="false">${first}</button>
       <button data-side="both" type="button" aria-pressed="true">Both</button>
       <button data-side="1" type="button" aria-pressed="false">Now</button>
       <button data-side="split" type="button" aria-pressed="false" hidden>Wipe</button>
     </div>
     <button type="button" data-view-expand hidden>Expand</button>
     </div>
-    <div class="pp-screens">${panel(before,'Before')}${panel(now,'Now')}</div>
+    <div class="pp-screens">${panel(trial||before,first)}${panel(now,'Now')}</div>
+    <label data-view-exercise hidden>Run the same exercise
+      <select data-view-route></select>
+    </label>
     <label data-view-mix hidden>Slide to compare
       <input type="range" min="0" max="100" step="1" value="50" data-view-wipe>
     </label>
@@ -75,7 +89,7 @@ export function together(link,[before,now],e){
       <label data-view-mode hidden><input type="checkbox" data-view-progress> Match progress instead of elapsed time</label>
     </div>
     <label data-view-pan hidden>Explore the platform level<input type="range" min="0" step="1" value="0" data-view-column></label>
-    <small class="pp-view-hint">${level?'Level layouts only. Open the original to play with your cast. ':''}${scene?'Open the scene for sound and lip sync.':''}</small>
+    <small class="pp-view-hint">${choice&&level?'Local rehearsal. The original saves and play history stay unchanged.':level?'Level layouts only. Open the original to play with your cast. ':''}${scene?'Open the scene for sound and lip sync.':''}</small>
     <p role="status" data-view-status></p>
   </section>`;
 }
