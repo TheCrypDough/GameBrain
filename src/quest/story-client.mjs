@@ -11,15 +11,43 @@ function add(box,tag,text){
   return node;
 }
 
-function compare(box,data,{lines}){
+function compare(box,data,{lines},origin,choices,describe){
   box.replaceChildren();
   const c=lines.interlude;
   function column(title,items){
     const col=document.createElement('section');
     add(col,'h4',title);
-    for(const [name,after,before] of items){
-      add(col,'b',name);add(col,'p',after);
-      if(before&&before!==after)add(col,'p','Currently · '+before).className='qr-old';
+    for(const [name,after,before,key] of items){
+      add(col,'b',name);
+      const proposed=add(col,'p',after);
+      let oldLine;
+      if(before!==undefined&&before!==after){
+        oldLine=add(col,'p','Currently · '+before);
+        oldLine.className='qr-old';
+      }
+      if(key&&before!==after){
+        const label=document.createElement('label'),check=document.createElement('input');
+        label.className='qr-check';
+        check.type='checkbox';check.dataset.qKeep=key;
+        const last=choices.get(key);
+        // Keep local rewrites by default. An explicit choice remains valid
+        // while the creator is still comparing the same pair of lines.
+        check.checked=last?.before===before?last.keep:before!==(origin?origin.lines[key]:initial[key]);
+        check.setAttribute('aria-label','Keep my line · '+title+' · '+name);
+        function showChoice(){
+          proposed.classList.toggle('qr-replaced',check.checked);
+          proposed.classList.toggle('qr-selected',!check.checked);
+          oldLine.classList.toggle('qr-retained',check.checked);
+          oldLine.classList.toggle('qr-selected',check.checked);
+          oldLine.textContent=(check.checked?'Keeping · ':'Currently · ')+before;
+        }
+        showChoice();
+        check.onchange=()=>{
+          choices.set(key,{before,keep:check.checked});
+          showChoice();describe();
+        };
+        label.append(check,'Keep my line');col.append(label);
+      }
     }
     box.append(col);
   }
@@ -31,18 +59,26 @@ function compare(box,data,{lines}){
   for(const [which,action,reply,keeper,exit] of [
     ['First path','first','replyA','aLine','echoA'],['Second path','second','replyB','bLine','echoB']
   ])column(which,[
-    ['Player chooses',lines[action],data[action]],['Reaction',c[reply],old?.[reply]],
-    ['Back at '+data.town,lines[keeper],data[keeper]],['Across '+data.gate,lines[exit],data[exit]]
+    ['Player chooses',lines[action],data[action],action],['Reaction',c[reply],old?.[reply]],
+    ['Back at '+data.town,lines[keeper],data[keeper],keeper],['Across '+data.gate,lines[exit],data[exit],exit]
   ]);
 }
 
 export function storyDesk({root,q,data,game,team,sync}){
   const start=JSON.parse(q('source').dataset.qSource),items=[];
+  const choices=new Map();
   let origin=start.origin,preview=start.proposed,cursor='start',undo;
   const select=q('picker'),find=q('find'),notice=q('notice');
   const pin=()=>origin?.pin??null;
   const sourceChanged=()=>!same(pin(),start.origin?.pin??null);
   const matches=()=>origin&&fields.every(k=>data[k]===origin.lines[k]);
+  function describe(){
+    const kept=q('content').querySelectorAll('[data-q-keep]:checked').length;
+    const changed=q('content').querySelectorAll('[data-q-keep]:not(:checked)').length;
+    const count=n=>n===1?'1 line':n+' lines';
+    const parts=[kept?'Keep '+count(kept)+' from the quest':'',changed?'Use '+count(changed)+' from the take':''];
+    q('result').textContent=parts.filter(Boolean).join(' · ')||'Both paths already match this take.';
+  }
   function update(){
     q('tower').textContent=data.tower;
     q('active').hidden=!data.interlude;
@@ -58,6 +94,16 @@ export function storyDesk({root,q,data,game,team,sync}){
         ref.append(origin.latest?' · Kept with this quest.':' · Earlier approval. Check the source before sharing. This quest keeps its own copy.');
       }else ref.textContent='No private Story Lab link travels with a quest file.';
     }
+    q('newer').hidden=!origin?.newer;
+    if(origin?.newer)q('newer').textContent=origin.pin.take===origin.newer.pin.take?
+      'Compare the new approval':'Compare with take '+origin.newer.version;
+    if(data.interlude&&origin?.passage){
+      const {revision,decision,start,end}=origin.passage;
+      q('origin').append(' ');
+      const chapter=add(q('origin'),'a','Follow this passage ↗');
+      chapter.href=root.dataset.project+'/manuscript/'+revision+'/progress?'+new URLSearchParams({decision,start,end});
+      chapter.target='_blank';chapter.rel='noopener';
+    }
     if(undo&&(!same(undo.after,data)||!same(undo.creditsAfter,team.selected())))undo=null;
     q('undo-story').hidden=!undo;
     q('diff').hidden=!preview;
@@ -66,11 +112,12 @@ export function storyDesk({root,q,data,game,team,sync}){
     q('candidate').textContent=label(preview);
     q('timing').textContent='The camera moves in on '+data.tower+'. Clue at frame '+c.reveal+' · control at '+c.handoff+
       ' ('+(c.handoff/24).toFixed(1)+' s at 24 fps).';
-    compare(q('content'),data,preview);
+    compare(q('content'),data,preview,origin,choices,describe);
+    describe();
     q('offer-line').textContent=q('offer').checked?'Replaces “'+data.offer+'”':'Keep “'+data.offer+'”';
   }
   function present(value){
-    preview=value;
+    choices.clear();preview=value;
     q('offer').checked=data.offer===initial.offer;
     notice.textContent='';
     update();
@@ -110,6 +157,11 @@ export function storyDesk({root,q,data,game,team,sync}){
     finally{find.disabled=false;}
   };
   select.onchange=()=>present(select.value===''?null:items[Number(select.value)]);
+  q('newer').onclick=()=>{
+    if(!origin?.newer)return;
+    select.value='';present(origin.newer);
+    q('candidate').tabIndex=-1;q('candidate').focus();
+  };
   q('offer').onchange=update;
   q('cancel').onclick=()=>{
     select.value='';present(null);(find.hidden?select:find).focus();
@@ -117,8 +169,12 @@ export function storyDesk({root,q,data,game,team,sync}){
   q('use').onclick=()=>{
     if(!preview)return;
     remember();
-    origin=preview;
-    Object.assign(data,structuredClone(preview.lines));
+    const kept=Array.from(q('content').querySelectorAll('[data-q-keep]:checked'),el=>el.dataset.qKeep);
+    const before=Object.fromEntries(kept.map(k=>[k,data[k]]));
+    const citation=origin?.passage;
+    const linked=origin?.newer===preview||same(origin?.pin,preview.pin);
+    origin=linked&&citation?{...preview,passage:citation}:preview;
+    Object.assign(data,structuredClone(preview.lines),before);
     if(q('offer').checked)data.offer=data.interlude.opening;
     team.protect?.([...fields,...(q('offer').checked?['offer']:[])]);
     finish('Both paths are in your draft. Try the opening, then save this quest to keep them.');
@@ -131,7 +187,7 @@ export function storyDesk({root,q,data,game,team,sync}){
   };
   q('undo-story').onclick=()=>{
     if(!undo)return;
-    origin=undo.origin;
+    origin=undo.origin;preview=null;select.value='';
     delete data.interlude;
     Object.assign(data,undo.before);
     team.changed(undo.credits,false);
@@ -147,6 +203,7 @@ export function storyDesk({root,q,data,game,team,sync}){
     }catch(e){notice.textContent=e.message;}
   };
   select.add(new Option('Choose a take',''));
+  if(location.hash==='#quest-opening')q('source').open=true;
   present(preview);
   return {pin,sourceChanged,update,imported(){
     origin=preview=undo=null;

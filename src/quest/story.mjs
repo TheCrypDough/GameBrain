@@ -51,11 +51,32 @@ export function questStories(db,lab){
     }
     return {items,before:candidates.length>8?candidates[7].seq:null};
   }
-  function origin(p,pin){
+  function source(p,pin){
     if(!pin)return null;
     const t=lab.open(p,pin.take);
     if(!t.reviews.some(r=>r.id===pin.review&&r.decision==='approve'))bad();
-    return summary(t,pin.review,lab.currentApproval(t,pin.review));
+    return t;
+  }
+  function origin(p,pin){
+    const t=source(p,pin);
+    return t?summary(t,pin.review,lab.currentApproval(t,pin.review)):null;
+  }
+  // Only the signed-in editor needs the citation and a new comparison.
+  // Keep old quests editable even if the writer moved the original passage.
+  function context(p,pin){
+    const t=source(p,pin);
+    const item=summary(t,pin.review,lab.currentApproval(t,pin.review));
+    if(t.passage){
+      const {decision,start,end,revision}=t.passage;
+      item.passage={decision,start,end,revision};
+    }
+    if(!item.latest){
+      const next=t.latest===t.id?t:lab.open(p,t.latest);
+      const approval=next.reviews[0]?.id;
+      if(['decision','start','end'].every(k=>t.passage?.[k]===next.passage?.[k])&&lab.currentApproval(next,approval))
+        item.newer=summary(next,approval);
+    }
+    return item;
   }
   // A saved adaptation can be edited after its source changes. Only a
   // fresh link needs a current approval. Copied words are never refreshed.
@@ -66,5 +87,5 @@ export function questStories(db,lab){
     if(JSON.stringify(t.lines.interlude)!==JSON.stringify(interlude))
       throw new StudioError('The opening no longer matches. Choose the scene again or remove its opening.',409);
   }
-  return {preview,choices,origin,verify};
+  return {preview,choices,origin,context,verify};
 }

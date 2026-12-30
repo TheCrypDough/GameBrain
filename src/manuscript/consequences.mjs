@@ -1,5 +1,6 @@
 // Read only what can be traced to a saved version. A mention of a name
 // or the same sentence elsewhere is never an adaptation or a dependency.
+import {questUses} from '../quest/dependencies.mjs';
 import {kinds,media} from './continuity.mjs';
 
 function paths(db,p,view){
@@ -129,6 +130,9 @@ export function traceConsequences(db,p,view){
   const cited=Map.groupBy(entries.filter(x=>x.revision),x=>x.revision);
   const orders=cited.size?outlines(db,p,cited):[];
   const passages=cited.size?production(db,p,cited):[];
+  const takes=passages.flatMap(item=>item.takes);
+  const quests=questUses(db,p,takes.map(t=>t.id));
+  for(const t of takes)t.quests=quests.get(t.id)??[];
   const ids=new Set([...cited.keys(),...orders.flatMap(x=>x.beats.map(s=>s.revision).filter(Boolean))]);
   const chapters=new Map();
   if(ids.size)for(const v of db.prepare(`SELECT v.id,v.title,v.version,

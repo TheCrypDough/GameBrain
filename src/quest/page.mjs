@@ -53,6 +53,7 @@ function storyPane({origin,proposed},base,e){
       <p data-q-origin></p>
       <div class="qr-row">
         <button data-q-play-cut class="ac-main">Play from the decision site</button>
+        <button type="button" data-q-newer hidden>Compare with a newer approval</button>
         <button data-q-drop>Remove opening &amp; reactions</button>
       </div>
       <p>The shortcut plays a route to this site with your maker and replaces the current playtest. Removing the opening leaves your choices, keeper and exit lines in place.</p>
@@ -67,10 +68,12 @@ function storyPane({origin,proposed},base,e){
     <section data-q-diff hidden>
       <h3 data-q-candidate></h3>
       <p data-q-timing></p>
+      <p>Compare both paths. Keep any of your lines. Local rewrites start checked. The opening, clue and reactions travel together.</p>
       <div data-q-content></div>
       <label class="qr-check"><input type="checkbox" data-q-offer> Use the opening as the keeper’s offer too</label>
       <p data-q-offer-line dir="auto"></p>
-      <p>Players get both paths, including the opening, clue and reactions. You can edit the keeper, actions and exit under People &amp; choices. Your notes, scene title, location and review stay in Studio.</p>
+      <p>You can edit the keeper, actions and exit under People &amp; choices. Notes, scene title, location and review stay in Studio.</p>
+      <p role="status" data-q-result></p>
       <div class="qr-row">
         <button data-q-use class="ac-main">Use these paths</button>
         <button data-q-cancel>Cancel</button>

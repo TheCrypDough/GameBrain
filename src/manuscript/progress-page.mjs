@@ -1,3 +1,4 @@
+import {gameLinks} from '../quest/links.mjs';
 import {adaptScript} from '../screenplay/page.mjs';
 
 export function progressUrl(base,pin){
@@ -58,6 +59,7 @@ function sceneRow(root,chapter,t,e){
       ${ready?`<a href="${url}/join">Join both paths</a>`:''}
       ${t.renders?`<a href="${url}">${count(t.renders,'scene render')}</a>`:''}
     </div>
+    ${gameLinks(root,t.quests,e,t.current)}
     ${t.cues.length?`<ul class="pg-list">${t.cues.map(c=>`<li><a href="${root}/story-lab/${c.id}/director-cue">
       Director · ${e(c.revision)} · F${c.frame} · Shot offset ${c.offset}</a>
       ${c.review!==t.current?'<small>Earlier approval</small>':''}</li>`).join('')}</ul>`:''}
