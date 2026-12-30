@@ -1933,6 +1933,11 @@ export function questionContext(base, post) {
     const path=challengePath(post.studio_work.slice('connection.'.length),token);
     return `<a class="lc-reference" href="${e(base+path)}">Story connection · v${post.work_version}</a>`+discussionContext(base,post);
   }
+  if(post.pitch_path&&post.studio_work?.startsWith('pitch.')){
+    const token=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
+    const path=post.pitch_path+'&discussion='+token+'#audience-team';
+    return `<a class="lc-reference" href="${e(base+path)}">First audience · Draft ${post.work_version}</a>`+discussionContext(base,post);
+  }
   if(post.improvement_path&&post.studio_work?.startsWith('improve.')){
     const token=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
     const path=post.improvement_path+'?discussion='+token+'#test-'+post.studio_work.slice(8);

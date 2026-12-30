@@ -1,3 +1,4 @@
+import {audienceTeam} from './audience-team.mjs';
 import {formats} from './plan.mjs';
 import {startingAngles} from './audiences.mjs';
 import {campaignLimits} from '../campaign-brief.mjs';
@@ -10,7 +11,7 @@ function textOf(entry,e){
   return `<dl class="au-copy">${fields.map(key=>`<div><dt>${names[key]}</dt><dd>${e(entry[key])}</dd></div>`).join('')}</dl>`;
 }
 
-function transfer({link,row,target,audience:desk},e){
+function transfer({link,row,target,project,audience:desk},e){
   const {active,draft,previous,attached,current,head}=desk;
   const root='/studio/projects/'+target.id,path=root+'/marketing';
   const form=(action,label)=>`<form data-au-transfer method="post" action="${link}/campaign">
@@ -26,6 +27,8 @@ function transfer({link,row,target,audience:desk},e){
       <a href="${path}#campaign-brief">Open Marketing ↗</a></div>
     <p>${row.project?'Linked project':'This project'} · <a href="${root}"><bdi>${e(target.title)}</bdi></a>
       ${active?' · Brief v'+active.version:' · No active brief'}</p>
+    ${desk.credits.length?`<nav class="pp-links" aria-label="Suggestions used">${desk.credits.map(c=>
+      `<a href="${e('/studio/projects/'+project.id+c.link)}">${e(c.author)} · Draft ${c.version} ↗</a>`).join('')}</nav>`:''}
     ${draft?`<div class="au-compare">
       <div><h3>${attached?'In use':'Selected'} · Draft ${draft.version}</h3>${textOf(draft,e)}</div>
       ${!attached&&active?`<div><h3>In use · Brief v${active.version}</h3>${textOf(active,e)}</div>`:
@@ -61,6 +64,7 @@ function composer({row,here,next,audience:{draft,head,current}},e){
       <div class="au-status" role="status" data-au-status></div>
       ${fields.map((key,i)=>`<label><span><b>${i+1}</b>${names[key]}</span>
         <textarea name="${key}" rows="${i===1?4:3}" required maxlength="${campaignLimits[key]}" placeholder="${e(examples[key])}">${e(draft?.[key]??'')}</textarea>
+        <small class="au-status" data-au-credit="${key}"></small>
       </label>`).join('')}
       <div class="pp-row"><button class="action" type="submit">Save private draft</button>
         <a href="#campaign">Campaign brief ↓</a></div>
@@ -90,6 +94,7 @@ export function audiencePage(view,e){
     <nav class="pp-links" aria-label="Audience navigation">
       <a href="/studio/projects/${project.id}#pieces">← Production home</a><a href="${link}">Plan v${saved.version}</a>
       <a href="${link}#observations">Test log</a>
+      ${view.audience.review?'<a href="#audience-team">Audience team</a>':''}
       ${view.audience.drafts.length?'<a href="#audience-drafts">Saved drafts</a>':''}
       ${current?'':`<a href="${base}">Open current plan</a>`}
     </nav>
@@ -100,6 +105,7 @@ export function audiencePage(view,e){
     <div class="au-layout">
       ${side(view,e)}<div class="au-work">
         ${composer(view,e)}
+        ${audienceTeam(view,e)}
         ${transfer(view,e)}
       </div>
     </div>

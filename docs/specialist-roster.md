@@ -405,6 +405,10 @@ Genre lenses specify what the specialists should check. They can be composed wit
 
 Studio can run these as an evidence review for one saved revision. Two local judge roles receive the same packet in separate model calls. The Improvement Council receives both readings and feedback for that revision and proposes work under the existing scope. A creator can adopt an option as a draft while retaining the authority to accept the revision. [Revision review evidence](first-release.md#revision-review-councils)
 
+## Invite the audience team
+
+Any of the 15 production formats can ask three independent marketing specialists about a saved draft in **First audience**. The Audience Researcher proposes who might care. The Positioning Strategist offers an invitation. The Campaign Analyst proposes a way to challenge the idea. Each can receive a separate question with the same optional draft. The creator chooses which fields to keep. Saving preserves the previous draft, and using the campaign remains a separate action.
+
 ## First handoff proposal
 
 The Producer turns an idea into a draft mission grounded in the GDD and asks the creator to approve its scope. The Game Systems Designer defines one testable player loop. The Engine Engineer makes a real change on the selected engine and produces a playable build or a build reference with evidence. QA reviews that exact revision. The Release Lead makes a listing draft from the build the creator accepts. A player's version-bound note can then become the next mission.

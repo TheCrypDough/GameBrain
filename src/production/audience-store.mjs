@@ -1,3 +1,4 @@
+import {creditKeys,pitchReview,pitchCredits,pitchPost,readCredits,saveCredits} from './audience-review.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {campaignLimits,currentCampaign,replaceCampaign} from '../campaign-brief.mjs';
 
@@ -41,20 +42,24 @@ export function audiences(db,write,{row,id,latestId,shape,field}){
   function handoff(p,version){
     return db.prepare('SELECT study,previous FROM audience_handoff WHERE project_id=? AND version=?').get(p,version);
   }
-  function open(owner,output,chosen=null){
+  function open(owner,output,chosen=null,thread=null){
     const item=row(owner,output),drafts=history(item);
     const head=drafts[0]??null;
     const key=chosen??(head?.output_id===output?head.id:null);
     const draft=key===null?null:find(item,key);
+    if(thread!==null&&draft?.output_id!==output)unknown();
     const target=item.project??owner;
     const active=currentCampaign(db,target);
     const using=active&&handoff(target,active.version);
     return {drafts,head,draft,target,active,current:latestId(owner)===item.plan_id,
+      post:draft?.output_id===output?pitchPost(db,owner,draft.id,thread):null,
+      credits:draft?pitchCredits(db,owner,draft.id):[],
       attached:!!draft&&using?.study===draft.id,
       previous:using?.previous&&draft?.id===using.study?JSON.parse(using.previous):null};
   }
   function save(owner,output,data){
-    shape(data,['id','prior','source','audience','positioning','goal']);
+    shape(data,['id','prior','source','audience','positioning','goal',...creditKeys]);
+    const credits=readCredits(data,id);
     const key=id(data.id);
     const prior=data.prior===''?null:id(data.prior),source=data.source===''?null:id(data.source);
     const text=Object.fromEntries(Object.entries(campaignLimits).map(([key,max])=>[key,field(data[key],key,max)]));
@@ -64,6 +69,8 @@ export function audiences(db,write,{row,id,latestId,shape,field}){
       if(existing){
         if(existing.output_id!==output||existing.prior!==prior||existing.source!==source||
           Object.keys(text).some(k=>existing[k]!==text[k]))stale();
+        const used=pitchCredits(db,owner,key);
+        if(used.length!==credits.size||used.some(r=>credits.get(r.field)!==r.task))stale();
         return key;
       }
       if(latestId(owner)!==item.plan_id)stale();
@@ -74,6 +81,7 @@ export function audiences(db,write,{row,id,latestId,shape,field}){
         (id,output_id,lineage,version,prior,source,audience,positioning,goal,created_at)
         VALUES (?,?,?,?,?,?,?,?,?,?)`).run(key,output,item.lineage,(head?.version??0)+1,prior,source,
         text.audience,text.positioning,text.goal,new Date().toISOString());
+      saveCredits(db,owner,key,source,credits,text);
       return key;
     });
   }
@@ -106,5 +114,5 @@ export function audiences(db,write,{row,id,latestId,shape,field}){
       JOIN audience_study a ON a.id=h.study JOIN production_output o ON o.id=a.output_id
       JOIN production_plan p ON p.id=o.plan_id WHERE b.project_id=?`).get(target);
   }
-  return {open,save,use,origin};
+  return {open,save,use,origin,review:(owner,key)=>pitchReview(db,owner,key)};
 }

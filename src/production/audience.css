@@ -47,3 +47,21 @@
   .pp.au .au-angles button { padding:6px 8px }
   .pp.au header { margin-block:.65rem 1rem; padding-block:.9rem }
 }
+
+
+.pp.au .au-team { scroll-margin-top:1.2rem }
+.pp.au .au-team summary,.pp.au .au-team a { min-height:44px; line-height:1.5; padding-block:.65rem; font-size:.97rem }
+.pp.au .au-team .au-invite { margin-top:.8rem; border-top:1px solid var(--rule) }
+.pp.au .au-team .au-invite>a { display:inline-flex; align-items:center }
+.pp.au .au-team fieldset { border:0; padding:0; margin:1.1rem 0 .7rem; min-width:0 }
+.pp.au .au-team legend { font-weight:600; margin-bottom:.4rem }
+.pp.au .au-team label { display:flex; align-items:flex-start; gap:.8rem; min-height:44px; cursor:pointer; margin:0; padding:.72rem 0; border-bottom:1px solid var(--rule) }
+.pp.au .au-team label input { flex:none; width:1.18rem; height:1.18rem; margin:.12rem 0 0; accent-color:var(--sea) }
+.pp.au .au-team label span { display:block; font-size:1rem; margin:0; line-height:1.45 }
+.pp.au .au-team label strong { display:block; color:var(--sea) }
+.pp.au .au-team button { margin-top:.4rem }
+.pp.au .au-team .au-reply { border-left:2px solid var(--sea); padding-left:clamp(.8rem,2vw,1.2rem); margin:1.35rem 0 }
+.pp.au .au-team .au-reply h3 { margin:0; font-size:1.06rem }
+.pp.au .au-team .au-reply .au-reason { color:var(--muted); font-size:.94rem }
+.pp.au .au-team .au-words { white-space:pre-wrap; overflow-wrap:anywhere }
+.pp.au .au-team [data-au-dirty] { color:var(--accent) }

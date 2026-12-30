@@ -40,6 +40,7 @@ import {choiceFilmSchema} from './story-lab/film-choice.mjs';
 import {outlineSchema} from './manuscript/outline-store.mjs';
 import {screenplayPlaySchema} from './screenplay/play.mjs';
 import {editRehearsalSchema} from './joins/review.mjs';
+import {pitchSchema} from './production/audience-review.mjs';
 import {productionAudienceSchema} from './production/audience-store.mjs';
 import {writingDirectionSchema} from './manuscript/direction-credit.mjs';
 import {joinSchema} from './joins/store.mjs';
@@ -403,7 +404,7 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 249;
+export const studioSchemaVersion = 250;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -700,6 +701,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 246) db.exec(editRehearsalSchema);
       if (version <= 247) db.exec(writingDirectionSchema);
       if (version <= 248) db.exec(productionAudienceSchema);
+      if (version <= 249) db.exec(pitchSchema);
     });
   } catch (error) {
     db.close();
@@ -1826,6 +1828,11 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
             JOIN production_output o ON o.id=n.output_id JOIN production_plan pl ON pl.id=o.plan_id
             WHERE pl.project_id=item.project_id AND pl.version=item.version AND n.id=substr(item.subject,9)
           ) END AS improvement_path,
+          CASE WHEN item.subject GLOB 'pitch.*' THEN (
+            SELECT '/production/'||pl.id||'/'||o.id||'/audience?draft='||a.id FROM audience_study a
+            JOIN production_output o ON o.id=a.output_id JOIN production_plan pl ON pl.id=o.plan_id
+            WHERE pl.project_id=item.project_id AND a.version=item.version AND a.id=substr(item.subject,7)
+          ) END AS pitch_path,
           CASE WHEN posts.kind = 'question' AND first.input ->> '$.canvasQuestion.delegate' = 'custom'
             THEN json_object('lead', first.input ->> '$.specialistWork.roleId',
               'people', json_extract(first.input, '$.specialistWork.crew'),

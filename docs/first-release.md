@@ -6764,7 +6764,11 @@ From a piece in **Production plan**, choose **First audience** before the first 
 
 **Campaign brief** compares your selection with the campaign for the named project. **Use Draft** or **Replace active brief** deliberately transfers the three saved answers. If several pieces use the same project they share its one active campaign. A linked project has a separate campaign. Follow the source link in **Marketing** to reopen a transferred pitch. Where a previous brief exists, restore it from the active draft while it is still current. Stale pages cannot overwrite a newer campaign. Saving and switching do not start a mission, post material or contact anyone.
 
-Back up your Studio before upgrading. Schema 249 stores the private drafts and campaign switches. Reopen a pre-upgrade backup with its matching client if you need to roll back.
+Open **Audience team** for a saved draft. Pick any of the Audience Researcher, Positioning Strategist and Campaign Analyst. The invitation starts with the format and questions. Include the saved answers only if you want to share those words. Preview the request and choose **Draft mission**, or **Start mission · YOLO** under that project setting. Canvas can change the models. The request belongs to the production project, even for a linked piece.
+
+Check the replies on that exact draft. A structured suggestion offers one edit. Try several, undo one, or write your own. When you save an unchanged suggestion, the new draft links back to its contributor and the original conversation. Editing the field removes that credit. Custom questions, shared prompts and replies without a valid edit stay readable as advice. A suggestion is a hypothesis to test. It cannot authorize a campaign.
+
+Back up your Studio before upgrading. Schema 249 stores the private drafts and campaign switches. Schema 250 adds source credits for chosen answers. Reopen a pre-upgrade backup with its matching client if you need to roll back.
 
 ### Compare a retest
 

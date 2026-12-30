@@ -2407,7 +2407,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const productionMatch = path.match(productionRoute);
         if(productionMatch){
           back='/studio/projects/'+productionMatch[1]+'/production';
-          return await serveProduction(productionMatch,{store,request,response,query:url.searchParams,formData,redirect,page,
+          return await serveProduction(productionMatch,{store,runner,request,response,query:url.searchParams,formData,redirect,page,
             render:productionPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
