@@ -1,5 +1,6 @@
 import {startLine} from '../figure/stage-capture.mjs';
-import {wave,hz} from '../sound-edit/mix.mjs';
+import {projectReadings} from './reply-sources.mjs';
+import {voiceWave,hz,maxTime} from '../sound-edit/mix.mjs';
 import {priceHint,replies,response,singleLine} from './replies.mjs';
 
 // The editable range is in hundredths of a second. Keep the final
@@ -37,7 +38,7 @@ function waveform(pcm,width){
   return bars.map(v=>v/peak);
 }
 
-export function replyBooth({root,q,game,monitor,budget,assign,feedback,pause}){
+export function replyBooth({root,q,game,monitor,budget,assign,feedback,pause,origin}){
   const dialog=q('studio');
   if(!dialog)return;
   const trigger=q('booth'),script=q('try-face').closest('.qr-reading');
@@ -49,9 +50,21 @@ export function replyBooth({root,q,game,monitor,budget,assign,feedback,pause}){
   const base=root.dataset.project;
   let session,take,saving=false,cue,words,edge,playing=false;
   let first=0,last=0,limit=0,bars,frame;
+  let borrowing=false,source;
+  const library=q('library');
+  const voices=projectReadings({q,base,origin,report,words:()=>words,
+    receive(pcm,receipt,old){
+      source=receipt;
+      const note=pcm.length===hz*60?'First 60 seconds. ':'';
+      finish(pcm,note+'Select the line and check the performance. The original stays pinned.');
+      if(old&&old.end<=pcm.length)select(old.start/step,Math.ceil(old.end/step));
+    }
+  });
 
   function mode(){
-    q('mic-ready').hidden=!!take||!!session;
+    q('mic-ready').hidden=borrowing||!!take||!!session;
+    q('borrow').hidden=!borrowing||!!take;
+    redo.textContent=borrowing?'Back to list':'Discard';
     q('mic-live').hidden=!session;
     q('take').hidden=!take;
     exit.disabled=!!session||saving||!!take;
@@ -79,11 +92,11 @@ export function replyBooth({root,q,game,monitor,budget,assign,feedback,pause}){
     if(field!==from)from.value=(a/100).toFixed(2);
     if(field!==to)to.value=(b/100).toFixed(2);
     const [lo,hi]=bounds(),length=hi-lo;
-    const short=length<hz/10;
+    const short=length<hz/10,long=length>maxTime*hz;
     const fits=length<=budget();
-    q('length').textContent=short?'Use at least 0.10 s':(length/hz).toFixed(2)+' s'+
+    q('length').textContent=long?'Select 30 s or less':short?'Use at least 0.10 s':(length/hz).toFixed(2)+' s'+
       (fits?'':' · '+(Math.floor(budget()/step)/100).toFixed(2)+' s available');
-    hear.disabled=file.disabled=saving||short;
+    hear.disabled=file.disabled=saving||short||long;
     keep.disabled=saving||short||!fits;
     trim.disabled=saving;
     full.disabled=saving||a===0&&b===limit;
@@ -140,14 +153,16 @@ export function replyBooth({root,q,game,monitor,budget,assign,feedback,pause}){
       from.max=to.max=(limit/100).toFixed(2);
     }
     mode();report(notice);
-    if(dialog.open)(take?hear:start).focus();
+    if(dialog.open)(take?(hear.disabled?from:hear):start).focus();
   }
   function prompt(){
     const {role,words:text}=response(game,cue);
     return {name:game[role],text:text.trim()};
   }
-  trigger.onclick=()=>{
-    if(dialog.open||root.inert)return;
+  function begin(fromLibrary){
+    if(dialog.open||root.inert||saving||take||session)return;
+    borrowing=fromLibrary;source=null;
+    if(document.hidden)return;
     cue=q('cue').value;
     if(!singleLine(game,cue)){feedback(priceHint);q('share-price').focus();return;}
     const {name,text}=prompt();
@@ -156,10 +171,13 @@ export function replyBooth({root,q,game,monitor,budget,assign,feedback,pause}){
     pause();monitor.stop();
     q('script').append(script);
     mode();report('Record a new take for '+name+'.');
-    dialog.showModal();start.focus();
-  };
+    dialog.showModal();
+    if(borrowing)voices.show();else start.focus();
+  }
+  trigger.onclick=()=>begin(false);
+  library.onclick=()=>begin(true);
   start.onclick=()=>{
-    if(session||take||saving||!dialog.open)return;
+    if(borrowing||session||take||saving||!dialog.open)return;
     q('input-level').value=0;q('mic-time').textContent='';
     stop.textContent='Cancel';
     session=startLine({report,finish,
@@ -173,8 +191,7 @@ export function replyBooth({root,q,game,monitor,budget,assign,feedback,pause}){
   stop.onclick=()=>session?.stop();
   function selection(){
     const pcm=take.subarray(...bounds());
-    const mono=Float32Array.from(pcm,n=>n/32768);
-    return wave({L:mono,R:mono});
+    return voiceWave(pcm);
   }
   hear.onclick=async()=>{
     if(playing){quiet();return;}
@@ -204,7 +221,9 @@ export function replyBooth({root,q,game,monitor,budget,assign,feedback,pause}){
   redo.onclick=()=>{
     if(saving)return;
     quiet();take=bars=null;
-    mode();report('Take discarded. Your earlier assignment is unchanged.');start.focus();
+    source=null;mode();
+    report(borrowing?'Choose another recording. Your draft is unchanged.':'Take discarded. Your earlier assignment is unchanged.');
+    (borrowing?q('readings'):start).focus();
   };
   keep.onclick=async()=>{
     if(!take||saving||!title.reportValidity())return;
@@ -214,12 +233,19 @@ export function replyBooth({root,q,game,monitor,budget,assign,feedback,pause}){
     if(!name){report('Name the take first.');title.focus();return;}
     const same=()=>q('cue').value===cue&&singleLine(game,cue)&&prompt().text===words;
     if(!same()){report('The reply changed. Download the WAV and reopen the line.');return;}
-    const body=new FormData();
-    body.append('title',name);
-    body.append('mix',new Blob([selection()],{type:'audio/wav'}),'voice.wav');
+    let body,url;
+    if(source){
+      url=base+'/levels?replyAudio=keep';
+      body=new URLSearchParams({...source,title:name,line:words,start:lo,end:hi});
+    }else{
+      url=base+'/content/sounds/edit/pin';
+      body=new FormData();
+      body.append('title',name);
+      body.append('mix',new Blob([selection()],{type:'audio/wav'}),'voice.wav');
+    }
     quiet();saving=true;mode();report('Pinning this take to your project…');
     try{
-      const res=await fetch(base+'/content/sounds/edit/pin',{method:'POST',redirect:'error',headers:{accept:'application/json'},body});
+      const res=await fetch(url,{method:'POST',redirect:'error',headers:{accept:'application/json'},body});
       const result=await res.json();
       if(!res.ok||typeof result.versionId!=='string'){
         report(result.error||'Check the take name and try again.');return;
@@ -232,15 +258,15 @@ export function replyBooth({root,q,game,monitor,budget,assign,feedback,pause}){
     }catch{report('Could not confirm the save. Retry with the same name or download the WAV.');}
     finally{saving=false;mode();}
   };
-  exit.onclick=()=>dialog.close();
+  exit.onclick=()=>{voices.cancel();dialog.close();};
   dialog.oncancel=e=>{
-    if(!session&&!take&&!saving)return;
+    if(!session&&!take&&!saving){voices.cancel();return;}
     e.preventDefault();
     if(session)session.stop();
-    else if(!saving){quiet();report('Keep or discard this take before closing.');}
+    else if(!saving){quiet();report(borrowing?'Choose Back to list to leave this recording.':'Keep or discard this take before closing.');}
   };
   dialog.onclose=()=>{
-    quiet();q('read-team').before(script);trigger.focus();
+    voices.cancel();quiet();q('read-team').before(script);(borrowing?library:trigger).focus();
   };
   window.addEventListener('beforeunload',e=>{
     if(session||take||saving){e.preventDefault();e.returnValue=true;}
@@ -249,7 +275,7 @@ export function replyBooth({root,q,game,monitor,budget,assign,feedback,pause}){
     if(document.hidden&&dialog.open){session?.stop('Input stopped when you left the tab.');quiet();}
   });
   window.addEventListener('pagehide',e=>{
-    session?.end('Input interrupted.');quiet();
+    voices.cancel();session?.end('Input interrupted.');quiet();
     if(!e.persisted)take=bars=null;
   });
 }

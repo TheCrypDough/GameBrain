@@ -5,6 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { rehearsalLibrary } from './cast/rehearsal-library.mjs';
 import { streetLibrary } from './street/library.mjs';
 import { cameraLibrary } from './moves/store.mjs';
+import {voiceExcerpts} from './sound-edit/voice-excerpt.mjs';
 import { recordingEdits } from './edits/store.mjs';
 import { movieStills } from './frame-notes/stills.mjs';
 import {levelScenery} from './levels/scenery-store.mjs';
@@ -423,6 +424,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     street:streetLibrary(db,write,saveVersion,pinVersion),
     moves: cameraLibrary(db,write,project,saveVersion,pinVersion),
     edits: recordingEdits(db,write,project,saveVersion,pinVersion),
+    voiceExcerpts:voiceExcerpts(db,write,saveVersion,pinVersion),
     stills: movieStills(db,write,saveVersion,pinVersion),
     levelSets: levelScenery(db,write,saveVersion,pinVersion),
     sheets: frameSheets(db,write,project,saveVersion,pinVersion),
