@@ -93,7 +93,7 @@ function guideTeam({people,jobs,checks},base,study){
       ask.type='button';
       const result=node('small');
       result.setAttribute('aria-live','polite');
-      const line=cue.mark+'. '+cue.question;
+      const line=cue.draft??cue.mark+'. '+cue.question;
       ask.onclick=()=>{
         create();
         const current=edited?question.value:'';
@@ -111,7 +111,38 @@ function guideTeam({people,jobs,checks},base,study){
         wrap.open=true;
         question.focus();
       };
-      spot.replaceChildren(mark,node('p',cue.hint),ask,result);
+      const trial=cue.trial;
+      spot.replaceChildren();
+      if(trial?.before){
+        const comparing=!!trial.changed;
+        const list=node('dl');list.className='gb-test-runs';
+        const row=(letter,value)=>{
+          list.append(node('dt',letter),node('dd',value));
+        };
+        row('A',trial.before);
+        if(comparing)row('B',trial.now);
+        spot.append(node('strong',comparing?'Compare readings':'Reading A held in this tab'),list);
+        if(comparing){
+          const changes=trial.changed;
+          if(changes.length>1){
+            const box=node('details');
+            box.append(node('summary',changes.length+' listed controls changed'));
+            for(const entry of changes)box.append(node('small',entry));
+            spot.append(box);
+          }else spot.append(node('small',changes[0]??'No change in the listed controls. Check other conditions and inputs.'));
+        }else spot.append(node('small','Close Guide, try another run and reopen Guide to compare.'));
+      }else spot.append(mark);
+      spot.append(node('p',cue.hint),ask);
+      if(trial){
+        const button=node('button',trial.before?'Clear A':'Hold reading A');
+        button.type='button';button.className='gb-pin-reading';
+        button.onclick=()=>{
+          recommend(trial.toggle());
+          (spot.querySelector('.gb-pin-reading')||spot.querySelector('button')).focus();
+        };
+        spot.append(button);
+      }
+      spot.append(result);
       spot.hidden=false;
     }
     main.addEventListener('gamebrain:guide',()=>{

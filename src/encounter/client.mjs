@@ -17,7 +17,7 @@ const choices={...options,signal:['Guard cue',Object.keys(signals)]};
 playSettings(root,data,choices,[
   ['Tell','creature glow pose'],['60 fps (+30 warning frames in round 1)','warning impact guard recovery'],
   ['Challenge','pattern goal signal']
-],()=>game.readout());
+],()=>game.readout(),'combat');
 
 // This silent, separate first round never issues an input, opens a mic,
 // records a playtest or changes the position of the real player.

@@ -55,7 +55,7 @@ box('undo').onclick=()=>back(undo,redo);
 playSettings(root,data,options,[
   ['Island','seed biome relief canopy'],['Materials','paving masonry'],
   ['Streaming','horizon budget'],['Traversal','rise drop']
-],()=>game.readout());
+],()=>game.readout(),'voxel');
 box('redo').onclick=()=>back(redo,undo);
 for(const field of fields){
   const key=field.dataset.vxOption;

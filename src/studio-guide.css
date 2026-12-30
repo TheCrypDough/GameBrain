@@ -111,6 +111,11 @@ body > .gb-coach[data-dock=off] { display: flex; margin: 0 auto 16px; }
 .gb-tutor .gb-moment strong { font-size:.94rem; color:#b2efd3 }
 .gb-tutor .gb-moment p { line-height:1.48; margin:5px 0 10px; font-size:.94rem }
 .gb-tutor .gb-moment button { min-height:44px; max-width:100%; white-space:normal }
+.gb-tutor .gb-moment .gb-pin-reading { background:transparent; border-color:transparent; text-decoration:underline; text-underline-offset:4px; color:var(--accent) }
+.gb-tutor .gb-test-runs { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px 10px; margin:10px 0; font-variant-numeric:tabular-nums }
+.gb-tutor .gb-test-runs dt { align-self:start; min-width:22px; text-align:center; border:1px solid var(--edge,#526660); border-radius:5px; color:#b2efd3; font-weight:700 }
+.gb-tutor .gb-test-runs dd { margin:0; line-height:1.45; font-size:.93rem }
+.gb-tutor .gb-moment summary { padding:10px 0; min-height:44px; color:var(--accent); cursor:pointer }
 .gb-tutor .gb-moment small:not(:empty) { display:block; margin-top:8px }
 .gb-tutor .gb-specialist { border-block:1px solid #475450; margin-top:14px }
 .gb-tutor .gb-specialist summary { min-height:44px; padding-block:11px; font-size:.96rem; color:var(--accent); cursor:pointer }

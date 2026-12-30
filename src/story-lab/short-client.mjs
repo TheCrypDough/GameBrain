@@ -71,6 +71,7 @@ const start=document.querySelector('[data-choice-start]');
 const original=start&&JSON.parse(start.dataset.choiceStart);
 const untouched=()=>original&&Object.keys(original).every(key=>at(key).value===at(key).defaultValue)&&
   [1,2,3].every(n=>!at('notes'+n).value);
+form.closest('main')?.addEventListener('gamebrain:guide',player.stop);
 coachMoment(form,()=>{
   if(monitor.querySelector('[data-film-player]').hidden||!loaded)return;
   const shot=player.shot(),frame=player.frame();
