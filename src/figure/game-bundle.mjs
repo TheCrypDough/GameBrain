@@ -33,7 +33,7 @@ const modules=new Map([
     ['range/'+name+'.mjs',new URL('../range/'+name+'.mjs',import.meta.url)]),
   ...['offline','play','art','track','physics','crossing'].map(name=>
     ['patrol/'+name+'.mjs',new URL('../patrol/'+name+'.mjs',import.meta.url)]),
-  ...['offline','play','play-loop','film','cue-player','watch','crossing','tile-grid','art','track','physics','player-drawing'].map(name=>
+  ...['offline','play','play-loop','film','cue-player','hint-player','watch','crossing','tile-grid','art','track','physics','player-drawing'].map(name=>
     ['levels/'+name+'.mjs',new URL('../levels/'+name+'.mjs',import.meta.url)]),
   ...['offline','play','paint','player','rival','rules','sounds','live-sound'].map(name=>
     ['encounter/'+name+'.mjs',new URL('../encounter/'+name+'.mjs',import.meta.url)]),

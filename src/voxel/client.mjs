@@ -15,7 +15,7 @@ const status=el('status'),idle=status.textContent;
 const initial=JSON.stringify(data);
 const undo=[],redo=[];
 const team=directTeam({root,data,saved:credits,offers,refresh:()=>{undo.length=redo.length=0;sync();}});
-const dirty=()=>initial!==JSON.stringify(data)||team.dirty()||root.hasAttribute('data-sounds-changed');
+const dirty=()=>initial!==JSON.stringify(data)||team.dirty()||root.matches('[data-sounds-changed],[data-hints-changed]');
 
 function fail(issue){el('error').textContent=issue;}
 function display(){

@@ -12,12 +12,12 @@ import {levelModel} from './scenery-route.mjs';
 import {levelContent} from './page.mjs';
 import {levelKind,genreOf} from './kinds.mjs';
 
-export async function platformHTML(settings,art=null,sounds=null){
+export async function platformHTML(settings,art=null,sounds=null,playHints=[]){
   const {readLevel,problem,layout,player}=levelKind(genreOf(settings));
   const data=readLevel(settings);
   const issue=problem(layout(data));
   if(issue)throw new StudioError(issue,409);
-  return standalone(player,escape=>levelContent({view:{data,art,sounds},portable:true},escape),genreOf(data));
+  return standalone(player,escape=>levelContent({view:{data,art,sounds,playHints},portable:true},escape),genreOf(data));
 }
 
 // Open a new level with the held and moving actions linked to the same
@@ -53,10 +53,10 @@ export async function serveLevel([,p,id,action,before],tools){
     const take=book.open(p,id);
     const art=await gameArt(store,p,take.actor,tools.libraryFiles);
     const sounds=await gameSounds(store,p,take,tools.libraryFiles,check);
-    return downloadCourse(response,{...take,art,sounds},await platformHTML(take.data,art,sounds),check);
+    return downloadCourse(response,{...take,art,sounds},await platformHTML(take.data,art,sounds,take.playHints),check);
   }
   if(action)return releaseGame(p,id,action,tools,{game:async saved=>platformHTML(saved.data,
-    await gameArt(store,p,saved.actor,tools.libraryFiles),await gameSounds(store,p,saved,tools.libraryFiles,check)),book,filename:'GameBrain-level.html'});
+    await gameArt(store,p,saved.actor,tools.libraryFiles),await gameSounds(store,p,saved,tools.libraryFiles,check),saved.playHints),book,filename:'GameBrain-level.html'});
   if(request.method==='GET'){
     if(before)return reply(response,book.page(p,Number(before)));
     const start=pitch?levelStart(store.studioIdea(p),project.media):null;
@@ -79,7 +79,7 @@ export async function serveLevel([,p,id,action,before],tools){
     return page(response,render({project,view}));
   }
   if(request.method!=='POST'||id||before)throw new StudioError('Save a draft in Level Studio.',405);
-  const {data}=await formData(request,32768,['data']);
+  const {data}=await formData(request,49152,['data']);
   let body;
   try{body=JSON.parse(data);}catch{throw new StudioError('Check the level settings.');}
   if(body?.actor)await gameArt(store,p,readActor(p,genreOf(body.data),body.actor,store.cels,store.lightTakes),tools.libraryFiles);

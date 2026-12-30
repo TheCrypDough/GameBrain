@@ -17,7 +17,7 @@ var sounds
 
 func _ready() -> void:
     data = JSON.parse_string(FileAccess.get_file_as_string("res://course.json"))
-    if data.has("sounds"):
+    if data.has("sounds") or data.has("playHints"):
         sounds = load("res://ActionSounds.gd").new()
         sounds.kind = "stealth" if data.has("tokens") else "scroll"
         add_child(sounds)

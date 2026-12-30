@@ -16,7 +16,7 @@ const el=key=>root.querySelector('[data-lv-'+key+']');
 const status=el('status'),idle=status.textContent;
 const team=directTeam({root,data,saved:credits,offers,refresh:sync});
 const initial=JSON.stringify(data);
-const dirty=()=>initial!==JSON.stringify(data)||team.dirty()||root.hasAttribute('data-sounds-changed');
+const dirty=()=>initial!==JSON.stringify(data)||team.dirty()||root.matches('[data-sounds-changed],[data-hints-changed]');
 
 function fail(issue){
   el('error').textContent=issue;
