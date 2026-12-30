@@ -197,6 +197,7 @@ import { serveLightTable } from './light-table/route.mjs';
 import {serveSoundEdit} from './sound-edit/route.mjs';
 import { createFilmPrinter,filmBrowser } from './film-print/printer.mjs';
 import {downloadMovie} from './portable-film.mjs';
+import {compareMoments,placementOrigin} from './levels/compare-cuts.mjs';
 import {canCompareMoments,planIntercut,tryIntercut,creditIntercut} from './levels/intercut.mjs';
 import {canCarryLevel,downloadLevelMovie} from './levels/movie.mjs';
 import {createLevelFilmExport} from './levels/screening-kit.mjs';
@@ -2978,6 +2979,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           back = path;
           const fields = await formData(request);
+          if(fields.intent==='play-moments'){
+            if(url.search)throw new StudioError('Compare the two moments from the crew discussion.',409);
+            const pair=await compareMoments({...discussion,build},fields,webBuilds,libraryFiles,()=>{
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again before comparing.',401);
+            });
+            return redirect(response,base+'/comparisons/'+pair);
+          }
           if(fields.intent==='intercut'){
             if(trial)throw new StudioError('Start a new discussion from the saved game.',409);
             if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
@@ -5321,11 +5329,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 active && runner.localTextConfigured && runner.validateTask && scope);
             }
           }
+          const versions=new Map();
           const version = revisionId => {
+            if(versions.has(revisionId))return versions.get(revisionId);
             const variant = store.comparisonVariant(projectId, revisionId);
-            return { ...variant, videoAvailable: Boolean(reviewMedia && variant.media), playable: Boolean(webBuilds && variant.build) };
+            const data={ ...variant, videoAvailable: Boolean(reviewMedia && variant.media), playable: Boolean(webBuilds && variant.build) };
+            versions.set(revisionId,data);
+            return data;
           };
           if (preferred) result.next = releaseReview(projectId, version(preferred), { comparisonId: id }, scope);
+          result.placement=placementOrigin(store,projectId,id,version(saved.candidate_id).build);
           // Saving a verdict must not mint replacement player sessions or touch the current playhead.
           if (method === 'POST') {
             const hold = pair && pair.candidate.mode === 'after' &&
@@ -5338,6 +5351,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return variant.playable ? { ...variant, ...prepareScreening(revisionId, variant.build, origin, session) } : variant;
           };
           const variants = [saved.baseline_id, saved.candidate_id].map(playableVersion);
+
           let earlier;
           if (cuePair?.recut) {
             const prior = store.comparisons.get(projectId, cuePair.recut.id);
