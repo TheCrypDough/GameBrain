@@ -16,6 +16,9 @@ export function stageAssignment({base,url,record,assignments,chosen},e){
     </label>
     <p data-fs-description></p>
     <p>The team receives settings, cues and your note. You decide when to send the work.</p>
+    <label class="fs-blender-media" data-fs-focus-attachment hidden>
+      <input type="checkbox" data-fs-focus-include><span>Include this reading · <span data-fs-focus-label></span></span>
+    </label>
     <label>What should the audience notice?
       <input type="text" maxlength="132" data-fs-note placeholder="Optional direction">
     </label>
@@ -76,10 +79,16 @@ export function crewCameraContent({project,current,link,workflow,team,brief,runs
           <button data-sc-next aria-label="Next frame">+1</button>
         </div>
         <div class="ac-under"><output data-sc-frame></output><span data-sc-length></span></div>
+        <p data-sc-plane hidden></p>
         <div class="ac-save sc-switch">
           <button data-sc-original aria-pressed="true">Original</button>
           <button data-sc-compare aria-pressed="false">With choices</button>
           <button data-sc-replay>${effects?'Replay cue':dubbing?'Play dialogue':design?'Replay scene':'Replay cut'}</button>
+        </div>
+        <div class="sc-change" data-sc-attention hidden>
+          <strong>Check the focus</strong>
+          <p data-sc-attention-why></p>
+          <div class="ac-save"><button data-sc-check-gaze>See the last frame</button><button data-sc-switch-focus></button></div>
         </div>
         ${effects?`<p data-sc-effect></p>
           <div class="sc-cues" data-sc-events>

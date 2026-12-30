@@ -1,3 +1,4 @@
+import {attention} from './stage-focus.mjs';
 import {views,sizes,heights,lights,moves,focusModes} from './stage.mjs';
 
 export const cameraShapes={
@@ -8,7 +9,7 @@ export const cameraShapes={
 const choices={
   view:views,size:sizes,height:heights,
   yaw:{'-24':'-24','-12':'-12',0:'0',12:'12',24:'24'},
-  lens:{28:'28',40:'40',65:'65',85:'85'},move:moves,light:lights,focus:focusModes,
+  lens:{28:'28',40:'40',65:'65',85:'85'},move:moves,light:lights,focus:{...focusModes,...attention},
   frames:Object.fromEntries([3,6,12,18,24,30,36,42,48,60,72,96,120,144,192,240].map(n=>[n,String(n)]))
 };
 function option(key,label,why){
@@ -33,7 +34,7 @@ export const cameraForms={
   ],
   shotLighting:[
     option('light','Lighting for entire scene','This changes the lighting across every shot. Prefer the current setup for continuity.'),
-    option('focus','Focus','Control background softness for this shot. Choose Deep focus for green screen.'),
+    option('focus','Focus','Follow the face carrying the moment. A focus shift needs two performers at different depths. Choose Deep focus for green screen.'),
     ['contrast','Separation',155,'Name the detail to compare against the background before accepting the lighting.']
   ],
   shotLength:[

@@ -203,6 +203,7 @@ def cameras(scene, data):
             if "track" in plan:
                 lens.lens = 10.125 / math.tan(math.radians(point[7]) * .5)
                 lens.keyframe_insert("lens", frame=frame + 1)
+            if "track" in plan or "pull" in plan:
                 lens.dof.use_dof = point[9] > 0 and data["plan"]["set"] != "key"
                 lens.dof.aperture_fstop = 2.8 if point[9] > 4 else 7.1
                 lens.dof.keyframe_insert("use_dof", frame=frame + 1)

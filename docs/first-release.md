@@ -437,6 +437,14 @@ A scene holds 1–12 shots at 24 fps, 3–240 frames each, up to 24 seconds tota
 
 On a host with movie rendering enabled, render a private MP4. **Start rough cut** creates one editable clip per camera shot using cumulative boundaries. Each clip includes the rendered dialogue. Add captions, music or effects there. **Source scene** returns to the saved cameras and exact takes. Save another version to keep the earlier edit. You can make a film without a game.
 
+### Pull focus from one performer to the other
+
+In **Film stage → Camera**, try a shot with two performers and turn the camera so one is nearer. Under **Focus on a performer**, follow either face or move from A to B or B to A. Mark **Start here** and **Finish here** while scrubbing, or enter shot frames starting at 1. Focus follows moving heads. Keep the distance readout in view while you play. When the faces share a depth, a change of angle is often clearer than more blur.
+
+The focus move survives a cut through its middle and stretches with shot length. **Use camera focus** or **Use Blender focus** restores the camera’s own setting. A green screen stays sharp. Preview and MP4 use the Studio lens. Blender receives the sampled focus distances and renders its own optics. The editable Godot player currently reads the camera transform and field of view and keeps the depth measurements in its source data.
+
+On a saved scene, **Ask the crew about this frame** adds an optional reading to the brief. It includes the shot number and offset from zero, focus distance and performer depths. Review it and your note before you send. The camera or location team can propose a change. If the proposed subject and the last face in focus differ, review shows both choices with a shortcut to the last frame. **Try other choices** leaves a saved focus move or returned camera focus alone. Try the proposed focus separately or keep yours. A focus choice you explicitly set for the team is still yours.
+
 ### Open a saved performance in Blender
 
 In **Film stage** save the performance. Open **Edit in Blender** below the picture. Review the background, models and full audio mix, if used. Confirm that you can include that material. A standalone film needs no player actions or published copy.

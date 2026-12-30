@@ -1,3 +1,4 @@
+import {attention,directFocus,focusMode,needsPair} from './stage-focus.mjs';
 import {vantagePoints} from './stage-site.mjs';
 import {effectControl,effectLabel,effectLimit,addEffect} from './stage-effects.mjs';
 import {dubControl,dubLabel,dubLimit,directLine} from './stage-dialogue.mjs';
@@ -15,15 +16,38 @@ export function labelFor(key,value){
   if(effectControl(key))return effectLabel(key,value);
   if(dubControl(key))return dubLabel(key,value);
   if(sceneControl(key))return designLabel(key,value);
-  const values={view:views,size:sizes,height:heights,light:lights,move:moves,focus:focusModes};
+  const values={view:views,size:sizes,height:heights,light:lights,move:moves,focus:{...focusModes,...attention,returned:'Blender focus',partial:'Part of a shift'}};
   if(Object.hasOwn(values,key))return values[key][value];
   return value+({yaw:'°',frames:'f',lens:' mm'}[key]??'');
 }
+// A subject choice and a focus choice may be intentional counterpoint.
+// Surface both and let the creator decide. Never infer intent from prose.
+export function focusReview(shot,options){
+  const focus=options.find(o=>o.control==='focus');
+  if(!focus)return null;
+  const view=options.find(o=>o.control==='view');
+  const by=choice=>choice.held?'Creator':choice.name;
+  const target={holdA:'a',holdB:'b',rackAB:'b',rackBA:'a'}[focus.value];
+  const saved=focusMode(shot);
+  const protect=!!(shot.pull||shot.track)&&!focus.held&&focus.value!==saved;
+  const mismatch=target&&view&&view.value!=='stage'&&view.value!==target;
+  if(!protect&&!mismatch)return null;
+  const points=[];
+  if(mismatch)points.push(by(view)+' frames '+view.value.toUpperCase()+'. '+by(focus)+' ends focus on '+target.toUpperCase()+'.');
+  else points.push(by(focus)+' suggests '+labelFor('focus',focus.value)+'.');
+  if(protect)points.push('Group preview leaves focus with you. Saved setting · '+labelFor('focus',saved)+'.');
+  return {focus,protect,text:points.join(' ')};
+}
+
 export function limitReason({plan,cast},index,{control,value}){
   if(control==='point'||control==='bearing')return plan.site?'':'Choose an outdoor scene.';
   if(effectControl(control))return effectLimit(plan,index,{control,value});
   if(dubControl(control))return dubLimit(plan,{control,value});
   if(sceneControl(control))return designLimit({plan,cast},{control,value});
+  if(control==='focus'&&Object.hasOwn(attention,value)){
+    if(needsPair(value)&&cast.length<2)return 'Requires a B performance.';
+    return plan.set==='key'?'Green screen uses deep focus.':'';
+  }
   if(plan.shots[index].track&&control!=='frames'&&control!=='light')return 'Choose Use Studio camera on this shot before changing its camera presets.';
   if(control==='view'&&value==='b'&&cast.length<2)return 'Requires a B performance.';
   if(control==='frames'&&value>limitFor(plan,index))return 'Longer than the remaining scene time.';
@@ -32,6 +56,7 @@ export function limitReason({plan,cast},index,{control,value}){
 }
 export function proposal(record,index,chosen){
   const plan=structuredClone(record.plan),scene=new Map(),effects=new Map();
+  let focus;
   for(const item of chosen){
     const why=limitReason(record,index,item);
     if(why)throw new Error(why);
@@ -39,9 +64,12 @@ export function proposal(record,index,chosen){
     else if(effectControl(item.control))effects.set(item.control,item.value);
     else if(dubControl(item.control))directLine(plan,item);
     else if(sceneControl(item.control))scene.set(item.control,item.value);
+    else if(item.control==='focus')focus=item.value;
     else if(item.control==='frames')timeShot(plan.shots[index],item.value);
     else plan.shots[index][item.control]=item.value;
   }
+  const shot=plan.shots[index];
+  if(focus&&focusMode(shot)!==focus)directFocus(shot,focus);
   directScene(plan,scene);
   addEffect(plan,index,effects);
   return readStage(plan,record.cast.length===2);

@@ -1,9 +1,10 @@
+import {focusMode,focusReadout} from './stage-focus.mjs';
 import {listener} from './stage-listen.mjs';
 import {effectPoints} from './stage-effects.mjs';
 import {listeningPoints} from './stage-voice.mjs';
 import {dubSettings,dubControl} from './stage-dialogue.mjs';
 import {designSettings,sceneControl} from './stage-design.mjs';
-import {labelFor,limitReason,proposal,timingChange} from './stage-options.mjs';
+import {focusReview,labelFor,limitReason,proposal,timingChange} from './stage-options.mjs';
 import {stageTime,frameAt,sceneModels} from './stage.mjs';
 
 const root=document.querySelector('[data-camera-review]');
@@ -18,7 +19,7 @@ const display=()=>preview?alternate:original;
 const currentRound=()=>runs[round]?.people??[];
 const valid=()=>currentRound().flatMap(p=>p.settings).filter(v=>!limitReason(current,index,v));
 const cues=[];
-const existing=k=>k==='point'||k==='bearing'?original.site[k]:dubControl(k)?dubSettings(original)[k]:sceneControl(k)?designSettings(original)[k]:original.shots[index][k];
+const existing=k=>k==='focus'?focusMode(original.shots[index]):k==='point'||k==='bearing'?original.site[k]:dubControl(k)?dubSettings(original)[k]:sceneControl(k)?designSettings(original)[k]:original.shots[index][k];
 
 function show(){
   const plan=display(),{frames}=stageTime(plan);
@@ -55,7 +56,12 @@ function show(){
     if(lines.message())error.textContent=lines.message();
     else if(error.dataset.line)error.textContent='';
     error.dataset.line=lines.message();
-    try{draw(frame,plan,undefined,false,mixed?.mouths);}catch{draw.close();draw=null;unavailable();}
+    try{
+      draw(frame,plan,undefined,false,mixed?.mouths);
+      const readout=el('plane');
+      readout.hidden=!draw.focus?.a||plan.set==='key';
+      readout.textContent=readout.hidden?'':focusReadout(draw.focus,focusMode(plan.shots[interval.index]));
+    }catch{draw.close();draw=null;unavailable();}
   }
 }
 function unavailable(){
@@ -112,7 +118,7 @@ function refresh(){
   alternate=proposal(current,index,[...selected.values()]);
   el('original').setAttribute('aria-pressed',String(!preview));
   el('compare').setAttribute('aria-pressed',String(preview));
-  el('all').disabled=!valid().length;
+  groupControls();
   const playable=effects?selected.has('noise'):selected.size>0;
   el('compare').disabled=el('save').disabled=!playable;
   if(effects){
@@ -240,11 +246,38 @@ function people(){
   }
 }
 
-el('all').onclick=()=>{
-  selected.clear();
-  for(const option of valid())selected.set(option.control,option);
-  audition();
-};
+function groupControls(){
+  const people=currentRound().flatMap(p=>p.settings);
+  const info=focusReview(original.shots[index],people),all=valid();
+  const options=all.filter(c=>c.control!=='focus'||!info?.protect);
+  const box=el('attention');
+  box.hidden=!info;
+  if(info){
+    const {focus}=info,toggle=el('switch-focus');
+    const active=selected.get('focus')?.token===focus.token;
+    const locked=limitReason(current,index,focus);
+    el('attention-why').textContent=info.text+(locked?' '+locked:'');
+    toggle.hidden=!!locked;
+    toggle.textContent=active?'Keep saved focus':'Try '+labelFor('focus',focus.value);
+    toggle.setAttribute('aria-pressed',String(active));
+    toggle.onclick=()=>{
+      if(active)selected.delete('focus');
+      else selected.set('focus',focus);
+      audition();
+    };
+    el('check-gaze').onclick=()=>seek(stageTime(display()).shots[index].end-1);
+  }
+  const group=el('all');
+  group.disabled=!options.length;
+  group.textContent=info?.protect?'Try other choices':'Try crew choices';
+  group.onclick=()=>{
+    const keep=info?.protect&&selected.get('focus');
+    selected.clear();
+    for(const option of options)selected.set(option.control,option);
+    if(keep)selected.set('focus',keep);
+    audition();
+  };
+}
 if(el('clear'))el('clear').onclick=()=>{selected.clear();preview=false;refresh();};
 if(el('run'))el('run').onchange=e=>{round=Number(e.target.value);people();refresh();};
 if(el('target'))el('target').onchange=e=>{

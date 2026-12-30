@@ -1,3 +1,4 @@
+import {attention,focusWindow,focusMode,directFocus,needsPair,rack,focusReadout} from './stage-focus.mjs';
 import {cameraDesk} from './camera-return.mjs';
 import {soundDesk} from './stage-cue-client.mjs';
 import {voiceDesk} from './stage-voice-client.mjs';
@@ -52,7 +53,7 @@ offerSettings(root,()=>{
     ['Film',clock.width+' × '+clock.height+', '+plan.shots.length+(plan.shots.length===1?' shot, ':' shots, ')+clock.frames+' frames at '+clock.fps+' fps'],
     ['Playhead','Frame '+(frame+1)+', shot '+(cue.index+1)+', '+(frame-cue.start+1)+' of '+shot.frames],
     ['Framing',shot.track?'Blender · '+shot.track[frame-cue.start][7].toFixed(1)+'° vertical':[views[shot.view],sizes[shot.size],heights[shot.height],shot.lens+' mm'].join(', ')],
-    ['Camera',shot.track?'Returned camera · '+shot.track[frame-cue.start][8].toFixed(2)+' m focus':[cameraMoves[shot.move],focusModes[shot.focus],'yaw '+shot.yaw+'°'].join(', ')],
+    ['Camera',shot.pull?(attention[focusMode(shot)]??'Part of a focus move')+' · '+focusReadout(draw?.focus,focusMode(shot)):shot.track?'Returned camera · '+shot.track[frame-cue.start][8].toFixed(2)+' m focus':[cameraMoves[shot.move],focusModes[shot.focus],'yaw '+shot.yaw+'°'].join(', ')],
     ['Stage',[sets[plan.set],stageLights[plan.light],partner?'Two actors':'Solo'].join(', ')],
     ['Cut lengths',plan.shots.map(row=>row.frames).join(' / ')+' frames']
   ];
@@ -211,6 +212,8 @@ function availability(){
   time.disabled=el('input').disabled=el('name').disabled=!!busy;
   if(id){
     el('team').hidden=dirty;
+    el('focus-team').hidden=dirty||!s.pull||plan.set==='key'||!draw?.focus?.a;
+    el('focus-attachment').hidden=dirty||focusCue?.index!==selected||el('department').value!=='coverage';
     if(el('ask-site'))el('ask-site').hidden=dirty;
     if(el('ask-sound'))el('ask-sound').hidden=dirty;
     if(el('ask-cue'))el('ask-cue').hidden=dirty;
@@ -227,6 +230,7 @@ function availability(){
       'An audio lead and five specialists propose timing, mouth movement and levels. They receive timing and peak measurements. Your audio stays private.':
       design?
       'An art lead and six specialists propose staging, performance cues, lighting, color and motion across every shot. Review from shot '+(selected+1)+'.':
+      s.track?'Compare face focus, timing and light while keeping your Blender camera. A timing change retimes its motion.':
       'A cinematics lead and five specialists propose framing, camera motion, focus and cut timing. Light affects the whole scene.';
   }
   el('export').hidden=!id||dirty||!!cameras.display();
@@ -256,7 +260,7 @@ function availability(){
     'Enable the Library and local movie rendering on the Studio host to finish the MP4.';
 }
 
-let compare=false;
+let compare=false,focusCue;
 function styleControls(){
   const {style}=plan,keyed=plan.set==='key';
   const pinned=style?.source==='project'&&style.look!==setup.projectStyle?.look;
@@ -292,6 +296,20 @@ function controls(){
   if(document.activeElement!==el('name'))el('name').value=plan.title??'';
   el('green').hidden=plan.set!=='key';
   const s=selectedShot();
+  const pull=el('pull'),mode=focusMode(s);
+  const enabled=!!s.pull;
+  pull.value=enabled?mode:'';
+  pull.options[0].textContent=s.track?'Use Blender focus':'Use camera focus';
+  for(const option of pull.options)if(needsPair(option.value))option.disabled=!partner;
+  pull.disabled=plan.set==='key'&&!enabled;
+  el('shot="focus"').disabled=enabled;
+  el('pull-window').hidden=!rack(mode)||plan.set==='key';
+  const [from,to]=focusWindow(s);
+  const a=el('pull-from'),b=el('pull-to');
+  a.value=from+1;a.max=to;
+  b.value=to+1;b.max=s.frames;b.min=from+2;
+  el('pull-reading').hidden=!enabled;
+  el('pull-reading').textContent=plan.set==='key'?'Green screen keeps the full image sharp.':!draw?'Preview focus on a device with WebGL 2.':'';
   el('blender-track').hidden=!s.track;
   el('shot="view"').closest('.fs-pair').hidden=!!s.track;
   el('shot="yaw"').closest('label').hidden=!!s.track;
@@ -422,6 +440,9 @@ function paint(force=false){
   if(showImageState()&&draw){
     try{
       draw(frame,cameras.display()??plan,undefined,compare,lines.mix()?.mouths);
+      if(selectedShot().pull&&plan.set!=='key'){
+        el('pull-reading').textContent=focusReadout(draw.focus,focusMode(selectedShot()));
+      }
       if(draw.location&&el('site-report')){
         el('site-report').textContent=draw.location;
         el('open-view').disabled=!Number.isInteger(draw.opening)||plan.site.bearing===draw.opening;
@@ -535,6 +556,24 @@ for(const field of all('performer'))field.onchange=()=>change(n=>{
   n[key]={...who,data};
   if(n.plan[side].finish==='enter'&&!timing(data).stride)n.plan[side].finish='hold';
 });
+el('pull').onchange=()=>change((n,s)=>{
+  if(el('pull').value)directFocus(s,el('pull').value);
+  else delete s.pull;
+});
+function markFocus(which,point){
+  const s=selectedShot(),window=focusWindow(s);
+  window[which]=point;
+  if(!Number.isInteger(point)||window[0]<0||window[1]>=s.frames||window[0]>=window[1]){
+    controls();fail('Start before the finish and keep both focus marks in this shot.');
+    return;
+  }
+  change((n,chosen)=>directFocus(chosen,focusMode(chosen),window));
+}
+for(const [i,key] of ['from','to'].entries()){
+  const field=el('pull-'+key);
+  field.onchange=()=>markFocus(i,field.valueAsNumber-1);
+  el('pull-mark="'+i+'"').onclick=()=>markFocus(i,frame-clock.shots[selected].start);
+}
 el('restore-camera').onclick=()=>{
   change((n,s)=>{delete s.track;});
   el('shot="view"').focus();
@@ -582,6 +621,11 @@ function cut(reverse){
       if(reverse)delete tail.track;
       else tail.track=s.track.slice(split);
       s.track=s.track.slice(0,split);
+    }
+    if(s.pull){
+      if(reverse)delete tail.pull;
+      else tail.pull=s.pull.slice(split);
+      s.pull=s.pull.slice(0,split);
     }
     s.frames=split;
     n.plan.shots.splice(selected+1,0,tail);
@@ -634,7 +678,10 @@ el('partner').onchange=async()=>{
       n.partner=next;
       delete n.plan.b.avatar;
       if(!next)detach(n.plan,'b');
-      if(!next)for(const s of n.plan.shots)if(s.view==='b')s.view='a';
+      if(!next)for(const s of n.plan.shots){
+        if(s.view==='b')s.view='a';
+        if(s.pull?.some(v=>v!==0))delete s.pull;
+      }
       if(n.plan.b.finish==='enter'&&(!next||!timing(next.data).stride))n.plan.b.finish='hold';
     });
   }catch(e){fail(e.message);controls();}
@@ -692,6 +739,16 @@ el('still').onclick=()=>{
 if(id){
   el('team').addEventListener('toggle',()=>{if(el('team').open){stop();availability();}});
   el('department').onchange=availability;
+  el('focus-team').onclick=()=>{
+    stop();video.pause();
+    if(busy||dirty||!draw?.focus?.a)return;
+    const {a,b,distance}=draw.focus;
+    const text='Shot '+(selected+1)+' +'+(frame-clock.shots[selected].start)+' · Focus '+distance.toFixed(2)+'m · A '+a.toFixed(2)+'m'+(b===null?'':' B '+b.toFixed(2)+'m');
+    focusCue={index:selected,text};
+    el('focus-include').checked=true;
+    el('focus-label').textContent=text;
+    el('department').value='coverage';availability();el('team').open=true;el('note').focus();
+  };
   if(el('ask-site'))el('ask-site').onclick=()=>{
     el('department').value='scouting';availability();el('team').open=true;el('note').focus();
   };
@@ -704,10 +761,13 @@ if(id){
   el('note').onfocus=()=>{stop();availability();};
   el('prepare').onclick=async()=>{
     if(dirty||busy)return;
+    const attach=!el('focus-attachment').hidden&&el('focus-include').checked;
+    const note=attach?[focusCue.text,el('note').value.trim()].filter(Boolean).join('. '):el('note').value;
+    if(note.length>132)return fail('Shorten the direction by '+(note.length-132)+' characters or uncheck the reading.');
     stop();video.pause();busy='Preparing crew brief…';availability();
     error.textContent='';
     try{
-      const result=await request(url+'/'+id+'/crew',{data:JSON.stringify({index:selected,note:el('note').value,team:el('department').value})});
+      const result=await request(url+'/'+id+'/crew',{data:JSON.stringify({index:selected,note,team:el('department').value})});
       leaving=true;
       location.assign(base+'/workspace/'+result.id);
     }catch(e){busy='';availability();fail(e.message);}

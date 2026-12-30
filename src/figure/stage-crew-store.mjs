@@ -9,6 +9,7 @@ import {designShapes,designForms,designSetting,designSettings,designBrief} from 
 import {dubShapes,dubForms,dubSetting,dubSettings,dubBrief} from './stage-dialogue.mjs';
 import {effectShapes,effectForms,effectSetting,effectSettings,effectBrief} from './stage-effects.mjs';
 import {cueLimit} from './stage-cues.mjs';
+import {focusMode} from './stage-focus.mjs';
 import {cameraShapes,cameraForms,cameraSetting} from './stage-roles.mjs';
 import {limitFor,proposal,labelFor} from './stage-options.mjs';
 import {moves} from './recipe.mjs';
@@ -95,8 +96,8 @@ export function cameraBrief(record,index,note){
     `24 fps. Shot ${index+1}/${shots.length}, starts at frame ${start} from zero. Max ${limitFor(plan,index)}f.`,
     cast.map(describe).join(', ')+(cast.length===1?'. Solo, no B.':'. '+marks[plan.marks]+'.'),
     sets[plan.set]+', '+labelFor('light',plan.light)+' light.',
-    s.track?'Blender camera, '+s.frames+'f. Camera presets locked, timing retimes the move.':
-      ['view','size','height','yaw','lens','move','focus','frames'].map(k=>labelFor(k,s[k])).join(', ')+'.',
+    s.track?'Blender camera, '+s.frames+'f, '+labelFor('focus',focusMode(s))+'. Keep the move. Focus on faces, timing and light.':
+      ['view','size','height','yaw','lens','move','focus','frames'].map(k=>labelFor(k,k==='focus'?focusMode(s):s[k])).join(', ')+'.',
     note
   ].filter(Boolean).join(' ');
 }
@@ -203,7 +204,7 @@ export function stageDirection(db,write,stage,workflows,project){
       if(team==='soundscape'&&!choices.some(c=>c.control==='noise'))throw new StudioError('Select the sound itself before keeping its timing or level.');
       let plan;
       try{plan=proposal(current,index,choices);}catch(error){throw new StudioError(error.message);}
-      const credits=verifyChoices(runs,[],sources,{...plan.shots[index],point:plan.site?.point,bearing:plan.site?.bearing,...designSettings(plan),...dubSettings(plan,current.plan),...effectSettings(plan,index,current.plan)});
+      const credits=verifyChoices(runs,[],sources,{...plan.shots[index],focus:focusMode(plan.shots[index]),point:plan.site?.point,bearing:plan.site?.bearing,...designSettings(plan),...dubSettings(plan,current.plan),...effectSettings(plan,index,current.plan)});
       check(!db.prepare('SELECT 1 FROM performance_scene WHERE id=?').get(id),'Save as a new scene.',409);
       const board=stage.boardFor(p,scene);
       stage.save(p,take,{id,plan,partner:current.cast[1]?.id??null,...(board&&{board:board.key})},token);
