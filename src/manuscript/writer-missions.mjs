@@ -1,3 +1,4 @@
+import {reviewOrder,orderContribution,orderPacket} from './order-crew.mjs';
 import {beatSource,outlineBeat} from './outline-beat.mjs';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
@@ -14,11 +15,12 @@ function check(ok,message='Review the writing team and passages again.',status=4
 const shape=(item,keys)=>item&&typeof item==='object'&&!Array.isArray(item)&&
   Object.keys(item).length===keys.length&&keys.every(key=>Object.hasOwn(item,key));
 const relevant=f=>!f.replacedBy&&f.medium==='both'&&f.place.kind==='project';
-const summary=source=>[source.beat&&'Beat · '+source.beat.medium+'\n'+source.beat.focus,
+const summary=source=>[source.outline&&'Reading order · '+source.outline.medium+'\n'+source.outline.beats.map(b=>
+  b.key+(source.outline.move===b.key?' (only this beat can move)':'')+(b.after?' after '+b.after:'')+' · '+b.title+(b.detail?'\n'+b.detail:'')).join('\n'),source.beat&&'Beat · '+source.beat.medium+'\n'+source.beat.focus,
   ...(source.beat?.context??[]).map(x=>x.relation+'\n'+x.text),source.A&&'Draft A\n'+source.A,source.B&&'Draft B\n'+source.B,
   source.rule&&'Story rule · '+source.rule.title+'\n'+source.rule.direction,
   ...(source.references??[]).map(x=>x.topic+' · '+x.name+'\n'+x.guide+(x.passage?'\n'+x.passage:''))].filter(Boolean).join('\n\n');
-const goal=ref=>'Plan one beat, write independent alternatives, compare them and propose an edit for the author. Leave approvals and source drafts unchanged.'+
+const goal=ref=>(ref.version===4?'Read the selected sequence independently. Compare the recommendations and leave the order and story decisions to the author.':'Plan one beat, write independent alternatives, compare them and propose an edit for the author. Leave approvals and source drafts unchanged.')+
   (ref.direction?'\nAuthor direction · '+ref.direction:'');
 const permission='Allow planning for Local specialist conversations in Missions.';
 
@@ -30,28 +32,30 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
     ORDER BY m.rowid DESC LIMIT 24`);
   function choices(p,first,second){
     const rules=storyBible.read(p).facts.filter(relevant).map(({id,version,title})=>({id,version,title}));
-    const medium=second.startsWith('beat.')?outlineBeat(manuscript,p,first,second).outline.medium:'book';
+    const medium=second==='order'?manuscript.outlines.open(p,first).medium:second.startsWith('beat.')?outlineBeat(manuscript,p,first,second).outline.medium:'book';
     return {rules,references:manuscript.continuity.eligible(p,medium),recent:recent.all(p,first,second)};
   }
   // Offsets are UTF-16 textarea positions in two immutable chapter versions.
   // Resolve the words here so repeated lines never pick the first match by accident.
   function resolve(p,ref){
+    const order=ref?.version===4?reviewOrder(manuscript,p,ref):null;
     const planned=ref?.version===3;
     const keys=['version','first','second','rule','direction','writers',...(planned?['context','references']:['A','B'])];
     if(ref?.version===2)keys.push('references');
-    check(shape(ref,keys)&&[1,2,3].includes(ref.version)&&ref.first!==ref.second);
-    const crew=seatsFor(ref.writers);
+    check(order||shape(ref,keys)&&[1,2,3].includes(ref.version)&&ref.first!==ref.second&&ref.second!=='order');
+    const crew=order?.crew??seatsFor(ref.writers);
     check(crew,'Invite two to four different writers.',400);
     check(typeof ref.direction==='string'&&ref.direction.length<=400&&ref.direction===ref.direction.trim()&&
       ref.direction.isWellFormed()&&!/[\x00-\x08\x0b-\x1f\x7f]/u.test(ref.direction),'Give up to 400 characters of plain direction.',400);
     const source={direction:ref.direction},labels={};
-    const origin=planned?beatSource(manuscript,p,ref):null;
+    const origin=planned?beatSource(manuscript,p,ref):order;
+    if(order){source.outline=order.outline;Object.assign(labels,order.labels);}
     if(planned){
       source.beat=origin.beat;
       labels.beat=origin.label;
       check(Array.isArray(ref.references));
     }
-    for(const [side,id] of planned?[]:[['A',ref.first],['B',ref.second]]){
+    for(const [side,id] of planned||order?[]:[['A',ref.first],['B',ref.second]]){
       if(side==='B'&&id==='single'){check(ref.B===null,'Work from the selected chapter only.',400);continue;}
       const chapter=manuscript.open(p,id);
       labels[side]={title:chapter.title,version:chapter.version};
@@ -65,7 +69,7 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
       check(text.isWellFormed()&&text.trim(),'Select some complete text for '+side+'.',400);
       source[side]=text;
     }
-    check(planned||source.A||source.B,'Choose a passage from A, B or both.',400);
+    check(order||planned||source.A||source.B,'Choose a passage from A, B or both.',400);
     let replaced=origin?.changed??false;
     if(ref.rule!==null){
       check(shape(ref.rule,['id','version'])&&Number.isSafeInteger(ref.rule.version)&&ref.rule.version>0);
@@ -75,7 +79,7 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
       source.rule={title:rule.title,direction:rule.direction};
       replaced||=!storyBible.read(p).facts.some(match);
     }
-    if(ref.version===2||planned&&ref.references.length){
+    if(ref.version===2||(planned||order)&&ref.references.length){
       const list=manuscript.continuity.packet(p,ref.references,origin?.medium);
       source.references=list.words;
       replaced||=list.changed;
@@ -84,7 +88,7 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
   }
   function preview(p,ref,host){
     const {source,labels,crew,replaced}=resolve(p,ref);
-    check(!replaced,ref.version===3?'The outline, rule or guidance changed. Reopen the current beat.':ref.version===2?'A writing reference or rule changed. Review the current guidance before sending.':'This story rule has changed. Review the current one before inviting writers.');
+    check(!replaced,ref.version===4?'The outline, rule or guidance changed. Review the current version before inviting readers.':ref.version===3?'The outline, rule or guidance changed. Reopen the current beat.':ref.version===2?'A writing reference or rule changed. Review the current guidance before sending.':'This story rule has changed. Review the current one before inviting writers.');
     const current=scope(p);
     const scopeId=current?.id??'',mode=current?.mode??'mission';
     const seats=crew.map(({id,name,job,part})=>({id,name,job,part,model:consultations.modelReference(p,id)}));
@@ -126,13 +130,13 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
         current=scope(p);
       }
       check(canConsultSpecialists(current),permission);
-      const id=create(p,{title:from?'Writing room · Continue with '+offer.seats[0].name:'Writing room · '+ref.writers.length+' independent drafts',goal:goal(ref)});
+      const id=create(p,{title:from?'Writing room · Continue with '+offer.seats[0].name:ref.version===4?'Outline · '+ref.writers.length+' independent readings':'Writing room · '+ref.writers.length+' independent drafts',goal:goal(ref)});
       const recipients=offer.seats.map(s=>s.name);
       for(const [i,seat] of offer.seats.entries()){
         const input=reviewWork(p,findSpecialist(seat.id),current);
         input.writerRoom=ref;
         if(offer.carry)input.writerContinue=offer.carry;
-        input.specialistWork.canvasSource={kind:'direct',author:ref.version===3?'Selected outline beat':'Selected writing excerpts',body:summary(offer.source),excerpt:true};
+        input.specialistWork.canvasSource={kind:'direct',author:ref.version===4?'Selected sequence':ref.version===3?'Selected outline beat':'Selected writing excerpts',body:summary(offer.source),excerpt:true};
         input.canvasQuestion={scopeId:current.id,...(!i&&{requestId,signature,direct:true,recipients})};
         const task={roleId:seat.id,specialist:seat.name,agentId:specialistConsultant.id,action:'plan',instructions:seat.job};
         validate(task,input);
@@ -177,7 +181,8 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
       const origin=old?prior[i].mission:id;
       const data=repairResult(origin,row.id,'ollama');
       check(row.run_state==='completed'&&row.delivery_id&&data?.writerPart&&(!isSubscription(input.specialistModel?.provider)||row.reply_service));
-      const original=writerContribution(seat,data.writerPart,ref.writers.length);
+      const original=ref.version===4?orderContribution(orderPacket(crew,i,source,parts).packet,data.writerPart):
+        writerContribution(seat,data.writerPart,ref.writers.length);
       check(original.answer===row.answer&&isDeepStrictEqual(data.writerPart,original.data.writerPart));
       const pin={mission:origin,task:row.id,delivery:row.delivery_id,
         stamp:hash([row.input,row.answer,row.reply_service,row.model_provider,row.local_model,row.model_digest])};
@@ -190,11 +195,11 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
   function prepare(p,id,input,position){
     const {crew,source,parts,scopeId,replaced}=inspect(p,id,input.writerRoom,position-1);
     check(scope(p)?.id===scopeId&&!replaced);
-    return writerPacket(crew,parts.length,source,parts);
+    return (input.writerRoom.version===4?orderPacket:writerPacket)(crew,parts.length,source,parts);
   }
   function status(p,detail,first,second){
     const ref=JSON.parse(detail.tasks[0]?.input||'null')?.writerRoom;
-    check(ref&&ref.first===first&&ref.second===second,'Open the discussion from its original pair of drafts.',404);
+    check(ref&&ref.first===first&&ref.second===second,'Open the discussion from its original writing selection.',404);
     const {id,state}=detail;
     const done=detail.tasks.findIndex(row=>row.run_state!=='completed');
     const {source,labels,crew,parts,scopeId,replaced,rows,from,carried}=inspect(p,id,ref,done<0?detail.tasks.length:done);
@@ -211,7 +216,7 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
       return {name,part,job,...(i<carried&&{kept:true}),state:row.run_state,model:JSON.parse(row.input).specialistModel,
         service:row.reply_service?JSON.parse(row.reply_service):null,local:row.local_model&&row.model_provider+' · '+row.local_model,
         ...(part==='plan'&&parts[i]&&{introduced:introducedWording(source,parts[i])}),
-        words:parts[i],checks:parts[i]&&writerChecks(crew[i],writerPacket(crew,i,source,parts.slice(0,i)).packet,parts[i])};
+        words:parts[i],checks:ref.version===4?[]:parts[i]&&writerChecks(crew[i],writerPacket(crew,i,source,parts.slice(0,i)).packet,parts[i])};
     });
     return {id,state,source,labels,replies,action,failed,held,from,next,reviewed:detail.reviewKey,stale,complete:detail.complete,
       ...(second==='single'&&{range:ref.A})};

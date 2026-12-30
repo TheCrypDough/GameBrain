@@ -6149,6 +6149,14 @@ In **Manuscript → Outlines**, name a direction and choose Shared, Book, Film o
 
 Only saving an outline adds a version. This never changes chapter approvals, enlists the crew, reorders a release or makes an idea canon.
 
+### Ask the writing team about the order
+
+Open a saved outline with at least two beats. Choose **Ask the writing team about the order**. Start with two to eight consecutive beats. Their titles and setup links inside this range are included. To test when a reveal should land, choose **Which beat can move?** The rest keep their relative order. Add descriptions only when the readers need them. You may include one project rule and up to four current references in the same medium or Shared. Chapter text stays out unless you explicitly include a reference passage. Check the invitation before preparing a mission.
+
+Two to four readers work independently. Try character motivation, continuity and a game writer when a skipped scene could hide a clue. Each reader can keep the order or move one beat while preserving existing setups that are already in order. The lead sees all readings and can keep your order or support one proposal. Alongside the lead, **How the readers differ** shows who preferred another order. Choose a name to read that person’s full proposal. Each reply shows a beat from your outline. Check the reader’s interpretation against your actual words and compare what each timing would cost. An agent can miss a detail or infer a connection you never intended.
+
+**Try this order** changes the local arrangement only. Linked chapter versions, descriptions and setup links move with their beat. **Undo team order** reverses the last trial. If the section changed while the team worked, your edits are protected. Save a separate alternative to compare later. Reopen the discussion on the original outline version. Use the latest version for a new invitation. An approval to consult readers never approves a chapter, changes canon or starts an adaptation.
+
 ### Compare and combine drafts
 
 Open any saved chapter and choose **Compare drafts**. If you have only one version, choose **Make another draft**. Use **Choose another pair** to pick an older version or another chapter in this project. Open the pair to see both sources. Save any work in progress before switching pairs.

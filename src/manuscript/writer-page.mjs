@@ -9,24 +9,48 @@ function plannedSelection({focus,options},e){
     </label>`).join('')}`;
 }
 
-export function writingRoom({root,planned,drafts:{first,second,room}},e){
+function orderSelection(plan,e){
+  const max=Math.min(8,plan.steps.length);
+  return `<p>Choose a section of saved outline v${plan.version}. The team sees the titles and any setup links inside that section. Include descriptions only if they need more context. Private reasoning, linked chapters and edits in progress stay here.</p>
+    <div class="md-target ol-pick">
+      <label>Begin with<select data-wr-start>
+        ${plan.steps.slice(0,-1).map((step,i)=>`<option value="${i}">${i+1} · ${e(step.title)}</option>`).join('')}
+      </select></label>
+      <label>How many beats?<select data-wr-count>
+        ${Array.from({length:max-1},(_,i)=>`<option value="${i+2}"${i+2===Math.min(max,4)?' selected':''}>${i+2}</option>`).join('')}
+      </select></label>
+    </div>
+    <label>Which beat can move?
+      <select data-wr-move><option value="">Let each reader choose</option>
+        ${plan.steps.map((step,i)=>`<option value="${i}">${i+1} · ${e(step.title)}</option>`).join('')}
+      </select></label>
+    <label class="ol-include"><input type="checkbox" data-wr-details> Include beat descriptions</label>
+    <p role="status" data-wr-range></p>`;
+}
+
+function recommended(medium,id){
+  return ['storyline-specialist','narrative-continuity-specialist','character-development-specialist',
+    {book:'prose-writer',film:'screenwriter',game:'game-writer'}[medium]].includes(id);
+}
+
+export function writingRoom({root,planned,order,drafts:{first,second,room}},e){
   const {writers,rules,references=[],recent}=room;
-  const other=planned?.other??second?.id??'single';
-  const medium=planned?.outline.medium??'book';
+  const other=order?'order':planned?.other??second?.id??'single';
+  const medium=order?.medium??planned?.outline.medium??'book';
   const endpoint=root+'/manuscript/'+first.id+'/writers?with='+other;
   return `<details class="md-writers" id="writing-room" data-writing ${planned?'data-beat':''} data-first="${first.id}" data-second="${other}" data-endpoint="${endpoint}">
-    <summary>Writing room <span>Compare independent takes with your team</span></summary>
+    <summary>${order?'Ask the writing team about the order':'Writing room'} <span>${order?'Pacing, motivation and payoffs':'Compare independent takes with your team'}</span></summary>
     <div class="ms-line mw-tools">
-      <label>Discussions for ${second?'these drafts':planned?'this beat':'this source'}<select data-wr-history>
+      <label>Discussions for ${order?'this outline':second?'these drafts':planned?'this beat':'this source'}<select data-wr-history>
         <option value="">Plan a new discussion</option>
-        ${recent.map(({id,created,state,direction})=>`<option value="${id}">${e(created.slice(0,16).replace('T',' '))} UTC · ${e(state)} · ${e(direction||(second?'Two drafts':planned?'Saved beat':'Selected passage'))}</option>`).join('')}
+        ${recent.map(({id,created,state,direction})=>`<option value="${id}">${e(created.slice(0,16).replace('T',' '))} UTC · ${e(state)} · ${e(direction||(order?'Saved sequence':second?'Two drafts':planned?'Saved beat':'Selected passage'))}</option>`).join('')}
       </select></label>
       <a href="${root}/providers" target="_blank" rel="noopener">Providers &amp; models ↗</a>
       <a href="${root}/missions" target="_blank" rel="noopener">Missions ↗</a>
     </div>
     <section data-wr-setup>
       <h2>What can the writers read?</h2>
-      ${planned?plannedSelection(planned,e):`<p>Highlight words ${second?'in A or B':'in the original'} above and choose <b>For team</b>. With no highlight, the visible passage is selected. Review the excerpts before sending anything.</p>
+      ${order?orderSelection(order,e):planned?plannedSelection(planned,e):`<p>Highlight words ${second?'in A or B':'in the original'} above and choose <b>For team</b>. With no highlight, the visible passage is selected. Review the excerpts before sending anything.</p>
       <div class="${second?'md-pair':'md-only'}">${(second?['A','B']:['A']).map(side=>`<div class="mw-selection">
         <div class="ms-line"><strong data-wr-line>${second?'Draft '+side:'Original passage'}</strong>
           <button class="quiet" type="button" data-wr-use="${side}">Choose ${second?side:'passage'}</button>
@@ -36,7 +60,7 @@ export function writingRoom({root,planned,drafts:{first,second,room}},e){
       </div>`).join('')}</div>
       `}<div class="md-target">
         <label>Your direction <small>Optional</small>
-          <textarea rows="3" data-wr-aim maxlength="400" placeholder="Whose point of view? What must stay? What can change?"></textarea></label>
+          <textarea rows="3" data-wr-aim maxlength="400" placeholder="${order?'When should the reader understand the cost of the choice?':'Whose point of view? What must stay? What can change?'}"></textarea></label>
         <label>Story bible <small>Optional · whole project rules</small>
           <select data-wr-rule><option value="">No rule shared</option>
           ${rules.map(rule=>`<option value="${rule.id}" data-version="${rule.version}">v${rule.version} · ${e(rule.title)}</option>`).join('')}</select>
@@ -55,14 +79,14 @@ export function writingRoom({root,planned,drafts:{first,second,room}},e){
         </div>`).join('')}</div>`:
           '<p>Save a reference and select Use as guidance. Return here and reopen this comparison to see it.</p>'}
       </details>
-      <fieldset><legend>Invite two to four writers</legend>
+      <fieldset><legend>Invite two to four ${order?'readers':'writers'}</legend>
         <div class="mw-authors">${writers.map(({id,name,job,route},i)=>`<label>
-          <input type="checkbox" data-wr-writer data-name="${e(name)}" value="${id}" ${i<2?'checked':''}>
+          <input type="checkbox" data-wr-writer data-name="${e(name)}" value="${id}" ${(order?recommended(medium,id):i<2)?'checked':''}>
           <span><strong>${e(name)}</strong>${e(job)}<small>${e(route)}</small></span>
         </label>`).join('')}</div>
       </fieldset>
-      <label class="mw-open">Opening line from<select data-wr-opening></select></label>
-      <p>Each writer sees the same plan and ${planned?'selected beats':'excerpts'}. The critic compares the drafts. The lead picks lines from two writers and adds a transition. You have the final edit.</p>
+      ${order?`<p>Each reader can keep the sequence or move one beat. The Narrative &amp; Worlds Lead weighs the independent readings. You can try a proposal in the outline and undo it before saving.</p>`:`<label class="mw-open">Opening line from<select data-wr-opening></select></label>
+      <p>Each writer sees the same plan and ${planned?'selected beats':'excerpts'}. The critic compares the drafts. The lead picks lines from two writers and adds a transition. You have the final edit.</p>`}
       <button type="button" class="action" data-wr-preview>Preview the invitation</button>
     </section>
     <p role="status" data-wr-note></p>
@@ -81,11 +105,11 @@ export function writingRoom({root,planned,drafts:{first,second,room}},e){
         <button type="button" class="action" data-wr-go></button>
         <button type="button" class="quiet" data-wr-refresh hidden>Refresh</button>
         <span data-wr-progress></span>
-        <button type="button" class="quiet" data-wr-jump hidden>See the proposed edit ↓</button>
+        <button type="button" class="quiet" data-wr-jump hidden>${order?'See the recommendation':'See the proposed edit'} ↓</button>
       </div>
       <div data-wr-replies></div>
       <p data-wr-added role="status"></p>
-      <a href="#your-draft">Go to your draft ↓</a>
+      <a href="#your-draft">Go to your ${order?'outline':'draft'} ↓</a>
     </section>
   </details>`;
 }

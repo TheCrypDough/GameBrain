@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
+import {writerChoices} from './writer-route.mjs';
 import {maxChapters} from './reading-copy.mjs';
 
 const wrong=()=>{throw new StudioError('Open one outline and choose a saved version to compare.');};
@@ -32,7 +33,8 @@ export async function serveOutlines(p,project,root,base,tools){
   });
   const options={next:randomUUID(),limit:maxChapters,url,links,catalog:book.catalog(p)};
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
-  return page(response,render({root,base,project,outline:{current,compare,options,versions:outlines.shelf(p)}}));
+  const readers=current?.steps.length>1?writerChoices(p,current.id,'order',tools):null;
+  return page(response,render({root,base,project,outline:{current,compare,options,readers,versions:outlines.shelf(p)}}));
 }
 
 export function outlineReading(book,p,id){

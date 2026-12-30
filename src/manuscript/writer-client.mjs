@@ -51,12 +51,13 @@ function reviseCut(rows,add,replace){
   return box;
 }
 
-export function writingDesk(desk,sources,append,replace){
+export function writingDesk(desk,sources,append,replace,sequence){
   const room=desk.querySelector('[data-writing]');
   if(!room)return;
   const {first,second,endpoint}=room.dataset;
   const ui=key=>room.querySelector('[data-wr-'+key+']');
   const panel=ui('session'),history=ui('history'),note=ui('note'),go=ui('go');
+  const range=sequence?.selectRange(room,ui);
   const pins={A:null,B:null};
   let busy=false,review,ticket,timer,active='';
   const currentLink=id=>{
@@ -117,23 +118,27 @@ export function writingDesk(desk,sources,append,replace){
   updateReferences();
   const boxes=[...room.querySelectorAll('[data-wr-writer]')],opening=ui('opening');
   function updateRoster(){
-    const old=opening.value;
+    const old=opening?.value;
     const selected=boxes.filter(box=>box.checked);
-    opening.replaceChildren(...selected.map(box=>new Option(box.dataset.name,box.value,false,old===box.value)));
-    opening.disabled=!selected.length;
+    opening?.replaceChildren(...selected.map(box=>new Option(box.dataset.name,box.value,false,old===box.value)));
+    if(opening)opening.disabled=!selected.length;
+    if(sequence)ui('preview').disabled=busy||selected.length<2;
     for(const box of boxes)box.disabled=selected.length===4&&!box.checked;
   }
   for(const box of boxes)box.addEventListener('change',updateRoster);
   updateRoster();
   desk.querySelector('a[href="#writing-room"]')?.addEventListener('click',()=>{room.open=true;});
   ui('jump').onclick=()=>{
-    const card=ui('replies').querySelector('[data-part=edit]');
+    const card=ui('replies').querySelector(sequence?'[data-part=chair]':'[data-part=edit]');
     card.focus({preventScroll:true});card.scrollIntoView({block:'start'});
   };
   function read(){
     const rule=ui('rule').selectedOptions[0];
-    const writers=boxes.filter(box=>box.checked).map(box=>box.value).sort((a,b)=>Number(b===opening.value)-Number(a===opening.value));
+    const writers=boxes.filter(box=>box.checked).map(box=>box.value).sort((a,b)=>Number(b===opening?.value)-Number(a===opening?.value));
     const selected=references.filter(box=>box.checked).map(box=>({pick:box.value,quote:!!quote(box)?.checked}));
+    if(sequence)return JSON.stringify({version:4,first,second,...range(),references:selected,writers,
+      rule:rule.value?{id:rule.value,version:Number(rule.dataset.version)}:null,
+      direction:ui('aim').value.replace(/\r\n?/gu,'\n').trim()});
     if(room.hasAttribute('data-beat')){
       const context=[...room.querySelectorAll('[data-beat-part]:checked')].map(item=>item.value);
       return JSON.stringify({version:3,first,second,context,references:selected,writers,
@@ -149,6 +154,11 @@ export function writingDesk(desk,sources,append,replace){
     function piece(name,body){
       area.append(element('strong',name),element('p',body,'mw-excerpt'));
     }
+    if(source.outline){
+      area.append(element('h3',source.outline.medium+' · Outline v'+labels.version));
+      for(const [i,b] of source.outline.beats.entries())
+        piece('Beat '+(labels.start+i+1)+' · '+b.key+(source.outline.move===b.key?' · Only this beat can move':'')+(b.after?' after '+b.after:''),[b.title,b.detail].filter(Boolean).join('\n'));
+    }
     if(source.beat){
       piece(labels.beat+' · '+source.beat.medium,source.beat.focus);
       for(const item of source.beat.context??[])piece(item.relation,item.text);
@@ -162,7 +172,7 @@ export function writingDesk(desk,sources,append,replace){
     if(source.direction)piece('Your direction',source.direction);
     area.append(element('p','The team receives only the words shown here as project context. Chapter titles, private notes and your draft below stay out of the model request.'));
   }
-  const names={plan:'Plan',write:'Independent draft',critic:'Critique',edit:'Proposed edit'};
+  const names={reader:'Independent reading',chair:'Recommendation',plan:'Plan',write:'Independent draft',critic:'Critique',edit:'Proposed edit'};
   const labels={guard:'Knowledge limit',openingFrom:'Opening from',endingFrom:'Ending from',reason:'Why',question:'For the author'};
   function showSeats(rows,fresh){
     const wrap=ui('replies');
@@ -175,11 +185,13 @@ export function writingDesk(desk,sources,append,replace){
       card.review=key;
       card.dataset.part=row.part;
       card.tabIndex=-1;
-      card.append(element('small',names[row.part]+(i===1?' · Opening':'')+' · '+(row.kept?'Kept':row.words?'Replied':row.state==='failed'?'Stopped':row.state||'Invited'),'ms-kicker'),
+      card.append(element('small',names[row.part]+(!sequence&&i===1?' · Opening':'')+' · '+(row.kept?'Kept':row.words?'Replied':row.state==='failed'?'Stopped':row.state||'Invited'),'ms-kicker'),
         element('h3',row.name),element('small',row.route,'mw-model'));
       if(row.words){
         for(const warning of row.checks??[])card.append(element('p',warning,'mw-check'));
+        if(sequence)sequence.orderCard(card,row.words,review,sequence.apply);
         for(const [field,text] of Object.entries(row.words)){
+          if(sequence&&(field==='order'||field==='focus'))continue;
           const writer=field.startsWith('quote')&&rows[Number(field.slice(5))]?.name;
           if(writer)card.append(element('strong','Excerpt · '+writer));
           else if(field!=='passage')card.append(element('strong',labels[field]||field[0].toUpperCase()+field.slice(1)));
@@ -273,7 +285,7 @@ export function writingDesk(desk,sources,append,replace){
       ui('package').open=!id||action==='approve';
       currentLink(active);
       if(id&&!Array.from(history.options).some(opt=>opt.value===id))
-        history.add(new Option('Discussion · '+(source.direction||'Selected excerpts'),id),1);
+        history.add(new Option('Discussion · '+(source.direction||(sequence?'Selected beats':'Selected excerpts')),id),1);
       history.value=active;
     }
     ui('title').textContent=!id?'Check your invitation':complete?'Compare the proposals':result.failed||result.held?'Discussion stopped':'Writing discussion';
@@ -290,9 +302,10 @@ export function writingDesk(desk,sources,append,replace){
       'Prepare a mission to review. No model runs until approval.')):
       stale?'A reference, rule or permission has changed. Read the earlier proposals here. Use a new invitation to continue.':
       result.held?'This discussion needs your attention in Full mission. Earlier replies are still available.':
-      result.failed?replies.find(row=>row.state==='failed').name+' stopped. You can still use any completed passages below. See Full mission for details.':
+      result.failed?replies.find(row=>row.state==='failed').name+' stopped. Earlier replies remain available. See Full mission for details.':
+      complete&&sequence?'Compare each recommendation. Try one in your outline, then undo, edit or save an alternative. You choose what to keep.':
       complete?'Choose passages to add below or write your own. Every reply stays available. You decide what to keep.':
-      action==='approve'?'Review the excerpts and model for each role. Approving will send the selected words to those models.':
+      action==='approve'?'Review the selection and model for each role. Approving will send the selected words to those models.':
       action==='resume'?'This discussion is paused.':!dispatch?'Dispatch is off on this host. Open the full mission to check its status.':
       action?'The team is working. You can write below while the replies arrive.':'Open the full mission to check the run.';
     go.hidden=id?!action:!!blocked;
@@ -333,6 +346,7 @@ export function writingDesk(desk,sources,append,replace){
     }finally{
       busy=false;
       for(const control of controls)control.disabled=false;
+      if(sequence)updateRoster();
       if(ok)arm();
     }
   }
@@ -350,6 +364,7 @@ export function writingDesk(desk,sources,append,replace){
   window.addEventListener('pagehide',()=>clearTimeout(timer));
   const open=/^#writing-room=([a-f0-9-]{36})$/u.exec(location.hash);
   if(open){room.open=true;void request(open[1]);}
+  else if(sequence&&location.hash==='#writing-room')room.open=true;
   else if(replace){
     const range=/^#words-(\d{1,5})-(\d{1,5})$/u.exec(location.hash);
     const firstSource=sources[0];

@@ -488,6 +488,10 @@
     ['Watch for the turn', 'Watch through the marked frame. The shot directions use the Director timeline. The scene waits for the player before a consequence can happen.', '[data-link-play], [data-link-return]'],
     ['Test the reminder', 'Return to the mark, skip the opening and try the other action. Look for the clue you need to choose.', '[data-link-skip], [data-link-retry]'],
     ['Compare with the page', 'Follow the citation to the chapter. Does the playable result preserve what the character knew at the moment of the choice?', '[data-linked-passage]']]);
+  if (find('[data-wr-start]')) add('Invite the sequence readers', [
+    ['Choose the part to test', 'Begin with two to eight saved beats. A reader can use the titles alone. Include the descriptions only when the turn needs more context.', '[data-wr-start]'],
+    ['Compare the advice', 'Check who receives the selected words. Each reader works alone before the lead compares the proposals. Try a move, undo it or save an alternative.', '[data-wr-preview]']
+  ]);
   if (find('[data-outline]')) add('Try a different story order', [
     ['Start with a moment', 'Name what changes. A beat can be an idea or point to a particular chapter version.', '[data-ol-title]'],
     ['Test a reveal', 'Choose what needs to happen first. Move the reveal earlier and check what the audience can know.', '[data-ol-needs]'],
