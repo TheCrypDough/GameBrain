@@ -219,7 +219,7 @@ export function createManuscript(db,write,project,insertProject){
     saveBeat(p,id,other,input){return saveBeatDraft({book,write,p,id,other,input});},
     trace(p,id){project(p);return traceConsequences(db,p,book.continuity.desk(p,requireUuid(id)));},
     progress(p,revision,pin,store){project(p);return passageProgress(db,p,revision,pin,store);},
-    connection(p,view,token=null){project(p);return connection(db,p,view,token);},
+    connection(p,view,token=null,selected=null){project(p);return connection(db,p,view,token,selected);},
     look(p,fields){project(p);return lookInStory(db,p,book,fields);},
     find(p,fields){project(p);return searchStory(db,p,()=>book.continuity.forSearch(p),fields);},
     chapterMap(p,query){project(p);return chapterMap(db,p,query)},

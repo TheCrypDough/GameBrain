@@ -30,9 +30,9 @@ async function story(t,{live,medium='all',kind='payoff'}={}){
   const local=live?createOllamaBackend({model:live}):{provider:'ollama',model:'fixture',
     async installedDigest(){return '5'.repeat(64);},
     async complete({format}){
-      const {check,direction}=format.properties;
+      const {check,direction,view}=format.properties;
       return {complete:true,message:{role:'assistant',content:JSON.stringify({
-        check:check.enum[0],reason:'You could miss the cause if it happens too quickly.',...(direction&&{direction:'one',detail:'outcome1'})})}};
+        check:check.enum[0],...(view&&{view:'adjust'}),reason:'You could miss the cause if it happens too quickly.',...(direction&&{direction:'one',detail:'outcome1'})})}};
     }};
   const watched={...local,async complete(args){
     packets.push(args.messages[1].content);
@@ -59,19 +59,19 @@ async function story(t,{live,medium='all',kind='payoff'}={}){
   const id=draft(kind,kind==='mystery'?'Never name the person who rang the bell.':effect,{medium,follows,anchor});
   const subject='connection.'+id;
   const item=()=>studioWorkReview(store,p,subject);
-  const start=(brief,roles)=>{
-    const ref=item();
+  const start=(brief,roles,ref=item())=>{
+
     return missions.draftCanvasQuestion(p,{kind:'direct',scopeId:scope,requestId:uuid(),roleIds:roles??ref.crew,
-      studioWork:subject,reviewDraft:ref,question:brief},(task,input)=>runner.validateTask(task,input));
+      studioWork:ref.subject,reviewDraft:ref,question:brief},(task,input)=>runner.validateTask(task,input));
   };
-  async function run(turn,count){
+  async function run(turn,count,second=false){
     const original=missions.details(p,turn);
     assert.equal(original.state,'draft');
     missions.authorize(p,turn,'mission',original.reviewKey);
     for(let i=0;i<18&&await worker.tick();i++)await runner.stop();
     const {tasks}=missions.details(p,turn);
     assert.deepEqual(tasks.map(r=>r.run_state),Array(count).fill('completed'),tasks.map(r=>r.last_error).join(' '));
-    return book.connection(p,ct.desk(p,id),'mission.'+turn).post;
+    if(!second)return book.connection(p,ct.desk(p,id),'mission.'+turn).post;
   }
   const url=base.replace('/story-lab','/manuscript/continuity')+'?ref='+id;
   return {...ctx,book,ct,packets,first,follows,use,draft,id,item,subject,start,run,url,anchor};
@@ -215,5 +215,109 @@ test('return from Canvas, try a proposal, undo, keep local changes and save a se
     await page.goto(origin+url+'&discussion=mission.'+mission.id);
     assert.equal(await el('[data-ct-answer]').count(),6);
     assert.equal(await el('[data-ct-try]').count(),0);
+    assert.deepEqual(errors,[]);
+  });
+
+test('a second opinion quotes only the chosen detail when shared and stays on its own task',async t=>{
+  const {p,other,packets,item,start,run,store,ct,id,book,url,send}=await story(t);
+  const one=start(item().direction,['gameplay-designer','prose-writer']);
+  const post=await run(one,2);
+  const source=post.replies.find(x=>x.testRole==='gameplay-designer');
+  const sibling=post.replies.find(x=>x!==source);
+  const subject=source.opinion.subject;
+  const view=studioWorkReview(store,p,subject);
+  const first='mission.'+one;
+  const find=key=>book.connection(p,ct.desk(p,id),first,{task:source.sourceTask,response:key}).post
+    .replies.find(x=>x.testRole==='gameplay-designer').opinion.post;
+  assert.deepEqual(view.crew,['playability-specialist']);
+  assert.doesNotMatch(view.question,/keeper|wet|Playability.*behind|miss the cause/);
+  assert.ok(view.direction.includes(source.reading.proposal));
+  assert.ok(!view.direction.includes(sibling.reading.proposal));
+  assert.throws(()=>studioWorkReview(store,other,subject));
+  assert.throws(()=>studioWorkReview(store,p,subject.replace(source.sourceTask,uuid())));
+  assert.throws(()=>studioWorkReview(store,p,subject.replace(one,uuid())));
+  const method=start(view.question,null,view);
+  await run(method,1,true);
+  const blind=packets.at(-1);
+  assert.doesNotMatch(blind,privateWords);
+  assert.doesNotMatch(blind,/keeper|boat never|miss the cause/);
+  assert.ok(!blind.includes(source.reading.proposal));
+  assert.ok(find(null).replies[0].reading.check);
+  assert.equal(find(null).replies[0].reading.proposal,'');
+  const answer=start(view.direction,null,view);
+  await run(answer,1,true);
+  const full=packets.at(-1);
+  assert.doesNotMatch(full,privateWords);
+  assert.ok(full.includes(source.reading.proposal));
+  assert.ok(full.includes(effect)&&full.includes(clue));
+  assert.ok(!full.includes(source.reading.reason));
+  const response=find('mission.'+answer);
+  assert.equal(response.older,'mission.'+method);
+  assert.equal(response.replies[0].reading.stance,'Try a different emphasis');
+  assert.ok(response.replies[0].reading.proposal.includes(effect));
+  const route=url+'&discussion='+first+'&opinion='+source.sourceTask+'&response=mission.'+answer;
+  assert.equal((await send(route)).status,200);
+  assert.equal((await send(route.replace(source.sourceTask,sibling.sourceTask))).status,404);
+  assert.equal((await send(route.replace(one,uuid()))).status,404);
+  assert.equal((await send(url+'&response=mission.'+answer)).status,400);
+  assert.equal((await send(route+'&response=mission.'+answer)).status,400);
+  assert.equal((await send(route.replace(id,uuid()))).status,404);
+  const otherPost=book.connection(p,ct.desk(p,id),first).post.replies.find(x=>x.sourceTask===sibling.sourceTask);
+  assert.equal(otherPost.opinion.post,null);
+  assert.equal(ct.desk(p,null).active.length,1);
+});
+
+test('ask Playability to challenge Gameplay in Canvas and compare both answers on a phone',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:195000},async t=>{
+    const live=process.env.GAMEBRAIN_TEST_OPINION_OPENBOT;
+    const {p,store,item,origin,accessKey,ct,url,start,run}=await story(t,{live});
+    const first=start(item().direction,['gameplay-designer']);
+    const source=(await run(first,1)).replies[0];
+    const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true});
+    page.setDefaultTimeout(6200);
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    const el=target=>page.locator(target),go=target=>el(target).first().click();
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(origin+url+'&discussion=mission.'+first);
+    await go('.ct-proposed summary');
+    assert.match(await el('[data-ct-peer]').textContent(),/Playability Specialist/);
+    await go('[data-ct-peer]');
+    await el('[data-share-piece]').waitFor();
+    assert.equal(await el('[data-use-piece]').isChecked(),false);
+    await go('[data-share-piece] summary');
+    await go('[data-use-piece]');
+    await go('[data-reference-crew]');
+    assert.deepEqual(await el('[data-member]:checked').evaluateAll(items=>items.map(x=>x.dataset.member)),['playability-specialist']);
+    assert.ok((await el('#lc-text').inputValue()).includes(source.reading.proposal));
+    await page.getByRole('dialog').locator('[data-apply]').click();
+    await go('[data-send]');
+    const back=page.getByRole('link',{name:/Second opinion · v1/u}).first();
+    await back.waitFor();
+    const other=store.missions.list(p,5).find(x=>x.state==='draft');
+    assert.ok(other);
+    await back.click();
+    await el('[data-ct-second]').waitFor();
+    assert.ok(page.url().includes('opinion='+source.sourceTask+'&response=mission.'+other.id));
+    await run(other.id,1,true);
+    await page.getByRole('link',{name:'Check for another view'}).click();
+    await el('.ct-stance').waitFor();
+    assert.equal(await el('[data-ct-answer]').count(),2);
+    await go('[data-ct-second] .ct-proposed summary');
+    const [firstCue,otherCue]=await el('[data-ct-suggestion]').allTextContents();
+    assert.equal(firstCue,source.reading.proposal);
+    assert.notEqual(otherCue,firstCue);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const text=el('[name=guidance]');
+    if(live)console.log(source.author,firstCue,await el('.ct-stance').innerText(),otherCue);
+    await go('[data-ct-try]');
+    assert.equal(await text.inputValue(),effect+'\n'+firstCue);
+    await go('[data-ct-second] [data-ct-try]');
+    assert.equal(await text.inputValue(),effect+'\n'+otherCue);
+    await go('[data-ct-undo]');
+    assert.equal(await text.inputValue(),effect);
+    assert.equal(ct.desk(p,null).active.length,1);
     assert.deepEqual(errors,[]);
   });

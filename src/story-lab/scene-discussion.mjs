@@ -27,7 +27,7 @@ export function discussionFor(db,project,subject,version,key=null){
   }
   // Match Canvas visibility. An incomplete job or unshared conversation is
   // never a reply, even when an agent or model is already assigned.
-  const replies=post.mission?db.prepare(`SELECT t.specialist AS author,r.answer AS body,
+  const replies=post.mission?db.prepare(`SELECT t.specialist AS author,r.answer AS body,t.id AS sourceTask,
       CASE WHEN (t.input ->> '$.canvasQuestion.part.kind'='script'
           AND t.input ->> '$.canvasQuestion.part.scriptText' IS NOT NULL
           AND t.input ->> '$.canvasQuestion.part.scriptAlternative' IS NULL)
@@ -44,7 +44,8 @@ export function discussionFor(db,project,subject,version,key=null){
     WHERE t.mission_id=? AND r.state='completed' AND r.answer IS NOT NULL
       AND (c.id IS NULL OR c.shared_at IS NOT NULL)
     ORDER BY t.position`).all(post.mission):[];
-  for(const reply of replies)if(!reply.testRole||!/^(?:script|cut|transition|reading|mix|join|connection)\./u.test(subject))delete reply.testRole;
+  for(const reply of replies)if(!reply.testRole||!/^(?:script|cut|transition|reading|mix|join|connection|opinion)\./u.test(subject))delete reply.testRole;
+  if(!subject.startsWith('connection.'))for(const reply of replies)delete reply.sourceTask;
   for(const reply of replies)if(!reply.alternative||!subject.startsWith('script.'))delete reply.alternative;
   return {...post,replies};
 }

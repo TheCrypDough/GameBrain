@@ -20,6 +20,11 @@
 .ct .ct-question .ct-proposed { padding:.25rem 0 .25rem 1rem; border-left:2px solid var(--source) }
 .ct .ct-question .ct-proposed p { color:inherit; margin:.35rem 0 .7rem; white-space:pre-wrap }
 .ct .ct-question .ct-proposed p.ct-caution { color:var(--muted); font-size:.94rem }
+.ct .ct-question .ct-second { scroll-margin-top:4rem; padding:.6rem 0; margin-top:.7rem }
+.ct .ct-question article>.ct-second { border-left:2px solid var(--accent); padding-left:clamp(.7rem,2vw,1.4rem) }
+.ct .ct-question .ct-second h5 { margin:0 0 .4rem; font-size:1rem }
+.ct .ct-question .ct-second .ct-stance { margin-bottom:.65rem; color:var(--accent); font-weight:600 }
+.ct .ct-question .ct-second .ct-ask { max-width:100%; margin:.5rem 0; overflow-wrap:anywhere }
 
 .ct .ct-form [data-ct-trying]:not(:empty) { color:var(--source); margin:0 0 .25rem }
 .ct .ct-form [data-ct-undo]:not([hidden]) { margin:0 0 1.25rem }

@@ -1,24 +1,48 @@
 import {confirmedService} from '../subscriptions/page.mjs';
 import {challengePath} from './challenge.mjs';
+import {opinionPath} from './opinion.mjs';
 
 export function challengePanel({connection:work,row,before},root,e){
   if(!work||!work.current&&!work.post)return '';
   const {subject,post,current,count}=work;
   const path=token=>e(root+challengePath(row.id,token));
   const nav=(token,name)=>token?`<a href="${path(token)}">${name}</a>`:'';
+  function otherViews(source){
+    const next=source.opinion;
+    if(!next||!current&&!next.post)return '';
+    const {post:other}=next;
+    const href=token=>e(root+opinionPath(next.subject,token));
+    return `<section class="ct-second" data-ct-second id="opinion-${source.sourceTask}">
+      <h5>Second opinion</h5>
+      ${other?`<p>${e(other.disclosure)}</p><p class="ct-words" dir="auto">${e(source.reading.proposal)}</p>
+        <div class="ms-line">
+          ${other.mission?`<a href="${root}/missions/${other.mission}" target="_blank" rel="noopener">Review second mission ↗</a>
+            <a href="${href(other.token)}" data-ct-reload>Check for another view</a>`:''}
+          ${other.older?`<a href="${href(other.older)}">Earlier opinion</a>`:''}
+          ${other.newer?`<a href="${href(other.newer)}">Newer opinion</a>`:''}
+        </div>
+        <details><summary>Second brief</summary><p class="ct-words" dir="auto">${e(other.body)}</p></details>
+        ${other.replies.length?other.replies.map(reply).join(''):'<p>Waiting for a reply to this brief.</p>'}`:''}
+      ${current?`<a class="ct-ask" data-ct-peer href="${root}/canvas?studioWork=${next.subject}">Ask the ${e(next.name)} for another view →</a>
+        <p>Review the method alone or share this suggestion and both lines in Canvas.</p>`:''}
+    </section>`;
+  }
   const reply=r=>{
     const test=r.reading;
     return `<article data-ct-answer>
       <h4>${e(r.author)}</h4>${confirmedService(r,e)}
+      ${test?.stance?`<p class="ct-stance">${e(test.stance)}</p>`:''}
       ${test?`<p dir="auto"><small>Possible risk</small> · ${e(test.reason)}</p>
         <details><summary>Try this check</summary><p>${e(test.check)}</p></details>
-        ${test.proposal?`<details class="ct-proposed"><summary>Compare the direction</summary>
+        ${test.proposal?`<details class="ct-proposed"${r.opinion?.current?' open':''}><summary>${test.stance?'Compare an alternative':'Compare the direction'}</summary>
           <small>Earlier clue or question</small><p dir="auto">${e(before.guidance)}</p>
           <small>Your guidance · v${row.version}</small><p dir="auto">${e(row.guidance)}</p>
           <small>Suggested addition</small><p dir="auto" data-ct-suggestion>${e(test.proposal)}</p>
           <p class="ct-caution">Your wording stays intact. Only the suggested direction is added. The risk above is a hypothesis.</p>
           ${current?(row.guidance.length+test.proposal.length+1<=280?'<button type="button" class="quiet" data-ct-try>Try in my draft</button>':'<p>Adding the entire direction would exceed 280 characters. Edit the next draft in your own words.</p>'):''}
+          ${!r.opinion?.post?otherViews(r):''}
         </details>`:''}`:`<p class="ct-words" dir="auto">${e(r.body)}</p>`}
+      ${r.opinion?.post?otherViews(r):''}
     </article>`;
   };
   return `<section class="ct-question" id="connection" data-ct-connection>

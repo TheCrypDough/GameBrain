@@ -3,8 +3,7 @@ const ui=key=>desk.querySelector('[data-ct-'+key+']');
 const {endpoint}=desk.dataset;
 const status=ui('status'),form=ui('edit');
 let busy=false,dirty=false;
-const refresh=ui('reload');
-if(refresh)refresh.onclick=event=>{
+for(const refresh of desk.querySelectorAll('[data-ct-reload]'))refresh.onclick=event=>{
   // Revisiting the same fragment alone does not request the new replies.
   if(!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.shiftKey&&
     new URL(refresh.href).search===location.search){

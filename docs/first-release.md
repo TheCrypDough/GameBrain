@@ -6020,6 +6020,12 @@ The basic brief asks for practical checks without either guidance line. For a di
 
 Return from Canvas using **Story connection**. Check for replies. Open **Compare the direction** for a structured proposal. A specialist can choose an exact detail and a way of presenting it. A specialist may still introduce a detail, contradict the story or miss the point of a deliberate mystery. Check the earlier clue and both versions. **Try in my draft** keeps the original guidance and appends only the direction within the 280-character limit. The specialist’s free-form reasoning stays in the discussion. Undo, edit or save another draft. Your selection stays in use until you choose to change it. Older discussions reopen on their own versions.
 
+### Get a second opinion on one suggestion
+
+Open **Compare the direction** on a structured story reply. For example, ask the Playability Specialist to check the Gameplay Designer’s idea. By default the second specialist sees the method. To share the suggested direction and both lines of guidance, review them and select **Use this text for the draft** in Canvas. The earlier free-form explanation stays out.
+
+Follow **Second opinion** back to the same suggestion. The brief shows what was included. For a full structured response, compare the recommendation to keep, adjust or test the idea with the other specialist’s alternative. Switch between both directions in the draft, undo or write your own. Neither opinion changes the selection or travels to a different revision. Earlier discussions remain attached to the original reply.
+
 ### Follow a change into production
 
 In **Manuscript → Continuity**, open a saved motivation or another reference and choose **Follow the consequences**. Keep the writing desk open in its tab. If a new draft would replace selected guidance, compare the two and follow the version in use. You can also reopen an earlier version to trace the selections made from it.
