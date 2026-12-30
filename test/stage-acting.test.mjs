@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {randomUUID} from 'node:crypto';
+import {defaultFigure} from '../src/figure/recipe.mjs';
+import {coverage,readStage} from '../src/figure/stage.mjs';
+import {voiceFor,detach} from '../src/figure/stage-voice.mjs';
+import {gestures,newBeat,publicActing,directions} from '../src/figure/stage-acting.mjs';
+import {performer} from '../src/figure/stage-blocking.mjs';
+import {filmedAction} from '../src/figure/film-performance.mjs';
+
+test('speaker and listener follow a selected recording without leaking the pin or retiming other actions',()=>{
+  const voice=voiceFor(randomUUID(),8),beat={...newBeat(),speaker:'insist',listener:'nod'};
+  const plan=readStage({...coverage(true),sound:{a:voice,a2:{...voice,beat,at:13},b:voice}},true);
+  assert.equal(directions(plan,'a')[0].peak,21);
+  const out=publicActing(plan,true);
+  assert.equal(out.acting.b[0].peak,27);
+  assert.ok(!JSON.stringify(out).includes(voice.version));
+  plan.sound.a2.at=20;
+  assert.equal(directions(plan,'b')[0].peak,34);
+  assert.equal(plan.sound.a.at,8);
+  for(const bad of [null,'shake',{...beat,offset:-600},{...beat,speaker:'constructor'},
+    {...beat,listener:'nobody'},{...beat,power:999},{...beat,lag:-1},{...beat,span:1.1},{...beat,prompt:'private'}]){
+    assert.throws(()=>readStage({...plan,sound:{a:{...voice,beat:bad}}},true));
+  }
+  assert.throws(()=>readStage({...plan,sound:{a:{...voice,beat}}},false));
+  detach(plan,'b');
+  assert.equal(plan.sound.a2.beat.listener,'none');
+  assert.deepEqual(publicActing(plan,false).acting.a[0],{move:'insist',peak:28,span:24,power:.8});
+});
+
+test('every gesture can be scrubbed in reverse, undone and baked without disturbing planted feet or held poses',()=>{
+  const scene=new T.Scene(),actor=performer(T,scene,{...defaultFigure,motion:'still'});
+  const {rig}=actor.animation;
+  const base=coverage(true);
+  const voice=voiceFor(randomUUID(),22);
+  const bones=[rig.head,rig.spine,rig.chest,...rig.sides.map(s=>s.arm)];
+  const sample=(plan,n)=>{
+    actor.place(plan,n,true,1);
+    return bones.flatMap(v=>v.quaternion.toArray()).concat(rig.gaze.map(v=>v.position.x));
+  };
+  const feet=()=>rig.sides.flatMap(s=>s.foot.getWorldPosition(new T.Vector3()).toArray());
+  const normal=sample(base,30),contact=feet();
+  for(const speaker of Object.keys(gestures).slice(1)){
+    const plan={...base,sound:{a:{...voice,beat:{...newBeat(),speaker}}}};
+    const peak=sample(plan,30);
+    assert.notDeepEqual(peak,normal,speaker);
+    assert.deepEqual(feet(),contact);
+    assert.deepEqual(sample(plan,30),peak);
+    sample(plan,44);
+    assert.deepEqual(sample(publicPlan(plan),30),peak);
+    assert.deepEqual(sample(base,30),normal);
+    const clip=filmedAction(T,actor.animation,n=>actor.place(plan,n,true,1),48,24);
+    const head=clip.tracks.find(track=>track.name===rig.head.name+'.quaternion');
+    const baked=head.values.slice(4*30,4*31);
+    assert.deepEqual([...baked],peak.slice(0,4).map(Math.fround));
+    assert.equal(clip.name,'Dialogue');
+    assert.equal(clip.duration,2);
+    assert.equal(head.times.at(-1),2);
+  }
+  actor.dispose();
+  function publicPlan(plan){return {...base,...publicActing(plan,true)};}
+});

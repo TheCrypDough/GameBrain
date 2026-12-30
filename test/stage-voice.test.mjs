@@ -262,6 +262,26 @@ test('direct three private lines across a cut, correct lips, reopen and hear eve
   assert.ok(await still()!==closed);
   await at('undo').tap();
   assert.ok(await still()===closed);
+  await at('acting').locator('summary').tap();
+  await at('beat-speaker').selectOption('offer');
+  await at('time').fill('4');
+  await at('beat-mark').tap();
+  const gesture=await still();
+  assert.notEqual(gesture,closed);
+  await at('beat-listener').selectOption('question');
+  assert.equal(await at('time').inputValue(),'10');
+  await at('beat-unit="lag"').fill('3');
+  assert.equal(await at('time').inputValue(),'7');
+  await at('beat-clear').tap();
+  await at('time').fill('4');
+  assert.ok(await still()===closed);
+  await at('undo').tap();
+  assert.equal(await at('beat-listener').inputValue(),'question');
+  await at('beat-watch').tap();
+  // Listener peaks at zero-based frame 6, followed by 12 frames and a five-frame handle.
+  await page.waitForFunction(()=>document.querySelector('[data-fs-time]').value==='23');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await at('acting').locator('summary').tap();
   await at('time').fill('7');
   await at('add-line').tap();
   assert.equal(await at('line').inputValue(),'');
@@ -291,7 +311,8 @@ test('direct three private lines across a cut, correct lips, reopen and hear eve
   await page.waitForURL(u=>u.href.startsWith(url+'/')&&u.href!==url+'/'+scene);
   const id=page.url().split('/').at(-1);
   const saved=s.filmStage.open(p,a,id);
-  assert.deepEqual(saved.plan.sound.a,{...voiceFor(pin.versionId,3),trim:1,length:6,keys:[[1,0,100]]});
+  assert.deepEqual(saved.plan.sound.a,{...voiceFor(pin.versionId,3),trim:1,length:6,keys:[[1,0,100]],
+    beat:{speaker:'offer',listener:'question',offset:0,lag:3,span:24,power:80}});
   assert.deepEqual(saved.plan.sound.b,voiceFor(pin.versionId,15));
   assert.deepEqual(saved.plan.sound.a2,{...voiceFor(pin.versionId,10),length:3});
   await at('wave').waitFor();

@@ -1,4 +1,5 @@
 import {discard} from './stage-set.mjs';
+import {directions,actingLayer} from './stage-acting.mjs';
 import {exposure} from './stage-style.mjs';
 import {mouth} from '../cast/model.mjs';
 import {buildActor} from './mesh.mjs';
@@ -20,6 +21,7 @@ export function performer(T,scene,data){
   scene.add(group);group.add(rig.base);
   const mixer=new T.AnimationMixer(rig.base);
   const clip=action(T,rig,{...data,travel:true});
+  const acting=actingLayer(rig);
   mixer.clipAction(clip).setLoop(T.LoopOnce,1).play().clampWhenFinished=true;
   const box=new T.Box3().setFromObject(rig.base,true);
   const top=box.max.y+(data.motion==='jump' ? .48 :data.motion==='run' ? .2 :.08);
@@ -29,11 +31,15 @@ export function performer(T,scene,data){
   rig.base.traverse(node=>{if(node.isMesh){node.castShadow=true;node.receiveShadow=true;}});
   function place(plan,n,pair,side,[open,width]=[0,100]){
     const player=side===1?plan.a:plan.b;
-    const time=poseFrame(data,player,exposure(n,player,plan.style?.step))/fps;
+    const key=exposure(n,player,plan.style?.step);
+    const time=poseFrame(data,player,key)/fps;
+    acting.restore();
     mixer.setTime(time);
     const {x,yaw}=mark(plan,pair,side);
     group.position.x=x/100;
     group.rotation.y=yaw*Math.PI/180;
+    const turn=pair?side*Math.min(48,90-angles[plan.marks]):16;
+    acting.apply(directions(plan,side===1?'a':'b'),key,side,turn);
     // A travel take can enter from one full stride behind its mark.
     // Otherwise keep the action in place, as in Performance Studio.
     rig.base.position.z=player.finish==='enter'?-stride:-rig.frame.position.z;
@@ -44,7 +50,7 @@ export function performer(T,scene,data){
     rig.head.getWorldPosition(face);
     return [time,rig.base.position.z+rig.frame.position.z];
   }
-  return {top,face,headRadius,place,show(visible){group.visible=visible;},dispose(){
+  return {top,face,headRadius,place,animation:{rig,clip},show(visible){group.visible=visible;},dispose(){
     mixer.stopAllAction();mixer.uncacheRoot(rig.base);
     scene.remove(group);discard(group);
   }};

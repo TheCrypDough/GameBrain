@@ -12,6 +12,7 @@ import {stageHost,chrome} from './fixtures/stage-host.mjs';
 import {createPerformanceExporter} from '../src/figure/stage-blender.mjs';
 import {coverage,shot,plateFor,pieceFor,avatarFor} from '../src/figure/stage.mjs';
 import {voiceFor} from '../src/figure/stage-voice.mjs';
+import {newBeat} from '../src/figure/stage-acting.mjs';
 import {waveBlob} from '../src/voice-wave.js';
 import {encodePng} from '../src/png.mjs';
 import {renderGlb} from '../src/cast/glb-worker.mjs';
@@ -45,6 +46,9 @@ async function unpack(bytes,home,check){
   assert.ok(!film.targets&&!data.settings);
   assert.equal(data.frames,27);
   assert.equal(data.cast[1].motion,'Take2');
+  assert.equal(data.cast[0].motion,'Dialogue');
+  assert.equal(data.plan.acting.a[0].move,'appeal');
+  assert.ok(!data.plan.sound);
   assert.equal(data.camera.length,27);
   assert.equal(data.mouths.a.length,27);
   assert.ok(seen.has(data.files.plate)&&seen.has(data.files.audio));
@@ -70,6 +74,7 @@ test('ordinary Film stage exports a self-contained Blender shoot without requiri
   const model=await pin('scratch-model.glb',await renderGlb({figure:defaultFigure,game:true}));
   const plan={...coverage(true),title:'Secret performance',set:'photo',plate:plateFor(photo),
     shots:[shot('stage',9),shot('a',9),shot('b',9)],piece:pieceFor(model),sound:{a:voiceFor(voice)}};
+  plan.sound.a.beat={...newBeat(),speaker:'appeal'};
   plan.b.avatar={...avatarFor(model),motion:2};
   const {take,id}=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
   const entry=base+'/actors/'+take+'/stage/'+id;

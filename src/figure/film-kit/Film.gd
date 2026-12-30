@@ -10,6 +10,7 @@ var muted := false
 var sound := AudioStreamPlayer.new()
 var version := -1
 var track := ""
+var sound_version := 0
 var chapter := -1
 
 func _ready() -> void:
@@ -21,10 +22,23 @@ func _ready() -> void:
     story = Journey.new(preload("res://film.json").data)
     refresh()
 
+func stop_sound() -> void:
+    sound_version += 1
+    sound.stream_paused = false
+    sound.stop()
+    sound.stream = null
+
+# A skip, replay or scene change can supersede a cue on the same tick.
+# Only send the final selection to the audio mixer.
+func play_sound(selected: int, offset: float) -> void:
+    if selected == sound_version and is_inside_tree() and not is_queued_for_deletion():
+        sound.play(offset)
+        sound.stream_paused = paused
+
 func refresh() -> void:
     if chapter != story.chapter:
         if stage:
-            sound.stop()
+            stop_sound()
             stage.free()
         chapter = story.chapter
         stage = load("res://Stage%02d.tscn" % [chapter + 1]).instantiate()
@@ -45,11 +59,11 @@ func refresh() -> void:
         key = "say-" + story.cue
         offset = story.cue_time
     if key != track:
-        sound.stop()
+        stop_sound()
         track = key
         if story.scene.files.has(key):
             sound.stream = load("res://" + story.scene.files[key])
-            sound.play(offset)
+            play_sound.call_deferred(sound_version, offset)
     sound.stream_paused = paused
     sound.volume_db = -80 if muted else 0
 
@@ -114,9 +128,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
                 perform("left" if event.keycode == KEY_1 else "right")
 
 func _exit_tree() -> void:
-    sound.stream_paused = false
-    sound.stop()
-    sound.stream = null
+    stop_sound()
 
 func _notification(what: int) -> void:
     if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and story and story.mode != "done":

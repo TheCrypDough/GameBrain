@@ -9,6 +9,7 @@ import {cleanWave} from '../cast/render.mjs';
 import {sampleRate} from './stage-voice.mjs';
 import {lighting,moves,timing} from './recipe.mjs';
 import {stageTime,fps} from './stage.mjs';
+import {filmedAction} from './film-performance.mjs';
 import {frameCamera,mark,modelPlacement,performer} from './stage-blocking.mjs';
 import {spots,radius} from './inside-rules.mjs';
 import {unpackFilm} from './film-media.mjs';
@@ -41,9 +42,11 @@ async function imported(bytes,save,rest){
   return {path,placement,animations};
 }
 
-async function nativeActor(figure){
+async function nativeActor(figure,performance){
   const rig=buildActor(T,figure);
-  const clips=Object.keys(moves).map(motion=>action(T,rig,{...figure,motion,travel:false}));
+  const clips=Object.keys(moves).map(motion=>action(T,rig,{...figure,motion,travel:false,
+    ...(performance&&{poses:figure.poses??{}})}));
+  if(performance)clips.push(performance);
   return writeGlb(rig.base,clips);
 }
 
@@ -83,12 +86,17 @@ async function blocking({scene,assets},save,model){
       cast.push({...obj.info,slot,clips,mark:yaw,top:avatar.height/100});
       players.push(obj);
     }else{
-      const file=await model(figure,()=>nativeActor(figure));
+      const directed=plan.acting?.[slot]?.length;
       const rig=performer(T,world,figure),samples=[];
+      const file=directed?await model({figure,plan,slot,pair},()=>{
+        const performance=filmedAction(T,rig.animation,n=>rig.place(plan,n,pair,side),frames,fps);
+        return nativeActor(figure,performance);
+      }):await model(figure,()=>nativeActor(figure));
       cast.push({slot,file,external:false,x:x/100,y:0,z:0,yaw,mark:yaw,shadow:true,top:rig.top,
-        offset:[0,0,0],scale:1,motion:figure.motion,samples,clips});
+        offset:[0,0,0],scale:1,motion:directed?'Dialogue':figure.motion,samples,clips});
       players.push({place(n){
-        samples.push(rig.place(plan,n,pair,side,mouths?.[slot]?.[n]));
+        const [at,z]=rig.place(plan,n,pair,side,mouths?.[slot]?.[n]);
+        samples.push([directed?n/fps:at,z]);
         return rig;
       },dispose:rig.dispose});
     }

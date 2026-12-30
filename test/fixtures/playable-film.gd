@@ -15,8 +15,14 @@ func run() -> void:
     var s = app.story
     assert(app.stage.weather.drops.emitting and app.stage.weather.ocean.get_shader_parameter("offshore"))
     assert(app.stage.company.size() == 2 and s.mode == "opening")
+    await process_frame
+    assert(app.sound.playing)
+    assert(app.stage.company[0].player.has_animation("Dialogue"))
+    assert(app.stage.company[1].player.has_animation("Dialogue"))
     tick(8)
     assert(s.frame == 8 and s.mode == "opening")
+    assert(app.stage.company[0].player.assigned_animation == "Dialogue")
+    assert(is_equal_approx(app.stage.company[0].player.current_animation_position, 8.0/24.0))
     app.perform("pause")
     tick(4)
     assert(s.frame == 8)
@@ -27,6 +33,8 @@ func run() -> void:
     app.perform("restart")
     app.controls.choices.get_node("skip").pressed.emit()
     assert(s.mode == "move" and mark == s.point)
+    await process_frame
+    assert(not app.sound.playing and app.sound.stream == null)
     s.tick(0.07, Vector2.RIGHT)
     assert(s.point.x > mark.x and s.motion == "walk")
     app.perform("right")
@@ -36,6 +44,8 @@ func run() -> void:
     app.perform("talk")
     tick(95)
     assert(s.cue == "greeting" and s.visit == 1 and app.sound.stream.mix_rate == 48000)
+    await process_frame
+    assert(app.sound.playing)
     app.perform("ask")
     assert(s.cue == "fallback")
     app.perform("choose")
