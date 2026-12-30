@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { StudioError } from '../studio-fields.mjs';
 import {canConsultSpecialists} from '../specialist-roster.mjs';
+import {pictureRoute} from './picture.mjs';
 import {creditKeys} from './audience-review.mjs';
 import { keys } from './plan.mjs';
 import { startTogether } from './opening.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const productionRoute=new RegExp(`^/studio/projects/(${id})/production(?:/(edit|start|name)|/(${id})/(${id})(?:/(project|observe|packet|edit|audience|campaign))?)?$`);
+export const productionRoute=new RegExp(`^/studio/projects/(${id})/production(?:/(edit|start|name)|/(${id})/(${id})(?:/(project|observe|packet|edit|audience|campaign|picture))?)?$`);
 
 function parse(raw){
   try{return JSON.parse(raw)}catch{throw new StudioError('Check the production plan.')}
@@ -27,6 +28,7 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
   const {store,request,response,query,formData,page,render,redirect,check}=tools;
   const plans=store.production,project=store.project(owner);
   const base='/studio/projects/'+owner+'/production',link=base+'/'+plan+'/'+piece;
+  if(action==='picture')return pictureRoute(owner,plan,piece,tools);
   if(action==='audience'||action==='campaign')
     return audienceRoute(tools,{owner,plan,piece,action,project,base,link});
   const thread=query.get('discussion');
@@ -54,7 +56,8 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
     const edit=!!editing||!saved||action==='edit';
     const focus=piece?saved.outputs.findIndex(r=>r.id===piece):0;
     const selected=edit?null:plans.output(owner,piece||saved.outputs[0].id);
-    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
+    const preview=pair?" blob:; worker-src 'self'; img-src blob:":"";
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'"+preview);
     const current=plans.history(owner);
     if(edit&&saved&&saved.id!==current[0]?.id)throw new StudioError('Edit the current production plan.',409);
     return page(response,render({base,project,saved,selected,current,focus,next:randomUUID(),hasIdea:!!store.studioIdea(owner),

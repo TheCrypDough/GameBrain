@@ -6,6 +6,10 @@ function center(list){
   const current=list.querySelector('[aria-current]');
   if(current)list.scrollLeft+=current.getBoundingClientRect().left-list.getBoundingClientRect().left+(current.offsetWidth-list.clientWidth)/2;
 }
+const screens=document.querySelector('[data-views]');
+if(screens)import('./view-pair.js').then(({showPair})=>showPair(screens)).catch(()=>{
+  screens.querySelector('[data-view-status]').textContent='Open each editor to see these versions. The comparison controls could not load.';
+});
 if(form)edit(form);
 else center(document.querySelector('.pp-lineup'));
 const report=document.querySelector('[data-observe] form');

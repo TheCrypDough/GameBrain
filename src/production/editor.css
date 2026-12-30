@@ -216,3 +216,67 @@
   .pp .pp-pair { grid-template-columns:minmax(0,1fr) }
   .pp .pp-pair button { justify-self:stretch }
 }
+
+.pp .pp-visual { margin:.65rem 0 .9rem; font-variant-numeric:tabular-nums; container-type:inline-size }
+.pp .pp-sides { display:flex; justify-content:center; gap:.2rem; margin:.5rem auto; padding:3px; width:fit-content; background:#141614; border-radius:10px }
+.pp .pp-visual button { min-width:44px; padding:.5rem .75rem; color:var(--ink); background:#30322d; border:0; border-radius:7px; font-weight:600 }
+.pp .pp-sides button { background:none; font-size:.95rem; padding-inline:1rem }
+.pp .pp-visual button:is([aria-pressed="true"],[data-view-play]) { background:var(--sea); color:#15332b }
+.pp .pp-visual button:disabled { opacity:.55 }
+.pp .pp-visual button:not(:disabled):hover { box-shadow:inset 0 0 0 1.5px var(--ink) }
+.pp .pp-screens { display:grid; align-items:start; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.3rem 1rem }
+.pp .pp-screens.pp-single { grid-template-columns:minmax(0,1fr) }
+.pp .pp-screens figure { margin:0; min-width:0 }
+.pp .pp-screens figcaption,.pp .pp-info { display:flex; align-items:baseline; justify-content:space-between; gap:.15rem .6rem }
+.pp .pp-screens figcaption { align-items:center; font-size:1rem }
+.pp .pp-screens figcaption a { min-width:0; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:44px }
+.pp .pp-screens figure+figure b { color:var(--sea) }
+.pp .pp-info { color:var(--ink); font-size:.94rem; flex-wrap:wrap; margin:.35rem 0 }
+.pp .pp-info small { font-size:.84rem; color:var(--muted) }
+.pp .pp-monitor { background:#111411; border-radius:6px; overflow:hidden; display:grid; place-items:center }
+.pp .pp-monitor canvas { width:100%; max-height:50svh; object-fit:contain; vertical-align:middle }
+.pp .pp-monitor .pp-home { aspect-ratio:16/10 }
+.pp .pp-monitor .pp-clear { background:repeating-conic-gradient(#f2f0e9 0 25%,#deded6 25% 50%) 0 0/22px 22px }
+.pp .pp-visual [data-view-time] { margin:.7rem 0 }
+.pp .pp-visual .pp-row { gap:.45rem }
+.pp .pp-visual [data-view-play] { min-width:5.25rem }
+.pp .pp-visual [data-view-clock] { margin-left:auto; font:1rem var(--mono) }
+.pp .pp-visual input[type=range] { display:block; padding:0; accent-color:var(--sea); cursor:pointer; margin:0 }
+.pp .pp-visual input[type=checkbox] { width:1.15rem; height:1.15rem; padding:0; min-height:0; flex-shrink:0; accent-color:var(--sea) }
+.pp .pp-visual [data-view-mode]:not([hidden]) { display:flex; align-items:center; min-height:44px; gap:.5rem }
+.pp .pp-visual label,.pp .pp-view-hint { color:var(--muted); font-size:.91rem; margin:.35rem 0 }
+.pp .pp-view-hint:empty,.pp .pp-visual p:empty { display:none }
+@container (max-width:520px){
+  .pp .pp-screens { grid-template-columns:minmax(0,1fr) }
+  .pp .pp-screens:not(.pp-single) canvas { max-height:26svh }
+  .pp .pp-sides button { padding-inline:.75rem }
+}
+
+
+.pp .pp-tools { display:flex; align-items:center; flex-wrap:wrap; gap:.3rem .75rem; justify-content:space-between }
+.pp .pp-tools .pp-sides { margin:.25rem 0 }
+.pp .pp-tools [data-view-expand] { font-size:.91rem; color:var(--sea); background:transparent; border:1px solid var(--stroke) }
+.pp.pp-theater { position:fixed; inset:0; width:min(96vw,1500px); max-width:96vw; max-height:96dvh; border:1px solid var(--stroke); padding:0 clamp(.65rem,1.5vw,1.45rem) .6rem; margin:auto; background:#151713; color:var(--ink); border-radius:12px; overflow:auto; box-sizing:border-box }
+.pp.pp-theater::backdrop { background:#050604e6 }
+.pp-theater .pp-tools { position:sticky; top:0; background:#151713; z-index:2; padding:.2rem 0 }
+.pp-theater .pp-monitor canvas { max-height:60dvh }
+.pp .pp-split { grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 1rem }
+.pp .pp-split figure { display:contents }
+.pp .pp-split figcaption { grid-row:1 }
+.pp .pp-split .pp-info { grid-row:3 }
+.pp .pp-split figure:first-child :is(figcaption,.pp-info) { grid-column:1 }
+.pp .pp-split figure+figure :is(figcaption,.pp-info) { grid-column:2 }
+.pp .pp-split .pp-monitor { grid-area:2/1/3/3; position:relative }
+.pp .pp-split figure:first-child .pp-monitor { z-index:1; clip-path:inset(0 calc(100% - var(--wipe,50%)) 0 0) }
+.pp .pp-split figure:first-child .pp-monitor::after { content:""; position:absolute; right:calc(100% - var(--wipe,50%)); top:0; bottom:0; border-right:2px solid white; box-shadow:0 0 6px #0008 }
+@container (max-width:520px){
+  .pp .pp-screens.pp-split canvas { max-height:45svh }
+  .pp .pp-tools .pp-sides button { padding-inline:.52rem; font-size:.9rem }
+  .pp .pp-tools [data-view-expand] { padding-inline:.5rem }
+  .pp .pp-split .pp-info { font-size:.86rem; text-wrap:balance }
+  .pp .pp-split figcaption { display:grid; grid-template-columns:minmax(0,1fr); gap:0; padding-top:.3rem }
+}
+@container (max-width:310px){
+  .pp .pp-tools { gap:0 }
+  .pp .pp-tools .pp-sides button { padding-inline:.35rem }
+}

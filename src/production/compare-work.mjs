@@ -1,3 +1,4 @@
+import {together} from './picture.mjs';
 import {changeTable} from './work-settings.mjs';
 
 export function compareSaves(view,e){
@@ -15,16 +16,14 @@ export function compareSaves(view,e){
       <label>Now<select name="with">${list(comparison?.[1].id??first.id)}</select></label>
       <button class="quiet">Compare versions</button>
     </form>`:'';
-  const header=(r,when)=>`<div><small>${when} · Plan v${r.planVersion}</small>
-    <a href="${e(r.href)}" target="_blank" rel="noopener">${e(r.label)} ↗</a>
-    <small>${e(r.detail)}</small></div>`;
+  const same=comparison&&comparison[0].id===comparison[1].id;
+  const compare=([a,b])=>`${together(link,[a,b],e)}
+    ${changeTable(a,b,e)||'<p>Open either version to review its full settings.</p>'}
+    <a href="${link}#piece-work">Back to latest saves</a>`;
   return `<details class="pp-versus" id="compare-saves"${comparison?' open':''}>
     <summary>Compare two saves</summary>
-    <p>Compare editor settings on this page without creating a test. The original saves stay unchanged.</p>
-    ${comparison?`<div class="pp-fields">${header(comparison[0],'Before')}${header(comparison[1],'Now')}</div>
-      ${comparison[0].id===comparison[1].id?'<p>Both selections open the same version. Pick another one to compare.</p>':
-        changeTable(comparison[0],comparison[1],e)||'<p>Open both editors to compare this work across formats.</p>'}
-      <a href="${link}#piece-work">Back to latest saves</a>`:''}
+    ${!comparison?'<p>Compare pictures and settings without creating a test. The original saves stay unchanged.</p>':
+      same?'<p>Both selections open the same version. Pick another one to compare.</p>':compare(comparison)}
     ${choose}
   </details>`;
 }
