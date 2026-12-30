@@ -1819,6 +1819,11 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           refs.id AS reference_set,refs.version AS reference_version,
           rec.id AS recording_edit, rec.version AS recording_version,
           item.subject AS studio_work, item.label AS work_label, item.version AS work_version,
+          CASE WHEN item.subject GLOB 'improve.*' THEN (
+            SELECT '/production/'||pl.id||'/'||o.id FROM production_observation n
+            JOIN production_output o ON o.id=n.output_id JOIN production_plan pl ON pl.id=o.plan_id
+            WHERE pl.project_id=item.project_id AND pl.version=item.version AND n.id=substr(item.subject,9)
+          ) END AS improvement_path,
           CASE WHEN posts.kind = 'question' AND first.input ->> '$.canvasQuestion.delegate' = 'custom'
             THEN json_object('lead', first.input ->> '$.specialistWork.roleId',
               'people', json_extract(first.input, '$.specialistWork.crew'),

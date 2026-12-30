@@ -6756,6 +6756,14 @@ Schema 124 adds versioned launch boards, reusable shots and finished render rece
 
 Choose **Studio floor** in a signed-in Studio or next to the creator on a project. Work in the list and the floor is the same. There are six rooms per floor in the order projects started. Use the project count to search the whole list. A room shows its current work and your marker. Its name opens the room. The specialist below it opens that exact task. The heading in the room opens the project.
 
+### Ask for improvements
+
+In **Production plan**, open a saved result and choose **Ask for improvements**. A playable film with a control problem gets a different crew from a book with a page proof to check. The original plan owns this review, including when the creator used an editor in a linked project.
+
+1. In Canvas, preview the proposed crew and questions. The standard message uses the format, milestone and result. To share your description, expand **Include my observations**, check or edit the text and select **Use this text for the draft**. The draft leaves out the evidence label, location, files, title and other tests. Check your own words for anything private.
+2. Choose the crew and models. For the standard exercise keep the separate questions and use either unchanged draft. The first specialist proposes one change, the second isolates a possible cause and the third gives a way to reject the fix. An edited draft or handoff uses the shared message. Nothing starts until you send and your project permissions allow it.
+3. From Canvas, use **Review test** to return to that exchange in the test log. Compare responses or open the mission for progress. Earlier and later discussions stay attached to the same observation. The team works from your report. Its suggestions have no effect on the test result or release decision.
+
 ### One project, several pieces
 
 On the project home, **Name this project** sets a private working title. Search for it in Studio or open the same name on the floor. Clear it under **Edit working title** to return to the original name. This leaves releases and team instructions unchanged.

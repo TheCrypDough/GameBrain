@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { choice,required,StudioError } from '../studio-fields.mjs';
 import { firstOutput,formats,keys,limits,maxOutputs,mediaFor,stages,suggestOutputs,verdicts,visionLimit } from './plan.mjs';
 import { packet } from './review.mjs';
+import {observationReference,improveTest,feedbackFor} from './improve.mjs';
 
 // A name chosen for the creator's own Studio never renames a listing,
 // changes a release snapshot or becomes part of a team's instructions.
@@ -228,6 +229,15 @@ export function productions(db,write,{project,studioIdea,insertProject,activeHol
     });
   }
   return {start,latest,open,history,output,save,separate,origin,record,sources,workingTitle,name,
+    improvement(owner,test){
+      const ref=db.prepare(observationReference).get(owner,id(test));
+      if(!ref)missing();
+      const entry=output(owner,ref.output);
+      return improveTest(entry,entry.notes.find(n=>n.id===test));
+    },
+    feedback(owner,entry,token=null){
+      return feedbackFor(db,owner,entry,token);
+    },
     export(owner,key,includeCreative=false){
       const selected=row(owner,key);
       return packet(item(selected),includeCreative===true?selected.vision:undefined);

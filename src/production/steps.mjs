@@ -91,7 +91,11 @@ function testFor(row,stage,guide){
   return 'After you distribute the work, check what the audience actually receives. Record the version, destination and a receipt reference without any sign-in details.';
 }
 
-export function stepDeck({selected:row,saved,active},guide,e){
+export function teamLink(root,n){
+  return root+'/canvas?studioWork=improve.'+n.id;
+}
+
+export function stepDeck({selected:row,saved,active,project,feedback},guide,e){
   const target='/studio/projects/'+active.id;
   const vision=saved.outputs.filter(o=>o.kind==='game').length===1?saved.vision:'';
   const [editor,name]=editorFor(row,active.media,vision);
@@ -122,6 +126,8 @@ export function stepDeck({selected:row,saved,active},guide,e){
         </div>`:''}
         <div class="pp-links">
           <a href="${e(target+editor)}">${e(name)} ↗</a>
+          ${n?feedback.has(n.id)?`<a href="#test-${n.id}">See team review</a>`:
+            `<a href="${teamLink('/studio/projects/'+project.id,n)}">Ask for improvements</a>`:''}
           <a href="#record" data-log-step="${stage}">${n?'Record another test':'Record a test'}</a>
           <a href="${target}#revisions">Review revisions</a>
         </div>
