@@ -1,0 +1,67 @@
+.ms.ms-aloud {max-width:73rem;margin-inline:auto;--book:#f4ebdc}
+.ms.ms-aloud [hidden] {display:none!important}
+.ms.ms-aloud nav {margin-bottom:1.2rem}
+.ms.ms-aloud h1 {color:var(--book);font-size:clamp(1.9rem,4vw,3rem);margin-bottom:.6rem}
+.ms-aloud .na-switch {border-bottom:1px solid var(--rule);padding-bottom:.5rem;gap:.5rem}
+.ms-aloud .na-switch button {font-weight:600}
+.ms-aloud .na-switch a {margin-left:auto}
+.ms-aloud [data-na-note] {color:var(--accent);margin:1rem 0;max-width:none}
+.ms-aloud [data-na-note]:empty {margin:0}
+.ms-aloud .na-desk {display:grid;grid-template-columns:minmax(16.5rem,23rem) minmax(0,1fr);gap:clamp(1.5rem,4vw,4.5rem);margin-top:1.3rem;align-items:start}
+.ms-aloud :is(aside,section) {min-width:0}
+.ms-aloud .na-desk aside {display:grid;gap:.85rem;position:sticky;top:1.5rem}
+.ms-aloud .na-desk aside p {font-size:.95rem;line-height:1.48;margin:.15rem 0}
+.ms-aloud button,.ms-aloud .na-top a {line-height:1.2}
+.ms.ms-aloud button:not(.action) {background:#1e2422;border:1px solid #53605b;color:var(--book);border-radius:6px;padding-inline:.8rem}
+.ms.ms-aloud button:not(.action):enabled:hover {color:var(--source);border-color:var(--source)}
+.ms.ms-aloud .na-switch [aria-pressed=true]:not(.action) {color:var(--source);border-color:var(--source);background:#1c342e}
+.ms.ms-aloud .na-name button {flex:none;white-space:nowrap}
+.ms.ms-aloud .na-name input {flex:1;width:0}
+.ms.ms-aloud .na-switch a {font-size:.97rem}
+.ms.ms-aloud :is(button,select):disabled {opacity:.64}
+.ms-aloud [data-na-desk] aside:has(.na-part:nth-child(3)){position:static}
+.ms-aloud .na-send button {width:100%;margin-top:.55rem}
+.ms-aloud .na-desk select,.ms-aloud input[type=text],.ms-aloud .na-top select {width:100%;box-sizing:border-box}
+.ms-aloud .na-parts {display:grid;gap:1rem}
+.ms-aloud .na-part {display:grid;gap:.5rem;grid-template-columns:minmax(0,1fr) 8.6rem}
+.ms-aloud .na-part .na-name {grid-column:1/-1;display:flex;gap:.5rem;align-items:center}
+.ms-aloud .na-part .na-name strong {font-size:1.1rem;color:var(--source)}
+.ms-aloud .na-part label {margin:0;font-size:.92rem;gap:.25rem}
+.ms-aloud .na-page, .ms-aloud .na-top {display:flex;align-items:center;flex-wrap:wrap;gap:.25rem 1rem}
+.ms-aloud .na-page {margin-bottom:.65rem}
+.ms-aloud .na-top {margin-block:.65rem;align-items:end}
+.ms-aloud .na-top label {flex:1 1 13rem;margin:0}
+.ms-aloud .na-page h2 {margin:0 auto 0 0}
+.ms-aloud .na-page .ms-line {gap:.45rem}
+.ms-aloud li {border-top:1px solid var(--rule);padding-block:1rem}
+.ms-aloud .na-by {display:flex;align-items:center;gap:.7rem}
+.ms-aloud .na-by span {font:500 .89rem/1.4 var(--mono);color:var(--source);flex:1}
+.ms-aloud .na-by select {max-width:min(59%,14rem)}
+.ms-aloud li .na-text,.ms-aloud blockquote {font:400 1.27rem/1.55 Georgia,serif;white-space:pre-wrap;color:var(--book);margin:.55rem 0 0}
+.ms-aloud .na-play {border-top:3px solid var(--source);background:#202725;padding:16px 14px;min-width:0}
+.ms-aloud .na-play audio {width:100%;display:block;margin:14px 0;min-height:44px}
+.ms-aloud .na-play label {display:flex;align-items:center;gap:.45rem;min-height:44px;margin:0}
+.ms-aloud .na-play input {width:20px;height:20px;min-height:20px;accent-color:var(--source)}
+.ms-aloud .na-play .ms-line {gap:.25rem .8rem}
+.ms-aloud li[aria-current=true] {background:#202725;border-color:var(--source);padding-inline:.85rem}
+.ms-aloud .na-play blockquote {max-height:32vh;overflow:auto}
+@media(max-width:49rem),(max-height:39rem){
+  .ms-aloud .na-desk aside {position:static}
+}
+@media(max-width:49rem){
+  .ms-aloud .na-desk {display:flex;flex-direction:column;gap:1.5rem}
+  .ms-aloud .na-desk :is(aside,section) {width:100%}
+  .ms-aloud .na-desk aside {gap:.6rem}
+  .ms-aloud [data-na-desk] {margin-top:1rem;gap:.75rem}
+  .ms-aloud [data-na-desk] aside {display:contents}
+  .ms-aloud [data-na-desk] :is(.na-parts,.na-send,section,details) {width:100%}
+  .ms-aloud [data-na-desk] .na-send {order:1}
+  .ms-aloud [data-na-desk] details {order:2}
+  .ms-aloud [data-na-desk] :is(.na-send p,[data-na-hint]) {padding-right:2.8rem}
+  .ms-aloud .na-parts {gap:.85rem}
+  .ms-aloud .na-switch {gap:.4rem}
+  .ms.ms-aloud .na-switch button:not(.action) {padding-inline:.55rem}
+  .ms-aloud .na-page {margin-top:.35rem}
+  .ms-aloud .na-part {grid-template-columns:minmax(0,1fr) 7.7rem}
+  .ms-aloud li .na-text,.ms-aloud blockquote {font-size:1.15rem}
+}

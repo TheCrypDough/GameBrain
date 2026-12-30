@@ -18,9 +18,10 @@ import {previousFilm} from './rework.mjs';
 import {affectedWork,reviewImpact} from './impact.mjs';
 import {comparePassage} from './compare.mjs';
 import {tourMiniature} from '../first-hour.mjs';
+import {readAloud} from './narration-route.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map|continuity|outlines|find|screenplays)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|progress|impact|pitch|drafts|writers))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
+export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map|continuity|outlines|find|screenplays)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|progress|impact|pitch|drafts|writers|listen))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
 const passageFormFields=['id','decision','start','end'];
 
 // Keep the approved chapter and its editable text independent of the pitch.
@@ -101,6 +102,7 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
   }
   if(blank==='outlines')return serveOutlines(p,project,root,base,tools);
   if(blank==='continuity')return serveContinuity(p,project,root,base,tools);
+  if(op==='listen')return readAloud(p,revision,{project,root,base},tools);
   if(op==='writers')return serveWriterRoom(p,revision,tools);
   if(op==='drafts'&&query.get('with')?.startsWith('beat.'))
     return servePlannedDraft(p,revision,{root,base,project},tools);

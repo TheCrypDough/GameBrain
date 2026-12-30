@@ -1224,7 +1224,7 @@ export function launchClipPage(view){
 }
 
 export function manuscriptPage(view) {
-  return layout(view.screenplay?.sequence?'Screenplay sequence':view.screenplay?'Screenplay':view.progress?'Follow this passage':view.finder?'Find in this story':view.look?'Find passages':view.promises?'Questions and payoffs':view.continuity?'Continuity':view.impact?'Review affected work':view.chapterMap?'Chapter map':view.reading?'Reading copy':view.pitch?'Plan with the team':'Manuscript',manuscriptContent(view,e),'studio');
+  return layout(view.aloud?'Read aloud':view.screenplay?.sequence?'Screenplay sequence':view.screenplay?'Screenplay':view.progress?'Follow this passage':view.finder?'Find in this story':view.look?'Find passages':view.promises?'Questions and payoffs':view.continuity?'Continuity':view.impact?'Review affected work':view.chapterMap?'Chapter map':view.reading?'Reading copy':view.pitch?'Plan with the team':'Manuscript',manuscriptContent(view,e),'studio');
 }
 export function chapterReelPage(view) {
   return layout('Film rehearsal',reelContent(view,e),'studio');
@@ -10984,7 +10984,9 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.radioFilm ? radioBuildSummary(project.id, mission) : ''}
       ${mission.shotStudy || mission.shotSource ? `<p><a class="action" href="${projectPath(project.id)}/content/renders/${e((mission.shotStudy ?? mission.shotSource).renderId)}/direction/${e(mission.shotSource?.id ?? mission.id)}${mission.shotSource && mission.complete ? '?take=' + e(mission.tasks[0].delivery_id) : ''}">${mission.shotSource && mission.complete ? 'Compare with rehearsal' : 'Open shot direction'}</a></p>` : ''}
       ${mission.voiceAudition?.target ? `<p><a class="action" href="${projectPath(project.id)}/characters/${e(mission.voiceAudition.target.cardId)}/studio/voice?take=${e(mission.voiceAudition.target.take)}${mission.complete ? '&amp;review=' + e(mission.id) : ''}">${mission.complete ? 'Hear the lines' : 'Voice the scene'}</a></p>` : ''}
-      ${mission.voiceAudition?.ensemble
+      ${mission.voiceAudition?.narration
+        ? `<p><a class="action" href="${projectPath(project.id)}/manuscript/${e(mission.voiceAudition.narration.revision)}/listen#reading/${e(mission.id)}">Listen in Manuscript</a></p>`
+        : mission.voiceAudition?.ensemble
         ? `<p><a class="action" href="${projectPath(project.id)}/levels/${e(mission.voiceAudition.ensemble.level)}#cast/${e(mission.id)}">Listen to the quest cast</a></p>`
         : mission.voiceAudition?.dialogue
         ? `<p><a class="action" href="${projectPath(project.id)}/actors/${e(mission.voiceAudition.dialogue.take)}/stage/${e(mission.voiceAudition.dialogue.scene)}#read-lines-${e(mission.id)}">Listen in Film stage</a></p>`

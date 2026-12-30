@@ -431,6 +431,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./manuscript/continuity.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/promises.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/look.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./manuscript/narration.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/desk.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/draft.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./harbor/player.css', import.meta.url), 'utf8') + '\n' +
@@ -558,6 +559,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'screenplay/client.mjs','screenplay/format.mjs','screenplay/rewrite.mjs','screenplay/review-client.mjs',
   'manuscript/beat-client.mjs','manuscript/outline-client.mjs','manuscript/outline-order.mjs',
   'manuscript/continuity-client.mjs','manuscript/writer-client.mjs','manuscript/writer-lines.mjs','manuscript/draft-client.mjs','manuscript/draft-differences.mjs',
+  'manuscript/reading-lines.mjs','manuscript/narration-client.mjs',
   'manuscript/client.mjs','manuscript/file-client.mjs','manuscript/reading-client.mjs','manuscript/crew-guidance.mjs','manuscript/crew-client.mjs','manuscript/preview.mjs',
   'manuscript/film-client.mjs','manuscript/film.mjs','director/clock.mjs',
   'manuscript/occurrences.mjs','manuscript/rework-client.mjs',
@@ -2328,7 +2330,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           })};
         if(manuscriptMatch){
           back=manuscriptMatch[1]==='new'?'/studio':'/studio/projects/'+manuscriptMatch[1]+'/manuscript';
-          return await serveManuscript(manuscriptMatch,{store,tour,layoutExporter,request,response,query:url.searchParams,formData,page,
+          return await serveManuscript(manuscriptMatch,{store,tour,layoutExporter,reviewMedia,request,response,query:url.searchParams,formData,page,
             ...planning,
             redirect:method==='POST'&&request.headers.accept==='application/json'?(res,location)=>canvasReply(res,{location}):redirect,
             render:manuscriptPage,check(){
