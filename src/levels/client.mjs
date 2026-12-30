@@ -300,4 +300,10 @@ if(setup.casting?.actor){
   if(await casting.choose(setup.casting.actor,setup.casting.focus)&&setup.fromDrawing)change(false);
 }
 sync();
+const variation=root.querySelector('[data-try-change]');
+if(variation){
+  const {key,value}=JSON.parse(variation.dataset.tryChange);
+  data[key]=value;
+  change();
+}
 root.inert=false;

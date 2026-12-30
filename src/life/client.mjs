@@ -65,4 +65,9 @@ if(previous){
     }
   }catch{ /* A blocked or expired handoff opens the saved design at the start. */ }
 }
+const variation=root.querySelector('[data-try-change]');
+if(variation){
+  const {key,value}=JSON.parse(variation.dataset.tryChange);
+  data[key]=value;team.changed();sync();
+}
 root.inert=false;

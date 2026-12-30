@@ -165,4 +165,10 @@ if(previous){
     }
   }catch{ /* Expired or unavailable session storage starts a fresh run. */ }
 }
+const variation=root.querySelector('[data-try-change]');
+if(variation){
+  const {key,value}=JSON.parse(variation.dataset.tryChange);
+  data[key]=value;team.changed();sync();
+  el('error').textContent=problem(data);
+}
 root.inert=false;

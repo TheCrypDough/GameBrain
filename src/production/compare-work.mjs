@@ -1,3 +1,4 @@
+import {borrowPanel} from './borrow.mjs';
 import {together} from './picture.mjs';
 import {changeTable} from './work-settings.mjs';
 
@@ -18,6 +19,7 @@ export function compareSaves(view,e){
     </form>`:'';
   const same=comparison&&comparison[0].id===comparison[1].id;
   const compare=([a,b])=>`${together(link,[a,b],e)}
+    ${borrowPanel(view,e)}
     ${changeTable(a,b,e)||'<p>Open either version to review its full settings.</p>'}
     <a href="${link}#piece-work">Back to latest saves</a>`;
   return `<details class="pp-versus" id="compare-saves"${comparison?' open':''}>

@@ -22,6 +22,7 @@ export async function serveCels([,p,id,movie,before],tools){
   drawingQuery.delete('notes');
   if(notes!==null&&(!notes||query.getAll('notes').length!==1||request.method!=='GET'||before))
     throw new StudioError('Choose a crew from this project.');
+  if(id&&request.method==='GET'&&query.size===1&&query.has('trySetting'))drawingQuery.delete('trySetting');
   const pitch=!id&&!before&&drawingQuery.size===1&&query.get('idea')==='1';
   const planned=!id&&!before&&query.size===1&&query.has('piece');
   if(drawingQuery.size&&(!from&&!pitch&&!planned||drawingQuery.size!==1||before||request.method!=='GET'))throw new StudioError('Choose an action from this project.');
@@ -29,7 +30,7 @@ export async function serveCels([,p,id,movie,before],tools){
     if(before)return reply(response,store.cels.page(p,Number(before)));
     const view=store.cels.view(p,id,from);
     view.review=store.drawingNotes.view(p,'cel',id,notes);
-    if(id)view.back=store.production.work.back(p,'drawing',id);
+    if(id)view.back=store.production.work.back(p,'drawing',id,query.get('trySetting'));
     if(planned)view.study=fromPiece(store,p,query.get('piece'),'cels');
     else if(pitch)view.study=drawnStart(store.studioIdea(p),project.media);
     view.printing=Boolean(tools.libraryFiles&&tools.filmPrinter?.ready);

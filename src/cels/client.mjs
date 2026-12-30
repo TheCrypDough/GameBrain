@@ -192,3 +192,13 @@ if(info.study)notice('Editable stand-in · Play to check the motion. Select a dr
 if(info.saved)notice(info.saved.latest!==info.saved.id?'Earlier version. Your next save makes a separate action.':'Saved action · draw to continue this version.');
 if(info.crew?.suggestions[0]?.pair)notice('Try the team performance to see both actors. Crew notes lists completed takes.');
 else if(info.crew?.suggestions.length)notice('Cel Animator proposed timing. Open Crew notes to review the sheet before adding poses.');
+
+const variation=root.querySelector('[data-try-change]');
+if(variation){
+  const {key,index:i,value}=JSON.parse(variation.dataset.tryChange);
+  if(key==='hold'){
+    const poses=clip.poses.map((pose,j)=>i===j?{...pose,hold:value}:pose);
+    apply({...clip,poses},i);
+  }else apply({...clip,[key]:value});
+  notice('Trying one setting from Before. Play to check it or use Undo to return.');
+}

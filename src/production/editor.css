@@ -280,3 +280,12 @@
   .pp .pp-tools { gap:0 }
   .pp .pp-tools .pp-sides button { padding-inline:.35rem }
 }
+
+.pp .pp-try { display:flex; flex-wrap:wrap; gap:.55rem .85rem; margin:.85rem 0 1.15rem; align-items:flex-end; border-left:2px solid var(--sea); padding-left:1rem }
+.pp .pp-try label { min-width:0; flex:1 0 min(100%,17rem); font-weight:600 }
+.pp .pp-try select { margin-top:.35rem; text-overflow:ellipsis; max-width:100% }
+.pp .pp-try small { width:100%; color:var(--muted); font-size:.91rem }
+.pp-remember [data-try-change] { flex-basis:100%; padding:.4rem .7rem; border-left:2px solid #a4e2d2; overflow-wrap:anywhere; line-height:1.5 }
+.pp-remember [data-try-change] strong { color:#a4e2d2 }
+.pp-remember [data-try-change] span { display:block; font-size:.89rem }
+@media(max-width:520px){ .pp .pp-try button { width:100% } }
