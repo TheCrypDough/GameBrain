@@ -1,4 +1,4 @@
-import {recall} from './branch-rules.mjs';
+import {recall,visitLevel} from './branch-rules.mjs';
 import {loadPicture,playPicture} from './inside-player.mjs';
 
 const root=document.querySelector('[data-ip]');
@@ -102,7 +102,7 @@ async function open(index,action){
 if(film){
   el('next').onclick=()=>{
     if(loading||next<0||!side)return;
-    trail.push({scene:current,choice:side});
+    trail.push({scene:current,choice:side,visit:visitLevel(player?.observation())});
     open(next,'play');
   };
   el('previous').onclick=()=>{

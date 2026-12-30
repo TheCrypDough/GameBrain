@@ -34,7 +34,7 @@ export function branchContent(view,e){
       <div>
         <div class="bf-open">
           <h2>Connect the scenes</h2>
-          <p>Each choice can end the film or lead to another decision. Two paths can meet again. Use <b>Remember a choice</b> where they meet to let an earlier action change a later line.</p>
+          <p>Each choice can end the film or lead to another decision. Use <b>Remember a choice</b> in a later scene. A player can take the same route but see a different result after meeting someone, making a promise or returning.</p>
           <div class="bf-add">
             <label>Playable revision<select data-bf-library></select></label>
             <button type="button" data-bf-add>Add scene</button>

@@ -1,6 +1,6 @@
 import {writers} from './payoff-client.mjs';
 import {callbacks} from './branch-memory.mjs';
-import {connectScenes,exits,maxScenes,sceneMemory,recall} from './branch-rules.mjs';
+import {connectScenes,exits,maxScenes,sceneMemory,recall,visitWords,memoryLabel} from './branch-rules.mjs';
 
 const root=document.querySelector('[data-bf]');
 const el=key=>root.querySelector('[data-bf-'+key+']');
@@ -155,7 +155,10 @@ function edit({base,sources,first,rows,memories,team,credits,directions}){
   }
   function rehearse(focus=false){
     trace.replaceChildren();
-    const labels=trail.map(({scene,choice})=>file.get(rows[scene].id).settings[choice].label);
+    const labels=trail.map(({scene,choice,visit})=>{
+      const settings=file.get(rows[scene].id).settings;
+      return (settings.talk?visitWords[visit]+' · ':'')+settings[choice].label;
+    });
     const last=trail.at(-1);
     const index=last?position(rows[last.scene][last.choice]):0;
     map(index);
@@ -169,17 +172,40 @@ function edit({base,sources,first,rows,memories,team,credits,directions}){
       const settings=lines(index);
       if(settings!==file.get(rows[index].id).settings){
         const rule=compiled[index];
-        trace.append(node('small','Remembers “'+file.get(rows[rule.from].id).settings[rule.side].label+'”','bf-trail'));
+        trace.append(node('small','Remembers “'+memoryLabel(file.get(rows[rule.from].id).settings,rule.side)+'”','bf-trail'));
       }
       trace.append(node('p',settings.question));
+      let visit=0;
+      let refreshGate;
+      const actions={};
+      const gate=settings.talk?.gate;
+      if(settings.talk){
+        const field=node('label','What happened with '+settings.talk.name+'?');
+        const select=node('select');
+        select.dataset.bfVisit='';
+        for(const [index,word] of visitWords.entries())select.add(new Option(word,String(index)));
+        const hint=node('small');
+        const update=()=>{
+          visit=Number(select.value);
+          if(gate!=='none'){
+            actions[gate].disabled=visit<3;
+            hint.textContent='“'+settings[gate].label+'” '+(visit<3?'needs a return visit.':'is open.');
+          }
+        };
+        select.onchange=refreshGate=update;
+        field.append(select,hint);
+        trace.append(field);
+      }
       for(const side of exits){
         const choice=button(settings[side].label,()=>{
-          trail.push({scene:index,choice:side});
+          trail.push({scene:index,choice:side,visit});
           rehearse(true);
         });
+        actions[side]=choice;
         choice.dataset.bfChoose=side;
         trace.append(choice);
       }
+      refreshGate?.();
     }
     if(last){
       const tools=node('div',undefined,'bf-tools');
@@ -194,7 +220,7 @@ function edit({base,sources,first,rows,memories,team,credits,directions}){
     const message=el('check');
     try{
       graph=connectScenes(rows);
-      compiled=sceneMemory(graph,memories).compiled;
+      compiled=sceneMemory(graph,memories,false,i=>file.get(rows[i].id).settings).compiled;
       ready=true;
       message.textContent=rows.length+' scenes · '+graph.count+' possible paths';
     }catch(e){message.textContent=e.message;}

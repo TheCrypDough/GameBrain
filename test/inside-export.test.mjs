@@ -621,6 +621,107 @@ test('an earlier choice can change the same later scene only when a second playa
   assert.throws(()=>sceneMemory(graph,[{...draft,private:true}]),/lines/);
 });
 
+test('the same exit can carry a meeting, promise or return when the visit is optional',()=>{
+  const [a,b,c]=[randomUUID(),randomUUID(),randomUUID()];
+  const settings=i=>i===0?{talk:{gate:'right'}}:{};
+  const graph=connectScenes([{id:a,left:b,right:c},{id:b,left:null,right:null},{id:c,left:null,right:null}]);
+  const visit=['met','promise','returned'];
+  assert.deepEqual(alternatives(graph,1,settings).map(x=>x.side),visit);
+  assert.deepEqual(alternatives(graph,2,settings),[]);
+  const scene=firstPlay(coverage(false));
+  for(const [index,side] of visit.entries()){
+    const draft={target:b,from:a,side,question:'What did you see?',left:'',right:'A second witness steps forward.'};
+    const {compiled}=sceneMemory(graph,[draft],false,settings);
+    for(let level=0;level<=3;level++){
+      const seen=recall(scene,compiled[1],[{scene:0,choice:'left',visit:level}]);
+      assert.equal(seen.question,level>index?draft.question:scene.question);
+    }
+    assert.throws(()=>sceneMemory(graph,[draft],false,()=>({})),/without/);
+    assert.throws(()=>sceneMemory(graph,[{...draft,target:c}],false,settings),/without/);
+  }
+});
+
+test('a promise changes the same path after Skip, in Studio and in a portable movie',
+  {skip:!chrome,timeout:95000},async t=>{
+  const {s,p,tmp,base,send,launch,cookie}=await stageHost(t);
+  const plan={...coverage(true),shots:[shot('stage',20),shot('a',9),shot('b',9)]};
+  const {take,id}=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
+  const url=base+'/actors/'+take+'/stage/'+id+'/inside';
+  const first=firstPlay(plan);
+  first.name='Last boat';
+  first.talk={name:'June',gate:'right',greeting:'You have a boat. My sister is missing.',
+    choice:'I’ll send a signal.',fallback:'She was hiding.',return:'Use the blue flare.'};
+  const later=firstPlay(plan);
+  later.name='At sea';
+  later.question='Watch the coast or turn back?';
+  const make=async settings=>{
+    const res=await send(url,{settings,label:settings.name,request:randomUUID()});
+    assert.equal(res.status,201,res.ok?'':await res.text());
+    return (await res.json()).id;
+  };
+  const a=await make(first),b=await make(later);
+  const rows=[{id:a,left:b,right:null},{id:b,left:null,right:null}];
+  const rule={from:a,target:b,side:'promise',question:'You gave your word. Who gets the last flare?',
+    left:'The flare falls into the waves.',right:''};
+  const film=base+'/branching-film';
+  const body={title:'A signal at sea',label:'Private branch',rows,memories:[rule],request:randomUUID()};
+  const wrong=[{id:b,left:a,right:null},{id:a,left:null,right:null}];
+  assert.equal((await send(film,{...body,rows:wrong,memories:[{...rule,target:a,from:b}]})).status,400);
+  const invite=await send(film+'?crew=prepare',{...body,target:b,request:randomUUID()});
+  assert.equal(invite.status,201,invite.ok?'':await invite.text());
+  const {plan:crew}=s.workflows.open(p,(await invite.json()).id);
+  assert.match(crew.brief,/Encounter · Made a promise/);
+  for(const text of Object.values(first.talk).filter(x=>x!=='right'))assert.ok(!crew.brief.includes(text));
+  const saved=await send(film,body);
+  assert.equal(saved.status,201,saved.ok?'':await saved.text());
+  const revision=(await saved.json()).id;
+  const app=await launch(),page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(15000);
+  const errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:new URL(base).origin}]);
+  const at=k=>page.locator('[data-bf-'+k+']');
+  await page.goto(film+'?revision='+revision);
+  const trace=at('rehearse');
+  assert.ok(await at('choose=right').isDisabled());
+  await at('choose=left').tap();
+  assert.ok((await trace.innerText()).includes(later.question));
+  await trace.getByRole('button',{name:'Back'}).tap();
+  await at('visit').selectOption('2');
+  assert.ok(await at('choose=right').isDisabled());
+  await at('choose=left').tap();
+  assert.ok((await trace.innerText()).includes(rule.question));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const asset=await send(base+'/revisions/'+revision+'/play/export?format=html');
+  const file=join(tmp,'signal.html');
+  await writeFile(file,await asset.text());
+  await page.context().setOffline(true);
+  page.on('request',r=>{if(/^https?:/u.test(r.url()))errors.push(r.url());});
+  await page.goto(pathToFileURL(file).href);
+  const ui=k=>page.locator('[data-ip-'+k+']');
+  const state=value=>ui('mode='+value).waitFor();
+  const next=async()=>{
+    await ui('left').tap();
+    await page.waitForFunction(()=>!document.querySelector('[data-ip-choose]').disabled);
+    await ui('choose').tap();
+    await state('done');
+    await ui('next').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-ip-route]').textContent.includes('At sea'));
+    await state('move');
+  };
+  await ui('skip').tap();
+  await ui('talk').tap();await ui('promise').tap();await ui('away').tap();
+  await next();
+  assert.equal(await ui('question').textContent(),rule.question);
+  await ui('previous').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-ip-route]').textContent==='Last boat');
+  await state('move');
+  await next();
+  assert.equal(await ui('question').textContent(),later.question);
+  assert.deepEqual(errors,[]);
+});
+
 test('only the selected direction reaches a film discussion and private notes can be reopened separately',
   {timeout:60000},async t=>{
   const {base,s,p,send}=await stageHost(t);

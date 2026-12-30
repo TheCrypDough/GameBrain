@@ -71,11 +71,16 @@ export async function preparePayoff(tools,p,playable){
   const {request,formData,response,reply,store}=tools;
   const {data}=await formData(request,98304,['data']);
   let body,graph,memories;
+  const lines=new Map();
+  const resolve=id=>{if(!lines.has(id))lines.set(id,playable(store,p,id).settings);return lines.get(id);};
   try{
     body=JSON.parse(data);
     graph=connectScenes(body.rows);
-    memories=sceneMemory(graph,body.memories,true).memories;
-  }catch(e){throw new StudioError(e instanceof SyntaxError?'Check this decision.':e.message);}
+    memories=sceneMemory(graph,body.memories,true,i=>resolve(graph.rows[i].id)).memories;
+  }catch(e){
+    if(e instanceof StudioError)throw e;
+    throw new StudioError(e instanceof SyntaxError?'Check this decision.':e.message);
+  }
   const directions=directionNotes(memories,body.directions);
   const title=single(body.title),label=single(body.label);
   const selected=memories.find(item=>item.target===body.target);
@@ -83,7 +88,7 @@ export async function preparePayoff(tools,p,playable){
   const credits=payoffCredits(store,p,memories,body.credits);
   const {target,from,side}=selected;
   const {rows}=graph;
-  const lines=new Map(rows.map(row=>[row.id,playable(store,p,row.id).settings]));
+  for(const {id} of rows)resolve(id);
   const note=directions.find(item=>item.target===target)?.note.trim();
   const brief=payoffBrief(lines.get(from),side,lines.get(target),note);
   const payoff={decision:{target,from,side},rows,memories,title,label,credits,directions};

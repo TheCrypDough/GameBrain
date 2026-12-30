@@ -1,5 +1,14 @@
 export const maxScenes=12;
 export const exits=['left','right'];
+export const visits=['met','promise','returned'];
+export const visitWords=['No conversation','Met the other actor','Made a promise','Returned after the promise'];
+export function visitLevel(state){
+  return state?.returned?3:state?.promise?2:state?.met?1:0;
+}
+export function memoryLabel(settings,side){
+  const level=visits.indexOf(side)+1;
+  return level?visitWords[level]:settings[side].label;
+}
 const check=(condition,why)=>{if(!condition)throw Error(why);};
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 export function revisionId(value){return typeof value==='string'&&uuid.test(value);}
@@ -44,7 +53,7 @@ export function connectScenes(input){
 // At least one route to the later scene must take the selected choice,
 // and at least one must arrive without it. This admits reunions after
 // a detour and excludes choices that happen only after the scene.
-export function alternatives(graph,target){
+export function alternatives(graph,target,settingsFor){
   const {targets}=graph;
   if(target<=0||target>=targets.length)return [];
   const options=[];
@@ -67,10 +76,30 @@ export function alternatives(graph,target){
       if(yes&&no)options.push({from,side:exits[side]});
     }
   }
+  if(settingsFor){
+    // Visiting is optional even along one route. An exit that requires the
+    // return visit is also proof of the first meeting and the promise.
+    const reaches=(i,blocked,gate)=>{
+      const seen=new Set();
+      function next(index){
+        if(index<0||seen.has(index))return false;
+        if(index===target)return true;
+        seen.add(index);
+        return targets[index].some((to,k)=>(index!==blocked||exits[k]!==gate)&&next(to));
+      }
+      return next(i);
+    };
+    for(let from=0;from<targets.length;from++){
+      if(from===target||!reaches(from))continue;
+      const talk=settingsFor(from)?.talk;
+      if(!talk||!reaches(0,from,talk.gate))continue;
+      for(const side of visits)options.push({from,side});
+    }
+  }
   return options;
 }
 const rewrites=[['question',100],['left',144],['right',144]];
-export function sceneMemory(graph,drafts,allowPending=false){
+export function sceneMemory(graph,drafts,allowPending=false,settingsFor){
   const {rows}=graph;
   check(Array.isArray(drafts)&&drafts.length<rows.length,'Choose one earlier action per later scene.');
   const compiled=rows.map(()=>null);
@@ -80,7 +109,7 @@ export function sceneMemory(graph,drafts,allowPending=false){
     const {target,from,side}=draft;
     const i=rows.findIndex(r=>r.id===target);
     const j=rows.findIndex(r=>r.id===from);
-    check(i>=1&&j>=0&&!compiled[i]&&alternatives(graph,i).some(r=>r.from===j&&r.side===side),
+    check(i>=1&&j>=0&&!compiled[i]&&alternatives(graph,i,visits.includes(side)?settingsFor:null).some(r=>r.from===j&&r.side===side),
       'This choice needs a later scene that you can reach with and without it. Restore its links or remove the condition.');
     const text={};
     for(const [key,limit] of rewrites){
@@ -97,7 +126,9 @@ export function sceneMemory(graph,drafts,allowPending=false){
 }
 
 export function recall(original,rule,trail){
-  if(!rule||!trail.some(step=>step.scene===rule.from&&step.choice===rule.side))return original;
+  if(!rule)return original;
+  const level=visits.indexOf(rule.side)+1;
+  if(!trail.some(step=>step.scene===rule.from&&(level?step.visit>=level:step.choice===rule.side)))return original;
   const result={...original};
   if(rule.question)result.question=rule.question;
   for(const side of exits)if(rule[side])result[side]={...original[side],reply:rule[side]};

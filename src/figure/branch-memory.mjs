@@ -1,4 +1,4 @@
-import {alternatives} from './branch-rules.mjs';
+import {alternatives,memoryLabel} from './branch-rules.mjs';
 
 const line=(tag,text)=>{
   const n=document.createElement(tag);
@@ -10,7 +10,7 @@ const key=rule=>rule.from+'/'+rule.side;
 // A card owns its current input while the editor keeps plain values in
 // the draft. Redrawing the graph never overwrites a line being typed.
 export function callbacks({list,rows,file,memories,writing,edited}){
-  const choices=(graph,i)=>graph?alternatives(graph,i).map(({from,side})=>({from:rows[from].id,side})):[];
+  const choices=(graph,i)=>graph?alternatives(graph,i,n=>file.get(rows[n].id).settings).map(({from,side})=>({from:rows[from].id,side})):[];
   function setCondition(box,i,options){
     const target=rows[i].id;
     let draft=memories.find(current=>current.target===target);
@@ -20,14 +20,14 @@ export function callbacks({list,rows,file,memories,writing,edited}){
     box.replaceChildren();
     box.open=open||!!draft;
     const summary=line('summary',draft?'Remembers a choice':'Remember a choice');
-    const why=line('p','When paths meet again, change what the player reads. Skip the film and the choice still counts.');
-    const label=line('label','If the player chose');
+    const why=line('p','Change the later question or result. A conversation counts even if the player skipped the opening. Only events that could have gone either way appear.');
+    const label=line('label','If the player did this earlier');
     const select=document.createElement('select');
     select.append(new Option('Use the original lines',''));
     for(const option of options){
       const source=file.get(option.from).settings;
       const n=rows.findIndex(r=>r.id===option.from)+1;
-      select.append(new Option(n+' · '+source.name+' → '+source[option.side].label,key(option)));
+      select.append(new Option(n+' · '+source.name+' → '+memoryLabel(source,option.side),key(option)));
     }
     if(draft&&!options.some(option=>key(option)===key(draft)))
       select.append(new Option('Needs a new path',key(draft)));

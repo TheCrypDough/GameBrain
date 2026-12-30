@@ -56,11 +56,16 @@ export async function serveBranchFilm(p,tools){
   check(webBuilds,'Enable browser builds on this Studio host.',409);
   const {data}=await formData(request,98304,['data']);
   let body,graph,memory;
+  const cast=new Map();
+  const resolve=id=>{if(!cast.has(id))cast.set(id,playable(store,p,id));return cast.get(id);};
   try{
     body=JSON.parse(data);
     graph=connectScenes(body?.rows);
-    memory=sceneMemory(graph,body.memories===undefined?[]:body.memories);
-  }catch(error){throw new StudioError(error instanceof SyntaxError?'Choose saved scenes for this film.':error.message);}
+    memory=sceneMemory(graph,body.memories===undefined?[]:body.memories,false,i=>resolve(graph.rows[i].id).settings);
+  }catch(error){
+    if(error instanceof StudioError)throw error;
+    throw new StudioError(error instanceof SyntaxError?'Choose saved scenes for this film.':error.message);
+  }
   const {rows,targets,count}=graph;
   const {memories,compiled}=memory;
   const credits=payoffCredits(store,p,memories,body.credits);
@@ -85,7 +90,7 @@ export async function serveBranchFilm(p,tools){
     active();return reply(response,{id:prior});
   }
   return packScene(async()=>{
-    const scenes=rows.map(({id})=>playable(store,p,id));
+    const scenes=rows.map(({id})=>resolve(id));
     check(body.include===true||!scenes.some(({record,lines})=>sceneMaterials(record,lines).length),
       'Review every scene and confirm the media to include.',400);
     const content=await branchMovie(store,p,scenes,title,targets,libraryFiles,active,compiled);

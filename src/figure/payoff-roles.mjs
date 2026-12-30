@@ -1,3 +1,5 @@
+import {memoryLabel,visits} from './branch-rules.mjs';
+
 const rows=[
   ['storyline-specialist','paySeed','Find a detail in the earlier action that can return later.',[
     ['seed','Plant',122,'Name the earlier fact the audience could remember.'],
@@ -40,7 +42,7 @@ export const sameChoice=(a,b)=>a&&b&&a.target===b.target&&a.from===b.from&&a.sid
 export function payoffBrief(earlier,side,later,note){
   return [
     'Before · '+earlier.question,
-    'Chose · '+earlier[side].label,
+    (visits.includes(side)?'Encounter · ':'Chose · ')+memoryLabel(earlier,side),
     'Later · '+later.question,
     'Left · '+later.left.label,
     'Right · '+later.right.label,
