@@ -236,9 +236,16 @@ test('acting choices respect the intent, the voice slot and time left for a reac
     const ex=actingExercise(role,input);
     assert.deepEqual(ex.format.properties.delay.enum,['0']);
     const proposal={move:'meet',reply:'recoil',dynamic:'quick',delay:'0',check:ex.format.properties.check.enum[0]};
+    if(role==='facial-animator')proposal.expression='2';
     const body=ex.read(JSON.stringify(proposal));
     const pick=actingPick({testRole:role,body},input);
-    assert.deepEqual(pick.beat,{speaker:'meet',listener:'recoil',lag:0,power:82,span:16});
+    const original={speaker:'meet',listener:'recoil',lag:0,power:82,span:16};
+    assert.deepEqual(pick.beat,{...original,...(role==='facial-animator'&&{speakerFace:'relief',listenerFace:'surprise'})});
+    if(role==='facial-animator'){
+      assert.ok(!ex.read(JSON.stringify({...proposal,expression:'unknown'})));
+      const earlier=body.replace(' · Speaker · Relief / Listener · Surprise','');
+      assert.deepEqual(actingPick({testRole:role,body:earlier},input).beat,original);
+    }
     assert.ok(!actingPick({testRole:role,body:body+' Extra'},input));
     assert.ok(!actingPick({testRole:role,body},{...input,listener:false}));
     assert.ok(!ex.read(JSON.stringify({...proposal,move:'other'})));
@@ -300,6 +307,10 @@ test('the acting team rehearses one saved line, combines two opinions and preser
   await starting.nth(0).tap();
   assert.ok(await at('acting-send').isDisabled());
   assert.equal(await at('beat-speaker').inputValue(),'hesitate');
+  assert.equal(await at('beat-speaker-face').inputValue(),'smile');
+  await at('practice').locator('[data-fs-apply-role="faces"]').nth(1).tap();
+  assert.equal(await at('beat-speaker').inputValue(),'hesitate');
+  assert.equal(await at('beat-listener-face').inputValue(),'surprise');
   await at('original-acting').tap();
   assert.ok(await at('save').isDisabled());
   assert.equal(packets.length,0);
@@ -344,7 +355,10 @@ test('the acting team rehearses one saved line, combines two opinions and preser
   await at('save').tap();
   await page.waitForURL(u=>u.href!==before);
   const copy=store.filmStage.open(p,take,page.url().split('/').at(-1)).plan;
-  assert.deepEqual(copy.sound.b2.beat,{...replies[0].pick.beat,listener:replies[1].pick.beat.listener,offset:11});
+  const response=replies[1].pick.beat;
+  assert.ok(replies.some(row=>row.testRole==='facial-animator'&&row.pick?.beat.listenerFace));
+  assert.deepEqual(copy.sound.b2.beat,{...replies[0].pick.beat,listener:response.listener,offset:11,
+    ...(response.listenerFace&&{listenerFace:response.listenerFace})});
   assert.deepEqual(copy.sound.b,plan.sound.b);
   assert.deepEqual(store.filmStage.open(p,take,id).plan,plan);
   assert.equal(store.stageDirection.actingHistory(p,take,id).length,1);

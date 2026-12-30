@@ -31,7 +31,8 @@ for n in range(1, 28):
     faces.append(scene.objects["Mouth"].scale.z)
     if n in (1, 9, 21):
         for smile in smiles:
-            assert abs(smile.value - (.9 if n == 9 else 0)) < .015, (n, smile.value)
+            # A line overlays a small smile at 80% on the actor's own 90% key.
+            assert abs(smile.value - (.572 if n == 9 else 0)) < .015, (n, smile.value)
 assert len(poses) > 4 and max(faces) > .08 and min(faces) < .04
 other = bpy.data.collections["Actor B"]
 assert any(obj.animation_data and any(

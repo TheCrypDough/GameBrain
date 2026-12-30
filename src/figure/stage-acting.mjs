@@ -5,12 +5,35 @@ export const gestures={
   question:'Tilt and listen',lean:'Lean closer',recoil:'Draw back',offer:'Offer a hand',
   appeal:'Open both hands',insist:'Emphasize a word'
 };
+// Full-strength targets for the mouth corners, brow angle and height.
+// Each actor returns to their own performance on either side of the line.
+const faces={
+  smile:['A small smile',.49,-.12,.16],
+  grin:['Break into a grin',1,0,.46],
+  relief:['Relief',.72,-.61,.27],
+  doubt:['Doubt',-.48,-.92,.65],
+  resolve:['Resolve',-.48,1,-.65],
+  surprise:['Surprise',-.12,-.16,1],
+  hurt:['Hurt',-.94,-.96,.13],
+  suspicion:['Suspicion',-.19,.81,-.62]
+};
+export const expressions=Object.fromEntries(Object.entries(faces).map(([k,[name]])=>[k,name]));
+export function performing(beat,part){
+  return !!beat&&(beat[part]!=='none'||!!beat[part+'Face']);
+}
+export function actingLabel(beat,part){
+  return [beat[part]!=='none'&&gestures[beat[part]],expressions[beat[part+'Face']]].filter(Boolean).join(' + ');
+}
+
 export const newBeat=()=>({speaker:'none',listener:'none',offset:8,lag:6,span:24,power:80});
 const range=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
 const known=key=>typeof key==='string'&&Object.hasOwn(gestures,key);
 export function validBeat(b){
-  return !!b&&typeof b==='object'&&!Array.isArray(b)&&Object.keys(b).length===6&&
-    known(b.speaker)&&known(b.listener)&&(b.speaker!=='none'||b.listener!=='none')&&
+  if(!b||typeof b!=='object'||Array.isArray(b))return false;
+  const extras=['speakerFace','listenerFace'].filter(key=>Object.hasOwn(b,key));
+  return Object.keys(b).length===6+extras.length&&
+    extras.every(key=>typeof b[key]==='string'&&Object.hasOwn(expressions,b[key]))&&
+    known(b.speaker)&&known(b.listener)&&(performing(b,'speaker')||performing(b,'listener'))&&
     range(b.offset,-575,575)&&range(b.lag,0,36)&&range(b.span,8,72)&&range(b.power,10,125);
 }
 
@@ -21,9 +44,10 @@ export function directions(plan,role){
     if(!beat)continue;
     const lead=slot[0]===role;
     const move=lead?beat.speaker:beat.listener;
-    if(move==='none')continue;
+    const face=lead?beat.speakerFace:beat.listenerFace;
+    if(move==='none'&&!face)continue;
     const peak=at+beat.offset+(lead?0:beat.lag);
-    list.push({move,peak,span:beat.span,power:beat.power/100});
+    list.push({move,peak,span:beat.span,power:beat.power/100,...(face&&{face})});
   }
   return list;
 }
@@ -105,18 +129,50 @@ function impulses(list,frame,side,turn){
   return {gaze,yaw,nod,roll,lean,twist,blink,left,right,fold};
 }
 
+// Let the brow lead, then let the mouth settle last. Sum contributions
+// before blending to keep overlapping lines independent of slot order.
+function reaction(list,n){
+  let brow=0,height=0,corners=0,upper=0,lower=0;
+  for(const {face,peak,span,power} of list){
+    if(!face)continue;
+    const t=(n-peak)/span;
+    if(t<=-.5||t>=.5)continue;
+    const [,mouth,slope,lift]=faces[face];
+    const eyes=hold(t,-.5,-.08,.07,.4)*power;
+    const lips=hold(t,-.3,0,.14,.5)*power;
+    upper+=eyes;lower+=lips;
+    brow+=eyes*slope;height+=eyes*lift;corners+=lips*mouth;
+  }
+  if(!(upper||lower))return;
+  const pair=(value,total)=>[Math.max(0,value)/Math.max(1,total),Math.max(0,-value)/Math.max(1,total)];
+  return {brows:[...pair(brow,upper),...pair(height,upper)],lips:pair(corners,lower),
+    upper:Math.min(1,upper),lower:Math.min(1,lower)};
+}
 const rad=Math.PI/180;
 
 // Restore the unmodified local channels before seeking the animation
 // mixer. It can omit unchanged channels when a pose repeats or holds.
 export function actingLayer(rig){
-  const saved=[];
+  const saved=[],weights=[];
+  function blend(meshes,targets,amount){
+    for(const mesh of meshes){
+      const current=mesh.morphTargetInfluences;
+      weights.push([current,current.slice()]);
+      for(const [i,value] of targets.entries())current[i]=(1-amount)*current[i]+value;
+    }
+  }
   const joints=[rig.spine,rig.chest,rig.neck,rig.head,...rig.sides.flatMap(s=>[s.arm,s.elbow,s.hand])];
   const values=[...joints.map(j=>j.quaternion),...rig.gaze.map(g=>g.position),...rig.lids.children.map(l=>l.scale)];
   const base=values.map(v=>v.clone());
   const apply=(list,n,side,angle)=>{
     if(!list.some(d=>Math.abs(n-d.peak)<d.span*.5))return;
     for(const [i,value] of values.entries()){base[i].copy(value);saved.push(value);}
+    const face=reaction(list,n);
+    if(face){
+      rig.expression??=rig.expressionKeys();
+      blend(rig.expression.brows,face.brows,face.upper);
+      blend(rig.expression.lips,face.lips,face.lower);
+    }
     const {gaze,yaw,nod,roll,lean,twist,blink,left,right,fold}=impulses(list,n,side,angle);
     const bend=clamp(lean,16)*rad,turn=clamp(twist,16)*rad;
     rig.spine.rotateX(bend*.53);rig.spine.rotateY(turn*.46);
@@ -139,5 +195,7 @@ export function actingLayer(rig){
   return {apply,restore(){
     for(const [i,value] of saved.entries())value.copy(base[i]);
     saved.length=0;
+    for(const [current,old] of weights)for(const [i,w] of old.entries())current[i]=w;
+    weights.length=0;
   }};
 }

@@ -24,6 +24,11 @@ func run() -> void:
         if mesh.find_blend_shape_by_name("Smile") >= 0:
             lips.append(mesh)
     assert(lips.size() == 4)
+    var reaction: Array[MeshInstance3D] = []
+    for mesh in app.stage.company[1].node.find_children("*", "MeshInstance3D", true, false):
+        if mesh.find_blend_shape_by_name("Smile") >= 0:
+            reaction.append(mesh)
+    assert(reaction.size() == 4)
     for lip in lips:
         assert(absf(lip.get_blend_shape_value(lip.find_blend_shape_by_name("Smile"))) < 0.015)
     tick(8)
@@ -32,6 +37,9 @@ func run() -> void:
     assert(is_equal_approx(app.stage.company[0].player.current_animation_position, 8.0/24.0))
     for lip in lips:
         assert(absf(lip.get_blend_shape_value(lip.find_blend_shape_by_name("Smile")) - 0.9) < 0.015)
+    # Six frames before the listener's peak, halfway into the smile.
+    for lip in reaction:
+        assert(absf(lip.get_blend_shape_value(lip.find_blend_shape_by_name("Smile")) - 0.4) < 0.015)
     app.perform("pause")
     tick(4)
     assert(s.frame == 8)

@@ -1,5 +1,5 @@
 import {reviewForm} from './stage-invite-client.mjs';
-import {gestures} from './stage-acting.mjs';
+import {actingLabel} from './stage-acting.mjs';
 
 export function rehearseLine({el,all,setup,state,lines,change,tab,hear,ready}){
   const {base,id,rehearsal}=setup;
@@ -44,10 +44,18 @@ export function rehearseLine({el,all,setup,state,lines,change,tab,hear,ready}){
         const line=next.plan.sound[slot];
         const beat=pick?{...pick,offset:frame-source.at}:source.beat;
         if(!beat)delete line.beat;
-        else if(!part||part==='both')line.beat={...beat};
+        else if(!part)line.beat={...beat};
+        else if(part==='both')line.beat={...line.beat,...beat};
         else{
-          const old=line.beat??{...beat,speaker:'none',listener:'none'};
-          line.beat={...old,[part]:beat[part]};
+          const {lag,power,span,offset}=beat;
+          const old=line.beat??{lag,power,span,offset,speaker:'none',listener:'none'};
+          if(part==='faces'){
+            line.beat={...old,...(beat.speakerFace&&{speakerFace:beat.speakerFace}),
+              ...(beat.listenerFace&&{listenerFace:beat.listenerFace})};
+          }else{
+            const face=part+'Face';
+            line.beat={...old,[part]:beat[part],...(beat[face]&&{[face]:beat[face]})};
+          }
         }
         next.frame=frame;
       });
@@ -76,8 +84,9 @@ export function rehearseLine({el,all,setup,state,lines,change,tab,hear,ready}){
       const first=slot[0].toUpperCase(),second=first==='A'?'B':'A';
       const actual=[];
       if(beat){
-        if(beat.speaker!=='none')actual.push(first+' · '+gestures[beat.speaker]);
-        if(beat.listener!=='none')actual.push(second+' · '+gestures[beat.listener]+(beat.lag?' +'+beat.lag+'f':''));
+        const speaker=actingLabel(beat,'speaker'),listener=actingLabel(beat,'listener');
+        if(speaker)actual.push(first+' · '+speaker);
+        if(listener)actual.push(second+' · '+listener+(beat.lag?' +'+beat.lag+'f':''));
       }
       const live=el('acting-live');
       live.hidden=!beat;
@@ -85,7 +94,9 @@ export function rehearseLine({el,all,setup,state,lines,change,tab,hear,ready}){
       for(const [button,pick] of choices){
         const part=button.dataset.fsApplyRole;
         const active=beat&&(part==='both'?Object.keys(pick).every(k=>pick[k]===beat[k])&&
-          beat.offset===frame-source.at:beat[part]===pick[part]);
+          beat.offset===frame-source.at:part==='faces'?
+            ['speakerFace','listenerFace'].every(key=>!pick[key]||pick[key]===beat[key]):
+            beat[part]===pick[part]&&(!pick[part+'Face']||beat[part+'Face']===pick[part+'Face']));
         button.disabled=other||!!busy;
         button.setAttribute('aria-pressed',String(!!active));
       }
