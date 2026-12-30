@@ -33,6 +33,11 @@ export async function serveContinuity(p,project,root,base,tools){
     return {id,title,version,body,approval,enabled:!!approval||latest===id};
   }
   const id=query.get('ref'),from=query.get('from'),after=query.get('after');
+  if(query.has('trace')){
+    if(!id||query.size!==2||query.get('trace')!=='1')invalid();
+    response.setHeader('Cache-Control','private, no-store');
+    return page(response,render({project,root,base,trace:book.trace(p,id)}));
+  }
   let seed=null;
   if(query.has('chapter')&&query.size===1)return reply(response,chapter(query.get('chapter')));
   if(from!==null){

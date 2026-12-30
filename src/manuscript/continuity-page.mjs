@@ -109,6 +109,7 @@ function trail(view,e){
     ${used&&!inUse?`<div class="ct-used"><a href="${entry(url,used.id)}">In use · ${title(used,e)}</a>
       <p dir="auto">${e(used.guidance)}</p>${used.issue?`<b>${used.issue}</b>`:''}</div>`:''}
     ${latest.id!==row.id?`<a href="${entry(url,latest.id)}">Open latest draft · v${latest.version}</a>`:''}
+    <div class="ms-line ct-actions"><a data-ct-trace href="${url}?ref=${row.id}&amp;trace=1" target="_blank" rel="noopener">Follow the consequences ↗</a></div>
     ${linkedReview(view,canUse,e)}
     <div class="ms-line ct-actions" data-ct-single>
       ${canUse?`<button type="button" class="action" data-ct-decide="use">${used?'Replace v'+used.version+' with v'+row.version:'Use as guidance'}</button>`:''}

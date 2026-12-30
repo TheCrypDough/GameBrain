@@ -69,6 +69,43 @@
 .ct .ct-history li,.ct .ct-effect li { padding:.3rem 0 }
 .ct .ct-revise>summary { font-size:1.15rem }
 .ct [data-ct-status] { margin:1.2rem 0 }
+.ms.ct.consequences { max-width:60rem; padding-bottom:12vh }
+.consequences h1 { font-size:clamp(2.1rem,5vw,3.8rem); max-width:20ch; line-height:1.06; margin:.4rem 0 1rem }
+.consequences p { max-width:68ch; margin:.6rem 0; line-height:1.6 }
+.consequences :is(small,.cc-label) { color:var(--muted); line-height:1.5; font-size:.93rem }
+.consequences .cc-intro { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(19rem,100%),1fr)); gap:1rem; margin-block:1.4rem }
+.consequences .cc-proposal,.consequences .cc-intro>.cc-entry { padding:clamp(1rem,3vw,1.5rem); background:var(--panel); border:1px solid var(--rule); border-radius:.6rem }
+.consequences .cc-intro>.cc-proposal { border-top:3px solid var(--accent) }
+.consequences h3 { font-size:1.23rem; margin:.4rem 0 }
+.consequences .cc-label,.consequences .cc-links { display:flex; flex-wrap:wrap; gap:.35rem 1.1rem; justify-content:space-between; align-items:baseline }
+.consequences .cc-links { justify-content:start; align-items:center }
+.consequences a { max-width:100%; overflow-wrap:anywhere }
+.consequences .cc-links a,.consequences li>a { display:inline-block; padding:.6rem 0 }
+.consequences .cc-counts { display:flex; align-items:stretch; gap:.3rem 1.65rem; flex-wrap:wrap; padding-block:.6rem; border-block:1px solid var(--rule) }
+.consequences .cc-counts strong { margin-inline-start:.35rem; font-variant-numeric:tabular-nums }
+.consequences>section { padding-top:1.5rem }
+.consequences :target { scroll-margin-top:2rem }
+.consequences .cc-chain { border-left:2px solid var(--rule); margin-left:.55rem; margin-top:1.5rem }
+.consequences .cc-chain .cc-entry { position:relative; padding:0 0 1.45rem clamp(1.1rem,3vw,2.2rem) }
+.consequences .cc-entry:target { background:var(--panel); outline:2px solid var(--accent); outline-offset:4px }
+.consequences .cc-chain .cc-entry::before { content:""; width:.72rem; height:.72rem; position:absolute; left:calc(-.36rem - 1px); top:.3rem; border-radius:50%; background:var(--accent) }
+.consequences article,.consequences .cc-order { padding:1rem 0; border-top:1px solid var(--rule) }
+.consequences .cc-order summary { cursor:pointer; font-size:1.08rem; padding-block:.6rem; font-weight:650 }
+.consequences .cc-order ol { list-style:none; padding-left:1rem; border-left:2px solid var(--rule); margin:.2rem 0 1rem .4rem }
+.consequences .cc-order li { padding-block:.3rem }
+.consequences .cc-order li+li { border-top:1px solid var(--rule) }
+.consequences .cc-order small,.consequences .cc-title { display:block; line-height:1.5 }
+.consequences .cc-title { font-weight:650 }
+.ms.ct.consequences .cc-counts { justify-content:space-between; margin:.9rem 0 0; gap:.2rem .7rem; padding-block:.1rem }
+.ms.ct.consequences .cc-counts a { display:inline-flex; gap:.15rem; align-items:center; min-height:44px }
+@media(max-width:35rem) {
+  .ms.ct.consequences h1 { font-size:1.9rem; margin-bottom:.6rem }
+  .ms.ct.consequences .cc-intro { margin-block:1rem; gap:.65rem }
+  .ms.ct.consequences .cc-intro section { padding:.8rem 1rem }
+  .ms.ct.consequences .cc-intro h3 { margin:.25rem 0 }
+  .ms.ct.consequences .cc-intro p { margin:.35rem 0 }
+  .ms.ct.consequences .cc-counts { font-size:.94rem }
+}
 @media (max-width:46rem) {
   .ct .ct-work,.ct .ct-pair { display:block }
   .ct .ct-shelf ol { max-height:15.5rem }

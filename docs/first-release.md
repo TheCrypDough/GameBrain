@@ -5946,6 +5946,16 @@ For an ongoing story, start with a motive. Choose **Follow this with a new note*
 
 In the writing room, choose up to four available references for that invitation. A separate checkbox includes a cited passage. The team receives only the displayed guidance and the passages you chose, alongside the invitation's other source material. Private notes and linked earlier entries stay out. If an upstream selection changes, earlier proposals stay readable and the next model handoff stops.
 
+### Follow a change into production
+
+In **Manuscript → Continuity**, open a saved motivation or another reference and choose **Follow the consequences**. Keep the writing desk open in its tab. If a new draft would replace selected guidance, compare the two and follow the version in use. You can also reopen an earlier version to trace the selections made from it.
+
+* **Links** follow the earlier guidance you selected. Check the words in context, the author’s point of view and the intended payoff. An earlier selection stays separate from a current decision.
+* **Beats** show the latest version of each independent outline using a cited chapter in the relevant medium. Steps that explicitly depend on it appear too, including steps with no prose. Open a beat to check its place or make an alternative. A setup that comes later may be deliberate.
+* **Passages** show script scenes, boards and playable takes attached to the same chapter approval. Matching ranges are exact. Partial overlaps are marked separately. Repeated words elsewhere, draft citations without an approval and earlier or later approvals do not become matches. Follow the production links to see individual edits and editions.
+
+Use **Try** to rehearse a linked scene. Watch the opening, then skip it and check the clue, the moment of control and the later result of each action. Return to Continuity before deciding what to revise. Opening the trace never changes guidance, chapters, scenes or approvals. Unlinked implications still need a reader.
+
 ### Write from a beat before you have prose
 
 In **Manuscript → Outlines**, save your plan, select a beat and open **Write saved beat**. If you changed the beat, save the outline version you want the team to use first. Start writing on your own, or open the **Writing room**.

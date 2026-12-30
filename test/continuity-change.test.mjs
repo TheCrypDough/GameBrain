@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {chromium} from 'playwright-core';
+import {borrowedHour,tideMarks} from '../src/story-lab/borrowed-hour.mjs';
 import {openStudio} from '../src/studio-store.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
 
@@ -43,6 +44,118 @@ function fixture(store){
   };
   return {p,other,book,ct,draft,body,chapter,approval,anchor,detail,consequence,old,next,motive,sign,end,line,plan};
 }
+
+function traceFixture(store){
+  const f=fixture(store);
+  const {p,book,approval,chapter,body,anchor}=f;
+  const pin={decision:approval,start:anchor.start,end:anchor.end};
+  const title='The second bell';
+  const scene={...borrowedHour,title,want:'Keep the last ferry away.',clue:'The rope is cut.',
+    reminder:'The bell rope is cut. Which boat can hear me?',rightLater:'The ferryman rows home alone.'};
+  const game=(title,pin)=>store.storyLab.save(p,{id:uuid(),parent:null,passage:pin,fact:null,scene:{...scene,title}},tideMarks);
+  const chosen=game(title,pin);
+  game('Unrelated first occurrence',{decision:approval,start:0,end:body.length});
+  store.chapterFilms.save(p,chapter.id,pin,{id:uuid(),title:'Rope',intent:hidden,format:'landscape',
+    name1:'Rope',picture1:'The bell waits.',notes1:'',frames1:'48',
+    name2:'Bow',picture2:'A dark boat turns.',notes2:'',frames2:'72',
+    name3:'Wave',picture3:'A ripple reaches shore.',notes3:'',frames3:'36'});
+  store.screenplays.save(p,{id:uuid(),parent:null,fork:false,title:'A call',scenes:[
+    {key:uuid(),heading:'EXT. DOCK - NIGHT',body:'One pull. Then silence.',source:{...pin,start:pin.start+2},notes:hidden}]});
+  const later=book.save(p,{id:uuid(),parent:null,title:'At dawn',body:'An empty wharf.'});
+  const step=(title,revision=null,needs=null)=>({key:uuid(),title,detail:hidden,revision,needs});
+  const first=step('The rope',chapter.id),second=step('The return',later.id,first.key),third=step('The empty harbour',null,second.key);
+  const outline={id:uuid(),title:'The late ferry',parent:null,fork:false,note:hidden,medium:'all',
+    steps:[first,second,third,step('Another strand')]};
+  book.outlines.save(p,outline);
+  const newer=book.outlines.save(p,{...outline,id:uuid(),parent:outline.id,title:'Shoreline',steps:[second,first,third]});
+  book.outlines.save(p,{...outline,id:uuid(),parent:outline.id,title:'Reversed',fork:true,steps:[{...first,needs:third.key},second,third]});
+  return {...f,chosen,later,second,newer,game,pin};
+}
+
+test('follow exact guidance into alternatives, overlapping selections and earlier approvals without mutating them',t=>{
+  const s=openStudio(':memory:');
+  t.after(()=>s.close());
+  const {book,ct,p,other,old,next,chosen,later,chapter,approval,sign,plan,game,pin}=traceFixture(s);
+  assert.throws(()=>book.trace(other,next),{status:404});
+  const inspect=key=>book.trace(p,key);
+  const review=inspect(next);
+  assert.equal(review.entries[0].id,old);
+  assert.equal(review.proposal.id,next);
+  assert.equal(review.entries.length,4);
+  assert.equal(review.entries[2].parent,review.entries[1].id);
+  assert.equal(review.orders.length,2);
+  assert.equal(review.orders[1].title,'Shoreline');
+  assert.equal(review.orders[1].beats[0].needs,2);
+  assert.ok(review.orders.every(o=>o.beats.length===3));
+  assert.ok(review.chapters.has(later.id));
+  assert.equal(review.passages.length,2);
+  const [exact,part]=review.passages;
+  assert.equal(exact.boards,1);
+  assert.deepEqual(exact.takes.map(t=>t.id),[chosen.id]);
+  assert.equal(exact.links[0].exact,true);
+  assert.equal(part.links[0].exact,false);
+  assert.equal(part.scripts,1);
+  assert.ok(!JSON.stringify(review).includes(hidden));
+  const result=ct.reviseTogether(p,plan());
+  assert.equal(result,next);
+  assert.equal(inspect(next).proposal,null);
+  assert.equal(inspect(next).entries.length,3);
+  assert.equal(inspect(old).entries.length,4);
+  assert.ok(ct.packet(p,[{pick:sign,quote:false}]).changed);
+  const withdraw=uuid(),again=uuid();
+  book.decide(p,{id:withdraw,action:'withdraw',revision:chapter.id,prior:approval});
+  book.decide(p,{id:again,action:'approve',revision:chapter.id,prior:withdraw});
+  game('Same words, new approval',{...pin,decision:again});
+  const changed=inspect(next);
+  assert.equal(changed.passages[0].takes.length,1);
+  assert.equal(changed.passages[0].takes[0].id,chosen.id);
+  assert.equal(changed.chapters.get(chapter.id).decision,again);
+  assert.equal(s.storyLab.open(p,chosen.id).scene.want,'Keep the last ferry away.');
+});
+
+test('a phone can follow the second occurrence to a chapter and skip to the original decision',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:48000},async t=>{
+  const s=openStudio(':memory:'),key=uuid(),{p,next,chosen,second,book,chapter,approval}=traceFixture(s);
+  const server=createStudioServer({store:s,accessKey:key,runner:{}}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(async()=>{
+    server.closeAllConnections();
+    await new Promise(resolve=>server.close(resolve));
+    s.close();
+  });
+  const origin='http://127.0.0.1:'+server.address().port,base=origin+'/studio/projects/'+p+'/manuscript';
+  const url=base+'/continuity?ref='+next;
+  assert.notEqual((await fetch(url+'&trace=1',{redirect:'manual'})).status,200);
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:360,height:780},hasTouch:true,isMobile:true});
+  page.setDefaultTimeout(9000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key}});
+  await page.goto(url+'#reference');
+  const link=page.locator('[data-ct-trace]');
+  const go=await link.getAttribute('href');
+  const response=await page.goto(origin+go);
+  assert.equal(response.status(),200);
+  assert.match(response.headers()['cache-control'],/no-store/);
+  const text=await page.locator('[data-consequences]').innerText();
+  assert.ok(!text.includes(hidden)&&!text.includes('Unrelated first occurrence'));
+  assert.match(text,/Setup comes later/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const beat=page.locator('[data-cc-beat] a[href$="#beat-'+second.key+'"]').first();
+  const target=await beat.getAttribute('href');
+  await page.goto(origin+target);
+  assert.equal(await page.locator('[data-ol-title]').inputValue(),'The return');
+  await page.goto(origin+go);
+  await page.locator('[data-cc-play]').tap();
+  await page.locator('[data-view=play]').tap();
+  await page.locator('[data-skip]').tap();
+  assert.match(await page.locator('[data-line]').innerText(),/rope is cut/);
+  await page.locator('[data-choice=right]').tap();
+  await page.locator('[data-next-beat]').tap();
+  assert.match(await page.locator('[data-observed]').innerText(),/ferryman rows home alone/);
+  assert.equal(book.open(p,chapter.id).accepted.id,approval);
+  assert.equal(s.storyLab.open(p,chosen.id).latest,chosen.id);
+});
 
 test('an author can change linked guidance in one transaction, with exact passages and old approvals intact',t=>{
   const home=mkdtempSync(join(tmpdir(),'gb-linked-review-')),file=join(home,'studio.sqlite');
