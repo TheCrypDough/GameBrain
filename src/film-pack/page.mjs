@@ -1,3 +1,4 @@
+import {gamePicker} from './game-page.mjs';
 import {randomUUID} from 'node:crypto';
 import {e,layout} from '../studio-pages.mjs';
 import {returnAnchors,returnSounds} from '../transition-cues.mjs';
@@ -79,8 +80,9 @@ function delivery(view){
     <p id="gbset-return"></p>
     <a class="quiet" id="gbset-edit" href="${base}/${current.id}/edit">Edit as a new version</a>
     ${crew(view)}
+    ${gamePicker(view)}
     <form method="post" action="${base}/${current.id}/download">
-      <h2>Use in a game</h2>
+      <h2>Take into an engine</h2>
       <label>Player<select name="format" id="gbset-format">
         <option value="film-pack">Browser and Three.js</option>
         ${native?`<option value="godot-scenes">Godot 4</option>
@@ -142,7 +144,7 @@ export function sceneSetPage(view){
     ${proposal(view)}${workspace(view)}
     <details class="gbset-tips"><summary>How do I connect a scene to a game?</summary>
       <p>Choose a clip for each moment. A game might call <code>Bridge.Open</code> after the player lowers a bridge. Use a marker to point out the next action or pair a sound with readable text. The action should stay complete whether the player watches or skips.</p>
-      <p>Try the return here, then save and choose a player. Each ZIP comes with an example and an integration guide. This preview checks the hint and the next tap. Test your game’s own inputs and simulation in its engine.</p>
+      <p>Try the return here, then save. Choose a Studio game and match actions, or download a player. Each ZIP comes with an example and an integration guide. This preview checks the hint and the next tap. Test your game’s own inputs and simulation in its engine.</p>
       <p>Finished cuts carry their separate captions. Pinned videos use the media as it is. Keep the original version pinned for later downloads. You can reuse a clip for more than one event.</p>
     </details>
   </div>`,'studio');

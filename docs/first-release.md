@@ -1629,7 +1629,15 @@ Open a saved event and choose **Ask the crew when to cut**. Describe the shot an
 
 Open A or B from that discussion to try its trigger in a draft. No game actions are simulated. Keep the original set or save a new version. A saved event retains a private link to its discussion while the source and name still match. The link and advice stay out of the scene packages.
 
-The optional **Guide** explains each step. Studio schema 256 stores the list and exact media references. Back up the stopped Studio database and managed assets together. To return to an earlier Studio build, restore its matching backup in a separate directory.
+#### Play a scene set in a Studio game
+
+From the saved set, choose **Play in Studio → Saved game → Match game actions**. Pick a browser game from any project. Interactive films with their own player and games with live character bindings use their original workflows. Match each clip to a real game action, or leave it out. A custom game needs to call the event you enter. Use **Check events in the game** to rehearse before assuming a match.
+
+Actions that already have a video keep their scenes unless you select the same action and allow its replacement. Replacing carries over the new scene’s return hint, including no hint. Keep up to 12 actions in all. Choose a new revision name and **Save and open on Canvas**. This pins only selected footage to the game and keeps the original revisions. The game receives the selected media, timed captions, game actions and hints. Source titles and crew notes stay in Studio. Check embedded metadata and rights before release.
+
+Play the copy twice. Watch once and skip once, then take the next action. Reopen the copy from the saved set under **Playable copies**. In **Game cinematics**, open the source set link for a particular action to revisit its exact scene and discussion.
+
+The optional **Guide** explains each step. Studio schema 256 stores the list and exact media references. Schema 257 records the link between a scene and its game copy. Back up the stopped Studio database and managed assets together. To return to an earlier Studio build, restore its matching backup in a separate directory.
 
 #### Use these scenes in another game
 

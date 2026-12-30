@@ -116,7 +116,7 @@ function playerScript(cues) {
   // and all Studio identifiers out of game code and the downloaded archive.
   const runtime = cues.map(({ event, file, scene }) => {
     const track = scene?.captions;
-    return [event, track ? { file, captions: { file: track.file, language: track.language, label: track.label } } : file];
+    return [event, track ? { file, captions: { file: track.file, language: track.language, label: track.language } } : file];
   });
   const returns = cues.filter(cue => cue.returnCue).map(({ event, returnCue }) => [event, returnCue]);
   const effects = returns.length ? `, (${returnPlayer.toString()})(${JSON.stringify(returns)}, ${createStoryAudio.toString()})` : '';
@@ -310,7 +310,7 @@ export async function cinematicSource(webBuilds, build, previousKind) {
   return { kind, events, content, fingerprint: webBuildFingerprint(build) };
 }
 
-function eventName(fields, i, events) {
+export function cinematicEvent(fields, i, events) {
   const type = fields['when' + i];
   if (!events.has(type)) throw new StudioError('Choose an event in this game.');
   if (type === 'move') {
@@ -344,7 +344,7 @@ export function cinematicScenes(store, projectId, previous, incoming, track) {
   return scenes;
 }
 
-export async function assembleCinematics({ projectId, revisionId, build, source, fields, store, webBuilds, libraryFiles, previous, scenes }, save) {
+export async function assembleCinematics({ projectId, revisionId, build, source, fields, store, webBuilds, libraryFiles, previous, scenes, pendingVideos }, save) {
   const label = required(fields.label, 'Revision label', 80);
   if (fields.fingerprint !== source.fingerprint) throw new StudioError('Review the saved game again.', 409);
   const entries = build.files.map(file => file.path === 'index.html' ? { path: file.path, content: Buffer.from(source.content) }
@@ -358,11 +358,13 @@ export async function assembleCinematics({ projectId, revisionId, build, source,
   }
   for (let i = 0; i < maxCues; i++) {
     if (!fields['clip' + i]) continue;
-    const event = eventName(fields, i, source.events);
+    const event = cinematicEvent(fields, i, source.events);
     if (cues.some(cue => cue.event === event)) throw new StudioError('Choose a single video for each game event.');
     const versionId = fields['clip' + i];
-    const pin = store.library.videoSource(projectId, versionId);
-    const version = store.library.version(pin.asset_id, versionId);
+    // An incoming set is staged on disk. Its pins and revision are committed together by keepGame.
+    const pending = pendingVideos?.get(versionId);
+    const pin = pending ? null : store.library.videoSource(projectId, versionId);
+    const version = pending ?? store.library.version(pin.asset_id, versionId);
     if (!files.has(versionId)) {
       const file = `clip-${files.size + 1}.${version.preview === 'video/mp4' ? 'mp4' : 'webm'}`;
       entries.push({ path: directory + '/' + file, source: version, openVerified: libraryFiles.withVerifiedVersion });
@@ -397,7 +399,7 @@ export async function assembleCinematics({ projectId, revisionId, build, source,
   entries.push({ path: directory + '/player.js', content: playerScript(cues) });
   return webBuilds.assemble(entries, assembled => {
     for (const { versionId, sha256 } of cues) {
-      if (store.library.videoSource(projectId, versionId).sha256 !== sha256) throw new StudioError('Review the pinned video again.', 409);
+      if ((pendingVideos?.get(versionId) ?? store.library.videoSource(projectId, versionId)).sha256 !== sha256) throw new StudioError('Review the pinned video again.', 409);
     }
     return save(label, { ...assembled, cinematic: { revisionId, fingerprint: source.fingerprint, kind: source.kind, cues } });
   });

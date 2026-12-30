@@ -255,8 +255,8 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
       }
     },
     async retainRender(handle, info, media, save, filename = media.type === 'video/mp4' ? 'blender-shot.mp4' : 'voice-take.mp3') {
-      if (!snapshotId.test(media.id) || !['video/mp4', 'audio/mpeg', 'audio/wav'].includes(media.type) || classify(filename).preview !== media.type) {
-        throw new StudioError('Select a finished MP4, MP3 or WAV.');
+      if (!snapshotId.test(media.id) || !['video/mp4', 'video/webm', 'audio/mpeg', 'audio/wav'].includes(media.type) || classify(filename).preview !== media.type) {
+        throw new StudioError('Select a finished MP4, WebM, MP3 or WAV.');
       }
       await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
       const id = randomUUID();

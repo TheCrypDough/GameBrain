@@ -1310,7 +1310,11 @@ export function createContentStore(db, write, project, storyboards, library, can
         JOIN library_render s ON s.render_id = j.id JOIN library_version v ON v.id = s.version_id
         JOIN project_library_version p ON p.version_id = v.id
         WHERE p.project_id = ? AND v.id = ? AND j.action = 'render' AND j.status = 'completed'
-          AND j.provider = 'ffmpeg' AND (${renderedCut} IS NOT NULL OR (
+          AND ((j.provider IN ('ffmpeg','blender') AND ${mainMix} AND EXISTS(
+            SELECT 1 FROM film_scene_binding b JOIN revision r ON r.id=b.revision
+            JOIN film_scene_set f ON f.id=b.scene_set WHERE b.version=v.id AND b.render=j.id
+              AND r.project_id=p.project_id AND f.project=m.project_id))
+          OR (j.provider = 'ffmpeg' AND (${renderedCut} IS NOT NULL OR (
             t.input ->> '$.planStage.intent' IN ('scenes', 'sound')
             AND json_array_length(j.result, '$.stageShots') = 1
             AND j.result ->> '$.stageShots[0].sound' IN ('clock', 'bell', 'train')
@@ -1320,7 +1324,7 @@ export function createContentStore(db, write, project, storyboards, library, can
                 AND EXISTS (SELECT 1 FROM json_each(t.input, '$.soundReview.revision.frames') f
                   WHERE j.input -> '$.stageShots' = json_set(t.input -> '$.stageShots', '$[0].cue', 'frame-' || f.value))
               END))
-          AND v.sha256 = json_extract(j.result, '$.preview.sha256')`).get(projectId, versionId);
+          )) AND v.sha256 = json_extract(j.result, '$.preview.sha256')`).get(projectId, versionId);
       if (!row) throw new StudioError('Reopen the finished cut and pin it to this game.', 409);
       const captions = row.track && JSON.parse(row.track);
       if (captions) verifyCaptions(captions, Math.round(row.durationSeconds * 1000));

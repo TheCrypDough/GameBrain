@@ -428,6 +428,21 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     stills: movieStills(db,write,saveVersion,pinVersion),
     levelSets: levelScenery(db,write,saveVersion,pinVersion),
     sheets: frameSheets(db,write,project,saveVersion,pinVersion),
+    pinForScenes(projectId,{render,version:media,snapshot}){
+      if(!db.isTransaction)throw new Error('Save the selected scenes and their game together.');
+      if(snapshot){
+        if(!render||snapshot.id!==media.id||snapshot.kind!=='video'||savedRender(render,media))
+          throw new StudioError('Another edit pinned this render. Reopen the game and try again.',409);
+        const saved=saveVersion(null,{title:'Scene · '+render.slice(0,8),label:'Finished scene',
+          tool:'GameBrain · Content Studio',rights:'Check source footage, performance and soundtrack rights before release.'},snapshot);
+        db.prepare('INSERT INTO library_render VALUES (?, ?)').run(render,saved.versionId);
+      }else{
+        const original=version(media.asset_id,media.id);
+        if(original.sha256!==media.sha256||(render&&savedRender(render,media)?.versionId!==media.id))
+          throw new StudioError('Review the original scene in the Library.',409);
+      }
+      pinVersion(projectId,media.id);
+    },
     savePlaytestTrailer(projectId, plan, file) {
       if (!db.isTransaction) throw new Error('Save the trailer and its cut list together.');
       if (file.kind !== 'video' || file.preview !== 'video/mp4') throw new StudioError('Check the rendered video.', 409);

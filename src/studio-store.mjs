@@ -408,8 +408,9 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
+import {inheritSceneLinks,sceneGameSchema} from './film-pack/transfers.mjs';
 import {sceneSetSchema,sceneSets} from './film-pack/store.mjs';
-export const studioSchemaVersion = 256;
+export const studioSchemaVersion = 257;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -713,6 +714,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 253) db.exec(outlineReadingSchema);
       if (version <= 254) db.exec(bookEditionSchema);
       if (version <= 255) db.exec(sceneSetSchema);
+      if (version <= 256) db.exec(sceneGameSchema);
     });
   } catch (error) {
     db.close();
@@ -1147,7 +1149,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   }
 
   function insertRevision(projectId, input, buildEvidence = null, preview = null, hostedBuild = null, editorTest = null,
-    { hostVideo = false, captionTrack = null, filmDraftVersion, liveCharacters } = {}) {
+    { hostVideo = false, captionTrack = null, filmDraftVersion, liveCharacters, sceneParent } = {}) {
     const label = required(input.label, 'Revision label', 80);
     const testedEditor = buildEvidence?.testedEditor;
     if (testedEditor && (!editorTest || !isDeepStrictEqual(testedEditor, editorTestReference(editorTest)) ||
@@ -1207,6 +1209,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     }
     if (captionTrack) db.prepare('INSERT INTO revision_caption VALUES (?, ?)').run(id, JSON.stringify(captionTrack));
     if (hostedBuild) db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(id, JSON.stringify(hostedBuild));
+    if (sceneParent) inheritSceneLinks(db,projectId,id,sceneParent,hostedBuild);
     if (filmSource && hostedBuild?.playableFilm) {
       playableFilms.attachPlan(id, { graph: JSON.parse(filmSource.graph), version: filmSource.version });
     }
@@ -1578,7 +1581,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     landscapes,landscapeMovies:landscapeMovies(db,write,landscapes,library),
     players,runRehearsals:runRehearsals(db,write,{workflows,levels,players}),
     levels,parties:questParties(db,write,levels,workflows),
-    sceneSets:sceneSets(db,write,project,content,library),
+    sceneSets:sceneSets(db,write,project,content,library,insertRevision),
     encounters,replays,highlights:highlights(db,write,replays,actors,library),
     systems,systemReels:systemFilms,systemMovies:playthroughMovies(db,write,systemFilms,library),
     workflows,

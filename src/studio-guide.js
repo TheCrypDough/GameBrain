@@ -1014,11 +1014,15 @@
   else if (find('#idea-direction')) add('Choose a format', [
     ['Who controls the moment?', 'Imagine the same turning point twice. In the film you choose when to reveal the secret. In the game the player chooses whether to open the letter. Which version gives the feeling you want?', '#idea-direction'],
     scope, team]);
+  else if (find('.gbset-match')) add('Put these scenes in a game', [
+    ['Pick the action', 'Play the clip. Choose what the player has just finished when this moment begins. Leave out scenes that do not belong in this version.', '.gbset-bind'],
+    ['Keep the right scenes', 'An action can play one scene. If you are replacing a scene, confirm that exact action. Other actions keep their video, captions and hints.', '.gbset-existing, .gbset-bindings'],
+    ['Test the return', 'Name the new revision. Open it on Canvas and try watching and skipping. The first thing the player can do next should work either way.', '.gbset-match aside']]);
   else if (find('.film-sets')) add('Move a scene from film to play', [
     ['Choose the moment', 'Start with a finished cut if you want its caption track. For raw footage, pin the exact version in the Library. You can name the event before you have a game.', '#gbset-source, #gbset-list, .gbset-empty'],
     ['Name one action', 'Use a clear name such as Gate.Opened. Open the gate in your game before playing the scene. Watching and skipping should both leave it open.', '#gbset-event, .gbset-empty'],
     ['Give control back', 'Try a marker where the next action will happen. For a sound, add a text hint and try it muted. Compare taking a step after watching and after Skip.', '.gbset-kind, .gbset-bar, .gbset-empty'],
-    ['Try the player', 'Save this set. Choose the browser player for a quick rehearsal or export an engine project. Test both exits again with the actual game controls.', '#gbset-save, #gbset-format, .gbset-empty']]);
+    ['Try the player', 'Choose a Studio game to match actions or export an engine project. Test both exits again with the actual game controls.', '#gbset-save, .gbset-pick, #gbset-format, .gbset-empty']]);
   else if (/cinematic|second-bell|interactive|return/u.test(path)) add('Bridge film and play', [
     ['Return control clearly', 'Identify the last film cue and the first action the player can take. Try watching, skipping and restarting. Check that the cue fires once on each path.', '#retest, .game-cinematics, .practice-stage'], review]);
   else if (/audio|voice|sound|music|score|radio/u.test(path)) add('Check the mix', [listen, review]);
