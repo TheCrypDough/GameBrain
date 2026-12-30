@@ -55,3 +55,50 @@ export function checkOrder(steps,links,medium){
   }
   return notes;
 }
+
+
+// The writers see only the selected beats. Replay a distant move as a
+// single insertion into the full outline, never a swap of two chapters.
+// Indices are relative to the first selected position in the saved draft.
+export function proposalSequence({beats,move},order){
+  const keys=beats.map(beat=>beat.key).join('');
+  if(!beats[0].number)return [...order].map(key=>keys.indexOf(key));
+  const first=beats[0].number;
+  const sequence=Array.from({length:beats.at(-1).number-first+1},(_,i)=>i);
+  const from=beats[keys.indexOf(move)].number-first;
+  const to=beats[order.indexOf(move)].number-first;
+  sequence.splice(to,0,...sequence.splice(from,1));
+  return sequence;
+}
+
+export function proposedPosition(outline,order,key,start){
+  const index=order.indexOf(key);
+  if(!outline.beats[0].number)return start+index+1;
+  const n=outline.beats.find(beat=>beat.key===key).number;
+  return start+1+proposalSequence(outline,order).indexOf(n-start-1);
+}
+
+// For every feasible action, check the omitted beats too. No title,
+// dependency or manuscript text from those beats leaves this process.
+export function firstBrokenSetup(steps,start,indices){
+  const before=new Map(steps.map((step,i)=>[step.key,i]));
+  const after=new Map(before);
+  indices.forEach((i,offset)=>after.set(steps[start+i].key,start+offset));
+  const i=steps.findIndex(({key,needs})=>needs&&before.get(needs)<before.get(key)&&after.get(needs)>after.get(key));
+  if(i!==-1)return {before:before.get(steps[i].needs),after:i};
+}
+
+
+// Keep the actor, reveal and adjacent choice in the visible action.
+// Letters remain the stable, language-neutral record of a proposal.
+export function arcAction(outline,order){
+  const {beats,move}=outline;
+  const before=beats.findIndex(beat=>beat.key===move),after=order.indexOf(move);
+  const focus=beats[before];
+  const stay=before===after;
+  const earlier=stay?before<beats.length-1:after<before;
+  const other=beats[stay?before+(earlier?1:-1):after];
+  const place=stay?'Keep “'+focus.title+'” at beat '+focus.number:
+    'Move “'+focus.title+'” from beat '+focus.number+' to '+other.number;
+  return place+(earlier?', before “':', after “')+other.title+'”';
+}
