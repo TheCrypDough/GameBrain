@@ -2310,7 +2310,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(setMatch){
           back='/studio/projects/'+setMatch[1]+'/content/scenes'+(setMatch[2]?'/'+setMatch[2]:'');
           return await serveSceneSets(setMatch,{store,request,response,query:url.searchParams,formData,nativeFilmExport,
-            libraryFiles,reviewMedia,page,json:canvasReply,guideHash,editorHash:setEditorHash,check(){
+            libraryFiles,reviewMedia,page,json:canvasReply,redirect,guideHash,editorHash:setEditorHash,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

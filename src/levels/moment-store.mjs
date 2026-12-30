@@ -20,7 +20,7 @@ export function placementReader(db){
 
   function read(p,entry){
     const cut=entry.plan.cut;
-    check(entry.plan.key==='intercut'&&cut);
+    check(entry.plan.key==='intercut'&&cut&&!cut.sceneSet);
     const versions={saved:cut.revision},pairs={};
     for(const [mode,moments] of Object.entries(matchups)){
       const id=key(p,entry,mode);

@@ -320,8 +320,8 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const intercut=details&&!action?cutChoices(details):null;
     if(intercut){
       intercut.revised=details.entry.revised;
-      if(!intercut.playback)intercut.desk=placementDesk(store,p,details.entry);
-      else if(intercut.playback.earlier&&intercut.replies.some(turn=>turn.exact)){
+      if(!intercut.playback&&!intercut.sceneSet)intercut.desk=placementDesk(store,p,details.entry);
+      else if(intercut.playback?.earlier&&intercut.replies.some(turn=>turn.exact)){
         const {mission,stamps}=intercut.playback.earlier;
         const original=cutChoices(book.details(p,intercut.playback.workflow,mission));
         const before=original?.replies.find(row=>row.exact);

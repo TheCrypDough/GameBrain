@@ -3,7 +3,8 @@ import {placementQuestion} from './placement-note.mjs';
 import {webBuildFingerprint} from '../web-build.mjs';
 
 const choices=['A','B'];
-const target=(base,view,key)=>
+const target=(base,view,key)=>view.sceneSet?
+  `${base}/content/scenes/${view.sceneSet.id}/edit?crew=${view.id}&amp;moment=${key}#scene-${view.sceneSet.slot+1}`:
   `${base}/revisions/${view.revision}/cinematics?cutTeam=${view.id}&amp;moment=${key}`;
 
 export function intercutForm(settings,e,clipOptions,clipPreview){
@@ -150,14 +151,15 @@ export function intercutPanel(base,view,e,canCorrect=false){
   return `<section class="ws-next ws-intercut"${view.playback?' id="crew-playback"':''} aria-label="Compare moments">
     <div class="ws-cut-direction">
       <h2>Where would you give up control?</h2>
-      <p>Try the same scene at either moment, or keep playing.</p>
+      <p>${view.sceneSet?'Open either trigger as a draft, then try the return hint. You can leave the set unchanged.':'Try the same scene at either moment, or keep playing.'}</p>
       ${replies?`<p class="ws-scene-line" dir="auto">${e(view.brief.split('\n')[0])}</p>`:''}
       <div class="ws-cut-choices">${choices.map(k=>`<a data-cut-try="${k}" href="${target(base,view,k)}"><strong>${k}</strong> ${e(view.options[k].label)} →</a>`).join('')}</div>
       ${view.continuity?`<div class="ws-held"><strong>Keep after watching or skipping</strong>
         <p dir="auto">${e(view.continuity)}</p><small>Check both returns against this fact. The game rules stay unchanged.</small></div>`:''}
       ${replies?`<a class="ws-jump-crew" href="#cut-replies">See the crew’s recommendations ↓</a>`:''}
-      ${view.playback?playbackPanel(base,view,e):pairPanel(base,view,e)}
-      <a href="${base}/canvas?revision=${view.revision}">Play the saved version unchanged</a>
+      ${view.sceneSet?`<a href="${base}/content/scenes/${view.sceneSet.id}#scene-${view.sceneSet.slot+1}">View the original scene set</a>`:
+        view.playback?playbackPanel(base,view,e):pairPanel(base,view,e)}
+      ${view.sceneSet?'':`<a href="${base}/canvas?revision=${view.revision}">Play the saved version unchanged</a>`}
     </div>
     ${replies?`<div class="ws-votes" id="cut-replies">
       <h2>What the crew recommends</h2>

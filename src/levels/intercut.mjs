@@ -41,7 +41,7 @@ export function planIntercut(context,fields,scenes){
 export function cutChoices(details){
   const {entry,threads}=details;
   if(entry.plan.key!=='intercut'||!entry.plan.cut)return;
-  const {options,revision}=entry.plan.cut;
+  const {options,revision,sceneSet}=entry.plan.cut;
   const replies=threads.map(thread=>({
     mission:thread.mission,exact:thread.sameMoments,
     voices:thread.tasks.flatMap(task=>{
@@ -52,7 +52,7 @@ export function cutChoices(details){
       return [{role,name:findSpecialist(role).name,moment,reason,craft,detail:contribution.fields[field],task:task.id,stamp:draftStamp(task)}];
     })
   })).filter(group=>group.voices.length);
-  return {id:entry.id,version:entry.version,revision,options,replies,continuity:returnFact(entry.plan),brief:entry.plan.brief,playback:entry.plan.playback};
+  return {id:entry.id,version:entry.version,revision,sceneSet,options,replies,continuity:returnFact(entry.plan),brief:entry.plan.brief,playback:entry.plan.playback};
 }
 
 export function tryIntercut(context,query){

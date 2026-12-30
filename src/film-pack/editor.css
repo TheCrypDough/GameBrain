@@ -77,9 +77,18 @@
 #gbset-error { color: var(--danger); }
 .gbset-save { gap: 8px; padding-top: 12px; border-top: var(--line); }
 .gbset-save button { flex: 1 1 auto; }
-.gbset-saved form { border-top: var(--line); margin: 23px 0; padding-top: 20px; }
+ .gbset-saved > form { border-top: var(--line); margin: 23px 0; padding-top: 20px; }
 .gbset-saved h2 { margin: 16px 0 8px; }
 .gbset-saved form h2 { margin-top: 0; }
+.gbset-crew { padding: 12px 0 0; }
+.gbset-crew summary, .gbset-crew a:not([hidden]) { display: list-item; padding-block: 10px; color: var(--accent); }
+.gbset-crew a:not([hidden]) { display: block; color: var(--sea); }
+.gbset-crew textarea { width: 100%; font-size: 1rem; font-weight: 400; }
+.gbset-crew label:has(#gbset-first) { display: block; }
+#gbset-first { color: var(--sea); }
+.gbset-crew input[name=a] { margin-top: 6px; }
+.gbset-proposal { border-left: 3px solid var(--sea); padding: 3px 16px; margin: 0 0 20px; }
+.gbset-proposal p { margin: 4px 0; }
 .gbset-saved p { font-size: .95rem; }
 .gbset-tips { border-top: var(--line); margin: 25px 0; padding-top: 14px; }
 .gbset-tips summary { padding-block: 8px; font-weight: 550; color: var(--accent); }
