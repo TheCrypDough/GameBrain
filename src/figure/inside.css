@@ -41,13 +41,19 @@
 .ip-studio[data-ip-mode=move] .ip-reel,.ip-studio[data-ip-mode=ending] .ip-reel{display:none}
 .ip-notes{padding:12px 0;border-top:2px solid var(--gold);border-bottom:1px solid var(--edge)}
 .ip-notes p{color:var(--gold);overflow-wrap:anywhere}
-.ip-notes>*+*{margin-top:8px}
+.ip-notes>*+*,.ip-notes details,.ip-notes details>div{margin-top:8px}
+.ip-word-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.ip-word-links button{padding:6px 10px}
 .ip-team{padding:12px 14px;border:1px solid var(--edge);background:#131918;border-radius:8px;scroll-margin-top:16px}
 .ip-team summary{color:var(--gold);cursor:pointer;font-size:1.05rem}
 .ip-team form,.ip-proposal{display:grid;gap:10px;padding:12px 0 0}
 .ip-team summary~*,.ip-team form{margin-top:10px}
 .ip-team form p,.ip-team>p,.ip-proposal small{font-size:.94rem;color:var(--dim)}
 .ip-team button{justify-self:start}
+.ip-team [data-ip-keep] small{display:block;line-height:1.5;font-size:.93rem;font-weight:430;color:var(--chalk)}
+.ip-team [data-ip-keep] label:has(:disabled) small{color:var(--gold)}
+.ip-team [data-ip-department]{text-overflow:ellipsis}
+.ip .ip-team [data-ip-keep]{margin-top:10px;gap:10px}
 .ip-team [role=status]{color:var(--sea)}
 .ip-proposal,.ip-team>details+form{border-top:1px solid var(--edge);margin-top:16px}
 .ip-team [hidden]{display:none}

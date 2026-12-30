@@ -1,6 +1,6 @@
 import {frameAt,stageTime,sceneModels} from './stage.mjs';
 import {characterLines} from './inside-cast.mjs';
-import {spokenFields} from './inside-talk.mjs';
+import {spokenFields,viewpointNotes,showViewpoint} from './inside-talk.mjs';
 import {insideTeam} from './inside-team.mjs';
 import {readPlay,sides,displayClock,reactions} from './inside-rules.mjs';
 import {recordings} from './stage-cues.mjs';
@@ -80,6 +80,14 @@ function checkDirection(settings,custom){
     notes.append(accept);
   }
   if(settings){
+    showViewpoint(notes,viewpointNotes(settings),({side,field:key,phrase})=>{
+      const question=key==='question';
+      if(!side&&!question)el('visits').open=true;
+      const input=side?field(side,'reply'):question?edit(key):story(key);
+      input.focus();input.scrollIntoView({block:'center'});
+      const at=input.value.indexOf(phrase);
+      if(at>=0)input.setSelectionRange(at,at+phrase.length);
+    });
     if(!custom)for(const side of sides){
       const {label,gesture}=settings[side];
       const verb=label.split(/\s/u,1)[0].toLowerCase();

@@ -1,8 +1,10 @@
+import {encounterLocks} from './inside-roles.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
-export function invitation(base,team,e){
+export function invitation(base,team,e,pair){
   const row=(item,index)=>`<div class="ip-proposal">
     <div><strong>${e(item.title)}</strong> · ${item.held?'Your decision':e(item.name)}</div>
     <p dir="auto">${e(item.word)}</p>
+    ${item.rehearse?`<small>Try it · ${e(item.rehearse)}</small>`:''}
     ${item.issue?`<small>${e(item.issue)}</small>`:`<button data-ip-item="${index}" type="button" disabled>Try this</button>`}
   </div>`;
   return `<details class="ip-team" data-ip-team${team?' open':''}>
@@ -15,16 +17,34 @@ export function invitation(base,team,e){
           <button class="ip-main" data-ip-all type="button" disabled>Try the set</button>
           <button data-ip-undo type="button" disabled>Undo try</button>
         </div>
+        <aside class="ip-notes" data-ip-cautions hidden aria-label="Check these proposals"></aside>
         <p data-ip-applied role="status">Your settings are unchanged.</p>
         ${team.groups.map((group,i)=>`<details data-ip-group-rows="${i}"${i?' hidden':''}>
           <summary>Review individually · ${group.items.length}</summary>
           ${group.items.map(row).join('')}
         </details>`).join('')}`:`<p>There are no saved proposals yet. Start the assignments from the discussion, then reopen this scene from there.</p>`}`:''}
     <form data-ip-invite method="post">
+      ${pair?`<label>Who should direct this pass?
+        <select data-ip-department>
+          <option value="film">Film crew · cuts and reactions</option>
+          <option value="meeting">Encounter crew · dialogue and consequences</option>
+        </select>
+      </label>
+      <div data-ip-meeting hidden>
+        <p>The Narrative &amp; Worlds Lead directs an NPC Writer, Dialogue Specialist, Narrative Systems Designer, Gameplay Designer, NPC Behavior Engineer and Screenwriter.</p>
+        <p>Describe a situation below. They get the note, actor mark, frame, shot list and only the words you check. They can propose a first meeting from scratch.</p>
+        <fieldset data-ip-keep hidden><legend>Keep my words</legend>
+          ${Object.entries(encounterLocks).map(([key,{label,limit}])=>`<label class="ip-consent">
+            <input type="checkbox" data-ip-hold="${key}" data-limit="${limit}">
+            <span>${label}<small data-ip-current="${key}" dir="auto"></small></span>
+          </label>`).join('')}
+          <p>Checked words go into the assignment and stay fixed. Changing the original clears its check.</p>
+        </fieldset>
+      </div>`:''}
       <label>${team?'Brief another team':'What should the player decide?'}
         <textarea name="note" maxlength="190" rows="3" required placeholder="Do we risk the last ferry to wait for the scout? Give each choice a different cost."></textarea>
       </label>
-      <p>The Cinematics &amp; Editorial Lead brings a director, narrative designer, gameplay designer, animator, screenwriter and editor. They see this note, the actor mark, handoff frame and shot list.</p>
+      <p data-ip-movie-crew>The Cinematics &amp; Editorial Lead brings a director, narrative designer, gameplay designer, animator, screenwriter and editor. They see this note, the actor mark, handoff frame and shot list.</p>
       <p>Your current choices stay in the private discussion for you to reopen. Check recipients before sending. No footage or voices go to the team.</p>
       <button>Prepare discussion →</button>
       <p role="status" data-ip-invited></p>

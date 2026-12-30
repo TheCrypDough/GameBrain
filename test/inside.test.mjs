@@ -5,6 +5,7 @@ import {once} from 'node:events';
 import {openStudio} from '../src/studio-store.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {coverage,shot,stageTime} from '../src/figure/stage.mjs';
+import {viewpointNotes} from '../src/figure/inside-talk.mjs';
 import {defaultFigure} from '../src/figure/recipe.mjs';
 import {firstPlay,readPlay,clockFor,startWalk,walkStep,confirmMark} from '../src/figure/inside-rules.mjs';
 
@@ -39,6 +40,35 @@ test('a saved shot hands control to either actor, keeps both exits reachable and
   for(const change of [{slot:'b'},{at:3},{at:1.2},{left:short.right},{question:' '},{unknown:1},
     {right:{...short.right,first:0,last:1}},{right:{...short.right,gesture:'other'}},{name:'x\nz'}])
     assert.throws(()=>readPlay({...short,...change},single,false));
+});
+
+test('the speaker check points to a possible viewpoint change without editing the draft',()=>{
+  const talk={name:'Jo',greeting:'Have you seen my sister?',fallback:'No.',choice:'I will help your sister.',
+    return:'I lent you my lantern.',gate:'none'};
+  const settings={...firstPlay(coverage(true)),talk};
+  settings.left.reply='You search for your sister.';
+  settings.right.reply='You find Jo’s sister outside.';
+  const saved=structuredClone(settings);
+  const notes=viewpointNotes(settings);
+  assert.deepEqual(notes[0].checks.map(row=>row.side),['left']);
+  assert.match(notes[0].text,/my sister.*your sister/u);
+  assert.deepEqual(settings,saved);
+  settings.talk.choice='I will find my sister.';
+  settings.right.reply='You lift your lantern.';
+  assert.deepEqual(viewpointNotes(settings).flatMap(n=>n.checks.map(row=>row.side)),[null,'left','right']);
+  settings.talk.return='Your sister is back.';
+  assert.ok(viewpointNotes(settings).some(n=>n.checks.some(check=>check.field==='return')));
+  talk.fallback='I need my signal lamp.';
+  talk.return='Your signal lamp can help us find your sister.';
+  settings.question='Will you look for your sister?';
+  settings.right.reply='You find your sister’s boat.';
+  const [family,lamp]=viewpointNotes(settings);
+  assert.equal(family.word,'sister');
+  assert.deepEqual(family.checks.map(check=>check.target),['player’s promise','return visit','question','left ending','right ending']);
+  assert.equal(lamp.word,'signal');
+  assert.equal(lamp.checks[0].field,'return');
+  delete settings.talk;
+  assert.deepEqual(viewpointNotes(settings),[]);
 });
 
 test('a promise opens a path on return, with a reachable approach for each actor',()=>{

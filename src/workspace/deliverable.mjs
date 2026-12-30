@@ -18,6 +18,7 @@ import {originalJobs} from '../systems/recipes.mjs';
 import {earlierCelJob} from '../cels/target.mjs';
 import {workflows} from './workflows.mjs';
 import {fieldList,workShape} from './contribution.mjs';
+import {encounterJobs} from '../figure/inside-roles.mjs';
 import {craftId} from './crafts/index.mjs';
 
 export function expectedShape(key,id,job){
@@ -26,6 +27,7 @@ export function expectedShape(key,id,job){
   if(key==='solo'&&preciseShape(job))return preciseShape(job);
   // Earlier untouched assignments keep their original editor formats.
   const stock=workflows.get(key)?.jobs.find(([role])=>role===id)?.[1];
+  if(key==='takeover'&&encounterJobs.some(([role,task])=>id===role&&task===job))return workShape(key,id,true);
   if(key==='debug'&&trialShape(id,job))return trialShape(id,job);
   const old=key==='cel'&&id==='cel-animator'&&job===earlierCelJob;
   if(key==='quest'&&Object.hasOwn(earlierQuest,id)&&job===earlierQuest[id])return craftId(id)??'piece';

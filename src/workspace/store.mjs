@@ -33,6 +33,7 @@ import {findSpecialist} from '../specialist-roster.mjs';
 import {roleSkill} from '../role-skills.mjs';
 import {sceneAssignment} from '../scene-assignment.mjs';
 import {specialistMessageLimit} from '../specialist-conversations.mjs';
+import {encounterPlan,encounterLinks} from '../figure/inside-roles.mjs';
 import {reviewQuestions} from '../review-questions.mjs';
 import {briefLimit,leads,suggest} from './suggest.mjs';
 import {workflows} from './workflows.mjs';
@@ -237,7 +238,9 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
     const {key,lead,goal,test,jobs}=workflows.get('payoff');
     return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{payoff,passes});
   }
-  function planStage(p,request,brief,inside,passes){
+  function planStage(p,request,brief,inside,passes,encounterLocks){
+    if(encounterLocks)return writePlan(p,{request,parent:null,plan:{...encounterPlan,brief}},undefined,
+      {inside,passes:encounterLinks,fixedChoices:encounterLocks});
     const {key,lead,goal,test,jobs}=workflows.get('takeover');
     return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{inside,passes});
   }
