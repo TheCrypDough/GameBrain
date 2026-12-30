@@ -1,3 +1,4 @@
+import {directorMovie} from './movie-page.mjs';
 import {publicScene} from '../story-lab/scene.mjs';
 
 const story=(base,id)=>base+'/'+id+'/director-cue';
@@ -41,7 +42,8 @@ export function directorScene(view,e,stage){
   const line=view.chapter.body.slice(0,passage.start).split('\n').length;
   return `<div class="sl sl-linked" data-joined="${e(JSON.stringify(data))}">
     <nav><a href="${root}/content/storyboards/${board}/${version}#director-frame-${frame}">← Director storyboard v${version}</a>
-      <a href="${base}/${take.id}">Story lab · Take ${take.version}</a><a href="${root}/manuscript/map">Chapter map</a></nav>
+      <a href="${base}/${take.id}">Story lab · Take ${take.version}</a><a href="${root}/manuscript/map">Chapter map</a>
+      ${view.movie?'<a href="#movie">Make a playable movie ↓</a>':''}</nav>
     <span class="sl-tag">Private rehearsal · 24 fps</span>
     <h1>${e(scene.title)}</h1>
     ${current?'':'<p class="sl-quote" data-link-older>Earlier approval. This rehearsal stays with the original passage, cut and choice.</p>'}
@@ -86,5 +88,6 @@ export function directorScene(view,e,stage){
         </details>
       </aside>
     </div>
+    ${directorMovie(view,e)}
   </div><script type="module" src="/director/story-player.mjs"></script>`;
 }

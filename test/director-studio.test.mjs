@@ -12,6 +12,12 @@ import {openStudio} from '../src/studio-store.mjs';
 import {readSequence,locateNote,practice} from '../src/director/sequence.mjs';
 import {once} from 'node:events';
 import {chromium} from 'playwright-core';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {createLibraryFiles} from '../src/library-files.mjs';
+import {createWebBuilds} from '../src/web-build.mjs';
+import {createFilmPrinter} from '../src/film-print/printer.mjs';
+import {inspectMedia} from '../src/inspect-media.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
 
 const original=await readFile(new URL('../fixtures/film/director/sequence.json',import.meta.url));
@@ -25,11 +31,14 @@ const status=code=>e=>e.status===code;
 const project=(s,media='film')=>s.createProject({creator:'Private owner',title:'A hidden project',media,description:'Do not copy'});
 
 
-async function host(t,disk=false){
+async function host(t,disk=false,movie=false){
   const root=await mkdtemp(join(tmpdir(),'gb-director-preview-'));
   const file=disk?join(root,'studio.sqlite'):':memory:';
   const s=openStudio(file),p=project(s),q=project(s,'game'),key=uuid();
-  const server=createStudioServer({store:s,accessKey:key,runner:{}}).listen(0,'127.0.0.1');
+  const files=createLibraryFiles({storageDirectory:join(root,'library')});
+  const webBuilds=createWebBuilds({storageDirectory:join(root,'web-builds')});
+  const filmPrinter=createFilmPrinter({browser:browser||join(root,'browser'),enabled:true,scratchRoot:join(root,'scratch')});
+  const server=createStudioServer({store:s,accessKey:key,runner:{},...(movie&&{libraryFiles:files,webBuilds,filmPrinter})}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{
     const done=once(server,'close');
@@ -45,7 +54,7 @@ async function host(t,disk=false){
   const call=(path,fields,auth=true,from=origin)=>fetch(origin+path,{redirect:'manual',headers:{Origin:from,Cookie:auth?cookie:''},
     ...(fields?{method:'POST',body:fields instanceof FormData?fields:new URLSearchParams(fields)}:{})});
   cookie=(await call('/studio/sign-in',{key})).headers.get('set-cookie').split(';')[0];
-  return {s,p,q,root,file,base,origin,key,call};
+  return {s,p,q,root,file,base,origin,key,call,files,webBuilds};
 }
 
 test('the exact UTF-8 snapshot and source placement determine the note frame',async()=>{
@@ -277,6 +286,187 @@ test('only an exact imported version and complete review receipt show a note, wi
 
 
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
+async function movieHost(t){
+  const room=await host(t,true,true);
+  const {s,p}=room;
+  const {id:board,take:originalBoard,revision:version}=await linkedBoard(room);
+  const sample=savedScene(s,p);
+  function mark(index,offset){
+    const sequence=readSequence(original),{placement,shot,start}=sequence.shots[index];
+    return s.directorCues.save(p,{id:uuid(),take:sample.take,review:sample.review,board,version,offset,
+      revision:expected.revision,sha256:expected.sha256,placement,shot,native:originalBoard.shots[index].id,frame:start+offset});
+  }
+  const cue=mark(2,7);
+  const path='/studio/projects/'+p+'/story-lab/'+cue.id+'/director-cue';
+  return {...room,sample,mark,cue,path};
+}
+const single=(clip,from=0,sound=false)=>({mode:'one',choices:[{placement:null,picture:{clip,from,sound}}]});
+const posted=(data,stamp='')=>({data:JSON.stringify(data),stamp});
+const videoPin=(s,p,file)=>{
+  const pin=s.library.save(null,{title:'South landing',label:'Camera two',rights:'Original'},file);
+  s.library.pin(p,pin.assetId,pin.versionId);
+  return pin.versionId;
+};
+
+test('a Director movie binds a review, each placement and only selected project sources',async t=>{
+  const {s,p,q,path,call,cue,mark,sample}=await movieHost(t);
+  const movie=s.directorMovies;
+  const file={id:uuid(),filename:'landing.mp4',kind:'video',preview:'video/mp4',sha256:'f'.repeat(64),size:4000};
+  const clip=videoPin(s,p,file);
+  const edit=single(clip,12),prepare=data=>movie.prepare(p,cue.id,data);
+  const {job}=prepare(edit);
+  assert.equal(job.plan.frames,128);
+  assert.equal(job.plan.shots[0].clip.sound,false);
+  assert.equal(job.plan.shots[0].clip.from,12);
+  assert.notEqual(job.stamp,prepare(single(clip,12,true)).job.stamp);
+  assert.notEqual(job.stamp,prepare(single(clip,11)).job.stamp);
+  assert.doesNotMatch(JSON.stringify(job),/landing|Camera|Do not share|private review/iu);
+  assert.equal(movie.prepare(p,mark(0,0).id,edit).job.plan.frames,1);
+  const shots={mode:'shots',choices:cue.source.shots.map(({placement},i)=>({placement,picture:{clip,from:2*i,sound:false}}))};
+  assert.deepEqual(prepare(shots).job.plan.shots.map(x=>[x.start,x.end]),[[0,48],[48,120],[120,128]]);
+  for(const bad of [null,{},single(clip,-1),single(clip,0,'on'),single('https://example.com'),single(uuid()),
+    {...edit,path:'private'},{mode:'shots',choices:shots.choices.toReversed()},{...shots,choices:shots.choices.slice(1)}])
+    assert.throws(()=>prepare(bad));
+  assert.throws(()=>movie.prepare(q,cue.id,edit),status(404));
+  assert.equal((await call(path,posted(edit),false)).status,401);
+  assert.equal((await call(path,posted(edit,'wrong'))).status,409);
+  assert.equal((await call(path,{...posted(edit),extra:'path'})).status,400);
+  s.library.unpin(p,clip);
+  assert.throws(()=>prepare(edit));
+  assert.throws(()=>movie.save(p,cue.id,edit,job.stamp,{}));
+  s.manuscript.decide(p,{id:uuid(),revision:sample.first,prior:sample.decision,action:'withdraw'});
+  assert.throws(()=>prepare(edit),status(409));
+  assert.equal(movie.history(p,cue.id).length,0);
+});
+
+const run=promisify(execFile);
+async function movieSources({root,files,s,p}){
+  const path=join(root,'confidential.mp4');
+  await run('ffmpeg',['-v','error','-nostdin','-f','lavfi','-i','testsrc2=s=320x180:r=24:d=6',
+    '-f','lavfi','-i','anoisesrc=color=pink:amplitude=0.2:r=48000:seed=28:d=6',
+    '-c:v','libx264','-c:a','aac','-metadata','title=private-slates',path]);
+  const [{versionId:clip}]=await files.retainGeneratedFiles([{path,filename:'confidential.mp4'}],
+    ([file])=>[{versionId:videoPin(s,p,file)}]);
+  const image=join(root,'hall.png');
+  await run('ffmpeg',['-v','error','-nostdin','-f','lavfi','-i','color=c=teal:s=320x180','-frames:v','1','-threads','1',image]);
+  const [{versionId:still}]=await files.retainGeneratedFiles([{path:image,filename:'hall.png'}],([file])=>{
+    const pin=s.library.save(null,{title:'Empty hall',label:'Wide shot',rights:'Original'},file);
+    s.library.pin(p,pin.assetId,pin.versionId);
+    return [pin];
+  });
+  return {clip,still};
+}
+
+test('a marked Director cut renders once, carries only opted-in sound and plays both ways offline',
+  {skip:!browser||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:120000},async t=>{
+    const room=await movieHost(t);
+    const {origin,key,call,root,path,p,s,cue,sample,webBuilds,mark}=room;
+    const {clip,still}=await movieSources(room);
+    const check=await call(path,posted(single(clip,20)));
+    assert.equal(check.status,409);
+    assert.match((await check.json()).error,/cover the whole shot/);
+    const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+    t.after(()=>app.close());
+    const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+    page.setDefaultTimeout(12000);
+    const failures=[];
+    page.on('pageerror',e=>failures.push(e.message));
+    await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+    await page.goto(origin+path);
+    const el=selector=>page.locator(selector);
+    await el('#movie summary').tap();
+    await el('[data-dm-mode="shots"]').tap();
+    const needsWarning=()=>page.evaluate(()=>!dispatchEvent(new Event('beforeunload',{cancelable:true})));
+    assert.equal(await needsWarning(),false);
+    const rows=el('.dm-slot');
+    assert.equal(await rows.count(),3);
+    for(const [i,item] of [clip,still,clip].entries())await rows.nth(i).locator('select').selectOption(item);
+    await rows.first().locator('input[type=number]').fill('4');
+    await rows.first().locator('input[type=checkbox]').check();
+    await rows.last().locator('input[type=number]').fill('96');
+    assert.equal(await rows.last().locator('input[type=checkbox]').isChecked(),false);
+    await el('[data-dm-mode="one"]').tap();
+    assert.equal(await needsWarning(),true);
+    await el('[data-dm-mode="shots"]').tap();
+    assert.equal(await rows.last().locator('input[type=number]').inputValue(),'96');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await el('[data-dm-check]').tap();
+    await el('[data-dm-make]:visible').waitFor();
+    await rows.last().locator('input[type=number]').fill('95');
+    assert.equal(await el('[data-dm-make]').isVisible(),false);
+    await el('[data-dm-check]').tap();
+    await el('[data-dm-make]').tap();
+    await page.waitForURL('**/revisions/*/play',{timeout:80000});
+    const [row]=s.directorMovies.history(p,cue.id);
+    const {build}=s.revisionWebBuild(p,row.id);
+    assert.equal(s.catalog().length,0);
+    assert.equal(s.storyMovies.desk(p,row.id).frame,127);
+    await webBuilds.verify(build);
+    assert.equal(await el('[data-source-desk] a').getAttribute('href'),path+'#movie');
+    const bodies=await Promise.all(build.files.map(f=>readFile(join(root,'web-builds',build.id,f.path))));
+    for(const value of [expected.text,cue.id,cue.source.sha256,clip,still,sample.scene.prose,sample.scene.secret,
+      'private-slates','Do not share','confidential.mp4','The private review.',cue.source.shots[2].picture])
+      assert.ok(!bodies.some(b=>b.includes(value)));
+    const video=build.files.filter(f=>f.path.endsWith('.mp4'));
+    assert.equal(video.length,3);
+    let film;
+    for(const f of video){
+      const path=join(root,'web-builds',build.id,f.path);
+      const info=await inspectMedia(path,{formatWhitelist:'mov'});
+      if(info.streams[0].frameCount===128)film=path;
+    }
+    assert.ok(film);
+    const {stdout}=await run('ffmpeg',['-v','error','-nostdin','-i',film,'-f','s16le','-ar','48000','-ac','1','-'],{encoding:'buffer'});
+    assert.ok(stdout.subarray(4800,180000).some(Boolean));
+    assert.ok(!stdout.subarray(208000,508000).some(Boolean));
+    const file=join(root,'audience.html');
+    const download=await call(await page.getByRole('link',{name:'Download offline movie'}).getAttribute('href'));
+    assert.equal(download.status,200);
+    await writeFile(file,Buffer.from(await download.arrayBuffer()));
+    await el('[data-source-desk] a').click();
+    await el('[data-dm-reuse]').tap();
+    assert.equal(await needsWarning(),false);
+    assert.equal(await rows.last().locator('input[type=number]').inputValue(),'95');
+    await el('[data-dm-check]').tap();
+    await page.waitForURL('**/revisions/'+row.id+'/play');
+    assert.equal(s.directorMovies.history(p,cue.id).length,1);
+    await page.close();
+
+    const offline=await app.newPage({offline:true,viewport:{width:360,height:812}});
+    offline.setDefaultTimeout(14000);
+    const url=pathToFileURL(file).href;
+    offline.on('pageerror',e=>failures.push(e.message));
+    offline.on('request',r=>{if(r.url()!==url&&!r.url().startsWith('blob:'))failures.push('Network request');});
+    for(const [side,skip] of [['left',true],['right',false]]){
+      await offline.goto(url);
+      await offline.locator('#untimed').check();
+      await offline.locator('#start-film').click();
+      if(skip)await offline.locator('#skip-opening').click();
+      await offline.locator('#decision:visible').waitFor();
+      assert.equal(await offline.locator('#picture-text p').innerText(),skip?sample.scene.reminder:sample.scene.line);
+      await offline.getByRole('button',{name:sample.scene[side],exact:true}).click();
+      await offline.getByRole('button',{name:'Start over'}).waitFor();
+      assert.equal(await offline.locator('#picture-text p').innerText(),sample.scene[side+'Later']);
+    }
+    assert.deepEqual(failures,[]);
+    const first=mark(0,0);
+    const next=path.replace(cue.id,first.id);
+    const selection=single(clip,11),ready=await call(next,posted(selection));
+    assert.equal(ready.status,200);
+    const {stamp}=await ready.json();
+    const response=await call(next,posted(selection,stamp));
+    assert.equal(response.status,303);
+    const [one]=s.directorMovies.history(p,first.id);
+    assert.equal(s.storyMovies.desk(p,one.id).frame,0);
+    s.library.unpin(p,still);
+    assert.equal(s.storyMovies.desk(p,row.id).changed,'film');
+    assert.equal(s.storyMovies.desk(p,one.id).changed,undefined);
+    assert.equal((await call('/studio/projects/'+p+'/revisions/'+row.id+'/play')).status,200);
+    s.manuscript.decide(p,{id:uuid(),revision:sample.first,prior:sample.decision,action:'withdraw'});
+    assert.equal(s.storyMovies.desk(p,one.id).changed,'take');
+    assert.equal(s.directorMovies.history(p,first.id)[0].selection,undefined);
+  });
+
 
 test('a restored passage and Director mark return control after either watching or skipping',
   {skip:!browser,timeout:60000},async t=>{

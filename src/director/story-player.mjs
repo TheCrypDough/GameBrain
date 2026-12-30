@@ -3,6 +3,12 @@ import {signalRoom} from '../story-lab/room.mjs';
 import {begin,skip,tick} from '../story-lab/rehearsal.mjs';
 
 const root=document.querySelector('[data-joined]');
+function openCut(){
+  const cut=document.getElementById('movie');
+  if(cut&&location.hash==='#movie')cut.open=true;
+}
+openCut();
+window.addEventListener('hashchange',openCut);
 const {scene,shots,marker}=JSON.parse(root.dataset.joined);
 const el=key=>root.querySelector('[data-link-'+key+']');
 const film=root.querySelector('[data-film]'),stage=root.querySelector('[data-linked-stage]');

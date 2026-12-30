@@ -406,6 +406,10 @@
     ['From shot to game', 'Look through the left window at frame 38. Play the shot, then choose Walk from here. Can you cross both doors? In Linked set you can draft a question for the crew.', '.tour-intro button[formaction$="/tide"]'],
     ['Choose your crew', 'Find a designer to make one change and a tester to check it. In tour mode you direct the work. Automatic assignments stay off.', '.tour-intro a[href="#organization"]'],
     ['Pitch the whole idea', 'Describe your audience, the experience you want and where you want them to play or watch. Keep the big ambition in your brief.', '#idea-brief']]);
+  if (find('[data-dm-editor]')) add('Cut from film to play', [
+    ['Choose the opening', 'Use one edited video or choose a source for each shot. The marked frame is the last picture before the choice.', '#movie summary'],
+    ['Pick the right range', 'Count from zero at 24 frames per second. A repeated shot can use a different start. Sound stays off until you include it.', '.dm-slot select'],
+    ['Screen it privately', 'Check your footage, then make a movie and try both outcomes. Watch once, skip once and listen for anything you want to keep private.', '[data-dm-check], [data-dm-make]']]);
   if (find('.sl-linked[data-joined]')) add('Watch, skip and take control', [
     ['Watch for the turn', 'Watch through the marked frame. The shot directions use the Director timeline. The scene waits for the player before a consequence can happen.', '[data-link-play], [data-link-return]'],
     ['Test the reminder', 'Return to the mark, skip the opening and try the other action. Look for the clue you need to choose.', '[data-link-skip], [data-link-retry]'],

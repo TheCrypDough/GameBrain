@@ -540,7 +540,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'manuscript/film-client.mjs','manuscript/film.mjs','director/clock.mjs',
   'manuscript/occurrences.mjs','manuscript/rework-client.mjs',
   'manuscript/reel-client.mjs','manuscript/reel-listen.mjs','manuscript/reel-add.mjs','manuscript/reel-view.mjs','manuscript/reel-span.mjs','manuscript/compare-client.mjs','manuscript/compare-movie.mjs',
-  'director/client.mjs','director/story-link.mjs','director/story-player.mjs',
+  'director/client.mjs','director/story-link.mjs','director/story-player.mjs','director/movie-client.mjs',
   ...['client','align','map','renderer','radiance','plan','listen'].map(file=>'splats/'+file+'.mjs'),
   ...['client','plan','field','map','view','player','festival','unpack','music'].map(file=>'scout/'+file+'.mjs'),
   ...streetModules.map(file=>'street/'+file), 'street/client.mjs',

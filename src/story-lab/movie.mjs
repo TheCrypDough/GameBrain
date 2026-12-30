@@ -38,7 +38,7 @@ export async function movieReply({request,response,redirect},produce){
 const key=parts=>createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 const source=(take,review,cut)=>key([take,review,cut.board,cut.version,...endingIds(cut)]);
 const link=(take,review,cut)=>cut?key([source(take,review,cut),cut.frame,...spotParts(cut)]):key([take,review]);
-export function createStoryMovies(db,write,lab,insertRevision,reels){
+export function createStoryMovies(db,write,lab,insertRevision,reels,director){
   const lookup=db.prepare(`SELECT r.id FROM revision r JOIN revision_web_build w ON w.revision_id=r.id
     WHERE r.project_id=? AND json_extract(w.build,'$.playableFilm.storyReview')=?`);
   const find=(p,take,review,cut)=>lookup.get(p,link(take,review,cut))?.id;
@@ -58,6 +58,7 @@ export function createStoryMovies(db,write,lab,insertRevision,reels){
       const {subject,receipt}=sourceOf.get(p,revision)??{};
       if(typeof subject!=='string'||!receipt)return;
       try{
+        if(subject.startsWith('director.'))return director.desk(p,revision,subject,receipt);
         let take,review,cut;
         if(subject.startsWith('cut.')){
           ({take,cut}=parseCutSubject(subject));
@@ -204,6 +205,10 @@ export async function renderClips({key,cuts,graph,filmPrinter,webBuilds,check,sa
     };
     for(const {plan,range,opening:chapter,total,source='story'} of cuts){
       check();
+      if(chapter?.renderOpening){
+        previews.push(await chapter.renderOpening({key,check,libraryFiles,save:retain}));
+        continue;
+      }
       if(chapter){
         const first=await filmPrinter.opening({key,opening:chapter,total,
           libraryFiles,check,save:(file,report)=>{
@@ -229,7 +234,13 @@ export async function renderClips({key,cuts,graph,filmPrinter,webBuilds,check,sa
     const renders=new Map(previews.map(preview=>[preview.id,{id:preview.id,preview}]));
     return await assemblePlayableFilm({graph:graph(previews),renders},{webBuilds,reviewMedia},async build=>{
       await webBuilds.verify(build);
-      if(opening)for(const film of [opening,...(opening.endings??[])])await libraryFiles.verify(film.asset);
+      if(opening){
+        const assets=opening.renderOpening?opening.assets:[opening,...(opening.endings??[])].map(film=>film.asset);
+        for(const asset of assets){
+          check();
+          await libraryFiles.verify(asset);
+        }
+      }
       check();
       return save(build);
     });

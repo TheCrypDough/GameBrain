@@ -37,6 +37,7 @@ import { guestSchema,guestChoice,pitchGuest } from './idea-specialist.mjs';
 import { createStoryPaths } from './story-lab/paths.mjs';
 import { locationSchema } from './story-lab/location.mjs';
 import {continuitySchema} from './manuscript/continuity.mjs';
+import { createDirectorMovies } from './director/movie-store.mjs';
 import { directorCues,directorCueSchema } from './director/story-store.mjs';
 import { directorTiming } from './director/store.mjs';
 import { createManuscript,manuscriptSchema,draftComparisonSchema } from './manuscript/store.mjs';
@@ -979,6 +980,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
   const production = productions(db,write,{project,studioIdea,insertProject,activeHold});
   const content = createContentStore(db, write, project, storyboards, library, canvas);
+  const linkedCues=directorCues(db,write,storyboards,storyLab);
+  const directorMovies=createDirectorMovies(db,write,linkedCues,library,motion.images,insertRevision);
   const chapterReels=createChapterReels(db,write,storyboards,chapterFilms,library,motion.images,content.filmScores);
   const teaserKits = createTeaserKits(db, write, content);
   const marketing = createMarketingStore(db, write, project, revision, browserQa, releaseCovers, launchDestinations, workbench, teaserKits);
@@ -1352,7 +1355,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     gameDesign,
     storyBible,
     storyLab,
-    storyMovies:createStoryMovies(db,write,storyLab,insertRevision,chapterReels),
+    storyMovies:createStoryMovies(db,write,storyLab,insertRevision,chapterReels,directorMovies),
     storyPaths,
     firstReaders,
     readingChanges:createReadingChanges(db,storyLab,firstReaders,storyPaths),
@@ -1366,7 +1369,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     projectDecisions,
     toolSearch,
     storyboards,
-    directorCues:directorCues(db,write,storyboards,storyLab),
+    directorCues:linkedCues,
+    directorMovies,
     directorTiming:(projectId,board)=>directorTiming(db,projectId,board),
     references: createReferences(db,write,project,storyboards,library.moves),
     marketing,

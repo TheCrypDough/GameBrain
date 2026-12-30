@@ -6,6 +6,7 @@
 .dr .dr-connect li { overflow-wrap:anywhere; margin:.55rem 0 }
 .dr .dr-connect a,.sl-bookmarks a { display:inline-block; min-height:44px; align-content:center }
 .sl .sl-bookmarks a { display:block }
+.sl.sl-linked { --sea:#9ee1cc; margin:1.25rem 0 6rem }
 .sl.sl-linked>h1 { font-size:clamp(2rem,4.6vw,4.5rem); line-height:1.08; margin:.35rem 0 1.2rem; overflow-wrap:anywhere }
 .sl .sl-match .sl-actions>button { min-height:44px }
 .sl .sl-match { display:grid; grid-template-columns:minmax(0,3fr) minmax(16rem,2fr); gap:1.5rem; align-items:start }
@@ -21,3 +22,37 @@
 .sl .sl-match .sl-info h2 { margin:.4rem 0 }
 .sl .sl-match [data-link-state] { line-height:1.5 }
 @media(max-width:50rem){.sl .sl-match { grid-template-columns:minmax(0,1fr); gap:.8rem }}
+.sl .dm { margin:1.2rem 0; padding:clamp(.8rem,2.5vw,1.6rem); background:var(--panel); border:1px solid var(--rule); border-radius:12px; overflow-wrap:anywhere }
+.sl .dm [hidden] { display:none }
+.sl .dm summary { font-size:clamp(1.15rem,2vw,1.5rem); cursor:pointer; font-weight:600 }
+.sl .dm[open] summary { margin-bottom:1rem }
+.sl .dm fieldset { border:0; margin:0; padding:0; min-width:0 }
+.sl .dm .dm-switch button { border:1px solid var(--rule); border-radius:6px; padding:.55rem .95rem; background:transparent; color:inherit; font-weight:600 }
+.sl .dm .dm-switch { margin-top:.9rem; display:inline-flex; flex-wrap:wrap; gap:.4rem }
+.sl .dm button { min-height:44px }
+.sl .dm .dm-switch button[aria-pressed="true"] { color:var(--sea); border-color:var(--sea); background:#133331 }
+.sl .dm .dm-controls .sl-between { margin:0 }
+.sl .dm .dm-controls [data-range] { margin-top:.25rem }
+.sl .dm .dm-slot { display:grid; gap:1.25rem; grid-template-columns:clamp(9rem,22%,17rem) minmax(0,1fr); border-top:1px solid var(--rule); padding:.8rem 0; align-items:center }
+.sl .dm .dm-still { display:grid; place-items:center; border-radius:6px; color:#b0c6c5; background:#080d0e; font-size:1.65rem; width:100%; aspect-ratio:16/9; overflow:hidden }
+.sl .dm .dm-still :is(video,img) { width:100%; aspect-ratio:16/9; object-fit:contain }
+.sl .dm .dm-clip { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem 1.5rem }
+.sl .dm .dm-clip label { display:inline-flex; align-items:center; gap:.65rem; margin:0; min-height:44px }
+.sl .dm .dm-clip [type="number"] { width:7rem; margin:0 }
+.sl .dm .dm-clip [type="checkbox"] { width:1.25rem; min-height:1.25rem; margin:0; accent-color:var(--sea) }
+.sl .dm select { margin:.6rem 0 }
+.sl .dm small { font-size:.9rem; display:block; color:#b7c8c9; font-variant-numeric:tabular-nums }
+.sl .dm .dm-turn { border-left:2px solid var(--sea); padding:.3rem 0 .3rem 1rem; margin:1rem 0 }
+.sl .dm .dm-turn p { margin:.5rem 0 }
+.sl .dm .dm-turn p[dir] { font:1.18rem/1.5 Georgia,serif }
+.sl .dm .dm-fork { display:grid; gap:.55rem; grid-template-columns:repeat(2,minmax(0,1fr)); margin:.8rem 0 }
+.sl .dm .dm-fork>div { border:1px solid var(--rule); border-radius:6px; padding:.65rem 1rem }
+.sl .dm .dm-fork strong { line-height:1.5; color:#f7d79d }
+.sl .dm .dm-history { border-top:1px solid var(--rule); margin-top:1.5rem }
+.sl .dm .dm-history a { display:inline-flex; align-items:center; min-height:44px }
+.sl .dm [data-dm-status] { margin:.7rem 0; line-height:1.45; color:var(--sea) }
+@media(max-width:45rem){
+  .sl .dm .dm-slot,.sl .dm .dm-fork { grid-template-columns:minmax(0,1fr); gap:.65rem }
+  .sl .dm .dm-still { width:min(100%,19rem); justify-self:center }
+  .sl .dm .dm-clip { column-gap:.8rem }
+}

@@ -356,6 +356,7 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
       if (!video || !duration || end > Math.round(duration * 1000)) {
         throw new StudioError('A selected shot extends beyond its picture. Shorten the out point or choose a longer take.', 409);
       }
+      return report;
     },
     async withVerifiedVersion(version, use) {
       if (!snapshotId.test(version.id)) throw new StudioError('This asset version is unavailable.', 404);
