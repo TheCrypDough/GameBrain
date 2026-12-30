@@ -1,6 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import {streamLibraryZip} from '../library-zip.mjs';
 import {levelKind} from './kinds.mjs';
+import {portableColor} from '../look/player-color.mjs';
 import {boardFiles} from './board-kit.mjs';
 import {questFiles} from '../quest/kit.mjs';
 import {householdFiles} from '../life/kit.mjs';
@@ -23,6 +24,11 @@ export async function downloadCourse(response,take,html,recheck){
     profile.sounds=sounds;
     documents['godot/sounds.json']=json({version:1,sampleRate:48000,channels:2,actions:sounds});
   }
+  if(take.color){
+    profile.levelColors=portableColor(take.color);
+    for(const file of ['LevelColors.gd','LevelColors.gdshader'])
+      documents['godot/'+file]=(await readFile(new URL('./kit/'+file,import.meta.url),'utf8')).replace(/\r\n?/gu,'\n');
+  }
   if(take.playHints?.length)profile.playHints=take.playHints;
   if(take.sounds||profile.playHints){
     documents['godot/ActionSounds.gd']=(await readFile(new URL('./kit/ActionSounds.gd',import.meta.url),'utf8')).replace(/\r\n?/gu,'\n');
@@ -35,6 +41,7 @@ export async function downloadCourse(response,take,html,recheck){
   }
   if(take.sounds)documents['README.md']+='\n## Action sounds\n\nUse J for action sounds and K for captions in Godot. The stealth game has a separate M switch for patrol effects. In the voxel game M opens the map. Sounds start off and captions start on. Open the browser version with the Action sounds switch. The full WAVs are included under godot/ with a sounds.json event map. Check permission for every voice and credit before shipping. Keep the WAVs, map and captions with this version. Use the project in Studio to change assignments. The plain level JSON omits audio.\n';
   if(profile.playHints)documents['README.md']+='\n## Action hints\n\nUse H to switch hints on and off in Godot. Hints start on. The last matching hint on an action appears for its own duration. These lines are included in the browser game and course.json. Level JSON keeps only the rules.\n';
+  if(take.color)documents['README.md']+='\n## Level colors\n\nPress G to compare original and graded scenery in Godot. Use Show colors in the browser. Edit levelColors in course.json to tune the palette, strength (mix from 1 to 100), exposure (light), contrast, saturation (color), warmth, tint or cel shading (bands), then restart the game. The two renderers approximate the same display RGB treatment. Check play cues on your target screen. This project uses the Godot compatibility renderer. The separate level.json stores game rules only.\n';
   Object.assign(documents,assets);
   return streamLibraryZip(response,null,{filename:'GameBrain-level.zip',documents,files:[],timestamp:take.created_at,recheck});
 }
