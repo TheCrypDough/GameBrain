@@ -1627,6 +1627,8 @@ For Unity 6 desktop, choose **Download Unity scene player**. Extract the ZIP, op
 
 Unity gets local VP8 and Vorbis WebM copies with the same five-minute and 256 MiB converted-video limits. The shared player tests cover conversion and C# session behavior. Check video import, sound, captions, focus and return to control on the actual target before relying on a build.
 
+Choose **Download Unreal scene player** for an Unreal 5 desktop C++ project. Build FilmDemoEditor, open FilmDemo.uproject and play. Check that the step counter responds after **Ended** and **Skipped**. Copy only `Plugins/GameBrainFilm` into your project's Plugins folder and rebuild. The runtime component exposes case-sensitive film names, playback controls, HUD drawing, input state and a return event to Blueprints. Its WebM movies, caption data and optional PCM cues stage with the plugin. The host owns simulation and input policy. The portable C++ session can be checked separately. Actual Editor compilation, WebM playback and packaged-game staging still need verification on the target.
+
 #### Play a film scene inside a game
 
 Already in a saved browser game? Open **Canvas → Add cinematics** or **Edit cinematics**. Under **Recent cuts in this project**, preview up to six finished cuts. Check the render time and captions, especially when two versions share a title. **Pin and choose event** brings the selected cut and its caption track into this exact game revision’s editor. If you’ve already changed the event form, the new editor opens in a separate tab. **Save and play** creates a new private game revision. For older cuts and cuts from a different project, use [Content Studio](#take-a-finished-cut-into-a-game).

@@ -4416,7 +4416,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again before exporting.',401);
           });
         }
-        if (studioPlay?.[3] === 'export' && ['godot-film','godot-scenes','unity-scenes'].includes(url.searchParams.get('format'))) {
+        if (studioPlay?.[3] === 'export' && ['godot-film','godot-scenes','unity-scenes','unreal-scenes'].includes(url.searchParams.get('format'))) {
           const [, projectId, revisionId] = studioPlay;
           back = `/studio/projects/${projectId}/revisions/${revisionId}/cinematics`;
           if (method !== 'POST') throw new StudioError('Download from a saved game and film.', 405);

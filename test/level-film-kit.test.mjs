@@ -5,7 +5,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {mkdir,mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {basename,join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {buffer} from 'node:stream/consumers';
 import yauzl from 'yauzl';
@@ -87,7 +87,7 @@ async function readPack(response){
   const zip=await yauzl.fromBufferPromise(Buffer.from(await response.arrayBuffer()),{strictFileNames:true});
   try{
     for await(const entry of zip.eachEntry()){
-      assert.match(entry.fileName,/^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.[a-z0-9]+$/u);
+      assert.match(entry.fileName,/^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\.[a-z0-9]+$/u);
       files.set(entry.fileName,await buffer(await zip.openReadStreamPromise(entry)));
     }
   }finally{zip.close();}
@@ -278,6 +278,85 @@ if(($exits -join ',') -cne 'Error,Skipped,Ended' -or $null -ne $s.Current){throw
   const {stdout}=await run(process.env.GAMEBRAIN_TEST_PWSH,['-NoLogo','-NoProfile','-NonInteractive','-Command',script],
     {cwd:root,windowsHide:true,timeout:15000});
   assert.ok(stdout.includes('film-session-ok'));
+});
+
+const unrealFilm='project/Plugins/GameBrainFilm/';
+const unrealData=unrealFilm+'Resources/Scenes/';
+
+test('Unreal gets a self-contained desktop plugin, two bindings and a separate example',
+  {skip:!video,timeout:35000},async t=>{
+  const {p,other,send,target,store,clip0,event,otherEvent,cut,base}=await imported(t,true);
+  store.library.unpin(p,clip0);
+  const path=target.replace('film-pack','unreal-scenes');
+  assert.equal((await send(path)).status,405);
+  assert.equal((await send(path,{},false)).status,401);
+  assert.equal((await send(path,{},true,'https://outside.invalid')).status,403);
+  assert.equal((await send(path.replace(p,other),{})).status,404);
+  assert.equal((await send(path,{name:'switched'})).status,400);
+  const page=await (await send(base+'/revisions/'+cut+'/cinematics')).text();
+  assert.ok(page.includes('action="'+path+'"'));
+  const files=await readPack(await send(path,{}));
+  const {events}=JSON.parse(files.get(unrealData+'events.json'));
+  assert.deepEqual(events.map(row=>row.name),[event,otherEvent]);
+  for(const row of events){
+    assert.equal(row.clip,1);
+    assert.equal(row.language,'en');
+    assert.deepEqual(row.lines,[{startMs:0,endMs:1100,text}]);
+  }
+  assert.deepEqual(events.map(row=>row.cue),[{kind:'sound',label:sound.label,tone:1},mark]);
+  const wav=(await readPack(await send(target,{}))).get('GameBrainFilm/return-knock.wav');
+  assert.deepEqual(files.get(unrealData+'cue-1.pcm'),wav.subarray(44));
+  assert.equal([...files.keys()].filter(name=>name.endsWith('.webm')).length,1);
+  const clip=files.get(unrealData+'clip-1.webm');
+  assert.ok(clip.includes('V_VP8')&&!clip.includes('A_VORBIS'));
+  for(const [name,bytes] of files){
+    for(const word of [p,cut,clip0,'custom.js','Private notes','Secret version','Private reel','secret-original','EDITOR_VERSION'])
+      assert.ok(!bytes.includes(Buffer.from(word)),name+' · '+word);
+    if(name.startsWith(unrealFilm))assert.ok(!bytes.includes('FilmDemo'));
+  }
+  assert.deepEqual(JSON.parse(files.get('project/FilmDemo.uproject')).Plugins,[{Name:'GameBrainFilm',Enabled:true}]);
+  assert.deepEqual(JSON.parse(files.get(unrealFilm+'GameBrainFilm.uplugin')).Plugins,[{Name:'WebMMedia',Enabled:true}]);
+  assert.ok(files.get('project/Source/FilmDemo/FilmDemo.cpp').includes('Cinema->TryPlay'));
+  const plugin=unrealFilm+'Source/GameBrainFilm/';
+  assert.ok(files.get(plugin+'GameBrainFilm.Build.cs').includes('StagedFileType.NonUFS'));
+  assert.ok(files.get(plugin+'Public/GameBrainCinema.h').includes('OnFilmReturned'));
+  assert.ok(files.get(plugin+'Private/FilmOverlay.cpp').includes('Session::Visible'));
+});
+
+test('Unreal C++ session blocks through the release frame, times out and releases once',
+  {skip:!video||!process.env.GAMEBRAIN_TEST_CXX,timeout:65000},async t=>{
+  const {root,pin,film,send}=await setup(t);
+  const {path}=await film('quest',await pin('private.mp4'),'maker','arrive-tower');
+  const files=await readPack(await send(path.replace('godot-film','unreal-scenes'),{}));
+  const clip=files.get(unrealData+'clip-1.webm');
+  assert.ok(clip.includes('V_VP8')&&clip.includes('A_VORBIS'));
+  await writeFile(join(root,'FilmSession.h'),files.get(unrealFilm+'Source/GameBrainFilm/Public/FilmSession.h'));
+  await writeFile(join(root,'run.cpp'),`#include "FilmSession.h"
+#include <cassert>
+int main()
+{
+    GameBrainFilm::Session S;
+    assert(!S.Blocks(0) && S.Finish(0) == -1);
+    assert(!S.Begin(-1, 0, 0) && !S.Begin(12, 0, 0));
+    assert(S.Begin(1, 0, 0) && S.Blocks(0) && S.Current() == 1);
+    assert(!S.Begin(2, 1, 1));
+    assert(S.Visible(200, 1100, 0.2) && !S.Visible(200, 1100, 1.1));
+    assert(!S.Stalled(1, 0, false) && S.Stalled(13, 0, false));
+    assert(S.Finish(4) == 1 && S.Finish(4) == -1);
+    assert(S.Blocks(4) && !S.Begin(0, 4, 13));
+    assert(!S.Blocks(5) && S.Begin(0, 5, 14));
+    assert(!S.Stalled(38, 0, true) && !S.Stalled(39, 0, false));
+    assert(!S.Stalled(43, 0.5, false) && S.Finish(9) == 0);
+    assert(S.Begin(11, 10, 45) && S.Finish(11) == 11 && !S.Playing());
+}
+`);
+  const cxx=process.env.GAMEBRAIN_TEST_CXX;
+  const exe=join(root,'check'+(process.platform==='win32'?'.exe':''));
+  const args=/^cl(?:\.exe)?$/iu.test(basename(cxx))?
+    ['/nologo','/std:c++20','/EHsc','/W4','/WX','run.cpp','/Fe:'+exe]:
+    ['-std=c++20','-Wall','-Wextra','-Werror','run.cpp','-o',exe];
+  await run(cxx,args,{cwd:root,timeout:35000,windowsHide:true});
+  await run(exe,[],{cwd:root,timeout:7000,windowsHide:true});
 });
 
 test('an imported game can move its scenes into a different Godot project',

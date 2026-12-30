@@ -15,6 +15,7 @@ import {streamLibraryZip} from '../library-zip.mjs';
 import {savedFilms} from '../film-pack/manifest.mjs';
 import {godotScenes} from '../film-pack/godot.mjs';
 import {unityScenes} from '../film-pack/unity.mjs';
+import {unrealScenes} from '../film-pack/unreal.mjs';
 
 const theora={
   extension:'.ogv',format:'ogg',read:'ogg',codec:'theora',encoder:['-c:v','libtheora','-q:v','7'],
@@ -25,7 +26,11 @@ const vp8={
   encoder:['-c:v','libvpx','-deadline','good','-cpu-used','4','-b:v','3500k','-crf','10'],
   support:'VP8 and Vorbis'
 };
-const players=new Map([['godot-scenes',godotScenes],['unity-scenes',unityScenes]]);
+const players=new Map([
+  ['godot-scenes',{factory:godotScenes,target:theora}],
+  ['unity-scenes',{factory:unityScenes,target:vp8}],
+  ['unreal-scenes',{factory:unrealScenes,target:vp8}]
+]);
 
 const run=promisify(execFile);
 const invalid=()=>new StudioError('Choose a saved Level Studio game with film in this project.',409);
@@ -164,7 +169,7 @@ export function createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot
     const cut=build.cinematic;
     const id=cut?.kind==='level'&&store.levels.sourceTake(p,cut.revisionId);
     const player=players.get(format);
-    const target=format==='unity-scenes'?vp8:theora;
+    const target=player?.target??theora;
     if(!player&&(format!=='godot-film'||!id))throw invalid();
     const controller=new AbortController();
     const {signal}=controller;
@@ -178,7 +183,7 @@ export function createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot
     response.once('close',cancel);
     try{
       recheck();
-      const kit=player?await buildPlayer(store,p,revision,webBuilds,recheck,player):
+      const kit=player?await buildPlayer(store,p,revision,webBuilds,recheck,player.factory):
         await buildGame(store,p,build,id,webBuilds,libraryFiles,recheck);
       const budget={seconds:300,bytes:256*1024*1024};
       const files=[];
