@@ -1,6 +1,7 @@
 import {offerSettings} from '../workspace/guide-settings.mjs';
 import {techniques,startingLook,readLook,mixGrade,visualPlan,lookBrief,worlds} from './profiles.mjs';
 import {colorCube} from './grade.mjs';
+import {sampleColors} from './sample-colors.mjs';
 import {monitor} from './monitor.mjs';
 import {tryDirection} from './try.mjs';
 import {direct} from './direct.mjs';
@@ -22,7 +23,7 @@ offerSettings(root,()=>{
     ['Surface','Cel shading '+g.bands+'%, ink '+g.ink+'%, grain '+g.grain+'%, pixel size '+g.grid]
   ];
 });
-const render=monitor(root,get,look,download);
+const {render,frame}=monitor(root,get,look,download);
 const message=text=>{get('notice').textContent=text;};
 const names=['name','direction','avoid','primary','accent','world'];
 let dirty=false,waiting=false;
@@ -236,5 +237,25 @@ const art=tryDirection(root,get,look,()=>{
   message('Preview only. Save a version to keep the settings or use the look for this project.');
 });
 const ask=askArtists(root,get,art,attempt);
+sampleColors({get,look,frame,notify:message,apply(palette,tint){
+  look.palette=palette;
+  look.grade.tint=tint;
+  get('wipe').value='0';
+  changed();populate();revise(null);
+  message('Palette applied to this draft. Save a version to keep it.');
+}});
+get('lk-colors').onclick=()=>{
+  const text=get('lk-brief').elements.namedItem('brief');
+  const line='Reference from dark to light · '+look.palette.join(' ')+' · '+look.grade.tint+'% influence.';
+  const proposal=[text.value,line].filter(Boolean).join('\n');
+  const note=get('lk-request');
+  if(text.value.includes(line))note.textContent='These colors are already in the brief.';
+  else if(proposal.length>text.maxLength)note.textContent='Shorten the brief by '+(proposal.length-text.maxLength)+' characters to include these colors.';
+  else{
+    text.value=proposal;text.dispatchEvent(new Event('input',{bubbles:true}));
+    text.focus();text.selectionStart=text.selectionEnd=text.value.length;
+    note.textContent='Only the five colors and their influence were added. Check the brief before preparing it.';
+  }
+};
 get('save-crew').onclick=()=>save('save');
 show(selected);

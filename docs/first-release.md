@@ -856,6 +856,15 @@ Review the suggested fixed wording. It keeps the moves, observations or teaching
 
 **Save assignment** records the chosen prefix and creates private work without dispatching it. Open **Replay this playtest** to inspect each step, or watch from the beginning. The replay checks the moves against that version’s rules. It cannot prove what an outside player saw, why they chose a move or whether a team’s suggestions will work. Downloaded games contain no review channel.
 
+#### Match colors from a frame or photo
+
+Open **Look Studio**. Choose a project image or **Open image or clip** and pause on the frame you want. The technique previews use that frame. **Match a palette** samples the original colors before the grade. To borrow colors from another photo, choose **Open reference image**. Both images stay on this device.
+
+* **Scene** looks for broad areas of color. **Accents** gives more weight to small vivid details. **Shadows** separates darker shades. Transparent areas carry little or no weight.
+* Select a swatch and tap the reference to replace it. For keyboard control, focus the reference, move with the arrows and press Enter. Shift moves ten pixels at once. Picked colors stay in place as you switch options. **Undo pick** steps back through them.
+* Adjust **Palette influence**. Compare with **Show current look**. **Try palette** puts just the five colors and their strength into this draft. **Cancel** leaves the draft alone. Save a version or use it for the project when ready.
+* Under **Brief the art team**, choose **Add five colors to brief** if you want the artists to consider the palette. This appends numbers to the editable brief. Include the subject and describe what should stand out. The team can propose other colors. Choose the settings to try.
+
 #### Meet the crew for a saved look
 
 In **Look Studio → Style**, choose a base technique. Try **Anime** with **Paper cutout** at 30% and set the world to **Futurism**. Switch to **Crew**. The Anime Episode Director protects the drawing and timing, the Paper Cutout Animator proposes an overlap and the Futurist Designer connects a useful object to the setting. A color specialist and a readability specialist check the result under the Creative Direction Lead. Turning the mix down to zero releases the accent artist.

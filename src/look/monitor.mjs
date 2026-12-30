@@ -49,6 +49,7 @@ export function monitor(root,get,look,download){
     pixels=input.getImageData(0,0,raw.width,raw.height);
     display.width=result.width=raw.width;display.height=result.height=raw.height;
     line.textContent=description+' · '+raw.width+' × '+raw.height;
+    swatches();
     loading=get('png').disabled=false;
     request();
   }
@@ -139,12 +140,20 @@ export function monitor(root,get,look,download){
       else line.textContent='Could not export this frame. Try a smaller source.';
     });
   };
-  capture('Light study');
-  const chart=make();
-  lightStudy(chart,144);
-  const sample=chart.getContext('2d').getImageData(0,0,chart.width,chart.height);
-  for(const item of root.querySelectorAll('[data-preset]')){
-    item.querySelector('canvas').getContext('2d').putImageData(graded(sample,startingLook(item.dataset.preset)),0,0);
+  const thumb=make();
+  thumb.width=144;thumb.height=81;
+  const brush=thumb.getContext('2d',{willReadFrequently:true});
+  function swatches(){
+    const scale=Math.min(thumb.width/raw.width,thumb.height/raw.height);
+    const w=raw.width*scale,h=raw.height*scale;
+    brush.clearRect(0,0,thumb.width,thumb.height);
+    brush.drawImage(raw,(thumb.width-w)/2,(thumb.height-h)/2,w,h);
+    const sample=brush.getImageData(0,0,thumb.width,thumb.height);
+    for(const item of root.querySelectorAll('[data-preset]')){
+      const target=item.querySelector('canvas').getContext('2d');
+      target.putImageData(graded(sample,startingLook(item.dataset.preset)),0,0);
+    }
   }
-  return request;
+  capture('Light study');
+  return {render:request,frame:()=>loading?null:pixels};
 }

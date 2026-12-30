@@ -343,3 +343,104 @@ test('a phone creator chooses a look crew and drafts the ordered discussion on i
   }
   assert.deepEqual(errors,[]);
 });
+
+test('derive repeatable five-stop palettes in brightness order from visible source pixels',async()=>{
+  const {frameColors,pixelAt}=await import('../src/look/frame-colors.mjs');
+  const data=new Uint8ClampedArray([250,0,200,0,250,250,250,255,130,150,170,255,
+    24,70,120,255,0,4,0,255,255,184,103,255]);
+  const image={data,width:3,height:2};
+  assert.deepEqual(frameColors(image),frameColors(image));
+  for(const row of Object.values(frameColors(image)))
+    assert.deepEqual(row,['#000400','#184678','#8296aa','#ffb867','#fafafa']);
+  assert.equal(pixelAt(image,2,1),'#ffb867');
+  assert.equal(pixelAt(image,0,0),null);
+  assert.equal(pixelAt(image,-1,0),null);
+  assert.equal(frameColors({data:data.slice(0,4)}),null);
+  assert.deepEqual(frameColors({data:data.slice(0,8)}).scene,Array(5).fill('#fafafa'));
+});
+
+test('match a reference locally, audition its colors and offer only the values to the art team',
+  {skip:!browser,timeout:45000},async t=>{
+  const {s,p,cookie,origin,path}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{url:origin,name,value}]);
+  const errors=[],posts=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{
+    if(!r.url().startsWith(origin)&&!r.url().startsWith('blob:'))errors.push(r.url().slice(0,94));
+    if(r.method()==='POST')posts.push(r.postData());
+  });
+  page.setDefaultTimeout(6400);
+  const at=k=>page.locator('[data-'+k+']'),ref=at('lp-sample'),dialog=at('palette-dialog');
+  const trigger=at('find-colors');
+  await page.goto(origin+path);
+  await at('primary').selectOption('anime');
+  const thumbnail=page.locator('[data-preset=anime] canvas');
+  const pixels=c=>c.evaluate(el=>el.toDataURL());
+  const first=await pixels(thumbnail);
+  const swatch=n=>at('lp-stop="'+n+'"');
+  const original=await at('swatch="2"').inputValue();
+  await trigger.tap();
+  await at('lp-route="shade"').tap();
+  await at('lp-cancel').tap();
+  assert.equal(await at('swatch="2"').inputValue(),original);
+  const colorbar=await page.evaluate(()=>{
+    const canvas=document.createElement('canvas');canvas.width=300;canvas.height=400;
+    const ctx=canvas.getContext('2d');
+    for(const [i,color] of ['#100932','#235889','#b13a63','#f2a058','#fff4c2'].entries()){
+      ctx.fillStyle=color;ctx.fillRect(0,i*80,300,80);
+    }
+    return canvas.toDataURL();
+  });
+  const image={name:'Private-reference-017.png',mimeType:'image/png',buffer:Buffer.from(colorbar.split(',')[1],'base64')};
+  await trigger.tap();
+  await at('lp-file').setInputFiles(image);
+  await page.getByText('Reference',{exact:true}).waitFor();
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await swatch(2).tap();await ref.focus();await ref.press('Shift+ArrowRight');await ref.press('Enter');
+  assert.equal(await swatch(2).locator('b').textContent(),'#b13a63');
+  await swatch(1).tap();await ref.tap({position:{x:15,y:15}});
+  assert.equal(await swatch(1).locator('b').textContent(),'#100932');
+  await at('lp-undo').tap();
+  assert.equal(await swatch(1).locator('b').textContent(),'#235889');
+  await at('lp-route="accent"').tap();
+  assert.ok(await swatch(2).locator('small').isVisible());
+  await at('lp-compare').click();
+  assert.ok(await at('lp-take').isDisabled());
+  await at('lp-compare').click();
+  await at('lp-mix').fill('73');
+  await at('lp-take').click();
+  assert.equal(await at('grade="tint"').inputValue(),'73');
+  assert.equal(await at('swatch="2"').inputValue(),'#b13a63');
+  await at('file').setInputFiles(image);
+  await page.getByText(/Local image · 300/).waitFor();
+  assert.notEqual(await pixels(thumbnail),first);
+  await page.setViewportSize({width:1240,height:855});
+  await at('direction').evaluate(e=>{e.value='Unshared instruction';e.dispatchEvent(new Event('input'));});
+  await at('lk-ask').locator('summary').first().click();
+  const brief=page.locator('[data-lk-brief] [name=brief]');
+  await brief.fill('Separate the figures from the sky.');
+  await at('lk-colors').click();await at('lk-colors').click();
+  const text=await brief.inputValue();
+  assert.equal(text.split('#b13a63').length,2);
+  assert.ok(text.startsWith('Separate the figures'));
+  assert.equal(posts.length,0);
+  await page.locator('[data-lk-brief] [type=submit]').click();
+  await at('lk-open').waitFor();
+  const plan=s.workflows.open(p,(await at('lk-open').getAttribute('href')).split('/').at(-1)).plan;
+  assert.equal(plan.brief,text);
+  assert.equal(plan.jobs.length,5);
+  assert.equal(s.looks.current(p),null);
+  await at('use').click();await page.waitForURL(origin+path+'/*');
+  const saved=s.looks.current(p);
+  assert.equal(saved.look.palette[2],'#b13a63');
+  assert.equal(saved.look.grade.tint,73);
+  assert.equal(posts.length,2);
+  assert.doesNotMatch(posts[0],/Unshared/);
+  assert.doesNotMatch(posts.join(''),/Private-reference-017|data%3A|base64/);
+  assert.deepEqual(errors,[]);
+});

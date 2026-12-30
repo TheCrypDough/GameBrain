@@ -408,6 +408,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./multiplane/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./multiplane/play.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./look/style.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./look/sample-colors.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./sheets/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./covers/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./frame-notes/style.css',import.meta.url),'utf8') + '\n' +
@@ -531,7 +532,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'multiplane/client.mjs','multiplane/model.mjs','multiplane/plates.mjs','multiplane/frame.mjs','multiplane/files.mjs','multiplane/session.mjs',
   'cels/compare.mjs','cels/duet.mjs','cels/inbetweens.mjs','cels/acting.mjs','cels/blocking.mjs','cels/cast-drawing.mjs',
   'cels/client.mjs','cels/study.mjs','cels/movie.mjs','cels/target.mjs','cels/model.mjs','cels/paint.mjs','cels/draw.mjs','cels/project.mjs','cels/timeline.mjs','cels/export.mjs',
-  'workspace/setting-client.mjs','workspace/guide-settings.mjs','workspace/play-coach.mjs','look/ask.mjs','look/client.mjs','look/palette-roles.mjs','look/try.mjs','look/profiles.mjs','look/grade.mjs','look/monitor.mjs','look/study.mjs','look/artwork.mjs','look/passes.mjs','look/ensemble.mjs','look/direct.mjs',
+  'workspace/setting-client.mjs','workspace/guide-settings.mjs','workspace/play-coach.mjs','look/ask.mjs','look/client.mjs','look/palette-roles.mjs','look/try.mjs','look/profiles.mjs','look/grade.mjs','look/monitor.mjs','look/sample-colors.mjs','look/frame-colors.mjs','look/study.mjs','look/artwork.mjs','look/passes.mjs','look/ensemble.mjs','look/direct.mjs',
   'covers/client.mjs','covers/model.mjs','covers/picture.mjs','covers/feedback.mjs','covers/feedback-client.mjs','covers/compose-feedback.mjs',
   'frame-notes/client.mjs','frame-notes/notes.mjs','frame-notes/draw.mjs','frame-notes/transport.mjs','frame-notes/exchange.mjs','frame-notes/cover-still.mjs','frame-notes/match.mjs',
   'edits/editor.js','edits/timeline.mjs','edits/labels.mjs','edits/lettering.mjs','edits/label-editor.mjs','edits/monitor.js','edits/pauses.mjs',
