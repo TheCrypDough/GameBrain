@@ -2161,6 +2161,19 @@ Each link keeps the approved chapter range and scene review, imported storyboard
 
 [Timing checks](../test/director-studio.test.mjs) exercise both orders and reject altered receipts. A Studio backup covers the Studio database and managed assets. Preserve the stopped Director workspace separately, including its pairing marker, library and history. A recovered Studio by itself does not restore the full combined workspace.
 
+#### Make a playable movie from a Director frame
+
+Open the saved rehearsal and choose **Make a playable movie**. Work from a current approval on a host with local film rendering, Library files and browser builds. Pin your own footage to this project. The Director timing stays intact, including a repeated shot with a different start frame. This step never imports a Director file or reference image.
+
+* **One edited video** uses an MP4 or WebM you have already cut. Match it to the board yourself. The source frame you choose lines up with the first frame of the board.
+* **By shot** uses an independent range or still for each shot through the mark. A pinned JPEG or PNG holds for the whole interval. Count from zero at 24 fps. For example, a mark at 127 keeps 128 pictures. A mark at 0 keeps one. Choose from the first three minutes of a sequence with up to twelve shots.
+* **Check footage** verifies the source files, timing and sound selection on the host. Browser previews help you choose the range. The rendered edit uses the exact 24 fps frame count. Sound is off unless you enable it for that use of a clip.
+* **Make private movie** renders the opening and both Story lab endings. Watch or skip. Choose a response, allow the film to continue after five seconds, or give yourself unlimited time. The opening can be portrait or landscape. Story lab renders its own endings.
+
+Open the screening to save an [offline movie](#make-a-playable-movie). Reopen the frame to download the playable ZIP, review film endings or **Reuse footage**. Returning with the same inputs opens the existing version. A different start frame or sound choice creates a separate version. An old movie remains playable after a pin or approval changes. Reusing the footage requires the original approvals and pins.
+
+Only the selected pictures, enabled audio, audience text and player belong in the audience copy. Review what appears and what you hear before sharing it. Keep the full Studio backup to recover private links, choices and earlier edits. No release or upload occurs here.
+
 #### Rehearse missing shots
 
 Start with a storyboard and at least one empty shot. Choose **Rehearse missing shots**. An animatic is a quick way to hear and see the timing of a sequence before you have final footage. The browser plays your existing clips in order with animated stand-ins in the gaps. The numbered strip marks stand-ins with dashed lines. Only the stand-ins go into the rehearsal render.

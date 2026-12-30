@@ -87,10 +87,15 @@ async function draw({width,height,cards,scale}){
 
 export async function printReel({job,check,save,studio,libraryFiles,p},{progress,browser,scratchRoot,executable,probe,env}){
   const {plan,stamp}=job,{shots,frames,fps}=plan;
-  if(![undefined,'1080p'].includes(plan.quality)||!Number.isInteger(frames)||frames<3||frames>4320||fps!==24||shots.length!==3||
+  const director=job.source==='director';
+  // Native chapter boards have three cards. Director can mark the first
+  // frame of one clip or bring an ordered edit, without any text cards.
+  const valid=director?shots.length>=1&&shots.length<=12&&shots.every(s=>!!s.image!==!!s.clip&&!s.effect):shots.length===3;
+  const maxShot=director&&shots.length===1&&shots[0].clip?4320:1440;
+  if(!valid||![undefined,'1080p'].includes(plan.quality)||!Number.isInteger(frames)||frames<1||frames>4320||fps!==24||
     !['landscape','portrait'].includes(plan.format)||shots.at(-1).end!==frames||
-    shots.some((s,i)=>!Number.isInteger(s.end)||s.start!==(shots[i-1]?.end??0)||s.end<=s.start||s.end-s.start>1440))
-    throw new StudioError('Reopen the three saved shots.',409);
+    shots.some((s,i)=>!Number.isInteger(s.end)||s.start!==(shots[i-1]?.end??0)||s.end<=s.start||s.end-s.start>maxShot))
+    throw new StudioError(director?'Check the selected shots and marked frame.':'Reopen the three saved shots.',409);
   const [width,height]=reelDimensions(plan);
   const full=plan.quality==='1080p',scale=full?1.5:1;
   const budget=60000+frames*(full?210:100),start=performance.now();

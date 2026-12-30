@@ -68,7 +68,7 @@ export function directorCues(db,write,boards,lab){
     if(!pin||row.decision!==pin.decision||row.start!==pin.start||row.end!==pin.end||
         !take.reviews.some(r=>r.id===row.review&&r.decision==='approve'))changed();
     const {source,index,notes}=timing(p,row);
-    return {id,take,source,index,notes,board:row.board,version:row.board_version,frame:row.frame,offset:row.offset,
+    return {id,take,review:row.review,source,index,notes,board:row.board,version:row.board_version,frame:row.frame,offset:row.offset,
       current:lab.currentApproval(take,row.review)};
   }
   function save(p,input){

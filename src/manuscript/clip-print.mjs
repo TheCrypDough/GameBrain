@@ -19,11 +19,22 @@ async function input(clip,{work,libraryFiles,check,probe},index){
   await copyMovie(libraryFiles,clip,path,check);
   check();
   const report=await inspectMedia(path,{executable:probe,formatWhitelist:allowed});
+  const tracks=clipTracks(report);
+  const args=['-protocol_whitelist','file','-format_whitelist',allowed,'-f',clip.container,'-threads','2','-i',path];
+  return {args,...tracks};
+}
+
+function clipTracks(report){
   const video=report.streams.find(s=>s.type==='video');
   const audio=report.streams.find(s=>s.type==='audio');
   if(!video||!(video.width>0&&video.height>0)||video.width*video.height>3840*2160*4)throw sourceError();
-  const args=['-protocol_whitelist','file','-format_whitelist',allowed,'-f',clip.container,'-threads','2','-i',path];
-  return {args,video,audio,duration:video.durationSeconds??report.durationSeconds};
+  return {video,audio,duration:video.durationSeconds??report.durationSeconds};
+}
+
+export function checkClip(clip,report,count){
+  const file=clipTracks(report);
+  range(clip,file,count);
+  sound(0,clip,file,count,'a0');
 }
 
 // Normalize to the board clock before choosing pictures. Cut the same
@@ -133,8 +144,9 @@ export async function encodeClips(options){
   await effects(shots,options,args,graph);
   // Separate concatenation prevents audio padding from creating an extra
   // picture at a cut. The verifier insists on the precise frame count.
-  graph.push('[v0][v1][v2]concat=n=3:v=1:a=0,settb=1/24,setpts=N[outv]',
-    '[a0][a1][a2]concat=n=3:v=0:a=1,asetpts=N/SR/TB[outa]');
+  const sequence=type=>shots.map((_,i)=>'['+type+i+']').join('')+'concat=n='+shots.length;
+  graph.push(sequence('v')+':v=1:a=0,settb=1/24,setpts=N[outv]',
+    sequence('a')+':v=0:a=1,asetpts=N/SR/TB[outa]');
   const path=join(work,'film.mp4');
   args.push('-filter_complex',graph.join(';\n'),'-fps_mode','passthrough',
     ...outputOptions(path,'[outa]','[outv]'));
