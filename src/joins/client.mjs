@@ -1,9 +1,12 @@
 import {blankTrims,limits,trimmed,trackWarning} from './timing.mjs';
+import {askEditors,compareTiming} from './crew-client.mjs';
 import {screening} from './screening.mjs';
 
 const room=document.querySelector('[data-jt]');
 const find=(key,root=room)=>root.querySelector('[data-jt-'+key+']');
-const {request,stamp,clips,rate,tracks,maxDuration}=JSON.parse(room.dataset.jt);
+const model=JSON.parse(room.dataset.jt);
+const {request,stamp,clips,rate,tracks,maxDuration,rehearsalId}=model;
+const saved=model.review?.item;
 const choose=find('choose'),title=find('title'),extra=find('tracks'),form=find('form');
 const zero=blankTrims(clips),before=trimmed(clips,zero,rate),totals=find('total');
 const url=c=>'/studio/library/assets/'+c.asset_id+'/versions/'+c.version_id+'/preview';
@@ -11,8 +14,14 @@ const second=ms=>(ms/1000).toFixed(3)+' s';
 const changed=([a,b])=>Boolean(a||b);
 const pair=n=>'Clips '+(n+1)+' → '+(n+2);
 const history=[];
-let edits=zero,index=0,after=before,saving=false,slide,leaving=false;
-const modified=()=>edits.some(changed)||title.value!==title.defaultValue||extra?.checked===false;
+const start=saved?.trims??zero;
+let edits=start,index=saved?.index??0,after=before,saving=false,slide,leaving=false;
+const intent=()=>({
+  aim:find('aim').value,note:find('note').value,lock:[...room.querySelectorAll('[data-jt-lock]')].map(el=>el.checked)
+});
+const originalIntent=JSON.stringify(intent());
+const modified=()=>edits.some((v,i)=>v.some((n,at)=>n!==start[i][at]))||title.value!==title.defaultValue||
+  extra?.checked!==extra?.defaultChecked||JSON.stringify(intent())!==originalIntent;
 
 const panels=Array.from(room.querySelectorAll('[data-jt-side]'),(node,side)=>{
   const video=node.querySelector('video'),input=find('step',node),range=find('range',node);
@@ -71,6 +80,7 @@ function refresh(){
   const max=limits(clips,edits,rate,index);
   panels.forEach((draw,i)=>draw(max[i]));
   choose.value=index;
+  find('focus').textContent=pair(index);
   find('prev').disabled=!index;
   find('next').disabled=index===edits.length-1;
   find('reset').disabled=!changed(edits[index]);
@@ -82,7 +92,7 @@ function refresh(){
     if(!changed(v))return;
     const li=document.createElement('li'),link=document.createElement('button');
     link.className='quiet';
-    link.textContent=pair(i)+' · −'+v[0]+'f / −'+v[1]+'f';
+    link.textContent=pair(i)+' · '+v.map(n=>n?'−'+n+'f':'0f').join(' / ');
     link.onclick=()=>{go(i);choose.focus();};
     li.append(link);rows.push(li);
   });
@@ -118,27 +128,45 @@ find('before').onclick=()=>play(index,before,after,false);
 find('after').onclick=()=>play(index,before,after,true);
 title.oninput=review;
 if(extra)extra.onchange=review;
-form.onsubmit=async event=>{
-  event.preventDefault();
-  if(saving||find('save').disabled)return;
-  const edit=JSON.stringify({request,stamp,rate,title:title.value,trims:edits,copyTracks:extra?.checked??false});
+askEditors({room,find,model,preview(item,pick,author){
+  const result=compareTiming({clips,rate,edits,item,pick});
+  const label=find('result');
+  if(!result){
+    label.textContent='One of the protected or neighboring trims changed. Undo that trim or reopen the rehearsal first.';
+    return;
+  }
+  go(item.index);
+  const same=edits[index].every((n,i)=>n===result.choice[i]);
+  if(!same)change(result.choice,null);
+  label.textContent=author+(same?' picked the timing already on your desk.':' · Trying this timing. Undo returns to yours.');
+  play(index,result.baseline,result.trial,true,['Rehearsal','Proposal']);
+}});
+form.onsubmit=event=>{event.preventDefault();submit(false);};
+find('rehearse').onclick=()=>submit(true);
+async function submit(practice){
+  if(saving||(!practice&&find('save').disabled))return;
+  if(!title.value.trim()){title.reportValidity();title.focus();return;}
+  const choices={stamp,rate,title:title.value,trims:edits,copyTracks:extra?.checked??false};
+  const fields=practice?
+    {rehearsal:JSON.stringify({...choices,request:rehearsalId,index,...intent()})}:
+    {edit:JSON.stringify({...choices,request,rehearsal:saved?.id})};
   const controls=[...room.querySelectorAll('button,input,select')].filter(el=>!el.disabled);
   saving=true;
   for(const control of controls)control.disabled=true;
   try{
-    const response=await fetch(form.action,{method:'POST',redirect:'error',headers:{Accept:'application/json'},body:new URLSearchParams({edit})});
-    const saved=await response.json();
-    if(!response.ok||!saved.path)throw new Error(saved.error||'Open the source timeline and check its clips.');
+    const response=await fetch(form.action,{method:'POST',redirect:'error',headers:{Accept:'application/json'},body:new URLSearchParams(fields)});
+    const responseData=await response.json();
+    if(!response.ok||!responseData.path)throw new Error(responseData.error||'Open the source timeline and check its clips.');
     leaving=true;
-    location.assign(saved.path);
+    location.assign(responseData.path);
   }catch(error){
     saving=leaving=false;
     for(const control of controls)control.disabled=false;
     refresh();
-    find('error').textContent=error instanceof SyntaxError||error instanceof TypeError?
+    find(practice?'issue':'error').textContent=error instanceof SyntaxError||error instanceof TypeError?
       'Check the Studio connection and retry this edit.':error.message;
   }
-};
+}
 window.addEventListener('beforeunload',event=>{
   if(!leaving&&modified()){event.preventDefault();event.returnValue='';}
 });

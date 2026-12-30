@@ -138,7 +138,7 @@ test('schema 244 upgrades an existing production script without changing its sou
     ({script,decision}=setup({store,p,base:'/studio/projects/'+p+'/story-lab'}));
   }finally{store.close()}
   const db=new DatabaseSync(file);
-  try{db.exec('DROP TABLE cut_trim; DROP TABLE screenplay_sequence; PRAGMA user_version=244;')}finally{db.close()}
+  try{db.exec('DROP TABLE cut_rehearsal; DROP TABLE cut_trim; DROP TABLE screenplay_sequence; PRAGMA user_version=244;')}finally{db.close()}
   const updated=openStudio(file);
   try{
     const sequence=updated.content.sequence.read(p,script);

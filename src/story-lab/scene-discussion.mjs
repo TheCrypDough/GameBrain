@@ -31,7 +31,7 @@ export function discussionFor(db,project,subject,version,key=null){
       CASE WHEN (t.input ->> '$.canvasQuestion.part.kind'='script'
           AND t.input ->> '$.canvasQuestion.part.scriptText' IS NOT NULL
           AND t.input ->> '$.canvasQuestion.part.scriptAlternative' IS NULL)
-        OR t.input ->> '$.canvasQuestion.part.kind' IN ('cut','reading','mix')
+        OR t.input ->> '$.canvasQuestion.part.kind' IN ('cut','reading','mix','join')
         OR (t.input ->> '$.canvasQuestion.part.kind'='transition'
           AND (t.input ->> '$.specialistWork.roleId'<>'screenwriter' OR t.input ->> '$.canvasQuestion.part.lines'=1))
         THEN t.input ->> '$.specialistWork.roleId' END AS testRole,
@@ -44,7 +44,7 @@ export function discussionFor(db,project,subject,version,key=null){
     WHERE t.mission_id=? AND r.state='completed' AND r.answer IS NOT NULL
       AND (c.id IS NULL OR c.shared_at IS NOT NULL)
     ORDER BY t.position`).all(post.mission):[];
-  for(const reply of replies)if(!reply.testRole||!/^(?:script|cut|transition|reading|mix)\./u.test(subject))delete reply.testRole;
+  for(const reply of replies)if(!reply.testRole||!/^(?:script|cut|transition|reading|mix|join)\./u.test(subject))delete reply.testRole;
   for(const reply of replies)if(!reply.alternative||!subject.startsWith('script.'))delete reply.alternative;
   return {...post,replies};
 }

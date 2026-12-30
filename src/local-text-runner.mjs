@@ -16,6 +16,7 @@ import { choiceReview } from './skill-choices.mjs';
 import { draftReview } from './skill-drafts.mjs';
 import { releaseGuard } from './skill-release.mjs';
 import { contributionReview, exactCueReview } from './skill-contributions.mjs';
+import {joinExercise} from './joins/exercise.mjs';
 import {focusChoices,scriptExercise,replacementReview} from './screenplay/tests.mjs';
 import { mixExercise } from './manuscript/mix-checks.mjs';
 import { cutExercise } from './story-lab/cut-review.mjs';
@@ -373,6 +374,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
           contributionReview(role,input.context.instructions,baseReview,context),context)
       : canvasSource && !format && !work.delegatedTask && !creator && !work.editorialReview
         ? (input.scriptAlternative?replacementReview(input.spoken):scriptExercise(role.id,input.scriptText,scriptSpots))
+          ?? joinExercise(role.id,input.joinTiming)
           ?? mixExercise(role.id,input.mixCheck) ?? cutExercise(input) ?? transitionCheck(role.id,input.transition) ?? readerCheck(role.id,input.reading)
           ?? exactCueReview(role.id, input.context.goal)
         : baseReview;
@@ -956,6 +958,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         ...(part?.listening && { cutListening: part.listening }),
         ...(part?.timer && { cutTimer: part.timer }),
         ...(part?.timing && { cutTiming: part.timing }),
+        ...(part?.kind==='join'&&part.join&&{joinTiming:part.join}),
         ...(part?.transition && { transition: part.transition }),
         ...(part?.reading && { reading: part.reading }),
         ...(request.input?.storyMeeting && {storyMeeting:request.input.storyMeeting}),

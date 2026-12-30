@@ -6,9 +6,10 @@ const performance = new Set(['voice-specialist','dialogue-performance-director']
 
 // A null field accepts a short string. Its renderer must validate the text
 // against the submitted brief. All other fields are exact choices.
-export function options(fields, guidance, render) {
+export function options(fields, guidance, render, textLimit=80) {
+  if(!Number.isInteger(textLimit)||textLimit<1||textLimit>180)throw new Error('Check the explanation length.');
   const required=Object.keys(fields);
-  const properties=Object.fromEntries(required.map(k=>[k,fields[k]===null?{type:'string'}:{type:'string',enum:fields[k]}]));
+  const properties=Object.fromEntries(required.map(k=>[k,fields[k]===null?{type:'string',...(textLimit!==80&&{maxLength:textLimit})}:{type:'string',enum:fields[k]}]));
   return {
     format:{type:'object',additionalProperties:false,required,properties},
     guidance:guidance+(required.every(k=>fields[k]===null)?'':' Choose only listed values.')+' Return one JSON object.',
@@ -19,7 +20,7 @@ export function options(fields, guidance, render) {
       try {choice=JSON.parse(raw);} catch {return;}
       if (!choice || typeof choice!=='object' || Array.isArray(choice) || Object.keys(choice).length!==required.length ||
           !required.every(key=>Object.hasOwn(choice,key) && typeof choice[key]==='string' && (fields[key]===null
-            ? choice[key].length<=80 && choice[key].trim() : fields[key].includes(choice[key])))) return;
+            ? choice[key].length<=textLimit && choice[key].trim() : fields[key].includes(choice[key])))) return;
       return render(choice);
     }
   };
