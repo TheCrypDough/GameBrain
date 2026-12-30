@@ -1,0 +1,37 @@
+.pp-cast .pp-heading {margin-bottom:1rem}
+.pp-cast .pp-heading h1 {font-size:clamp(1.9rem,4vw,3.25rem)}
+.pp-cast-pick,.pp-cast-main {display:grid;gap:clamp(1rem,4vw,3.5rem);grid-template-columns:minmax(0,1.22fr) minmax(0,1fr)}
+.pp-cast-pick form,.pp-cast-controls,.pp-cast-controls label {display:flex;align-items:end;gap:.65rem;min-width:0}
+.pp-cast-pick label,.pp-cast-controls label {flex:1;min-width:0}
+.pp-cast-pick :is(label,button),.pp-cast-controls :is(label,button) {margin:0}
+.pp-cast-main {margin-top:1.3rem;align-items:start}
+.pp-cast-main p,.pp-cast-pick p {color:var(--muted);font-size:.97rem;line-height:1.52;margin:.55rem 0 1rem}
+.pp-cast-screen {min-width:0;padding:1rem;background:#1e231f;border:1px solid var(--stroke);border-radius:14px}
+.pp-cast-screen .pp-between {align-items:baseline}
+.pp-cast-screen canvas:not([hidden]) {display:block;width:100%;height:clamp(280px,45vh,460px);border-radius:8px}
+.pp-cast-controls {margin-top:.7rem;align-items:center;flex-wrap:wrap}
+.pp-cast-controls label {align-items:center;white-space:nowrap}
+.pp-cast-controls [data-turn] {width:auto;flex:1}
+.pp-cast .pp-cast-jump {display:none}
+.pp-cast .pp-cast-screen h2 {margin:0;max-width:100%;overflow-wrap:anywhere}
+.pp-cast .pp-cast-main p {margin-top:.42rem}
+.pp-cast button:not(.action):not([aria-pressed=true]) {background:#2b322e;border:1px solid #505d54;border-radius:7px;padding:.6rem .85rem}
+.pp-cast button:not(.action):hover {border-color:var(--sea)}
+.pp-cast .pp-cast-move a {min-width:0;overflow-wrap:anywhere}
+.pp-cast-controls input {min-width:70px;min-height:44px;padding:0;accent-color:var(--sea)}
+.pp-cast-controls button[aria-pressed=true] {color:#161914;background:var(--sea)}
+.pp-cast-controls[hidden] {display:none}
+.pp-cast-right {padding-top:.7rem}
+.pp-cast-right form {border-top:1px solid var(--stroke);padding-top:1.05rem;margin:1.15rem 0}
+.pp-cast-right :is(.action,button) {display:inline-flex;justify-content:center;align-items:center;min-height:44px;margin:.3rem 0}
+.pp-cast-move {border-top:1px solid var(--stroke);margin-top:1.3rem;padding-top:.7rem}
+@media(max-width:760px) {
+  .pp-cast .pp-cast-jump {display:inline-flex;align-items:center;min-height:44px}
+  .pp-cast-main,.pp-cast-pick {grid-template-columns:minmax(0,1fr);gap:.85rem}
+  .pp-cast-screen canvas:not([hidden]) {height:clamp(230px,35vh,340px)}
+  .pp-cast-screen {padding:.8rem}
+  .pp-cast-controls {gap:.45rem}
+  .pp-cast button:not(.action):not([aria-pressed=true]) {padding:.44rem .56rem}
+  .pp-cast-controls button {min-height:44px}
+  .pp-cast-controls label {flex:1 1 112px}
+}

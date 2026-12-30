@@ -436,6 +436,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./harbor/player.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./production/openings.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./production/editor.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./production/cast.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./production/audience.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./frames/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./light-table/editor.css', import.meta.url), 'utf8') + '\n' +
@@ -566,7 +567,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   ...['client','plan','field','map','view','player','festival','unpack','music'].map(file=>'scout/'+file+'.mjs'),
   ...streetModules.map(file=>'street/'+file), 'street/client.mjs',
   ...playerModules.map(file=>'harbor/'+file), 'harbor/client.mjs',
-  'production/editor.js','production/plan.mjs','production/audience.js',
+  'production/editor.js','production/cast.js','production/plan.mjs','production/audience.js',
   'production/view-pair.js','production/view-frame.js','production/view-level.js',
   'production/rehearse-level.js','production/level-input.mjs',
   'frames/editor.js','frames/spec.mjs','frames/stage.js','frames/key.mjs',
