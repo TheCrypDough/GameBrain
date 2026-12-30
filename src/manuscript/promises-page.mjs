@@ -75,7 +75,7 @@ export function promisesPage({root,base,project,promises:v},e){
         <div><p class="ms-kicker">${kinds[start.kind][0]} · ${media[start.medium]}</p>
           <h2>${ref(start)}</h2>
           <p dir="auto">${e(start.guidance)}</p>${newer(start)}${citation(start)}</div>
-        <div>${trace(start)}</div>
+        <div>${!start.issue?`<a href="${url}?look=answers&amp;pick=${start.pick}&amp;medium=${scope==='all'?start.medium:scope}${orders.length?'&amp;source=outline.'+orders[0].id:''}">Find possible answers</a> · `:''}${trace(start)}</div>
       </div>
       <div class="qp-lines">${visible.map(item=>response(start,item)).join('')}</div>
     </article>`;
@@ -92,6 +92,7 @@ export function promisesPage({root,base,project,promises:v},e){
     <header><div><p class="ms-kicker">Writer’s desk</p><h1>Questions and payoffs</h1>
       <p>Count each format separately. A film can explain what a game leaves open.</p></div>
       <div class="qp-new"><a class="action" href="${url}?topic=question&amp;medium=${scope}#reference">Track a question</a>
+        <a href="${url}?look=questions&amp;medium=${scope}${orders.length?'&amp;source=outline.'+orders[0].id:''}">Find questions in the text</a>
         <a href="${url}?topic=setup&amp;medium=${scope}#reference">Plant a clue</a></div></header>
     ${filters(v,url,e)}
     ${orders.length?'<p class="qp-hint">Order uses the exact passages in matching formats. An early reveal can be intentional.</p>':''}

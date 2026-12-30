@@ -11,6 +11,7 @@ import {outlinePage} from './outline-page.mjs';
 import {consequencesPage} from './consequences-page.mjs';
 import {continuityPage} from './continuity-page.mjs';
 import {promisesPage} from './promises-page.mjs';
+import {lookPage} from './look-page.mjs';
 import {progressPage} from './progress-page.mjs';
 import {screenplayPage} from '../screenplay/page.mjs';
 import {finderPage} from './find-page.mjs';
@@ -217,6 +218,7 @@ function read(view,e){
       <h1>${e(c.title)}</h1>
       <div class="ms-line">
         <a href="${base}/${latest?c.id+'/edit':c.latest}">${latest?'Revise chapter':'Open latest draft'}</a>
+        <a href="${base}/continuity?look=questions&amp;source=chapter.${c.id}">Find questions in this chapter</a>
         <a data-first-writers href="${base}/${c.id}/drafts?with=single">Write with the team</a>
         <a href="${base}/${c.id}/drafts">Compare drafts</a>
         ${approved||latest?`<a data-ct-pin="${c.id}" href="${base}/continuity#reference">Keep selected words for continuity</a>`:''}
@@ -249,6 +251,7 @@ export function manuscriptContent(view,e){
   if(view.planned)return plannedPage(view,e);
   if(view.outline)return outlinePage(view,e);
   if(view.trace)return consequencesPage(view,e);
+  if(view.look)return lookPage(view,e);
   if(view.promises)return promisesPage(view,e);
   if(view.continuity)return continuityPage(view,e);
   if(view.drafts)return draftDesk(view,e);

@@ -1219,7 +1219,7 @@ export function launchClipPage(view){
 }
 
 export function manuscriptPage(view) {
-  return layout(view.screenplay?.sequence?'Screenplay sequence':view.screenplay?'Screenplay':view.progress?'Follow this passage':view.finder?'Find in this story':view.promises?'Questions and payoffs':view.continuity?'Continuity':view.impact?'Review affected work':view.chapterMap?'Chapter map':view.reading?'Reading copy':view.pitch?'Plan with the team':'Manuscript',manuscriptContent(view,e),'studio');
+  return layout(view.screenplay?.sequence?'Screenplay sequence':view.screenplay?'Screenplay':view.progress?'Follow this passage':view.finder?'Find in this story':view.look?'Find passages':view.promises?'Questions and payoffs':view.continuity?'Continuity':view.impact?'Review affected work':view.chapterMap?'Chapter map':view.reading?'Reading copy':view.pitch?'Plan with the team':'Manuscript',manuscriptContent(view,e),'studio');
 }
 export function chapterReelPage(view) {
   return layout('Film rehearsal',reelContent(view,e),'studio');

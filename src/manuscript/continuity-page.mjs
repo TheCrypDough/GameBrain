@@ -149,7 +149,7 @@ function composer(view,e){
     <p data-ct-scope>Only Book and Shared references can go to the writing room. Film and Game stay here for planning.</p>
     <label>Name<input name="name" required maxlength="70" value="${e(row?.name??'')}" placeholder="Character, object or moment"></label>
     <label>Guidance <span data-ct-hint>${e(kinds[kind][1])}</span>
-      <textarea rows="3" required maxlength="280" name="guidance" dir="auto">${e(row?.guidance??'')}</textarea></label>
+      <textarea rows="3" required maxlength="280" name="guidance" dir="auto">${e(row?.guidance??(view.topic==='question'&&seed?.text.length<=280?seed.text:''))}</textarea></label>
     <label>Follows an earlier reference <small>Optional</small>
       <select name="follows">
         ${old?'<option value="outdated" selected disabled>Choose a replacement or remove the link</option>':''}
