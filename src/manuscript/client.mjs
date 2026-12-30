@@ -109,11 +109,20 @@ function selectPassage(form){
   const mine=form.querySelector('[data-preview-mine]');
   const film=form.querySelector('[data-reel-open]');
   const link=form.querySelector('a[data-format]');
+  const progress=form.querySelector('[data-progress-link]');
+  const crew=form.querySelector('#adapt-team');
+  if(crew&&location.hash==='#adapt-team')crew.open=true;
   let cursor=0,valid=false,filling=false;
   const updateSubmit=()=>{
     submit.disabled=!valid||filling;
     if(mine)mine.disabled=submit.disabled;
     if(film)film.disabled=!film.onclick||submit.disabled;
+    if(progress){
+      progress.hidden=!valid;
+      const pin=new URLSearchParams();
+      if(valid)for(const name of ['decision','start','end'])pin.set(name,form.elements.namedItem(name).value);
+      progress.search=pin.toString();
+    }
     if(link){
       const query=new URLSearchParams({format:link.dataset.format});
       if(valid)for(const name of ['decision','start','end'])query.set(name,form.elements.namedItem(name).value);

@@ -1,0 +1,28 @@
+.ms.passage-progress { max-width:58rem; margin-inline:auto; overflow-wrap:anywhere }
+.passage-progress header { margin-top:2rem }
+.passage-progress h1 { font-size:clamp(2rem,4vw,3.4rem); letter-spacing:-.035em; line-height:1.12; margin:.45rem 0 1.3rem }
+.passage-progress h2 { font-size:clamp(1.45rem,3vw,2rem); line-height:1.18; margin:.45rem 0 }
+.passage-progress h3 { font-size:1.2rem; margin:0 }
+.passage-progress article p,.passage-progress section > p { margin:.5rem 0; color:var(--muted); max-width:68ch }
+.passage-progress .pg-label { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:.4rem 1rem }
+.passage-progress .pg-label span,.passage-progress small { font-size:.94rem; color:var(--muted) }
+.passage-progress small { display:block; margin-top:.3rem }
+.passage-progress blockquote { margin:1rem 0 .75rem; border-inline-start:2px solid var(--source); padding-inline-start:1.15rem; white-space:pre-wrap; font:clamp(1.18rem,2.7vw,1.52rem)/1.52 Georgia,serif }
+.passage-progress .pg-actions,.passage-progress .pg-jump { display:flex; flex-wrap:wrap; align-items:center; gap:.15rem 1.15rem }
+.passage-progress .pg-actions a,.passage-progress .pg-list a,.passage-progress .pg-jump a { display:inline-flex; align-items:center; min-height:44px }
+.passage-progress nav.pg-jump { margin:1.5rem 0 0; padding:.6rem 0; border-block:1px solid var(--rule); justify-content:space-between }
+.passage-progress .pg-jump b { padding-left:.5rem; color:var(--ink); font-variant-numeric:tabular-nums }
+.passage-progress section { margin:2.2rem 0; scroll-margin-top:1.25rem }
+.passage-progress article { padding:1.15rem 0 .9rem; border-top:1px solid var(--rule) }
+.passage-progress .pg-list { list-style:none; padding:0; margin:0 }
+.passage-progress .pg-list li { padding:.9rem 0; border-top:1px solid var(--rule); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.3rem .9rem }
+.passage-progress dl { display:grid; grid-template-columns:auto 1fr; gap:.4rem 1.25rem; margin:.85rem 0 }
+.passage-progress dt { color:var(--source) }
+.passage-progress dd { margin:0 }
+.passage-progress summary { cursor:pointer; padding:.6rem 0; min-height:44px }
+@media(max-width:37rem){
+  .passage-progress dl { grid-template-columns:auto; gap:.15rem }
+  .passage-progress dd { margin-bottom:.6rem }
+  .passage-progress .pg-jump a { font-size:.9rem }
+  .passage-progress nav.pg-jump { column-gap:.8rem }
+}

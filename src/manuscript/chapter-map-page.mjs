@@ -1,3 +1,4 @@
+import {progressUrl} from './progress-page.mjs';
 import {filters} from './chapter-map.mjs';
 
 const count=(n,label)=>n+' '+label+(n===1?'':'s');
@@ -37,6 +38,7 @@ function selection(base,root,chapter,passage,index,e){
     </div>
     <div class="mp-screen">
       <a href="${screeningUrl(base,passage)}" data-chapter-compare>${screening} <span aria-hidden="true">→</span></a>
+      <a href="${progressUrl(base,passage)}" data-follow>Follow this passage</a>
       ${boards[0]?.version>1?'<small>The comparison uses the original board.</small>':''}
       ${takes.length>1||boards.length>1?'<small>Switch versions in the comparison.</small>':''}
     </div>

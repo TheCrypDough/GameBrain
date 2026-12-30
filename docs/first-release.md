@@ -5866,6 +5866,17 @@ withdrawn approval has no current replacement until you approve a version.
 
 The selected passage starts as private scene prose. The interview and prose stay out of the playable download and film plan. The private storyboard can include the scene prose. Check audience text and both outcomes before sharing anything. Each passage refers to the exact author approval and an exclusive-end range in LF text measured in UTF-16 code units. Identical sentences in different paragraphs stay distinct.
 
+### Follow one passage into production
+
+On an approved chapter, highlight up to 1,100 characters and open **Follow this passage**. The same view is available from a selection in **Chapter map**, a passage comparison, the source link on a storyboard and a chapter-based playable scene.
+
+- Check the original words, line number and approval. The writing room opens on that selection. A newer draft does not move the source.
+- For each film board, open the latest edit, its original shot timing or a rehearsal. **Ask the film crew** and **Ask the scene crew** open on the selected words. Review the cast of specialists and their models before sending anything.
+- For a playable take, see the clue, both choices and when control returns. Rehearse the scene, check the original Director bookmark, build a game or film both choices. Older takes and approvals keep their own links.
+- Under **Editions and release**, open the actual Studio revision, ask the review council or check its release decision. A film can be linked by the board or a printed clip saved in its render, even if the working cut has since changed. A playable edition can use the passage at the beginning or as a later scene.
+
+A match needs the same approval and exact text range. Selecting a smaller phrase, selecting another occurrence or approving the chapter again starts a different record. A Studio listing describes this host. It does not establish publication in outside stores. Standalone exports and unlinked files do not appear as Studio releases.
+
 ### Read, watch and play one passage
 
 For a ready-made example, start the [private tour](agent-quickstart.md#try-one-story-three-ways) and choose **Read, watch and play** under *A Borrowed Hour*. The [first visit checks](../test/first-session.test.mjs) cover both routes, the independent opening and returning to your project after a change of source.

@@ -2472,6 +2472,50 @@ async function checkPlacedCut(ctx,{browser,context,phone,ordered,take,review,row
   await original.close();
 }
 
+test('a released standalone film keeps the chapter board and printed clips used at render time',
+  {skip:!live,timeout:90000},async t=>{
+  const {createFilmRunner,ffmpegSpecialist}=await import('../src/film-runner.mjs');
+  const {createReviewMedia}=await import('../src/review-media.mjs');
+  const {store,reels,files,p,dir,source,pin,v,id,reel,send}=await host(t,{lengths:[14,22,14]});
+  assert.equal((await send(reel+'/render',cards)).status,303);
+  const print=reels.history(p,id)[0].versionId;
+  assert.equal(reels.place(p,id,print),2);
+  const cut=store.content.fromStoryboard(p,id,2);
+  const reviewMedia=createReviewMedia({sourceDirectory:source,storageDirectory:join(dir,'review')});
+  const ffmpeg=createFilmRunner({jobs:store.ffmpegJobs,scratchRoot:join(dir,'post'),libraryFiles:files,reviewMedia});
+  const runner=createProductionRunner({openBot:{async listAgents(){return []}},ffmpeg});
+  const {missions}=store;
+  const workspace=join(dir,'edit');
+  await mkdir(workspace);
+  missions.saveScope(p,{workspace:await realpath(workspace),mode:'mission',actions:['render'],agentIds:[ffmpegSpecialist.id]});
+  const task=missions.draftRender(p,store.content.recipe(p,cut));
+  missions.authorize(p,task,'mission',missions.details(p,task).reviewKey);
+  let now=Date.now();
+  const worker=createMissionWorker({missions,runner,clock:()=>now});
+  t.after(()=>runner.stop());
+  assert.equal(await worker.tick(),true);
+  await runner.stop();
+  now+=4000;
+  await worker.tick();
+  const [render]=store.content.renders(p,cut);
+  assert.ok(render,JSON.stringify(missions.details(p,task).tasks.map(x=>x.answer)));
+  await reviewMedia.verify(render.preview);
+  const revision=store.addRevision(p,{label:'The crossing',notes:'First cut',missionId:task,destination:'watch'},
+    null,render.preview,null,null,{hostVideo:true});
+  store.review(p,revision,{decision:'accepted',reviewer:'Editor',evidence:'Picture checked.'});
+  store.publish(p,revision);
+  const progress=()=>store.manuscript.progress(p,v.id,pin,store);
+  // A later edit can clear the entire working timeline.
+  for(const clip of store.content.recipe(p,cut).clips)store.content.removeClip(p,cut,clip.id);
+  const [item]=progress().editions;
+  assert.equal(item.id,revision);
+  assert.equal(item.state,'Currently listed');
+  assert.equal(item.kind,'Film');
+  assert.deepEqual(item.sources.map(s=>s.part),['The watch · Board v2','The watch · Rehearsal']);
+  assert.ok((await (await send('/studio/projects/'+p+'/manuscript/'+v.id+'/progress?'+new URLSearchParams(pin))).text())
+    .includes('/revisions/'+revision+'/preview'));
+});
+
 test('join two approved path reels once, trim the other openings and keep each payoff on its own clock',
   {skip:!live,timeout:120000},async t=>{
   const ctx=await host(t);
@@ -2537,6 +2581,11 @@ test('join two approved path reels once, trim the other openings and keep each p
   const id=page.url().split('/').at(-2),desk=store.storyMovies.desk(p,id);
   assert.equal(desk.frame,23);
   assert.equal(desk.path.split('?')[0],'/story-lab/'+take.id+'/join');
+  const progress=()=>store.manuscript.progress(p,ctx.v.id,ctx.pin,store);
+  assert.deepEqual(progress().scenes[0].choices.map(x=>x.pinned),[1,1]);
+  const edition=progress().editions.find(x=>x.id===id);
+  assert.equal(edition.kind,'Playable movie');
+  assert.equal(edition.sources[0].part,'Joined choices · F23');
   assert.deepEqual(Object.fromEntries(new URL(desk.path,origin).searchParams),choice);
   const saved=await send(route,choice);
   assert.equal(saved.headers.get('location'),base+'/revisions/'+id+'/play');
@@ -2569,6 +2618,7 @@ test('join two approved path reels once, trim the other openings and keep each p
   store.library.unpin(p,left);
   assert.equal((await send(route,choice)).status,409);
   assert.equal(store.storyMovies.desk(p,id).changed,'film');
+  assert.ok(progress().editions.find(x=>x.id===id).sources[0].filmChanged);
   assert.equal(store.storyLab.approved(p,take.id,proof).version,1);
   assert.deepEqual(errors,[]);
 });

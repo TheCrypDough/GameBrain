@@ -9,6 +9,7 @@ import {impactLink,impactPage} from './impact-page.mjs';
 import {plannedPage} from './beat-page.mjs';
 import {outlinePage} from './outline-page.mjs';
 import {continuityPage} from './continuity-page.mjs';
+import {progressPage} from './progress-page.mjs';
 import {finderPage} from './find-page.mjs';
 import {chapterMapPage} from './chapter-map-page.mjs';
 import {comparisonPage} from './compare-page.mjs';
@@ -144,6 +145,7 @@ function adapt(view,e){
       <span data-index></span><button type="button" class="quiet" data-next>Next</button></div>
     <p class="ms-quote" data-excerpt></p>
     <p data-selected aria-live="polite"></p>
+    <a data-progress-link hidden href="${base}/${c.id}/progress" target="_blank" rel="noopener">Follow this passage ↗</a>
     <noscript>Enable JavaScript to select a passage.</noscript>
     ${prior?relink(view,e):film?filmFieldsPage(crewPanel(view,e),view.previousFilm,e):crewPanel(view,e)+screens()}
     <div class="ms-line">
@@ -238,6 +240,7 @@ ${e(c.body)}</textarea></label>
 }
 
 export function manuscriptContent(view,e){
+  if(view.progress)return progressPage(view,e);
   if(view.finder)return finderPage(view,e);
   if(view.planned)return plannedPage(view,e);
   if(view.outline)return outlinePage(view,e);

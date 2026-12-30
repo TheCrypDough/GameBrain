@@ -1,3 +1,4 @@
+import {progressUrl} from '../manuscript/progress-page.mjs';
 import {directorScene,sceneBookmarks} from '../director/story-page.mjs';
 import {filmPlan} from './film.mjs';
 import {choiceLink,consequenceReview} from './consequences.mjs';
@@ -61,6 +62,7 @@ function passageInfo(take,project,e){
   return `<div data-passage>
     <a href="${base}${pin.revision}">${e(pin.title)} · Chapter v${pin.version}</a>
     <a href="${base}${pin.revision}/compare?take=${take.id}">Compare passage</a>
+    <a href="${progressUrl(base.slice(0,-1),pin)}" target="_blank" rel="noopener">Follow this passage ↗</a>
     <details><summary>Original passage</summary><p class="sl-quote">${e(pin.text)}</p>
     ${!pin.changed?choose:''}</details>
     ${pin.changed?choose:''}</div>`;

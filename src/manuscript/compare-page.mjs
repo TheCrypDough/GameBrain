@@ -3,6 +3,8 @@ import {stage} from '../story-lab/page.mjs';
 import {publicScene} from '../story-lab/scene.mjs';
 import {prepareCut,heldFrame} from './held-frame.mjs';
 
+import {progressUrl} from './progress-page.mjs';
+
 function versions({film,take,takes,boards},chapter,e){
   const paired=!!take&&boards.length>0;
   if(takes.length<2&&boards.length<2&&!paired)return '';
@@ -85,6 +87,7 @@ export function comparisonPage({root,base,project,comparison},e){
   return `<div class="ms ms-compare" data-passage-compare>
     <nav aria-label="Passage navigation">
       <a href="${chapter}">← Chapter v${pin.version}</a>
+      <a href="${progressUrl(base,pin)}">Follow this passage</a>
       <a href="${root}">${e(project.title)}</a>
     </nav>
     <header>
