@@ -184,8 +184,11 @@ test('the offline planner includes a fixed directory, two protected inline resou
   const compressed=list=>gzipSync(JSON.stringify(list),{level:9,memLevel:6}).toString('base64').length;
   // Bound the six new script-free lessons and two job descriptions
   // separately. Retain the previous budgets for the earlier catalog.
-  const beforeStyles=plain.filter(row=>!styles.includes(row[0]));
-  const styleJobs=bytes(payload)-compressed(beforeStyles);
+  const beforeFace=plain.filter(row=>row[0]!=='facekey');
+  const expression=bytes(payload)-compressed(beforeFace);
+  assert.ok(expression>0&&expression<600);
+  const beforeStyles=beforeFace.filter(row=>!styles.includes(row[0]));
+  const styleJobs=compressed(beforeFace)-compressed(beforeStyles);
   assert.ok(styleJobs>0&&styleJobs<7200);
   const beforeGenres=beforeStyles.filter(row=>!genres.includes(row[0]));
   const genreJobs=compressed(beforeStyles)-compressed(beforeGenres);
@@ -212,7 +215,7 @@ test('the offline planner includes a fixed directory, two protected inline resou
   for(const entry of prior)for(const job of entry[7])job.length=2;
   const extraLinks=assigned-compressed(prior);
   assert.ok(extraLinks>0&&extraLinks<6200);
-  assert.ok(index-extraLinks-artJobs-postJobs-rehearsal-poses-drawingJobs-cameraJob-genreJobs-styleJobs<26000);
+  assert.ok(index-extraLinks-artJobs-postJobs-rehearsal-poses-drawingJobs-cameraJob-genreJobs-styleJobs-expression<26000);
   // Before workflow support the two inline resources measured 47,363
   // bytes. Limit their combined growth to less than 8 kB.
   assert.ok(resources<55363);
@@ -223,7 +226,7 @@ test('the offline planner includes a fixed directory, two protected inline resou
   const directory=bytes(html)-orders;
   assert.ok(directory-expansion-additional-artLessons-postLessons-methods-drawingLessons-lessons-styleLessons-index-resources+47363<440000);
   // The two inline resources together used 44,880 bytes before order editing.
-  const beforeStyling=directory-styleLessons-styleJobs-Math.max(0,resources-44880);
+  const beforeStyling=directory-expression-styleLessons-styleJobs-Math.max(0,resources-44880);
   const beforeExpansion=beforeStyling-lessons-genreJobs;
   const beforeDrawings=beforeExpansion-drawingLessons-drawingJobs-cameraJob;
   const priorCatalog=beforeDrawings-methods-rehearsal-poses;

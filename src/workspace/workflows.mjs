@@ -584,6 +584,17 @@ job('coverage','Film','actors','film stage camera setup two actors close up lens
     ['editor','Set the length in frames. Check the outgoing cut.']
   ]);
 
+job('facekey','Film','actors','facial expression reaction key close-up brow smile frown eyes gaze thought subtext',
+  'Direct a change of expression','technical-art-lead',
+  'Show what a character feels through their eyes, brows and mouth.',
+  'Watch in close-up, first silent and then with dialogue. Check what the eyes reveal and whether a smile hides a word.',
+  [
+    ['animation-supervisor','Set the thought, blink and transition out of this frame.'],
+    ['character-development-specialist','Choose what the eyes reveal and where the actor looks.'],
+    ['facial-animator','Shape both brows to support or contradict the gaze.'],
+    ['lip-sync-implementation-specialist','Set the mouth corners. Protect speech and suggest a release.']
+  ]);
+
 job('posecrew','Film','actors','pose keyframe key pose 3D acting posture blink gaze elbow gesture arm reach',
   'Direct one 3D pose','technical-art-lead',
   'Shape a single pose with independent face, body and arm choices.',

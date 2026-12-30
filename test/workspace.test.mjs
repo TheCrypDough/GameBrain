@@ -1000,7 +1000,7 @@ test('extended production plans cover all formats, people and teams with real ba
   const roles=[...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])];
   const teams=startingTeams(workflows.values()),catalog=workflowCatalog();
   assert.deepEqual(teams,startingTeams(catalog.workflows));
-  assert.equal(teams.length,107);
+  assert.equal(teams.length,108);
   assert.deepEqual(teams.find(t=>t.key==='playhero').steps.slice(1,4),['draw','sprites','scroll']);
   assert.ok(teams.find(t=>t.key==='sprites').steps.includes('pixel'));
   assert.equal(new Set(teams.map(t=>t.key)).size,teams.length);
@@ -1066,6 +1066,7 @@ test('match the work itself, respect exclusions and merge teams before delivery'
   const handoffs=suggestConnections(workflows.get('puzzle'));
   assert.deepEqual(handoffs.find(job=>job.id==='onboarding-designer').read.map(v=>v.key),['rule','hint']);
   assert.deepEqual(handoffs.find(job=>job.id==='gameplay-systems-engineer').read.map(v=>v.key),['rule','solution']);
+  assert.equal(matches('Direct a change of expression.')[0],'facekey');
   assert.equal(matches('Shape one 3D pose.')[0],'posecrew');
   assert.equal(matches('Check the inbetweens and animation cleanup before ink and paint.')[0],'finishcel');
   assert.equal(matches('Use a multiplane camera on a layered shot.')[0],'multiplane');
@@ -1388,7 +1389,7 @@ test('choose a starting team on a phone, undo a change and review before dispatc
     await el('title').fill('Cast and crew');
     const browse=()=>el('results').locator('summary').tap();
     await browse();
-    assert.equal(await el('result').locator('option').count(),107);
+    assert.equal(await el('result').locator('option').count(),108);
     await el('find').fill('no-such-result-in-the-roster');
     assert.ok(await el('example').isHidden());
     await el('find').fill('anime');

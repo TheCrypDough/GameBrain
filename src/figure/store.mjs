@@ -1,7 +1,7 @@
 import {rehearsal,performanceNotes} from './performance-notes.mjs';
 import {lineupWriter} from '../workspace/lineup-transaction.mjs';
 import {poseTarget,appliedSettings} from './pose-focus.mjs';
-import {poseContract} from './pose-roles.mjs';
+import {poseContract,faceContract} from './pose-roles.mjs';
 import {proposals,validSelection,verifyChoices} from './proposals.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {drapeContract} from './garment-roles.mjs';
@@ -57,6 +57,7 @@ export function actorStudio(db,write,project,workflows){
     if(!workflow)return [];
     const {entry,threads}=workflows.details(p,workflow);
     if(rehearsal(entry.plan))return [];
+    if(entry.plan.key==='facekey')return proposals(threads,faceContract);
     if(entry.plan.key==='posecrew')return proposals(threads,poseContract);
     // A character may want somebody else to walk past. Only explicit
     // menu labels in their direction count as controls to compare.
@@ -87,13 +88,15 @@ export function actorStudio(db,write,project,workflows){
     if(workflow!==null){
       const entry=workflows.open(p,workflow),{plan}=entry;
       const acting=rehearsal(plan)==='acting';
-      check(acting||plan.key==='posecrew'||['animate','wardrobe','drape','characters','model','portrait'].includes(plan.key)||
+      const keying=plan.key==='posecrew'||plan.key==='facekey';
+      check(acting||keying||['animate','wardrobe','drape','characters','model','portrait'].includes(plan.key)||
         plan.key==='solo'&&['animator','character-modeler','rigging-specialist','fashion-and-costume-designer'].includes(plan.jobs[0][0]));
       crew={id:workflow,title:plan.title,drape:plan.key==='drape',...(acting&&{rehearsal:true}),canFit:acting||['animate','wardrobe','drape'].includes(plan.key)};
-      if(plan.key==='posecrew'){
+      if(keying){
         const take=plan.poseTake?open(p,plan.poseTake):null;
         crew.focus=take?poseTarget(take.data,plan.poseFrame):poseTarget({...defaultFigure,motion:'still'},48);
         crew.poseTake=take?.id??null;
+        if(plan.key==='facekey')crew.focus.face=true;
       }else if(plan.key==='wardrobe'&&plan.castTake){
         crew.castTake=plan.castTake;
         crew.auditionPiece=entry.auditionPiece;
@@ -159,7 +162,7 @@ export function actorStudio(db,write,project,workflows){
     check(fittedFrom===null||uuid(fittedFrom)&&!id&&design===null&&uuid(workflow));
     if(workflow!==null&&!saved){
       const {plan}=workflows.open(p,workflow);
-      if(plan.key==='posecrew'){
+      if(plan.key==='posecrew'||plan.key==='facekey'){
         check(fittedFrom===null&&design===null,'Open this pose using the original workflow.');
         fittedFrom=plan.poseTake??null;
       }else if(plan.key==='wardrobe'&&plan.castTake){

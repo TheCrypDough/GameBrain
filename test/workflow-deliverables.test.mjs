@@ -6688,6 +6688,91 @@ test('a camera assignment shares settings and tries an undoable key on its exact
   assert.deepEqual(errors,[]);
 });
 
+test('a single expression gives the mouth specialist no evidence of nearby frames',async()=>{
+  const role=findSpecialist('lip-sync-implementation-specialist');
+  const approved={role:role.id,shape:'keyLips',shared:'Stand · frame 35 of 96 · 24 fps.',ask:'Keep her relief subtle.',
+    fixed:{corners:'Slight smile'}};
+  const props={approved,role,skill:roleSkill(role.id).pin,work:{roleId:role.id},guides:[],digest:fingerprint};
+  const offer=respond({speech:'Set a neutral closure at frame 34.',release:'Relax on the breath.',
+    check:'Watch that the lips can close.',handoff:'Review the ending close-up.'});
+  await assert.rejects(produceContribution({...props,connected:true,model:fixture(async()=>offer)}));
+  let n=0;
+  const result=await produceContribution({...props,connected:false,model:fixture(async({format})=>{
+    if(!n++)return offer;
+    assert.deepEqual(format.required,['speech']);
+    return respond({speech:'Check the lip seal before the smile.'});
+  })});
+  assert.equal(n,2);
+  assert.equal(result.data.contribution.fields.corners,'Slight smile');
+  assert.equal(result.data.contribution.fields.speech,'Check the lip seal before the smile.');
+});
+
+test('a close-up crew hands the thought to the eyes, brows and mouth on one saved frame',
+  {timeout:300000},async t=>{
+  const key='facekey',passes=suggestedPasses(suggestConnections(workflows.get(key)));
+  const live=!!process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
+  const data={...defaultFigure,name:'Do not share this name',motion:'still',
+    poses:{still:{frames:96,keys:[[34,'smooth',0,14,6,0,0,-10,0,35,0,15,0]]}}};
+  let actor;
+  const {s,p,saved,packets,draft}=await exercise(t,{key,limit:4,ordered:true,live,
+    locks:[['lip-sync-implementation-specialist','corners','Slight smile']],makeSource(s,p){
+      actor=s.actors.save(p,{id:randomUUID(),data,previous:null,design:null,workflow:null});
+      const brief=poseBrief(poseBaseline(data,poseTarget(data,34)),
+        'She recognizes a friend in the balcony to her left. Let her eyes give away the relief before a slight smile.');
+      return s.workflows.planPose(p,randomUUID(),brief,actor.id,34,passes,true);
+    }});
+  for(const value of [actor.id,data.name])assert.ok(!JSON.stringify({draft,packets}).includes(value));
+  if(!live){
+    const tasks=packets.filter(packet=>packet.assignment&&!packet.crew&&!packet.sources);
+    assert.deepEqual(tasks.map(r=>r.handoff?.read?.length??0),[0,2,3,3]);
+    assert.equal(tasks[3].fields.corners,undefined);
+    assert.equal(tasks[3].handoff.read.at(-1).proposal,textFor('read'));
+  }
+  const {crew,base,initial}=s.actors.view(p,null,null,saved.id);
+  assert.equal(base.id,actor.id);
+  assert.equal(crew.focus.frame,34);
+  assert.ok(crew.focus.face);
+  const people=crew.runs[0].people,offers=people.flatMap(person=>person.settings);
+  assert.deepEqual(people.map(person=>person.settings.length),[2,2,2,1]);
+  assert.deepEqual(offers.map(item=>item.control),['ease','blink','gaze','eyesUp','brow','lift','corners'].map(k=>'pose.'+k));
+  assert.equal(offers.at(-1).value,25);
+  assert.ok(offers.at(-1).held);
+  const proposed=structuredClone(initial);
+  for(const item of offers)applyPose(proposed,crew.focus,item);
+  const changed=structuredClone(proposed);
+  changed.poses.still.keys[0][14]=24;
+  assert.throws(()=>s.actors.save(p,{id:randomUUID(),previous:null,design:null,data:changed,workflow:saved.id,
+    fittedFrom:actor.id,sources:offers.map(row=>row.token)}),{status:409});
+  if(!process.env.GAMEBRAIN_TEST_CHROMIUM)return;
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  const el=k=>page.locator('[data-ac-'+k+']').first();
+  await page.locator('a[href$="/actors?from='+saved.id+'"]').tap();
+  await el('fallback').waitFor({state:'hidden'});
+  assert.equal(await el('focus').getAttribute('aria-pressed'),'true');
+  assert.match(await el('code').innerText(),/^35 \/ 96/);
+  const heading=el('team').locator(':scope > summary');
+  await heading.tap();
+  await el('group').tap();
+  assert.match(await el('summary').innerText(),/6 credited/);
+  await el('undo').tap();
+  assert.match(await el('summary').innerText(),/7 suggestions/);
+  await el('compare').locator('summary').tap();
+  await el('allow').tap();
+  await el('group').tap();
+  await heading.tap();
+  await el('save').tap();
+  await page.waitForURL('**/actors/*');
+  const next=s.actors.open(p,page.url().split('/').pop());
+  assert.equal(next.credits.length,7);
+  assert.equal(next.copyOf,actor.id);
+  assert.deepEqual(next.data.poses,proposed.poses);
+  assert.deepEqual(next.data.poses.still.keys[0].slice(3,6),[14,6,0]);
+  assert.deepEqual(next.data.poses.still.keys[0].slice(7,13),[-10,0,35,0,15,0]);
+  assert.deepEqual(s.actors.open(p,actor.id).data.poses,data.poses);
+  assert.equal(await page.evaluate(()=>document.scrollingElement.scrollWidth),375);
+  assert.deepEqual(errors,[]);
+});
+
 async function keyCrew(t,existing=false){
   const key='posecrew',passes=suggestedPasses(suggestConnections(workflows.get(key)));
   let actor;

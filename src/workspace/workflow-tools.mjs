@@ -8,7 +8,7 @@ export function workLinks(view,base,e,attachedOnly=false){
   const {key,jobs}=plan,single=key==='solo'||key==='edit-round';
   const stage=rehearsal(plan);
   const tool=destinations(project.media,capabilities.library).find(item=>item.path===workflows.get(key)?.tool);
-  const source=['finishcel','multiplane','framecamera'].includes(key)?'?notes='+id:['cel','duet','miniature','systems','sprites','scroll','stealth','shooter','life','voxel','quest','habitat','flyover','lookdev','designsheet','soundpost','creaturemotion','posecrew'].includes(key)?'?from='+id:'';
+  const source=['finishcel','multiplane','framecamera'].includes(key)?'?notes='+id:['cel','duet','miniature','systems','sprites','scroll','stealth','shooter','life','voxel','quest','habitat','flyover','lookdev','designsheet','soundpost','creaturemotion','posecrew','facekey'].includes(key)?'?from='+id:'';
   return `${makeLink(view,base)}
       ${key==='combat'||stage==='creaturemotion'&&!tool?`<a class="ws-run" href="${base}/encounters?from=${id}">Encounter Studio →</a>`:''}
       ${key==='online'?`<a class="ws-run" href="${base}/parties/work/${id}">Set up party play →</a>`:''}

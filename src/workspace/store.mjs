@@ -241,8 +241,8 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
     return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,
       {castTake,passes,fixedChoices,...(piece&&{castPiece:piece}),...(story&&{castGuide:selectedStory(db,p,story)})});
   }
-  function planPose(p,request,brief,poseTake,poseFrame,passes){
-    const {key,lead,goal,test,jobs}=workflows.get('posecrew');
+  function planPose(p,request,brief,poseTake,poseFrame,passes,face=false){
+    const {key,lead,goal,test,jobs}=workflows.get(face?'facekey':'posecrew');
     return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{poseTake,poseFrame,passes});
   }
   function planMovement(p,request,brief,motionTake,passes,pace){

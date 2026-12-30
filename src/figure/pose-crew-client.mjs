@@ -7,7 +7,7 @@ export function requestPose({root,data,studio,previous,request,stop,now}){
   const box=root.querySelector('[data-pt-ask]');
   if(!box)return {show(){}};
   const get=k=>box.querySelector('[data-pt-'+k+']');
-  const goal=get('question'),share=get('share'),button=get('prepare'),error=get('error');
+  const crew=get('crew'),goal=get('question'),share=get('share'),button=get('prepare'),error=get('error');
   let pending,unsaved=false,busy=false,leaving=false;
   // Transfer an unsent question only to the newly saved take in this
   // tab. Never put the draft in a URL, request payload or actor settings.
@@ -16,7 +16,7 @@ export function requestPose({root,data,studio,previous,request,stop,now}){
     if(!goal.value.trim())return;
     const key=keyFor(id);
     try{
-      const body=JSON.stringify({text:goal.value,frame:now(),until:Date.now()+120000});
+      const body=JSON.stringify({text:goal.value,crew:crew.value,frame:now(),until:Date.now()+120000});
       sessionStorage.setItem(key,body);
       if(sessionStorage.getItem(key)!==body)throw new Error();
       leaving=true;
@@ -40,6 +40,7 @@ export function requestPose({root,data,studio,previous,request,stop,now}){
     if(!Number.isFinite(item?.until)||item.until<Date.now()||!Number.isInteger(item.frame)||
       item.frame<0||item.frame>=timing(data).frames||typeof item.text!=='string'||item.text.length>420)return;
     goal.value=item.text;
+    if(item.crew==='facekey')crew.value=item.crew;
     root.querySelector('[data-ac-tab="poses"]').click();
     seek(item.frame);box.open=true;
     show(false);goal.focus({preventScroll:true});
@@ -57,6 +58,10 @@ export function requestPose({root,data,studio,previous,request,stop,now}){
     unsaved=dirty;
     if(!box.open)return;
     const {t,prompt,baseline}=preview();
+    const face=crew.value==='facekey';
+    get('face').hidden=!face;
+    get('whole').hidden=face;
+    goal.placeholder=face?'She recognizes him. Let it show in her eyes before she smiles.':'She notices something to her left. Keep both hands quiet.';
     const reason=dirty?'Save this performance to ask about the edited version.':
       !canDirect(data,t)?'Choose an existing key. All twelve are in use.':
       prompt.length>420?'Shorten the request by '+(prompt.length-420)+' characters.':'';
@@ -67,15 +72,17 @@ export function requestPose({root,data,studio,previous,request,stop,now}){
   box.ontoggle=()=>{if(box.open){stop();show(unsaved);}};
   goal.oninput=()=>{error.textContent='';show(unsaved);};
   goal.onfocus=stop;
+  crew.onchange=()=>{stop();error.textContent='';show(unsaved);};
   button.onclick=async()=>{
     stop();show(unsaved);
     if(button.disabled)return;
     const {t,baseline,prompt}=preview();
-    if(pending?.prompt!==prompt)pending={request:crypto.randomUUID(),prompt};
+    if(pending?.prompt!==prompt||pending.crew!==crew.value)pending={request:crypto.randomUUID(),prompt,crew:crew.value};
     busy=true;root.inert=true;error.textContent='';
     try{
       const reply=await request(studio+'/'+previous+'/pose-brief',{
-        request:pending.request,frame:t.frame,baseline,question:goal.value.trim()
+        request:pending.request,frame:t.frame,baseline,question:goal.value.trim(),
+        ...(pending.crew==='facekey'&&{crew:pending.crew})
       });
       if(reply?.request!==pending.request||typeof reply?.id!=='string'||
         !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(reply.id))

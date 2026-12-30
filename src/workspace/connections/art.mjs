@@ -151,6 +151,14 @@ export const art={
     'editor':['Hold the shot until the viewer can register the change.',
       ['film-director','intent'],['cinematographer','path'],['lighting-artist','focus']]
   },
+  facekey:{
+    'character-development-specialist':['Let the eyes give away part of this thought.',
+      ['animation-supervisor','intent','blink']],
+    'facial-animator':['Keep the feeling readable as the eyes shift.',
+      ['character-development-specialist','motive','gaze','eyesUp']],
+    'lip-sync-implementation-specialist':['Choose how much of this expression reaches the mouth.',
+      ['animation-supervisor','intent'],['character-development-specialist','motive'],['facial-animator','read']]
+  },
   posecrew:{
     'movement-director':['Support this thought through posture.',
       ['animation-supervisor','intent','blink']],

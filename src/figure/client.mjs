@@ -29,7 +29,7 @@ if($('choose'))$('choose').onclick=()=>{
   const target=$('list').querySelector('[data-ac-use]');
   target?.focus();target?.scrollIntoView({block:'center'});
 };
-const camera={yaw:24,pitch:6,zoom:1,guides:true,ink:false};
+const camera={yaw:focus?.face?0:24,pitch:focus?.face?4:6,zoom:focus?.face?2.64:1,guides:true,ink:false};
 const canvas=$('canvas'),slider=$('time');
 let clock=timing(data),index=0,stage,playing=false,frame,drag,dirty=false,saving=false,pending;
 const travel=()=>!!clock.stride;
@@ -89,8 +89,10 @@ function usable(item,candidates){
 }
 const team=directTeam({root,data,saved:credits,offers,usable,describe,...(focus&&{
   readControl:key=>appliedSettings(data,focus)[key],
-  keepOnOpen:Object.entries(appliedSettings(data,focus))
-    .filter(([,value])=>value!==0&&value!=='smooth').map(([key])=>key),
+  // Timing is shared by all pose channels. Ask before changing the
+  // transition of a finished gesture to try an expression.
+  keepOnOpen:[...(focus.face?['pose.ease']:[]),...Object.entries(appliedSettings(data,focus))
+    .filter(([,value])=>value!==0&&value!=='smooth').map(([key])=>key)],
   writeControl:option=>applyPose(data,focus,option),
   blockedReason:'return to the reviewed action'
 }),refresh(){

@@ -52,6 +52,10 @@ export function startingTeams(workflows){
     '@storyboard-artist board draw cel @cel-animator',
     'What changes between the first and last pose? Name the drawing style.',
     'Try the key poses in Cel studio. Watch once with sound off and check the action reads.');
+  team('facekey','feature','Direct a change of expression',
+    '@film-director facekey @editor',
+    'What feeling should show through? Who needs to miss it, and when?',
+    'Try the reaction in close-up. Play through the next cut and check whether the audience can catch it.');
   team('posecrew','feature','Shape one 3D pose',
     '@film-director posecrew @gameplay-animator',
     'What should the actor notice, where should they look and which contact matters most?',
