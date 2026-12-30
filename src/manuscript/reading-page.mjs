@@ -1,7 +1,7 @@
 import {maxChapters} from './reading-copy.mjs';
 
 function bookRow(versions,e,chosen){
-  const current=chosen??versions[0];
+  const current=chosen?versions.find(v=>v.id===chosen.id):versions[0];
   return `<li>
     <label><span dir="auto">${e(current.title)}</span>
       <select aria-label="Version of ${e(current.title)}"${versions.length===1?' disabled':''}>
@@ -86,7 +86,7 @@ function preview({base,copy},e){
 
 export function readingPage(view,e){
   return `<div class="ms ms-book">
-    <nav aria-label="Reading copy"><a href="${view.base}">← Manuscript</a><a href="${view.root}">${e(view.project.title)}</a></nav>
+    <nav aria-label="Reading copy"><a href="${view.base}">← Manuscript</a><a href="${view.base}/outlines">Outlines</a><a href="${view.root}">${e(view.project.title)}</a></nav>
     <div class="ms-heading"><strong>Reading copy</strong><span>Private · ${view.catalog?'1':'2'} of 2</span></div>
     ${view.catalog?arrange(view,e):preview(view,e)}
   </div>`;

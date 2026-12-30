@@ -414,6 +414,10 @@
     ['Watch for the turn', 'Watch through the marked frame. The shot directions use the Director timeline. The scene waits for the player before a consequence can happen.', '[data-link-play], [data-link-return]'],
     ['Test the reminder', 'Return to the mark, skip the opening and try the other action. Look for the clue you need to choose.', '[data-link-skip], [data-link-retry]'],
     ['Compare with the page', 'Follow the citation to the chapter. Does the playable result preserve what the character knew at the moment of the choice?', '[data-linked-passage]']]);
+  if (find('[data-outline]')) add('Try a different story order', [
+    ['Start with a moment', 'Name what changes. A beat can be an idea or point to a particular chapter version.', '[data-ol-title]'],
+    ['Test a reveal', 'Choose what needs to happen first. Move the reveal earlier and check what the audience can know.', '[data-ol-needs]'],
+    ['Keep both paths', 'Save this order. From a saved outline, save an alternative and compare the two. This leaves all chapter approvals where they are.', '.ol-save button']]);
   if (find('[data-ct]')) add('Keep the story consistent', [
     ['Write one constraint', 'Try a voice note, a motive or something the viewpoint character cannot know. A source passage is optional. Private notes stay outside the invitation.', '[data-ct-edit] textarea[name=guidance], .ct-detail h2'],
     ['Pick the working version', 'Save a draft. Use as guidance makes it available for a future request. You decide which references to include separately for each team.', '[data-ct-decide], [data-ct-save], .ct-history summary'],

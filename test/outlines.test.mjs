@@ -1,0 +1,174 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID as uuid} from 'node:crypto';
+import {once} from 'node:events';
+import {DatabaseSync} from 'node:sqlite';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {chromium} from 'playwright-core';
+import {createStudioServer} from '../src/studio-server.mjs';
+import {openStudio} from '../src/studio-store.mjs';
+import {compareOrder,checkOrder} from '../src/manuscript/outline-order.mjs';
+
+const project={title:'A second shore',creator:'The writer',media:'film',description:'A bell on the shore.'};
+const step=(title,revision=null)=>({key:uuid(),title,detail:'',revision,needs:null});
+const payload=steps=>({id:uuid(),title:'First shore',parent:null,fork:false,steps,note:'Private decision',medium:'all'});
+const status=code=>e=>e.status===code;
+
+function setup(store){
+  const p=store.createProject(project),q=store.createProject(project);
+  const {manuscript:book}=store,{outlines:plans,continuity}=book;
+  const draft=(title,body,parent=null)=>book.save(p,{id:uuid(),parent,title,body}).id;
+  const start=draft('Signal at dusk','Two knocks came through the hull.');
+  const approval=uuid();
+  book.decide(p,{id:approval,prior:null,revision:start,action:'approve'});
+  const newer=draft('Signal at dawn','The horn was silent.',start);
+  const crossing=draft('The crossing','Her oars stirred a trail of stars.');
+  const end=draft('The reply','Her father answered with two knocks.');
+  function guide(kind,name,revision,approval,follows=null){
+    const reference=continuity.save(p,{id:uuid(),parent:null,medium:'all',kind,name,guidance:'Do not expose this instruction.',
+      note:'Private source',anchor:{revision,approval,start:0,end:7},follows});
+    const {review,prior}=continuity.desk(p,reference),pick=uuid();
+    continuity.decide(p,{id:pick,reference,action:'use',review,prior});
+    return pick;
+  }
+  const cue=guide('setup','Two knocks',start,approval);
+  guide('payoff','The reply',end,null,cue);
+  const steps=[step('The call',start),step('Row out',crossing),step('The reply',end)];
+  steps.at(-1).needs=steps[0].key;
+  return {p,q,book,plans,steps,approval,start,newer,crossing,end};
+}
+
+test('six outlines keep their own order, approvals and fork point through an upgrade and restart',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-outlines-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
+  const file=join(root,'studio.sqlite');
+  const original=openStudio(file);
+  let ctx;
+  try{ctx=setup(original);}finally{original.close();}
+  const old=new DatabaseSync(file);
+  old.exec('DROP TABLE story_outline; PRAGMA user_version=235;');
+  old.close();
+  const {p,q,steps,start,newer,approval}=ctx;
+  const store=openStudio(file),first=payload(steps);
+  const fork=[...steps].reverse();
+  const alt={...first,id:uuid(),parent:first.id,fork:true,steps:fork};
+  try{
+    const {outlines:desk}=store.manuscript;
+    assert.equal(desk.save(p,first),first.id);
+    desk.save(p,alt);
+    desk.save(p,{...first,id:uuid(),steps:steps.slice(0,1),parent:first.id});
+    assert.equal(desk.save(p,first),first.id);
+    assert.throws(()=>desk.save(p,{...alt,id:uuid(),fork:false}),status(409));
+    for(let i=0;i<4;i++)desk.save(p,{...alt,id:uuid(),title:'Other '+i});
+    assert.throws(()=>desk.open(q,alt.id),status(404));
+    assert.throws(()=>desk.save(q,{...alt,id:uuid()}),status(404));
+    assert.throws(()=>desk.save(q,payload(steps)));
+    for(const bad of [[],[steps[2]],[steps[0],steps[0]],[steps[0],step('Again',newer)],
+      [step('  ')],[{...steps[0],needs:steps[0].key}],[{...steps[1],body:'extra'}]])
+      assert.throws(()=>desk.save(p,payload(bad)));
+    assert.throws(()=>desk.save(p,{...first,note:'Different note'}),status(409));
+  }finally{store.close();}
+  const reopened=openStudio(file);
+  try{
+    const {outlines:desk}=reopened.manuscript;
+    assert.equal(desk.shelf(p).length,7);
+    assert.equal(new Set(desk.shelf(p).map(v=>v.thread)).size,6);
+    assert.equal(desk.open(p,alt.id).parent,first.id);
+    assert.deepEqual(desk.open(p,first.id).steps,steps);
+    assert.deepEqual(desk.open(p,alt.id).steps,fork);
+    assert.equal(reopened.manuscript.open(p,start).accepted.id,approval);
+    assert.equal(reopened.manuscript.open(p,start).latest,newer);
+  }finally{reopened.close();}
+});
+
+test('an insertion preserves common order and only relevant references flag a planned reveal',()=>{
+  const a=step('One',uuid()),b=step('Two',uuid()),c=step('Three',uuid());
+  const versions=[a,b,c].map(s=>[{id:s.revision,chapter:uuid()}]);
+  const {changes,omitted}=compareOrder([step('Before'),a,c],[a,b,c],versions);
+  assert.deepEqual(changes.get(c.key).labels,[]);
+  assert.deepEqual(omitted,[b]);
+  const links=[{name:'Signal',revision:c.revision,before:a.revision,needs:'The bell',medium:'film'}];
+  assert.equal(checkOrder([c,a],links,'book').flat().length,0);
+  assert.match(checkOrder([c,a],links,'film')[0][0].label,/comes before/);
+  assert.match(checkOrder([c],links,'film')[0][0].label,/outside this order/);
+  assert.equal(checkOrder([a,c],links,'film').flat().length,0);
+});
+
+const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('plan, reorder, fork and compare on a phone, then preview only the selected chapter versions',
+  {skip:!chrome,timeout:60000},async t=>{
+    const s=openStudio(':memory:');
+    t.after(()=>s.close());
+    const {p,plans,approval,start,book,end,crossing}=setup(s);
+    const key=uuid();
+    const server=createStudioServer({store:s,accessKey:key,runner:{}}).listen(0,'127.0.0.1');
+    await once(server,'listening');
+    t.after(async()=>{const done=once(server,'close');server.close();server.closeAllConnections();await done;});
+    const origin='http://127.0.0.1:'+server.address().port,base=origin+'/studio/projects/'+p+'/manuscript';
+    const locked=await fetch(base+'/outlines',{redirect:'manual'});
+    assert.equal(locked.status,303);
+    assert.match(locked.headers.get('location'),/^\/studio(?:\/sign-in)?(?:\?|$)/);
+    const app=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>app.close());
+    const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.setDefaultTimeout(8000);
+    await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+    await page.goto(base+'/'+start);
+    await page.getByRole('link',{name:'Outlines',exact:true}).tap();
+    await page.waitForURL(base+'/outlines');
+    const el=name=>page.locator('[data-ol-'+name+']');
+    const row=i=>el('list').locator('button').nth(i);
+    const fits=()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);
+    assert.ok(await fits());
+    await el('collect').tap();
+    await page.locator('input[name=title]').fill('Tide coming in');
+    await el('revision').selectOption(start);
+    await el('title').fill('Two knocks');
+    await el('detail').fill('She hears the signal before the sun goes down.');
+    await row(2).tap();
+    await el('detail').fill('An answer comes from the shore she left behind.');
+    await el('needs').selectOption({index:1});
+    await page.getByText('Private reasoning',{exact:true}).tap();
+    await page.locator('[name=note]').fill('Private hunch <keep> & test.');
+    await page.getByRole('button',{name:'Save outline',exact:true}).tap();
+    await page.waitForURL('**/outlines?plan=*');
+    const original=plans.shelf(p)[0];
+    await row(2).tap();
+    await el('up').tap();
+    await el('up').tap();
+    assert.match(await el('warning').innerText(),/Two knocks/);
+    await el('undo').tap();
+    await el('position').selectOption('2');
+    assert.equal(await el('warning').innerText(),'');
+    await el('undo').tap();
+    await el('up').tap();
+    await el('title').fill('The reply comes first');
+    await page.locator('input[name=title]').fill('Begin with the answer');
+    await el('fork').tap();
+    await page.waitForFunction(title=>document.querySelector('.ol h1')?.innerText===title,'Begin with the answer');
+    const alt=plans.shelf(p)[0];
+    assert.deepEqual(plans.open(p,alt.id).steps.map(x=>x.revision),[end,start,crossing]);
+    assert.equal(plans.open(p,original.id).steps[0].revision,start);
+    await page.getByRole('link',{name:'Compare with original'}).tap();
+    await page.waitForURL(base+'/outlines?plan='+alt.id+'&against='+original.id);
+    await el('prior').waitFor({state:'visible'});
+    assert.match(await el('prior').innerText(),/Moved.*Rewritten/);
+    assert.match(await el('warning').innerText(),/Setup comes later/);
+    assert.ok(await fits());
+    await page.setViewportSize({width:1260,height:860});
+    assert.ok(await fits());
+    await el('read').click();
+    await page.waitForURL(base+'/reading?outline='+alt.id);
+    await page.locator('input[name=title]').fill('The knock');
+    await page.getByRole('button',{name:'Preview reading copy'}).click();
+    await page.locator('[data-preview-text]').waitFor();
+    const contents=await page.locator('body').innerText();
+    assert.match(contents,/The reply[\s\S]+Signal at dusk[\s\S]+The crossing/);
+    assert.doesNotMatch(await page.content(),/Private hunch|Begin with the answer|Do not expose|The horn was silent|shore she left behind/);
+    assert.equal(book.open(p,start).accepted.id,approval);
+    assert.deepEqual(errors,[]);
+  });

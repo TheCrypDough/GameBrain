@@ -6,6 +6,7 @@ import {crewPanel} from './crew-page.mjs';
 import {stage} from '../story-lab/page.mjs';
 import {reworkPage} from './rework.mjs';
 import {impactLink,impactPage} from './impact-page.mjs';
+import {outlinePage} from './outline-page.mjs';
 import {continuityPage} from './continuity-page.mjs';
 import {chapterMapPage} from './chapter-map-page.mjs';
 import {comparisonPage} from './compare-page.mjs';
@@ -235,6 +236,7 @@ ${e(c.body)}</textarea></label>
 }
 
 export function manuscriptContent(view,e){
+  if(view.outline)return outlinePage(view,e);
   if(view.continuity)return continuityPage(view,e);
   if(view.drafts)return draftDesk(view,e);
   if(view.pitch)return pitchPage(view,e);
@@ -249,7 +251,7 @@ export function manuscriptContent(view,e){
   const {root,base,project,edit}=view;
   return `<div class="ms" data-manuscript>
     <nav aria-label="Manuscript navigation"><a href="${root}">← ${e(project.title)}</a>
-      <a href="${root}/production">Production plan</a><a href="${base}/continuity">Continuity</a><a href="${root}/bible">Story bible</a><a href="${root}/story-lab">Story lab</a>
+      <a href="${root}/production">Production plan</a><a href="${base}/outlines">Outlines</a><a href="${base}/continuity">Continuity</a><a href="${root}/bible">Story bible</a><a href="${root}/story-lab">Story lab</a>
     </nav>
     <div class="ms-heading"><strong>Manuscript</strong>${contents(view,e)}</div>
     ${view.rule?`<details class="ms-reference" data-plan-rule><summary>${e(view.rule.title)}</summary>
