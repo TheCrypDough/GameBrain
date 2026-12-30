@@ -5710,6 +5710,17 @@ Already writing? Choose **Studio → Start a book**. Give the project and chapte
 
 Open a UTF-8 `.txt` or `.md` file up to 4 MB in the browser. Markdown stays plain text. Select a passage or add the whole file if it fits. Check the text at the end of your draft. **Undo addition** works until your next edit. The file name and unselected material stay out of the saved draft. Adding text leaves your original file unchanged. For longer works, bring in one chapter at a time with **New chapter**.
 
+### Keep different outlines for the same story
+
+In **Manuscript → Outlines**, name a direction and choose Shared, Book, Film or Game. Plan a beat before writing prose, link one saved chapter version to it or use **Add remaining chapters**. The last option fills in the latest draft of each chapter you have not included. Choose a different version in the editor at any time. The outline remembers the version you select.
+
+* Select a beat. **Earlier**, **Later** and **Move to** change its place. Undo covers the last move, insertion or removal. Check what the audience needs to know first. Name a setup by choosing another beat, even if it comes later at the moment.
+* The desk also checks selected [Continuity](#keep-a-character-and-their-story-consistent) references for this medium and shared guidance on the linked chapter versions. It points to a missing or later source, or a reference in need of review. The checks use explicit links. An intentional flashback can stay.
+* Save the outline. **Save next version** keeps that direction going. **Save as alternative** starts a separate history from any saved version. Open an earlier direction from the menu, or compare the current one against another. The comparison tracks moved, rewritten and omitted beats, changed chapters and setup links. A new insertion alone does not mark everything after it as moved.
+* **Arrange reading copy** starts from the linked chapter versions in the saved order. Supply the title, review and [make a private copy](#make-a-private-reading-copy). Beat notes, private reasoning and unlinked plans stay in Studio.
+
+Only saving an outline adds a version. This never changes chapter approvals, enlists the crew, reorders a release or makes an idea canon.
+
 ### Compare and combine drafts
 
 Open any saved chapter and choose **Compare drafts**. If you have only one version, choose **Make another draft**. Use **Choose another pair** to pick an older version or another chapter in this project. Open the pair to see both sources. Save any work in progress before switching pairs.

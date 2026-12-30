@@ -1,0 +1,53 @@
+.ms.ol { --edge:#464842; --paper:#202320 }
+.ms.ol h1 { margin:.7rem 0 .6rem; font:normal clamp(2.1rem,4.5vw,3.8rem)/1.08 Georgia,serif; letter-spacing:-.035em }
+.ms.ol h2 { margin:.5rem 0; font-size:1.27rem; letter-spacing:-.015em }
+.ms.ol [hidden] { display:none }
+.ms.ol .ms-heading { margin-bottom:.8rem }
+.ms.ol .ms-heading span,.ms.ol .ol-help,.ms.ol small { color:var(--muted); font-size:.93rem; line-height:1.45 }
+.ms.ol .ol-shelf { align-items:end; gap:.35rem 1.2rem }
+.ms.ol .ol-shelf label { flex:1 1 14rem; margin:0 }
+.ms.ol .ol-shelf a { min-height:48px }
+.ms.ol label { display:block; margin:0; font-size:.98rem; line-height:1.4; font-weight:540 }
+.ms.ol :is(select,input,textarea) { display:block; margin:.38rem 0 0; width:100%; line-height:1.45 }
+.ms.ol textarea { resize:vertical; padding:.75rem; font:1.1rem/1.5 Georgia,serif }
+.ms.ol fieldset { margin:0; padding:0; border:none }
+.ms.ol .ol-meta { display:grid; grid-template-columns:2fr 1fr; gap:1rem; margin:1.4rem 0 }
+.ms.ol .ol-desk { display:grid; grid-template-columns:minmax(0,41fr) minmax(0,59fr); gap:clamp(.85rem,2.3vw,1.8rem); align-items:start }
+.ms.ol .ol-desk section>.ms-line { justify-content:space-between; gap:.5rem }
+.ms.ol [data-ol-list] { position:relative; max-height:23rem; overflow:auto; border-block:1px solid var(--edge); margin:.65rem 0; scrollbar-color:var(--edge) transparent }
+.ms.ol [data-ol-list] button { width:100%; display:grid; grid-template-columns:2rem minmax(0,1fr) auto; align-items:center; gap:.3rem; line-height:1.4; min-height:56px; text-align:start; padding:.6rem .5rem; border-radius:0; border:0; border-inline-start:3px solid transparent; background:transparent; color:inherit; overflow-wrap:anywhere }
+.ms.ol [data-ol-list] button:focus-visible { outline-offset:-3px }
+.ms.ol [data-ol-list] button[aria-pressed=true] { background:#19342e; border-color:var(--source); color:var(--source) }
+.ms.ol [data-ol-list] button:hover { background:#253430 }
+.ms.ol [data-ol-list] li+li { border-top:1px solid var(--rule) }
+.ms.ol [data-ol-list] span:first-child,.ms.ol [data-ol-current] { font:.9rem/1.4 var(--mono); color:var(--source) }
+.ms.ol [data-ol-list] em { font-style:normal; color:#f6bf68; font-size:.9rem }
+.ms.ol small { display:block; margin-top:.18rem }
+.ms.ol .ol-sheet { padding:clamp(.9rem,2vw,1.55rem); border:1px solid var(--edge); border-radius:10px; background:var(--paper); display:grid; gap:1rem }
+.ms.ol .ol-sheet>div:empty { display:none }
+.ms.ol [data-ol-source] { display:flex; flex-wrap:wrap; gap:.25rem 1.3rem; margin:-.6rem 0 }
+.ms.ol .ol-help { margin-top:.45rem }
+.ms.ol .ol-jump { display:grid; grid-template-columns:auto minmax(0,1fr); gap:.85rem; align-items:center; margin:.5rem 0 }
+.ms.ol .ol-jump select { margin:0 }
+.ms.ol [data-ol-prior] { margin:.8rem 0 }
+.ms.ol [data-ol-prior] a { margin-right:1rem }
+.ms.ol .ol-moves button,.ms.ol .ol-extra button { padding-inline:.62rem }
+.ms.ol :is(.ol-compare,[data-ol-prior],[data-ol-warning]:not(:empty),[data-ol-flags]:not(:empty)) { border-left:2px solid var(--source); padding:.35rem 0 .35rem 1rem }
+.ms.ol :is(.ol-alert,[data-ol-warning] p,[data-ol-flags] p) { color:#f8d59e; margin:.2rem 0 }
+.ms.ol [data-ol-flags]:not(:empty) { margin-top:.8rem }
+.ms.ol [data-ol-prior] p { white-space:pre-wrap; margin:.4rem 0 }
+.ms.ol .ol-compare ol { list-style:decimal; padding-left:1.5rem }
+.ms.ol .ol-compare p { margin:.2rem 0 .65rem }
+.ms.ol .ol-compare>span { color:var(--source) }
+.ms.ol .ol-compare>div { margin-top:.3rem; color:var(--muted) }
+.ms.ol [data-ol-collect] { margin:.75rem 0 0 }
+.ms.ol .ol-reason,.ms.ol .ol-copy { border-top:1px solid var(--rule); margin-top:1.25rem; padding-top:.55rem }
+.ms.ol .ol-save { margin:.75rem 0; gap:.5rem }
+.ms.ol [data-ol-status] { color:var(--accent) }
+@media(max-width:47rem){
+  .ms.ol .ol-meta,.ms.ol .ol-desk { grid-template-columns:minmax(0,1fr) }
+  .ms.ol [data-ol-list] { max-height:12rem }
+  .ms.ol .ol-moves button { font-size:.94rem; padding-inline:.48rem }
+  .ms.ol .ol-help { margin-bottom:.3rem }
+  .ms.ol .ol-shelf label { flex-basis:100% }
+}

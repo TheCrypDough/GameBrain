@@ -1,3 +1,4 @@
+import {serveOutlines,outlineReading} from './outline-route.mjs';
 import {serveContinuity} from './continuity-route.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError,choice} from '../studio-fields.mjs';
@@ -17,7 +18,7 @@ import {comparePassage} from './compare.mjs';
 import {tourMiniature} from '../first-hour.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map|continuity)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|impact|pitch|drafts|writers))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
+export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map|continuity|outlines)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|impact|pitch|drafts|writers))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
 const passageFormFields=['id','decision','start','end'];
 
 // Keep the approved chapter and its editable text independent of the pitch.
@@ -52,7 +53,8 @@ async function readingDesk(p,step,view,tools){
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'");
     return page(response,render({...view,reading:true,catalog:book.catalog(p),copy}));
   };
-  if(request.method==='GET'&&!step)return arrange(null);
+  if(request.method==='GET'&&!step)return arrange(tools.query.has('outline')?
+    outlineReading(book,p,tools.query.get('outline')):null);
   if(request.method!=='POST'||!step)throw new StudioError('Method not allowed.',405);
   const fields=['title','byline','language','selection'];
   if(step!=='preview')fields.push('review');
@@ -86,6 +88,7 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     return redirect(response,'/studio/projects/'+book.start(input)+'/manuscript/'+input.id);
   }
   const project=store.project(p);
+  if(blank==='outlines')return serveOutlines(p,project,root,base,tools);
   if(blank==='continuity')return serveContinuity(p,project,root,base,tools);
   if(op==='writers')return serveWriterRoom(p,revision,tools);
   if(op==='drafts'){
@@ -147,7 +150,8 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     (query.size===4&&['start','end','decision'].every(k=>query.has(k))));
   const resume=query.size===1&&['take','crew','filmCrew'].some(k=>query.has(k));
   const rework=query.size===2&&query.has('source')&&(query.has('take')||query.has('board'));
-  if(query.size&&!(get&&revision&&!op&&(selecting||resume||rework)))
+  if(query.size&&!(get&&revision&&!op&&(selecting||resume||rework))&&
+      !(get&&reading&&!step&&query.size===1&&query.has('outline')))
     throw new StudioError('Open one chapter at a time.');
   if(reading)return readingDesk(p,step,{root,base,project},tools);
   if(get&&(!op||op==='edit')){
