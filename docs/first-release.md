@@ -5869,6 +5869,10 @@ Open a UTF-8 `.txt` or `.md` file up to 4 MB in the browser. Markdown stays plai
 
 Open **Screenplays** from Manuscript, Storyboards, Story lab or the project switcher. Start a film with a title and a scene heading. To work beside a book passage, open **Follow this passage → Write from this passage** on an approved selection. Choose a new script or an existing one. For an existing script, add a new scene or link the current scene. **Insert as action** copies words into the script. The reference alone keeps them beside the page.
 
+When a character’s reason changes, open **Continuity → Follow the consequences → What if?** beside a script scene. Use **Private direction** to leave the motive with the crew. Choose **Action on the page** or **Dialogue** and write the moment the audience will see or hear. Append a block or highlight the words to replace in this scene. **Compare this scene** shows the saved and draft pages. Undo works while the last replacement is still intact.
+
+Only current Film or Shared guidance on that passage’s chain appears alongside eligible proposed wording. The scene stays linked while you try a change. Saving rechecks the source, guidance and production choice. If another tab has advanced the same script, use **Save alternative** to keep both when those checks still agree. An older production scene can start an alternative. Choose a production version separately before directing its shots or adapting the lines for play.
+
 Type action normally. Write `@MIRA` on its own line for a speaker, put optional direction in parentheses on the next line, then write the dialogue. Leave a blank line to return to action. Start a transition with `>`. A leading `!` forces an action line. The buttons above the writing area insert examples. Edit those words before choosing your version.
 
 **Preview scene** places the script beside its source. **Read script** displays all scenes in order. Reorder scenes, undo the last removal or keep a different cut with **Save alternative**. Saving a draft keeps the earlier version. If another tab saved first, keep your work as an alternative.

@@ -108,7 +108,7 @@ export function createScreenplays(db,write,book){
     });
     return {...row,links,decisions,problems,boards:scriptBoards(db,p,row.id),plays:scriptPlays(db,p,row.id),prior:decision?.id??null,chosen:decision?.action==='use'?decision.revision:null};
   }
-  function save(p,input){
+  function save(p,input,beforeInsert){
     const {id,parent,fork,title,scenes}=normalize(input);
     return write(()=>{
       const previous=parent&&read(p,parent);
@@ -123,6 +123,7 @@ export function createScreenplays(db,write,book){
         return id;
       }
       ensure(!previous||previous.latest===parent||fork,'A newer draft exists. Save this as an alternative to keep both.',409);
+      beforeInsert?.();
       const inherited=new Map(previous?.scenes.map(x=>[x.key,x.source]));
       for(const item of scenes)if(item.source){
         const pin=book.passage(p,item.source);

@@ -45,9 +45,46 @@ function production({current:c,url},e){
   </section>`;
 }
 
+function rewrite(trial,base,e){
+  if(!trial)return '';
+  const {rows,ref}=trial;
+  return `<section class="sc-rewrite" data-sc-rewrite tabindex="-1" aria-labelledby="sc-what-if" hidden>
+    <div class="sc-view">
+      <h2 id="sc-what-if">What if?</h2>
+      <a href="${base}/continuity?ref=${ref}&amp;trace=1#production" target="_blank" rel="noopener">Follow the consequences ↗</a>
+    </div>
+    <label>Linked guidance<select data-sc-rule>
+      ${rows.map((r,i)=>`<option value="${i}">${r.proposal?'Draft':'In use'} · ${r.label} · ${e(r.name)} · v${r.version} · ${r.medium}</option>`).join('')}
+    </select></label>
+    <blockquote dir="auto" data-sc-guide></blockquote>
+    <label>Try it as<select data-sc-use>
+      <option value="notes">Private direction</option>
+      <option value="action">Action on the page</option>
+      <option value="speech">Dialogue</option>
+    </select></label>
+    <label hidden data-sc-who>Character<input data-sc-speaker dir="auto" maxlength="80"></label>
+    <label><span data-sc-prompt></span>
+      <textarea rows="2" dir="auto" data-sc-wording maxlength="1800"></textarea>
+    </label>
+    <div class="sc-tools">
+      ${tag('Add direction','try')+tag('Replace selected words','replace','hidden')+
+        tag('Undo edit','revert','hidden')+tag('Discard wording','reset','hidden')}
+    </div>
+    <p data-sc-explain role="status"></p>
+    <details hidden data-sc-again>
+      <summary>Compare this scene</summary>
+      <div class="sc-versions">
+        <div><small>Saved page</small><p dir="auto" data-sc-before></p></div>
+        <div><small>Draft</small><p dir="auto" data-sc-after></p></div>
+      </div>
+    </details>
+    <p><small>Save a new draft or alternative. The selected production version stays in place.</small></p>
+  </section>`;
+}
+
 export function screenplayPage({base,project,screenplay},e){
   const {url,current:c,source,next,choice,first}=screenplay;
-  const config={url,current:c&&{id:c.id,title:c.title,version:c.version,scenes:c.scenes,links:c.links,
+  const config={url,trial:screenplay.trial,current:c&&{id:c.id,title:c.title,version:c.version,scenes:c.scenes,links:c.links,
     boards:c.boards,plays:c.plays,prior:c.prior,chosen:c.chosen,latest:c.latest},source,next,choice,first};
   const older=c&&c.id!==c.latest;
   return `<div class="ms script-desk" data-screenplay="${e(JSON.stringify(config))}">
@@ -96,6 +133,7 @@ export function screenplayPage({base,project,screenplay},e){
             <button type="button" data-mode="all" aria-pressed="false">Read script</button>
           </div><span data-sc-count></span>
         </div>
+        ${rewrite(screenplay.trial,base,e)}
         <div data-sc-book class="sc-book" hidden>
           <a target="_blank" rel="noopener" data-sc-chapter></a>
           <span class="ms-stale" data-sc-stale hidden>Earlier chapter approval</span>
