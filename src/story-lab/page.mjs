@@ -1,3 +1,4 @@
+import {gameLinks} from '../quest/links.mjs';
 import {scriptHref} from '../screenplay/shots.mjs';
 import {progressUrl} from '../manuscript/progress-page.mjs';
 import {directorScene,sceneBookmarks} from '../director/story-page.mjs';
@@ -337,6 +338,7 @@ function authorize(view,e){
     </article>`).join('');
   return `<section class="sl-block" id="review">
     <div class="sl-between"><h2>Author review</h2><span class="sl-tag">${statuses[t.status]}</span></div>
+    ${gameLinks('/studio/projects/'+project.id,view.quests,e,available?prior.id:null)}
     ${available?revisedReading(view,url,proof,e):''}
     ${linkedOpening(view,e,available)}
     ${continuePath(view,e)}

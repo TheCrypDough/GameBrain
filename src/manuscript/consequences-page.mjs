@@ -1,3 +1,4 @@
+import {gameLinks} from '../quest/links.mjs';
 import {trialRows} from './scene-trial.mjs';
 
 const number=(n,name)=>n+' '+name+(n===1?'':'s');
@@ -67,7 +68,7 @@ export function consequencesPage({project,base,trace},e){
       ${takes.map(t=>`<div class="cc-links">
         <a data-cc-play href="${chapter}/compare?take=${t.id}">Try <bdi>${e(t.title)}</bdi> · Take ${t.version}</a>
         ${canTry&&t.current?`<a data-cc-try href="/studio/projects/${project.id}/story-lab/${t.id}/edit?whatIf=${proposal?.id??entries[0].id}#what-if">What if? · Take ${t.version}</a>`:''}
-      </div>`).join('')}
+      </div>${gameLinks('/studio/projects/'+project.id,t.quests,e)}`).join('')}
     </article>`;
   }
   return `<div class="ms ct consequences" data-consequences>

@@ -122,6 +122,7 @@ export async function serveStoryLab([,p,blank,id,op],tools){
       scriptOrigin:take?lab.scriptOrigin(p,take):null,
       stages:take&&!op?store.screenplays.playStages(p,take.id):[],
       movie,canMakeMovie,canSaveBrowser:!!tools.webBuilds,priorChoice:take?lab.continuedFrom(p,take):null,
+      quests:id&&!op?lab.games(p,take):[],
       directorLinks:id&&!op?store.directorCues.forTake(p,id):[],
       routeFilms:id&&!op?store.routeFilms.list(p,id):[],
       choiceFilms:id&&!op?store.chapterFilms.forTake(p,id):[],

@@ -1,4 +1,5 @@
 import {StudioError} from '../studio-fields.mjs';
+import {questUses} from '../quest/dependencies.mjs';
 import {boardStages,stageTiming} from '../figure/stage-board.mjs';
 import {passageEditions} from './edition-links.mjs';
 
@@ -9,6 +10,7 @@ export function passageProgress(db,p,revision,selection,{manuscript,storyLab,sto
   if(pin.revision!==revision)throw new StudioError('Choose the passage in its original chapter.',404);
   const {history,latest,body}=manuscript.open(p,revision);
   const {takes,boards:direct}=manuscript.adaptations(p,selection);
+  const quests=questUses(db,p,takes.map(t=>t.id));
   const boards=new Map(),prints=new Map(),stages=new Map(),scenes=[];
   const readBoard=db.prepare(`SELECT s.version,json_extract(s.content,'$.title') AS title,
       (SELECT json_extract(original.content,'$.title') FROM storyboard_version original
@@ -57,7 +59,7 @@ export function passageProgress(db,p,revision,selection,{manuscript,storyLab,sto
     const current=storyLab.currentApproval(take,reviews[0]?.id)?reviews[0].id:null;
     const row={id,version,title:scene.title,latest:take.latest===id,current,approvals,status,
       opening:scene.opening,clue:scene.clue,control:scene.handoff,left:scene.left,right:scene.right,
-      cues:cues.all(p,id,pin.decision,pin.start,pin.end),renders:0};
+      quests:quests.get(id)??[],cues:cues.all(p,id,pin.decision,pin.start,pin.end),renders:0};
     if(take.board)row.board=board(take.board.id,row,take.board.review,null,false);
     row.choices=chapterFilms.forTake(p,id).map(x=>board(x.board,row,x.review,x.arm)).filter(Boolean);
     for(const film of filmsOf.iterate(id,id)){

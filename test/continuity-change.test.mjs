@@ -8,6 +8,9 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {chromium} from 'playwright-core';
 import {borrowedHour,tideMarks} from '../src/story-lab/borrowed-hour.mjs';
+import {rubric} from '../src/story-lab/scene.mjs';
+import {initial} from '../src/quest/track.mjs';
+import {questLines} from '../src/quest/story.mjs';
 import {sceneTrial,scriptTrial} from '../src/manuscript/scene-trial.mjs';
 import {openStudio} from '../src/studio-store.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
@@ -354,6 +357,133 @@ test('follow exact guidance into alternatives, overlapping selections and earlie
   assert.equal(changed.passages[0].takes[0].id,chosen.id);
   assert.equal(changed.chapters.get(chapter.id).decision,again);
   assert.equal(s.storyLab.open(p,chosen.id).scene.want,'Keep the last ferry away.');
+});
+
+function adaptedQuest(s){
+  const f=traceFixture(s),{p,chosen}=f,lab=s.storyLab;
+  const approve=(take,prior=null)=>{
+    const id=uuid();
+    lab.review(p,take.id,{id,prior,decision:'approve',note:hidden,
+      answers:Object.fromEntries(Object.keys(rubric).map(k=>[k,'holds']))});
+    return id;
+  };
+  const review=approve(chosen),scenePin={take:chosen.id,review};
+  const data={...initial,...questLines(chosen.scene),title:'A second crossing',
+    first:'Ring the cracked bell',bLine:'Your brother took the other boat.',gateXP:3};
+  const quest=s.levels.save(p,{id:uuid(),previous:null,copied:null,workflow:null,sources:[],data,scenePin});
+  const scene={...chosen.scene,opening:'The last ferry is leaving.',want:'Bring the ferryman back.',clue,
+    reminder:'Find the white glove on the rope.',left:'Call him back',right:'Leave the pier',
+    rightValue:'I saw the ferryman turn around.',rightLater:result};
+  const change=passage=>lab.save(p,{id:uuid(),parent:chosen.id,fact:null,scene,passage});
+  return {...f,review,quest,approve,change,scene};
+}
+
+test('quest dependencies use the exact occurrence, scene review and saved quest version',t=>{
+  const s=openStudio(':memory:');t.after(()=>s.close());
+  const {p,other,chapter,pin,book,next,chosen,review,quest,body,approve,change}=adaptedQuest(s);
+  const {levels,storyLab:lab}=s;
+  const progress=selection=>book.progress(p,chapter.id,selection,s);
+  const game=()=>book.trace(p,next).passages.flatMap(r=>r.takes).flatMap(r=>r.quests);
+  const [link]=game();
+  assert.equal(link.id,quest.id);
+  assert.equal(link.review,review);
+  assert.ok(link.latest);
+  assert.deepEqual(link.changes.map(c=>c.after),[quest.data.first,quest.data.bLine]);
+  assert.deepEqual(progress(pin).scenes[0].quests,[link]);
+  const first={decision:pin.decision,start:0,end:body.length};
+  assert.deepEqual(progress(first).scenes[0].quests,[]);
+  assert.deepEqual(lab.games(other,chosen),[]);
+  const later=approve(chosen,review);
+  assert.equal(levels.stories.context(p,quest.scenePin).newer.pin.review,later);
+  assert.equal(game()[0].review,review);
+  assert.equal(progress(pin).scenes[0].current,later);
+  const updated=change(first);
+  approve(updated);
+  assert.deepEqual(lab.games(p,updated),[]);
+  assert.ok(!levels.stories.context(p,quest.scenePin).newer);
+  const copy={id:uuid(),previous:quest.id,copied:null,workflow:null,sources:[],data:initial,scenePin:null};
+  levels.save(p,copy);
+  assert.equal(game().length,1);
+  assert.equal(game()[0].latest,false);
+  assert.equal(lab.games(p,chosen)[0].id,quest.id);
+});
+
+test('follow a changed motive into a real quest and choose which local edits survive the new cut',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:48000},async t=>{
+  const s=openStudio(':memory:'),key=uuid();
+  const {p,chapter,book,ct,plan,next,quest,approve,change,pin,scene}=adaptedQuest(s);
+  ct.reviseTogether(p,plan());
+  const updated=change(pin);
+  assert.ok(!s.levels.stories.context(p,quest.scenePin).newer);
+  const review=approve(updated);
+  const server=createStudioServer({store:s,accessKey:key,runner:{}}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(async()=>{
+    server.closeAllConnections();await new Promise(done=>server.close(done));s.close();
+  });
+  const origin='http://127.0.0.1:'+server.address().port,home=origin+'/studio/projects/'+p;
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:360,height:800},hasTouch:true,isMobile:true});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(5500);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key}});
+  const q=k=>page.locator('[data-q-'+k+']'),linked=page.locator('[data-quest-use="'+quest.id+'"]');
+  await page.goto(home+'/story-lab/'+updated.id);
+  assert.equal(await linked.count(),1);
+  await page.goto(home+'/manuscript/continuity?ref='+next+'&trace=1#production');
+  assert.equal(await linked.count(),1);
+  await page.getByText('2 game-specific lines',{exact:true}).tap();
+  assert.match(await page.locator('.quest-uses').innerText(),/Your brother took the other boat/);
+  await linked.tap();
+  await q('newer').waitFor();
+  const source=await q('origin').getByText('Follow this passage',{exact:false}).getAttribute('href');
+  assert.equal(source,new URL(home).pathname+'/manuscript/'+chapter.id+'/progress?'+new URLSearchParams(pin));
+  await q('newer').tap();
+  assert.match(await q('content').innerText(),/white glove/);
+  const first=q('keep="first"'),second=q('keep="second"'),keeper=q('keep="bLine"');
+  assert.equal(await q('result').innerText(),'Keep 2 lines from the quest · Use 2 lines from the take');
+  assert.ok(await first.isChecked());
+  assert.ok(await keeper.isChecked());
+  assert.equal(await second.isChecked(),false);
+  await keeper.uncheck();
+  assert.equal(await q('result').innerText(),'Keep 1 line from the quest · Use 3 lines from the take');
+  await q('offer').check();
+  assert.equal(await keeper.isChecked(),false);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await q('use').tap();
+  assert.equal(await q('field="first"').inputValue(),quest.data.first);
+  assert.equal(await q('field="second"').inputValue(),scene.right);
+  assert.equal(await q('field="bLine"').inputValue(),scene.rightValue);
+  assert.equal(await q('field="offer"').inputValue(),scene.opening);
+  await q('undo-story').tap();
+  assert.equal(await q('field="bLine"').inputValue(),quest.data.bLine);
+  assert.ok(await page.locator('[data-lv-save]').isDisabled());
+  await q('newer').tap();
+  await q('use').tap();
+  await q('play-cut').tap();
+  await q('skip').tap();
+  assert.ok((await q('line').innerText()).includes(scene.reminder));
+  await q('action="second"').tap();
+  await page.locator('[data-lv-save]').tap();
+  await page.waitForURL(url=>url.pathname.includes('/levels/')&&!url.pathname.endsWith(quest.id));
+  const saved=s.levels.open(p,page.url().split('/').at(-1));
+  assert.deepEqual(saved.scenePin,{take:updated.id,review});
+  assert.equal(saved.data.gateXP,quest.data.gateXP);
+  assert.equal(saved.data.first,quest.data.first);
+  assert.equal(saved.data.bLine,quest.data.bLine);
+  assert.equal(saved.data.interlude.clue,scene.clue);
+  assert.equal(saved.data.echoB,result);
+  assert.equal(saved.version,2);
+  assert.deepEqual(s.levels.open(p,quest.id).data,quest.data);
+  const [newTake,old]=book.progress(p,chapter.id,pin,s).scenes;
+  assert.equal(old.quests[0].latest,false);
+  assert.equal(newTake.quests[0].id,saved.id);
+  await page.goto(origin+source);
+  await page.locator('[data-quest-use="'+saved.id+'"]').waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.deepEqual(errors,[]);
 });
 
 test('a phone can follow the second occurrence to a chapter and skip to the original decision',

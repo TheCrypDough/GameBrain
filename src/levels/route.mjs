@@ -75,7 +75,7 @@ export async function serveLevel([,p,id,action,before],tools){
     const start=pitch?levelStart(store.studioIdea(p),project.media):null;
     const view=book.view(p,id,workflow,decision===null?(start?.genre??genre??'scroll'):'quest');
     if(decision!==null)view.proposed=book.stories.preview(p,decision);
-    if(view.saved?.scenePin)view.origin=book.stories.origin(p,view.saved.scenePin);
+    if(view.saved?.scenePin)view.origin=book.stories.context(p,view.saved.scenePin);
     if(start){view.data=start.data;view.hints=start.labels;}
     if(genreOf(view.data)==='scroll'){
       const first=cast!==null?store.players.open(p,cast).actor:drawing===null?null:readActor(p,'scroll',startingActions(drawing,move,rest),store.cels,store.lightTakes);

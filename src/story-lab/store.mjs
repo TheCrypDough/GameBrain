@@ -5,6 +5,7 @@ import {directLocation,locationFor,saveLocation,stageChoices} from './location.m
 import {sceneDiscussion} from './scene-discussion.mjs';
 import {readScriptSelection} from '../screenplay/shots.mjs';
 import {playOrigin,playPath,savePlayOrigin} from '../screenplay/play.mjs';
+import {gamesForScene} from '../quest/dependencies.mjs';
 import {choiceOrigin,previousChoice} from './continuation.mjs';
 
 export const beatSchema=`
@@ -297,6 +298,6 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
       JOIN beat_take b ON b.project_id=d.project_id AND 'beat.'||b.id=d.subject AND b.version=d.version
       WHERE d.project_id=? AND d.mission_id=?`).get(p,mission);
   }
-  return {open,save,review,list,independentChoices,history,board,sources,origin,related,approved,currentApproval,print,place,locations,direct,discussion,missionTake,continuedFrom,
+  return {games:(p,take)=>gamesForScene(db,p,take),open,save,review,list,independentChoices,history,board,sources,origin,related,approved,currentApproval,print,place,locations,direct,discussion,missionTake,continuedFrom,
     scriptOrigin:(p,take)=>playOrigin(db,p,take.story)};
 }
