@@ -7,7 +7,7 @@ async function loadLine(url,id,signal){
   if(!response.ok||response.headers.get('content-type')!=='application/octet-stream')throw Error(retry);
   const buffer=await response.arrayBuffer();
   if(buffer.byteLength===0||buffer.byteLength%2||buffer.byteLength>sourceFrames*perFrame*2)throw Error(retry);
-  return analyze(new Int16Array(buffer));
+  return analyze(new Int16Array(buffer),response.headers.get('X-GameBrain-Mouth'));
 }
 
 // Only hold the sources for the two active marks. Edits and scrubbing

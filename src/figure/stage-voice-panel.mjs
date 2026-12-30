@@ -100,6 +100,17 @@ export function voicePanel(voices,plan,e,base,savedVoice,sheet){
       </label>
       <div data-fs-mouth>
         <h2>Mouth timing</h2>
+        <div data-fs-timing-option hidden>
+          <label class="fs-use-timing"><input type="checkbox" data-fs-speech> Use speech timing</label>
+          <div data-fs-check-words hidden>
+            <p>Find a sound, then hear one second. Watch for the lips to meet on M, B or P.</p>
+            <div class="ac-save fs-actions" role="group" aria-label="Jump to the next sound">
+              <button data-fs-phoneme="closed">M, B or P</button>
+              <button data-fs-phoneme="round">Round vowel</button>
+              <button data-fs-phoneme="wide">Wide vowel</button>
+            </div>
+          </div>
+        </div>
         <div class="fs-pair">
           ${slider('amount','Movement',0,150)}
           ${slider('advance','Lead in frames',-12,12)}
@@ -117,7 +128,7 @@ export function voicePanel(voices,plan,e,base,savedVoice,sheet){
           <button data-fs-window>Hear 1 second</button>
           <button data-fs-after-key>Key →</button>
         </div>
-        <p>Automatic shapes follow loudness. Correct a frame above. A positive lead moves the lips earlier while keeping sound in place. Volume affects only sound.</p>
+        <p>The mouth follows loudness where speech timing is off or ends. Your hand edits take priority. Increase Lead to move the lips earlier. Volume changes only sound.</p>
       </div>
       <p data-fs-no-mouth hidden>Imported actors keep their own facial animation. This line adds sound only.</p>
       <p>Each mark gets one line on the scene clock. A camera cut keeps both voices in time.</p>

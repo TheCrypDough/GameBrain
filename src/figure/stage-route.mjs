@@ -37,7 +37,7 @@ async function speech(p,board,{request,response,store,query,formData,check,reply
       verify();
       return pin;
     });
-  return reply(response,{version:saved.versionId,label:take.title+' · '+selected.voice});
+  return reply(response,{version:saved.versionId,speech:!!store.filmStage.articulation(p,saved.versionId),label:take.title+' · '+selected.voice});
 }
 
 export async function serveFilmStage([,p,take,id,inside],tools){
@@ -65,6 +65,8 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       if(query.has('voice')){
         const bytes=await loadVoice(shots,p,libraryFiles,query.get('voice'));
         check();
+        const timing=shots.articulation(p,query.get('voice'));
+        if(timing)response.setHeader('X-GameBrain-Mouth',timing);
         response.setHeader('Content-Type','application/octet-stream');
         response.setHeader('Cache-Control','private, no-store');
         response.setHeader('Content-Disposition','attachment; filename="line.pcm"');

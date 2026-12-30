@@ -102,6 +102,7 @@
 .film-stage .fs-voices .fs-pair button { text-overflow:ellipsis; white-space:nowrap; overflow:hidden }
 .film-stage .fs-voices button[aria-pressed=true] { color:#a7f8da; border-color:#81dfbf; background:#24463d }
 .film-stage .fs-voices .fs-pair { margin-block:10px }
+.film-stage .fs-voices .fs-use-timing { display:flex; gap:.55rem; align-items:center; min-height:44px }
 .film-stage .fs-voices :is(input,select,label) { min-width:0; max-width:100% }
 .film-stage :is(.fs-voices,.fs-lines) [hidden],.film-stage .fs-lines[hidden] { display:none!important }
 .film-stage .fs-lines { padding-block:6px 2px; margin-block:4px; border-top:1px solid var(--line) }

@@ -393,6 +393,10 @@ Direct screenplay lines that include the @name and the complete spoken line. Ope
 
 For a synthetic rehearsal, **Audition this line** opens the local voice team. After listening, use the stage links under **Use take A** or **Use take B**, or return to the original tab and select **Check for readings**. The panel shows how much picture remains. Place a reading to pin that exact take and hear it in context. The first frame here is labeled 1. A shorter shot can cut off the line. Move it earlier or lengthen the picture. One recording fits each performer at a time. Save a new scene to keep an alternate version. Replacing or moving a recording in the editor leaves previously saved scenes intact.
 
+**Mouth timing** follows the sounds in a new Kokoro reading placed from the screenplay. Select **M, B or P** to find a lip closure or jump to a round or wide vowel. **Hear 1 second** lets you judge the movement against the sound. Uncheck **Use speech timing** to compare with movement driven by loudness. Recordings without timing and frames past the timing track use loudness. **Lead** shifts movement without changing the sound. Manual shapes stay on their recording frames when you move or trim a line. **Auto** clears the correction on the current frame.
+
+Existing scenes keep their original setting. To use timing on an eligible Library take, turn it on and save a new scene. Imported models keep their own facial animation. The scene keeps its original voice pin, so include the Studio database and its media in backups.
+
 ### Give control to the player in a rendered scene
 
 Use **Direct selected lines** and **Make these lines playable** on the same screenplay selection. Save the board and the take. Stage the board in 3D, save the camera edit and render it. Review and approve the take separately.

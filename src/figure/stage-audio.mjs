@@ -47,8 +47,9 @@ export async function stageAudio(shots,p,files,sound,frames,balance,cues){
     if(!sources.has(v.version)){
       const bytes=await loadVoice(shots,p,files,v.version);
       const pcm=new Int16Array(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length));
-      sources.set(v.version,analyze(pcm));
+      sources.set(v.version,analyze(pcm,shots.articulation?.(p,v.version)));
     }
+    if(v.speech&&!sources.get(v.version).speech)throw new StudioError('Check the original speech timing before saving.',409);
     if(v.trim>=sources.get(v.version).count)throw new StudioError('Choose a start inside the recording.');
   }
   if(frames)return voiceMix(voices,sources,frames,balance,cues);

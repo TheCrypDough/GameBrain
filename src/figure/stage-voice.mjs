@@ -1,3 +1,4 @@
+import {speechShapes} from './speech-shapes.mjs';
 import {mixCues} from './stage-cues.mjs';
 // Both playback and printing use the scene clock. A camera cut never
 // restarts a line. The first sample of frame n is exactly n * 2000.
@@ -16,7 +17,9 @@ export function readVoices(sound,pair){
   const result={};
   for(const slot of used){
     const v=sound[slot];
-    if(!shape(v,Object.keys(voiceFor('')))||typeof v.version!=='string'||
+    const keys=Object.keys(voiceFor(''));
+    if(v?.speech===true)keys.push('speech');
+    if(!shape(v,keys)||typeof v.version!=='string'||
        !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(v.version)||
        !valid(v.at,0,575)||!valid(v.trim,0,sourceFrames-1)||!valid(v.length,0,576)||
        !valid(v.volume,0,150)||!valid(v.advance,-12,12)||!valid(v.amount,0,150)||
@@ -39,7 +42,7 @@ export function detach(plan,slot){
 
 // Estimate openness from energy, with short attack and release. It is
 // independent of the mix level. Editors can replace any single shape.
-export function analyze(pcm){
+export function analyze(pcm,articulation){
   const count=Math.ceil(pcm.length/perFrame),levels=[],peaks=[];
   for(let n=0;n<count;n++){
     let sum=0,peak=0;
@@ -56,7 +59,9 @@ export function analyze(pcm){
   const scale=Math.max(.01,(ranked[0]||0)*.38,ranked[Math.floor(count*.05)]||0);
   const raw=levels.map(r=>Math.min(1,Math.max(0,(r-.001)/scale-.034)**.66));
   const open=raw.map((v,i)=>Math.round(100*Math.max(v,(raw[i+1]||0)*.42,(raw[i-1]||0)*.34)));
-  return {count,open,peaks,pcm};
+  if(!articulation)return {count,open,peaks,pcm};
+  const speech=speechShapes(open.slice(0,articulation.length),articulation);
+  return {count,open,peaks,pcm,speech,articulation};
 }
 export function lengthOf(v,take){
   return Math.max(0,Math.min(576,v.length||576,take.count-v.trim));
@@ -69,7 +74,27 @@ export function shapeAt(v,take,n){
   const i=sourceFrame(v,take,n);
   if(i===-1)return [0,100];
   const k=v.keys.find(([at])=>at===i);
-  return k?k.slice(1):[Math.min(100,Math.round(take.open[i]*v.amount/100)),100];
+  if(k)return k.slice(1);
+  const timed=v.speech&&take.speech&&i<take.speech.opening.length;
+  const open=timed?take.speech.opening[i]:take.open[i];
+  const width=timed?take.speech.width[i]:100;
+  return [Math.min(100,Math.round(open*v.amount/100)),
+    Math.min(115,Math.max(60,Math.round(100+(width-100)*v.amount/100)))];
+}
+
+export function speechJumps(v,take,frames,current){
+  const jumps={};
+  if(!v.speech||!take?.speech)return jumps;
+  const start=Math.max(0,v.at-v.advance);
+  const end=Math.min(frames,v.at-v.advance+lengthOf(v,take));
+  let prior;
+  for(let n=start;n<end;n++){
+    const symbol=take.articulation[sourceFrame(v,take,n)];
+    const key=symbol==='p'?'closed':symbol==='u'||symbol==='o'?'round':symbol==='e'?'wide':null;
+    if(key&&key!==prior&&(jumps[key]===undefined||jumps[key]<=current&&n>current))jumps[key]=n;
+    prior=key;
+  }
+  return jumps;
 }
 export function placeKey(v,at,open,width){
   v.keys=v.keys.filter(([i])=>i!==at);
@@ -134,6 +159,7 @@ export function voiceMix(sound={},sources,frames,balance,cues){
   for(const [slot,v] of Object.entries(sound)){
     const t=sources.get(v.version);
     if(!t||!lengthOf(v,t))throw Error('Choose a start inside the recording.');
+    if(v.speech&&!t.speech)throw Error('Mouth timing is unavailable for this take. Check the recording or use volume.');
     mouths[slot]=Array.from({length:frames},(_,n)=>shapeAt(v,t,n));
     const start=v.at*perFrame,trim=v.trim*perFrame;
     const count=Math.min(lengthOf(v,t)*perFrame,mix.length-start,t.pcm.length-trim);
