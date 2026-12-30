@@ -4,9 +4,9 @@ import {drawnSetup} from '../cels/pitch.mjs';
 import {actions,palettes} from '../cels/study.mjs';
 import {levelSetup} from '../levels/pitch.mjs';
 import {preferredLevel} from '../workspace/opening-crew.mjs';
-import {setupDirection} from './plan.mjs';
+import {setupDirection,playKinds} from './plan.mjs';
 
-const playKinds=['game','ar','vr','mmo','interactive'];
+
 const play={
   quest:'RPG quest',scroll:'Platformer',voxel:'Voxel island',
   life:'Life sim',stealth:'Stealth level',shooter:'First-person course'
@@ -23,7 +23,7 @@ function setupText(saved,row){
 export function fromPiece(store,target,key,editor,genre){
   const {saved,selected,link}=store.production.startingPiece(target,key);
   const brief=setupText(saved,selected);
-  const back={link,version:selected.version};
+  const back={link,version:selected.version,piece:selected.id};
   if(editor==='stage')return {...stageSetup(brief),back};
   if(editor==='cels')return {...drawnSetup(brief),back};
   if(editor==='levels'&&playKinds.includes(selected.kind)&&Object.hasOwn(play,genre))return {...levelSetup(genre,brief),back};
@@ -66,7 +66,7 @@ export function pieceChoices(saved,row){
   return choices;
 }
 
-export function piecePreview({selected:row,saved,active},e){
+export function piecePreview({selected:row,saved,active,work},e){
   const [pick,...others]=pieceChoices(saved,row);
   const target='/studio/projects/'+active.id;
   const extra=row.kind==='book'||row.kind==='other';
@@ -80,7 +80,7 @@ export function piecePreview({selected:row,saved,active},e){
   }[row.kind];
   const go=(option,main)=>`<a href="${e(target+option.path)}" class="${main?'action':'pp-other-setup'}">
     ${main?'Open ':''}${option.label} ↗</a>`;
-  return `<section class="pp-first" data-piece-preview aria-label="Start with this piece">
+  const setup=`<section class="pp-first" data-piece-preview aria-label="Start with this piece">
     <div class="pp-between">
       <strong>${extra?'Visual rehearsal':'Try an editable first pass'}</strong>
       ${go(pick,true)}
@@ -92,4 +92,6 @@ export function piecePreview({selected:row,saved,active},e){
     </details>
     <small>Only settings carry over${row.project?' to the linked project':''}. Nothing is saved until you choose Save.</small>
   </section>`;
+  if(!work?.rows.length)return setup;
+  return `<details class="pp-restart"><summary>Start another version from plan v${row.version}</summary>${setup}</details>`;
 }

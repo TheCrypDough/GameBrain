@@ -30,7 +30,8 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
   if(action==='audience'||action==='campaign')
     return audienceRoute(tools,{owner,plan,piece,action,project,base,link});
   const thread=query.get('discussion');
-  if(query.size&&!(query.size===1&&thread&&request.method==='GET'&&piece&&!action))
+  const before=query.get('before');
+  if(query.size&&!(query.size===1&&(thread||before)&&request.method==='GET'&&piece&&!action))
     throw new StudioError('Open a single production plan.');
   if(editing==='name'){
     if(request.method!=='POST')throw new StudioError('Set a working title from the project home.',405);
@@ -59,6 +60,7 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
       origin:plans.origin(owner),latest:saved?.id===current[0]?.id,
       sources:selected?plans.sources(owner,selected.id):null,
       retests:selected?plans.retests(owner,selected):null,
+      work:selected?plans.work.list(owner,selected.id,before):null,
       feedback:selected?plans.feedback(owner,selected,thread):null,
       active:selected?.project?store.project(selected.project):project,
       editor:edit?{id:randomUUID(),parent:null,...(saved?draft(saved):plans.start(owner))}:null}));

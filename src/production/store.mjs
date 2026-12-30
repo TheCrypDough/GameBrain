@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { choice,required,StudioError } from '../studio-fields.mjs';
 import { firstOutput,formats,keys,limits,maxOutputs,mediaFor,stages,suggestOutputs,verdicts,visionLimit } from './plan.mjs';
 import { packet } from './review.mjs';
+import {pieceWork} from './work.mjs';
 import {audiences} from './audience-store.mjs';
 import {checkRetest,retestAdvice} from './retest.mjs';
 import {observationReference,improveTest,feedbackFor} from './improve.mjs';
@@ -242,6 +243,7 @@ export function productions(db,write,{project,studioIdea,insertProject,activeHol
     });
   }
   return {start,latest,open,history,output,startingPiece,save,separate,origin,record,sources,workingTitle,name,
+    work:pieceWork(db,write,{row,id,startingPiece}),
     audience:audiences(db,write,{row,latestId,id,shape,field}),
     improvement(owner,test){
       const ref=db.prepare(observationReference).get(owner,id(test));

@@ -2,6 +2,7 @@ import { findSpecialist,specialistTeams } from '../specialist-roster.mjs';
 import { caption,formats,guideFor,keys,limits,mediaFor,verdicts,visionLimit } from './plan.mjs';
 import {stagesFor,stepDeck} from './steps.mjs';
 import {testReview} from './improve.mjs';
+import {savedWork} from './work-page.mjs';
 import {piecePreview} from './starters.mjs';
 import {audiencePage} from './audience-page.mjs';
 import {compareResults,retestBox} from './retest.mjs';
@@ -158,6 +159,7 @@ function detail(view,e){
       <h2 class="pp-title">${e(r.name)}</h2>
       ${!latest?`<p class="pp-prompt">Earlier plan · <a href="${base}">Return to the current version</a></p>`:''}
       <p class="pp-focus">${e(r.test||guide.first)}</p>
+      ${savedWork(view,e)}
       ${piecePreview(view,e)}
       ${latest?stepDeck(view,guide,e):''}
       ${inputs.some(k=>k!=='test')?`<dl>${inputs.filter(k=>k!=='test').map(key=>`<div><dt>${labels[key]}</dt><dd>${e(r[key])}</dd></div>`).join('')}</dl>`:''}

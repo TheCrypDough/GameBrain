@@ -1,0 +1,95 @@
+import {playKinds} from './plan.mjs';
+import {randomUUID} from 'node:crypto';
+import {StudioError} from '../studio-fields.mjs';
+import {inLineup} from '../workspace/lineup-transaction.mjs';
+
+export const pieceWorkSchema=`
+  CREATE TABLE IF NOT EXISTS production_work(
+    id TEXT PRIMARY KEY,
+    output_id TEXT NOT NULL REFERENCES production_output(id),
+    project_id TEXT NOT NULL REFERENCES project(id),
+    scene TEXT UNIQUE REFERENCES performance_scene(id),
+    drawing TEXT UNIQUE REFERENCES cel_version(id),
+    level TEXT UNIQUE REFERENCES level_take(id),
+    CHECK((scene IS NOT NULL)+(drawing IS NOT NULL)+(level IS NOT NULL)=1)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS production_work_piece ON production_work(output_id);
+  PRAGMA user_version=251;
+`;
+
+const sources={
+  scene:'SELECT a.project_id FROM performance_scene s JOIN figure_take a ON a.id=s.take WHERE s.id=?',
+  drawing:'SELECT project_id FROM cel_version WHERE id=?',
+  level:'SELECT project_id FROM level_take WHERE id=?'
+};
+const conflict=()=>{throw new StudioError('This version already belongs to a different save. Reopen the piece or save a separate copy.',409)};
+const joined=` FROM production_work w JOIN production_output o ON o.id=w.output_id
+  JOIN production_plan p ON p.id=o.plan_id`;
+const details=`SELECT w.rowid AS place,w.id,w.output_id AS piece,w.project_id AS project,p.version AS planVersion,
+  p.id AS plan,p.project_id AS owner,w.scene,w.drawing,w.level,s.take,s.number,
+  coalesce(json_extract(s.settings,'$.title'),d.name,json_extract(l.settings,'$.title')) AS title,
+  coalesce(d.version,l.version) AS version,l.genre,json_extract(l.settings,'$.route') AS route,
+  json_array_length(s.settings,'$.shots') AS shots,
+  (SELECT sum(json_extract(value,'$.frames')) FROM json_each(s.settings,'$.shots')) AS duration,
+  d.frames,d.fps,coalesce(s.created_at,d.created_at,l.created_at) AS created_at`+
+  joined+` LEFT JOIN performance_scene s ON s.id=w.scene
+  LEFT JOIN cel_version d ON d.id=w.drawing
+  LEFT JOIN level_take l ON l.id=w.level`;
+function describe(row){
+  const {id,project,planVersion,piece,level,drawing,scene,number,version,title,take,created_at}=row;
+  const path=scene?'/actors/'+take+'/stage/'+scene:drawing?'/cels/'+drawing:'/levels/'+level;
+  const label=scene?'Scene '+number:(drawing?'Drawing':'Level')+' v'+version;
+  const kinds={scroll:'Platformer',voxel:'Voxel',stealth:'Stealth',life:'Life sim',quest:'RPG',shooter:'First person'};
+  const detail=scene?row.shots+(row.shots===1?' shot':' shots')+' · '+Number((row.duration/24).toFixed(2))+'s':
+    drawing?row.frames+' frames · '+row.fps+' fps':
+    [kinds[row.genre],row.route].filter(Boolean).join(' · ');
+  return {id,piece,planVersion,project,label,title:title||label,detail,created:created_at,
+    href:'/studio/projects/'+project+path};
+}
+
+export function pieceWork(db,write,{row,id,startingPiece}){
+  // A retry may confirm the original link. It can never attach an existing
+  // save to a new piece. Both records commit inside the editor transaction.
+  function keep(target,kind,payload,save){
+    if(!Object.hasOwn(sources,kind))throw new Error('Unsupported editor.');
+    if(!payload||!Object.hasOwn(payload,'production'))return save(payload);
+    const {production,...fields}=payload,key=id(fields.id),piece=id(production);
+    return inLineup(db,write,token=>{
+      const {selected}=startingPiece(target,piece);
+      if(kind==='level'&&!playKinds.includes(selected.kind))
+        throw new StudioError('Choose a game or an interactive piece.');
+      const lookup=db.prepare(sources[kind]);
+      const existing=lookup.get(key);
+      if(existing){
+        const link=db.prepare('SELECT output_id,project_id FROM production_work WHERE '+kind+'=?').get(key);
+        if(existing.project_id!==target||link?.output_id!==piece||link.project_id!==target)conflict();
+      }
+      const result=save(fields,token);
+      if(result.id!==key||lookup.get(key)?.project_id!==target)conflict();
+      if(!existing)db.prepare('INSERT INTO production_work(id,output_id,project_id,'+kind+') VALUES(?,?,?,?)')
+        .run(randomUUID(),piece,target,key);
+      return result;
+    });
+  }
+  function back(target,kind,key){
+    if(!key)return null;
+    if(!Object.hasOwn(sources,kind))throw new Error('Unsupported editor.');
+    const item=db.prepare(`SELECT w.output_id AS piece,p.project_id AS owner,p.id AS plan,p.version,
+      coalesce(c.project_id,p.project_id) AS target`+joined+
+      ' LEFT JOIN production_project c ON c.lineage=o.lineage WHERE w.project_id=? AND w.'+kind+'=?').get(target,key);
+    if(!item)return null;
+    return {piece:item.target===target?item.piece:null,version:item.version,
+      link:'/studio/projects/'+item.owner+'/production/'+item.plan+'/'+item.piece};
+  }
+  function list(owner,key,before=null){
+    const chosen=row(owner,key);
+    const filter=' WHERE p.project_id=? AND o.lineage=? AND p.version<=?';
+    const params=[owner,chosen.lineage,chosen.version];
+    const after=before===null?Number.MAX_SAFE_INTEGER:
+      db.prepare('SELECT w.rowid AS place'+joined+filter+' AND w.id=?').get(...params,id(before))?.place;
+    if(!after)throw new StudioError('Choose a saved version of this piece.',404);
+    const rows=db.prepare(details+filter+' AND w.rowid<? ORDER BY w.rowid DESC LIMIT 25').all(...params,after);
+    return {rows:rows.slice(0,24).map(describe),before:rows.length>24?rows[23].id:null,older:before!==null};
+  }
+  return {list,keep,back};
+}

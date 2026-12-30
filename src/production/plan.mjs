@@ -13,6 +13,7 @@ export const formats={
 };
 export const mediaFor=kind=>['game','mmo','ar','vr'].includes(kind)?'game':
   [...pictureKinds,'series','interactive'].includes(kind)?'film':'content';
+export const playKinds=Object.freeze(['game','ar','vr','mmo','interactive']);
 export const stages={study:'Look or sound study',first:'First playable or first cut',device:'On the target device',
   outside:'Outside test',candidate:'Release candidate',receipt:'Distribution receipt'};
 export const verdicts={revise:'Needs a change',pass:'Met this test',incomplete:'Could not finish'};

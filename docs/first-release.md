@@ -6756,6 +6756,14 @@ Schema 124 adds versioned launch boards, reusable shots and finished render rece
 
 Choose **Studio floor** in a signed-in Studio or next to the creator on a project. Work in the list and the floor is the same. There are six rooms per floor in the order projects started. Use the project count to search the whole list. A room shows its current work and your marker. Its name opens the room. The specialist below it opens that exact task. The heading in the room opens the project.
 
+### Continue this piece
+
+When you start in Film stage, Cel Studio or Level Studio from the plan, **Keep this save with the piece** is on. Uncheck it to save an independent version in the same editor. A linked save appears in **Continue this piece**. Select the version to reopen it, or expand **Start another version** to try a fresh take from the plan.
+
+An updated plan can show earlier versions of the same piece. An older plan never lists saves from a later plan version. If a piece moved to a linked project, old saves remain in the original project. New work in the linked project uses its own Library. These links record what you made. They grant no approval, do not run a team and do not create a release.
+
+Schema 251 stores these private links. Back up before upgrading. To go back, use the prior client and its matching backup.
+
 ### Open a piece in an editor
 
 On a saved **Production plan**, select the piece. **Try an editable first pass** previews the settings. Open it in the suggested editor or expand **Other starting points**. These are local starting choices, available without an agent or service. Nothing saves on opening.
