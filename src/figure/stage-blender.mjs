@@ -1,5 +1,6 @@
 import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {join,basename} from 'node:path';
+import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {blenderSceneWriter} from '../blender-scene.mjs';
 import {regularFile} from '../studio-files.mjs';
@@ -8,6 +9,12 @@ import {streamLibraryZip} from '../library-zip.mjs';
 import {blenderRuntime} from '../landscape/runtime.mjs';
 import {packScene,sceneMaterials,scenePins,stagePacket} from './inside-save.mjs';
 import {convertPerformance} from './film-download.mjs';
+
+// Match an immutable saved performance without putting project or
+// cast identifiers into either file. The token only detects mix-ups.
+export function cameraSource(p,record){
+  return createHash('sha256').update(JSON.stringify(['cameras-v1',p,record.take,record.id])).digest('hex');
+}
 
 const builder=new URL('./blender/performance.py',import.meta.url);
 const read=async path=>(await readFile(path,'utf8')).replace(/\r\n?/gu,'\n');
@@ -50,7 +57,7 @@ export function createPerformanceExporter({executable,scratchRoot}){
 
 async function kit(data){
   const runtime=await blenderRuntime();
-  return {...data,'performance.py':await read(builder),'README.md':await read(new URL('./blender/README.md',import.meta.url)),
+  return {...data,'performance.py':await read(builder),'return_cameras.py':await read(new URL('./blender/return_cameras.py',import.meta.url)),'README.md':await read(new URL('./blender/README.md',import.meta.url)),
     'private-scene.py':runtime['private-scene.py'],'build_landscape.py':runtime['build_landscape.py']};
 }
 
@@ -71,6 +78,7 @@ export async function downloadPerformance(tools,p,record){
     check();
     const {film,files}=await convertPerformance(packet,response);
     check();
+    film.cameraSource=cameraSource(p,record);
     const data={'performance.json':JSON.stringify(film)+'\n',...files};
     response.setHeader('Cache-Control','private, no-store');
     if(format==='kit')return streamLibraryZip(response,null,{

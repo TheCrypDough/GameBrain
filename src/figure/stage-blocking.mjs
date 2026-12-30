@@ -51,6 +51,14 @@ export function performer(T,scene,data){
 
 export function frameCamera(T,camera,actors,plan,n,w,h){
   const {shot,local}=frameAt(plan,n);
+  if(shot.track){
+    const [x,y,z,qx,qy,qz,qw,fov,distance,strength]=shot.track[local];
+    camera.aspect=w/h;camera.fov=fov;
+    camera.position.set(x,y,z);
+    camera.quaternion.set(qx,qy,qz,qw).normalize();
+    camera.updateProjectionMatrix();
+    return {distance,strength};
+  }
   const r=local/(shot.frames-1),t=r*r*(3-2*r);
   const stage=shot.view==='stage',pair=actors.length===2;
   const main=actors[shot.view==='b'?1:0];

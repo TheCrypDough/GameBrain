@@ -95,7 +95,8 @@ export function cameraBrief(record,index,note){
     `24 fps. Shot ${index+1}/${shots.length}, starts at frame ${start} from zero. Max ${limitFor(plan,index)}f.`,
     cast.map(describe).join(', ')+(cast.length===1?'. Solo, no B.':'. '+marks[plan.marks]+'.'),
     sets[plan.set]+', '+labelFor('light',plan.light)+' light.',
-    ['view','size','height','yaw','lens','move','focus','frames'].map(k=>labelFor(k,s[k])).join(', ')+'.',
+    s.track?'Blender camera, '+s.frames+'f. Camera presets locked, timing retimes the move.':
+      ['view','size','height','yaw','lens','move','focus','frames'].map(k=>labelFor(k,s[k])).join(', ')+'.',
     note
   ].filter(Boolean).join(' ');
 }

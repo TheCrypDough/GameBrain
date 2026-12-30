@@ -32,6 +32,7 @@ export async function stageHost(t,options=()=>({})){
   const send=(target,body)=>fetch(target,{method:body?'POST':'GET',redirect:'manual',headers:{origin,cookie,accept:'application/json'},
     ...(body&&{body:new URLSearchParams({data:JSON.stringify(body)})})});
   const launch=async()=>{
+    if(app)return app;
     const {chromium}=await import('playwright-core');
     app=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
     return app;

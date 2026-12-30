@@ -1,10 +1,11 @@
+import {cameraDesk} from './camera-return.mjs';
 import {soundDesk} from './stage-cue-client.mjs';
 import {voiceDesk} from './stage-voice-client.mjs';
 import {detach} from './stage-voice.mjs';
 import {stageModels} from './stage-model-client.mjs';
 import {stageProfile,exposure} from './stage-style.mjs';
 import {offerSettings} from '../workspace/guide-settings.mjs';
-import {plateFor,stageTime,frameAt,poseFrame,readStage,shotList,shot,views,sizes,maxShots,maxDuration,
+import {plateFor,stageTime,timeShot,frameAt,poseFrame,readStage,shotList,shot,views,sizes,maxShots,maxDuration,
   moves as cameraMoves,heights,focusModes,sets,lights as stageLights} from './stage.mjs';
 import {moves as motions,timing} from './recipe.mjs';
 
@@ -46,12 +47,12 @@ const button=(name,flag)=>{el(name).disabled=!!busy||flag;};
 const current=()=>({plan,lead,partner,frame});
 offerSettings(root,()=>{
   const cue=clock.shots.find(row=>row.end>frame)??clock.shots.at(-1);
-  const shot=plan.shots[cue.index];
+  const shot=(cameras.display()??plan).shots[cue.index];
   return [
     ['Film',clock.width+' × '+clock.height+', '+plan.shots.length+(plan.shots.length===1?' shot, ':' shots, ')+clock.frames+' frames at '+clock.fps+' fps'],
     ['Playhead','Frame '+(frame+1)+', shot '+(cue.index+1)+', '+(frame-cue.start+1)+' of '+shot.frames],
-    ['Framing',[views[shot.view],sizes[shot.size],heights[shot.height],shot.lens+' mm'].join(', ')],
-    ['Camera',[cameraMoves[shot.move],focusModes[shot.focus],'yaw '+shot.yaw+'°'].join(', ')],
+    ['Framing',shot.track?'Blender · '+shot.track[frame-cue.start][7].toFixed(1)+'° vertical':[views[shot.view],sizes[shot.size],heights[shot.height],shot.lens+' mm'].join(', ')],
+    ['Camera',shot.track?'Returned camera · '+shot.track[frame-cue.start][8].toFixed(2)+' m focus':[cameraMoves[shot.move],focusModes[shot.focus],'yaw '+shot.yaw+'°'].join(', ')],
     ['Stage',[sets[plan.set],stageLights[plan.light],partner?'Two actors':'Solo'].join(', ')],
     ['Cut lengths',plan.shots.map(row=>row.frames).join(' / ')+' frames']
   ];
@@ -66,6 +67,11 @@ function settings({plan,lead,partner}=current()){
   return {plan,partner:partner?.id??null,...(Object.keys(preview).length?{preview}:{})};
 }
 const original=JSON.stringify(settings());
+const cameras=cameraDesk({
+  root,el,all,source:setup.cameraSource,paint,change,fail,
+  stop:()=>{stop();video.pause();},focus:()=>{strip();paint(true);},
+  read:()=>({plan,index:selected,ready:draw&&!dirty&&!busy&&!incomplete()&&!cameras.display()})
+});
 
 async function readingRequest(run){
   const focus=document.activeElement;
@@ -223,8 +229,14 @@ function availability(){
       'An art lead and six specialists propose staging, performance cues, lighting, color and motion across every shot. Review from shot '+(selected+1)+'.':
       'A cinematics lead and five specialists propose framing, camera motion, focus and cut timing. Light affects the whole scene.';
   }
-  el('export').hidden=!id||dirty;
-  const show=!!film?.pinned&&!!id&&!dirty;
+  el('export').hidden=!id||dirty||!!cameras.display();
+  if(el('load-cameras')){
+    const why=!draw?'Enable WebGL 2 to compare cameras.':busy||incomplete()?'Wait for the preview to finish loading.':'';
+    el('load-cameras').disabled=!!why;
+    el('camera-status').textContent=why;
+  }
+  cameras.refresh(selected);
+  const show=!!film?.pinned&&!!id&&!dirty&&!cameras.display();
   for(const k of ['render','cut','pin'])button(k,false);
   button('render',incomplete());
   el('render').hidden=!!film||!printing;
@@ -280,6 +292,9 @@ function controls(){
   if(document.activeElement!==el('name'))el('name').value=plan.title??'';
   el('green').hidden=plan.set!=='key';
   const s=selectedShot();
+  el('blender-track').hidden=!s.track;
+  el('shot="view"').closest('.fs-pair').hidden=!!s.track;
+  el('shot="yaw"').closest('label').hidden=!!s.track;
   el('title').textContent='Shot '+(selected+1)+' of '+plan.shots.length;
   for(const node of all('shot')){
     const key=node.dataset.fsShot;
@@ -312,6 +327,7 @@ function controls(){
   el('value="gap"').textContent=(plan.gap/100).toFixed(2)+' m';
   el('hint').textContent=plan.shots.length>=maxShots?'This scene has 12 shots. Remove a shot to add another.':
     clock.frames>=maxDuration?'The scene is 24 seconds long. Shorten a shot to make room.':
+    s.track?'Cut here to split this move. Each side keeps its own camera frames.':
     s.view==='stage'&&partner?'Full stage keeps both actors in view. Choose Follow A or B to see a reaction.':
     'Move inside a shot to cut here. Keep at least 3 frames on both sides of the cut.';
   const host=el('strip');
@@ -331,13 +347,13 @@ function strip(){
   plan.shots.forEach((s,i)=>{
     const b=document.createElement('button');
     b.dataset.fsJump=i;b.style.flexGrow=s.frames;
-    b.textContent=(i+1)+' · '+(s.view==='stage'?'Stage':s.view.toUpperCase());
+    b.textContent=(i+1)+' · '+(s.track?'Blender':s.view==='stage'?'Stage':s.view.toUpperCase());
     const detail=document.createElement('span');
-    detail.textContent=sizes[s.size]+' · '+s.frames+'f';
+    detail.textContent=(s.track?'Camera':sizes[s.size])+' · '+s.frames+'f';
     b.append(detail);
     b.onclick=()=>{if(!busy)seek(clock.shots[i].start);};
     b.disabled=!!busy;
-    b.setAttribute('aria-label','Shot '+(i+1)+', '+views[s.view]+', '+sizes[s.size]+', '+s.frames+' frames');
+    b.setAttribute('aria-label','Shot '+(i+1)+', '+(s.track?'Blender camera':views[s.view]+', '+sizes[s.size])+', '+s.frames+' frames');
     host.append(b);
   });
 }
@@ -405,7 +421,7 @@ function paint(force=false){
   lines.sync();sound.sync();
   if(showImageState()&&draw){
     try{
-      draw(frame,plan,undefined,compare,lines.mix()?.mouths);
+      draw(frame,cameras.display()??plan,undefined,compare,lines.mix()?.mouths);
       if(draw.location&&el('site-report')){
         el('site-report').textContent=draw.location;
         el('open-view').disabled=!Number.isInteger(draw.opening)||plan.site.bearing===draw.opening;
@@ -483,6 +499,7 @@ function apply(next){
 let drag;
 function change(mutate,source){
   if(busy)return;
+  if(cameras.display())return;
   const prior=current();
   const next={...prior,plan:structuredClone(plan)};
   mutate(next,next.plan.shots[selected]);
@@ -518,8 +535,12 @@ for(const field of all('performer'))field.onchange=()=>change(n=>{
   n[key]={...who,data};
   if(n.plan[side].finish==='enter'&&!timing(data).stride)n.plan[side].finish='hold';
 });
+el('restore-camera').onclick=()=>{
+  change((n,s)=>{delete s.track;});
+  el('shot="view"').focus();
+};
 function length(next,s,n){
-  s.frames=n;
+  timeShot(s,n);
   next.frame=Math.min(frame,clock.shots[selected].start+n-1);
 }
 for(const b of all('span'))b.onclick=()=>change((n,s)=>length(n,s,+b.dataset.fsSpan));
@@ -557,6 +578,11 @@ function cut(reverse){
     const split=frame-clock.shots[selected].start;
     const tail={...s,frames:s.frames-split};
     if(reverse)Object.assign(tail,{view:'b',size:'close',lens:65,focus:'shallow',yaw:0,move:'fixed'});
+    if(s.track){
+      if(reverse)delete tail.track;
+      else tail.track=s.track.slice(split);
+      s.track=s.track.slice(0,split);
+    }
     s.frames=split;
     n.plan.shots.splice(selected+1,0,tail);
   });
@@ -725,7 +751,7 @@ async function finish(action){
 }
 for(const [k,v] of [['render','print'],['cut','cut'],['pin','pin']])el(k).onclick=()=>finish(v);
 window.addEventListener('beforeunload',event=>{
-  if(!leaving&&(dirty||busy||lines.pending()||el('note')?.value.trim())){event.preventDefault();event.returnValue=true;}
+  if(!leaving&&(dirty||busy||cameras.display()||lines.pending()||el('note')?.value.trim())){event.preventDefault();event.returnValue=true;}
 });
 window.addEventListener('pageshow',event=>{if(event.persisted&&(busy||leaving))location.reload();});
 window.addEventListener('pagehide',event=>{stop();if(!event.persisted){lines.close();draw?.close();}});

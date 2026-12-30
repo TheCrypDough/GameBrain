@@ -80,6 +80,39 @@ function keys(object,expected){
     expected.every(k=>Object.hasOwn(object,k));
 }
 
+// Per-frame numeric camera samples use stage coordinates in metres, a unit
+// quaternion (xyzw), vertical field of view in degrees, focus and blur.
+// Do not carry the source token, paths, labels or arbitrary Blender data.
+export function readCameraTrack(track,frames){
+  const invalid=()=>{throw Error('Use one valid Blender camera sample per frame.');};
+  if(!integer(frames,3,240)||!Array.isArray(track)||track.length!==frames)invalid();
+  return Array.from(track,row=>{
+    if(!Array.isArray(row)||row.length!==10||!Array.from(row).every(Number.isFinite)||
+        row.slice(0,3).some(n=>Math.abs(n)>2600)||Math.abs(Math.hypot(...row.slice(3,7))-1)>.0001||
+        row[7]<1||row[7]>150||row[8]<.01||row[8]>2600||row[9]<0||row[9]>10)invalid();
+    return row.map(n=>Math.round(n*1e6)/1e6);
+  });
+}
+
+// Retiming a camera keeps both endpoints. Negate antipodal quaternion
+// samples before interpolation so a sign change cannot spin the camera.
+export function timeShot(shot,frames){
+  const source=shot.track;
+  if(source&&integer(frames,3,240)&&frames!==source.length){
+    shot.track=Array.from({length:frames},(_,i)=>{
+      const u=i*(source.length-1)/(frames-1),k=Math.floor(u),t=u-k;
+      if(!t)return source[k];
+      const a=source[k],b=source[k+1];
+      const flip=a.slice(3,7).reduce((d,x,j)=>d+x*b[j+3],0)<0;
+      const v=a.map((x,j)=>x*(1-t)+t*(flip&&j>=3&&j<7?-b[j]:b[j]));
+      const norm=Math.hypot(...v.slice(3,7));
+      for(let j=3;j<7;j++)v[j]/=norm;
+      return v;
+    });
+  }
+  shot.frames=frames;
+}
+
 export function shot(view='stage',frames=48){
   return {view,frames,focus:view==='stage'?'soft':'shallow',size:view==='stage'?'full':'medium',move:'fixed',height:'eye',lens:view==='stage'?40:65,yaw:0};
 }
@@ -107,14 +140,15 @@ export function readStage(plan,pair){
   }
   if(!Array.isArray(plan.shots)||!integer(plan.shots.length,1,maxShots))throw new Error('Use 1 to 12 shots.');
   const shots=plan.shots.map(s=>{
-    if(!keys(s,['view','frames','focus','size','move','height','lens','yaw'])||!valid(views,s.view)||!valid(focusModes,s.focus)||
+    const tracked=s&&Object.hasOwn(s,'track');
+    if(!keys(s,['view','frames','focus','size','move','height','lens','yaw',...(tracked?['track']:[])])||!valid(views,s.view)||!valid(focusModes,s.focus)||
       !valid(sizes,s.size)||!valid(moves,s.move)||!valid(heights,s.height)||!integer(s.frames,3,240)||
       !integer(s.yaw,-32,32)||!Number.isSafeInteger(s.lens)||!Object.hasOwn(lenses,s.lens)){
       throw new Error('Use a camera setting from this stage and 3 to 240 frames per shot.');
     }
     if(s.view==='b'&&!pair)throw new Error('Add a second take or change the camera to A.');
     const {view,frames,focus,size,move,height,lens,yaw}=s;
-    return {view,frames,focus,size,move,height,lens,yaw};
+    return {view,frames,focus,size,move,height,lens,yaw,...(tracked&&{track:readCameraTrack(s.track,frames)})};
   });
   const {format,set,light,gap}=plan;
   if(Object.hasOwn(plan,'balance')&&(!['a','b'].includes(plan.balance)||!plan.sound?.a||!plan.sound.b))

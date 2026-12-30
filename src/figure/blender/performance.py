@@ -150,12 +150,32 @@ def place(scene, folder, name, item, poses=None):
     if poses and not item["external"]:
         voice(objects, poses)
 
+def camera_return(scene, sheet, data):
+    scene["GameBrain cameras"] = json.dumps({
+        "source": sheet["cameraSource"], "frames": data["frames"],
+        "size": [data["width"], data["height"]],
+        "cuts": [s["start"] + 1 for s in data["shots"]],
+    })
+    # This is a manual Scripting action. Never register or run code on load.
+    text = bpy.data.texts.new("Return cameras to GameBrain.py")
+    text.write((HERE / "return_cameras.py").read_text(encoding="utf-8"))
+    text.use_module = False
+    text.cursor_set(0)
+    for screen in bpy.data.screens:
+        for area in screen.areas:
+            if area.type == "TEXT_EDITOR":
+                area.spaces.active.text = text
+                area.spaces.active.top = 0
+
+
 def cameras(scene, data):
     group = collection(scene, "Cameras")
     for i, shot in enumerate(data["shots"]):
         start, end = int(shot["start"]), int(shot["end"])
         plan = data["plan"]["shots"][i]
         name = f"Shot {i + 1:02} - {plan['view'].upper()} - {plan['lens']} mm"
+        if "track" in plan:
+            name = f"Shot {i + 1:02} - Blender"
         lens = bpy.data.cameras.new(name)
         lens.sensor_fit = "VERTICAL"
         lens.sensor_height = 20.25
@@ -180,6 +200,13 @@ def cameras(scene, data):
             camera.rotation_quaternion = orientation
             camera.keyframe_insert("location", frame=frame + 1)
             camera.keyframe_insert("rotation_quaternion", frame=frame + 1)
+            if "track" in plan:
+                lens.lens = 10.125 / math.tan(math.radians(point[7]) * .5)
+                lens.keyframe_insert("lens", frame=frame + 1)
+                lens.dof.use_dof = point[9] > 0 and data["plan"]["set"] != "key"
+                lens.dof.aperture_fstop = 2.8 if point[9] > 4 else 7.1
+                lens.dof.keyframe_insert("use_dof", frame=frame + 1)
+                lens.dof.keyframe_insert("aperture_fstop", frame=frame + 1)
             lens.dof.focus_distance = point[8]
             lens.dof.keyframe_insert("focus_distance", frame=frame + 1)
             last = orientation
@@ -334,6 +361,7 @@ def build(folder, landscape):
     if "prop" in data:
         place(scene, folder, "Prop", data["prop"])
     cameras(scene, data)
+    camera_return(scene, sheet, data)
     illuminate(scene, folder, data, landscape)
     if "audio" in files:
         soundtrack(scene, folder, files["audio"])

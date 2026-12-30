@@ -28,7 +28,7 @@ async function unpack(bytes,home,check){
   try{
     for await(const entry of zip.eachEntry()){
       const name=entry.fileName;
-      assert.match(name,/^(?:README\.md|performance\.json|(?:private-scene|performance|build_landscape)\.py|media\/item\d+\.(?:glb|png|wav))$/u);
+      assert.match(name,/^(?:README\.md|performance\.json|(?:private-scene|performance|build_landscape|return_cameras)\.py|media\/item\d+\.(?:glb|png|wav))$/u);
       assert.ok(!seen.has(name));
       seen.add(name);
       const content=await buffer(await promisify(zip.openReadStream.bind(zip))(entry));
@@ -141,6 +141,78 @@ test('ordinary Film stage exports a self-contained Blender shoot without requiri
     assert.ok(bytes.equals(await readFile(file)));
     await rename(kit,join(tmp,'Aside'));
     await relocate(bytes,'Portable');
+  });
+  await t.test('review a real camera return on the phone, keep the middle move, and open that new version in Blender',
+    {skip:!chrome||!executable},async()=>{
+    const bytes=await readFile(join(tmp,'Native','Cameras.json'));
+    check(bytes);
+    const item=JSON.parse(bytes);
+    assert.equal(item.format,'gamebrain.cameras.v1');
+    assert.deepEqual(item.shots.map(s=>s.length),[9,9,9]);
+    const page=await (await launch()).newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+    page.setDefaultTimeout(15000);
+    const [name,value]=cookie.split('=');
+    await page.context().addCookies([{name,value,url:origin}]);
+    const errors=[],requests=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{if(r.method()==='POST')requests.push(r.url());});
+    const node=k=>page.locator('[data-fs-'+k+']');
+    const tap=k=>node(k).tap();
+    await page.goto(entry);
+    await node('blender').locator('summary').tap();
+    await page.waitForSelector('[data-fs-load-cameras]:enabled');
+    const load=buffer=>node('load-cameras').setInputFiles({buffer,name:'move.json',mimeType:'application/json'});
+    await load(Buffer.from(JSON.stringify({...item,source:'0'.repeat(64)})));
+    await node('error').filter({hasText:/another saved scene/}).waitFor();
+    assert.ok(await node('camera-audition').isHidden());
+    await load(bytes);
+    await node('camera-audition').waitFor();
+    await tap('test-all');
+    await tap('jump="1"');
+    await tap('test-shot');
+    assert.equal(await node('accept-cameras').innerText(),'Use 1 camera');
+    await tap('next');
+    const clock=await node('clock').innerText();
+    await tap('alternate');
+    assert.match(await node('visible-camera').innerText(),/Saved/);
+    assert.equal(await node('clock').innerText(),clock);
+    await tap('alternate');
+    assert.match(await node('visible-camera').innerText(),/Blender/);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.equal(requests.length,0);
+    await tap('accept-cameras');
+    await node('blender-track').waitFor();
+    assert.ok(await node('shot="lens"').isHidden());
+    await tap('plus');
+    assert.match(await node('clock').innerText(),/28/);
+    await tap('undo');
+    await tap('next');await tap('next');
+    await tap('split');
+    assert.equal(await node('jump').count(),4);
+    await tap('undo');
+    await tap('restore-camera');
+    assert.ok(await node('shot="lens"').isVisible());
+    await tap('undo');
+    await tap('save');
+    await page.waitForURL(url=>!url.href.startsWith(entry));
+    const newer=page.url();
+    const saved=s.filmStage.open(p,take,newer.split('/').at(-1));
+    assert.deepEqual(saved.plan.shots[1].track,item.shots[1]);
+    assert.deepEqual({...saved.plan,shots:saved.plan.shots.map(({track,...r})=>r)},s.filmStage.open(p,take,id).plan);
+    assert.ok(!saved.plan.shots[0].track&&!saved.plan.shots[2].track);
+    assert.deepEqual(errors,[]);
+    const second=await post(newer+'?export=blender',{...field,format:'blend'});
+    assert.equal(second.status,200,second.ok?'':await second.text());
+    await relocate(Buffer.from(await second.arrayBuffer()),'Return');
+    const compare=JSON.parse(await readFile(join(tmp,'Return','Before.json')));
+    assert.notEqual(compare.source,item.source);
+    for(const [index,row] of item.shots[1].entries()){
+      const other=compare.shots[1][index];
+      const dot=row.slice(3,7).reduce((d,n,k)=>d+n*other[3+k],0);
+      assert.ok(Math.abs(1-Math.abs(dot))<.0001);
+      for(const k of [0,1,2,7,8,9])assert.ok(Math.abs(row[k]-other[k])<.0001);
+    }
+    await page.close();
   });
   assert.equal(s.filmStage.interactive(p,take,id).length,0);
 });
