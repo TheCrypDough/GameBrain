@@ -26,7 +26,7 @@ export async function compareMoments(context,fields,webBuilds,libraryFiles,check
   check(Object.keys(fields).length===4&&Object.hasOwn(matchups,mode)&&canCompareMoments(context));
   const entry=store.workflows.open(p,workflow);
   const cut=entry.plan.cut;
-  check(cut&&entry.plan.key==='intercut'&&cut.revision===currentId&&cut.game===snapshot&&snapshot===webBuildFingerprint(current.build));
+  check(cut&&entry.plan.key==='intercut'&&!entry.plan.playback&&cut.revision===currentId&&cut.game===snapshot&&snapshot===webBuildFingerprint(current.build));
   const desk=placementDesk(store,p,entry);
   if(desk.pairs[mode])return desk.pairs[mode].id;
   check(desk.available.includes(mode),'Choose an unused moment or edit a single version to replace existing footage.');

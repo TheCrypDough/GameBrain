@@ -357,8 +357,8 @@ job('takeover','Film','film-stage','playable film interactive cinema decision ch
   'Try both actions after watching the opening and after skipping it. Can you tell what changed?',insideJobs);
 job('intercut','Film','levels','cutscene interactive cutaway trigger cutscenes scene interruption',
   'Choose when to cut from play to film','cinematics-editorial-lead',
-  'Compare two events A and B for one scene. Give a reason to cut or keep playing.',
-  'Try the next action after watching and skipping. Can the same character still use it?',intercutJobs);
+  'A and B are player actions that could trigger the same scene. Name the action in your reasoning.',
+  'Skip is a playback button. Can the player act after watching or skipping?',intercutJobs);
 
 job('board','Film','content/storyboards','movie short film storyboard storyboarding animatic video cutaways editing directing shot list film director',
   'Storyboard a short film','cinematics-editorial-lead',

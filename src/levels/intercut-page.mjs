@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {placementQuestion} from './placement-note.mjs';
 import {webBuildFingerprint} from '../web-build.mjs';
 
 const choices=['A','B'];
@@ -35,6 +36,41 @@ export function intercutForm(settings,e,clipOptions,clipPreview){
 
 const matchNames={both:'A and B',first:'Saved game and A',second:'Saved game and B'};
 
+function discuss(view,mode,pair,e){
+  return `<details class="ws-playback">
+    <summary>Ask the crew about this result</summary>
+    <form method="post" data-moment-note data-parent="${view.id}" data-request-id="${randomUUID()}" data-comparison="${pair.id}">
+      <label>Your private notes<textarea readonly data-words rows="3" dir="auto">${e(pair.observations)}</textarea></label>
+      <button type="button" data-use>Use selected words</button>
+      <button type="button" data-clear hidden>Remove excerpt</button>
+      <p>Highlight up to 240 characters or leave the excerpt empty.</p>
+      <strong>The crew will see</strong>
+      <p>${e(placementQuestion(mode,pair))}</p>
+      <blockquote data-quote dir="auto">No excerpt selected.</blockquote>
+      <label>Your question<input name="question" required maxlength="120" value="What does a player still need to know if they skip the scene?"></label>
+      <p>The earlier brief and assignments carry forward. The video, unselected notes and previous replies stay here.</p>
+      <button class="ws-main" type="submit">Prepare a new discussion</button>
+      <p role="status"></p>
+    </form>
+  </details>`;
+}
+
+function playbackPanel(base,view,e){
+  const note=view.playback;
+  return `<div id="crew-playback" class="ws-match">
+    <h2>Your playthrough</h2>
+    <p><strong>${e(note.decision)}</strong></p>
+    ${note.quote?`<blockquote dir="auto">${e(note.quote)}</blockquote>`:''}
+    <p dir="auto">${e(note.question)}</p>
+    <div class="ws-line">
+      ${view.revised?'':`<a href="${base}/canvas?studioWork=workflow.${view.id}#handoff" class="ws-main">Review crew handoff →</a>`}
+      <a href="${base}/comparisons/${note.comparison}">Play both again</a>
+      <a href="${base}/workspace/${note.workflow}#play-moments">Original discussion</a>
+    </div>
+    ${view.replies.length?'':'<p>Review the message and models in Canvas before sending.</p>'}
+  </div>`;
+}
+
 function pairPanel(base,view,e){
   const desk=view.desk;
   if(!desk)return '';
@@ -42,7 +78,8 @@ function pairPanel(base,view,e){
   const saved=Object.entries(pairs).map(([mode,pair])=>{
     const pick={baseline:mode==='both'?'A':'Saved game',candidate:mode==='first'?'A':'B',equivalent:'Equivalent',inconclusive:'Needs another check'};
     return `<div class="ws-cut-pick"><a href="${base}/comparisons/${pair.id}">Play ${matchNames[mode]} →</a>
-      ${pair.verdict?`<p><strong>Your verdict · ${pick[pair.verdict]}</strong> ${e(pair.observations??'')}</p>`:''}</div>`;
+      ${pair.verdict?`<p><strong>Your verdict · ${pick[pair.verdict]}</strong> ${e(pair.observations??'')}</p>
+        ${view.revised?'':discuss(view,mode,pair,e)}`:''}</div>`;
   }).join('');
   return `<div class="ws-match" id="play-moments">
     <h2>Compare in play</h2>
@@ -59,12 +96,19 @@ function pairPanel(base,view,e){
   </div>`;
 }
 
+function priorChoice(before,voice,e){
+  const old=before.voices.find(v=>v.role===voice.role);
+  if(!old)return '';
+  return `<br><span class="ws-caption">Before your follow-up · ${e(old.moment)} → ${e(voice.moment)}</span>`;
+}
+
 function responses(view,e,canCorrect){
   if(!view.replies.length)return '';
-  return view.replies.map(({voices},index)=>`<details${index===0?' open':''}>
+  return view.replies.map(({voices,exact},index)=>`<details${index===0?' open':''}>
     <summary>${index===0?'Latest recommendations':'Earlier recommendations'} · ${voices.length}</summary>
     <p class="ws-cut-tally">${[...choices,'Neither'].map(k=>k+' · '+voices.filter(v=>v.moment===k).length).join(' ')}</p>
     ${voices.map(v=>`<p><strong>${e(v.name)} · ${e(v.moment)}</strong><br>${e(v.reason)}
+      ${exact&&view.prior?priorChoice(view.prior,v,e):''}
       ${v.detail?`<br><strong>${e(v.craft)}</strong> · ${e(v.detail)}`:''}
       ${canCorrect?`<button type="button" class="quiet ws-cut-reply" data-correct-task="${v.task}" data-correct-stamp="${v.stamp}" data-correct-author="${e(v.name)}" data-correct-quote="${e(v.reason)}">Question this assumption</button>`:''}</p>`).join('')}
     </details>`).join('');
@@ -76,8 +120,8 @@ export function intercutPanel(base,view,e,canCorrect=false){
     <strong>Where would you give up control?</strong>
     <p>Try either moment in the editor or keep playing without a new scene. The choice is yours.</p>
     <div class="ws-cut-choices">${choices.map(k=>`<a data-cut-try="${k}" href="${target(base,view,k)}"><strong>${k}</strong> ${e(view.options[k].label)} →</a>`).join('')}</div>
-    ${pairPanel(base,view,e)}
-    ${view.replies.length?'<p class="ws-caption">The crew worked from the description and event labels. Check their assumptions against the video.</p>':''}
+    ${view.playback?playbackPanel(base,view,e):pairPanel(base,view,e)}
+    ${view.replies.length?'<p class="ws-caption">The crew worked from your brief. Check their assumptions against the video.</p>':''}
     ${view.replies.length?`<p class="ws-cut-basis" dir="auto">${e(view.brief)}</p>`:''}
     ${responses(view,e,canCorrect)}
     <p><a href="${base}/canvas?revision=${view.revision}">Play the saved version unchanged</a></p>

@@ -36,6 +36,8 @@ import {sceneAssignment} from '../scene-assignment.mjs';
 import {specialistMessageLimit} from '../specialist-conversations.mjs';
 import {encounterPlan,encounterLinks} from '../figure/inside-roles.mjs';
 import {reviewQuestions} from '../review-questions.mjs';
+import {placementReader} from '../levels/moment-store.mjs';
+import {playbackLine,playbackNote} from '../levels/placement-note.mjs';
 import {briefLimit,leads,suggest} from './suggest.mjs';
 import {workflows} from './workflows.mjs';
 import {earlierCelJob,targetLine,validTarget} from '../cels/target.mjs';
@@ -124,7 +126,7 @@ function sharedInstructions(plan){
 function draft(plan){
   const {goal,brief,test,jobs}=plan;
   return reviewQuestions([brief,plan.castGuide&&storyLine(plan.castGuide),targetLine(plan.timing),...(plan.directions??[]).map(sharedLine),...(plan.inputs??[]).map(passage),...sharedInstructions(plan),
-    plan.correction&&prefix+plan.correction.text,omitLine(plan.correction?.omit),goal,test].filter(Boolean),
+    plan.playback&&playbackLine(plan.playback),plan.correction&&prefix+plan.correction.text,omitLine(plan.correction?.omit),goal,test].filter(Boolean),
     Object.fromEntries(jobs.map(([id,work])=>[id,findSpecialist(id).name+' · '+work])));
 }
 
@@ -203,6 +205,7 @@ function definition(data){
 }
 
 export function projectWorkflows(db,write,project,revision,insertRevision){
+  const placements=placementReader(db);
   const {link,...lineups}=crewLineups(db,write,project);
   const staff=staffing(db,write,project,lineups);
   const collaborations=crewCollaborations(db,write,staff,save);
@@ -396,6 +399,22 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
       if(body.plan?.key==='correct'){
         check(!Object.hasOwn(body,'stage')&&!cinema,'Save the correction separately from the lineup.');
         plan=correct(p,parent,body.plan,prior);
+      }else if(body.plan?.key==='placement-review'){
+        fields(body.plan,'key','comparison','start','end','question');
+        check(parent&&!Object.hasOwn(body,'stage')&&!cinema&&!joining,'Use a saved film placement comparison.');
+        const original=open(p,parent);
+        check(!original.revised||prior,changeMessage,409);
+        const playback=playbackNote(original,placements(p,original).pairs,body.plan);
+        // A later meeting must never rewrite the baseline of this comparison.
+        if(prior){
+          const earlier=JSON.parse(prior.definition).playback?.earlier;
+          if(earlier)playback.earlier=earlier;
+        }else{
+          const earlier=details(p,parent).threads.find(row=>row.sameMoments&&row.tasks.some(t=>t.contribution));
+          if(earlier)playback.earlier={mission:earlier.mission,stamps:earlier.tasks.filter(t=>t.contribution).map(draftStamp)};
+        }
+        plan={...original.plan,playback};
+        check(draft(plan).question.length<=specialistMessageLimit,'Shorten the question or choose a shorter excerpt.');
       }else if(body.plan?.key==='follow-meeting'){
         check(!Object.hasOwn(body,'stage'),'Save a follow-up outside the production lineup.');
         plan=followMeeting(p,parent,body.plan,prior);
@@ -658,6 +677,7 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
         const one=assignment(entry.plan,row.subject.slice(subject.length+1));
         if(row.submitted?.replaceAll('\r\n','\n')===draft(one).question)row.sameOptions=true;
       }
+      if(verify&&entry.plan.key==='intercut')row.sameMoments=true;
       delete row.subject;
       delete row.submitted;
       const rows=row.mission?tasks.all(row.mission):[];
@@ -785,7 +805,7 @@ export const workflowReview={
       link:'/workspace/'+id,reopen:'Return to this workflow',
       assembly:[goal,...(routes?['Main can recommend one of these makers for the next step.',
         ...nextJobs.map(([id,task])=>findSpecialist(id).name+' · '+task)]:[]),...sharedInstructions(plan),[lead,...review.crew].filter(Boolean).map(r=>findSpecialist(r).name).join(' → '),...steps,test],
-      disclosure:(plan.correction?.omit?'The wording check applies to structured specialist drafts on this unchanged request. It excludes lead directions, ordinary chat and edited messages. ':'')+(plan.correction?'All recipients see your correction. The linked reply stays private. ':'')+(plan.directions?'All recipients see the chosen project decisions and outcomes. Reasons stay private. ':'')+(plan.locks?'All recipients see the creator’s fixed fields. Keep this message to preserve them. ':'')+(sequence?'The lead sees the complete request. In order, the team shares only the listed draft fields alongside the brief and lead assignments. A reply can repeat earlier details. Separate replies omit these connections. Review every recipient and model.':
+      disclosure:(plan.playback?'All recipients see the verdict, your question and any selected words alongside the brief. ':'')+(plan.correction?.omit?'The wording check applies to structured specialist drafts on this unchanged request. It excludes lead directions, ordinary chat and edited messages. ':'')+(plan.correction?'All recipients see your correction. The linked reply stays private. ':'')+(plan.directions?'All recipients see the chosen project decisions and outcomes. Reasons stay private. ':'')+(plan.locks?'All recipients see the creator’s fixed fields. Keep this message to preserve them. ':'')+(sequence?'The lead sees the complete request. In order, the team shares only the listed draft fields alongside the brief and lead assignments. A reply can repeat earlier details. Separate replies omit these connections. Review every recipient and model.':
         plan.inputs?'The selected proposal fields are shared with every recipient. Check the message before sending. Unselected replies and private decisions stay here.':
         plan.key==='edit-round'?'Each person gets the same goal, controls and choices. Replies are independent. Check each recipient and model before sending.':
         !lead?'This draft includes the request, shared instructions and one assignment. Earlier replies and private decisions stay in the workflow. Check the recipient and model before sending.':

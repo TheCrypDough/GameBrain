@@ -657,6 +657,139 @@ test('play both placements from a crew discussion and return with the actual ver
   assert.ok((await desk.innerText()).includes('I knew to accept the offer.'));
 });
 
+test('send only chosen words from the placement verdict to the same six specialists',async t=>{
+  const {store,project,other,id,get,route,post,fields,base,send}=await placementRoom(t);
+  const ab=(await post(route(id),fields)).split('/').at(-1);
+  const w=store.workflows,original=w.open(project,fields.workflow);
+  const ask={key:'placement-review',comparison:ab,start:0,end:0,question:'Would Skip conceal the lamp?'};
+  const input={parent:original.id,request:randomUUID(),plan:ask};
+  assert.throws(()=>w.save(project,input),{status:409});
+  const line='I lost track of the lamp after Skip.';
+  const observations='Private sentence. '+line+' Hide the last note.';
+  const start=observations.indexOf(line),end=start+line.length;
+  store.comparisons.review(project,ab,{verdict:'baseline',observations});
+  assert.throws(()=>w.save(other,input),{status:404});
+  for(const change of [{start:5},{end:300},{end:-1},{start:-1},{question:' '},{quote:'invented'},{comparison:randomUUID()}])
+    assert.throws(()=>w.save(project,{...input,plan:{...ask,...change}}));
+  const silent=w.save(project,input);
+  assert.ok(!JSON.stringify(silent.plan).includes(line));
+  const selected={...input,request:randomUUID(),plan:{...ask,start,end}};
+  const child=w.save(project,selected);
+  assert.equal(w.save(project,selected).id,child.id);
+  assert.throws(()=>w.save(project,{...selected,plan:ask}),{status:409});
+  assert.deepEqual(child.plan.sequence,original.plan.sequence);
+  assert.equal(child.parent,original.id);
+  assert.deepEqual(child.plan.cut,original.plan.cut);
+  assert.throws(()=>w.save(project,{...input,request:randomUUID(),parent:child.id}),{status:409});
+  const {studioWorkReview}=await import('../src/creative-review.mjs');
+  const subject='workflow.'+child.id;
+  const review=studioWorkReview(store,project,subject);
+  assert.ok(review.question.length<=1600);
+  assert.equal(review.crew.length,6);
+  assert.equal(review.lead,'cinematics-editorial-lead');
+  assert.ok(review.parts.shared.includes('Creator compared A and B · Prefer A'));
+  for(const shared of [review.question,...review.crew.map((_,i)=>studioWorkReview(store,project,subject+'.J'+(i+1)).question)]){
+    assert.ok(shared.includes(line));
+    assert.ok(shared.includes(ask.question));
+    for(const hidden of ['Private sentence','Hide the last note',fields.workflow,ab,project,fields.snapshot,get(id).id])
+      assert.ok(!shared.includes(hidden),hidden);
+  }
+  const page=await (await send(base+'/workspace/'+child.id)).text();
+  assert.ok(page.includes('id="crew-playback"'));
+  assert.ok(!page.includes('Private sentence'));
+  assert.ok(!page.includes('Hide the last note'));
+  assert.equal((await send(route(id),{...fields,workflow:child.id})).status,409);
+  assert.equal(store.missions.list(project,20).length,0);
+});
+
+test('crew recommendations keep their original reference even after more meetings',async t=>{
+  const {store,project:p,post,route,fields,id,send,base}=await placementRoom(t);
+  const {studioWorkReview}=await import('../src/creative-review.mjs');
+  const {missions,workflows:w}=store;
+  const comparison=(await post(route(id),fields)).split('/').at(-1);
+  store.comparisons.review(p,comparison,{verdict:'candidate',observations:'Lost the lamp. Keep this thought private.'});
+  const request={parent:fields.workflow,request:randomUUID(),plan:{key:'placement-review',
+    comparison,start:0,end:14,question:'Would a marker help?'}};
+  let moment;
+  const messages=[];
+  const backend={provider:'ollama',model:'fixture',async installedDigest(){return 'a'.repeat(64)},
+    async complete({messages:input,format}){
+      messages.push(input[1].content);
+      const facts={...Object.fromEntries(w.open(p,fields.workflow).plan.jobs),
+        check:'Look for the lamp.',handoff:'Can the next player see the lamp?',moment,reason:'Keep the dock in view.',action:'Choose a role.',reveal:'The lamp goes dark.',
+        cut:'Stay on the pier.',memory:'The captain is on the dock.',rejoin:'Point to the captain.',risk:'The dock may be hard to find.'};
+      const answers=Object.fromEntries(format.required.map(k=>[k,facts[k]]));
+      return {complete:true,message:{role:'assistant',content:JSON.stringify(answers)}};
+    }};
+  const runner=createProductionRunner({openBot:{async listAgents(){return []}},
+    localText:createLocalTextRunner({jobs:store.ollamaJobs,backend})});
+  const worker=createMissionWorker({missions,runner,interval:0});
+  async function discuss(key,pick){
+    moment=pick;
+    const subject='workflow.'+key,review=studioWorkReview(store,p,subject);
+    const mission=missions.draftCanvasQuestion(p,{kind:'direct',scopeId:missions.scope(p).id,requestId:randomUUID(),
+      roleIds:review.crew,handoffLead:review.lead,studioWork:subject,reviewDraft:review,question:review.question},
+      (a,i)=>runner.validateTask(a,i));
+    missions.authorize(p,mission,'mission',missions.details(p,mission).reviewKey);
+    for(let i=0;i<21&&await worker.tick();i++)await runner.stop();
+    const thread=w.details(p,key).threads[0];
+    assert.ok(thread.connected?.jobs&&thread.tasks.every(t=>t.state==='completed'),JSON.stringify(missions.details(p,mission).tasks.map(t=>[t.run_state,t.last_error])));
+    return mission;
+  }
+  try{
+    const first=await discuss(fields.workflow,'A');
+    const child=w.save(p,request);
+    assert.equal(child.plan.playback.earlier.mission,first);
+    await discuss(fields.workflow,'Neither');
+    assert.equal(w.save(p,request).id,child.id);
+    messages.length=0;
+    await discuss(child.id,'B');
+    assert.ok(messages.length>=6);
+    for(const message of messages){
+      assert.match(message,/Lost the lamp\./u);
+      assert.doesNotMatch(message,/Keep this thought|private-footage|Hidden <name>/iu);
+    }
+    const page=await (await send(base+'/workspace/'+child.id)).text();
+    assert.equal(page.split('Before your follow-up · A → B').length,7);
+    assert.ok(!page.includes('Before your follow-up · Neither'));
+  }finally{await worker.stop();await runner.stop();}
+});
+
+test('select one excerpt on a phone and prepare a private follow-up without sending it',live,async t=>{
+  const {store,project,open,post,id,route,url,fields}=await placementRoom(t,true);
+  const pair=(await post(route(id),fields)).split('/').at(-1);
+  const text='The lamp made the choice clear.';
+  store.comparisons.review(project,pair,{verdict:'candidate',observations:text+' Private ending.'});
+  const {page}=await open(id,true,['--enable-unsafe-swiftshader']);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(new URL(url+'#play-moments',page.url()).href);
+  await page.getByText('Ask the crew about this result').tap();
+  const form=page.locator('[data-moment-note]');
+  const words=form.locator('[data-words]');
+  const choose=async()=>{
+    await words.evaluate((el,length)=>{el.focus();el.setSelectionRange(0,length)},text.length);
+    await form.locator('[data-use]').tap();
+    assert.equal(await form.locator('[data-quote]').innerText(),text);
+  };
+  await choose();
+  await form.locator('[data-clear]').tap();
+  assert.match(await form.locator('[data-quote]').innerText(),/No excerpt/);
+  await choose();
+  await form.locator('[name=question]').fill('Should the lamp stay visible after Skip?');
+  await form.locator('[type=submit]').tap();
+  const desk=page.locator('#crew-playback');
+  await desk.waitFor();
+  assert.match(await desk.innerText(),/Prefer B/);
+  assert.ok((await desk.innerText()).includes(text));
+  assert.ok(!(await page.locator('body').innerText()).includes('Private ending'));
+  assert.ok(await page.evaluate(()=>window.innerWidth>=window.document.documentElement.scrollWidth));
+  await desk.getByText('Review crew handoff').tap();
+  await page.waitForURL('**/canvas?studioWork=workflow.*#handoff');
+  assert.equal(store.missions.list(project,20).length,0);
+  assert.deepEqual(errors,[]);
+});
+
 test('a cut discussion binds two events to one saved game and scene, with the player in control',async t=>{
   const {store,project,other,send,route,get,id,cut,bad,clip0,post,pin,root}=await levelMovie(t,false);
   const snapshot=webBuildFingerprint(get(cut));
