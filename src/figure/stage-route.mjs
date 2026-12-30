@@ -42,6 +42,16 @@ async function speech(p,board,{request,response,store,query,formData,check,reply
   return reply(response,{version:saved.versionId,speech:!!store.filmStage.articulation(p,saved.versionId),label:take.title+' · '+selected.voice});
 }
 
+// Used for private navigation only. Leave the selected text and approvals
+// out of player settings, public builds and briefs sent to a crew.
+function sources(store,p,board){
+  const origin=board&&store.chapterFilms.origin(p,board,1);
+  if(!origin)return;
+  const {choice,script}=origin;
+  const pin=choice?store.storyLab.open(p,choice.take).passage:origin.standalone?null:origin;
+  return {script,choice,pin};
+}
+
 export async function serveFilmStage([,p,take,id,inside],tools){
   const {request,response,store,query,formData,page,render,reply,filmPrinter,libraryFiles,check}=tools;
   const project=store.project(p),shots=store.filmStage;
@@ -73,7 +83,8 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     const settings=team?.settings??previous?.settings??firstPlay(record.plan);
     if(table){settings.slot=table.slot;settings.talk=table.talk;}
     if(matching)settings.talk={...castChoices[0].words,gate:'none'};
-    return page(response,tools.insidePage({base,url,record,pack,team:team??buildTeam(previous),settings,castChoices,speaker,
+    const source=sources(store,p,shots.boardFor(p,id)?.board);
+    return page(response,tools.insidePage({base,url,record,source,pack,team:team??buildTeam(previous),settings,castChoices,speaker,
       lines:team?.lines??previous?.lines,tableId:table?.id}));
   }
   let lead=record?.cast[0]??(take?shots.performer(p,take):shots.standIn('a'));
@@ -168,7 +179,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     const locations=store.landscapes.history(p).rows.map(row=>store.landscapes.open(p,row.id));
     if(plan.site&&!locations.some(v=>v.id===plan.site.id))locations.unshift(store.landscapes.open(p,plan.site.id));
     const sites=locations.map(({id,title,version,data})=>({id,title,version,site:siteFor({id,data})}));
-    return page(response,render({project,lead,record,reference,plan,panel,match,recent,guest,
+    return page(response,render({project,lead,record,reference,source:sources(store,p,reference?.board),plan,panel,match,recent,guest,
       script:reference?store.screenplays.dialogue(p,reference.board):null,
       plays:record&&reference?store.screenplays.stagePlays(p,reference.board,store.storyLab):null,team,models,start,standby,sites,
       recordable:!!libraryFiles?.retainRecording,

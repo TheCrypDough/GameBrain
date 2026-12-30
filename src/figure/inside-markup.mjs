@@ -1,3 +1,4 @@
+import {sourceLinks} from './stage-board-page.mjs';
 import {invitation,privateCredits} from './inside-crew-page.mjs';
 import {displayClock,reactions,sides} from './inside-rules.mjs';
 import {stageTime} from './stage.mjs';
@@ -183,14 +184,14 @@ function packagePanel(base,url,scene,pack,e){
   </details>`;
 }
 
-export function insideContent({base,url,record,settings,pack,team,castChoices=[],speaker,lines,tableId},e){
+export function insideContent({base,url,record,source,settings,pack,team,castChoices=[],speaker,lines,tableId},e){
   const {id,cast,plan}=record;
   const clock=stageTime(plan);
   const spec={source:url,base,figures:cast.map(r=>r.data),plan,settings,team,castChoices,speaker,lines,tableId};
   return `<section class="ip ip-studio" data-ip-editor data-ip="${e(JSON.stringify(spec))}">
     <header class="ip-top">
       <div><a href="${url}/${id}">← Film stage · Scene ${record.number}</a>
-        <h1>Make it playable</h1></div>
+        <h1>Make it playable</h1>${sourceLinks(base,source)}</div>
       <div class="ip-files">
         <button data-ip-crew>Direct with crew</button>
         <button data-ip-open>Open choices</button>

@@ -1,4 +1,5 @@
 import {StudioError} from '../studio-fields.mjs';
+import {boardStages,stageTiming} from '../figure/stage-board.mjs';
 import {passageEditions} from './edition-links.mjs';
 
 // One approval and one exact occurrence. Never join two selections because
@@ -8,7 +9,7 @@ export function passageProgress(db,p,revision,selection,{manuscript,storyLab,sto
   if(pin.revision!==revision)throw new StudioError('Choose the passage in its original chapter.',404);
   const {history,latest,body}=manuscript.open(p,revision);
   const {takes,boards:direct}=manuscript.adaptations(p,selection);
-  const boards=new Map(),prints=new Map(),scenes=[];
+  const boards=new Map(),prints=new Map(),stages=new Map(),scenes=[];
   const readBoard=db.prepare(`SELECT s.version,json_extract(s.content,'$.title') AS title,
       (SELECT json_extract(original.content,'$.title') FROM storyboard_version original
         WHERE original.storyboard_id=b.id AND original.version=1) AS originalTitle
@@ -23,6 +24,17 @@ export function passageProgress(db,p,revision,selection,{manuscript,storyLab,sto
     if(!row)return;
     const item={...row,id,scene:scene&&{id:scene.id,title:scene.title,version:scene.version,current:scene.current},review,arm,timed,printed:0,pinned:0};
     if(timed){
+      const origin=chapterFilms.origin(p,id,1);
+      if(origin?.frames){
+        item.stageKey=stageTiming(id,origin.frames).key;
+        item.script=origin.script;
+        item.stages=boardStages(db,p,id).map(({version_id,pinned,...s})=>{
+          const label=(s.title||row.originalTitle)+' · Scene '+s.number;
+          stages.set(s.id,{take:s.take,label,scene,review});
+          if(version_id)prints.set(version_id,{label,scene,review});
+          return {...s,label,print:!version_id?'':pinned?'Pinned film':'Film unpinned'};
+        });
+      }
       for(const pass of reels.iterate(p,id)){
         item.printed++;
         item.pinned+=pass.pinned;
@@ -54,7 +66,7 @@ export function passageProgress(db,p,revision,selection,{manuscript,storyLab,sto
     }
     scenes.push(row);
   }
-  const editions=passageEditions(db,p,scenes,boards,prints,storyMovies);
+  const editions=passageEditions(db,p,scenes,boards,prints,storyMovies,stages);
   return {pin,line:body.slice(0,pin.start).split('\n').length,latest,latestVersion:history[0].version,
     films,scenes,editions,scripts:screenplays.uses(p,pin)};
 }
