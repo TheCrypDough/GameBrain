@@ -1,4 +1,6 @@
 .voice-audition { overflow-wrap:anywhere; }
+.audition-stages { padding:.6rem .9rem; border-left:2px solid #92d8c4; margin:.8rem 0 }
+.audition-stages a { display:block; padding:.5rem 0 }
 .voice-audition [hidden] { display:none; }
 .voice-audition :is(form,label,input,select,textarea,details,audio), .audition-layout > * { min-width:0; max-width:100%; }
 .voice-audition :is(button,a,summary) { min-height:44px; }

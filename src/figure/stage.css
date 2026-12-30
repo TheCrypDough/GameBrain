@@ -1,6 +1,15 @@
 .ac.film-stage .fs-mic { color:inherit; width:min(94vw,620px); max-width:none; margin:auto; max-height:94dvh; background:#141b19; border:1px solid #445852; padding:0; border-radius:12px }
 .ac.film-stage .fs-mic::backdrop { background:#020807db }
 .ac.film-stage .fs-mic-body { padding:clamp(14px,3vw,22px) }
+.film-stage .fs-dialogue { margin:.65rem 0; padding:.5rem .7rem; border-left:2px solid #83d6c1; background:#192220; min-width:0; overflow-wrap:anywhere }
+.film-stage .fs-dialogue :is(label,select) { min-width:0; width:100%; max-width:100%; text-overflow:ellipsis }
+.film-stage .fs-dialogue summary { color:#b8ffe9; cursor:pointer; padding:.45rem 0 }
+.film-stage .fs-dialogue :is(p,blockquote) { margin:.65rem 0; line-height:1.45 }
+.film-stage .fs-dialogue .fs-row { display:flex; flex-wrap:wrap; gap:.65rem; align-items:center }
+.film-stage .fs-dialogue [data-fs-line-span] { color:#ffd697; font-size:.92rem }
+.film-stage .fs-dialogue [data-fs-line-use] { width:100%; white-space:normal }
+.film-stage :is(.fs-dialogue [hidden],.fs-prompt[hidden]) { display:none!important }
+.film-stage .fs-prompt { font-size:clamp(1.05rem,2vw,1.38rem); line-height:1.42; margin:.5rem 0; overflow-wrap:anywhere }
 .ac.film-stage .fs-mic h2 { margin-top:0; overflow-wrap:anywhere }
 .ac.film-stage .fs-mic canvas { display:block; background:#080b0b; max-height:36dvh; margin:auto }
 .ac.film-stage .fs-mic .fs-mic-meter { display:flex; gap:10px; align-items:center; margin-block:8px; font-variant-numeric:tabular-nums }

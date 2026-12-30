@@ -30,7 +30,99 @@ function waveform(canvas,clock,sound,slot,sources){
   for(const shot of clock.shots)c.fillRect(shot.start*w,0,2,92);
 }
 
-export function voiceDesk({url,base,el,all,state,seek,tab,change,refresh,hear,release,pause}){
+function dialogueDesk({el,base,request,loading,place,state}){
+  const panel=el('dialogue');
+  if(!panel)return {sync(){},entry(){return false}};
+  const sheet=JSON.parse(panel.dataset.fsDialogue);
+  const lines=el('lines-list'),copy=el('line-copy'),invite=el('line-invite'),takes=el('line-choice');
+  const use=el('line-use'),review=el('line-review'),status=el('line-state'),timing=el('line-span');
+  const url=base+'/film-stage?speech='+sheet.board;
+  const studio=base+'/content/voice/auditions';
+  const selected=()=>sheet.lines[lines.selectedIndex];
+  const take=()=>selected()?.takes.find(t=>t.job===takes.value);
+  const report=message=>{status.textContent=message};
+  for(const [i,item] of sheet.lines.entries()){
+    lines.add(new Option((i+1)+'. '+item.name+' · '+item.text.slice(0,54).toWellFormed(),item.cue));
+  }
+  function sync(){
+    const info=state(),t=take();
+    el('line-update').disabled=!!info.busy;
+    use.disabled=!!info.busy;
+    timing.hidden=use.hidden=review.hidden=!t;
+    if(!t)return;
+    review.href=studio+'/'+t.mission;
+    const frames=info.clock.frames-info.frame;
+    const target=info.side.toUpperCase();
+    const prior=info.plan.sound?.[info.side];
+    const same=!!prior&&t.pin===prior.version;
+    const which=same?'Move '+target+'’s line':prior?'Replace '+target+'’s line':'Place on '+target;
+    const set=same&&prior.at===info.frame;
+    use.disabled=!!info.busy||set;
+    use.textContent=set?'On '+target+' at frame '+(info.frame+1):which+' at frame '+(info.frame+1)+(t.pin?'':' and pin');
+    timing.textContent=(frames/24).toFixed(2)+' s left · '+(t.ms/1000).toFixed(2)+' s of speech'+
+      (t.ms*24>frames*1000?' · The ending will be cut off. Move earlier or lengthen the shot.':'');
+  }
+  function display(job){
+    const line=selected();
+    copy.textContent=line.name+' · '+line.text;
+    invite.hidden=!line.canRead;
+    if(line.canRead)invite.href=studio+'?scriptCue='+line.cue;
+    else invite.removeAttribute('href');
+    takes.replaceChildren();
+    for(const [i,t] of line.takes.entries()){
+      takes.add(new Option((i+1)+'. Take '+t.pick+' · '+t.voice+' · '+t.pace+' · '+(t.ms/1000).toFixed(2)+' s',t.job));
+    }
+    el('line-choices').hidden=!takes.options.length;
+    if(job)takes.value=job;
+    report(!line.canRead?'Use the recording booth for this line.':!takes.options.length?
+      'Record against picture below or run an audition, then check for readings.':'');
+    sync();
+  }
+  lines.onchange=()=>display();
+  takes.onchange=()=>{report('');sync();};
+  el('line-update').onclick=async()=>{
+    if(state().busy)return;
+    try{
+      const current=take()?.job;
+      const fresh=await loading(()=>request(url+(current?'&reading='+current:'')));
+      sheet.lines=fresh.lines;
+      display(selected().takes.some(v=>v.job===current)?current:undefined);
+      if(take())report('Latest readings first. Choose one for the selected performer.');
+    }catch(error){report(error.message)}
+  };
+  use.onclick=async()=>{
+    const t=take(),{frame,side,busy}=state();
+    if(!t||busy||!panel.open)return;
+    const cue=lines.value;
+    report('Checking this take…');
+    try{
+      const {label,version}=await loading(()=>request(url,{cue,job:t.job}));
+      t.pin=version;
+      if(!place(side,frame,label,version))throw Error('The take is pinned. Select it under Voice take.');
+      report('Take '+t.pick+' placed. Play the line, then save the scene to keep it.');
+    }catch(error){report(error.message)}
+  };
+  display();
+  async function entry(){
+    if(!/^#reading-[0-9a-f]{64}$/u.test(location.hash))return false;
+    const job=location.hash.slice(9);
+    if(!sheet.lines.some(v=>v.takes.some(t=>t.job===job))){
+      try{sheet.lines=(await loading(()=>request(url+'&reading='+job))).lines;}
+      catch{/* Reopen a withdrawn board using its own source links. */}
+    }
+    const line=sheet.lines.find(v=>v.takes.some(t=>t.job===job));
+    panel.open=true;
+    if(line){lines.value=line.cue;display(job);}
+    else{
+      takes.selectedIndex=-1;sync();
+      report('That reading is unavailable here. Check its production board and audition.');
+    }
+    return true;
+  }
+  return {sync,entry};
+}
+
+export function voiceDesk({url,base,request,loading,el,all,state,seek,tab,change,refresh,hear,release,pause}){
   const player=listener(url,refresh);
   let side='a',before,after,previous,previousSide;
   const here=()=>state().plan.sound?.[side];
@@ -40,6 +132,7 @@ export function voiceDesk({url,base,el,all,state,seek,tab,change,refresh,hear,re
   function sync(){
     const {plan,partner,clock,frame,lead,busy}=state(),{sound}=plan;
     if(!partner)side='a';
+    dialogue.sync();
     const mixed=player.needed(sound,clock.frames,plan.balance,plan.cues);
     const v=sound?.[side],take=record();
     const problem=player.message();
@@ -145,17 +238,23 @@ export function voiceDesk({url,base,el,all,state,seek,tab,change,refresh,hear,re
     const n=here().at;
     hear(n,Math.min(n+lengthOf(here(),record()),state().clock.frames));
   };
+  function place(role,start,label,id){
+    const select=el('line');
+    if(![...select.options].some(o=>o.value===id))select.add(new Option(label+' · Voice take',id));
+    change(({plan})=>{
+      const prior=plan.sound?.[role];
+      if(prior?.version===id)prior.at=start;
+      else (plan.sound??={})[role]=voiceFor(id,start);
+    });
+    const line=state().plan.sound?.[role];
+    return line?.version===id&&line.at===start;
+  }
+  const dialogue=dialogueDesk({el,base,request,loading,place,state:()=>({...state(),side})});
   const booth=recordingBooth({el,base,pause,redraw:refresh,
     state:()=>{
       const info=state();
       return {...info,side,actor:(side==='a'?info.lead:info.partner).data.name};
     },
-    keep:(role,start,label,id)=>{
-      const select=el('line');
-      if(![...select.options].some(o=>o.value===id))select.add(new Option(label+' · Voice take',id));
-      change(({plan})=>{(plan.sound??={})[role]=voiceFor(id,start);});
-      const line=state().plan.sound?.[role];
-      return line?.version===id&&line.at===start;
-    }});
-  return {...player,sync,pending:booth.pending};
+    keep:place});
+  return {...player,sync,entry:dialogue.entry,pending:booth.pending};
 }

@@ -80,6 +80,9 @@ export function recordingBooth({el,base,state,pause,redraw,keep}){
     role=side;start=frame;end=clock.frames;
     title.value=actor.slice(0,66)+' · frame '+(start+1);
     el('reader').textContent=role.toUpperCase()+' · '+actor;
+    const words=el('dialogue')?.open?el('line-copy').textContent:'';
+    el('prompt').textContent=words;
+    el('prompt').hidden=!words;
     monitor.width=clock.width/2;monitor.height=clock.height/2;
     monitor.hidden=!draw;
     elapsed(0);mode('idle');

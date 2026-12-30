@@ -6,13 +6,45 @@ import {firstPlay} from './inside-rules.mjs';
 import {stageStart} from './pitch.mjs';
 import {loadStageModel,stageSources} from './stage-glb.mjs';
 import {artwork} from '../motion/artwork.mjs';
+import {voiceProviders} from '../voice-runner.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {finishCameraMovie} from './shot-route.mjs';
 import {avatarFor,pieceFor,plateFor,coverage} from './stage.mjs';
 
+async function speech(p,board,{request,response,store,query,formData,check,reply,libraryFiles,pinRender,reviewMedia}){
+  const read=job=>{
+    const sheet=store.screenplays.dialogue(p,board,job);
+    if(!sheet?.current)throw new StudioError('Open a board from the current screenplay choice.',409);
+    return sheet;
+  };
+  if(request.method==='GET')return reply(response,read(query.get('reading')));
+  if(request.method!=='POST')throw new StudioError('Use the voice controls.',405);
+  if(!pinRender||!libraryFiles||!reviewMedia)throw new StudioError('Enable local voice and Library storage first.',409);
+  const {cue,job}=await formData(request,512,['cue','job']);
+  const verify=()=>{
+    check();
+    const row=read(job).lines.find(line=>line.cue===cue)?.takes.find(v=>v.job===job);
+    if(!row)throw new StudioError('Choose an audition of this exact line.',409);
+    const review=store.missions.auditions.read(p,row.mission);
+    if(review.request.scriptCue!==cue||review.takes[row.pick]?.id!==job||!review.script?.current)
+      throw new StudioError('Reopen the original audition.',409);
+    return row;
+  };
+  const selected=verify();
+  const take=store.content.voiceTake(p,job);
+  const saved=await pinRender(p,job,take.audio,{title:take.title,label:'Voice take',
+    credit:take.voice.name,tool:voiceProviders[take.voice.provider]},undefined,pin=>{
+      verify();
+      return pin;
+    });
+  return reply(response,{version:saved.versionId,label:take.title+' · '+selected.voice});
+}
+
 export async function serveFilmStage([,p,take,id,inside],tools){
   const {request,response,store,query,formData,page,render,reply,filmPrinter,libraryFiles,check}=tools;
   const project=store.project(p),shots=store.filmStage;
+  if(!take&&!id&&query.has('speech')&&(query.size===1||query.size===2&&request.method==='GET'&&/^[0-9a-f]{64}$/u.test(query.get('reading'))))
+    return speech(p,query.get('speech'),tools);
   const record=id?shots.open(p,take,id):null;
   if(inside){
     if(record&&request.method==='POST'&&query.size===1&&query.get('crew')==='prepare')return inviteInside(tools,p,record);
@@ -113,6 +145,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     if(plan.site&&!locations.some(v=>v.id===plan.site.id))locations.unshift(store.landscapes.open(p,plan.site.id));
     const sites=locations.map(({id,title,version,data})=>({id,title,version,site:siteFor({id,data})}));
     return page(response,render({project,lead,record,reference,plan,panel,match,recent,
+      script:reference?store.screenplays.dialogue(p,reference.board):null,
       plays:record&&reference?store.screenplays.stagePlays(p,reference.board,store.storyLab):null,team,models,start,standby,sites,
       recordable:!!libraryFiles?.retainRecording,
       voices:libraryFiles?shots.voices(p):[],
