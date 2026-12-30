@@ -388,6 +388,14 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   const entry=base+'/film-stage';
   const initial=s.actors.page(p).rows.length;
   await page.goto(base);
+  await page.locator('#project-assets a[href$="film-stage?piece='+prop.versionId+'"]').tap();
+  await page.waitForURL(entry+'?piece='+prop.versionId);
+  const setPiece=page.locator('[data-film-stage]:not([inert])');
+  await setPiece.waitFor();
+  await at('missing').waitFor({state:'hidden'});
+  assert.deepEqual(JSON.parse(await setPiece.getAttribute('data-film-stage')).plan.piece,pieceFor(prop.versionId));
+  assert.equal(s.actors.page(p).rows.length,initial);
+  await page.goto(base);
   const link=page.locator('#project-assets a[href$="film-stage?character='+prop.versionId+'"]');
   await link.tap();
   await page.waitForURL(entry+'?character='+prop.versionId);

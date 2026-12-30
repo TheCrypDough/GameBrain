@@ -54,7 +54,7 @@ export function pieceChoices(saved,row){
     });
     return {label:play[genre],path:'/levels'+suffix+'&genre='+genre,summary:summary.join(' · ')||'Starter layout · adjust any setting'};
   };
-  const scene={label:'Film stage',path:'/film-stage'+suffix,summary:sceneSummary(stageSetup(text))};
+  const scene={label:'Film stage',path:'/film-stage?startPiece='+row.id,summary:sceneSummary(stageSetup(text))};
   const drawing={label:'Cel Studio',path:'/cels'+suffix,summary:celSummary(drawnSetup(text))};
   const screens=row.kind==='animation'?[drawing,scene]:[scene,drawing];
   const choices=playable?[]:[...screens];

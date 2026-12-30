@@ -47,7 +47,7 @@ test('the first pass respects separate directions, exclusions, duplicate formats
     const choices=pieceChoices({outputs:[row],vision:'Private line'},row);
     assert.equal(new Set(choices.map(x=>x.path)).size,choices.length);
     assert.ok(choices.length>=2);
-    for(const {path} of choices)assert.match(path,/^\/(?:(?:cels|film-stage)\?piece=[a-f0-9-]+|levels\?piece=[a-f0-9-]+&genre=\w+)$/u);
+    for(const {path} of choices)assert.match(path,/^\/(?:(?:cels\?piece|film-stage\?startPiece)=[a-f0-9-]+|levels\?piece=[a-f0-9-]+&genre=\w+)$/u);
   }
 });
 
@@ -57,7 +57,7 @@ test('each editor accepts only its target and the selected version, never anothe
   const plan=plans.save(p,shoot()),[game,film,cel]=plan.outputs;
   const child=plans.separate(p,film.id);
   const base=k=>'/studio/projects/'+k;
-  const url=(k,editor)=>base(k)+'/'+editor+'?piece='+film.id;
+  const url=(k,editor)=>base(k)+'/'+editor+(editor==='film-stage'?'?startPiece=':'?piece=')+film.id;
   const setup=fromPiece(store,child,film.id,'stage');
   assert.equal(setup.plan.light,'frost');
   assert.equal(setup.plan.shots[0].height,'low');
