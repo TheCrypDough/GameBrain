@@ -84,13 +84,17 @@ function observation(data){
 const missing=()=>{throw new StudioError('Choose a production in this project.',404)};
 const outdated=()=>{throw new StudioError('This production has changed. Open the latest plan before saving.',409)};
 const selectOutput=`SELECT o.*,p.project_id AS owner,p.version,p.vision,c.project_id AS project,
-  (SELECT note FROM production_observation WHERE output_id=o.id ORDER BY created_at DESC,rowid DESC LIMIT 1) AS last_note
+  (SELECT json_group_array(json_object('stage',stage,'result',result) ORDER BY written DESC,entry DESC) FROM (
+    SELECT json_extract(note,'$.stage') AS stage,json_extract(note,'$.result') AS result,created_at AS written,rowid AS entry,
+      row_number() OVER (PARTITION BY json_extract(note,'$.stage') ORDER BY created_at DESC,rowid DESC) AS sequence
+    FROM production_observation WHERE output_id=o.id
+  ) WHERE sequence=1) AS trials
   FROM production_output o JOIN production_plan p ON p.id=o.plan_id
   LEFT JOIN production_project c ON c.lineage=o.lineage`;
 function item(row){
-  const latest=JSON.parse(row.last_note);
+  const trials=JSON.parse(row.trials);
   return {id:row.id,plan:row.plan_id,version:row.version,project:row.project,
-    last:latest&&{stage:latest.stage,result:latest.result},...JSON.parse(row.spec)};
+    trials,last:trials[0]??null,...JSON.parse(row.spec)};
 }
 const now=()=>new Date().toISOString();
 

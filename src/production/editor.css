@@ -101,3 +101,32 @@
 }
 .pp .pp-lineup .pp-last { color:var(--sea); margin-top:.3rem }
 .pp .pp-progress { border-left:2px solid var(--sea); padding:.4rem 0 .4rem 1rem }
+.pp .pp-steps { margin:1.1rem 0 1.2rem; padding-block:1rem; border-block:1px solid var(--stroke); scroll-margin-top:1rem }
+.pp .pp-steps .pp-between a,.pp .pp-previous a { display:inline-flex; align-items:center; min-height:44px; font-size:.94rem }
+.pp .pp-steps nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:.55rem 0 .8rem }
+.pp .pp-steps nav a {
+  display:flex; align-items:baseline; gap:.5rem; padding:.65rem; line-height:1.25; font-size:.94rem; font-weight:550;
+  border:1px solid var(--stroke); border-radius:7px; text-decoration:none;
+}
+.pp .pp-steps nav a:hover { border-color:#a6b7aa }
+.pp .pp-steps nav a[aria-current] { border-color:var(--sea); color:var(--sea); background:#19302a }
+.pp .pp-steps nav a>span:first-child { font:.79rem var(--mono); color:var(--muted) }
+.pp .pp-steps small { display:block; font-size:.84rem; line-height:1.45; color:var(--muted); font-weight:400; margin-top:.3rem }
+.pp .pp-steps nav [data-state=pass] :is(small,span:first-child) { color:var(--sea) }
+.pp .pp-steps nav :is([data-state=revise],[data-state=incomplete]) :is(small,span:first-child),.pp [data-draft-status] { color:#ffca8a }
+.pp .pp-step { padding-top:.45rem }
+.pp .pp-step:focus { outline:none }
+.pp .pp-step h4 { margin:0 0 .35rem; font-size:1.13rem }
+.pp .pp-step p { margin:.35rem 0; max-width:62ch; white-space:pre-line }
+.pp .pp-step .pp-goal { color:var(--sea) }
+.pp .pp-previous { margin:.7rem 0; padding:0 0 .2rem 1rem; border-left:2px solid var(--sea) }
+.pp .pp-previous p:first-of-type { margin-top:0 }
+.pp #record,.pp .pp-result { scroll-margin-top:1rem }
+@media(max-width:1020px) and (min-width:811px),(max-width:620px) {
+  .pp .pp-steps nav { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media(max-width:440px){
+  .pp .pp-steps nav a { display:block; padding:.55rem }
+  .pp .pp-steps nav a>span:first-child { display:none }
+  .pp .pp-steps nav small { margin-top:.18rem }
+}

@@ -18,7 +18,55 @@ if(report){
     report.elements.next.required=report.elements.result.value!=='pass';
   };
   report.addEventListener('change',refresh);
+  const desk=document.querySelector('[data-steps]');
+  if(desk)milestones(desk,report);
   refresh();
+}
+
+// The private plan stays loaded so the creator can look at a different
+// milestone while writing up a test. Never retarget a partly written report.
+function milestones(desk,report){
+  const links=[...desk.querySelectorAll('[data-step]')];
+  const form=report.closest('[data-observe]'),stage=report.elements.stage;
+  const status=report.querySelector('[data-draft-status]');
+  const current=()=>links.find(a=>a.hash===location.hash);
+  function open(link,focus){
+    for(const a of links){
+      const pane=document.getElementById(a.hash.slice(1));
+      pane.hidden=a!==link;
+      if(a===link)a.setAttribute('aria-current','step');
+      else a.removeAttribute('aria-current');
+    }
+    if(focus){
+      const pane=document.getElementById(link.hash.slice(1));
+      pane.focus({preventScroll:true});
+      desk.scrollIntoView({block:'start'});
+    }
+  }
+  const initial=current();
+  open(initial??links.find(a=>a.dataset.step===desk.dataset.steps),!!initial);
+  window.addEventListener('hashchange',()=>{
+    if(current())open(current(),true);
+  });
+  for(const a of links)a.addEventListener('click',event=>{
+    if(current()===a&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){
+      event.preventDefault();
+      open(a,true);
+    }
+  });
+  for(const a of desk.querySelectorAll('[data-log-step]'))a.addEventListener('click',event=>{
+    if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    event.preventDefault();
+    form.open=true;
+    const fields=[...report.querySelectorAll('input:not([type=hidden]),textarea,select:not([name=stage])')];
+    const draft=fields.some(f=>f.tagName==='SELECT'?f.selectedIndex>0:f.value.trim()!=='');
+    const different=stage.value!==a.dataset.logStep;
+    status.textContent=different&&draft?'You have a test in progress. Its milestone is unchanged.':'';
+    if(!draft)stage.value=a.dataset.logStep;
+    form.scrollIntoView({block:'start'});
+    stage.focus({preventScroll:true});
+  });
+  stage.addEventListener('change',()=>{status.textContent=''});
 }
 
 function edit(form){

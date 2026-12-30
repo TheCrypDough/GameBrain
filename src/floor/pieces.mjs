@@ -1,27 +1,8 @@
 import {randomUUID} from 'node:crypto';
-import {caption,formats,guideFor,mediaFor,stages,verdicts} from '../production/plan.mjs';
+import {caption,formats,guideFor,mediaFor,verdicts} from '../production/plan.mjs';
 import {ideaProduction,sharedRule} from '../production/opening.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
-import {levelDoor} from '../workspace/opening-crew.mjs';
-
-// Open a private editor with the project that actually owns the work.
-// Only select a genre from a shared pitch when it fits a single game.
-function editor(row,media,vision){
-  switch(row.kind){
-    case 'book':return ['/manuscript','Manuscript'];
-    case 'series':return ['/manuscript/screenplays','Screenplays'];
-    case 'film':return ['/film-stage','Film stage'];
-    case 'animation':return ['/cels','Cel Studio'];
-    case 'feature':return ['/actors','Performance Studio'];
-    case 'stopmotion':return ['/content/frames/animate','Light table'];
-    case 'interactive':return media==='film'?['/content/playable-film','Playable film']:['/story-lab','Story lab'];
-    case 'mmo':return media==='game'?['/harbor','Shared world']:['/content/terrain','Build terrain'];
-    case 'vr':case 'ar':return ['/landscape','Landscape'];
-    case 'game':return levelDoor([row.name,row.action,vision].join('. '))??['/levels','Level Studio'];
-    case 'ad':case 'trailer':case 'short':return ['/content/recordings','Edit recordings'];
-    default:return ['/content','Content Studio'];
-  }
-}
+import {editorFor,stagesFor,suggestStep} from '../production/steps.mjs';
 
 export function privateName({path,project,workingTitle},e){
   const name=workingTitle?.value;
@@ -47,16 +28,19 @@ export function productionHome({path,project,idea,productionPlan,media},e){
   const items=rows.map((row,i)=>{
     const detail=saved?path+'/production/'+saved.id+'/'+row.id:path+'/idea';
     const target=row.project?'/studio/projects/'+row.project:path;
-    const [url,label]=editor(row,row.project?mediaFor(row.kind):project.media,vision);
+    const [url,label]=editorFor(row,row.project?mediaFor(row.kind):project.media,vision);
     const team=target+'/workspace/lineups?'+(saved&&!row.project?'piece='+row.id:'kind='+row.kind);
     const {crew,first,checks}=guideFor(row);
-    const hint=row.last?stages[row.last.stage]+' · '+verdicts[row.last.result]:caption(row);
+    const step=saved&&suggestStep(row);
+    const hint=row.last?stagesFor(row.kind)[row.last.stage]+' · '+verdicts[row.last.result]:saved&&row.name===formats[row.kind]?
+      row.target||row.channel||row.tool||'No tests recorded':caption(row);
     const who=(i+1)+' · '+row.name;
     return `<li class="pj-piece" data-piece="${row.kind}" data-kind="${mediaFor(row.kind)}">
       <div><h3>${e(row.name)}</h3><small>${e(hint)}</small></div>
       <div class="pj-links">
         <a href="${e(target+url)}" aria-label="${e(label+' for '+who)}">${e(label)} <span aria-hidden="true">↗</span></a>
         <a href="${e(team)}" aria-label="${e('Plan crew for '+who)}">Plan crew</a>
+        ${step?`<a class="pj-try" href="${e(detail+step.href)}" aria-label="${e(step.action+' '+step.label+' for '+who)}">${step.action} · ${step.label} →</a>`:''}
         ${row.project?`<a href="${target}" aria-label="${e('Linked project for '+who)}">Linked project</a>`:''}
       </div>
       <details><summary aria-label="${e('First steps for '+who)}">First steps</summary>

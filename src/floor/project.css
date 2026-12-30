@@ -83,6 +83,7 @@
 .pj-piece small { color:var(--muted);font-size:.9rem; }
 .pj-links { display:flex;flex-wrap:wrap;gap:0 clamp(12px,1.8vw,26px); }
 .pj-links a:first-child,.pj-pieces header a { color:var(--pj-note);font-weight:600; }
+.pj-links .pj-try { color:var(--piece); line-height:1.35 }
 .pj-piece details { grid-column:1/-1; }
 .pj-piece details summary { position:absolute;inset-block-start:10px;inset-inline-end:0;color:var(--muted); }
 .pj-piece details[open] { padding:12px 0 0 17px;line-height:1.55;max-width:70ch; }

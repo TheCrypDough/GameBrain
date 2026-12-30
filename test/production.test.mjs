@@ -558,6 +558,12 @@ test('all production formats open editors and editable crews in the right projec
     const links=Array.from(row.matchAll(/href="([^"]+)"/gu),m=>m[1]);
     const item=panel.outputs[i],path=item.kind==='mmo'?'/studio/projects/'+child:base;
     assert.equal(links[1],path+'/workspace/lineups?'+(item.kind==='mmo'?'kind=mmo':'piece='+item.id));
+    assert.equal(links[2],base+'/production/'+panel.id+'/'+item.id+'#step-study');
+    const guide=await send(links[2]);
+    assert.equal(guide.status,200);
+    const milestones=await guide.text();
+    assert.equal(milestones.match(/data-log-step=/gu)?.length,6);
+    assert.equal(milestones.includes('href="'+path+'/marketing"'),true);
     assert.equal(links.at(-1),base+'/production/'+panel.id+'/'+item.id);
     for(const href of links.slice(0,2)){
       assert.ok(href.startsWith(path+'/'));
@@ -745,5 +751,58 @@ test('phone through desktop. Direct a test, bring the right team to Canvas, link
   await one('.pp-history a').last().click();
   await one('.pp-result').waitFor();
   assert.equal(await one('[data-observe]').count(),0);
+  assert.deepEqual(errors,[]);
+});
+
+test('a piece keeps its own outstanding milestone, active editor and report draft on a phone',{skip:!chrome},async t=>{
+  const {origin,base,key,store,project,plans}=await serverFor(t);
+  const outputs=['book','interactive','mmo'].map(firstOutput);
+  Object.assign(outputs[1],{target:'Android and iOS',name:'The last crossing',channel:'Private screening'});
+  const saved=plans.save(project,input({outputs,vision:'Tell a single story on the page, on screen and in a shared world.'}));
+  const row=saved.outputs[1],child=plans.separate(project,row.id);
+  const add=(stage,result,observed)=>plans.record(project,row.id,{stage,result,id:randomUUID(),where:'Phone',proof:'external',
+    label:'Cut 3',observed,keep:'Let the sound bridge the cut.',next:'Restore the joystick as the boat docks.'});
+  add('device','pass','Earlier build.');
+  add('device','revise','After skipping, the player could not move.');
+  add('outside','pass','People understood the choice.');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  ui.setDefaultTimeout(5000);
+  const el=s=>ui.locator(s),errors=[];
+  ui.on('pageerror',err=>errors.push(err.message));
+  ui.on('request',req=>{if(!req.url().startsWith(origin+'/'))errors.push('External request')});
+  await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await ui.goto(origin+base);
+  assert.match(await el('[data-piece=book] .pj-try').innerText(),/Story outline/);
+  const link=el('[data-piece=interactive] .pj-try');
+  assert.match(await link.innerText(),/Revisit · Playback and controls/);
+  assert.doesNotMatch(await el('#pieces').innerText(),/skipping|joystick/);
+  await link.tap();
+  await el('[data-step=device][aria-current]').waitFor();
+  assert.match(await el('#step-device').innerText(),/joystick/);
+  assert.equal(await el('#step-device .pp-links a').first().getAttribute('href'),'/studio/projects/'+child+'/content/playable-film');
+  assert.equal(await el('[data-steps] a[href$="/marketing"]').getAttribute('href'),'/studio/projects/'+child+'/marketing');
+  for(const width of [320,820,1440,375]){
+    await ui.setViewportSize({width,height:width>800?940:812});
+    assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'fits '+width);
+  }
+  await el('[data-log-step=device]').tap();
+  const field=name=>el('#record [name="'+name+'"]');
+  assert.equal(await field('stage').inputValue(),'device');
+  await field('observed').fill('After skipping we can walk to the dock.');
+  await el('[data-step=outside]').tap();
+  await el('[data-log-step=outside]').tap();
+  assert.match(await el('[data-draft-status]').innerText(),/in progress/);
+  assert.equal(await field('stage').inputValue(),'device');
+  assert.match(await field('observed').inputValue(),/walk to the dock/);
+  await field('label').fill('Cut 4');
+  await field('where').fill('Phone');
+  await field('result').selectOption('pass');
+  await el('#record button').tap();
+  await ui.waitForURL('**#observations');
+  assert.equal(await el('.pp-result').count(),4);
+  assert.equal(await el('[data-step][aria-current]').getAttribute('data-step'),'study');
+  assert.equal(store.missions.list(project,2).length,0);
   assert.deepEqual(errors,[]);
 });
