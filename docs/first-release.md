@@ -2257,6 +2257,16 @@ The two controls shorten the end of one clip and the beginning of the next. Chan
 
 **Save a new cut** preserves the source and its review history. Extra sound, narration and captions can stay at the same timeline times. If an ending would cut through a sound cue or caption, shorten the trims or choose to copy the clips with their own sound only. Check sync and narration after each change. Render at the displayed rate to review the timing and mix. Use **Saved trims** on the source to find the new copy, or **Trimmed from** on the copy to see the original changes.
 
+#### Rehearse a cut with the team
+
+Choose a pair under [Shape the cuts](#shape-the-cuts). Use **Save a rehearsal for the team** to preserve the timing of the entire edit, the active pair, a purpose and any trims the crew should keep. An optional observation stays in Studio until you explicitly include it. You can return through **Saved rehearsals** without starting a mission.
+
+Open **Ask the editing team**. Choose the Editor, Film Director, Continuity Editor, Cutaway and Sequence Planner or Supervising Sound Editor. **Return control to a player** adds the Gameplay Designer. The team receives the timing, aim and locks, plus your observation only if included. The specialists have no footage or audio in this exercise. Use Canvas to review the questions and model choices. A mission follows the project’s usual approval or YOLO mode.
+
+Check for replies on the rehearsal. Each specialist can choose a permitted trim, explain a hypothesis and suggest a test. Matching picks share one playback control. Try a suggestion against the saved pair. The other trims stay on your desk. Use **Undo** to go back. If a neighboring or protected trim changed, reopen the rehearsal or undo the conflicting change first.
+
+**Save a new cut** keeps the link back to the rehearsal. Changing the source timeline or unpinning its footage preserves earlier discussions in read-only form. Saving a rehearsal never approves story events, changes gameplay or publishes a film.
+
 #### Direct two cuts
 
 Open a saved timeline in **Content Studio** with one or more pinned MP4 or WebM clips. This includes a camera take opened as an editable cut. Configure a local text model and FFmpeg, then enable **Plan** for **Local specialist conversations** and **Render** for the **Local FFmpeg worker** in the project’s mission scope.

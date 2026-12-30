@@ -4,6 +4,7 @@ import {coverReview,feedbackReview} from './covers/crew.mjs';
 import { frameReview } from './frame-notes/crew.mjs';
 import { shotReview } from './shot-review/review.mjs';
 import { auditionReview } from './auditions/review.mjs';
+import {joinReview,joinReturn} from './joins/review.mjs';
 import {passageReview} from './screenplay/review.mjs';
 import { beatReview } from './story-lab/review.mjs';
 import { mixReview,parseMixSubject } from './manuscript/mix-review.mjs';
@@ -180,6 +181,11 @@ function find(subject){
     return {type:workflowReview,id:subject.slice('workflow.'.length)};
   if(typeof subject==='string'&&/^redraft\.[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\.D[1-6]$/u.test(subject))
     return {type:revisionRequest,id:subject.slice('redraft.'.length)};
+  if(typeof subject==='string'&&subject.startsWith('join.')){
+    joinReturn(subject);
+    const [,cut,key]=subject.split('.');
+    return {type:joinReview,id:{cut,key}};
+  }
   if(typeof subject==='string'&&subject.startsWith('script.'))return {type:passageReview,id:subject};
   if(isReaderResponse(subject))return {type:readerReview,id:readingLink(subject)};
   if(typeof subject==='string'&&subject.startsWith('transition.'))return {type:transitionReview,id:parseTransition(subject)};

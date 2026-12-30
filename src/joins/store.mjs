@@ -1,3 +1,4 @@
+import {prepare,editorialDiscussion,priorTimings} from './review.mjs';
 import {randomUUID} from 'node:crypto';
 import {timelineKey} from '../film-feedback.mjs';
 import {verifyCaptions} from '../captions.mjs';
@@ -23,9 +24,10 @@ const sameProject=`FROM cut_trim t JOIN content_cut s ON s.id=t.source
 export function trimLinks(db,p,id){
   const parent=db.prepare('SELECT s.id,s.title,t.settings '+sameProject+' AND c.id=?').get(p,id);
   const children=db.prepare('SELECT c.id,c.title '+sameProject+' AND s.id=? ORDER BY t.rowid DESC').all(p,id);
-  if(!parent&&!children.length)return;
+  const rehearsals=priorTimings(db,p,id);
+  if(!parent&&!children.length&&!rehearsals.length)return;
   if(parent)parent.settings=JSON.parse(parent.settings);
-  return {parent,children};
+  return {parent,children,rehearsals};
 }
 
 export function joinStore(db,write,{cut,clips,captions,audioCues,narration,copyTimeline,sourceFrameRate,footage,maxSourceBytes,maxDuration}){
@@ -43,20 +45,30 @@ export function joinStore(db,write,{cut,clips,captions,audioCues,narration,copyT
     };
     return {title,rate,data,stamp:timelineKey(data),tracks};
   }
-  function open(p,id){
-    const {title,rate,data,stamp,tracks}=read(p,id);
-    return {request:randomUUID(),title,rate,stamp,tracks,format:data.format,maxDuration,
+  function open(p,id,practice=null,token=null){
+    const review=practice===null?null:editorialDiscussion(db,p,id,practice,token);
+    const history=priorTimings(db,p,id);
+    let live;
+    try{live=read(p,id);}
+    catch(error){
+      if(!review||!(error instanceof StudioError)||error.status!==409)throw error;
+      return {review,history,historical:true,warning:error.message};
+    }
+    const {title,rate,data,stamp,tracks}=live;
+    if(review&&(review.item.stamp!==stamp||review.item.rate!==rate))
+      return {review,history,historical:true,warning:'The source timeline changed. These suggestions belong to the earlier edit.'};
+    return {request:randomUUID(),rehearsalId:randomUUID(),title,rate,stamp,tracks,format:data.format,maxDuration,history,review,
       clips:data.clips.map(({title,label,asset_id,version_id,start_ms,end_ms})=>
         ({title,label,asset_id,version_id,start_ms,end_ms}))};
   }
-  function save(p,id,input){
+  function save(p,id,input,rehearsal){
     check(input&&Object.keys(input).sort().join(' ')==='copyTracks rate request stamp title trims');
     const {request,stamp,rate,trims,copyTracks}=input;
     check(typeof request==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(request)&&
       typeof stamp==='string'&&/^[0-9a-f]{64}$/u.test(stamp)&&[24,30].includes(rate)&&typeof copyTracks==='boolean');
     const title=required(input.title,'Edit title',100);
     check(title.isWellFormed()&&!/[\p{Cc}\u2028\u2029]/u.test(title));
-    const settings=JSON.stringify({trims,rate,copyTracks,title});
+    const settings=JSON.stringify({trims,rate,copyTracks,title,rehearsal});
     return write(()=>{
       const prior=db.prepare(`SELECT t.*,s.project_id FROM cut_trim t
         JOIN content_cut s ON s.id=t.source WHERE t.request=?`).get(request);
@@ -88,5 +100,13 @@ export function joinStore(db,write,{cut,clips,captions,audioCues,narration,copyT
       return next;
     });
   }
-  return {open,save};
+  function toCut(p,id,input){
+    if(!input||!Object.hasOwn(input,'rehearsal'))return save(p,id,input);
+    const {rehearsal,...choice}=input;
+    const {item}=editorialDiscussion(db,p,id,rehearsal,null);
+    check(item.rate===choice.rate&&item.stamp===choice.stamp,'Use the rehearsal with the timeline it came from.',409);
+    return save(p,id,choice,rehearsal);
+  }
+  return {open,save:toCut,prepare:(p,id,body)=>prepare(db,write,read,p,id,body),
+    discussion:(p,id,practice,token)=>editorialDiscussion(db,p,id,practice,token)};
 }

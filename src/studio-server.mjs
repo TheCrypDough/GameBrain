@@ -545,7 +545,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'story-lab/what-if.mjs','story-lab/draft-file.mjs','story-lab/compare.mjs','story-lab/movie-client.mjs','story-lab/join-client.mjs','story-lab/cut-client.mjs','story-lab/cut-choice.mjs','story-lab/cut-check.mjs',
   'rooms/story-path.mjs','rooms/story-stage.mjs','rooms/tide-action.mjs','rooms/tide-time.mjs','rooms/tide-vessel.mjs','rooms/visit-input.mjs','rooms/visit-plan.mjs',
   'screenplay/sequence-client.mjs','screenplay/sequence-plan.mjs',
-  'joins/client.mjs','joins/timing.mjs','joins/screening.mjs',
+  'joins/client.mjs','joins/timing.mjs','joins/screening.mjs','joins/crew-client.mjs',
   'screenplay/client.mjs','screenplay/format.mjs','screenplay/rewrite.mjs','screenplay/review-client.mjs',
   'manuscript/beat-client.mjs','manuscript/outline-client.mjs','manuscript/outline-order.mjs',
   'manuscript/continuity-client.mjs','manuscript/writer-client.mjs','manuscript/writer-lines.mjs','manuscript/draft-client.mjs','manuscript/draft-differences.mjs',
@@ -7554,19 +7554,30 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if(cutId&&operation==='joins'&&!clipId){
             back=projectPath+'/content/cuts/'+cutId;
             response.setHeader('Cache-Control','private, no-store');
-            if(url.searchParams.size)throw new StudioError('Open the trim controls from the cut.');
+            const practice=url.searchParams.get('rehearsal'),token=url.searchParams.get('discussion');
+            if(url.searchParams.size&&(method!=='GET'||!practice||url.searchParams.size!==(token?2:1)))
+              throw new StudioError('Open the trim controls from the cut.');
             if(method==='GET'){
-              const model=content.joins.open(projectId,cutId);
+              const model=content.joins.open(projectId,cutId,practice,token);
+              if(model.review&&!model.historical){
+                model.draft=studioWorkReview(store,projectId,model.review.subject);
+                const scope=store.missions.scope(projectId);
+                if(canConsultSpecialists(scope)&&typeof runner.validateTask==='function'&&
+                  (runner.specialistTextConfigured??runner.localTextConfigured)!==false)
+                  model.access={scope:scope.id,auto:scope.mode==='yolo',request:randomUUID()};
+              }
               response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; media-src 'self'; script-src 'self'; connect-src 'self'");
               return page(response,joinPage(projectId,cutId,model));
             }
             if(method!=='POST')throw new StudioError('Use the trim controls.',405);
-            const {edit}=await formData(request,16*1024,['edit']);
+            const fields=await formData(request,16*1024,[],['edit','rehearsal']);
+            const saving=Object.hasOwn(fields,'edit');
+            if(saving===Object.hasOwn(fields,'rehearsal'))throw new StudioError('Choose one edit or rehearsal.');
             if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again to edit the cut.',401);
             let data;
-            try{data=JSON.parse(edit)}catch{throw new StudioError('Choose the clip timing again.')}
-            const id=content.joins.save(projectId,cutId,data);
-            const path=projectPath+'/content/cuts/'+id+'#timeline';
+            try{data=JSON.parse(saving?fields.edit:fields.rehearsal)}catch{throw new StudioError('Choose the clip timing again.')}
+            const path=saving?projectPath+'/content/cuts/'+content.joins.save(projectId,cutId,data)+'#timeline':
+              back+'/joins?rehearsal='+content.joins.prepare(projectId,cutId,data)+'#editorial-team';
             return request.headers.accept==='application/json'?canvasReply(response,{path},201):redirect(response,path);
           }
           if (method === 'POST' && !resource && url.searchParams.has('note')) {

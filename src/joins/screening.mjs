@@ -3,7 +3,7 @@
 export function screening(find,url){
   const player=find('player'),state=find('state'),pause=find('pause');
   const videos=[...player.querySelectorAll('video')];
-  let index,versions,chosen,ranges,serial=0,active=0,frame,finished=false;
+  let index,versions,names,chosen,ranges,serial=0,active=0,frame,finished=false;
 
   function stop(){
     serial++;
@@ -47,8 +47,8 @@ export function screening(find,url){
     stop();finished=false;pause.disabled=false;
     const shots=versions[chosen].shots;
     active=0;
-    player.querySelector('h2').textContent=(chosen?'Edit':'Original')+' · '+(index+1)+' → '+(index+2);
-    find('other').textContent=chosen?'Play original':'Play edit';
+    player.querySelector('h2').textContent=names[chosen]+' · '+(index+1)+' → '+(index+2);
+    find('other').textContent='Play '+names[1-chosen].toLowerCase();
     ranges=videos.map((v,side)=>{
       const clip=shots[index+side];
       const start=(side?clip.start_ms:Math.max(clip.start_ms,clip.end_ms-2000))/1000;
@@ -80,8 +80,8 @@ export function screening(find,url){
     stop();
     for(const video of videos){video.removeAttribute('src');video.load();}
   };
-  return (n,before,after,edited)=>{
-    index=n;versions=[before,after];chosen=Number(edited);
+  return (n,before,after,edited,labels=['Original','Edit'])=>{
+    index=n;names=labels;versions=[before,after];chosen=Number(edited);
     player.showModal();start();
   };
 }
