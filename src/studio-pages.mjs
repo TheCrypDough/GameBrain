@@ -60,6 +60,7 @@ import { auditionContent } from './auditions/page.mjs';
 import { playtestTrailer } from './playtest-trailers/page.mjs';
 import { motionPage } from './motion/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
+import {joinContent,joinLinks} from './joins/page.mjs';
 import {scriptReturn} from './screenplay/review.mjs';
 import { mixPath,parseMixSubject } from './manuscript/mix-review.mjs';
 import { cutReviewPath,parseCutSubject } from './story-lab/cut-review.mjs';
@@ -147,7 +148,7 @@ import { timingReference } from './engine-timing-reference.mjs';
 import { frameFinding } from './cast/import-study.mjs';
 import { repeatFinding } from './cast/import-result.mjs';
 import { canScreenFilm, filmChoiceLimit, filmPlayerBody, filmSceneLimit, filmScreeningIdentity, filmWaitLimit } from './playable-film.mjs';
-import { canRenderCut, cutFrameCount, cutFrameRates } from './film-runner.mjs';
+import { canRenderCut, editClock, cutFrameRates } from './film-runner.mjs';
 import { stageOptions, stageSummary, timingExperiment } from './animatic.mjs';
 import { teaserFormats } from './playable-film-teaser.mjs';
 import { momentPath } from './scene-teaser.mjs';
@@ -7376,7 +7377,11 @@ function listenToCut(path, render, trials, scopeId, automatic, canCompare) {
   </section>`;
 }
 
-export function cutPage(project, { cut, feedback, script, scene, landscape, highlight, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions, sourceFrameRate,
+export function joinPage(p,id,model){
+  return layout('Shape the cuts',joinContent(p,id,model,e),'studio');
+}
+
+export function cutPage(project, { cut, feedback, script, trims, scene, landscape, highlight, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions, sourceFrameRate,
   cueTrials = [], canCompare, changedTiming, filmCueHash }, renders,
   { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots, renderAccess,
     transcripts = [], canTranscribe, canRecord, canUseInGame } = {}) {
@@ -7437,6 +7442,7 @@ export function cutPage(project, { cut, feedback, script, scene, landscape, high
       <p>This copy started with the released cut. Change one thing, then render to save a private revision.</p>
       <a class="quiet" href="${base}/workbench/${e(feedback.finding_id)}#film-review">${latest?.revision_id ? 'Compare the new cut' : 'Return to the note and team'}</a></section>` : ''}
     <div class="detail-grid studio-grid"><section id="timeline"><h2>Timeline</h2>
+      ${joinLinks(project.id,cut.id,clips.length,trims,e)}
       ${clips.length ? `<ol class="mission-steps">${clips.map((clip, index) => cutClip(clip, index, clips.length, path)).join('')}</ol>
         ${renderAccess ? `<section id="render-copy">${renderAccess.configured
           ? productionPermissions(base, path + '/render?access=1', renderAccess.setup)
@@ -9936,7 +9942,7 @@ function taskCard(task, mission, path, scope, { previousCrew, canSaveDocuments, 
         : project + '/revisions/' + e(edit.playableTeaser.revisionId) + '/teaser'}${task.run_state === 'completed' ? '#teaser-' + e(task.delivery_id) : ''}">
         ${task.run_state === 'completed' ? 'Review rendered teaser' : 'Open teaser source'}</a></div>` : ''}
     ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
-      ${edit.frameRate ? `<p>${cutFrameCount(edit.clips.reduce((sum, c) => sum + c.end_ms - c.start_ms, 0), edit.frameRate)} frames at ${e(edit.frameRate)} fps</p>` : ''}
+      ${edit.frameRate ? `<p>${editClock(edit.clips,edit.frameRate).frames} frames at ${e(edit.frameRate)} fps</p>` : ''}
       ${edit.cueTrial ? `<p>Private take B · Move the cue from ${clipSeconds(edit.cueTrial.from)} s to ${clipSeconds(edit.cueTrial.to)} s.
         Keep the picture and timeline unchanged.</p>
         ${task.run_state === 'completed' ? `<a class="action" href="${cutPath(mission.project_id, edit.cutId)}/listen?render=${e(task.delivery_id)}">Listen to A and B</a>` : ''}` : ''}

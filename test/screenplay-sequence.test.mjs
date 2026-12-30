@@ -138,7 +138,7 @@ test('schema 244 upgrades an existing production script without changing its sou
     ({script,decision}=setup({store,p,base:'/studio/projects/'+p+'/story-lab'}));
   }finally{store.close()}
   const db=new DatabaseSync(file);
-  try{db.exec('DROP TABLE screenplay_sequence; PRAGMA user_version=244;')}finally{db.close()}
+  try{db.exec('DROP TABLE cut_trim; DROP TABLE screenplay_sequence; PRAGMA user_version=244;')}finally{db.close()}
   const updated=openStudio(file);
   try{
     const sequence=updated.content.sequence.read(p,script);
@@ -211,22 +211,72 @@ test('review two real scene movies on a phone and render a six-shot cut through 
   assert.ok(!JSON.stringify(s.content.recipe(p,id)).includes(notes));
   s.missions.saveScope(p,{workspace:root,mode:'mission',agentIds:[ffmpegSpecialist.id],actions:['render']});
   assert.equal(s.content.sourceFrameRate(p,id),24);
-  const draft=await send(cut+'/render',{});
-  assert.equal(draft.status,303);
-  const mission=draft.headers.get('location'),task=mission.split('/').at(-1);
-  let at=Date.now();
-  const worker=createMissionWorker({missions:s.missions,runner,clock:()=>at});
-  assert.equal(await worker.tick(),false);
-  const key=s.missions.details(p,task).reviewKey;
-  assert.equal((await send(mission+'/authorize',{mode:'mission',reviewed:key})).status,303);
-  assert.equal(await worker.tick(),true);
-  await runner.stop();
-  at+=4000;
-  assert.equal(await worker.tick(),true);
-  const [render]=s.content.renders(p,id);
+  async function renderAt(path,selected){
+    const draft=await send(path+'/render',{});
+    assert.equal(draft.status,303);
+    const mission=draft.headers.get('location'),task=mission.split('/').at(-1);
+    let at=Date.now();
+    const worker=createMissionWorker({missions:s.missions,runner,clock:()=>at});
+    assert.equal(await worker.tick(),false);
+    const key=s.missions.details(p,task).reviewKey;
+    assert.equal((await send(mission+'/authorize',{mode:'mission',reviewed:key})).status,303);
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+    at+=4000;
+    assert.equal(await worker.tick(),true);
+    return s.content.renders(p,selected)[0];
+  }
+  const render=await renderAt(cut,id);
   assert.deepEqual([render.clipCount,render.frameRate,render.frameCount],[6,24,48]);
   const [track]=(await inspectMedia(join(storageDirectory,render.preview.id))).streams;
   assert.deepEqual([track.frameRate,track.frameCount],['24/1',48]);
+  await page.locator('[data-jt-open]').tap();
+  const j=k=>page.locator('[data-jt-'+k+']');
+  await j('choose').selectOption('2');
+  assert.equal(await j('choose').inputValue(),'2');
+  await page.waitForFunction(()=>[...document.querySelectorAll('[data-jt-side] video')].every(v=>v.readyState>=2&&!v.seeking));
+  assert.ok(await j('save').isDisabled());
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await j('step').first().fill('3');
+  await j('step').last().fill('3');
+  await j('next').tap();
+  await j('ahead').first().tap();
+  await j('undo').tap();
+  await j('prev').tap();
+  assert.match(await j('total').textContent(),/^42 frames/);
+  assert.equal(await j('choose').inputValue(),'2');
+  await j('after').tap();
+  await j('state').filter({hasText:'End of preview'}).waitFor();
+  await j('other').tap();
+  assert.match(await page.locator('#jt-now').innerText(),/Original · 3 → 4/);
+  await j('pause').tap();
+  await j('pause').tap();
+  await j('state').filter({hasText:'End of preview'}).waitFor();
+  await j('close').tap();
+  await page.waitForFunction(()=>!document.querySelector('[data-jt-player] video').hasAttribute('src'));
+  await j('title').fill('Before the signal');
+  // Another window edited the original. Preserve all pending work here.
+  s.content.trimClip(p,id,clips[0].id,{start:'0.04',end:'0.292'});
+  await j('save').tap();
+  await j('error').filter({hasText:'timeline changed'}).waitFor();
+  assert.equal(await j('title').inputValue(),'Before the signal');
+  assert.equal(await j('choose').inputValue(),'2');
+  assert.equal(await j('step').first().inputValue(),'3');
+  assert.equal(await j('step').last().inputValue(),'3');
+  s.content.trimClip(p,id,clips[0].id,{start:'0',end:'0.292'});
+  await j('save').tap();
+  await page.waitForURL('**/content/cuts/*#timeline');
+  const child=new URL(page.url()).pathname,childId=child.split('/').at(-1);
+  const result=s.content.details(p,childId);
+  assert.equal(result.trims.parent.id,id);
+  assert.deepEqual(result.clips.map(x=>x.version_id),clips.map(x=>x.version_id));
+  assert.equal(result.clips[2].end_ms,875);
+  assert.equal(result.clips[3].start_ms,125);
+  assert.equal(result.sourceFrameRate,24);
+  assert.deepEqual(s.content.details(p,id).clips,clips);
+  assert.equal(s.content.details(p,id).trims.children[0].id,childId);
+  const short=await renderAt(child,childId);
+  assert.deepEqual([short.clipCount,short.frameRate,short.frameCount],[6,24,42]);
   const archive=join(dir,'archive'),target=join(dir,'relocated');
   await backupStudio(root,archive);
   await restoreStudioBackup(archive,target);
@@ -234,6 +284,8 @@ test('review two real scene movies on a phone and render a six-shot cut through 
   try{
     assert.equal(reopened.content.sequence.read(p,script).cuts[0].cut,id);
     assert.deepEqual(reopened.content.details(p,id).clips,clips);
+    assert.deepEqual(reopened.content.details(p,childId).trims,result.trims);
+    assert.equal(reopened.content.renders(p,childId)[0].preview.sha256,short.preview.sha256);
     const [movie]=reopened.content.renders(p,id);
     assert.equal(movie.preview.sha256,render.preview.sha256);
     assert.equal((await inspectMedia(join(target,'review-media',movie.preview.id))).streams[0].frameCount,48);
