@@ -1,0 +1,150 @@
+import {discard} from './stage-set.mjs';
+import {exposure} from './stage-style.mjs';
+import {mouth} from '../cast/model.mjs';
+import {buildActor} from './mesh.mjs';
+import {action} from './action.mjs';
+import {timing} from './recipe.mjs';
+import {frameAt,poseFrame,fps} from './stage.mjs';
+
+// The browser director and engine downloads share the same lens, marks,
+// subject heights and animation samples. No renderer or DOM is required.
+const angles={inward:60,open:27,forward:0,away:-56};
+export function mark(plan,pair,side){
+  return {x:pair?-side*plan.gap/2:0,yaw:pair?angles[plan.marks]*side:0};
+}
+
+export function performer(T,scene,data){
+  const rig=buildActor(T,data);
+  const group=new T.Group();
+  scene.add(group);group.add(rig.base);
+  const mixer=new T.AnimationMixer(rig.base);
+  const clip=action(T,rig,{...data,travel:true});
+  mixer.clipAction(clip).setLoop(T.LoopOnce,1).play().clampWhenFinished=true;
+  const box=new T.Box3().setFromObject(rig.base,true);
+  const top=box.max.y+(data.motion==='jump' ? .48 :data.motion==='run' ? .2 :.08);
+  const headRadius=(new T.Box3().setFromObject(rig.head,true).getSize(new T.Vector3())).y*.5;
+  const face=new T.Vector3();
+  const {stride}=timing(data);
+  rig.base.traverse(node=>{if(node.isMesh){node.castShadow=true;node.receiveShadow=true;}});
+  function place(plan,n,pair,side,[open,width]=[0,100]){
+    const player=side===1?plan.a:plan.b;
+    const time=poseFrame(data,player,exposure(n,player,plan.style?.step))/fps;
+    mixer.setTime(time);
+    const {x,yaw}=mark(plan,pair,side);
+    group.position.x=x/100;
+    group.rotation.y=yaw*Math.PI/180;
+    // A travel take can enter from one full stride behind its mark.
+    // Otherwise keep the action in place, as in Performance Studio.
+    rig.base.position.z=player.finish==='enter'?-stride:-rig.frame.position.z;
+    rig.opening.scale.set(...mouth.opening(open/100));
+    rig.lower.position.set(...mouth.position(open/100));
+    rig.lower.scale.set(...mouth.lower(open/100));
+    rig.lipFrame.scale.set(...mouth.frame(width/100));
+    rig.head.getWorldPosition(face);
+    return [time,rig.base.position.z+rig.frame.position.z];
+  }
+  return {top,face,headRadius,place,show(visible){group.visible=visible;},dispose(){
+    mixer.stopAllAction();mixer.uncacheRoot(rig.base);
+    scene.remove(group);discard(group);
+  }};
+}
+
+export function frameCamera(T,camera,actors,plan,n,w,h){
+  const {shot,local}=frameAt(plan,n);
+  const r=local/(shot.frames-1),t=r*r*(3-2*r);
+  const stage=shot.view==='stage',pair=actors.length===2;
+  const main=actors[shot.view==='b'?1:0];
+  const height=stage?Math.max(...actors.map(a=>a.top)):main.top;
+  const close=shot.size==='close',full=shot.size==='full';
+  const aspect=w/h;
+  const face=main.face;
+  const centre=new T.Vector3(0,height*.48,0);
+  if(!full){
+    centre.copy(face);
+    centre.y-=close ? .022 :height*.141;
+    if(stage&&pair)centre.lerp(actors[1].face,.5).setX(0);
+  }
+  if(!stage&&full){centre.x=face.x;centre.z=face.z;}
+  if(!stage&&pair&&!full)centre.x+=shot.view==='a' ? .087 :-.087;
+  const margin=full?1.14:close ? .435 :.7;
+  let span=height*margin;
+  if(close)span=Math.max(span,main.headRadius*2.96+.087);
+  if(stage&&pair)span=Math.max(span,(plan.gap/100+(full?1.52:1.12))/aspect);
+  else span=Math.max(span,(full?1.34:close ? .61 :1.05)/aspect);
+  // Lens changes perspective while the selected size sets the framing.
+  camera.aspect=aspect;
+  camera.fov=2*Math.atan(10.125/shot.lens)*180/Math.PI;
+  const push=shot.move==='in'?1-t:shot.move==='out'?t:0;
+  const arm=span*shot.lens/20.25*(1+.24*push);
+  const arc=shot.move==='left'?-1:shot.move==='right'?1:0;
+  const reverse=pair&&!stage&&plan.marks==='inward'?(shot.view==='a'?29:-29):0;
+  const yaw=(reverse+shot.yaw+arc*(t-.5)*24)*Math.PI/180;
+  const pitch=shot.height==='high' ? .23 :shot.height==='low'?-.095:full ? .016 :.007;
+  camera.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
+  camera.position.multiplyScalar(arm).add(centre);
+  camera.lookAt(centre);camera.updateProjectionMatrix();
+  return {distance:arm,strength:{deep:0,soft:3,shallow:10}[shot.focus]};
+}
+
+
+export function modelPlacement(T,scene,animations,release){
+  scene.updateMatrixWorld(true);
+  const bounds=new T.Box3().setFromObject(scene,true);
+  const centre=bounds.getCenter(new T.Vector3());
+  const height=bounds.max.y-bounds.min.y;
+  if(![...centre,height].every(Number.isFinite)||height<=1e-6||
+    animations.some(clip=>!clip.validate()||!Number.isFinite(clip.duration)))throw new Error('Check the model and its motion.');
+  const pivot=new T.Group(),origin=new T.Group();
+  pivot.add(origin);origin.add(scene);
+  origin.position.set(-centre.x,-bounds.min.y,-centre.z);
+  const aim=scene.getObjectByName('AimPoint');
+  const reference=aim?.getWorldPosition(new T.Vector3());
+  const rest=new T.Vector3(),face=new T.Vector3();
+  const mixer=new T.AnimationMixer(scene);
+  const info=animations.map((action,i)=>({number:i+1,frames:Math.ceil(action.duration*fps),head:!!aim}));
+  let active,shadow;
+  function place(n,piece,step){
+    const {x,y,z,speed,delay,motion}=piece;
+    pivot.scale.setScalar(piece.height/(100*height));
+    pivot.position.set(x/100,y/100,z/100);
+    pivot.rotation.y=piece.yaw*Math.PI/180;
+    if(shadow!==piece.shadow){
+      shadow=piece.shadow;
+      scene.traverse(node=>{if(node.isMesh){node.castShadow=shadow;node.receiveShadow=true;}});
+    }
+    if(active!==motion){
+      mixer.stopAllAction();
+      active=motion;
+    }
+    if(!active)return 0;
+    const clip=animations[active-1];
+    if(!clip)throw new Error('Missing model action.');
+    const t=Math.max(0,exposure(n,{delay},step)-delay)*speed/(100*fps);
+    const time=piece.repeat&&clip.duration?t%clip.duration:Math.min(t,clip.duration);
+    // Restart sampling on each seek, including jumps out of an end hold.
+    const action=mixer.clipAction(clip).reset().setLoop(T.LoopOnce,1);
+    action.clampWhenFinished=true;
+    action.play();
+    mixer.setTime(time);
+    return time;
+  }
+  function subject({eyes,height:cm,track}){
+    const top=cm/100;
+    face.copy(pivot.position);
+    face.y+=top*eyes/100;
+    // Preserve the creator's eye line. A rig's head bone may be at
+    // the neck. Only add its change in position since the rest pose.
+    if(track&&aim){
+      rest.copy(reference);
+      pivot.localToWorld(rest);
+      aim.getWorldPosition(delta);
+      face.add(delta.sub(rest));
+    }
+    return {face,top,headRadius:top*.126};
+  }
+  const delta=new T.Vector3();
+  return {pivot,origin,height,info,place,subject,close(){
+    mixer.stopAllAction();mixer.uncacheRoot(scene);
+    pivot.removeFromParent();release(scene);
+  }};
+}

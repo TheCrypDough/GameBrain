@@ -1,0 +1,136 @@
+import {createHash} from 'node:crypto';
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {encodeGlbDocument,readGlbDocument} from '../glb-model.mjs';
+import {writeGlb} from '../cast/write-glb.mjs';
+import {buildActor} from './mesh.mjs';
+import {action} from './action.mjs';
+import {lighting,moves,timing} from './recipe.mjs';
+import {stageTime,fps} from './stage.mjs';
+import {frameCamera,mark,modelPlacement,performer} from './stage-blocking.mjs';
+import {spots,radius} from './inside-rules.mjs';
+import {unpackFilm} from './film-media.mjs';
+import {worldGlb,outdoor} from './film-world.mjs';
+
+const round=n=>Math.round(n*1000000)/1000000;
+const color=n=>'#'+n.toString(16).padStart(6,'0');
+
+// A model has already been validated and scrubbed in Studio. Name its
+// clips by index to avoid importer-specific names. Measure the same rest
+// pose as the film, without opening any image, URL or filesystem path.
+async function imported(bytes,save){
+  const m=await readGlbDocument(bytes,bytes.length);
+  const binary=bytes.subarray(28+bytes.readUInt32LE(12));
+  if(m.buffers.length!==1||m.buffers[0].uri!==undefined||m.images?.some(i=>i.uri!==undefined))
+    throw Error('The film needs a local model.');
+  m.animations?.forEach((clip,index)=>{clip.name='Take'+(index+1);});
+  const path=save(encodeGlbDocument(m,binary),'glb');
+  for(const key of ['images','textures','samplers','materials'])delete m[key];
+  for(const mesh of m.meshes)for(const primitive of mesh.primitives)delete primitive.material;
+  const manager=new T.LoadingManager();
+  manager.setURLModifier(()=>{throw Error('The model must be self-contained.');});
+  const input=encodeGlbDocument(m,binary);
+  const {scene,animations}=await new GLTFLoader(manager).parseAsync(
+    input.buffer.slice(input.byteOffset,input.byteOffset+input.byteLength),'');
+  const placement=modelPlacement(T,scene,animations,()=>{});
+  return {path,placement,animations};
+}
+
+async function nativeActor(figure){
+  const rig=buildActor(T,figure);
+  const clips=Object.keys(moves).map(motion=>action(T,rig,{...figure,motion,travel:false}));
+  return writeGlb(rig.base,clips);
+}
+
+async function blocking({scene,assets},save,model){
+  const {figures,plan,mouths,speaking,settings}=scene;
+  const {frames,width,height,shots}=stageTime(plan);
+  const world=new T.Scene(),camera=new T.PerspectiveCamera();
+  const pair=figures.length===2,cast=[],players=[],files={};
+  const step=plan.style?.step??1;
+  for(const [slot,bytes] of assets){
+    if(['a','b','piece'].includes(slot))continue;
+    files[slot]=save(bytes,slot==='plate'?'png':'wav');
+  }
+  const exterior=plan.site?outdoor(plan.site):null;
+  if(!['photo','key'].includes(plan.set)){
+    files.set=await model({set:plan.set,site:plan.site},()=>worldGlb(plan,exterior?.location));
+  }
+
+  async function prop(slot,spec){
+    const {path,placement,animations}=await imported(assets.get(slot),save);
+    const {motion,height,x,y,z,yaw,speed,shadow}=spec;
+    const info={file:path,external:true,x:x/100,y:y/100,z:z/100,yaw,shadow,
+      offset:placement.origin.position.toArray(),scale:height/(placement.height*100),
+      motion:motion?'Take'+motion:'',duration:animations[motion-1]?.duration??0,speed:speed/100,samples:[]};
+    return {info,place(n){
+      info.samples.push([placement.place(n,spec,step),0]);
+      return placement.subject(spec);
+    },dispose:placement.close};
+  }
+  for(const [index,figure] of figures.entries()){
+    const slot=index?'b':'a',side=index?-1:1;
+    const {x,yaw}=mark(plan,pair,side);
+    const {avatar,delay,finish}=plan[slot];
+    const clips=Object.fromEntries(Object.keys(moves).map(motion=>[motion,timing({...figure,motion})]));
+    if(avatar){
+      const obj=await prop(slot,{...avatar,x,y:0,z:0,yaw:avatar.yaw+yaw,shadow:true,delay,repeat:finish==='loop'});
+      cast.push({...obj.info,slot,clips,mark:yaw,top:avatar.height/100});
+      players.push(obj);
+    }else{
+      const file=await model(figure,()=>nativeActor(figure));
+      const rig=performer(T,world,figure),samples=[];
+      cast.push({slot,file,external:false,x:x/100,y:0,z:0,yaw,mark:yaw,shadow:true,top:rig.top,
+        offset:[0,0,0],scale:1,motion:figure.motion,samples,clips});
+      players.push({place(n){
+        samples.push(rig.place(plan,n,pair,side,mouths?.[slot]?.[n]));
+        return rig;
+      },dispose:rig.dispose});
+    }
+  }
+  const propSet=plan.piece?await prop('piece',plan.piece):null;
+  const cameraFrames=[];
+  for(let n=0;n<frames;n++){
+    propSet?.place(n);
+    const subjects=players.map(player=>player.place(n));
+    const {distance,strength}=frameCamera(T,camera,subjects,plan,n,width,height);
+    if(plan.site&&camera.position.y<.12){
+      const centre=camera.getWorldDirection(new T.Vector3()).multiplyScalar(camera.position.length()).add(camera.position);
+      camera.position.y=.12;camera.lookAt(centre);
+    }
+    cameraFrames.push([...camera.position.toArray(),...camera.quaternion.toArray(),camera.fov,distance,strength]);
+  }
+  for(const player of players)player.dispose();
+  propSet?.dispose();
+  const [sky,ground,ambient,key,power,rim,edge]=lighting[plan.light];
+  const light={sky:color(sky),ground:color(ground),ambient,key:color(key),power,rim:color(rim),edge};
+  return {settings,files,width,height,frames,shots,plan,light,step,camera:cameraFrames,cast,
+    ...(propSet&&{prop:propSet.info}),...(exterior&&{weather:exterior.weather}),mouths:mouths??{},speaking:speaking??{}};
+}
+
+// No private record, account, credential, path or request reaches this
+// conversion. File names come only from a sequence number and allowlist.
+export async function filmExchange(bytes,branch){
+  const {packets,targets,compiled}=unpackFilm(bytes,branch);
+  const scenes=[],objects=new Map(),resources=new Map(),files={};
+  let size=0;
+  function save(input,ext){
+    const data=Buffer.isBuffer(input)?input:Buffer.from(input);
+    const key=createHash('sha256').update(data).digest('hex')+ext;
+    if(objects.has(key))return objects.get(key);
+    size+=data.length;
+    if(size>224*1024*1024)throw Error('This film needs smaller models or fewer locations.');
+    const name='media/item'+String(objects.size+1).padStart(3,'0')+'.'+ext;
+    objects.set(key,name);files[name]=data;
+    return name;
+  }
+  async function model(data,render){
+    const key=JSON.stringify(data);
+    if(!resources.has(key))resources.set(key,save(await render(),'glb'));
+    return resources.get(key);
+  }
+  for(const packet of packets)scenes.push(await blocking(packet,save,model));
+  const film={format:'gamebrain.playable-film.v1',fps,spots,radius,targets,compiled,scenes};
+  const json=JSON.stringify(film,(_,v)=>typeof v==='number'?round(v):v);
+  return {files,film:JSON.parse(json)};
+}

@@ -1,3 +1,4 @@
+import {downloadFilm} from './film-download.mjs';
 import {verifyLines} from './inside-line-audio.mjs';
 import {required,StudioError} from '../studio-fields.mjs';
 import {playRecord,sceneMaterials,branchMovie,scenePins,packScene} from './inside-save.mjs';
@@ -47,6 +48,7 @@ export async function serveBranchFilm(p,tools){
   const {request,query,response,store,formData,webBuilds,libraryFiles,reply}=tools;
   store.project(p);
   if(request.method==='GET'){
+    if(query.size===1&&query.has('godot'))return downloadFilm(tools,p,key=>inspect(store,p,key),true);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'");
     return tools.page(response,tools.render(view(store,p,query)));

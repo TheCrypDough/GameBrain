@@ -10,6 +10,7 @@ export function branchContent(view,e){
     <div class="ip-files">
       <a href="${base}/canvas?revision=${e(previous.id)}" data-bf-play>Play on Canvas →</a>
       <a href="${base}/revisions/${e(previous.id)}/play/export?format=html" download data-bf-download>Download offline HTML ↓</a>
+      <a href="${url}?godot=${e(previous.id)}" download data-bf-godot>Godot project ↓</a>
     </div>
   </section>`:'';
   return `<section class="ip ip-studio bf" data-bf="${e(JSON.stringify(data))}">
@@ -24,6 +25,7 @@ export function branchContent(view,e){
       </div>
     </header>
     ${ready}
+    ${previous?'<p class="bf-fine">Godot 4 includes every route, the included recordings and editable 3D sets. The lighting and effects will look different. Unzip and import godot/project.godot.</p>':''}
     ${team?`<p class="bf-saved"><span>Discussion ${team.version} · Private film draft</span>
       <a href="#story-replies" data-bf-jump>Review story replies ↓</a></p>`:''}
     ${!sources.length?`<article class="bf-empty">
