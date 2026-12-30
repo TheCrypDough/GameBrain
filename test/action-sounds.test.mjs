@@ -16,7 +16,7 @@ import {promisify} from 'node:util';
 import {buffer} from 'node:stream/consumers';
 import yauzl from 'yauzl';
 import {quietEdges} from '../src/quest/reply-booth.mjs';
-import {stereoGaps} from '../src/figure/stage-voice.mjs';
+import {stereoGaps,speechWindow,frameMarks,lineMotion} from '../src/figure/stage-voice.mjs';
 import {wave,hz} from '../src/sound-edit/mix.mjs';
 import {gameSounds,soundEvents,cueEvents} from '../src/levels/sound-cues.mjs';
 import {levelKind} from '../src/levels/kinds.mjs';
@@ -404,10 +404,12 @@ func verify() -> void:
     assert(hud.portrait.speaker == desk.active["say-refused"])
     assert(hud.portrait.gaps.size() == 6 and hud.portrait.gaps[0] > 0)
     assert(hud.portrait.opening.scale.y > 0.02 and hud.portrait.lower.position.y < 0.0)
+    hud.portrait.speak(desk.active["say-refused"],hud.portrait.gaps,[67,67,67,67,67,67])
+    assert(is_equal_approx(hud.portrait.lips.scale.x,0.67) and hud.portrait.lips.scale.z > 1.0)
     hud.steady.button_pressed = true
     hud.portrait._process(0.0)
     assert(is_equal_approx(hud.portrait.opening.scale.y,0.02))
-    assert(hud.portrait.lower.position == Vector3.ZERO)
+    assert(hud.portrait.lower.position == Vector3.ZERO and hud.portrait.lips.scale == Vector3.ONE)
     hud.steady.button_pressed = false
     var steps = room.rules.m.steps
     hud.use("hear")
@@ -683,4 +685,23 @@ test('record, trim and assign a take at the reply without uploading a discarded 
   const result=await gameSounds(store,p,take,libraryFiles,()=>{});
   assert.equal(result.clips[0],bytes.toString('base64'));
   assert.deepEqual(errors,[]);
+});
+
+test('lip shapes follow only the chosen interval and fall back to energy past the last timed picture',()=>{
+  const L=Float32Array.from({length:16000},()=>.4);
+  const raw=Buffer.from(wave({L,R:L})),view=new DataView(raw.buffer,raw.byteOffset,raw.length);
+  const marks='aaapuuuee';
+  const clip=speechWindow(marks,4800,16000);
+  assert.equal(frameMarks(clip,0,16000),'apuuuee');
+  assert.equal(frameMarks(clip,480,14400),'puuuee');
+  assert.equal(frameMarks(clip,960,4800),'puu');
+  assert.equal(frameMarks(clip,960,300),'a');
+  assert.equal(speechWindow(marks,18000,4800),undefined);
+  const {opening,width}=lineMotion(view,clip);
+  assert.equal(opening.length,8);
+  assert.equal(opening[1],0);
+  assert.equal(width[3],66);
+  assert.equal(width[6],111);
+  assert.equal(opening[7],stereoGaps(view)[7]);
+  assert.deepEqual(lineMotion(view),{opening:stereoGaps(view)});
 });

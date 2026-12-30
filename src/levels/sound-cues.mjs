@@ -1,4 +1,5 @@
 import {replies} from '../quest/replies.mjs';
+import {lineMotion} from '../figure/stage-voice.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {hz,maxTime} from '../sound-edit/mix.mjs';
 import {inspectMix} from '../sound-edit/pcm.mjs';
@@ -68,6 +69,7 @@ export function cueChoices(store,p,take){
   }
   const catalog=source.map(v=>({
     ...(origins.has(v.version_id)&&{source:origins.get(v.version_id)}),
+    timing:store.content.voiceTiming(p,v),
     id:v.version_id,title:v.title+' · '+v.label.split(' · ').at(-1)+(repeated.has(v.title)?' · '+v.version_id.slice(0,6):''),
     url:'/studio/library/assets/'+v.asset_id+'/versions/'+v.version_id+'/preview',size:v.size
   }));
@@ -82,7 +84,7 @@ export async function gameSounds(store,p,take,libraryFiles,check){
   if(!take.sounds?.length)return null;
   if(!libraryFiles)throw new StudioError('Enable the Library to include these sounds.',409);
   const cues=readCues(take.genre,take.sounds),labels=new Map(cueEvents(take.genre));
-  const ids=[...new Set(cues.map(c=>c.version))],clips=[];
+  const ids=[...new Set(cues.map(c=>c.version))],clips=[],lips={};
   let left=maxTime*hz*4;
   for(const id of ids){
     check();
@@ -93,9 +95,13 @@ export async function gameSounds(store,p,take,libraryFiles,check){
     for await(const chunk of libraryFiles.archiveChunks({...row,id}))parts.push(chunk);
     const bytes=Buffer.concat(parts);
     inspectMix(bytes);
+    if(cues.some(c=>c.version===id&&c.event.startsWith('say-'))){
+      const timing=store.content.voiceTiming(p,row);
+      if(timing)lips[clips.length]=lineMotion(new DataView(bytes.buffer,bytes.byteOffset,bytes.length),timing);
+    }
     clips.push(bytes.toString('base64'));
   }
   check();
   for(const id of ids)store.library.soundEditSource(p,id);
-  return {clips,actions:cues.map(c=>({event:c.event,clip:ids.indexOf(c.version),caption:c.caption||labels.get(c.event)}))};
+  return {clips,...(Object.keys(lips).length&&{lips}),actions:cues.map(c=>({event:c.event,clip:ids.indexOf(c.version),caption:c.caption||labels.get(c.event)}))};
 }

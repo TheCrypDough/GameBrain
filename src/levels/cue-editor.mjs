@@ -1,6 +1,7 @@
 import {priceHint,response,singleLine} from '../quest/replies.mjs';
 import {replyBooth} from '../quest/reply-booth.mjs';
 import {actionMonitor} from './cue-player.mjs';
+import {lineMotion} from '../figure/stage-voice.mjs';
 
 const key=rows=>JSON.stringify(rows.map(r=>[r.event,r.version,r.caption]));
 
@@ -38,7 +39,7 @@ export function editSounds(root,changed,game,pause){
     const response=await fetch(file.url,{redirect:'error'});
     if(!response.ok||Number(response.headers.get('content-length'))!==file.size)throw new Error('Check the mix.');
     return response.arrayBuffer();
-  },feedback);
+  },feedback,(id,bytes)=>lineMotion(bytes,bank.get(id)?.timing));
   function recording(){
     if(!dub)return;
     const line=assigned.get(reply());

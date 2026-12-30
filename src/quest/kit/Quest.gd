@@ -185,7 +185,7 @@ func hear(manual := true) -> void:
     var face = $HUD/Panel.portrait
     if face and player and player.playing:
         var file: String = sounds.entries[event].file
-        face.speak(player,profile.get("speech",{}).get(file,[]))
+        face.speak(player,profile.get("speech",{}).get(file,[]),profile.get("widths",{}).get(file,[]))
 
 func advance(key: String) -> void:
     var old: int = rules.m.here

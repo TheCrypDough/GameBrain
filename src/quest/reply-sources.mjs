@@ -33,7 +33,9 @@ export function projectReadings({q,base,origin,report,receive,words}){
         const bytes=await response.arrayBuffer();
         if(!current())return;
         if(!/^[a-f0-9]{64}$/u.test(digest??'')||bytes.byteLength<9600||bytes.byteLength>5760000||bytes.byteLength%2)throw Error();
-        receive(new Int16Array(bytes),{version,digest},old?.id===version?old:null);
+        const mark=/^(\d{1,4})\.([.pfuosaen]{1,288})$/u.exec(response.headers.get('X-GameBrain-Mouth')??'');
+        const timing=mark&&Number(mark[1])<2000?{offset:Number(mark[1]),marks:mark[2]}:null;
+        receive(new Int16Array(bytes),{version,digest},old?.id===version?old:null,timing);
       }else{
         const {rows}=await response.json();
         if(!current())return;

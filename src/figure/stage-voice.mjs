@@ -105,6 +105,39 @@ export function stereoGaps(bytes){
   }
   return analyze(samples).open;
 }
+// Keep the small remainder when a selection starts between two frames.
+// Only timings that overlap the selected audio are available for recutting.
+export function speechWindow(marks,start=0,count){
+  if(!marks)return;
+  const from=Math.floor(start/perFrame);
+  const end=count===undefined?marks.length:Math.ceil((start+count)/perFrame);
+  const part=marks.slice(from,end);
+  if(part)return {marks:part,offset:start%perFrame};
+}
+export function frameMarks(window,start=0,count){
+  if(!window)return;
+  const {marks,offset}=window;
+  const first=offset+start;
+  if(count===undefined)return marks.slice(Math.round(first/perFrame))||undefined;
+  // Sample the centre of each full or partial picture, never an adjacent word.
+  let result='';
+  for(let i=0;i<count;i+=perFrame){
+    const index=Math.floor((first+i+Math.min(perFrame,count-i)/2)/perFrame);
+    if(index>=marks.length)break;
+    result+=marks[index];
+  }
+  return result||undefined;
+}
+// Only numeric motion is packaged with a game. After the last trusted
+// cue the original amplitude curve takes over, including for long reads.
+export function lineMotion(bytes,window,start=0){
+  const opening=stereoGaps(bytes);
+  const marks=frameMarks(window,start,(bytes.byteLength-44)/4);
+  if(!marks)return {opening};
+  const speech=speechShapes(opening.slice(0,marks.length),marks);
+  opening.splice(0,speech.opening.length,...speech.opening);
+  return {opening,width:speech.width};
+}
 export function lengthOf(v,take){
   return Math.max(0,Math.min(576,v.length||576,take.count-v.trim));
 }

@@ -156,7 +156,7 @@ async function studio(t, useScript = false) {
     browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
     return browser.newPage({ viewport: { width: 375, height: 812 } });
   };
-  return { store, project, root, base, send, post, origin, cookie, scope, finish, packets, browse, neural };
+  return { store, project, root, base, send, post, origin, cookie, scope, finish, packets, browse, neural, libraryFiles };
 }
 
 test('character readings from local specialist handoffs to playback, decision and the next line',
@@ -912,7 +912,7 @@ test('spoken captions follow complete spans through repeated shots, overlaps and
 test('audition one saved quest reply, perform two local takes and bring one back to that turn',
   {timeout:ollama?620000:135000},async t=>{
     const {initial}=await import('../src/quest/track.mjs');
-    const {store,project,base,scope,send,post,finish,packets,neural,browse,origin,cookie}=await studio(t,true);
+    const {store,project,base,scope,send,post,finish,packets,neural,browse,origin,cookie,libraryFiles}=await studio(t,true);
     const level=randomUUID(),voice=neural?'kokoro:af_sarah':'espeak:en-us';
     const line='Come back before the lamps go out.';
     const secret='The key is in a hollow stair.';
@@ -976,6 +976,19 @@ test('audition one saved quest reply, perform two local takes and bring one back
     assert.equal(await q('spoken').inputValue(),line);
     assert.equal(await q('count').innerText(),'Turn 2');
     assert.equal(store.filmStage.voice(project,version).sha256,takes.B.sha256);
+    const marks=store.filmStage.articulation(project,version);
+    assert.equal(!!marks,neural);
+    await q('in').fill('0.02');
+    await page.evaluate(()=>document.querySelector('[data-lv-game]').addEventListener('gb-quest-voice',({detail})=>{
+      if(!detail.read)return;
+      window.performanceWidths=[];
+      const record=()=>{window.performanceWidths.push(detail.width());if(detail.elapsed()<2)requestAnimationFrame(record);};
+      record();
+    }));
+    await q('hear-take').click();
+    await page.waitForFunction(()=>window.performanceWidths?.length>3);
+    if(neural)await page.waitForFunction(()=>window.performanceWidths.some(w=>w<95||w>102));
+    else assert.ok(await page.evaluate(()=>window.performanceWidths.every(w=>w===100)));
     await q('pin-voice').click();await q('studio').waitFor({state:'hidden'});
     const kept=await q('mix').inputValue();
     assert.ok(kept&&kept!==version);
@@ -984,6 +997,31 @@ test('audition one saved quest reply, perform two local takes and bring one back
     const fork=store.levels.open(project,page.url().split('/').at(-1));
     assert.equal(fork.sounds[0].event,'say-refused');
     assert.equal(fork.sounds[0].version,kept);
+    const {gameSounds}=await import('../src/levels/sound-cues.mjs');
+    const clips=await gameSounds(store,project,fork,libraryFiles,()=>{});
+    assert.equal(!!clips.lips,neural);
+    if(neural){
+      const {questFiles}=await import('../src/quest/kit.mjs');
+      const {opening,width}=clips.lips[0];
+      assert.ok(width.some(w=>w<90)&&width.some(w=>w>100));
+      assert.ok(!JSON.stringify(clips.lips).includes(marks));
+      const {profile}=await questFiles({...fork,sounds:clips});
+      assert.deepEqual(profile.widths['cue-1.wav'],width);
+      assert.deepEqual(profile.speech['cue-1.wav'],opening);
+      // Two 20 ms cuts amount to almost a whole picture. Rounding each
+      // edit separately would leave the first picture in the wrong place.
+      const copy=await send(base+'/levels?replyAudio=review',{version:kept,line});
+      assert.ok(copy.headers.get('X-GameBrain-Mouth').startsWith('960.'));
+      const again=await send(base+'/levels?replyAudio=keep',{version:kept,line,start:960,end:24000,title:'Closer',
+        digest:copy.headers.get('X-GameBrain-Recording')});
+      assert.equal(again.status,200);
+      const nested=(await again.json()).versionId;
+      assert.equal(store.filmStage.articulation(project,nested),marks.slice(1,13));
+      store.library.pin(other,store.library.soundEditSource(project,kept).asset_id,kept);
+      assert.equal(store.filmStage.articulation(other,kept),undefined);
+      store.library.unpin(project,version);
+      assert.deepEqual(await gameSounds(store,project,fork,libraryFiles,()=>{}),clips);
+    }
     assert.equal(fork.data.refusal,line);
     assert.equal(store.levels.open(project,newer.id).data.refusal,'Take the lantern.');
     assert.deepEqual(errors,[]);

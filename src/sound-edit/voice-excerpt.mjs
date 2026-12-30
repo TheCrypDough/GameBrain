@@ -49,5 +49,26 @@ export function voiceExcerpts(db,write,saveVersion,pinVersion){
       return saved;
     });
   }
-  return {sources,save};
+  // Resolve timing only. The selected WAV is independent of its parent's
+  // pin and media. Follow an edit of an edit in the same project, adding
+  // samples before rounding so repeated short trims never drift.
+  function window(project,take){
+    const parent=db.prepare(`SELECT x.original AS version_id,v.sha256,x.first_sample AS start,x.after_sample AS end
+      FROM library_voice_excerpt x JOIN library_version v ON v.id=x.original
+      JOIN library_version child ON child.id=x.version_id
+      WHERE x.project_id=? AND x.version_id=? AND child.sha256=?`);
+    const seen=new Set();
+    let start=0,count;
+    while(!seen.has(take.version_id)){
+      seen.add(take.version_id);
+      const row=parent.get(project,take.version_id,take.sha256);
+      if(!row)return {take,start,count};
+      count??=row.end-row.start;
+      if(start+count>row.end-row.start)break;
+      start+=row.start;
+      take=row;
+    }
+    throw new StudioError('Check the source of this voice selection.',409);
+  }
+  return {sources,save,window};
 }
