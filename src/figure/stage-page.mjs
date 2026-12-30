@@ -1,4 +1,5 @@
 import {finishPanel} from './stage-finish-page.mjs';
+import {actingPanel,actingInvitation} from './stage-rehearsal-page.mjs';
 import {attention} from './stage-focus.mjs';
 import {cuePanel} from './stage-cue-panel.mjs';
 import {voicePanel,dialogueStrip} from './stage-voice-panel.mjs';
@@ -55,7 +56,7 @@ function blenderPanel(config,action,e){
   </details>`;
 }
 
-export function stageContent({game,blender,project,sites=[],lead,record,plan,source,finishTest,finishHistory=[],drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
+export function stageContent({game,blender,project,sites=[],lead,record,plan,source,finishTest,finishHistory=[],actingTest,actingHistory=[],drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
   const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
@@ -63,7 +64,8 @@ export function stageContent({game,blender,project,sites=[],lead,record,plan,sou
     left:finishTest.left,right:finishTest.right,a:finishTest.a,b:finishTest.b,auto:finishTest.access?.auto};
   const review=team?'/crew/'+team.id:'';
   const voiceCrew=team?.team==='dubbing',scouting=team?.team==='scouting';
-  const config={base,url,reference,panel,review,guest:guest?.id,voiceCrew,scouting,cameraSource:blender?.source,id:record?.id??null,lead,partner,plan,printing,film,projectStyle,comparison,sites:sites.map(row=>row.site)};
+  const rehearsal=actingTest&&{subject:actingTest.subject,frame:actingTest.frame,slot:actingTest.slot,auto:actingTest.access?.auto};
+  const config={base,url,reference,panel,review,rehearsal,guest:guest?.id,voiceCrew,scouting,cameraSource:blender?.source,id:record?.id??null,lead,partner,plan,printing,film,projectStyle,comparison,sites:sites.map(row=>row.site)};
   const options=index=>Object.entries(index).map(([value,label])=>
     `<option value="${value}">${e(Array.isArray(label)?label[0]:label)}</option>`).join('');
   const slider=(key,label,min,max)=>`<label>${label} <span class="fs-reading" aria-hidden="true" data-fs-read="${key}"></span>
@@ -125,6 +127,7 @@ export function stageContent({game,blender,project,sites=[],lead,record,plan,sou
       <section class="ac-preview" aria-label="Scene monitor">
         <div class="fs-screen">
           <canvas data-fs-view width="1280" height="720" aria-label="Stage preview"></canvas>
+          ${rehearsal?'<button type="button" data-fs-cast-view aria-pressed="true">Rehearsal · Show cut</button>':''}
           <p data-fs-missing hidden role="status"></p>
           <p data-fs-off hidden>WebGL 2 is unavailable. Set the shots here and render on a compatible Studio host.</p>
         </div>
@@ -172,6 +175,7 @@ export function stageContent({game,blender,project,sites=[],lead,record,plan,sou
           <button data-fs-tab="look" aria-pressed="false">Look</button>
         </div>
         ${finishPanel(base,finishTest,e)}
+        ${actingPanel(base,actingTest,e)}
         <fieldset class="fs-controls" data-fs-input>
           <div data-fs-panel="camera">
             <div class="fs-title"><h2 data-fs-title>Shot</h2><div>
@@ -246,7 +250,8 @@ export function stageContent({game,blender,project,sites=[],lead,record,plan,sou
             <p>A delayed entrance holds the first pose until its cue. Switching to Solo removes B’s voice and changes B shots to A. Undo brings them back.</p>
             <a href="${base}/actors">Direct another performance →</a>
           </div>
-          ${voicePanel(voices,plan,e,recordable?base:null,!!record?.plan.sound,script,record)}
+          ${voicePanel(voices,plan,e,recordable?base:null,!!record?.plan.sound,script,record,
+            actingInvitation(actingHistory,base,e,actingTest))}
           ${cuePanel(voices,e,!!record)}
           <div data-fs-panel="look" hidden>
             <div class="ac-save"><h2>Color and finish</h2>

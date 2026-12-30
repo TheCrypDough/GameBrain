@@ -1,5 +1,6 @@
 import {attention,focusWindow,focusMode,directFocus,needsPair,rack,focusReadout} from './stage-focus.mjs';
 import {finishDesk} from './stage-finish-client.mjs';
+import {rehearseLine} from './stage-rehearsal-client.mjs';
 import {lookWall} from './stage-look-wall.mjs';
 import {cameraDesk} from './camera-return.mjs';
 import {soundDesk} from './stage-cue-client.mjs';
@@ -9,7 +10,7 @@ import {detach} from './stage-voice.mjs';
 import {stageModels} from './stage-model-client.mjs';
 import {stageProfile,exposure,finishOnly,finishName,shotStyle,colorScope} from './stage-style.mjs';
 import {offerSettings} from '../workspace/guide-settings.mjs';
-import {plateFor,stageTime,timeShot,frameAt,poseFrame,readStage,shotList,shot,views,sizes,maxShots,maxDuration,
+import {plateFor,wideRehearsal,stageTime,timeShot,frameAt,poseFrame,readStage,shotList,shot,views,sizes,maxShots,maxDuration,
   moves as cameraMoves,heights,focusModes,sets,lights as stageLights} from './stage.mjs';
 import {moves as motions,timing} from './recipe.mjs';
 
@@ -23,7 +24,20 @@ const canvas=el('view'),time=el('time'),play=el('play'),error=el('error'),video=
 const undo=[],redo=[];
 let plan=structuredClone(setup.plan),partner=setup.partner,clock=stageTime(plan),film=setup.film;
 const {comparison}=setup;
-let refreshFinish,frame=comparison?.frame??0,selected=-1,draw,playing=false,raf,dirty=false,busy='',leaving=false,pending;
+const castView=el('cast-view');
+let rehearseWide=!!castView;
+function monitorPlan(){
+  const draft=cameras.display();
+  if(draft||!rehearseWide||el('panel="voices"').hidden)return draft??plan;
+  return wideRehearsal(plan);
+}
+if(castView)castView.onclick=()=>{
+  rehearseWide=!rehearseWide;
+  castView.textContent=rehearseWide?'Rehearsal · Show cut':'Cut · Show full stage';
+  castView.setAttribute('aria-pressed',String(rehearseWide));
+  paint();
+};
+let refreshFinish,frame=comparison?.frame??setup.rehearsal?.frame??0,selected=-1,draw,playing=false,raf,dirty=false,busy='',leaving=false,pending;
 const selectedShot=()=>plan.shots[selected];
 const game=el('game');
 const handoff=el('pass'),takeMenu=el('pass-take');
@@ -92,6 +106,8 @@ async function readingRequest(run){
 const lines=voiceDesk({url,base,request,loading:readingRequest,el,all,state:()=>({plan,lead,partner,clock,frame,busy,draw}),seek,tab,change,
   pause:()=>{stop();video.pause();availability();},
   refresh:()=>paint(true),hear,release:()=>{drag=null;}});
+const rehearsal=rehearseLine({el,all,setup,state:()=>({plan,lead,partner,clock,frame}),lines,change,tab,hear,
+  ready:()=>({busy:busy||!!cameras.display(),changed:dirty,canUndo:!!undo.length})});
 const reading=tableDesk({base,path:url+'/'+id,setup,el,state:()=>({plan,lead,partner,frame,clock,busy}),
   change,pause:()=>{stop();video.pause();availability();},request,tab});
 const sound=soundDesk({el,all,state:()=>({plan,clock,frame,busy}),change,lines,seek,hear,tab});
@@ -203,6 +219,7 @@ function availability(){
   const full=plan.shots.length>=maxShots,remaining=maxDuration-clock.frames;
   dirty=JSON.stringify(settings())!==original;
   refreshFinish?.();
+  rehearsal();
   offerPlay();
   el('status').textContent=busy||`${dirty?'Unsaved · ':''}${clock.width} × ${clock.height} · 24 fps · ${(clock.frames/24).toFixed(2)} s · ${partner?'Two performances':'Solo'}`;
   for(const node of all('performer'))node.disabled=!!busy;
@@ -497,7 +514,7 @@ function paint(force=false){
   lines.sync();sound.sync();
   if(showImageState()&&draw){
     try{
-      draw(frame,cameras.display()??plan,undefined,compare,lines.mix()?.mouths);
+      draw(frame,monitorPlan(),undefined,compare,lines.mix()?.mouths);
       if(selectedShot().pull&&plan.set!=='key'){
         el('pull-reading').textContent=focusReadout(draw.focus,focusMode(selectedShot()));
       }
@@ -531,6 +548,10 @@ function fail(msg){
 function tab(panel){
   for(const b of all('tab'))b.setAttribute('aria-pressed',String(panel===b.dataset.fsTab));
   for(const box of all('panel'))box.hidden=panel!==box.dataset.fsPanel;
+  if(castView){
+    castView.hidden=panel!=='voices'||!draw;
+    if(selected>=0)paint();
+  }
 }
 el('cast').onclick=()=>{tab('cast');el('partner').focus();};
 for(const b of all('tab'))b.onclick=()=>tab(b.dataset.fsTab);
@@ -955,6 +976,7 @@ try{
   const {setup:preview}=await import('./stage-frame.mjs');
   draw=preview({figures:partner?[lead.data,partner.data]:[lead.data],plan},canvas,.75);
 }catch{disableMonitor();}
+if(setup.rehearsal)lines.selectLine(setup.rehearsal.slot);
 tab(setup.panel);strip();paint(true);root.inert=false;
 if(handoff&&/^#story-frame-\d{1,3}$/u.test(location.hash)){
   handoff.open=true;

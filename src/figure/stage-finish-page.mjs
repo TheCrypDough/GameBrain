@@ -1,11 +1,11 @@
-import {findSpecialist} from '../specialist-roster.mjs';
+import {stageInvite} from './stage-invite.mjs';
 import {confirmedService} from '../subscriptions/page.mjs';
 import {finishName} from './stage-style.mjs';
 import {finishReturn} from './stage-finish-review.mjs';
 
 export function finishPanel(base,review,e){
   if(!review)return '';
-  const {left,right,post,frame,index,subject,access,draft}=review;
+  const {left,right,post,frame,index,subject,draft}=review;
   const replies=post?.replies??[];
   const total=replies.filter(r=>r.vote).length;
   const count=side=>replies.filter(r=>r.vote?.side===side).length;
@@ -39,23 +39,6 @@ export function finishPanel(base,review,e){
         ${post.mission?`<a href="${base}/missions/${post.mission}" target="_blank" rel="noopener">Open mission ↗</a>${nav(post.token,'Check for replies')}`:''}
         ${nav(post.older,'Earlier discussion') + nav(post.newer,'Later discussion')}
       </div></div>`:''}
-    <details data-fs-finish-invite${post?'':' open'}>
-      <summary>${post?'Ask again':'Ask the art team'}</summary>
-      <p>${e(draft.disclosure)}</p>
-      <a href="${base}/canvas?studioWork=${e(subject)}" target="_blank" rel="noopener">Choose models in Canvas ↗</a>
-      ${access?`<form data-fs-finish-form method="post" action="${base}/canvas">
-        <input type="hidden" name="scopeId" value="${access.scope}">
-        <input type="hidden" name="askTeam" value="yes">
-        <input type="hidden" name="id" value="${access.request}">
-        <input type="hidden" name="studioWork" value="${e(subject)}">
-        <fieldset><legend>Who should compare?</legend>${draft.crew.map(id=>`<label>
-          <input data-fs-finish-seat type="checkbox" name="role-${id}" value="yes" checked>
-          <span><b>${e(findSpecialist(id).name)}</b><small>${e(draft.parts.asks[id].split(' · ')[1])}</small></span>
-        </label>`).join('')}</fieldset>
-        <details><summary>Review questions</summary><p data-fs-finish-brief>${e(draft.question)}</p></details>
-        <button data-fs-finish-send type="submit">${access.auto?'Start mission · YOLO':'Draft mission'}</button>
-        <p data-fs-finish-sent role="status"></p>
-      </form>`:'<p>Connect a text model and enable specialist conversations to invite people. You can still try both looks.</p>'}
-    </details>
+    ${stageInvite(base,review,e,'finish')}
   </section>`;
 }

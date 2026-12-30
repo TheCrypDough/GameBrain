@@ -61,6 +61,7 @@ import { playtestTrailer } from './playtest-trailers/page.mjs';
 import { motionPage } from './motion/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
 import {finishReturn} from './figure/stage-finish-review.mjs';
+import {actingReturn} from './figure/stage-acting-review.mjs';
 import {joinReturn} from './joins/review.mjs';
 import {challengePath} from './manuscript/challenge.mjs';
 import {opinionPath} from './manuscript/opinion.mjs';
@@ -1931,6 +1932,11 @@ export function questionContext(base, post) {
     const token=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
     const path=challengePath(post.studio_work.slice('connection.'.length),token);
     return `<a class="lc-reference" href="${e(base+path)}">Story connection · v${post.work_version}</a>`+discussionContext(base,post);
+  }
+  if(post.studio_work?.startsWith('acting.')){
+    const token=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
+    const path=actingReturn(post.studio_work,token);
+    return `<a class="lc-reference" href="${e(base+path)}">Rehearse a line · Scene ${post.work_version}</a>`+discussionContext(base,post);
   }
   if(post.studio_work?.startsWith('finish.')){
     const token=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;

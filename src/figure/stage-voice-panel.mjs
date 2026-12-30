@@ -1,11 +1,12 @@
 import {gestures} from './stage-acting.mjs';
 
-function actingPanel(){
+function actingPanel(invitation){
   const options=Object.entries(gestures).map(([id,title])=>`<option value="${id}">${title}</option>`).join('');
   const slider=(key,title,min,max)=>`<label>${title} <span class="fs-reading" data-fs-beat-read="${key}"></span>
     <input type="range" data-fs-beat-unit="${key}" min="${min}" max="${max}" step="1"></label>`;
   return `<details data-fs-acting class="fs-parts fs-acting">
     <summary>Body language <span data-fs-beat-name></span></summary>
+    ${invitation}
     <p>Choose a gesture for this line. Let the other actor react on the same word or a moment later.</p>
     <label>Speaker<select data-fs-beat-speaker>${options}</select></label>
     <label data-fs-beat-pair>Listener<select data-fs-beat-listener>${options}</select></label>
@@ -156,7 +157,7 @@ function scriptPanel(sheet,e){
   </details>`;
 }
 
-export function voicePanel(voices,plan,e,base,savedVoice,sheet,record){
+export function voicePanel(voices,plan,e,base,savedVoice,sheet,record,invitation=''){
   const tracks=voices.map(({id,title,label})=>`<option value="${id}">${e(title)} · ${e(label)}</option>`);
   const missing=new Set(Object.values(plan.sound??{}).map(v=>v.version).filter(id=>!voices.some(r=>r.id===id)));
   for(const id of missing)tracks.push(`<option value="${id}" disabled>Original pin missing</option>`);
@@ -195,7 +196,7 @@ export function voicePanel(voices,plan,e,base,savedVoice,sheet,record){
         <button data-fs-detach>Remove</button>
       </div>
       <p role="status" data-fs-duration></p>
-      ${actingPanel()}
+      ${actingPanel(invitation)}
       <div class="fs-pair">
         ${slider('at','Start frame',1,576)}
         ${slider('volume','Volume',0,150)}

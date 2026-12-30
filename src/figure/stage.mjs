@@ -118,6 +118,12 @@ export function timeShot(shot,frames){
 export function shot(view='stage',frames=48){
   return {view,frames,focus:view==='stage'?'soft':'shallow',size:view==='stage'?'full':'medium',move:'fixed',height:'eye',lens:view==='stage'?40:65,yaw:0};
 }
+// Reframe both actors without changing shot timing or grading. An
+// explicit null disables a scene finish for this shot.
+export function wideRehearsal(plan){
+  return {...plan,shots:plan.shots.map(s=>({...shot('stage',s.frames),focus:'deep',
+    ...(Object.hasOwn(s,'look')&&{look:s.look})}))};
+}
 export function coverage(pair=false,light='amber'){
   const shots=[{...shot('stage',36),move:'in'},shot('a',48),
     {...shot(pair?'b':'a',36),size:'close',move:'left'}];
