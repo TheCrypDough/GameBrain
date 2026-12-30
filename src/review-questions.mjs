@@ -19,6 +19,7 @@ export function reviewPart(draft,goal,roleId){
       ...(parts.screenplay.alternative&&{scriptAlternative:true,spoken:parts.screenplay.spoken})};
   }
   if(parts.challenge&&/^(?:connection|opinion)\./u.test(draft.subject))return {kind:'connection',shared,ask:asks[roleId],challenge:parts.challenge};
+  if(draft.subject?.startsWith('pitch.'))return {kind:'pitch',shared,ask:asks[roleId]};
   if(parts.improvement&&draft.subject?.startsWith('improve.'))return {kind:'improve',shared,ask:asks[roleId],improvement:parts.improvement[roleId]};
   if(parts.acting&&draft.subject?.startsWith('acting.'))return {kind:'acting',shared,ask:asks[roleId],direction:parts.acting};
   if(parts.finish&&draft.subject?.startsWith('finish.'))return {kind:'finish',shared,ask:asks[roleId],differences:parts.finish};

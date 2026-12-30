@@ -146,6 +146,7 @@ const cutMethods = new Map([
 
 export function reviewSkillAdvice(pin, roleId, review) {
   const skill = assignedSkill(pin, roleId);
+  if (review === 'pitch') return ''; // The three pitch duties are supplied with the assignment.
   if (skill && review === 'script') return ' '+(scriptMethods.get(skill.roleId)??'');
   if (skill && review === 'mix') return ' Keep both pictures fixed. Choose one listening comparison in your craft. Do not predict a winner.';
   const method = skill && (review === 'cut' ? cutMethods : reviewMethods).get(skill.roleId);

@@ -1,5 +1,6 @@
 import { StudioError } from './studio-fields.mjs';
 import { productionReview } from './production/review.mjs';
+import {pitchReference} from './production/audience-review.mjs';
 import {observationReference} from './production/improve.mjs';
 import {coverReview,feedbackReview} from './covers/crew.mjs';
 import { frameReview } from './frame-notes/crew.mjs';
@@ -170,6 +171,7 @@ const types={
       WHERE w.project_id=? AND r.id=? AND r.status IN ('home','flooded')`,
     view:(store,project,id)=>harborReview(store.harbor.round(project,id))
   },
+  pitch:{label:'First audience',reference:pitchReference,view:(store,p,id)=>store.production.audience.review(p,id)},
   improve:{label:'Test review',reference:observationReference,view:(store,p,id)=>store.production.improvement(p,id)},
   delivery:{
     label:'Production plan',

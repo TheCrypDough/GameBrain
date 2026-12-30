@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { StudioError } from '../studio-fields.mjs';
+import {canConsultSpecialists} from '../specialist-roster.mjs';
+import {creditKeys} from './audience-review.mjs';
 import { keys } from './plan.mjs';
 import { startTogether } from './opening.mjs';
 
@@ -97,15 +99,23 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
   throw new StudioError('Open the production plan.',405);
 }
 
-async function audienceRoute({store,request,response,query,formData,page,render,redirect,check},{owner,plan,piece,action,project,base,link}){
+async function audienceRoute({store,runner,request,response,query,formData,page,render,redirect,check},{owner,plan,piece,action,project,base,link}){
   const plans=store.production,desk=plans.audience;
   const saved=plans.open(owner,plan),row=saved.outputs.find(o=>o.id===piece);
   if(!row)throw new StudioError('Choose a piece in this plan.',404);
-  if(query.size&&!(query.size===1&&query.has('draft')&&request.method==='GET'&&action==='audience'))
+  const thread=query.get('discussion');
+  if(query.size&&!(query.size===(thread?2:1)&&query.has('draft')&&request.method==='GET'&&action==='audience'))
     throw new StudioError('Open a single audience draft.');
   const here=link+'/audience';
   if(request.method==='GET'&&action==='audience'){
-    const audience=desk.open(owner,piece,query.get('draft'));
+    const audience=desk.open(owner,piece,query.get('draft'),thread);
+    if(audience.draft?.output_id===piece){
+      audience.review=desk.review(owner,audience.draft.id);
+      const scope=store.missions.scope(owner);
+      if(canConsultSpecialists(scope)&&typeof runner?.validateTask==='function'&&
+        (runner.specialistTextConfigured??runner.localTextConfigured)!==false)
+        audience.access={scope:scope.id,auto:scope.mode==='yolo',request:randomUUID()};
+    }
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
     return page(response,render({base,project,here,link,saved,row,audience,next:randomUUID(),target:store.project(audience.target)}));
   }
@@ -116,7 +126,7 @@ async function audienceRoute({store,request,response,query,formData,page,render,
       desk.use(owner,piece,data);
       return redirect(response,here+'?draft='+data.draft+'#campaign');
     }
-    const fields=await formData(request,24000,['id','prior','source','audience','positioning','goal']);
+    const fields=await formData(request,24000,['id','prior','source','audience','positioning','goal'],creditKeys);
     check();
     const id=desk.save(owner,piece,fields);
     const url=here+'?draft='+id+'#campaign';
