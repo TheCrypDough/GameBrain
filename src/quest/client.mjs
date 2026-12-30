@@ -1,3 +1,4 @@
+import {castDesk} from './cast-client.mjs';
 import {storyDesk} from './story-client.mjs';
 import {questGame} from './play.mjs';
 import {readLevel,pack,unpack,places,initial,road,problem,options} from './track.mjs';
@@ -39,10 +40,11 @@ function predictions(box,data,items){
 }
 
 const root=document.querySelector('[data-lv-game]');
-const {data,previous,credits,offers,workflow}=JSON.parse(root.dataset.lvGame);
+const {data,previous,credits,offers,workflow,travelers}=JSON.parse(root.dataset.lvGame);
 const fields=[...root.querySelectorAll('[data-q-field]')];
 import {playSettings} from '../workspace/guide-settings.mjs';
-const game=questGame(root,data);
+const cast=castDesk(root,data,travelers,()=>{state();game.revise();});
+const game=questGame(root,data,cast.figures);
 playSettings(root,data,options,[
   ['World','theme memory'],['Trade','cost favor yield'],['Progression','xpA xpB gateXP']
 ],()=>game.readout(),'quest');
@@ -53,14 +55,14 @@ const team=directTeam({root,data,saved:credits,offers,refresh:sync,predictions,
   keepOnOpen:data.interlude?['first','second','aLine','bLine','echoA','echoB']:[]});
 const desk=storyDesk({root,q,data,game,team,sync});
 const original=JSON.stringify(data);
-const dirty=()=>original!==JSON.stringify(data)||desk.sourceChanged()||team.dirty()||root.matches('[data-sounds-changed],[data-hints-changed]');
+const dirty=()=>original!==JSON.stringify(data)||desk.sourceChanged()||cast.dirty()||team.dirty()||root.matches('[data-sounds-changed],[data-hints-changed]');
 
 function fail(issue){
   el('error').textContent=issue;
   if(issue)el('error').scrollIntoView({block:'nearest'});
 }
 function state(){
-  desk.update();
+  desk.update();cast.names();
   const pending=dirty();
   status.textContent=pending?'Unsaved quest':idle;
   if(el('save'))el('save').disabled=!!previous&&!pending;
@@ -149,7 +151,7 @@ function carry(id){
   if(!moves.length)return;
   try{sessionStorage.setItem(keyFor(id),JSON.stringify({moves,until:Date.now()+120000}));}catch{}
 }
-connectLevel(root,{story:desk.pin,soundChange:state,data,team,carry,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,pause:game.pause,
+connectLevel(root,{travelers:cast.selection,story:desk.pin,soundChange:state,data,team,carry,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,pause:game.pause,
   imported(){desk.imported();team.changed([],true);sync();}
 });
 sync();

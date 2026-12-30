@@ -1,3 +1,4 @@
+import {castPanel} from './cast-panel.mjs';
 import {crewPanel} from '../figure/crew-page.mjs';
 import {names,options,places,purposes} from './track.mjs';
 
@@ -16,6 +17,7 @@ function tools({crew,saved},base,e){
       <div class="ac-fields">${['theme','memory','maker','envoy','item','tool','supply','yield','cost','favor','xpA','xpB','gateXP'].map(field).join('')}</div>
       <p>The maker pays one less to craft. The envoy needs one less to recruit. Each skill awards 2 XP once. A low reward can make the second route necessary.</p>
     </details>
+    ${castPanel(base)}
     <details><summary>People &amp; choices</summary>
       <p>You can reach the relic before accepting the offer. Refusing leaves that route open. The keeper pays once, after the decision.</p>
       <div class="ac-fields">${field('keeper')}${field('ally')}</div>

@@ -309,6 +309,14 @@ Save a version to keep the exact approval link in Studio. The opening and immedi
 
 Quest files and playable builds include every player-facing name, choice, line and rule. Check the alternate ending before sharing. A play save also includes the turns. It can resume from the matching quest. A private version keeps the level and crew credits.
 
+#### Cast and film a quest
+
+Open **Cast the 3D game** in a quest. Assign a saved performance to either class or the ally. **Create a performance** opens a second tab. Save there, then **Refresh list** in your quest. **Older performances** brings back earlier versions. **Undo cast changes** returns to the saved cast. Changing appearance leaves the story and inventory alone.
+
+Save a version to pin the takes. The solo browser game and Godot kit include the selected appearances with game movement. The exported models can be reused, so check permissions before sharing. Private performance names, poses and take IDs stay in Studio. The quest file and progress saves keep only the playable story and rules. Importing a quest file keeps your current casting choices.
+
+Use **Keep set in Library**. Choose a place in **Film at** and a lead. A class lead brings the ally when you picked two different performances. The shot starts at street level with room for the actors. Check their feet and sight lines, then adjust the set and the camera. Saving the shot creates a film scene. Reopen the quest to keep playing. The original **Open on Film stage** link still gives you the miniature.
+
 #### Explore the quest in 3D
 
 Choose **Explore in 3D**. Select a class. Tap a numbered stop or use the matching **Travel to** button. Choose **Follow player** for a closer view. To steer, hold an arrow key or W, A, S or D with the view focused, or drag toward a stop. Release to pause. Keep holding in the reverse direction to walk back. **Finish walk** goes straight to the encounter and **Turn back** cancels. A turn counts only on arrival.

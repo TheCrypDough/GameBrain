@@ -7,7 +7,7 @@ const keys={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],
 
 // A walk is a preview of one legal action. Only arrival can commit it.
 // Rewinding, importing a save, editing and changing views abandon the preview.
-export function journey(el,data,state,arrive,locked){
+export function journey(el,data,state,arrive,locked,cast){
   const map=el('map-view'),canvas=el('journey'),view=el('view'),camera=el('camera');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let scene,paths,layout,options,visible=false,follow=false,leg,request,last,drag;
@@ -56,7 +56,7 @@ export function journey(el,data,state,arrive,locked){
     if(visible)scene.show(data,state(),leg,follow);
   }
   function stage(){
-    scene.stage(data,paths,state(),options,leg?.to);
+    scene.stage(data,paths,state(),options,leg?.to,cast);
     draw();
   }
   function release(){
@@ -140,7 +140,7 @@ export function journey(el,data,state,arrive,locked){
     if(!leg){
       const origin=state(),path=paths.get(origin.here,to);
       leg={path,origin,to,distance:0,travelled:0};
-      scene.stage(data,paths,origin,options,to);
+      scene.stage(data,paths,origin,options,to,cast);
     }
     leg.auto=auto;
     leg.speed=auto?Math.max(3,leg.path.length/2.4):speed;
