@@ -2,7 +2,7 @@ import {StudioError} from '../studio-fields.mjs';
 import {discussionFor} from '../story-lab/scene-discussion.mjs';
 import {reviewQuestions} from '../review-questions.mjs';
 import {frameAt,stageTime,readStage,views,sizes,marks} from './stage.mjs';
-import {gestures} from './stage-acting.mjs';
+import {gestures,actingLabel} from './stage-acting.mjs';
 import {actingAsks,actingPick,practiceTakes,intentions} from './stage-acting-exercise.mjs';
 
 const uuid=id=>/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(id);
@@ -43,6 +43,7 @@ function resolve(db,p,subject){
     'Speaker '+side.toUpperCase()+' · Line '+(slot[1]??1)+' starts at frame '+(v.at+1)+(v.volume?'':' · Muted')+'. '+
       (pair?'Listener '+other.toUpperCase()+'. ':'')+
       (speaker?'':'Speaker has an imported animation. ')+(pair&&!listener?'Listener has an imported animation.':''),
+    current&&(current.speakerFace||current.listenerFace)?'Saved acting · '+(actingLabel(current,'speaker')||'None')+' / '+(actingLabel(current,'listener')||'None')+'. Accent at frame '+(v.at+current.offset+1)+'.':
     current?'Saved gestures · '+gestures[current.speaker]+' / '+gestures[current.listener]+'. Accent at frame '+(v.at+current.offset+1)+'.':
       'No gesture has been set on this line.'
   ];

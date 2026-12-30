@@ -1,22 +1,30 @@
-import {gestures} from './stage-acting.mjs';
+import {gestures,expressions} from './stage-acting.mjs';
 
 function actingPanel(invitation){
+  const faces='<option value="">Keep performance</option>'+Object.entries(expressions)
+    .map(([id,title])=>`<option value="${id}">${title}</option>`).join('');
   const options=Object.entries(gestures).map(([id,title])=>`<option value="${id}">${title}</option>`).join('');
   const slider=(key,title,min,max)=>`<label>${title} <span class="fs-reading" data-fs-beat-read="${key}"></span>
     <input type="range" data-fs-beat-unit="${key}" min="${min}" max="${max}" step="1"></label>`;
   return `<details data-fs-acting class="fs-parts fs-acting">
     <summary>Body language <span data-fs-beat-name></span></summary>
     ${invitation}
-    <p>Choose a gesture for this line. Let the other actor react on the same word or a moment later.</p>
-    <label>Speaker<select data-fs-beat-speaker>${options}</select></label>
-    <label data-fs-beat-pair>Listener<select data-fs-beat-listener>${options}</select></label>
+    <p>Direct just this line. Let the listener’s face change before they say a word.</p>
+    <div class="fs-pair">
+      <label>Speaker<select data-fs-beat-speaker>${options}</select></label>
+      <label>Speaker’s face<select data-fs-beat-speaker-face>${faces}</select></label>
+    </div>
+    <div data-fs-beat-pair class="fs-pair">
+      <label>Listener<select data-fs-beat-listener>${options}</select></label>
+      <label>Listener’s face<select data-fs-beat-listener-face>${faces}</select></label>
+    </div>
     <p data-fs-beat-model hidden>Imported models keep their own animation. Switch back to a Studio actor to see their gestures.</p>
     <div data-fs-beat-tools hidden>
       <p data-fs-beat-cue></p>
       <div class="fs-actions ac-save">
         <button type="button" data-fs-beat-mark>Accent here</button>
         <button type="button" data-fs-beat-watch>Watch both</button>
-        <button type="button" data-fs-beat-clear>Clear gestures</button>
+        <button type="button" data-fs-beat-clear>Clear acting</button>
       </div>
       ${slider('offset','Accent frame',0,575)}
       <div data-fs-beat-response>${slider('lag','Reaction delay',0,36)}</div>
@@ -24,7 +32,7 @@ function actingPanel(invitation){
         ${slider('span','Duration',8,72)}
         ${slider('power','Strength',10,125)}
       </div>
-      <p>Scrub to a word and choose Accent here. Moving this line moves both gestures. Trimming or muting it leaves the acting in place.</p>
+      <p>Scrub to a word and choose Accent here. Moving the line moves both reactions. Strength and timing affect the face and gesture together. Trimming or muting it leaves the acting in place.</p>
     </div>
   </details>`;
 }

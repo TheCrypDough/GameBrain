@@ -82,7 +82,7 @@ test('a saved scene and film produce editable, private Godot projects with voice
       frame:{clock:13,tilt:14,turn:-18,distance:225}}});
   const site={...siteFor(s.landscapes.open(p,place.id)),point:'shore',bearing:150};
   const plan={...coverage(true),title:'Private stage',set:'location',site,shots:[shot('stage',9),shot('a',9),shot('b',10)]};
-  plan.sound={a:{...voiceFor(speech),beat:{...newBeat(),speaker:'lean',listener:'nod'}}};
+  plan.sound={a:{...voiceFor(speech),beat:{...newBeat(),speaker:'lean',listener:'nod',listenerFace:'grin',span:40}}};
   const take=s.actors.save(p,{id:randomUUID(),previous:null,workflow:null,design:null,
     data:{...defaultFigure,name:'Private character',motion:'still',poses:{still:{frames:96,keys:[
       [0,'smooth',...Array(15).fill(0)],

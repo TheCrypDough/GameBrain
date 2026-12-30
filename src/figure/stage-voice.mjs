@@ -1,5 +1,5 @@
 import {speechShapes} from './speech-shapes.mjs';
-import {validBeat} from './stage-acting.mjs';
+import {validBeat,performing} from './stage-acting.mjs';
 import {mixCues} from './stage-cues.mjs';
 // Both playback and printing use the scene clock. A camera cut never
 // restarts a line. The first sample of frame n is exactly n * 2000.
@@ -26,7 +26,7 @@ export function readVoices(sound,pair){
     const v=sound[slot];
     const keys=Object.keys(voiceFor(''));
     if(v?.speech===true)keys.push('speech');
-    if(v?.beat&&validBeat(v.beat)&&(pair||v.beat.listener==='none'))keys.push('beat');
+    if(v?.beat&&validBeat(v.beat)&&(pair||!performing(v.beat,'listener')))keys.push('beat');
     if(!shape(v,keys)||typeof v.version!=='string'||
        !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(v.version)||
        !valid(v.at,0,575)||!valid(v.trim,0,sourceFrames-1)||!valid(v.length,0,576)||
@@ -61,7 +61,8 @@ export function detach(plan,side){
   for(const key of speakerSlots(side))delete plan.sound[key];
   for(const v of Object.values(plan.sound)){
     if(!v.beat)continue;
-    if(v.beat.speaker==='none')delete v.beat;
+    delete v.beat.listenerFace;
+    if(!performing(v.beat,'speaker'))delete v.beat;
     else v.beat.listener='none';
   }
   delete plan.balance;

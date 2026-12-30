@@ -1,5 +1,6 @@
 import {recordingBooth} from './stage-recorder.mjs';
 import {listener} from './stage-listen.mjs';
+import {performing} from './stage-acting.mjs';
 import {actingDesk} from './stage-acting-client.mjs';
 import {voiceFor,removeLine,speakerSlots,sourceFrame,lengthOf,shapeAt,markLimit,placeKey,speechJumps} from './stage-voice.mjs';
 
@@ -40,8 +41,8 @@ function waveform(canvas,clock,sound,slot,sources){
     c.fillRect(x,centre-19,3,38);
     c.beginPath();c.moveTo(x-6,centre-18);c.lineTo(x+9,centre-18);c.lineTo(x+1.5,centre-7);c.fill();
   }
-  if(beat.speaker!=='none')flag(accent,y);
-  if(beat.listener!=='none')flag(accent+beat.lag,92-y);
+  if(performing(beat,'speaker'))flag(accent,y);
+  if(performing(beat,'listener'))flag(accent+beat.lag,92-y);
 }
 
 function dialogueDesk({el,base,request,loading,place,state}){

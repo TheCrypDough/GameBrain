@@ -13,9 +13,19 @@ export function filmedAction(T,{rig,clip},place,frames,fps){
     const name=node.name+'.position';
     if(!names.has(name))channels.push({node,property:'position',name,values:[],Track:T.VectorKeyframeTrack});
   }
+  let expressions=channels.some(c=>c.property==='morphTargetInfluences');
   const times=[];
   for(let i=0;i<=frames;i++){
     place(Math.min(i,frames-1));
+    // A line can be the only reason an otherwise neutral actor has face
+    // shapes. Its first reaction can arrive well into the cut.
+    if(rig.expression&&!expressions){
+      for(const node of [...rig.expression.brows,...rig.expression.lips]){
+        const property='morphTargetInfluences',name=node.name+'.'+property;
+        channels.push({node,property,name,values:Array(i*node[property].length).fill(0),Track:T.NumberKeyframeTrack});
+      }
+      expressions=true;
+    }
     times.push(i/fps);
     for(const c of channels){
       if(c.node===rig.frame&&c.property==='position')c.values.push(0,0,0);

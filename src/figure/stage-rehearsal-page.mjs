@@ -28,6 +28,7 @@ export function actingPanel(base,trial,e){
       ${check?`<p>${e(check)}</p>`:''}
       <div class="fs-actions ac-save">
         ${part('Try this take','both')}
+        ${beat.speakerFace||beat.listenerFace?part('Faces only','faces'):''}
         ${info.listener&&info.speaker?part('Speaker only','speaker')+part('Reaction only','listener'):''}
       </div>
     </div>`;
@@ -58,7 +59,7 @@ export function actingPanel(base,trial,e){
       <p>These are built-in examples. You can try them without a model.</p>
       ${practice.map(tryPick).join('')}
     </details>
-    <p>Try a whole take or combine suggestions. The speaker and listener share one accent, duration and strength. A partial change keeps the current timing when a direction is already set.</p>
+    <p>Try a whole take or combine suggestions. The speaker and listener share one accent, duration and strength. Choose Faces only to keep both gestures. Partial changes keep existing timing. A suggestion without facial settings leaves the expressions you chose.</p>
     ${stageInvite(base,trial,e,'acting')}
   </section>`;
 }

@@ -44,6 +44,8 @@ async function imported(bytes,save,rest){
 
 async function nativeActor(figure,performance){
   const rig=buildActor(T,figure);
+  if(performance?.tracks.some(track=>track.name.endsWith('.morphTargetInfluences')))
+    rig.expression=rig.expressionKeys();
   const clips=Object.keys(moves).map(motion=>action(T,rig,{...figure,motion,travel:false,
     ...(performance&&{poses:figure.poses??{}})}));
   if(performance)clips.push(performance);
