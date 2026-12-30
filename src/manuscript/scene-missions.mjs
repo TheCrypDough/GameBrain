@@ -6,6 +6,7 @@ import {studioLead} from '../lead-review.mjs';
 import {isSubscription} from '../subscriptions/host.mjs';
 import {contribution,proposal,sceneCrew} from './scene-crew.mjs';
 import {filmContribution,filmProposal,filmCrew,checkedFilmCrew} from './film-crew.mjs';
+import {filmChoice} from '../story-lab/film-choice.mjs';
 import {choiceOrigin} from '../story-lab/continuation.mjs';
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -34,7 +35,7 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
   const fromDesk=db.prepare(`SELECT m.id,m.state,substr(first.input ->> '$.deskScene.brief',1,48) AS label
     FROM mission m JOIN mission_task first ON first.mission_id=m.id AND first.position=1
     WHERE m.project_id=? AND first.input ->> '$.deskScene.version'=?
-      AND first.input ->> '$.deskScene.after' IS ?
+      AND first.input ->> '$.deskScene.after' IS ? AND first.input ->> '$.deskScene.path' IS ?
     ORDER BY m.rowid DESC LIMIT 8`);
   function roster(p,film=false,desk=false){
     const selected=consultations.routing(p).selected;
@@ -44,6 +45,11 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
   // A rehearsal is a stand-alone copy typed or selected for these six
   // people. It has no chapter identity and cannot grant source approval.
   function source(p,request){
+    if(request.path!==undefined){
+      if(!request.format||typeof request.path!=='string')throw changed();
+      const choice=filmChoice(storyLab.open,p,request.path);
+      if(request.brief!==choice.brief||request.kept?.picture3!==choice.last)throw changed();
+    }
     if(request.approach!==undefined&&(request.approach!=='develop'||!Object.hasOwn(request,'brief')||request.after!==undefined))
       throw new StudioError('Develop a choice from an opening on the first writing desk.');
     if(request.after!==undefined){
@@ -87,7 +93,7 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
     if(!batchIdPattern.test(requestId??'')||!['yolo','mission'].includes(mode)||!line(direction,240))throw changed();
     if(format!==undefined&&!['portrait','landscape'].includes(format))throw new StudioError('Choose a film shape.');
     if(format&&kept&&(!isDeepStrictEqual(Object.keys(kept),['picture3'])||typeof kept.picture3!=='string'||
-      !line(kept.picture3.replaceAll('\n',' '),380)||!kept.picture3.trim()))
+      !line(kept.picture3.replace(/[\n\t]/gu,' '),380)||!kept.picture3.trim()))
       throw new StudioError('Enter a final image of up to 380 characters or leave it blank.');
     if(!format&&kept&&(!isDeepStrictEqual(Object.keys(kept).sort(),['leftValue','rightValue'])||
       Object.values(kept).some(v=>!line(v,100)||!v.trim())||
@@ -95,7 +101,7 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
         kept.rightValue.normalize('NFKC').toLowerCase().replace(/\s+/gu,' ')))
       throw new StudioError('Enter two different outcomes of up to 100 characters each or leave both blank.');
     const desk=Object.hasOwn(request,'brief');
-    const signature=desk&&format?hash(['short-film',p,requestId,scopeId,mode,direction,receipt,source(p,request).text,kept,format]):
+    const signature=desk&&format?hash(['short-film',p,requestId,scopeId,mode,direction,receipt,source(p,request).text,kept,format,...(request.path?[request.path]:[])]):
       desk?hash(['rehearsal',p,requestId,scopeId,mode,direction,receipt,source(p,request).text,kept,
       ...(request.commands?[request.commands]:[]),...(request.after?[request.after]:[]),
       ...(request.approach?[{approach:request.approach}]:[])]):
@@ -131,13 +137,15 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
       const crew=crewFor(format);
       const names=crew.map(seat=>seat.role.name);
       const desk=Object.hasOwn(request,'brief');
-      const title=desk&&format?'Direct a short film · Film crew':
+      const title=request.path?'Film path '+(request.path.endsWith('.left')?'A':'B')+' · Film crew':
+        desk&&format?'Direct a short film · Film crew':
         desk?(request.after?'Continue a choice':request.approach?'Develop a choice':'Rehearse an idea')+' · Scene crew':
         (format?'Film only':'Adapt a passage')+' · Chapter v'+passage.version;
       const id=create(p,{title,goal:goal(request)});
       for(const [index,{role,job}] of crew.entries()){
         const input=reviewWork(p,role,current);
-        if(desk&&format)input.deskScene={version:2,compareSound:true,brief:passage.text,direction,format,...(kept&&{kept})};
+        if(desk&&format)input.deskScene={version:2,compareSound:true,brief:passage.text,direction,format,...(kept&&{kept}),
+          ...(request.path&&{path:request.path})};
         else if(desk)input.deskScene={version:1,brief:passage.text,direction,...(kept&&{kept}),
           ...(request.approach&&{approach:request.approach}),
           ...(request.commands&&{commands:request.commands}),...(request.after&&{after:request.after})};
@@ -206,7 +214,7 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
     if(!ref||(!desk&&ref.revision!==revision)||!!ref.format!==film)
       throw new StudioError('No scene discussion for this source.',404);
     const {id,state}=detail;
-    const out={id,state,...(desk?{brief:ref.brief,commands:ref.commands}:{pin:ref.pin}),direction:ref.direction,kept:ref.kept,format:ref.format};
+    const out={id,state,...(desk?{brief:ref.brief,commands:ref.commands,...(ref.path&&{path:ref.path})}:{pin:ref.pin}),direction:ref.direction,kept:ref.kept,format:ref.format};
     if(ref.approach)out.approach=ref.approach;
     const current=scope(p);
     if(current?.id!==first.canvasQuestion.scopeId||detail.stale)return {...out,stale:true};
@@ -233,6 +241,6 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
       JOIN mission_task first ON first.mission_id=m.id AND first.position=1
       WHERE m.project_id=? AND m.id=? AND first.input ->> '$.deskScene.version'=1`).get(p,id)?.afterChoice??null;
   }
-  return {checkRequest,draft,prepare,status,roster,deskOrigin,deskList:(p,after=null,film=false)=>fromDesk.all(p,film?2:1,after),
+  return {checkRequest,draft,prepare,status,roster,deskOrigin,deskList:(p,after=null,film=false,path=null)=>fromDesk.all(p,film?2:1,after,path),
     list:(p,decision,film=false)=>recent.all(p,decision,film?2:1)};
 }

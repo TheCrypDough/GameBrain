@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {filmFields,pairFields,rehearsalOpening} from '../manuscript/film.mjs';
+import {filmChoice} from './film-choice.mjs';
 import {crewOffer} from '../manuscript/crew-route.mjs';
 import {cutReviewPath} from './cut-review.mjs';
 import {planOpening} from './first-look.mjs';
@@ -18,12 +19,14 @@ function fromOpening({opening,clue,openingCut}){
   }catch{throw new StudioError('Check both lines and the reveal frame in your opening.')}
 }
 
-function shortDesk(p,tools,{seed,crewId,ending,fromPair}){
+function shortDesk(p,tools,{seed,crewId,ending,fromPair,path}){
   const {store,response,page,render}=tools;
   const project=store.project(p),root='/studio/projects/'+p,base=root+'/story-lab';
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
-  const offer=crewOffer(p,null,tools,true);
-  return page(response,render({short:true,film:true,project,root,base,seed,next:randomUUID(),crewId,offer,ending,fromPair}));
+  const choice=path&&filmChoice(store.storyLab.open,p,path,true);
+  const offer=crewOffer(p,null,tools,true,null,path);
+  if(choice&&!choice.current)offer.blocked='This approval has changed. Open the latest take to direct a new film.';
+  return page(response,render({short:true,film:true,project,root,base,seed,next:randomUUID(),crewId,offer,ending,fromPair,choice}));
 }
 
 // Make an independent draft from just this approved path. The player
@@ -50,18 +53,25 @@ export async function serveShort(p,action,tools){
   const {store,request,response,query,formData,check,redirect,reply}=tools;
   const root='/studio/projects/'+p;
   const crewId=query.get('crew');
+  if(query.has('path')){
+    if(query.size!==1||action!=='short'||request.method!=='GET')throw new StudioError('Choose one path to film.');
+    const path=query.get('path');
+    filmChoice(store.storyLab.open,p,path);
+    return shortDesk(p,tools,{path});
+  }
+  let path;
   if(query.size){
     if(action!=='short'||request.method!=='GET'||query.size!==1||
       !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(crewId??''))
       throw new StudioError('Open one film discussion.');
     const {missions}=store;
-    missions.sceneCrew.status(p,missions.details(p,crewId),null,true);
+    path=missions.sceneCrew.status(p,missions.details(p,crewId),null,true).path;
   }
   const post=request.method==='POST';
   if(action==='short'&&post){
-    const input=await formData(request,44*1024,['id',...filmFields]);
+    const {path,...input}=await formData(request,44*1024,['id',...filmFields],['path']);
     check();
-    const id=store.chapterFilms.saveShort(p,input);
+    const id=store.chapterFilms.saveShort(p,input,path);
     const location=root+'/content/storyboards/'+id+'/1#film-timing';
     return request.headers.accept==='application/json'?reply(response,{location}):redirect(response,location);
   }
@@ -79,5 +89,5 @@ export async function serveShort(p,action,tools){
   }else if(action!=='short'||request.method!=='GET'){
     throw new StudioError('Open the short film desk first.',405);
   }
-  return shortDesk(p,tools,{seed,crewId});
+  return shortDesk(p,tools,{seed,crewId,path});
 }

@@ -25,6 +25,15 @@
 .ms [data-ending-review] > p:last-child { font-size:.92rem; color:var(--muted); }
 .ms .ms-which-ending { display:grid; gap:.35rem; margin:0 0 .75rem }
 .ms .ms-which-ending a { display:flex; align-items:center; min-height:44px; overflow-wrap:anywhere }
+.ms [data-choice-source] { margin-block:1rem 1.65rem;overflow-wrap:anywhere }
+.ms [data-choice-source] h1 { font-size:clamp(1.55rem,3.3vw,2.9rem);text-wrap:balance }
+.ms [data-choice-source] ol { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.6rem 1.6rem;margin-block:1rem 1.3rem;padding:0;list-style:none }
+.ms [data-choice-source] li { border-top:1px solid var(--rule);padding-top:.6rem;min-width:0 }
+.ms [data-choice-source] small { color:var(--source);font-variant-numeric:tabular-nums }
+.ms [data-choice-source] li p { margin:.25rem 0 .6rem;color:var(--ink);white-space:pre-line;line-height:1.48 }
+.ms [data-choice-source] .ms-line { gap:.6rem }
+.ms [data-choice-source] [data-choice-note] { margin-top:.65rem }
+.ms [data-crew-script][readonly],.ms [data-final-image][readonly] { background:transparent;border-color:var(--rule) }
 .ms[data-short] [data-ending-source] { font-weight:600; color:var(--ink); overflow-wrap:anywhere }
 .ms[data-short] :is(.ms-desk,[data-short-next],[data-ending-saved])[hidden] { display:none !important }
 .ms[data-short]:has([data-ending-saved]:not([hidden])) [data-edit-intro] { display:none }

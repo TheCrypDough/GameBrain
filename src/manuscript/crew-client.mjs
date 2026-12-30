@@ -38,6 +38,9 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
   const keepA=panel.querySelector('[data-keep-a]'),keepB=panel.querySelector('[data-keep-b]');
   const finalImage=panel.querySelector('[data-final-image]');
   const film=!!finalImage;
+  const original=el('return');
+  if(original)original.onchange=()=>compare(review.proposal,review);
+  const keepAction=()=>original?.value==='original';
   const listen=el('listen');
   if(listen)listen.onchange=()=>compare(review.proposal,review);
   const edited=new Set();
@@ -61,6 +64,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
     }
     if(ask)ask.disabled=pending||!guidance.ready()||!(desk?desk.value.trim():value('end'))||form.querySelector('button[type=submit]').disabled;
     if(listen)listen.disabled=pending;
+    if(original)original.disabled=pending;
     const changed=!!review&&!match();
     restore.hidden=!changed||review.stale;
     button.disabled=pending||changed&&review.action!=='pause';
@@ -147,6 +151,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
   function suggestions(){
     if(mine())return editor.revised();
     const suggested={...review.proposal.fields};
+    if(keepAction())suggested.picture2=original.dataset.original;
     if(film&&listen.value==='alternate')Object.assign(suggested,review.proposal.sound?.other);
     if(brief&&version==='outcomes')return outcomes(suggested);
     if(brief&&el('alternatives').checked)Object.assign(suggested,review.proposal.alternatives);
@@ -226,7 +231,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
         return suggestions();
       }
     }}),
-    proposed:film?suggestions():review.proposal.fields,fill:suggestions(),kept:review.kept,local:!!mine(),literal:brief?version!=='scene':el('literal').checked,
+    keptAction:keepAction(),proposed:film?suggestions():review.proposal.fields,fill:suggestions(),kept:review.kept,local:!!mine(),literal:brief?version!=='scene':el('literal').checked,
     replies:review.replies.map(r=>r.name),useLine,canFill,reason:review.proposal.reason,check:review.proposal.check
   }));
   el('preview').onclick=()=>audition(el('preview'));
@@ -312,7 +317,12 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
         const part=document.createElement('div');
         part.append(element('strong','0'+n+' · '+f['name'+n]),element('small',f['frames'+n]+' frames · 24 fps'));
         if(n===3&&data.kept)part.append(element('small','Your last picture'));
-        part.append(element('p',f['picture'+n]),element('p',cues['notes'+n]));
+        if(n===2&&original){
+          part.append(element('small',keepAction()?'Selected · From your take':'Selected · Storyboard Artist'),
+            element('p',cues.picture2),element('small',keepAction()?'Storyboard Artist':'From your take'),
+            element('p',keepAction()?f.picture2:original.dataset.original));
+        }else part.append(element('p',f['picture'+n]));
+        part.append(element('p',cues['notes'+n]));
         return part;
       }));
       el('why').textContent=reason;
@@ -346,6 +356,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
         el('alternatives').checked=false;
       }
       if(listen)listen.value='original';
+      if(original)original.value='crew';
       el('literal').checked=film||!!data.kept||data.approach==='develop';
     }
     review=data;
@@ -483,14 +494,14 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
     }
     load(null,{...guidance.fields(),requestId:request,scopeId:scope,mode:!scope&&permission?permission.value:mode,receipt,
       ...(develop?.checked&&{approach:'develop'}),
-      ...(script?{brief:script.value}:brief?{brief:brief.value,left,right,...(form.elements.namedItem('after')?.value&&{after:value('after')})}:
+      ...(script?{brief:script.value,...(form.elements.namedItem('path')&&{path:value('path')})}:brief?{brief:brief.value,left,right,...(form.elements.namedItem('after')?.value&&{after:value('after')})}:
         {decision:value('decision'),start:value('start'),end:value('end')}),direction:direction.value,
       ...(film?{format:value('format'),finalImage:finalImage.value}:{leftValue,rightValue})});
   };
   el('again').onclick=()=>{
     clearTimeout(timer);
     sequence++;
-    if(desk&&!unsent()){
+    if(desk&&!unsent()&&!(script?.readOnly&&review.stale)){
       desk.value=review.stale?'':review.brief;
       direction.value=review.stale?'':review.direction;
       if(script)finalImage.value=review.stale?'':review.kept?.picture3??'';

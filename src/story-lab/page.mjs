@@ -9,6 +9,7 @@ import {routeFilmLinks,routeFilmPage} from './route-film-page.mjs';
 import {transitionPage} from './transition-page.mjs';
 import {momentContent} from './moment-page.mjs';
 import {shortPage} from './short-page.mjs';
+import {filmPaths} from './film-choice.mjs';
 import {crewPanel} from '../manuscript/crew-page.mjs';
 import {sceneNotes,comparison} from './notes-page.mjs';
 import {hasSetGeometry,locationName} from './location.mjs';
@@ -320,6 +321,7 @@ function authorize(view,e){
     ${available?revisedReading(view,url,proof,e):''}
     ${linkedOpening(view,e,available)}
     ${continuePath(view,e)}
+    ${filmPaths('/studio/projects/'+project.id,t,view.choiceFilms??[],e)}
     ${routeFilmLinks(base,t.id,view.routeFilms,e)}
     ${reviewList?`<details><summary>Review history · ${t.reviews.length}</summary>${reviewList}</details>`:''}
     ${current?`<details data-review><summary>${prior?'Record another review':'Review this take'}</summary>

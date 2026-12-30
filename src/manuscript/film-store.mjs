@@ -1,5 +1,6 @@
 import {isDeepStrictEqual} from 'node:util';
 import {StudioError} from '../studio-fields.mjs';
+import {afterChoice,choiceOrigin} from '../story-lab/continuation.mjs';
 import {filmFields,filmScript} from './film.mjs';
 
 export const chapterFilmSchema=`
@@ -34,7 +35,20 @@ const changed=`f.decision<>(SELECT id FROM chapter_decision WHERE chapter=v.chap
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const conflict=()=>{throw new StudioError('The source or storyboard changed. Check the saved version before continuing.',409)};
 
-export function createChapterFilms(db,write,book,boards){
+export function createChapterFilms(db,write,book,boards,lab){
+  const relation=db.prepare(`SELECT r.take,c.review,c.arm FROM choice_storyboard c
+    JOIN beat_review r ON r.id=c.review JOIN storyboard b ON b.id=c.board
+    WHERE b.project_id=? AND b.id=?`);
+  function pathOf(p,id){
+    const row=relation.get(p,id);
+    return row&&afterChoice(row.take,row.review,row.arm);
+  }
+  function forTake(p,id){
+    return db.prepare(`SELECT c.board,c.review,c.arm,json_extract(s.content,'$.title') AS title
+      FROM choice_storyboard c JOIN beat_review r ON r.id=c.review
+      JOIN storyboard b ON b.id=c.board JOIN storyboard_version s ON s.storyboard_id=b.id AND s.version=1
+      WHERE b.project_id=? AND r.take=? ORDER BY c.rowid DESC`).all(p,id);
+  }
   // These private links are deliberately outside storyboard content. Even
   // a review of the whole board must not inherit the book or its approval.
   function origin(p,id,version){
@@ -44,7 +58,10 @@ export function createChapterFilms(db,write,book,boards){
       const timing=db.prepare(`SELECT first,middle,last FROM short_storyboard JOIN storyboard b ON b.id=storyboard_id
         WHERE b.project_id=? AND b.id=?`).get(p,id);
       if(!timing)return null;
-      return {standalone:true,changed:false,...(version===1?{frames:[timing.first,timing.middle,timing.last]}:{})};
+      const path=pathOf(p,id);
+      const item=path&&choiceOrigin(lab.open,p,path,true);
+      const choice=item&&{take:item.id,version:item.version,arm:item.arm,current:item.current};
+      return {standalone:true,changed:false,...(choice&&{choice}),...(version===1?{frames:[timing.first,timing.middle,timing.last]}:{})};
     }
     const {first,middle,last,changed:stale,...source}=row;
     return {...source,changed:!!stale,...(version===1?{frames:[first,middle,last]}:{})};
@@ -55,7 +72,7 @@ export function createChapterFilms(db,write,book,boards){
       WHERE v.project_id=? AND v.id=? AND s.version=(SELECT max(version) FROM storyboard_version WHERE storyboard_id=b.id)
       ORDER BY f.rowid DESC`).all(p,revision).map(row=>({...row,changed:!!row.changed}));
   }
-  function commit(p,input,selection){
+  function commit(p,input,selection,path){
     if(!input||typeof input.id!=='string'||!uuid.test(input.id)||Object.keys(input).length!==filmFields.length+1||
       !filmFields.every(k=>Object.hasOwn(input,k)))throw new StudioError('Check the film fields.');
     const id=input.id;
@@ -64,13 +81,14 @@ export function createChapterFilms(db,write,book,boards){
     const {board,frames}=script;
     return write(()=>{
       const pin=selection?.pin;
+      const from=path===undefined?null:choiceOrigin(lab.open,p,path);
       if(selection){
         const source=book.passage(p,pin);
         if(source.revision!==selection.revision||source.changed)conflict();
       }
       if(db.prepare('SELECT 1 FROM storyboard WHERE id=?').get(id)){
         const prior=origin(p,id,1);
-        if(!prior||!isDeepStrictEqual(prior.frames,frames))conflict();
+        if(!prior||pathOf(p,id)!==path||!isDeepStrictEqual(prior.frames,frames))conflict();
         if(selection?prior.decision!==pin.decision||prior.start!==pin.start||prior.end!==pin.end:!prior.standalone)
           conflict();
         const {title,format,intent,shots}=boards.get(p,id,1);
@@ -81,9 +99,10 @@ export function createChapterFilms(db,write,book,boards){
       if(!selection)db.prepare('INSERT INTO short_storyboard(storyboard_id,first,middle,last) VALUES(?,?,?,?)').run(id,...frames);
       else db.prepare(`INSERT INTO chapter_storyboard(storyboard_id,decision,start,end,first,middle,last)
         VALUES(?,?,?,?,?,?,?)`).run(id,pin.decision,pin.start,pin.end,...frames);
+      if(from)db.prepare('INSERT INTO choice_storyboard(board,review,arm) VALUES(?,?,?)').run(id,from.review,from.arm);
       return id;
     });
   }
   return {origin,list,save:(p,revision,pin,input)=>commit(p,input,{revision,pin}),
-    saveShort:(p,input)=>commit(p,input,null)};
+    forTake,saveShort:(p,input,path)=>commit(p,input,null,path)};
 }

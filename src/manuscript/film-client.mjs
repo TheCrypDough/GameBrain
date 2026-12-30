@@ -109,8 +109,8 @@ export function prepareFilm(form,trigger){
     }
     const k='picture'+n;
     const own=current.board.shots[n-1].picture!==crew.proposed[k];
-    const kept=n===3&&crew.kept;
-    el('[data-reel-role]').textContent=own?'Your picture':kept?'Your last picture':crew.replies[2];
+    const kept=n===3&&crew.kept||n===2&&crew.keptAction;
+    el('[data-reel-role]').textContent=own?'Your picture':kept?(n===2?'Approved action and reaction':'Your last picture'):crew.replies[2];
     el('[data-reel-lesson]').textContent=(n===3?crew.replies[5]+' · '+crew.check:crew.replies[4]+' · '+crew.reason);
     use.hidden=own||!crew.canFill(k);
     use.textContent=kept?'Use my picture':'Use picture '+n;
@@ -119,7 +119,7 @@ export function prepareFilm(form,trigger){
     current=key==='crew'?proposal:mine;
     switches.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.version===key)));
     el('[data-reel-origin]').textContent=!crew?'Timing rehearsal · Unsaved':
-      key==='crew'?'Film crew · Proposal':'Your edits · Unsaved';
+      key==='crew'?(crew.keptAction?'Film crew · Your action':'Film crew · Proposal'):'Your edits · Unsaved';
     el('h2').textContent=current.board.title;
     screen.load(current,retain);
   }

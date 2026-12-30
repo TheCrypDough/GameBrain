@@ -54,12 +54,28 @@ function endingReview({note,side},e){
   </aside>`;
 }
 
+function directChoice({base,choice},e){
+  const {side,id,version,fields:f,current}=choice;
+  return `<section data-choice-source>
+    <p class="ms-kicker"><a href="${base}/${id}#film-a-choice">Take ${version} · Path ${side}</a> · ${current?'Author approved':'Earlier approval'}</p>
+    <h1>Film “<bdi>${e(choice.action)}</bdi>”</h1>
+    <ol>${[1,2,3].map(n=>`<li><small>0${n} · ${f['name'+n]} · ${f['frames'+n]}f</small>
+      <p dir="auto">${e(f['picture'+n])}</p></li>`).join('')}</ol>
+    ${current?`<div class="ms-line">
+      <button type="button" class="action" data-choice-start="${e(JSON.stringify(f))}">Start with these lines</button>
+      <button type="button" class="quiet" data-choice-invite>Review the crew brief</button>
+    </div>
+    <p data-choice-note role="status">Start with the original timing or see how the crew would stage this path. Your playable scene stays as written.</p>`:
+      `<p>Revisit the latest take to direct this path. You can still save an independent film here.</p>`}
+  </section>`;
+}
+
 export function shortPage(view,e){
   const {base,root,seed,project,next,ending}=view;
   return `<div class="ms" data-short>
     <nav class="ms-heading"><a href="${base}">← Story lab</a><a href="${root}/content/storyboards">Storyboards</a></nav>
     <p class="ms-kicker">Private film · ${e(project.title)}</p>
-    ${ending?`<h1>Direct ending ${ending.side}</h1>
+    ${view.choice?directChoice(view,e):ending?`<h1>Direct ending ${ending.side}</h1>
     <p data-ending-source>Take ${ending.take} · After F${ending.frame} · <bdi>${e(seed.picture1)}</bdi></p>
     ${endingReview(ending,e)}
     ${cueTestForm(ending.note?.audition,e)}
@@ -88,6 +104,7 @@ export function shortPage(view,e){
       <form class="ms-adapt" method="post" action="${base}/short" data-short-form
         data-lines-from-opening="${e(JSON.stringify(seed??null))}" autocomplete="off">
         <input type="hidden" name="id" value="${next}">
+        ${view.choice?.current?`<input type="hidden" name="path" value="${e(view.choice.key)}">`:''}
         ${filmFieldsPage(crewPanel(view,e))}
         <p role="status" data-board-status tabindex="-1"></p>
         <button type="submit" class="action">Save storyboard</button>
