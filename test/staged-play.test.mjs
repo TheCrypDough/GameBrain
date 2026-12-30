@@ -12,6 +12,7 @@ import {createWebBuilds} from '../src/web-build.mjs';
 import {borrowedHour} from '../src/story-lab/borrowed-hour.mjs';
 import {rubric} from '../src/story-lab/scene.mjs';
 import {moonBoard} from '../src/moon/study.mjs';
+import {firstPlay} from '../src/figure/inside-rules.mjs';
 import {cueFor} from '../src/figure/stage-cues.mjs';
 
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
@@ -85,6 +86,50 @@ async function renderStudio(t){
   t.after(()=>rm(temp,{recursive:true,force:true,maxRetries:3}));
   return {...context,webBuilds};
 }
+
+test('follow the same approved words through an exact stage, private playable cut and branching film',async t=>{
+  const ctx=await renderStudio(t),{store:s,p,send}=ctx,root='/studio/projects/'+p;
+  const a=pair(ctx,true),b=pair(ctx,false),book=s.manuscript;
+  const {revision}=book.passage(p,a.pin);
+  const url=root+'/manuscript/'+revision+'/progress?'+new URLSearchParams(a.pin);
+  const read=async path=>{
+    const response=await send(path);
+    assert.equal(response.status,200,path);
+    return response.text();
+  };
+  async function make(path,body){
+    const response=await send(path,{data:JSON.stringify({...body,include:true,request:uuid()})});
+    const result=await response.json();
+    assert.equal(response.status,201,result.error);
+    return result.id;
+  }
+  const cut=({stage,film},label)=>make(film+'/inside',
+    {label,settings:firstPlay(s.filmStage.open(p,stage.take,stage.id).plan)});
+  const one=await cut(a,'One step'),two=await cut(b,'A private duplicate');
+  const rows=[{id:two,left:one,right:null},{id:one,left:null,right:null}];
+  const branch=await make(root+'/branching-film',{rows,label:'Both platforms',title:'Two journeys'});
+  const html=await read(url);
+  assert.ok(html.includes(a.film+'/inside')&&html.includes(a.film+'/inside?revision='+one));
+  assert.ok(html.includes('Part 2 ·')&&html.includes('branching-film?revision='+branch));
+  assert.ok(html.includes('film-stage?board=exact.'+a.board));
+  for(const excluded of [b.stage.id,b.board,two,secret+' '+scene.opening,'A private duplicate'])assert.ok(!html.includes(excluded));
+  const page=book.progress(p,revision,a.pin,s);
+  assert.deepEqual(page.editions.map(v=>v.id),[branch,one]);
+  for(const row of page.editions)await read(root+row.edit);
+  for(const path of [a.film,a.film+'/inside?revision='+one]){
+    const desk=await read(path);
+    assert.ok(desk.includes(url.replaceAll('&','&amp;'))&&desk.includes('Script v1'));
+    assert.ok(!desk.includes(secret));
+  }
+  const offline=await read(root+'/revisions/'+branch+'/play/export?format=html');
+  for(const id of [one,two,a.board,a.pin.decision,revision])assert.ok(!offline.includes(id));
+  const stop=uuid(),decision=uuid();
+  book.decide(p,{id:stop,action:'withdraw',prior:a.pin.decision,revision});
+  book.decide(p,{id:decision,action:'approve',prior:stop,revision});
+  assert.equal(book.progress(p,revision,{...a.pin,decision},s).editions.length,0);
+  assert.match(await read(url),/Earlier production choice/);
+  assert.match(await read(a.film+'/inside?revision='+one),/Earlier passage/);
+});
 
 test('a saved stage movie hands off to a reviewed choice on the edited camera clock',
   {skip:!browser||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:155000},async t=>{

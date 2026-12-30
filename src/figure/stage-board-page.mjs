@@ -1,4 +1,18 @@
 import {stageTiming} from './stage-board.mjs';
+import {progressUrl} from '../manuscript/progress-page.mjs';
+import {scriptHref} from '../screenplay/shots.mjs';
+
+export function sourceLinks(root,source){
+  if(!source)return '';
+  const {script,choice,pin}=source;
+  const link=(href,title)=>`<a href="${href}" target="_blank" rel="noopener">${title} ↗</a>`;
+  const parts=[];
+  if(pin)parts.push(link(progressUrl(root+'/manuscript',pin),pin.changed?'Earlier passage · v'+pin.version:'Follow this passage'));
+  if(script)parts.push(link(scriptHref(root,script),(script.current?'Script':'Earlier script')+' v'+script.version+' · Scene '+(script.position+1)));
+  if(choice)parts.push(link(root+'/story-lab/'+choice.take+'#film-a-choice',
+    (choice.current?'Take ':'Earlier take ')+choice.version+' · Path '+(choice.arm==='left'?'A':'B')));
+  return parts.length?`<nav class="fs-sources" aria-label="Production sources">${parts.join(' · ')}</nav>`:'';
+}
 
 export function stageLinks(root,id,frames,versions,e){
   const {lengths,fit,key}=stageTiming(id,frames);
@@ -56,7 +70,7 @@ function matchMenu(base,reference,match,options,e){
   </details>`;
 }
 
-export function boardStrip(base,reference,saved,e,match,recent){
+export function boardStrip(base,reference,saved,e,match,recent,source){
   if(!reference)return '';
   const {board,title,cues,fit}=reference;
   return `<section class="fs-board" data-fs-board aria-label="Storyboard reference">
@@ -64,6 +78,7 @@ export function boardStrip(base,reference,saved,e,match,recent){
       <a href="${base}/content/storyboards/${board}/1#film-timing" target="_blank" rel="noopener"><bdi>${e(title)}</bdi> · Board v1 ↗</a>
       <small>${fit?'Adjusted preview':'Original timing'} · 24 fps</small>
     </div>
+    ${sourceLinks(base,source)}
     ${matchMenu(base,reference,match,recent,e)}
     <div class="fs-board-row" role="group" aria-label="Jump to storyboard time">
       ${cues.map((cue,i)=>`<button type="button" data-fs-board-jump="${i}" aria-pressed="false" aria-label="Storyboard shot ${i+1}, frame ${cue.start+1}">0${i+1} · ${(cue.start/24).toFixed(2)}s</button>`).join('')}

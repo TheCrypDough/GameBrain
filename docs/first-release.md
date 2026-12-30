@@ -5998,6 +5998,8 @@ On an approved chapter, highlight up to 1,100 characters and open **Follow this 
 
 - Check the original words, line number and approval. The writing room opens on that selection. A newer draft does not move the source.
 - For each film board, open the latest edit, its original shot timing or a rehearsal. **Ask the film crew** and **Ask the scene crew** open on the selected words. Review the cast of specialists and their models before sending anything.
+- Choose **Stage in 3D** for the board’s original timing, or review the adjusted timing when a shot is too long or short. Open **3D performances** to revisit the cast, check for a pinned render and make a performance playable. The private Film stage and playable editors link back to the original words and script selection when available.
+- In **Editions and release**, a playable 3D film shows its handoff frame. A branching movie lists each part that uses a linked performance. **Open this cut** starts with the saved revision. A 3D render used as a clip in a finished Studio film also appears here. Reusing a set, matching actors or copying words alone does not establish a source.
 - For a playable take, see the clue, both choices and when control returns. Rehearse the scene, check the original Director bookmark, build a game or film both choices. Older takes and approvals keep their own links.
 - Under **Editions and release**, open the actual Studio revision, ask the review council or check its release decision. A film can be linked by the board or a printed clip saved in its render, even if the working cut has since changed. A playable edition can use the passage at the beginning or as a later scene.
 

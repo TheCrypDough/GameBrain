@@ -74,14 +74,44 @@ function standalone(db,p,boards,prints,collect){
   }
 }
 
-export function passageEditions(db,p,scenes,boards,prints,movies){
+// A branching movie stores the private revision IDs used in its cut. Reuse
+// these exact links even if a newer performance has the same title or cast.
+function stagedEditions(db,p,stages,collect){
+  if(!stages.size)return;
+  const sources=new Map();
+  const saved=db.prepare(`SELECT v.id,w.build->>'$.inside.take' AS actor,w.build->>'$.inside.scene' AS stage,
+      w.build->>'$.inside.settings.at' AS handoff
+    FROM revision v JOIN revision_web_build w ON w.revision_id=v.id
+    WHERE v.project_id=? AND w.build->>'$.provenance.source'='interactive-scene'`);
+  for(const {id,actor,stage,handoff} of saved.iterate(p)){
+    const s=stages.get(stage);
+    if(!s||s.take!==actor)continue;
+    sources.set(id,s);
+    collect(id,'Playable 3D film',s.label+' · F'+handoff,s.scene,s.review,false,
+      '/actors/'+actor+'/stage/'+stage+'/inside?revision='+id);
+  }
+  if(!sources.size)return;
+  const movies=db.prepare(`SELECT v.id,r.key,r.value->>'$.id' AS source
+    FROM revision v JOIN revision_web_build w ON w.revision_id=v.id,
+      json_each(w.build,'$.branchFilm.rows') r
+    WHERE v.project_id=? AND w.build->>'$.provenance.source'='branching-film'
+    ORDER BY v.rowid DESC,r.key`);
+  for(const {id,key,source} of movies.iterate(p)){
+    const s=sources.get(source);
+    if(s)collect(id,'Branching 3D film','Part '+(key+1)+' · '+s.label,s.scene,s.review,false,
+      '/branching-film?revision='+id);
+  }
+}
+
+export function passageEditions(db,p,scenes,boards,prints,movies,stages){
   const work=new Map();
-  const collect=(revision,kind,part,scene,approval,filmChanged=false)=>{
-    if(!work.has(revision))work.set(revision,{kind,sources:[]});
+  const collect=(revision,kind,part,scene,approval,filmChanged=false,edit)=>{
+    if(!work.has(revision))work.set(revision,{kind,sources:[],...(edit&&{edit})});
     work.get(revision).sources.push({part,take:scene?.id,version:scene?.version,title:scene?.title,
       changed:!!scene&&scene.current!==approval,filmChanged});
   };
   interactive(db,p,scenes,movies,collect);
+  stagedEditions(db,p,stages,collect);
   standalone(db,p,boards,prints,collect);
   if(!work.size)return [];
   const editions=[];

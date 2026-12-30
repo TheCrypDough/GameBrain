@@ -9,7 +9,7 @@ import {bodies,suits,faces,moves as motions} from './recipe.mjs';
 
 import {sitePanel} from './stage-site-panel.mjs';
 
-export function stageContent({project,sites=[],lead,record,plan,reference=null,match=null,recent=null,plays=null,script=null,start=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
+export function stageContent({project,sites=[],lead,record,plan,source,reference=null,match=null,recent=null,plays=null,script=null,start=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
   const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
@@ -89,7 +89,7 @@ export function stageContent({project,sites=[],lead,record,plan,reference=null,m
         <div class="ac-under"><output data-fs-clock></output><span data-fs-pose></span></div>
         ${dialogueStrip}
         <div class="fs-strip" data-fs-strip role="group" aria-label="Cut to shot"></div>
-        ${boardStrip(base,reference,!!record,e,match,recent)}
+        ${boardStrip(base,reference,!!record,e,match,recent,source)}
         ${playerPass(base,plays,e)}
         <div class="ac-save fs-edit">
           <button data-fs-split>Cut here</button><button data-fs-add>+ Shot</button>

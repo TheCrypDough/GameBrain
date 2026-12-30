@@ -8,12 +8,27 @@ export function progressUrl(base,pin){
 const count=(n,one,many=one+'s')=>n+' '+(n===1?one:many);
 const state={draft:'Needs author review',approved:'Approved',revise:'Changes requested','source-changed':'Source changed'};
 
+function stagedRows(root,board,e){
+  const {stages=[],stageKey}=board;
+  if(!stageKey)return '';
+  const actions=stages.map(s=>{
+    const url=root+'/actors/'+s.take+'/stage/'+s.id;
+    return `<div data-stage="${s.id}" class="pg-stage"><div><strong dir="auto">${e(s.label)}</strong>
+      <small>Board v1${s.print?' · '+s.print:''}</small></div>
+      <div class="pg-actions"><a href="${url}">Film stage</a><a href="${url}/inside">Make it playable</a></div></div>`;
+  });
+  const label=stageKey.startsWith('fit.')?'Stage with adjusted timing':'Stage in 3D';
+  return `<div class="pg-stages">${stages.length?`<details><summary>${count(stages.length,'3D performance')}</summary>${actions.join('')}</details>`:''}
+    <a href="${root}/film-stage?board=${stageKey}">${label} · v1</a></div>`;
+}
+
 function boardRow(root,board,e){
   const {id,arm,title,version,printed,pinned,timed,scene,review}=board;
   const base=root+'/content/storyboards/'+id;
   const label=arm==='left'?'Path A':arm==='right'?'Path B':scene?'Scene board':'Film';
   return `<li data-board="${id}">
     <div><strong>${label} · <bdi>${e(title)}</bdi></strong>
+      ${board.script?`<small>Script v${board.script.version} · Scene ${board.script.position+1}${board.script.current?'':' · Earlier production choice'}</small>`:''}
       ${scene&&review!==scene.current?'<small>Earlier approval</small>':''}
       ${timed?`<small>${printed?count(printed,'rehearsal')+(pinned<printed?' · '+pinned+' still pinned':''):'Timing saved · No rehearsal MP4'}</small>`:''}
     </div>
@@ -22,6 +37,7 @@ function boardRow(root,board,e){
       ${timed?`<a href="${base}/1#film-timing">${version>1?'Timing · v1':'Shot timing'}</a>
         <a href="${base}/1/reel">${printed?'View rehearsals':'Rehearse film'}</a>`:''}
     </div>
+    ${stagedRows(root,board,e)}
   </li>`;
 }
 
@@ -57,6 +73,7 @@ function editionRow(root,row,e){
       ${s.changed?' · Earlier approval':''}${s.filmChanged?' · Check source film':''}</p>`).join('')}
     <div class="pg-actions">
       <a href="${url}/${video?'preview':'play'}">${video?'Watch':'Play'} this revision</a>
+      ${row.edit?`<a href="${root}${e(row.edit)}" data-reopen-production>Open this cut</a>`:''}
       <a href="${url}/council">Review council</a>
       <a href="${root}#revision-${row.id}">Review and release</a>
     </div>

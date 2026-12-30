@@ -17,6 +17,9 @@
 .passage-progress .pg-list { list-style:none; padding:0; margin:0 }
 .passage-progress .pg-list li { padding:.9rem 0; border-top:1px solid var(--rule); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.3rem .9rem }
 .passage-progress dl { display:grid; grid-template-columns:auto 1fr; gap:.4rem 1.25rem; margin:.85rem 0 }
+.passage-progress .pg-stages { flex-basis:100% }
+.passage-progress .pg-stage { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:.25rem 1rem; border-inline-start:2px solid var(--source); padding:.4rem 1rem; margin-bottom:.6rem }
+.passage-progress .pg-list li > *, .passage-progress .pg-stage > * { min-width:0; max-width:100% }
 .passage-progress dt { color:var(--source) }
 .passage-progress dd { margin:0 }
 .passage-progress summary { cursor:pointer; padding:.6rem 0; min-height:44px }
