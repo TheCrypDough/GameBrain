@@ -1,5 +1,6 @@
 import {isDeepStrictEqual} from 'node:util';
 import {StudioError} from '../studio-fields.mjs';
+import {isScriptPath,readScriptSelection,shotPath,shotSource} from '../screenplay/shots.mjs';
 import {afterChoice,choiceOrigin} from '../story-lab/continuation.mjs';
 import {filmFields,filmScript} from './film.mjs';
 
@@ -61,10 +62,10 @@ export function createChapterFilms(db,write,book,boards,lab){
       const path=pathOf(p,id);
       const item=path&&choiceOrigin(lab.open,p,path,true);
       const choice=item&&{take:item.id,version:item.version,arm:item.arm,current:item.current};
-      return {standalone:true,changed:false,...(choice&&{choice}),...(version===1?{frames:[timing.first,timing.middle,timing.last]}:{})};
+      return {standalone:true,...shotSource(db,p,id),changed:false,...(choice&&{choice}),...(version===1?{frames:[timing.first,timing.middle,timing.last]}:{})};
     }
     const {first,middle,last,changed:stale,...source}=row;
-    return {...source,changed:!!stale,...(version===1?{frames:[first,middle,last]}:{})};
+    return {...source,...shotSource(db,p,id),changed:!!stale,...(version===1?{frames:[first,middle,last]}:{})};
   }
   function list(p,revision){
     return db.prepare(`SELECT b.id,s.version,json_extract(s.content,'$.title') AS title,${changed}
@@ -80,25 +81,29 @@ export function createChapterFilms(db,write,book,boards,lab){
     try{script=filmScript(input)}catch(error){throw new StudioError(error.message)}
     const {board,frames}=script;
     return write(()=>{
-      const pin=selection?.pin;
-      const from=path===undefined?null:choiceOrigin(lab.open,p,path);
-      if(selection){
+      const scene=isScriptPath(path)?readScriptSelection(db,p,path):null;
+      const passage=scene?scene.chapter:selection;
+      const pin=passage?.pin;
+      const from=path===undefined||scene?null:choiceOrigin(lab.open,p,path);
+      if(passage){
         const source=book.passage(p,pin);
-        if(source.revision!==selection.revision||source.changed)conflict();
+        if(source.revision!==passage.revision||source.changed)conflict();
       }
       if(db.prepare('SELECT 1 FROM storyboard WHERE id=?').get(id)){
         const prior=origin(p,id,1);
-        if(!prior||pathOf(p,id)!==path||!isDeepStrictEqual(prior.frames,frames))conflict();
-        if(selection?prior.decision!==pin.decision||prior.start!==pin.start||prior.end!==pin.end:!prior.standalone)
+        if(!prior||(shotPath(db,p,id)??pathOf(p,id))!==path||!isDeepStrictEqual(prior.frames,frames))conflict();
+        if(passage?prior.decision!==pin.decision||prior.start!==pin.start||prior.end!==pin.end:!prior.standalone)
           conflict();
         const {title,format,intent,shots}=boards.get(p,id,1);
         if(!isDeepStrictEqual({title,format,intent,shots:shots.map(({id,...cue})=>cue)},board))conflict();
         return id;
       }
       boards.fromPassage(p,id,board);
-      if(!selection)db.prepare('INSERT INTO short_storyboard(storyboard_id,first,middle,last) VALUES(?,?,?,?)').run(id,...frames);
+      if(!passage)db.prepare('INSERT INTO short_storyboard(storyboard_id,first,middle,last) VALUES(?,?,?,?)').run(id,...frames);
       else db.prepare(`INSERT INTO chapter_storyboard(storyboard_id,decision,start,end,first,middle,last)
         VALUES(?,?,?,?,?,?,?)`).run(id,pin.decision,pin.start,pin.end,...frames);
+      if(scene)db.prepare('INSERT INTO screenplay_board(board,decision,revision,scene,start,end) VALUES(?,?,?,?,?,?)')
+        .run(id,scene.decision,scene.revision,scene.key,scene.start,scene.end);
       if(from)db.prepare('INSERT INTO choice_storyboard(board,review,arm) VALUES(?,?,?)').run(id,from.review,from.arm);
       return id;
     });

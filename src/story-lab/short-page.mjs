@@ -1,4 +1,5 @@
 import {filmFieldsPage,filmPreview,timingPlayer} from '../manuscript/film-page.mjs';
+import {scriptHref} from '../screenplay/shots.mjs';
 import {crewPanel} from '../manuscript/crew-page.mjs';
 
 function cueTestForm(test,e){
@@ -54,6 +55,27 @@ function endingReview({note,side},e){
   </aside>`;
 }
 
+function directScript({root,script:s},e){
+  return `<section data-script-source>
+    <p class="ms-kicker"><a href="${scriptHref(root,s)}">Screenplay v${s.version} · Scene ${s.position+1}</a> · ${s.current?'Production choice':'Earlier choice'}</p>
+    <h1 dir="auto">${e(s.heading)}</h1>
+    <label>Lines to direct · Characters ${s.start+1}–${s.end}
+      <textarea rows="5" readonly dir="auto" data-shot-lines>${e('\n'+s.excerpt)}</textarea>
+    </label>
+    ${s.current?`<div class="ms-line">
+      <button type="button" class="action" data-script-invite>Review the crew brief</button>
+      <label>Copy selection to
+        <select data-shot-target>${[1,2,3].flatMap(n=>[
+          `<option value="picture${n}">Shot ${n} · Picture</option>`,
+          `<option value="notes${n}">Shot ${n} · Sound</option>`]).join('')}</select>
+      </label>
+      <button type="button" class="quiet" data-shot-copy>Copy to shot</button>
+    </div>
+    <p data-shot-note role="status">Ask the crew for three shots or highlight an action or line above and copy it to a shot. The screenplay stays as written.</p>`:
+      '<p>The source changed. Open Screenplays for the current choice. This discussion stays with the earlier version.</p>'}
+  </section>`;
+}
+
 function directChoice({base,choice},e){
   const {side,id,version,fields:f,current}=choice;
   return `<section data-choice-source>
@@ -75,7 +97,7 @@ export function shortPage(view,e){
   return `<div class="ms" data-short>
     <nav class="ms-heading"><a href="${base}">← Story lab</a><a href="${root}/content/storyboards">Storyboards</a></nav>
     <p class="ms-kicker">Private film · ${e(project.title)}</p>
-    ${view.choice?directChoice(view,e):ending?`<h1>Direct ending ${ending.side}</h1>
+    ${view.script?directScript(view,e):view.choice?directChoice(view,e):ending?`<h1>Direct ending ${ending.side}</h1>
     <p data-ending-source>Take ${ending.take} · After F${ending.frame} · <bdi>${e(seed.picture1)}</bdi></p>
     ${endingReview(ending,e)}
     ${cueTestForm(ending.note?.audition,e)}
@@ -104,10 +126,10 @@ export function shortPage(view,e){
       <form class="ms-adapt" method="post" action="${base}/short" data-short-form
         data-lines-from-opening="${e(JSON.stringify(seed??null))}" autocomplete="off">
         <input type="hidden" name="id" value="${next}">
-        ${view.choice?.current?`<input type="hidden" name="path" value="${e(view.choice.key)}">`:''}
+        ${view.script?`<input type="hidden" name="path" value="${e(view.script.path)}">`:view.choice?.current?`<input type="hidden" name="path" value="${e(view.choice.key)}">`:''}
         ${filmFieldsPage(crewPanel(view,e))}
         <p role="status" data-board-status tabindex="-1"></p>
-        <button type="submit" class="action">Save storyboard</button>
+        <button type="submit" class="action"${view.script&&!view.script.current?' disabled':''}>Save storyboard</button>
         <p>Keep the timing on version one. Add stills or footage and make a private MP4 from that board.</p>
       </form>
     </div>

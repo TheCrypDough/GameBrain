@@ -5732,7 +5732,15 @@ Choose **Use for production** on a saved version, check the source and confirm. 
 
 Use **Export** on a saved version to download [Fountain text](https://fountain.io/syntax/) or basic FDX XML with [screenplay elements](https://kb.finaldraft.com/hc/en-us/articles/27646947570196-What-are-script-elements). Studio writes scene headings, action, characters, parentheticals, dialogue and transitions. XML structure was checked against a [sample FDX document](https://github.com/rsdoiel/fdx/blob/main/testdata/sample-01.fdx) and in a browser parser. Opening the file in Final Draft is still unverified. **Print / PDF** prints the formatted pages. Turn off browser headers and footers. Only the script text travels. Direction notes, passage links, chapter text you did not insert and decision history stay private.
 
-The screenplay tables are additive in Studio schema 239. Older Studio software needs its own pre-upgrade backup.
+### From script to shot board
+
+On your production version, pick a scene in **Write**. Choose **Direct this scene** or highlight up to 900 characters and choose **Direct selected lines**. A longer scene needs a selection. The shot desk opens in a separate tab. It shows the heading and the exact excerpt. Each copy appends to the shot you choose. Try an action for the picture, then copy a line of dialogue to sound. Give the cut a title and decide what the audience should feel.
+
+Choose **Review the crew brief** to rehearse with six specialists. The script supplies only the heading and excerpt. Private direction notes, other scenes and the linked book stay out. Check any optional direction, last picture and story guidance before asking. Review the crew’s timing and take the suggestions you want. A different production decision or a changed approval for this scene’s passage stops further handoffs and saves from that source.
+
+Save the storyboard and open its **Screenplay** link to return to the highlighted lines. The script lists boards by scene under **Saved shot boards** when you reopen it. Each board retains its original script choice. A linked scene also keeps its chapter passage, so you can follow the same moment from the book.
+
+Scripts and shot links are additive in Studio schemas 239 and 240. Older Studio software needs its own pre-upgrade backup.
 
 ### Find in this story
 

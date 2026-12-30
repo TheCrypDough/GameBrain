@@ -453,6 +453,51 @@ test('a standalone film invitation is private to its desk and hands only a revie
   assert.equal(missions.details(p,game.id).state,'draft');
 });
 
+test('the film crew receives only selected script lines and stops if the author changes production drafts',
+  {timeout:320000},async t=>{
+  const {store,missions,other:p,requests,json,send,step}=await setup(t,{film:true,live:!!model});
+  const short='/studio/projects/'+p+'/story-lab/short',endpoint=short+'/crew';
+  const scripts=store.screenplays;
+  const scene={key:uuid(),heading:'EXT. CLOCK PIER - DUSK',notes:secret,source:null,
+    body:'The clockmaker sets her watch on the rail.\nTwo launches pass.\n'+secret};
+  const version=scripts.save(p,{id:uuid(),parent:null,fork:false,title:secret,scenes:[scene]});
+  const review=scripts.decide(p,{id:uuid(),revision:version,prior:null,action:'use'});
+  const next=scripts.save(p,{id:uuid(),parent:version,fork:false,title:secret,scenes:[{...scene,body:secret}]});
+  const path=['script',review,scene.key,0,scene.body.indexOf(secret)-1].join('.');
+  const brief=scripts.film(p,path).brief;
+  const invite={path,brief,direction:'Show both boats.',requestId:uuid(),scopeId:'',mode:'mission',format:'portrait',
+    finalImage:'A clock floats on the river.',receipt:missions.sceneCrew.roster(p,true,true).receipt};
+  assert.equal((await send(endpoint,{...invite,brief:secret})).status,409);
+  assert.equal(missions.scope(p),undefined);
+  const draft=await json(endpoint,invite),run=endpoint+'?mission='+draft.id;
+  assert.equal(draft.path,path);
+  assert.deepEqual(draft.replies.map(x=>x.name),filmPeople);
+  await json(run,{intent:'approve',reviewed:draft.reviewed});
+  for(let i=0;i<12;i++)await step();
+  const answer=await json(run);
+  assert.ok(answer.proposal);
+  assert.equal(answer.proposal.fields.picture3,invite.finalImage);
+  assert.deepEqual([...new Set(requests.map(r=>r.packet.handoffs.length))],[0,1,2,3,4,5]);
+  for(const {packet} of requests){
+    assert.equal(packet.passage,brief);
+    assert.ok(!JSON.stringify(packet).includes(secret));
+  }
+  const copy=await json(endpoint,{...invite,requestId:uuid(),scopeId:missions.scope(p).id});
+  const second=endpoint+'?mission='+copy.id;
+  await json(second,{intent:'approve',reviewed:copy.reviewed});
+  await step();await step();
+  const count=requests.length;
+  scripts.decide(p,{id:uuid(),revision:next,prior:review,action:'use'});
+  assert.equal((await json(second)).stale,true);
+  assert.equal((await send(short+'?path='+path)).status,409);
+  const earlier=await (await send(short+'?crew='+draft.id)).text();
+  assert.ok(earlier.includes('Earlier choice'));
+  assert.ok(earlier.includes('disabled>Save storyboard'));
+  await step();
+  assert.equal(requests.length,count);
+  assert.equal(missions.details(p,copy.id).tasks[1].run_state,'failed');
+});
+
 async function choiceForFilm(t,live=false){
   const {lanternScene}=await import('../src/moon/lantern.mjs');
   const ctx=await setup(t,{film:true,live}),{other:p,store,missions}=ctx;

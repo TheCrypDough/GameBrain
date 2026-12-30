@@ -148,6 +148,33 @@ const crew=scenePanel(form,null,()=>{
   screen(button,selection);
 });
 
+const invite=document.querySelector('[data-script-invite]');
+if(invite){
+  invite.onclick=()=>{
+    const panel=form.querySelector('[data-crew]');
+    panel.open=true;
+    panel.querySelector('summary').focus();
+    panel.scrollIntoView({block:'start'});
+  };
+  const lines=document.querySelector('[data-shot-lines]'),note=document.querySelector('[data-shot-note]');
+  const target=document.querySelector('[data-shot-target]');
+  document.querySelector('[data-shot-copy]').onclick=()=>{
+    if(saving||form.inert||save.disabled)return;
+    const field=at(target.value);
+    const fragment=lines.value.slice(lines.selectionStart,lines.selectionEnd).trim();
+    const combined=(field.value.trimEnd()?field.value.trimEnd()+'\n':'')+fragment;
+    if(!fragment||!fragment.isWellFormed()||combined.length>field.maxLength){
+      note.textContent='Select a line that fits. This field has '+Math.max(0,field.maxLength-combined.length+fragment.length)+' characters left.';
+      lines.focus();
+      return;
+    }
+    field.value=combined;
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+    note.textContent='Added to '+target.selectedOptions[0].textContent+'. Review it below or copy another line.';
+    lines.setSelectionRange(lines.selectionEnd,lines.selectionEnd);
+  };
+}
+
 if(start){
   const note=document.querySelector('[data-choice-note]');
   const assignments=form.querySelector('[data-crew]');
@@ -219,7 +246,7 @@ form.addEventListener('submit',async event=>{
     const response=await fetch(form.action,{method:'POST',body,headers:{Accept:'application/json'},redirect:'error'});
     const result=await response.json();
     if(!response.ok){
-      status.textContent=(body.has('path')&&response.status===409?'The source or storyboard changed. Check this take before saving.':response.status===409?'This board already has a different first version.':result.error||'Check the film fields.')+
+      status.textContent=(body.has('path')&&response.status===409?'The source or storyboard changed. Reopen the source before saving.':response.status===409?'This board already has a different first version.':result.error||'Check the film fields.')+
         ' Your edits are still here.';
       return;
     }

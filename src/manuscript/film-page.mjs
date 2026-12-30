@@ -1,3 +1,4 @@
+import {scriptHref} from '../screenplay/shots.mjs';
 import {progressUrl} from './progress-page.mjs';
 import {filmShots} from './film.mjs';
 import {filmClock} from '../director/clock.mjs';
@@ -106,8 +107,10 @@ export function chapterFilmPanel(root,board,source,e){
   const {revision,version,decision,start,end,changed,frames}=source;
   const url=root+'/manuscript/'+revision+(changed?'':`?format=film&amp;decision=${decision}&amp;start=${start}&amp;end=${end}#adapt`);
   const from=source.choice;
-  const link=from?`<a data-choice-origin href="${root}/story-lab/${from.take}#film-a-choice">Take ${from.version} · Path ${from.arm==='left'?'A':'B'}</a>${from.current?'':' · Earlier approval'}`:source.standalone?`<a href="${root}/story-lab/short">Direct another short film</a>`:
-    `<a href="${url}">${changed?'Original chapter':'Source passage'} · v${version}</a> · <a href="${progressUrl(root+'/manuscript',source)}">Follow this passage</a>`;
+  const {script}=source;
+  const scene=script?`<a data-script-origin href="${scriptHref(root,script)}">Screenplay v${script.version} · Scene ${script.position+1} · Characters ${script.start+1}–${script.end}</a>${script.current?'':' · Earlier production choice'} · `:'';
+  const link=scene+(from?`<a data-choice-origin href="${root}/story-lab/${from.take}#film-a-choice">Take ${from.version} · Path ${from.arm==='left'?'A':'B'}</a>${from.current?'':' · Earlier approval'}`:source.standalone?`<a href="${root}/story-lab/short">Direct another short film</a>`:
+    `<a href="${url}">${changed?'Original chapter':'Source passage'} · v${version}</a> · <a href="${progressUrl(root+'/manuscript',source)}">Follow this passage</a>`);
   const notice=changed?'<p>The chapter approval changed. Check the source before using these directions again.</p>':'';
   if(!frames)return `<div id="film-timing">${link} · <a href="${root}/content/storyboards/${board.id}/1#film-timing">Original timing · Board v1</a>${notice}</div>`;
   const timing=filmClock(frames);

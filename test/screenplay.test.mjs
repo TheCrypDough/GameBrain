@@ -91,6 +91,111 @@ test('drafts, alternatives and production selections retain the exact chapter an
   assert.equal(book.find(p,{q:'lamp',scope:'script',page:'1',archive:'include'}).total,1);
 });
 
+test('a screenplay shot board retains the exact script and book selections independently',async t=>{
+  const ctx=await studio(t),{store,other,base,send}=ctx;
+  const {p,book,v,pin,scripts,draft}=seed(ctx);
+  const [one,two]=draft.scenes;
+  two.body+=' 🔦'+'a'.repeat(950);
+  const id=scripts.save(p,draft);
+  const decision=scripts.decide(p,{id:uuid(),revision:id,prior:null,action:'use'});
+  const key=(row,a,b)=>['script',decision,row.key,a,b].join('.');
+  const path=key(one,0,21);
+  const next=scripts.save(p,{...draft,parent:id,id:uuid()});
+  const here=scripts.film(p,path);
+  assert.deepEqual(here.chapter,{revision:v.id,pin});
+  assert.equal(here.brief,one.heading+'\n'+one.body.slice(0,21));
+  const desk=base+'/short?path=';
+  const html=await (await send(desk+path)).text();
+  for(const x of [secret,two.heading,'Keep the light low.',text,draft.title])assert.ok(!html.includes(x));
+  const mark=two.body.indexOf('🔦');
+  for(const bad of [path+'.0',key(two,1,902),key(one,21,21),key(one,0,155),key(one,'00',5),
+    key(two,mark,mark+1),key(two,mark+1,mark+11),path.replace(one.key,uuid()),path.replace(decision,id)])
+    assert.equal((await send(desk+bad)).status,409);
+  assert.throws(()=>scripts.film(other,path));
+  const {moonBoard}=await import('../src/moon/study.mjs');
+  const create=link=>store.chapterFilms.saveShort(p,{...moonBoard,id:uuid()},link);
+  const b=create(path),second=key(two,0,mark+2),independent=create(second);
+  const from=store.chapterFilms.origin(p,b,1);
+  assert.deepEqual(from.script,{decision,revision:id,key:one.key,version:1,start:0,end:21,current:true,position:0});
+  assert.equal(from.start,pin.start);
+  assert.equal(from.decision,pin.decision);
+  assert.ok(store.chapterFilms.origin(p,independent,1).standalone);
+  assert.equal(scripts.open(p,id).boards.length,2);
+  assert.equal(scripts.open(p,next).boards.length,0);
+  const retry={...moonBoard,id:b};
+  assert.equal(store.chapterFilms.saveShort(p,retry,path),b);
+  assert.throws(()=>store.chapterFilms.saveShort(p,retry));
+  assert.throws(()=>store.chapterFilms.saveShort(p,retry,key(one,1,21)));
+  assert.throws(()=>store.chapterFilms.save(p,v.id,pin,retry));
+  assert.ok(!JSON.stringify(store.storyboards.get(p,b,1)).includes(decision));
+  book.decide(p,{id:uuid(),revision:v.id,prior:pin.decision,action:'withdraw'});
+  assert.throws(()=>create(path));
+  assert.equal(store.chapterFilms.origin(p,b,1).script.current,false);
+  assert.equal(store.chapterFilms.origin(p,independent,1).script.current,true);
+  scripts.decide(p,{id:uuid(),revision:id,prior:decision,action:'withdraw'});
+  assert.equal(store.chapterFilms.origin(p,independent,1).script.current,false);
+  assert.throws(()=>create(second));
+});
+
+test('direct just the highlighted screenplay lines on a phone and return to the exact words',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:40000},async t=>{
+  const ctx=await studio(t),{accessKey,origin}=ctx;
+  const {p,scripts,draft,address}=seed(ctx);
+  const id=scripts.save(p,draft);
+  scripts.decide(p,{id:uuid(),revision:id,prior:null,action:'use'});
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(6800);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const $=selector=>page.locator(selector);
+  const select=(which,a,b)=>$(which).evaluate((field,[a,b])=>{
+    field.focus();
+    field.setSelectionRange(a,b);
+  },[a,b]);
+  const fits=()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const here=origin+address+'?script='+id;
+  await page.goto(here);
+  await select('[data-sc-body]',0,20);
+  await page.getByText('Direct selected lines',{exact:false}).waitFor();
+  const href=await $('[data-sc-film]').getAttribute('href');
+  assert.ok(href.endsWith('.0.20'));
+  await $('[data-sc-heading]').fill('EXT. ROAD - DAY');
+  assert.equal(await $('[data-sc-film]').getAttribute('href'),null);
+  await page.goto(origin+href);
+  await $('[data-script-invite]').tap();
+  assert.equal(await $('[data-crew-script]').inputValue(),draft.scenes[0].heading+'\n'+words.slice(0,20).trim());
+  assert.equal(await $('[data-crew-script]').getAttribute('readonly'),'');
+  assert.ok(await fits());
+  await $('[data-crew] summary').first().tap();
+  await select('[data-shot-lines]',0,8);
+  await $('[data-shot-copy]').tap();
+  const field=name=>$('[name="'+name+'"]');
+  assert.equal(await field('picture1').inputValue(),words.slice(0,8).trim());
+  await select('[data-shot-lines]',8,20);
+  await $('[data-shot-copy]').tap();
+  assert.equal(await field('picture1').inputValue(),words.slice(0,8).trim()+'\n'+words.slice(8,20).trim());
+  await $('[data-shot-target]').selectOption('notes2');
+  await select('[data-shot-lines]',0,20);
+  await $('[data-shot-copy]').tap();
+  assert.equal(await field('notes2').inputValue(),words.slice(0,20).trim());
+  await field('picture2').fill('A light sweeps the pier.');
+  await field('picture3').fill('Her shadow stretches.');
+  await field('title').fill('Night crossing');
+  await field('intent').fill('She can leave now.');
+  await $('[data-short-form] button[type=submit]').tap();
+  await $('[data-script-origin]').tap();
+  await $('[data-sc-body]').waitFor();
+  await page.waitForFunction(()=>document.querySelector('[data-sc-body]')?.selectionEnd===20);
+  assert.ok(await fits());
+  assert.ok(page.url().includes(id+'#scene-'+draft.scenes[0].key+'.0.20'));
+  await $('[data-sc-boards] summary').tap();
+  assert.ok((await $('[data-sc-boards]').textContent()).includes('Night crossing'));
+  assert.deepEqual(errors,[]);
+});
+
 test('a phone can work from a passage, reorder scenes, preview and choose a production version',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:40000},async t=>{
   const ctx=await studio(t),{accessKey,origin,send}=ctx;
