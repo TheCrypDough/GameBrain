@@ -6468,6 +6468,14 @@ Open a saved chapter in **Manuscript** and choose **Hear this draft**. For a sho
 3. **Play from start** follows the list while the page is visible. Choose a single line and use **Find in chapter** to return to its exact words. **Direct another reading** keeps the roles and lets you change the delivery without replacing the first take.
 4. Once every line is recorded, choose **Listen offline** on a host with the voice worker. Choose a pause and optionally enter a title. Open the downloaded HTML in a browser. You can listen continuously, jump between lines or save the MP3, transcript and WebVTT or SRT captions. Each file contains the selected reading. No Studio login is needed to open it. Keep these files private.
 
+#### Assemble a longer reading
+
+Use **Assemble** to join takes from several recording sessions. Start from a highlighted selection or open the whole chapter. Open **Choose lines**, set the first and last line and press **Show lines**. Studio suggests the newest take for each exact occurrence in this draft. Listen to earlier takes with the menu beside a line. Change one without replacing any of the recordings.
+
+**Direct missing lines** opens the next gap, up to twelve lines at a time. Check the voices and prepare the reading. Once it finishes, return to **Assemble** and check the choices. **New take** on a single line opens another reading of just that line. Select the new take when you return. Older choices stay selected until you change them or reload the page.
+
+**Play selection** checks the voices in order. **Download selected lines** adds the pause you choose to the file. Each download covers one continuous range of up to 240 lines and under 20 minutes. Select a shorter range for a long chapter. The downloaded file stands on its own. Individual recordings remain in the project.
+
 ### Make a private reading copy
 
 After saving a chapter, open **Manuscript → Reading copy**. Enter a title and a language code such as `en`, `es` or `pt-BR`. The author field starts blank. Choose a draft and **Add**, or use **Add all** to take the versions currently shown. Try **Earlier**, **Later** and **Remove** to change the reading order. Your manuscript order and approved adaptation sources stay the same.

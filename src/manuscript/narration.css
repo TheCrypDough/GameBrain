@@ -46,8 +46,8 @@
 .ms-aloud li[aria-current=true] {background:#202725;border-color:var(--source);padding-inline:.85rem}
 .ms-aloud .na-play blockquote {max-height:32vh;overflow:auto}
 .ms-aloud aside :is([data-na-file], [data-na-export]) {min-width:0}
-.ms-aloud aside [data-na-file] {display:grid;gap:.85rem;margin-top:.5rem}
-.ms-aloud aside [data-na-file] label {min-width:0;margin:0}
+.ms-aloud aside :is([data-na-file],[data-na-compiled]) {display:grid;gap:.85rem;margin-top:.5rem}
+.ms-aloud aside :is([data-na-file],[data-na-compiled]) label {min-width:0;margin:0}
 .ms-aloud [data-na-monitor] aside:has(details[open]) {position:static}
 @media(max-width:49rem),(max-height:39rem){
   .ms-aloud .na-desk aside {position:static}
@@ -68,4 +68,42 @@
   .ms-aloud .na-page {margin-top:.35rem}
   .ms-aloud .na-part {grid-template-columns:minmax(0,1fr) 7.7rem}
   .ms-aloud li .na-text,.ms-aloud blockquote {font-size:1.15rem}
+}
+
+.ms-aloud [data-na-window] {margin:.5rem 0;border:0;padding:0}
+.ms-aloud [data-na-window] summary {line-height:1.45;padding:.6rem 0}
+.ms-aloud [data-na-window] span {color:var(--book);font-weight:400}
+.ms-aloud .na-tools {display:flex;flex-wrap:wrap;align-items:end;gap:.65rem 1.15rem;margin:1rem 0}
+.ms-aloud .na-tools p {width:100%;margin:.1rem 0}
+.ms-aloud .na-tools form {display:flex;flex-wrap:wrap;align-items:end;gap:.65rem;background:none;border:none;padding:0;margin:0;width:auto}
+.ms-aloud .na-tools label {margin:0;font-size:.93rem;gap:.3rem}
+.ms-aloud .na-tools input {width:6.8rem;min-height:44px;font-size:1rem}
+.ms-aloud [data-na-mix] aside {position:static}
+.ms-aloud [data-na-arrange] .na-desk {margin-top:.25rem}
+.ms-aloud .na-play :is([data-na-duration],[data-na-coverage]) {padding-right:1.5rem}
+.ms-aloud [data-na-track][hidden]+.ms-line {margin-top:.5rem}
+@media(max-width:49rem) {
+  .ms-aloud [data-na-mix] aside {display:contents}
+  .ms-aloud [data-na-arrange] [data-na-mix] {gap:.75rem}
+  .ms-aloud [data-na-mix] aside>* {width:100%;box-sizing:border-box}
+  .ms-aloud [data-na-mix] aside :is([data-na-combine],details) {order:2}
+  .ms-aloud [data-na-mix] .na-play .ms-line {gap:.5rem}
+  .ms-aloud [data-na-sequence] {font-size:1.2rem}
+  .ms-aloud [data-na-mix] .na-play {padding:.8rem}
+}
+.ms-aloud [data-na-mix] .na-by {flex-wrap:wrap}
+.ms-aloud [data-na-mix] .na-by select {max-width:100%;width:auto;flex:1;min-width:min(100%,13rem)}
+.ms-aloud [data-na-mix] .na-by span {flex:0 0 auto}
+.ms-aloud [data-na-combine]:empty {display:none}
+.ms-aloud [data-na-combine] button:disabled {opacity:.6;cursor:default}
+.ms-aloud [data-na-sequence] {margin:0 0 1rem}
+.ms-aloud .na-need .na-by span {color:var(--accent)}
+@media(max-width:34rem) {
+  .ms-aloud .na-tools form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+  .ms-aloud .na-tools input {width:100%;box-sizing:border-box}
+  .ms-aloud .na-tools form button {grid-column:1/-1}
+  .ms.ms-aloud .na-switch {gap:.45rem}
+  .ms.ms-aloud .na-switch a {margin:0;flex-basis:100%}
+  .ms-aloud [data-na-mix] .na-by select {order:1;flex-basis:100%}
+  .ms-aloud [data-na-mix] .na-by button {margin-left:auto}
 }
