@@ -5,6 +5,8 @@ import {encodeGlbDocument,readGlbDocument} from '../glb-model.mjs';
 import {writeGlb} from '../cast/write-glb.mjs';
 import {buildActor} from './mesh.mjs';
 import {action} from './action.mjs';
+import {cleanWave} from '../cast/render.mjs';
+import {sampleRate} from './stage-voice.mjs';
 import {lighting,moves,timing} from './recipe.mjs';
 import {stageTime,fps} from './stage.mjs';
 import {frameCamera,mark,modelPlacement,performer} from './stage-blocking.mjs';
@@ -18,11 +20,14 @@ const color=n=>'#'+n.toString(16).padStart(6,'0');
 // A model has already been validated and scrubbed in Studio. Name its
 // clips by index to avoid importer-specific names. Measure the same rest
 // pose as the film, without opening any image, URL or filesystem path.
-async function imported(bytes,save){
+async function imported(bytes,save,rest){
   const m=await readGlbDocument(bytes,bytes.length);
   const binary=bytes.subarray(28+bytes.readUInt32LE(12));
   if(m.buffers.length!==1||m.buffers[0].uri!==undefined||m.images?.some(i=>i.uri!==undefined))
     throw Error('The film needs a local model.');
+  // Blender applies the first action on import. A still prop or avatar
+  // must retain the authored bind pose, even if its file contains clips.
+  if(rest)delete m.animations;
   m.animations?.forEach((clip,index)=>{clip.name='Take'+(index+1);});
   const path=save(encodeGlbDocument(m,binary),'glb');
   for(const key of ['images','textures','samplers','materials'])delete m[key];
@@ -58,7 +63,7 @@ async function blocking({scene,assets},save,model){
   }
 
   async function prop(slot,spec){
-    const {path,placement,animations}=await imported(assets.get(slot),save);
+    const {path,placement,animations}=await imported(assets.get(slot),save,!settings&&!spec.motion);
     const {motion,height,x,y,z,yaw,speed,shadow}=spec;
     const info={file:path,external:true,x:x/100,y:y/100,z:z/100,yaw,shadow,
       offset:placement.origin.position.toArray(),scale:height/(placement.height*100),
@@ -110,8 +115,20 @@ async function blocking({scene,assets},save,model){
 
 // No private record, account, credential, path or request reaches this
 // conversion. File names come only from a sequence number and allowlist.
-export async function filmExchange(bytes,branch){
-  const {packets,targets,compiled}=unpackFilm(bytes,branch);
+export function filmExchange(bytes,branch){
+  return exchange(unpackFilm(bytes,branch));
+}
+
+export function performanceExchange({scene,assets}){
+  const media=new Map();
+  for(const [slot,data] of assets){
+    const bytes=Buffer.from(data.buffer,data.byteOffset,data.byteLength);
+    media.set(slot,slot==='audio'?cleanWave(bytes,sampleRate):bytes);
+  }
+  return exchange({packets:[{scene,assets:media}]});
+}
+
+async function exchange({packets,targets,compiled}){
   const scenes=[],objects=new Map(),resources=new Map(),files={};
   let size=0;
   function save(input,ext){
@@ -130,7 +147,8 @@ export async function filmExchange(bytes,branch){
     return resources.get(key);
   }
   for(const packet of packets)scenes.push(await blocking(packet,save,model));
-  const film={format:'gamebrain.playable-film.v1',fps,spots,radius,targets,compiled,scenes};
+  const film=targets?{format:'gamebrain.playable-film.v1',fps,spots,radius,targets,compiled,scenes}:
+    {format:'gamebrain.performance.v1',fps,scenes};
   const json=JSON.stringify(film,(_,v)=>typeof v==='number'?round(v):v);
   return {files,film:JSON.parse(json)};
 }

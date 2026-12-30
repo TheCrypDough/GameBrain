@@ -9,12 +9,12 @@ import {createWebBuilds} from '../../src/web-build.mjs';
 import {createLibraryFiles} from '../../src/library-files.mjs';
 
 export const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
-export async function stageHost(t){
+export async function stageHost(t,options=()=>({})){
   const s=openStudio(':memory:'),key=randomUUID();
   const tmp=await mkdtemp(join(tmpdir(),'gb-inside-'));
   const builds=join(tmp,'builds'),webBuilds=createWebBuilds({storageDirectory:builds});
   const libraryFiles=createLibraryFiles({storageDirectory:join(tmp,'library')});
-  const server=createStudioServer({store:s,accessKey:key,webBuilds,libraryFiles,missionDispatch:false}).listen(0,'127.0.0.1');
+  const server=createStudioServer({store:s,accessKey:key,webBuilds,libraryFiles,missionDispatch:false,...options(tmp)}).listen(0,'127.0.0.1');
   let app;
   t.after(async()=>{
     try{await app?.close();}finally{

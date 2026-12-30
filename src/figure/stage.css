@@ -129,6 +129,8 @@
 .film-stage .fs-controls .fs-reading { float:right; font-variant-numeric:tabular-nums; color:var(--mint) }
 .film-stage .fs-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 12px }
 .film-stage :is(.fs-export,.fs-controls,details) p { color:var(--quiet); font-size:.87rem; margin:11px 0 }
+.film-stage .fs-blender-media { display:flex; align-items:flex-start; gap:9px; margin:12px 0; font-size:.94rem; line-height:1.5 }
+.film-stage .fs-blender-media input { flex:0 0 20px; width:20px; height:20px; margin:2px 0 }
 .film-stage .fs-export,.film-stage details { padding:13px 0 0; margin-top:15px; border-top:1px solid var(--line) }
 .film-stage details summary { cursor:pointer; color:var(--mint); font-weight:550; padding-block:7px }
 .film-stage ol { list-style:none }

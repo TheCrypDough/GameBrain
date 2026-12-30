@@ -135,6 +135,7 @@ import {landscapeMovie} from './landscape/movie-route.mjs';
 import {walkHTML} from './landscape/portable.mjs';
 import {releaseGame as releaseLandscape} from './figure/game-release.mjs';
 import {landscapeRuntime,blenderRuntime} from './landscape/runtime.mjs';
+import {createPerformanceExporter} from './figure/stage-blender.mjs';
 import {createLandscapeExporter,downloadBlend} from './landscape/native.mjs';
 import {requestLand,requestKeys as landscapeKeys,cameraKeys as moveKeys} from './landscape/crew.mjs';
 import {serveLevel} from './levels/route.mjs';
@@ -1247,7 +1248,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, controlRequest, deliveryRequest, issueRequest, polyHaven = createPolyHaven(), placeSearch = createPlaceSearch(),
   missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor, sheetWorker, filmPrinter, trailerPrinter, photoWorker, reconstructionWorker, tour = false,
   layoutExporter = libraryFiles && createLayoutExporter({libraryFiles}),
-  landscapeExporter,
+  performanceExporter,landscapeExporter,
   streetExporter = libraryFiles && createStreetExporter({libraryFiles}) }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
@@ -2574,7 +2575,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const filmStage=path.match(filmStageRoute);
         if(filmStage){
           back='/studio/projects/'+filmStage[1]+(filmStage[2]?'/actors/'+filmStage[2]:'/content');
-          return await serveFilmStage(filmStage,{request,response,store,query:url.searchParams,formData,page,filmPrinter,libraryFiles,webBuilds,
+          return await serveFilmStage(filmStage,{request,response,store,performanceExporter,query:url.searchParams,formData,page,filmPrinter,libraryFiles,webBuilds,
             render:filmStagePage,insidePage,reply:canvasReply,pinRender,reviewMedia,runner,dispatch:missionDispatch,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
@@ -10128,6 +10129,7 @@ export async function startStudio({ tour = false, tourBlender, tourRenderBrowser
     filmPrinter,
     sheetWorker:createSheetWorker({libraryFiles,encode:!!ffmpeg,scratchRoot:join(directory,'render-work')}),
     layoutExporter:createLayoutExporter({libraryFiles,executable:tour?tourBlender:process.env.GAMEBRAIN_BLENDER,scratchRoot:join(directory,'render-work')}),
+    performanceExporter:createPerformanceExporter({executable:tour?tourBlender:process.env.GAMEBRAIN_BLENDER,scratchRoot:join(directory,'render-work')}),
     landscapeExporter:createLandscapeExporter({executable:tour?tourBlender:process.env.GAMEBRAIN_BLENDER,scratchRoot:join(directory,'render-work')}),
     streetExporter:createStreetExporter({libraryFiles,executable:process.env.GAMEBRAIN_BLENDER,scratchRoot:join(directory,'render-work')}),
     moveExporter:createMoveExporter({executable:process.env.GAMEBRAIN_BLENDER,encode:!!ffmpeg,

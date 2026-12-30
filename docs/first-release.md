@@ -437,6 +437,14 @@ A scene holds 1–12 shots at 24 fps, 3–240 frames each, up to 24 seconds tota
 
 On a host with movie rendering enabled, render a private MP4. **Start rough cut** creates one editable clip per camera shot using cumulative boundaries. Each clip includes the rendered dialogue. Add captions, music or effects there. **Source scene** returns to the saved cameras and exact takes. Save another version to keep the earlier edit. You can make a film without a game.
 
+### Open a saved performance in Blender
+
+In **Film stage** save the performance. Open **Edit in Blender** below the picture. Review the background, models and full audio mix, if used. Confirm that you can include that material. A standalone film needs no player actions or published copy.
+
+Use **Download .blend** when the Studio host has Blender connected. Open the file and press Space. The first Blender frame corresponds to frame zero in Studio. Timeline markers switch the camera on each cut. Move an actor’s mark, adjust the lens or edit the action strips in the NLA Editor. Render a frame to see the materials and background. The mix is packed into the file. Change individual recordings in Studio and save a new performance to keep both takes.
+
+**Blender kit** supplies editable source models, performance data and the offline builder. Extract it to an empty folder and follow its README. The builder leaves an existing Performance.blend alone. Use a fresh folder for a second build. Blender renders its own light, focus and surfaces. The sampled camera, timing and speaking poses carry across. Browser filters and live weather stay in Studio. Changes in Blender stay in your local copy.
+
 ### Take a playable movie into Godot
 
 Open a saved revision under **Make it playable → Playable builds** or **Branching film → Saved films**. Choose **Godot project**, unzip it, import `godot/project.godot` in Godot 4 and run with **F5**. Open `Stage01.tscn` to edit the first 3D set. The ZIP includes script files, `film.json`, native scenes, glTF models and the images and sounds selected for this revision. Keep the ZIP private until you have checked all paths and media. The download does not publish anything or include later edits.

@@ -1,0 +1,146 @@
+import {test} from 'node:test';
+import {promisify} from 'node:util';
+import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
+import {readFile,writeFile,mkdir,readdir,rename} from 'node:fs/promises';
+import {join,dirname,basename} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {buffer} from 'node:stream/consumers';
+import yauzl from 'yauzl';
+import {stageHost,chrome} from './fixtures/stage-host.mjs';
+import {createPerformanceExporter} from '../src/figure/stage-blender.mjs';
+import {coverage,shot,plateFor,pieceFor,avatarFor} from '../src/figure/stage.mjs';
+import {voiceFor} from '../src/figure/stage-voice.mjs';
+import {waveBlob} from '../src/voice-wave.js';
+import {encodePng} from '../src/png.mjs';
+import {renderGlb} from '../src/cast/glb-worker.mjs';
+import {defaultFigure} from '../src/figure/recipe.mjs';
+
+const executable=process.env.GAMEBRAIN_TEST_BLENDER;
+const execute=promisify(execFile);
+const fresh=['--background','--factory-startup','--disable-autoexec','--python-exit-code','1'];
+const options={windowsHide:true,timeout:75000,maxBuffer:1024*1024};
+
+async function unpack(bytes,home,check){
+  const zip=await yauzl.fromBufferPromise(bytes,{strictFileNames:true});
+  const seen=new Set();
+  try{
+    for await(const entry of zip.eachEntry()){
+      const name=entry.fileName;
+      assert.match(name,/^(?:README\.md|performance\.json|(?:private-scene|performance|build_landscape)\.py|media\/item\d+\.(?:glb|png|wav))$/u);
+      assert.ok(!seen.has(name));
+      seen.add(name);
+      const content=await buffer(await promisify(zip.openReadStream.bind(zip))(entry));
+      check(content);
+      const path=join(home,name);
+      await mkdir(dirname(path),{recursive:true});
+      await writeFile(path,content);
+    }
+  }finally{zip.close();}
+  const film=JSON.parse(await readFile(join(home,'performance.json')));
+  assert.equal(film.format,'gamebrain.performance.v1');
+  assert.equal(film.scenes.length,1);
+  const [data]=film.scenes;
+  assert.ok(!film.targets&&!data.settings);
+  assert.equal(data.frames,27);
+  assert.equal(data.cast[1].motion,'Take2');
+  assert.equal(data.camera.length,27);
+  assert.equal(data.mouths.a.length,27);
+  assert.ok(seen.has(data.files.plate)&&seen.has(data.files.audio));
+  assert.equal((await readFile(join(home,data.files.audio))).length,44+27*4000);
+}
+
+test('ordinary Film stage exports a self-contained Blender shoot without requiring a game',
+  {skip:!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:210000},async t=>{
+  let scratch;
+  const {s,p,base,tmp,cookie,other,libraryFiles,launch}=await stageHost(t,root=>{
+    scratch=join(root,'build');
+    return {performanceExporter:createPerformanceExporter({executable,scratchRoot:scratch})};
+  });
+  async function pin(filename,bytes){
+    const [row]=await libraryFiles.retainGeneratedSet([{filename,bytes}],([file])=>[
+      s.library.save(null,{title:'Private asset',label:'Studio only',rights:'Synthetic fixture'},file)]);
+    s.library.pin(p,row.assetId,row.versionId);
+    return row.versionId;
+  }
+  const pcm=Int16Array.from({length:96000},(_,j)=>j>=36000?(j*113%16384)-8192:0);
+  const voice=await pin('scratch-voice.wav',Buffer.from(await waveBlob(pcm,48000).arrayBuffer()));
+  const photo=await pin('scratch-photo.png',encodePng(32,16,Buffer.alloc((32*3+1)*16)));
+  const model=await pin('scratch-model.glb',await renderGlb({figure:defaultFigure,game:true}));
+  const plan={...coverage(true),title:'Secret performance',set:'photo',plate:plateFor(photo),
+    shots:[shot('stage',9),shot('a',9),shot('b',9)],piece:pieceFor(model),sound:{a:voiceFor(voice)}};
+  plan.b.avatar={...avatarFor(model),motion:2};
+  const {take,id}=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
+  const entry=base+'/actors/'+take+'/stage/'+id;
+  const url=entry+'?export=blender';
+  const origin=new URL(base).origin;
+  const post=(target,fields,auth=cookie)=>fetch(target,{method:'POST',headers:{origin,cookie:auth,accept:'application/json'},
+    redirect:'manual',body:new URLSearchParams(fields)});
+  const field={format:'kit',include:'yes'};
+  assert.notEqual((await post(url,field,'')).status,200);
+  assert.equal((await post(url.replace(p,other),field)).status,404);
+  assert.equal((await post(url,{format:'kit'})).status,400);
+  assert.equal((await post(url,{...field,path:'C:/'})).status,400);
+  assert.equal((await post(url,{...field,format:'code'})).status,400);
+  assert.equal((await post(url.replace('blender','unknown'),field)).status,405);
+  const hidden=[p,id,take,voice,photo,model,'Secret performance','Private asset','scratch-voice','scratch-model','scratch-photo',
+    tmp,basename(tmp),'gb-inside-',process.cwd()];
+  const check=bytes=>{for(const secret of hidden)assert.ok(!bytes.includes(secret),secret);};
+  const kit=join(tmp,'Kit');
+  const response=await post(url,field);
+  assert.equal(response.status,200,response.ok?'':await response.text());
+  assert.equal(response.headers.get('content-type'),'application/zip');
+  await unpack(Buffer.from(await response.arrayBuffer()),kit,check);
+  await t.test('a phone can choose the kit, with consent next to the download',{skip:!chrome},async()=>{
+    const page=await (await launch()).newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+    const [name,value]=cookie.split('=');
+    await page.context().addCookies([{name,value,url:origin}]);
+    page.setDefaultTimeout(14000);
+    await page.goto(entry);
+    const panel=page.locator('[data-fs-blender]');
+    await panel.locator('summary').tap();
+    assert.match(await panel.innerText(),/mixed dialogue in the full performance/);
+    const agree=panel.locator('[name=include]');
+    assert.ok(!await agree.isChecked());
+    await agree.check();
+    assert.equal(await panel.locator('[value=blend]').count(),executable?1:0);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const pending=page.waitForEvent('download');
+    await panel.locator('[value=kit]').tap();
+    const item=await pending;
+    assert.equal(item.suggestedFilename(),'GameBrain-Blender-performance.zip');
+    assert.equal(await item.failure(),null);
+    await item.delete();
+    await page.close();
+  });
+  async function relocate(bytes,name){
+    check(bytes);
+    assert.equal(bytes.toString('ascii',0,7),'BLENDER');
+    const home=join(tmp,name);
+    await mkdir(home);
+    await writeFile(join(home,'Film.blend'),bytes);
+    const proof=fileURLToPath(new URL('fixtures/check_performance.py',import.meta.url));
+    const {stdout}=await execute(executable,[...fresh,'--python',proof,'--',home],options);
+    assert.match(stdout,/Reopened complete performance/u);
+  }
+  await t.test('the Studio connection delivers an editable, packed native scene',{skip:!executable},async()=>{
+    const native=await post(url,{...field,format:'blend'});
+    assert.equal(native.status,200,native.ok?'':await native.text());
+    assert.match(native.headers.get('content-disposition'),/Performance\.blend/u);
+    assert.match(native.headers.get('x-gamebrain-blender'),/^\d+\.\d+/u);
+    assert.deepEqual(await readdir(scratch),[]);
+    await relocate(Buffer.from(await native.arrayBuffer()),'Native');
+  });
+  await t.test('portable source builds offline, preserves an existing edit and travels without its media folder',
+    {skip:!executable},async()=>{
+    const run=()=>execute(executable,[...fresh,'--python','private-scene.py','--python','performance.py'],{...options,cwd:kit});
+    await run();
+    const file=join(kit,'Performance.blend'),bytes=await readFile(file);
+    await assert.rejects(run());
+    assert.ok(bytes.equals(await readFile(file)));
+    await rename(kit,join(tmp,'Aside'));
+    await relocate(bytes,'Portable');
+  });
+  assert.equal(s.filmStage.interactive(p,take,id).length,0);
+});

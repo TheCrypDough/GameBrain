@@ -6,6 +6,8 @@ Recorded from the founder interview on 2026-12-05. The founder is the first user
 
 ## One creator studio
 
+[Open a saved performance in Blender](first-release.md#open-a-saved-performance-in-blender) without turning it into a game. Preserve the full performance and let a filmmaker continue to edit motion, timing and framing outside Studio.
+
 [Take a playable movie into Godot](first-release.md#take-a-playable-movie-into-godot) to continue a film as an editable 3D game. Reuse one set of audience-facing shots, action cues, voices and consequences across runtimes. Each engine needs its own playback and device checks.
 
 On December 26 the founder named a project intended for a book, a film and a game. The first conversation should combine a recommendation and alternatives from the main agent with the department heads’ reasoning. Keep the author’s work separate from proposed changes. Support writing, location work, camera direction and player decisions in the same project. The first private implementation uses [Manuscript](first-release.md#manuscript) and [Story lab](first-release.md#story-lab). Keeping drafts separate from the approved adaptation source is a Studio design choice. The author decides which story events and endings to preserve.
