@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
+import {studioWorkReview} from '../src/creative-review.mjs';
+import {specialistConsultant} from '../src/specialist-roster.mjs';
+import {studioLead} from '../src/lead-review.mjs';
+import {createLocalTextRunner} from '../src/local-text-runner.mjs';
 import {mkdir,mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -185,7 +190,7 @@ test('choose a cut, try the next tap, rearrange the scenes and save another vers
     assert.equal(open.status(),200);
     const el=name=>page.locator('#gbset-'+name);
     const fullWidth=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    await el('event').waitFor();
+    await page.locator('#gbset-save:enabled').waitFor();
     await fullWidth();
     assert.equal(await el('title').inputValue(),'Private cut');
     await el('title').fill('Lantern crossing');
@@ -214,28 +219,157 @@ test('choose a cut, try the next tap, rearrange the scenes and save another vers
     assert.match(await el('result').innerText(),/Step 2 accepted/u);
     await fullWidth();
     await el('save').tap();
-    await el('download').waitFor();
-    const id=page.url().split('/').at(-1);
+    await page.locator('#gbset-download:enabled').waitFor();
+    const id=new URL(page.url()).pathname.split('/').at(-1);
     assert.deepEqual(store.sceneSets.get(p,id).entries.map(row=>row.returnCue),[sound,mark]);
     await el('format').selectOption('unreal-scenes');
     assert.match(await el('format-info').innerText(),/Blueprints/u);
     await el('list').locator('button').last().tap();
     assert.equal(await el('event').innerText(),'Light.On');
     await el('edit').tap();
-    await el('save').waitFor();
+    await page.locator('#gbset-save:enabled').waitFor();
     assert.equal(await el('event').inputValue(),'Light.On');
     await el('event').fill('Landing.Quiet');
     await el('save').tap();
     assert.match(await el('error').innerText(),/different event/u);
     await el('event').fill('Lamp.Lit');
     await el('save').tap();
-    await el('download').waitFor();
-    const latest=store.sceneSets.get(p,page.url().split('/').at(-1));
+    await page.locator('#gbset-download:enabled').waitFor();
+    const latest=store.sceneSets.get(p,new URL(page.url()).pathname.split('/').at(-1));
+    assert.equal(await el('event').innerText(),'Lamp.Lit');
     assert.equal(latest.number,2);
     assert.equal(latest.previous,id);
     assert.equal(latest.entries[1].event,'Lamp.Lit');
     assert.equal(store.sceneSets.get(p,id).entries[1].event,'Light.On');
     await fullWidth();
+    await page.locator('.gbset-crew summary').tap();
+    const form=el('ask');
+    const fields=talk(1);
+    for(const key of ['scene','a','b','fact','alternate'])await form.locator('[name='+key+']').fill(fields[key]);
+    await el('list').locator('button').first().tap();
+    assert.equal(await form.locator('[name=scene]').inputValue(),'');
+    await el('list').locator('button').last().tap();
+    assert.equal(await form.locator('[name=scene]').inputValue(),fields.scene);
+    await form.locator('button').tap();
+    await page.locator('[data-cut-try="B"]').waitFor();
+    await page.locator('[data-cut-try="B"]').tap();
+    await page.locator('#gbset-save:enabled').waitFor();
+    assert.equal(await el('event').inputValue(),fields.alternate);
+    assert.equal(await el('label').inputValue(),mark.label);
+    assert.ok((await page.locator('.gbset-proposal').innerText()).includes(fields.fact));
+    await el('save').tap();
+    await page.locator('#gbset-download:enabled').waitFor();
+    await el('list').locator('button').last().tap();
+    await el('origin').waitFor();
+    assert.equal(await el('event').innerText(),fields.alternate);
+    assert.equal((await el('origin').innerText()),'Why moment B?');
+    await fullWidth();
     assert.deepEqual(errors,[]);
   }finally{await app.close();}
+});
+
+const talk=(slot=0)=>({request:randomUUID(),slot:String(slot),original:'Door.Release',alternate:'Dock.Exit',
+  scene:'At dusk the last boat departs without its captain.',
+  a:'The player unties the boat',b:'The player reaches the far shore',
+  fact:'The captain stayed on the dock.'});
+
+async function discussion(t,real=false){
+  const context=await project(t,real);
+  const {save,pin}=context;
+  const row={source:pin,event:'Door.Release',returnCue:sound};
+  const rows=[row,{source:pin,event:'Light.On',returnCue:mark}];
+  const {location}=await (await save(rows)).json();
+  const fields=talk();
+  const ask=change=>context.post(location+'/crew',{...fields,...change});
+  return {...context,location,fields,ask,row,rows};
+}
+
+test('a film crew compares only the described moments and keeps its decision link out of the package',async t=>{
+  const {store,p,other,send,save,location,fields,ask,rows,versionId,pin}=await discussion(t);
+  assert.equal((await send(location+'/crew')).status,405);
+  assert.equal((await send(location.replace(p,other)+'/crew',fields)).status,404);
+  for(const change of [{slot:'1'},{slot:'-1'},{original:'Light.On'},{alternate:'Light.On'},{alternate:'bad event'},
+    {alternate:fields.original},{scene:' '},{a:fields.b},{fact:'X'.repeat(121)},{extra:'another clue'}]){
+    assert.ok((await send(location+'/crew',{...fields,...change})).status>=400);
+  }
+  const link=await ask({});
+  assert.equal(await ask({}),link);
+  assert.equal((await send(location+'/crew',{...fields,b:'A different trigger'})).status,409);
+  const id=link.split('/').at(-1);
+  const review=studioWorkReview(store,p,'workflow.'+id);
+  assert.equal(review.crew.length,6);
+  assert.equal(review.lead,'cinematics-editorial-lead');
+  const {plan}=store.workflows.open(p,id);
+  assert.equal(plan.sequence.length,6);
+  assert.equal(plan.cut.sceneSet.id,location.split('/').at(-1));
+  assert.equal(plan.cut.options.B.event,fields.alternate);
+  for(const text of [fields.scene,fields.a,fields.b,fields.fact])assert.ok(review.question.includes(text),text);
+  for(const hidden of [p,versionId,pin,fields.original,fields.alternate,sound.label,mark.label,'Private scene set','Lantern & wake',sample])
+    assert.ok(!JSON.stringify(review).includes(hidden),hidden);
+  const html=await (await send(link)).text();
+  assert.ok(html.includes(location+'/edit?crew='+id+'&amp;moment=A'));
+  assert.ok(html.includes(location+'/edit?crew='+id+'&amp;moment=B'));
+  assert.ok(!html.includes('revision=undefined'));
+  assert.ok(!html.includes('Make playable comparison'));
+  assert.equal(store.missions.list(p,1).length,0);
+  const tryB=location+'/edit?crew='+id+'&moment=B';
+  const trial=await (await send(tryB)).text();
+  assert.ok(trial.includes(fields.fact));
+  assert.equal((await send(tryB+'&moment=A')).status,409);
+  const changed=[rows[1],{...rows[0],event:fields.alternate}];
+  const {location:next}=await (await save(changed,tryB)).json();
+  const take=store.sceneSets.get(p,next.split('/').at(-1));
+  assert.equal(take.number,2);
+  assert.equal(take.entries[0].discussion,undefined);
+  assert.deepEqual(take.entries[1].discussion,{id,choice:'B'});
+  assert.equal((await send(tryB.replace(location,next))).status,409);
+  const edited={...changed[1],event:'Other',discussion:{id,choice:'A'}};
+  const {location:third}=await (await save([edited],tryB)).json();
+  assert.equal(store.sceneSets.get(p,third.split('/').at(-1)).entries[0].discussion,undefined);
+  const files=await unpack(await send(next+'/download',{format:'film-pack'}));
+  for(const bytes of files.values())for(const hidden of [id,fields.scene,fields.a,fields.b,fields.fact,fields.original])
+    assert.ok(!bytes.includes(Buffer.from(hidden)),hidden);
+  assert.equal(JSON.parse(files.get('GameBrainFilm/events.json')).events[1].event,fields.alternate);
+  assert.equal(store.sceneSets.get(p,take.previous).entries[0].event,fields.original);
+});
+
+test('an approved lead and six specialists pass the saved continuity fact through a film-first discussion',
+  {timeout:240000},async t=>{
+  const {store,p,ask,root,fields,send}=await discussion(t);
+  const link=await ask({});
+  const {missions,workflows}=store;
+  const id=link.split('/').at(-1);
+  const packets=[];
+  const backend={provider:'ollama',model:'fixture',async installedDigest(){return 'a'.repeat(64);},
+    async complete({messages,format}){
+      packets.push(messages[1].content);
+      const facts={...Object.fromEntries(workflows.open(p,id).plan.jobs),
+        check:'Look for the captain.',handoff:'Can the player find the captain?',moment:'A',reason:'Keep the dock in view.',
+        action:'Untie the boat.',reveal:'The empty seat.',cut:'Hold on the dock.',memory:'The captain is home.',
+        rejoin:'Look at the dock.',risk:'The departure may obscure the captain.'};
+      const answers=Object.fromEntries(format.required.map(k=>[k,format.properties[k].enum?.length===2?
+        format.properties[k].enum[1]:facts[k]]));
+      return {complete:true,message:{role:'assistant',content:JSON.stringify(answers)}};
+    }};
+  const runner=createProductionRunner({openBot:{async listAgents(){return [];}},
+    localText:createLocalTextRunner({jobs:store.ollamaJobs,backend})});
+  const worker=createMissionWorker({missions,runner,interval:0});
+  const scopeId=missions.saveScope(p,{mode:'mission',workspace:root,agentIds:[specialistConsultant.id,studioLead.id],actions:['plan']});
+  const subject='workflow.'+id,review=studioWorkReview(store,p,subject);
+  const mission=missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),roleIds:review.crew,
+    handoffLead:review.lead,studioWork:subject,reviewDraft:review,question:review.question},
+    (a,i)=>runner.validateTask(a,i));
+  assert.equal(await worker.tick(),false);
+  missions.authorize(p,mission,'mission',missions.details(p,mission).reviewKey);
+  for(let i=0;i<21&&await worker.tick();i++)await runner.stop();
+  const thread=workflows.details(p,id).threads[0];
+  assert.ok(thread.connected?.jobs&&thread.tasks.every(t=>t.state==='completed'),
+    JSON.stringify(missions.details(p,mission).tasks.map(t=>[t.run_state,t.last_error])));
+  assert.equal(thread.tasks.find(t=>t.role==='narrative-continuity-specialist').contribution.fields.memory,fields.fact);
+  assert.equal(packets.length,7);
+  for(const packet of packets)for(const hidden of [p,fields.original,fields.alternate,'Private scene set',sound.label,sample])
+    assert.ok(!packet.includes(hidden));
+  const page=await (await send(link)).text();
+  assert.ok(page.includes('What the crew recommends'));
+  assert.ok(page.includes(fields.fact));
 });

@@ -145,12 +145,33 @@
     el('effect').hidden=kind!=='sound';
   }
 
+  const notes=new Map();
+  function discussion(row){
+    const form=el('ask'),fields=form.elements;
+    const original=fields.slot.value;
+    const names=['scene','a','alternate','b','fact'];
+    if(original!=='')notes.set(original,Object.fromEntries(names.map(name=>[name,fields[name].value])));
+    fields.slot.value=String(index);
+    fields.original.value=row.event;
+    el('first').textContent=row.event;
+    for(const name of names)fields[name].value=notes.get(String(index))?.[name]||'';
+    const link=el('origin');
+    link.hidden=!row.discussion;
+    if(row.discussion){
+      link.href=data.room+row.discussion.id;
+      link.textContent='Why moment '+row.discussion.choice+'?';
+    }
+    for(const discussion of document.querySelectorAll('[data-discussion]'))
+      discussion.hidden=discussion.dataset.discussion!==String(index);
+  }
+
   function show(){
     const row=item(),cue=row.returnCue;
     order();
     picture();
     if(!edit){
       el('event').textContent=row.event;
+      discussion(row);
       el('return').textContent=cue?tag(cue.kind)+' · '+cue.label:'Control returns without a hint.';
       el('edit').href=base+'/'+data.previous+'/edit#scene-'+(index+1);
       return;
@@ -247,11 +268,11 @@
       form.inert=true;
       el('save').disabled=true;
       try{
-        const response=await fetch(location.pathname,{method:'POST',headers:{Accept:'application/json'},body});
+        const response=await fetch(location.pathname+location.search,{method:'POST',headers:{Accept:'application/json'},body});
         const result=await response.json();
         if(!response.ok||!result.location){message(result.error||'Check this set and save again.');return;}
         dirty=false;
-        location.assign(result.location);
+        location.assign(result.location+'#scene-'+(index+1));
       }catch{message('Could not confirm the save. Check your connection and Studio sign-in, then retry.');}
       finally{form.inert=false;el('save').disabled=false;}
     };
@@ -279,7 +300,8 @@
   }
 
   const focus=Number(location.hash.match(/^#scene-(\d+)$/u)?.[1])-1;
-  if(entries[focus])index=focus;
+  if(entries[data.trial])index=data.trial;
+  else if(entries[focus])index=focus;
   if(edit)configure();
   else delivery();
   show();

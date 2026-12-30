@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {e,layout} from '../studio-pages.mjs';
 import {returnAnchors,returnSounds} from '../transition-cues.mjs';
 import {maxCues} from '../game-cinematics.mjs';
@@ -38,12 +39,46 @@ function controls(){
   </form>`;
 }
 
-function delivery({base,current,native}){
+function crew({base,current,project,discussions}){
+  const room='/studio/projects/'+project.id+'/workspace/';
+  return `<div class="gbset-crew">
+    <a id="gbset-origin" hidden></a>
+    ${discussions.map(({id,version,slot})=>`<a hidden data-discussion="${slot}" href="${room}${id}">Open discussion v${version}</a>`).join('')}
+    <details><summary>Ask the crew when to cut</summary>
+      <p>The Cinematics &amp; Editorial Lead brings together gameplay, cutaways, editing, continuity, playable film and playability. They can also recommend keeping control at both moments.</p>
+      <form method="post" action="${base}/${current.id}/crew" id="gbset-ask">
+        <input type="hidden" name="slot"><input type="hidden" name="original">
+        <input type="hidden" name="request" value="${randomUUID()}">
+        <label>What happens in this scene?<textarea rows="2" maxlength="200" required name="scene" placeholder="The boat leaves without its captain."></textarea></label>
+        <label>Moment A · <span id="gbset-first"></span><input name="a" maxlength="78" required placeholder="The player unties the boat"></label>
+        <label>Alternative event name<input name="alternate" maxlength="64" required autocomplete="off" spellcheck="false" placeholder="Boat.Departed"></label>
+        <label>Moment B<input name="b" maxlength="78" required placeholder="The player reaches the far shore"></label>
+        <label>Keep after Skip · optional<input name="fact" maxlength="120" placeholder="The captain stayed behind."></label>
+        <p class="gbset-note">The team gets your scene description, both moments and any fact you enter. Footage, captions, event names and return hints stay private. Check the recipients before sending.</p>
+        <button class="quiet">Prepare crew discussion</button>
+      </form>
+    </details>
+  </div>`;
+}
+
+function proposal({trial,project}){
+  if(!trial)return '';
+  return `<aside class="gbset-proposal">
+    <strong>Trying ${trial.choice} · ${e(trial.label)}</strong>
+    <p>Scene ${trial.slot+1} uses <code>${e(trial.event)}</code> in this draft. Save to keep it.</p>
+    ${trial.fact?`<p><b>Keep after Skip</b> · ${e(trial.fact)}</p>`:''}
+    <a href="/studio/projects/${project.id}/workspace/${trial.id}">Return to the discussion</a>
+  </aside>`;
+}
+
+function delivery(view){
+  const {base,current,native}=view;
   return `<div class="gbset-saved">
     <div class="gbset-meta"><span id="gbset-count"></span><span id="gbset-size"></span></div>
     <h2 id="gbset-event"></h2>
     <p id="gbset-return"></p>
     <a class="quiet" id="gbset-edit" href="${base}/${current.id}/edit">Edit as a new version</a>
+    ${crew(view)}
     <form method="post" action="${base}/${current.id}/download">
       <h2>Use in a game</h2>
       <label>Player<select name="format" id="gbset-format">
@@ -66,7 +101,8 @@ function workspace(view){
     <div class="row"><a class="action" href="/studio/projects/${view.project.id}/content">Open Content Studio</a>
     <a class="quiet" href="/studio/library">Open Library</a></div></section>`;
   const entries=current?.entries??[{source:chosen?.source??'',event:'Scene.Open'}];
-  const state={options,entries,base,edit,limit:maxCues,
+  if(view.trial)entries[view.trial.slot]={...entries[view.trial.slot],event:view.trial.event};
+  const state={options,entries,base,edit,limit:maxCues,trial:view.trial?.slot,room:'/studio/projects/'+view.project.id+'/workspace/',
     title:current?.title??chosen?.title?.slice(0,80)??'',previous:current?.id};
   return `<div class="gbset-workspace" id="gbset-desk" data-state="${e(JSON.stringify(state))}">
       <div class="gbset-screen">
@@ -103,7 +139,7 @@ export function sceneSetPage(view){
       ${versions(base,history,current)}${current?versions(base,others):''}
       </div>
     </header>
-    ${workspace(view)}
+    ${proposal(view)}${workspace(view)}
     <details class="gbset-tips"><summary>How do I connect a scene to a game?</summary>
       <p>Choose a clip for each moment. A game might call <code>Bridge.Open</code> after the player lowers a bridge. Use a marker to point out the next action or pair a sound with readable text. The action should stay complete whether the player watches or skips.</p>
       <p>Try the return here, then save and choose a player. Each ZIP comes with an example and an integration guide. This preview checks the hint and the next tap. Test your game’s own inputs and simulation in its engine.</p>

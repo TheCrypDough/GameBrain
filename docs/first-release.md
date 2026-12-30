@@ -1625,6 +1625,10 @@ Open **Content Studio → Scenes for games**, or choose **Add to a scene set** b
 4. Add and order up to 12 events. Several events can point to one source. Save the set. Editing writes a new version and keeps the original. The version history lets you start again from an older selection.
 5. Choose the browser and Three.js player or a desktop engine kit. The downloads use the same scene data as the game workflow below. The browser pack keeps the original videos, which may contain embedded metadata. The engine copies use local FFmpeg and ffprobe. Keep private recordings and drafts out of anything you share.
 
+Open a saved event and choose **Ask the crew when to cut**. Describe the shot and two possible moments. Give the alternative a new event name. The optional fact is yours to keep after Skip. Preparing a discussion opens the Cinematics & Editorial Lead and six specialist assignments for review. It sends nothing. The team receives the descriptions and chosen fact when you run the mission. They can recommend A, B or neither. Their structured handoffs cover intention, reveal, cut point, continuity, the first available action and a risk to test.
+
+Open A or B from that discussion to try its trigger in a draft. No game actions are simulated. Keep the original set or save a new version. A saved event retains a private link to its discussion while the source and name still match. The link and advice stay out of the scene packages.
+
 The optional **Guide** explains each step. Studio schema 256 stores the list and exact media references. Back up the stopped Studio database and managed assets together. To return to an earlier Studio build, restore its matching backup in a separate directory.
 
 #### Use these scenes in another game

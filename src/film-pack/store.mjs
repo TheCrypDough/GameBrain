@@ -27,7 +27,7 @@ function single(value,field,max){
   return line;
 }
 
-function entries(input){
+function entries(input,stored=false){
   if(!Array.isArray(input)||!input.length||input.length>maxCues)throw new StudioError('Choose between 1 and '+maxCues+' scenes.');
   const names=new Set();
   return input.map((row,index)=>{
@@ -38,6 +38,8 @@ function entries(input){
     if(names.has(event))throw new StudioError('Give each scene a different event. '+event+' is already in use.');
     names.add(event);
     const item={source,event};
+    if(stored&&uuid.test(row.discussion?.id)&&['A','B'].includes(row.discussion.choice))
+      item.discussion={id:row.discussion.id,choice:row.discussion.choice};
     if(!cue)return item;
     const label=single(cue.label,'the return hint',60);
     const {kind,anchor,sound}=cue;
@@ -96,7 +98,7 @@ export function sceneSets(db,write,project,content,library){
   function get(p,id){
     const row=db.prepare('SELECT * FROM film_scene_set WHERE project=? AND id=?').get(p,id);
     if(!row)throw new StudioError('Scene set not found in this project.',404);
-    return {...row,entries:entries(JSON.parse(row.entries))};
+    return {...row,entries:entries(JSON.parse(row.entries),true)};
   }
 
   function plan(p,previous,fields){
@@ -109,9 +111,23 @@ export function sceneSets(db,write,project,content,library){
     return {title,entries:rows,parent,sources};
   }
 
-  function save(p,previous,fields){
+  function discussions(p,id){
+    return db.prepare(`SELECT id,version,definition->>'$.cut.sceneSet.slot' AS slot FROM crew_workflow
+      WHERE project_id=? AND definition->>'$.key'='intercut' AND definition->>'$.cut.sceneSet.id'=?
+      ORDER BY version DESC`).all(p,id);
+  }
+
+  function save(p,previous,fields,trial){
     return write(()=>{
       const {title,entries:rows,parent}=plan(p,previous,fields);
+      // A private link follows the event and source through a reorder.
+      // Names, sources and selections come from a verified version, never from a submitted credit.
+      for(const row of rows){
+        const prior=parent?.entries.find(old=>old.source===row.source&&old.event===row.event);
+        if(prior?.discussion)row.discussion=prior.discussion;
+        if(trial&&row.event===trial.event&&parent?.entries[trial.slot]?.source===row.source)
+          row.discussion={id:trial.id,choice:trial.choice};
+      }
       const text=JSON.stringify(rows);
       const match=db.prepare('SELECT id FROM film_scene_set WHERE project=? AND previous IS ? AND title=? AND entries=? LIMIT 1')
         .get(p,previous,title,text);
@@ -133,5 +149,5 @@ export function sceneSets(db,write,project,content,library){
       (SELECT 1 FROM film_scene_set b WHERE b.project=a.project AND b.series=a.series AND b.number>a.number)
       ORDER BY a.rowid DESC`).all(p);
   }
-  return {options,get,plan,save,history};
+  return {options,get,plan,save,history,discussions};
 }
