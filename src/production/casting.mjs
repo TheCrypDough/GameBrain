@@ -1,3 +1,4 @@
+import {storySources,storyChoices} from '../manuscript/casting-guidance.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {inLineup} from '../workspace/lineup-transaction.mjs';
@@ -66,5 +67,8 @@ export function productionCasting(db,write,{project,latest,actors,id}){
       return local;
     });
   }
-  return {view,keep};
+  return {view,keep,
+    storySources:(p,piece)=>storySources(db,p,piece),
+    storyChoices:(p,piece,from)=>storyChoices(db,p,piece,from)
+  };
 }

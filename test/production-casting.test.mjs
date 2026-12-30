@@ -8,6 +8,9 @@ import assert from 'node:assert/strict';
 import {randomUUID as uuid} from 'node:crypto';
 import {chromium} from 'playwright-core';
 import {studio} from './fixtures/scene-studio.mjs';
+import {studioWorkReview} from '../src/creative-review.mjs';
+import {auditionSource} from '../src/figure/audition.mjs';
+import {specialistConsultant} from '../src/specialist-roster.mjs';
 import {defaultFigure} from '../src/figure/recipe.mjs';
 import {firstOutput} from '../src/production/plan.mjs';
 
@@ -220,5 +223,145 @@ test('preview an audition on a phone, fix a gesture and open the untouched take 
   await el('[data-ac-model]').waitFor();
   const local=store.actors.page(movie).rows[0].id;
   assert.equal(store.actors.open(movie,local).copyOf,take.id);
+  assert.deepEqual(errors,[]);
+});
+
+async function guidance(t){
+  const fixture=await production(t);
+  const {store,p,other,movie,film,book,take}=fixture;
+  const from=store.production.separate(p,book.id);
+  const reading=store.manuscript,desk=reading.continuity;
+  const body='The fisher takes a silver punch card out of a boot.';
+  const draft=reading.save(from,{id:uuid(),parent:null,title:'Unshared chapter title',body});
+  const make=(text,medium='all',owner=from,follows=null,active=true,anchor=null)=>{
+    const id=desk.save(owner,{id:uuid(),parent:null,medium,name:'Iris at the checkpoint',note:'Private author reasoning',
+      guidance:text,kind:follows?'turn':'motive',anchor,follows});
+    if(!active)return {id};
+    const {review,prior}=desk.desk(owner,id);
+    const pick=uuid();
+    desk.decide(owner,{id:pick,reference:id,action:'use',review,prior});
+    return {id,pick};
+  };
+  const hero=make('She needs the last ferry to wait.','all',from,null,true,
+    {revision:draft.id,start:0,end:body.length,approval:null});
+  const cue=make('The second bell means that her sister is safe.','all',from,hero.pick);
+  const prose=make('Book words only.','book'),game=make('Game words only.','game');
+  const shot=make('Let the reaction happen before the cut.','film');
+  const outside=make('An unrelated production.','all',other);
+  const own=make('An actor in this project.','film',movie);
+  make('Draft words only.','all',from,null,false);
+  const direct='/studio/projects/'+movie+'/actors/'+take.id+'/audition';
+  const url=direct+'?piece='+film.id;
+  const fields={request:uuid(),baseline:auditionSource(take).baseline,direction:'reaction',note:'Watch her eyes.',
+    storyProject:from,storyPick:cue.pick};
+  const advance=()=>reading.save(from,{id:uuid(),parent:draft.id,title:'An edit',body:'One more line.'});
+  return {...fixture,from,hero,cue,direct,url,fields,own,shot,outside,prose,onlyGame:game,advance};
+}
+
+test('story guidance stays private until a linked source is chosen and rejects mismatched editions',async t=>{
+  const {store,other,movie,direct,url,fields,own,shot,prose,onlyGame,outside,send,from,cue}=await guidance(t);
+  const initial=await (await send(url)).text();
+  assert.doesNotMatch(initial,/second bell|last ferry to wait|Game words only|Private author reasoning/);
+  const response=await send(url+'&guides='+from);
+  assert.equal(response.status,200);
+  const body=await response.text();
+  assert.match(body,/second bell/);
+  assert.doesNotMatch(body,/silver punch|Unshared chapter|Private author reasoning|Book words only|Draft words only|unrelated production/);
+  for(const path of [url+'&guides='+other,direct+'?guides='+from,url+'&guides='+from+'&guides='+from,url+'&x=1']){
+    assert.ok([400,404,409].includes((await send(path)).status));
+  }
+  for(const bad of [{storyPick:prose.pick},{storyPick:onlyGame.pick},{storyPick:shot.pick,direction:'return'},
+    {storyProject:other,storyPick:outside.pick},{storyProject:movie},{storyPick:own.pick},{guidance:'override'}]){
+    assert.ok([400,404,409].includes((await send(url,{...fields,...bad})).status),JSON.stringify(bad));
+  }
+  assert.equal((await send(direct,fields)).status,409);
+  assert.equal((await send(direct,{...fields,request:uuid(),storyProject:movie,storyPick:own.pick})).status,303);
+  assert.equal((await send(url,{...fields,request:uuid(),direction:'game',storyPick:onlyGame.pick})).status,303);
+  const posted=await send(url,fields),work=posted.headers.get('location').split('/').at(-1);
+  assert.equal(posted.status,303);
+  const payload=studioWorkReview(store,movie,'workflow.'+work);
+  assert.match(payload.question,/Author guidance · Shared · Emotional turn · The second bell/);
+  assert.doesNotMatch(JSON.stringify(payload),/Iris at the checkpoint|Private author|last ferry|silver punch|Unshared chapter|Game words only/);
+  assert.ok(!JSON.stringify(payload).includes(cue.pick));
+  assert.equal(store.missions.list(movie,1).length,0);
+});
+
+test('a revised chapter blocks a dependent audition at approval and before dispatch without moving an earlier note',async t=>{
+  const {store,p,movie,film,book,plan,from,url,fields,send,advance}=await guidance(t);
+  const posted=await send(url,fields);
+  assert.equal(posted.status,303);
+  const path=posted.headers.get('location'),id=path.split('/').at(-1),subject='workflow.'+id;
+  const {missions,workflows}=store;
+  const draft=studioWorkReview(store,movie,subject);
+  const root=mkdtempSync(join(tmpdir(),'gb-audition-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true,maxRetries:4}));
+  const scopeId=missions.saveScope(movie,{workspace:root,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id]});
+  const start=()=>missions.draftCanvasQuestion(movie,{kind:'direct',scopeId,requestId:uuid(),roleIds:draft.crew,
+    handoffLead:draft.lead,studioWork:subject,reviewDraft:draft,question:draft.question},()=>{});
+  const queued=start(),waiting=start();
+  const approve=id=>missions.authorize(movie,id,'mission',missions.details(movie,id).reviewKey);
+  approve(queued);
+  const claim=missions.claim(Date.now());
+  assert.equal(claim.mission_id,queued);
+  assert.equal(missions.dispatchInput(claim).blockedReason,undefined);
+  advance();
+  assert.match(missions.dispatchInput(claim).blockedReason,/casting reference/);
+  assert.throws(()=>approve(waiting),/story note/);
+  assert.throws(()=>studioWorkReview(store,movie,subject),{status:409});
+  assert.equal((await send(url,fields)).status,409);
+  assert.ok(workflows.open(movie,id).revised);
+  const page=await (await send(path)).text();
+  assert.match(page,/The note or production has changed/);
+  assert.match(page,/second bell/);
+  assert.doesNotMatch(page,/data-ws-canvas|silver punch/);
+  const retry=html=>html.match(/href="([^"]+\/audition[^"]*)">Direct a new audition/)[1];
+  assert.equal(retry(page),url);
+  const later=store.production.save(p,{id:uuid(),parent:plan.id,vision:'One crew',
+    outputs:[{...firstOutput('film'),source:film.id},{...firstOutput('book'),source:book.id}]});
+  const reopened=retry(await (await send(path)).text());
+  assert.equal(reopened,url.replace(film.id,later.outputs[0].id));
+  const refs=await send(reopened+'&guides='+from);
+  assert.equal(refs.status,200);
+  assert.doesNotMatch(await refs.text(),/second bell/);
+  assert.equal(workflows.open(movie,id).plan.castGuide.piece,film.id);
+  assert.equal((await send(url,fields)).status,409);
+  const tried=await (await send('/studio/projects/'+movie+'/actors?from='+id)).text();
+  assert.match(tried,/Earlier guidance/);
+  assert.match(tried,/second bell/);
+});
+
+test('choose guidance from a linked book on a phone and see exactly what the crew can use',
+  {skip:!chrome,timeout:45000},async t=>{
+  const {store,movie,origin,accessKey,cue,from,shot,url,onlyGame}=await guidance(t);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  ui.setDefaultTimeout(8500);
+  const el=s=>ui.locator(s),errors=[];
+  ui.on('pageerror',e=>errors.push(e.message));
+  await ui.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await ui.goto(origin+url);
+  await el('[data-reel]').waitFor();
+  await el('[data-audition-guide] summary').tap();
+  const selected=el('select[name=storyPick]'),direction=el('select[name=direction]');
+  await el('[name=note]').fill('Let the audience notice before the guard does.');
+  await el('select[name=storyProject]').selectOption(from);
+  await selected.selectOption(shot.pick);
+  assert.equal(await selected.locator('option[value="'+onlyGame.pick+'"]').count(),0);
+  await direction.selectOption('return');
+  assert.equal(await selected.inputValue(),'');
+  assert.match(await el('[data-guide-preview]').textContent(),/Choose again/);
+  await selected.selectOption(cue.pick);
+  assert.match(await el('[data-guide-preview]').textContent(),/second bell/);
+  assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await el('.pp-audition button.action').tap();
+  await ui.waitForURL('**/workspace/*');
+  await el('[data-cast-story]').waitFor();
+  assert.match(await el('[data-cast-story]').innerText(),/second bell/);
+  const plan=store.workflows.open(movie,ui.url().split('/').at(-1)).plan;
+  assert.equal(plan.castGuide.id,cue.id);
+  assert.equal(plan.castGuide.from,from);
+  assert.match(plan.brief,/before the guard/);
+  assert.equal(store.missions.list(movie,1).length,0);
   assert.deepEqual(errors,[]);
 });

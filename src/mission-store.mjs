@@ -7869,6 +7869,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       `).run(at, claim.id, claim.token, at, at - requestWindow, claim.mission_id, at).changes);
     },
     dispatchInput(claim) {
+      if(claim.agent_id===specialistConsultant.id){
+        try{workflows.checkCasting(claim.project_id,claim.mission_id);}
+        catch{return {blockedReason:'The casting reference or its production changed. Reopen the audition and choose the current guidance.'};}
+      }
       const input = claim.input ? JSON.parse(claim.input) : undefined;
       if (claim.agent_id===specialistConsultant.id || input?.leadBrief) {
         try {

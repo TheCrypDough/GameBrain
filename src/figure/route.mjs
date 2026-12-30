@@ -37,11 +37,12 @@ export async function serveGame([,p,id,model],{request,response,store,query,page
 export async function serveFigure([,p,id,model,before],tools){
   const {request,response,store,query,page,render,reply,formData,check}=tools;
   const project=store.project(p);
+  if(model==='audition')return auditionRoute(p,id,{...tools,project});
   const design=query.get('design'),workflow=query.get('from'),fittedFrom=query.get('fit');
   if(query.size&&(request.method!=='GET'||id||before||query.size!==Number(design!==null)+Number(workflow!==null)+Number(fittedFrom!==null))){
     throw new StudioError('Open a performance from your project.');
   }
-  if(model==='audition')return auditionRoute(p,id,{...tools,project});
+
   if(model==='pose-brief'){
     if(request.method!=='POST')throw new StudioError('Prepare a pose from a saved take.',405);
     const {data}=await formData(request,8192,['data']);

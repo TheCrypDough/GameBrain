@@ -17,7 +17,7 @@ const range=(id,label,from,to,value,suffix='')=>`<label class="ac-range"><span>$
   value="${value}" data-actor="${id}" data-unit="${suffix}"></label>`;
 
 export function actorContent({project,view},e){
-  if(view.audition)return auditionPage(project,view.audition,e);
+  if(view.audition)return auditionPage(project,view.audition,e,view.guideOptions);
   const {initial:d,saved,crew,portrait,history,base:source,reference}=view;
   const base='/studio/projects/'+project.id,studio=base+'/actors';
   const offers=crew?.runs.flatMap(run=>run.people.flatMap(p=>p.settings))??[];
@@ -111,6 +111,12 @@ export function actorContent({project,view},e){
           <p>Group previews keep existing offsets and special transitions. Open Compare settings to change what stays.</p>
           <button type="button" data-pt-return>Show crew frame</button>
           <span data-pt-blocked role="status"></span>
+        </div>`:''}
+        ${crew?.guidance?`<div class="pt-target" data-ac-story>
+          <strong>${crew.guidance.earlier?'Earlier guidance':'Author guidance'} · ${e(crew.guidance.topic)} · v${crew.guidance.version}</strong>
+          <p dir="auto" class="ws-pre">${e(crew.guidance.text)}</p>
+          <p>${crew.guidance.earlier?'The source changed. Check the current reference before reusing this interpretation.':'Does the gesture reveal what they know at this moment?'}</p>
+          <a href="${base}/workspace/${crew.id}">Review the direction →</a>
         </div>`:''}
         ${crewPanel(crew,{credits},base,e)}
         <nav aria-label="Performance tools">${nav.map(([id,name],i)=>`<button data-ac-tab="${id}"

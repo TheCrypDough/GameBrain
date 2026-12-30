@@ -85,7 +85,7 @@ export function actorStudio(db,write,project,workflows){
       portrait={id:design,card:row.character_id,version:row.card_version,data:fromPortrait(JSON.parse(row.settings))};
     }
     if(workflow!==null){
-      const {plan}=workflows.open(p,workflow);
+      const entry=workflows.open(p,workflow),{plan}=entry;
       const acting=rehearsal(plan)==='acting';
       check(acting||plan.key==='posecrew'||['animate','wardrobe','drape','characters','model','portrait'].includes(plan.key)||
         plan.key==='solo'&&['animator','character-modeler','rigging-specialist','fashion-and-costume-designer'].includes(plan.jobs[0][0]));
@@ -96,6 +96,8 @@ export function actorStudio(db,write,project,workflows){
         crew.poseTake=take?.id??null;
       }else if(plan.key==='wardrobe'&&plan.castTake){
         crew.castTake=plan.castTake;
+        if(plan.castGuide)crew.guidance={text:plan.castGuide.guidance,topic:plan.castGuide.topic,
+          version:plan.castGuide.version,earlier:!!entry.revised};
         crew.canFit=false;
       }
     }

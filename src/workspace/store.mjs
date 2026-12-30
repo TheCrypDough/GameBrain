@@ -1,3 +1,4 @@
+import {auditionPiece,checkStory,selectedStory,staleStory,storyLine} from '../manuscript/casting-guidance.mjs';
 import {timingRef} from './timing-page.mjs';
 import {preciseJob,answerKinds} from './precise.mjs';
 import {phrases,omitLine,offBrief} from './wording.mjs';
@@ -99,6 +100,7 @@ function currentDirections(db,p,ids,prior){
 }
 
 function changed(db,p,plan){
+  if(plan.castGuide&&staleStory(db,p,plan.castGuide))return true;
   if(!plan.directions)return false;
   try{
     const rows=currentDirections(db,p,plan.directions.map(d=>d.id));
@@ -121,7 +123,7 @@ function sharedInstructions(plan){
 
 function draft(plan){
   const {goal,brief,test,jobs}=plan;
-  return reviewQuestions([brief,targetLine(plan.timing),...(plan.directions??[]).map(sharedLine),...(plan.inputs??[]).map(passage),...sharedInstructions(plan),
+  return reviewQuestions([brief,plan.castGuide&&storyLine(plan.castGuide),targetLine(plan.timing),...(plan.directions??[]).map(sharedLine),...(plan.inputs??[]).map(passage),...sharedInstructions(plan),
     plan.correction&&prefix+plan.correction.text,omitLine(plan.correction?.omit),goal,test].filter(Boolean),
     Object.fromEntries(jobs.map(([id,work])=>[id,findSpecialist(id).name+' · '+work])));
 }
@@ -154,7 +156,7 @@ export function standard(key,brief,media,response){
 export function prepared(plan){
   if(!plan.lead)return {key:'solo',role:plan.jobs[0][0],brief:plan.brief,...(plan.teach&&{teach:true}),...(plan.need&&{need:plan.need}),
     ...(plan.locks&&!plan.need&&{keep:triples(plan.locks)})};
-  const {title,locks,sequence,levelTake,castTake,...fields}=plan;
+  const {title,locks,sequence,levelTake,castTake,castGuide,...fields}=plan;
   return {...fields,...(locks&&{keep:triples(locks)}),...(sequence&&{passes:connectionFields(sequence)})};
 }
 
@@ -214,7 +216,9 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
     const row=openRow.get(p,id);
     check(row,'Choose a workflow from this project.',404);
     const plan=JSON.parse(row.definition);
-    return {id,version:row.version,parent:row.parent,plan,created:row.created_at,...(changed(db,p,plan)&&{revised:true}),
+    const revised=changed(db,p,plan);
+    return {id,version:row.version,parent:row.parent,plan,created:row.created_at,...(revised&&{revised:true}),
+      ...(revised&&plan.castGuide?.piece&&{auditionPiece:auditionPiece(db,p,plan.castGuide.piece)}),
       latest:recent.get(id)??null};
   }
   // Only the matching editor supplies a private clip binding. A custom
@@ -231,9 +235,9 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
     const {key,lead,goal,test,jobs}=workflows.get('framecamera');
     return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{cameraTake,cameraFrame,cameraLayer,passes,fixedChoices});
   }
-  function planAudition(p,request,brief,castTake,passes,fixedChoices){
+  function planAudition(p,request,brief,castTake,passes,fixedChoices,story){
     const {key,lead,goal,test,jobs}=workflows.get('wardrobe');
-    return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{castTake,passes,fixedChoices});
+    return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{castTake,passes,fixedChoices,...(story&&{castGuide:selectedStory(db,p,story)})});
   }
   function planPose(p,request,brief,poseTake,poseFrame,passes){
     const {key,lead,goal,test,jobs}=workflows.get('posecrew');
@@ -415,6 +419,10 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
       if(cinema){
         const {passes,fixedChoices,...binding}=cinema;
         plan=sequencePlan({...plan,...binding},passes);
+        if(plan.castGuide){
+          checkStory(db,p,plan.castGuide);
+          check(draft(plan).question.length<=specialistMessageLimit,'Shorten your direction to fit the selected note.');
+        }
         if(fixedChoices?.length){
           plan=protectFields(plan,fixedChoices);
           check(draft(plan).question.length<=specialistMessageLimit,'Shorten the direction to fit the team message.');
@@ -693,7 +701,15 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
     });
     return {items,before:rows.length>8?items.at(-1).version:null};
   }
+  const castingMission=db.prepare(`SELECT json_extract(w.definition,'$.castGuide') AS story
+    FROM creative_discussion d JOIN crew_workflow w ON d.project_id=w.project_id AND substr(d.subject,10,36)=w.id
+    WHERE d.project_id=? AND d.mission_id=? AND d.subject GLOB 'workflow.*'`);
+  function checkCasting(p,mission){
+    const source=castingMission.get(p,mission)?.story;
+    if(source)checkStory(db,p,JSON.parse(source));
+  }
   function checkDecisions(p,mission){
+    checkCasting(p,mission);
     const row=db.prepare(`SELECT w.definition FROM creative_discussion d
       JOIN crew_workflow w ON d.project_id=w.project_id AND substr(d.subject,10,36)=w.id
       WHERE d.project_id=? AND d.mission_id=? AND d.subject GLOB 'workflow.*'
@@ -713,7 +729,7 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
   const games=ruleGames(db,write,project,rules.inspect,insertRevision);
   const playtest=playReviews(db,write,games,open,writePlan,definition,draft);
   const fieldChecks=crewChecks(db,{write,check,clean,fields,uuid,replies,lineups,definition,insert});
-  return {fieldChecks,playReviews:playtest,ruleGames:games,rules,exposure,comparisons,edits,choices,proposals,checkDecisions,save,joinTransfers,planLevel,planVisit,planCut,planStage,planReturn,planAudition,planPose,planCamera,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
+  return {fieldChecks,playReviews:playtest,ruleGames:games,rules,exposure,comparisons,edits,choices,proposals,checkDecisions,checkCasting,save,joinTransfers,planLevel,planVisit,planCut,planStage,planReturn,planAudition,planPose,planCamera,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.
