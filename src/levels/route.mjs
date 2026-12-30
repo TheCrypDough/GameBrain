@@ -110,6 +110,8 @@ export async function serveLevel([,p,id,action,before],tools){
     view.built=saved?book.built(p,saved):null;
     view.canBuild=!!tools.webBuilds;
     view.canPin=!!tools.libraryFiles;
+    if(view.canPin&&genreOf(view.data)==='quest')
+      response.setHeader('Permissions-Policy','microphone=(self), camera=(), display-capture=()');
     if(tools.libraryFiles||view.saved?.sounds)view.cueDeck=cueChoices(store,p,view.saved);
     view.model=saved?store.library.levelSets.source(p,saved):null;
     return page(response,render({project,view}));

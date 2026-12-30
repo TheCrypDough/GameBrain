@@ -12,14 +12,14 @@ function field(key){
     `<select ${attrs}>${options[key][1].map(v=>`<option>${v}</option>`).join('')}</select>`;
   return `<label>${label(key)}${control}</label>`;
 }
-function tools({crew,saved},base,e){
+function tools({crew,saved,canPin},base,e){
   return `<aside class="qr-tools">
     <details open><summary>World &amp; rules</summary>
       <div class="ac-fields">${['theme','memory','maker','envoy','item','tool','supply','yield','cost','favor','xpA','xpB','gateXP'].map(field).join('')}</div>
       <p>The maker pays one less to craft. The envoy needs one less to recruit. Each skill awards 2 XP once. A low reward can make the second route necessary.</p>
     </details>
     ${castPanel(base)}
-    ${replyPanel(saved)}
+    ${replyPanel(saved,canPin)}
     <details><summary>People &amp; choices</summary>
       <p>You can reach the relic before accepting the offer. Refusing leaves that route open. The keeper pays once, after the decision.</p>
       <div class="ac-fields">${field('keeper')}${field('ally')}</div>

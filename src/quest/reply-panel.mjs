@@ -1,6 +1,40 @@
 import {moods,replies} from './replies.mjs';
 
-export function replyPanel(saved){
+function booth(){
+  return `<button type="button" data-q-booth>Record this reply</button>
+  <dialog class="qr-booth" aria-labelledby="qr-booth-heading" data-q-studio>
+    <header><h3 id="qr-booth-heading">Voice booth</h3><button type="button" data-q-mic-exit>Close</button></header>
+    <div data-q-script></div>
+    <p data-q-mic-state role="status"></p>
+    <div data-q-mic-ready>
+      <button type="button" class="ac-main" data-q-mic-begin>Start microphone</button>
+      <p>Speak after the countdown. Record up to 24 seconds. Audio stays on this device until you keep it.</p>
+    </div>
+    <div data-q-mic-live hidden>
+      <meter min="0" max="1" value="0" data-q-input-level aria-label="Microphone level"></meter>
+      <div class="qr-row"><button type="button" data-q-mic-stop>Cancel</button><output data-q-mic-time></output></div>
+    </div>
+    <div data-q-take hidden>
+      <canvas data-q-wave width="960" height="144" aria-label="Recording waveform. Set the selection with the start and end controls."></canvas>
+      <div class="qr-trim">
+        <label>Start in seconds<input type="number" inputmode="decimal" min="0" step="0.01" data-q-in></label>
+        <label>End in seconds<input type="number" inputmode="decimal" min="0.10" step="0.01" data-q-out></label>
+        <button type="button" data-q-full>Reset</button>
+      </div>
+      <div class="qr-row"><button type="button" data-q-hear-take>Play with face</button><span data-q-length></span>
+        <button type="button" data-q-quiet-ends>Trim quiet ends</button></div>
+      <label>Take name<input type="text" dir="auto" maxlength="100" required data-q-take-title></label>
+      <p>Keep &amp; assign saves this selection to your project Library. Save the quest to use it in the game.</p>
+      <div class="qr-row qr-keep">
+        <button type="button" class="ac-main" data-q-pin-voice>Keep &amp; assign</button>
+        <button type="button" data-q-redo>Discard</button>
+        <button type="button" data-q-wav>WAV ↓</button>
+      </div>
+    </div>
+  </dialog>`;
+}
+
+export function replyPanel(saved,canPin){
   return `<details data-q-direct class="qr-direct">
     <summary>Direct a reply</summary>
     ${saved?'<button type="button" data-q-invite>Ask the conversation team</button>':'<p>Save a version to invite the conversation team.</p>'}
@@ -28,6 +62,7 @@ export function replyPanel(saved){
         <p>Each class pays a different price. Record one line for both and show the price on Recruit.</p>
         <button type="button" data-q-share-price>Try “Bring me a gift. I’ll show you the way.”</button>
       </div>
+      ${canPin?booth():''}
       <label>Recorded voice<select data-q-mix></select></label>
       <div class="qr-row"><button type="button" data-q-audition>Listen</button>
         <button type="button" data-q-match hidden>Keep this recording</button>
