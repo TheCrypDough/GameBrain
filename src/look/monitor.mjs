@@ -1,3 +1,4 @@
+import {clipExport} from './clip-export.mjs';
 import {clipPlayer} from './clip-player.mjs';
 import {lightStudy} from './study.mjs';
 import {gradePixels} from './grade.mjs';
@@ -18,6 +19,7 @@ export function monitor(root,get,look,download){
   const player=clipPlayer({get,failed,waiting(){loading=get('png').disabled=true;},show(video,moving){
     capture('Local clip',video,video.videoWidth,video.videoHeight,moving);
   }});
+  const writer=clipExport(get,look,player);
   function drawSplit(){
     if(!pixels)return;
     draw.clearRect(0,0,display.width,display.height);
@@ -67,7 +69,7 @@ export function monitor(root,get,look,download){
     render();
   }
   function stopClip(){
-    player.reset();
+    player.reset();writer.reset();
     if(clipURL){
       video.removeAttribute('src');video.load();
       URL.revokeObjectURL(clipURL);clipURL=null;
@@ -118,6 +120,7 @@ export function monitor(root,get,look,download){
       line.textContent='Choose an image up to 32 MB.';return;
     }
     preview(URL.createObjectURL(item),clip,true);
+    if(clip)writer.open(item);
   };
   get('png').onclick=()=>{
     if(loading||get('png').disabled)return;
