@@ -546,13 +546,13 @@ async function levelMovie(t,playable){
   return {...c,data,id,cut,path:base+'/revisions/'+cut+'/play/export?format=html'};
 }
 
-async function placementRoom(t,playable=false){
+async function placementRoom(t,playable=false,continuity=''){
   const c=await levelMovie(t,playable);
   const {route,post,id,get,clip0}=c;
   const start=async (game=id,a='maker',b='envoy')=>{
     const snapshot=webBuildFingerprint(get(game));
     const url=await post(route(game),{intent:'intercut',requestId:randomUUID(),snapshot,video:clip0,a,b,
-      description:'At the dock, the captain douses the last lamp.'});
+      continuity,description:'At the dock, the captain douses the last lamp.'});
     const workflow=url.split('/').at(-1);
     const fields={intent:'play-moments',mode:'both',workflow,snapshot};
     return {url,fields};
@@ -702,11 +702,31 @@ test('send only chosen words from the placement verdict to the same six speciali
   assert.equal(store.missions.list(project,20).length,0);
 });
 
+test('the cut lead assigns checks to the six roles without changing story facts',async()=>{
+  const {cutLead,intercutJobs}=await import('../src/levels/intercut-roles.mjs');
+  const crew=intercutJobs.map(([id])=>id);
+  const work={roleId:'cinematics-editorial-lead',crew,creatorHandoff:{},
+    canvasSource:{body:'Scene · The fire dies.\nA · Take a step\nB · Close the door\nKeep the exit clear.'}};
+  const lead=cutLead(work);
+  const jobs=crew.map((id,i)=>({id,assignment:lead.format.properties[id].enum[i%2]}));
+  lead.validate(jobs);
+  jobs[0].assignment='The fire starts again.';
+  assert.throws(()=>lead.validate(jobs),/listed check/);
+  for(const change of [{roleId:'director'},{crew:crew.toReversed()},{crew:crew.slice(0,5)},
+    {creatorHandoff:null},{canvasSource:{body:'An unrelated mission.'}}])
+    assert.equal(cutLead({...work,...change}),undefined);
+});
+
 test('crew recommendations keep their original reference even after more meetings',async t=>{
-  const {store,project:p,post,route,fields,id,send,base}=await placementRoom(t);
+  const fact='The lamp stays dark. Keep the chosen role.';
+  const {store,project:p,post,route,fields,id,send,base,get}=await placementRoom(t,false,fact);
   const {studioWorkReview}=await import('../src/creative-review.mjs');
   const {missions,workflows:w}=store;
   const comparison=(await post(route(id),fields)).split('/').at(-1);
+  assert.ok((await (await send(base+'/comparisons/'+comparison)).text()).includes(fact));
+  assert.ok((await (await send(route(id)+'?cutTeam='+fields.workflow+'&moment=B')).text()).includes(fact));
+  const pair=store.comparisons.get(p,comparison);
+  assert.ok(!JSON.stringify([get(pair.baseline_id),get(pair.candidate_id)]).includes(fact));
   store.comparisons.review(p,comparison,{verdict:'candidate',observations:'Lost the lamp. Keep this thought private.'});
   const request={parent:fields.workflow,request:randomUUID(),plan:{key:'placement-review',
     comparison,start:0,end:14,question:'Would a marker help?'}};
@@ -718,7 +738,8 @@ test('crew recommendations keep their original reference even after more meeting
       const facts={...Object.fromEntries(w.open(p,fields.workflow).plan.jobs),
         check:'Look for the lamp.',handoff:'Can the next player see the lamp?',moment,reason:'Keep the dock in view.',action:'Choose a role.',reveal:'The lamp goes dark.',
         cut:'Stay on the pier.',memory:'The captain is on the dock.',rejoin:'Point to the captain.',risk:'The dock may be hard to find.'};
-      const answers=Object.fromEntries(format.required.map(k=>[k,facts[k]]));
+      const answers=Object.fromEntries(format.required.map(k=>[k,format.properties[k].enum?.length===2?
+        format.properties[k].enum[1]:facts[k]]));
       return {complete:true,message:{role:'assistant',content:JSON.stringify(answers)}};
     }};
   const runner=createProductionRunner({openBot:{async listAgents(){return []}},
@@ -734,6 +755,7 @@ test('crew recommendations keep their original reference even after more meeting
     for(let i=0;i<21&&await worker.tick();i++)await runner.stop();
     const thread=w.details(p,key).threads[0];
     assert.ok(thread.connected?.jobs&&thread.tasks.every(t=>t.state==='completed'),JSON.stringify(missions.details(p,mission).tasks.map(t=>[t.run_state,t.last_error])));
+    assert.equal(thread.tasks.find(t=>t.role==='narrative-continuity-specialist').contribution.fields.memory,fact);
     return mission;
   }
   try{
@@ -744,13 +766,20 @@ test('crew recommendations keep their original reference even after more meeting
     assert.equal(w.save(p,request).id,child.id);
     messages.length=0;
     await discuss(child.id,'B');
-    assert.ok(messages.length>=6);
+    assert.ok(messages.length>=7);
+    const lead=JSON.parse(messages[0]);
+    assert.equal(Object.keys(lead.directions).length,6);
+    assert.ok(lead.missionGoal.includes(fact));
+    const prompts=messages.slice(1).map(JSON.parse);
+    assert.ok(prompts.every(packet=>packet.creatorBrief?.includes('A · Choose the crafting role')));
+    assert.ok(prompts.some(packet=>packet.handoff.read?.some(input=>input.proposal===fact&&input.fixed)));
     for(const message of messages){
       assert.match(message,/Lost the lamp\./u);
       assert.doesNotMatch(message,/Keep this thought|private-footage|Hidden <name>/iu);
     }
     const page=await (await send(base+'/workspace/'+child.id)).text();
     assert.equal(page.split('Before your follow-up · A → B').length,7);
+    assert.ok(page.includes('Keep after watching or skipping'));
     assert.ok(!page.includes('Before your follow-up · Neither'));
   }finally{await worker.stop();await runner.stop();}
 });
@@ -823,6 +852,8 @@ test('a cut discussion binds two events to one saved game and scene, with the pl
   assert.equal((await send(route(cut)+a+'&moment=B')).status,409);
   assert.equal((await send(route(cut)+a.replace('=A','=Neither'))).status,409);
   assert.equal((await send(route(cut),{...fields,b:'maker'})).status,400);
+  assert.equal((await send(route(cut),{...fields,continuity:'x'.repeat(121)})).status,400);
+  assert.equal((await send(route(cut),{...fields,continuity:'Change the outcome.'})).status,409);
   assert.equal((await send(route(cut),{...fields,a:'teleport'})).status,400);
   assert.equal((await send(route(cut),{...fields,snapshot:'changed'})).status,409);
   assert.equal((await send(route(cut),{...fields,description:'Different'})).status,409);

@@ -267,9 +267,9 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
     const {key,lead,goal,test,jobs}=workflows.get('companion');
     return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{visit,passes,fixedChoices:choices});
   }
-  function planCut(p,request,brief,cut,passes){
+  function planCut(p,request,brief,cut,passes,fixedChoices){
     const {key,lead,goal,test,jobs}=workflows.get('intercut');
-    return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{cut,passes});
+    return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{cut,passes,fixedChoices});
   }
   function followMeeting(p,parent,data,prior){
     const include=Object.hasOwn(data,'directions');
@@ -797,7 +797,7 @@ export const workflowReview={
     const nextJobs=plan.meeting?.jobs;
     const routes=nextJobs?.length&&review.crew.includes('main-studio-agent')&&!plan.locks?.some(f=>f.role==='main-studio-agent'&&f.key==='route');
     return {title,version,lead,...review,shapes,
-      ...((plan.inputs?.length||['make','choice'].includes(plan.need?.type))&&plan.brief&&{creatorBrief:plan.brief,
+      ...((plan.cut||plan.inputs?.length||['make','choice'].includes(plan.need?.type))&&plan.brief&&{creatorBrief:plan.brief,
         ...(plan.inputs?.length>1&&plan.inputs.every(part=>part.source&&(['pick','scope'].includes(part.field)||
           part.field==='basis'&&plan.inputs.some(item=>item.field==='pick'&&part.task&&item.task===part.task&&item.mission===part.mission)))&&{comparePicks:true}),
         ...(plan.correction&&{creatorCorrection:prefix+plan.correction.text})}),

@@ -3020,6 +3020,9 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
     </section>`;
   return layout(cuePair ? 'Compare gameplay cues' : 'Revision comparison', `
     ${placement?`<a class="back" href="${base}/workspace/${e(placement.workflow)}#play-moments">← Film and game crew · Compare in play</a>`:''}
+    ${placement?.continuity?`<section class="panel"><h2>Check after watching and after Skip</h2>
+      <p dir="auto">${e(placement.continuity)}</p>
+      <p class="meta">For each cut, try the next action both ways. Record where the outcome became unclear.</p></section>`:''}
     ${crewPanel ? crewPanel + decision : exportOptions.filmReviewPair?.hold ? '' : cuePair ? cueScreen(base, path, saved, cuePair, [baseline, candidate]) : experiment ?
       `<div class="experiment-heading"><a class="back" href="${experiment.path ? outcomeUrl(base, baseline.id, experiment.noteId) : base + '/comparisons?experiment=' + e(experiment.noteId)}">← ${e(project.title)} · Experiment</a>
         <h1>Compare versions</h1></div>

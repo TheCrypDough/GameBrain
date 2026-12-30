@@ -95,6 +95,7 @@ import { shotAdvice } from './shot-direction.mjs';
 import { radioAdvice } from './radio-film/crew.mjs';
 import { castAdvice } from './cast/crew.mjs';
 import {encounterLead} from './figure/inside-roles.mjs';
+import {cutLead} from './levels/intercut-roles.mjs';
 import { syncAdvice } from './cast/sync.mjs';
 import { listeningAdvice, retakeAdvice, soundExercises } from './sound-review.mjs';
 
@@ -305,6 +306,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     if (work?.effectBrief && work.roleId !== soundDesignerId) throw new Error('Use the Sound Effects Designer for this proposal.');
     if (work?.scoreBrief && work.roleId!==scoreComposerId) throw new Error('Use the Score Composer for this music sketch.');
     const practice = work?.creatorHandoff?.practice;
+    const cut=cutLead(work);
     const encounter=encounterLead(work);
     const creator = work?.continuity ? continuityDirection(work)
       : practice?.kind === 'control' ? inputDirection(work)
@@ -314,7 +316,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : work?.leadPerspective ? leadPerspective(role,matchBrief(canvasSource.previousQuestion).split,work.leadCues)
       : work?.creatorHandoff && creatorHandoff(work,role,input.context.goal);
     const format = creator?.format ?? (engineReview ? engineReview.format : marketingAdvice ? marketingAdvice.format : cueAdvice ? cueAdvice.format : work?.comparison ? screening?.format ?? coachingFormat : production ? production.format : editorial ? editorial.format
-      : work?.crew ? (publicDetail ? launchAngleFormat(work.crew) : encounter?.format??delegationFormat(work.crew))
+      : work?.crew ? (publicDetail ? launchAngleFormat(work.crew) : cut?.format??encounter?.format??delegationFormat(work.crew))
       : film ? filmPathFormat(film) : work?.checkAdvice ? adviceFormat : coordination ? coordination.format : camera ? crewFormat(camera) : promoBrief ? promoCopyFormat : directing ? editFormat(directing) : weather ? weatherFormat(weather) : qa ? browserQaProposalFormat(qa.controls, qa.visual, qa.previewGoal)
       : nominees.length ? departmentAdviceFormat(review.roleId) : judging ? judgmentFormat(council.packet) : tuning ? tuningFormat(tuning.fields)
       : assignments ? simulation?.format ?? improvement?.format ?? comparison?.format ?? leadProposalFormat(assignments, review?.maxTasks)
@@ -404,6 +406,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       ...(film && { filmPaths: filmPacket(film) }),
       // Keep the creator's question and source after any suggestions so that
       // a teammate's proposed change doesn't displace the original brief.
+      ...(cut&&{directions:cut.directions}),
       ...(encounter&&{directions:encounter.directions}),
       ...(work.crew && { crew: work.crew.map(id => ({ id, role: findSpecialist(id).name,
         ...(work.creatorHandoff && { craft: handoffFocus(findSpecialist(id),work.creatorHandoff.watchPlay) }) })) }),
@@ -539,6 +542,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         Use qualitative language. No numbers, time units, timestamps, markup or headings. No tools, verdicts or release decisions.`
       : work?.checkAdvice ? adviceGuidance
       : editorial ? `You are the ${role.name}. ${editorial.guidance}`
+      : cut ? cut.guidance
       : creator ? creator.guidance
       : work?.crew
       ? encounter?'You are the Narrative & Worlds Lead. Read the creator’s situation as story material. Choose one exact directing note per specialist from directions. Preserve the cast, relationships, available actions and timing of the return. Output the required JSON. No new story material, extra fields, tools or approvals.':
@@ -812,6 +816,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         : creator?.read ? creator.read
         : work?.crew ? text => {
           const lead = delegationReport(work.crew, text);
+          cut?.validate(lead.data.delegation);
           encounter?.validate(lead.data.delegation);
           if (creator?.checkAssignments) creator.checkAssignments(lead.data.delegation);
           else if (work.creatorHandoff) checkProposalVoice(lead.answer);
