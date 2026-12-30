@@ -200,7 +200,7 @@ import {downloadMovie} from './portable-film.mjs';
 import {compareMoments,placementOrigin} from './levels/compare-cuts.mjs';
 import {canCompareMoments,planIntercut,tryIntercut,creditIntercut} from './levels/intercut.mjs';
 import {canCarryLevel,downloadLevelMovie} from './levels/movie.mjs';
-import {createLevelFilmExport} from './levels/screening-kit.mjs';
+import {createNativeFilmExport} from './levels/screening-kit.mjs';
 import {downloadFilms} from './film-pack/export.mjs';
 import {downloadEnding,storyPrint} from './story-lab/ending-movie.mjs';
 import { createSheetWorker } from './frames/render.mjs';
@@ -1279,8 +1279,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   if (tour && missionDispatch) throw new Error('Use the tour with automatic missions held.');
   const serveAudition=auditionDesk();
   const cutExporter=layoutExporter??createLayoutExporter({});
-  const levelFilmExport = webBuilds && libraryFiles && environmentScratchRoot &&
-    createLevelFilmExport({store,webBuilds,libraryFiles,scratchRoot:environmentScratchRoot});
+  const nativeFilmExport = webBuilds && libraryFiles && environmentScratchRoot &&
+    createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot:environmentScratchRoot});
   const firstVisit = tour && createTour({ store, libraryFiles, webBuilds, sheetWorker, recordingEditor, filmPrinter, layoutExporter, scratchRoot: environmentScratchRoot });
   let packingIcons = false;
   const expectedKey = digest(accessKey);
@@ -2969,7 +2969,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const rehearsal = source.kind === 'custom' ? `; frame-src ${origin}/screen-assets/; connect-src 'self'` : '';
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; media-src 'self'" + rehearsal);
             return page(response, cinematicPage(project, { revisionId, label, currentId, current, previous, source, checkedEvent, eventReport, retryExit,
-              nativeFilm:levelFilmExport && current.build.cinematic?.kind==='level' && store.levels.original(projectId,current.build.cinematic.revisionId),
+              scenePlayer:Boolean(nativeFilmExport),
+              nativeFilm:nativeFilmExport && current.build.cinematic?.kind==='level' && store.levels.original(projectId,current.build.cinematic.revisionId),
               carry:canCarryLevel(store,projectId,current.build),canCompare:canCompareMoments(discussion),trial,
               exitCheck: check && { ...check.cinematicReturn, id: check.id },
               guest: url.searchParams.has('response') && store.returnFeedback.get(check, url.searchParams.get('response')),
@@ -4415,13 +4416,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again before exporting.',401);
           });
         }
-        if (studioPlay?.[3] === 'export' && url.searchParams.get('format') === 'godot-film') {
+        if (studioPlay?.[3] === 'export' && ['godot-film','godot-scenes'].includes(url.searchParams.get('format'))) {
           const [, projectId, revisionId] = studioPlay;
           back = `/studio/projects/${projectId}/revisions/${revisionId}/cinematics`;
           if (method !== 'POST') throw new StudioError('Download from a saved game and film.', 405);
-          if (!levelFilmExport) throw new StudioError('Configure the Studio Library and render folder to export this project.', 409);
+          if (!nativeFilmExport) throw new StudioError('Configure the Studio Library and render folder to export this project.', 409);
           await formData(request, 128, []);
-          return await levelFilmExport(response,projectId,revisionId,()=>{
+          return await nativeFilmExport(response,projectId,revisionId,url.searchParams.get('format'),()=>{
             if (sessions.find(origin,request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before exporting.',401);
           });
         }

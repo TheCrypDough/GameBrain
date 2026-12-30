@@ -50,6 +50,7 @@ func _ready() -> void:
     notice.hide()
     if profile.has("films"):
         cinema = load("res://Cutscenes.gd").new(profile.films)
+        cinema.recapture = func() -> bool: return kind == "shooter" and not host.rules.won
         add_child(cinema)
     for row in profile.get("playHints", []):
         tips[row.event] = row
