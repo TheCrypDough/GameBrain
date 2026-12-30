@@ -11,7 +11,7 @@ const game=household(root,data);
 playSettings(root,data,options,[
   ['Day','home hour supply goal'],['Residents','first second moodA moodB'],
   ['Routine','priority retry outage interval']
-],()=>game.readout());
+],()=>game.readout(),'life');
 const el=key=>root.querySelector('[data-lv-'+key+']');
 const status=el('status'),idle=status.textContent;
 const team=directTeam({root,data,saved:credits,offers,refresh:sync});

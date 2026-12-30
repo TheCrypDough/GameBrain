@@ -1,5 +1,6 @@
 import {readRules,replay,met} from './rules.mjs';
-import {offerSettings} from '../workspace/guide-settings.mjs';
+import {coachMoment,offerSettings} from '../workspace/guide-settings.mjs';
+import {playCoach} from '../workspace/play-coach.mjs';
 import {starter} from './starters.mjs';
 import {tag} from './pieces.mjs';
 import {play} from './play.mjs';
@@ -22,7 +23,7 @@ const editor=design(root,model,next=>{
   announce('New rules applied. Playtest restarted.');
 },announce);
 // Use only the applied rules. Resource and action names can be private.
-offerSettings(root,()=>{
+function rulesReadout(){
   const steps=player.trail(),state=replay(model,steps).at(-1);
   const rows=[
     ['Starting stock',model.stock.map(r=>r.initial+'/'+r.cap).join(', ')],
@@ -36,7 +37,12 @@ offerSettings(root,()=>{
       '], needs '+m.gate+' XP, awards '+m.xp+' XP']);
   }
   return rows;
-});
+}
+offerSettings(root,rulesReadout);
+coachMoment(root,playCoach('systems',()=>{
+  const first=rulesReadout()[0];
+  return first[0]==='Playtest'?first:null;
+},()=>Object.fromEntries(rulesReadout().filter(([name])=>name!=='Playtest'))));
 function open(rules,steps,fresh){
   model=rules;dirty=true;
   if(fresh){

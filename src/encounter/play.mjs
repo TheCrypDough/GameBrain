@@ -109,6 +109,7 @@ export function play(root,data,player,hooks={}){
   });
   function quiet(){audio.hush();stop();}
   window.addEventListener('blur',quiet);
+  root.closest('main')?.addEventListener('gamebrain:guide',quiet);
   window.addEventListener('pagehide',event=>{stop();if(!event.persisted)layer?.close();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)quiet();});
   paint();

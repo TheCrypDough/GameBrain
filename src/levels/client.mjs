@@ -38,7 +38,8 @@ playSettings(root,data,options,shooter?[
   ['Distraction','memory noise signal']
 ]:[
   ['Track','route flags theme'],['Movement','pace lead rise apex'],['Forgiveness','edge buffer']
-],()=>game.readout());
+],()=>game.readout(),shooter?'shooter':stealth?'stealth':'scroll');
+root.closest('main')?.addEventListener('gamebrain:guide',game.pause);
 const team=directTeam({root,data,saved:credits,offers,refresh(){change(false);}});
 const snapshot=()=>JSON.stringify([data,team.selected(),casting?.selection()??null]);
 const saved=snapshot();

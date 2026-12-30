@@ -182,6 +182,12 @@ Choose **Guide → Ask a specialist or crew** from a project editor. Review a pr
 
 In a chapter, outline, playable scene, three-shot film draft or two-path film comparison, open **Guide** at the moment you want to improve. You’ll see a local suggestion. Select **Draft with** the recommended specialist to add a question to the box. The suggestion uses word counts, beat numbers or timing. It leaves out the actual words, names and notes. It won’t erase your earlier question to make room. Reopen Guide for another reading. Review the entire draft before sharing.
 
+**Compare playtests with the Guide**
+
+In a platformer, stealth route, first-person course, quest, life simulation, voxel walk, combat encounter or Systems lab, try the design and open **Guide**. Choose **Hold reading A**. Return to the game, change one thing, play the same moment and reopen Guide. Check A and B together. The comparison covers the listed controls and measured outcomes. Layout, player familiarity and other variables can differ. Automated and assisted runs keep their labels. Try an unaided run before judging how a game feels.
+
+Choose **Draft with** to review both measurements in one question. Ask the specialist or use it with the department heads. Your earlier draft stays intact if it’s too full. The held reading lives in this page only. **Clear A** releases it. A question you already prepared stays in the draft until you edit it.
+
 For a decision across teams, choose **Meet department heads** in the same Guide form. Your visible draft opens in a new tab. A specialist points to their department first when available. A selected production workflow becomes the suggested next step. Check the contributions, change the invited departments or invite all 13. If you change the question, suggest departments again. This preview stays local. **Save meeting for review** creates a private plan. Canvas shows who would see each handoff and lets you review models before sending.
 
 Open **Workspace** beside your project. Describe the next result and choose **Find my crew**, or browse **All 132 workflows**. Choose **Crew** to preview the team. Pick someone to read their assignment, follow a field to the person who supplies or uses it, or browse their **Other workflows**. **Workflows** or Escape takes you back to your search. **Use workflow** opens the editable proposal. You can start without a saved look, media, model or sample project. Suggestions use local role names and craft terms. Check the match, especially if a word has several meanings.

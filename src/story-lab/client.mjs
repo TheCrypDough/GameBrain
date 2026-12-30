@@ -15,6 +15,7 @@ const staging=lab.querySelector('[data-stage-form]');
 if(staging)setupCamera(staging);
 const makeSet=initial?.set?(await import('../rooms/story-stage.mjs')).stageWalk:null;
 let preview,rehearsed,pending=false;
+lab.closest('main')?.addEventListener('gamebrain:guide',()=>preview?.stop());
 coachMoment(lab,()=>{
   if(pending||(!rehearsed&&form)){
     return {role:'narrative-systems-designer',mark:'Scene draft · before rehearsal',
