@@ -5970,6 +5970,10 @@ In **Compare two saves**, select **Before** and **Now**. Choose **Both** to insp
 
 Choose **Try one setting from Before** to borrow a camera angle, drawing hold or game rule. The menu shows the current value followed by the one you can try. The editor opens **Now** with this single change ready to preview. Scenes match by shot position, drawings by pose position, and levels by game type. Save to keep a new version. Back to comparison leaves the originals intact.
 
+**Prepare a crew question** opens Canvas with three specialists selected for the control. For example, patrol speed brings in the NPC Behavior Engineer, the Stealth-Action Specialist and the Playability Specialist. Inspect the shared facts and individual questions. You can change the crew, model or wording before you ask. The original draft shares the control and values, with no file or project notes.
+
+Return through **Compare settings** in Canvas. Each request stays with that ordered pair, production plan and setting. Specialists can propose Before, Now or Both and a test. A shortcut opens the editor or comparison. A vote never chooses a winner for you. Edited questions can return a free-form answer.
+
 The comparison shows silent 3D staging and body language, cel animation and level layouts. Follow a title to the original editor for lip sync, sound or live gameplay. Named settings appear below the pictures. Compare shots and drawings by their position in each version. Recording a test of a specific save keeps that version with the observation even after the next edit.
 
 Schema 251 adds links to saved scenes, drawings and levels. Back up Studio and its managed assets before updating. An older client needs its matching backup.

@@ -5,6 +5,7 @@ import { packet } from './review.mjs';
 import {pieceWork} from './work.mjs';
 import {audiences} from './audience-store.mjs';
 import {checkRetest,retestAdvice} from './retest.mjs';
+import {reviewChoice} from './choice-review.mjs';
 import {observationReference,improveTest,feedbackFor} from './improve.mjs';
 
 // A name chosen for the creator's own Studio never renames a listing,
@@ -247,6 +248,7 @@ export function productions(db,write,{project,studioIdea,insertProject,activeHol
   return {start,latest,open,history,output,startingPiece,save,separate,origin,record,sources,workingTitle,name,
     work,
     audience:audiences(db,write,{row,latestId,id,shape,field}),
+    choiceReview:(owner,subject)=>reviewChoice(db,owner,subject),
     improvement(owner,test){
       const ref=db.prepare(observationReference).get(owner,id(test));
       if(!ref)missing();

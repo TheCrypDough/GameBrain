@@ -6,6 +6,17 @@ function center(list){
   const current=list.querySelector('[aria-current]');
   if(current)list.scrollLeft+=current.getBoundingClientRect().left-list.getBoundingClientRect().left+(current.offsetWidth-list.clientWidth)/2;
 }
+const ask=document.querySelector('[data-try-form]');
+if(ask){
+  const update=()=>{
+    const {roles,question}=ask.elements.trySetting.selectedOptions[0].dataset;
+    ask.querySelector('[data-choice-ask]').href=question;
+    ask.querySelector('[data-choice-roles]').textContent=roles;
+  };
+  ask.elements.trySetting.onchange=update;
+  window.addEventListener('pageshow',update);
+  update();
+}
 const screens=document.querySelector('[data-views]');
 if(screens)import('./view-pair.js').then(({showPair})=>showPair(screens)).catch(()=>{
   screens.querySelector('[data-view-status]').textContent='Open each editor to see these versions. The comparison controls could not load.';

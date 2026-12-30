@@ -33,7 +33,9 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
     return audienceRoute(tools,{owner,plan,piece,action,project,base,link});
   const thread=query.get('discussion');
   const before=query.get('before');
-  const pair=query.size===2&&query.has('compare')&&query.has('with');
+  const decision=query.get('decision'),reply=query.get('reply');
+  const pair=query.has('compare')&&query.has('with')&&
+    (query.size===2||decision&&query.size===3+Number(reply!==null));
   if(query.size&&!((pair||query.size===1&&(thread||before))&&request.method==='GET'&&piece&&!action))
     throw new StudioError('Open a single production plan.');
   if(editing==='name'){
@@ -65,7 +67,7 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
       sources:selected?plans.sources(owner,selected.id):null,
       retests:selected?plans.retests(owner,selected):null,
       work:selected?plans.work.list(owner,selected.id,before):null,
-      ...(pair?plans.work.pair(owner,selected.id,query.get('compare'),query.get('with')):{comparison:null}),
+      ...(pair?plans.work.pair(owner,selected.id,query.get('compare'),query.get('with'),decision,reply):{comparison:null}),
       feedback:selected?plans.feedback(owner,selected,thread):null,
       active:selected?.project?store.project(selected.project):project,
       editor:edit?{id:randomUUID(),parent:null,...(saved?draft(saved):plans.start(owner))}:null}));

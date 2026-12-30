@@ -285,6 +285,9 @@ test('the acting team rehearses one saved line, combines two opinions and preser
   assert.equal(await at('time').inputValue(),'40');
   assert.equal(await at('acting-seat').count(),6);
   const pixels=()=>at('view').evaluate(c=>c.toDataURL());
+  // The stage becomes interactive before the recording is ready. Capture
+  // the same lip-synced frame on both sides of the camera switch.
+  await page.waitForFunction(()=>!document.querySelector('[data-fs-wave]').hidden);
   const both=await pixels();
   const display=await at('view').boundingBox();
   assert.ok((await at('cast-view').boundingBox()).y>=display.y+display.height-1,'Show cut stays clear of the actors');

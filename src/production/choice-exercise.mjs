@@ -1,0 +1,24 @@
+import {options} from '../skill-choices.mjs';
+
+export const variantGuide='Pick Before, Now or Both to try first. Give a short craft reason and a separate check the creator can perform. You only know the two settings. No claims of viewing, playing, measurements or results.';
+const choices=['Before','Now','Both'];
+const plain=value=>typeof value==='string'&&value.trim()&&value.length<=180&&value.isWellFormed()&&!/\p{Cc}|\u2028|\u2029/u.test(value);
+const format=(side,why,check)=>'Try · '+side+'\nWhy · '+why+'\nCheck · '+check;
+export function variantExercise(){
+  return options({side:choices,why:null,check:null},
+    variantGuide+' Answer your own question in the creator’s language. Use one sentence of up to 180 characters each for why and check.',
+    ({side,why,check})=>{
+      const fold=s=>s.replace(/[ \t]*\r?\n[ \t]*/gu,' ').trim();
+      why=fold(why);check=fold(check);
+      if(plain(why)&&plain(check)&&why!==check)return format(side,why,check);
+    },180);
+}
+// Edited or free-form replies stay readable. A shortcut always targets
+// an immutable version or control above, never content from a model.
+export function variantResult(reply,asks){
+  if(!reply.testRole||!Object.hasOwn(asks,reply.testRole))return;
+  const [a,b,c,...extra]=reply.body.split('\n');
+  if(extra.length||!b||!c)return;
+  const side=a.slice(6),why=b.slice(6),check=c.slice(8);
+  if(choices.includes(side)&&plain(why)&&plain(check)&&reply.body===format(side,why,check))return {side,why,check};
+}
