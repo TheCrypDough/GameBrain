@@ -495,6 +495,10 @@
     ['Find the source', 'A newer draft can sit beside an approved version while you keep writing. Filter by Newer draft to see which chapters have both.', '.mp-filter'],
     ['Look for a changed source', 'An earlier approval stays with the film or game that used it. Reopening the original words lets you judge whether that adaptation still works.', '.mp-list [data-chapter]'],
     ['Compare the same moment', 'Open a chapter and choose a passage. Read, watch and play appears when a board and scene use the same passage under the same approval.', '[data-chapter][open] [data-chapter-compare]']]);
+  else if (find('[data-beat-desk]')) add('From beat to chapter', [
+    ['Choose what to reveal', 'Start with the saved beat. Let the writers see nearby events only if they help. An unchecked ending stays private.', '#writing-room summary'],
+    ['Review the invitation', 'Read the selected beats and guidance, then check each model. Writers get a common plan before the critic and editor compare their work.', '[data-wr-preview], [data-wr-package] summary'],
+    ['Keep your words', 'Write here or add a proposal and edit it. Save the draft and outline together, then approve the chapter separately when you are ready.', '[data-beat-save] textarea']]);
   else if (find('[data-draft-desk]')) add('Direct the writing room', [
     ['Select the passage', 'Highlight up to 1,500 characters in a saved draft and choose For team. You can include a separate whole-project rule and selected continuity references.', '[data-team-excerpt]'],
     ['Invite different perspectives', 'Choose two to four writers. Check the words and models in the invitation. The critic compares their drafts. The editor suggests a combination.', '[data-wr-preview], [data-wr-package] summary'],

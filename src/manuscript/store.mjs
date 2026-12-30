@@ -1,4 +1,5 @@
 import {StudioError,choice} from '../studio-fields.mjs';
+import {saveBeatDraft} from './outline-beat.mjs';
 import {createOutlines} from './outline-store.mjs';
 import {createContinuity} from './continuity.mjs';
 import {chapterMap,workFromApproval} from './chapter-map.mjs';
@@ -209,8 +210,10 @@ export function createManuscript(db,write,project,insertProject){
       .all(p,decision,start,end);
     return {takes,boards};
   }
-  return {outlines:createOutlines(db,write),continuity:createContinuity(db,write,open),list,catalog,open,start,save,combine,comparison,decide,passage,takes,adaptations,
+  const book={outlines:createOutlines(db,write),continuity:createContinuity(db,write,open),list,catalog,open,start,save,combine,comparison,decide,passage,takes,adaptations,
+    saveBeat(p,id,other,input){return saveBeatDraft({book,write,p,id,other,input});},
     chapterMap(p,query){project(p);return chapterMap(db,p,query)},
     workFromApproval(p,id){project(p);return workFromApproval(db,p,requireUuid(id))}
   };
+  return book;
 }

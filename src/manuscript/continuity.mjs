@@ -110,14 +110,14 @@ export function createContinuity(db,write,open){
     return {byPick,byThread,checkRow};
   }
   function eligible(p,medium='book'){
-    check(['book','film','game'].includes(medium));
+    check(Object.hasOwn(media,medium)&&typeof medium==='string');
     return [...state(p).byPick.values()].filter(x=>!x.issue&&[medium,'all'].includes(x.medium))
       .map(({pick,kind,name,version,revision,medium})=>({pick,kind:kinds[kind][0],name,version,medium,quoted:Boolean(revision)}));
   }
   // Resolve old selections even after withdrawal so archived invitations
   // display exactly what was offered. Only a current selection can dispatch.
   function packet(p,references,medium='book'){
-    check(['book','film','game'].includes(medium));
+    check(Object.hasOwn(media,medium)&&typeof medium==='string');
     check(Array.isArray(references)&&references.length>=1&&references.length<=4,'Choose one to four references.',400);
     const {byPick}=state(p),seen=new Set();
     let changed=false;

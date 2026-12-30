@@ -61,7 +61,8 @@ export function outlinePage({outline,base,root,project},e){
               <p class="ol-help">Adds each missing chapter’s latest draft. Existing selections stay in place.</p>`:''}
           </section>
           <div class="ol-sheet">
-            <span data-ol-current></span>
+            <div class="ms-line"><span data-ol-current></span>
+              <a href="#" data-ol-write target="_blank" rel="noopener" hidden>Write saved beat ↗</a></div>
             <label>Beat title<input data-ol-title maxlength="100" dir="auto" placeholder="What changes?"></label>
             <label>What happens here?<textarea data-ol-detail rows="4" maxlength="500" dir="auto" placeholder="Who wants what? What do we discover?"></textarea></label>
             ${catalog.length?`<label>Chapter version<select data-ol-revision><option value="">Plan without a chapter</option>

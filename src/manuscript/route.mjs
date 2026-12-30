@@ -9,6 +9,7 @@ import {pitchOpenings} from '../production/plan.mjs';
 import {sharedRule} from '../production/opening.mjs';
 import {readingCopy,verifyCopy} from './reading-copy.mjs';
 import {epub,readingHtml} from './formats.mjs';
+import {servePlannedDraft} from './beat-route.mjs';
 import {serveWriterRoom,writerChoices} from './writer-route.mjs';
 import {crewOffer,serveCrew} from './crew-route.mjs';
 import {filmFields} from './film.mjs';
@@ -91,6 +92,8 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
   if(blank==='outlines')return serveOutlines(p,project,root,base,tools);
   if(blank==='continuity')return serveContinuity(p,project,root,base,tools);
   if(op==='writers')return serveWriterRoom(p,revision,tools);
+  if(op==='drafts'&&query.get('with')?.startsWith('beat.'))
+    return servePlannedDraft(p,revision,{root,base,project},tools);
   if(op==='drafts'){
     if(get){
       if(query.size&&(query.size!==1||!query.has('with')))throw new StudioError('Choose one other draft.');

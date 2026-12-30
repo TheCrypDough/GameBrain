@@ -5749,6 +5749,16 @@ For an ongoing story, start with a motive. Choose **Follow this with a new note*
 
 In the writing room, choose up to four available references for that invitation. A separate checkbox includes a cited passage. The team receives only the displayed guidance and the passages you chose, alongside the invitation's other source material. Private notes and linked earlier entries stay out. If an upstream selection changes, earlier proposals stay readable and the next model handoff stops.
 
+### Write from a beat before you have prose
+
+In **Manuscript → Outlines**, save your plan, select a beat and open **Write saved beat**. If you changed the beat, save the outline version you want the team to use first. Start writing on your own, or open the **Writing room**.
+
+The invitation shows the saved beat title, description and medium. You can also share the previous or next moment and the required setup. When one moment serves two purposes, select it once. Shared plans use Shared guidance. Book, Film and Game plans can also use selected guidance for that medium. Chapter text stays in your editor unless you deliberately select a reference passage. Review the exact material and model assignments before sending.
+
+A planner goes first. Expand **New wording in the plan** to check for added details. This lists up to 36 distinct words of four or more characters missing from the invitation. It cannot judge whether a fact is true. Two to four writers work independently from that plan. A check flags eight or more consecutive words from the planner that were absent from your source text. The continuity critic and department lead compare the proposals and recommend an edit. A new version of this outline pauses further handoffs from its earlier version. You can still review earlier discussions from their original beats and from Missions.
+
+Add a proposed passage below your own words, undo it before editing, or write something different. **Save chapter and link** creates a draft and an outline version together. If this beat already links to the latest chapter, **Save next draft and link** keeps that chapter's history. **Save separately** starts a new chapter and a new outline direction, including when another device has saved newer work. Open the chapter to review it before adaptation. Only the author can approve the text.
+
 ### Write with a team from the first page
 
 Save a chapter. Highlight a sentence and choose **Ask about selected words**, or open **Write with the team** to choose a passage on the writing desk. Give the team up to 1,500 characters from that version. **For team** chooses the highlighted text or, if it fits, the whole chapter when nothing is highlighted. Check the line number and words before inviting anyone.

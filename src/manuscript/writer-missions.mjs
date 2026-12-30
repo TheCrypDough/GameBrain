@@ -1,10 +1,11 @@
+import {beatSource,outlineBeat} from './outline-beat.mjs';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {StudioError} from '../studio-fields.mjs';
 import {canConsultSpecialists,findSpecialist,specialistConsultant} from '../specialist-roster.mjs';
 import {studioLead} from '../lead-review.mjs';
 import {isSubscription} from '../subscriptions/host.mjs';
-import {seatsFor,writerChecks,writerContribution,writerPacket} from './writer-crew.mjs';
+import {introducedWording,seatsFor,writerChecks,writerContribution,writerPacket} from './writer-crew.mjs';
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function check(ok,message='Review the writing team and passages again.',status=409){
@@ -13,7 +14,8 @@ function check(ok,message='Review the writing team and passages again.',status=4
 const shape=(item,keys)=>item&&typeof item==='object'&&!Array.isArray(item)&&
   Object.keys(item).length===keys.length&&keys.every(key=>Object.hasOwn(item,key));
 const relevant=f=>!f.replacedBy&&f.medium==='both'&&f.place.kind==='project';
-const summary=source=>[source.A&&'Draft A\n'+source.A,source.B&&'Draft B\n'+source.B,
+const summary=source=>[source.beat&&'Beat · '+source.beat.medium+'\n'+source.beat.focus,
+  ...(source.beat?.context??[]).map(x=>x.relation+'\n'+x.text),source.A&&'Draft A\n'+source.A,source.B&&'Draft B\n'+source.B,
   source.rule&&'Story rule · '+source.rule.title+'\n'+source.rule.direction,
   ...(source.references??[]).map(x=>x.topic+' · '+x.name+'\n'+x.guide+(x.passage?'\n'+x.passage:''))].filter(Boolean).join('\n\n');
 const goal=ref=>'Plan one beat, write independent alternatives, compare them and propose an edit for the author. Leave approvals and source drafts unchanged.'+
@@ -28,20 +30,28 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
     ORDER BY m.rowid DESC LIMIT 24`);
   function choices(p,first,second){
     const rules=storyBible.read(p).facts.filter(relevant).map(({id,version,title})=>({id,version,title}));
-    return {rules,references:manuscript.continuity.eligible(p),recent:recent.all(p,first,second)};
+    const medium=second.startsWith('beat.')?outlineBeat(manuscript,p,first,second).outline.medium:'book';
+    return {rules,references:manuscript.continuity.eligible(p,medium),recent:recent.all(p,first,second)};
   }
   // Offsets are UTF-16 textarea positions in two immutable chapter versions.
   // Resolve the words here so repeated lines never pick the first match by accident.
   function resolve(p,ref){
-    const keys=['version','first','second','A','B','rule','direction','writers'];
+    const planned=ref?.version===3;
+    const keys=['version','first','second','rule','direction','writers',...(planned?['context','references']:['A','B'])];
     if(ref?.version===2)keys.push('references');
-    check(shape(ref,keys)&&[1,2].includes(ref.version)&&ref.first!==ref.second);
+    check(shape(ref,keys)&&[1,2,3].includes(ref.version)&&ref.first!==ref.second);
     const crew=seatsFor(ref.writers);
     check(crew,'Invite two to four different writers.',400);
     check(typeof ref.direction==='string'&&ref.direction.length<=400&&ref.direction===ref.direction.trim()&&
       ref.direction.isWellFormed()&&!/[\x00-\x08\x0b-\x1f\x7f]/u.test(ref.direction),'Give up to 400 characters of plain direction.',400);
     const source={direction:ref.direction},labels={};
-    for(const [side,id] of [['A',ref.first],['B',ref.second]]){
+    const origin=planned?beatSource(manuscript,p,ref):null;
+    if(planned){
+      source.beat=origin.beat;
+      labels.beat=origin.label;
+      check(Array.isArray(ref.references));
+    }
+    for(const [side,id] of planned?[]:[['A',ref.first],['B',ref.second]]){
       if(side==='B'&&id==='single'){check(ref.B===null,'Work from the selected chapter only.',400);continue;}
       const chapter=manuscript.open(p,id);
       labels[side]={title:chapter.title,version:chapter.version};
@@ -55,18 +65,18 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
       check(text.isWellFormed()&&text.trim(),'Select some complete text for '+side+'.',400);
       source[side]=text;
     }
-    check(source.A||source.B,'Choose a passage from A, B or both.',400);
-    let replaced=false;
+    check(planned||source.A||source.B,'Choose a passage from A, B or both.',400);
+    let replaced=origin?.changed??false;
     if(ref.rule!==null){
       check(shape(ref.rule,['id','version'])&&Number.isSafeInteger(ref.rule.version)&&ref.rule.version>0);
       const match=f=>f.id===ref.rule.id&&f.version===ref.rule.version&&relevant(f);
       const rule=storyBible.read(p,ref.rule.version).facts.find(match);
       check(rule,'Choose a whole-project story rule.');
       source.rule={title:rule.title,direction:rule.direction};
-      replaced=!storyBible.read(p).facts.some(match);
+      replaced||=!storyBible.read(p).facts.some(match);
     }
-    if(ref.version===2){
-      const list=manuscript.continuity.packet(p,ref.references);
+    if(ref.version===2||planned&&ref.references.length){
+      const list=manuscript.continuity.packet(p,ref.references,origin?.medium);
       source.references=list.words;
       replaced||=list.changed;
     }
@@ -74,7 +84,7 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
   }
   function preview(p,ref,host){
     const {source,labels,crew,replaced}=resolve(p,ref);
-    check(!replaced,ref.version===2?'A writing reference or rule changed. Review the current guidance before sending.':'This story rule has changed. Review the current one before inviting writers.');
+    check(!replaced,ref.version===3?'The outline, rule or guidance changed. Reopen the current beat.':ref.version===2?'A writing reference or rule changed. Review the current guidance before sending.':'This story rule has changed. Review the current one before inviting writers.');
     const current=scope(p);
     const scopeId=current?.id??'',mode=current?.mode??'mission';
     const seats=crew.map(({id,name,job,part})=>({id,name,job,part,model:consultations.modelReference(p,id)}));
@@ -104,7 +114,7 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
       for(const [i,seat] of offer.seats.entries()){
         const input=reviewWork(p,findSpecialist(seat.id),current);
         input.writerRoom=ref;
-        input.specialistWork.canvasSource={kind:'direct',author:'Selected writing excerpts',body:summary(offer.source),excerpt:true};
+        input.specialistWork.canvasSource={kind:'direct',author:ref.version===3?'Selected outline beat':'Selected writing excerpts',body:summary(offer.source),excerpt:true};
         input.canvasQuestion={scopeId:current.id,...(!i&&{requestId,signature,direct:true,recipients})};
         const task={roleId:seat.id,specialist:seat.name,agentId:specialistConsultant.id,action:'plan',instructions:seat.job};
         validate(task,input);
@@ -153,6 +163,7 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
       const {name,part,job}=crew[i];
       return {name,part,job,state:row.run_state,model:JSON.parse(row.input).specialistModel,
         service:row.reply_service?JSON.parse(row.reply_service):null,local:row.local_model&&row.model_provider+' · '+row.local_model,
+        ...(part==='plan'&&parts[i]&&{introduced:introducedWording(source,parts[i])}),
         words:parts[i],checks:parts[i]&&writerChecks(crew[i],writerPacket(crew,i,source,parts.slice(0,i)).packet,parts[i])};
     });
     return {id,state,source,labels,replies,action,reviewed:detail.reviewKey,stale,complete:detail.complete,

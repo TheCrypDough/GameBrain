@@ -1,0 +1,18 @@
+.ms.ob h1 { margin:.6rem 0; font:normal clamp(2.1rem,4vw,3.8rem)/1.05 Georgia,serif }
+.ms.ob .ob-focus { font:1.26rem/1.6 Georgia,serif; color:inherit; white-space:pre-wrap }
+.ms.ob .ob-neighbors { border-left:2px solid var(--source); padding-left:1rem }
+.ms.ob .ob-neighbors p { white-space:pre-wrap; margin-bottom:.6rem }
+.ms.ob .ob-near { display:flex; gap:.8rem; align-items:flex-start; margin:.9rem 0 }
+.ms.ob .ob-near input { flex:none; width:1.3rem; min-height:1.3rem; margin:0 }
+.ms.ob .ob-near small { display:block; color:var(--muted); white-space:pre-wrap; font-size:.94rem; line-height:1.5 }
+.ms.ob #your-draft { margin-top:1.5rem }
+.ms.ob #your-draft fieldset { padding:0; border:none; margin:0 }
+.ms.ob #your-draft label { display:block; margin-top:1rem }
+.ms.ob #your-draft :is(input,textarea) { width:100%; display:block; margin:.35rem 0 0; font-size:1rem }
+.ms.ob #your-draft textarea { font:1.22rem/1.65 Georgia,serif; max-width:76ch; padding:1rem; resize:vertical }
+.ms.ob #your-draft .ms-line { margin:.75rem 0; row-gap:.65rem }
+.ms.ob output { color:var(--muted); font-size:.9rem }
+.ms.ob [data-beat-message] { color:var(--source) }
+.ms.ob [hidden],.ms.ob[data-finished] [data-wr-replies] button { display:none }
+.ms.ol [data-ol-write] { margin-top:.45rem; min-height:44px; align-content:center; color:var(--accent) }
+.ms.ol [data-ol-write][hidden] { display:none }

@@ -1,20 +1,32 @@
-export function writingRoom({root,drafts:{first,second,room}},e){
+import {media} from './continuity.mjs';
+
+function plannedSelection({focus,options},e){
+  return `<p>Start with this beat. Add another moment only if the team needs it. Chapter text stays in your editor unless you include a passage from Continuity.</p>
+    <div class="mw-selection"><strong>Selected beat</strong><p class="mw-excerpt" data-beat-focus dir="auto">${e(focus)}</p></div>
+    ${options.map(x=>`<label class="ob-near">
+      <input type="checkbox" data-beat-part value="${x.part}">
+      <span>${x.label} · Beat ${x.number}<small dir="auto">${e(x.text)}</small></span>
+    </label>`).join('')}`;
+}
+
+export function writingRoom({root,planned,drafts:{first,second,room}},e){
   const {writers,rules,references=[],recent}=room;
-  const other=second?.id??'single';
+  const other=planned?.other??second?.id??'single';
+  const medium=planned?.outline.medium??'book';
   const endpoint=root+'/manuscript/'+first.id+'/writers?with='+other;
-  return `<details class="md-writers" id="writing-room" data-writing data-first="${first.id}" data-second="${other}" data-endpoint="${endpoint}">
+  return `<details class="md-writers" id="writing-room" data-writing ${planned?'data-beat':''} data-first="${first.id}" data-second="${other}" data-endpoint="${endpoint}">
     <summary>Writing room <span>Compare independent takes with your team</span></summary>
     <div class="ms-line mw-tools">
-      <label>Discussions for ${second?'these drafts':'this source'}<select data-wr-history>
+      <label>Discussions for ${second?'these drafts':planned?'this beat':'this source'}<select data-wr-history>
         <option value="">Plan a new discussion</option>
-        ${recent.map(({id,created,state,direction})=>`<option value="${id}">${e(created.slice(0,16).replace('T',' '))} UTC · ${e(state)} · ${e(direction||(second?'Two drafts':'Selected passage'))}</option>`).join('')}
+        ${recent.map(({id,created,state,direction})=>`<option value="${id}">${e(created.slice(0,16).replace('T',' '))} UTC · ${e(state)} · ${e(direction||(second?'Two drafts':planned?'Saved beat':'Selected passage'))}</option>`).join('')}
       </select></label>
       <a href="${root}/providers" target="_blank" rel="noopener">Providers &amp; models ↗</a>
       <a href="${root}/missions" target="_blank" rel="noopener">Missions ↗</a>
     </div>
     <section data-wr-setup>
       <h2>What can the writers read?</h2>
-      <p>Highlight words ${second?'in A or B':'in the original'} above and choose <b>For team</b>. With no highlight, the visible passage is selected. Review the excerpts before sending anything.</p>
+      ${planned?plannedSelection(planned,e):`<p>Highlight words ${second?'in A or B':'in the original'} above and choose <b>For team</b>. With no highlight, the visible passage is selected. Review the excerpts before sending anything.</p>
       <div class="${second?'md-pair':'md-only'}">${(second?['A','B']:['A']).map(side=>`<div class="mw-selection">
         <div class="ms-line"><strong data-wr-line>${second?'Draft '+side:'Original passage'}</strong>
           <button class="quiet" type="button" data-wr-use="${side}">Choose ${second?side:'passage'}</button>
@@ -22,7 +34,7 @@ export function writingRoom({root,drafts:{first,second,room}},e){
         </div>
         <p class="mw-excerpt" dir="auto" data-wr-text="${side}">No excerpt chosen</p>
       </div>`).join('')}</div>
-      <div class="md-target">
+      `}<div class="md-target">
         <label>Your direction <small>Optional</small>
           <textarea rows="3" data-wr-aim maxlength="400" placeholder="Whose point of view? What must stay? What can change?"></textarea></label>
         <label>Story bible <small>Optional · whole project rules</small>
@@ -32,7 +44,7 @@ export function writingRoom({root,drafts:{first,second,room}},e){
       </div>
       <details class="mw-sources" data-wr-desk>
         <summary>Continuity · ${references.length} available</summary>
-        <p>Choose up to four Book or Shared references for this invitation. Only include a source passage if the team should read the quoted words.
+        <p>Choose up to four ${medium==='all'?'Shared':media[medium]+' or Shared'} references for this invitation. Only include a source passage if the team should read the quoted words.
           <a href="${root}/manuscript/continuity" target="_blank" rel="noopener">Manage references ↗</a>
         </p>
         ${references.length?`<div class="mw-authors">${references.map(x=>`<div>
@@ -50,7 +62,7 @@ export function writingRoom({root,drafts:{first,second,room}},e){
         </label>`).join('')}</div>
       </fieldset>
       <label class="mw-open">Opening line from<select data-wr-opening></select></label>
-      <p>Each writer sees the same plan and excerpts. The critic compares the drafts. The lead picks lines from two writers and adds a transition. You have the final edit.</p>
+      <p>Each writer sees the same plan and ${planned?'selected beats':'excerpts'}. The critic compares the drafts. The lead picks lines from two writers and adds a transition. You have the final edit.</p>
       <button type="button" class="action" data-wr-preview>Preview the invitation</button>
     </section>
     <p role="status" data-wr-note></p>
