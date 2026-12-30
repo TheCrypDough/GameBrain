@@ -14,7 +14,8 @@ function paths(db,p,view){
       const live=selected.get(r.pick);
       nodes.set(r.id,{
         id:r.id,name:r.name,version:r.version,guide:r.guidance,scope:r.medium,topic:r.kind,
-        label:kinds[r.kind][0],medium:media[r.medium],parent,
+        label:kinds[r.kind][0],medium:media[r.medium],parent,pick:r.pick,
+        active:Boolean(current&&live&&!live.issue&&!r.block),
         status:r.block||live?.issue||(!r.pick?'Draft':live?'In use':'Earlier selection'),
         revision:r.revision,approval:r.approval,start:r.start,end:r.end
       });
@@ -37,7 +38,9 @@ function paths(db,p,view){
     if(!nodes.size)remember(row);
   }
   return {entries:[...nodes.values()],proposal:proposal?{id:row.id,name:row.name,version:row.version,
-    guide:row.guidance,medium:media[row.medium],moved:row.approval!==used.approval||row.revision!==used.revision||
+    guide:row.guidance,medium:media[row.medium],label:kinds[row.kind][0],topic:row.kind,
+    available:!row.issue&&row.follows===used.follows&&['all','game'].includes(row.medium),
+    moved:row.approval!==used.approval||row.revision!==used.revision||
     row.start!==used.start||row.end!==used.end}:null};
 }
 
@@ -78,13 +81,14 @@ function outlines(db,p,citations){
 
 const adaptations=`WITH passages AS (
     SELECT 'scene' AS kind,b.decision,b.start,b.end,t.id AS take,t.version AS version,
-      json_extract(t.content,'$.title') AS title FROM beat_passage b
+      json_extract(t.content,'$.title') AS title,
+      NOT EXISTS(SELECT 1 FROM beat_take n WHERE n.story=t.story AND n.version>t.version) AS latest FROM beat_passage b
       JOIN beat_take t ON t.id=b.take WHERE t.project_id=$p
     UNION ALL
-    SELECT 'board',f.decision,f.start,f.end,NULL,NULL,NULL FROM chapter_storyboard f
+    SELECT 'board',f.decision,f.start,f.end,NULL,NULL,NULL,NULL FROM chapter_storyboard f
       JOIN storyboard b ON b.id=f.storyboard_id WHERE b.project_id=$p
     UNION ALL
-    SELECT 'script',s.decision,s.start,s.end,NULL,NULL,NULL FROM screenplay_scene s
+    SELECT 'script',s.decision,s.start,s.end,NULL,NULL,NULL,NULL FROM screenplay_scene s
       JOIN screenplay_revision r ON r.id=s.revision WHERE r.project=$p
   )
   SELECT x.*,v.id AS revision,d.rowid AS position
@@ -103,7 +107,7 @@ function production(db,p,citations){
     const key=decision+'/'+start+'/'+end;
     if(!groups.has(key))groups.set(key,{decision,revision,start,end,scripts:0,boards:0,takes:[],links:new Map()});
     const group=groups.get(key);
-    if(kind==='scene')group.takes.push({id:item.take,version:item.version,title:item.title});
+    if(kind==='scene')group.takes.push({id:item.take,version:item.version,title:item.title,current:Boolean(item.latest)});
     else if(kind==='board')group.boards++;
     else group.scripts++;
     for(const r of links)group.links.set(r.id,{id:r.id,exact:start===r.start&&end===r.end});

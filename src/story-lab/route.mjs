@@ -13,6 +13,7 @@ import {serveJoinedFilms} from './join-films.mjs';
 import {serveMoment} from './moment.mjs';
 import {serveShort} from './short.mjs';
 import {serveOpeningFilm} from './first-film-route.mjs';
+import {sceneTrial} from '../manuscript/scene-trial.mjs';
 import {serveCrew} from '../manuscript/crew-route.mjs';
 import {makeStoryMovie,movieReply} from './movie.mjs';
 import {serveCut,serveScreen,openingMark,referenceFilm} from './cut-route.mjs';
@@ -50,7 +51,8 @@ export async function serveStoryLab([,p,blank,id,op],tools){
   const notes=id&&(!op||op==='edit')&&query.has('discussion');
   const marked=id&&query.size===1&&query.has('opening')&&
     (request.method==='GET'&&(!op||op==='edit')||request.method==='POST'&&['edit','review','location'].includes(op));
-  if(query.size&&!marked&&!(request.method==='GET'&&query.size===1&&(notes||blank==='new'&&query.has('fact'))))
+  const whatIf=id&&op==='edit'&&query.size===1&&query.has('whatIf');
+  if(query.size&&!marked&&!whatIf&&!(request.method==='GET'&&query.size===1&&(notes||blank==='new'&&query.has('fact'))))
     throw new StudioError('Open a single take.');
   if(blank==='desk'){
     if(request.method!=='POST')throw new StudioError('Download the blank desk from the idea rehearsal.',405);
@@ -103,6 +105,8 @@ export async function serveStoryLab([,p,blank,id,op],tools){
   }
   if(request.method==='GET'&&(!op||op==='edit')){
     const take=id?lab.open(p,id):null;
+    const trial=whatIf?sceneTrial(store.manuscript,p,id,query.get('whatIf')):null;
+    if(trial)response.setHeader('Cache-Control','private, no-store');
     const sources=lab.sources(p);
     const seed=query.has('fact')?sources.find(f=>f.id+'.'+f.version===query.get('fact')):null;
     if(query.has('fact')&&!seed)throw new StudioError('Choose a current fact that applies to the whole project in film and play.',409);
@@ -113,7 +117,7 @@ export async function serveStoryLab([,p,blank,id,op],tools){
       filmPlan(take.scene,take.location).canPlace&&(!take.board||store.storyboards.get(p,take.board.id).version===1);
     const discussion=take?lab.discussion(p,take,query.get('discussion')):null;
     const movie=take?.reviews[0]&&store.storyMovies.find(p,id,take.reviews[0].id);
-    return page(response,render({base,project,canPrint,canPlace,canBlend:!!tools.cutExporter.canBlend,items:lab.list(p),take,edit:!take||op==='edit',blank,discussion,
+    return page(response,render({base,project,canPrint,canPlace,canBlend:!!tools.cutExporter.canBlend,items:lab.list(p),take,edit:!take||op==='edit',blank,discussion,trial,
       filmRef:marked?referenceFilm(store,p,query.get('opening'),take):null,
       scriptOrigin:take?lab.scriptOrigin(p,take):null,
       stages:take&&!op?store.screenplays.playStages(p,take.id):[],
@@ -137,6 +141,19 @@ export async function serveStoryLab([,p,blank,id,op],tools){
       // the author place the new actions on the picture again.
       if(spots&&op!=='review')suffix=suffix.slice(0,-spots.length-1);
       if(lab.open(p,id).passage)throw new StudioError('Review adaptations from the approved passage.',409);
+    }
+    if(whatIf){
+      const ref=query.get('whatIf');
+      const {receipt,...fields}=await formData(request,100000,['id','parent','fact','receipt',...Object.keys(sceneFields)]);
+      check();
+      if(fields.parent!==id)throw new StudioError('Revise the take you opened.');
+      const saved=lab.save(p,input(fields),undefined,()=>{
+        if(sceneTrial(store.manuscript,p,id,ref).receipt!==receipt)
+          throw new StudioError('The linked guidance changed. Open it again before saving another take.',409);
+      });
+      if(request.headers.accept==='application/json')
+        return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({id:saved.id}));
+      return redirect(response,base+'/'+saved.id);
     }
     if(!id||marked&&op==='edit'){
       const fields=await formData(request,100000,['id','parent','fact',...Object.keys(sceneFields)]);

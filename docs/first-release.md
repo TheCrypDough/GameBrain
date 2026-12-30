@@ -5956,6 +5956,13 @@ In **Manuscript → Continuity**, open a saved motivation or another reference a
 
 Use **Try** to rehearse a linked scene. Watch the opening, then skip it and check the clue, the moment of control and the later result of each action. Return to Continuity before deciding what to revise. Opening the trace never changes guidance, chapters, scenes or approvals. Unlinked implications still need a reader.
 
+**What if?** opens the newest linked take for the current approval. Choose a draft motivation or a selection already in use. Only current Game and Shared guidance on that passage’s chain can travel with it. A draft that moves the citation or changes the dependency needs its own review first.
+
+1. Compare the words and choose **Try in draft**. A motivation stays in the production notes. For an audience line, write what the character can say, see or do. Shorten anything that will not fit.
+2. Try the clue before control, a recovery line after Skip and a later payoff. Each action can lead somewhere different. The payoff menu identifies the route the film follows.
+3. Choose **Watch film**, **At the choice** or **After Skip**. Make the decision and use **Next beat** to reach the later outcome. Open the change list or undo the last edit.
+4. **Save take** creates a private draft with the original approval and passage still attached. The old scene, book and selected guidance stay intact. If a source changed meanwhile, the editor keeps the text on screen so you can compare before leaving. Closing an unsaved tab loses the experiment.
+
 ### Write from a beat before you have prose
 
 In **Manuscript → Outlines**, save your plan, select a beat and open **Write saved beat**. If you changed the beat, save the outline version you want the team to use first. Start writing on your own, or open the **Writing room**.
