@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { required, StudioError } from './studio-fields.mjs';
+import { scriptReading } from './screenplay/dialogue.mjs';
 import { characterReading } from './npc-preview.mjs';
 import { canConsultSpecialists, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
 import { isLocalVoice, voiceProviders, voiceSpecialist } from './voice-runner.mjs';
@@ -31,12 +32,21 @@ function performance(fields, voiceTake) {
 export function createVoiceAuditions({ db, write, scope, mission, create, insertTask, startReady, tasks,
   experimentWork, repairResult, batchIdPattern, projectDecisions, designs }) {
   function selectedLine(projectId, fields) {
-    if (![fields.cardId, fields.cardVersion, fields.cardLine].every(value => value === undefined)) {
+    const card = [fields.cardId, fields.cardVersion, fields.cardLine].some(value => value !== undefined);
+    if (!card && fields.scriptCue !== undefined) return scriptReading(db, projectId, fields.scriptCue);
+    if (card) {
+      if (fields.scriptCue !== undefined) throw new StudioError('Choose one character or screenplay line.');
       return characterReading(db, projectId, fields);
     }
   }
 
   function checkCharacter(projectId, request, source) {
+    if (request.scriptCue) {
+      source ??= scriptReading(db, projectId, request.scriptCue);
+      if (request.card || source.scriptCue !== request.scriptCue || source.name !== request.character || source.line !== request.line)
+        throw new StudioError('Reopen the chosen screenplay line before recording.', 409);
+      return;
+    }
     if (!request.card) return;
     source ??= characterReading(db, projectId, request.card);
     if (source.name !== request.character || source.line !== request.line) {
@@ -67,7 +77,8 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
       const request = performance(fields, voiceTake);
       const source = selectedLine(projectId, fields);
       if (source) {
-        request.card = source.card;
+        if (source.scriptCue) request.scriptCue = source.scriptCue;
+        else request.card = source.card;
         checkCharacter(projectId, request, source);
       }
       const previous = prior(projectId, request);
@@ -98,6 +109,7 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
     const request = JSON.parse(rows[0]?.input ?? 'null')?.voiceAudition;
     if (!request || request.source || rows.length !== steps.length) throw new StudioError('Open a saved voice audition.', 404);
     const result = { id, request, state, replies: [], takes: {}, failed: rows.some(row => row.run_state === 'failed') };
+    if (request.scriptCue) result.script = scriptReading(db, projectId, request.scriptCue, true).script;
     for (const [i, row] of rows.entries()) {
       const [specialist, , letter] = steps[i];
       const input = JSON.parse(row.input);
@@ -164,6 +176,7 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
     const { project_id: projectId, position } = claim;
     const request = input.voiceAudition;
     authority(projectId, request, !request.source);
+    if (request.scriptCue) checkCharacter(projectId, request);
     if (request.target) return readings.verify(projectId, request, position, claim.agent_id, input);
     if (request.source) {
       const selected = selection(projectId, request.source.id, request.source);
