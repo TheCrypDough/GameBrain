@@ -393,6 +393,12 @@ On that same review, open **Stage both endings in 3D**. **Stage A in 3D** create
 
 Back in the first tab, choose **Check for new performances** and select a movie for each path. They need the same frame shape as the opening and at least three shots. **Review both performances** loads the pair for rehearsal. The player sees the opening just once. The first picture and sound of each ending come from the start of its second shot, including any camera edits. The last shot changes the caption to the approved payoff. Try both choices and Skip before saving the playable cut. **Return to written endings** reopens the same decision without the two stage films. All saved versions remain playable.
 
+### Match a scene you already shot
+
+On a fresh storyboard stage, choose **Reuse a cast and set** to start with a recent scene from this project. The new setup uses the same performers, costumes, imported models, set, marks, lighting and look. The new board supplies its own shots, frame shape and timing. Dialogue and effects start empty. Save when you want to keep this setup.
+
+For 3D endings, **Use opening cast and set** starts checked. Clear it to use stand-ins. You can change back to stand-ins on the new stage. If a background or model has been unpinned, pin that version again or choose stand-ins at the cut. The source scene and its render stay unchanged.
+
 ### From board to 3D blocking
 
 Open **Shot timing** on the first version of a timed three-shot storyboard. Choose **Stage these shots in 3D** for two stand-ins, a wide view and two closer angles. The stage uses the board’s frame shape and 24 fps timing. If a shot falls outside 3–240 frames or the total exceeds 576, review the proposed timing before choosing **Try adjusted timing on Film stage**. Your original board keeps its cuts.

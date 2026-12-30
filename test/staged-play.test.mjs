@@ -151,6 +151,68 @@ test('a saved stage movie hands off to a reviewed choice on the edited camera cl
   await webBuilds.verify(build);
 });
 
+test('bring the cast and look into a vertical board without the old script, sound or camera edits',
+  {skip:!browser,timeout:52000},async t=>{
+  const context=await studio(t);
+  const {store:s,p,origin,accessKey,send,other}=context;
+  const {stage}=pair(context,false);
+  const {stageProfile}=await import('../src/figure/stage-style.mjs');
+  const {cast,plan}=s.filmStage.open(p,stage.take,stage.id);
+  const match=s.filmStage.save(p,stage.take,{id:uuid(),partner:cast[1].id,
+    plan:{...plan,set:'arcade',light:'frost',style:stageProfile('comic'),gap:143,title:'A private first shot'}});
+  const board=s.chapterFilms.saveShort(p,{...moonBoard,id:uuid(),title:'Second scene',
+    format:'portrait',frames1:'19',frames2:'26',frames3:'43'});
+  const root='/studio/projects/'+p,key='exact.'+board,route=root+'/film-stage?board='+key;
+  const value=stage.take+'.'+match;
+  const test=url=>send(route+'&match='+url);
+  assert.equal((await test('bad')).status,400);
+  assert.equal((await test(stage.take+'.'+uuid())).status,404);
+  const {source}=s.filmStage.fromBoard(p,key);
+  assert.throws(()=>s.filmStage.matched(other,source,value));
+  const solo=s.filmStage.firstScene(p,null,{id:uuid(),partner:null,plan:{...plan,shots:plan.shots.slice(0,2)}});
+  const single=s.filmStage.matched(p,source,solo.take+'.'+solo.id);
+  assert.equal(single.standby,null);
+  assert.ok(single.plan.shots.every(v=>v.view!=='b'));
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(13000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const loaded=()=>page.locator('[data-film-stage]:not([inert])').waitFor();
+  await page.goto(origin+route);
+  await loaded();
+  const menu=page.locator('[data-fs-match]');
+  await menu.locator('summary').tap();
+  await menu.locator('select').selectOption(value);
+  await menu.locator('button').tap();
+  await page.waitForURL(origin+route+'&match='+value);
+  await loaded();
+  const setup=await page.locator('[data-film-stage]').evaluate(el=>JSON.parse(el.dataset.filmStage));
+  assert.equal(setup.lead.id,cast[0].id);
+  assert.equal(setup.partner.id,cast[1].id);
+  assert.equal(setup.plan.format,'tall');
+  assert.equal(setup.plan.style.source,'comic');
+  assert.equal(setup.plan.light,'frost');
+  assert.equal(setup.plan.gap,143);
+  assert.equal(setup.plan.set,'arcade');
+  assert.deepEqual(setup.plan.shots.map(v=>v.frames),[19,26,43]);
+  assert.equal(setup.plan.shots[1].move,'fixed');
+  assert.equal(setup.plan.b.delay,19);
+  for(const field of ['sound','balance','cues','title'])assert.ok(!(field in setup.plan));
+  assert.equal(await page.locator('[data-fs-fresh]').getAttribute('href'),route);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.equal(s.filmStage.stagesFor(p,board).length,0);
+  await page.locator('[data-fs-save]').tap();
+  await page.locator('[data-fs-inside]').waitFor();
+  const [saved]=s.filmStage.stagesFor(p,board);
+  assert.equal(saved.take,stage.take);
+  assert.deepEqual(s.filmStage.open(p,saved.take,saved.id).plan,setup.plan);
+  assert.deepEqual(s.filmStage.open(p,stage.take,match).plan.cues,plan.cues);
+  assert.deepEqual(errors,[]);
+});
+
 test('play two staged performances from the first action through each payoff',
   {skip:!browser||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:183000},async t=>{
   const context=await renderStudio(t);
@@ -181,13 +243,16 @@ test('play two staged performances from the first action through each payoff',
   async function shoot(arm,lengths){
     const a=arm==='left',side=a?'A':'B';
     const form=panel.locator('[data-block='+side+']');
+    if(!a)await form.locator('[name=carry]').uncheck();
     const fields=await form.evaluate(el=>Object.fromEntries(new FormData(el)));
-    assert.deepEqual(fields,{...cut,frame:String(cut.frame),request:fields.request});
+    assert.deepEqual(fields,{...cut,frame:String(cut.frame),request:fields.request,...(a&&{carry:'yes'})});
     const route=await form.getAttribute('action');
     const prepare=await send(route,fields);
     assert.equal(prepare.status,303,await prepare.text());
     const dest=prepare.headers.get('location');
     assert.equal((await send(route,fields)).headers.get('location'),dest);
+    assert.equal(new URL(dest,origin).searchParams.get('match'),a?stage.take+'.'+stage.id:null);
+    assert.equal((await send(dest)).status,200);
     const key=new URL(dest,origin).searchParams.get('board');
     const {plan,source}=s.filmStage.fromBoard(p,key);
     assert.equal(source.board,fields.request);
