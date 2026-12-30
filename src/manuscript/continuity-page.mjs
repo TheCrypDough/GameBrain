@@ -1,4 +1,4 @@
-import {kinds,media} from './continuity.mjs';
+import {kinds,media,maxLinked} from './continuity.mjs';
 
 const entry=(url,id)=>url+'?ref='+id+'#reference';
 const pick=(url,id)=>url+'?after='+id+'#reference';
@@ -33,8 +33,58 @@ function shelf({url,items,row,active,openSetups},e){
       '<p>Begin with one person. Record what they know or the way they speak. Follow it to a clue, a choice or a later discovery.</p>'}
   </aside>`;
 }
+function linkedReview(v,canUse,e){
+  const {row,url,base,used,effects}=v;
+  if(!effects.length)return '';
+  const together=canUse&&effects.some(x=>!x.block);
+  const names=new Map([[used.pick,row.name],...effects.map(x=>[x.pick,x.name])]);
+  return `<section class="ct-effect" data-ct-impact>
+    <h3>Follow the change · ${effects.length} linked</h3>
+    <p>${together?'Check each link you want to keep. Edit the wording if needed. Following links unlock in story order.':'Replacing or withdrawing the source pauses linked guidance until you review it.'}</p>
+    <div ${together?`data-ct-together="${v.batch}" data-limit="${maxLinked}" data-was="${caption(used)} · v${used.version}" data-next="${caption(row)} · v${row.version}"`:''}>
+      <ol>${effects.map(x=>`<li data-ct-link="${x.pick}" data-after="${x.follows}" data-was="${caption(x)} · v${x.version}" data-next="${caption(x)} · v${x.version+1}">
+        <small>${caption(x)} · After ${e(names.get(x.follows))}</small>
+        <a class="ct-name" data-name="${e(x.name)}" href="${entry(url,x.id)}" target="_blank" rel="noopener">${title(x,e)} ↗</a>
+        <p dir="auto">${e(x.guidance)}</p>
+        ${x.revision?`<a href="${base}/${x.revision}#words-${x.start}-${x.end}" target="_blank" rel="noopener">Check the pinned passage ↗</a>`:''}
+        ${canUse&&x.block?`<p class="ct-warn">${e(x.block)} <a href="${entry(url,x.latest)}" target="_blank" rel="noopener">Review separately ↗</a></p>`:
+          together?`<label class="ct-include"><input type="checkbox" data-ct-include disabled>
+            <span>Keep this link · v${x.version+1}</span></label>
+          <label data-ct-line-editor hidden>New guidance for ${e(x.name)}
+            <textarea data-ct-line-text rows="2" dir="auto" maxlength="280" required>${e(x.guidance)}</textarea></label>`:''}
+      </li>`).join('')}</ol>
+      ${together?`<p>Each selected link gets a new version. Its medium, pinned passage and private notes stay with it. Unchecked links pause. Chapters, films and games stay as they are.</p>
+        <details data-ct-clear hidden><summary>Discard linked edits</summary><p>This clears the unsaved wording and checks above. Saved versions stay intact.</p>
+          <button type="button" class="quiet" data-ct-reset>Clear this linked review</button>
+        </details>
+        <p role="status" data-ct-progress></p>
+        <button type="button" data-ct-check class="quiet" disabled>Review changes together</button>
+        <div class="ct-confirm" data-ct-confirm hidden>
+          <h3 tabindex="-1">Review your changes</h3>
+          <p>Only the guidance changes. You’ll choose which versions to send when you invite the team.</p>
+          <div data-ct-summary></div>
+          <p data-ct-paused></p>
+          <button type="button" class="action" data-ct-apply disabled></button>
+        </div>`:''}
+    </div>
+  </section>`;
+}
+
+function changeLog(v,e){
+  if(!v.change.length)return '';
+  return `<section class="ct-confirm" id="linked-history" tabindex="-1">
+    <p class="ms-kicker">Decision history · ${v.change[0].created.slice(0,16).replace('T',' ')} UTC</p>
+    <h3>Used together · ${v.change.length} references</h3>
+    <p>This is a record of your selections at the time. Later revisions stay separate.</p>
+    ${v.change.map(x=>`<div class="ct-diff">
+      <div><a href="${entry(v.url,x.previous)}">${e(x.earlier)} · v${x.was}</a><p dir="auto">${e(x.before)}</p></div>
+      <div><a href="${entry(v.url,x.id)}">${title(x,e)}</a><p dir="auto">${e(x.guidance)}</p></div>
+    </div>`).join('')}
+  </section>`;
+}
+
 function trail(view,e){
-  const {url,used,row,before,latest,effects,source,history,decisions}=view;
+  const {url,used,row,before,latest,source,history,decisions}=view;
   const canUse=latest.id===row.id&&used?.id!==row.id&&!row.issue;
   const inUse=used?.id===row.id;
   return `<div class="ct-detail">
@@ -59,17 +109,14 @@ function trail(view,e){
     ${used&&!inUse?`<div class="ct-used"><a href="${entry(url,used.id)}">In use · ${title(used,e)}</a>
       <p dir="auto">${e(used.guidance)}</p>${used.issue?`<b>${used.issue}</b>`:''}</div>`:''}
     ${latest.id!==row.id?`<a href="${entry(url,latest.id)}">Open latest draft · v${latest.version}</a>`:''}
-    ${effects.length?`<section class="ct-effect" data-ct-impact>
-      <h3>Review after a change · ${effects.length}</h3>
-      <p>These references keep their wording. A change to v${used.version} pauses their use until you check each link.</p>
-      <ol>${effects.map(x=>`<li><a href="${entry(url,x.id)}">${title(x,e)}</a> · ${kinds[x.kind][0]}
-        <p>${e(x.guidance)}</p></li>`).join('')}</ol></section>`:''}
-    <div class="ms-line ct-actions">
+    ${linkedReview(view,canUse,e)}
+    <div class="ms-line ct-actions" data-ct-single>
       ${canUse?`<button type="button" class="action" data-ct-decide="use">${used?'Replace v'+used.version+' with v'+row.version:'Use as guidance'}</button>`:''}
       ${inUse&&!row.issue?`<a href="${pick(url,used.pick)}">${row.kind==='setup'?'Add a payoff':'Follow this with a new note'}</a>`:''}
       ${inUse?'<button type="button" class="quiet" data-ct-decide="withdraw">Withdraw guidance</button>':''}
     </div>
-    ${canUse?'<p>Using a version makes it available for selection. You choose what to send each time. The chapter, story bible and adaptations stay unchanged.</p>':''}
+    ${canUse?'<p data-ct-explain>Using a version makes it available for selection. You choose what to send each time. The chapter, story bible and adaptations stay unchanged.</p>':''}
+    ${changeLog(view,e)}
     <details class="ct-history"><summary>Versions and decisions · ${history.length}</summary>
       <ol>${history.map(x=>`<li><a href="${entry(url,x.id)}">${title(x,e)}</a> · ${x.created.slice(0,10)}</li>`).join('')}</ol>
       ${decisions.length?`<h3>Decisions</h3><ol>${decisions.map(x=>`<li>${x.action==='use'?'Selected':'Withdrew'}

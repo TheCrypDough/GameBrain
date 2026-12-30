@@ -5757,6 +5757,10 @@ In **Manuscript**, highlight part of a chapter and choose **Keep selected words 
 
 For an ongoing story, start with a motive. Choose **Follow this with a new note** and make a clue. From the clue, choose **Add a payoff**. Each entry can point to one earlier selection in its medium or a shared selection. Find **Clues awaiting payoff** to see active clues without a direct, current payoff. **Check again** finds references affected by a replaced link, changed source approval or newer source draft. Revise the affected references in order, explicitly choosing the new sources. Studio checks the links you created. It cannot infer every consequence of a change in prose.
 
+**Revise linked guidance together.** Open a selected motive with a clue and payoff linked to it. Save the changed motive as a new draft. Under **Follow the change**, check which links to keep, starting with the nearest. Edit the wording or keep it. **Review changes together** shows both versions and counts paused references. Changing a line requires a new preview. **Use all reviewed versions** selects the source draft and creates new selected versions for the checked links in one save. Only the creator makes this decision.
+
+**Used together** reopens the exact decision history from any of those versions. Unchecked branches retain their original wording and pause. A different medium, newer draft or changed passage may require a separate review. A stale preview can’t overwrite more recent work. Existing crew invitations keep their original selections. Schema 238 records the links between decisions. Chapters, their approvals, the story bible, boards and playable scenes are unchanged.
+
 In the writing room, choose up to four available references for that invitation. A separate checkbox includes a cited passage. The team receives only the displayed guidance and the passages you chose, alongside the invitation's other source material. Private notes and linked earlier entries stay out. If an upstream selection changes, earlier proposals stay readable and the next model handoff stops.
 
 ### Write from a beat before you have prose

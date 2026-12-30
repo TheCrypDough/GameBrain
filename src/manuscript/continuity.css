@@ -19,6 +19,10 @@
 .ct .ct-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem }
 .ct .ct-shelf>.ms-line { justify-content:space-between; padding-bottom:.6rem; border-bottom:1px solid var(--rule) }
 .ct .ct-shelf ol { max-height:67vh; overflow:auto }
+@media (min-width:46.01rem) and (min-height:32rem) {
+  .ct .ct-shelf { position:sticky; top:1rem; max-height:calc(100dvh - 2rem); overflow:auto }
+  .ct .ct-shelf ol { max-height:none }
+}
 .ct .ct-shelf a,.ct .ct-actions a { min-height:44px; align-content:center }
 .ct .ct-shelf li a { display:grid; gap:.22rem; padding:.8rem .75rem; border-bottom:1px solid var(--rule); border-left:3px solid transparent; text-decoration:none; color:inherit }
 .ct .ct-shelf li a:is(:hover,[aria-current]) { border-left-color:var(--accent); background:var(--panel) }
@@ -43,6 +47,18 @@
 .ct .ct-main p { white-space:pre-wrap }
 .ct .ct-main .ct-effect p,.ct .ct-main figcaption { max-width:60ch }
 .ct .ct-main .ct-before p,.ct .ct-used p { margin:.5rem 0 0; color:inherit }
+.ct .ct-main .ct-name { display:block; font-weight:650; margin:.2rem 0 }
+.ct .ct-effect small,.ct .ct-confirm small { color:var(--muted) }
+.ct .ct-work .ct-include { display:flex; align-items:center; gap:.6rem; margin:.2rem 0; min-height:44px; cursor:pointer }
+.ct .ct-include input[type=checkbox] { width:1.25rem; height:1.25rem; min-height:0; margin:0; accent-color:var(--source) }
+.ct .ct-include:has(:disabled) { color:var(--muted); cursor:default }
+.ct .ct-confirm { margin:1.6rem 0; padding-top:.8rem; border-top:2px solid var(--source); scroll-margin-block:1rem }
+.ct .ct-confirm h3 { margin:.4rem 0 1rem; font-size:clamp(1.35rem,3vw,1.9rem); line-height:1.2; letter-spacing:-.025em }
+.ct .ct-confirm .ct-diff { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr)); gap:1rem; border-block-end:1px solid var(--rule); padding-block:.65rem; margin-bottom:1.2rem }
+.ct .ct-diff>div { min-width:0 }
+.ct .ct-diff>div+div small { color:var(--source) }
+.ct .ct-diff>div+div { padding-left:.85rem; border-left:2px solid var(--source) }
+.ct .ct-diff p { margin:.45rem 0; font:1.05rem/1.55 Georgia,serif }
 .ct .ct-actions { margin:1.1rem 0 }
 .ct .ct-effect ol { margin-left:.3rem; border-left:1px solid var(--rule); padding-left:1rem }
 .ct .ct-effect ol li { position:relative; padding:.1rem 0 .4rem }
