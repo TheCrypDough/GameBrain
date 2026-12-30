@@ -5875,6 +5875,14 @@ Only current Film or Shared guidance on that passage’s chain appears alongside
 
 Type action normally. Write `@MIRA` on its own line for a speaker, put optional direction in parentheses on the next line, then write the dialogue. Leave a blank line to return to action. Start a transition with `>`. A leading `!` forces an action line. The buttons above the writing area insert examples. Edit those words before choosing your version.
 
+#### Ask the screenplay team
+
+Select up to 680 characters on a saved page or leave a short scene whole. **Ask the screenplay team** opens Canvas. Preview each question on voice, knowledge, motive, emotion, pacing, theme and payoff. The default shares counts and the range. To share your lines, expand **Include my selected screenplay lines**, choose **Keep my words** or **Propose alternative wording** and review the exact message before opting in. Draft the question, choose readers and review their models. Independent readers receive their own question with the shared material. Edits and team handoffs use the complete message. Review what it contains before sending.
+
+Follow **Screenplay notes** from the conversation or **Earlier passage reviews** on the saved scene. Each review stays with that exact version, scene and selection, even when another scene repeats the line. With the original wording kept, each independent reader picks a focus and a practical exercise from Studio’s reading tests. **Rehearse this reading** isolates the passage. Cover the line, reveal it again, and time two deliveries without using a microphone. Closing clears both times. **Keep test in private notes** adds the exercise to the draft. Save the script to keep it.
+
+When you request alternative wording, treat the replies as proposals. Check that a suggestion keeps the character’s intention. Exact duplicate proposals share a row with individual credits. Choose **Try this version** or select part of a reply and choose **Try selected words**, review it in the draft replacement box and decide whether to replace the marked words. Undo restores the passage while the replacement remains intact. Save a version or alternative to keep the change. The production decision stays separate.
+
 **Preview scene** places the script beside its source. **Read script** displays all scenes in order. Reorder scenes, undo the last removal or keep a different cut with **Save alternative**. Saving a draft keeps the earlier version. If another tab saved first, keep your work as an alternative.
 
 Choose **Use for production** on a saved version, check the source and confirm. This selects the script separately from the book or a playable take. A newer draft leaves that decision in place. If a chapter approval changes, its original passage stays readable. Select a current passage or unlink the scene and save before making a new production choice. **Withdraw** keeps the decision history.

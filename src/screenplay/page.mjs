@@ -1,3 +1,4 @@
+import {scriptReviewPanel} from './review-page.mjs';
 import {lineLimit} from '../voice-direction.mjs';
 import {screenplayLimits as limits} from './format.mjs';
 
@@ -84,7 +85,7 @@ function rewrite(trial,base,e){
 
 export function screenplayPage({base,project,screenplay},e){
   const {url,current:c,source,next,choice,first}=screenplay;
-  const config={url,trial:screenplay.trial,current:c&&{id:c.id,title:c.title,version:c.version,scenes:c.scenes,links:c.links,
+  const config={url,trial:screenplay.trial,marks:screenplay.marks,review:screenplay.review&&{mark:screenplay.review.mark},current:c&&{id:c.id,title:c.title,version:c.version,scenes:c.scenes,links:c.links,
     boards:c.boards,plays:c.plays,prior:c.prior,chosen:c.chosen,latest:c.latest},source,next,choice,first};
   const older=c&&c.id!==c.latest;
   return `<div class="ms script-desk" data-screenplay="${e(JSON.stringify(config))}">
@@ -134,6 +135,7 @@ export function screenplayPage({base,project,screenplay},e){
           </div><span data-sc-count></span>
         </div>
         ${rewrite(screenplay.trial,base,e)}
+        ${scriptReviewPanel(screenplay,project,e)}
         <div data-sc-book class="sc-book" hidden>
           <a target="_blank" rel="noopener" data-sc-chapter></a>
           <span class="ms-stale" data-sc-stale hidden>Earlier chapter approval</span>

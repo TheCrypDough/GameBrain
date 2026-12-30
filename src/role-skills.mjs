@@ -117,6 +117,16 @@ function assignedSkill(pin, roleId) {
 // edition check, but teach an observation the creator can make. Hands-on
 // steps can imply that a sound, subject or playable feature actually exists.
 const expectation = ' When asked for an expectation, begin with “What”.';
+const scriptMethods = new Map([
+  ['dialogue-specialist','Keep the speaker’s request intact. Try a different rhythm, contraction or silence.'],
+  ['narrative-continuity-specialist','Ask what is directly observed and which inference still needs a source.'],
+  ['screenwriter','Find a playable gesture that reinforces the existing action. Keep its direction unchanged.'],
+  ['character-development-specialist','Offer one performance adjustment, without assuming backstory or changing a decision.'],
+  ['editor','Listen for the beat in the text. Test the breath before or after the words with a table read.'],
+  ['film-director','Use framing and emphasis. The author owns the interpretation.'],
+  ['storyline-specialist','Propose a question about what an audience may remember later. Keep the future open.']
+]);
+
 const reviewMethods = new Map([
   ['editor', 'The picture is unknown. Call it “the change” and leave scene details to the creator. Have them check if the first visible change comes before, on or after the review or edit frame.' + expectation],
   ['sound-effects-designer', 'Use the review or edit frame for playback. Have the creator listen at normal speed and report whether an intended sound is early, on time, late or absent. Keep screen location out of this listening test.' + expectation],
@@ -136,6 +146,7 @@ const cutMethods = new Map([
 
 export function reviewSkillAdvice(pin, roleId, review) {
   const skill = assignedSkill(pin, roleId);
+  if (skill && review === 'script') return ' '+(scriptMethods.get(skill.roleId)??'');
   if (skill && review === 'mix') return ' Keep both pictures fixed. Choose one listening comparison in your craft. Do not predict a winner.';
   const method = skill && (review === 'cut' ? cutMethods : reviewMethods).get(skill.roleId);
   return method ? ' ' + method : '';

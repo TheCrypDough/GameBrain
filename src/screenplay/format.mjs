@@ -1,5 +1,6 @@
 // The desk uses one heading per scene. A line starting with @ introduces
 // dialogue until a blank line. No guessing based on capitalization.
+export const reviewLimit=680;
 export const screenplayLimits=Object.freeze({scenes:250,heading:160,title:110,body:24000,notes:1800,total:450000});
 
 // The source desk and the voice desk agree on offsets in UTF-16.

@@ -28,10 +28,15 @@ export function discussionFor(db,project,subject,version,key=null){
   // Match Canvas visibility. An incomplete job or unshared conversation is
   // never a reply, even when an agent or model is already assigned.
   const replies=post.mission?db.prepare(`SELECT t.specialist AS author,r.answer AS body,
-      CASE WHEN t.input ->> '$.canvasQuestion.part.kind' IN ('cut','reading','mix')
+      CASE WHEN (t.input ->> '$.canvasQuestion.part.kind'='script'
+          AND t.input ->> '$.canvasQuestion.part.scriptText' IS NOT NULL
+          AND t.input ->> '$.canvasQuestion.part.scriptAlternative' IS NULL)
+        OR t.input ->> '$.canvasQuestion.part.kind' IN ('cut','reading','mix')
         OR (t.input ->> '$.canvasQuestion.part.kind'='transition'
           AND (t.input ->> '$.specialistWork.roleId'<>'screenwriter' OR t.input ->> '$.canvasQuestion.part.lines'=1))
         THEN t.input ->> '$.specialistWork.roleId' END AS testRole,
+      CASE WHEN t.input ->> '$.canvasQuestion.part.kind'='script'
+          AND t.input ->> '$.canvasQuestion.part.scriptAlternative'=1 THEN 1 END AS alternative,
       ${confirmedReplyServiceSql} AS reply_service
     FROM mission_task t JOIN mission_run r ON r.task_id=t.id
     LEFT JOIN local_job j ON j.id=r.delivery_id AND j.task_id=t.id AND j.provider='ollama'
@@ -39,6 +44,7 @@ export function discussionFor(db,project,subject,version,key=null){
     WHERE t.mission_id=? AND r.state='completed' AND r.answer IS NOT NULL
       AND (c.id IS NULL OR c.shared_at IS NOT NULL)
     ORDER BY t.position`).all(post.mission):[];
-  for(const reply of replies)if(!reply.testRole||!/^(?:cut|transition|reading|mix)\./u.test(subject))delete reply.testRole;
+  for(const reply of replies)if(!reply.testRole||!/^(?:script|cut|transition|reading|mix)\./u.test(subject))delete reply.testRole;
+  for(const reply of replies)if(!reply.alternative||!subject.startsWith('script.'))delete reply.alternative;
   return {...post,replies};
 }

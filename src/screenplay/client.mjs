@@ -3,7 +3,7 @@ import {coachMoment} from '../workspace/guide-settings.mjs';
 import {paragraphs,sceneIssue,screenplayLimits,dialogueCues} from './format.mjs';
 
 const desk=document.querySelector('[data-screenplay]');
-const {current,source,first,next,choice,url,trial}=JSON.parse(desk.dataset.screenplay);
+const {current,source,first,next,choice,url,trial,review,marks}=JSON.parse(desk.dataset.screenplay);
 const chapterBase=url.slice(0,url.lastIndexOf('/'));
 const get=name=>desk.querySelector('[data-sc-'+name+']');
 const title=get('title'),heading=get('heading'),body=get('body'),notes=get('notes'),jump=get('jump');
@@ -14,7 +14,7 @@ const blank=(link,key=requestId())=>({key,heading:'',body:'',notes:'',source:pin
 const scenes=current?structuredClone(current.scenes):[blank(source,first)];
 const links=new Map(scenes.map((s,i)=>[s.key,current?current.links[i]:source]));
 const [anchor,from,to]=location.hash.split('.');
-let rewrite;
+let rewrite,crew;
 let index=Math.max(0,scenes.findIndex(s=>anchor==='#scene-'+s.key));
 let dirty=false,pending=false,mode='edit',removed,attempt;
 let incoming=!!get('attach');
@@ -156,13 +156,14 @@ function showBoards(){
 body.addEventListener('select',filmLink);
 body.addEventListener('selectionchange',filmLink);
 function controls(){
+  crew?.update();
   filmLink();
   get('state').textContent=dirty?'Unsaved changes':current?'Saved v'+current.version:'New script';
   if(save)save.disabled=pending||incoming;
   if(fork)fork.disabled=pending||incoming;
   if(decide)decide.disabled=pending||dirty||incoming;
   if(get('print'))get('print').disabled=pending||dirty||incoming;
-  get('remove').disabled=scenes.length===1||active().key===trial?.key;
+  get('remove').disabled=scenes.length===1||active().key===trial?.key||active().key===review?.mark.key;
   get('up').disabled=!index;
   get('down').disabled=index===scenes.length-1;
   get('add').disabled=scenes.length>=screenplayLimits.scenes;
@@ -177,7 +178,7 @@ window.addEventListener('pageshow',e=>{
   if(e.persisted&&desk.inert)location.reload();
 });
 window.addEventListener('beforeunload',e=>{
-  if(!dirty&&!pending&&!rewrite?.dirty())return;
+  if(!dirty&&!pending&&!rewrite?.dirty()&&!crew?.dirty())return;
   e.preventDefault();
   e.returnValue=true;
 });
@@ -229,6 +230,7 @@ function show(nextMode){
   get('copy').hidden=mode!=='edit';
   get('unlink').hidden=mode!=='edit'||active().key===trial?.key;
   rewrite?.show(mode==='edit');
+  crew?.show(mode==='edit');
   filmLink();
   updateCount();
 }
@@ -400,7 +402,7 @@ async function send(intent,value){
   }
 }
 function keep(alternative){
-  if(rewrite&&!rewrite.ready())return;
+  if(rewrite&&!rewrite.ready()||crew&&!crew.ready())return;
   if(!title.value.trim()){
     message('Give this script a title before saving.',true);
     title.focus();
@@ -419,10 +421,20 @@ function keep(alternative){
 if(save)save.onclick=()=>keep(false);
 if(fork)fork.onclick=()=>keep(true);
 if(decide)decide.onclick=()=>{
-  if(!dirty&&!incoming&&(!rewrite||rewrite.ready()))send('decide',{id:choice,revision:current.id,prior:current.prior,
+  if(!dirty&&!incoming&&(!rewrite||rewrite.ready())&&(!crew||crew.ready()))send('decide',{id:choice,revision:current.id,prior:current.prior,
     action:current.id===current.chosen?'withdraw':'use'});
 };
 select(index);
+if(current){
+  const {scriptCrew}=await import('./review-client.mjs');
+  crew=scriptCrew({get,current,body,studio,marks,review,active,
+    go:()=>select(scenes.findIndex(s=>s.key===review.mark.key),'edit')});
+  crew.show(mode==='edit');
+  if(review){
+    if(active().key!==review.mark.key)select(scenes.findIndex(s=>s.key===review.mark.key),'edit');
+    crew.open();
+  }
+}
 if(trial){
   const {rewriteScene}=await import('./rewrite.mjs');
   rewrite=rewriteScene({get,trial,body,notes,active,original:current.scenes.find(s=>s.key===trial.key),

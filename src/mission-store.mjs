@@ -4278,6 +4278,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               input.canvasQuestion.contribution ? 'Write a draft from your saved assignment, a concrete check and a handoff. The creator makes the decision.' :
               delegate && !index ? `Give each person a specific planning assignment in order. Team: ${roles.slice(1).map(member => member.name).join(' → ')}.` :
               delegate ? `Use the assignment from the ${roles[0].name}.${index > 1 ? ' Build on the reply from the ' + roles[index - 1].name + '.' : ''} ${roles[index + 1] ? 'Pass a concrete decision to the ' + roles[index + 1].name + '.' : 'Explain how the creator can test the combined advice.'}` :
+              input.canvasQuestion.part?.kind === 'script' ? (input.canvasQuestion.part.scriptAlternative?
+                input.canvasQuestion.part.spoken?'Rewrite the same spoken request or statement in different words. Only the dialogue, with no stage direction or test.':
+                  'Write one replacement for the screenplay excerpt with the same meaning. Give the proposed words only.':
+                input.canvasQuestion.part.scriptText?'Choose one focus and one test of these exact words.':'Give a test the writer can try without disclosing the text.') :
               input.canvasQuestion.part?.kind === 'mix' ? 'Choose one way to test the sound comparison. Studio supplies the exact frames and mix order.' :
               input.canvasQuestion.part?.listening ? 'Choose one listening test. Studio supplies the exact timing.' :
               input.canvasQuestion.part?.timer ? 'Choose one timer test. The decision clock starts after the movie pauses.' :

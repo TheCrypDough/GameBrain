@@ -8,10 +8,16 @@ export function reviewQuestions(lines,asks){
 export function reviewPart(draft,goal,roleId){
   if(!draft?.parts)return;
   const message=goal.replaceAll('\r\n','\n');
-  const parts=draft.question===message?draft.parts:draft.direction===message?draft.selectedParts:null;
+  const parts=draft.question===message?draft.parts:draft.direction===message?draft.selectedParts:
+    draft.alternative===message?draft.alternativeParts:null;
   if(!parts)return;
   const {shared,asks}=parts;
   if(!Object.hasOwn(asks,roleId))return;
+  if(draft.subject?.startsWith('script.')&&parts.screenplay){
+    const {facts,text}=parts.screenplay;
+    return {kind:'script',shared:facts,ask:asks[roleId],...(text&&{scriptText:text}),
+      ...(parts.screenplay.alternative&&{scriptAlternative:true,spoken:parts.screenplay.spoken})};
+  }
   const cut=draft.subject?.startsWith('cut.');
   return {shared,ask:asks[roleId],...(cut&&{kind:'cut'}),
     ...(parts.mixCheck&&draft.subject?.startsWith('mix.')&&{kind:'mix',mixCheck:parts.mixCheck}),
