@@ -209,6 +209,7 @@ function read(view,e){
       <h1>${e(c.title)}</h1>
       <div class="ms-line">
         <a href="${base}/${latest?c.id+'/edit':c.latest}">${latest?'Revise chapter':'Open latest draft'}</a>
+        <a data-first-writers href="${base}/${c.id}/drafts?with=single">Write with the team</a>
         <a href="${base}/${c.id}/drafts">Compare drafts</a>
         ${approved||latest?`<a data-ct-pin="${c.id}" href="${base}/continuity#reference">Keep selected words for continuity</a>`:''}
         ${view.hasPitch?`<a href="${root}/idea">Open team discussion</a>`:

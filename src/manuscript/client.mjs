@@ -15,6 +15,19 @@ if(range&&area.hasAttribute('data-body')){
     area.scrollIntoView({block:'center'});
   }
 }
+const writers=desk.querySelector('[data-first-writers]');
+if(writers){
+  const url=new URL(writers.href);
+  function selectText(){
+    const start=area.selectionStart,end=area.selectionEnd;
+    url.hash=start<end&&end-start<=1500&&area.value.slice(start,end).trim()?'words-'+start+'-'+end:'';
+    writers.textContent=url.hash?'Ask about selected words':'Write with the team';
+    writers.href=url.href;
+  }
+  for(const event of ['select','selectionchange','keyup','pointerup'])area.addEventListener(event,selectText);
+  writers.onclick=selectText;
+  selectText();
+}
 const pin=desk.querySelector('[data-ct-pin]');
 if(pin){
   const link=pin.href;

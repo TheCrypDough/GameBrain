@@ -42,6 +42,7 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
       ref.direction.isWellFormed()&&!/[\x00-\x08\x0b-\x1f\x7f]/u.test(ref.direction),'Give up to 400 characters of plain direction.',400);
     const source={direction:ref.direction},labels={};
     for(const [side,id] of [['A',ref.first],['B',ref.second]]){
+      if(side==='B'&&id==='single'){check(ref.B===null,'Work from the selected chapter only.',400);continue;}
       const chapter=manuscript.open(p,id);
       labels[side]={title:chapter.title,version:chapter.version};
       const pin=ref[side];
@@ -49,6 +50,7 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
       check(shape(pin,['start','end'])&&Number.isSafeInteger(pin.start)&&Number.isSafeInteger(pin.end)&&
         pin.start>=0&&pin.end<=chapter.body.length&&pin.end>pin.start&&pin.end-pin.start<=1500,
         'Highlight up to 1,500 characters in each excerpt.',400);
+      labels[side].line=chapter.body.slice(0,pin.start).split('\n').length;
       const text=chapter.body.slice(pin.start,pin.end);
       check(text.isWellFormed()&&text.trim(),'Select some complete text for '+side+'.',400);
       source[side]=text;
@@ -153,7 +155,8 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
         service:row.reply_service?JSON.parse(row.reply_service):null,local:row.local_model&&row.model_provider+' · '+row.local_model,
         words:parts[i],checks:parts[i]&&writerChecks(crew[i],writerPacket(crew,i,source,parts.slice(0,i)).packet,parts[i])};
     });
-    return {id,state,source,labels,replies,action,reviewed:detail.reviewKey,stale,complete:detail.complete};
+    return {id,state,source,labels,replies,action,reviewed:detail.reviewKey,stale,complete:detail.complete,
+      ...(second==='single'&&{range:ref.A})};
   }
   return {choices,preview,draft,prepare,status};
 }
