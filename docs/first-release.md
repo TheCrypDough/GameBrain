@@ -1623,6 +1623,10 @@ Extract the whole ZIP. Open `index.html` locally, select an event, watch and try
 
 For an existing Godot game choose **Download Godot scene player**. Import `project.godot` in a desktop Godot 4 editor and run. Choose any event. Play, then press **Take a step**. The marker should move after watching and after Skip. Copy the `GameBrainFilm` folder into your own project. Add one Player instance and await its play call after committing each action. The demo and README show the setup and export filter. This player pauses the local game tree and leaves network synchronization to the host. Local FFmpeg and ffprobe convert up to five minutes of distinct footage to Ogg Theora. The full **Download game and film for Godot** option still includes the original editable level.
 
+For Unity 6 desktop, choose **Download Unity scene player**. Extract the ZIP, open the `project` folder in Unity Hub, choose **GameBrain → Open Film Player**, then press Play. Choose a scene, watch to the end and take a step. Repeat with Skip. The reusable folder is `Assets/GameBrainFilm`. The demo, editor commands and project settings stay outside it. Read the included host example before wiring your input and simulation. Use the same committed action on both exits.
+
+Unity gets local VP8 and Vorbis WebM copies with the same five-minute and 256 MiB converted-video limits. The shared player tests cover conversion and C# session behavior. Check video import, sound, captions, focus and return to control on the actual target before relying on a build.
+
 #### Play a film scene inside a game
 
 Already in a saved browser game? Open **Canvas → Add cinematics** or **Edit cinematics**. Under **Recent cuts in this project**, preview up to six finished cuts. Check the render time and captions, especially when two versions share a title. **Pin and choose event** brings the selected cut and its caption track into this exact game revision’s editor. If you’ve already changed the event form, the new editor opens in a separate tab. **Save and play** creates a new private game revision. For older cuts and cuts from a different project, use [Content Studio](#take-a-finished-cut-into-a-game).
