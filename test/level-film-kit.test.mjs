@@ -87,7 +87,7 @@ async function readPack(response){
   const zip=await yauzl.fromBufferPromise(Buffer.from(await response.arrayBuffer()),{strictFileNames:true});
   try{
     for await(const entry of zip.eachEntry()){
-      assert.match(entry.fileName,/^(?:GameBrainFilm\/)?[a-zA-Z0-9_-]+\.[a-z0-9]+$/u);
+      assert.match(entry.fileName,/^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.[a-z0-9]+$/u);
       files.set(entry.fileName,await buffer(await zip.openReadStreamPromise(entry)));
     }
   }finally{zip.close();}
@@ -201,6 +201,83 @@ test('offline film pack plays, skips, tests the next input and runs in another b
     assert.equal(await page.locator('#gb-return-cue').innerText(),'The door');
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
+});
+
+const unityPrefix='project/Assets/GameBrainFilm/';
+const unityResource=unityPrefix+'Resources/GameBrainFilm/';
+
+test('Unity desktop gets the exact custom events, a silent VP8 copy and a reusable component',
+  {skip:!video,timeout:35000},async t=>{
+  const {p,other,send,target,store,clip0,event,otherEvent,cut,base}=await imported(t,true);
+  store.library.unpin(p,clip0);
+  const path=target.replace('film-pack','unity-scenes');
+  assert.equal((await send(path)).status,405);
+  assert.equal((await send(path,{},false)).status,401);
+  assert.equal((await send(path,{},true,'https://outside.invalid')).status,403);
+  assert.equal((await send(path.replace(p,other),{})).status,404);
+  assert.equal((await send(path,{name:'replacement'})).status,400);
+  const page=await (await send(base+'/revisions/'+cut+'/cinematics')).text();
+  assert.ok(page.includes('action="'+path+'"'));
+  const files=await readPack(await send(path,{}));
+  const {events}=JSON.parse(files.get(unityResource+'events.json'));
+  assert.deepEqual(events.map(row=>row.name),[event,otherEvent]);
+  for(const row of events){
+    assert.equal(row.clip,1);
+    assert.equal(row.language,'en');
+    assert.deepEqual(row.lines,[{startMs:0,endMs:1100,text}]);
+  }
+  assert.deepEqual(events.map(row=>row.cue),[sound,mark]);
+  assert.ok(files.get(unityResource+'return-knock.wav').includes('RIFF'));
+  assert.equal([...files.keys()].filter(name=>name.endsWith('.webm')).length,1);
+  const clip=files.get(unityResource+'clip-1.webm');
+  assert.ok(clip.includes('V_VP8')&&!clip.includes('A_VORBIS'));
+  for(const [name,bytes] of files){
+    for(const word of [p,cut,clip0,'custom.js','Private notes','Secret version','Private reel','secret-original','EDITOR_VERSION'])
+      assert.ok(!bytes.includes(Buffer.from(word)),name+' · '+word);
+    if(name.startsWith(unityPrefix))assert.ok(!bytes.includes('UnityEditor'));
+  }
+  assert.match(files.get('project/ProjectSettings/ProjectVersion.txt').toString(),/^m_EditorVersion: 6000\./u);
+  assert.ok(files.get('project/Assets/Demo/FilmDemo.cs').includes('cinema.TryPlay'));
+  assert.ok(files.get('project/Assets/Editor/FilmProject.cs').includes('GameBrain/Open Film Player'));
+  assert.ok(files.get(unityPrefix+'Runtime/GameBrainCinema.cs').includes('VideoTimeUpdateMode.UnscaledGameTime'));
+  assert.ok(files.has(unityPrefix+'Runtime/FilmSession.cs'));
+});
+
+test('Unity exports audio from a saved level and exits once per accepted C# session',
+  {skip:!video||!process.env.GAMEBRAIN_TEST_PWSH,timeout:35000},async t=>{
+  const {root,pin,film,send}=await setup(t);
+  const {path}=await film('quest',await pin('private.mp4'),'maker','arrive-tower');
+  const files=await readPack(await send(path.replace('godot-film','unity-scenes'),{}));
+  const clip=files.get(unityResource+'clip-1.webm');
+  assert.ok(clip.includes('V_VP8')&&clip.includes('A_VORBIS'));
+  await writeFile(join(root,'FilmSession.cs'),files.get(unityPrefix+'Runtime/FilmSession.cs'));
+  await writeFile(join(root,'events.json'),files.get(unityResource+'events.json'));
+  const script=`
+$ErrorActionPreference='Stop'
+Add-Type -Path ./FilmSession.cs
+[GameBrain.Film.FilmCatalog]$data=Get-Content -LiteralPath ./events.json -Raw | ConvertFrom-Json
+$exits=[Collections.Generic.List[string]]::new()
+$done=[Action[GameBrain.Film.FilmExit]]{param($exit) $exits.Add($exit.ToString())}
+$s=[GameBrain.Film.FilmSession]::new($data)
+if($s.TryBegin('Maker',$done,0) -ne 'Unbound'){throw 'case'}
+if($s.TryBegin('maker',$done,0) -ne 'Accepted'){throw 'start'}
+if($s.TryBegin('arrive-tower',$done,1) -ne 'Busy'){throw 'interrupt'}
+if($s.Current.CaptionAt(0) -cne '${text}' -or $s.Current.CaptionAt(1.1) -ne ''){throw 'caption'}
+if($s.Stalled(0,0,$false) -or $s.Stalled(11,0,$false) -or !$s.Stalled(12,0,$false)){throw 'deadline'}
+$s.Finish('Error')
+$s.Finish('Ended')
+if($s.TryBegin('arrive-tower',$done,14) -ne 'Accepted' -or $s.Current.cue.label -cne 'Turn left'){throw 'cue'}
+if($s.Stalled(38,0,$true) -or $s.Stalled(41,0,$false)){throw 'pause'}
+$s.Finish('Skipped')
+$s.Finish('Error')
+if($s.TryBegin('maker',$done,43) -ne 'Accepted'){throw 'again'}
+$s.Finish('Ended')
+if(($exits -join ',') -cne 'Error,Skipped,Ended' -or $null -ne $s.Current){throw 'return'}
+'film-session-ok'
+`;
+  const {stdout}=await run(process.env.GAMEBRAIN_TEST_PWSH,['-NoLogo','-NoProfile','-NonInteractive','-Command',script],
+    {cwd:root,windowsHide:true,timeout:15000});
+  assert.ok(stdout.includes('film-session-ok'));
 });
 
 test('an imported game can move its scenes into a different Godot project',
