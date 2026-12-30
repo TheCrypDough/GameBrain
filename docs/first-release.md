@@ -596,7 +596,11 @@ The conversation uses written lines and gestures. The camera moves in while talk
 
 ### Direct voices
 
-Open **Film stage → Voices**, select an actor and seek to the start of their line. Each of the two marks accepts one pinned WAV or MP3 up to 16 MiB. You can trim from the first minute. The on-screen clock starts at frame 1. Cuts leave both lines on the scene clock. The shot list includes relative timing and manual corrections. It omits recording IDs and file names.
+Open **Film stage → Voices**, select an actor and seek to the start of their line. Each performer can speak up to four times. Choose a pinned WAV or MP3 up to 16 MiB. You can trim from the first minute. The on-screen clock starts at frame 1. Camera cuts leave every line on the scene clock. The shot list includes relative timing and manual corrections. It omits recording IDs and file names.
+
+For a reply from the same speaker, choose **+ Another line**. Move the playhead and choose the next take. You can also record a new line or use an audition from a connected screenplay. Switch **Selected line** to jump to its entrance. Check **Play line** in the mix. If two lines from one speaker overlap, both play and the later entrance directs the face. At equal starts the first line in the list wins. Select the earlier phrase and use **End this line before the next** to trim it. Undo restores the edit.
+
+**Make this the crew focus** moves a line into the A or B slot and moves the previous line into its place. Check the waveform and save before asking the crew. The team can direct one selected line per performer at a time. The mixer's **Overlap focus** applies across all the lines. Numbered replies stay in the review so you can listen to them alongside the proposed changes.
 
 For a new take choose **Record against picture** on localhost or HTTPS. Allow microphone access when you press Start. Follow the silent picture after the count. Stop within 24 seconds and play it back with the picture. Download a WAV, discard it or choose **Keep & use line**. Only Keep uploads the recording to your private Studio Library and places it on the mark. Save the scene to keep your edit. A line can outlast the picture. The WAV keeps the entire recording.
 

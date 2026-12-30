@@ -70,6 +70,18 @@ export function voicePanel(voices,plan,e,base,savedVoice,sheet){
       <button data-fs-speaker="a" aria-pressed="true">A</button>
       <button data-fs-speaker="b" aria-pressed="false">B</button>
     </div>
+    <div data-fs-line-picker class="fs-parts" hidden>
+      <label>Selected line<select data-fs-performances></select></label>
+      <div class="ac-save fs-actions">
+        <button type="button" data-fs-add-line>+ Another line</button>
+        <button type="button" data-fs-main-line hidden>Make this the crew focus</button>
+      </div>
+      <p data-fs-line-tip role="status" hidden></p>
+      <div data-fs-collision hidden>
+        <p data-fs-conflict role="status"></p>
+        <button type="button" data-fs-trim-line>End this line before the next</button>
+      </div>
+    </div>
     ${scriptPanel(sheet,e)}
     <label>Voice take <select data-fs-line><option value="">No line</option>${tracks.join('')}</select></label>
     ${base?lineBooth(base):''}
@@ -131,7 +143,7 @@ export function voicePanel(voices,plan,e,base,savedVoice,sheet){
         <p>The mouth follows loudness where speech timing is off or ends. Your hand edits take priority. Increase Lead to move the lips earlier. Volume changes only sound.</p>
       </div>
       <p data-fs-no-mouth hidden>Imported actors keep their own facial animation. This line adds sound only.</p>
-      <p>Each mark gets one line on the scene clock. A camera cut keeps both voices in time.</p>
+      <p>Each performer can have four lines. Camera cuts keep the dialogue on the scene clock.</p>
     </div>
   </div>`;
 }

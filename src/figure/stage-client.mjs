@@ -233,7 +233,7 @@ function availability(){
     el('description').textContent=scouting?
       'A cinematics lead and six specialists receive heights, open views, weather, shot settings and your note. Try the set across the scene and the camera on this shot.':effects?
       'An audio lead and five specialists propose one new cue, timing, fades and levels. They see frame counts, cue starts and your note. Listen before saving a new scene.':voices?
-      'An audio lead and five specialists propose timing, mouth movement and levels. They receive timing and peak measurements. Your audio stays private.':
+      'An audio lead and five specialists direct the focus line for each performer. They receive timing and peak measurements. The balance setting covers all lines. Your audio stays private.':
       design?
       'An art lead and six specialists direct staging, lighting and timing across the scene. '+colorScope(plan,selected):
       s.track?'Compare face focus, timing and light while keeping your Blender camera. A timing change retimes its motion.':

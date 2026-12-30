@@ -1,16 +1,17 @@
 import {recordingBooth} from './stage-recorder.mjs';
 import {listener} from './stage-listen.mjs';
-import {voiceFor,detach,sourceFrame,lengthOf,shapeAt,markLimit,placeKey,speechJumps} from './stage-voice.mjs';
+import {voiceFor,removeLine,speakerSlots,sourceFrame,lengthOf,shapeAt,markLimit,placeKey,speechJumps} from './stage-voice.mjs';
 
 function waveform(canvas,clock,sound,slot,sources){
   const c=canvas.getContext('2d'),w=canvas.width/clock.frames;
   c.fillStyle='#111b1a';c.fillRect(0,0,canvas.width,canvas.height);
   c.font='bold 25px sans-serif';
-  for(const side of ['a','b']){
-    const v=sound[side],take=sources.get(v?.version);
+  for(const key of Object.keys(sound)){
+    const side=key[0];
+    const v=sound[key],take=sources.get(v?.version);
     if(!take)continue;
     const y=side==='a'?23:69;
-    c.fillStyle=side===slot?'#28423b':'#20302c';
+    c.fillStyle=key===slot?'#28423b':'#20302c';
     c.fillRect(v.at*w,y-22,w*lengthOf(v,take),44);
     c.fillStyle=side==='a'?'#83e9bf':'#fdc884';
     for(let i=0;i<Math.min(lengthOf(v,take),clock.frames-v.at);i++){
@@ -129,9 +130,73 @@ export function voiceDesk({url,base,request,loading,el,all,state,seek,tab,change
   const record=()=>player.sources.get(here()?.version);
   const edit=(f,control)=>change(({plan})=>{if(plan.sound?.[side])f(plan.sound[side]);},control);
   const units={at:'',trim:'',length:'',volume:'%',advance:'',amount:'%'};
+  const parts=el('performances'),add=el('add-line'),primary=el('main-line');
+  let view='';
+  function moves(sound,busy){
+    const keys=speakerSlots(side[0]);
+    const used=keys.filter(k=>sound?.[k]);
+    if(!used.includes(side)&&side!==keys[used.length])side=side[0];
+    const label=key=>key.toUpperCase()+(key.length===1?' · Crew focus':'')+
+      (sound?.[key]?' · Frame '+(sound[key].at+1):' · New line');
+    const rows=keys.filter(k=>used.includes(k)||k===side);
+    const stamp=rows.map(label).join('|');
+    if(stamp!==view){
+      parts.replaceChildren(...rows.map(k=>new Option(label(k),k)));
+      view=stamp;
+    }
+    parts.value=side;
+    parts.disabled=!!busy;
+    el('line-picker').hidden=!used.length;
+    add.disabled=!!busy||used.length>=keys.length||!sound?.[side];
+    add.textContent=used.length===keys.length?'Four lines in use':'+ Another line';
+    primary.hidden=side.length===1||!sound?.[side];
+    primary.disabled=!!busy;
+    const tip=el('line-tip');
+    tip.textContent=!sound?.[side]&&used.length?'Move the playhead and choose a recording for '+side.toUpperCase()+'. Your other lines stay in place.':
+      used.length>1?'The crew directs one line per actor. Save the focus lines before asking.':'';
+    tip.hidden=!tip.textContent;
+    el('collision').hidden=true;
+  }
+  function overlaps(sound,v,take,clock){
+    if(!take||!v)return;
+    const limit=Math.min(clock.frames,v.at+lengthOf(v,take));
+    const collides=speakerSlots(side[0]).filter(k=>{
+      const other=sound[k],clip=player.sources.get(other?.version);
+      return clip&&k!==side&&other.at<limit&&other.at+lengthOf(other,clip)>v.at;
+    });
+    if(!collides.length||limit<=v.at)return;
+    el('collision').hidden=false;
+    const next=Math.min(...collides.map(k=>sound[k].at).filter(at=>at>v.at));
+    el('conflict').textContent='This voice overlaps '+collides.join(', ').toUpperCase()+
+      '. Both play. The later entrance controls the face. At equal starts the first line in the list wins.';
+    const trim=el('trim-line');
+    trim.hidden=!Number.isFinite(next);
+    trim.disabled=!!state().busy;
+    trim.onclick=()=>edit(line=>{line.length=next-line.at;});
+  }
+  parts.onchange=()=>{
+    const key=parts.value;
+    const v=state().plan.sound?.[key];
+    side=key;
+    if(v)seek(Math.min(v.at,state().clock.frames-1));
+    sync();
+  };
+  add.onclick=()=>{
+    const free=speakerSlots(side[0]).find(k=>!state().plan.sound?.[k]);
+    if(!free)return;
+    pause();side=free;sync();el('line').focus();
+  };
+  primary.onclick=()=>{
+    const key=side,first=key[0];
+    if(key===first||!here())return;
+    side=first;
+    change(({plan:{sound}})=>{[sound[first],sound[key]]=[sound[key],sound[first]];});
+    parts.focus();
+  };
   function sync(){
     const {plan,partner,clock,frame,lead,busy}=state(),{sound}=plan;
-    if(!partner)side='a';
+    if(!partner&&side[0]==='b')side='a';
+    moves(sound,busy);
     dialogue.sync();
     const mixed=player.needed(sound,clock.frames,plan.balance,plan.cues);
     const v=sound?.[side],take=record();
@@ -152,7 +217,7 @@ export function voiceDesk({url,base,request,loading,el,all,state,seek,tab,change
     for(const b of all('speaker')){
       const key=b.dataset.fsSpeaker,who=key==='a'?lead:partner;
       b.textContent=key.toUpperCase()+' · '+(who?.data.name||'Cast partner');
-      b.setAttribute('aria-pressed',String(key===side));
+      b.setAttribute('aria-pressed',String(key===side[0]));
     }
     const pick=el('line');
     pick.value=v?.version??'';
@@ -165,8 +230,9 @@ export function voiceDesk({url,base,request,loading,el,all,state,seek,tab,change
     el('hear').disabled=!!busy||!mixed||v.at>=clock.frames;
     el('window').disabled=!!busy||!mixed;
     el('place-line').disabled=frame===v.at;
-    el('no-mouth').hidden=!plan[side].avatar;
-    el('mouth').hidden=!!plan[side].avatar;
+    el('no-mouth').hidden=!plan[side[0]].avatar;
+    el('mouth').hidden=!!plan[side[0]].avatar;
+    overlaps(sound,v,take,clock);
     const length=take?lengthOf(v,take):0;
     const audible=Math.max(0,Math.min(length,clock.frames-v.at));
     el('duration').textContent=!take?problem:!length?'Trim less to use this recording.':
@@ -219,7 +285,7 @@ export function voiceDesk({url,base,request,loading,el,all,state,seek,tab,change
   el('line').onchange=e=>{
     const version=e.target.value;
     change(({plan,frame})=>{
-      if(!version)detach(plan,side);
+      if(!version)removeLine(plan,side);
       else (plan.sound??={})[side]=voiceFor(version,frame);
     });
   };
@@ -227,7 +293,7 @@ export function voiceDesk({url,base,request,loading,el,all,state,seek,tab,change
     if(e.target.value==='even')delete plan.balance;
     else plan.balance=e.target.value;
   });
-  el('detach').onclick=()=>change(({plan})=>detach(plan,side));
+  el('detach').onclick=()=>change(({plan})=>removeLine(plan,side));
   el('place-line').onclick=()=>edit(v=>{v.at=state().frame;});
   el('retry-line').onclick=()=>player.retry();
   el('speech').onchange=e=>{
@@ -271,7 +337,7 @@ export function voiceDesk({url,base,request,loading,el,all,state,seek,tab,change
   const booth=recordingBooth({el,base,pause,redraw:refresh,
     state:()=>{
       const info=state();
-      return {...info,side,actor:(side==='a'?info.lead:info.partner).data.name};
+      return {...info,side,actor:(side[0]==='a'?info.lead:info.partner).data.name};
     },
     keep:place});
   return {...player,sync,entry:dialogue.entry,pending:booth.pending};

@@ -23,6 +23,9 @@ export function listener(url,refresh){
     for(const id of sources.keys())if(!ids.has(id))sources.delete(id);
     for(const id of failed)if(!ids.has(id))failed.delete(id);
     for(const id of ids){
+      // Re-enter on completion. Leave a host slot for simultaneous
+      // scrubbing or a crew review while opening a longer conversation.
+      if(loading.size>=3)break;
       if(sources.has(id)||loading.has(id)||failed.has(id))continue;
       const controller=new AbortController();
       loading.set(id,controller);

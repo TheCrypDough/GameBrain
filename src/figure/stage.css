@@ -207,6 +207,10 @@
 .film-stage .fs-voices .fs-pair button { text-overflow:ellipsis; white-space:nowrap; overflow:hidden }
 .film-stage .fs-voices button[aria-pressed=true] { color:#a7f8da; border-color:#81dfbf; background:#24463d }
 .film-stage .fs-voices .fs-pair { margin-block:10px }
+.film-stage .fs-parts { background:#172521; padding:.65rem .75rem; border-radius:10px; margin:10px 0 }
+.film-stage .fs-parts select { max-width:100%; min-width:0; box-sizing:border-box }
+.film-stage .fs-parts button { max-width:100%; white-space:normal }
+.film-stage .fs-parts [data-fs-conflict] { color:#ffce89 }
 .film-stage .fs-voices .fs-use-timing { display:flex; gap:.55rem; align-items:center; min-height:44px }
 .film-stage .fs-voices :is(input,select,label) { min-width:0; max-width:100% }
 .film-stage :is(.fs-voices,.fs-lines) [hidden],.film-stage .fs-lines[hidden] { display:none!important }
