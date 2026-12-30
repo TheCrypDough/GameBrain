@@ -60,6 +60,7 @@ import { auditionContent } from './auditions/page.mjs';
 import { playtestTrailer } from './playtest-trailers/page.mjs';
 import { motionPage } from './motion/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
+import {scriptReturn} from './screenplay/review.mjs';
 import { mixPath,parseMixSubject } from './manuscript/mix-review.mjs';
 import { cutReviewPath,parseCutSubject } from './story-lab/cut-review.mjs';
 import { transitionPath,parseTransition,armLabel } from './story-lab/transition.mjs';
@@ -1915,6 +1916,11 @@ export function comparisonIndex(project, revisions, history, experiment) {
 }
 
 export function questionContext(base, post) {
+  if(post.studio_work?.startsWith('script.')){
+    const token=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
+    const path=scriptReturn(post.studio_work,token);
+    return `<a class="lc-reference" href="${e(base+path)}">Screenplay notes · v${post.work_version}</a>`+discussionContext(base,post);
+  }
   if(isReaderResponse(post.studio_work)){
     const key=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
     const path=readingPath(readingLink(post.studio_work),key);

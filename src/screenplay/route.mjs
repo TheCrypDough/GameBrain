@@ -44,7 +44,9 @@ export async function serveScreenplays(p,project,root,base,tools){
   const id=query.get('script'),format=query.get('export');
   const link=query.has('decision')&&query.has('start')&&query.has('end');
   const testing=id&&query.has('whatIf')&&query.has('scene')&&!link&&format===null;
-  if(query.size!==(testing?2:0)+Number(id!==null)+Number(format!==null)+(link?3:0)||format!==null&&(!id||link))invalid();
+  const review=query.has('review')&&id&&format===null&&!link;
+  const count=review?1+Number(query.has('discussion')):testing?2:0;
+  if(review&&testing||query.size!==count+Number(id!==null)+Number(format!==null)+(link?3:0)||format!==null&&(!id||link))invalid();
   const current=id===null?null:scripts.open(p,id);
   if(format!==null){
     const file=scriptDownload(current,format);
@@ -57,7 +59,9 @@ export async function serveScreenplays(p,project,root,base,tools){
     start:offset(query.get('start')),end:offset(query.get('end'))}):null;
   if(source?.changed)throw new StudioError('Choose a passage from the current chapter approval.',409);
   const trial=testing?scriptTrial(manuscript,p,id,query.get('scene'),query.get('whatIf')):null;
-  const screenplay={current,source,trial,url,versions:scripts.shelf(p),next:randomUUID(),choice:randomUUID(),first:randomUUID()};
+  const notes=review?scripts.notes(p,current,query.get('review'),query.get('discussion')):null;
+  const marks=current?scripts.marks(p,current):[];
+  const screenplay={current,source,trial,review:notes,marks,url,versions:scripts.shelf(p),next:randomUUID(),choice:randomUUID(),first:randomUUID()};
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
   return page(response,render({screenplay,base,root,project}));
 }

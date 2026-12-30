@@ -733,15 +733,26 @@ const team = picker && teamComposer(picker);
 const reviewDraft=find('[data-move-crew], [data-reference-crew]');
 if(reviewDraft){
   reviewDraft.hidden=false;
+  const intent=find('[data-script-intent]');
+  const writing=()=>intent?.value==='rewrite';
+  if(intent){
+    const toggle=()=>{
+      find('[data-reading-text]').hidden=writing();
+      find('[data-rewrite-text]').hidden=!writing();
+    };
+    intent.addEventListener('change',toggle);
+    toggle();
+  }
   const prepare=separate=>{
     const text=compose.elements.brief;
     const {question,moveCrew,referenceCrew}=reviewDraft.dataset;
     const custom=find('[data-use-piece]')?.checked;
-    const draft=custom?find('[data-piece-text]').value.trim():question;
+    const box=find(writing()?'[data-rewrite-prompt]':'[data-piece-text]');
+    const draft=custom?box.value.trim():question;
     if(custom&&(!draft||draft.length>text.maxLength)){
       find('[data-share-piece]').open=true;
       find('[data-piece-info]').textContent='Keep this draft between 1 and '+text.maxLength+' characters. It has '+draft.length+'.';
-      find('[data-piece-text]').focus();
+      box.focus();
       return;
     }
     if(text.value||text.disabled||text.readOnly||draft.length>text.maxLength||compose.getAttribute('aria-busy')==='true'||

@@ -863,8 +863,15 @@ function preview(base, { selected, screening, view, track, note, feed, trial, ch
     <h3>${e(referenceFrame.title)} v${referenceFrame.version}</h3>
     <p>${referenceFrame.subject?e(referenceFrame.disclosure):referenceFrame.recording?'The draft includes timing and track choices. Recordings, edit notes and words stay here.':
       'The draft includes reference roles, order and timing. Files, titles and directions stay here.'}</p>
-    ${referenceFrame.direction?`<details data-share-piece><summary>${referenceFrame.lead?'Include my written direction':'Use my test direction'}</summary>
-      <label>Review the text for this piece<textarea data-piece-text rows="6">${e(referenceFrame.direction)}</textarea></label>
+    ${referenceFrame.direction?`<details data-share-piece><summary>${referenceFrame.selectionLabel?e(referenceFrame.selectionLabel):referenceFrame.lead?'Include my written direction':'Use my test direction'}</summary>
+      ${referenceFrame.alternative?`<label>How should the readers help?
+        <select data-script-intent>
+          <option value="test">Keep my words and choose a reading test</option>
+          <option value="rewrite">Propose alternative wording</option>
+        </select></label>
+        <p>Keep the message and send separate questions to use this format. Handing work on or editing the request sends the full message.</p>
+        <label hidden data-rewrite-text>Check the request for new wording<textarea rows="6" data-rewrite-prompt>${e(referenceFrame.alternative)}</textarea></label>`:''}
+      <label data-reading-text>Review the text for this piece<textarea data-piece-text rows="6">${e(referenceFrame.direction)}</textarea></label>
       <label><input type="checkbox" data-use-piece> Use this text for the draft</label>
       <p data-piece-info role="status"></p>
     </details>`:''}
