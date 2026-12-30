@@ -1,5 +1,7 @@
 import { StudioError } from './studio-fields.mjs';
 import { productionReview } from './production/review.mjs';
+import {choiceReview} from './production/choice-review.mjs';
+import {choiceKey} from './production/choice-meeting.mjs';
 import {pitchReference} from './production/audience-review.mjs';
 import {observationReference} from './production/improve.mjs';
 import {coverReview,feedbackReview} from './covers/crew.mjs';
@@ -186,6 +188,10 @@ const types={
 };
 
 function find(subject){
+  if(typeof subject==='string'&&subject.startsWith('variant.')){
+    choiceKey(subject);
+    return {type:choiceReview,id:subject};
+  }
   if(typeof subject==='string'&&/^workflow\.[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\.J(?:[1-9]|1[0-6])$/u.test(subject))
     return {type:workflowReview,id:subject.slice('workflow.'.length)};
   if(typeof subject==='string'&&/^redraft\.[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\.D[1-6]$/u.test(subject))

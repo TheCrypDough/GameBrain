@@ -1,3 +1,4 @@
+import {choiceMeeting} from './choice-meeting.mjs';
 import {offers} from './borrow.mjs';
 import {settingsFor} from './work-settings.mjs';
 import {playKinds} from './plan.mjs';
@@ -105,45 +106,53 @@ export function pieceWork(db,write,{row,id,startingPiece}){
     const rows=db.prepare(details+filter+' AND w.rowid<? ORDER BY w.rowid DESC LIMIT 25').all(...params,after);
     return {rows:rows.slice(0,24).map(describe),before:rows.length>24?rows[23].id:null,older:before!==null};
   }
-  function resolve(owner,chosen,link){
-    const found=db.prepare(details+' WHERE p.project_id=? AND o.lineage=? AND p.version<=? AND w.id=?')
-      .get(owner,chosen.lineage,chosen.version,id(link));
-    if(!found)throw new StudioError('Choose a saved editor version from this piece.',404);
-    return found;
-  }
   function evidence(owner,chosen,link){
-    const saved=describe(resolve(owner,chosen,link));
-    return summary(saved,controls(saved));
-  }
-  function summary(saved,input){
-    return {...saved,settings:settingsFor(saved.kind,input),label:saved.title===saved.label?saved.title:saved.title+' · '+saved.label};
+    const saved=describe(resolve(db,owner,chosen,id(link)));
+    return summary(saved,controls(db,saved));
   }
   function compare(owner,key,first,second){
     const chosen=row(owner,key);
     return [first,second].map(link=>evidence(owner,chosen,link));
   }
   function source(owner,key,link){
-    const found=resolve(owner,row(owner,key),link);
+    const found=resolve(db,owner,row(owner,key),id(link));
     return {...describe(found),take:found.take};
   }
-  function pair(owner,key,from,to){
+  function pair(owner,key,from,to,decision=null,reply=null){
     const selected=row(owner,key);
-    const records=[from,to].map(link=>describe(resolve(owner,selected,link)));
-    const inputs=records.map(controls);
-    const comparison=records.map((saved,i)=>summary(saved,inputs[i]));
-    const [a,b]=comparison;
-    const alternatives=a.kind!==b.kind||a.id===b.id||b.project!==(selected.project??owner)?[]:
-      offers(b.kind,...inputs);
-    return {comparison,alternatives};
-  }
-  function controls({kind,project,versionId}){
-    if(kind==='level'){
-      const {genre,settings}=db.prepare('SELECT genre,settings FROM level_take WHERE project_id=? AND id=?').get(project,versionId);
-      return {genre,data:JSON.parse(settings)};
-    }
-    const sql=kind==='drawing'?'SELECT drawing AS settings FROM cel_version WHERE project_id=? AND id=?':
-      'SELECT s.settings FROM performance_scene s JOIN figure_take a ON a.id=s.take WHERE a.project_id=? AND s.id=?';
-    return JSON.parse(db.prepare(sql).get(project,versionId).settings);
+    const result=savedPair(db,owner,selected,id(from),id(to));
+    const meeting=choiceMeeting(db,owner,selected,result,decision,reply);
+    return {...result,alternatives:result.available?result.alternatives:[],meeting};
   }
   return {list,keep,back,evidence,compare,source,pair};
+}
+
+function resolve(db,owner,chosen,link){
+  const found=db.prepare(details+' WHERE p.project_id=? AND o.lineage=? AND p.version<=? AND w.id=?')
+    .get(owner,chosen.lineage,chosen.version,link);
+  if(!found)throw new StudioError('Choose a saved editor version from this piece.',404);
+  return found;
+}
+function summary(saved,input){
+  return {...saved,settings:settingsFor(saved.kind,input),label:saved.title===saved.label?saved.title:saved.title+' · '+saved.label};
+}
+
+// Reading a prior decision still works when a piece moves to another project.
+// Only an active destination can open a new edit with the borrowed control.
+export function savedPair(db,owner,selected,from,to){
+  const records=[from,to].map(link=>describe(resolve(db,owner,selected,link)));
+  const inputs=records.map(saved=>controls(db,saved));
+  const comparison=records.map((saved,i)=>summary(saved,inputs[i]));
+  const [a,b]=comparison;
+  const alternatives=a.kind!==b.kind||a.id===b.id?[]:offers(b.kind,...inputs);
+  return {comparison,alternatives,genre:b.kind==='level'?inputs[1].genre:null,available:b.project===(selected.project??owner)};
+}
+function controls(db,{kind,project,versionId}){
+  if(kind==='level'){
+    const {genre,settings}=db.prepare('SELECT genre,settings FROM level_take WHERE project_id=? AND id=?').get(project,versionId);
+    return {genre,data:JSON.parse(settings)};
+  }
+  const sql=kind==='drawing'?'SELECT drawing AS settings FROM cel_version WHERE project_id=? AND id=?':
+    'SELECT s.settings FROM performance_scene s JOIN figure_take a ON a.id=s.take WHERE a.project_id=? AND s.id=?';
+  return JSON.parse(db.prepare(sql).get(project,versionId).settings);
 }

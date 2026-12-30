@@ -45,19 +45,6 @@ export function offers(kind,a,b){
   return options;
 }
 
-export function borrowPanel(view,e){
-  const {alternatives,comparison,selected}=view;
-  if(!alternatives?.length)return '';
-  const [a,b]=comparison;
-  return `<form class="pp-try" action="${e(b.href)}" method="get" data-try-form>
-    <label>Try one setting from Before
-      <select name="trySetting">${alternatives.map(({id,label,from,to})=>
-        `<option value="${e([selected.id,a.id,b.id,id].join('.'))}">${e(label)} · ${e(to)} → ${e(from)}</option>`).join('')}</select>
-    </label>
-    <button class="action">Try in ${b.kind==='scene'?'Film stage':b.kind==='drawing'?'Cel Studio':'Level Studio'}</button>
-    <small>Start with Now. Only this setting changes. Your originals stay intact.</small>
-  </form>`;
-}
 
 export function borrowNotice(back,e){
   const t=back.trial;

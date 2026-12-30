@@ -289,3 +289,14 @@
 .pp-remember [data-try-change] strong { color:#a4e2d2 }
 .pp-remember [data-try-change] span { display:block; font-size:.89rem }
 @media(max-width:520px){ .pp .pp-try button { width:100% } }
+
+.pp .pp-advisers { width:100%; min-width:0 }
+.pp .pp-advisers a,.pp .pp-vote a { display:inline-flex; align-items:center; min-height:44px; color:var(--sea); font-weight:600 }
+.pp .pp-advisers span { display:block; font-size:.98rem; margin-bottom:.15rem }
+.pp .pp-decision { scroll-margin-top:3rem; margin:1.2rem 0 1.45rem }
+.pp .pp-decision .pp-links { margin:0 }
+.pp .pp-vote { border-top:1px solid var(--stroke); padding:.8rem 0 }
+.pp .pp-vote h3 { font-size:1.07rem }
+.pp .pp-vote p.prose { white-space:pre-wrap; font-size:1rem }
+.pp .pp-vote strong { color:var(--sea) }
+.pp .pp-vote small { overflow-wrap:anywhere; font-size:.9rem }
