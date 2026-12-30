@@ -24,7 +24,8 @@ export async function inviteInside(tools,p,record){
   ensure(note&&note.length<=190&&note.isWellFormed()&&!/\p{Cc}/u.test(note),
     'Describe the decision in 190 characters or fewer.',400);
   const brief=note+'\n'+cameraOrder(record,settings);
-  const seat={scene:record.id,take:record.take,settings};
+  const speaker=body.speaker===undefined?undefined:store.workflowOutputs.speaker(p,body.speaker,settings.talk??null).id;
+  const seat={scene:record.id,take:record.take,settings,...(speaker&&{speaker})};
   check();
   const entry=store.workflows.planStage(p,body.request,brief,seat,insideLinks);
   return reply(response,{id:entry.id},201);
@@ -59,7 +60,7 @@ export function sceneCrew(store,p,record,id){
   const groups=threads.map(({mission,tasks})=>({
     mission,items:tasks.flatMap(task=>suggestions(record.plan,task))
   })).filter(group=>group.items.length);
-  return {id,version:entry.version,settings,groups};
+  return {id,version:entry.version,settings,speaker:inside.speaker,groups};
 }
 
 // Reconstruct just the credited controls from an immutable build. That

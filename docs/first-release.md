@@ -437,6 +437,14 @@ A scene holds 1–12 shots at 24 fps, 3–240 frames each, up to 24 seconds tota
 
 On a host with movie rendering enabled, render a private MP4. **Start rough cut** creates one editable clip per camera shot using cumulative boundaries. Each clip includes the rendered dialogue. Add captions, music or effects there. **Source scene** returns to the saved cameras and exact takes. Save another version to keep the earlier edit. You can make a film without a game.
 
+### Bring a character into a playable movie
+
+In Workspace, open **Give an NPC a voice and memory**. Write or choose the character’s first line, refusal, earlier choice and return. Save a character, then select **Meet in a playable film**. Set two performers on Film stage and choose **Save and play**. You can also pick a recent two-person scene. Opening a saved conversation keeps the original film intact.
+
+From an existing scene, choose **Make it playable → Talk to a character**. **Write with the character crew** opens the writing workflow in another tab. Choose **Check for characters** to refresh the last twelve complete conversations. Review all four lines and use the one you want. Undo a replacement before typing over it. Choose an earlier conversation from its saved Workspace output.
+
+The source is the immutable character you saved. Later changes to a live NPC card leave this version intact. Line breaks are joined for the game. Editing the name or words pauses source credit. Changing which path opens keeps the credit. Only Studio keeps the link to the original. The downloaded choices and game contain the audience-facing lines.
+
 ### Return to a character in a playable scene
 
 Choose two performers on **Film stage**, save the scene, then open **Make it playable → Talk to a character**. The actor you control walks up to the other performer. Write a first meeting, a promise, a refusal and a different line for the second visit. **Try an example** fills empty fields. Keep both paths open, or choose a path that only opens when the player comes back. Save choices or build a private revision to keep the lines.

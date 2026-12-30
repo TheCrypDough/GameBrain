@@ -49,15 +49,22 @@ export async function serveFilmStage([,p,take,id,inside],tools){
   if(inside){
     if(record&&request.method==='POST'&&query.size===1&&query.get('crew')==='prepare')return inviteInside(tools,p,record);
     if(record&&request.method==='POST'&&!query.size)return buildInside(tools,p,record);
-    if(request.method!=='GET'||!record||query.size&&!(query.size===1&&(query.has('revision')||query.has('crew'))))
+    if(request.method!=='GET'||!record||query.size&&!(query.size===1&&(query.has('revision')||query.has('crew')||query.has('conversation')||query.get('cast')==='recent')))
       throw new StudioError('Open a saved Film stage scene.',404);
+    if(query.has('cast'))return reply(response,{rows:store.workflowOutputs.castChoices(p)});
     const team=query.has('crew')?sceneCrew(store,p,record,query.get('crew')):null;
     const previous=query.has('revision')?playRecord(store,p,record,query.get('revision')):null;
     const base='/studio/projects/'+p,url=base+'/actors/'+take+'/stage';
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self' blob:; img-src blob:; media-src 'self'");
     const pack=tools.webBuilds?{previous,media:sceneMaterials(record),recent:shots.interactive(p,take,id)}:null;
-    return page(response,tools.insidePage({base,url,record,pack,team:team??buildTeam(previous),settings:team?.settings??previous?.settings??firstPlay(record.plan)}));
+    const matching=query.get('conversation');
+    if(matching!==null&&(!matching||record.cast.length!==2))throw new StudioError('Choose a two-person scene first.',404);
+    const speaker=matching??team?.speaker??previous?.speaker;
+    const castChoices=record.cast.length===2?store.workflowOutputs.castChoices(p,speaker):[];
+    const settings=team?.settings??previous?.settings??firstPlay(record.plan);
+    if(matching)settings.talk={...castChoices[0].words,gate:'none'};
+    return page(response,tools.insidePage({base,url,record,pack,team:team??buildTeam(previous),settings,castChoices,speaker}));
   }
   let lead=record?.cast[0]??(take?shots.performer(p,take):shots.standIn('a'));
   if(request.method==='GET'){
@@ -90,7 +97,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     }
     let plan=record?.plan??coverage(false,lead.data.light);
     let panel='camera',team=null,start=null,standby=null;
-    let match=null,recent=null;
+    let match=null,recent=null,guest=null;
     let reference=id?shots.boardFor(p,id):null;
     if(!take&&!id&&query.has('board')&&query.size===1+Number(query.has('match'))){
       const initial=shots.fromBoard(p,query.get('board'));
@@ -100,6 +107,11 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       if(query.has('match')){
         ({lead,standby,plan,match}=shots.matched(p,reference,query.get('match')));
       }else standby=shots.standIn('b');
+    }else if(!take&&!id&&query.size===1&&query.has('conversation')){
+      guest=store.workflowOutputs.speaker(p,query.get('conversation'));
+      guest.scenes=shots.history(p,null,undefined,false,false,true).rows;
+      standby=shots.standIn('b');
+      plan=coverage(true,lead.data.light);
     }else if(!take&&!id&&query.size===1&&query.get('idea')==='1'){
       const {plan:initial,a,b,...hints}=stageStart(store.studioIdea(p),project.media);
       plan=initial;start=hints;
@@ -146,7 +158,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     const locations=store.landscapes.history(p).rows.map(row=>store.landscapes.open(p,row.id));
     if(plan.site&&!locations.some(v=>v.id===plan.site.id))locations.unshift(store.landscapes.open(p,plan.site.id));
     const sites=locations.map(({id,title,version,data})=>({id,title,version,site:siteFor({id,data})}));
-    return page(response,render({project,lead,record,reference,plan,panel,match,recent,
+    return page(response,render({project,lead,record,reference,plan,panel,match,recent,guest,
       script:reference?store.screenplays.dialogue(p,reference.board):null,
       plays:record&&reference?store.screenplays.stagePlays(p,reference.board,store.storyLab):null,team,models,start,standby,sites,
       recordable:!!libraryFiles?.retainRecording,

@@ -20,11 +20,34 @@ function branchEditor(settings,clock,e,side){
   </fieldset>`;
 }
 
-function conversationPanel(pair){
+function conversationPanel(pair,base,open){
   if(!pair)return '<p>To let the player talk to a character, add a second performer on Film stage and save a new scene.</p>';
-  return `<details class="ip-team" data-ip-visits>
+  return `<details class="ip-team" data-ip-visits${open?' open':''}>
     <summary>Talk to a character <span data-ip-cast></span></summary>
     <p>Give the other performer a line to remember. The player can return after a promise to hear what changed.</p>
+    <p><a href="${base}/workspace?job=characters" data-ip-write target="_blank" rel="noopener">Write with the character crew ↗</a></p>
+    <div class="ip-files">
+      <button type="button" data-ip-load-lines>Check for characters</button>
+      <span data-ip-found role="status"></span>
+    </div>
+    <div class="ip-read" data-ip-pick hidden>
+      <label>Recent conversations<select data-ip-candidate></select></label>
+      <details data-ip-inspect>
+        <summary>Read the four lines</summary>
+        <dl>
+          <dt>First meeting</dt><dd data-ip-greeting dir="auto"></dd>
+          <dt>You</dt><dd data-ip-choice dir="auto"></dd>
+          <dt>If pressed</dt><dd data-ip-fallback dir="auto"></dd>
+          <dt>Return visit</dt><dd data-ip-return dir="auto"></dd>
+        </dl>
+        <a data-ip-work target="_blank" rel="noopener">Open saved conversation ↗</a>
+      </details>
+      <div class="ip-files">
+        <button type="button" data-ip-use-words>Try these lines</button>
+        <button type="button" data-ip-restore-words hidden>Undo replacement</button>
+      </div>
+    </div>
+    <p data-ip-credited hidden><a data-ip-original target="_blank" rel="noopener"></a> <span data-ip-credit-state></span></p>
     <label class="ip-consent"><input type="checkbox" data-edit="speak">Include this conversation</label>
     <div class="ip-words" data-ip-words hidden>
       <button data-ip-example type="button">Try an example</button>
@@ -106,10 +129,10 @@ function packagePanel(base,url,scene,pack,e){
   </details>`;
 }
 
-export function insideContent({base,url,record,settings,pack,team},e){
+export function insideContent({base,url,record,settings,pack,team,castChoices=[],speaker},e){
   const {id,cast,plan}=record;
   const clock=stageTime(plan);
-  const spec={source:url,base,figures:cast.map(r=>r.data),plan,settings,team};
+  const spec={source:url,base,figures:cast.map(r=>r.data),plan,settings,team,castChoices,speaker};
   return `<section class="ip ip-studio" data-ip-editor data-ip="${e(JSON.stringify(spec))}">
     <header class="ip-top">
       <div><a href="${url}/${id}">← Film stage · Scene ${record.number}</a>
@@ -148,7 +171,7 @@ export function insideContent({base,url,record,settings,pack,team},e){
           <label>Fine tune · frame <output data-ip-at></output><input aria-label="Handoff frame" type="range" min="0" max="${clock.frames-1}" data-edit="at" value="${settings.at}"></label>
           <label>Ask the player<input data-edit="question" maxlength="100" required value="${e(settings.question)}"></label>
         </fieldset>
-        ${conversationPanel(cast.length===2)}
+        ${conversationPanel(cast.length===2,base,!!settings.talk)}
         <p>Each mark leads to a reaction, then a shot or a run of shots. Choose End here to finish on the reaction.</p>
         <p data-ip-animated hidden>Imported actors use their own motion when they move. Reaction choices apply to Studio performers.</p>
         ${sides.map(side=>branchEditor(settings,clock,e,side)).join('')}
