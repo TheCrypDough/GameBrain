@@ -1,5 +1,6 @@
 import {StudioError,choice} from '../studio-fields.mjs';
 import {saveBeatDraft} from './outline-beat.mjs';
+import {createBookEditions} from './book-editions.mjs';
 import {createOutlines} from './outline-store.mjs';
 import {createContinuity} from './continuity.mjs';
 import {traceConsequences} from './consequences.mjs';
@@ -225,5 +226,6 @@ export function createManuscript(db,write,project,insertProject){
     chapterMap(p,query){project(p);return chapterMap(db,p,query)},
     workFromApproval(p,id){project(p);return workFromApproval(db,p,requireUuid(id))}
   };
+  book.editions=createBookEditions(db,write,book);
   return book;
 }

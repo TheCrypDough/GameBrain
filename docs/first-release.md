@@ -6521,7 +6521,18 @@ After saving a chapter, open **Manuscript → Reading copy**. Enter a title and 
 
 Choose **Preview reading copy** and open a chapter to check the text. **Change selection** brings back the order and versions you just saw. Download **EPUB** for a reading app or **HTML** for a self-contained browser copy with contents, larger text, night mode and print styles. Use the browser’s print dialog to save a PDF. A new draft saved elsewhere cannot replace a reviewed version in a download.
 
-This selection lasts through preview. Keep the file if you want to read it later. A copy can include up to 300 chapters and 3 million characters. It includes the title, language, optional byline, selected chapter titles and all their text, including any notes typed into the prose. Anyone holding the file can read it. Nothing is sent to a model or uploaded to Discover. [Format tests](../test/reading-copy.test.mjs) inspect the EPUB archive and check that unrelated text stays out.
+You can download directly or keep a private edition in Studio. A copy can include up to 300 chapters and 3 million characters. It includes the title, language, optional byline, selected chapter titles and all their text, including any notes typed into the prose. Anyone holding the file can read it. Nothing is sent to a model or uploaded to Discover. [Format tests](../test/reading-copy.test.mjs) inspect the EPUB archive and check that unrelated text stays out.
+
+### Keep and compare book editions
+
+At preview choose **Save private edition**. This keeps the exact title, byline, language and ordered chapter versions you checked. An identical save returns to the same edition. No author name is filled in for you. Saving a book never approves an adaptation, publishes to Discover or starts a model.
+
+* Reopen an edition from **Manuscript → Reading copy → Saved editions**. A newer chapter draft appears as an option to compare. The saved text stays put.
+* Choose **Make another edition**. Change the order, version or book details and preview it before saving. The original stays on the shelf.
+* Use **Compare with** to check the two orders. Choose **First change** and **Next change** to step through revisions, moves and additions. Open **Omitted chapters** for removals or **See the other side** to reverse the comparison. **Compare with v…** opens the exact pair of chapter drafts.
+* Download EPUB or HTML from either edition. These files contain your chosen book details and prose. Studio’s version labels, proposal history and notes outside the prose stay private.
+
+Schema 255 adds a private table for saved editions. Existing chapters and approvals keep their original versions. Before upgrading an existing Studio, keep a backup of the database and matching managed assets. Restore that pair with the previous build for rollback.
 
 ## Story lab
 

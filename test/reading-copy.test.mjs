@@ -1,4 +1,8 @@
 import {test} from 'node:test';
+import {DatabaseSync} from 'node:sqlite';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import {createHash,randomUUID as uuid} from 'node:crypto';
 import {promisify} from 'node:util';
@@ -109,4 +113,54 @@ test('EPUB begins with uncompressed mimetype, then a local book navigable in the
   assert.doesNotMatch(rtl,/dc:creator/);
   assert.match(rtl,/page-progression-direction="rtl"/);
   assert.match(readingHtml(anonymous),/lang="he" dir="rtl"/);
+});
+
+test('private editions keep the reviewed versions and compare by chapter, including insertions, after a restart',async t=>{
+  const location=await mkdtemp(join(tmpdir(),'gb-editions-'));
+  const path=join(location,'studio.sqlite');
+  let store=openStudio(path);
+  t.after(async()=>{store.close();await rm(location,{recursive:true,force:true});});
+  const project={title:'Working title',description:'Hidden note',creator:'Studio',media:'content'};
+  const p=store.createProject(project),q=store.createProject(project);
+  const write=(title,body,previous=null)=>store.manuscript.save(p,chapter(title,body,previous));
+  const a=write('Before','A long wait.'),b=write('After','The change.'),c=write('Elsewhere','A promise.');
+  store.close();
+  const old=new DatabaseSync(path);
+  try{old.exec('DROP TABLE book_edition; PRAGMA user_version=254;');}finally{old.close();}
+  store=openStudio(path);
+  const {manuscript:book}=store,{editions}=book;
+  assert.deepEqual(editions.list(p),[]);
+  const preview=(ids,title=base.title)=>{
+    const form={...base,title,selection:JSON.stringify(ids)};
+    return {...form,review:readingCopy(book,p,form).review};
+  };
+  const first=preview([a.id,b.id]);
+  assert.throws(()=>editions.keep(p,{...first,byline:'Another name'}),status(409));
+  assert.throws(()=>editions.keep(q,first),status(404));
+  const id=editions.keep(p,first);
+  assert.equal(editions.keep(p,first),id);
+  const a2=write('Night','Silence.',a.id);
+  const added=editions.keep(p,preview([c.id,a2.id,b.id]));
+  const second=editions.keep(p,preview([b.id,a.id],'Morning'));
+  assert.equal(editions.list(p).length,3);
+  assert.deepEqual(editions.list(q),[]);
+  assert.throws(()=>editions.open(q,id),status(404));
+  assert.throws(()=>editions.open(p,id,id),status(400));
+  assert.throws(()=>editions.open(p,id,uuid()),status(404));
+  store.close();
+  store=openStudio(path);
+  const saved=store.manuscript.editions;
+  const original=saved.open(p,id);
+  assert.equal(original.edition.entries[0].latest.id,a2.id);
+  assert.equal(original.copy.review,first.review);
+  assert.equal(original.copy.chapters[0].body,'A long wait.');
+  const {edition}=saved.open(p,added,id);
+  assert.deepEqual(edition.entries.map(x=>x.labels),[['Added'],['Rewritten','Chapter changed'],[]]);
+  const compared=saved.open(p,second,added);
+  assert.deepEqual(compared.edition.entries.map(x=>x.labels),[['Moved'],['Moved','Rewritten','Chapter changed']]);
+  assert.deepEqual(compared.edition.against.omitted.map(x=>x.revision),[c.id]);
+  assert.deepEqual(compared.edition.against.changed,['title']);
+  assert.equal(store.manuscript.open(p,a.id).accepted,null);
+  assert.equal(store.catalog().length,0);
+  assert.doesNotMatch(readingHtml(original.copy),/Silence|Hidden note|A promise/);
 });
