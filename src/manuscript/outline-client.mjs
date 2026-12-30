@@ -1,3 +1,4 @@
+import {coachMoment} from '../workspace/guide-settings.mjs';
 import {requestId} from '../studio-request.mjs';
 import {checkOrder,compareOrder} from './outline-order.mjs';
 
@@ -13,6 +14,23 @@ const savedKeys=new Set(current?.steps.map(s=>s.key));
 const blank=()=>({key:requestId(),title:'',detail:'',revision:null,needs:null});
 let steps=current?.steps??[blank()],index=0,dirty=false,sending=false,previous;
 const active=()=>steps[index];
+coachMoment(panel,()=>{
+  const first=steps.findIndex(step=>step.key===active().needs);
+  const mark='Beat '+(index+1)+' of '+steps.length;
+  if(first>index){
+    return {role:'narrative-continuity-specialist',mark:mark+' · Setup in beat '+(first+1),
+      hint:'The reader sees the result before its setup. If that’s intentional, leave a question they can recognize when the answer arrives.',
+      question:'How do I test whether this reads as a deliberate mystery or a missing cause? Give me one test for each order.'};
+  }
+  const issues=checkOrder(steps,links,field('medium').value)[index].length;
+  if(issues)return {role:'narrative-continuity-specialist',mark:mark+' · '+issues+' continuity '+(issues===1?'check':'checks'),
+    hint:'Open the flagged reference. Check what the viewpoint character can know here before revising the beat or moving a chapter.',
+    question:'Help me check the viewpoint, the order of clues and the chapter version before I change this beat.'};
+  return {role:'storyline-specialist',mark:mark+(first<0?'':' · Setup in beat '+(first+1)),
+    hint:first<0?'Identify the decision that changes what can happen next. Try an alternate order before settling on this one.':
+      'Read the two beats together, then hide the setup. Which action no longer makes sense?',
+    question:'Give me a short exercise to test whether this beat follows from character motivation and changes a later payoff.'};
+});
 const label=step=>step.title.trim()||'Untitled beat';
 function node(tag,value,where){
   const element=document.createElement(tag);

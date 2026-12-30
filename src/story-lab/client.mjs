@@ -4,7 +4,8 @@ import {movieControls} from './movie-client.mjs';
 import {filmControls} from '../film-print/controls.mjs';
 import {publicScene,sceneFields,storyChecks} from './scene.mjs';
 import {compareCues} from './compare.mjs';
-import {begin,skip,tick} from './rehearsal.mjs';
+import {coachMoment} from '../workspace/guide-settings.mjs';
+import {begin,skip,tick,fps} from './rehearsal.mjs';
 
 const lab=document.querySelector('[data-lab]');
 const initial=JSON.parse(lab.dataset.lab),form=lab.querySelector('[data-scene-form]');
@@ -13,12 +14,44 @@ const theater=lab.querySelector('[data-theater]');
 const staging=lab.querySelector('[data-stage-form]');
 if(staging)setupCamera(staging);
 const makeSet=initial?.set?(await import('../rooms/story-stage.mjs')).stageWalk:null;
-let preview;
+let preview,rehearsed,pending=false;
+coachMoment(lab,()=>{
+  if(pending||(!rehearsed&&form)){
+    return {role:'narrative-systems-designer',mark:'Scene draft · before rehearsal',
+      hint:'Try changes to bring the draft into the player. Compare the clue after watching with the reminder after Skip.',
+      question:'How can I test a change to the motive all the way through a clue, a skipped opening and two different consequences?'};
+  }
+  if(!rehearsed||theater.hidden)return;
+  const {reveal,handoff,reaction}=rehearsed;
+  const state=preview.position();
+  if(state?.branch){
+    const side=state.branch==='left'?'A':'B';
+    const path=state.mode==='film'?'Film':state.skipped?'After Skip':'Played';
+    return {role:'narrative-continuity-specialist',
+      mark:path+' · Path '+side+' at F'+state.frame+' · Payoff at F'+(handoff+reaction)+' · '+fps+' fps',
+      hint:'Replay the other path. Look for one lasting change caused by the decision, even if both paths reach the same place.',
+      question:'Suggest a playtest for whether the later consequence feels earned and players remember what caused it.'};
+  }
+  if(state?.skipped){
+    return {role:'playability-specialist',mark:'After Skip · Control at F'+handoff+' · '+fps+' fps',
+      hint:'Cover the choice buttons. Can a new player tell what just happened and what they can do, without being told which choice to make?',
+      question:'Give me a short test for whether the clue and recovery line explain the stakes without giving away the choice.'};
+  }
+  const frames=handoff-reveal;
+  return {role:frames<fps?'input-and-readability-specialist':'playable-film-assembly-specialist',
+    mark:'Clue at F'+reveal+' · Control at F'+handoff+' · '+fps+' fps',
+    hint:'The clue has '+frames+' frame'+(frames===1?'':'s')+' before control. '+(frames<fps?
+      'That’s under one second. Try showing it earlier, then check without sound.':
+      'Compare watching and skipping. Both should leave the player able to act.'),
+    question:'How can I test clue timing on a small screen and make the handoff feel deliberate on both routes?'};
+});
 function show(scene,pose){
   theater.hidden=false;
   lab.querySelector('[data-empty]').hidden=true;
   preview??=player(theater,makeSet,{signalRoom});
   preview.setup(scene,pose);
+  rehearsed=scene;
+  pending=false;
 }
 if(initial&&!theater.hidden)show(initial);
 const rehearsal=lab.querySelector('[data-rehearse-control]');
@@ -56,6 +89,7 @@ if(form){
     if(section)section.open=true;
   },true);
   form.addEventListener('input',()=>{
+    pending=true;
     describe();
     notice.textContent='Draft changed. Choose Try changes to update the rehearsal.';
   });

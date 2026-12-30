@@ -141,6 +141,13 @@ test('plan, reorder, fork and compare on a phone, then preview only the selected
     await el('up').tap();
     await el('up').tap();
     assert.match(await el('warning').innerText(),/Two knocks/);
+    await page.locator('.gb-coach').tap();
+    const coach=page.locator('.gb-moment');
+    assert.match(await coach.innerText(),/Beat 1 of 3 · Setup in beat 2/);
+    await coach.locator('button').tap();
+    assert.equal(await page.locator('.gb-specialist select').inputValue(),'@narrative-continuity-specialist');
+    assert.doesNotMatch(await page.locator('.gb-specialist textarea').inputValue(),/Two knocks|Private hunch|shore/);
+    await page.keyboard.press('Escape');
     await el('undo').tap();
     await el('position').selectOption('2');
     assert.equal(await el('warning').innerText(),'');

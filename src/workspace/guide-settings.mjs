@@ -19,6 +19,16 @@ export function playSettings(root,data,options,groups,observe){
   });
 }
 
+// Each editor describes the exact moment when Guide opens. Only fixed
+// craft advice and the timing or counts shown in the Guide may enter a
+// draft. Keep prose, project labels, hidden state and IDs in the editor.
+export function coachMoment(root,read){
+  root.dataset.guideMoment='';
+  root.addEventListener('gamebrain:read-moment',event=>{
+    event.detail.offer(read());
+  });
+}
+
 export function offerSettings(root,read){
   root.dataset.guideChoices='';
   root.addEventListener('gamebrain:pick-settings',event=>{

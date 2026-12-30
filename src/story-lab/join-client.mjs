@@ -1,3 +1,4 @@
+import {coachMoment} from '../workspace/guide-settings.mjs';
 import {movieControls} from './movie-client.mjs';
 
 const root=document.querySelector('[data-join]');
@@ -33,6 +34,26 @@ if(review){
   const warning=review.querySelector('[data-join-error]');
   const steps=all('[data-join-step]');
   let active=0,skipped=false;
+  coachMoment(root,()=>{
+    if(review.hidden||warning.textContent)return;
+    const frame=range.valueAsNumber;
+    if(active===0){
+      const atControl=frame===Number(range.max);
+      return {role:skipped?'playability-specialist':'playable-film-assembly-specialist',
+        mark:(skipped?'After Skip':atControl?'After watching':'Opening')+' · Source F'+frame+' · 24 fps',
+        hint:skipped?'Try the same choice after watching. The reminder should restore the stakes without hinting at a better path.':
+          'Check the last frame before each branch. Look for matching eye direction, then try the cut with sound in the saved movie.',
+        question:skipped?'How can I compare what players understand after Skip and after watching, before they pick a path?':
+          'Give me a quick continuity check for a shared opening that cuts to two separately filmed paths.'};
+    }
+    const payoff=Number(buttons[active].dataset.payoff);
+    return {role:frame<payoff?'editor':'continuity-editor',
+      mark:'Path '+(active===1?'A':'B')+' · Source F'+frame+' · Payoff at F'+payoff+' · 24 fps',
+      hint:frame<payoff?'Step through the reaction. Try finding the first frame where you can read the decision without the caption.':
+        'Compare the other ending. In each, identify the visual detail that traces back to the player’s choice.',
+      question:frame<payoff?'How can I test if the reaction lasts long enough to register before the payoff?':
+        'How do I check that the two endings reflect distinct decisions while keeping the shared opening consistent?'};
+  });
   function seek(){
     const clip=clips[active];
     if(clip.error){

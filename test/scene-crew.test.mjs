@@ -542,6 +542,12 @@ test('film a choice on a phone with a local first cut or just the selected branc
   assert.equal(await field('picture3').inputValue(),scene.leftLater);
   assert.equal(await field('frames1').inputValue(),String(scene.handoff));
   await field('picture2').fill('The hands meet in the doorway.');
+  await q('.gb-coach').tap();
+  assert.match(await q('.gb-moment strong').textContent(),/Shot 2 · Timeline F\d+ · 1 of \d+ frames at 24 fps/);
+  await q('.gb-moment button').tap();
+  assert.equal(await q('.gb-specialist select').inputValue(),'@editor');
+  assert.doesNotMatch(await q('.gb-specialist textarea').inputValue(),/doorway/);
+  await page.keyboard.press('Escape');
   await q('[data-choice-start]').tap();
   assert.equal(await field('picture2').inputValue(),'The hands meet in the doorway.');
   await q('[data-short-form] [type=submit]').tap();

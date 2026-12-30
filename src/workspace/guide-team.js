@@ -82,6 +82,43 @@ function guideTeam({people,jobs,checks},base,study){
     wrap.append(summary);
     panel.querySelector('.gb-page').before(wrap);
     study(panel);
+    const spot=node('section');
+    spot.hidden=true;spot.className='gb-moment';
+    wrap.before(spot);
+    function recommend(cue){
+      const person=index.get('@'+cue?.role);
+      if(!person)return;
+      const mark=node('strong',cue.mark);
+      const ask=node('button','Draft with '+person.title);
+      ask.type='button';
+      const result=node('small');
+      result.setAttribute('aria-live','polite');
+      const line=cue.mark+'. '+cue.question;
+      ask.onclick=()=>{
+        create();
+        const current=edited?question.value:'';
+        const draft=!current.trim()?line:current.split('\n').includes(line)?current:current+(current.endsWith('\n')?'':'\n')+line;
+        if(draft.length>question.maxLength){
+          result.textContent='Your draft is unchanged. Free '+(draft.length-question.maxLength)+' characters to add this question.';
+          return;
+        }
+        question.value=draft;question.setCustomValidity('');
+        edited=true;manual=true;
+        options(true,person.key);
+
+        result.textContent='';
+        previous.hidden=true;
+        wrap.open=true;
+        question.focus();
+      };
+      spot.replaceChildren(mark,node('p',cue.hint),ask,result);
+      spot.hidden=false;
+    }
+    main.addEventListener('gamebrain:guide',()=>{
+      spot.hidden=true;
+      main.querySelector('[data-guide-moment]')?.dispatchEvent(
+        new CustomEvent('gamebrain:read-moment',{detail:{offer:recommend}}));
+    });
     const search=panel.querySelector('.gb-ask input');
     let topic,title,form,select,question,chosen,suggestions,previous,purpose,work,settings,meter;
     let manual=false,edited=false;
@@ -118,8 +155,8 @@ function guideTeam({people,jobs,checks},base,study){
       count();
       chosen.textContent=target.group+' · '+target.check;
     }
-    function options(keep){
-      const last=select.value;
+    function options(keep,last=select.value){
+
       const ids=rank(edited?question.value:'',title,topic);
       const top=node('optgroup');top.label='Suggested here';
       for(const id of ids){

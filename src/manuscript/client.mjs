@@ -1,3 +1,4 @@
+import {coachMoment} from '../workspace/guide-settings.mjs';
 import {chooseReplacement} from './rework-client.mjs';
 import {scenePanel} from './crew-client.mjs';
 import {changeText,openText} from './file-client.mjs';
@@ -6,6 +7,19 @@ const desk=document.querySelector('[data-manuscript]');
 const area=desk.querySelector('textarea[name=body], [data-body]');
 const adapt=desk.querySelector('[data-adapt]');
 const wordCount=desk.querySelector('[data-count]');
+coachMoment(desk,()=>{
+  const count=text=>text.match(/\S+/gu)?.length||0;
+  const selected=count(area.value.slice(area.selectionStart,area.selectionEnd));
+  if(selected)return {role:'character-development-specialist',mark:'Selection · '+selected+(selected===1?' word':' words'),
+    hint:'Read the selection aloud. Mark the word that reveals whose eyes we see through. The question includes only the word count.',
+    question:'Give me a read-aloud test for character voice and point of view that I can run privately on my selection.'};
+  const total=count(area.value);
+  return {role:'prose-writer',mark:total?'Chapter · '+total+(total===1?' word':' words'):'Blank page',
+    hint:total?'Pick a turning point. Read the sentence before it and the one after it. What can the character do now that they couldn’t do before?':
+      'Give someone a small, urgent want. Write the first action they take when something stands in their way.',
+    question:total?'Suggest a revision exercise for finding the strongest turn in my chapter without seeing the text.':
+      'Teach me a five-minute exercise for turning a character’s immediate want into a first paragraph.'};
+});
 const range=/^#words-(\d{1,5})-(\d{1,5})$/u.exec(location.hash);
 if(range&&area.hasAttribute('data-body')){
   const start=Number(range[1]),end=Number(range[2]);
