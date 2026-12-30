@@ -4,20 +4,17 @@ import {stageStyles} from '../figure/stage-style.mjs';
 
 // Only the editor's named controls are kept with a report. Raw art,
 // recordings, notes, reference IDs and private script text stay in place.
-export function settingsFor(db,item){
-  const {kind,versionId}=item;
+export function settingsFor(kind,input){
   if(kind==='level'){
-    const row=db.prepare('SELECT genre,settings FROM level_take WHERE project_id=? AND id=?').get(item.project,versionId);
-    const data=JSON.parse(row.settings);
-    const values={'Level type':row.genre};
-    for(const [field,[label,options]] of Object.entries(levelKind(row.genre).options)){
+    const {genre,data}=input;
+    const values={'Level type':genre};
+    for(const [field,[label,options]] of Object.entries(levelKind(genre).options)){
       if(options.includes(data[field]))values[label]=String(data[field]);
     }
     return values;
   }
   if(kind==='drawing'){
-    const raw=db.prepare('SELECT drawing FROM cel_version WHERE project_id=? AND id=?').get(item.project,versionId);
-    const clip=JSON.parse(raw.drawing);
+    const clip=input;
     const values={Canvas:clip.size,Speed:clip.fps+' fps',Drawings:String(clip.poses.length),
       Background:clip.transparent?'Transparent':'Solid',Backdrop:clip.back.length+' strokes'};
     clip.poses.forEach((pose,i)=>{
@@ -25,9 +22,7 @@ export function settingsFor(db,item){
     });
     return values;
   }
-  const raw=db.prepare(`SELECT s.settings FROM performance_scene s JOIN figure_take a ON a.id=s.take
-    WHERE a.project_id=? AND s.id=?`).get(item.project,versionId);
-  const plan=JSON.parse(raw.settings);
+  const plan=input;
   const style=value=>value?[stageStyles[value.source]??'Project look',value.mix+'%',...(value.step?[24/value.step+' poses/s']:[])].join(' · '):'Original';
   const values={Frame:formats[plan.format][0],Set:sets[plan.set],Light:lights[plan.light],
     Staging:marks[plan.marks],Finish:style(plan.style),Shots:String(plan.shots.length)};

@@ -981,7 +981,18 @@ try{
   draw=preview({figures:partner?[lead.data,partner.data]:[lead.data],plan},canvas,.75);
 }catch{disableMonitor();}
 if(setup.rehearsal)lines.selectLine(setup.rehearsal.slot);
-tab(setup.panel);strip();paint(true);root.inert=false;
+tab(setup.panel);strip();paint(true);
+const variation=root.querySelector('[data-try-change]');
+if(variation){
+  const {index,key,value}=JSON.parse(variation.dataset.tryChange);
+  change(next=>{
+    if(index!==undefined){
+      next.frame=clock.shots[index].start;
+      next.plan.shots[index][key]=value;
+    }else next.plan[key]=value;
+  });
+}
+root.inert=false;
 if(id&&location.hash==='#direction-crew'&&el('team')){
   el('team').open=true;
   el('team').scrollIntoView({block:'start'});

@@ -5968,6 +5968,8 @@ Open one piece and choose a starter. An editor can open with a camera setup, dra
 
 In **Compare two saves**, select **Before** and **Now**. Choose **Both** to inspect them together or **Expand** to work with more room. **Wipe** slides one picture over the other when the proportions match. The life sim’s responsive room view uses side by side comparison. Drag the timeline, play or step one frame at a time. The faster frame rate sets the shared clock. The shorter version holds its last frame. **Match progress** aligns the first and last frames when the timings differ.
 
+Choose **Try one setting from Before** to borrow a camera angle, drawing hold or game rule. The menu shows the current value followed by the one you can try. The editor opens **Now** with this single change ready to preview. Scenes match by shot position, drawings by pose position, and levels by game type. Save to keep a new version. Back to comparison leaves the originals intact.
+
 The comparison shows silent 3D staging and body language, cel animation and level layouts. Follow a title to the original editor for lip sync, sound or live gameplay. Named settings appear below the pictures. Compare shots and drawings by their position in each version. Recording a test of a specific save keeps that version with the observation even after the next edit.
 
 Schema 251 adds links to saved scenes, drawings and levels. Back up Studio and its managed assets before updating. An older client needs its matching backup.

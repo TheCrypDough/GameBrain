@@ -50,16 +50,17 @@ async function pictures(t){
       (body,token)=>filmStage.firstScene(p,null,body,token));
     return latest();
   };
-  const level=genre=>{
+  const level=(genre,settings={})=>{
     const {data}=fromPiece(store,p,piece.id,'levels',genre);
     data.title='Private level';
+    Object.assign(data,settings);
     work.keep(p,'level',{production:piece.id,previous:null,workflow:null,id:uuid(),copied:null,sources:[],data},
       (body,token)=>levels.save(p,body,token));
     return latest();
   };
   const path='/studio/projects/'+p+'/production/'+plan.id+'/'+piece.id;
   const link=(a,b)=>origin+path+'?compare='+a.id+'&with='+b.id+'#compare-saves';
-  return {p,other,work,piece,otherPiece,path,link,send,origin,accessKey,scene,level,drawing};
+  return {store,p,other,work,piece,otherPiece,path,link,send,origin,accessKey,scene,level,drawing};
 }
 
 test('picture previews only expose the linked visual version within the selected plan',async t=>{
@@ -162,5 +163,82 @@ test('compare motion by time or progress and inspect six maps on a phone',{skip:
   assert.match((await labels())[1],/unavailable/);
   assert.equal(await at('scrub').getAttribute('max'),'7');
   assert.equal(work.list(p,piece.id).rows.length,10);
+  assert.deepEqual(errors,[]);
+});
+
+test('trial links resolve only eligible controls on a specific pair, source and active piece',async t=>{
+  const {p,piece,work,send,otherPiece,level,drawing}=await pictures(t);
+  const before=level('quest',{theme:'Neon',first:'Trust the captain'});
+  const now=level('quest',{theme:'Harvest',first:'Hide the key'});
+  const token=[piece.id,before.id,now.id,'theme'].join('.');
+  const url=now.href+'?trySetting='+token;
+  assert.equal((await send(url)).status,200);
+  for(const link of [url+'&trySetting='+token,url+'&idea=1',url.replace('theme','first'),
+    url.replace('theme','__proto__'),url.replace(piece.id,otherPiece.id),url.replace(now.href,before.href),
+    url.replace(before.id,level('scroll').id),url.replace(before.id,drawing('Look',10,4).id)]){
+    assert.ok([400,404].includes((await send(link)).status),link);
+  }
+  const {alternatives}=work.pair(p,piece.id,before.id,now.id);
+  assert.deepEqual(alternatives.map(o=>[o.label,o.was,o.now]),[['Landscape','Neon','Harvest']]);
+  assert.doesNotMatch(JSON.stringify(alternatives),/captain|the key/iu);
+});
+
+test('one chosen change previews in the actual editor and keeps both originals on save',{skip:!chrome,timeout:80000},async t=>{
+  const {store,p,work,piece,link,origin,accessKey,scene,level,drawing}=await pictures(t);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  ui.setDefaultTimeout(9000);
+  const errors=[],el=s=>ui.locator(s);
+  ui.on('pageerror',e=>errors.push(e.message));
+  const ledger=()=>work.list(p,piece.id).rows;
+  await ui.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  async function start(a,b,key){
+    await ui.goto(link(a,b));
+    const field=el('[data-try-form] select');
+    await field.selectOption([piece.id,a.id,b.id,key].join('.'));
+    await el('[data-try-form] button').tap();
+    await ui.waitForURL(u=>u.pathname===b.href&&u.searchParams.has('trySetting'));
+    await el('[data-try-change]').waitFor();
+    assert.equal(await el('[data-try-change] a').getAttribute('href'),link(a,b).slice(origin.length));
+    assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  async function keep(selector){
+    const [now,before]=ledger();
+    await el(selector).tap();
+    await ui.waitForURL(u=>!u.searchParams.has('trySetting')&&u.pathname!==now.href);
+    const [change,two,one]=ledger();
+    assert.equal(change.href,new URL(ui.url()).pathname);
+    assert.deepEqual([two,one],[now,before]);
+    return change;
+  }
+  const initial=drawing('Slow reveal',8,3),last=drawing('New ink',24,5);
+  await start(initial,last,'hold-2');
+  const saved=await keep('[data-cel="save"]');
+  const original=store.cels.open(p,last.versionId).clip;
+  const revised=store.cels.open(p,saved.versionId).clip;
+  assert.deepEqual(revised.poses.map(row=>row.hold),[5,5,3,5]);
+  original.poses[2].hold=3;
+  assert.deepEqual(revised,original);
+  const sunset=scene('Last light','amber'),blue=scene('Pier at night','frost');
+  await start(sunset,blue,'light');
+  const sceneChange=await keep('[data-fs-save]');
+  const read=r=>store.filmStage.open(p,r.href.split('/').at(-3),r.versionId);
+  assert.equal(read(blue).plan.light,'frost');
+  assert.deepEqual(read(sceneChange).plan,{...read(blue).plan,light:'amber'});
+  assert.deepEqual(read(sceneChange).cast,read(blue).cast);
+  for(const [genre,key,old,value] of [
+    ['scroll','theme','Moonrise','Rainforest'],['stealth','pace',1,2],['shooter','fov',55,85],
+    ['life','home','Loft','Garden'],['quest','theme','Snow','Verdant'],['voxel','biome','Valley','Snow']
+  ]){
+    const a=level(genre,{[key]:old,title:'Before'}),b=level(genre,{[key]:value,title:'Newest'});
+    await start(a,b,key);
+    const item=await keep('[data-lv-save]');
+    const base=store.levels.open(p,b.versionId).data;
+    assert.equal(base[key],value);
+    assert.deepEqual(store.levels.open(p,item.versionId).data,{...base,[key]:old});
+  }
+  assert.equal(ledger().length,24);
+  assert.equal(store.missions.list(p,1).length,0);
   assert.deepEqual(errors,[]);
 });

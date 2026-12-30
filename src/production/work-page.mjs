@@ -1,3 +1,4 @@
+import {borrowNotice} from './borrow.mjs';
 import {compareSaves} from './compare-work.mjs';
 
 // Include the source only on an explicit save. This control never appears
@@ -5,7 +6,8 @@ import {compareSaves} from './compare-work.mjs';
 export function keepWithPiece(back,e){
   if(!back)return '';
   return `<div class="pp-remember" data-piece-origin>
-    <a href="${e(back.link)}">← Production plan v${back.version}</a>
+    ${borrowNotice(back,e)}
+    ${back.trial?'':`<a href="${e(back.link)}">← Production plan v${back.version}</a>`}
     ${back.piece?`<label><input type="checkbox" checked data-keep-piece value="${e(back.piece)}">Keep this save with the piece</label>`:
       '<small>The piece moved to a linked project. New saves here stay separate.</small>'}
   </div>`;

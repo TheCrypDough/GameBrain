@@ -65,7 +65,7 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
       sources:selected?plans.sources(owner,selected.id):null,
       retests:selected?plans.retests(owner,selected):null,
       work:selected?plans.work.list(owner,selected.id,before):null,
-      comparison:pair?plans.work.compare(owner,selected.id,query.get('compare'),query.get('with')):null,
+      ...(pair?plans.work.pair(owner,selected.id,query.get('compare'),query.get('with')):{comparison:null}),
       feedback:selected?plans.feedback(owner,selected,thread):null,
       active:selected?.project?store.project(selected.project):project,
       editor:edit?{id:randomUUID(),parent:null,...(saved?draft(saved):plans.start(owner))}:null}));

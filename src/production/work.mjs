@@ -1,3 +1,4 @@
+import {offers} from './borrow.mjs';
 import {settingsFor} from './work-settings.mjs';
 import {playKinds} from './plan.mjs';
 import {randomUUID} from 'node:crypto';
@@ -73,12 +74,23 @@ export function pieceWork(db,write,{row,id,startingPiece}){
       return result;
     });
   }
-  function back(target,kind,key){
+  function back(target,kind,key,trial=null){
     if(!key)return null;
     if(!Object.hasOwn(sources,kind))throw new Error('Unsupported editor.');
     const item=db.prepare(`SELECT w.output_id AS piece,p.project_id AS owner,p.id AS plan,p.version,
       coalesce(c.project_id,p.project_id) AS target`+joined+
       ' LEFT JOIN production_project c ON c.lineage=o.lineage WHERE w.project_id=? AND w.'+kind+'=?').get(target,key);
+    if(trial!==null){
+      const invalid=()=>{throw new StudioError('Open a setting from these two saves on the active piece.',404);};
+      if(!item||item.target!==target)invalid();
+      const [piece,from,to,setting,...extra]=trial.split('.');
+      if(!setting||extra.length)invalid();
+      const {comparison,alternatives}=pair(item.owner,piece,from,to);
+      const choice=alternatives.find(entry=>entry.id===setting);
+      if(!choice||comparison[1].kind!==kind||comparison[1].versionId!==key||comparison[1].project!==target)invalid();
+      const {link,selected}=startingPiece(target,piece);
+      return {piece,version:selected.version,link,trial:{...choice,link:link+'?compare='+from+'&with='+to+'#compare-saves'}};
+    }
     if(!item)return null;
     return {piece:item.target===target?item.piece:null,version:item.version,
       link:'/studio/projects/'+item.owner+'/production/'+item.plan+'/'+item.piece};
@@ -101,7 +113,10 @@ export function pieceWork(db,write,{row,id,startingPiece}){
   }
   function evidence(owner,chosen,link){
     const saved=describe(resolve(owner,chosen,link));
-    return {...saved,settings:settingsFor(db,saved),label:saved.title===saved.label?saved.title:saved.title+' · '+saved.label};
+    return summary(saved,controls(saved));
+  }
+  function summary(saved,input){
+    return {...saved,settings:settingsFor(saved.kind,input),label:saved.title===saved.label?saved.title:saved.title+' · '+saved.label};
   }
   function compare(owner,key,first,second){
     const chosen=row(owner,key);
@@ -111,5 +126,24 @@ export function pieceWork(db,write,{row,id,startingPiece}){
     const found=resolve(owner,row(owner,key),link);
     return {...describe(found),take:found.take};
   }
-  return {list,keep,back,evidence,compare,source};
+  function pair(owner,key,from,to){
+    const selected=row(owner,key);
+    const records=[from,to].map(link=>describe(resolve(owner,selected,link)));
+    const inputs=records.map(controls);
+    const comparison=records.map((saved,i)=>summary(saved,inputs[i]));
+    const [a,b]=comparison;
+    const alternatives=a.kind!==b.kind||a.id===b.id||b.project!==(selected.project??owner)?[]:
+      offers(b.kind,...inputs);
+    return {comparison,alternatives};
+  }
+  function controls({kind,project,versionId}){
+    if(kind==='level'){
+      const {genre,settings}=db.prepare('SELECT genre,settings FROM level_take WHERE project_id=? AND id=?').get(project,versionId);
+      return {genre,data:JSON.parse(settings)};
+    }
+    const sql=kind==='drawing'?'SELECT drawing AS settings FROM cel_version WHERE project_id=? AND id=?':
+      'SELECT s.settings FROM performance_scene s JOIN figure_take a ON a.id=s.take WHERE a.project_id=? AND s.id=?';
+    return JSON.parse(db.prepare(sql).get(project,versionId).settings);
+  }
+  return {list,keep,back,evidence,compare,source,pair};
 }

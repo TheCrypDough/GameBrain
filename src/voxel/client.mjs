@@ -87,4 +87,9 @@ connectLevel(root,{soundChange:display,data,team,previous,workflow,readLevel,pac
   imported(){undo.length=redo.length=0;team.changed([],true);sync();}
 });
 display();
+const variation=root.querySelector('[data-try-change]');
+if(variation){
+  const {key,value}=JSON.parse(variation.dataset.tryChange);
+  remember();data[key]=value;team.changed();sync();
+}
 root.inert=false;
