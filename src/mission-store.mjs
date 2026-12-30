@@ -7694,6 +7694,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             throw new StudioError('Reopen the comparison under the current scope.', 409);
           }
           if (input?.voiceAudition?.card || input?.voiceAudition?.scriptCue) auditions.checkCharacter(projectId, input.voiceAudition);
+          if (input?.voiceAudition?.dialogue) auditions.dialogue.session(projectId, input.voiceAudition);
           if (input?.voiceAudition?.target) auditions.readings.plan(projectId, input.voiceAudition);
           if (input?.shotStudy) {
             if (input.shotStudy.scopeId !== current.id) throw new StudioError('Rehearse under the current project permissions.', 409);
@@ -8318,7 +8319,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const rehearsalLead = input?.rehearsalRequest && claim.position === (input.rehearsalRequest.comparisonId ? 4 : 3);
       const researchStage = input?.specialistWork?.engineStudy?.stage ?? input?.specialistWork?.engineEvidence?.stage;
       const researchReports = ['engine', 'delivery', 'review', 'lead', 'control-result'].includes(researchStage);
-      const auditionLead = input?.voiceAudition && claim.position === 5;
+      const auditionLead = input?.voiceAudition && !input.voiceAudition.dialogue && claim.position === 5;
       const shotTeam = (input?.shotStudy || input?.radioTeam || input?.casting || input?.syncReview) && claim.position > 1;
       const collate = shotTeam || auditionLead || researchReports || rehearsalLead || readerReview || releaseTeam || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
       const launch = input?.specialistWork?.launch;

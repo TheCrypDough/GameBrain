@@ -39,6 +39,73 @@ function lineBooth(base){
   </dialog>`;
 }
 
+function readPanel(lead,partner,e){
+  const names=[lead,partner].filter(Boolean).map(({data})=>data.name);
+  return `<div class="fs-conversation">
+    <button type="button" data-fs-table-open>Table read · Record a conversation</button>
+    <dialog class="fs-mic fs-table" data-fs-table aria-labelledby="fs-table-title">
+      <div class="fs-mic-body">
+        <div class="fs-table-head"><h2 id="fs-table-title">Table read</h2><button data-tr-close type="button">Close</button></div>
+        <p data-tr-status role="status"></p>
+        <div data-tr-body>
+          <div class="fs-table-nav">
+            <label>Recordings for this scene<select data-tr-recent></select></label>
+            <button type="button" data-tr-refresh>Refresh</button>
+          </div>
+          <a data-tr-mission target="_blank" rel="noopener" hidden>Review the mission ↗</a>
+          <section data-tr-history hidden>
+            <div data-tr-tracks></div>
+            <div data-tr-arrange hidden>
+              <div class="fs-table-row">
+                <label>Start<select data-tr-start><option value="0">Beginning</option><option value="now">Playhead</option></select></label>
+                <label>Pause<select data-tr-gap>
+                  <option value="0">None</option><option value="3">⅛ second</option><option value="6" selected>¼ second</option>
+                  <option value="12">½ second</option><option value="24">1 second</option>
+                </select></label>
+              </div>
+              <label>Picture<select data-tr-camera>
+                <option value="keep">Keep the shots</option>
+                <option value="extend">Extend final shot if needed</option>
+                <option value="speakers">Cut to each speaker</option>
+              </select></label>
+              <label data-tr-existing class="fs-table-check"><input type="checkbox" data-tr-replace>Replace the current dialogue and balance</label>
+              <p data-tr-fit role="status"></p>
+              <button type="button" class="ac-main" data-tr-use>Pin and place selected lines</button>
+              <p>Undo restores the edit. Selected recordings stay in the Library. Save a new scene to keep your changes.</p>
+            </div>
+          </section>
+          <details data-tr-new>
+            <summary>Record a new reading</summary>
+            <p>Pick the voice and pace for each performer. Up to four lines each. You can place some or all of the takes after you listen.</p>
+            ${names.map((name,i)=>`<div class="fs-table-row">
+              <label>${i?'B':'A'} · ${e(name)}<select data-tr-voice="${i?'b':'a'}"></select></label>
+              <label>Pace<select data-tr-pace="${i?'b':'a'}">
+                <option value="measured">Measured</option><option value="steady" selected>Steady</option><option value="urgent">Urgent</option>
+              </select></label>
+            </div>`).join('')}
+            <div data-tr-script hidden>
+              <label>From the screenplay<select data-tr-cue></select></label>
+              <div class="ac-save">
+                <button data-tr-quote type="button">Add this line</button>
+                <button data-tr-all type="button">Add all in order</button>
+              </div>
+              <p>Check which actor reads each part. Changing words here makes a separate draft for the recording.</p>
+            </div>
+            <div data-tr-lines></div>
+            <div class="ac-save">
+              <button data-tr-add type="button">+ Write a line</button>
+              <button data-tr-reset type="button">Clear lines</button>
+            </div>
+            <p data-tr-rights></p>
+            <button data-tr-run class="ac-main" type="button">Prepare local reading</button>
+            <p data-tr-error role="alert"></p>
+          </details>
+        </div>
+      </div>
+    </dialog>
+  </div>`;
+}
+
 function scriptPanel(sheet,e){
   if(!sheet)return '';
   if(!sheet.current)return '<p>Earlier screenplay choice. Open the current production board to direct new lines.</p>';
@@ -59,11 +126,12 @@ function scriptPanel(sheet,e){
   </details>`;
 }
 
-export function voicePanel(voices,plan,e,base,savedVoice,sheet){
+export function voicePanel(voices,plan,e,base,savedVoice,sheet,record){
   const tracks=voices.map(({id,title,label})=>`<option value="${id}">${e(title)} · ${e(label)}</option>`);
   const missing=new Set(Object.values(plan.sound??{}).map(v=>v.version).filter(id=>!voices.some(r=>r.id===id)));
   for(const id of missing)tracks.push(`<option value="${id}" disabled>Original pin missing</option>`);
   return `<div data-fs-panel="voices" class="fs-voices" hidden>
+    ${record?readPanel(record.cast[0],record.cast[1],e):'<p>Save the scene to record a table read with local voices.</p>'}
     <h2>Direct a line</h2>
     ${savedVoice?'<button data-fs-ask-sound>Ask the sound crew</button>':''}
     <div class="fs-pair" role="group" aria-label="Speaking role">

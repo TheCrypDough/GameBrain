@@ -608,6 +608,18 @@ Drag the waveform and listen to a second around the current frame. Without speec
 
 Save the scene and choose **Ask the sound crew**. The brief contains timing and peak measurements plus your note. The recording stays with the project. The Audio & Performance Lead coordinates a Dialogue Performance Director, Voice Specialist, two lip-sync specialists and an Audio Mixer. Compare individual choices in **Hear original** and **Hear choices**. Recommended cues use local estimates of entrances, peaks, endings and overlap. A quiet recording may have no reliable cue. Verify by ear. Save the selected changes as a new credited scene. Check permission for each recorded voice before sharing.
 
+### Record a conversation in Film stage
+
+Save a scene and open **Voices → Table read**. Choose a local voice and a pace for each performer. A solo scene supports one speaker. A two-person scene supports both. Each can speak up to four times in the same reading.
+
+- For new words, write a line and choose **+ Write a line**. The next turn suggests the other actor. Check the names before sending.
+- For a board from an approved screenplay, choose the exact lines to bring in or **Add all in order** when the parts fit. Changing words in this form makes an independent draft for the recorder. The screenplay stays intact. If an approval is withdrawn, a pending job cannot continue with those cues. You can listen to the earlier takes in their original reading.
+- Choose **Prepare local reading** to review the mission before it runs, or **Queue local reading** in automatic mode. This uses the [local voices](#local-kokoro-cast) on the Studio host. No paid voice service is involved. Return via **Listen in Film stage** on the mission or **Refresh** in Table read.
+
+Listen to the takes and select the ones to place. Choose a pause and start frame. **Keep the shots** protects the existing duration. **Extend final shot if needed** retimes its camera move. **Cut to each speaker** starts at frame 1 and replaces the shot list, including per-shot looks and imported movements. The studio checks the 24-second scene limit and does not cut off a line to fit. Select fewer lines or shorten the pauses if needed.
+
+**Pin and place selected lines** keeps each chosen take in the project Library. By default the new lines use free slots. Listen for overlap with existing voices. Replacing dialogue and balance is a separate choice. Undo restores the entire edit in one step. The pins remain available. Save a new scene, ask the sound crew to review the focus lines or render an MP4.
+
 ### Direct a shot with the film crew
 
 Select a shot on a saved Film stage, choose **Direct shot with the crew** and add an optional direction. Preparing the brief creates a private Workspace assignment. Choose whether to send it in Canvas. The brief includes motion labels and delays, the target camera, scene lighting and timing. Cast names and media are left out. A Film Director, Animation Layout Artist, Cinematographer, Lighting Artist and Editor can work independently or in a handoff with the Cinematics & Editorial Lead.

@@ -1,4 +1,26 @@
 .ac.film-stage .fs-mic { color:inherit; width:min(94vw,620px); max-width:none; margin:auto; max-height:94dvh; background:#141b19; border:1px solid #445852; padding:0; border-radius:12px }
+.ac.film-stage .fs-table { width:min(93vw,670px); overflow-wrap:anywhere }
+.ac.film-stage .fs-table :is(button,p,label,select,textarea) { font-size:.95rem; line-height:1.4 }
+.ac.film-stage .fs-table details { margin-top:1rem; min-width:0 }
+.ac.film-stage .fs-table summary { padding:.65rem 0; cursor:pointer; color:var(--mint) }
+.ac.film-stage .fs-table :is(button,select,textarea) { width:auto; max-width:100%; min-width:0; white-space:normal }
+.ac.film-stage .fs-table :is(select,textarea,audio) { width:100%; display:block; box-sizing:border-box }
+.ac.film-stage .fs-table select { text-overflow:ellipsis; white-space:nowrap }
+.ac.film-stage .fs-table label { min-width:0 }
+.ac.film-stage .fs-table [hidden] { display:none!important }
+.ac.film-stage :is(.tr-heading,.fs-table-head,.fs-table-check) { display:flex; gap:.65rem; align-items:center; justify-content:space-between }
+.ac.film-stage .fs-table .fs-table-check { display:flex; justify-content:flex-start }
+.ac.film-stage .fs-table-check input { flex:none; width:20px; height:20px; accent-color:var(--mint) }
+.ac.film-stage .fs-table .fs-table-head h2 { margin:0 }
+.ac.film-stage .fs-table :is(.fs-table-row,.fs-table-nav) { display:grid; gap:10px; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); align-items:end; margin-block:10px }
+.ac.film-stage .fs-table .fs-table-nav { grid-template-columns:minmax(0,1fr) auto }
+.ac.film-stage .fs-table :is(.tr-line,.tr-track,[data-tr-arrange]) { margin-block:.8rem; padding:12px; border-radius:10px; background:#1c2b26 }
+.ac.film-stage .tr-line select { margin:6px 0 }
+.ac.film-stage .tr-track small { display:inline-block; color:#cee1d6; margin:5px .8rem 0 0 }
+.ac.film-stage .fs-table :is([data-tr-status],[data-tr-fit]) { color:#b5e9d7 }
+.ac.film-stage .fs-table [data-tr-error] { color:#ffd28b }
+.ac.film-stage .fs-conversation button { white-space:normal }
+@media(max-width:430px){.ac.film-stage .fs-table .fs-table-row { grid-template-columns:minmax(0,1fr) }}
 .ac.film-stage .fs-mic::backdrop { background:#020807db }
 .ac.film-stage .fs-mic-body { padding:clamp(14px,3vw,22px) }
 .film-stage .fs-dialogue { margin:.65rem 0; padding:.5rem .7rem; border-left:2px solid #83d6c1; background:#192220; min-width:0; overflow-wrap:anywhere }

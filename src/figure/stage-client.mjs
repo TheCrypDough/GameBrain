@@ -3,6 +3,7 @@ import {finishDesk} from './stage-finish-client.mjs';
 import {lookWall} from './stage-look-wall.mjs';
 import {cameraDesk} from './camera-return.mjs';
 import {soundDesk} from './stage-cue-client.mjs';
+import {tableDesk} from './stage-reading-client.mjs';
 import {voiceDesk} from './stage-voice-client.mjs';
 import {detach} from './stage-voice.mjs';
 import {stageModels} from './stage-model-client.mjs';
@@ -91,6 +92,8 @@ async function readingRequest(run){
 const lines=voiceDesk({url,base,request,loading:readingRequest,el,all,state:()=>({plan,lead,partner,clock,frame,busy,draw}),seek,tab,change,
   pause:()=>{stop();video.pause();availability();},
   refresh:()=>paint(true),hear,release:()=>{drag=null;}});
+const reading=tableDesk({base,path:url+'/'+id,setup,el,state:()=>({plan,lead,partner,frame,clock,busy}),
+  change,pause:()=>{stop();video.pause();availability();},request,tab});
 const sound=soundDesk({el,all,state:()=>({plan,clock,frame,busy}),change,lines,seek,hear,tab});
 const incomplete=()=>!!lines.message()||waitingForImage();
 let loaded=null,loading=null,broken=null,imageRequest=0;
@@ -939,7 +942,7 @@ async function finish(action){
 }
 for(const [k,v] of [['render','print'],['cut','cut'],['pin','pin']])el(k).onclick=()=>finish(v);
 window.addEventListener('beforeunload',event=>{
-  if(!leaving&&(dirty||busy||cameras.display()||lines.pending()||el('note')?.value.trim())){event.preventDefault();event.returnValue=true;}
+  if(reading.pending()||!leaving&&(dirty||busy||cameras.display()||lines.pending()||el('note')?.value.trim())){event.preventDefault();event.returnValue=true;}
 });
 window.addEventListener('pageshow',event=>{if(event.persisted&&(busy||leaving))location.reload();});
 window.addEventListener('pagehide',event=>{stop();if(!event.persisted){lines.close();draw?.close();}});
@@ -954,6 +957,7 @@ if(handoff&&/^#story-frame-\d{1,3}$/u.test(location.hash)){
   seek(Number(location.hash.slice('#story-frame-'.length)));
   handoff.scrollIntoView({block:'center'});
 }
+await reading.entry();
 if(await lines.entry()){
   tab('voices');
   el('dialogue').scrollIntoView({block:'nearest'});
