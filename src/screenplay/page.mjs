@@ -1,3 +1,4 @@
+import {sequencePage} from './sequence-page.mjs';
 import {scriptReviewPanel} from './review-page.mjs';
 import {lineLimit} from '../voice-direction.mjs';
 import {screenplayLimits as limits} from './format.mjs';
@@ -84,6 +85,7 @@ function rewrite(trial,base,e){
 }
 
 export function screenplayPage({base,project,screenplay},e){
+  if(screenplay.sequence)return sequencePage(project,screenplay,e);
   const {url,current:c,source,next,choice,first}=screenplay;
   const config={url,trial:screenplay.trial,marks:screenplay.marks,review:screenplay.review&&{mark:screenplay.review.mark},current:c&&{id:c.id,title:c.title,version:c.version,scenes:c.scenes,links:c.links,
     boards:c.boards,plays:c.plays,prior:c.prior,chosen:c.chosen,latest:c.latest},source,next,choice,first};
@@ -97,6 +99,7 @@ export function screenplayPage({base,project,screenplay},e){
         <span data-sc-state>${c?'Saved v'+c.version:'New script'}</span>
         ${older?'':`<button class="action" type="button" data-sc-save>${c?'Save v'+(c.version+1):'Save script'}</button>`}
         ${c?tag('Save alternative','fork'):''}
+        ${c?`<a class="quiet" data-sc-sequence href="${url}?script=${c.id}&amp;sequence=1" target="_blank" rel="noopener">Review sequence · v${c.version} ↗</a>`:''}
         ${c?`<details class="sc-share">
           <summary>Export v${c.version}</summary>
           <div><p>Only the saved screenplay. Source links and private notes stay out. Turn off browser headers and footers for a clean print.</p>

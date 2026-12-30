@@ -1217,7 +1217,7 @@ export function launchClipPage(view){
 }
 
 export function manuscriptPage(view) {
-  return layout(view.screenplay?'Screenplay':view.progress?'Follow this passage':view.finder?'Find in this story':view.continuity?'Continuity':view.impact?'Review affected work':view.chapterMap?'Chapter map':view.reading?'Reading copy':view.pitch?'Plan with the team':'Manuscript',manuscriptContent(view,e),'studio');
+  return layout(view.screenplay?.sequence?'Screenplay sequence':view.screenplay?'Screenplay':view.progress?'Follow this passage':view.finder?'Find in this story':view.continuity?'Continuity':view.impact?'Review affected work':view.chapterMap?'Chapter map':view.reading?'Reading copy':view.pitch?'Plan with the team':'Manuscript',manuscriptContent(view,e),'studio');
 }
 export function chapterReelPage(view) {
   return layout('Film rehearsal',reelContent(view,e),'studio');
@@ -7376,7 +7376,7 @@ function listenToCut(path, render, trials, scopeId, automatic, canCompare) {
   </section>`;
 }
 
-export function cutPage(project, { cut, feedback, scene, landscape, highlight, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions, sourceFrameRate,
+export function cutPage(project, { cut, feedback, script, scene, landscape, highlight, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions, sourceFrameRate,
   cueTrials = [], canCompare, changedTiming, filmCueHash }, renders,
   { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots, renderAccess,
     transcripts = [], canTranscribe, canRecord, canUseInGame } = {}) {
@@ -7411,6 +7411,7 @@ export function cutPage(project, { cut, feedback, scene, landscape, highlight, e
   return layout(cut.title, `
     <div class="${experiment ? 'experiment-heading' : 'hero'}"><a class="back" href="${base}/content">← Content Studio</a><h1>${e(cut.title)}</h1>
       <p>${e(cutFormats[cut.format])}</p>
+      ${script ? `<a href="${base}/manuscript/screenplays?script=${e(script.script)}&amp;sequence=1#cuts">From screenplay v${script.version} · Original sequence</a>` : ''}
       ${landscape ? `<a href="${base}/landscape/${e(landscape.id)}">Source landscape · v${landscape.version}</a>` : ''}
       ${scene ? `<a href="${base}/actors/${e(scene.take)}/stage/${e(scene.id)}">Source scene · Scene ${scene.number}</a>` : ''}
       ${highlight ? `<a href="${base}/encounters/${e(highlight.take)}/runs/${e(highlight.run)}/clips/${e(highlight.id)}">Source highlight · Clip ${highlight.number}</a>` : ''}

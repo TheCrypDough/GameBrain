@@ -39,6 +39,7 @@ import { locationSchema } from './story-lab/location.mjs';
 import {choiceFilmSchema} from './story-lab/film-choice.mjs';
 import {outlineSchema} from './manuscript/outline-store.mjs';
 import {screenplayPlaySchema} from './screenplay/play.mjs';
+import {sequenceSchema} from './screenplay/sequence.mjs';
 import {screenplayShotsSchema} from './screenplay/shots.mjs';
 import {createScreenplays,screenplaySchema} from './screenplay/store.mjs';
 import {continuitySchema,linkedReviewSchema} from './manuscript/continuity.mjs';
@@ -398,7 +399,7 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 244;
+export const studioSchemaVersion = 245;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -690,6 +691,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 241) db.exec(stageBoardSchema);
       if (version <= 242) db.exec(rehearsalSchema);
       if (version <= 243) db.exec(workingTitleSchema);
+      if (version <= 244) db.exec(sequenceSchema);
     });
   } catch (error) {
     db.close();
@@ -995,7 +997,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const editorTests = createEditorTestStore(db, stateDirectory);
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
   const production = productions(db,write,{project,studioIdea,insertProject,activeHold});
-  const content = createContentStore(db, write, project, storyboards, library, canvas);
+  const screenplays=createScreenplays(db,write,manuscript);
+  const content = createContentStore(db, write, project, storyboards, library, canvas,screenplays);
   const linkedCues=directorCues(db,write,storyboards,storyLab);
   const directorMovies=createDirectorMovies(db,write,linkedCues,library,motion.images,insertRevision);
   const chapterReels=createChapterReels(db,write,storyboards,chapterFilms,library,motion.images,content.filmScores);
@@ -1371,7 +1374,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     gameDesign,
     storyBible,
     storyLab,
-    screenplays:createScreenplays(db,write,manuscript),
+    screenplays,
     storyMovies:createStoryMovies(db,write,storyLab,insertRevision,chapterReels,directorMovies),
     storyPaths,
     firstReaders,

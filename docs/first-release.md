@@ -494,7 +494,7 @@ On a saved Film stage performance, open **Make it playable** and choose **Save r
 
 **History** opens earlier versions in a separate tab. Continue from any version. The next save shows where it came from and keeps both versions. Resume from **Film stage → Rehearsals** or from the performance in **Follow this passage**. If a take is held back, check its words, speaker and Library pin. Check the words you want to send and confirm any media again before sharing. Crew discussions, auditions in progress and the playhead stay separate.
 
-Use **Save choices** to transfer a completed direction file. Use **Build** when you want a complete playable edition. Back up the database and managed assets together before opening a working Studio with schema 244. Upgrading from 242 adds private rehearsals and working titles. Upgrading from 243 adds working titles. For rollback use the original backup with its matching app.
+Use **Save choices** to transfer a completed direction file. Use **Build** when you want a complete playable edition. Back up the database and managed assets together before opening a working Studio with schema 245. The latest upgrade records which movies opened a cut from a screenplay. Upgrades from 243 also include working titles, and upgrades from 242 include private rehearsals. For rollback use the original backup with its matching app.
 
 ### Learn while testing a playable film
 
@@ -5884,6 +5884,16 @@ When a character’s reason changes, open **Continuity → Follow the consequenc
 Only current Film or Shared guidance on that passage’s chain appears alongside eligible proposed wording. The scene stays linked while you try a change. Saving rechecks the source, guidance and production choice. If another tab has advanced the same script, use **Save alternative** to keep both when those checks still agree. An older production scene can start an alternative. Choose a production version separately before directing its shots or adapting the lines for play.
 
 Type action normally. Write `@MIRA` on its own line for a speaker, put optional direction in parentheses on the next line, then write the dialogue. Leave a blank line to return to action. Start a transition with `>`. A leading `!` forces an action line. The buttons above the writing area insert examples. Edit those words before choosing your version.
+
+#### Review a screenplay sequence
+
+Save a screenplay and open **Review sequence**. The numbers follow the scenes in that saved version. Choose the production version in the screenplay before directing footage. **Lines without a board** shows the text between shot selections. Use **Direct these lines** to open one selection with the film crew. For a long passage, choose up to 900 characters in the writing desk.
+
+For each board, try **Film rehearsal** or **Stage in 3D** and save a movie to the Library. Reopen the sequence. Choose a pinned movie per passage, or use **Fill empty choices** and change any picks. Tap a picture to preview one movie. **Watch selection** plays your choices in order. It skips omitted scenes. At a cut between files, playback may pause briefly to load the next movie.
+
+**Make editable cut** opens a new private cut in Content Studio. Keep each movie as one clip or use **Split movies into shots** for individual trims. Storyboard movies follow the board clock. Staged movies use the camera edit you rendered. The editor rounds boundaries at 24 fps. Keep every clip at least 0.1 seconds. Use a single frame shape, up to 32 clips, 20 minutes and 512 MiB of source footage per cut. Select sections of a longer script separately. Render the cut to review continuous playback.
+
+The saved selection records the original movies. Later edits stay in the cut. Reopening a cut from the screenplay leaves those edits in place. Changing the production decision or withdrawing a chapter approval keeps historical links and prevents new cuts from using the old permission.
 
 #### Ask the screenplay team
 
