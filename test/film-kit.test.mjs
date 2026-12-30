@@ -13,6 +13,8 @@ import {stageHost} from './fixtures/stage-host.mjs';
 import {coverage,shot,plateFor,avatarFor,pieceFor} from '../src/figure/stage.mjs';
 import {firstPlay} from '../src/figure/inside-rules.mjs';
 import {linePin} from '../src/figure/inside-voice.mjs';
+import {voiceFor} from '../src/figure/stage-voice.mjs';
+import {newBeat} from '../src/figure/stage-acting.mjs';
 import {waveBlob} from '../src/voice-wave.js';
 import {defaultFigure} from '../src/figure/recipe.mjs';
 import {renderGlb} from '../src/cast/glb-worker.mjs';
@@ -80,6 +82,7 @@ test('a saved scene and film produce editable, private Godot projects with voice
       frame:{clock:13,tilt:14,turn:-18,distance:225}}});
   const site={...siteFor(s.landscapes.open(p,place.id)),point:'shore',bearing:150};
   const plan={...coverage(true),title:'Private stage',set:'location',site,shots:[shot('stage',9),shot('a',9),shot('b',10)]};
+  plan.sound={a:{...voiceFor(speech),beat:{...newBeat(),speaker:'lean',listener:'nod'}}};
   const {take,id}=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
   const url=base+'/actors/'+take+'/stage/'+id+'/inside';
   const settings={...firstPlay(plan),slot:'b',name:'A </script> [1,2] "visitor"',talk:{
@@ -99,6 +102,10 @@ test('a saved scene and film produce editable, private Godot projects with voice
   assert.equal(start.camera.length,28);
   assert.deepEqual(start.settings,settings);
   assert.equal(start.cast[1].samples.length,28);
+  assert.deepEqual(start.cast.map(v=>v.motion),['Dialogue','Dialogue']);
+  assert.equal(start.plan.acting.b[0].peak,14);
+  assert.ok(!start.plan.sound);
+  assert.notEqual(start.cast[0].file,start.cast[1].file);
   const wav=single.files.get('godot/'+start.files['say-greeting']);
   assert.equal(wav.readUInt32LE(24),48000);
   assert.equal(wav.readUInt32LE(40),wav.length-44);

@@ -1,5 +1,6 @@
 import {recordingBooth} from './stage-recorder.mjs';
 import {listener} from './stage-listen.mjs';
+import {actingDesk} from './stage-acting-client.mjs';
 import {voiceFor,removeLine,speakerSlots,sourceFrame,lengthOf,shapeAt,markLimit,placeKey,speechJumps} from './stage-voice.mjs';
 
 function waveform(canvas,clock,sound,slot,sources){
@@ -29,6 +30,18 @@ function waveform(canvas,clock,sound,slot,sources){
   }
   c.fillStyle='#ffffff63';
   for(const shot of clock.shots)c.fillRect(shot.start*w,0,2,92);
+  const selected=sound[slot],beat=selected?.beat;
+  if(!beat)return;
+  const accent=selected.at+beat.offset,y=slot[0]==='a'?23:69;
+  function flag(at,centre){
+    if(at<0||at>=clock.frames)return;
+    const x=at*w;
+    c.fillStyle='#fff5c6';
+    c.fillRect(x,centre-19,3,38);
+    c.beginPath();c.moveTo(x-6,centre-18);c.lineTo(x+9,centre-18);c.lineTo(x+1.5,centre-7);c.fill();
+  }
+  if(beat.speaker!=='none')flag(accent,y);
+  if(beat.listener!=='none')flag(accent+beat.lag,92-y);
 }
 
 function dialogueDesk({el,base,request,loading,place,state}){
@@ -127,6 +140,7 @@ export function voiceDesk({url,base,request,loading,el,all,state,seek,tab,change
   const player=listener(url,refresh);
   let side='a',before,after,previous,previousSide;
   const here=()=>state().plan.sound?.[side];
+  const acting=actingDesk({el,all,state,change,hear,here,role:()=>side,release});
   const record=()=>player.sources.get(here()?.version);
   const edit=(f,control)=>change(({plan})=>{if(plan.sound?.[side])f(plan.sound[side]);},control);
   const units={at:'',trim:'',length:'',volume:'%',advance:'',amount:'%'};
@@ -233,6 +247,7 @@ export function voiceDesk({url,base,request,loading,el,all,state,seek,tab,change
     el('no-mouth').hidden=!plan[side[0]].avatar;
     el('mouth').hidden=!!plan[side[0]].avatar;
     overlaps(sound,v,take,clock);
+    acting(v,!!mixed);
     const length=take?lengthOf(v,take):0;
     const audible=Math.max(0,Math.min(length,clock.frames-v.at));
     el('duration').textContent=!take?problem:!length?'Trim less to use this recording.':

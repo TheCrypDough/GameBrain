@@ -620,6 +620,14 @@ Listen to the takes and select the ones to place. Choose a pause and start frame
 
 **Pin and place selected lines** keeps each chosen take in the project Library. By default the new lines use free slots. Listen for overlap with existing voices. Replacing dialogue and balance is a separate choice. Undo restores the entire edit in one step. The pins remain available. Save a new scene, ask the sound crew to review the focus lines or render an MP4.
 
+### Direct a gesture and a reaction
+
+In **Film stage → Voices**, select a line and open **Body language**. Start with just one movement. For example, have the speaker offer a hand and the listener draw back. Choose a Studio performer for each gesture. Imported models keep their own animation.
+
+Scrub to an important word and choose **Accent here**. Try the response at the same instant, then six frames later. At 24 fps that quarter second can make a reflex look like a decision. Use **Watch both** and check which face is on screen when it happens. Adjust strength and duration, or use **Clear gestures** to hear the line without those movements.
+
+The accent follows the line when you move it. Trimming or muting preserves the acting. Check the warning if a gesture falls outside the cut. Save the scene before exporting. The movie and the playable scene share the same timing. Edited Studio actors carry a separate **Dialogue** animation in the Blender and Godot projects alongside their original movements.
+
 ### Caption a performance
 
 After rendering a scene with dialogue, choose **Start rough cut → Captions**. Read the proposed lines in **Caption the filmed dialogue**. GameBrain follows complete local voice takes through cuts, repeats and reordering. A camera change within one continuous recording keeps the line together. Muted voices are left out.

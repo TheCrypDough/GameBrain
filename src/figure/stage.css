@@ -233,6 +233,12 @@
 .film-stage .fs-parts select { max-width:100%; min-width:0; box-sizing:border-box }
 .film-stage .fs-parts button { max-width:100%; white-space:normal }
 .film-stage .fs-parts [data-fs-conflict] { color:#ffce89 }
+.film-stage .fs-acting summary {cursor:pointer;font-weight:650;line-height:1.45;min-height:32px;padding-block:6px;overflow-wrap:anywhere}
+.film-stage .fs-acting [data-fs-beat-name] {font-weight:500;color:#a7f8da}
+.film-stage .fs-acting [data-fs-beat-cue] {color:#fff5c6;font-variant-numeric:tabular-nums}
+.film-stage .fs-acting [data-fs-beat-model] {color:#ffce89}
+.film-stage .fs-acting label {display:block;margin-top:9px}
+.film-stage .fs-acting :is(button,select) {min-height:42px}
 .film-stage .fs-voices .fs-use-timing { display:flex; gap:.55rem; align-items:center; min-height:44px }
 .film-stage .fs-voices :is(input,select,label) { min-width:0; max-width:100% }
 .film-stage :is(.fs-voices,.fs-lines) [hidden],.film-stage .fs-lines[hidden] { display:none!important }

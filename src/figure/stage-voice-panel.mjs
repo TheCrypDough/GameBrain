@@ -1,3 +1,33 @@
+import {gestures} from './stage-acting.mjs';
+
+function actingPanel(){
+  const options=Object.entries(gestures).map(([id,title])=>`<option value="${id}">${title}</option>`).join('');
+  const slider=(key,title,min,max)=>`<label>${title} <span class="fs-reading" data-fs-beat-read="${key}"></span>
+    <input type="range" data-fs-beat-unit="${key}" min="${min}" max="${max}" step="1"></label>`;
+  return `<details data-fs-acting class="fs-parts fs-acting">
+    <summary>Body language <span data-fs-beat-name></span></summary>
+    <p>Choose a gesture for this line. Let the other actor react on the same word or a moment later.</p>
+    <label>Speaker<select data-fs-beat-speaker>${options}</select></label>
+    <label data-fs-beat-pair>Listener<select data-fs-beat-listener>${options}</select></label>
+    <p data-fs-beat-model hidden>Imported models keep their own animation. Switch back to a Studio actor to see their gestures.</p>
+    <div data-fs-beat-tools hidden>
+      <p data-fs-beat-cue></p>
+      <div class="fs-actions ac-save">
+        <button type="button" data-fs-beat-mark>Accent here</button>
+        <button type="button" data-fs-beat-watch>Watch both</button>
+        <button type="button" data-fs-beat-clear>Clear gestures</button>
+      </div>
+      ${slider('offset','Accent frame',0,575)}
+      <div data-fs-beat-response>${slider('lag','Reaction delay',0,36)}</div>
+      <div class="fs-pair">
+        ${slider('span','Duration',8,72)}
+        ${slider('power','Strength',10,125)}
+      </div>
+      <p>Scrub to a word and choose Accent here. Moving this line moves both gestures. Trimming or muting it leaves the acting in place.</p>
+    </div>
+  </details>`;
+}
+
 function slider(name,label,low,high){
   return `<label>${label} <span class="fs-reading" data-fs-reading="${name}"></span>
     <input type="range" min="${low}" max="${high}" step="1" data-fs-line-unit="${name}">
@@ -165,6 +195,7 @@ export function voicePanel(voices,plan,e,base,savedVoice,sheet,record){
         <button data-fs-detach>Remove</button>
       </div>
       <p role="status" data-fs-duration></p>
+      ${actingPanel()}
       <div class="fs-pair">
         ${slider('at','Start frame',1,576)}
         ${slider('volume','Volume',0,150)}
