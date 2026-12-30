@@ -11,7 +11,7 @@ import {createStudioServer} from '../src/studio-server.mjs';
 import {createLocalTextRunner} from '../src/local-text-runner.mjs';
 import {createMissionWorker} from '../src/mission-worker.mjs';
 import {createProductionRunner} from '../src/production-runner.mjs';
-import {proposeWriting,seatsFor,writerChecks} from '../src/manuscript/writer-crew.mjs';
+import {introducedWording,proposeWriting,seatsFor,writerChecks} from '../src/manuscript/writer-crew.mjs';
 import {findSpecialist} from '../src/specialist-roster.mjs';
 
 const secret='Private paragraph 🪁';
@@ -138,6 +138,117 @@ test('four writers work from the same plan, then the critic and editor compare o
   assert.equal((await send(status.replace(ref.second,ref.first))).status,400);
   assert.equal((await send(status.replace(ref.first,foreign.id))).status,404);
 });
+function planned(ctx,medium='game'){
+  const {book,p,base,first}=ctx;
+  const story=book.outlines;
+  const beat=(title,detail)=>({key:uuid(),title,detail,revision:null,needs:null});
+  const steps=[beat('Watch the harbor',B),beat('The beacon',A),beat('Turn back',secret)];
+  steps[1].needs=steps[0].key;
+  steps[0].revision=first.id;
+  const input={id:uuid(),parent:null,title:secret,medium,note:secret,steps,fork:false};
+  const id=story.save(p,input),second='beat.'+steps[1].key;
+  const url=base+'/manuscript/'+id;
+  const ref={version:3,first:id,second,context:[],references:[],writers:writers.slice(0,2),direction,rule:null};
+  return {input,id,second,ref,url,desk:url+'/drafts?with='+second,ask:url+'/writers?with='+second};
+}
+
+test('an outline edit stops an in-flight writer handoff and a stale chapter link rolls back',async t=>{
+  const ctx=await setup(t),{send,json,book,p,other,step,packets,worker,approved,first}=ctx;
+  const {id,second,ref,ask,input}=planned(ctx);
+  const ct=book.continuity;
+  const reference=ct.save(p,{id:uuid(),kind:'voice',name:'Keeper',guidance:'Very short words.',
+    parent:null,anchor:null,follows:null,note:secret,medium:'film'});
+  const {prior,review}=ct.desk(p,reference),pick=uuid();
+  ct.decide(p,{id:pick,reference,prior,review,action:'use'});
+  for(const change of [{context:['unknown']},{context:['setup']},{context:['previous','previous']},
+    {references:[{pick,quote:false}]},{A:{start:0,end:1}},{version:1}])
+    assert.ok((await send(ask,{selection:JSON.stringify({...ref,...change})})).status>=400);
+  const selection=JSON.stringify(ref),{receipt,requestId,source}=await json(ask,{selection});
+  assert.deepEqual(source.beat,{medium:'Game',focus:'The beacon\n'+A});
+  const result=await json(ask,{selection,receipt,requestId});
+  const status=ask+'&mission='+result.id;
+  await json(status,{intent:'approve',reviewed:result.reviewed});
+  await step();
+  const revision=uuid();
+  book.outlines.save(p,{...input,parent:id,id:revision,note:'Keep the secret.'});
+  assert.equal((await json(status)).stale,true);
+  assert.equal((await send(ask,{selection})).status,409);
+  await worker.tick();
+  assert.equal(packets.length,1);
+  assert.equal(packets[0].beat.context,undefined);
+  const save={chapter:uuid(),plan:uuid(),title:'Visible words',body:'Only the author chose this.',fork:false};
+  assert.throws(()=>book.saveBeat(p,id,second,save));
+  assert.throws(()=>book.open(p,save.chapter));
+  assert.throws(()=>book.saveBeat(other,id,second,save));
+  const fork={...save,fork:true};
+  for(let i=0;i<2;i++)book.saveBeat(p,id,second,fork);
+  assert.equal(book.outlines.open(p,save.plan).steps[1].revision,save.chapter);
+  assert.equal(book.outlines.open(p,revision).steps[1].revision,null);
+  assert.equal(book.open(p,first.id).accepted.id,approved);
+});
+
+test('a phone writer starts from a beat alone, asks five specialists, edits and links a first chapter',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:48000},async t=>{
+  const ctx=await setup(t),{origin,book,p,base,key,step,packets,send}=ctx;
+  const {id,desk,second}=planned(ctx,'film');
+  const app=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(8000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key}});
+  await page.goto(origin+base+'/manuscript/outlines?plan='+id);
+  const ui=selector=>page.locator(selector),q=field=>ui('[data-wr-'+field+']');
+  await ui('[data-ol-list] button').nth(1).tap();
+  assert.equal(await ui('[data-ol-write]').getAttribute('href'),desk);
+  await page.goto(origin+desk);
+  const body=ui('[name=body]');
+  await body.fill('I held the lamp below the sill.');
+  await ui('#writing-room>summary').tap();
+  await ui('[data-beat-part][value=previous]').check();
+  await q('preview').tap();
+  await q('go').waitFor();
+  assert.ok((await q('sources').textContent()).includes(A));
+  assert.ok((await q('sources').textContent()).includes(B));
+  assert.ok(!(await q('sources').textContent()).includes(secret));
+  await q('go').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-wr-go]').textContent==='Approve and ask the team');
+  const invitation=page.url(),link=await q('link').getAttribute('href');
+  assert.ok((await (await send(link)).text()).includes('/drafts?with='+second+'#writing-room='));
+  await q('go').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-wr-go]').textContent==='Pause');
+  for(let i=0;i<5;i++)await step();
+  await q('refresh').tap();
+  const add=ui('[data-part=edit]').getByRole('button',{name:'Add passage to my draft',exact:true});
+  await add.waitFor();
+  assert.equal(packets.length,5);
+  assert.ok(packets.every(x=>x.beat.medium==='Film'&&x.beat.context.length===1&&x.beat.context[0].text.includes(B)&&
+    !JSON.stringify(x).includes('below the sill')));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await add.tap();
+  assert.ok((await body.inputValue()).endsWith(lead));
+  await ui('[data-beat-undo]').tap();
+  assert.equal(await body.inputValue(),'I held the lamp below the sill.');
+  await add.tap();
+  await body.fill('I held the lamp below the sill.\n\n'+lead+'\n\n“Now,” I said.');
+  const text=await body.inputValue();
+  await ui('[data-beat-save] button[value=no]').tap();
+  await ui('[data-beat-chapter]').waitFor();
+  const [current]=book.outlines.shelf(p);
+  const chapter=book.outlines.open(p,current.id).steps[1].revision;
+  assert.equal(book.open(p,chapter).body,text);
+  assert.equal(book.open(p,chapter).accepted,null);
+  assert.equal(book.outlines.open(p,id).steps[1].revision,null);
+  await page.goto('about:blank');
+  await page.goto(invitation);
+  await add.waitFor();
+  await page.goto(origin+desk.replace(id,current.id));
+  assert.equal(await body.inputValue(),text);
+  assert.equal(await ui('[data-wr-history] option').count(),1);
+  assert.deepEqual(errors,[]);
+});
+
 test('a retired story rule stops the handoff before another writer receives it',async t=>{
   const {ref,send,endpoint,invite,json,p,store,step,packets,worker}=await setup(t);
   const draft=await json(endpoint,await invite(JSON.stringify({...ref,A:null})));
@@ -161,6 +272,12 @@ test('the room flags unsupported quotes, missing speech and identical edits with
   }};
   const result=await proposeWriting({id:role.id,packet:{A},role,craftAdvice:()=>'',model,connected:true,digest:'one'});
   assert.equal(calls,1);
+  const plan={beat:'A silver coin falls through the boards of the pier.'};
+  const echo={passage:'A silver coin falls through the boards of the pier. She turns.'};
+  assert.match(writerChecks(crew[1],{beat:{focus:A},plan},echo)[0],/planner/);
+  assert.deepEqual(writerChecks(crew[1],{beat:{focus:plan.beat},plan},echo),[]);
+  assert.ok(introducedWording({beat:{focus:A}},plan).includes('coin'));
+  assert.ok(!introducedWording({beat:{focus:A},references:[{guide:'Her coin.'}]},plan).includes('coin'));
   assert.match(writerChecks(crew[2],{},result.data.writerPart)[0],/dialogue/u);
   const packet={alternatives:[{by:'First',passage:takes[0]},{by:'Second',passage:takes[1]}]};
   assert.deepEqual(writerChecks(crew.at(-2),packet,{quote1:'glove caught',quote2:'impossible'}),

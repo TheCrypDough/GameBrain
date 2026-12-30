@@ -60,7 +60,8 @@ export function createOutlines(db,write){
     });
     for(const step of prepared)if(step.needs)
       ensure(seen.has(step.needs)&&step.needs!==step.key,'Choose another beat as the setup.');
-    return write(()=>{
+    const transact=operation=>db.isTransaction?operation():write(operation);
+    return transact(()=>{
       const before=parent&&open(p,parent);
       const thread=!before||fork?id:before.thread;
       const version=!before||fork?1:before.version+1;

@@ -125,7 +125,7 @@ export function writingDesk(desk,sources,append,replace){
   }
   for(const box of boxes)box.addEventListener('change',updateRoster);
   updateRoster();
-  desk.querySelector('a[href="#writing-room"]').onclick=()=>{room.open=true;};
+  desk.querySelector('a[href="#writing-room"]')?.addEventListener('click',()=>{room.open=true;});
   ui('jump').onclick=()=>{
     const card=ui('replies').querySelector('[data-part=edit]');
     card.focus({preventScroll:true});card.scrollIntoView({block:'start'});
@@ -134,6 +134,12 @@ export function writingDesk(desk,sources,append,replace){
     const rule=ui('rule').selectedOptions[0];
     const writers=boxes.filter(box=>box.checked).map(box=>box.value).sort((a,b)=>Number(b===opening.value)-Number(a===opening.value));
     const selected=references.filter(box=>box.checked).map(box=>({pick:box.value,quote:!!quote(box)?.checked}));
+    if(room.hasAttribute('data-beat')){
+      const context=[...room.querySelectorAll('[data-beat-part]:checked')].map(item=>item.value);
+      return JSON.stringify({version:3,first,second,context,references:selected,writers,
+        rule:rule.value?{id:rule.value,version:Number(rule.dataset.version)}:null,
+        direction:ui('aim').value.replace(/\r\n?/gu,'\n').trim()});
+    }
     return JSON.stringify({version:selected.length?2:1,...(selected.length&&{references:selected}),first,second,...pins,rule:rule.value?{id:rule.value,version:Number(rule.dataset.version)}:null,
       direction:ui('aim').value.replace(/\r\n?/gu,'\n').trim(),writers});
   }
@@ -142,6 +148,10 @@ export function writingDesk(desk,sources,append,replace){
     area.replaceChildren();
     function piece(name,body){
       area.append(element('strong',name),element('p',body,'mw-excerpt'));
+    }
+    if(source.beat){
+      piece(labels.beat+' · '+source.beat.medium,source.beat.focus);
+      for(const item of source.beat.context??[])piece(item.relation,item.text);
     }
     for(const side of ['A','B'])if(source[side])piece((replace?'Original':side)+' · '+labels[side].title+' · v'+labels[side].version+' · Line '+labels[side].line,source[side]);
     if(source.rule)piece('Rule · '+source.rule.title,source.rule.direction);
@@ -176,6 +186,13 @@ export function writingDesk(desk,sources,append,replace){
           const para=element('p',text,field==='passage'?'mw-prose':'');
           para.dir='auto';
           card.append(para);
+        }
+        if(row.introduced?.length){
+          const added=element('details','');
+          added.append(element('summary','New wording in the plan'),
+            element('p','These words were absent from the invitation. Check any new details before keeping them.'),
+            element('p',row.introduced.join(' · '),'mw-excerpt'));
+          card.append(added);
         }
         if(row.words.passage){
           const add=element('button','Add passage to my draft','quiet');

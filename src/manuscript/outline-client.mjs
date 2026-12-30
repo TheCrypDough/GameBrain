@@ -9,6 +9,7 @@ const form=get('form'),field=name=>form.elements.namedItem(name);
 const groups=new Map(catalog.flatMap(group=>group.map(v=>[v.id,group])));
 const versions=new Map(catalog.flat().map(v=>[v.id,v]));
 const list=get('list'),needs=get('needs'),revision=get('revision'),status=get('status');
+const savedKeys=new Set(current?.steps.map(s=>s.key));
 const blank=()=>({key:requestId(),title:'',detail:'',revision:null,needs:null});
 let steps=current?.steps??[blank()],index=0,dirty=false,sending=false,previous;
 const active=()=>steps[index];
@@ -95,6 +96,9 @@ function focusStep(i,focus=false){
   get('jump').hidden=steps.length<2;
   position.replaceChildren(...steps.map((s,j)=>new Option((j+1)+' · '+label(s),String(j))));
   position.value=String(index);
+  const write=get('write');
+  write.hidden=!savedKeys.has(step.key);
+  if(!write.hidden)write.href=base+'/'+current.id+'/drafts?with=beat.'+step.key;
   get('current').textContent='Beat '+(index+1)+' of '+steps.length;
   get('up').disabled=index===0;
   get('down').disabled=index===steps.length-1;

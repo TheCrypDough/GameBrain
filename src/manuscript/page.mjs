@@ -6,6 +6,7 @@ import {crewPanel} from './crew-page.mjs';
 import {stage} from '../story-lab/page.mjs';
 import {reworkPage} from './rework.mjs';
 import {impactLink,impactPage} from './impact-page.mjs';
+import {plannedPage} from './beat-page.mjs';
 import {outlinePage} from './outline-page.mjs';
 import {continuityPage} from './continuity-page.mjs';
 import {chapterMapPage} from './chapter-map-page.mjs';
@@ -236,6 +237,7 @@ ${e(c.body)}</textarea></label>
 }
 
 export function manuscriptContent(view,e){
+  if(view.planned)return plannedPage(view,e);
   if(view.outline)return outlinePage(view,e);
   if(view.continuity)return continuityPage(view,e);
   if(view.drafts)return draftDesk(view,e);
