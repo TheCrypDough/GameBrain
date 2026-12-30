@@ -558,7 +558,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'rooms/story-path.mjs','rooms/story-stage.mjs','rooms/tide-action.mjs','rooms/tide-time.mjs','rooms/tide-vessel.mjs','rooms/visit-input.mjs','rooms/visit-plan.mjs',
   'screenplay/sequence-client.mjs','screenplay/sequence-plan.mjs',
   'joins/client.mjs','joins/timing.mjs','joins/screening.mjs','joins/crew-client.mjs',
-  'screenplay/client.mjs','screenplay/format.mjs','screenplay/rewrite.mjs','screenplay/review-client.mjs',
+  'screenplay/client.mjs','screenplay/format.mjs','screenplay/selection-client.mjs','screenplay/rewrite.mjs','screenplay/review-client.mjs',
   'manuscript/beat-client.mjs','manuscript/outline-client.mjs','manuscript/order-client.mjs','manuscript/outline-order.mjs',
   'manuscript/continuity-client.mjs','manuscript/writer-client.mjs','manuscript/writer-lines.mjs','manuscript/draft-client.mjs','manuscript/draft-differences.mjs',
   'match-voice.mjs',

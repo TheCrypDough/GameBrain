@@ -511,7 +511,11 @@
       ['Decide where to cut', 'Keep each movie together to edit a long section. Split movies into shots to trim each angle. Either way the original footage stays intact.', '[data-sq-split]']
     ]:[['Bring in footage', 'Rehearse a board or stage a performance in 3D. Save the movie in this project and return here.', '.sq-board, #assemble']])
   ]);
-  if (find('[data-screenplay]')) add('Write for the screen', [
+  if (find('[data-edition-script]')) add('Take passages into a screenplay', [
+    ['Choose your sources', 'Only chapter versions approved for adaptation can become scenes. Check sources shows where a different version is in use.', '[data-edition-script] nav'],
+    ['Find a moment', 'Step through short passages. Highlight a smaller part if only a few words matter. Add scene keeps this exact occurrence.', '[data-es-source]'],
+    ['Keep the author’s words', 'Keep the passage as a reference, or choose to copy it as action. Save the draft, then write each scene in the screenplay editor.', '[data-es-draft]']]);
+  else if (find('[data-screenplay]')) add('Write for the screen', [
     ['Name the moment', 'Write where we are and the time of day. Try an interior at dusk or an exterior at dawn.', '[data-sc-heading]'],
     ['Start from action', 'Describe something we can see. For dialogue, type @ and the speaker’s name, then put their words on a new line.', '[data-sc-body]'],
     ['Read it back', 'Preview this scene, then read the entire script. Private notes and source links stay off the page.', '[data-screenplay] [data-mode=scene]'],

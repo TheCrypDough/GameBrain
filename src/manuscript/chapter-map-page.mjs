@@ -130,7 +130,7 @@ export function chapterMapPage(view,e){
     <nav class="ms-heading" aria-label="Writing tools"><a href="${base}">← Manuscript</a>
       ${edition?`<a href="${base}/reading?edition=${edition.id}">← Edition ${edition.number}</a>`:''}
       <a href="${base}/find" target="_blank" rel="noopener">Find in this story ↗</a>
-      <a href="${base}/new">New chapter</a></nav>
+      ${edition?`<a href="${base}/screenplays?edition=${edition.id}">Choose scenes for a screenplay</a>`:`<a href="${base}/new">New chapter</a>`}</nav>
     <p class="ms-kicker">Private · ${e(project.title)}</p>
     <h1>${edition?`<bdi>${e(edition.title)}</bdi> · Edition ${edition.number}`:'Chapter map'}</h1>
     <p>${edition?'Count chapters with linked work. Check source flags missing approvals and differences, including earlier work.':explanations[show]}</p>

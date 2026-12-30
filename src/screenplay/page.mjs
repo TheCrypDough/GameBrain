@@ -1,3 +1,4 @@
+import {selectionPage} from './selection-page.mjs';
 import {sequencePage} from './sequence-page.mjs';
 import {scriptReviewPanel} from './review-page.mjs';
 import {lineLimit} from '../voice-direction.mjs';
@@ -85,6 +86,7 @@ function rewrite(trial,base,e){
 }
 
 export function screenplayPage({base,project,screenplay},e){
+  if(screenplay.selection)return selectionPage(base,screenplay,e);
   if(screenplay.sequence)return sequencePage(project,screenplay,e);
   const {url,current:c,source,next,choice,first}=screenplay;
   const config={url,trial:screenplay.trial,marks:screenplay.marks,review:screenplay.review&&{mark:screenplay.review.mark},current:c&&{id:c.id,title:c.title,version:c.version,scenes:c.scenes,links:c.links,

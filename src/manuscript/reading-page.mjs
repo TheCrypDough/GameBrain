@@ -43,7 +43,8 @@ function editionInfo(base,edition,shelf,e){
       <small>Saved ${edition.created.slice(0,10)} · Private</small>
     </div>
     ${newer?`<p>${newer} newer chapter draft${newer===1?' is':'s are'} available. This edition keeps the versions you chose.</p>`:''}
-    <a data-book-map href="${base}/map?edition=${edition.id}">Follow this edition into film and play →</a>
+    <div class="ms-line"><a data-book-map href="${base}/map?edition=${edition.id}">Follow this edition into film and play →</a>
+      <a data-book-adapt href="${base}/screenplays?edition=${edition.id}">Choose scenes for a screenplay</a></div>
     ${against?'':chooseEdition(base,shelf,edition,e)}
     ${against?`<div class="ms-edition-diff" id="changes" data-book-diff>
       <strong>Edition ${number} compared with edition ${against.number}</strong>
