@@ -7,7 +7,7 @@ import {preciseJob} from './precise.mjs';
 import {sendTiming} from './timing-kit.mjs';
 import {openTiming} from './timing-page.mjs';
 import {serveVisitor} from '../figure/visit-route.mjs';
-import {meetingPreview} from './meeting.mjs';
+import {guideMeeting,meetingPreview} from './meeting.mjs';
 import {meetingLog} from './conversation.mjs';
 import {sendSheet} from './sheet.mjs';
 import {draftStep,lineupView} from './lineup-route.mjs';
@@ -149,14 +149,18 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
       "; script-src 'self'; connect-src 'self'");
     return page(response,render({project,conversation:{...conversation,request:randomUUID()}}));
   }
+  function openMeeting(meeting){
+    check();
+    response.setHeader('Cache-Control','private, no-store');
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+      "; script-src 'self'; connect-src 'self'");
+    return page(response,render({project,meeting,requestId:randomUUID()}));
+  }
   if(query.has('meeting')){
     if(section||query.size!==1||request.method!=='GET')invalid();
     const source=query.get('meeting');
     const prior=source==='1'?null:book.open(p,source);
-    check();
-    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
-      "; script-src 'self'; connect-src 'self'");
-    return page(response,render({project,meeting:{prior},requestId:randomUUID()}));
+    return openMeeting({prior});
   }
   if(query.has('proposals')){
     const before=query.get('before'),inline=query.has('read');
@@ -178,7 +182,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   }
   let coaching=null;
   if(!section&&!query.size&&request.method==='POST'){
-    const {recipient,question,purpose,reference}=await formData(request,12288,['recipient','question'],['purpose','reference']);
+    const {recipient,question,purpose,reference,consult}=await formData(request,12288,['recipient','question'],['purpose','reference','consult']);
     const brief=question.replace(/\r\n?/gu,'\n').trim();
     const one=recipient.startsWith('@');
     const id=one?recipient.slice(1):recipient;
@@ -189,6 +193,11 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
        !brief.isWellFormed()||!(one?findSpecialist(id):workflows.has(id)))invalid();
     check();
     coaching={brief,solo:one?id:null,job:one?null:id,work:purpose==='work'||!!need,need};
+    if(consult!==undefined){
+      if(consult!=='heads'||need)invalid();
+      const guide=guideMeeting(coaching,project.media);
+      return openMeeting({guide});
+    }
   }
   const step=!section&&query.has('stage')?draftStep(book,p,query):null;
   const key=coaching?.job??step?.key??query.get('job'),parent=query.get('from'),before=query.get('before');

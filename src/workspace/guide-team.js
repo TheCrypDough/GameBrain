@@ -154,7 +154,10 @@ function guideTeam({people,jobs,checks},base,study){
       select=node('select');select.name='recipient';pick.append(select);
       chosen=node('p');chosen.className='gb-team-check';chosen.setAttribute('aria-live','polite');
       const submit=node('button','Review draft in Workspace ↗');submit.type='submit';
-      const note=node('small','Opens a private draft in a new tab. You choose whether to save it or send it to a model.');
+      const discuss=node('button','Meet department heads ↗');
+      discuss.type='submit';discuss.name='consult';discuss.value='heads';
+      const send=node('div');send.className='gb-send';send.append(submit,discuss);
+      const note=node('small','Review an assignment or get several perspectives on this question. Both open a private draft in a new tab. You decide what to save or send.');
       const update=node('button','Find a match');update.type='button';
       suggestions=node('small');suggestions.className='gb-matches';
       meter=node('small');meter.className='gb-draft-length';
@@ -174,7 +177,7 @@ function guideTeam({people,jobs,checks},base,study){
         count();
       };
       offer();
-      form.append(line,meter,...(settings?[settings]:[]),update,pick,purpose,chosen,submit,note,suggestions);
+      form.append(line,meter,...(settings?[settings]:[]),update,pick,purpose,chosen,send,note,suggestions);
       previous=node('small','Your earlier question is still here. Clear the box and choose Find people again to replace it.');
       previous.hidden=true;previous.setAttribute('aria-live','polite');
       form.prepend(previous);

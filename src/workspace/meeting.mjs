@@ -29,7 +29,7 @@ function allHands(brief,work){
 
 const tableHeads=studioTable.map(([role])=>role).filter(id=>heads.includes(id));
 
-function pick(data,media){
+function pick(data,media,focus){
   const {brief,target,departments}=data;
   check(typeof brief==='string'&&brief.length<=briefLimit&&brief.isWellFormed()&&
     !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/u.test(brief),'Use plain text up to 420 characters.');
@@ -45,7 +45,8 @@ function pick(data,media){
   const eligible=heads.filter(id=>!advice.omitted.includes(id));
   const team=[work.lead,...work.jobs.map(([id])=>id)];
   const requested=advice.requested.map(id=>departmentFor.get(id));
-  const ranked=[...new Set([...requested,...team.map(id=>departmentFor.get(id))])].filter(id=>eligible.includes(id));
+  const first=advice.omitted.includes(focus)?null:departmentFor.get(focus);
+  const ranked=[...new Set([first,...requested,...team.map(id=>departmentFor.get(id))])].filter(id=>eligible.includes(id));
   if(departments==='all'){
     const omitted=heads.find(id=>!eligible.includes(id));
     check(!omitted,omitted&&person(omitted)+' is excluded in your question. Choose a smaller meeting or remove the exclusion.');
@@ -54,7 +55,7 @@ function pick(data,media){
   const selected=departments??(ranked.length?ranked.slice(0,3):eligible.slice(0,2));
   check(Array.isArray(selected)&&selected.length>=1&&selected.length<=3&&new Set(selected).size===selected.length&&
     Array.from(selected).every(id=>eligible.includes(id)),'Choose one to three different available departments.');
-  const reasons=Object.fromEntries(eligible.map(id=>[id,requested.includes(id)?'Named in your request':
+  const reasons=Object.fromEntries(eligible.map(id=>[id,id===first?'From your Guide selection':requested.includes(id)?'Named in your request':
     team.some(who=>departmentFor.get(who)===id)?'Works on this step':'Optional perspective']));
   return {work,selected,reasons,jobs};
 }
@@ -71,6 +72,20 @@ function assemble(brief,work,selected){
     [director,'north',main],[selected[0],key(selected[0]),main],[producer,'scope',main]]);
 }
 
+// Carry the question only. A chosen specialist is a hint for the opening
+// lineup, never an extra attendee or a constraint on later edits.
+export function guideMeeting({brief,job,solo},media){
+  const target=job==='meeting'?null:job;
+  const guide={brief,target};
+  try{
+    const view=meetingPreview({key:'department-call',brief,target,departments:null},media,solo);
+    return {...guide,opening:{view}};
+  }catch(error){
+    if(!(error instanceof StudioError))throw error;
+    return {...guide,opening:{error:error.message}};
+  }
+}
+
 export function inviteDepartments(data,media){
   const {work,selected,all,jobs}=pick(data,media);
   check(data.target!==null&&data.departments!==null&&data.brief.trim(),'Review the lineup and write one question first.');
@@ -80,9 +95,9 @@ export function inviteDepartments(data,media){
   return plan;
 }
 
-export function meetingPreview(data,media){
+export function meetingPreview(data,media,focus){
   check(data&&Object.keys(data).sort().join(',')==='brief,departments,key,target','Review the participants.');
-  const {work,selected,reasons,all,jobs}=pick(data,media);
+  const {work,selected,reasons,all,jobs}=pick(data,media,focus);
   const plan=all?allHands(data.brief,work):assemble(data.brief,work,selected);
   return {target:work.key,targetName:work.title,makers:jobs.map(([role])=>person(role)),selected,reasons,...(all&&{all}),
     turns:plan.sequence.map((seat,index)=>({id:seat.id,author:person(seat.id),job:plan.jobs[index][1],

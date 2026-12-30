@@ -32,6 +32,13 @@ test('the floating guide moves a private question into a separate role or crew d
   const cookie=login.headers.get('set-cookie').split(';')[0],[name,value]=cookie.split('=');
   const post=(fields,from=origin)=>fetch(path,{method:'POST',headers:{cookie,origin:from},body:new URLSearchParams(fields)});
   const request={recipient:'@editor',question:'A private question'};
+  assert.equal((await post({...request,consult:'all'})).status,400);
+  assert.equal((await post({...request,consult:'heads',reference:'some reply'})).status,400);
+  assert.equal((await post({...request,consult:'heads'},'https://example.org')).status,403);
+  const preview=await post({...request,consult:'heads'});
+  assert.equal(preview.status,200);
+  assert.match(preview.headers.get('cache-control'),/no-store/);
+  assert.match(await preview.text(),/data-mt-opening/);
   assert.equal((await post({...request,recipient:'@nobody'})).status,400);
   assert.equal((await post({...request,question:' '.repeat(40)})).status,400);
   assert.equal((await post({...request,question:'x'.repeat(421)})).status,400);
@@ -78,13 +85,35 @@ test('the floating guide moves a private question into a separate role or crew d
   assert.equal(await question.inputValue(),prompt);
   assert.deepEqual(sent,[]);
   const send=async()=>{
-    const [draft]=await Promise.all([context.waitForEvent('page'),pro.locator('button[type=submit]').tap()]);
+    const [draft]=await Promise.all([context.waitForEvent('page'),pro.getByRole('button',{name:'Review draft in Workspace ↗'}).tap()]);
     await draft.waitForLoadState('domcontentloaded');
     assert.equal(draft.url(),path);
     assert.equal(await draft.evaluate(()=>window.opener===null),true);
     return draft;
   };
-  const solo=await send();
+  // The editor can paint before the module bundle arrives. A native
+  // submit at that point would navigate away from the unsaved draft.
+  let releaseControls;
+  const loading=new Promise(resolve=>{releaseControls=resolve;});
+  const delay=async route=>{
+    if(route.request().resourceType()==='script')await loading;
+    await route.continue();
+  };
+  await context.route('**/*',delay);
+  const [solo]=await Promise.all([context.waitForEvent('page'),pro.getByRole('button',{name:'Review draft in Workspace ↗'}).tap()]);
+  const save=solo.locator('[data-ws-solo] button[value=save]');
+  try{
+    await save.waitFor({state:'attached'});
+    assert.ok(await save.isDisabled());
+    assert.ok(await solo.locator('[data-ws-solo] button[value=draft]').isDisabled());
+  }finally{
+    releaseControls();
+  }
+  await solo.waitForLoadState('domcontentloaded');
+  await context.unroute('**/*',delay);
+  assert.equal(solo.url(),path);
+  assert.equal(await solo.evaluate(()=>window.opener===null),true);
+  assert.ok(await save.isEnabled());
   assert.equal(await solo.locator('[data-ws-solo]').getAttribute('data-ws-solo'),'editor');
   assert.equal(await solo.locator('#ws-brief').inputValue(),prompt);
   const purpose=solo.locator('[data-ws-purpose]');
@@ -129,6 +158,47 @@ test('the floating guide moves a private question into a separate role or crew d
   assert.equal(await crew.locator('[data-workspace]').getAttribute('data-ws-job'),'dubbing');
   assert.ok(sent.every(([target])=>[path,path+'/suggest'].includes(target)));
   await crew.close();
+  const meetingButton=pro.getByRole('button',{name:'Meet department heads ↗'});
+  const discuss=async()=>{
+    const [room]=await Promise.all([context.waitForEvent('page'),meetingButton.tap()]);
+    await room.waitForLoadState('domcontentloaded');
+    assert.equal(room.url(),path);
+    assert.equal(await room.evaluate(()=>window.opener===null),true);
+    await room.waitForFunction(()=>!!document.querySelector('[data-mt-status]')?.textContent);
+    assert.equal(await room.locator('#mt-topic').inputValue(),await question.inputValue());
+    assert.equal(await room.locator('[data-mt-form]').getAttribute('data-parent'),'');
+    return room;
+  };
+  const fromCrew=await discuss();
+  assert.equal(await fromCrew.locator('#mt-next').inputValue(),'dubbing');
+  assert.ok(await fromCrew.locator('[data-mt-save]').isEnabled());
+  assert.doesNotMatch(await fromCrew.locator('body').textContent(),/Unsent editor title/);
+  await fromCrew.close();
+  await pick.selectOption('@editor');
+  await question.fill('No Creative Director.');
+  const blocked=await discuss();
+  assert.match(await blocked.locator('[data-mt-status]').innerText(),/standing role/);
+  assert.ok(await blocked.locator('[data-mt-save]').isDisabled());
+  await blocked.close();
+  await question.fill(edited);
+  const room=await discuss();
+  const orders=room.locator('[data-mt-turns] li');
+  const first=room.locator('[data-mt-choices] input[value="cinematics-editorial-lead"]');
+  assert.ok(await first.isChecked());
+  assert.match(await first.locator('..').textContent(),/1 · From your Guide selection/);
+  assert.ok(await orders.count()>=4);
+  assert.equal(await room.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.ok(sent.every(([target,body])=>[path,path+'/suggest'].includes(target)&&!body.includes('editor+title')));
+  assert.equal(await question.inputValue(),edited);
+  await room.locator('#mt-topic').fill('What can the audience hear before they see the actor?');
+  assert.equal(await orders.count(),0);
+  assert.ok(await room.locator('[data-mt-save]').isDisabled());
+  await room.locator('[data-mt-all]').tap();
+  await room.waitForFunction(()=>document.querySelector('[data-mt-turns]').childElementCount===16);
+  await room.locator('[data-mt-save]').tap();
+  await room.waitForURL(path+'/*');
+  assert.equal(sent.filter(([url])=>url===path+'/save').length,1);
+  await room.close();
   assert.equal(await page.locator('[data-fs-name]').inputValue(),'Unsent editor title');
   assert.deepEqual(errors,[]);
 });
