@@ -64,7 +64,7 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels,takes
     const {plan}=workflows.open(p,workflow);
     const kind=levelKind(plan.key);
     check(kind,'Choose a Level Studio workflow.');
-    return {id:workflow,genre:plan.key,title:plan.title,runs:proposals(workflows.details(p,workflow).threads,kind.contract)};
+    return {id:workflow,genre:plan.key,title:plan.title,levelTake:plan.levelTake,runs:proposals(workflows.details(p,workflow).threads,kind.contract)};
   }
   function save(p,payload,token){
     check(payload&&typeof payload==='object'&&!Array.isArray(payload)&&Object.keys(payload).length===6+Number(Object.hasOwn(payload,'actor'))+Number(Object.hasOwn(payload,'sounds'))+Number(Object.hasOwn(payload,'playHints'))+Number(Object.hasOwn(payload,'scenePin')));
@@ -93,7 +93,7 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels,takes
         return open(p,id);
       }
       const parent=previous||copied?open(p,previous||copied):null;
-      if(parent)check(parent.workflow===workflow&&parent.genre===genre);
+      if(parent)check(parent.genre===genre);
       if(parent?.actor)check(Object.hasOwn(payload,'actor'),'Review the player drawing before saving again.',409);
       if(parent?.sounds?.length)check(Object.hasOwn(payload,'sounds'),'Review the game sounds before saving again.',409);
       if(parent?.playHints?.length)check(Object.hasOwn(payload,'playHints'),'Review the action hints before saving again.',409);
@@ -103,6 +103,10 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels,takes
       if(previous)check(parent.latest===previous,'A newer version exists. Choose Save as new to keep both.',409);
       const crew=source(p,workflow);
       if(crew)check(crew.genre===genre,'Use settings for the same type of level.');
+      // A return from another team can change the workflow only when
+      // that invitation was prepared for this exact saved level.
+      if(parent?parent.workflow!==workflow:crew?.levelTake)
+        check(!!parent&&crew?.levelTake===parent.id,'Reopen the saved level this team worked on.',409);
       const chosen=verifyChoices(crew?.runs??[],parent?.credits??[],sources,genre==='quest'?levelKind(genre).readLevel(data):data);
       db.prepare('INSERT INTO level_take VALUES (?,?,?,?,?,?,?,?,?,?,?)')
         .run(id,p,previous?parent.series:id,previous?parent.version+1:1,previous,copied,workflow,genre,
@@ -111,8 +115,12 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels,takes
     });
   }
   function view(p,id,workflow,genre='scroll'){
-    const saved=id?open(p,id):null;
+    let saved=id?open(p,id):null;
     const crew=source(p,saved?saved.workflow:workflow);
+    if(!saved&&crew?.levelTake){
+      saved=open(p,crew.levelTake);
+      check(saved.genre===crew.genre,'Use the level this team worked on.',409);
+    }
     const kind=levelKind(saved?.genre??crew?.genre??genre);
     check(kind);
     return {saved,crew,data:saved?.data??kind.initial,history:page(p)};

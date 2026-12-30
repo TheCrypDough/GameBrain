@@ -1,9 +1,42 @@
 import {storyDesk} from './story-client.mjs';
 import {questGame} from './play.mjs';
 import {readLevel,pack,unpack,places,initial,road,problem,options} from './track.mjs';
-import {rehearse} from './rehearse.mjs';
+import {rehearse,routeResult} from './rehearse.mjs';
 import {directTeam} from '../figure/crew-client.mjs';
 import {connectLevel} from '../levels/files.mjs';
+
+// Recompute whenever a creator keeps a field or changes the map. These
+// summaries belong to the game. They never replace a specialist's words.
+function predictions(box,data,items){
+  let panel=box.parentElement.querySelector('[data-q-prediction]');
+  if(!panel){
+    panel=document.createElement('section');
+    panel.dataset.qPrediction='';
+    box.after(panel);
+  }
+  panel.replaceChildren();
+  function row(tag,text){
+    const node=document.createElement(tag);
+    node.textContent=text;node.dir='auto';panel.append(node);
+  }
+  const changes=Object.fromEntries(items.map(({control,value})=>[control,value]));
+  try{
+    const sample=readLevel({...data,...changes});
+    row('strong','Game check · '+sample.gateXP+' XP to leave');
+    for(const end of ['first','second']){
+      const {paid,missing,turns}=routeResult(sample,end);
+      const other=routeResult(sample,end,'envoy');
+      row('p',sample[end]+' · '+paid+' XP at home. '+(missing?
+        'Needs '+missing+' more. Learn the other skill for 2 XP.':'Ready to leave.')+
+        ' '+turns+' turns as '+sample.maker+', '+other.turns+' as '+sample.envoy+'.');
+    }
+    row('small','Includes the group’s changes and your protected settings. Each test starts with one skill before the reward. '+
+      'Both classes can learn both skills for 2 XP each. '+sample.maker+' crafts for '+(sample.cost-1)+'. '+sample.envoy+' recruits for '+(sample.favor-1)+'. The game uses these rules even if a proposal describes something else.');
+  }catch(e){
+    row('strong','Check the proposed quest');
+    row('p',e.message);
+  }
+}
 
 const root=document.querySelector('[data-lv-game]');
 const {data,previous,credits,offers,workflow}=JSON.parse(root.dataset.lvGame);
@@ -16,7 +49,7 @@ playSettings(root,data,options,[
 const el=key=>root.querySelector('[data-lv-'+key+']');
 const q=k=>root.querySelector('[data-q-'+k+']');
 const status=el('status'),idle=status.textContent;
-const team=directTeam({root,data,saved:credits,offers,refresh:sync,
+const team=directTeam({root,data,saved:credits,offers,refresh:sync,predictions,
   keepOnOpen:data.interlude?['first','second','aLine','bLine','echoA','echoB']:[]});
 const desk=storyDesk({root,q,data,game,team,sync});
 const original=JSON.stringify(data);

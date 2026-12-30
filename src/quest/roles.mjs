@@ -23,17 +23,17 @@ export const questForms={
   questRoutes:[
     option('cost','Ordinary tool cost. A maker pays one less.'),
     option('favor','Ordinary gift cost. An envoy pays one less.'),
-    ['build','Two approaches',170,'Compare the two classes. Neither route may be locked by the offer.']
+    ['build','Two approaches',170,'Only discounts differ. A maker crafts for one less, an envoy recruits for one less. Neither loses access.']
   ],
   questChoice:[
-    line('offer','An in-world invitation to help one of two causes. Ask for a decision.'),
+    line('offer','Use the creator’s situation. Name two stakes in the keeper’s own words and let the player decide.'),
     line('refusal','The keeper replies after the player refuses. Leave a way back. Write only the keeper’s words.'),
     line('first','First action on a button. Start with a verb.'),
     line('second','A different second action on a button. Start with a verb.')
   ],
   questReturn:[
-    line('aLine','A short line from the keeper after the first choice. Mention a cost.'),
-    line('bLine','A different line from the keeper after the second choice. Give a concrete detail.'),
+    line('aLine','Keeper speaking after the FIRST action. Name what the player did and a tangible cost. Dialogue alone.'),
+    line('bLine','Same keeper speaking after the SECOND action. Name a different outcome. No stage directions.'),
     ['voice','Voice direction',142,'Describe a change in the keeper’s voice after the decision.']
   ],
   questMemory:[
@@ -45,7 +45,7 @@ export const questForms={
     option('xpA','First choice payout.'),
     option('xpB','Second choice payout.'),
     option('gateXP','XP required to leave. Both skills together grant four XP.'),
-    ['return','Reward check',158,'Explain whether an extra skill is needed and how to test a return visit.']
+    ['return','Reward check',158,'What should change when returning twice? The game calculates XP separately. Do not predict totals.']
   ]
 };
 export function questSetting(shape,key,value){

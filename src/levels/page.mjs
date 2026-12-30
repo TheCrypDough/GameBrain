@@ -1,3 +1,4 @@
+import {directionPanel} from './direction-page.mjs';
 import {hintControls} from './hint-page.mjs';
 import {cueControls} from './cue-page.mjs';
 import {trialContent} from './team-play-page.mjs';
@@ -199,6 +200,7 @@ export function levelContent({project,view,portable=false},e){
       <span role="alert" data-lv-error></span>
       ${view.hints?`<span data-lv-hints>${view.hints.length?'Suggested starting settings · '+e(view.hints.join(' / ')):'Starter layout · change any setting'}</span>`:''}
     </div>`}
+    ${portable?'':directionPanel(view,base,e)}
     ${cueControls(view,base,portable,e)}
     ${hintControls(view,portable,e)}
     ${rpg||island||home?(rpg?questPage:island?islandPage:householdPage)(view,base,e,portable,portable?'':setTools(view,path,base)+delivery(view,path,base,e)):`<div class="lv-body">

@@ -154,7 +154,7 @@ export function standard(key,brief,media,response){
 export function prepared(plan){
   if(!plan.lead)return {key:'solo',role:plan.jobs[0][0],brief:plan.brief,...(plan.teach&&{teach:true}),...(plan.need&&{need:plan.need}),
     ...(plan.locks&&!plan.need&&{keep:triples(plan.locks)})};
-  const {title,locks,sequence,...fields}=plan;
+  const {title,locks,sequence,levelTake,...fields}=plan;
   return {...fields,...(locks&&{keep:triples(locks)}),...(sequence&&{passes:connectionFields(sequence)})};
 }
 
@@ -221,6 +221,11 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
   // Workspace plan can use the same roles but cannot claim that source.
   function save(p,body,transaction){
     return writePlan(p,body,transaction);
+  }
+  function planLevel(p,request,brief,take,passes,fixedChoices){
+    const {key,lead,goal,test,jobs}=workflows.get(take.genre);
+    return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,
+      {levelTake:take.id,passes,fixedChoices});
   }
   function planCamera(p,request,brief,cameraTake,cameraFrame,cameraLayer,passes,fixedChoices){
     const {key,lead,goal,test,jobs}=workflows.get('framecamera');
@@ -704,7 +709,7 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
   const games=ruleGames(db,write,project,rules.inspect,insertRevision);
   const playtest=playReviews(db,write,games,open,writePlan,definition,draft);
   const fieldChecks=crewChecks(db,{write,check,clean,fields,uuid,replies,lineups,definition,insert});
-  return {fieldChecks,playReviews:playtest,ruleGames:games,rules,exposure,comparisons,edits,choices,proposals,checkDecisions,save,joinTransfers,planVisit,planCut,planStage,planReturn,planPose,planCamera,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
+  return {fieldChecks,playReviews:playtest,ruleGames:games,rules,exposure,comparisons,edits,choices,proposals,checkDecisions,save,joinTransfers,planLevel,planVisit,planCut,planStage,planReturn,planPose,planCamera,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.

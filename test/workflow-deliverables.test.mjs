@@ -96,6 +96,57 @@ async function localCrewHost(t,key,live,mode,prepare){
   return {s,p,packets,runner,worker,scopeId};
 }
 
+test('a quest team works on the saved map and leaves private details with its creator',{timeout:360000},async t=>{
+  const {initial}=await import('../src/quest/track.mjs');
+  const {planTeam}=await import('../src/levels/direction.mjs');
+  const live=!!process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
+  const level={...initial,title:'The secret map',keeper:'Hidden Vale',tower:'Never included',
+    roads:['01','12','23','34','45','56'],first:'Return the lost letter',second:'Burn the letter'};
+  const input={brief:'A postmaster holds a letter for a missing child. Make the return reveal one cost of each choice.',
+    keep:['first','second','gateXP'],request:randomUUID()};
+  const request={id:randomUUID(),previous:null,copied:null,workflow:null,sources:[],data:level};
+  const {s,p,saved,draft,packets}=await exercise(t,{key:'quest',live,ordered:true,limit:5,makeSource(s,p){
+    const take=s.levels.save(p,request);
+    return planTeam(s,p,take.id,input);
+  }});
+  assert.ok(draft.question.includes(level.first)&&draft.question.includes(level.second));
+  for(const item of [level.title,level.keeper,level.tower,level.offer,request.id])
+    assert.ok(!JSON.stringify({draft,packets}).includes(item));
+  const {crew,saved:original}=s.levels.view(p,null,saved.id);
+  assert.equal(original.id,request.id);
+  const people=crew.runs[0].people;
+  assert.equal(people.length,5);
+  const pieces=people.flatMap(person=>person.settings);
+  const locked=pieces.find(item=>item.control==='first'),reply=pieces.find(item=>item.control==='aLine');
+  assert.ok(locked.held);
+  assert.equal(locked.value,level.first);
+  if(process.env.GAMEBRAIN_TEST_CHROMIUM){
+    const {page,errors}=await visit(t,s,p,saved.id,true);
+    await page.locator('[data-level-return]').first().tap();
+    await page.locator('[data-lv-compare]').tap();
+    const gameCheck=page.locator('[data-q-prediction]').first();
+    await gameCheck.waitFor();
+    assert.match(await gameCheck.innerText(),/7 XP to leave/);
+    await page.locator('[data-ac-preserve]').first().tap();
+    assert.match(await gameCheck.innerText(),/Return the lost letter · 6 XP at home. Needs 1 more/);
+    assert.match(await gameCheck.innerText(),/Burn the letter · 8 XP at home. Ready to leave/);
+    await page.locator('[data-ac-allow]').first().tap();
+    await page.locator('[data-ac-try="'+reply.token+'"]').tap();
+    assert.equal(await page.locator('[data-q-field=aLine]').inputValue(),reply.value);
+    await page.locator('[data-ac-undo]').tap();
+    assert.equal(await page.locator('[data-q-field=aLine]').inputValue(),level.aLine);
+    assert.deepEqual(errors,[]);
+  }
+  const next={...request,id:randomUUID(),previous:request.id,workflow:saved.id,
+    sources:[locked.token,reply.token],data:{...level,aLine:reply.value}};
+  const kept=s.levels.save(p,next);
+  assert.deepEqual(kept.credits.map(c=>c.token),next.sources);
+  assert.equal(kept.credits[1].name,'NPC Writer');
+  assert.equal(kept.data.aLine,reply.value);
+  assert.deepEqual(kept.data.roads,level.roads);
+  assert.deepEqual(s.levels.open(p,request.id).data,level);
+});
+
 test('a saved workflow keeps repeated specialists and renumbers several sources without the old brief',async t=>{
   const {s,p,runner}=await localCrewHost(t,'board',false,'yolo');
   const q=s.createProject({media:'film',title:'Someone else',creator:'Studio',description:'Private'});

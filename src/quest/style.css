@@ -32,6 +32,9 @@
 .qr fieldset {min-width:0;border:1px solid #485c54;border-radius:8px}
 .qr .ac-fields {display:grid;gap:0 12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr))}
 .qr [role=alert] {color:#ffb496}
+.qr [data-q-prediction] {border-left:3px solid #82c5a1;margin:12px 0;padding-left:12px}
+.qr [data-q-prediction] strong {color:#abe5c3}
+.qr [data-q-prediction] small {color:#bed1ce;line-height:1.48}
 .qr [hidden] {display:none!important}
 .qr .qr-film {color:#f8f4e7;background:#111f1b;box-sizing:border-box;border:1px solid #526c5b;border-radius:14px;width:min(44rem,96vw);max-width:96vw;max-height:94dvh;padding:0;overflow:auto}
 .qr .qr-film::backdrop {background:rgb(2 10 13 / .86)}

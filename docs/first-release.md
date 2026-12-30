@@ -286,6 +286,10 @@ All six new browser players announce events. Use a star or checkpoint in a side-
 
 Open **#Level Studio** in project search. Start with a side-scroller, a stealth route, a first-person training range, a household, a voxel island or a branching RPG quest. Use the corresponding team in Workspace to get proposed settings. You can keep individual choices, play them, change them or import your own rules. The version history preserves the earlier level. Save a version to download the independent browser game and an editable Godot 4.8 project.
 
+Save a version and open **Direct specialists**. Each editor shows what it measured on the saved level, the lead, the assignments and which people use earlier work. You can edit the starter request, add the observation and check up to eight settings to share and hold fixed. Under **Prepare assignments**, review the saved plan in Workspace. This does not start a mission. Review the team and the information in Canvas before asking for replies.
+
+Choose **Return to your level** to reopen that exact version and **Compare directions** to see the suggestions. On a quest, **Game check** runs both choices through the real rules before you try a group. Compare XP at home, shortfalls and turns with the designer’s predictions. Check settings to leave them alone and see how the result changes. Try a single proposal or the whole group. Undo or save a version to keep the settings and credits. When a newer version exists, save a copy to keep both.
+
 - On a stealth map, edit patrols, sight lines and decoys. Watch the planned route to learn when to move or wait. Take over at any point.
 - In the first-person range, set the layout and movement, then rehearse beacon aiming with keyboard and mouse, touch or a gamepad.
 - In a household, give two residents routines, needs, shared resources and an appointment. Direct the next hour or let the simulation run. Take a day save from the browser to Godot and bring it back to the matching game.

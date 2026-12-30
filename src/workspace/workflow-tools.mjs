@@ -18,5 +18,6 @@ export function workLinks(view,base,e,attachedOnly=false){
       ${single&&!plan.teach&&!plan.need&&jobs[0][0]==='cel-animator'?`<a class="ws-run" href="${base}/cels?from=${id}">Open Cel Studio</a>`:''}
       ${single&&!plan.teach&&!plan.need?['finishcel','multiplane'].filter(job=>
         workflows.get(job).jobs.some(([id])=>id===jobs[0][0])).map(job=>`<a class="ws-run" href="${base}/${workflows.get(job).tool}?notes=${id}">Open ${job==='finishcel'?'Cel Studio':'Multiplane Studio'}</a>`).join(''):''}
-      ${tool&&(!attachedOnly||source)?`<a class="ws-run" href="${base}/${e(tool.path)}${key==='miniature'&&plan.motionTake?'/'+e(plan.motionTake):''}${source}">Open ${e(tool.name)}</a>`:''}`;
+      ${plan.levelTake?`<a class="ws-run" data-level-return href="${base}/levels?from=${id}">Return to your level →</a>`:
+        tool&&(!attachedOnly||source)?`<a class="ws-run" href="${base}/${e(tool.path)}${key==='miniature'&&plan.motionTake?'/'+e(plan.motionTake):''}${source}">Open ${e(tool.name)}</a>`:''}`;
 }
