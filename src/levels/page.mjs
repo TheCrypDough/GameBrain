@@ -121,15 +121,22 @@ function editor(base,{crew,saved,casting},e,stealth,shooter){
   </aside>`;
 }
 
-function setTools({saved,canPin,model},path,base){
+function setTools({saved,canPin,model},path,base,e){
   if(!saved)return '';
   const ready=canPin&&model?.pinned;
+  const casting=saved.questCast&&['maker','envoy','ally'].filter(role=>saved.questCast[role]);
   return `<section data-lv-set class="lv-deliver" aria-label="Use this level as a film set">
     <div class="lv-row">
       ${canPin||!model?`<a href="${path}/${saved.id}/scenery.glb" data-lv-glb download>3D set · GLB ↓</a>`:''}
       ${canPin&&!ready?`<button data-lv-pin>${model?'Pin set again':'Keep set in Library'}</button>`:''}
       <a data-lv-stage href="${base}/film-stage?level=${saved.id}"${ready?'':' hidden'}>Open on Film stage →</a>
     </div>
+    ${saved.genre==='quest'?`<div data-lv-film-cast${ready?'':' hidden'}>
+      <label>Film at<select data-lv-stop>${quest.places.map(k=>`<option value="${k}">${e(saved.data[k])}</option>`).join('')}</select></label>
+      <p>Try a street-level shot. ${casting?.length?'A class lead brings the assigned ally if they use different performances.':''}</p>
+      <div class="lv-row"><a data-lv-film-as="" href="${base}/film-stage?level=${saved.id}&amp;stop=town">Film a stand-in →</a>
+        ${(casting??[]).map(role=>`<a data-lv-film-as="${role}" href="${base}/film-stage?level=${saved.id}&amp;stop=town&amp;role=${role}">Film ${role==='ally'?'the ally':role==='maker'?'the maker':'the envoy'} →</a>`).join('')}</div>
+    </div>`:''}
     <p class="ac-hint" data-lv-set-status>${canPin||!model?'The model keeps the scenery and markers at their starting positions. Gameplay stays in the game.':'Enable your private Library to open the saved set.'}</p>
   </section>`;
 }
@@ -152,7 +159,7 @@ function delivery(view,path,base,e){
         <button type="submit">Build for review</button>
       </form>`:''}
     </div>
-    <p class="ac-hint" data-lv-delivery>${saved.genre==='quest'?'The quest includes your character names, all dialogue and outcomes, roads and rules. Progress is separate.':saved.genre==='life'?'The game includes the household rules and both character names. Play progress is separate.':saved.actor?Object.values(saved.actor).some(id=>id?.startsWith('take.'))?'The game includes your layout, movement and visible pictures, including any background left in the sprite.':'The game includes your layout, movement and the visible player drawings.':'The game includes your layout and movement.'}${saved.sounds?.length?' Exports include each assigned stereo recording in full and its event caption. Check voice permission, rights and credits.':''}${saved.playHints?.length?' Players can see all assigned hints.':''} Your draft name, team and notes stay private.</p>
+    <p class="ac-hint" data-lv-delivery>${saved.genre==='quest'?'The quest includes your character names, all dialogue and outcomes, roads and rules. Progress is separate.'+(saved.questCast?' The browser game and Godot kit include the selected appearances. The kit includes reusable 3D models. Review permissions before sharing.':''):saved.genre==='life'?'The game includes the household rules and both character names. Play progress is separate.':saved.actor?Object.values(saved.actor).some(id=>id?.startsWith('take.'))?'The game includes your layout, movement and visible pictures, including any background left in the sprite.':'The game includes your layout, movement and the visible player drawings.':'The game includes your layout and movement.'}${saved.sounds?.length?' Exports include each assigned stereo recording in full and its event caption. Check voice permission, rights and credits.':''}${saved.playHints?.length?' Players can see all assigned hints.':''} Your draft name, team and notes stay private.</p>
   </section>`;
 }
 
@@ -167,7 +174,7 @@ export function levelContent({project,view,portable=false},e){
   const rpg=data.genre==='quest',island=data.genre==='voxel',home=data.genre==='life',stealth=data.genre==='stealth',shooter=data.genre==='shooter';
   const {pack}=rpg?quest:island?voxel:home?life:shooter?range:stealth?patrol:scroll;
   const current=!saved||saved.latest===saved.id;
-  const config=portable?pack(data):{data,casting:view.casting,fromDrawing:view.fromDrawing,previous:saved?.id??null,workflow:crew?.id??null,credits:saved?.credits??[],
+  const config=portable?pack(data):{data,travelers:view.travelers,casting:view.casting,fromDrawing:view.fromDrawing,previous:saved?.id??null,workflow:crew?.id??null,credits:saved?.credits??[],
     offers:crew?.runs.flatMap(row=>row.people.flatMap(person=>person.settings))??[]};
   return `<section class="ac lv${portable?' lv-portable':''}" inert data-lv-game="${e(JSON.stringify(config))}" data-project="${base}"${portable&&view.art?' data-lv-art="'+e(JSON.stringify(view.art))+'"':''}>
     ${portable?(view.rehearsal?'':rpg?'<h1>Branching quest</h1>':island?'<h1>Island trail</h1>':home?'<h1>Household</h1>':shooter?'<h1>Beacon run</h1>':stealth?'<h1>Night watch</h1>':'<h1>Crossing</h1>'):`<header class="ac-head">
@@ -203,7 +210,7 @@ export function levelContent({project,view,portable=false},e){
     ${portable?'':directionPanel(view,base,e)}
     ${cueControls(view,base,portable,e)}
     ${hintControls(view,portable,e)}
-    ${rpg||island||home?(rpg?questPage:island?islandPage:householdPage)(view,base,e,portable,portable?'':setTools(view,path,base)+delivery(view,path,base,e)):`<div class="lv-body">
+    ${rpg||island||home?(rpg?questPage:island?islandPage:householdPage)(view,base,e,portable,portable?'':setTools(view,path,base,e)+delivery(view,path,base,e)):`<div class="lv-body">
       <div class="lv-scene">
         ${portable?'':`<div class="lv-row lv-between" data-lv-toolbar>
           <div class="lv-row"><button data-lv-start class="ac-main">Play level ▶</button>
@@ -237,7 +244,7 @@ export function levelContent({project,view,portable=false},e){
           <p id="lv-help" class="ac-hint">${shooter?rangeHelp:stealth?patrolHelp:`Draw on the level. Tap the map to move the view. On the canvas use arrows and Enter to paint or Delete to erase. Hold Shift to inspect without painting.`}</p>
           <p data-lv-issue role="status"></p>
         </div>
-        ${setTools(view,path,base)}
+        ${setTools(view,path,base,e)}
         ${delivery(view,path,base,e)}`}
       </div>
       ${portable?'':editor(base,view,e,stealth,shooter)}

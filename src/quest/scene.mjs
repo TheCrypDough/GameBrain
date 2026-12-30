@@ -1,5 +1,6 @@
 import * as T from '../cast/three.module.js';
-import {defaultFigure,timing} from '../figure/recipe.mjs';
+import {costume} from './costume.mjs';
+import {timing} from '../figure/recipe.mjs';
 import {buildActor} from '../figure/mesh.mjs';
 import {action} from '../figure/action.mjs';
 import {palettes} from './atlas.mjs';
@@ -158,7 +159,7 @@ export function board(canvas){
   table.position.set(10,19,17);table.lookAt(10,.35,6);table.updateMatrixWorld();
   const close=new T.PerspectiveCamera(46,5/3,.05,64);
   let model='',cast='',people=[],camera=table,locations=[];
-  function stage(data,paths,m,options,goal){
+  function stage(data,paths,m,options,goal,figures){
     const next=JSON.stringify([data.theme,data.points,data.roads]);
     if(next!==model){
       clear(land);
@@ -167,14 +168,13 @@ export function board(canvas){
     }
     clear(marks);
     batches(marks,add=>signs(add,data,paths,m,options,goal));
-    const who=m.hero+String(m.friend);
+    const hero=costume(m.hero||'maker',figures),ally=m.friend&&costume('ally',figures);
+    const who=JSON.stringify([hero,ally]);
     if(who!==cast){
       for(const player of people)player.stop();
       clear(actors);
-      const hero={...defaultFigure,body:'compact',suit:'knit',fabric:'#ef5338',trim:'#f6ce48'};
-      if(m.hero==='envoy')Object.assign(hero,{suit:'mantle',fabric:'#5545a6',trim:'#ffce60'});
       people=[character(actors,hero,.55)];
-      if(m.friend)people.push(character(actors,{...hero,suit:'scarf',fabric:'#228989',trim:'#ffe3aa'},.44));
+      if(ally)people.push(character(actors,ally,.44));
       cast=who;
     }
     locations=options.map(i=>({i,point:data.points[i]}));

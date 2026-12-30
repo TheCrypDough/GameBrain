@@ -2,7 +2,7 @@ import {directLevel} from './direction-client.mjs';
 import {editHints} from './hint-editor.mjs';
 import {editSounds} from './cue-editor.mjs';
 // The map editors and the household share the same version and release path.
-export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,before,pause,imported,carry,casting,story,soundChange=sync}){
+export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,before,pause,imported,carry,casting,story,travelers,soundChange=sync}){
   const path=root.dataset.project+'/levels';
   const sounds=editSounds(root,soundChange);
   const hints=editHints(root,soundChange);
@@ -25,6 +25,7 @@ export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,un
       const draft={previous:fork?null:previous,copied:fork?previous:null,workflow,sources:team.selected(),data:readLevel(data)};
       if(casting)draft.actor=casting.selection();
       if(story)draft.scenePin=story();
+      if(travelers)draft.questCast=travelers();
       if(sounds)draft.sounds=sounds();
       if(hints)draft.playHints=hints();
       const key=JSON.stringify(draft);
@@ -40,6 +41,16 @@ export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,un
   }
   if(el('save'))el('save').onclick=()=>save(false);
   if(el('fork'))el('fork').onclick=()=>save(true);
+  if(el('stop')){
+    const frame=()=>{
+      for(const link of root.querySelectorAll('[data-lv-film-as]')){
+        const url=new URL(link.href);
+        url.searchParams.set('stop',el('stop').value);
+        link.href=url.href;
+      }
+    };
+    el('stop').onchange=frame;frame();
+  }
   if(el('pin'))el('pin').onclick=async()=>{
     if(busy||dirty()||!previous)return;
     busy=true;root.inert=true;pause();
@@ -48,7 +59,9 @@ export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,un
     try{
       await request(path+'/'+previous+'/set',{level:previous});
       el('pin').remove();el('stage').hidden=false;
-      note.textContent='Set pinned. Start a film with the saved geometry and a stand-in.';
+      if(el('film-cast'))el('film-cast').hidden=false;
+      note.textContent=el('film-cast')?'Set pinned. Start with a cast member or open the set with a stand-in.':
+        'Set pinned. Start a film with the saved geometry and a stand-in.';
     }catch(error){note.textContent=error.message;}
     finally{busy=false;root.inert=false;if(!el('stage').hidden)el('stage').focus();}
   };

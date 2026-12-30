@@ -43,6 +43,13 @@
 .qr details {border-top:1px solid #414b42;margin:10px 0}
 .qr details summary {padding:13px 0;min-height:44px;color:#f5e7c4;font-weight:650;cursor:pointer}
 .qr details p {font-size:.94rem;line-height:1.52;color:#c1cec3;margin:10px 0}
+.qr .qr-player {display:flex;gap:12px;align-items:center;border-top:1px solid #414b42;padding:7px 0}
+.qr .qr-player>div {flex:1;min-width:0}
+.qr .qr-tools .qr-player label {margin:0}
+.qr .qr-player canvas {width:25%;max-width:96px;background:radial-gradient(ellipse at 40% 30%,#4c5b4d,#152422);border-radius:9px;aspect-ratio:180/232}
+.qr .qr-player a {display:inline-flex;align-items:center;min-height:40px;font-size:.94rem}
+.qr .qr-casting .qr-row {gap:6px;margin-top:8px}
+.qr .qr-casting [role=status]:empty {display:none}
 .qr .qr-tools details:first-child {margin-top:0}
 .qr .qr-tools>p {color:#b4bdb8;font-size:.9rem}
 .qr .qr-tools label {display:block;margin:9px 0}

@@ -1,3 +1,4 @@
+import {questPlayers,travelerArt} from '../quest/cast.mjs';
 import {levelBrief,planTeam} from './direction.mjs';
 import {gameSounds,cueChoices} from './sound-cues.mjs';
 import {servePlayer} from './player-route.mjs';
@@ -40,6 +41,8 @@ export async function serveLevel([,p,id,action,before],tools){
   if(!id&&!before&&query.size===1&&query.has('tryTeams'))return serveRun(p,project,tools);
   if(!id&&!before&&request.method==='GET'&&query.size===1&&query.has('questStories'))
     return reply(response,book.stories.choices(p,query.get('questStories')));
+  if(!id&&!before&&request.method==='GET'&&query.size===1&&query.has('questPlayers'))
+    return reply(response,questPlayers(store.actors,p,query.get('questPlayers')));
   const decision=query.get('decision');
   const cast=query.get('cast');
   if(!id&&!before&&query.size===1&&(query.has('designer')||query.has('actions')||query.has('morePlayers')||
@@ -61,15 +64,17 @@ export async function serveLevel([,p,id,action,before],tools){
     return reply(response,{id:entry.id,version:entry.version},201);
   }
   if(action==='scenery.glb'||action==='set')return levelModel(p,id,action,tools);
+  const levelArt=saved=>saved.genre==='quest'?travelerArt(store.actors,p,saved.questCast):
+    gameArt(store,p,saved.actor,tools.libraryFiles);
   if(action==='course.zip'){
     if(request.method!=='GET')throw new StudioError('Download the kit from a saved level.',405);
     const take=book.open(p,id);
-    const art=await gameArt(store,p,take.actor,tools.libraryFiles);
+    const art=await levelArt(take);
     const sounds=await gameSounds(store,p,take,tools.libraryFiles,check);
     return downloadCourse(response,{...take,art,sounds},await platformHTML(take.data,art,sounds,take.playHints),check);
   }
   if(action)return releaseGame(p,id,action,tools,{game:async saved=>platformHTML(saved.data,
-    await gameArt(store,p,saved.actor,tools.libraryFiles),await gameSounds(store,p,saved,tools.libraryFiles,check),saved.playHints),book,filename:'GameBrain-level.html'});
+    await levelArt(saved),await gameSounds(store,p,saved,tools.libraryFiles,check),saved.playHints),book,filename:'GameBrain-level.html'});
   if(request.method==='GET'){
     if(before)return reply(response,book.page(p,Number(before)));
     const start=pitch?levelStart(store.studioIdea(p),project.media):null;
@@ -77,6 +82,7 @@ export async function serveLevel([,p,id,action,before],tools){
     if(decision!==null)view.proposed=book.stories.preview(p,decision);
     if(view.saved?.scenePin)view.origin=book.stories.context(p,view.saved.scenePin);
     if(start){view.data=start.data;view.hints=start.labels;}
+    if(genreOf(view.data)==='quest')view.travelers=questPlayers(store.actors,p,'start',view.saved?.questCast);
     if(genreOf(view.data)==='scroll'){
       const first=cast!==null?store.players.open(p,cast).actor:drawing===null?null:readActor(p,'scroll',startingActions(drawing,move,rest),store.cels,store.lightTakes);
       view.casting=castingOptions(store,p,view.saved?.actor??first);

@@ -4,6 +4,7 @@ const Rules = preload("res://Rules.gd")
 var profile: Dictionary
 var rules: Rules
 var clothing: StandardMaterial3D
+var cast_members := {}
 var from := Vector3.ZERO
 var elapsed := 1.0
 
@@ -27,6 +28,7 @@ func _ready() -> void:
     $Sun.light_energy = 0.36
     $Sun.shadow_opacity = 0.50
     make_traveler()
+    dress_cast()
     make_change()
     $HUD/Panel.setup(self)
     refresh()
@@ -65,6 +67,41 @@ func make_traveler() -> void:
     for x in [-0.055,0.055]:
         prop($Traveler,Vector3(x,0.67,0.235),Vector3(0.045,0.068,0.04),Color.WHITE)
 
+func dress_cast() -> void:
+    for role in ["maker","envoy","ally"]:
+        if not role in profile.get("cast", []):
+            continue
+        var scene: PackedScene = load("res://" + role + ".glb")
+        var actor: Node3D = scene.instantiate()
+        actor.name = role
+        actor.visible = false
+        actor.scale = Vector3.ONE * (0.31 if role == "ally" else 0.38)
+        var holder := Node3D.new()
+        holder.add_child(actor)
+        add_child(holder)
+        var animation: AnimationPlayer = actor.find_children("*", "AnimationPlayer", true, false)[0]
+        cast_members[role] = {"model":actor,"carrier":holder,"animation":animation}
+
+func pose_cast(k: float) -> void:
+    for role in cast_members:
+        var person: Dictionary = cast_members[role]
+        var actor: Node3D = person.model
+        var carrier: Node3D = person.carrier
+        actor.visible = rules.m.friend if role == "ally" else rules.m.hero == role
+        if not actor.visible:
+            continue
+        var point: Vector3 = $Traveler.position
+        if role == "ally":
+            point += Vector3(-0.33,0.0,0.09)
+        carrier.position = point
+        var player: AnimationPlayer = person.animation
+        var clip := "run" if k < 1.0 else "still"
+        if player.assigned_animation != clip:
+            player.play(clip)
+            player.pause()
+        var phase := fmod(k * 2.0, 1.0) if k < 1.0 else 0.25
+        player.seek(phase * player.current_animation_length, true)
+
 func make_change() -> void:
     match rules.d.memory:
         "Bloom":
@@ -82,7 +119,7 @@ func make_change() -> void:
 func refresh(animate := false) -> void:
     elapsed = 0.0 if animate else 1.0
     from = $Traveler.position
-    $Traveler.visible = rules.m.hero != ""
+    $Traveler.visible = rules.m.hero != "" and not cast_members.has(rules.m.hero)
     clothing.albedo_color = Color("#47ffe1") if rules.m.hero == "envoy" else Color("#ffad28")
     $Change.visible = rules.m.end != ""
     $Change.position = mark(0 if rules.m.end == "first" else 3)
@@ -90,9 +127,10 @@ func refresh(animate := false) -> void:
     $HUD/Panel.display()
 
 func update_traveler() -> void:
-    var to := mark(rules.m.here) + Vector3(-0.43,0.05,0.05)
+    var to := mark(rules.m.here) + Vector3(0.0,-0.03,0.66)
     var k := smoothstep(0.0,0.49,elapsed)
     $Traveler.position = from.lerp(to,k) + Vector3.UP*sin(k*PI)*0.86
+    pose_cast(k)
 
 func _process(delta: float) -> void:
     if elapsed < 0.5:

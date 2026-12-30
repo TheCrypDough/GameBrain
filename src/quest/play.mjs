@@ -5,7 +5,7 @@ import {places,purposes,readLevel} from './track.mjs';
 import {actions,begin,turn,moment,objective,replay,saveRun,readRun} from './rules.mjs';
 import {atlas,width,height,tile} from './atlas.mjs';
 
-export function questGame(root,data){
+export function questGame(root,data,cast={}){
   const el=k=>root.querySelector('[data-q-'+k+']');
   const canvas=el('map-view'),draw=atlas(canvas);
   let moves=[],m=begin(),placing=null,busy=false,skipped=false;
@@ -17,7 +17,7 @@ export function questGame(root,data){
       el('line').parentElement.scrollIntoView({block:'nearest'});
     }
   });
-  const trail=journey(el,data,()=>m,key=>press(key,true),()=>busy||screening()||opening.active()||root.inert||!!placing);
+  const trail=journey(el,data,()=>m,key=>press(key,true),()=>busy||screening()||opening.active()||root.inert||!!placing,cast);
   const atChoice=()=>!!data.interlude&&m.here===5&&!!m.route&&!m.end;
   function watch(){
     if(!busy&&!screening()&&!trail.moving()&&atChoice())opening.start(data);

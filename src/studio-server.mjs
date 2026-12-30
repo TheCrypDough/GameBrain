@@ -461,7 +461,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'landscape/versions.mjs','landscape/movie-client.mjs','landscape/brief.mjs','landscape/mesh.mjs','landscape/ground-color.mjs','landscape/kit.mjs','landscape/model.mjs','landscape/surfaces.mjs','landscape/canopy.mjs','landscape/light.mjs','landscape/scene.mjs','landscape/direction.mjs','landscape/finish-client.mjs','landscape/client.mjs',
   'blocks/volume.mjs','blocks/palette.mjs','blocks/surface.mjs','blocks/vox.mjs',
   'quest/track.mjs','quest/rules.mjs','quest/rehearse.mjs','quest/atlas.mjs','quest/play.mjs','quest/client.mjs','quest/story-client.mjs','quest/interlude.mjs',
-  'quest/roads.mjs','quest/journey.mjs','quest/terrain.mjs','quest/scene.mjs',
+  'quest/roads.mjs','quest/journey.mjs','quest/terrain.mjs','quest/scene.mjs','quest/costume.mjs','quest/cast-client.mjs',
   'quest/party-rules.mjs','quest/party-client.mjs',
   'quest/party-roles.mjs','quest/party-setup-client.mjs',
   'quest/party-review.mjs','quest/party-review-client.mjs','quest/party-markers.mjs',

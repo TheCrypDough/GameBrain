@@ -1,3 +1,4 @@
+import {readQuestCast} from '../quest/cast.mjs';
 import {questStories,readPin} from '../quest/story.mjs';
 import {readPlayHints} from './hint-page.mjs';
 import {checkCues,readCues} from './sound-cues.mjs';
@@ -31,7 +32,7 @@ function check(ok,message='Check the level and save again.',status=400){
 }
 const brief="id,version,workflow,genre,settings->>'$.title' AS title,created_at";
 
-export function levelStudio(db,write,project,workflows,insertRevision,cels,takes,storyLab){
+export function levelStudio(db,write,project,workflows,insertRevision,cels,takes,storyLab,actors){
   const stories=questStories(db,storyLab);
   function recent(p,workflow){
     return db.prepare(`SELECT ${brief} FROM level_take WHERE project_id=? AND workflow=? ORDER BY rowid DESC LIMIT 6`)
@@ -50,10 +51,11 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels,takes
     const {settings,credits,...record}=row;
     const {id:latest}=db.prepare('SELECT id FROM level_take WHERE project_id=? AND series=? ORDER BY version DESC LIMIT 1')
       .get(p,row.series);
-    const {actor=null,sounds,playHints,scenePin,...data}=JSON.parse(settings);
+    const {actor=null,sounds,playHints,scenePin,questCast,...data}=JSON.parse(settings);
     check(row.genre===genreOf(data),'This version does not match its level format.',409);
     return {...record,latest,credits:JSON.parse(credits),data:levelKind(row.genre).readLevel(data),
       ...(scenePin&&{scenePin:readPin(row.genre,scenePin)}),
+      ...(questCast&&{questCast:readQuestCast(actors,p,row.genre,questCast)}),
       ...(sounds&&{sounds:readCues(row.genre,sounds)}),
       ...(playHints&&{playHints:readPlayHints(row.genre,playHints)}),
       ...(actor!==null&&{actor:readActor(p,row.genre,actor,cels,takes)})};
@@ -67,11 +69,12 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels,takes
     return {id:workflow,genre:plan.key,title:plan.title,levelTake:plan.levelTake,runs:proposals(workflows.details(p,workflow).threads,kind.contract)};
   }
   function save(p,payload,token){
-    check(payload&&typeof payload==='object'&&!Array.isArray(payload)&&Object.keys(payload).length===6+Number(Object.hasOwn(payload,'actor'))+Number(Object.hasOwn(payload,'sounds'))+Number(Object.hasOwn(payload,'playHints'))+Number(Object.hasOwn(payload,'scenePin')));
+    check(payload&&typeof payload==='object'&&!Array.isArray(payload)&&Object.keys(payload).length===6+Number(Object.hasOwn(payload,'actor'))+Number(Object.hasOwn(payload,'sounds'))+Number(Object.hasOwn(payload,'playHints'))+Number(Object.hasOwn(payload,'scenePin'))+Number(Object.hasOwn(payload,'questCast')));
     const {id,previous,copied,workflow,data,sources}=payload;
     check(uuid(id)&&(previous===null||uuid(previous))&&(copied===null||previous===null&&uuid(copied))&&
       (workflow===null||uuid(workflow)));
     const genre=genreOf(data);
+    const questCast=Object.hasOwn(payload,'questCast')?readQuestCast(actors,p,genre,payload.questCast):null;
     const scenePin=Object.hasOwn(payload,'scenePin')&&payload.scenePin!==null?readPin(genre,payload.scenePin):null;
     if(Object.hasOwn(payload,'scenePin'))check(genre==='quest');
     const playHints=Object.hasOwn(payload,'playHints')?readPlayHints(genre,payload.playHints):[];
@@ -81,7 +84,7 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels,takes
     let level,settings;
     try{
       level=levelKind(genre).readLevel(data);
-      settings=JSON.stringify({...level,...(actor&&{actor}),...(sounds.length&&{sounds}),...(playHints.length&&{playHints}),...(scenePin&&{scenePin})});
+      settings=JSON.stringify({...level,...(actor&&{actor}),...(sounds.length&&{sounds}),...(playHints.length&&{playHints}),...(scenePin&&{scenePin}),...(questCast&&{questCast})});
     }catch(error){throw new StudioError(error.message);}
     return lineupWriter(db,write,token)(()=>{
       project(p);
@@ -97,6 +100,7 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels,takes
       if(parent?.actor)check(Object.hasOwn(payload,'actor'),'Review the player drawing before saving again.',409);
       if(parent?.sounds?.length)check(Object.hasOwn(payload,'sounds'),'Review the game sounds before saving again.',409);
       if(parent?.playHints?.length)check(Object.hasOwn(payload,'playHints'),'Review the action hints before saving again.',409);
+      if(parent?.questCast)check(Object.hasOwn(payload,'questCast'),'Review the quest cast before saving again.',409);
       if(parent?.scenePin)check(Object.hasOwn(payload,'scenePin'),'Review the Story Lab opening before saving again.',409);
       stories.verify(p,scenePin,parent?.scenePin,level.interlude);
       checkCues(db,p,sounds);

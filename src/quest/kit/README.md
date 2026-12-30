@@ -1,6 +1,6 @@
 # Branching RPG quest
 
-Open `index.html` in a browser for the illustrated game. Import `godot/project.godot` in Godot 4.8 and run the main scene to play on the 3D tabletop. Neither needs an account. The two versions have the same rules and story.
+Open `index.html` in a browser for the illustrated game or choose **Explore in 3D** to walk the roads. Import `godot/project.godot` in Godot 4.8 and run the main scene to play on the 3D tabletop. Neither needs an account. The two versions have the same rules and story.
 
 ## Play
 
@@ -12,6 +12,7 @@ If this quest has an opening, reaching the decision site with the relic starts a
 
 ## Edit
 
+- A custom cast travels with the 3D browser game and as editable models in the Godot kit. Look for `godot/maker.glb`, `godot/envoy.glb` or `godot/ally.glb` for assigned roles. The quest JSON and play saves leave these models out. Check rights before sharing them.
 - Import `level.json` in GameBrain under **Level Studio → New RPG quest → Import quest**. Save a private version to export a fresh pair of games.
 - In the native version `godot/Rules.gd` controls actions, inventory, choice memory, XP and saving. `godot/course.json` supplies the public world. Keep that file when exporting a native build.
 - `godot/Quest.tscn` lays out the lights, camera, traveler and `Scenery.glb`. The model contains the places and roads at export. Changes to the graph require a new model. `Quest.gd` handles the traveler and the visible consequence. `Hud.gd` draws the controls.

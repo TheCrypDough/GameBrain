@@ -1,3 +1,5 @@
+import {questMark} from '../quest/film.mjs';
+import {places as questPlaces} from '../quest/track.mjs';
 import {randomUUID} from 'node:crypto';
 import {canConsultSpecialists} from '../specialist-roster.mjs';
 import {studioWorkReview} from '../creative-review.mjs';
@@ -174,12 +176,25 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       plan.set='location';
       panel='set';
       for(const shot of plan.shots){shot.focus='deep';shot.lens=28;}
-    }else if(!take&&query.size===1&&query.has('level')){
+    }else if(!take&&query.size===1+Number(query.has('role'))+Number(query.has('stop'))&&query.has('level')){
       const level=store.levels.open(p,query.get('level'));
+      if(query.has('role')){
+        const role=query.get('role'),cast=level.questCast;
+        if(!['maker','envoy','ally'].includes(role)||!cast?.[role])
+          throw new StudioError('Choose a cast member assigned to this saved quest.',404);
+        lead=shots.performer(p,cast[role]);
+        if(cast.ally&&cast.ally!==lead.id)standby=shots.performer(p,cast.ally);
+        plan=coverage(!!standby,lead.data.light);
+      }
       const source=store.library.levelSets.source(p,level.id);
       if(!libraryFiles||!source?.pinned)throw new StudioError('Pin this level as a set before opening a scene.',409);
       shots.model(p,source.version);
       plan.piece={...pieceFor(source.version),...JSON.parse(source.placement),yaw:0,shadow:false};
+      if(query.has('stop')){
+        const stop=questPlaces.indexOf(query.get('stop'));
+        if(level.genre!=='quest'||stop<0)throw new StudioError('Choose a place in the saved quest.',404);
+        Object.assign(plan.piece,questMark(level.data,stop,!!standby));
+      }
       plan.set='studio';
       for(const shot of plan.shots){shot.focus='deep';shot.lens=28;shot.move='fixed';}
       panel='model';
