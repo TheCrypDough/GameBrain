@@ -443,7 +443,16 @@ In **Film stage** save the performance. Open **Edit in Blender** below the pictu
 
 Use **Download .blend** when the Studio host has Blender connected. Open the file and press Space. The first Blender frame corresponds to frame zero in Studio. Timeline markers switch the camera on each cut. Move an actor’s mark, adjust the lens or edit the action strips in the NLA Editor. Render a frame to see the materials and background. The mix is packed into the file. Change individual recordings in Studio and save a new performance to keep both takes.
 
-**Blender kit** supplies editable source models, performance data and the offline builder. Extract it to an empty folder and follow its README. The builder leaves an existing Performance.blend alone. Use a fresh folder for a second build. Blender renders its own light, focus and surfaces. The sampled camera, timing and speaking poses carry across. Browser filters and live weather stay in Studio. Changes in Blender stay in your local copy.
+**Blender kit** supplies editable source models, performance data and the offline builder. Extract it to an empty folder and follow its README. The builder leaves an existing Performance.blend alone. Use a fresh folder for a second build. Blender renders its own light, focus and surfaces. The sampled camera, timing and speaking poses carry across. Browser filters and live weather stay in Studio. You can bring the camera work back separately.
+
+### Bring camera changes back from Blender
+
+1. Open the .blend from **Edit in Blender**. Move a camera or animate its lens or focus. Keep the 24 fps timeline, picture dimensions and camera markers. Use perspective cameras with no lens shift. Save your work.
+2. In Blender’s **Scripting** workspace, choose **Return cameras to GameBrain.py** in the Text Editor and press **Run Script**. Only run it in a file you trust. The text never runs automatically. It writes `Cameras.json` beside your .blend or uses a numbered name to keep earlier files.
+3. Open the **same saved scene** in Studio. In **Edit in Blender** choose that JSON. The browser checks the source and shot lengths before previewing the cameras. Play or scrub. **Compare saved** switches to the original at this frame. Choose **Clear selection**, jump to a shot and try just that camera, or keep several together.
+4. Use the selected cameras, then **Save as new**. Each camera follows its shot when you cut, move, duplicate or retime it. **Use Studio camera** restores the shot’s preset camera. The new scene can become a movie or a playable encounter. Earlier versions, review notes and published builds stay on their original scenes.
+
+The return contains a scene match code, timing and numbers for each frame. Focus uses the Studio blur levels and key backgrounds remain sharp. Keep outdoor cameras at least 12 cm above the stage. Changes to actors, cuts, light and sound remain in Blender. A Studio performance exported before camera return became available needs a fresh export from its saved scene.
 
 ### Take a playable movie into Godot
 

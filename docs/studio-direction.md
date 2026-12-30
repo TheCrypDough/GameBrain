@@ -6,7 +6,7 @@ Recorded from the founder interview on 2026-12-05. The founder is the first user
 
 ## One creator studio
 
-[Open a saved performance in Blender](first-release.md#open-a-saved-performance-in-blender) without turning it into a game. Preserve the full performance and let a filmmaker continue to edit motion, timing and framing outside Studio.
+[Open a saved performance in Blender](first-release.md#open-a-saved-performance-in-blender) without turning it into a game. Preserve the full performance and let a filmmaker continue to edit motion, timing and framing outside Studio. [Bring camera changes back](first-release.md#bring-camera-changes-back-from-blender) to compare and keep only selected shots in a new version. Keep Director placements and review decisions attached to their original revisions.
 
 [Take a playable movie into Godot](first-release.md#take-a-playable-movie-into-godot) to continue a film as an editable 3D game. Reuse one set of audience-facing shots, action cues, voices and consequences across runtimes. Each engine needs its own playback and device checks.
 

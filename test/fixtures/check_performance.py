@@ -36,4 +36,57 @@ bpy.ops.sound.mixdown(filepath=str(dest), container="WAV", codec="PCM", format="
 with wave.open(str(dest), "rb") as audio:
     samples = audio.readframes(audio.getnframes())
     assert len(samples) > 50000 and len(set(samples)) > 20
+def check_return():
+    import json
+    import math
+    text = bpy.data.texts["Return cameras to GameBrain.py"]
+    assert not text.use_module
+    scope = {"__name__": "camera_check"}
+    exec(compile(text.as_string(), "trusted/studio-source", "exec"), scope)
+    capture = scope["capture"]
+    send = scope["export_cameras"]
+    scene.frame_set(8)
+    original = capture(scene)
+    assert scene.frame_current == 8
+    (folder / "Before.json").write_text(json.dumps(original), encoding="utf-8")
+    if folder.name == "Return":
+        return
+    middle = next(m for m in scene.timeline_markers if m.frame == 10)
+    middle.frame = 11
+    try:
+        capture(scene)
+    except ValueError as err:
+        assert "cuts" in str(err)
+    else:
+        raise AssertionError("Moved marker was accepted")
+    middle.frame = 10
+    camera = middle.camera
+    scene.frame_set(14)
+    camera.location.x += .45
+    camera.keyframe_insert("location", index=0, frame=14)
+    camera.data.lens = 42
+    camera.data.dof.focus_distance = 2.75
+    camera.data.dof.keyframe_insert("focus_distance", frame=14)
+    camera.data.shift_x = .2
+    try:
+        capture(scene)
+    except ValueError as err:
+        assert "shift" in str(err)
+    else:
+        raise AssertionError("Shift was lost")
+    camera.data.shift_x = 0
+    assert scene.frame_current == 14 and scene.camera == camera
+    item = send()
+    assert item.name == "Cameras.json"
+    assert send().name == "Cameras-002.json"
+    changed = json.loads(item.read_text(encoding="utf-8"))
+    assert original["shots"][0] == changed["shots"][0]
+    assert original["shots"][2] == changed["shots"][2]
+    before, after = original["shots"][1][4], changed["shots"][1][4]
+    assert abs(after[0] - before[0] - .45) < .0001
+    assert abs(after[7] - math.degrees(2 * math.atan(10.125 / 42))) < .0001
+    assert abs(after[8] - 2.75) < .0001
+
+
+check_return()
 print("Reopened complete performance")

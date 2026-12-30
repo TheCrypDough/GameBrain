@@ -24,6 +24,12 @@ function blenderPanel(config,action,e){
       </div>
       <p>${native?'Open the .blend file and press Space to play. ':''}The kit includes source models and instructions for building the same scene on another computer.</p>
     </form>
+    <p>In your own Studio .blend, keep the cuts and picture size. In Scripting, open <b>Return cameras to GameBrain.py</b> and press Run Script. Only run the text from a file you trust.</p>
+    <label class="fs-camera-file">Preview the Cameras.json beside your .blend
+      <input type="file" accept=".json,application/json" data-fs-load-cameras>
+    </label>
+    <span data-fs-camera-status role="status"></span>
+    <p>Compare movement, lens and focus on this device. Your actors, set, dialogue and cuts stay here.</p>
   </details>`;
 }
 
@@ -34,7 +40,7 @@ export function stageContent({blender,project,sites=[],lead,record,plan,source,d
   const pinned=plan.style?.source==='project'&&plan.style.look!==look?.id?plan.style:null;
   const review=team?'/crew/'+team.id:'';
   const voiceCrew=team?.team==='dubbing',scouting=team?.team==='scouting';
-  const config={base,url,reference,panel,review,guest:guest?.id,voiceCrew,scouting,id:record?.id??null,lead,partner,plan,printing,film,projectStyle,sites:sites.map(row=>row.site)};
+  const config={base,url,reference,panel,review,guest:guest?.id,voiceCrew,scouting,cameraSource:blender?.source,id:record?.id??null,lead,partner,plan,printing,film,projectStyle,sites:sites.map(row=>row.site)};
   const options=index=>Object.entries(index).map(([value,label])=>
     `<option value="${value}">${e(Array.isArray(label)?label[0]:label)}</option>`).join('');
   const slider=(key,label,min,max)=>`<label>${label} <span class="fs-reading" aria-hidden="true" data-fs-read="${key}"></span>
@@ -108,6 +114,12 @@ export function stageContent({blender,project,sites=[],lead,record,plan,source,d
         <div class="ac-under"><output data-fs-clock></output><span data-fs-pose></span></div>
         ${dialogueStrip}
         <div class="fs-strip" data-fs-strip role="group" aria-label="Cut to shot"></div>
+        ${record&&blender?`<section data-fs-camera-audition class="fs-audition" aria-label="Compare cameras" hidden>
+          <div class="ac-save"><strong data-fs-visible-camera></strong><button data-fs-alternate>Compare saved</button></div>
+          <p>Jump to a shot above. Pick the cameras to bring into your edit. You can still undo before saving a new scene.</p>
+          <div class="ac-save"><button data-fs-test-shot></button><button data-fs-test-all></button></div>
+          <div class="ac-save"><button data-fs-accept-cameras class="ac-main"></button><button data-fs-cancel-cameras>Cancel</button></div>
+        </section>`:''}
         ${boardStrip(base,reference,!!record,e,match,recent,source)}
         ${playerPass(base,plays,e)}
         <div class="ac-save fs-edit">
@@ -125,7 +137,7 @@ export function stageContent({blender,project,sites=[],lead,record,plan,source,d
           <video data-fs-video controls playsinline preload="metadata" aria-label="Saved scene"></video>
         </div>
       </section>
-      <section aria-label="Direct the scene">
+      <section data-fs-direct aria-label="Direct the scene">
         <div class="fs-tabs" role="group" aria-label="Stage controls">
           <button data-fs-tab="camera" aria-pressed="true">Camera</button>
           <button data-fs-tab="cast" aria-pressed="false">Cast</button>
@@ -147,6 +159,11 @@ export function stageContent({blender,project,sites=[],lead,record,plan,source,d
               ${select('shot','height','Camera height',heights)}
               ${select('shot','lens','Lens',lenses)}
               ${select('shot','focus','Focus',focusModes)}
+            </div>
+            <div data-fs-blender-track hidden>
+              <strong>Blender camera</strong>
+              <p>Position, rotation, lens and focus follow the returned motion. Changing the length retimes it.</p>
+              <button data-fs-restore-camera>Use Studio camera</button>
             </div>
             <label>Camera angle <span class="fs-reading" aria-hidden="true" data-fs-value="yaw"></span>
               <input type="range" min="-32" max="32" step="1" data-fs-shot="yaw">

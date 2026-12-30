@@ -115,7 +115,7 @@ export function effectBrief({plan,frames,shots},index,note){
   const layers=plan.cues??[];
   const placements=layers.filter(c=>!c.muted).map(c=>c.at+1);
   return [
-    `24 fps. Scene 1–${frames}. Shot ${index+1} f${start+1}–${end}, ${plan.shots[index].view}.`,
+    `24 fps. Scene 1–${frames}. Shot ${index+1} f${start+1}–${end}, ${plan.shots[index].track?'Blender':plan.shots[index].view}.`,
     `Offset 0 at f${start+1}. Range -${start} to +${frames-start-1}f.`,
     voices.length?'Line starts '+voices.join(', ')+'.':'No dialogue.',
     placements.length?'Existing cue starts '+placements.join(', ')+'.':'No active cues.',

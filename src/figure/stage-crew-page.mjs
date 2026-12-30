@@ -94,7 +94,7 @@ export function crewCameraContent({project,current,link,workflow,team,brief,runs
           <button data-sc-hear-mix>Hear choices</button>
         </div>`:''}
         ${link?'':`<label>${dubbing?'Reference shot':design?'Start comparison at':'Target shot'}<select data-sc-target>
-          ${current.plan.shots.map((shot,i)=>`<option value="${i}">Shot ${i+1} · ${e(views[shot.view])}</option>`).join('')}
+          ${current.plan.shots.map((shot,i)=>`<option value="${i}">Shot ${i+1} · ${shot.track?'Blender':e(views[shot.view])}</option>`).join('')}
         </select></label>`}
         ${design||dubbing?`<div class="sc-cues" data-sc-cues>
           <span>${dubbing?'Voice cues':'Jump to a cue'}</span>

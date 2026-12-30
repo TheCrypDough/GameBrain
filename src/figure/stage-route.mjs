@@ -1,6 +1,6 @@
 import {siteFor} from './stage-site.mjs';
 import {serveTable} from './inside-table-route.mjs';
-import {downloadPerformance} from './stage-blender.mjs';
+import {cameraSource,downloadPerformance} from './stage-blender.mjs';
 import {downloadFilm} from './film-download.mjs';
 import {previewLine} from './inside-line-audio.mjs';
 import {loadVoice,stageAudio} from './stage-audio.mjs';
@@ -189,7 +189,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     if(plan.site&&!locations.some(v=>v.id===plan.site.id))locations.unshift(store.landscapes.open(p,plan.site.id));
     const sites=locations.map(({id,title,version,data})=>({id,title,version,site:siteFor({id,data})}));
     return page(response,render({project,lead,record,reference,source:sources(store,p,reference?.board),plan,panel,match,recent,guest,
-      blender:record&&{native:!!tools.performanceExporter,media:sceneMaterials(record,undefined,true)},
+      blender:record&&{source:cameraSource(p,record),native:!!tools.performanceExporter,media:sceneMaterials(record,undefined,true)},
       drafts:shots.rehearsals.list(p,id),
       script:reference?store.screenplays.dialogue(p,reference.board):null,
       plays:record&&reference?store.screenplays.stagePlays(p,reference.board,store.storyLab):null,team,models,start,standby,sites,
@@ -207,7 +207,8 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     if(response.destroyed)throw new StudioError('The stage has disconnected.',409);
   }
   if(!id){
-    const {data}=await formData(request,32768,['data']);
+    // The longest camera return has 576 frames of ten URL-encoded numbers each.
+    const {data}=await formData(request,192*1024,['data']);
     let body;
     try{body=JSON.parse(data);}catch{throw new StudioError('Check the scene and its shots.');}
     await stageSources(shots,p,libraryFiles,body?.plan);

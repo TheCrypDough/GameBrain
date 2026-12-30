@@ -2,7 +2,7 @@ import {vantagePoints} from './stage-site.mjs';
 import {effectControl,effectLabel,effectLimit,addEffect} from './stage-effects.mjs';
 import {dubControl,dubLabel,dubLimit,directLine} from './stage-dialogue.mjs';
 import {sceneControl,designLabel,designLimit,directScene} from './stage-design.mjs';
-import {readStage,stageTime,maxDuration,views,heights,sizes,focusModes,lights,moves} from './stage.mjs';
+import {readStage,stageTime,timeShot,maxDuration,views,heights,sizes,focusModes,lights,moves} from './stage.mjs';
 
 // Compare one camera or a whole-scene design pass at the chosen shot.
 // Keep these rules identical in the review player and in the save transaction.
@@ -24,6 +24,7 @@ export function limitReason({plan,cast},index,{control,value}){
   if(effectControl(control))return effectLimit(plan,index,{control,value});
   if(dubControl(control))return dubLimit(plan,{control,value});
   if(sceneControl(control))return designLimit({plan,cast},{control,value});
+  if(plan.shots[index].track&&control!=='frames'&&control!=='light')return 'Choose Use Studio camera on this shot before changing its camera presets.';
   if(control==='view'&&value==='b'&&cast.length<2)return 'Requires a B performance.';
   if(control==='frames'&&value>limitFor(plan,index))return 'Longer than the remaining scene time.';
   if(control==='focus'&&plan.set==='key'&&value!=='deep')return 'Green screen uses deep focus.';
@@ -38,6 +39,7 @@ export function proposal(record,index,chosen){
     else if(effectControl(item.control))effects.set(item.control,item.value);
     else if(dubControl(item.control))directLine(plan,item);
     else if(sceneControl(item.control))scene.set(item.control,item.value);
+    else if(item.control==='frames')timeShot(plan.shots[index],item.value);
     else plan.shots[index][item.control]=item.value;
   }
   directScene(plan,scene);
