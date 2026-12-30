@@ -97,6 +97,21 @@ export function questPage(view,base,e,portable,files){
     <div class="qr-layout">
       <section class="qr-world" aria-label="Play the quest">
         <div class="qr-row"><span data-q-here></span><span data-q-xp></span></div>
+        <div class="qr-row qr-views">
+          <button type="button" data-q-view>Explore in 3D</button>
+          <button type="button" data-q-camera hidden>Follow player</button>
+        </div>
+        <div class="qr-map-frame" data-q-board hidden>
+          <canvas data-q-journey width="1200" height="720" tabindex="0" aria-label="Walk the quest roads. Use arrow keys or W A S D. Escape cancels a walk. Travel buttons are below." hidden></canvas>
+          <div class="qr-pins" data-q-pins></div>
+        </div>
+        <div class="qr-road" data-q-on-road hidden>
+          <div><span>Walking to </span><strong data-q-destination dir="auto"></strong>
+            <progress max="1" value="0" data-q-progress aria-label="Progress along the road"></progress></div>
+          <button type="button" data-q-finish-road>Finish walk</button>
+          <button type="button" data-q-cancel-road>Turn back</button>
+        </div>
+        <span class="qr-small" data-q-road-tip role="status" hidden></span>
         <canvas data-ac-canvas data-q-map-view width="1200" height="720" tabindex="0" aria-label="Quest map. Use the named travel buttons below to follow a road."></canvas>
         <div class="qr-band" data-q-bag></div>
         <section class="qr-story" aria-label="Current encounter">
@@ -120,6 +135,7 @@ export function questPage(view,base,e,portable,files){
         <p data-q-error role="alert"></p>
         <details><summary>How to play</summary>
           <p>Choose your class. Tap a marked neighbor or a travel button to follow a road. The offer can wait. Gather supplies for a tool or an ally. Each earns 2 XP.</p>
+          <p>In 3D, choose Follow player to get closer. Hold an arrow or W, A, S or D toward a stop. Release to pause. Hold the opposite direction to retrace your steps or press Escape to cancel. Switching to the illustrated map cancels an unfinished walk.</p>
           <p>Recover the relic at the castle. Choose a side at the tower. Return home to see what changed, collect your reward and reach the pass. The other route can earn the last XP you need.</p>
         </details>
         ${files}

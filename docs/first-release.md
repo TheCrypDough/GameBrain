@@ -309,7 +309,15 @@ Save a version to keep the exact approval link in Studio. The opening and immedi
 
 Quest files and playable builds include every player-facing name, choice, line and rule. Check the alternate ending before sharing. A play save also includes the turns. It can resume from the matching quest. A private version keeps the level and crew credits.
 
-Choose **Web + Godot project** to switch from the illustrated map to the 3D tabletop. Open the included Godot project. Try **Save progress** in the browser, then **Load progress** in Godot. After choosing an ending, save in Godot and reopen the JSON under **Journal & play saves** in the browser. Both games replay the turns from the same quest.
+#### Explore the quest in 3D
+
+Choose **Explore in 3D**. Select a class. Tap a numbered stop or use the matching **Travel to** button. Choose **Follow player** for a closer view. To steer, hold an arrow key or W, A, S or D with the view focused, or drag toward a stop. Release to pause. Keep holding in the reverse direction to walk back. **Finish walk** goes straight to the encounter and **Turn back** cancels. A turn counts only on arrival.
+
+The playable board uses your terrain, connected roads and current quest rules. Roads go around buildings. Passing another place along the way does not start its encounter. Recruit an ally to see them walk with you, then watch the visible change at home or camp after a decision. Choose **Illustrated map** to edit positions. Switching views or editing a quest cancels an unfinished walk.
+
+This works in solo Studio play and the offline HTML. The opening uses the illustrated map in either view. The same play saves work in both views. With reduced motion, tapping a destination goes straight to arrival. The illustrated map works without WebGL. Party play keeps its shared map.
+
+Choose **Web + Godot project** to open a separate 3D tabletop in the included Godot project. Try **Save progress** in the browser, then **Load progress** in Godot. After choosing an ending, save in Godot and reopen the JSON under **Journal & play saves** in the browser. Both games replay the turns from the same quest.
 
 To film the level, keep a GLB set in the project Library and open it on **Film stage**. The set preserves geometry for camera work. Play the game separately to see its rules in action.
 
