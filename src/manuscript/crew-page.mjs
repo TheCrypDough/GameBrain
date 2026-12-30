@@ -19,7 +19,7 @@ function references(offer,film,root,e){
 
 export function crewPanel(view,e){
   if(!view.offer)return '';
-  const {offer,base,root,chapter,crewId,film,moment,short}=view;
+  const {offer,base,root,chapter,crewId,film,moment,short,choice}=view;
   const desk=moment||short;
   const {scopeId,mode,requestId,receipt,seats,blocked,recent}=offer;
   const automatic=mode==='yolo';
@@ -36,7 +36,10 @@ export function crewPanel(view,e){
     <p>${moment?'Give six specialists one decision. Watch their proposal or play either ending before you put a line in your draft.':
       film?'Six specialists can propose three shots, sound directions and the timing of each cut.':'Six specialists can turn the selected passage into a film scene with two playable endings.'} You choose what to use.</p>
     <div data-crew-compose>
-      ${short?`<label>Film brief
+      ${choice?`<label>From path ${choice.side}
+        <textarea readonly rows="6" data-crew-script>${e(choice.brief)}</textarea></label>
+        <p>Only this path supplies the brief. The other ending and your private notes stay out. Check your direction and the final picture below.</p>`:
+        short?`<label>Film brief
         <textarea data-crew-script rows="4" maxlength="1100" autocomplete="off"
           placeholder="What happens, and how should the audience feel?"></textarea></label>
         <button type="button" class="quiet" data-crew-copy-opening>${view.ending?'Prepare this ending for the crew':'Copy pictures 1 and 2'}</button>
@@ -50,8 +53,11 @@ export function crewPanel(view,e){
       ${moment&&!view.prior?`<label class="ms-radio"><input type="checkbox" data-crew-develop autocomplete="off">
         <span>Develop a new choice <small>The crew can propose actions and consequences. Any pairs you give them below stay fixed.</small></span></label>`:''}
       <label>${short?'Direction for the crew':view.prior?'Where should the next choice take us?':'What should survive the adaptation?'} · Optional
-        <textarea data-direction rows="2" maxlength="240" placeholder="${view.prior?'What could they lose by trying to put things right?':film?'Stay with the face until the bell stops.':'Keep the cost of both actions visible.'}"></textarea></label>
-      ${film?`<label>Keep my last picture · Optional
+        <textarea data-direction rows="2" maxlength="240" placeholder="${view.prior?'What could they lose by trying to put things right?':film?'Stay with the face until the bell stops.':'Keep the cost of both actions visible.'}">${choice?e(choice.direction):''}</textarea></label>
+      ${choice?`<label>Last picture · From the take
+        <textarea readonly rows="3" data-final-image>${e(choice.last)}</textarea></label>
+        <p>The crew keeps this line for shot 3. You can change it on your storyboard.</p>`:
+        film?`<label>Keep my last picture · Optional
         <textarea data-final-image rows="2" maxlength="380" placeholder="The ferry berth stays empty."></textarea></label>
         <p>Shot 3 will use your words. Leave blank for the storyboard artist.</p>`:`<details class="ms-kept">
         <summary>${moment?'Set actions and outcomes':'Set the two outcomes yourself'}</summary>
@@ -127,6 +133,12 @@ export function crewPanel(view,e){
           ${film?'':'<small>Spoken line</small><p data-crew-line dir="auto"></p>'}
           <small>${film?'Direction':'After Skip'}</small><p data-crew-reminder></p>
         </div>
+        ${choice?`<label>Picture for shot 2
+          <select data-crew-return data-original="${e(choice.fields.picture2)}" autocomplete="off">
+            <option value="crew">Storyboard Artist</option>
+            <option value="original">Approved action and reaction</option>
+          </select></label>
+          <p>Compare the two readings below. Your choice applies to preview and empty fields. Check whether the proposed sound still fits.</p>`:''}
         ${film?`<div data-crew-sound hidden>
           <label>Sound directions<select data-crew-listen autocomplete="off">
             <option value="original">Sound Effects Designer</option>

@@ -102,7 +102,8 @@ export function filmList({root,chapter,films},e){
 export function chapterFilmPanel(root,board,source,e){
   const {revision,version,decision,start,end,changed,frames}=source;
   const url=root+'/manuscript/'+revision+(changed?'':`?format=film&amp;decision=${decision}&amp;start=${start}&amp;end=${end}#adapt`);
-  const link=source.standalone?`<a href="${root}/story-lab/short">Direct another short film</a>`:
+  const from=source.choice;
+  const link=from?`<a data-choice-origin href="${root}/story-lab/${from.take}#film-a-choice">Take ${from.version} · Path ${from.arm==='left'?'A':'B'}</a>${from.current?'':' · Earlier approval'}`:source.standalone?`<a href="${root}/story-lab/short">Direct another short film</a>`:
     `<a href="${url}">${changed?'Original chapter':'Source passage'} · v${version}</a>`;
   const notice=changed?'<p>The chapter approval changed. Check the source before using these directions again.</p>':'';
   if(!frames)return `<div id="film-timing">${link} · <a href="${root}/content/storyboards/${board.id}/1#film-timing">Original timing · Board v1</a>${notice}</div>`;

@@ -36,6 +36,7 @@ import { createReadingChanges,readingChangeSchema } from './story-lab/reading-ch
 import { guestSchema,guestChoice,pitchGuest } from './idea-specialist.mjs';
 import { createStoryPaths } from './story-lab/paths.mjs';
 import { locationSchema } from './story-lab/location.mjs';
+import {choiceFilmSchema} from './story-lab/film-choice.mjs';
 import {outlineSchema} from './manuscript/outline-store.mjs';
 import {continuitySchema} from './manuscript/continuity.mjs';
 import { createDirectorMovies } from './director/movie-store.mjs';
@@ -392,7 +393,7 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 236;
+export const studioSchemaVersion = 237;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -676,6 +677,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 233) db.exec(directorCueSchema);
       if (version <= 234) db.exec(continuitySchema);
       if (version <= 235) db.exec(outlineSchema);
+      if (version <= 236) db.exec(choiceFilmSchema);
     });
   } catch (error) {
     db.close();
@@ -975,7 +977,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const manuscript=createManuscript(db,write,project,insertProject);
   const storyLab=createStoryLab(db,write,project,storyBible,storyboards,library,manuscript);
   const storyPaths=createStoryPaths(db,write,storyLab,insertRevision);
-  const chapterFilms=createChapterFilms(db,write,manuscript,storyboards);
+  const chapterFilms=createChapterFilms(db,write,manuscript,storyboards,storyLab);
   const motion=createMotionStudio(db,write,project,library,storyLab);
   const portableResults = createPortableResultStore(db, stateDirectory);
   const editorTests = createEditorTestStore(db, stateDirectory);

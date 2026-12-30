@@ -116,6 +116,7 @@ export async function serveStoryLab([,p,blank,id,op],tools){
       movie,canMakeMovie,canSaveBrowser:!!tools.webBuilds,priorChoice:take?lab.continuedFrom(p,take):null,
       directorLinks:id&&!op?store.directorCues.forTake(p,id):[],
       routeFilms:id&&!op?store.routeFilms.list(p,id):[],
+      choiceFilms:id&&!op?store.chapterFilms.forTake(p,id):[],
       laterScenes:id&&!op?store.storyPaths.laterScenes(p,id):[],
       readingChange:take?.parent?store.readingChanges.origin(p,id):null,
       revised:take&&!op&&tools.webBuilds?store.readingChanges.carry(p,take):null,

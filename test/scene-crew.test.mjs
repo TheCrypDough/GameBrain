@@ -453,6 +453,143 @@ test('a standalone film invitation is private to its desk and hands only a revie
   assert.equal(missions.details(p,game.id).state,'draft');
 });
 
+async function choiceForFilm(t,live=false){
+  const {lanternScene}=await import('../src/moon/lantern.mjs');
+  const ctx=await setup(t,{film:true,live}),{other:p,store,missions}=ctx;
+  const lab=store.storyLab;
+  const take=lab.save(p,{id:uuid(),parent:null,fact:null,scene:{...lanternScene,secret}});
+  const decide=prior=>lab.review(p,take.id,{id:uuid(),prior,decision:'approve',note:secret,
+    answers:Object.fromEntries(Object.keys(reviewTopics).map(k=>[k,'holds']))}).reviews[0].id;
+  const review=decide(null),base='/studio/projects/'+p+'/story-lab';
+  const path=take.id+'.'+review+'.right',url=base+'/short?path='+path,endpoint=base+'/short/crew';
+  const {filmChoice}=await import('../src/story-lab/film-choice.mjs');
+  const {brief,last,direction}=filmChoice(lab.open,p,path);
+  const invite={path,brief,direction,requestId:uuid(),scopeId:'',mode:'mission',format:'landscape',
+    receipt:missions.sceneCrew.roster(p,true,true).receipt,finalImage:last};
+  return {...ctx,lab,take,review,owner:p,foreign:ctx.p,decide,base,path,url,endpoint,invite};
+}
+
+test('film a choice binds the exact path to its permission and cuts off dispatch after a new review',async t=>{
+  const {json,send,url,base,owner,foreign,invite,take,requests,missions,review,endpoint,decide,step,store,path,
+    stop,source,root}=await choiceForFilm(t);
+  assert.equal((await send(url.replace(owner,foreign))).status,404);
+  assert.equal((await send(url+'.left')).status,400);
+  assert.equal((await send(url.replace(review,uuid()))).status,409);
+  assert.equal((await send(endpoint.replace(owner,foreign),invite)).status,404);
+  for(const diff of [{brief:secret},{finalImage:secret},{path:path.replace('right','left')},{path:''}]){
+    assert.ok((await send(endpoint,{...invite,...diff})).status>=400);
+  }
+  const mission=await json(endpoint,invite);
+  assert.equal((await json(endpoint,invite)).id,mission.id);
+  assert.equal(mission.path,path);
+  const other=missions.sceneCrew.deskList(owner,null,true);
+  assert.ok(!other.some(r=>r.id===mission.id));
+  const original=base+'/short?crew='+mission.id;
+  assert.ok((await (await send(original)).text()).includes('data-choice-source'));
+  const run=endpoint+'?mission='+mission.id;
+  await json(run,{intent:'approve',reviewed:mission.reviewed});
+  await step();await step();
+  assert.equal(requests.length,1);
+  const {moonBoard}=await import('../src/moon/study.mjs');
+  const data={...moonBoard,id:uuid()},save=base+'/short';
+  const board=await json(save,{...data,path});
+  assert.deepEqual(await json(save,{...data,path}),board);
+  assert.equal((await send(save,data)).status,409);
+  assert.equal((await send(save,{...data,path:path.replace('right','left')})).status,409);
+  assert.equal(store.chapterFilms.forTake(owner,take.id).length,1);
+  decide(review);
+  assert.equal((await json(run)).stale,true);
+  assert.equal((await send(url)).status,409);
+  assert.equal((await send(save,{...data,id:uuid(),path})).status,409);
+  assert.equal(store.chapterFilms.origin(owner,data.id,1).choice.current,false);
+  assert.ok((await (await send(board.location)).text()).includes('Earlier approval'));
+  await step();
+  assert.equal(requests.length,1);
+  assert.equal(missions.details(owner,mission.id).tasks[1].run_state,'failed');
+  await stop();
+  const archive=join(root,'paths'),target=join(root,'relocated');
+  await backupStudio(source,archive);
+  await restoreStudioBackup(archive,target);
+  const moved=openStudio(join(target,'studio.sqlite'));
+  try{
+    assert.deepEqual(moved.chapterFilms.origin(owner,data.id,1).choice,
+      {take:take.id,version:take.version,arm:'right',current:false});
+    assert.equal(moved.chapterFilms.forTake(owner,take.id)[0].review,review);
+    assert.equal(moved.chapterFilms.forTake(foreign,take.id).length,0);
+  }finally{moved.close()}
+});
+
+test('film a choice on a phone with a local first cut or just the selected branch for six film specialists',
+  {skip:!chrome,timeout:360000},async t=>{
+  const {base,store,requests,step,origin,key,take,lab,review,owner,invite}=await choiceForFilm(t,!!model);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({hasTouch:true,isMobile:true,viewport:{width:375,height:812}});
+  page.setDefaultTimeout(8300);
+  const errors=[],q=s=>page.locator(s),field=k=>q('[name='+k+']');
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  const start=origin+base+'/'+take.id+'#film-a-choice',scene=take.scene;
+  await page.goto(start);
+  await q('[data-film-arm=left]').tap();
+  await q('[data-short-monitor] [data-shot-line]').waitFor();
+  assert.equal(await q('[data-short-monitor] [data-shot-line]').textContent(),scene.opening);
+  assert.equal(await field('picture1').inputValue(),'');
+  await q('[data-short-monitor]').waitFor();
+  await q('[data-choice-start]').tap();
+  assert.equal(await field('picture1').inputValue(),scene.opening);
+  assert.equal(await field('picture3').inputValue(),scene.leftLater);
+  assert.equal(await field('frames1').inputValue(),String(scene.handoff));
+  await field('picture2').fill('The hands meet in the doorway.');
+  await q('[data-choice-start]').tap();
+  assert.equal(await field('picture2').inputValue(),'The hands meet in the doorway.');
+  await q('[data-short-form] [type=submit]').tap();
+  await q('[data-choice-origin]').waitFor();
+  assert.equal(requests.length,0);
+  await q('[data-choice-origin]').tap();
+  await q('[data-film-arm=right]').tap();
+  await q('[data-short-monitor]').waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await q('[data-choice-invite]').tap();
+  assert.equal(await q('[data-crew-script]').inputValue(),invite.brief);
+  assert.ok(await q('[data-final-image]').evaluate(f=>f.readOnly));
+  assert.equal(await q('[data-final-image]').inputValue(),scene.rightLater);
+  await q('[data-ask-crew]').tap();
+  await q('[data-crew-control]').waitFor();
+  assert.equal(requests.length,0);
+  await q('[data-crew-control]').tap();
+  await page.getByRole('button',{name:'Pause crew'}).waitFor();
+  for(let i=0;i<12;i++)await step();
+  await q('[data-crew-preview]').waitFor();
+  assert.deepEqual([...new Set(requests.map(r=>r.packet.handoffs.length))],[0,1,2,3,4,5]);
+  for(const {packet} of requests){
+    assert.equal(packet.passage,invite.brief);
+    assert.equal(packet.finalImage,scene.rightLater);
+  }
+  const prompts=JSON.stringify(requests.map(({packet,system})=>({packet,system})));
+  for(const omitted of [secret,scene.leftLater,scene.prose,scene.clue,take.id,review])assert.ok(!prompts.includes(omitted));
+  const keptAction=scene.right+'\n'+scene.rightReply;
+  assert.ok((await q('[data-crew-paths]').textContent()).includes(keptAction));
+  await q('[data-crew-return]').selectOption('original');
+  await q('[data-crew-preview]').tap();
+  await q('dialog[open] [data-cut="1"]').tap();
+  assert.equal(await q('dialog[open] [data-shot-line]').textContent(),keptAction);
+  assert.equal(await q('dialog[open] [data-reel-role]').textContent(),'Approved action and reaction');
+  await page.keyboard.press('Escape');
+  assert.equal(requests.at(-1).packet.handoffs.length,5);
+  await q('[data-crew-use]').tap();
+  await page.waitForFunction(()=>document.querySelector('[name=picture3]').value);
+  assert.equal(await field('picture3').inputValue(),scene.rightLater);
+  await q('[data-short-form] [type=submit]').tap();
+  await q('[data-choice-origin]').waitFor();
+  const linked=store.chapterFilms.forTake(owner,take.id)[0];
+  assert.equal(store.storyboards.get(owner,linked.board,1).shots[1].picture,keptAction);
+  assert.deepEqual(store.chapterFilms.forTake(owner,take.id).map(r=>r.arm),['right','left']);
+  assert.deepEqual(lab.approved(owner,take.id,review).scene,scene);
+  assert.deepEqual(errors,[]);
+});
+
 test('from a filmed choice the six film specialists get one reviewed path with a fixed final picture',
   {skip:!chrome,timeout:360000},async t=>{
   const {lanternScene}=await import('../src/moon/lantern.mjs');

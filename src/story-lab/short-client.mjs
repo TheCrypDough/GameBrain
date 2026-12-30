@@ -66,16 +66,22 @@ next.onclick=()=>at('picture'+next.dataset.shot).focus();
 const rehearsal=form.querySelector('[data-reel-open]'),status=form.querySelector('[data-board-status]');
 const save=form.querySelector('button[type=submit]');
 let dirty=false,saving=false,saved=false,loaded=false;
+const start=document.querySelector('[data-choice-start]');
+const original=start&&JSON.parse(start.dataset.choiceStart);
+const untouched=()=>original&&Object.keys(original).every(key=>at(key).value===at(key).defaultValue)&&
+  [1,2,3].every(n=>!at('notes'+n).value);
 function update(field){
-  const frames=filmShots.map((_,i)=>at('frames'+(i+1)).valueAsNumber);
+  const fromGame=untouched();
+  const frames=filmShots.map((_,i)=>fromGame?original['frames'+(i+1)]:at('frames'+(i+1)).valueAsNumber);
   const valid=frames.every(n=>Number.isSafeInteger(n)&&n>=1&&n<=1440);
   const shots=filmShots.map(({name,hint},i)=>{
     const n=i+1;
+    if(fromGame)return {title:original['name'+n],picture:original['picture'+n],notes:''};
     return {title:at('name'+n).value.trim()||name,picture:at('picture'+n).value.trim()||hint,
       notes:at('notes'+n).value.trim()};
   });
   const empty=filmShots.findIndex((_,i)=>!at('picture'+(i+1)).value.trim());
-  next.hidden=empty<0;
+  next.hidden=!!fromGame||empty<0;
   next.dataset.shot=String(empty+1);
   next.textContent=empty<0?'':'Write shot '+(empty+1)+' ↓';
   if(!valid){
@@ -89,7 +95,7 @@ function update(field){
   loaded=true;
   const n=Number(/^(?:frames|name|picture|notes)([123])$/u.exec(field)?.[1]);
   if(n&&n!==player.shot())player.seek(frames.slice(0,n-1).reduce((a,b)=>a+b,0));
-  hint.textContent=empty<0?'Check the cut. If the reveal feels early, give shot 1 more frames.':
+  hint.textContent=fromGame?'Playing the take’s timing. Choose Start with these lines to use it in your draft.':empty<0?'Check the cut. If the reveal feels early, give shot 1 more frames.':
     'Shot '+(empty+1)+' needs a picture. The prompts are for rehearsal only.';
 }
 const editShot=monitor.querySelector('[data-edit-shot]');
@@ -123,6 +129,37 @@ const crew=scenePanel(form,null,()=>{
   player.stop();
   screen(button,selection);
 });
+
+if(start){
+  const note=document.querySelector('[data-choice-note]');
+  const assignments=form.querySelector('[data-crew]');
+  document.querySelector('[data-choice-invite]').onclick=()=>{
+    assignments.open=true;
+    assignments.querySelector('summary').focus();
+    assignments.scrollIntoView({block:'start'});
+  };
+  start.onclick=()=>{
+    if(saving||form.inert||save.disabled)return;
+    const fields=original;
+    // Respect edits and anything filled by the crew. The starting timing
+    // is part of the take, so only apply it on an untouched storyboard.
+    if(!untouched()){
+      note.textContent='Your draft has edits. The three lines are still above for comparison.';
+      return;
+    }
+    for(const [key,value] of Object.entries(fields)){
+      at(key).value=value;
+      at(key).dataset.fromOpening='true';
+    }
+    dirty=true;
+    player.stop();
+    update();
+    player.seek(0);
+    monitor.querySelector('[data-film-play]').focus({preventScroll:true});
+    note.textContent='The three pictures and their timing are in your draft. Edit any shot or try another cut with the crew.';
+    monitor.scrollIntoView({block:'start'});
+  };
+}
 const copy=form.querySelector('[data-crew-copy-opening]');
 if(copy)copy.onclick=()=>{
   const ending=!!document.querySelector('[data-ending-source]');
@@ -164,7 +201,7 @@ form.addEventListener('submit',async event=>{
     const response=await fetch(form.action,{method:'POST',body,headers:{Accept:'application/json'},redirect:'error'});
     const result=await response.json();
     if(!response.ok){
-      status.textContent=(response.status===409?'This board already has a different first version.':result.error||'Check the film fields.')+
+      status.textContent=(body.has('path')&&response.status===409?'The source or storyboard changed. Check this take before saving.':response.status===409?'This board already has a different first version.':result.error||'Check the film fields.')+
         ' Your edits are still here.';
       return;
     }

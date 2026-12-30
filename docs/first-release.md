@@ -6018,6 +6018,16 @@ Try this in a film or game project, or use **Write a playable scene** in the [pr
 
 Schema 120 stores the immutable takes, decisions and exact first board links. [Story lab tests](../test/story-lab.test.mjs) cover route timing, dependency forecasts, private drafts, revision conflicts, offline playback and a cold reopen. [Tour tests](../test/first-session.test.mjs) check that trying the example creates no automatic author decision or assignment.
 
+### Film one path of a playable take
+
+In **Story lab**, open an approved take and choose **Film a choice**. Pick the path to follow. You can make a film of either ending, including the one the game usually leaves to the player.
+
+- **Start with these lines** uses the opening, the chosen action and reaction, and the later payoff. It keeps the original timing and leaves existing edits alone. No models are required.
+- **Review the crew brief** shows exactly which words the six film specialists can use. Direct them in your own words. The crew keeps the last picture. Check the assignments, then try the proposed timing and sound. In **Picture for shot 2** switch between the artist’s suggestion and **Approved action and reaction** without sending another request. Look for invented details and listen for cues that need to change. The unchosen branch, character interview, private prose and author review stay outside the invitation. Inspect any extra guidance you choose to add.
+- **Save storyboard** makes a private three-shot film linked to that take, path and approval. Edit the directions before saving or use the board to make a rehearsal MP4. The playable take and its endings stay intact. **Films from this take** returns to each original board. If the approval changes, the earlier board still opens. Start from the current approval for another invitation.
+
+Schema 237 adds a private link between short storyboards and their source decisions. Back up the Studio database and managed files together before upgrading.
+
 ### Carry a choice into the next scene
 
 To try a finished example, choose **Play four endings** in the first session or in **Story lab**. Wind the clock, find the twenty coats and decide what to do with the register. Choose **Watch my choices** at the end. Watch for the exact consequences you picked. **Watch film** still plays the original route through the post office. You can try this with your own linked scenes and their offline HTML exports. The replay remembers the last completed play in the current tab, including a route that ends at the first scene. It follows your decisions at film speed. It doesn’t record walking, pauses or skips.
