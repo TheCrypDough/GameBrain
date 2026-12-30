@@ -1,10 +1,9 @@
 import { findSpecialist,specialistTeams } from '../specialist-roster.mjs';
-import { caption,formats,guideFor,keys,limits,mediaFor,stages,verdicts,visionLimit } from './plan.mjs';
+import { caption,formats,guideFor,keys,limits,mediaFor,verdicts,visionLimit } from './plan.mjs';
+import {stagesFor,stepDeck} from './steps.mjs';
 
 const options=(items,selected)=>Object.entries(items).map(([key,name])=>`<option value="${key}"${selected===key?' selected':''}>${name}</option>`).join('');
 const url=row=>row.plan+'/'+row.id;
-const stagesFor=kind=>kind==='book'?{...stages,study:'Story outline',first:'First chapter',device:'Page proof',
-  outside:'Reader feedback',candidate:'Final manuscript'}:stages;
 const projectLabel={game:'game',film:'film',content:'content'};
 const labels={
   name:'Working title',tool:'Engine or tool and version',target:'Devices or screens',channel:'Stores or channels',
@@ -104,7 +103,7 @@ function observations({selected,base,latest,sources,next,project},e){
     <p>Record what someone actually tried. Tests stay on this version. Each new version starts with an empty log.</p>
     ${list.map(n=>{
       const revision=n.proof==='revision'&&sources.revision.find(r=>r.id===n.evidence.id);
-      return `<article class="pp-result">
+      return `<article class="pp-result" id="test-${n.id}">
         <div class="pp-between"><h4>${stages[n.stage]}</h4><strong>${verdicts[n.result]}</strong></div>
         <p>${e(n.where)} · ${e(n.created.slice(0,10))}</p>
         <p>${e(n.observed)}</p>
@@ -115,9 +114,10 @@ function observations({selected,base,latest,sources,next,project},e){
           ${n.evidence.sha256?`<p>SHA-256 · ${e(n.evidence.sha256)}</p>`:''}
         </details></article>`;
     }).join('')}
-    ${latest?`<details data-observe><summary>Record a test</summary>
+    ${latest?`<details id="record" data-observe><summary>Record a test</summary>
       <form method="post" action="${here}/observe">
         <input type="hidden" name="id" value="${next}">
+        <div role="status" data-draft-status></div>
         <div class="pp-fields"><label>Milestone<select name="stage">${options(stages)}</select></label>
         <label>Result<select name="result">${options(verdicts)}</select></label></div>
         <label>What was tested?<select name="proof"><option value="external">Outside build, screening or other test</option>${choices}</select></label>
@@ -151,6 +151,7 @@ function detail(view,e){
       <h2 class="pp-title">${e(r.name)}</h2>
       ${!latest?`<p class="pp-prompt">Earlier plan · <a href="${base}">Return to the current version</a></p>`:''}
       <p class="pp-focus">${e(r.test||guide.first)}</p>
+      ${latest?stepDeck(view,guide,e):''}
       ${inputs.some(k=>k!=='test')?`<dl>${inputs.filter(k=>k!=='test').map(key=>`<div><dt>${labels[key]}</dt><dd>${e(r[key])}</dd></div>`).join('')}</dl>`:''}
       <p>Tools and targets in this plan still need verification.</p>
       <div class="pp-block" data-pp-crew>
