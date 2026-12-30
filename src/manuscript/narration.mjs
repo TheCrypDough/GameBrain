@@ -54,5 +54,53 @@ export function createNarrations(tools){
       WHERE m.project_id=? AND t.input ->> '$.voiceAudition.narration.revision'=? ORDER BY m.rowid DESC LIMIT 24`)
       .all(p,chapter.id).map(r=>({...r,opening:[...r.opening].slice(0,60).join('')}));
   }
-  return {...batch,review,recent};
+  // Find alternate performances by occurrence, even when two lines have
+  // identical words. Resolve each original mission again at download time.
+  function matches(p,chapter,range){
+    const found=/^(\d{1,5})-(\d{1,5})$/u.exec(range);
+    const span=found&&spanFor(chapter.body,Number(found[1]),Number(found[2]));
+    requireValue(span&&span.join('-')===range);
+    const rows=db.prepare(`WITH lines AS (
+      SELECT m.id, m.rowid AS sequence, t.position AS slot, j.id AS job,
+        t.input -> '$.voiceAudition.narration.lines' -> (t.position-1) AS bounds,
+        t.input -> '$.voiceAudition.narration.parts' AS parts,
+        t.input ->> '$.voiceTake.name' AS voice, t.input ->> '$.voiceTake.delivery.pace' AS pace,
+        (t.input ->> '$.voiceTake.provider')||':'||(t.input ->> '$.voiceTake.id') AS part,
+        j.result ->> '$.playbackMs' AS ms
+      FROM mission m JOIN mission_task t ON t.mission_id=m.id
+        JOIN mission_run r ON r.task_id=t.id AND r.state='completed'
+        JOIN local_job j ON j.task_id=t.id AND j.id=r.delivery_id AND j.status='completed' AND j.provider='voice'
+      WHERE m.project_id=? AND t.input ->> '$.voiceAudition.narration.revision'=?
+    ) SELECT id,slot,job,voice,pace,part,ms,
+      parts -> (bounds ->> 2) ->> 'name' AS who, bounds ->> 0 AS a, bounds ->> 1 AS b
+      FROM lines WHERE bounds ->> 0 >= ? AND bounds ->> 1 <= ? ORDER BY sequence DESC,slot`)
+      .iterate(p,chapter.id,...span);
+    const groups=new Map();
+    for(const {a,b,...record} of rows){
+      const key=a+'-'+b;
+      if(!groups.has(key))groups.set(key,[]);
+      const list=groups.get(key);
+      if(list.length<16)list.push(record);
+    }
+    return Object.fromEntries(groups);
+  }
+  function combine(p,chapter,choices){
+    requireValue(Array.isArray(choices)&&choices.length>0&&choices.length<=240);
+    const saved=new Map();
+    let prior;
+    return choices.map(pick=>{
+      requireValue(Array.isArray(pick)&&pick.length===3);
+      const [id,slot,job]=pick;
+      requireValue(revisionId(id)&&Number.isInteger(slot)&&slot>0&&slot<=linesPerRead&&typeof job==='string');
+      if(!saved.has(id))saved.set(id,review(p,chapter,id));
+      const {readings,lines}=saved.get(id);
+      const item=readings[slot-1];
+      requireValue(item?.job===job);
+      const [a,b]=lines[slot-1];
+      requireValue(prior===undefined||prior<=a&&!chapter.body.slice(prior,a).trim());
+      prior=b;
+      return item;
+    });
+  }
+  return {...batch,review,recent,matches,combine};
 }

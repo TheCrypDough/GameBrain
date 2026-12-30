@@ -16,6 +16,7 @@ export function narrationPage({base,chapter:c,root,aloud},e){
     <div class="ms-line na-switch">
       <button type="button" data-na-direct aria-pressed="true">Direct</button>
       <button type="button" data-na-listen aria-pressed="false">Listen</button>
+      <button type="button" data-na-assemble aria-pressed="false">Assemble</button>
       <a data-na-source href="${source}">Find in chapter ↗</a>
     </div>
     <p data-na-note role="status" tabindex="-1"></p>
@@ -75,6 +76,45 @@ export function narrationPage({base,chapter:c,root,aloud},e){
           </details>
         </aside>
         <section><h2>Listen by line</h2><ol data-na-takes></ol></section>
+      </div>
+    </div>
+    <div data-na-arrange hidden>
+      <details data-na-window>
+        <summary>Choose lines <span data-na-span></span></summary>
+        <div class="na-tools">
+        <p data-na-edition></p>
+        <form data-na-bounds>
+          <label>First line<input data-na-first required type="number" min="1"></label>
+          <label>Last line<input data-na-last required type="number" min="1"></label>
+          <button>Show lines</button>
+        </form>
+        <div class="ms-line">
+          <button data-na-entire type="button" hidden>Use whole chapter</button>
+          <button data-na-area type="button" hidden>Use initial selection</button>
+          <button data-na-more type="button" hidden>Next lines</button>
+        </div>
+      </div>
+        </div>
+      </details>
+      <div class="na-desk" data-na-mix hidden>
+        <aside>
+          <div class="na-play">
+            <p class="ms-kicker" data-na-coverage></p>
+            <p data-na-duration></p>
+            <audio data-na-track hidden controls preload="metadata" aria-label="Selected recordings"></audio>
+            <div class="ms-line">
+              <button data-na-preview type="button" class="action">Play selection</button>
+              <button data-na-reload type="button">Refresh takes</button>
+            </div>
+          </div>
+          <button data-na-missing type="button" hidden class="action">Direct missing lines</button>
+          <div data-na-combine hidden></div>
+          <details><summary>How are takes chosen?</summary><p>Studio looks for the same words at the same position in this draft. It starts with your newest match and offers up to 16 takes per line. Your choices stay here until you close or reload the page. Downloads keep the words and timing.</p></details>
+        </aside>
+        <section>
+          <h2 data-na-sequence tabindex="-1">Choose performances</h2>
+          <ol data-na-actors></ol>
+        </section>
       </div>
     </div>
     <noscript>Enable JavaScript to direct this reading.</noscript>

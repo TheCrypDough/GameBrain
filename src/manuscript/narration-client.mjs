@@ -1,3 +1,4 @@
+import {arrangement} from './assemble-reading.mjs';
 import {maxParts,readingSections,spanFor} from './reading-lines.mjs';
 
 const root=document.querySelector('[data-read-aloud]');
@@ -130,23 +131,26 @@ function send(){
   if(cast.some(p=>!p.name||!choices.some(c=>c.id===p.id)))throw Error('Name each part and choose an available local voice.');
   return {scopeId:scope.id,parts:cast,lines:lines().map(r=>[r.start,r.end,used.indexOf(r.part)])};
 }
-function switchTab(listen){
+function switchTab(listen,assemble=false){
+  assembly?.unload();
   unload();message('');
-  get('direct').setAttribute('aria-pressed',String(!listen));
+  get('direct').setAttribute('aria-pressed',String(!listen&&!assemble));
+  get('assemble').setAttribute('aria-pressed',String(assemble));
+  get('arrange').hidden=!assemble;
   get('listen').setAttribute('aria-pressed',String(listen));
-  get('desk').hidden=listen;
+  get('desk').hidden=listen||assemble;
   get('studio').hidden=!listen;
 }
 async function run(work){
   if(busy)return;
   busy=true;root.setAttribute('aria-busy','true');
-  for(const el of [start,get('direct'),get('listen'),get('refresh'),menu])el.disabled=true;
-  get('desk').inert=true;
+  for(const el of [start,get('direct'),get('listen'),get('refresh'),menu,get('assemble')])el.disabled=true;
+  get('arrange').inert=get('desk').inert=true;
   try{await work();}
   catch(e){message(e.message,true);}
   finally{
-    busy=false;get('desk').inert=false;root.removeAttribute('aria-busy');
-    for(const el of [get('direct'),get('listen'),get('refresh'),menu])el.disabled=false;
+    busy=false;get('arrange').inert=get('desk').inert=false;root.removeAttribute('aria-busy');
+    for(const el of [get('direct'),get('listen'),get('refresh'),menu,get('assemble')])el.disabled=false;
     start.disabled=!add||!lines();
   }
 }
@@ -249,6 +253,27 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)audio.pause
 for(const [i,r] of spec.recent.entries())menu.add(new Option((i+1)+' · '+r.opening,r.id));
 buildScript();
 showScript();
+let assembly;
+get('assemble').onclick=()=>run(async()=>{
+  assembly??=arrangement({get,spec,message,run,range:selection&&spanFor(body,Number(selection[1]),Number(selection[2])),
+    direct(rows,take){
+      const assignments=new Map(sections.flat().map(r=>[r.start+'-'+r.end,r.part]));
+      let part=0;
+      if(take){
+        part=parts.findIndex(p=>p.id===take.part&&p.name===take.who&&p.pace===take.pace);
+        if(part<0&&parts.length<maxParts&&choices.some(c=>c.id===take.part)){
+          part=parts.length;parts.push({id:take.part,name:take.who,pace:take.pace});partEditor();
+        }
+      }
+      sections=[rows.map(({start,end,quote})=>({start,end,quote,
+        part:take?Math.max(0,part):assignments.get(start+'-'+end)??0}))];
+      page=0;custom=true;previous=null;direct();
+      message(part<0?'Choose a replacement voice before recording.':
+        'Check the voices and record these lines. Return to Assemble to choose which takes to keep.',true);
+    }});
+  switchTab(false,true);
+  await assembly.show();
+});
 if(target){
   historyOption(target[1],'Opened reading');
   switchTab(true);void run(review);

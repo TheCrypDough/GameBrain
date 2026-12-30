@@ -14,6 +14,7 @@ export async function readAloud(p,revision,view,tools){
   const chapter=store.manuscript.open(p,revision),{narration}=store.missions.auditions;
   response.setHeader('Cache-Control','private, no-store');
   if(request.method==='GET'){
+    if(query.size===1&&query.has('matches'))return reply(response,narration.matches(p,chapter,query.get('matches')));
     if(query.size===1&&query.has('reading'))return reply(response,narration.review(p,chapter,query.get('reading')));
     if(query.size)throw new StudioError('Choose a saved chapter for a private reading.');
     const options=await voiceList(runner);
@@ -29,6 +30,8 @@ export async function readAloud(p,revision,view,tools){
       "; script-src 'self'; connect-src 'self'; media-src 'self'");
     return page(response,render({...view,aloud,chapter}));
   }
+  if(request.method==='POST'&&query.size===1&&query.get('assemble')==='1'&&reviewMedia)
+    return download(p,chapter,null,tools);
   if(request.method==='POST'&&query.size===1&&query.has('download')&&reviewMedia)
     return download(p,chapter,query.get('download'),tools);
   if(request.method!=='POST'||query.size)throw new StudioError('Open a private reading first.',405);

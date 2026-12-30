@@ -1299,3 +1299,98 @@ test('hear a selected draft in two voices and find the exact quote after a newer
   assert.deepEqual(store.manuscript.open(project,chapter.id).accepted,approved.accepted);
   assert.deepEqual(errors,[]);
 });
+
+test('assemble a passage from separate readings, fill its gap and compare two deliveries of a repeated line',
+  {skip:!chrome||(!espeak&&!process.env.GAMEBRAIN_TEST_KOKORO_PYTHON),timeout:185000},async t=>{
+  const {store,project,root,base,send,scope,finish,origin,cookie,neural,browse}=await studio(t,true);
+  const title='Across the river';
+  const phrase='“Come home.”',narrator='Her own voice answered from the other bank.';
+  const body=['Private introduction.',phrase,narrator,phrase,'The river was dry.'].join('\n');
+  const revision=randomUUID(),chapter=store.manuscript.save(project,{id:revision,parent:null,title,body});
+  const url=base+'/manuscript/'+revision+'/listen',scopeId=scope('yolo');
+  const a=body.indexOf(phrase),b=body.lastIndexOf(phrase),end=b+phrase.length;
+  const actor=neural?'kokoro:af_sarah':'espeak:en-us';
+  async function record(at,pace){
+    const response=await send(url,{data:JSON.stringify({scopeId,requestId:randomUUID(),
+      parts:[{name:'Echo',id:actor,pace}],lines:[[at,at+phrase.length,0]]})});
+    assert.equal(response.status,200);
+    const {id}=await response.json();
+    const {tasks}=await finish(base+'/missions/'+id,false);
+    return [id,1,tasks[0].delivery_id];
+  }
+  const one=await record(a,'urgent'),two=await record(b,'measured');
+  const matches=await (await send(url+'?matches='+a+'-'+end)).json();
+  assert.equal(Object.keys(matches).length,2);
+  assert.deepEqual(matches[b+'-'+end].map(t=>[t.id,t.slot,t.job]),[two]);
+  assert.equal(matches[b+'-'+end][0].who,'Echo');
+  const invalid=picks=>send(url+'?assemble=1',{gap:'0',title:'',picks:JSON.stringify(picks)});
+  for(const picks of [[one,two],[two,one],[one,one],[[one[0],2,one[2]]],[[two[0],1,one[2]]],[],null])
+    assert.equal((await invalid(picks)).status,409);
+  const page=await browse(),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(11000);
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:origin}]);
+  await page.goto(origin+url+'#words-'+a+'-'+end);
+  const n=id=>page.locator('[data-na-'+id+']');
+  const line=i=>n('actors').locator('li').nth(i-1);
+  const chosen=i=>line(i).locator('select');
+  await n('assemble').click();await n('missing').waitFor();
+  assert.equal(await n('coverage').innerText().then(s=>s.toLowerCase()),'2 / 3 ready');
+  assert.equal(await chosen(1).inputValue(),one[2]);
+  assert.equal(await chosen(3).inputValue(),two[2]);
+  assert.ok(await n('preview').isDisabled());
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await n('missing').click();
+  assert.equal(await n('lines').locator('li').count(),1);
+  assert.equal(await n('lines').locator('p').innerText(),narrator);
+  await page.locator('[data-part="0"]').selectOption(neural?'kokoro:am_michael':'espeak:en-gb');
+  async function submit(){
+    await n('start').click();await n('mission').waitFor();
+    const path=await n('mission').getAttribute('href');
+    const {tasks}=await finish(path,false);
+    await n('assemble').click();await n('mix').waitFor();
+    return [path.split('/').at(-1),1,tasks[0].delivery_id];
+  }
+  const middle=await submit();
+  assert.equal(await chosen(2).inputValue(),middle[2]);
+  await line(3).getByRole('button',{name:'Direct line 3'}).click();
+  assert.equal(await page.locator('[data-tempo="1"]').inputValue(),'measured');
+  assert.equal(await page.getByLabel('Speaker for line 1').inputValue(),'1');
+  await page.locator('[data-tempo="1"]').selectOption('steady');
+  const alt=await submit();
+  assert.equal(await chosen(3).inputValue(),two[2]);
+  await chosen(3).selectOption(alt[2]);
+  await n('reload').click();await n('mix').waitFor();
+  assert.equal(await chosen(3).inputValue(),alt[2]);
+  await n('preview').click();
+  await page.waitForFunction(job=>document.querySelector('[data-na-track]').src.includes(job),alt[2]);
+  assert.ok((await n('source').getAttribute('href')).endsWith('#words-'+b+'-'+end));
+  const save=n('compiled');
+  await save.locator('[name=title]').fill(title);
+  const download=page.waitForEvent('download');
+  await save.locator('button').click();
+  const result=await download,file=join(root,'across.html');
+  await result.saveAs(file);
+  const html=await readFile(file,'utf8');
+  assert.ok(!html.includes('introduction')&&!html.includes('was dry')&&!html.includes('Echo'));
+  assert.equal(html.split(phrase).length-1,2);
+  assert.ok(html.includes(narrator));
+  await n('window').locator('summary').click();
+  await n('entire').click();await n('missing').waitFor();
+  assert.equal(await n('actors').locator('li').count(),5);
+  await n('window').locator('summary').click();
+  await n('first').fill('4');
+  await n('window').locator('summary').click();
+  await n('mix').waitFor();
+  await n('window').locator('summary').click();
+  assert.equal(await n('first').inputValue(),'1');
+  await n('first').fill('3');
+  assert.ok(await n('mix').isHidden());
+  await n('last').fill('4');await n('bounds').locator('button').click();
+  await n('mix').waitFor();
+  assert.equal(await n('actors').locator('li').count(),2);
+  assert.equal(await chosen(1).inputValue(),middle[2]);
+  assert.equal(await chosen(2).inputValue(),alt[2]);
+  assert.equal(store.manuscript.open(project,chapter.id).accepted,null);
+  assert.deepEqual(errors,[]);
+});
