@@ -9,6 +9,7 @@ import {impactLink,impactPage} from './impact-page.mjs';
 import {plannedPage} from './beat-page.mjs';
 import {outlinePage} from './outline-page.mjs';
 import {continuityPage} from './continuity-page.mjs';
+import {finderPage} from './find-page.mjs';
 import {chapterMapPage} from './chapter-map-page.mjs';
 import {comparisonPage} from './compare-page.mjs';
 import {filmFieldsPage,filmList,filmPreview,formatChoice} from './film-page.mjs';
@@ -237,6 +238,7 @@ ${e(c.body)}</textarea></label>
 }
 
 export function manuscriptContent(view,e){
+  if(view.finder)return finderPage(view,e);
   if(view.planned)return plannedPage(view,e);
   if(view.outline)return outlinePage(view,e);
   if(view.continuity)return continuityPage(view,e);
@@ -253,6 +255,7 @@ export function manuscriptContent(view,e){
   const {root,base,project,edit}=view;
   return `<div class="ms" data-manuscript>
     <nav aria-label="Manuscript navigation"><a href="${root}">← ${e(project.title)}</a>
+      <a href="${base}/find" target="_blank" rel="noopener">Find in this story ↗</a>
       <a href="${root}/production">Production plan</a><a href="${base}/outlines">Outlines</a><a href="${base}/continuity">Continuity</a><a href="${root}/bible">Story bible</a><a href="${root}/story-lab">Story lab</a>
     </nav>
     <div class="ms-heading"><strong>Manuscript</strong>${contents(view,e)}</div>

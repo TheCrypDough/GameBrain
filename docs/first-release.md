@@ -5720,6 +5720,14 @@ Already writing? Choose **Studio → Start a book**. Give the project and chapte
 
 Open a UTF-8 `.txt` or `.md` file up to 4 MB in the browser. Markdown stays plain text. Select a passage or add the whole file if it fits. Check the text at the end of your draft. **Undo addition** works until your next edit. The file name and unselected material stay out of the saved draft. Adding text leaves your original file unchanged. For longer works, bring in one chapter at a time with **New chapter**.
 
+### Find in this story
+
+Open **Find in this story** from Manuscript, Story lab, a storyboard or the project switcher. Type a word or short phrase such as **bell rope**. Select a source or search all six. Use the result counts to jump straight to chapters, outlines, continuity, story bible, film boards or playable scenes.
+
+The search reads the current project's saved work each time. It matches literal text without regard to case. It includes the latest drafts, approved chapter sources and selected continuity guidance. Check **Include earlier versions** to trace a detail through old drafts. Use **See all** for more than three hits in a source.
+
+Each link opens its saved version in a new tab. A chapter link selects that occurrence, even if the same words appear twice. Check the version and status before relying on it. Finding a line does not approve it. Chat, private notes, decision rationales and hidden character answers stay out of search. It runs locally without sending a question to a model or keeping a second index of your writing.
+
 ### Keep different outlines for the same story
 
 In **Manuscript → Outlines**, name a direction and choose Shared, Book, Film or Game. Plan a beat before writing prose, link one saved chapter version to it or use **Add remaining chapters**. The last option fills in the latest draft of each chapter you have not included. Choose a different version in the editor at any time. The outline remembers the version you select.

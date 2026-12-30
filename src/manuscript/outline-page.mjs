@@ -14,6 +14,7 @@ export function outlinePage({outline,base,root,project},e){
   const config=JSON.stringify({...options,current,compare});
   return `<div class="ms ol" data-outline="${e(config)}">
     <nav aria-label="Story plan"><a href="${base}">← Manuscript</a>
+      <a href="${base}/find" target="_blank" rel="noopener">Find in this story ↗</a>
       <a href="${base}/continuity">Continuity</a><a href="${base}/map">Chapter map</a>
       <a href="${root}/story-lab">Story lab</a><a href="${root}">${e(project.title)}</a></nav>
     <div class="ms-heading"><strong>Outlines</strong>

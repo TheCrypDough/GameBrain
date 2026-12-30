@@ -89,6 +89,7 @@ export function chapterMapPage(view,e){
   const link=(filter,n=1)=>base+'/map?show='+filter+(n>1?'&amp;page='+n:'');
   return `<div class="ms mp" data-chapter-map>
     <nav class="ms-heading" aria-label="Writing tools"><a href="${base}">← Manuscript</a>
+      <a href="${base}/find" target="_blank" rel="noopener">Find in this story ↗</a>
       <a href="${base}/new">New chapter</a></nav>
     <p class="ms-kicker">Private · ${e(project.title)}</p>
     <h1>Chapter map</h1>

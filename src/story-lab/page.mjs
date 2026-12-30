@@ -422,10 +422,10 @@ function takeInfo(view,e){
     ${source?`<p class="sl-quote">${e(source.direction)}</p><a href="/studio/projects/${project.id}/bible?v=${source.version}#fact-${source.id}">${e(source.title)} · Story bible v${source.version}</a>`:''}
     ${passageInfo(take,project,e)}
     ${sceneBookmarks(view,e)}
-    <p class="sl-prose">${e(scene.prose)}</p>
+    <p class="sl-prose" id="scene-prose">${e(scene.prose)}</p>
     ${setControls(view,e)}
     <details><summary>Character and direction</summary>
-    <dl>${Object.entries(sceneFields).filter(([k])=>!['title','prose'].includes(k)).map(([key,[label]])=>`<dt>${label}</dt><dd>${key==='style'&&take.location?'Walkable set':e(scene[key]||'—')}</dd>`).join('')}</dl>
+    <dl>${Object.entries(sceneFields).filter(([k])=>!['title','prose'].includes(k)).map(([key,[label]])=>`<dt id="scene-${key}">${label}</dt><dd>${key==='style'&&take.location?'Walkable set':e(scene[key]||'—')}</dd>`).join('')}</dl>
     </details>
     <div class="sl-actions">${take.latest===take.id?(take.passage?.changed?'':`<a class="action" data-edit href="${url}/edit${filmQuery(view)}">Revise this take</a>`):
       `<a class="action" href="${base}/${take.latest}${filmQuery(view)}">Return to latest</a>`}
@@ -471,7 +471,7 @@ export function storyLabContent(view,e){
   const rehearsal=take??view.sample;
   const initial=blank?null:publicScene(rehearsal?.scene||sceneExample,rehearsal?.location);
   return `<div class="sl" data-lab="${e(JSON.stringify(initial))}" data-facts="${e(JSON.stringify(edit?view.sources:[]))}">
-    <nav><a href="${p}">← ${e(project.title)}</a><a href="${p}/manuscript">Manuscript</a><a href="${p}/bible">Story bible</a><a href="${p}/auditions">Test two characters</a><a href="${p}/content/storyboards">Storyboards</a><a href="${p}/canvas">Canvas</a></nav>
+    <nav><a href="${p}">← ${e(project.title)}</a><a href="${p}/manuscript">Manuscript</a><a href="${p}/manuscript/find" target="_blank" rel="noopener">Find in this story ↗</a><a href="${p}/bible">Story bible</a><a href="${p}/auditions">Test two characters</a><a href="${p}/content/storyboards">Storyboards</a><a href="${p}/canvas">Canvas</a></nav>
     <div class="sl-between"><div><span class="sl-tag">Story lab · Private</span>
       <h1>${e(rehearsal?.scene.title||(blank?'Write a scene':sceneExample.title))}</h1></div>
       <nav><a href="${base}/moment">Rehearse your idea</a><a href="${base}/short">Direct a short film</a><a href="${base}/new">New scene</a>${blank||take?`<a href="${base}">Try the example</a>`:''}
