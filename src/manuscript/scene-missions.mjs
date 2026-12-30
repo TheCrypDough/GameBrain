@@ -6,6 +6,7 @@ import {studioLead} from '../lead-review.mjs';
 import {isSubscription} from '../subscriptions/host.mjs';
 import {contribution,proposal,sceneCrew} from './scene-crew.mjs';
 import {filmContribution,filmProposal,filmCrew,checkedFilmCrew} from './film-crew.mjs';
+import {isScriptPath,readScriptSelection} from '../screenplay/shots.mjs';
 import {filmChoice} from '../story-lab/film-choice.mjs';
 import {choiceOrigin} from '../story-lab/continuation.mjs';
 
@@ -47,8 +48,12 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
   function source(p,request){
     if(request.path!==undefined){
       if(!request.format||typeof request.path!=='string')throw changed();
-      const choice=filmChoice(storyLab.open,p,request.path);
-      if(request.brief!==choice.brief||request.kept?.picture3!==choice.last)throw changed();
+      if(isScriptPath(request.path)){
+        if(request.brief!==readScriptSelection(db,p,request.path).brief)throw changed();
+      }else{
+        const choice=filmChoice(storyLab.open,p,request.path);
+        if(request.brief!==choice.brief||request.kept?.picture3!==choice.last)throw changed();
+      }
     }
     if(request.approach!==undefined&&(request.approach!=='develop'||!Object.hasOwn(request,'brief')||request.after!==undefined))
       throw new StudioError('Develop a choice from an opening on the first writing desk.');
@@ -137,7 +142,7 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
       const crew=crewFor(format);
       const names=crew.map(seat=>seat.role.name);
       const desk=Object.hasOwn(request,'brief');
-      const title=request.path?'Film path '+(request.path.endsWith('.left')?'A':'B')+' · Film crew':
+      const title=isScriptPath(request.path)?'Direct screenplay lines · Film crew':request.path?'Film path '+(request.path.endsWith('.left')?'A':'B')+' · Film crew':
         desk&&format?'Direct a short film · Film crew':
         desk?(request.after?'Continue a choice':request.approach?'Develop a choice':'Rehearse an idea')+' · Scene crew':
         (format?'Film only':'Adapt a passage')+' · Chapter v'+passage.version;

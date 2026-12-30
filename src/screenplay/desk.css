@@ -10,6 +10,9 @@
 .script-desk .sc-shelf { align-items:end; border-bottom:1px solid var(--rule); padding-bottom:.9rem; margin:0 0 1.2rem }
 .script-desk .sc-shelf label { margin:0; flex:1 1 16rem }
 .script-desk .sc-shelf select { margin-bottom:0 }
+.script-desk .sc-to-film { padding:.6rem 0; border-block:1px solid var(--rule); margin:.6rem 0 }
+.script-desk .sc-to-film small { flex:1 1 12rem }
+.script-desk [data-sc-boards] { overflow-wrap:anywhere }
 .script-desk .sc-title { display:block; margin:1rem 0 .75rem }
 .script-desk .sc-title input { margin-bottom:0; padding:.6rem .8rem; font:bold 1.4rem/1.2 Georgia,serif }
 .script-desk :is(.sc-title,.sc-shelf label) { font-weight:550; font-size:.95rem }

@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {filmFields,pairFields,rehearsalOpening} from '../manuscript/film.mjs';
+import {isScriptPath} from '../screenplay/shots.mjs';
 import {filmChoice} from './film-choice.mjs';
 import {crewOffer} from '../manuscript/crew-route.mjs';
 import {cutReviewPath} from './cut-review.mjs';
@@ -23,10 +24,12 @@ function shortDesk(p,tools,{seed,crewId,ending,fromPair,path}){
   const {store,response,page,render}=tools;
   const project=store.project(p),root='/studio/projects/'+p,base=root+'/story-lab';
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
-  const choice=path&&filmChoice(store.storyLab.open,p,path,true);
+  const script=isScriptPath(path)?store.screenplays.film(p,path,true):null;
+  const choice=!script&&path&&filmChoice(store.storyLab.open,p,path,true);
   const offer=crewOffer(p,null,tools,true,null,path);
+  if(script&&!script.current)offer.blocked='The production decision changed. Return to Screenplays to choose a current scene.';
   if(choice&&!choice.current)offer.blocked='This approval has changed. Open the latest take to direct a new film.';
-  return page(response,render({short:true,film:true,project,root,base,seed,next:randomUUID(),crewId,offer,ending,fromPair,choice}));
+  return page(response,render({short:true,film:true,project,root,base,seed,next:randomUUID(),crewId,offer,ending,fromPair,choice,script}));
 }
 
 // Make an independent draft from just this approved path. The player
@@ -56,7 +59,8 @@ export async function serveShort(p,action,tools){
   if(query.has('path')){
     if(query.size!==1||action!=='short'||request.method!=='GET')throw new StudioError('Choose one path to film.');
     const path=query.get('path');
-    filmChoice(store.storyLab.open,p,path);
+    if(isScriptPath(path))store.screenplays.film(p,path);
+    else filmChoice(store.storyLab.open,p,path);
     return shortDesk(p,tools,{path});
   }
   let path;

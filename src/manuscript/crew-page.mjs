@@ -36,7 +36,10 @@ export function crewPanel(view,e){
     <p>${moment?'Give six specialists one decision. Watch their proposal or play either ending before you put a line in your draft.':
       film?'Six specialists can propose three shots, sound directions and the timing of each cut.':'Six specialists can turn the selected passage into a film scene with two playable endings.'} You choose what to use.</p>
     <div data-crew-compose>
-      ${choice?`<label>From path ${choice.side}
+      ${view.script?`<label>Scene ${view.script.position+1} · Film brief
+        <textarea readonly rows="6" data-crew-script>${e(view.script.brief)}</textarea></label>
+        <p>Only this heading and excerpt come from the screenplay. Check the direction and any extra guidance below before sending.</p>`:
+        choice?`<label>From path ${choice.side}
         <textarea readonly rows="6" data-crew-script>${e(choice.brief)}</textarea></label>
         <p>Only this path supplies the brief. The other ending and your private notes stay out. Check your direction and the final picture below.</p>`:
         short?`<label>Film brief

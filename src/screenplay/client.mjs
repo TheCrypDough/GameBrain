@@ -13,7 +13,8 @@ const pin=link=>link?{decision:link.decision,start:link.start,end:link.end}:null
 const blank=(link,key=requestId())=>({key,heading:'',body:'',notes:'',source:pin(link)});
 const scenes=current?structuredClone(current.scenes):[blank(source,first)];
 const links=new Map(scenes.map((s,i)=>[s.key,current?current.links[i]:source]));
-let index=Math.max(0,scenes.findIndex(s=>location.hash==='#scene-'+s.key));
+const [anchor,from,to]=location.hash.split('.');
+let index=Math.max(0,scenes.findIndex(s=>anchor==='#scene-'+s.key));
 let dirty=false,pending=false,mode='edit',removed,attempt;
 let incoming=!!get('attach');
 const active=()=>scenes[index];
@@ -30,7 +31,58 @@ function message(text,problem=false){
   status.classList.toggle('ms-stale',problem);
   if(problem)status.scrollIntoView({block:'center'});
 }
+const studio=chapterBase.slice(0,chapterBase.lastIndexOf('/'));
+function filmLink(){
+  const link=get('film');
+  if(!link)return;
+  const scene=active();
+  link.hidden=true;
+  link.removeAttribute('href');
+  get('to-film').hidden=mode==='all';
+  const note=get('film-note');
+  if(dirty||pending||incoming){
+    note.textContent='Save and choose a production version to direct these lines.';
+    return;
+  }
+  if(links.get(scene.key)?.changed){
+    note.textContent='Check the earlier chapter approval before directing this scene.';
+    return;
+  }
+  const chosen=mode==='edit'&&body.selectionStart!==body.selectionEnd;
+  const start=chosen?body.selectionStart:0,end=chosen?body.selectionEnd:scene.body.length;
+  const lines=scene.body.slice(start,end);
+  if(!lines.isWellFormed()||!lines.trim()||lines.length>900){
+    note.textContent='Highlight up to 900 characters in Write to film part of this scene.';
+    return;
+  }
+  link.href=studio+'/story-lab/short?path='+['script',current.prior,scene.key,start,end].join('.');
+  link.hidden=false;
+  link.textContent=chosen?'Direct selected lines ↗':'Direct this scene ↗';
+  note.textContent=chosen?'Review '+lines.length+' characters with the film crew or direct them yourself.':
+    'Open a shot board or highlight fewer lines in Write. No notes go to the crew.';
+}
+function showBoards(){
+  const list=get('boards');
+  if(!list)return;
+  const matches=current.boards.filter(item=>item.scene===active().key);
+  list.hidden=!matches.length;
+  list.replaceChildren();
+  if(!matches.length)return;
+  add(list,'summary','Saved shot boards · '+matches.length);
+  for(const item of matches){
+    const row=add(list,'p','');
+    const link=add(row,'a',item.title+' ↗');
+    link.target='_blank';
+    link.rel='noopener';
+    link.href=studio+'/content/storyboards/'+item.board+'/1#film-timing';
+    add(row,'small',' · v'+current.version+' · Characters '+(item.start+1)+'–'+item.end+
+      (current.prior===item.decision?'':' · Earlier choice'));
+  }
+}
+body.addEventListener('select',filmLink);
+body.addEventListener('selectionchange',filmLink);
 function controls(){
+  filmLink();
   get('state').textContent=dirty?'Unsaved changes':current?'Saved v'+current.version:'New script';
   if(save)save.disabled=pending||incoming;
   if(fork)fork.disabled=pending||incoming;
@@ -101,6 +153,7 @@ function show(nextMode){
   if(mode!=='edit')renderPaper(mode==='all');
   get('book').hidden=mode==='all'||!active().source;
   get('copy').hidden=get('unlink').hidden=mode!=='edit';
+  filmLink();
   updateCount();
 }
 function select(i,view=mode==='all'?'scene':mode){
@@ -108,6 +161,8 @@ function select(i,view=mode==='all'?'scene':mode){
   const s=active(),link=links.get(s.key);
   heading.value=s.heading;
   body.value=s.body;
+  body.setSelectionRange(0,0);
+  showBoards();
   notes.value=s.notes;
   get('unlinked').hidden=!!link;
   if(link){
@@ -285,6 +340,12 @@ if(decide)decide.onclick=()=>{
     action:current.id===current.chosen?'withdraw':'use'});
 };
 select(index);
+if(anchor==='#scene-'+active().key&&/^\d{1,5}$/u.test(from)&&/^\d{1,5}$/u.test(to)&&
+  +from<+to&&+to<=body.value.length&&+to-+from<=900){
+  body.focus();
+  body.setSelectionRange(+from,+to);
+  filmLink();
+}
 coachMoment(desk,()=>{
   const elements=paragraphs(active().body);
   const speakers=elements.filter(x=>x.type==='Character').length;
