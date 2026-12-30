@@ -134,6 +134,12 @@ export function invite(form,path,request,requestId){
   }
   topic.addEventListener('input',stale);
   target.addEventListener('change',stale);
+  if(form.dataset.mtOpening){
+    const {view,error}=JSON.parse(form.dataset.mtOpening);
+    if(topic.value!==topic.defaultValue||target.value!==(target.querySelector('option[selected]')?.value??''))stale();
+    else if(view)show(view);
+    else status.textContent=error;
+  }
   pick('pick').onclick=()=>preview(true);
   pick('all').onclick=()=>preview(true,true);
   for(const input of inputs)input.onchange=()=>{

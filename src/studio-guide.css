@@ -124,7 +124,9 @@ body > .gb-coach[data-dock=off] { display: flex; margin: 0 auto 16px; }
 .gb-tutor .gb-specialist .gb-purpose label {display:inline-flex;gap:7px;align-items:center;min-height:44px;margin:0 .85rem 0 0;cursor:pointer}
 .gb-tutor .gb-purpose input {width:18px;height:18px;min-height:0;margin:0;accent-color:var(--accent)}
 .gb-tutor .gb-specialist .gb-matches { font-size:.78rem; border-top:1px solid #475450; padding-top:10px }
-.gb-tutor .gb-specialist [type=submit] { color:#13231f; background:#a7e6c9; font-weight:680 }
+.gb-tutor .gb-send { display:grid; grid-template-columns:minmax(0,1fr); gap:8px }
+.gb-tutor .gb-send button { width:100%; min-height:44px }
+.gb-tutor .gb-send [type=submit]:first-child { color:#13231f; background:#a7e6c9; font-weight:680 }
 .gb-tutor small { display: block; font-size: .82rem; color: var(--muted); }
 .gb-draft button { margin: 8px 4px 0 0; }
 .gb-tutor [hidden] { display: none; }

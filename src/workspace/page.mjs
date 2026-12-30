@@ -237,8 +237,8 @@ function soloBrief(view,base,e){
         <div data-ws-choices="${e(JSON.stringify({settings:choiceFields(source),limit:lockLimit,confirmed:view.confirmed,guide}))}">${fixedPanel()}</div>
         <p class="ws-caption" data-ws-leave hidden>Fixed proposal details stay out of lessons and focused questions. Switch back to Make a proposal to use them.</p>
         <div class="ws-buttons">
-          <button class="ws-main" value="draft">${capabilities.chat?'Save and preview in Canvas':'Save and draft a note'} →</button>
-          <button value="save">Save only</button>
+          <button class="ws-main" value="draft" disabled>${capabilities.chat?'Save and preview in Canvas':'Save and draft a note'} →</button>
+          <button value="save" disabled>Save only</button>
         </div>
         <details class="ws-summary"><summary>Preview message · <span data-ws-size></span></summary>
           <p class="ws-pre" data-ws-preview dir="auto"></p></details>

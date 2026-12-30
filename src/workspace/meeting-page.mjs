@@ -7,20 +7,21 @@ import {workflows} from './workflows.mjs';
 
 const names=[chair,director,producer,main].map(id=>findSpecialist(id).name);
 
-export function meetingEditor({prior},base,e){
-  const target=prior?.plan.meeting?.target??prior?.plan.key;
+export function meetingEditor({prior,guide},base,e){
+  const target=guide?.target??prior?.plan.meeting?.target??prior?.plan.key;
   const first=workflows.has(target)&&target!=='meeting'?target:'';
   const groups=Map.groupBy([...workflows.values()].filter(w=>w.key!=='meeting'),w=>w.group);
   return `<section class="mt-room">
     <a href="${base}/workspace${prior?'/'+prior.id:''}">← ${prior?'Previous workflow':'Workspace'}</a>
     <h1>Meet the department heads</h1>
     <p class="mt-intro">Ask one question. The director proposes two approaches. Your departments work through the tradeoffs, then the producer and Main Studio Agent recommend a first step.</p>
-    <form data-mt-form data-parent="${prior?.id??''}" method="post">
+    <form data-mt-form ${guide?'data-mt-opening="'+e(JSON.stringify(guide.opening))+'" ':''}data-parent="${prior?.id??''}" method="post">
       <div>
         <label for="mt-topic">What should the team figure out?</label>
         <textarea id="mt-topic" data-mt-topic maxlength="420" rows="4" required dir="auto"
-          placeholder="How can the same storm feel dangerous in a film and fair to a player?">${e(prior?.plan.brief??'')}</textarea>
+          placeholder="How can the same storm feel dangerous in a film and fair to a player?">${e(guide?.brief??prior?.plan.brief??'')}</textarea>
         ${prior?'<p>Only the earlier request and suggested next workflow are filled in. Edit them before sharing. Private results, replies and fixed choices stay behind.</p>':''}
+        ${guide?'<p>From Guide · Only your draft came over. Check the lineup below or edit your question and suggest departments again.</p>':''}
         <label for="mt-next">Where could production start?</label>
         <select id="mt-next" data-mt-target>
           <option value="">Suggest a workflow for me</option>
