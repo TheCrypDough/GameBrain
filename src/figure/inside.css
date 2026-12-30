@@ -68,6 +68,16 @@
 .ip-exchange strong,.ip [data-ip-memory],.ip [data-ip-cast],.ip [data-ip-spoken],.ip-quote strong{color:var(--sea)}
 .ip-record{padding:12px 0;border-block:1px solid var(--edge);min-width:0;overflow-wrap:anywhere}
 .ip-record .ip-quote{border-left:3px solid var(--sea);padding:0 10px}
+.ip-table{min-width:0;padding-bottom:14px;border-bottom:1px solid var(--edge)}
+.ip .ip-table>summary{color:var(--sea);font-weight:650}
+.ip .ip-table [data-ip-casting],.ip .ip-table section{display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
+.ip-table section{padding:13px 0;border-top:1px solid var(--edge)}
+.ip .ip-table section strong{color:var(--gold)}
+.ip .ip-table section audio{display:block;width:100%;max-width:100%;height:42px}
+.ip-table p:empty{display:none}
+.ip-table dd{margin:3px 0 12px;color:var(--chalk)}
+.ip-table dt,.ip-table small{color:var(--dim);font-size:.94rem}
+.ip .ip-table [hidden]{display:none}
 .ip .ip-quote p{margin-top:4px;font-size:1.08rem}
 .ip .ip-record select{min-width:0;text-overflow:ellipsis}
 .ip .ip-record label{min-width:0;grid-template-columns:minmax(0,1fr)}

@@ -4,6 +4,7 @@ import { scriptReading } from './screenplay/dialogue.mjs';
 import { characterReading } from './npc-preview.mjs';
 import { canConsultSpecialists, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
 import { isLocalVoice, voiceProviders, voiceSpecialist } from './voice-runner.mjs';
+import { createTableReads } from './figure/inside-reading.mjs';
 import { createReadings } from './cast/readings.mjs';
 import { auditionLine, checkDirections, deliveryLabel, scriptHash, seconds, voiceCrew } from './voice-direction.mjs';
 
@@ -175,7 +176,8 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
   function prepare(claim, input) {
     const { project_id: projectId, position } = claim;
     const request = input.voiceAudition;
-    authority(projectId, request, !request.source);
+    authority(projectId, request, !request.source && !request.meeting);
+    if (request.meeting) return table.verify(projectId, request, claim, input);
     if (request.scriptCue) checkCharacter(projectId, request);
     if (request.target) return readings.verify(projectId, request, position, claim.agent_id, input);
     if (request.source) {
@@ -212,7 +214,8 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
       WHERE m.project_id = ? AND t.input -> '$.voiceAudition.voice' IS NOT NULL ORDER BY m.rowid DESC LIMIT 12`).all(projectId);
   }
 
+  const table = createTableReads({ db, write, authority, prior, create, insertTask, startReady, mission, tasks, repairResult });
   const readings = createReadings({ db, write, designs, mission, tasks, select: selection, authority, prior,
     create, insertTask, startReady, repairResult });
-  return { draft, read, recent, prepare, reuse, decide, selectedLine, checkCharacter, readings };
+  return { draft, read, recent, prepare, reuse, decide, selectedLine, checkCharacter, readings, table };
 }
