@@ -636,3 +636,176 @@ test('audition a specific screenplay cue with three specialists and keep the pri
   assert.equal((await send(path, { ...fields, requestId: randomUUID() })).status, 409);
   assert.ok((await (await send(path + '/' + id)).text()).includes('Earlier production choice'));
 });
+
+test('Film stage keeps local dialogue scoped to the saved cast and approved screenplay selection',async t=>{
+  const {store,project,base,send,scope,finish}=await studio(t);
+  const {moonBoard}=await import('../src/moon/study.mjs');
+  const s=store.screenplays;
+  const body='Wait at the dock.\n\n@ROWAN\nThe water is green.\n\n@DRIVER\nIt was blue yesterday.\n\n@ROWAN\nThe water is green.';
+  const scene={key:randomUUID(),heading:'EXT. COAST - DAY',body,notes:'Do not send this.',source:null};
+  const revision=s.save(project,{id:randomUUID(),parent:null,fork:false,title:'The dock',scenes:[scene]});
+  const decision=s.decide(project,{id:randomUUID(),prior:null,action:'use',revision});
+  const board=store.chapterFilms.saveShort(project,{...moonBoard,id:randomUUID(),format:'landscape',frames1:'30',frames2:'60',frames3:'60'},
+    ['script',decision,scene.key,0,body.length].join('.'));
+  const {plan}=store.filmStage.fromBoard(project,'exact.'+board);
+  const film=store.filmStage.firstScene(project,null,{id:randomUUID(),partner:'stand-in',plan,board:'exact.'+board});
+  const {lines}=store.screenplays.dialogue(project,board);
+  const url=base+'/actors/'+film.take+'/stage/'+film.id;
+  const list=await (await send(url+'?readLines=list')).json();
+  const actor={id:list.choices[0].id,pace:'steady'};
+  const script=lines.map(({cue,text},i)=>({role:i===1?'b':'a',text,cue}));
+  const data={requestId:randomUUID(),scopeId:scope('mission'),parts:{a:actor,b:actor},lines:script};
+  const ask=v=>send(url+'?readLines=new',{data:JSON.stringify(v)});
+  assert.equal((await ask({...data,scopeId:randomUUID()})).status,409);
+  assert.equal((await ask({...data,parts:{a:actor,b:{...actor,id:'elevenlabs:paid'}}})).status,409);
+  for(const bad of [[{...script[0],text:'Changed.'},script[1]],[...script,script[0]],Array(9).fill(script[1]),
+    [script[0],{role:'b',text:'No.',notes:'Private'}],Array(6).fill({role:'a',text:'Too many.'}).concat(script[1])]){
+    assert.ok([400,409].includes((await ask({...data,lines:bad})).status));
+  }
+  const {id}=await (await ask(data)).json();
+  assert.equal((await (await ask(data)).json()).id,id);
+  assert.equal((await ask({...data,lines:script.slice(0,2)})).status,409);
+  const mission=base+'/missions/'+id;
+  const draft=store.missions.details(project,id);
+  assert.equal(draft.state,'draft');
+  assert.equal(draft.tasks.length,3);
+  for(const token of [scene.notes,scene.heading,'Wait at the dock.'])assert.ok(!JSON.stringify(draft).includes(token));
+  assert.equal((await send(url+'/inside?reading='+id)).status,409);
+  assert.equal((await send(url+'?readLines='+id+'&other=x')).status,409);
+  const held=(await (await ask({...data,requestId:randomUUID()})).json()).id;
+  const prior=store.missions.details(project,held);
+  await finish(mission);
+  const get=async()=>await (await send(url+'?readLines='+id)).json();
+  const heard=await get();
+  assert.deepEqual(heard.readings.map(row=>row.key),['a','b','a2']);
+  assert.ok(heard.readings.every(row=>row.job));
+  assert.ok((await (await send(mission)).text()).includes('/stage/'+film.id+'#read-lines-'+id));
+  assert.equal(store.filmStage.voices(project).length,0);
+  const row=heard.readings[0],pick={id,key:row.key,job:row.job,line:row.line};
+  const keep=v=>send(url+'?readLines=keep',{data:JSON.stringify(v)});
+  assert.equal((await keep({...pick,key:'a2'})).status,409);
+  assert.equal((await keep({...pick,line:'New words'})).status,409);
+  s.decide(project,{id:randomUUID(),revision,prior:decision,action:'withdraw'});
+  assert.equal((await get()).stale,true);
+  assert.equal((await keep(pick)).status,409);
+  assert.equal((await send(base+'/missions/'+held+'/authorize',{mode:'mission',reviewed:prior.reviewKey})).status,409);
+  assert.equal((await ask({...data,requestId:randomUUID()})).status,409);
+  const yolo={requestId:randomUUID(),scopeId:scope('yolo'),parts:{a:actor},lines:[{role:'a',text:'Walk with me.'}]};
+  const automatic=await (await ask(yolo)).json();
+  assert.equal(store.missions.details(project,automatic.id).state,'ready');
+  assert.equal(store.filmStage.open(project,film.take,film.id).plan.sound,undefined);
+});
+
+test('record a whole Film stage exchange, listen, cut to each reply and undo as one edit',
+  {skip:!chrome||(!espeak&&!process.env.GAMEBRAIN_TEST_KOKORO_PYTHON),timeout:240000},async t=>{
+    const {store,project,base,scope,finish,browse,origin,cookie,neural,send}=await studio(t,true);
+    const {coverage,shot}=await import('../src/figure/stage.mjs');
+    const plan={...coverage(true),shots:[shot('stage',14)]};
+    const film=store.filmStage.firstScene(project,null,{id:randomUUID(),partner:'stand-in',plan});
+    const target=base+'/actors/'+film.take+'/stage/',scene=target+film.id;
+    scope('mission');
+    const page=await browse();
+    const [name,value]=cookie.split('='),errors=[];
+    await page.context().addCookies([{name,value,url:origin}]);
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('response',res=>{if(res.status()>=400)errors.push([res.url(),res.status()]);});
+    page.setDefaultTimeout(17000);
+    const at=k=>page.locator('[data-fs-'+k+']'),get=k=>page.locator('[data-tr-'+k+']');
+    const ready=()=>page.locator('[data-film-stage]:not([inert])').waitFor();
+    const frame=()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
+      [...document.querySelectorAll('dialog[open]')].every(node=>node.scrollWidth<=node.clientWidth+1));
+    await page.goto(origin+scene);
+    await ready();
+    await at('tab="voices"').click();
+    await at('table-open').click();
+    await get('voice="a"').selectOption(neural?'kokoro:af_sarah':'espeak:en-us');
+    await get('voice="b"').selectOption(neural?'kokoro:am_michael':'espeak:en-gb');
+    const words=['You left the porch light on.','For your brother.','He lives here now.'];
+    const fields=get('lines').locator('textarea');
+    for(const [i,line] of words.entries()){
+      if(i)await get('add').click();
+      await fields.nth(i).fill(line);
+    }
+    assert.ok(await frame());
+    await get('run').click();
+    await get('mission').waitFor();
+    const path=await get('mission').getAttribute('href'),id=path.split('/').at(-1);
+    const before=store.missions.details(project,id);
+    assert.equal(before.state,'draft');
+    assert.equal(before.tasks.length,3);
+    assert.equal(store.filmStage.voices(project).length,0);
+    await finish(path);
+    await get('refresh').click();
+    const audio=get('tracks').locator('audio');
+    await audio.nth(2).waitFor();
+    assert.ok(await audio.nth(1).evaluate(async a=>{await a.play();a.pause();return a.duration>0;}));
+    await page.goto('about:blank');
+    await page.goto(origin+scene+'#read-lines-'+id);
+    await audio.nth(2).waitFor();
+    assert.ok(await get('use').isDisabled());
+    assert.match(await get('fit').innerText(),/last line ends/u);
+    await get('camera').selectOption('speakers');
+    await get('gap').selectOption('3');
+    assert.ok(await frame());
+    assert.equal(store.filmStage.voices(project).length,0);
+    await get('use').click();
+    await at('wave').waitFor();
+    assert.equal(await at('jump').count(),3);
+    assert.equal(store.filmStage.voices(project).length,3);
+    await at('undo').click();
+    assert.equal(await at('jump').count(),1);
+    assert.ok(await at('wave').isHidden());
+    await at('redo').click();
+    await at('wave').waitFor();
+    await at('save').click();
+    await page.waitForURL(u=>u.pathname.startsWith(target)&&u.pathname!==scene);
+    const saved=store.filmStage.open(project,film.take,new URL(page.url()).pathname.split('/').at(-1));
+    const {readings}=await (await send(scene+'?readLines='+id)).json();
+    assert.deepEqual(readings.map(row=>row.line),words);
+    assert.deepEqual(saved.plan.shots.map(x=>x.view),['a','b','a']);
+    let atFrame=0;
+    for(const row of readings){
+      const line=saved.plan.sound[row.key];
+      assert.equal(line.at,atFrame);
+      assert.ok(!JSON.stringify(saved.plan).includes(row.line));
+      if(neural)assert.ok(line.speech);
+      atFrame+=Math.ceil(row.ms*24/1000)+3;
+    }
+    assert.equal(saved.frames,atFrame-3);
+    assert.deepEqual(store.filmStage.open(project,film.take,film.id).plan,plan);
+    assert.deepEqual(errors,[]);
+  });
+
+test('arranging a table read protects existing lines and camera timing until an explicit change',async()=>{
+  const {arrangeReading,placeReading}=await import('../src/figure/stage-arrange.mjs');
+  const {coverage,shot}=await import('../src/figure/stage.mjs');
+  const {voiceFor}=await import('../src/figure/stage-voice.mjs');
+  const {cueFor}=await import('../src/figure/stage-cues.mjs');
+  const plan={...coverage(true),shots:[shot('stage',51)],sound:{a:voiceFor(randomUUID(),1)},cues:[cueFor('step',12,51)]};
+  const cues=[{key:'a',job:'a',ms:1001},{key:'b',job:'b',ms:2000}];
+  const pins=new Map(cues.map(({key})=>[key,{key,version:randomUUID(),speech:key==='b'}]));
+  const before=structuredClone(plan);
+  assert.throws(()=>arrangeReading(plan,true,cues),/last line ends/);
+  assert.throws(()=>arrangeReading(plan,true,cues,{camera:'speakers',start:4}),/beginning/);
+  assert.throws(()=>arrangeReading(plan,false,cues),/cast/);
+  assert.throws(()=>arrangeReading(plan,true,[]),/one finished/);
+  const fit=arrangeReading(plan,true,cues,{camera:'extend',start:10,gap:6});
+  assert.deepEqual(fit.placements.map(row=>[row.slot,row.at]),[['a2',10],['b',41]]);
+  assert.equal(fit.duration,89);
+  const combined=placeReading(fit,true,pins);
+  assert.deepEqual(combined.sound.a,plan.sound.a);
+  assert.equal(combined.sound.a2.version,pins.get('a').version);
+  assert.equal(combined.sound.b.speech,true);
+  assert.equal(combined.shots[0].frames,89);
+  const replace=arrangeReading(plan,true,cues,{camera:'speakers',replace:true});
+  assert.equal(placeReading(replace,true,pins).sound.a.version,pins.get('a').version);
+  assert.deepEqual(replace.plan.shots.map(s=>s.frames),[31,48]);
+  assert.deepEqual(replace.plan.cues,plan.cues);
+  for(const ms of [10001,20001,24000]){
+    const {plan:replaced,duration}=arrangeReading(plan,true,[{...cues[0],ms}],{camera:'speakers'});
+    assert.equal(duration,Math.ceil(ms*24/1000));
+    assert.ok(replaced.shots.every(shot=>shot.frames>=3&&shot.frames<=240));
+  }
+  assert.throws(()=>arrangeReading(plan,true,[{...cues[0],ms:24001}],{camera:'speakers'}),/of 576/);
+  assert.deepEqual(plan,before);
+});

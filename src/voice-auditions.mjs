@@ -4,6 +4,7 @@ import { scriptReading } from './screenplay/dialogue.mjs';
 import { characterReading } from './npc-preview.mjs';
 import { canConsultSpecialists, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
 import { isLocalVoice, voiceProviders, voiceSpecialist } from './voice-runner.mjs';
+import { createSceneReads } from './figure/stage-reading.mjs';
 import { createTableReads } from './figure/inside-reading.mjs';
 import { createReadings } from './cast/readings.mjs';
 import { auditionLine, checkDirections, deliveryLabel, scriptHash, seconds, voiceCrew } from './voice-direction.mjs';
@@ -108,7 +109,7 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
     const { state } = mission(projectId, id);
     const rows = tasks(id);
     const request = JSON.parse(rows[0]?.input ?? 'null')?.voiceAudition;
-    if (!request || request.source || rows.length !== steps.length) throw new StudioError('Open a saved voice audition.', 404);
+    if (!request || request.source || request.dialogue || rows.length !== steps.length) throw new StudioError('Open a saved voice audition.', 404);
     const result = { id, request, state, replies: [], takes: {}, failed: rows.some(row => row.run_state === 'failed') };
     if (request.scriptCue) result.script = scriptReading(db, projectId, request.scriptCue, true).script;
     for (const [i, row] of rows.entries()) {
@@ -176,7 +177,8 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
   function prepare(claim, input) {
     const { project_id: projectId, position } = claim;
     const request = input.voiceAudition;
-    authority(projectId, request, !request.source && !request.meeting);
+    authority(projectId, request, !request.source && !request.meeting && !request.dialogue);
+    if (request.dialogue) return dialogue.verify(projectId, request, claim, input);
     if (request.meeting) return table.verify(projectId, request, claim, input);
     if (request.scriptCue) checkCharacter(projectId, request);
     if (request.target) return readings.verify(projectId, request, position, claim.agent_id, input);
@@ -214,8 +216,9 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
       WHERE m.project_id = ? AND t.input -> '$.voiceAudition.voice' IS NOT NULL ORDER BY m.rowid DESC LIMIT 12`).all(projectId);
   }
 
-  const table = createTableReads({ db, write, authority, prior, create, insertTask, startReady, mission, tasks, repairResult });
+  const batches = { db, write, authority, prior, create, insertTask, startReady, mission, tasks, repairResult };
+  const table = createTableReads(batches), dialogue = createSceneReads(batches);
   const readings = createReadings({ db, write, designs, mission, tasks, select: selection, authority, prior,
     create, insertTask, startReady, repairResult });
-  return { draft, read, recent, prepare, reuse, decide, selectedLine, checkCharacter, readings, table };
+  return { draft, read, recent, prepare, reuse, decide, selectedLine, checkCharacter, readings, table, dialogue };
 }

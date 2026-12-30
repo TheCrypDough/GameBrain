@@ -8,10 +8,10 @@ import {cueKeys,cueNames} from './inside-voice.mjs';
 function requireThat(ok,why='Open a table read from the original scene.',status=409){
   if(!ok)throw new StudioError(why,status);
 }
-const optionKey=voice=>voice.provider+':'+voice.id;
-const voiceList=async runner=>(await runner?.voiceOptions?.()??[]).filter(isLocalVoice);
+export const optionKey=voice=>voice.provider+':'+voice.id;
+export const voiceList=async runner=>(await runner?.voiceOptions?.()??[]).filter(isLocalVoice);
 
-function cast(list,pick){
+export function cast(list,pick){
   const voice=list.find(item=>optionKey(item)===pick?.id);
   requireThat(voice,'Choose one of the local voices installed on this host.');
   const {pace}=pick;

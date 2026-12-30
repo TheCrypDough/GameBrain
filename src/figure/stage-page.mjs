@@ -246,7 +246,7 @@ export function stageContent({game,blender,project,sites=[],lead,record,plan,sou
             <p>A delayed entrance holds the first pose until its cue. Switching to Solo removes B’s voice and changes B shots to A. Undo brings them back.</p>
             <a href="${base}/actors">Direct another performance →</a>
           </div>
-          ${voicePanel(voices,plan,e,recordable?base:null,!!record?.plan.sound,script)}
+          ${voicePanel(voices,plan,e,recordable?base:null,!!record?.plan.sound,script,record)}
           ${cuePanel(voices,e,!!record)}
           <div data-fs-panel="look" hidden>
             <div class="ac-save"><h2>Color and finish</h2>

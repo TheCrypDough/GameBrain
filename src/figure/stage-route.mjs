@@ -5,6 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {canConsultSpecialists} from '../specialist-roster.mjs';
 import {studioWorkReview} from '../creative-review.mjs';
 import {siteFor} from './stage-site.mjs';
+import {sceneRead} from './stage-reading-route.mjs';
 import {serveTable} from './inside-table-route.mjs';
 import {cameraSource,downloadPerformance} from './stage-blender.mjs';
 import {downloadFilm} from './film-download.mjs';
@@ -100,6 +101,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       team:team??buildTeam(creditedRehearsal(working)??previous),settings,castChoices,speaker,
       lines:team?.lines??working?.lines??previous?.lines,tableId:table?.id}));
   }
+  if(record&&query.has('readLines'))return sceneRead(tools,p,record,query.get('readLines'));
   if(record&&request.method==='POST'&&query.size===1&&query.get('export')==='blender')
     return downloadPerformance(tools,p,record);
   let lead=record?.cast[0]??(take?shots.performer(p,take):shots.standIn('a'));

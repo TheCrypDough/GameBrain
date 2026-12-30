@@ -1,7 +1,7 @@
-import {isDeepStrictEqual} from 'node:util';
+import {voiceBatch} from './voice-batch.mjs';
 import {StudioError} from '../studio-fields.mjs';
-import {auditionLine,deliverySettings,scriptHash} from '../voice-direction.mjs';
-import {voiceSpecialist,isLocalVoice} from '../voice-runner.mjs';
+import {auditionLine,deliverySettings} from '../voice-direction.mjs';
+import {isLocalVoice} from '../voice-runner.mjs';
 import {cueNames,cueKeys} from './inside-voice.mjs';
 import {revisionId} from './branch-rules.mjs';
 
@@ -10,7 +10,8 @@ const titleFor=(who,key)=>who+' · '+cueNames[key];
 
 // This is a local performance job. It has no permission to revise the
 // scene, attach a take, export a build or ask a hosted service for audio.
-export function createTableReads({db,write,authority,prior,create,insertTask,startReady,mission,tasks,repairResult}){
+export function createTableReads(tools){
+  const {db}=tools;
   function session(p,request){
     const {scene,take,slot,talk,partner,player}=request.meeting;
     if(!revisionId(scene)||!revisionId(take)||!['a','b'].includes(slot)||
@@ -27,58 +28,12 @@ export function createTableReads({db,write,authority,prior,create,insertTask,sta
     });
   }
 
-  function draft(p,request,validate){
-    return write(()=>{
-      const scope=authority(p,request,false);
-      const lines=session(p,request);
-      const previous=prior(p,request);
-      if(previous)return previous;
-      const id=create(p,{title:'Table read · '+request.meeting.talk.name,
-        goal:'Record the first meeting, promise, refusal and return with both local voices. Listen before choosing what to use.'});
-      for(const [i,{key,who,voiceTake}] of lines.entries()){
-        const task={agentId:voiceSpecialist.id,specialist:voiceSpecialist.name,action:'render',
-          instructions:titleFor(who,key)+' · '+voiceTake.name+' · '+voiceTake.delivery.pace+'\n'+voiceTake.script};
-        const input={workspace:scope.workspace,voiceTake,voiceAudition:request};
-        validate(task,input);
-        insertTask(id,i+1,task,input);
-      }
-      if(scope.mode==='yolo')startReady(id,scope);
-      return id;
-    });
-  }
-
-  function exact(row,expected,input,request){
-    if(!expected||row.agent_id!==voiceSpecialist.id||!isDeepStrictEqual(input.voiceAudition,request)||
-      !isDeepStrictEqual(input.voiceTake,expected.voiceTake))throw changed();
-  }
-  function verify(p,request,claim,input){
-    const lines=session(p,request);
-    const first=tasks(claim.mission_id)[0];
-    exact(claim,lines[claim.position-1],input,JSON.parse(first.input).voiceAudition);
-  }
+  const describe=request=>({title:'Table read · '+request.meeting.talk.name,
+    goal:'Record the first meeting, promise, refusal and return with both local voices. Listen before choosing what to use.'});
+  const {draft,verify,review:open}=voiceBatch(tools,{session,describe,target:r=>r?.meeting,changed});
   function review(p,record,id){
-    if(!revisionId(id))throw changed();
-    const {state}=mission(p,id);
-    const rows=tasks(id);
-    const request=JSON.parse(rows[0]?.input??'null')?.voiceAudition;
-    const target=request?.meeting;
-    if(!target||record.take!==target.take||record.id!==target.scene||rows.length!==cueKeys.length)throw changed();
-    const lines=session(p,request);
-    const readings=rows.map((row,i)=>{
-      const expected=lines[i];
-      if(row.position!==i+1)throw changed();
-      exact(row,expected,JSON.parse(row.input),request);
-      const {key,who,voiceTake:take}=expected;
-      const info={key,who,voice:take.name,pace:take.delivery.pace,line:take.script};
-      if(row.run_state!=='completed')return {...info,state:row.run_state??'waiting'};
-      const saved=repairResult(id,row.id,'voice');
-      const {provider,name,model,id:voiceId}=take;
-      if(!saved?.audio?.sha256||!isDeepStrictEqual(saved.voice,{provider,name,model,id:voiceId})||
-        !isDeepStrictEqual(saved.delivery,take.delivery)||saved.scriptSha256!==scriptHash(take.script)||
-        saved.title!==take.title||!Number.isSafeInteger(saved.playbackMs)||saved.playbackMs<=0)throw changed();
-      return {...info,state:'completed',job:row.delivery_id,ms:saved.playbackMs};
-    });
-    return {id,state,readings,slot:target.slot,talk:target.talk};
+    const {linked,...info}=open(p,record,id);
+    return {...info,slot:linked.slot,talk:linked.talk};
   }
   function recent(p,record){
     return db.prepare(`SELECT m.id,m.state,m.title,
