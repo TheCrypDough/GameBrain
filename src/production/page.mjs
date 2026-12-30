@@ -2,6 +2,7 @@ import { findSpecialist,specialistTeams } from '../specialist-roster.mjs';
 import { caption,formats,guideFor,keys,limits,mediaFor,verdicts,visionLimit } from './plan.mjs';
 import {stagesFor,stepDeck} from './steps.mjs';
 import {testReview} from './improve.mjs';
+import {audiencePage} from './audience-page.mjs';
 import {compareResults,retestBox} from './retest.mjs';
 
 const options=(items,selected)=>Object.entries(items).map(([key,name])=>`<option value="${key}"${selected===key?' selected':''}>${name}</option>`).join('');
@@ -180,6 +181,7 @@ function detail(view,e){
 }
 
 export function planPage(view,e){
+  if(view.audience)return audiencePage(view,e);
   const {project,editor,origin}=view,root='/studio/projects/'+project.id;
   return `<div class="pp" data-production>
     <nav class="pp-links" aria-label="Production navigation">

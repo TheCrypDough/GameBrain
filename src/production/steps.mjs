@@ -106,7 +106,8 @@ export function stepDeck({selected:row,saved,active,project,feedback},guide,e){
   return `<section class="pp-steps" data-steps="${pick.stage}" aria-label="Production milestones">
     <div class="pp-tag">${e(row.name)} · v${row.version}</div>
     <div class="pp-between"><h3>${pick.complete?'Review the results':'Choose a milestone'}</h3>
-      <a href="${target}/marketing">Plan marketing ↗</a></div>
+      <div class="pp-links"><a href="/studio/projects/${project.id}/production/${saved.id}/${row.id}/audience">First audience →</a>
+        <a href="${target}/marketing">Marketing ↗</a></div></div>
     <nav aria-label="Choose a milestone">${entries.map(({stage,label,n},i)=>`<a href="#step-${stage}" data-step="${stage}" data-state="${n?.result??'new'}">
       <span>${n?.result==='pass'?'✓':n?'↻':'0'+(i+1)}</span>
       <span>${label}<small>${n?verdicts[n.result]:stage===pick.stage?'Suggested':'No test yet'}</small></span></a>`).join('')}</nav>

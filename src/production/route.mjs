@@ -4,7 +4,7 @@ import { keys } from './plan.mjs';
 import { startTogether } from './opening.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const productionRoute=new RegExp(`^/studio/projects/(${id})/production(?:/(edit|start|name)|/(${id})/(${id})(?:/(project|observe|packet|edit))?)?$`);
+export const productionRoute=new RegExp(`^/studio/projects/(${id})/production(?:/(edit|start|name)|/(${id})/(${id})(?:/(project|observe|packet|edit|audience|campaign))?)?$`);
 
 function parse(raw){
   try{return JSON.parse(raw)}catch{throw new StudioError('Check the production plan.')}
@@ -25,6 +25,8 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
   const {store,request,response,query,formData,page,render,redirect,check}=tools;
   const plans=store.production,project=store.project(owner);
   const base='/studio/projects/'+owner+'/production',link=base+'/'+plan+'/'+piece;
+  if(action==='audience'||action==='campaign')
+    return audienceRoute(tools,{owner,plan,piece,action,project,base,link});
   const thread=query.get('discussion');
   if(query.size&&!(query.size===1&&thread&&request.method==='GET'&&piece&&!action))
     throw new StudioError('Open a single production plan.');
@@ -93,4 +95,33 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
     }
   }
   throw new StudioError('Open the production plan.',405);
+}
+
+async function audienceRoute({store,request,response,query,formData,page,render,redirect,check},{owner,plan,piece,action,project,base,link}){
+  const plans=store.production,desk=plans.audience;
+  const saved=plans.open(owner,plan),row=saved.outputs.find(o=>o.id===piece);
+  if(!row)throw new StudioError('Choose a piece in this plan.',404);
+  if(query.size&&!(query.size===1&&query.has('draft')&&request.method==='GET'&&action==='audience'))
+    throw new StudioError('Open a single audience draft.');
+  const here=link+'/audience';
+  if(request.method==='GET'&&action==='audience'){
+    const audience=desk.open(owner,piece,query.get('draft'));
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
+    return page(response,render({base,project,here,link,saved,row,audience,next:randomUUID(),target:store.project(audience.target)}));
+  }
+  if(request.method==='POST'){
+    if(action==='campaign'){
+      const data=await formData(request,1000,['head','draft','version','target','action']);
+      check();
+      desk.use(owner,piece,data);
+      return redirect(response,here+'?draft='+data.draft+'#campaign');
+    }
+    const fields=await formData(request,24000,['id','prior','source','audience','positioning','goal']);
+    check();
+    const id=desk.save(owner,piece,fields);
+    const url=here+'?draft='+id+'#campaign';
+    if(request.headers.accept==='application/json')return response.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({url}));
+    return redirect(response,url);
+  }
+  throw new StudioError('Open the audience workspace.',405);
 }

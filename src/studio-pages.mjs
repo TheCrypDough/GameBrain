@@ -7819,7 +7819,7 @@ export function steamKitPage(project, revisions, { canCheckInstall, candidates, 
 }
 
 export function marketingPage({ project, brief, revisions, assets, media, availableMedia, prelaunchRevisions, releases }, source,
-  { scope, launchRevision, campaignLinks = [], announcementCampaigns = [], audiencePlan, teaserKits = [] } = {}) {
+  { scope, launchRevision, campaignLinks = [], announcementCampaigns = [], audiencePlan, audienceDraft, teaserKits = [] } = {}) {
   const link = projectPath(project.id);
   const path = `${link}/marketing`;
   const selected = launchRevision && revisions.find(item => item.id === launchRevision);
@@ -7847,6 +7847,7 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
     </section>` : ''}
     <div class="detail-grid studio-grid">
       <section class="panel" id="campaign-brief"><h2>Campaign brief</h2>
+        ${audienceDraft?`<p>From <a href="${projectPath(audienceDraft.owner)}/production/${audienceDraft.plan}/${audienceDraft.piece}/audience?draft=${audienceDraft.id}#campaign">First audience · Draft ${audienceDraft.version}</a></p>`:''}
         ${audiencePlan ? `<p>From <a href="${link}/missions/${e(audiencePlan.id)}">your audience plan</a>.
           Saving keeps this brief private. No one is contacted.</p>
           ${brief ? `<h3>Team suggestion</h3><p>${e(audiencePlan.brief.audience)}</p>

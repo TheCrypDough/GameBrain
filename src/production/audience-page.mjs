@@ -1,0 +1,107 @@
+import {formats} from './plan.mjs';
+import {startingAngles} from './audiences.mjs';
+import {campaignLimits} from '../campaign-brief.mjs';
+
+const names={audience:'Who would care?',positioning:'What could you show them?',goal:'How would you know it worked?'};
+const examples={audience:'Describe one curious reader, player or viewer.',positioning:'Give one reason to look twice. Anchor it in a moment you can show.',goal:'Name a question or action that could change your mind.'};
+const fields=Object.keys(campaignLimits);
+
+function textOf(entry,e){
+  return `<dl class="au-copy">${fields.map(key=>`<div><dt>${names[key]}</dt><dd>${e(entry[key])}</dd></div>`).join('')}</dl>`;
+}
+
+function transfer({link,row,target,audience:desk},e){
+  const {active,draft,previous,attached,current,head}=desk;
+  const root='/studio/projects/'+target.id,path=root+'/marketing';
+  const form=(action,label)=>`<form data-au-transfer method="post" action="${link}/campaign">
+    <input type="hidden" name="action" value="${action}">
+    <input type="hidden" name="head" value="${head.id}"><input type="hidden" name="draft" value="${draft.id}">
+    <input type="hidden" name="version" value="${active?.version??0}">
+    <input type="hidden" name="target" value="${target.id}">
+    <button class="${action==='apply'?'action':'quiet'}">${label}</button>
+  </form>`;
+  const earlier=draft?.output_id!==row.id;
+  return `<section class="au-target" id="campaign" aria-labelledby="au-campaign">
+    <div class="pp-between"><h2 id="au-campaign">${attached?'Active in Marketing':'Campaign brief'}</h2>
+      <a href="${path}#campaign-brief">Open Marketing ↗</a></div>
+    <p>${row.project?'Linked project':'This project'} · <a href="${root}"><bdi>${e(target.title)}</bdi></a>
+      ${active?' · Brief v'+active.version:' · No active brief'}</p>
+    ${draft?`<div class="au-compare">
+      <div><h3>${attached?'In use':'Selected'} · Draft ${draft.version}</h3>${textOf(draft,e)}</div>
+      ${!attached&&active?`<div><h3>In use · Brief v${active.version}</h3>${textOf(active,e)}</div>`:
+        attached&&previous?`<div><h3>Previous · Brief v${previous.version}</h3>${textOf(previous,e)}</div>`:''}
+    </div>`:active?`<details><summary>Read the active campaign</summary>${textOf(active,e)}</details>`:''}
+    ${!current?'<p>Open the current plan to change the campaign.</p>':!draft?'<p>Save a draft above to compare it here.</p>':
+      attached?`<p>This private brief is available to the project’s marketing team. Open Marketing to prepare a mission or compare launch materials.</p>
+        ${previous?form('restore','Restore the previous brief'):''}`:
+      earlier?'<p>Save a draft on the current plan before using it in Marketing.</p>':
+      `<p>Use only the three saved fields from Draft ${draft.version} in ${row.project?'the linked project’s':'this project’s'} campaign. ${active?'You can restore the previous brief while this one is active. ':''}No messages or posts will be sent.</p>
+        ${form('apply',active?'Replace active brief with Draft '+draft.version:'Use Draft '+draft.version+' in Marketing')}`}
+    <p data-au-paused hidden>Save or undo your changes above before switching the campaign.</p>
+    <nav class="pp-links" aria-label="Campaign tools"><a href="${root}/workspace?job=trailer">Compare trailer openings</a>
+      <a href="${root}/workspace?job=launch">Plan a launch</a><a href="${path}/audience">Audience activity</a></nav>
+  </section>`;
+}
+
+function composer({row,here,next,audience:{draft,head,current}},e){
+  if(!current)return '';
+  const options=startingAngles(row.kind);
+  return `<section id="audience-draft">
+    <div class="pp-between"><h2>${draft?'Try a different angle':'Start a private draft'}</h2>
+      <span class="pp-tag">Draft ${(head?.version??0)+1}</span></div>
+    <form action="${here}" method="post" data-au-editor>
+      <input type="hidden" name="id" value="${next}"><input type="hidden" name="prior" value="${head?.id??''}">
+      <input type="hidden" name="source" value="${draft?.id??''}">
+      <p>${draft?'Starting with Draft '+draft.version+'. Saving keeps both versions.':'Write your own or try a starting angle. Change any part.'}</p>
+      <div class="au-angles" data-au-tools hidden>
+        ${options.map((item,i)=>`<button type="button" data-au-angle="${e(JSON.stringify(item))}"><span>${i?'B':'A'}</span>${e(item.name)}</button>`).join('')}
+        <button type="button" data-au-angle="{}">Blank</button>
+        <button type="button" data-au-undo disabled>Undo</button>
+      </div>
+      <div class="au-status" role="status" data-au-status></div>
+      ${fields.map((key,i)=>`<label><span><b>${i+1}</b>${names[key]}</span>
+        <textarea name="${key}" rows="${i===1?4:3}" required maxlength="${campaignLimits[key]}" placeholder="${e(examples[key])}">${e(draft?.[key]??'')}</textarea>
+      </label>`).join('')}
+      <div class="pp-row"><button class="action" type="submit">Save private draft</button>
+        <a href="#campaign">Campaign brief ↓</a></div>
+    </form>
+  </section>`;
+}
+
+function side({row,audience:{drafts,draft,current},here,link},e){
+  return `<aside class="au-aside">
+    <h2>Your direction</h2>
+    ${row.feeling||row.action||row.rule?`<dl class="au-copy">
+       ${[['Feeling',row.feeling],['Moment',row.action],['Rule',row.rule]].filter(([,s])=>s).map(([key,s])=>`<div><dt>${key}</dt><dd>${e(s)}</dd></div>`).join('')}
+    </dl>`:'<p>Choose one moment that belongs to this piece. Show just enough for someone to decide whether to keep going.</p>'}
+    <a href="${link}">Read the production plan →</a>
+    <div class="pp-between" id="audience-drafts"><h2>Saved drafts</h2><span class="pp-tag">${drafts.length}</span></div>
+    ${drafts.length?`<nav aria-label="Audience drafts">
+      ${drafts.map(d=>`<a href="${here}?draft=${d.id}#campaign"${draft?.id===d.id?' aria-current="page"':''}>
+        <strong>Draft ${d.version}</strong> <small>Plan ${d.planVersion} · ${e(d.created_at.slice(0,10))}</small></a>`).join('')}
+    </nav>`:'<p>Each version stays here. Saving a draft leaves the project campaign untouched.</p>'}
+    ${!current?'<p>Earlier plan · Read only</p>':''}
+  </aside>`;
+}
+
+export function audiencePage(view,e){
+  const {base,project,link,row,audience:{current},saved}=view;
+  return `<div class="pp au" data-audience-desk>
+    <nav class="pp-links" aria-label="Audience navigation">
+      <a href="/studio/projects/${project.id}#pieces">← Production home</a><a href="${link}">Plan v${saved.version}</a>
+      <a href="${link}#observations">Test log</a>
+      ${view.audience.drafts.length?'<a href="#audience-drafts">Saved drafts</a>':''}
+      ${current?'':`<a href="${base}">Open current plan</a>`}
+    </nav>
+    <header><div class="pp-tag">${e(formats[row.kind])} · <bdi>${e(row.name)}</bdi></div>
+      <h1>First audience</h1>
+      <p>Who will care about this piece, and what would make them want more?</p>
+    </header>
+    <div class="au-layout">
+      ${side(view,e)}<div class="au-work">
+        ${composer(view,e)}
+        ${transfer(view,e)}
+      </div>
+    </div>
+  </div><script type="module" src="/production/audience.js"></script>`;
+}

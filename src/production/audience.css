@@ -1,0 +1,49 @@
+.pp.au { max-width:1090px }
+.pp.au header { margin:1.35rem 0; padding:1rem 0 1.3rem; border-block:1px solid var(--rule) }
+.pp.au h1 { margin:.45rem 0; line-height:1.06 }
+.pp.au h2 { font-size:1.35rem; margin:.25rem 0; letter-spacing:-.03em }
+.pp.au p { color:#c4cdc6; line-height:1.55; max-width:65ch; margin:.5rem 0 }
+.pp.au .au-layout { display:grid; grid-template-columns:minmax(205px,26%) minmax(0,1fr); gap:clamp(1.25rem,4vw,3.5rem) }
+.pp.au .au-work,.pp.au aside,.pp.au .au-compare>div,.pp.au label { min-width:0 }
+.pp.au aside h2 { font-size:1.12rem }
+.pp.au aside .pp-between { border-top:1px solid var(--rule); padding-top:1.35rem; margin-top:1rem }
+.pp.au aside nav { max-height:22rem; overflow:auto; padding-right:.4rem }
+.pp.au aside nav a { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.3rem; align-items:baseline; padding:.75rem .5rem; text-decoration:none; border-left:2px solid var(--rule) }
+.pp.au aside nav a[aria-current] { border-color:var(--sea); color:var(--sea); background:#1b2824 }
+.pp.au aside nav small { color:var(--muted); font-size:.85rem }
+.pp.au :is(aside,.pp-between,.pp-row)>a { display:inline-flex; align-items:center; min-height:44px; font-size:.94rem }
+.pp.au .au-angles { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin:1rem 0 .35rem }
+.pp.au .au-angles[hidden] { display:none }
+.pp.au .au-angles button { min-height:44px; padding:6px 11px; border:1px solid #485851; border-radius:8px; color:var(--ink); background:#212722; font-size:.93rem }
+.pp.au .au-angles button:hover:not(:disabled) { background:#233933; border-color:var(--sea) }
+.pp.au .au-angles button:disabled { opacity:.56 }
+.pp.au .au-angles button span { color:var(--sea); margin-right:.5rem; font: .88rem var(--mono) }
+.pp.au .au-status { color:var(--sea); font-size:.95rem }
+.pp.au label { display:block; margin:1rem 0 }
+.pp.au label span { display:flex; gap:.72rem; margin-bottom:.4rem; align-items:baseline; font-size:1.06rem }
+.pp.au label b { color:var(--sea); font:.94rem var(--mono) }
+.pp.au textarea { padding:.88rem 1rem; font-size:1.03rem; line-height:1.5; field-sizing:content; min-height:5rem; max-height:20rem; border-radius:8px }
+.pp.au #campaign,.pp.au #audience-draft { scroll-margin-top:1.25rem }
+.pp.au .au-target { padding-top:1.8rem; margin-top:2rem; border-top:1px solid var(--rule) }
+.pp.au .au-copy { display:grid; grid-template-columns:minmax(0,1fr); gap:.8rem; margin-top:.9rem }
+.pp.au .au-copy div { border:0; padding:0 }
+.pp.au .au-copy dt { font-size:.88rem; color:var(--muted) }
+.pp.au .au-copy dd { margin:.3rem 0; white-space:pre-line; line-height:1.48; font-size:1rem }
+.pp.au .au-compare { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); margin:1.2rem 0; gap:1.25rem }
+.pp.au .au-compare>div { border-top:2px solid var(--stroke); padding-top:1rem }
+.pp.au .au-compare>div:first-child { border-color:var(--sea) }
+.pp.au .au-compare h3 { font-size:1.1rem }
+.pp.au .au-target>form { margin:.9rem 0 }
+.pp.au .au-target .pp-links { border-top:1px solid var(--rule); margin-top:1.5rem; padding-top:.4rem }
+.pp.au button { max-width:100%; white-space:normal }
+.pp.au [data-au-paused] { color:var(--accent) }
+@media(max-width:760px){
+  .pp.au .au-layout { grid-template-columns:minmax(0,1fr) }
+  .pp.au .au-work { grid-row:1 }
+  .pp.au aside { display:flex; flex-direction:column; margin-top:1.2rem }
+  .pp.au aside .pp-between,.pp.au aside nav { order:-1 }
+  .pp.au aside nav { margin-bottom:1.5rem }
+  .pp.au .au-angles { gap:.4rem }
+  .pp.au .au-angles button { padding:6px 8px }
+  .pp.au header { margin-block:.65rem 1rem; padding-block:.9rem }
+}

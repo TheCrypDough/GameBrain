@@ -13,6 +13,7 @@ import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createLibraryFiles } from '../src/library-files.mjs';
+import { firstOutput } from '../src/production/plan.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { sceneExample } from '../src/story-lab/scene.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
@@ -68,6 +69,7 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
   keeper.exec('BEGIN');
   keeper.prepare('SELECT count(*) FROM project').get();
   let project, revision, release, pendingRevision, asset, mission, trackedFeedback;
+  const pitch=randomUUID(),observation=randomUUID(),repeat=randomUUID();
   const chapterId=randomUUID(),approvalId=randomUUID(),takeId=randomUUID(),boardId=randomUUID();
   const player = { handle: 'recovery-player', password: 'A synthetic recovery password.' };
   const reply = 'The captured frame will help us reproduce this.';
@@ -75,6 +77,12 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
   try {
     project = store.createProject({ title: 'Recovery fixture', media: 'game', creator: 'Fixture director', description: 'A saved project.' });
     store.postBrief(project, { id: randomUUID(), brief });
+    const campaign=store.production.audience;
+    const piece=store.production.save(project,{id:randomUUID(),parent:null,vision:'A lost radio station.',
+      outputs:[firstOutput('game')]}).outputs[0];
+    store.marketing.saveBrief(project,{version:'0',audience:'Radio listeners',positioning:'Find a signal',goal:'Describe the station'});
+    campaign.save(project,piece.id,{id:pitch,source:'',prior:'',audience:'Puzzle fans',positioning:'Tune the receiver',goal:'Identify the first clue'});
+    campaign.use(project,piece.id,{head:pitch,draft:pitch,target:project,action:'apply',version:'1'});
     store.manuscript.save(project,{id:chapterId,parent:null,title:'The third pulse',body:sceneExample.prose});
     store.manuscript.decide(project,{id:approvalId,prior:null,action:'approve',revision:chapterId});
     store.chapterFilms.save(project,chapterId,{decision:approvalId,start:0,end:sceneExample.prose.length},
@@ -98,6 +106,9 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
     store.postBrief(project, { id: canvasNote, brief: 'Restore the original signal timing.' }, { revisionId: revision, source: 'web' });
     store.review(project, revision, { reviewer: 'Fixture director', decision: 'accepted', evidence: 'Validated the test build.' });
     release = store.publish(project, revision);
+    const report={stage:'first',result:'revise',where:'Desktop',proof:'revision',label:revision,observed:'Missed the first cue.',keep:'Radio tone',next:'Try again.'};
+    store.production.record(project,piece.id,{...report,id:observation});
+    store.production.record(project,piece.id,{...report,id:repeat,retest:observation,result:'pass',observed:'The second attempt worked.'});
     pendingRevision = store.addRevision(project, { label: 'Next station release', destination: 'external',
       url: 'https://example.test/station-next', notes: 'Still in production.' });
     store.canvasVersions.change(project, { action: 'keep', expected: store.canvasVersions.state(project).key, revisionId: revision });
@@ -255,6 +266,18 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
   assert.equal(deliveries, 0);
   const probe = openStudio(join(restored, 'studio.sqlite'));
   try {
+    const current=probe.production.latest(project).outputs[0];
+    const restoredPitch=probe.production.audience.open(project,current.id);
+    assert.equal(restoredPitch.attached,true);
+    assert.equal(restoredPitch.draft.id,pitch);
+    assert.equal(restoredPitch.active.audience,'Puzzle fans');
+    assert.equal(restoredPitch.previous.audience,'Radio listeners');
+    const [after,before]=probe.production.output(project,current.id).notes;
+    assert.equal(after.id,repeat);
+    assert.equal(after.retest,before.id);
+    assert.equal(before.id,observation);
+    assert.equal(after.evidence.id,revision);
+    assert.equal(before.result,'revise');
     const recovered=probe.storyLab.open(project,takeId);
     assert.equal(recovered.passage.decision,approvalId);
     assert.equal(recovered.passage.revision,chapterId);
