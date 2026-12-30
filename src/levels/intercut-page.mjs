@@ -59,7 +59,7 @@ function discuss(view,mode,pair,e){
 
 function playbackPanel(base,view,e){
   const note=view.playback;
-  return `<div id="crew-playback" class="ws-match">
+  return `<div class="ws-match">
     <h2>Your playthrough</h2>
     <p><strong>${e(note.decision)}</strong></p>
     ${note.quote?`<blockquote dir="auto">${e(note.quote)}</blockquote>`:''}
@@ -98,37 +98,72 @@ function pairPanel(base,view,e){
   </div>`;
 }
 
-function priorChoice(before,voice,e){
-  const old=before.voices.find(v=>v.role===voice.role);
-  if(!old)return '';
-  return `<br><span class="ws-caption">Before your follow-up · ${e(old.moment)} → ${e(voice.moment)}</span>`;
+function recommendation(row,view,e,canCorrect,open){
+  const {v,old,changed}=row;
+  const held=row.exact&&v.craft==='Continuity'&&v.detail===view.continuity&&v.detail;
+  const challenge=canCorrect?`<button type="button" class="ws-cut-reply"
+    data-correct-task="${v.task}" data-correct-stamp="${v.stamp}"
+    data-correct-author="${e(v.name)}" data-correct-quote="${e(v.reason)}">Question this assumption</button>`:'';
+  return `<details class="ws-vote"${open?' open':''}${changed?' data-moved':''}>
+    <summary>
+      <span class="ws-position">${e(v.moment)}</span>
+      <span class="ws-opinion">
+        <strong>${e(v.name)}</strong>
+        ${old?`<span class="ws-history-line">${changed?'Changed from '+e(old.moment):'Same choice'}</span>`:''}
+        <span class="ws-reason" dir="auto">${e(v.reason)}</span>
+      </span>
+    </summary>
+    <div class="ws-vote-detail">
+      ${v.detail?`<p dir="auto"><strong>${held?'Your continuity fact':e(v.craft)}</strong> · ${e(v.detail)}</p>`:''}
+      ${old?`<div class="ws-old-vote">
+        <strong>Before your follow-up · ${e(old.moment)} → ${e(v.moment)}</strong>
+        <p dir="auto">${old.reason===v.reason?'Same reason.':e(old.reason)}</p>
+        ${old.detail&&old.detail!==v.detail?`<p dir="auto">${e(old.craft)} · ${e(old.detail)}</p>`:''}
+      </div>`:''}
+      ${challenge}
+    </div>
+  </details>`;
 }
 
 function responses(view,e,canCorrect){
   if(!view.replies.length)return '';
-  return view.replies.map(({voices,exact},index)=>`<details${index===0?' open':''}>
-    <summary>${index===0?'Latest recommendations':'Earlier recommendations'} · ${voices.length}</summary>
-    <p class="ws-cut-tally">${[...choices,'Neither'].map(k=>k+' · '+voices.filter(v=>v.moment===k).length).join(' ')}</p>
-    ${voices.map(v=>`<p><strong>${e(v.name)} · ${e(v.moment)}</strong><br>${e(v.reason)}
-      ${exact&&view.prior?priorChoice(view.prior,v,e):''}
-      ${v.detail?`<br><strong>${e(v.craft)}</strong> · ${e(v.detail)}`:''}
-      ${canCorrect?`<button type="button" class="quiet ws-cut-reply" data-correct-task="${v.task}" data-correct-stamp="${v.stamp}" data-correct-author="${e(v.name)}" data-correct-quote="${e(v.reason)}">Question this assumption</button>`:''}</p>`).join('')}
-    </details>`).join('');
+  return view.replies.map(({voices,exact},index)=>{
+    const rows=voices.map(v=>{
+      const old=exact&&view.prior?.voices.find(other=>other.role===v.role);
+      return {v,old,exact,changed:Boolean(old&&old.moment!==v.moment)};
+    });
+    const moves=rows.filter(row=>row.changed).length;
+    const overlaps=rows.filter(row=>row.old).length;
+    const tally=[...choices,'Neither'].map(k=>`<span>${k} <b>${voices.filter(v=>v.moment===k).length}</b></span>`).join('');
+    const count=!overlaps?`${voices.length} ${voices.length===1?'recommendation':'recommendations'}`:
+      moves?`${moves} of ${overlaps} changed their choice`:`${overlaps} kept their choice`;
+    const ordered=rows.sort((a,b)=>Number(b.changed)-Number(a.changed));
+    const group=`<div class="ws-vote-head"><strong>${count}</strong><div class="ws-tally">${tally}</div></div>
+      ${ordered.map((row,i)=>recommendation(row,view,e,canCorrect,i===0)).join('')}`;
+    return index===0?group:`<details class="ws-past"><summary>Earlier recommendations · ${voices.length}</summary>${group}</details>`;
+  }).join('');
 }
 
 export function intercutPanel(base,view,e,canCorrect=false){
   if(!view)return '';
-  return `<section class="ws-next" aria-label="Compare moments">
-    <strong>Where would you give up control?</strong>
-    <p>Try either moment in the editor or keep playing without a new scene. The choice is yours.</p>
-    <div class="ws-cut-choices">${choices.map(k=>`<a data-cut-try="${k}" href="${target(base,view,k)}"><strong>${k}</strong> ${e(view.options[k].label)} →</a>`).join('')}</div>
-    ${view.continuity?`<div class="ws-match"><strong>Keep after watching or skipping</strong>
-      <p dir="auto">${e(view.continuity)}</p><p>Check both returns against this fact. The game rules stay unchanged.</p></div>`:''}
-    ${view.playback?playbackPanel(base,view,e):pairPanel(base,view,e)}
-    ${view.replies.length?'<p class="ws-caption">The crew worked from your brief. Check their assumptions against the video.</p>':''}
-    ${view.replies.length?`<p class="ws-cut-basis" dir="auto">${e(view.brief)}</p>`:''}
-    ${responses(view,e,canCorrect)}
-    <p><a href="${base}/canvas?revision=${view.revision}">Play the saved version unchanged</a></p>
+  const replies=responses(view,e,canCorrect);
+  return `<section class="ws-next ws-intercut"${view.playback?' id="crew-playback"':''} aria-label="Compare moments">
+    <div class="ws-cut-direction">
+      <h2>Where would you give up control?</h2>
+      <p>Try the same scene at either moment, or keep playing.</p>
+      ${replies?`<p class="ws-scene-line" dir="auto">${e(view.brief.split('\n')[0])}</p>`:''}
+      <div class="ws-cut-choices">${choices.map(k=>`<a data-cut-try="${k}" href="${target(base,view,k)}"><strong>${k}</strong> ${e(view.options[k].label)} →</a>`).join('')}</div>
+      ${view.continuity?`<div class="ws-held"><strong>Keep after watching or skipping</strong>
+        <p dir="auto">${e(view.continuity)}</p><small>Check both returns against this fact. The game rules stay unchanged.</small></div>`:''}
+      ${replies?`<a class="ws-jump-crew" href="#cut-replies">See the crew’s recommendations ↓</a>`:''}
+      ${view.playback?playbackPanel(base,view,e):pairPanel(base,view,e)}
+      <a href="${base}/canvas?revision=${view.revision}">Play the saved version unchanged</a>
+    </div>
+    ${replies?`<div class="ws-votes" id="cut-replies">
+      <h2>What the crew recommends</h2>
+      <p>The team used your brief. Open a recommendation to check the reasoning.</p>
+      ${replies}
+    </div>`:''}
   </section>`;
 }
 
