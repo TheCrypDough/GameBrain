@@ -1,10 +1,17 @@
 import {channels,curves} from './poses.mjs';
 
 export function poseRequest(previous){
-  if(!previous)return '<p class="ac-hint">Save a take to ask five specialists about an exact frame.</p>';
+  if(!previous)return '<p class="ac-hint">Save a take to direct a pose or expression with a crew at an exact frame.</p>';
   return `<details class="ac-crew pt-ask" data-pt-ask>
     <summary>Ask the pose crew</summary>
-    <p>Choose a frame on the saved action. The supervisor, movement director, facial animator, animator and rigger will propose settings you can compare.</p>
+    <label>Direct this frame
+      <select data-pt-crew>
+        <option value="posecrew">Whole pose · 5 specialists</option>
+        <option value="facekey">Expression · 4 specialists</option>
+      </select>
+    </label>
+    <p data-pt-whole>The supervisor, movement director, facial animator, animator and rigger propose a gesture and where to look.</p>
+    <p hidden data-pt-face>Character Development, Animation, Facial Animation and Lip Sync direct the eyes, brows, mouth and timing. You can try the face separately from the timing of the pose.</p>
     <label>What should we see here?
       <textarea data-pt-question maxlength="420" rows="3" dir="auto" placeholder="She notices something to her left. Keep both hands quiet."></textarea>
     </label>

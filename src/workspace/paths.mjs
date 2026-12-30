@@ -88,6 +88,7 @@ const cues=[
   [/\b(?:rigging|mocap|motion capture)\b/iu,'@rigging-specialist animate'],
   [/\b(?:narrat\w*|voice[- ]?(?:acting|over)|casting)\b/iu,'@casting-director @voice-specialist'],
   [/\b(?:creature (?:animation|motion|locomotion|performance|gait|animator)|quadruped|animal locomotion|monster movement)\b/iu,'creaturemotion'],
+  [/\b(?:change of expression|facial expressions?|face keys?|direct a reaction|brow angle|mouth corners)\b/iu,'facekey'],
   [/\b(?:pose keys?|key a pose|3d pose|pose (?:crew|team|editor|keyframes?)|key pose)\b/iu,'posecrew'],
   [/\b(?:physical acting|body language|character acting|facial act\w*|facial animation|movement director|animation supervision|motion capture|mocap|gameplay animation)\b/iu,'acting'],
   [/\b(?:sound post|sound editorial|room tone|dialogue (?:cleanup|edit\w*)|adr|foley artist|spatial audio|positional audio)\b/iu,'soundpost'],

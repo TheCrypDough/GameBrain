@@ -48,7 +48,8 @@ export async function serveFigure([,p,id,model,before],tools){
     const {data}=await formData(request,8192,['data']);
     let body;
     try{body=JSON.parse(data);}catch{}
-    if(!body||Object.keys(body).length!==4||typeof body.question!=='string'||!body.question.trim()||
+    const face=body?.crew==='facekey';
+    if(!body||Object.keys(body).length!==(face?5:4)||typeof body.question!=='string'||!body.question.trim()||
       !body.question.isWellFormed()||body.question.length>420)throw new StudioError('Describe the pose you want to try.');
     const actor=store.actors.open(p,id);
     let target;
@@ -58,9 +59,9 @@ export async function serveFigure([,p,id,model,before],tools){
       throw new StudioError('Check this saved frame. Select an existing key when all twelve are in use.');
     const brief=poseBrief(baseline,body.question);
     if(brief.length>420)throw new StudioError('Shorten the direction to fit your frame settings.');
-    const passes=suggestedPasses(suggestConnections(workflows.get('posecrew')));
+    const passes=suggestedPasses(suggestConnections(workflows.get(face?'facekey':'posecrew')));
     check();
-    const work=store.workflows.planPose(p,body.request,brief,id,body.frame,passes);
+    const work=store.workflows.planPose(p,body.request,brief,id,body.frame,passes,face);
     return reply(response,{id:work.id,request:body.request},201);
   }
   if(request.method==='GET'){

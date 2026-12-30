@@ -148,9 +148,10 @@ export function actorContent({project,view},e){
           <p>Compare the team’s direction with the original. Save a separate take to keep your choices.</p>
         </div>`:''}
         ${crew?.focus?`<div class="pt-target">
-          <strong>Pose crew · ${e(focusLabel(crew.focus))}</strong>
+          <strong>${crew.focus.face?'Expression crew':'Pose crew'} · ${e(focusLabel(crew.focus))}</strong>
           <p>${crew.poseTake?'Try settings on a separate take. Earlier credits stay on the source.':'This crew works on a standing study. Ask from a saved take to choose an exact frame.'}</p>
           <p>Group previews keep existing offsets and special transitions. Open Compare settings to change what stays.</p>
+          ${crew.focus.face?'<p>Try the face first. Transition also affects body movement, so the group keeps yours. A new key can change the motion between poses. Check the frames on either side.</p>':''}
           <button type="button" data-pt-return>Show crew frame</button>
           <span data-pt-blocked role="status"></span>
         </div>`:''}

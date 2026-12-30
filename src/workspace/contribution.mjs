@@ -27,7 +27,7 @@ import {effectAdvice,effectForms,effectShapes} from '../figure/stage-effects.mjs
 import {dubForms,dubShapes,voiceAdvice} from '../figure/stage-dialogue.mjs';
 import {designForms,designShapes} from '../figure/stage-design.mjs';
 import {cameraShapes,cameraForms} from '../figure/stage-roles.mjs';
-import {poseShapes,poseForms} from '../figure/pose-roles.mjs';
+import {poseShapes,faceShapes,poseForms} from '../figure/pose-roles.mjs';
 import {planeShapes,planeForms} from '../multiplane/crew-roles.mjs';
 import {actorShapes,actorForms} from '../figure/roles.mjs';
 import {payoffForms,payoffShapes} from '../figure/payoff-roles.mjs';
@@ -187,6 +187,7 @@ const forms={
   soundscape:effectShapes,
   dubbing:dubShapes,
   animate:actorShapes,
+  facekey:faceShapes,
   posecrew:poseShapes,
   framecamera:planeShapes,
   wardrobe:wardrobeShapes,
@@ -302,7 +303,7 @@ export function readContribution(row){
     if(Object.hasOwn(wardrobeForms,saved.shape)&&wardrobeShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(partyForms,saved.shape)&&partyShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(actorForms,saved.shape)&&actorShapes[row.role]!==saved.shape)return null;
-    if(Object.hasOwn(poseForms,saved.shape)&&poseShapes[row.role]!==saved.shape)return null;
+    if(Object.hasOwn(poseForms,saved.shape)&&poseShapes[row.role]!==saved.shape&&faceShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(planeForms,saved.shape)&&planeShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(recipeForms,saved.shape)&&makerShapes[row.role]!==saved.shape)return null;
     const locked=row.fixed?JSON.parse(row.fixed):undefined;
@@ -468,7 +469,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   const acting=Object.hasOwn(actorForms,shape);
   if(acting&&actorShapes[role.id]!==shape)throw invalid();
   const posing=Object.hasOwn(poseForms,shape);
-  if(posing&&poseShapes[role.id]!==shape)throw invalid();
+  if(posing&&poseShapes[role.id]!==shape&&faceShapes[role.id]!==shape)throw invalid();
   const shooting=Object.hasOwn(planeForms,shape);
   if(shooting&&planeShapes[role.id]!==shape)throw invalid();
   const numeric=Object.hasOwn(recipeForms,shape);
@@ -537,7 +538,10 @@ export async function produceContribution({approved,role,skill,work,guides,model
   const scene=filmmaking?approach:undefined;
   // A proposed field from another specialist can include a duration,
   // even if the creator never supplied one. It cannot set the clock.
-  const timingMode=scene?timingPolicy({brief:source}):
+  // The reviewed index locates one facial pose. It supplies no timing
+  // evidence for surrounding actions or the syllables in a recording.
+  const closeup=['keyMotive','keyBrows','keyLips'].includes(shape);
+  const timingMode=closeup?'words':scene?timingPolicy({brief:source}):
     finishing?timingPolicy(packet):'explicit';
   const cueOnly=timingMode!=='explicit';
   const eventHints=cueOnly&&Object.hasOwn(eventFields,shape)?eventFields[shape]:null;
@@ -623,6 +627,9 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(designing)packet.stage='Design the whole 24 fps scene. A and B are performer marks. Use exact labels and decimal strings without units. Cues start at zero and must be earlier than the total frame count. For solo work B, facing and spacing choices are ignored. Respond to the described action without claiming to have seen the footage.';
   if(directing)packet.stage='Direct only the selected shot at 24 fps. The scene light affects all shots. Other choices affect one shot. A and B are performer marks. A solo has no B. Use the exact listed labels. Numeric choices are decimal strings without units. Give practical advice in other fields and preserve the requested action.';
   if(posing)packet.stage='Direct one pose at the requested instant. Use only the exact choices for controls. These are offsets from the existing movement. Neutral leaves that control alone. Left and right always belong to the actor. Keep the protected contact, gesture and requested side. You see no footage and do not approve or apply a change.';
+  if(closeup)packet.stage='Direct the face in one close-up. Follow the thought in the handoff. Your choices set offsets from the base performance. Rest, Center and Level set zero. Left and right belong to the actor. Keep head, jaw and body free. No picture or sound is supplied. Use the exact menu labels. In notes use a visible gesture or breath as the cue. No numbered frames, timestamps, invented words, or durations. Give a visible check for the creator. Respect a fixed value and leave other roles’ controls alone.';
+  if(shape==='keyLips')packet.stage+=' In speech, start with Watch and describe a lip movement the creator can inspect. Avoid the word frame. Leave the selected mouth corners intact. Name the return cue in release.';
+  if(shape==='keyThought')packet.stage+=' Set only the thought, eyelids and timing. Leave brow, mouth and eye direction to the other specialists.';
   if(shooting)packet.stage='Propose a single camera key. Positive X trucks right, Y goes up and Z moves in. Lens and blur choices are absolute. Travel choices change the sampled camera position. Center aligns an axis to the selected plane pivot. Choose the exact menu values. Keep requested controls unchanged when asked. Describe a check, never a claim of seeing the shot or changing a file.';
   if(shape==='keyReach')packet.stage+=' Raise or lift means Lift, even for a slight raise. Use Neutral for a stationary arm. Double check left and right against the brief.';
   if(shape==='keyElbows')packet.stage+=' Describe what to look for rather than claiming an overlap or inventing measurements.';

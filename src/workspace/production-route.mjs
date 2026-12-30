@@ -117,6 +117,8 @@ const plans={
     'Review the proposed treatment against the gesture that carries the scene in both wide and close framing.'),
   coverage:via('film-director','intent','cinematographer','lens move path','editor',
     'Compare the proposed lens and camera movement against the instant the audience needs to see the reaction.'),
+  facekey:via('film-director','intent','lip-sync-implementation-specialist','corners speech release','editor',
+    'Check the cut holds long enough to see the expression and leaves the mouth free to speak.'),
   posecrew:via('film-director','intent','rigging-specialist','curlLeft curlRight clearance','gameplay-animator',
     'Try the pose in a moving action and keep both elbows clear at interruption.'),
   finishcel:via('cel-animator','timing','animation-checker','clock retake','editor',

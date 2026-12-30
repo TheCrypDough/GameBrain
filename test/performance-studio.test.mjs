@@ -221,6 +221,7 @@ test('an unsent pose question follows a saved take and an interrupted receipt sa
   await hit('ac-tab="poses"');
   await range('ac-time',35);
   await page.locator('[data-pt-ask] summary').tap();
+  await el('pt-crew').selectOption('facekey');
   await el('pt-question').fill(question);
   assert.ok(await page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true}))));
   await range('pt-channel="turn"',18);
@@ -228,6 +229,8 @@ test('an unsent pose question follows a saved take and an interrupted receipt sa
   await hit('ac-save');
   await page.waitForURL(u=>!u.pathname.endsWith(original.id));
   await el('pt-question').waitFor();
+  assert.equal(await el('pt-crew').inputValue(),'facekey');
+  assert.ok(await el('pt-face').isVisible());
   assert.equal(await el('pt-question').inputValue(),question);
   assert.equal(await el('ac-code').textContent(),'35 / 96');
   const take=new URL(page.url()).pathname.split('/').at(-1);
@@ -242,6 +245,7 @@ test('an unsent pose question follows a saved take and an interrupted receipt sa
   assert.ok(calls[0].request);
   assert.deepEqual(calls[0],calls[1]);
   assert.equal(s.workflows.open(p,calls[0].id).plan.poseTake,take);
+  assert.equal(s.workflows.open(p,calls[0].id).plan.key,'facekey');
   assert.deepEqual(dialogs,[]);
   assert.deepEqual(errors,[]);
 });
@@ -256,7 +260,7 @@ test('asking about a saved key shares only the reviewed settings and opens the e
   assert.equal((await send(route)).status,405);
   assert.equal((await send(route,{data:JSON.stringify(body)},'https://example.org')).status,403);
   assert.equal((await post({},route.replace(p,q))).status,404);
-  for(const bad of [{frame:-1},{frame:35},{frame:96},{question:' '},{baseline:'another actor'},{extra:true}]){
+  for(const bad of [{frame:-1},{frame:35},{frame:96},{question:' '},{baseline:'another actor'},{extra:true},{crew:'fake'}]){
     assert.equal((await post(bad)).status,400);
   }
   const result=await post();assert.equal(result.status,201);
@@ -265,6 +269,8 @@ test('asking about a saved key shares only the reviewed settings and opens the e
   assert.equal((await post({question:'Do something else.'})).status,409);
   const {plan}=s.workflows.open(p,id);
   assert.equal(plan.poseTake,actor.id);
+  assert.equal(plan.key,'posecrew');
+  assert.equal((await post({crew:'facekey'})).status,409);
   assert.equal(plan.poseFrame,34);
   assert.match(plan.brief,/frame 35 of 96/);
   assert.doesNotMatch(plan.brief,/Hidden name/);
