@@ -1,4 +1,5 @@
 import {bodies,suits,moves,faces} from '../figure/recipe.mjs';
+import {roleNames} from '../quest/costume.mjs';
 import {playKinds} from './plan.mjs';
 
 const actorPath=(p,take)=>'/studio/projects/'+p+'/actors/'+take;
@@ -99,7 +100,7 @@ function assignment({source,selected,target,performance,local,options},url,e){
       <input type="hidden" name="piece" value="${selected.id}"><input type="hidden" name="genre" value="quest">
       <input type="hidden" name="performer" value="${local.id}">
       <label>Role in a new RPG quest<select name="role">
-        <option value="maker">Maker</option><option value="envoy">Envoy</option><option value="ally">Ally</option></select></label>
+        ${Object.entries(roleNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select></label>
       <button>Try in a quest →</button>
       <p>The role supplies movement. The character brings their appearance and clothes.</p></form>`:''}
     <p>Only saving in the editor adds a scene or level to this piece.</p>

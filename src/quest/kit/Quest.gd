@@ -69,7 +69,7 @@ func make_traveler() -> void:
         prop($Traveler,Vector3(x,0.67,0.235),Vector3(0.045,0.068,0.04),Color.WHITE)
 
 func dress_cast() -> void:
-    for role in ["maker","envoy","ally"]:
+    for role in ["maker","envoy","ally","keeper"]:
         if not role in profile.get("cast", []):
             continue
         var scene: PackedScene = load("res://" + role + ".glb")
@@ -88,19 +88,24 @@ func pose_cast(k: float) -> void:
         var person: Dictionary = cast_members[role]
         var actor: Node3D = person.model
         var carrier: Node3D = person.carrier
-        actor.visible = rules.m.friend if role == "ally" else rules.m.hero == role
+        var host: bool = role == "keeper"
+        actor.visible = rules.m.friend if role == "ally" else host or rules.m.hero == role
         if not actor.visible:
             continue
         var point: Vector3 = $Traveler.position
-        if role == "ally":
+        if host:
+            point = mark(0) + Vector3(0.40,-0.03,0.59)
+            carrier.rotation.y = -0.9 if rules.m.here == 0 else -0.16
+        elif role == "ally":
             point += Vector3(-0.33,0.0,0.09)
         carrier.position = point
         var player: AnimationPlayer = person.animation
-        var clip := "run" if k < 1.0 else "still"
+        var running := not host and k < 1.0
+        var clip := "run" if running else "still"
         if player.assigned_animation != clip:
             player.play(clip)
             player.pause()
-        var phase := fmod(k * 2.0, 1.0) if k < 1.0 else 0.25
+        var phase := fmod(k * 2.0, 1.0) if running else 0.25
         player.seek(phase * player.current_animation_length, true)
 
 func make_change() -> void:

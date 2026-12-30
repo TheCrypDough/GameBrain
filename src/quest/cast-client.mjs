@@ -29,7 +29,7 @@ export function castDesk(root,data,list,change){
   const monitor=document.createElement('canvas');
   const drawn=new Map();
   const dirty=()=>roles.some(role=>selected[role]!==(list.selected?.[role]??null));
-  const selection=()=>roles.some(role=>selected[role])?{...selected}:null;
+  const selection=()=>list.selected?.keeper||roles.some(role=>selected[role])?{...selected}:null;
   const names=()=>{
     for(const role of roles)at('role',role).textContent=data[role];
     casting();

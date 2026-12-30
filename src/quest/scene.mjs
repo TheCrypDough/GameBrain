@@ -158,7 +158,7 @@ export function board(canvas){
   const table=new T.OrthographicCamera(-11,11,6.6,-6.6,.1,85);
   table.position.set(10,19,17);table.lookAt(10,.35,6);table.updateMatrixWorld();
   const close=new T.PerspectiveCamera(46,5/3,.05,64);
-  let model='',cast='',people=[],camera=table,locations=[];
+  let model='',cast='',people={},camera=table,locations=[];
   function stage(data,paths,m,options,goal,figures){
     const next=JSON.stringify([data.theme,data.points,data.roads]);
     if(next!==model){
@@ -169,12 +169,14 @@ export function board(canvas){
     clear(marks);
     batches(marks,add=>signs(add,data,paths,m,options,goal));
     const hero=costume(m.hero||'maker',figures),ally=m.friend&&costume('ally',figures);
-    const who=JSON.stringify([hero,ally]);
+    const keeper=figures?.keeper;
+    const who=JSON.stringify([hero,ally,keeper]);
     if(who!==cast){
-      for(const player of people)player.stop();
+      for(const player of Object.values(people))player.stop();
       clear(actors);
-      people=[character(actors,hero,.55)];
-      if(ally)people.push(character(actors,ally,.44));
+      people={hero:character(actors,hero,.55)};
+      if(ally)people.ally=character(actors,ally,.44);
+      if(keeper)people.host=character(actors,keeper,.51);
       cast=who;
     }
     locations=options.map(i=>({i,point:data.points[i]}));
@@ -184,12 +186,17 @@ export function board(canvas){
     const pose=leg?leg.path.sample(leg.distance):{x,z,yaw:.26};
     const run=!!leg?.speed,reverse=leg?.speed<0;
     if(reverse)pose.yaw+=Math.PI;
-    people[0].pose(pose,leg?.travelled??0,run);
-    if(people[1]){
+    people.hero.pose(pose,leg?.travelled??0,run);
+    if(people.ally){
       const second=leg&&leg.distance>.6?leg.path.sample(leg.distance-.6):
         {x:x-.52,z:z+.16,yaw:.5};
       if(reverse)second.yaw+=Math.PI;
-      people[1].pose(second,leg?.travelled??0,run);
+      people.ally.pose(second,leg?.travelled??0,run);
+    }
+    const {host}=people;
+    if(host){
+      const [u,v]=entrance(data.points[0]);
+      host.pose({x:u+.66,z:v-.12,yaw:m.here===0?-.9:-.16},0,false);
     }
     close.position.set(pose.x,3.85,pose.z+3.5);
     close.lookAt(pose.x,.4,pose.z-.4);
@@ -212,7 +219,7 @@ export function board(canvas){
     return {left:(point.x+1)*50+'%',top:(1-point.y)*50+'%'};
   }
   return {stage,show,pick,project,dispose(){
-    for(const player of people)player.stop();
+    for(const player of Object.values(people))player.stop();
     clear(world);sun.shadow.dispose();renderer.dispose();
   }};
 }

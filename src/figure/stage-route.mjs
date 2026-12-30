@@ -1,4 +1,5 @@
 import {levelReturn} from '../levels/film-return.mjs';
+import {roles as questRoles} from '../quest/costume.mjs';
 import {questMark} from '../quest/film.mjs';
 import {places as questPlaces} from '../quest/track.mjs';
 import {randomUUID} from 'node:crypto';
@@ -188,10 +189,12 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       const level=store.levels.open(p,query.get('level'));
       if(query.has('role')){
         const role=query.get('role'),cast=level.questCast;
-        if(!['maker','envoy','ally'].includes(role)||!cast?.[role])
+        if(!questRoles.includes(role)||!cast?.[role])
           throw new StudioError('Choose a cast member assigned to this saved quest.',404);
         lead=shots.performer(p,cast[role]);
-        if(cast.ally&&cast.ally!==lead.id)standby=shots.performer(p,cast.ally);
+        const candidates=role==='keeper'?[cast.maker,cast.envoy]:[cast.ally,cast.keeper];
+        const partner=candidates.find(id=>id&&id!==lead.id);
+        if(partner)standby=shots.performer(p,partner);
         plan=coverage(!!standby,lead.data.light);
       }
       const source=store.library.levelSets.source(p,level.id);

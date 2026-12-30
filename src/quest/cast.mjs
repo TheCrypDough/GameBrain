@@ -7,12 +7,14 @@ export function readQuestCast(actors,p,genre,value){
   if(genre!=='quest')throw new StudioError('Cast travelers in an RPG quest.');
   if(value===null)return null;
   if(!value||typeof value!=='object'||Array.isArray(value)||
-    Object.keys(value).length!==roles.length||!roles.every(role=>Object.hasOwn(value,role)&&
+    Object.keys(value).some(role=>!roles.includes(role))||
+    !roles.every(role=>!Object.hasOwn(value,role)?role==='keeper':
       (value[role]===null||typeof value[role]==='string'&&value[role].length===36)))
     throw new StudioError('Choose the performance for each quest role.');
   const result={};
   for(const role of roles){
     const id=value[role];
+    if(role==='keeper'&&id==null)continue; // Preserve earlier three-role saves.
     result[role]=id===null?null:actors.open(p,id).id;
   }
   return roles.some(k=>result[k])?result:null;

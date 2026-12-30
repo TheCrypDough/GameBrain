@@ -4,6 +4,7 @@ import {hintControls} from './hint-page.mjs';
 import {cueControls} from './cue-page.mjs';
 import {trialContent} from './team-play-page.mjs';
 import {playerContent} from './player-page.mjs';
+import {roles as questRoles} from '../quest/costume.mjs';
 import {questPage} from '../quest/page.mjs';
 import * as quest from '../quest/track.mjs';
 import {islandPage} from '../voxel/page.mjs';
@@ -125,7 +126,7 @@ function editor(base,{crew,saved,casting},e,stealth,shooter){
 function setTools({saved,canPin,model},path,base,e){
   if(!saved)return '';
   const ready=canPin&&model?.pinned;
-  const casting=saved.questCast&&['maker','envoy','ally'].filter(role=>saved.questCast[role]);
+  const casting=saved.questCast&&questRoles.filter(role=>saved.questCast[role]);
   return `<section data-lv-set class="lv-deliver" aria-label="Use this level as a film set">
     <div class="lv-row">
       ${canPin||!model?`<a href="${path}/${saved.id}/scenery.glb" data-lv-glb download>3D set · GLB ↓</a>`:''}
@@ -134,9 +135,9 @@ function setTools({saved,canPin,model},path,base,e){
     </div>
     ${saved.genre==='quest'?`<div data-lv-film-cast${ready?'':' hidden'}>
       <label>Film at<select data-lv-stop>${quest.places.map(k=>`<option value="${k}">${e(saved.data[k])}</option>`).join('')}</select></label>
-      <p>Try a street-level shot. ${casting?.length?'A class lead brings the assigned ally if they use different performances.':''}</p>
+      <p>Try a street-level shot. ${casting?.length?'A hero brings the ally or keeper. The keeper brings a hero. Partners need different performances.':''}</p>
       <div class="lv-row"><a data-lv-film-as="" href="${base}/film-stage?level=${saved.id}&amp;stop=town">Film a stand-in →</a>
-        ${(casting??[]).map(role=>`<a data-lv-film-as="${role}" href="${base}/film-stage?level=${saved.id}&amp;stop=town&amp;role=${role}">Film ${role==='ally'?'the ally':role==='maker'?'the maker':'the envoy'} →</a>`).join('')}</div>
+        ${(casting??[]).map(role=>`<a data-lv-film-as="${role}" href="${base}/film-stage?level=${saved.id}&amp;stop=town&amp;role=${role}">Film the ${role} →</a>`).join('')}</div>
     </div>`:''}
     <p class="ac-hint" data-lv-set-status>${canPin||!model?'The model keeps the scenery and markers at their starting positions. Gameplay stays in the game.':'Enable your private Library to open the saved set.'}</p>
   </section>`;
