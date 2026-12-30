@@ -4,6 +4,7 @@ import {movieControls} from './movie-client.mjs';
 import {filmControls} from '../film-print/controls.mjs';
 import {publicScene,sceneFields,storyChecks} from './scene.mjs';
 import {compareCues} from './compare.mjs';
+import {begin,skip,tick} from './rehearsal.mjs';
 
 const lab=document.querySelector('[data-lab]');
 const initial=JSON.parse(lab.dataset.lab),form=lab.querySelector('[data-scene-form]');
@@ -20,6 +21,27 @@ function show(scene,pose){
   preview.setup(scene,pose);
 }
 if(initial&&!theater.hidden)show(initial);
+const rehearsal=lab.querySelector('[data-rehearse-control]');
+if(rehearsal&&preview){
+  rehearsal.hidden=false;
+  const back=document.createElement('a');
+  back.href='#consequences';
+  back.textContent='Return to the choice review';
+  back.hidden=true;
+  theater.append(back);
+  for(const button of rehearsal.querySelectorAll('[data-handoff]')){
+    button.onclick=()=>{
+      const start=begin(initial,'play');
+      const pose=button.dataset.handoff==='skip'?skip(initial,start):tick(initial,start,initial.handoff);
+      show(initial,pose);
+      back.hidden=false;
+      const choice=theater.querySelector('[data-choice]');
+      choice.focus({preventScroll:true});
+      choice.scrollIntoView({block:'center'});
+    };
+  }
+  back.addEventListener('click',()=>rehearsal.querySelector('button').focus({preventScroll:true}));
+}
 if(form){
   const facts=JSON.parse(lab.dataset.facts),source=form.querySelector('[data-source-line]');
   const notice=form.querySelector('[data-draft-note]');

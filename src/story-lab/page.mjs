@@ -1,4 +1,5 @@
 import {filmPlan} from './film.mjs';
+import {choiceLink,consequenceReview} from './consequences.mjs';
 import {cutReviewPath} from './cut-review.mjs';
 import {screenPage} from './screen-page.mjs';
 import {cutPage,rehearsalMenu} from './cut-page.mjs';
@@ -137,7 +138,7 @@ function impact(view,e){
     ${JSON.stringify(previous.location)===JSON.stringify(take.location)?'':`<div class="sl-diff" data-set-change><b>Staging</b><del>${e(stageSummary(previous.location))}</del><ins>${e(stageSummary(take.location))}</ins></div>
       <p>Check what the camera reveals before control passes to the player. Then skip the opening and try both routes.</p>`}
     ${revisit.length?`<h3>Revisit these unchanged details</h3>
-      <ul>${revisit.map(key=>`<li><b>${name(key)}</b> · ${e(show(take,key))}</li>`).join('')}</ul>`:''}
+      <ul>${revisit.map(key=>`<li data-revisit="${key}"><b>${name(key)}</b> · ${e(show(take,key))}</li>`).join('')}</ul>`:''}
   </section>`;
 }
 
@@ -477,6 +478,7 @@ export function storyLabContent(view,e){
     ${!rehearsal?`<p class="sl-intro">${blank?'Start with one moment. Choose a motive, a clue and two consequences.':'An original example. Watch the film, then play. Skip the opening and see which clue survives.'}</p>`:''}
     <div class="sl-layout">
       <div>${edit&&take?comparison(take):''}
+        ${!edit?choiceLink(view):''}
         <div data-theater${blank||take?.checks.blocks.length?' hidden':''}>${stage(rehearsal?.location)}</div>
         <div class="sl-empty" data-empty${blank||take?.checks.blocks.length?'':' hidden'}>${blank?'Write your scene, then choose Try changes.':'Resolve the rehearsal issues in another take to try this scene.'}</div>
         ${edit&&take?`<div data-wording hidden><label>Draft wording
@@ -486,7 +488,7 @@ export function storyLabContent(view,e){
           <button type="button" class="quiet" hidden data-undo-words>Undo selection</button>
           <p class="sl-help">Changes also appear in the scene form. Save another take to keep them.</p>
         </div>${sceneNotes(view,e)}`:''}
-        ${!edit&&take?impact(view,e)+evidence(view,e)+authorize(view,e):''}
+        ${!edit&&take?impact(view,e)+consequenceReview(view,e)+evidence(view,e)+authorize(view,e):''}
       </div>
       ${view.sample?example(view,e):edit?editor(view,e):takeInfo(view,e)}
     </div>

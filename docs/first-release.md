@@ -5914,6 +5914,10 @@ This selection lasts through preview. Keep the file if you want to read it later
 
 ## Story lab
 
+**Trace consequences** opens a review when a character changes or a later scene is linked. Compare the clue and the recovery line. **At the choice** jumps to the moment control returns. **At the choice after Skip** jumps there with Skip applied. You still choose the action. Use **Next beat** to see the payoff. Repeat with the other action.
+
+**Later scenes** follows explicit links on this and earlier takes. A continuation shows its latest draft and the earlier choice it came from. A playable edition links to the exact next take it used. Open a linked scene to go further. The suggestions use saved relationships. A writer still needs to decide which details should change in the wider story.
+
 Try this in a film or game project, or use **Write a playable scene** in the [private tour](agent-quickstart.md). This is one decision with two outcomes. The rehearsal runs locally. Sound starts off.
 
 1. Watch **The night signal**. Look under the door. In the film the keeper opens it. Count the boats at dawn. Now choose **Play the scene** and **Skip opening**. The same clue is still available. The clock waits on frame 168 until you decide. Signal through the glass and compare the ending. **Next beat** steps forward and pauses.
