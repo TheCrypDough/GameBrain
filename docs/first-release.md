@@ -5777,6 +5777,8 @@ The Storyline Specialist proposes a beat, a turn and a knowledge limit. The writ
 
 Choose **Add passage to my draft** or **Try a different combination**. You can swap the two lines and change the transition locally. **Add my variation** appends the result. Undo works until you manually edit your draft. The variation is temporary until you add and save it. A suggestion never changes the approved version. Reopen a discussion from this pair or its mission. The pair lists its last 24 discussions. A new invitation uses a new mission. Earlier replies remain separate.
 
+If a specialist stops, open the discussion to see who finished. Completed passages remain usable. You can change the model for a remaining role in **Providers & models**, then refresh here. **Prepare continuation** opens a new mission with just the listed roles. Approve it when ready. In automatic mode **Continue now** starts those roles immediately. The previous discussion stays linked. A local model can make two attempts within one turn to fix formatting or respond to writing checks. A connected subscription gets one attempt from the writing room per turn. A change to permissions or source guidance needs a fresh invitation.
+
 ### Start from a pitch
 
 If you already have a chapter, choose **Plan with the team** while reading it. Pick an opening such as **A book, a film and a game.** or **Just my words**. Write what someone wants and what it could cost them. **Save private pitch** uses just that opening and the words you type. No chapter text is copied, no adaptation is approved and no agents run. The discussion belongs to this project. Open it again from **Open team discussion**.

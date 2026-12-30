@@ -501,6 +501,7 @@
     ['Keep your words', 'Write here or add a proposal and edit it. Save the draft and outline together, then approve the chapter separately when you are ready.', '[data-beat-save] textarea']]);
   else if (find('[data-draft-desk]')) add('Direct the writing room', [
     ['Select the passage', 'Highlight up to 1,500 characters in a saved draft and choose For team. You can include a separate whole-project rule and selected continuity references.', '[data-team-excerpt]'],
+    ...(find('[data-wr-continue]')?[['Finish a discussion', 'Keep the replies that came through. Check which roles and models would run next before continuing.', '[data-wr-continue]']]:[]),
     ['Invite different perspectives', 'Choose two to four writers. Check the words and models in the invitation. The critic compares their drafts. The editor suggests a combination.', '[data-wr-preview], [data-wr-package] summary'],
     ['Make your own edit', find('[data-one]')?'Try a suggestion in the selected passage and undo it before trying another. If you have changed the draft, add the suggestion at the end to keep those edits.':'Add the words you like from either draft or a team proposal. Edit them yourself and save a new private version.', '#your-draft textarea[name=body]']]);
   else if (find('[data-manuscript] [data-compose]')) add('Write a private chapter', [

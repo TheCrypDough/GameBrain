@@ -91,17 +91,34 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
     const receipt=hash(['writing-room',p,ref,source,seats,scopeId,mode,host]);
     return {receipt,source,labels,seats,scopeId,mode,blocked:current&&!canConsultSpecialists(current)?permission:''};
   }
-  function draft(p,ref,requestId,receipt,host,initial,validate){
+  const continuation=db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id=m.id AND t.position=1
+    WHERE m.project_id=? AND t.input ->> '$.writerContinue.from'=?`);
+  function recovery(p,from,ref,host){
+    const parent=mission(p,from),rows=tasks(from);
+    const at=rows.findIndex(row=>row.run_state!=='completed');
+    check(at>=0&&rows[at].run_state==='failed'&&parent.state==='ready'&&!continuation.get(p,from),
+      'Reopen the stopped discussion before continuing.');
+    const {retained,scopeId}=inspect(p,from,ref,at);
+    const current=preview(p,ref,host);
+    check(current.scopeId===scopeId&&parent.scope_id===scopeId);
+    const carry={from,keep:retained};
+    const seats=current.seats.slice(retained.length);
+    // The invitation includes exactly the roles that would run on this attempt.
+    const receipt=hash(['continue-writing',p,ref,carry,current.source,seats,scopeId,current.mode,host,rows[at].id]);
+    return {...current,seats,receipt,carry};
+  }
+  function draft(p,ref,requestId,receipt,host,initial,validate,from=null,checkOffer=null){
     return write(()=>{
       check(typeof requestId==='string'&&batchIdPattern.test(requestId)&&typeof receipt==='string');
-      const signature=hash(['writing-room',p,ref,requestId,receipt]);
+      const signature=hash(['writing-room',p,ref,requestId,receipt,...(from?[from]:[])]);
       const old=questionRequest(p,requestId);
       if(old){
         check(old.signature===signature);
         return old.id;
       }
-      const offer=preview(p,ref,host);
+      const offer=from?recovery(p,from,ref,host):preview(p,ref,host);
       check(offer.receipt===receipt);
+      checkOffer?.(offer);
       check(!db.prepare('SELECT 1 FROM project_brief WHERE project_id=? AND id=?').get(p,requestId));
       let current=scope(p);
       if(!current&&initial&&!offer.scopeId){
@@ -109,11 +126,12 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
         current=scope(p);
       }
       check(canConsultSpecialists(current),permission);
-      const id=create(p,{title:'Writing room · '+ref.writers.length+' independent drafts',goal:goal(ref)});
+      const id=create(p,{title:from?'Writing room · Continue with '+offer.seats[0].name:'Writing room · '+ref.writers.length+' independent drafts',goal:goal(ref)});
       const recipients=offer.seats.map(s=>s.name);
       for(const [i,seat] of offer.seats.entries()){
         const input=reviewWork(p,findSpecialist(seat.id),current);
         input.writerRoom=ref;
+        if(offer.carry)input.writerContinue=offer.carry;
         input.specialistWork.canvasSource={kind:'direct',author:ref.version===3?'Selected outline beat':'Selected writing excerpts',body:summary(offer.source),excerpt:true};
         input.canvasQuestion={scopeId:current.id,...(!i&&{requestId,signature,direct:true,recipients})};
         const task={roleId:seat.id,specialist:seat.name,agentId:specialistConsultant.id,action:'plan',instructions:seat.job};
@@ -125,49 +143,78 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
     });
   }
 
+  // Reuse immutable answers by their original project, task and delivery.
+  // Store a flat list (at most six references), never copies of model replies
+  // or a recursive dependency on every intervening attempt.
   function inspect(p,id,ref,count){
     const result=resolve(p,ref),{crew,source}=result;
-    const rows=tasks(id),parts=[];
-    check(mission(p,id).goal===goal(ref)&&rows.length===crew.length&&count>=0&&count<=crew.length);
-    const scopeId=JSON.parse(rows[0].input).canvasQuestion.scopeId;
+    const local=tasks(id),parts=[],retained=[];
+    check(local.length&&mission(p,id).goal===goal(ref)&&count>=0&&count<=local.length);
+    const first=JSON.parse(local[0].input),scopeId=first.canvasQuestion.scopeId;
+    const carry=first.writerContinue,prior=carry?.keep??[];
+    check(Array.isArray(prior)&&prior.length+local.length===crew.length);
+    const seen=new Map();
+    const inherited=prior.map(item=>{
+      if(!seen.has(item.mission)){
+        const earlier=mission(p,item.mission);
+        check(earlier.goal===goal(ref)&&earlier.scope_id===scopeId);
+        seen.set(item.mission,tasks(item.mission));
+      }
+      const row=seen.get(item.mission).find(t=>t.id===item.task);
+      check(row&&row.delivery_id===item.delivery);
+      return row;
+    });
+    const rows=[...inherited,...local];
     for(const [i,row] of rows.entries()){
       const input=JSON.parse(row.input),work=input.specialistWork,seat=crew[i];
-      check(isDeepStrictEqual(input.writerRoom,ref)&&input.canvasQuestion?.scopeId===scopeId&&row.position===i+1&&
+      const old=i<prior.length;
+      if(!old)check(isDeepStrictEqual(input.writerContinue,carry));
+      check(isDeepStrictEqual(input.writerRoom,ref)&&input.canvasQuestion?.scopeId===scopeId&&
+        row.position+(input.writerContinue?.keep.length??0)===i+1&&
         row.specialist===seat.name&&row.instructions===seat.job&&row.agent_id===specialistConsultant.id&&row.action==='plan'&&
         input.reviewOnly&&work?.roleId===seat.id&&work.canvasSource?.body===summary(source));
-      if(i>=count)continue;
-      const data=repairResult(id,row.id,'ollama');
-      check(row.run_state==='completed'&&data?.writerPart&&(!isSubscription(input.specialistModel?.provider)||row.reply_service));
+      if(i>=prior.length+count)continue;
+      const origin=old?prior[i].mission:id;
+      const data=repairResult(origin,row.id,'ollama');
+      check(row.run_state==='completed'&&row.delivery_id&&data?.writerPart&&(!isSubscription(input.specialistModel?.provider)||row.reply_service));
       const original=writerContribution(seat,data.writerPart,ref.writers.length);
       check(original.answer===row.answer&&isDeepStrictEqual(data.writerPart,original.data.writerPart));
+      const pin={mission:origin,task:row.id,delivery:row.delivery_id,
+        stamp:hash([row.input,row.answer,row.reply_service,row.model_provider,row.local_model,row.model_digest])};
+      if(old)check(isDeepStrictEqual(prior[i],pin));
+      retained.push(pin);
       parts.push(original.data.writerPart);
     }
-    return {...result,parts,scopeId};
+    return {...result,parts,scopeId,rows,retained,carried:prior.length,from:carry?.from};
   }
   function prepare(p,id,input,position){
     const {crew,source,parts,scopeId,replaced}=inspect(p,id,input.writerRoom,position-1);
     check(scope(p)?.id===scopeId&&!replaced);
-    return writerPacket(crew,position-1,source,parts);
+    return writerPacket(crew,parts.length,source,parts);
   }
   function status(p,detail,first,second){
     const ref=JSON.parse(detail.tasks[0]?.input||'null')?.writerRoom;
     check(ref&&ref.first===first&&ref.second===second,'Open the discussion from its original pair of drafts.',404);
     const {id,state}=detail;
     const done=detail.tasks.findIndex(row=>row.run_state!=='completed');
-    const {source,labels,crew,parts,scopeId,replaced}=inspect(p,id,ref,done<0?detail.tasks.length:done);
+    const {source,labels,crew,parts,scopeId,replaced,rows,from,carried}=inspect(p,id,ref,done<0?detail.tasks.length:done);
     const current=scope(p);
     const stale=replaced||current?.id!==scopeId||detail.stale;
-    const action=detail.complete?null:state==='ready'?'pause':stale?null:state==='draft'&&current.mode==='mission'?'approve':
+    const stop=detail.tasks[done]?.run_state;
+    const failed=stop==='failed';
+    const held=['interrupted','cancelled','needs-evidence'].includes(stop);
+    const next=failed?continuation.get(p,id)?.id:undefined;
+    const action=detail.complete||failed||held?null:state==='ready'?'pause':stale?null:state==='draft'&&current.mode==='mission'?'approve':
       state==='paused'?'resume':null;
-    const replies=detail.tasks.map((row,i)=>{
+    const replies=rows.map((row,i)=>{
       const {name,part,job}=crew[i];
-      return {name,part,job,state:row.run_state,model:JSON.parse(row.input).specialistModel,
+      return {name,part,job,...(i<carried&&{kept:true}),state:row.run_state,model:JSON.parse(row.input).specialistModel,
         service:row.reply_service?JSON.parse(row.reply_service):null,local:row.local_model&&row.model_provider+' · '+row.local_model,
         ...(part==='plan'&&parts[i]&&{introduced:introducedWording(source,parts[i])}),
         words:parts[i],checks:parts[i]&&writerChecks(crew[i],writerPacket(crew,i,source,parts.slice(0,i)).packet,parts[i])};
     });
-    return {id,state,source,labels,replies,action,reviewed:detail.reviewKey,stale,complete:detail.complete,
+    return {id,state,source,labels,replies,action,failed,held,from,next,reviewed:detail.reviewKey,stale,complete:detail.complete,
       ...(second==='single'&&{range:ref.A})};
   }
-  return {choices,preview,draft,prepare,status};
+  return {choices,preview,draft,prepare,status,recovery};
 }

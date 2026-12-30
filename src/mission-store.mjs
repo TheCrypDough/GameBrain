@@ -7817,6 +7817,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
                 AND (earlier.state IS NULL OR earlier.state <> 'completed')
                 AND NOT (coalesce(json_extract(t.input, '$.editorRetestBatch'), json_extract(t.input, '$.editorBatchBuild'),
                   json_extract(t.input, '$.editorBatchStartup'), json_extract(t.input, '$.canvasQuestion')) IS NOT NULL AND
+                  -- Independent Canvas questions may continue. A writer needs the previous result.
+                  json_type(t.input, '$.writerRoom') IS NULL AND
                   COALESCE(earlier.state IN ('failed', 'interrupted', 'cancelled'), 0))
             )
             AND NOT EXISTS (

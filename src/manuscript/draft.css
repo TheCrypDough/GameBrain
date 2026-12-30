@@ -69,6 +69,10 @@
 .md-writers .mw-cut{border-top:1px solid var(--rule);margin-top:.8rem;padding-top:.5rem}
 .md-writers .mw-cut label{margin-block:.6rem}
 .md-writers .mw-open{max-width:24rem;margin:.5rem 0 .9rem}
+.md-writers [data-wr-recovery]{margin-block:1rem;padding:0 1rem;border-left:2px solid var(--source);overflow-wrap:anywhere}
+.md-writers [data-wr-recovery] strong{display:block;margin-block:.75rem .45rem}
+.md-writers [data-wr-recovery] button{margin:.25rem .6rem .25rem 0}
+.md-writers [data-wr-recovery] .mw-route{color:var(--source)}
 .md-writers .mw-authors label span{font-weight:400}
 .md-writers .mw-authors strong{display:block;margin-bottom:.3rem;font-size:1rem}
 .md-writers .mw-authors label:has(:checked){border-color:var(--source)}

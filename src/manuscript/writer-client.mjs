@@ -175,7 +175,7 @@ export function writingDesk(desk,sources,append,replace){
       card.review=key;
       card.dataset.part=row.part;
       card.tabIndex=-1;
-      card.append(element('small',names[row.part]+(i===1?' · Opening':'')+' · '+(row.words?'Replied':row.state||'Invited'),'ms-kicker'),
+      card.append(element('small',names[row.part]+(i===1?' · Opening':'')+' · '+(row.kept?'Kept':row.words?'Replied':row.state==='failed'?'Stopped':row.state||'Invited'),'ms-kicker'),
         element('h3',row.name),element('small',row.route,'mw-model'));
       if(row.words){
         for(const warning of row.checks??[])card.append(element('p',warning,'mw-check'));
@@ -226,6 +226,41 @@ export function writingDesk(desk,sources,append,replace){
       else wrap.append(card);
     }
   }
+  function recovery({id,from,next,retry,replies,reviewed}){
+    const area=ui('recovery');
+    area.hidden=!from&&!next&&!retry;
+    const stamp=JSON.stringify([id,from,next,retry]);
+    if(area.stamp===stamp)return;
+    area.stamp=stamp;
+    area.replaceChildren();
+    function button(label,run,css='quiet'){
+      const btn=element('button',label,css);
+      btn.type='button';
+      btn.onclick=run;
+      area.append(btn);
+      return btn;
+    }
+    if(from){
+      const n=replies.filter(row=>row.kept).length;
+      if(n)area.append(element('p',n+(n===1?' reply kept':' replies kept')+' from earlier work. Only the remaining roles are invited.'));
+      button('Earlier discussion',()=>request(from));
+    }
+    if(next)button('Open continuation',()=>request(next),'action');
+    if(!retry)return;
+    const {mode,blocked,receipt,requestId,seats}=retry;
+    const saved=replies.filter(row=>row.words).length;
+    area.append(element('strong',seats.length===1?'Finish the edit':'Invite the remaining '+seats.length+' specialists'));
+    if(saved)area.append(element('p','Keep '+saved+(saved===1?' completed reply.':' completed replies.')+' The team will pick up where it stopped.'));
+    for(const seat of seats){
+      const line=element('div',seat.name+' · ');
+      line.append(element('span',seat.route,'mw-route'));
+      area.append(line);
+    }
+    area.append(element('p',blocked||(mode==='yolo'?'Automatic mode. Continuing starts the listed roles now.':
+      'Review the new mission before sending. Your current draft stays here.')));
+    if(!blocked)button(mode==='yolo'?'Continue now':'Prepare continuation',
+      ()=>request(id,{intent:'continue',reviewed,receipt,requestId}),'action').dataset.wrContinue='';
+  }
   function show(result){
     const {id,source,seats,replies,action,blocked,complete,stale,dispatch,mode}=result;
     const fresh=!id||id!==active;
@@ -241,18 +276,21 @@ export function writingDesk(desk,sources,append,replace){
         history.add(new Option('Discussion · '+(source.direction||'Selected excerpts'),id),1);
       history.value=active;
     }
-    ui('title').textContent=!id?'Check your invitation':complete?'Compare the proposals':'Writing discussion';
+    ui('title').textContent=!id?'Check your invitation':complete?'Compare the proposals':result.failed||result.held?'Discussion stopped':'Writing discussion';
     ui('link').hidden=!id;
     if(id)ui('link').href=endpoint.split('/manuscript/')[0]+'/missions/'+id;
     ui('adjust').textContent=id?'New invitation':'Edit invitation';
     ui('refresh').hidden=!id||complete;
     ui('jump').hidden=!replies?.at(-1)?.words;
-    ui('progress').textContent=id?replies.filter(row=>row.words).length+' of '+replies.length+' replies · '+(complete?'Complete':result.state):'';
+    ui('progress').textContent=id?replies.filter(row=>row.words).length+' of '+replies.length+' replies · '+(complete?'Complete':result.failed||result.held?'Stopped':result.state):'';
     showSeats(replies||seats,fresh);
+    recovery(result);
     ui('explain').textContent=!id?(blocked||(mode==='yolo'?
       'Automatic mode. Sending starts this team under the existing project permissions.':
       'Prepare a mission to review. No model runs until approval.')):
       stale?'A reference, rule or permission has changed. Read the earlier proposals here. Use a new invitation to continue.':
+      result.held?'This discussion needs your attention in Full mission. Earlier replies are still available.':
+      result.failed?replies.find(row=>row.state==='failed').name+' stopped. You can still use any completed passages below. See Full mission for details.':
       complete?'Choose passages to add below or write your own. Every reply stays available. You decide what to keep.':
       action==='approve'?'Review the excerpts and model for each role. Approving will send the selected words to those models.':
       action==='resume'?'This discussion is paused.':!dispatch?'Dispatch is off on this host. Open the full mission to check its status.':
@@ -272,7 +310,7 @@ export function writingDesk(desk,sources,append,replace){
     busy=true;clearTimeout(timer);
     const loading=!body&&id===active;
     if(!loading)note.textContent='Opening the writing room…';
-    const controls=[history,go,ui('adjust'),ui('preview'),ui('refresh')];
+    const controls=[history,go,ui('adjust'),ui('preview'),ui('refresh'),...ui('recovery').querySelectorAll('button')];
     for(const control of controls)control.disabled=true;
     let ok=false;
     try{
