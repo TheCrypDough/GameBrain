@@ -2574,7 +2574,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(filmStage){
           back='/studio/projects/'+filmStage[1]+(filmStage[2]?'/actors/'+filmStage[2]:'/content');
           return await serveFilmStage(filmStage,{request,response,store,query:url.searchParams,formData,page,filmPrinter,libraryFiles,webBuilds,
-            render:filmStagePage,insidePage,reply:canvasReply,check(){
+            render:filmStagePage,insidePage,reply:canvasReply,pinRender,reviewMedia,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }
@@ -6185,9 +6185,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET' && !action) {
             const review = id && auditions.read(projectId, id);
             const character = !id && auditions.selectedLine(projectId, Object.fromEntries(url.searchParams));
+            const stages = review?.request.scriptCue ? store.screenplays.speechStages(projectId, review.request.scriptCue) : [];
             const voices = (await runner.voiceOptions?.() ?? []).filter(isLocalVoice);
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'; script-src 'self'");
-            return page(response, auditionPage(project, { review, voices, character, recent: auditions.recent(projectId),
+            return page(response, auditionPage(project, { review, voices, character, stages, recent: auditions.recent(projectId),
               scope: store.missions.scope(projectId), canPin: Boolean(libraryFiles && reviewMedia),
               localText: runner.localTextConfigured, canRender: Boolean(reviewMedia) }));
           }

@@ -9,7 +9,7 @@ import {bodies,suits,faces,moves as motions} from './recipe.mjs';
 
 import {sitePanel} from './stage-site-panel.mjs';
 
-export function stageContent({project,sites=[],lead,record,plan,reference=null,match=null,recent=null,plays=null,start=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
+export function stageContent({project,sites=[],lead,record,plan,reference=null,match=null,recent=null,plays=null,script=null,start=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
   const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
@@ -153,7 +153,7 @@ export function stageContent({project,sites=[],lead,record,plan,reference=null,m
             <p>A delayed entrance holds the first pose until its cue. Switching to Solo removes B’s voice and changes B shots to A. Undo brings them back.</p>
             <a href="${base}/actors">Direct another performance →</a>
           </div>
-          ${voicePanel(voices,plan,e,recordable?base:null,!!record?.plan.sound)}
+          ${voicePanel(voices,plan,e,recordable?base:null,!!record?.plan.sound,script)}
           ${cuePanel(voices,e,!!record)}
           <div data-fs-panel="look" hidden>
             <h2>Scene look</h2>

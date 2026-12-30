@@ -1,4 +1,5 @@
 import {StudioError} from '../studio-fields.mjs';
+import {boardDialogue,speechStages} from './dialogue.mjs';
 import {stagePlays,playStages} from './stage-cut.mjs';
 import {scriptPlays} from './play.mjs';
 import {readScriptSelection,scriptBoards} from './shots.mjs';
@@ -163,6 +164,7 @@ export function createScreenplays(db,write,book){
       FROM screenplay_revision v JOIN screenplay_scene s ON v.id=s.revision
       ${pinSql} ORDER BY v.rowid DESC,s.position`).all(p,decision,start,end);
   }
-  return {open,save,decide,uses,stagePlays:(p,board,lab)=>stagePlays(db,p,board,lab),playStages:(p,id)=>playStages(db,p,id),
+  return {dialogue:(p,board,reading)=>boardDialogue(db,p,board,reading),speechStages:(p,path)=>speechStages(db,p,path),
+    open,save,decide,uses,stagePlays:(p,board,lab)=>stagePlays(db,p,board,lab),playStages:(p,id)=>playStages(db,p,id),
     film:(p,path,history)=>readScriptSelection(db,p,path,history),shelf:p=>list.all(p)};
 }

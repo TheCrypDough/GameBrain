@@ -302,6 +302,75 @@ test('character readings from local specialist handoffs to playback, decision an
   }
 });
 
+async function stageReading({ store, project, base, page, origin, send, path, id, takes, body, scriptCue, line, recorded }){
+  const { moonBoard } = await import('../src/moon/study.mjs');
+  const source = scriptCue.split('.').slice(0,3).join('.');
+  const setup = start => store.chapterFilms.saveShort(project, {
+    ...moonBoard, id: randomUUID(), format: 'landscape', frames1: '20', frames2: '104', frames3: '36',
+    title: 'At the jetty', name1: 'The crossing', name2: 'Mira', name3: 'Tess',
+    notes1: 'Wind along the rail.', notes2: 'Leave room for her voice.', notes3: 'The tide rises.',
+    picture1: 'Two figures keep watch.', picture2: 'She turns down the radio.', picture3: 'Her friend nods.'
+  }, source + '.' + start + '.' + body.length);
+  const board = setup(0), key = 'exact.' + board;
+  const { plan } = store.filmStage.fromBoard(project,key);
+  plan.shots[1].move='in';
+  const stage = store.filmStage.firstScene(project,null,{id:randomUUID(),partner:'stand-in',plan,board:key});
+  const scene = base+'/actors/'+stage.take+'/stage/'+stage.id;
+  const endpoint = base+'/film-stage?speech='+board;
+  const data = { cue:scriptCue,job:takes.A.id };
+  const sheet = await (await send(endpoint)).json();
+  assert.deepEqual(sheet.lines.map(v=>[v.name,v.takes.length]),[['MIRA',0],['MIRA',2],['TESS',0],['MIRA',0]]);
+  assert.equal(sheet.lines[1].cue,scriptCue);
+  assert.equal((await send(endpoint,{...data,cue:sheet.lines[3].cue})).status,409);
+  const partial = setup(body.indexOf(line));
+  assert.equal((await send(base+'/film-stage?speech='+partial,data)).status,409);
+  assert.equal((await send(endpoint,{...data,job:'0'.repeat(64)})).status,409);
+  const history = await (await send(path+'/'+id)).text();
+  const href = scene+'#reading-'+takes.A.id;
+  assert.ok(history.includes(href));
+  if(page){
+    await page.goto(origin+href);
+    const ready=()=>page.locator('[data-film-stage]:not([inert])').waitFor();
+    const at=k=>page.locator('[data-fs-'+k+']');
+    await ready();
+    assert.ok(await at('line-copy').isVisible());
+    assert.equal(await at('line-copy').textContent(),'MIRA · '+line);
+    assert.equal(await at('line-choice').inputValue(),takes.A.id);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await at('booth').click();
+    assert.equal(await at('prompt').textContent(),'MIRA · '+line);
+    await at('close').click();
+    await at('line-update').click();
+    await page.waitForFunction(()=>document.querySelector('[data-fs-line-state]').textContent.includes('Latest'));
+    await at('time').evaluate(control=>{
+      control.value='151';control.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    assert.match(await at('line-span').textContent(),/cut off/);
+    await at('time').evaluate(control=>{
+      control.value='21';control.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    if(recorded){
+      await at('line-use').click();
+      await page.waitForFunction(()=>document.querySelector('[data-fs-duration]').textContent.includes('Frames 21'));
+      const version = await at('line').inputValue();
+      assert.equal(store.filmStage.voice(project,version).sha256,takes.A.sha256);
+      await at('hear').click();
+      await at('save').click();
+      await page.waitForURL(url=>url.pathname!==scene);
+      await ready();
+      const saved = store.filmStage.open(project,stage.take,page.url().split('/').at(-1));
+      assert.equal(saved.plan.sound.a.at,20);
+      assert.equal(saved.plan.sound.a.version,version);
+      assert.equal(store.filmStage.open(project,stage.take,stage.id).plan.sound,undefined);
+    }
+  }
+  return async()=>{
+    assert.equal((await send(endpoint,data)).status,409);
+    assert.equal((await send(endpoint)).status,409);
+    assert.ok(!(await (await send(path+'/'+id)).text()).includes(href));
+  };
+}
+
 test('audition a specific screenplay cue with three specialists and keep the private draft out',
   { timeout: ollama ? 640000 : 125000 }, async t => {
   const { store, packets, send, post, scope, project, base, finish, browse, origin, cookie, neural } = await studio(t, true);
@@ -363,6 +432,7 @@ test('audition a specific screenplay cue with three specialists and keep the pri
   for (const v of [...hidden, decision, scriptCue, entry.key]) assert.ok(!JSON.stringify(packets).includes(v));
   assert.equal(packets[0].comparison.line, line);
   assert.equal(review.script.link, base + '/manuscript/screenplays?script=' + revision + '#scene-' + entry.key + '.' + start + '.' + end);
+  const changed = await stageReading({ store, project, base, page, origin, send, path, id, takes, body, scriptCue, line, recorded: neural || espeak });
   if (neural || espeak) {
     t.diagnostic(finished.tasks.map(row => row.answer).join(' '));
     assert.notEqual(takes.A.sha256, takes.B.sha256);
@@ -386,6 +456,7 @@ test('audition a specific screenplay cue with three specialists and keep the pri
   const pending = await post(path, { ...fields, requestId: randomUUID() });
   const stale = store.missions.details(project, pending.split('/').at(-1));
   s.decide(project, { id: randomUUID(), revision, prior: decision, action: 'withdraw' });
+  await changed();
   assert.equal((await send(pending + '/authorize', { mode: 'mission', reviewed: stale.reviewKey })).status, 409);
   assert.equal((await send(target)).status, 409);
   assert.equal((await send(path, { ...fields, requestId: randomUUID() })).status, 409);

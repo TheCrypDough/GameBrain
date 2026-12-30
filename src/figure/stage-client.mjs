@@ -67,7 +67,17 @@ function settings({plan,lead,partner}=current()){
 }
 const original=JSON.stringify(settings());
 
-const lines=voiceDesk({url,base,el,all,state:()=>({plan,lead,partner,clock,frame,busy,draw}),seek,tab,change,
+async function readingRequest(run){
+  const focus=document.activeElement;
+  stop();video.pause();
+  busy='Checking readings…';root.inert=true;
+  try{return await run();}
+  finally{
+    root.inert=false;busy='';availability();
+    if(focus?.isConnected)focus.focus({preventScroll:true});
+  }
+}
+const lines=voiceDesk({url,base,request,loading:readingRequest,el,all,state:()=>({plan,lead,partner,clock,frame,busy,draw}),seek,tab,change,
   pause:()=>{stop();video.pause();availability();},
   refresh:()=>paint(true),hear,release:()=>{drag=null;}});
 const sound=soundDesk({el,all,state:()=>({plan,clock,frame,busy}),change,lines,seek,hear,tab});
@@ -728,6 +738,10 @@ if(handoff&&/^#story-frame-\d{1,3}$/u.test(location.hash)){
   handoff.open=true;
   seek(Number(location.hash.slice('#story-frame-'.length)));
   handoff.scrollIntoView({block:'center'});
+}
+if(await lines.entry()){
+  tab('voices');
+  el('dialogue').scrollIntoView({block:'nearest'});
 }
 if(location.hash==='#saved-scenes'){
   const list=el('history').closest('details');list.open=true;list.scrollIntoView();

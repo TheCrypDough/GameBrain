@@ -387,6 +387,12 @@ Open **Audition dialogue**, select a spoken line and choose **Direct this line**
 
 The [local audition setup](#character-voice-auditions) and project permissions still apply. The voice team receives the speaker, line, time and direction you provide. Withdrawing the screenplay choice stops new work on those lines. Earlier audition reviews still open the original passage.
 
+### Perform dialogue against the shot
+
+Direct screenplay lines that include the @name and the complete spoken line. Open the resulting board in **Film stage → Voices → Screenplay dialogue**. Pick the speaker's line, choose performer A or B and move the playhead. **Record against picture** shows your line next to the monitor while the dialogue panel is open. No microphone starts until you press **Start recording**.
+
+For a synthetic rehearsal, **Audition this line** opens the local voice team. After listening, use the stage links under **Use take A** or **Use take B**, or return to the original tab and select **Check for readings**. The panel shows how much picture remains. Place a reading to pin that exact take and hear it in context. The first frame here is labeled 1. A shorter shot can cut off the line. Move it earlier or lengthen the picture. One recording fits each performer at a time. Save a new scene to keep an alternate version. Replacing or moving a recording in the editor leaves previously saved scenes intact.
+
 ### Give control to the player in a rendered scene
 
 Use **Direct selected lines** and **Make these lines playable** on the same screenplay selection. Save the board and the take. Stage the board in 3D, save the camera edit and render it. Review and approve the take separately.

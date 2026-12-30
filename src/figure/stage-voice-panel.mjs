@@ -12,6 +12,7 @@ function lineBooth(base){
   <dialog data-fs-mic class="fs-mic" aria-labelledby="fs-mic-role">
     <div class="fs-mic-body">
       <h2 id="fs-mic-role" data-fs-reader></h2>
+      <p class="fs-prompt" data-fs-prompt dir="auto" hidden></p>
       <canvas data-fs-monitor width="640" height="360" aria-label="Cue picture"></canvas>
       <div class="fs-mic-meter"><meter min="0" max="1" value="0" data-fs-meter aria-label="Microphone level"></meter>
         <span data-fs-elapsed></span>
@@ -38,7 +39,27 @@ function lineBooth(base){
   </dialog>`;
 }
 
-export function voicePanel(voices,plan,e,base,savedVoice){
+function scriptPanel(sheet,e){
+  if(!sheet)return '';
+  if(!sheet.current)return '<p>Earlier screenplay choice. Open the current production board to direct new lines.</p>';
+  if(!sheet.lines.length)return '<p>To bring in dialogue, direct a selection that includes @name and a full spoken line.</p>';
+  return `<details data-fs-dialogue="${e(JSON.stringify(sheet))}" class="fs-dialogue">
+    <summary>Screenplay dialogue · ${sheet.lines.length} ${sheet.lines.length===1?'line':'lines'}</summary>
+    <label>Script line<select data-fs-lines-list></select></label>
+    <blockquote data-fs-line-copy dir="auto"></blockquote>
+    <div class="fs-row">
+      <a data-fs-line-invite target="_blank" rel="noopener">Audition this line ↗</a>
+      <button type="button" data-fs-line-update>Check for readings</button>
+    </div>
+    <label data-fs-line-choices hidden>Local readings<select data-fs-line-choice></select></label>
+    <a data-fs-line-review hidden target="_blank" rel="noopener">Compare both readings ↗</a>
+    <p data-fs-line-span></p>
+    <button type="button" class="ac-main" data-fs-line-use hidden></button>
+    <p data-fs-line-state role="status"></p>
+  </details>`;
+}
+
+export function voicePanel(voices,plan,e,base,savedVoice,sheet){
   const tracks=voices.map(({id,title,label})=>`<option value="${id}">${e(title)} · ${e(label)}</option>`);
   const missing=new Set(Object.values(plan.sound??{}).map(v=>v.version).filter(id=>!voices.some(r=>r.id===id)));
   for(const id of missing)tracks.push(`<option value="${id}" disabled>Original pin missing</option>`);
@@ -49,6 +70,7 @@ export function voicePanel(voices,plan,e,base,savedVoice){
       <button data-fs-speaker="a" aria-pressed="true">A</button>
       <button data-fs-speaker="b" aria-pressed="false">B</button>
     </div>
+    ${scriptPanel(sheet,e)}
     <label>Voice take <select data-fs-line><option value="">No line</option>${tracks.join('')}</select></label>
     ${base?lineBooth(base):''}
     <div data-fs-empty-line>

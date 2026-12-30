@@ -69,7 +69,7 @@ function waveform({ peaks, playbackMs }, target, end) {
   </svg>`;
 }
 
-function reading(path, { review, scope, voices, canPin, canRender, recordings }, pick, end) {
+function reading(path, { review, scope, voices, canPin, canRender, recordings, stages }, pick, end) {
   const { id, takes, request } = review;
   const take = takes[pick];
   const href = path + '/' + id;
@@ -87,6 +87,10 @@ function reading(path, { review, scope, voices, canPin, canRender, recordings },
     <div class="audition-meta"><span>${deliveryLabel(review[pick])}</span>
       <button type="button" data-replay hidden>Restart ${pick}</button></div>
     ${recordings ? '' : `<details><summary>Use take ${pick}</summary>
+      ${canPin&&stages?.length?`<div class="audition-stages">
+        <p>Choose a stage, then place this line at the playhead.</p>
+        ${stages.map(v=>`<a href="${path.slice(0,path.indexOf('/content/voice/'))}/actors/${v.take}/stage/${v.id}#reading-${take.id}" target="_blank" rel="noopener">Take ${pick} on ${e(v.title)} · Scene ${v.number} ↗</a>`).join('')}
+      </div>`:''}
       ${canPin ? `<form method="post" action="${audio}/library"><button class="quiet">Pin ${pick} to Library</button>
         <span class="muted">Choose this MP3 when you add audio to a cut.</span></form>` : ''}
       ${reusable ? `<form method="post" action="${href}/reuse">${evidence}${scopeFields(scope)}
