@@ -134,18 +134,21 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       }
     }
     let plan=record?.plan??coverage(false,lead.data.light);
-    let panel='camera',team=null,start=null,standby=null,finishTest=null;
+    let panel='camera',team=null,start=null,standby=null,finishTest=null,actingTest=null;
     let match=null,recent=null,guest=null;
     let reference=id?shots.boardFor(p,id):null;
-    if(record&&query.has('finish')&&query.size===1+Number(query.has('discussion'))){
-      finishTest=store.stageDirection.finishes(p,query.get('finish'),query.get('discussion'));
-      if(finishTest.id!==id||finishTest.take!==take)throw new StudioError('Return to the saved frame for this comparison.',404);
-      finishTest.draft=studioWorkReview(store,p,finishTest.subject);
+    if(record&&(query.has('finish')||query.has('acting'))&&query.size===1+Number(query.has('discussion'))){
+      const acting=query.has('acting');
+      const trial=acting?store.stageDirection.acting(p,query.get('acting'),query.get('discussion')):
+        store.stageDirection.finishes(p,query.get('finish'),query.get('discussion'));
+      if(trial.id!==id||trial.take!==take)throw new StudioError('Return to the saved frame for this comparison.',404);
+      trial.draft=studioWorkReview(store,p,trial.subject);
       const scope=store.missions.scope(p),{runner}=tools;
       if(canConsultSpecialists(scope)&&typeof runner.validateTask==='function'&&
         (runner.specialistTextConfigured??runner.localTextConfigured)!==false)
-        finishTest.access={scope:scope.id,auto:scope.mode==='yolo',request:randomUUID()};
-      panel='look';
+        trial.access={scope:scope.id,auto:scope.mode==='yolo',request:randomUUID()};
+      if(acting){actingTest=trial;panel='voices';}
+      else{finishTest=trial;panel='look';}
     }else if(!take&&!id&&query.has('board')&&query.size===1+Number(query.has('match'))){
       const initial=shots.fromBoard(p,query.get('board'));
       plan=initial.plan;
@@ -218,7 +221,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     const locations=store.landscapes.history(p).rows.map(row=>store.landscapes.open(p,row.id));
     if(plan.site&&!locations.some(v=>v.id===plan.site.id))locations.unshift(store.landscapes.open(p,plan.site.id));
     const sites=locations.map(({id,title,version,data})=>({id,title,version,site:siteFor({id,data})}));
-    return page(response,render({project,lead,record,reference,source:sources(store,p,reference?.board),plan,panel,match,recent,guest,finishTest,
+    return page(response,render({project,lead,record,reference,source:sources(store,p,reference?.board),plan,panel,match,recent,guest,finishTest,actingTest,
       game:project.media==='game'&&libraryFiles&&tools.webBuilds&&levelReturn(store,p,record,levels.get(record?.plan.piece?.version)?.take),
       blender:record&&{source:cameraSource(p,record),native:!!tools.performanceExporter,media:sceneMaterials(record,undefined,true)},
       drafts:shots.rehearsals.list(p,id),
@@ -228,6 +231,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       voices:libraryFiles?shots.voices(p):[],
       plates:libraryFiles?store.motion.images(p).map(({id,title,label})=>({id,title,label})):[],
       look:store.looks.current(p),roles:store.actors.page(p),history:shots.history(p,lead.id,undefined,team?.team==='dubbing',team?.team==='scouting'),
+      actingHistory:record?.plan.sound?store.stageDirection.actingHistory(p,take,id):[],
       finishHistory:record?store.stageDirection.finishHistory(p,take,id):[],
       assignments:id?store.stageDirection.recent(p,take,id):[],chosen:id?store.stageDirection.chosen(p,take,id):null,
       printing:!!(filmPrinter?.ready&&filmPrinter.stage&&libraryFiles),

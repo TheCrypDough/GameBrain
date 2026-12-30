@@ -69,6 +69,7 @@
 .film-stage .fs-board .fs-board-text { padding:.5rem 0 }
 .film-stage .fs-board textarea { display:block; width:100%; margin:.4rem 0; font-size:1rem; min-width:0 }
 .ac.film-stage .fs-screen {
+  position:relative;
   display:grid; place-items:center; background:#080b0b; overflow:hidden; border-radius:9px;
 }
 .ac.film-stage canvas, .ac.film-stage canvas:active {
@@ -106,6 +107,12 @@
 .film-stage .fs-choices .fs-pair span,.film-stage .fs-choices small {display:block;color:#bfccc6;font-size:.82rem;font-weight:450;margin-top:4px}
 .film-stage [data-fs-finish-swatches] {display:block;height:6px;margin:8px 0;border-radius:4px}
 .film-stage [data-fs-finish-undo][hidden] {display:none}
+.film-stage .fs-rehearsal [data-fs-acting-pick] {padding:12px 0;border-top:1px solid #40635a}
+.film-stage .fs-rehearsal small {display:block;font-size:.86rem;line-height:1.5;color:#cad8cf}
+.film-stage .fs-rehearsal .fs-actions {display:flex;gap:6px;flex-wrap:wrap;margin-block:10px}
+.film-stage .fs-rehearsal [data-fs-apply-role=both] {background:#285042;border-color:#7dc5aa;color:#c0ffe6}
+.film-stage .fs-coach {border-top:1px solid #40635a;margin-top:12px}
+.film-stage .fs-coach select {margin-bottom:8px}
 .film-stage [data-fs-ask-why] {font-size:.87rem;line-height:1.4;margin-top:6px;color:#bbc9c0}
 .ac.film-stage .fs-choices fieldset {border:0;min-width:0;padding:0;margin:12px 0}
 .film-stage .fs-choices legend {color:#c5d6cd}
@@ -116,6 +123,16 @@
 .film-stage .fs-choices .fs-comments {border-block:1px solid #40635a;padding-bottom:8px}
 .film-stage .fs-choices .fs-comments details {border:0;margin:0}
 .film-stage .fs-choices .fs-comments summary {padding-block:12px}
+.ac.film-stage [data-fs-cast-view] {
+  min-height:40px;background:#162624;margin:2px 0;
+  color:#e2fff1;border:1px solid #b6e5cb9c;border-radius:8px;white-space:normal;max-width:90%;font-size:.85rem
+}
+.ac.film-stage [data-fs-cast-view][hidden] {display:none}
+.ac.film-stage .fs-rehearsal [data-fs-apply-role][aria-pressed=true] {background:#acf8d6;color:#14271d;border-color:#acf8d6}
+.ac.film-stage .fs-rehearsal [data-fs-acting-live] {color:#adfada;font-weight:600;line-height:1.5}
+@media(max-width:520px){
+  .ac.film-stage [data-fs-cast-view] {padding:4px 10px}
+}
 .ac.film-stage .fs-wall [data-fs-ask-color] {margin-top:9px}
 
 .ac.film-stage .fs-wall {
@@ -310,8 +327,9 @@
     position:sticky; top:0; z-index:2; max-height:34dvh; box-shadow:0 4px 9px #0a0b0a55;
   }
   .ac.film-stage .fs-screen canvas { max-height:34dvh }
+  .ac.film-stage .fs-screen:has([data-fs-cast-view]:not([hidden])) canvas { max-height:calc(34dvh - 44px) }
   .ac.film-stage .fs-edit { margin-bottom:16px }
-  .ac.film-stage .ac-desk :is(button,select,input,summary,a) { scroll-margin-top:36dvh }
+  .ac.film-stage .ac-desk :is(button,select,input,summary,a,#acting-team,#finish-team) { scroll-margin-top:36dvh }
 }
 @media(max-width:900px){.ac.film-stage .ac-desk { grid-template-columns:minmax(0,1fr); gap:18px } .ac.film-stage .ac-preview { position:static }}
 @media(max-width:520px){

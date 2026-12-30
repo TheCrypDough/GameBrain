@@ -628,6 +628,17 @@ Scrub to an important word and choose **Accent here**. Try the response at the s
 
 The accent follows the line when you move it. Trimming or muting preserves the acting. Check the warning if a gesture falls outside the cut. Save the scene before exporting. The movie and the playable scene share the same timing. Edited Studio actors carry a separate **Dialogue** animation in the Blender and Godot projects alongside their original movements.
 
+### Rehearse a line with the acting team
+
+Open the saved scene in **Film stage → Voices**. Choose a recording, open **Body language**, and scrub to a word or pause. Choose an intention such as **Hide the truth** or **Land a comic beat**. **Rehearse this frame** remembers this scene version, line, frame and intention.
+
+- Try the three built-in examples without sending a mission. The monitor opens on the full stage so both reactions are visible. Switch to **Show cut** to check what the audience will actually see. The rehearsal camera never changes the shot list, exported stills or movie.
+- **Ask the acting team** for independent suggestions from a Movement Director, Facial Animator, Dialogue Performance Director, Film Director, Animation Supervisor or Gameplay Animator. Each gets one question. The standard brief includes the intention, timing, staging and any saved gestures. It excludes names, dialogue, recordings, pictures and private notes. Select who to ask, review the questions, then submit using the project’s approval mode. Choose models through Canvas.
+- Use **Check for replies** when the mission completes. Each supported direction contains a movement, timing and a specific check. Ordinary text replies remain readable. A freeform answer never becomes an instruction to the rig.
+- Try a whole take or mix two suggestions. **Speaker only** and **Reaction only** keep the other part and the current timing when a direction is already set. **Fine-tune** adjusts the movement. **Try saved version** restores that line's original direction. Save a new scene to keep the result. Reopen the original for its discussion history.
+
+A proposal is a rehearsal idea based on settings. The specialist has not seen or heard the performance. Watch before keeping a change.
+
 ### Caption a performance
 
 After rendering a scene with dialogue, choose **Start rough cut → Captions**. Read the proposed lines in **Caption the filmed dialogue**. GameBrain follows complete local voice takes through cuts, repeats and reordering. A camera change within one continuous recording keeps the line together. Muted voices are left out.

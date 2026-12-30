@@ -355,5 +355,8 @@ export function voiceDesk({url,base,request,loading,el,all,state,seek,tab,change
       return {...info,side,actor:(side[0]==='a'?info.lead:info.partner).data.name};
     },
     keep:place});
-  return {...player,sync,entry:dialogue.entry,pending:booth.pending};
+  function selectLine(slot){
+    if(state().plan.sound?.[slot]){side=slot;sync();}
+  }
+  return {...player,sync,entry:dialogue.entry,pending:booth.pending,selectLine,selected:()=>side};
 }

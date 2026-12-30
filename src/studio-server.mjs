@@ -487,6 +487,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'figure/stage-review.mjs','figure/stage-options.mjs','figure/stage-effects.mjs','figure/stage-dialogue.mjs','figure/stage-design.mjs',
   'figure/stage-recorder.mjs','figure/stage-capture.mjs',
   'figure/stage-reading-client.mjs','figure/stage-arrange.mjs','figure/stage-acting.mjs','figure/stage-acting-client.mjs',
+  'figure/stage-invite-client.mjs','figure/stage-rehearsal-client.mjs',
   'figure/stage-cues.mjs','figure/stage-cue-client.mjs','figure/signals.mjs',
   'encounter/sounds.mjs','encounter/live-sound.mjs',
   'figure/speech-shapes.mjs','figure/stage-voice.mjs','figure/stage-listen.mjs','figure/stage-voice-client.mjs',

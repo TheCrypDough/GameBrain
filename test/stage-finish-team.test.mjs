@@ -14,7 +14,13 @@ import {createOpenBotTextBackend} from '../src/openbot-text-backend.mjs';
 import {createProductionRunner} from '../src/production-runner.mjs';
 import {specialistConsultant} from '../src/specialist-roster.mjs';
 import {studioLead} from '../src/lead-review.mjs';
-import {coverage} from '../src/figure/stage.mjs';
+import {createLibraryFiles} from '../src/library-files.mjs';
+import {waveBlob} from '../src/voice-wave.js';
+import {voiceFor} from '../src/figure/stage-voice.mjs';
+import {validBeat} from '../src/figure/stage-acting.mjs';
+import {actingTrial,actingReturn} from '../src/figure/stage-acting-review.mjs';
+import {actingExercise,actingPick,actingAsks,practiceTakes,intentions} from '../src/figure/stage-acting-exercise.mjs';
+import {coverage,wideRehearsal} from '../src/figure/stage.mjs';
 import {stageProfile,finishOnly} from '../src/figure/stage-style.mjs';
 import {finishTrial,finishReturn} from '../src/figure/stage-finish-review.mjs';
 import {startingLook} from '../src/look/profiles.mjs';
@@ -59,16 +65,19 @@ test('a comparison checks its source, two finishes, exact frame and original pro
   assert.ok(!(await page.text()).includes('<script>bad()'));
 });
 
-test('the art team discusses two finishes on a phone and returns to the pinned frame',
-  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:240000},async t=>{
-  const live=process.env.GAMEBRAIN_TEST_COLOR_OPENBOT;
-  const dir=await mkdtemp(join(tmpdir(),'gb-finish-'));
+async function stageTeam(t,live){
+  const dir=await mkdtemp(join(tmpdir(),'gb-stage-team-'));
   const host={},packets=[];
-  const {store,p,origin,accessKey}=await studio(t,{runner:host});
+  const libraryFiles=createLibraryFiles({storageDirectory:join(dir,'library')});
+  const {store,p,origin,accessKey,send,other}=await studio(t,{runner:host,libraryFiles});
   const {missions}=store;
   const roleBackend=live?createOllamaBackend({model:live}):{provider:'ollama',model:'fixture',
     async installedDigest(){return '3'.repeat(64)},
     async complete({format}){
+      if(format.properties.move){
+        const chosen=Object.fromEntries(Object.entries(format.properties).map(([key,f])=>[key,f.enum[packets.length%f.enum.length]]));
+        return {complete:true,message:{role:'assistant',content:JSON.stringify(chosen)}};
+      }
       const {side,basis,check}=format.properties;
       return {complete:true,message:{role:'assistant',content:JSON.stringify({side:side.enum[1],basis:basis.enum[0],check:check.enum[0]})}};
     }};
@@ -91,11 +100,6 @@ test('the art team discusses two finishes on a phone and returns to the pinned f
     const {tasks}=missions.details(p,turn);
     assert.deepEqual(tasks.map(r=>r.run_state),Array(count).fill('completed'),tasks.map(r=>r.last_error).join(' '));
   }
-  const plan={...coverage(true),title:'Secret performance',style:stageProfile('comic')};
-  const old=projectLook(store,p);
-  plan.shots[2].look={...finishOnly(stageProfile('project',old.active)),mix:40,texture:'hatch'};
-  const {take,id}=store.filmStage.firstScene(p,null,{plan,partner:'stand-in',id:uuid()});
-  const second=projectLook(store,p,old.base);
   const base=origin+'/studio/projects/'+p;
   const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
   t.after(()=>browser.close());
@@ -105,6 +109,18 @@ test('the art team discusses two finishes on a phone and returns to the pinned f
   page.setDefaultTimeout(10900);
   const at=k=>page.locator('[data-fs-'+k+']');
   await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  return {store,p,origin,base,send,other,libraryFiles,packets,accept,page,errors,at};
+}
+
+test('the art team discusses two finishes on a phone and returns to the pinned frame',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:240000},async t=>{
+  const live=process.env.GAMEBRAIN_TEST_COLOR_OPENBOT;
+  const {store,p,base,packets,accept,page,errors,at}=await stageTeam(t,live);
+  const plan={...coverage(true),title:'Secret performance',style:stageProfile('comic')};
+  const old=projectLook(store,p);
+  plan.shots[2].look={...finishOnly(stageProfile('project',old.active)),mix:40,texture:'hatch'};
+  const {take,id}=store.filmStage.firstScene(p,null,{plan,partner:'stand-in',id:uuid()});
+  const second=projectLook(store,p,old.base);
   await page.goto(base+'/actors/'+take+'/stage/'+id);
   await at('tab="look"').tap();
   await at('time').fill('40');
@@ -199,4 +215,135 @@ test('an unsaved edit keeps its own frame, art discussion draft and untouched or
   assert.equal(await at('time').inputValue(),'84');
   assert.deepEqual(store.stageDirection.finishHistory(p,take,test.id),[]);
   assert.equal(await at('finish-try="B"').isEnabled(),true);
+});
+
+test('a wide rehearsal preserves inherited, original and custom shot colors without moving a cut',()=>{
+  const plan={...coverage(true),style:stageProfile('comic')};
+  plan.shots[1].look=null;
+  plan.shots[2].look=finishOnly(stageProfile('neon'));
+  const before=structuredClone(plan),wide=wideRehearsal(plan);
+  assert.ok(!Object.hasOwn(wide.shots[0],'look'));
+  assert.equal(wide.shots[1].look,null);
+  assert.deepEqual(wide.shots[2].look,plan.shots[2].look);
+  assert.deepEqual(wide.shots.map(s=>s.frames),plan.shots.map(s=>s.frames));
+  assert.ok(wide.shots.every(s=>s.view==='stage'&&s.size==='full'));
+  assert.deepEqual(plan,before);
+});
+
+test('acting choices respect the intent, the voice slot and time left for a reaction',()=>{
+  const input={intent:'reveal',speaker:true,listener:true,room:1};
+  for(const role of Object.keys(actingAsks)){
+    const ex=actingExercise(role,input);
+    assert.deepEqual(ex.format.properties.delay.enum,['0']);
+    const proposal={move:'meet',reply:'recoil',dynamic:'quick',delay:'0',check:ex.format.properties.check.enum[0]};
+    const body=ex.read(JSON.stringify(proposal));
+    const pick=actingPick({testRole:role,body},input);
+    assert.deepEqual(pick.beat,{speaker:'meet',listener:'recoil',lag:0,power:82,span:16});
+    assert.ok(!actingPick({testRole:role,body:body+' Extra'},input));
+    assert.ok(!actingPick({testRole:role,body},{...input,listener:false}));
+    assert.ok(!ex.read(JSON.stringify({...proposal,move:'other'})));
+  }
+  for(const intent of Object.keys(intentions))for(const flags of [[true,false],[false,true],[true,true]]){
+    const choices=practiceTakes({...input,intent,speaker:flags[0],listener:flags[1]});
+    assert.equal(choices.length,3);
+    for(const {beat} of choices)assert.ok(validBeat({...beat,offset:0}));
+  }
+});
+
+test('the acting team rehearses one saved line, combines two opinions and preserves the original on a phone',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:240000},async t=>{
+  const live=process.env.GAMEBRAIN_TEST_ACTING_OPENBOT;
+  const {store,p,other,send,base,libraryFiles,packets,accept,page,errors,at}=await stageTeam(t,live);
+  const bytes=Buffer.from(await waveBlob(Int16Array.from({length:48000},(_,i)=>Math.round(Math.sin(i*.039)*3000)),48000).arrayBuffer());
+  const [pin]=await libraryFiles.retainGeneratedSet([{filename:'hidden-voice.wav',bytes}],
+    ([file])=>[store.library.save(null,{title:'Private voice',label:'Private label',rights:'Synthetic test'},file)]);
+  store.library.pin(p,pin.assetId,pin.versionId);
+  const line=at=>voiceFor(pin.versionId,at);
+  const plan={...coverage(true),title:'Hidden job',sound:{b:line(0),b2:line(28)}};
+  const {take,id}=store.filmStage.firstScene(p,null,{plan,partner:'stand-in',id:uuid()});
+  const path=base+'/actors/'+take+'/stage/'+id;
+  await page.goto(path);
+  await page.locator('[data-film-stage]:not([inert])').waitFor();
+  await at('tab="voices"').tap();
+  await at('speaker="b"').tap();
+  await at('performances').selectOption('b2');
+  await at('time').fill('40');
+  await at('acting').locator('summary').tap();
+  await at('intention').selectOption('conceal');
+  await at('rehearse').tap();
+  await page.locator('[data-film-stage]:not([inert]) [data-fs-acting-send]').waitFor();
+  const subject=new URL(page.url()).searchParams.get('acting');
+  const work=studioWorkReview(store,p,subject);
+  assert.deepEqual(actingTrial(subject),{take,id,frame:39,slot:'b2',intent:'conceal'});
+  assert.throws(()=>studioWorkReview(store,other,subject));
+  for(const bad of [subject+'.other',subject.replace('b2.39.','b3.39.'),subject.replace('.39.','.999.'),subject.replace('conceal','unknown')])
+    assert.throws(()=>studioWorkReview(store,p,bad));
+  const local='/studio/projects/'+p+actingReturn(subject);
+  assert.equal((await send(local,undefined,false)).status,303);
+  assert.equal((await send(local.replace('#','&discussion=mission.'+uuid()+'#'))).status,404);
+  assert.equal(await at('performances').inputValue(),'b2');
+  assert.equal(await at('time').inputValue(),'40');
+  assert.equal(await at('acting-seat').count(),6);
+  const pixels=()=>at('view').evaluate(c=>c.toDataURL());
+  const both=await pixels();
+  const display=await at('view').boundingBox();
+  assert.ok((await at('cast-view').boundingBox()).y>=display.y+display.height-1,'Show cut stays clear of the actors');
+  await at('cast-view').tap();
+  assert.notEqual(await pixels(),both);
+  await at('cast-view').tap();
+  assert.equal(await pixels(),both);
+  const starting=at('practice').locator('[data-fs-apply-role="both"]');
+  assert.equal(await starting.count(),3);
+  await starting.nth(0).tap();
+  assert.ok(await at('acting-send').isDisabled());
+  assert.equal(await at('beat-speaker').inputValue(),'hesitate');
+  await at('original-acting').tap();
+  assert.ok(await at('save').isDisabled());
+  assert.equal(packets.length,0);
+  await at('acting-send').tap();
+  const links=at('acting-sent').locator('a');
+  await links.first().waitFor();
+  const mission=(await links.first().getAttribute('href')).split('/').at(-1);
+  assert.equal(packets.length,0);
+  await accept(mission,6);
+  const replies=store.stageDirection.acting(p,subject,'mission.'+mission).post.replies;
+  assert.equal(replies.length,6);
+  for(const r of replies){
+    assert.ok(r.pick,r.body);
+    if(live)console.log(r.author+' · '+r.pick.title+' · '+r.pick.detail);
+  }
+  for(const prompt of packets){
+    assert.equal(Object.values(work.parts.asks).filter(q=>prompt.includes(q)).length,1);
+    for(const secret of [p,take,id,pin.versionId,plan.title,'Private voice','Private label','hidden-voice.wav',subject])
+      assert.ok(!prompt.includes(secret));
+  }
+  assert.ok(packets.length>=6);
+  const canvas=await (await send('/studio/projects/'+p+'/canvas')).text();
+  assert.ok(canvas.includes('acting='+subject));
+  await links.last().tap();
+  await page.locator('[data-film-stage]:not([inert]) [data-fs-acting-reply]').first().waitFor();
+  const one=at('acting-reply').first(),two=at('acting-reply').nth(1);
+  await one.locator('summary').tap();
+  assert.ok(await one.locator('[data-fs-acting-pick]').evaluate(el=>el.scrollHeight<=el.clientHeight+1));
+  await one.locator('[data-fs-apply-role="both"]').tap();
+  await two.locator('summary').tap();
+  await two.locator('[data-fs-apply-role="listener"]').tap();
+  assert.equal(await at('beat-speaker').inputValue(),replies[0].pick.beat.speaker);
+  assert.equal(await at('beat-listener').inputValue(),replies[1].pick.beat.listener);
+  assert.equal(await two.locator('[data-fs-apply-role="listener"]').getAttribute('aria-pressed'),'true');
+  assert.ok((await at('acting-live').textContent()).includes('B · '));
+  await at('edit-acting').tap();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await at('line-unit="at"').fill('23');
+  assert.ok(await at('original-acting').isDisabled());
+  await at('undo').tap();
+  const before=page.url();
+  await at('save').tap();
+  await page.waitForURL(u=>u.href!==before);
+  const copy=store.filmStage.open(p,take,page.url().split('/').at(-1)).plan;
+  assert.deepEqual(copy.sound.b2.beat,{...replies[0].pick.beat,listener:replies[1].pick.beat.listener,offset:11});
+  assert.deepEqual(copy.sound.b,plan.sound.b);
+  assert.deepEqual(store.filmStage.open(p,take,id).plan,plan);
+  assert.equal(store.stageDirection.actingHistory(p,take,id).length,1);
+  assert.deepEqual(errors,[]);
 });
