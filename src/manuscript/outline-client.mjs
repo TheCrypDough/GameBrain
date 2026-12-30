@@ -14,7 +14,13 @@ const versions=new Map(catalog.flat().map(v=>[v.id,v]));
 const list=get('list'),needs=get('needs'),revision=get('revision'),status=get('status');
 const savedKeys=new Set(current?.steps.map(s=>s.key));
 const blank=()=>({key:requestId(),title:'',detail:'',revision:null,needs:null});
-let steps=current?.steps??[blank()],index=0,dirty=false,sending=false,previous;
+let steps=current?.steps??[blank()],index=0,dirty=false,sending=false,previous,trial;
+function offerLink(){
+  const match=trial&&field('medium').value===current.medium&&trial.keys.every((key,i)=>steps[trial.start+i]?.key===key);
+  get('credit').hidden=!match;
+  if(match)get('by').textContent='Keep a link to '+trial.reader+' for beats '+(trial.start+1)+'–'+(trial.start+trial.keys.length);
+  return match&&get('link').checked?{mission:trial.mission,seat:trial.seat}:undefined;
+}
 const active=()=>steps[index];
 coachMoment(panel,()=>{
   const first=steps.findIndex(step=>step.key===active().needs);
@@ -132,6 +138,7 @@ function focusStep(i,focus=false){
     list.scrollTop=row.offsetTop-8;
 }
 function draw(){
+  offerLink();
   const flags=checkOrder(steps,links,field('medium').value);
   const diff=compare&&compareOrder(steps,compare.steps,catalog);
   const prior=diff?.changes.get(active().key);
@@ -215,7 +222,7 @@ if(revision)revision.onchange=()=>{
 };
 
 function remember(message){
-  previous={steps:steps.slice(),index};
+  previous={steps:steps.slice(),index,trial,link:get('link').checked};
   get('undo').textContent=message;
   edit();
 }
@@ -264,6 +271,8 @@ get('undo').onclick=()=>{
   if(steps.some(s=>!retained.has(s.key)&&(s.title||s.detail||s.revision))&&
      !window.confirm('Remove the inserted beats and their unsaved text?'))return;
   steps=original;
+  trial=previous.trial;
+  get('link').checked=previous.link;
   previous=null;
   edit();
   focusStep(to,true);
@@ -295,7 +304,8 @@ form.onsubmit=async event=>{
     status.textContent='Give beat '+(unnamed+1)+' a title or remove it.';
     return;
   }
-  const data=JSON.stringify({id:next,parent:current?.id??null,fork:event.submitter?.value==='fork',
+  const reading=offerLink();
+  const data=JSON.stringify({id:next,reading,parent:current?.id??null,fork:event.submitter?.value==='fork',
     title:field('title').value,medium:field('medium').value,note:field('note').value,steps});
   sending=get('edit').disabled=true;
   status.textContent='Saving this order…';
@@ -303,6 +313,7 @@ form.onsubmit=async event=>{
     const r=await fetch(url,{method:'POST',body:new URLSearchParams({data}),headers:{Accept:'application/json'}});
     if(!r.ok){
       status.textContent=r.status===409?'Another version was saved. Keep your work as an alternative.':
+        reading?'Check your reader and chapter links. You can also save without the link to the reader.':
         'Check the title and selected chapters, and make sure you are signed in.';
       return;
     }
@@ -321,7 +332,7 @@ focusStep(Math.max(0,requested));
 if(requested>=0)get('title').scrollIntoView({block:'center'});
 if(current&&current.steps.length>1){
   const reference=structuredClone(current.steps);
-  function apply(start,indices){
+  function apply(start,indices,pin){
     if(sending)return 'Wait for this save to finish.';
     const original=reference.slice(start,start+indices.length);
     const shown=steps.slice(start,start+indices.length);
@@ -330,12 +341,14 @@ if(current&&current.steps.length>1){
       original.some(row=>JSON.stringify(byKey.get(row.key))!==JSON.stringify(row)))
       return 'The sequence has changed in your draft. Save those edits or open the original version separately to try a different order.';
     const selected=indices.map(i=>byKey.get(original[i].key));
-    if(selected.every((row,i)=>row.key===shown[i].key))return 'This order is already in your draft.';
-    remember('Undo team order');
+    const unchanged=selected.every((row,i)=>row.key===shown[i].key);
+    remember(unchanged?'Undo proposal link':'Undo team order');
+    trial={...pin,start,keys:selected.map(row=>row.key)};
+    get('link').checked=true;
     steps.splice(start,selected.length,...selected);
     focusStep(start,true);
     get('list').scrollIntoView({block:'center'});
-    status.textContent='Trying a team proposal. Check the setups, undo the move or save an alternative.';
+    status.textContent=unchanged?'This order already matches. You can keep a private link to this reader on save.':'Trying a team proposal. Check the setups, undo the move or save an alternative.';
     return 'Tried in your draft. No changes saved.';
   }
   writingDesk(panel,[],null,null,{selectRange,orderCard,apply});

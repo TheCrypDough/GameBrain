@@ -15,7 +15,7 @@ export async function serveOutlines(p,project,root,base,tools){
     let input;
     try{input=JSON.parse(data);}catch{wrong();}
     check();
-    const saved=outlines.save(p,input);
+    const saved=outlines.save(p,input,store.missions.writerRoom.linkOrder);
     return reply(response,{path:url+'?plan='+saved});
   }
   if(request.method!=='GET')throw new StudioError('Open a saved outline.',405);
@@ -33,8 +33,9 @@ export async function serveOutlines(p,project,root,base,tools){
   });
   const options={next:randomUUID(),limit:maxChapters,url,links,catalog:book.catalog(p)};
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
+  const reading=current?.parent&&outlines.reading(p,id);
   const readers=current?.steps.length>1?writerChoices(p,current.id,'order',tools):null;
-  return page(response,render({root,base,project,outline:{current,compare,options,readers,versions:outlines.shelf(p)}}));
+  return page(response,render({root,base,project,outline:{current,compare,options,readers,reading,versions:outlines.shelf(p)}}));
 }
 
 export function outlineReading(book,p,id){

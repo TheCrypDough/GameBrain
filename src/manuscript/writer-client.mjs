@@ -189,7 +189,7 @@ export function writingDesk(desk,sources,append,replace,sequence){
         element('h3',row.name),element('small',row.route,'mw-model'));
       if(row.words){
         for(const warning of row.checks??[])card.append(element('p',warning,'mw-check'));
-        if(sequence)sequence.orderCard(card,row.words,review,sequence.apply);
+        if(sequence)sequence.orderCard(card,row.words,review,sequence.apply,i);
         for(const [field,text] of Object.entries(row.words)){
           if(sequence&&(field==='order'||field==='focus'))continue;
           const writer=field.startsWith('quote')&&rows[Number(field.slice(5))]?.name;
@@ -362,8 +362,18 @@ export function writingDesk(desk,sources,append,replace,sequence){
   room.addEventListener('toggle',arm);
   document.addEventListener('visibilitychange',arm);
   window.addEventListener('pagehide',()=>clearTimeout(timer));
-  const open=/^#writing-room=([a-f0-9-]{36})$/u.exec(location.hash);
-  if(open){room.open=true;void request(open[1]);}
+  const open=/^#writing-room=([a-f0-9-]{36})(?:\/([0-4]))?$/u.exec(location.hash);
+  if(open){
+    room.open=true;
+    void request(open[1]).then(()=>{
+      if(!sequence||!open[2]||active!==open[1])return;
+      const card=ui('replies').children[Number(open[2])];
+      if(!card)return;
+      card.focus({preventScroll:true});
+      card.scrollIntoView({block:'start'});
+      window.history.replaceState(null,'',location.pathname+location.search+open[0]);
+    });
+  }
   else if(sequence&&location.hash==='#writing-room')room.open=true;
   else if(replace){
     const range=/^#words-(\d{1,5})-(\d{1,5})$/u.exec(location.hash);

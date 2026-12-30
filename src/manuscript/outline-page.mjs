@@ -3,7 +3,7 @@ import {media} from './continuity.mjs';
 
 const title=(item,e)=>e(item.title)+' · v'+item.version+' · '+media[item.medium];
 export function outlinePage({outline,base,root,project},e){
-  const {current,compare,options,versions}=outline;
+  const {current,compare,options,versions,reading}=outline;
   const {url,catalog}=options;
   const saved=current&&current.id===current.latest;
   const selected=current?.steps.filter(x=>x.revision).length;
@@ -36,6 +36,8 @@ export function outlinePage({outline,base,root,project},e){
     <h1>${current?e(current.title):'What happens first?'}</h1>
     <p>${current?`Version ${current.version} · ${media[current.medium]}. Editing keeps the original. Only you decide what belongs in the story.`:
       'Build an order from short story beats, saved chapters or both. Start with a moment that changes something.'}</p>
+    ${reading?`<p class="ol-attribution">Beats ${reading.first}–${reading.first+reading.count-1} follow the order suggested by ${e(reading.reader)}.
+      <a data-ol-discussion href="${url}?plan=${current.parent}#writing-room=${reading.mission}/${reading.seat}" target="_blank" rel="noopener">Read that proposal ↗</a></p>`:''}
     ${current&&!saved?`<p class="ol-alert">Earlier version · <a href="${url}?plan=${current.latest}">Open the latest</a> or keep your edits as an alternative.</p>`:''}
     ${compare?`<section class="ol-compare"><span>Comparing with ${name(compare)}</span><div data-ol-counts></div>
       <details><summary>Read that outline</summary>
@@ -81,6 +83,10 @@ export function outlinePage({outline,base,root,project},e){
           </div>
         </div>
         <div data-ol-flags></div>
+        <div class="ol-attribution" data-ol-credit hidden>
+          <label><input type="checkbox" data-ol-link> <span data-ol-by></span></label>
+          <small>This private link covers the order only. Your wording and chapter decisions stay yours.</small>
+        </div>
         <details class="ol-reason"${current?.note?' open':''}><summary>Private reasoning</summary>
           <label>Why try this version?<textarea name="note" rows="3" maxlength="1800" dir="auto">${e(current?.note??'')}</textarea></label>
         </details>

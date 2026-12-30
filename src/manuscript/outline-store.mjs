@@ -16,6 +16,18 @@ export const outlineSchema=`
   PRAGMA user_version=236;
 `;
 
+// A link records the chosen order only. The author can revise every word.
+export const outlineReadingSchema=`
+  CREATE TABLE IF NOT EXISTS story_outline_reading (
+    outline TEXT PRIMARY KEY REFERENCES story_outline(id),
+    mission TEXT NOT NULL REFERENCES mission(id),
+    task TEXT NOT NULL REFERENCES mission_task(id),
+    seat INTEGER NOT NULL CHECK(seat BETWEEN 0 AND 4)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS outline_source_task ON story_outline_reading(task);
+  PRAGMA user_version=254;
+`;
+
 function ensure(ok,message='Check the outline fields.',status=400){
   if(!ok)throw new StudioError(message,status);
 }
@@ -42,8 +54,21 @@ export function createOutlines(db,write){
     ensure(row,'Open an outline in this project.',404);
     return {...row,steps:JSON.parse(row.steps),latest:latest.get(p,row.thread).id};
   }
-  function save(p,input){
-    fields(input,['id','parent','fork','title','medium','note','steps']);
+  const origin=db.prepare(`SELECT r.mission,r.seat,r.task,t.specialist AS reader,
+      (t.input ->> '$.writerRoom.start')+1 AS first,t.input ->> '$.writerRoom.count' AS count
+    FROM story_outline_reading r JOIN story_outline s ON s.id=r.outline
+    JOIN mission m ON m.id=r.mission AND m.project_id=s.project
+    JOIN mission_task t ON t.id=r.task JOIN mission a ON a.id=t.mission_id AND a.project_id=s.project
+    WHERE s.project=? AND s.id=? AND t.input ->> '$.writerRoom.first'=s.parent`);
+  function save(p,input,verify){
+    const linked=input&&Object.hasOwn(input,'reading');
+    fields(input,['id','parent','fork','title','medium','note','steps',...(linked?['reading']:[])]);
+    if(linked){
+      fields(input.reading,['mission','seat']);
+      const {seat,mission}=input.reading;
+      ensure(typeof verify==='function'&&input.parent&&uuid(mission)&&Number.isSafeInteger(seat)&&seat>=0&&seat<=4,
+        'Choose a reply from this original outline.');
+    }
     const {id,parent,fork,medium,steps}=input;
     ensure(uuid(id)&&(parent===null||uuid(parent))&&typeof fork==='boolean'&&(!fork||parent!==null));
     ensure(typeof medium==='string'&&Object.hasOwn(media,medium));
@@ -63,12 +88,15 @@ export function createOutlines(db,write){
     const transact=operation=>db.isTransaction?operation():write(operation);
     return transact(()=>{
       const before=parent&&open(p,parent);
+      const credit=linked?verify(p,before,input.reading,prepared,medium):null;
       const thread=!before||fork?id:before.thread;
       const version=!before||fork?1:before.version+1;
       const row={id,parent,thread,version,title,medium,note,steps:JSON.stringify(prepared)};
       const prior=db.prepare('SELECT * FROM story_outline WHERE id=?').get(id);
       if(prior){
-        ensure(prior.project===p&&Object.entries(row).every(([key,value])=>prior[key]===value),
+        const receipt=origin.get(p,id);
+        const same=credit?receipt?.mission===credit.mission&&receipt.task===credit.task&&receipt.seat===credit.seat:!receipt;
+        ensure(same&&prior.project===p&&Object.entries(row).every(([key,value])=>prior[key]===value),
           'This save was already used. Reload the outline.',409);
         return id;
       }
@@ -81,8 +109,10 @@ export function createOutlines(db,write){
       }
       db.prepare('INSERT INTO story_outline(id,project,thread,version,parent,title,medium,note,steps,created) VALUES (?,?,?,?,?,?,?,?,?,?)')
         .run(id,p,thread,version,parent,title,medium,note,row.steps,new Date().toISOString());
+      if(credit)db.prepare('INSERT INTO story_outline_reading(outline,mission,task,seat) VALUES (?,?,?,?)')
+        .run(id,credit.mission,credit.task,credit.seat);
       return id;
     });
   }
-  return {open,save,shelf:p=>shelf.all(p)};
+  return {open,save,reading:(p,id)=>origin.get(p,id),shelf:p=>shelf.all(p)};
 }

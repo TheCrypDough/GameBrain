@@ -6157,6 +6157,10 @@ Two to four readers work independently. Try character motivation, continuity and
 
 **Try this order** changes the local arrangement only. Linked chapter versions, descriptions and setup links move with their beat. **Undo team order** reverses the last trial. If the section changed while the team worked, your edits are protected. Save a separate alternative to compare later. Reopen the discussion on the original outline version. Use the latest version for a new invitation. An approval to consult readers never approves a chapter, changes canon or starts an adaptation.
 
+**Keep a link** is checked when you try a proposal. Clear it to save without a credit. Editing the description is fine. Changing the order of those beats, shifting them out of the reviewed positions or changing the medium removes the link from the save. Undoing the move can bring it back. Choose **Read that proposal** on the saved outline to reopen the reader’s exact answer in the original discussion. This sends no new request. The private link belongs to this version only and stays out of your reading copy.
+
+Schema 254 adds a table for these links. Earlier outlines keep their existing order with no inferred credit. Before opening an existing Studio in the new build, back up the database and its matching managed assets together. For rollback, restore the earlier pair with the earlier build.
+
 ### Compare and combine drafts
 
 Open any saved chapter and choose **Compare drafts**. If you have only one version, choose **Make another draft**. Use **Choose another pair** to pick an older version or another chapter in this project. Open the pair to see both sources. Save any work in progress before switching pairs.

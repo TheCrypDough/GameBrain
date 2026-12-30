@@ -53,6 +53,12 @@
 }
 
 .ms.ol .md-writers { --source:#b5d9d0; margin:.7rem 0 1rem; overflow-wrap:anywhere }
+.ms.ol .ol-attribution { margin:.9rem 0; padding:.6rem 0 .6rem 1rem; border-left:2px solid var(--source) }
+.ms.ol .ol-attribution[hidden] { display:none }
+.ms.ol .ol-attribution label { display:flex; gap:.6rem; align-items:center; min-height:44px; color:inherit }
+.ms.ol .ol-attribution input { width:20px; height:20px; min-height:0; flex:none; accent-color:var(--accent) }
+.ms.ol .ol-attribution small { display:block; line-height:1.5 }
+.ms.ol .ol-attribution a { display:inline-block; margin-inline-start:.4rem }
 .ms.ol .md-writers>summary { padding:8px 0; cursor:pointer }
 .ms.ol .md-writers input[type=checkbox] { width:19px; height:19px; min-height:0; flex:none; margin:1px 0 0; accent-color:var(--accent) }
 .ms.ol .md-writers .ol-include { display:flex; gap:10px; align-items:center; min-height:44px }
