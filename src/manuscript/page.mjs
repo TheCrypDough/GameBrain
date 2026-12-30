@@ -1,4 +1,5 @@
 import {chapterLimit} from './store.mjs';
+import {draftDesk,draftHistory} from './draft-page.mjs';
 import {sceneFields} from '../story-lab/scene.mjs';
 import {readingPage} from './reading-page.mjs';
 import {crewPanel} from './crew-page.mjs';
@@ -207,6 +208,7 @@ function read(view,e){
       <h1>${e(c.title)}</h1>
       <div class="ms-line">
         <a href="${base}/${latest?c.id+'/edit':c.latest}">${latest?'Revise chapter':'Open latest draft'}</a>
+        <a href="${base}/${c.id}/drafts">Compare drafts</a>
         ${view.hasPitch?`<a href="${root}/idea">Open team discussion</a>`:
           `<a data-plan-book href="${base}/${c.id}/pitch">Plan with the team</a>`}
         ${approved?'<a href="#adapt">Adapt a passage</a>':''}
@@ -215,6 +217,7 @@ function read(view,e){
       </div>
       <label class="ms-reader">Chapter text<textarea class="ms-text" readonly rows="14" data-body>
 ${e(c.body)}</textarea></label>
+      ${draftHistory(base,view.combined,e)}
     </section>
     <div id="adapt">
       ${!approved?`<h2>Film and game</h2>${decision(view)}`:''}
@@ -229,6 +232,7 @@ ${e(c.body)}</textarea></label>
 }
 
 export function manuscriptContent(view,e){
+  if(view.drafts)return draftDesk(view,e);
   if(view.pitch)return pitchPage(view,e);
   if(view.starting)return `<div class="ms ms-first" data-manuscript>
     <nav aria-label="Manuscript navigation"><a href="/studio">← Studio</a></nav>

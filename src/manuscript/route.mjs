@@ -15,7 +15,7 @@ import {comparePassage} from './compare.mjs';
 import {tourMiniature} from '../first-hour.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|impact|pitch))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
+export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|impact|pitch|drafts))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
 const passageFormFields=['id','decision','start','end'];
 
 // Keep the approved chapter and its editable text independent of the pitch.
@@ -84,6 +84,22 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     return redirect(response,'/studio/projects/'+book.start(input)+'/manuscript/'+input.id);
   }
   const project=store.project(p);
+  if(op==='drafts'){
+    if(get){
+      if(query.size&&(query.size!==1||!query.has('with')))throw new StudioError('Choose one other draft.');
+      const first=book.open(p,revision),other=query.has('with')?query.get('with'):first.history.find(row=>row.id!==revision)?.id;
+      if(other===revision)throw new StudioError('Choose two different drafts.');
+      const second=other===undefined?null:book.open(p,other);
+      response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
+      return page(response,render({base,root,project,drafts:{first,second,choices:book.catalog(p)},next:randomUUID()}));
+    }
+    if(request.method!=='POST')throw new StudioError('Open the drafts to compare them.',405);
+    if(query.size)throw new StudioError('Save from the comparison.');
+    const fields=await formData(request,chapterLimit*9+14000,['id','second','parent','title','body','reason']);
+    check();
+    const result=book.combine(p,{...fields,first:revision,parent:fields.parent||null});
+    return redirect(response,base+'/'+result.id);
+  }
   if(blank==='map'){
     if(!get)throw new StudioError('Open the chapter map to review your adaptations.',405);
     return page(response,render({project,root,base,chapterMap:book.chapterMap(p,query)}));
@@ -154,6 +170,7 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     const rule=plan?.outputs.some(row=>row.kind==='book')?sharedRule(plan):null;
     return page(response,render({base,root,project,items,chapter,edit:!chapter||op==='edit',prior,rule,offer,crewId,
       affected:!op?affectedWork(book,p,chapter):null,
+      combined:chapter&&!op?book.comparison(p,revision):null,
       hasPitch:!!store.studioIdea(p),
       film,rework,previousFilm:earlier,selection,films:chapter&&!op?store.chapterFilms.list(p,revision):[],
       lines:!chapter||op==='edit'?proposedLines(store,p):null,

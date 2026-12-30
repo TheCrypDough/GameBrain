@@ -1,0 +1,39 @@
+.ms.md-desk { max-width:76rem; margin:auto; padding-block:1rem 5rem }
+.md-desk nav { margin-bottom:.5rem }
+.md-desk h1 { font-size:clamp(1.8rem,3.6vw,2.8rem); margin:0; letter-spacing:-.04em }
+.md-desk .md-heading .ms-kicker { margin:0 }
+.md-desk .md-choose { margin:.25rem 0; padding:0; border:0; background:none }
+.md-desk .md-pick { display:flex; flex-wrap:wrap; align-items:end; gap:.75rem; border-bottom:1px solid var(--rule); padding-bottom:1rem }
+.md-desk .md-pick label { flex:1 1 20rem }
+.md-desk .md-pick a { align-content:center }
+.md-desk .md-pair,.md-desk .md-target { display:grid; grid-template-columns:1fr 1fr; gap:clamp(1rem,2.2vw,2.4rem) }
+.md-desk :is(.md-source,.md-write) { display:grid; gap:.65rem; align-content:start; background:none; margin:0;padding:0; border:0 }
+.md-desk .md-source { grid-template-rows:auto 1fr auto }
+.md-desk .md-source .ms-line { gap:.25rem .75rem }
+.md-desk .md-source a { color:var(--source);overflow-wrap:anywhere }
+.md-desk .md-source input,.md-desk select { width:100%;text-overflow:ellipsis }
+.md-desk .md-letter { color:var(--accent); font:600 1.15rem/1 var(--mono) }
+.md-desk .md-source small { margin-inline-start:auto }
+.md-desk .md-source .ms-text { height:clamp(10rem,23vh,19rem); background:#171a19 }
+.md-desk .md-diff { margin:0 0 .65rem; gap:.5rem; border-top:1px solid var(--rule); padding-top:.75rem }
+.md-desk .md-diff a { margin-inline-start:.35rem }
+.md-desk .md-source textarea.ms-text.md-short { height:7.8rem; min-height:6rem; padding:.85rem 1rem }
+.md-desk .md-diff small { color:var(--source);margin-inline-start:auto }
+.md-desk .md-write { padding-top:1.1rem; margin-top:1.25rem; border-top:1px solid var(--rule) }
+.md-desk .md-write h2 { margin:0; font-size:1.45rem }
+.md-desk .md-write p { max-width:100%; margin:0 }
+.md-desk .md-write .ms-text { height:clamp(11rem,25vh,20rem) }
+.md-desk .md-note { margin-block:.25rem .8rem }
+.md-desk .md-note p { margin-bottom:.6rem }
+.md-desk .md-empty { margin-top:1rem }
+.ms .md-history { margin:.5rem 0; overflow-wrap:anywhere }
+@media (max-width:43rem) {
+  .md-desk .md-pair,.md-desk .md-target { grid-template-columns:1fr }
+  .md-desk .md-source textarea.ms-text { height:9rem; min-height:7rem }
+  .md-desk .md-source textarea.ms-text.md-short { height:6rem }
+  .md-desk .md-source .ms-line { gap:.25rem .6rem }
+  .md-desk .md-source { gap:.2rem }
+  .md-desk .md-source small { margin-inline:0 3.25rem }
+  .md-desk .md-diff button { padding-inline:.65rem }
+  .md-desk .md-diff small { margin-inline-start:0 }
+}
