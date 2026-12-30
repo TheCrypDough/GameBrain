@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {endingIds} from '../story-lab/endings.mjs';
 import {discussionFor} from '../story-lab/scene-discussion.mjs';
+import {stageOpening} from '../screenplay/stage-cut.mjs';
 import {filmClock,filmMark} from '../director/clock.mjs';
 import {clipPlan,effectPlan,audioChoices} from './reel-clip.mjs';
 
@@ -154,7 +155,7 @@ export function createChapterReels(db,write,boards,films,library,images,filmScor
     // the opening. Only the selected part of the opening can be trimmed.
     return opening(p,null,{board:row.board,version,frame:row.frames-1});
   }
-  function opening(p,passage,cut){
+  function opening(p,passage,cut,take){
     const {board,version,frame}=cut;
     const ids=endingIds(cut);
     const origin=films.origin(p,board,1);
@@ -164,6 +165,11 @@ export function createChapterReels(db,write,boards,films,library,images,filmScor
     if(origin.standalone){
       if(passage!==null)changed();
     }else if(!passage||['revision','decision','start','end'].some(k=>passage[k]!==origin[k]))changed();
+    const stage=stageOpening(db,p,take,cut);
+    if(stage){
+      if(origin.changed)changed();
+      return {...stage,...(ids.length&&{endings:ids.map(id=>completeFilm(p,id))})};
+    }
     const {film,job}=verified(p,board,version);
     const {frames,format}=job.plan;
     const mark=filmMark(origin.frames,frame);

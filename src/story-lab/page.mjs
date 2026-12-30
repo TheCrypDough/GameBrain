@@ -55,9 +55,15 @@ export function stage(onLocation=false,sharedControls=false){
   </section>`;
 }
 
-function scriptInfo({scriptOrigin:s,project}){
+function scriptInfo({scriptOrigin:s,project,stages=[]},e){
   if(!s)return '';
-  return `<p data-script-origin><a href="${scriptHref('/studio/projects/'+project.id,s)}">Adapted from screenplay v${s.version} · Scene ${s.position+1} · Characters ${s.start+1}–${s.end}</a>${s.current?'':' · Earlier production choice'}</p>`;
+  const cuts=stages.length?`<details data-play-stages>
+    <summary>Film stage · ${stages.length} from the same lines</summary>
+    <p>Render the scene and approve your playable take. Choose the last frame before the two actions appear.</p>
+    <ul>${stages.map(v=>`<li><a href="/studio/projects/${project.id}/actors/${v.take}/stage/${v.id}#story-frame-0">
+      <bdi>${e(v.title||'Scene '+v.number)}</bdi> · ${v.ready?'Choose a frame':'Open stage'}</a></li>`).join('')}</ul>
+  </details>`:'';
+  return `<p data-script-origin><a href="${scriptHref('/studio/projects/'+project.id,s)}">Adapted from screenplay v${s.version} · Scene ${s.position+1} · Characters ${s.start+1}–${s.end}</a>${s.current?'':' · Earlier production choice'}</p>${cuts}`;
 }
 
 function passageInfo(take,project,e){
@@ -100,7 +106,7 @@ function editor(view,e){
       ${sources.map(f=>`<option value="${f.id}.${f.version}"${source?.id===f.id&&source.version===f.version?' selected':''}>${e(f.title)} · v${f.version}</option>`).join('')}
     </select></label>
     <p class="sl-help">Available facts apply to the whole project in both film and play. <a href="/studio/projects/${project.id}/bible">Open Story bible</a></p>
-    ${scriptInfo(view)}
+    ${scriptInfo(view,e)}
     <p data-source-line class="sl-quote"${source?'':' hidden'}>${source?e(source.direction):''}</p>
     ${passageInfo(take,project,e)}
     ${write('prose')}
@@ -427,7 +433,7 @@ function setControls(view,e){
 function takeInfo(view,e){
   const {take,base,project}=view,{scene,source}=take,url=base+'/'+take.id;
   return `<aside class="sl-info">
-    ${scriptInfo(view)}
+    ${scriptInfo(view,e)}
     <span class="sl-tag">${statuses[take.status]} · Take ${take.version}</span>
     ${source?`<p class="sl-quote">${e(source.direction)}</p><a href="/studio/projects/${project.id}/bible?v=${source.version}#fact-${source.id}">${e(source.title)} · Story bible v${source.version}</a>`:''}
     ${passageInfo(take,project,e)}

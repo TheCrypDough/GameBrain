@@ -13,6 +13,29 @@ export function stageLinks(root,id,frames,versions,e){
   </div>`;
 }
 
+export function playerPass(base,links,e){
+  if(!links)return '';
+  const {takes,path}=links;
+  const ready=takes.filter(v=>v.review);
+  const label=v=>e(v.title)+' · Take '+v.version;
+  const open=takes.filter(v=>!v.review);
+  return `<details class="fs-pass" data-fs-pass>
+    <summary>Give control to the player</summary>
+    <p>These takes start from the same screenplay lines. Choose your last picture on the stage timeline. Skip holds that picture and restores the clue.</p>
+    ${ready.length?`<label>Approved choices
+      <select data-fs-pass-take>${ready.map(t=>`<option value="${t.id}" data-review="${t.review}">${label(t)}</option>`).join('')}</select>
+    </label>
+    <div class="ac-links">
+      <a data-fs-pass-link class="ac-main" hidden target="_blank" rel="noopener">Review playable cut ↗</a>
+      <a data-fs-pass-source target="_blank" rel="noopener">Check the choices ↗</a>
+    </div>
+    <p data-fs-pass-note></p>`:
+    '<p>Approve a take in Story lab, then reopen this saved scene to choose the handoff.</p>'}
+    ${open.map(v=>`<p><a href="${base}/story-lab/${v.id}" target="_blank" rel="noopener">Review <bdi>${label(v)}</bdi> ↗</a></p>`).join('')}
+    ${path?`<a target="_blank" rel="noopener" href="${base}/story-lab/moment?path=${path}">Write another playable take ↗</a>`:''}
+  </details>`;
+}
+
 export function boardStrip(base,reference,saved,e){
   if(!reference)return '';
   const {board,title,cues,fit}=reference;

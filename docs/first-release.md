@@ -379,6 +379,14 @@ Open a saved performance and choose **Film this take**. Choose a wide or vertica
 
 **Save shot** keeps the exact performance and camera together. Choose **Save another shot** to try a second setup without changing the first. With [local rendering](#render-the-film) and WebGL 2 available, choose **Render MP4**. Studio pins a silent 24 fps movie at 1280 × 720 or 720 × 1280 in the private Library. Download the clip or choose **Start rough cut** and **Open rough cut** to edit, add sound and combine shots. Returning to this shot reopens the same cut. Save changed camera settings before rendering a new movie.
 
+### Give control to the player in a rendered scene
+
+Use **Direct selected lines** and **Make these lines playable** on the same screenplay selection. Save the board and the take. Stage the board in 3D, save the camera edit and render it. Review and approve the take separately.
+
+On your saved stage open **Give control to the player**. The menu matches the exact production decision, scene, selected range and any linked chapter occurrence. Review unfinished takes and return to the saved stage. You can also find matching stages from the take in Story lab.
+
+Pause on the desired last picture using the **stage timeline**. The first picture is F0, so the 37th picture is F36. Review the cut, compare timing, check Skip and choose whether to make a private playable movie. The cut uses the rendered cameras and mix, even when you changed the timing from the board. The player gets the original clue and two actions. Choosing an action plays its consequence. A new take requires a new review. Keep the opening pinned for new cuts. Existing saved movies retain their own copy.
+
 ### From board to 3D blocking
 
 Open **Shot timing** on the first version of a timed three-shot storyboard. Choose **Stage these shots in 3D** for two stand-ins, a wide view and two closer angles. The stage uses the board’s frame shape and 24 fps timing. If a shot falls outside 3–240 frames or the total exceeds 576, review the proposed timing before choosing **Try adjusted timing on Film stage**. Your original board keeps its cuts.

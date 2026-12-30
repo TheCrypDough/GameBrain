@@ -86,7 +86,7 @@ export function createStoryMovies(db,write,lab,insertRevision,reels,director){
             const {left,right,lead}=cut;
             return {path:path+'/join?'+new URLSearchParams({review,left,right,lead}),version,frame};
           }
-          reels.opening(p,passage,cut);
+          reels.opening(p,passage,cut,take);
         }catch(error){
           if(!(error instanceof StudioError))throw error;
           return {path,version,changed:'film'};
@@ -97,7 +97,7 @@ export function createStoryMovies(db,write,lab,insertRevision,reels,director){
       }
     },
     opening(p,take,review,cut){
-      return reels.opening(p,lab.approved(p,take,review).passage,cut);
+      return reels.opening(p,lab.approved(p,take,review).passage,cut,take);
     },
     discussion(p,take,cut,key){
       return discussionFor(db,p,cutSubject(take.id,cut),take.version,key);
@@ -108,7 +108,7 @@ export function createStoryMovies(db,write,lab,insertRevision,reels,director){
     save(p,take,review,build,cut){
       return write(()=>{
         const {scene,version,passage}=lab.approved(p,take,review);
-        const from=pairCut(cut)?reels.choicePair(p,take,review,cut):cut&&reels.opening(p,passage,cut);
+        const from=pairCut(cut)?reels.choicePair(p,take,review,cut):cut&&reels.opening(p,passage,cut,take);
         if(find(p,take,review,cut))throw new StudioError('Open the playable movie already made from this review.',409);
         const name='Playable film · '+scene.title.slice(0,43).toWellFormed()+' · v'+version+(from?' · F'+from.frame:'');
         const used=db.prepare('SELECT 1 FROM revision WHERE project_id=? AND label=?');

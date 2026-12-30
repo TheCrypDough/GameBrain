@@ -41,7 +41,8 @@ export function serveScreen(p,id,{store,request,response,query,page,render}){
   const take=store.storyLab.open(p,id);
   if(take.passage!==null||take.latest!==id||take.status==='source-changed')
     throw new StudioError('Choose the current independent take.',409);
-  const opening=store.chapterReels.opening(p,null,cut);
+  const approved=store.storyLab.currentApproval(take,take.reviews[0]?.id);
+  const opening=store.chapterReels.opening(p,null,cut,approved?id:undefined);
   const film=rehearseFilms(take,opening);
   if(cut.spots)film.scenes[0].points=picturePoints(cut.spots);
   const mark=[board,version,frame,...endingIds(cut)].join('.');

@@ -3,13 +3,13 @@ import {voicePanel,dialogueStrip} from './stage-voice-panel.mjs';
 import {piecePanel,avatarPanel} from './stage-model-panel.mjs';
 import {stageProfile,stageStyles,surfaceModes,intervals} from './stage-style.mjs';
 import {formats,sets,plateModes,lights,marks,finishes,views,sizes,moves,heights,lenses,focusModes} from './stage.mjs';
-import {boardStrip} from './stage-board-page.mjs';
+import {boardStrip,playerPass} from './stage-board-page.mjs';
 import {stageAssignment} from './stage-crew-page.mjs';
 import {bodies,suits,faces,moves as motions} from './recipe.mjs';
 
 import {sitePanel} from './stage-site-panel.mjs';
 
-export function stageContent({project,sites=[],lead,record,plan,reference=null,start=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
+export function stageContent({project,sites=[],lead,record,plan,reference=null,plays=null,start=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
   const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
@@ -78,6 +78,7 @@ export function stageContent({project,sites=[],lead,record,plan,reference=null,s
         ${dialogueStrip}
         <div class="fs-strip" data-fs-strip role="group" aria-label="Cut to shot"></div>
         ${boardStrip(base,reference,!!record,e)}
+        ${playerPass(base,plays,e)}
         <div class="ac-save fs-edit">
           <button data-fs-split>Cut here</button><button data-fs-add>+ Shot</button>
           <button data-fs-cast>Cast a partner</button><button data-fs-copy>Duplicate</button><button data-fs-remove>Remove shot</button>
