@@ -3,7 +3,7 @@ import {serveTable} from './inside-table-route.mjs';
 import {previewLine} from './inside-line-audio.mjs';
 import {loadVoice,stageAudio} from './stage-audio.mjs';
 import {inviteInside,sceneCrew,buildTeam} from './inside-crew.mjs';
-import {buildInside,sceneMaterials,playRecord} from './inside-save.mjs';
+import {buildInside,sceneMaterials,playRecord,saveRehearsal,creditedRehearsal} from './inside-save.mjs';
 import {firstPlay} from './inside-rules.mjs';
 import {stageStart} from './pitch.mjs';
 import {loadStageModel,stageSources} from './stage-glb.mjs';
@@ -65,11 +65,13 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     if(record?.cast.length===2&&query.size===1&&query.get('audio')==='list'&&request.method==='GET')
       return reply(response,{rows:libraryFiles?shots.voices(p):[]});
     if(record&&request.method==='POST'&&query.size===1&&query.get('crew')==='prepare')return inviteInside(tools,p,record);
+    if(record&&request.method==='POST'&&query.size===1&&query.get('rehearsal')==='save')return saveRehearsal(tools,p,record);
     if(record&&request.method==='POST'&&!query.size)return buildInside(tools,p,record);
-    if(request.method!=='GET'||!record||query.size&&!(query.size===1&&(query.has('revision')||query.has('crew')||query.has('conversation')||query.has('table')||query.get('cast')==='recent')))
+    if(request.method!=='GET'||!record||query.size&&!(query.size===1&&(query.has('revision')||query.has('rehearsal')||query.has('crew')||query.has('conversation')||query.has('table')||query.get('cast')==='recent')))
       throw new StudioError('Open a saved Film stage scene.',404);
     if(query.has('cast'))return reply(response,{rows:store.workflowOutputs.castChoices(p)});
     const team=query.has('crew')?sceneCrew(store,p,record,query.get('crew')):null;
+    const working=query.has('rehearsal')?shots.rehearsals.open(p,id,query.get('rehearsal')):null;
     const previous=query.has('revision')?playRecord(store,p,record,query.get('revision')):null;
     const base='/studio/projects/'+p,url=base+'/actors/'+take+'/stage';
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
@@ -78,14 +80,15 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     const table=query.has('table')?store.missions.auditions.table.review(p,record,query.get('table')):null;
     const matching=query.get('conversation');
     if(matching!==null&&(!matching||record.cast.length!==2))throw new StudioError('Choose a two-person scene first.',404);
-    const speaker=matching??team?.speaker??previous?.speaker;
+    const speaker=matching??team?.speaker??working?.speaker??previous?.speaker;
     const castChoices=record.cast.length===2?store.workflowOutputs.castChoices(p,speaker):[];
-    const settings=team?.settings??previous?.settings??firstPlay(record.plan);
+    const settings=team?.settings??working?.settings??previous?.settings??firstPlay(record.plan);
     if(table){settings.slot=table.slot;settings.talk=table.talk;}
     if(matching)settings.talk={...castChoices[0].words,gate:'none'};
     const source=sources(store,p,shots.boardFor(p,id)?.board);
-    return page(response,tools.insidePage({base,url,record,source,pack,team:team??buildTeam(previous),settings,castChoices,speaker,
-      lines:team?.lines??previous?.lines,tableId:table?.id}));
+    return page(response,tools.insidePage({base,url,record,source,pack,working,drafts:shots.rehearsals.list(p,id),
+      team:team??buildTeam(creditedRehearsal(working)??previous),settings,castChoices,speaker,
+      lines:team?.lines??working?.lines??previous?.lines,tableId:table?.id}));
   }
   let lead=record?.cast[0]??(take?shots.performer(p,take):shots.standIn('a'));
   if(request.method==='GET'){
@@ -180,6 +183,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     if(plan.site&&!locations.some(v=>v.id===plan.site.id))locations.unshift(store.landscapes.open(p,plan.site.id));
     const sites=locations.map(({id,title,version,data})=>({id,title,version,site:siteFor({id,data})}));
     return page(response,render({project,lead,record,reference,source:sources(store,p,reference?.board),plan,panel,match,recent,guest,
+      drafts:shots.rehearsals.list(p,id),
       script:reference?store.screenplays.dialogue(p,reference.board):null,
       plays:record&&reference?store.screenplays.stagePlays(p,reference.board,store.storyLab):null,team,models,start,standby,sites,
       recordable:!!libraryFiles?.retainRecording,

@@ -162,8 +162,9 @@ export function insideTeam(root,spec,{read,display,changed,busy,leave,source,rec
     message.textContent=count();
   }
   sync(spec.settings);
-  return (action)=>{
+  return (action,fields)=>{
     if(action==='read'){
+      if(fields)sync(fields);
       if(!selected.size)return;
       return {id:team.id,mission:group().mission,items:[...selected.keys()].map(({task,key})=>({task,key})),
         ...(team.basis&&{basis:team.basis})};

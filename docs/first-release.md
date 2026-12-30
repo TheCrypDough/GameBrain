@@ -437,6 +437,14 @@ A scene holds 1–12 shots at 24 fps, 3–240 frames each, up to 24 seconds tota
 
 On a host with movie rendering enabled, render a private MP4. **Start rough cut** creates one editable clip per camera shot using cumulative boundaries. Each clip includes the rendered dialogue. Add captions, music or effects there. **Source scene** returns to the saved cameras and exact takes. Save another version to keep the earlier edit. You can make a film without a game.
 
+### Save an unfinished playable scene
+
+On a saved Film stage performance, open **Make it playable** and choose **Save rehearsal**. Leave a line empty, try the same label for two actions or keep a question for a future team. Each private save remembers this stage, the current choices and conversation, your note, the selected crew, matching credits and usable recording pins. A conversation switched off stays off. A save sends no request to a model, starts no recording and creates no release.
+
+**History** opens earlier versions in a separate tab. Continue from any version. The next save shows where it came from and keeps both versions. Resume from **Film stage → Rehearsals** or from the performance in **Follow this passage**. If a take is held back, check its words, speaker and Library pin. Check the words you want to send and confirm any media again before sharing. Crew discussions, auditions in progress and the playhead stay separate.
+
+Use **Save choices** to transfer a completed direction file. Use **Build** when you want a complete playable edition. Back up the database and managed assets together before opening a working Studio with schema 243. The upgrade adds the private rehearsal table. For rollback use the original backup with its matching app.
+
 ### Learn while testing a playable film
 
 Open **Guide** in **Make it playable**. Choose a lesson about handing over control, working with the crew or saving a movie. With two performers you can also learn to give the other character a memory and direct their voices. Follow a step to its control, then try the scene.

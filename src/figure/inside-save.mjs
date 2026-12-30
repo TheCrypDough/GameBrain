@@ -11,7 +11,7 @@ import {publicStyle} from './stage-style.mjs';
 import {publicSite} from './stage-site.mjs';
 import {perFrame} from './stage-voice.mjs';
 import {readLines} from './inside-voice.mjs';
-import {readPlay,clockFor,sides} from './inside-rules.mjs';
+import {readPlay,readRehearsal,clockFor,sides} from './inside-rules.mjs';
 import {portableModel,pictureBytes,packMedia} from './inside-media.mjs';
 import {castCredits} from './inside-crew.mjs';
 import {front} from './inside-markup.mjs';
@@ -159,6 +159,48 @@ function reference(crew){
   return {id:crew.id,mission:crew.mission,items:crew.items.map(({task,key})=>({task,key})),...(crew.basis&&{basis:crew.basis})};
 }
 
+export function creditedRehearsal(draft){
+  return draft&&{id:'rehearsal.'+draft.id,settings:draft.settings,crew:draft.crew};
+}
+
+function checkedCredits(store,p,record,settings,receipt){
+  const basis=receipt?.basis;
+  if(basis!==undefined&&(typeof basis!=='string'||!basis))throw new StudioError('Reopen the credited revision.');
+  let source;
+  if(basis)source=basis.startsWith('rehearsal.')?
+    creditedRehearsal(store.filmStage.rehearsals.open(p,record.id,basis.slice(10))):
+    playRecord(store,p,record,basis);
+  return castCredits(store,p,record,settings,receipt,source);
+}
+
+export async function saveRehearsal(tools,p,record){
+  const {store,formData,request,response,reply}=tools;
+  const {data}=await formData(request,98304,['data']);
+  let body,settings,parked,incomplete=false;
+  const pair=record.cast.length===2;
+  try{
+    body=JSON.parse(data);
+    settings=readRehearsal(body.settings,record.plan,pair);
+    if(body.parked!==undefined){
+      if(settings.talk)throw Error('Keep only one conversation in this rehearsal.');
+      parked=readRehearsal({...settings,talk:body.parked},record.plan,pair).talk;
+    }
+  }catch(e){throw new StudioError(e instanceof SyntaxError?'Check this rehearsal.':e.message);}
+  try{readPlay(settings,record.plan,pair);}catch{incomplete=true;}
+  const {note,department}=body;
+  if(typeof note!=='string'||note.length>190||!note.isWellFormed()||/\p{Cc}/u.test(note.replace(/[\t\n]/gu,''))||
+     !(department==='film'||department==='meeting'&&pair))
+    throw new StudioError('Check the crew and keep your note within 190 characters.');
+  tools.check();
+  const result=store.filmStage.rehearsals.keep(p,record.id,body.id,body.parent,()=>{
+    const speaker=body.speaker===undefined?undefined:store.workflowOutputs.speaker(p,body.speaker,settings.talk??null).id;
+    const lines=verifyLines(store,p,parked?{...settings,talk:parked}:settings,body.lines);
+    const crew=checkedCredits(store,p,record,settings,body.crew);
+    return {settings,parked,note,department,speaker,lines,crew,incomplete};
+  });
+  return reply(response,{...result,incomplete},201);
+}
+
 let packing=false;
 export async function buildInside(tools,p,record){
   const {store,libraryFiles,webBuilds,formData,request,response,reply}=tools;
@@ -196,9 +238,7 @@ export async function buildInside(tools,p,record){
     await webBuilds.verify(store.revisionWebBuild(p,prior).build);check();
     return reply(response,{id:prior});
   }
-  const basis=body.crew?.basis;
-  if(basis!==undefined&&(typeof basis!=='string'||!basis))throw new StudioError('Reopen the credited revision.');
-  const resolve=()=>castCredits(store,p,record,settings,body.crew,basis?playRecord(store,p,record,basis):null);
+  const resolve=()=>checkedCredits(store,p,record,settings,body.crew);
   const crew=resolve();
   return packScene(async()=>{
     const content=await movie(store,p,record,settings,libraryFiles,check,lines);

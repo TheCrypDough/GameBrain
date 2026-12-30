@@ -1,3 +1,4 @@
+import {rehearsals} from './inside-rehearsal.mjs';
 import {boardSetup,boardStages,retainBoard,stagedBoard,matchStage} from './stage-board.mjs';
 import {siteFor} from './stage-site.mjs';
 import {recordings} from './stage-cues.mjs';
@@ -226,6 +227,6 @@ export function filmStage(db,write,actors,library,looks,images,voiceArticulation
       ORDER BY r.id IN(SELECT value FROM json_each(?)) DESC,r.rowid DESC LIMIT 72`).all(p,JSON.stringify(pin));
     return {history,sources};
   }
-  return {articulation,setupFor,matched,fromBoard:(p,key)=>boardSetup(db,p,key),boardFor:(p,id)=>stagedBoard(db,p,id),
+  return {rehearsals:rehearsals(db,write),articulation,setupFor,matched,fromBoard:(p,key)=>boardSetup(db,p,key),boardFor:(p,id)=>stagedBoard(db,p,id),
     stagesFor:(p,id)=>boardStages(db,p,id),films,filmRequest,built,interactive,open,history,performer,models,model,voices,voice,standIn,firstScene,save,find,keep};
 }

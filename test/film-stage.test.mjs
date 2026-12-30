@@ -610,6 +610,13 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   await page.getByRole('link',{name:/Source scene/}).tap();
   await page.waitForURL(url+'/'+body.id);
   assert.deepEqual(errors,[]);
+  const {firstPlay}=await import('../src/figure/inside-rules.mjs');
+  const rehearsal=randomUUID();
+  const keep=await post(url+'/'+body.id+'/inside?rehearsal=save',{data:JSON.stringify({
+    id:rehearsal,parent:null,settings:{...firstPlay(plan),name:'The second crossing',question:''},
+    note:'Compare the same choice.',department:'film'
+  })});
+  assert.equal(keep.status,201);
   await page.close();close();
   await backupStudio(dir,archive);
   await restoreStudioBackup(archive,to);
@@ -617,6 +624,9 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   try{
     const kept=copy.filmStage.find(p,a.id,body.id),saved=copy.filmStage.open(p,a.id,body.id);
     assert.equal(kept.cut,cut);
+    const working=copy.filmStage.rehearsals.open(p,body.id,rehearsal);
+    assert.equal(working.settings.name,'The second crossing');
+    assert.equal(working.incomplete,true);
     assert.equal(copy.content.details(p,cut).scene.id,body.id);
     assert.equal(saved.cast[1].data.name,'Private response');
     assert.deepEqual(saved.plan,plan);

@@ -27,16 +27,16 @@ export function voiceDesk(spec,{el,changed,pause,busy}){
   let playbook,ticket=0,preview,restoring=false,loaded=false,lastApproval;
   const entries=new Map(),names=new Map();
   for(const [key,pin] of Object.entries(spec.lines??{}))entries.set(key,{pin});
-  function matching(key){
+  function matching(key,view=playbook){
     const entry=entries.get(key);
-    return entry&&sameLine(playbook,key,entry.pin)?entry:null;
+    return entry&&sameLine(view,key,entry.pin)?entry:null;
   }
   function current(){
     return cueKeys.filter(key=>matching(key)?.clip);
   }
-  function lines(){
+  function lines(view){
     if(restoring)throw Error('Let the recordings finish loading first.');
-    const keys=current();
+    const keys=cueKeys.filter(key=>matching(key,view)?.clip);
     return keys.length?Object.fromEntries(keys.map(key=>[key,entries.get(key).pin])):undefined;
   }
   function sounds(){

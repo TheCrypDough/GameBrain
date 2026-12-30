@@ -13,7 +13,21 @@
 .ip h2{font-size:clamp(1.23rem,2vw,1.63rem);letter-spacing:-.03em;line-height:1.2}
 .ip-top,.ip-files,.ip-meta,.ip-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .ip-top,.ip-meta{justify-content:space-between}
-.ip-top{margin:0 0 18px;gap:16px}
+.ip-top{margin:0 0 10px;gap:16px}
+.ip-drafts{display:flex;gap:4px 18px;align-items:baseline;flex-wrap:wrap;justify-content:space-between;margin-bottom:12px;font-size:.94rem;overflow-wrap:anywhere}
+.ip-drafts>span{color:#ccd3d0}
+.ip-transfer{margin:12px 0}
+.ip-transfer button{background:transparent;color:var(--sea)}
+@media(max-width:510px){
+  .ip-top .ip-files{width:100%;gap:6px}
+  .ip-top .ip-files button{flex:auto;padding:9px 7px}
+  .ip-wide{display:none}
+}
+.ip-drafts details[open]{flex-basis:100%}
+.ip-drafts summary{cursor:pointer;padding:10px 0;color:#a9dfcd}
+.ip-drafts ol{list-style:none;margin:0;padding:0;max-height:32vh;overflow:auto}
+.ip-drafts a{display:block;padding:12px 0;text-wrap:pretty}
+.ip-drafts li+li{border-top:1px solid var(--edge)}
 .ip-desk{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,31%);gap:clamp(24px,3.5vw,50px);align-items:start}
 .ip-front,.ip-monitor,.ip-fields,.ip-fields label,.ip-fields fieldset{min-width:0}
 .ip .ip-monitor{position:sticky;top:12px}

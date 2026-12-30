@@ -105,11 +105,17 @@ test('follow the same approved words through an exact stage, private playable cu
   }
   const cut=({stage,film},label)=>make(film+'/inside',
     {label,settings:firstPlay(s.filmStage.open(p,stage.take,stage.id).plan)});
+  const draft=uuid();
+  assert.equal(await make(a.film+'/inside?rehearsal=save',{
+    id:draft,parent:null,note:'Unsent message',department:'film',
+    settings:{...firstPlay(s.filmStage.open(p,a.stage.take,a.stage.id).plan),question:''}
+  }),draft);
   const one=await cut(a,'One step'),two=await cut(b,'A private duplicate');
   const rows=[{id:two,left:one,right:null},{id:one,left:null,right:null}];
   const branch=await make(root+'/branching-film',{rows,label:'Both platforms',title:'Two journeys'});
   const html=await read(url);
   assert.ok(html.includes(a.film+'/inside')&&html.includes(a.film+'/inside?revision='+one));
+  assert.ok(html.includes(a.film+'/inside?rehearsal='+draft)&&!html.includes('Unsent message'));
   assert.ok(html.includes('Part 2 ·')&&html.includes('branching-film?revision='+branch));
   assert.ok(html.includes('film-stage?board=exact.'+a.board));
   for(const excluded of [b.stage.id,b.board,two,secret+' '+scene.opening,'A private duplicate'])assert.ok(!html.includes(excluded));
