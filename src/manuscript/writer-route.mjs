@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {localDefaultName,specialistModelName} from '../subscriptions/page.mjs';
+import {readers} from './order-crew.mjs';
 import {authors} from './writer-crew.mjs';
 
 function fallback(runner){
@@ -10,10 +11,10 @@ function line(model,runner){
   return model?specialistModelName(model):fallback(runner);
 }
 export function writerChoices(p,first,second,{store:{missions},runner}){
-  const writers=authors.map(({id,name,job})=>({id,name,job,route:line(missions.consultations.modelReference(p,id),runner)}));
+  const writers=(second==='order'?readers:authors).map(({id,name,job})=>({id,name,job,route:line(missions.consultations.modelReference(p,id),runner)}));
   return {writers,...missions.writerRoom.choices(p,first,second)};
 }
-function invalid(){throw new StudioError('Open this discussion with its original pair of drafts.');}
+function invalid(){throw new StudioError('Open the discussion with its original writing selection.');}
 function parse(text){
   try{return JSON.parse(text);}catch{invalid();}
 }

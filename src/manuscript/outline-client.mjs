@@ -1,3 +1,5 @@
+import {writingDesk} from './writer-client.mjs';
+import {selectRange,orderCard} from './order-client.mjs';
 import {coachMoment} from '../workspace/guide-settings.mjs';
 import {requestId} from '../studio-request.mjs';
 import {checkOrder,compareOrder} from './outline-order.mjs';
@@ -317,4 +319,25 @@ form.onsubmit=async event=>{
 const requested=steps.findIndex(step=>location.hash==='#beat-'+step.key);
 focusStep(Math.max(0,requested));
 if(requested>=0)get('title').scrollIntoView({block:'center'});
+if(current&&current.steps.length>1){
+  const reference=structuredClone(current.steps);
+  function apply(start,indices){
+    if(sending)return 'Wait for this save to finish.';
+    const original=reference.slice(start,start+indices.length);
+    const shown=steps.slice(start,start+indices.length);
+    const byKey=new Map(shown.map(row=>[row.key,row]));
+    if(field('medium').value!==current.medium||original.length!==indices.length||
+      original.some(row=>JSON.stringify(byKey.get(row.key))!==JSON.stringify(row)))
+      return 'The sequence has changed in your draft. Save those edits or open the original version separately to try a different order.';
+    const selected=indices.map(i=>byKey.get(original[i].key));
+    if(selected.every((row,i)=>row.key===shown[i].key))return 'This order is already in your draft.';
+    remember('Undo team order');
+    steps.splice(start,selected.length,...selected);
+    focusStep(start,true);
+    get('list').scrollIntoView({block:'center'});
+    status.textContent='Trying a team proposal. Check the setups, undo the move or save an alternative.';
+    return 'Tried in your draft. No changes saved.';
+  }
+  writingDesk(panel,[],null,null,{selectRange,orderCard,apply});
+}
 get('edit').disabled=false;

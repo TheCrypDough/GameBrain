@@ -1,3 +1,4 @@
+import {proposeOrder} from './order-crew.mjs';
 import {editorialLines,saysLine,echo} from './writer-lines.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 
@@ -188,6 +189,7 @@ function assemble(seat,schema,result,choices){
 }
 
 export async function proposeWriting({id,packet,role,craftAdvice,model,connected,digest}){
+  if(packet.outline)return proposeOrder({id,packet,role,craftAdvice,model,connected,digest});
   const seat=[plan,...authors,critic,edit].find(s=>s.id===id);
   if(!seat||role.id!==seat.id)throw error();
   const count=packet.alternatives?.length;

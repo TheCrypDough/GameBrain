@@ -41,7 +41,12 @@ async function setup(t,failTurn=()=>false){
       assert.equal(JSON.stringify(messages).includes(secret),false);
       packets.push(input);
       if(failTurn(input,packets.length))throw Error('Deliberate stop.');
-      const result=format.required.includes('spoken')?{action:'Her neighbor waited.',spoken:'Still dark?',reply:'Not quite.',reason:'Let them disagree.'}:
+      const result=format.required.includes('order')?{
+        focus:format.properties.focus.enum.at(-1),
+        order:packets.length===2?input.orders[0]:input.orders.at(-1),
+        reason:'Read the warning at the point of choice '+packets.length+'.',
+        risk:'The turn may feel rushed.',question:'What should the keeper know?'
+      }:format.required.includes('spoken')?{action:'Her neighbor waited.',spoken:'Still dark?',reply:'Not quite.',reason:'Let them disagree.'}:
         format.required.includes('beat')?{beat:'She looks away.',turn:'A warning escapes.',guard:'She cannot see the ship.'}:
         format.required.includes('voice')?{...critique,...Object.fromEntries(input.alternatives.map((row,i)=>['quote'+(i+1),row.passage]))}:
         format.required.includes('question')?{opening:'w1s1',ending:'w2s3',bridge:'A sliver of light escaped.',reason:'The image carries the cost.',question:approval}:
@@ -729,5 +734,124 @@ test('a phone author chooses a changed passage, reads each reply, undoes the edi
   await last.waitFor();
   assert.equal(await manual.inputValue(),'');
   assert.equal(await q('history').inputValue(),mission);
+  assert.deepEqual(errors,[]);
+});
+
+const reviewOrder=id=>({version:4,first:id,second:'order',start:0,count:3,details:false,move:null,
+  writers:['storyline-specialist','character-development-specialist','game-writer'],
+  rule:null,direction:'When should the boat turn?',references:[]});
+
+test('a reading cannot break a setup or change its invitation and a newer outline stops the next turn',async t=>{
+  const ctx=await setup(t),{book,p,other,json,send,step,worker,packets}=ctx;
+  const {id,input,url}=planned(ctx);
+  const {allowedOrders,orderContribution}=await import('../src/manuscript/order-crew.mjs');
+  const ref=reviewOrder(id),selection=JSON.stringify(ref),path=url+'/writers?with=order';
+  const {receipt,requestId,source}=await json(path,{selection});
+  assert.deepEqual(source.outline.beats.map(b=>b.after),[undefined,'A',undefined]);
+  assert.deepEqual(new Set(allowedOrders(source)),new Set(['ABC','ACB','CAB']));
+  const response={focus:'A',order:'BAC',reason:'Why',risk:'Cost',question:'Stay?'};
+  assert.throws(()=>orderContribution(source,response));
+  assert.throws(()=>orderContribution(source,{...response,focus:'Z',order:'ABC'}));
+  assert.equal(orderContribution(source,{...response,order:'ABC'}).data.writerPart.focus,'A');
+  assert.throws(()=>orderContribution({...source,readings:[{order:'CAB'}]},{...response,order:'ACB'}));
+  const invite=await json(path,{selection:JSON.stringify({...ref,move:1})});
+  assert.equal(invite.source.outline.move,'B');
+  assert.deepEqual(allowedOrders(invite.source),['ABC','ACB']);
+  assert.throws(()=>orderContribution(invite.source,{...response,order:'ABC'}));
+  assert.throws(()=>orderContribution(invite.source,{...response,focus:'B',order:'CAB'}));
+  const smaller=JSON.stringify({...ref,start:0,count:2,details:true});
+  const subset=await json(path,{selection:smaller});
+  assert.ok(subset.source.outline.beats[0].detail===B);
+  assert.doesNotMatch(JSON.stringify(subset),/Turn back|Private paragraph/);
+  assert.equal((await send(path,{receipt,requestId,selection:smaller})).status,409);
+  for(const settings of [{move:-1},{move:3},{move:'1'},{count:9},{start:-1},{count:1},{details:'yes'},{start:2},{writers:['game-writer','game-writer']},
+    {writers:['storyline-specialist','dialogue-specialist']},{note:secret},{version:3}]){
+    assert.ok((await send(path,{selection:JSON.stringify({...ref,...settings})})).status>=400);
+  }
+  assert.equal((await send(path.replace(p,other),{selection})).status,404);
+  const mission=await json(path,{selection,receipt,requestId});
+  const link=path+'&mission='+mission.id;
+  await json(link,{intent:'approve',reviewed:mission.reviewed});
+  await step();
+  book.outlines.save(p,{...input,id:uuid(),parent:id,note:'New reasons.'});
+  assert.ok((await json(link)).stale);
+  await worker.tick();
+  assert.equal(packets.length,1);
+  assert.equal((await send(path,{selection})).status,409);
+});
+
+test('read an outline independently, weigh disagreement and try an order on a phone without touching approvals',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:48000},async t=>{
+  const ctx=await setup(t),{origin,book,p,base,key,step,packets,send,first,approved}=ctx;
+  const {id,input}=planned(ctx);
+  const app=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(8500);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key}});
+  const url=origin+base+'/manuscript/outlines?plan='+id;
+  await page.goto(url);
+  const ui=key=>page.locator('[data-wr-'+key+']'),ol=key=>page.locator('[data-ol-'+key+']');
+  await page.locator('#writing-room>summary').tap();
+  await ui('move').selectOption('0');
+  await ui('start').selectOption('1');
+  assert.equal(await ui('move').inputValue(),'');
+  assert.equal(await ui('move').locator('[value="0"]').isDisabled(),true);
+  await ui('start').selectOption('0');
+  await ui('count').selectOption('3');
+  await ui('aim').fill('Let us see the price of turning back.');
+  await ui('preview').tap();
+  await ui('go').waitFor();
+  assert.equal(packets.length,0);
+  assert.match(await ui('sources').textContent(),/Beacon|beacon/);
+  assert.doesNotMatch(await ui('sources').textContent(),/Private paragraph|keeper knows/);
+  await ui('go').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-wr-go]').textContent==='Approve and ask the team');
+  const invitation=page.url(),link=await ui('link').getAttribute('href');
+  assert.ok((await (await send(link)).text()).includes('/outlines?plan='+id+'#writing-room='));
+  assert.equal(packets.length,0);
+  await ui('go').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-wr-go]').textContent==='Pause');
+  for(let i=0;i<5;i++)await step();
+  await ui('refresh').tap();
+  const suggestion=page.locator('[data-part=chair] [data-wr-order]');
+  await suggestion.waitFor();
+  assert.equal(packets.length,5);
+  assert.deepEqual(packets[0],packets[3]);
+  assert.ok(!packets[0].readings);
+  assert.deepEqual(packets[0].orders,['Keep ABC','Move B after C · ACB','Move C before A · CAB']);
+  assert.deepEqual(packets[4].orders,['Keep ABC','Move C before A · CAB']);
+  assert.equal(packets[4].readings.length,4);
+  assert.equal(new Set(packets[4].readings.map(row=>row.order)).size,2);
+  for(const hidden of [id,p,first.id,secret,B,A])assert.ok(!JSON.stringify(packets).includes(hidden));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert.equal(await page.locator('[data-part=chair] .ol-focus strong').textContent(),'Turn back');
+  assert.doesNotMatch(await ui('replies').textContent(),/Private paragraph/);
+  assert.equal(await suggestion.getAttribute('data-wr-order'),'CAB');
+  const answers=page.locator('.ol-votes');
+  assert.match(await answers.innerText(),/3 of 4 chose/);
+  await answers.locator('button').nth(1).tap();
+  assert.equal(await page.evaluate(()=>document.activeElement.querySelector('[data-wr-order]').dataset.wrOrder),'ABC');
+  await suggestion.tap();
+  assert.equal(await ol('title').inputValue(),'Turn back');
+  assert.equal(await ol('detail').inputValue(),secret);
+  await ol('undo').tap();
+  assert.equal(await ol('title').inputValue(),'Watch the harbor');
+  await suggestion.tap();
+  await ol('detail').fill('My own revised beat.');
+  await page.locator('[data-wr-order=ABC]').first().tap();
+  assert.equal(await ol('detail').inputValue(),'My own revised beat.');
+  await ol('fork').tap();
+  await page.waitForURL(next=>next.searchParams.get('plan')!==id);
+  const alternative=book.outlines.open(p,new URL(page.url()).searchParams.get('plan'));
+  assert.equal(alternative.parent,id);
+  assert.equal(alternative.steps[0].detail,'My own revised beat.');
+  assert.equal(alternative.steps[1].revision,first.id);
+  assert.deepEqual(book.outlines.open(p,id).steps,input.steps);
+  assert.equal(book.open(p,first.id).accepted.id,approved);
+  await page.goto(invitation);
+  await suggestion.waitFor();
   assert.deepEqual(errors,[]);
 });

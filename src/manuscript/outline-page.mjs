@@ -1,3 +1,4 @@
+import {writingRoom} from './writer-page.mjs';
 import {media} from './continuity.mjs';
 
 const title=(item,e)=>e(item.title)+' · v'+item.version+' · '+media[item.medium];
@@ -41,7 +42,8 @@ export function outlinePage({outline,base,root,project},e){
         ${compare.note?`<p class="prose">${e(compare.note)}</p>`:''}
         <ol>${compare.steps.map(x=>`<li><strong>${e(x.title)}</strong><p class="prose">${e(x.detail)}</p></li>`).join('')}</ol>
       </details><div data-ol-omitted></div></section>`:''}
-    <form data-ol-form method="post" autocomplete="off">
+    ${outline.readers?writingRoom({root,order:current,drafts:{first:current,room:outline.readers}},e):''}
+    <form id="your-draft" data-ol-form method="post" autocomplete="off">
       <fieldset data-ol-edit disabled>
         <div class="ol-meta"><label>Outline name<input required maxlength="100" name="title" dir="auto" placeholder="Name this direction" value="${e(current?.title??'')}"></label>
           <label>For<select name="medium">${Object.entries(media).map(([value,label])=>`<option value="${value}"${current?.medium===value?' selected':''}>${label}</option>`).join('')}</select></label>
