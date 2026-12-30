@@ -14,6 +14,10 @@
 .ct .ct-question { margin:1.3rem 0; padding:1rem 0; border-block:1px solid var(--rule); scroll-margin-top:5rem }
 .ct .ct-question :is(h3,h4) { margin:.35rem 0 .55rem; font-size:1.18rem }
 .ct .ct-question a { display:inline-block; align-content:center; min-height:44px }
+.ct .ct-credit { border-inline-start:2px solid var(--source); padding:0 1rem; margin:1.1rem 0 }
+.ct .ct-credit a { display:block; min-height:44px; align-content:center }
+.ct .ct-question article[data-ct-answer] { scroll-margin-top:4rem }
+.ct .ct-question article[data-ct-answer]:target>h4 { color:var(--source) }
 .ct .ct-question .ct-ask { color:var(--source) }
 .ct .ct-question p { margin:0 0 .6rem; max-width:64ch }
 .ct .ct-question article { border-top:1px solid var(--rule); padding:.95rem 0; margin:0 }

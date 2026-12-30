@@ -1,6 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {StudioError,choice} from '../studio-fields.mjs';
 import {pendingClues} from './promises.mjs';
+import {directionCredit,checkDirection} from './direction-credit.mjs';
 
 // Working notes and permission to offer a reference are separate histories.
 // A draft revision never displaces the writer's last selection.
@@ -80,7 +81,7 @@ function text(value,label,max,optional=false){
   return value.trim();
 }
 
-export function createContinuity(db,write,open){
+export function createContinuity(db,write,open,connection){
   const newest=db.prepare(`SELECT v.* FROM writing_reference v WHERE v.project=?
     AND v.version=(SELECT max(version) FROM writing_reference WHERE thread=v.thread)
     ORDER BY v.rowid DESC`);
@@ -192,7 +193,8 @@ export function createContinuity(db,write,open){
     if(!found)missing();
     const row=checkRow(found);
     const used=byThread.get(row.thread),latest=current.get(p,row.thread);
-    const history=db.prepare(`SELECT id,name,version,created FROM writing_reference
+    const history=db.prepare(`SELECT id,name,version,created,
+      EXISTS(SELECT 1 FROM writing_direction d WHERE d.reference=writing_reference.id) AS credited FROM writing_reference
       WHERE project=? AND thread=? ORDER BY version DESC`).all(p,row.thread);
     const decisions=db.prepare(`SELECT s.action,s.created,t.version,t.id FROM writing_selection s
       JOIN writing_reference t ON t.id=s.reference AND t.project=s.project AND t.thread=s.thread
@@ -213,11 +215,13 @@ export function createContinuity(db,write,open){
     }
     const review=createHash('sha256').update(JSON.stringify([p,row.id,latest.id,prior,
       row.issue,used?.issue,effects.map(x=>[x.pick,x.latest,x.issue])])).digest('hex');
-    return {items,active,openSetups,review,row,source:source(p,row),before:earlier(row),
+    return {items,active,openSetups,review,row,credit:directionCredit(db,p,id),source:source(p,row),before:earlier(row),
       used,latest,prior,history,decisions,effects,chain,change:changeHistory(p,id)};
   }
   function save(p,data){
-    shape(data,['id','parent','kind','medium','name','guidance','note','anchor','follows']);
+    const credit=data&&Object.hasOwn(data,'credit');
+    shape(data,['id','parent','kind','medium','name','guidance','note','anchor','follows',...(credit?['credit']:[])]);
+    if(credit)check(uuid(data.credit)&&uuid(data.parent),'Choose a suggestion on this reference.',400);
     const {id,parent,anchor,follows}=data;
     check(uuid(id)&&(parent===null||uuid(parent))&&(follows===null||uuid(follows)));
     const attrs={kind:choice(data.kind,kinds,'topic'),medium:choice(data.medium,media,'use'),
@@ -232,7 +236,10 @@ export function createContinuity(db,write,open){
     const row={id,project:p,...attrs,...(anchor??{revision:null,start:null,end:null,approval:null})};
     return write(()=>{
       const old=db.prepare('SELECT * FROM writing_reference WHERE id=?').get(id);
-      if(old){check(same(old,row));return id;}
+      if(old){
+        check(same(old,row)&&directionCredit(db,p,id)?.task===data.credit);
+        return id;
+      }
       const previous=parent&&get.get(p,parent);
       if(parent&&!previous)missing();
       if(previous)check(current.get(p,previous.thread).id===parent);
@@ -256,7 +263,9 @@ export function createContinuity(db,write,open){
           prev=byPick.get(prev.follows);
         }
       }
+      if(credit)checkDirection(db,p,desk(p,parent),data.credit,row.guidance,connection);
       insert.run({...row,thread,version,created:new Date().toISOString()});
+      if(credit)db.prepare('INSERT INTO writing_direction(reference,task) VALUES (?,?)').run(id,data.credit);
       return id;
     });
   }

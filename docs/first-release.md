@@ -6026,6 +6026,8 @@ Open **Compare the direction** on a structured story reply. For example, ask the
 
 Follow **Second opinion** back to the same suggestion. The brief shows what was included. For a full structured response, compare the recommendation to keep, adjust or test the idea with the other specialist’s alternative. Switch between both directions in the draft, undo or write your own. Neither opinion changes the selection or travels to a different revision. Earlier discussions remain attached to the original reply.
 
+When you save an unchanged addition, **See the exact reply** reopens the suggestion you tried. From that discussion, **Used in draft** returns to the saved version. Editing the guidance before saving clears that link. Another version with the same text receives no automatic credit. Reopen earlier drafts from **Versions and decisions** to see where a contribution entered. The link stays private.
+
 ### Follow a change into production
 
 In **Manuscript → Continuity**, open a saved motivation or another reference and choose **Follow the consequences**. Keep the writing desk open in its tab. If a new draft would replace selected guidance, compare the two and follow the version in use. You can also reopen an earlier version to trace the selections made from it.

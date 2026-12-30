@@ -1,5 +1,5 @@
 import {kinds,media,maxLinked} from './continuity.mjs';
-import {challengePanel} from './challenge-page.mjs';
+import {challengePanel,creditLine} from './challenge-page.mjs';
 
 const entry=(url,id)=>url+'?ref='+id+'#reference';
 const pick=(url,id)=>url+'?after='+id+'#reference';
@@ -95,6 +95,7 @@ function trail(view,e){
     </div>
     <h2>${e(row.name)}</h2>
     <p class="ct-words" dir="auto">${e(row.guidance)}</p>
+    ${creditLine(view,view.root,e)}
     ${source?`<figure>
       <blockquote dir="auto">${e(source.sample)}</blockquote>
       <figcaption><a href="${view.base}/${row.revision}#words-${row.start}-${row.end}">${e(source.title)} · v${source.version} · Line ${source.line}</a>
@@ -120,7 +121,7 @@ function trail(view,e){
     ${canUse?'<p data-ct-explain>Using a version makes it available for selection. You choose what to send each time. The chapter, story bible and adaptations stay unchanged.</p>':''}
     ${changeLog(view,e)}
     <details class="ct-history"><summary>Versions and decisions · ${history.length}</summary>
-      <ol>${history.map(x=>`<li><a href="${entry(url,x.id)}">${title(x,e)}</a> · ${x.created.slice(0,10)}</li>`).join('')}</ol>
+      <ol>${history.map(x=>`<li><a href="${entry(url,x.id)}">${title(x,e)}</a> · ${x.created.slice(0,10)}${x.credited?' · Specialist suggestion':''}</li>`).join('')}</ol>
       ${decisions.length?`<h3>Decisions</h3><ol>${decisions.map(x=>`<li>${x.action==='use'?'Selected':'Withdrew'}
         <a href="${entry(url,x.id)}">v${x.version}</a> · ${x.created.slice(0,16).replace('T',' ')} UTC</li>`).join('')}</ol>`:''}
     </details>
@@ -198,7 +199,7 @@ export function continuityPage({root,base,project,continuity:v},e){
     <div class="ct-work">
       ${shelf(v,e)}
       <section class="ct-main" id="reference" aria-label="Reference">
-        ${row?trail({...v,base},e):''}
+        ${row?trail({...v,base,root},e):''}
         ${challengePanel(v,root,e)}
         ${!row?composer(v,e):revise?`<details class="ct-revise" data-ct-revise${row.issue?' open':''}>
           <summary>${used?.id===row.id?'Try a revision':'Edit in a new draft'}</summary>${composer(v,e)}</details>`:''}

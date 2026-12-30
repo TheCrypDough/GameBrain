@@ -2,6 +2,18 @@ import {confirmedService} from '../subscriptions/page.mjs';
 import {challengePath} from './challenge.mjs';
 import {opinionPath} from './opinion.mjs';
 
+export function creditLine({credit},root,e){
+  if(!credit)return '';
+  const {parent,task,author,mission,subject,prior}=credit;
+  const token='mission.'+mission;
+  const comeback=subject.startsWith('opinion.')?opinionPath(subject,token):challengePath(parent,token);
+  const link=root+comeback.split('#')[0]+'#suggestion-'+task;
+  return `<div class="ct-credit" data-ct-credit>
+    <b>Direction from the ${e(author)}</b> · ${subject.startsWith('opinion.')?'Second opinion on':'Suggestion for'} v${prior}
+    <a href="${e(link)}">See the exact reply</a>
+  </div>`;
+}
+
 export function challengePanel({connection:work,row,before},root,e){
   if(!work||!work.current&&!work.post)return '';
   const {subject,post,current,count}=work;
@@ -29,8 +41,9 @@ export function challengePanel({connection:work,row,before},root,e){
   }
   const reply=r=>{
     const test=r.reading;
-    return `<article data-ct-answer>
+    return `<article data-ct-answer id="suggestion-${e(r.sourceTask)}">
       <h4>${e(r.author)}</h4>${confirmedService(r,e)}
+      ${r.saved?`<a data-ct-saved href="${root}/manuscript/continuity?ref=${r.saved.id}#reference">Used in draft v${r.saved.version} →</a>`:''}
       ${test?.stance?`<p class="ct-stance">${e(test.stance)}</p>`:''}
       ${test?`<p dir="auto"><small>Possible risk</small> · ${e(test.reason)}</p>
         <details><summary>Try this check</summary><p>${e(test.check)}</p></details>
@@ -39,7 +52,7 @@ export function challengePanel({connection:work,row,before},root,e){
           <small>Your guidance · v${row.version}</small><p dir="auto">${e(row.guidance)}</p>
           <small>Suggested addition</small><p dir="auto" data-ct-suggestion>${e(test.proposal)}</p>
           <p class="ct-caution">Your wording stays intact. Only the suggested direction is added. The risk above is a hypothesis.</p>
-          ${current?(row.guidance.length+test.proposal.length+1<=280?'<button type="button" class="quiet" data-ct-try>Try in my draft</button>':'<p>Adding the entire direction would exceed 280 characters. Edit the next draft in your own words.</p>'):''}
+          ${current?(row.guidance.length+test.proposal.length+1<=280?`<button type="button" class="quiet" data-ct-try="${e(r.sourceTask)}">Try in my draft</button>`:'<p>Adding the entire direction would exceed 280 characters. Edit the next draft in your own words.</p>'):''}
           ${!r.opinion?.post?otherViews(r):''}
         </details>`:''}`:`<p class="ct-words" dir="auto">${e(r.body)}</p>`}
       ${r.opinion?.post?otherViews(r):''}
