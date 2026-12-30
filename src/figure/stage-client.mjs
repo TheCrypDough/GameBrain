@@ -27,18 +27,38 @@ let lastCasting;
 let plan=structuredClone(setup.plan),partner=setup.partner,clock=stageTime(plan),film=setup.film;
 const {comparison}=setup;
 const castView=el('cast-view');
-let rehearseWide=!!castView;
-function monitorPlan(){
+let monitor=setup.rehearsal?'stage':'cut';
+function rehearsalView(){
   const draft=cameras.display();
-  if(draft||!rehearseWide||el('panel="voices"').hidden)return draft??plan;
-  return wideRehearsal(plan);
+  const mode=castView.hidden||draft?'cut':monitor;
+  const faces=mode==='faces';
+  const view=mode==='stage'?wideRehearsal(plan):draft??plan;
+  return {mode,faces,view};
 }
-if(castView)castView.onclick=()=>{
-  rehearseWide=!rehearseWide;
-  castView.textContent=rehearseWide?'Rehearsal · Show cut':'Cut · Show full stage';
-  castView.setAttribute('aria-pressed',String(rehearseWide));
+function boothFrame(n,mouths){
+  const {view,faces}=rehearsalView();
+  return draw(n,view,.5,false,mouths,undefined,faces);
+}
+function drawMonitor(){
+  const {mode,faces,view}=rehearsalView();
+  if(!castView.hidden){
+    for(const b of all('monitor-mode'))b.setAttribute('aria-pressed',String(b.dataset.fsMonitorMode===mode));
+    el('monitor-frame').textContent='f '+(frame+1);
+    button('monitor-back',frame===0);
+    button('monitor-next',frame===clock.frames-1);
+    el('monitor-labels').hidden=!faces||!partner;
+    el('monitor-mode="faces"').textContent=partner?'Faces':'Face';
+  }
+  canvas.setAttribute('aria-label',faces?(partner?'Actor A on the left and actor B on the right, rehearsal close-ups':'Actor A, rehearsal close-up'):
+    mode==='stage'?'Rehearsal on the full stage':'Stage preview');
+  draw(frame,view,undefined,compare,lines.mix()?.mouths,undefined,faces);
+}
+for(const b of all('monitor-mode'))b.onclick=()=>{
+  monitor=b.dataset.fsMonitorMode;
   paint();
 };
+el('monitor-back').onclick=()=>seek(frame-1);
+el('monitor-next').onclick=()=>seek(frame+1);
 let refreshFinish,frame=comparison?.frame??setup.rehearsal?.frame??0,selected=-1,draw,playing=false,raf,dirty=false,busy='',leaving=false,pending;
 const selectedShot=()=>plan.shots[selected];
 const game=el('game');
@@ -108,7 +128,7 @@ async function readingRequest(run){
     if(focus?.isConnected)focus.focus({preventScroll:true});
   }
 }
-const lines=voiceDesk({url,base,request,loading:readingRequest,el,all,state:()=>({plan,lead,partner,clock,frame,busy,draw}),seek,tab,change,
+const lines=voiceDesk({url,base,request,loading:readingRequest,el,all,state:()=>({plan,lead,partner,clock,frame,busy,draw,boothFrame}),seek,tab,change,
   pause:()=>{stop();video.pause();availability();},
   refresh:()=>paint(true),hear,release:()=>{drag=null;}});
 const rehearsal=rehearseLine({el,all,setup,state:()=>({plan,lead,partner,clock,frame}),lines,change,tab,hear,
@@ -147,6 +167,7 @@ function showImageState(){
   text.textContent=model.message()||(!wait?'':loading?'Opening the background…':
     'Background unavailable. Pin the original image and reopen, or choose a different set.');
   canvas.hidden=wait||!draw;
+  if(canvas.hidden)el('monitor-labels').hidden=true;
   el('off').hidden=wait||!!draw;
   if(wait)stop();
   return !wait;
@@ -243,6 +264,7 @@ function availability(){
   button('less',s.frames===3);button('plus',s.frames===240||!remaining);
   for(const node of all('span'))node.disabled=!!busy||+node.dataset.fsSpan>s.frames+remaining;
   button('save',incomplete()||!!setup.guest&&!partner||!!id&&!dirty||setup.voiceCrew&&!plan.sound||setup.scouting&&!plan.site);button('reset',!dirty);button('undo',!undo.length);button('redo',!redo.length);
+  castView.inert=!!busy||!!cameras.display()||canvas.hidden;
   button('play',!draw||incomplete());button('still',!draw||incomplete());button('back',!frame);button('next',frame===clock.frames-1);
   button('browse',!draw||incomplete()||!!cameras.display()||plan.set==='key');
   button('list',false);button('earlier',false);button('older',false);
@@ -534,7 +556,7 @@ function paint(force=false){
   lines.sync();sound.sync();
   if(showImageState()&&draw){
     try{
-      draw(frame,monitorPlan(),undefined,compare,lines.mix()?.mouths);
+      drawMonitor();
       if(selectedShot().pull&&plan.set!=='key'){
         el('pull-reading').textContent=focusReadout(draw.focus,focusMode(selectedShot()));
       }
@@ -554,6 +576,7 @@ function paint(force=false){
 function disableMonitor(){
   draw?.close();draw=null;
   el('off').hidden=false;canvas.hidden=true;
+  castView.hidden=el('monitor-labels').hidden=true;
   stop();
 }
 function stop(){
@@ -570,6 +593,7 @@ function tab(panel){
   for(const box of all('panel'))box.hidden=panel!==box.dataset.fsPanel;
   if(castView){
     castView.hidden=panel!=='voices'||!draw;
+    if(castView.hidden)el('monitor-labels').hidden=true;
     if(selected>=0)paint();
   }
 }

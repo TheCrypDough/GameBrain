@@ -9,6 +9,45 @@ import {lighting} from './recipe.mjs';
 import {mark,performer,frameCamera} from './stage-blocking.mjs';
 import {exterior} from './stage-landscape.mjs';
 
+// Two camera views of the same moment, with one renderer and a single
+// animation sample. Set dressing and grading can obscure the eyes. Keep
+// the chosen lights and isolate the performances for this monitor only.
+function closeUps(renderer,scene,camera,subjects,w,h){
+  const panel=w/subjects.length;
+  const saved=scene.children.map(child=>[child,child.visible]);
+  const {fog,background}=scene,shadows=renderer.shadowMap.enabled;
+  try{
+    scene.fog=null;
+    renderer.shadowMap.enabled=false;
+    renderer.setScissorTest(true);
+    for(const [i,{monitor,top,face,headRadius}] of subjects.entries()){
+      for(const [node,visible] of saved)node.visible=visible&&(node===monitor||node.isLight===true);
+      scene.background=new T.Color(i?0x382f32:0x223538);
+      const height=Math.max(top*.337,headRadius*2.54);
+      const aim=face.clone();
+      aim.y+=.045;
+      camera.aspect=panel/h;
+      camera.fov=15;
+      const angle=monitor.rotation.y*.82;
+      camera.position.set(Math.sin(angle),.014,Math.cos(angle))
+        .multiplyScalar(height/(2*Math.tan(camera.fov*Math.PI/360))).add(aim);
+      camera.lookAt(aim);
+      camera.updateProjectionMatrix();
+      renderer.setViewport(i*panel,0,panel,h);
+      renderer.setScissor(i*panel,0,panel,h);
+      renderer.render(scene,camera);
+    }
+  }finally{
+    renderer.setScissorTest(false);
+    renderer.setScissor(0,0,w,h);
+    renderer.setViewport(0,0,w,h);
+    renderer.shadowMap.enabled=shadows;
+    scene.fog=fog;
+    scene.background=background;
+    for(const [node,visible] of saved)node.visible=visible;
+  }
+}
+
 export function setup({figures,plan:initial},canvas=document.createElement('canvas'),scale=1){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true});
   renderer.toneMapping=T.ACESFilmicToneMapping;
@@ -28,9 +67,9 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
   const lens=lensPass(renderer);
   let set,environment;
   const actors=figures.map(data=>performer(T,scene,data));
-  function picture(n,plan=initial,factor=scale,compare=false,mouths=initial.mouths,control){
+  function picture(n,plan=initial,factor=scale,compare=false,mouths=initial.mouths,control,faces=false){
     const {width,height}=stageTime(plan);
-    const w=Math.round(width*factor),h=Math.round(height*factor);
+    const w=faces?960:Math.round(width*factor),h=faces?480:Math.round(height*factor);
     if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false);
     const site=plan.site;
     const keyForSet=site?JSON.stringify([site.land,site.surface,site.point]):plan.set;
@@ -68,6 +107,10 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     const focus=control?control.frame(scene,camera,subjects,w,h):frameCamera(T,camera,subjects,plan,n,w,h);
     const {distance,strength}=focus;
     picture.focus=focus;
+    if(faces){
+      closeUps(renderer,scene,camera,subjects,w,h);
+      return canvas;
+    }
     const keyed=plan.set==='key';
     const style=keyed?null:shotStyle(plan,frameAt(plan,n).shot);
     const paint=(world,view)=>lens.render(world,view,w,h,distance,keyed?0:strength,style,compare,focus.a!==undefined);

@@ -52,9 +52,11 @@ test('the phone director can rehearse, discard or keep a line without sending au
   await at('partner').selectOption('stand-in');
   await at('b').waitFor();
   await at('tab="voices"').tap();
+  await at('monitor-mode="faces"').tap();
   await at('speaker="b"').tap();
   await at('time').fill('21');
   await at('booth').tap();
+  assert.equal(await at('monitor').evaluate(canvas=>canvas.width/canvas.height),2);
   assert.equal(await live(),0);
   assert.equal(await page.evaluate(()=>window.tracks.length),0);
   await at('begin').tap();

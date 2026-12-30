@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {sameStagePicture} from './fixtures/stage-host.mjs';
 import {randomUUID} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {once} from 'node:events';
@@ -428,26 +429,7 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   assert.equal(await at('off').isVisible(),false);
   await at('tab="look"').tap();
   const frame=()=>at('view').evaluate(canvas=>canvas.toDataURL());
-  // Software WebGL can differ by one quantization step at a few edges.
-  // Compare decoded channels, with a strict bound on peak error and area.
-  const samePicture=async reference=>at('view').evaluate(async(canvas,data)=>{
-    const bytes=Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0));
-    const img=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
-    const copy=document.createElement('canvas');
-    copy.width=canvas.width;copy.height=canvas.height;
-    const ctx=copy.getContext('2d',{willReadFrequently:true});
-    function pixels(source){
-      ctx.drawImage(source,0,0);
-      return ctx.getImageData(0,0,copy.width,copy.height).data;
-    }
-    const a=pixels(img),b=pixels(canvas);
-    img.close();
-    let changed=0;
-    for(let k=0;k<a.length;k++)if(a[k]!==b[k]){
-      if(Math.abs(a[k]-b[k])>1||++changed>a.length/10000)return false;
-    }
-    return true;
-  },reference);
+  const samePicture=reference=>sameStagePicture(at('view'),reference);
   const originalLight=await frame();
   await at('style').selectOption('project');
   const projectLight=await frame();
@@ -538,6 +520,12 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   await page.locator('[data-fs-body="b"][data-adjust="height"]').fill('89');
   const both=await frame();
   assert.ok(!await samePicture(ownActor));
+  await at('tab="voices"').tap();
+  await at('monitor-mode="faces"').tap();
+  assert.equal(await at('view').evaluate(canvas=>canvas.width/canvas.height),2);
+  assert.ok(!await at('off').isVisible());
+  await at('tab="cast"').tap();
+  assert.ok(await samePicture(both));
   await at('partner').selectOption('');
   await at('b').waitFor({state:'hidden'});
   await at('undo').tap();

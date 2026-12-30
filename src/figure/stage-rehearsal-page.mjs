@@ -35,7 +35,7 @@ export function actingPanel(base,trial,e){
   }
   return `<section class="fs-choices fs-rehearsal" id="acting-team" data-fs-acting-team>
     <h2>${e(intentions[info.intent][0])}</h2>
-    <p>Line ${slot.toUpperCase()} · Frame ${frame+1}. ${e(draft.assembly[1])} Switch views in the monitor. Your cut exports.</p>
+    <p>Line ${slot.toUpperCase()} · Frame ${frame+1}. ${e(draft.assembly[1])} Use Faces to see each reaction up close. Check the cut for what the audience sees.</p>
     <div data-fs-acting-live></div>
     <p data-fs-acting-status role="status"></p>
     <div class="fs-actions ac-save">
