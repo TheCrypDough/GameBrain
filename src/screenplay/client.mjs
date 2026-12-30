@@ -3,7 +3,7 @@ import {coachMoment} from '../workspace/guide-settings.mjs';
 import {paragraphs,sceneIssue,screenplayLimits,dialogueCues} from './format.mjs';
 
 const desk=document.querySelector('[data-screenplay]');
-const {current,source,first,next,choice,url}=JSON.parse(desk.dataset.screenplay);
+const {current,source,first,next,choice,url,trial}=JSON.parse(desk.dataset.screenplay);
 const chapterBase=url.slice(0,url.lastIndexOf('/'));
 const get=name=>desk.querySelector('[data-sc-'+name+']');
 const title=get('title'),heading=get('heading'),body=get('body'),notes=get('notes'),jump=get('jump');
@@ -14,6 +14,7 @@ const blank=(link,key=requestId())=>({key,heading:'',body:'',notes:'',source:pin
 const scenes=current?structuredClone(current.scenes):[blank(source,first)];
 const links=new Map(scenes.map((s,i)=>[s.key,current?current.links[i]:source]));
 const [anchor,from,to]=location.hash.split('.');
+let rewrite;
 let index=Math.max(0,scenes.findIndex(s=>anchor==='#scene-'+s.key));
 let dirty=false,pending=false,mode='edit',removed,attempt;
 let incoming=!!get('attach');
@@ -161,7 +162,7 @@ function controls(){
   if(fork)fork.disabled=pending||incoming;
   if(decide)decide.disabled=pending||dirty||incoming;
   if(get('print'))get('print').disabled=pending||dirty||incoming;
-  get('remove').disabled=scenes.length===1;
+  get('remove').disabled=scenes.length===1||active().key===trial?.key;
   get('up').disabled=!index;
   get('down').disabled=index===scenes.length-1;
   get('add').disabled=scenes.length>=screenplayLimits.scenes;
@@ -176,7 +177,7 @@ window.addEventListener('pageshow',e=>{
   if(e.persisted&&desk.inert)location.reload();
 });
 window.addEventListener('beforeunload',e=>{
-  if(!dirty&&!pending)return;
+  if(!dirty&&!pending&&!rewrite?.dirty())return;
   e.preventDefault();
   e.returnValue=true;
 });
@@ -225,7 +226,9 @@ function show(nextMode){
   paper.hidden=mode==='edit';
   if(mode!=='edit')renderPaper(mode==='all');
   get('book').hidden=mode==='all'||!active().source;
-  get('copy').hidden=get('unlink').hidden=mode!=='edit';
+  get('copy').hidden=mode!=='edit';
+  get('unlink').hidden=mode!=='edit'||active().key===trial?.key;
+  rewrite?.show(mode==='edit');
   filmLink();
   updateCount();
 }
@@ -397,6 +400,7 @@ async function send(intent,value){
   }
 }
 function keep(alternative){
+  if(rewrite&&!rewrite.ready())return;
   if(!title.value.trim()){
     message('Give this script a title before saving.',true);
     title.focus();
@@ -405,16 +409,26 @@ function keep(alternative){
   const value={title:title.value,parent:current?.id??null,fork:alternative,scenes};
   const text=JSON.stringify(value);
   if(attempt?.text!==text)attempt={text,id:attempt?requestId():next};
-  return send('save',{...value,id:attempt.id});
+  const script={...value,id:attempt.id};
+  if(trial){
+    const {ref,key,receipt}=trial;
+    return send('try',{script,trial:{ref,key,receipt}});
+  }
+  return send('save',script);
 }
 if(save)save.onclick=()=>keep(false);
 if(fork)fork.onclick=()=>keep(true);
 if(decide)decide.onclick=()=>{
-  if(!dirty&&!incoming)send('decide',{id:choice,revision:current.id,prior:current.prior,
+  if(!dirty&&!incoming&&(!rewrite||rewrite.ready()))send('decide',{id:choice,revision:current.id,prior:current.prior,
     action:current.id===current.chosen?'withdraw':'use'});
 };
 select(index);
-if(anchor==='#scene-'+active().key&&/^\d{1,5}$/u.test(from)&&/^\d{1,5}$/u.test(to)&&
+if(trial){
+  const {rewriteScene}=await import('./rewrite.mjs');
+  rewrite=rewriteScene({get,trial,body,notes,active,original:current.scenes.find(s=>s.key===trial.key),
+    go:()=>select(scenes.findIndex(s=>s.key===trial.key),'edit')});
+  rewrite.open();
+}else if(anchor==='#scene-'+active().key&&/^\d{1,5}$/u.test(from)&&/^\d{1,5}$/u.test(to)&&
   +from<+to&&+to<=body.value.length&&+to-+from<=900){
   body.focus();
   body.setSelectionRange(+from,+to);

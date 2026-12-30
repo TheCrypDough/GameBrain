@@ -39,7 +39,7 @@ function paths(db,p,view){
   }
   return {entries:[...nodes.values()],proposal:proposal?{id:row.id,name:row.name,version:row.version,
     guide:row.guidance,medium:media[row.medium],label:kinds[row.kind][0],topic:row.kind,
-    available:!row.issue&&row.follows===used.follows&&['all','game'].includes(row.medium),
+    available:!row.issue&&row.follows===used.follows,scope:row.medium,
     moved:row.approval!==used.approval||row.revision!==used.revision||
     row.start!==used.start||row.end!==used.end}:null};
 }
@@ -80,22 +80,27 @@ function outlines(db,p,citations){
 }
 
 const adaptations=`WITH passages AS (
-    SELECT 'scene' AS kind,b.decision,b.start,b.end,t.id AS take,t.version AS version,
+    SELECT 'scene' AS kind,b.decision,b.start,b.end,t.id AS work,t.version AS version,
       json_extract(t.content,'$.title') AS title,
-      NOT EXISTS(SELECT 1 FROM beat_take n WHERE n.story=t.story AND n.version>t.version) AS latest FROM beat_passage b
+      NOT EXISTS(SELECT 1 FROM beat_take n WHERE n.story=t.story AND n.version>t.version) AS latest,
+      NULL AS scene,NULL AS number,NULL AS production FROM beat_passage b
       JOIN beat_take t ON t.id=b.take WHERE t.project_id=$p
     UNION ALL
-    SELECT 'board',f.decision,f.start,f.end,NULL,NULL,NULL,NULL FROM chapter_storyboard f
+    SELECT 'board',f.decision,f.start,f.end,NULL,NULL,NULL,NULL,NULL,NULL,NULL FROM chapter_storyboard f
       JOIN storyboard b ON b.id=f.storyboard_id WHERE b.project_id=$p
     UNION ALL
-    SELECT 'script',s.decision,s.start,s.end,NULL,NULL,NULL,NULL FROM screenplay_scene s
-      JOIN screenplay_revision r ON r.id=s.revision WHERE r.project=$p
+    SELECT 'script',s.decision,s.start,s.end,r.id,r.version,r.title,
+      NOT EXISTS(SELECT 1 FROM screenplay_revision n WHERE n.thread=r.thread AND n.version>r.version),
+      s.key,s.position+1,
+      (SELECT d.id FROM screenplay_decision d WHERE d.thread=r.thread AND d.revision=r.id AND d.action='use'
+        AND d.rowid=(SELECT max(rowid) FROM screenplay_decision WHERE thread=r.thread))
+      FROM screenplay_scene s JOIN screenplay_revision r ON r.id=s.revision WHERE r.project=$p
   )
   SELECT x.*,v.id AS revision,d.rowid AS position
   FROM passages x JOIN chapter_decision d ON d.id=x.decision AND d.action='approve'
   JOIN chapter_version v ON v.id=d.revision AND v.chapter=d.chapter AND v.project_id=$p
   WHERE v.id IN (SELECT value FROM json_each($versions))
-  ORDER BY d.rowid DESC,x.start,x.end,x.kind,x.version DESC`;
+  ORDER BY d.rowid DESC,x.start,x.end,x.kind,x.version DESC,x.number`;
 
 function production(db,p,citations){
   const groups=new Map();
@@ -105,11 +110,15 @@ function production(db,p,citations){
       (r.scope==='all'||r.scope===(kind==='scene'?'game':'film')));
     if(!links.length)continue;
     const key=decision+'/'+start+'/'+end;
-    if(!groups.has(key))groups.set(key,{decision,revision,start,end,scripts:0,boards:0,takes:[],links:new Map()});
+    if(!groups.has(key))groups.set(key,{decision,revision,start,end,scripts:0,boards:0,takes:[],pages:[],links:new Map()});
     const group=groups.get(key);
-    if(kind==='scene')group.takes.push({id:item.take,version:item.version,title:item.title,current:Boolean(item.latest)});
+    if(kind==='scene')group.takes.push({id:item.work,version:item.version,title:item.title,current:Boolean(item.latest)});
     else if(kind==='board')group.boards++;
-    else group.scripts++;
+    else{
+      group.scripts++;
+      group.pages.push({id:item.work,key:item.scene,number:item.number,current:Boolean(item.latest),
+        version:item.version,title:item.title,production:item.production});
+    }
     for(const r of links)group.links.set(r.id,{id:r.id,exact:start===r.start&&end===r.end});
   }
   return [...groups.values()].map(group=>({...group,links:[...group.links.values()]}));

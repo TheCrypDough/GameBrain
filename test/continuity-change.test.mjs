@@ -8,7 +8,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {chromium} from 'playwright-core';
 import {borrowedHour,tideMarks} from '../src/story-lab/borrowed-hour.mjs';
-import {sceneTrial} from '../src/manuscript/scene-trial.mjs';
+import {sceneTrial,scriptTrial} from '../src/manuscript/scene-trial.mjs';
 import {openStudio} from '../src/studio-store.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
 
@@ -72,6 +72,109 @@ function traceFixture(store){
   book.outlines.save(p,{...outline,id:uuid(),parent:outline.id,title:'Reversed',fork:true,steps:[{...first,needs:third.key},second,third]});
   return {...f,chosen,later,second,newer,game,pin};
 }
+
+test('rewrite the linked film scene on a phone, leaving the chosen script, other scenes and private direction intact',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:52000},async t=>{
+  const s=openStudio(':memory:'),key=uuid();
+  const {p,other,book,ct,next,plan,chosen,chapter,approval}=traceFixture(s);
+  const shots=s.screenplays;
+  const first=book.trace(p,next).passages.find(g=>g.scripts).pages[0];
+  const source=shots.open(p,first.id).scenes[0];
+  const lead={...source,key:uuid(),source:null};
+  const revision=shots.save(p,{id:uuid(),parent:first.id,fork:false,title:'Night crossing',scenes:[lead,source]});
+  shots.decide(p,{id:uuid(),revision,prior:null,action:'use'});
+  const before=shots.open(p,revision);
+  const latest=shots.save(p,{id:uuid(),parent:revision,fork:false,title:'Fog at dawn',scenes:before.scenes});
+  assert.throws(()=>scriptTrial(book,p,revision,lead.key,next),{status:409});
+  assert.throws(()=>scriptTrial(book,other,revision,source.key,next),{status:404});
+  const oldTrial=scriptTrial(book,p,revision,source.key,next);
+  const openTab=scriptTrial(book,p,latest,source.key,next);
+  const otherDraft=shots.save(p,{id:uuid(),parent:latest,fork:false,title:'Night fog',scenes:before.scenes});
+  assert.throws(()=>scriptTrial(book,p,latest,source.key,next),{status:409});
+  assert.equal(scriptTrial(book,p,latest,source.key,next,true).receipt,openTab.receipt);
+  assert.deepEqual(oldTrial.rows.map(r=>r.topic),['motive','motive','setup','payoff']);
+  ct.reviseTogether(p,plan());
+  const server=createStudioServer({store:s,accessKey:key,runner:{}}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(async()=>{
+    server.closeAllConnections();
+    await new Promise(resolve=>server.close(resolve));
+    s.close();
+  });
+  const origin='http://127.0.0.1:'+server.address().port,base=origin+'/studio/projects/'+p+'/manuscript';
+  const url=base+'/continuity?ref='+next+'&trace=1#production';
+  const addr=base+'/screenplays';
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:360,height:780},hasTouch:true,isMobile:true});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(8000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key}});
+  const stale=await page.request.post(addr,{headers:{origin,accept:'application/json'},form:{intent:'try',
+    data:JSON.stringify({script:{id:uuid(),parent:revision,fork:true,title:'Changed',scenes:before.scenes},
+      trial:{ref:next,key:source.key,receipt:oldTrial.receipt}})}});
+  assert.equal(stale.status(),409);
+  const el=key=>page.locator('[data-sc-'+key+']'),tap=key=>el(key).tap();
+  await page.goto(url);
+  const rewrite=page.locator('[data-cc-rewrite]');
+  assert.equal(await rewrite.count(),2);
+  await rewrite.and(page.locator('[href*="'+revision+'"]')).tap();
+  await el('rewrite').waitFor();
+  assert.equal(await el('jump').inputValue(),'1');
+  assert.equal(await el('save').count(),0);
+  assert.equal(await el('use').inputValue(),'notes');
+  assert.equal(await el('wording').inputValue(),'Convince the ferryman to come back for her.');
+  await tap('try');
+  assert.equal(await el('notes').inputValue(),hidden+'\n\nConvince the ferryman to come back for her.');
+  await el('rule').selectOption('1');
+  assert.equal(await el('guide').innerText(),clue);
+  await el('wording').fill('A white glove flaps on the bell rope.');
+  await tap('fork');
+  assert.match(await el('explain').innerText(),/discard/);
+  const select=()=>el('body').evaluate(node=>{node.focus();node.select()});
+  await select();
+  await tap('replace');
+  assert.equal(await el('body').inputValue(),'!A white glove flaps on the bell rope.');
+  await tap('revert');
+  assert.equal(await el('body').inputValue(),source.body);
+  await el('wording').fill('The glove catches the moonlight.');
+  await select();
+  await tap('replace');
+  await el('use').selectOption('speech');
+  await el('speaker').fill('KEEPER');
+  await el('wording').fill('He’ll see it on the way back.');
+  await tap('try');
+  await el('again').locator('summary').tap();
+  assert.match(await el('after').innerText(),/KEEPER/);
+  assert.equal(await el('before').innerText(),source.body);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await tap('up');
+  assert.equal(await el('jump').inputValue(),'0');
+  await page.locator('[data-mode=scene]').tap();
+  const paper=await el('paper').innerText();
+  assert.ok(paper.includes('moonlight')&&!paper.includes('Convince')&&!paper.includes(hidden));
+  await page.locator('[data-mode=edit]').tap();
+  await tap('fork');
+  await page.waitForURL(u=>u.searchParams.has('script')&&!u.searchParams.has('whatIf'));
+  const saved=shots.open(p,new URL(page.url()).searchParams.get('script'));
+  assert.equal(saved.parent,revision);
+  assert.equal(saved.chosen,null);
+  assert.deepEqual(saved.scenes[1],lead);
+  assert.deepEqual(saved.scenes[0].source,source.source);
+  assert.equal(saved.scenes[0].body,'!The glove catches the moonlight.\n\n@KEEPER\nHe’ll see it on the way back.');
+  assert.equal(saved.scenes[0].notes,hidden+'\n\nConvince the ferryman to come back for her.');
+  const exportFile=await page.request.get(addr+'?script='+saved.id+'&export=fountain');
+  const exported=await exportFile.text();
+  assert.ok(exported.includes('moonlight')&&!exported.includes(hidden)&&!exported.includes('Convince'));
+  const original=shots.open(p,revision);
+  assert.deepEqual(original.scenes,before.scenes);
+  assert.equal(original.latest,otherDraft);
+  assert.equal(original.chosen,revision);
+  assert.equal(book.open(p,chapter.id).accepted.id,approval);
+  assert.equal(s.storyLab.open(p,chosen.id).latest,chosen.id);
+  assert.deepEqual(errors,[]);
+});
 
 test('only matching playable guidance can enter a rehearsal, and new selections expire the old review',t=>{
   const s=openStudio(':memory:');

@@ -61,6 +61,18 @@
 .script-desk .sc-Character { padding-inline-start:36%; text-transform:uppercase }
 .script-desk .sc-Parenthetical { padding-inline:25% }
 .script-desk .sc-Transition { text-align:end; text-transform:uppercase }
+.script-desk .sc-rewrite { padding:.5rem 0; margin:.5rem 0 1rem; border-bottom:1px solid var(--rule); scroll-margin-top:1.5rem }
+.script-desk .sc-rewrite .sc-view { flex-wrap:wrap; gap:.25rem .85rem; margin-bottom:.65rem }
+.script-desk .sc-rewrite .sc-view a { display:inline-flex; align-items:center; min-height:44px }
+.script-desk .sc-rewrite label { display:block; margin-top:.55rem }
+.script-desk .sc-rewrite :is(input,select,textarea) { max-width:100%; margin:.25rem 0 .4rem; font-size:1rem; min-height:44px }
+.script-desk .sc-rewrite select { text-overflow:ellipsis }
+.script-desk .sc-rewrite blockquote { border-inline-start:2px solid var(--source); font:1.12rem/1.5 Georgia,serif; margin:.35rem 0 .8rem; padding:.15rem .85rem; white-space:pre-wrap; overflow-wrap:anywhere }
+.script-desk .sc-rewrite [role=status] { color:var(--accent); margin:.5rem 0; line-height:1.44 }
+.script-desk .sc-rewrite p { margin:.4rem 0 }
+.script-desk .sc-rewrite summary { color:var(--source); min-height:44px; padding:.7rem 0; cursor:pointer }
+.script-desk .sc-versions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr)); gap:1rem; max-height:48svh; overflow:auto }
+.script-desk .sc-versions p { font:1rem/1.48 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere }
 @media(max-width:50rem){
   .script-desk .sc-grid { display:flex; flex-direction:column; gap:.9rem }
   .script-desk .sc-left { display:contents }

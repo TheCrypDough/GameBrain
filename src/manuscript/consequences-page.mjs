@@ -46,6 +46,8 @@ export function consequencesPage({project,base,trace},e){
     const {decision,revision,start,end,takes,scripts,boards,links}=group;
     const v=chapters.get(revision),chapter=base+'/'+revision;
     const progress=chapter+'/progress?decision='+decision+'&amp;start='+start+'&amp;end='+end;
+    const pages=group.pages.filter(s=>s.current||s.production);
+    const canWrite=pages.length>0&&trialRows(trace,group,'film').length>0;
     const canTry=takes.length>0&&trialRows(trace,group).length>0;
     const count=[scripts&&number(scripts,'script scene'),boards&&number(boards,'storyboard'),takes.length&&number(takes.length,'take')].filter(Boolean);
     return `<article data-cc-work>
@@ -54,6 +56,13 @@ export function consequencesPage({project,base,trace},e){
       <div class="cc-links">${links.map(r=>open(r.id,r.exact)).join(' ')}</div>
       <div class="cc-links"><a href="${chapter}#words-${start}-${end}">See passage</a>
       <a href="${progress}">Follow into production</a></div>
+      ${pages.map(s=>{
+        const page=base+'/screenplays?script='+s.id;
+        return `<div class="cc-links">
+          <a data-cc-script href="${page}#scene-${s.key}"><bdi>${e(s.title)}</bdi> · v${s.version} · Scene ${s.number}${s.production?' · In production':''}</a>
+          ${canWrite?`<a data-cc-rewrite href="${page}&amp;scene=${s.key}&amp;whatIf=${proposal?.id??entries[0].id}#scene-${s.key}">What if? · Scene ${s.number}</a>`:''}
+        </div>`;
+      }).join('')}
       ${takes.length?`<p>Watch, then skip. Can the player still find the clue and make the choice?</p>`:''}
       ${takes.map(t=>`<div class="cc-links">
         <a data-cc-play href="${chapter}/compare?take=${t.id}">Try <bdi>${e(t.title)}</bdi> · Take ${t.version}</a>

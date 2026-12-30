@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
+import {scriptTrial} from '../manuscript/scene-trial.mjs';
 import {scriptDownload} from './export.mjs';
 
 function invalid(){
@@ -20,6 +21,15 @@ export async function serveScreenplays(p,project,root,base,tools){
     let input;
     try{input=JSON.parse(data)}catch{invalid()}
     check();
+    if(intent==='try'){
+      const {script,trial}=input??{};
+      if(!script?.parent||typeof trial?.receipt!=='string'||typeof trial.key!=='string'||typeof trial.ref!=='string')invalid();
+      const id=scripts.save(p,script,()=>{
+        if(scriptTrial(manuscript,p,script.parent,trial.key,trial.ref,script.fork).receipt!==trial.receipt)
+          throw new StudioError('The scene or guidance changed. Keep this tab open and compare the sources again.',409);
+      });
+      return reply(response,{path:url+'?script='+id});
+    }
     if(intent==='save'){
       const id=scripts.save(p,input);
       return reply(response,{path:url+'?script='+id});
@@ -33,7 +43,8 @@ export async function serveScreenplays(p,project,root,base,tools){
   if(request.method!=='GET')throw new StudioError('Open a screenplay.',405);
   const id=query.get('script'),format=query.get('export');
   const link=query.has('decision')&&query.has('start')&&query.has('end');
-  if(query.size!==Number(id!==null)+Number(format!==null)+(link?3:0)||format!==null&&(!id||link))invalid();
+  const testing=id&&query.has('whatIf')&&query.has('scene')&&!link&&format===null;
+  if(query.size!==(testing?2:0)+Number(id!==null)+Number(format!==null)+(link?3:0)||format!==null&&(!id||link))invalid();
   const current=id===null?null:scripts.open(p,id);
   if(format!==null){
     const file=scriptDownload(current,format);
@@ -45,7 +56,8 @@ export async function serveScreenplays(p,project,root,base,tools){
   const source=link?manuscript.passage(p,{decision:query.get('decision'),
     start:offset(query.get('start')),end:offset(query.get('end'))}):null;
   if(source?.changed)throw new StudioError('Choose a passage from the current chapter approval.',409);
-  const screenplay={current,source,url,versions:scripts.shelf(p),next:randomUUID(),choice:randomUUID(),first:randomUUID()};
+  const trial=testing?scriptTrial(manuscript,p,id,query.get('scene'),query.get('whatIf')):null;
+  const screenplay={current,source,trial,url,versions:scripts.shelf(p),next:randomUUID(),choice:randomUUID(),first:randomUUID()};
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
   return page(response,render({screenplay,base,root,project}));
 }
