@@ -8491,20 +8491,27 @@ test('a directed audition passes the acting decision to four specialists and tri
   const {s,p,saved,draft,packets}=await exercise(t,{key:'wardrobe',ordered:true,limit:4,live,makeSource(store,project){
     const source=store.actors.save(project,{id:take,workflow:null,design:null,previous:null,
       data:{...defaultFigure,name:'Offscreen alias',motion:'greet',suit:'mantle',fabric:'#076968',light:'amber'}});
-    return planAudition(store,project,source,{request:randomUUID(),direction:'reaction',outfit:'keep',
-      note:'The courier recognizes the stranger but wants him to walk past.',baseline:auditionSource(source).baseline});
+    const {continuity}=store.manuscript;
+    const ref=continuity.save(project,{id:randomUUID(),parent:null,medium:'all',kind:'motive',name:'Never disclose this title',
+      guidance:'At the second bell the courier knows her sister is safe. Her hand finally opens.',note:'Do not disclose this detail.',anchor:null,follows:null});
+    const pick=randomUUID();
+    continuity.decide(project,{id:pick,action:'use',prior:null,reference:ref,review:continuity.desk(project,ref).review});
+    return planAudition(store,project,source,{request:randomUUID(),direction:'continuity',outfit:'keep',storyPick:pick,
+      note:'Let us notice her relief before the guard does. She wants him to walk past.',baseline:auditionSource(source).baseline});
   }});
   const view=s.actors.view(p,null,null,saved.id);
   assert.equal(view.base.id,take);
+  assert.match(view.crew.guidance.text,/second bell/);
   assert.equal(view.crew.canFit,false);
-  assert.doesNotMatch(JSON.stringify({draft,packets}),/Offscreen alias/);
+  assert.doesNotMatch(JSON.stringify({draft,packets}),/Offscreen alias|Never disclose this title|Do not disclose this detail/);
+  assert.match(draft.parts.shared,/second bell/);
   assert.deepEqual(draft.sequence.map(r=>r.read.length),[0,3,3,3]);
   const group=view.crew.runs[0].people;
   assert.equal(group.length,4);
   const choices=group.flatMap(person=>person.settings);
   assert.equal(choices.length,9);
   assert.ok(choices.some(o=>o.control==='suit'&&o.held&&o.value==='mantle'));
-  assert.equal(group.flatMap(row=>row.differences??[]).length,0,'Walking past belongs to the stranger.');
+  assert.equal(group.flatMap(row=>row.differences??[]).length,0,'The gesture is a proposal.');
   assert.equal(s.actors.page(p).rows.length,1);
   if(!process.env.GAMEBRAIN_TEST_CHROMIUM)return;
   const {page,errors}=await visit(t,s,p,saved.id,true);
@@ -8512,6 +8519,7 @@ test('a directed audition passes the acting decision to four specialists and tri
   const ac=key=>page.locator('[data-ac-'+key+']');
   await ac('fallback').waitFor({state:'hidden'});
   assert.equal(await ac('choose').count(),0);
+  assert.match(await ac('story').innerText(),/second bell/);
   await ac('team').locator('summary').first().tap();
   await ac('group').first().tap();
   assert.equal(await ac('chosen').locator('a').count(),9);

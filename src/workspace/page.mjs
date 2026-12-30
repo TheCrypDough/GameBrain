@@ -380,6 +380,13 @@ function detail(view,base,e){
       ${entry.revised?`<p role="alert">A decision changed. <a href="${base}/workspace/${plan.discussion.workflow}?room=${plan.discussion.turn}">Choose current decisions in the conversation →</a></p>`:''}
     </div>`:''}
     ${showParts(plan,base,e,id,entry.revised)}
+    ${plan.castGuide?`<div class="ws-next" data-cast-story>
+      <strong>Author guidance · ${e(plan.castGuide.topic)} · ${e(plan.castGuide.medium==='all'?'Shared':plan.castGuide.medium==='game'?'Game':'Film')} · v${plan.castGuide.version}</strong>
+      <p class="ws-pre" dir="auto">${e(plan.castGuide.guidance)}</p>
+      <a href="/studio/projects/${plan.castGuide.from}/manuscript/continuity?ref=${plan.castGuide.id}">Original reference ↗</a>
+      ${entry.revised?`<p role="alert">The note or production has changed. This earlier assignment is closed to new requests.
+        <a href="${base}/actors/${plan.castTake}/audition${entry.auditionPiece?'?piece='+entry.auditionPiece:''}">Direct a new audition</a></p>`:''}
+    </div>`:''}
     ${playReviewLink(base,id,view.hasPlayReplay)}
     ${ruleLink(base,id,view.ruleCard)}
     ${exposureLink(base,id,view.exposureCard)}

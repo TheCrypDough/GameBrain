@@ -227,6 +227,14 @@ From a saved Performance Studio take, choose **Audition**. From [production cast
 
 Choose **Try the audition** in Workspace. Performance Studio reopens the exact starting take, even if you saved another version later. Try a group or one setting, compare and undo. If a note mentions another named option, check it against the choice you kept. The wording check recognizes specific phrases and can also flag a deliberate comparison. The visible controls set the result. Saving creates a separate take with credit for the settings you used.
 
+#### Bring a story note into an audition
+
+In **Manuscript → Continuity**, save a reference and choose **Use as guidance**. From **Cast a character → Direct an audition**, expand **Use one story note**. Choose the linked book or another piece on the current plan. A direct audition in Performance Studio offers only the local project.
+
+Choose a note and read the exact words under the menu. For a close-up, wide shot or animation you can use Film and Shared guidance. A playable character can use Game and Shared guidance. A playable film uses Shared. Match an earlier scene or write your own direction to use a specific Film, Game or Shared note. Book-only references and drafts stay in Manuscript.
+
+The assignment keeps the selected wording and a link to the exact reference. Only the medium, topic and guidance join the common brief. The chapter, title of the reference and private notes stay in the source project. Replacing guidance, changing its source or breaking an earlier dependency stops a pending approval or later dispatch. A new plan also closes earlier cross-project invitations. You can still read the original decision and its existing replies.
+
 ### Dress an actor for a scene and a game
 
 Ask **Cast and dress the character** in Workspace. The Character Development Specialist sets the gesture and gaze, Casting directs the expression and tempo, Fashion chooses a garment and two colors, and Makeup sets a treatment and preview light. The production sheet keeps their acting notes. The Cloth and Deformation Specialist can receive the exact costume and movement notes through the Producer room.

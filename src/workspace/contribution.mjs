@@ -586,6 +586,9 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(intercut)packet.stage='Compare the actual moments A and B in the brief. Your moment is your recommendation. Neither means preserve control. Treat event labels as game actions, never as footage. Only the scene description tells you what is on screen. Stay with the stated action and scene. Never supply an unseen destination, character, object, objective or story explanation. When a detail is missing propose a check phrased as a question.';
   if(draping)packet.stage='One animated actor, front view, 24 fps. A mantle hangs from the shoulders, a scarf trails from the neck and a split coat is fixed at the waist. Wind turns with the actor. Suggest a visible check. The silhouette has no automatic collision response. Use exact labels and leave the actor’s identity alone.';
   if(fitting)packet.stage='Choose settings for the same stylized actor in a film and a game. Use the exact menu labels. Keep their face, complexion and hair unchanged. Do not infer physical identity. Focus on a visible choice the creator can check in the moving pose.';
+  if(fitting&&shared.includes('Author guidance · ')){
+    packet.stage+=' Treat Author guidance as a story constraint. Preserve the order of events and exactly what the character already knows. If the cue settles a question, show the reaction after it is settled. Keep established facts and new acting suggestions distinct. Describe a visible performance change that expresses the cue.';
+  }
   if(fitting&&approved.fixed){
     packet.stage+=' Use the exact creatorDecisions wording when describing fixed choices. Build each note and handoff around them. Leave out alternative costumes, actions, lighting and expressions for fixed fields.';
     if(shape==='fittingCostume'&&approved.fixed.outfit&&packet.fields.costume)

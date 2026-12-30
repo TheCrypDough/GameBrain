@@ -81,25 +81,64 @@ function text(value,label,max,optional=false){
   return value.trim();
 }
 
-export function createContinuity(db,write,open,connection){
-  const newest=db.prepare(`SELECT v.* FROM writing_reference v WHERE v.project=?
-    AND v.version=(SELECT max(version) FROM writing_reference WHERE thread=v.thread)
-    ORDER BY v.rowid DESC`);
+// Reuse the same dependency and chapter checks when a saved performance
+// uses an author's selection. Only the current choices can leave this desk.
+function selectionReader(db){
   const selected=db.prepare(`SELECT t.*,s.id AS pick FROM writing_selection s JOIN writing_reference t
     ON t.project=s.project AND t.thread=s.thread AND t.id=s.reference WHERE s.project=?
     AND s.rowid=(SELECT max(rowid) FROM writing_selection WHERE project=s.project AND thread=s.thread)
     AND s.action='use' ORDER BY s.rowid`);
+  const label=db.prepare(`SELECT v.title,v.version,v.chapter,
+    (SELECT id FROM chapter_version WHERE chapter=v.chapter ORDER BY version DESC LIMIT 1) AS latest,
+    (SELECT id FROM chapter_decision WHERE chapter=v.chapter AND action='approve' AND rowid=
+      (SELECT max(rowid) FROM chapter_decision WHERE chapter=v.chapter)) AS approval
+    FROM chapter_version v WHERE v.project_id=? AND v.id=?`);
+  function state(p){
+    const byPick=new Map(),byThread=new Map(),citations=new Map();
+    function checkRow(row){
+      const previous=row.follows&&byPick.get(row.follows);
+      let issue='';
+      if(row.follows&&!previous)issue='Earlier guidance was withdrawn or replaced.';
+      else if(previous?.issue)issue='An earlier reference needs review.';
+      if(row.revision){
+        if(!citations.has(row.revision))citations.set(row.revision,label.get(p,row.revision));
+        const c=citations.get(row.revision);
+        if(!c||(row.approval?c.approval!==row.approval:c.latest!==row.revision))
+          issue=row.approval?'The chapter approval changed.':'The source draft has a newer version.';
+      }
+      return {...row,issue};
+    }
+    // A dependency can only point at an earlier selection. In row order,
+    // invalidation therefore reaches later payoffs without a recursive walk.
+    for(const row of selected.all(p)){
+      const item=checkRow(row);
+      byPick.set(row.pick,item);
+      byThread.set(row.thread,item);
+    }
+    return {byPick,byThread,checkRow};
+  }
+  return state;
+}
+
+export function auditionChoices(db,p){
+  const {byPick}=selectionReader(db)(p);
+  return [...byPick.values()].filter(row=>!row.issue&&row.medium!=='book').reverse()
+    .map(({id,pick,kind,name,medium,version,guidance})=>({
+      id,pick,topic:kinds[kind][0],name,medium,version,guidance
+    }));
+}
+
+export function createContinuity(db,write,open,connection){
+  const state=selectionReader(db);
+  const newest=db.prepare(`SELECT v.* FROM writing_reference v WHERE v.project=?
+    AND v.version=(SELECT max(version) FROM writing_reference WHERE thread=v.thread)
+    ORDER BY v.rowid DESC`);
   const last=db.prepare('SELECT * FROM writing_selection WHERE project=? AND thread=? ORDER BY rowid DESC LIMIT 1');
   const current=db.prepare('SELECT * FROM writing_reference WHERE project=? AND thread=? ORDER BY version DESC LIMIT 1');
   const get=db.prepare('SELECT * FROM writing_reference WHERE project=? AND id=?');
   const pick=db.prepare(`SELECT t.*,s.id AS pick FROM writing_selection s JOIN writing_reference t
     ON s.reference=t.id AND t.project=s.project AND t.thread=s.thread
     WHERE s.project=? AND s.id=? AND s.action='use'`);
-  const label=db.prepare(`SELECT v.title,v.version,v.chapter,
-    (SELECT id FROM chapter_version WHERE chapter=v.chapter ORDER BY version DESC LIMIT 1) AS latest,
-    (SELECT id FROM chapter_decision WHERE chapter=v.chapter AND action='approve' AND rowid=
-      (SELECT max(rowid) FROM chapter_decision WHERE chapter=v.chapter)) AS approval
-    FROM chapter_version v WHERE v.project_id=? AND v.id=?`);
 
   const insert=db.prepare(`INSERT INTO writing_reference
     (id,project,thread,version,parent,kind,medium,name,guidance,private_note,revision,start,end,approval,follows,created)
@@ -124,30 +163,6 @@ export function createContinuity(db,write,open,connection){
     const chapter=open(p,row.revision),sample=chapter.body.slice(row.start,row.end);
     check(sample.length===row.end-row.start&&sample.trim()&&sample.isWellFormed(),'Review the original chapter range.');
     return {sample,line:chapter.body.slice(0,row.start).split('\n').length,version:chapter.version,title:chapter.title};
-  }
-  function state(p){
-    const byPick=new Map(),byThread=new Map(),citations=new Map();
-    function checkRow(row){
-      const previous=row.follows&&byPick.get(row.follows);
-      let issue='';
-      if(row.follows&&!previous)issue='Earlier guidance was withdrawn or replaced.';
-      else if(previous?.issue)issue='An earlier reference needs review.';
-      if(row.revision){
-        if(!citations.has(row.revision))citations.set(row.revision,label.get(p,row.revision));
-        const c=citations.get(row.revision);
-        if(!c||(row.approval?c.approval!==row.approval:c.latest!==row.revision))
-          issue=row.approval?'The chapter approval changed.':'The source draft has a newer version.';
-      }
-      return {...row,issue};
-    }
-    // A dependency can only point at an earlier selection. In row order,
-    // invalidation therefore reaches later payoffs without a recursive walk.
-    for(const row of selected.all(p)){
-      const item=checkRow(row);
-      byPick.set(row.pick,item);
-      byThread.set(row.thread,item);
-    }
-    return {byPick,byThread,checkRow};
   }
   function eligible(p,medium='book'){
     check(Object.hasOwn(media,medium)&&typeof medium==='string');
