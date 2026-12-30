@@ -2397,3 +2397,75 @@ test('an engine export can await one clip, recover from bad media and continue a
   assert.equal(await audience.locator('output').textContent(), 'true,unbound,busy,skipped,false');
   assert.ok(!(await page.content()).includes(clip0));
 });
+
+test('a location film yields both branches after skip or playback without a second opening or an extra turn',
+  live,async t=>{
+  const {store,project,game,base,send,post,route,get,root,open,clip0,bad}=await studio(t,true);
+  const {sceneExample,rubric}=await import('../src/story-lab/scene.mjs');
+  const {tideMarks}=await import('../src/story-lab/borrowed-hour.mjs');
+  const {questLines}=await import('../src/quest/story.mjs');
+  const {arrivalNotes}=await import('../src/quest/arrival.mjs');
+  const take=store.storyLab.save(project,{id:randomUUID(),parent:null,scene:sceneExample,fact:null},tideMarks);
+  const review=randomUUID();
+  store.storyLab.review(project,take.id,{id:review,prior:null,decision:'approve',note:'Private review',
+    answers:Object.fromEntries(Object.keys(rubric).map(k=>[k,'holds']))});
+  const data={...levelKind('quest').initial,...questLines(sceneExample)};
+  const saved=store.levels.save(project,{id:randomUUID(),workflow:null,previous:null,copied:null,data,sources:[],
+    scenePin:{take:take.id,review},playHints:[{event:'arrive-tower',ms:15000,text:'Look for the mark on the bridge.'}]});
+  const built=await send(base+'/levels/'+saved.id+'/build',{data:JSON.stringify({label:'First trip'})});
+  const {id}=await built.json(),menu=await (await send(route(id))).text();
+  for(const event of Object.keys(arrivalNotes))assert.ok(menu.includes('value="'+event+'"'));
+  const old=await game('<!doctype html><html><head><meta name="gamebrain-level-v1" content="quest"></head><body></body></html>');
+  const prior=await (await send(old.path)).text();
+  assert.ok(prior.includes('value="envoy"')&&!prior.includes('value="arrive-tower"'));
+  const fields={clip0,when0:'arrive-tower',clip1:bad,when1:'arrive-town',
+    label:'At the bridge',fingerprint:webBuildFingerprint(get(id))};
+  const cut=(await post(route(id),fields)).split('=').at(-1);
+  const {page}=await open(cut,true,['--enable-unsafe-swiftshader']);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const file=join(root,'places.html');
+  const response=await send(base+'/revisions/'+cut+'/play/export?format=html');
+  assert.equal(response.status,200);
+  await writeFile(file,Buffer.from(await response.arrayBuffer()));
+  await page.goto('about:blank');
+  await page.context().setOffline(true);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(/^https?:/u.test(r.url()))errors.push(r.url());});
+  await page.goto(pathToFileURL(file).href);
+  const q=k=>page.locator('[data-q-'+k+']'),act=k=>q('action="'+k+'"').tap();
+  const dialog=page.locator('#gb-cinematic[data-gb-event="arrive-tower"]');
+  await q('view').tap();await q('journey').waitFor();
+  for(const key of ['envoy','go3','go5'])await act(key);
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  for(const key of ['go3','go1','gather','go3','recruit','go4','guide','go5'])await act(key);
+  await dialog.waitFor();
+  assert.equal(await q('screening').isVisible(),false);
+  assert.equal(await page.locator('[data-hint-live]').innerText(),'');
+  const progress=await q('bag').innerText();
+  const here=async line=>{
+    await dialog.waitFor({state:'detached'});
+    assert.equal(await q('screening').isVisible(),false);
+    assert.equal(await q('count').innerText(),'Turn 11');
+    assert.equal(await q('bag').innerText(),progress);
+    assert.equal(await q('line').innerText(),line+' '+data.interlude.clue);
+    assert.equal(await q('actions').getByRole('button').count(),2);
+  };
+  await dialog.locator('#gb-skip').tap();
+  await here(data.interlude.reminder);
+  assert.equal(await page.locator('[data-hint-live]').innerText(),'Look for the mark on the bridge.');
+  await act('first');assert.ok((await q('line').innerText()).includes(data.interlude.replyA));
+  await q('branch').tap();
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  await q('watch').tap();
+  await dialog.waitFor();
+  await dialog.locator('video').evaluate(video=>video.play());
+  await here(data.interlude.line);
+  await act('second');assert.ok((await q('line').innerText()).includes(data.interlude.replyB));
+  for(const key of ['go3','go0'])await act(key);
+  await page.locator('#gb-cinematic').waitFor({state:'detached'});
+  assert.equal(await q('line').innerText(),data.bLine);
+  await act('claim');
+  assert.match(await q('bag').innerText(),/Reward collected/);
+  assert.deepEqual(errors,[]);
+});

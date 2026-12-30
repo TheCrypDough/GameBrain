@@ -11,6 +11,7 @@ import {buffer} from 'node:stream/consumers';
 import yauzl from 'yauzl';
 import {openStudio} from '../src/studio-store.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
+import {arrival} from '../src/quest/arrival.mjs';
 import {initial,pack} from '../src/quest/track.mjs';
 import {replay,readRun,saveRun,actions,moment} from '../src/quest/rules.mjs';
 import {rehearse} from '../src/quest/rehearse.mjs';
@@ -81,7 +82,7 @@ test('an RPG kit keeps the branching quest, geometry and dialogue without privat
       for(const hero of ['maker','envoy'])for(const end of ['first','second']){
         const path=rehearse(d,hero,end,hero==='maker'?'decline':'skip');
         trials.push({quest:pack(d),steps:path.map(({key,after})=>({
-          key,state:after,available:actions(d,after).filter(a=>!a.blocked).map(a=>a.key),
+          key,state:after,place:key.startsWith('go')?(arrival(d,after)??''):'',available:actions(d,after).filter(a=>!a.blocked).map(a=>a.key),
           line:Object.values(moment(d,after))
         }))});
       }
@@ -107,10 +108,14 @@ func play() -> void:
     await process_frame
     var data = JSON.parse_string(FileAccess.get_file_as_string("res://walk.json"))
     var script = load("res://Rules.gd")
+    var original = room.rules
     for trial in data.trials:
         var rules = script.new(trial.quest)
+        room.rules = rules
         for row in trial.steps:
             assert(rules.press(row.key))
+            if row.key.begins_with("go"):
+                assert(room.arrival() == row.place)
             # Native counters are integers. Compare the full state on
             # the same JSON wire, where Godot reads numbers as floats.
             var actual = JSON.parse_string(JSON.stringify(rules.m))
@@ -119,6 +124,7 @@ func play() -> void:
             assert(buttons == row.available, row.key + " · " + str(buttons) + " vs " + str(row.available))
             assert(rules.dialogue() == row.line, row.key + " · " + str(rules.dialogue()) + " vs " + str(row.line))
         assert(rules.m.finished and not rules.press("claim"))
+    room.rules = original
     var rules = room.rules
     assert(rules.restore(data.throughDecision))
     room.refresh()
@@ -151,7 +157,7 @@ func play() -> void:
         if row.key == "second":
             break
         hud.use(row.key)
-    assert(hud.cut_active)
+    assert(hud.cut_active and room.pending_arrival == "arrive-tower")
     var step = room.rules.m.steps
     var original_camera = hud.start_camera
     hud.use("pause")
@@ -159,6 +165,7 @@ func play() -> void:
     hud.use("second")
     assert(hud.cut_active and hud.cut_seconds == 0.0 and room.rules.m.end == "")
     hud.use("skip")
+    assert(room.pending_arrival == "")
     assert(not hud.cut_active and room.rules.m.steps == step)
     assert(hud.story.get_child(2).text.contains(room.rules.d.interlude.reminder))
     hud.use("replay")

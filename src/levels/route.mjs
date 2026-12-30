@@ -19,7 +19,7 @@ export async function platformHTML(settings,art=null,sounds=null,playHints=[]){
   const data=readLevel(settings);
   const issue=problem(layout(data));
   if(issue)throw new StudioError(issue,409);
-  return standalone(player,escape=>levelContent({view:{data,art,sounds,playHints},portable:true},escape),genreOf(data));
+  return standalone(player,escape=>levelContent({view:{data,art,sounds,playHints},portable:true},escape),player==='quest'?'questroads':genreOf(data));
 }
 
 // Open a new level with the held and moving actions linked to the same

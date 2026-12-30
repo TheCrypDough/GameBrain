@@ -5,6 +5,7 @@ var profile: Dictionary
 var rules: Rules
 var clothing: StandardMaterial3D
 var cast_members := {}
+var pending_arrival := ""
 var from := Vector3.ZERO
 var elapsed := 1.0
 
@@ -137,16 +138,47 @@ func _process(delta: float) -> void:
         elapsed += delta
         update_traveler()
 
+# Cues follow committed travel, never a restored save or a replay.
+func arrival() -> String:
+    var m: Dictionary = rules.m
+    match m.here:
+        0:
+            if m.end != "" and not m.paid:
+                return "arrive-town"
+        1,2,3:
+            if m.visits[m.here] == 1:
+                return ["","arrive-mine","arrive-shop","arrive-camp"][m.here]
+        4:
+            if m.route == "" and (m.friend or m.key):
+                return "arrive-vault"
+        5:
+            if m.route != "" and m.end == "":
+                return "arrive-tower"
+        6:
+            if m.paid and m.xp >= rules.d.gateXP:
+                return "arrive-gate"
+    return ""
+
+func landed() -> void:
+    if sounds and pending_arrival != "":
+        sounds.fire([pending_arrival])
+    pending_arrival = ""
+
 func advance(key: String) -> void:
     var old: int = rules.m.here
     if rules.press(key):
-        if sounds:
+        if sounds and old == rules.m.here:
             sounds.fire([key])
         refresh(old != rules.m.here and not $HUD/Panel.steady.button_pressed)
+        if old != rules.m.here:
+            pending_arrival = arrival()
         if key == "go5":
             $HUD/Panel.play_opening()
+        if not $HUD/Panel.cut_active:
+            landed()
 
 func seek(index: int) -> void:
+    pending_arrival = ""
     if sounds:
         sounds.silence()
     rules.seek(index)

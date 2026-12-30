@@ -1,7 +1,7 @@
 import {StudioError} from '../studio-fields.mjs';
 import {hz,maxTime} from '../sound-edit/mix.mjs';
 import {inspectMix} from '../sound-edit/pcm.mjs';
-import {levelEvents} from './events.mjs';
+import {levelEvents,questFootage} from './events.mjs';
 
 // Sound is independent of the one-time cinematic triggers. A failed jump
 // or a blocked shot makes no noise. A later successful attempt still can.
@@ -10,7 +10,8 @@ export function soundEvents(genre){
     case 'scroll':return [['jump','Jump'],['land','Land'],['collect','Collect a spark'],...levelEvents.scroll.slice(1)];
     case 'stealth':return [['pickup','Pick up a key'],['spotted','Patrol alert'],...levelEvents.stealth.slice(2)];
     case 'shooter':return [['fire','Fire a pulse'],['beacon','Light a beacon'],...levelEvents.shooter.slice(2)];
-    case 'life':case 'voxel':case 'quest':return levelEvents[genre];
+    case 'quest':return questFootage;
+    case 'life':case 'voxel':return levelEvents[genre];
     default:throw new StudioError('Choose a Level Studio game.');
   }
 }

@@ -187,6 +187,7 @@ func end_opening(skipped: bool) -> void:
     for key in keys:
         keys[key].disabled = false
     display(skipped)
+    host.landed()
     for child in story.get_children():
         if child is Button:
             child.grab_focus()

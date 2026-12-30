@@ -17,6 +17,7 @@ import {workflows} from '../src/workspace/workflows.mjs';
 import {expectedShape} from '../src/workspace/deliverable.mjs';
 import {roomRoute} from '../src/workspace/production-route.mjs';
 import {initial,options,pack,unpack,readLevel} from '../src/quest/track.mjs';
+import {arrival} from '../src/quest/arrival.mjs';
 import {actions,moment,turn,saveRun,readRun,replay} from '../src/quest/rules.mjs';
 import {rehearse} from '../src/quest/rehearse.mjs';
 import {earlierQuest,questShapes,questSetting} from '../src/quest/roles.mjs';
@@ -183,4 +184,25 @@ test('edit and play a mobile quest, take over at the choice, save and resume off
   assert.equal(await player.locator('[data-q-line]').innerText(),initial.refusal);
   await page.close();
   assert.deepEqual(errors,[]);
+});
+
+test('arrival cues wait for their quest condition and never change what the player can do',()=>{
+  const before=(steps)=>arrival(initial,replay(initial,['maker',...steps]));
+  for(const to of [1,2,3]){
+    assert.ok(before(['go'+to]));
+    assert.equal(before(['go'+to,'go0','go'+to]),null);
+  }
+  const team=['go1','gather','go3','recruit'];
+  assert.equal(before(['go3','go4']),null);
+  assert.equal(before([...team,'go4']),'arrive-vault');
+  assert.equal(before(['go3','go5']),null);
+  assert.equal(before(['go3','go0']),null);
+  assert.equal(before(['go3','go6']),null);
+  const choice=[...team,'go4','guide','go5'];
+  assert.equal(before(choice),'arrive-tower');
+  const home=[...choice,'second','go3','go0'];
+  assert.equal(before(home),'arrive-town');
+  assert.equal(before([...home,'claim','go3','go6']),'arrive-gate');
+  assert.equal(before([...home,'claim','go3','go0']),null);
+  assert.equal(before([...home,'claim','go3','go5']),null);
 });

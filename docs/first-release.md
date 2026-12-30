@@ -309,6 +309,22 @@ Save a version to keep the exact approval link in Studio. The opening and immedi
 
 Quest files and playable builds include every player-facing name, choice, line and rule. Check the alternate ending before sharing. A play save also includes the turns. It can resume from the matching quest. A private version keeps the level and crew credits.
 
+#### Play the shot when the player arrives
+
+In a newly built browser quest, choose **Add a film scene**. Pick a pinned clip or a finished cut. **When to play** includes seven arrivals. A walk must finish before a clip starts. The older game builds keep the events they can play.
+
+| Destination | When the game plays the cut |
+| --- | --- |
+| Supply site, workshop or camp | On the first visit to each stop |
+| Relic site | Arrive with the tool or ally before recovering the relic |
+| Decision site | Carry the relic there while the choice is open |
+| Home | Return after making the choice, before collecting the reward |
+| Exit | Reach the pass with the reward and enough XP to leave |
+
+The last four can play again if you leave without acting and come back while the conditions still hold. Restoring a save and undoing a turn do not play the scene. A decision film replaces the illustrated opening for that arrival. **Replay opening** on a linked choice replays the film. Watch or skip to get the same clue, then choose. If the media fails, control and the clue return.
+
+Use **Action hints** and action sounds for the same arrivals. At a decision they wait until control returns. The Godot kit plays the hints, sounds and its own timed opening. The packaged film belongs to the browser build. Keep its downloaded movie edition to play offline.
+
 #### Cast and film a quest
 
 Open **Cast the 3D game** in a quest. Assign a saved performance to either class or the ally. **Create a performance** opens a second tab. Save there, then **Refresh list** in your quest. **Older performances** brings back earlier versions. **Undo cast changes** returns to the saved cast. Changing appearance leaves the story and inventory alone.
