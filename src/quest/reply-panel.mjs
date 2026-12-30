@@ -42,10 +42,49 @@ function booth(){
   </dialog>`;
 }
 
+function castRoom(){
+  return `<button type="button" data-q-company>Cast several replies</button>
+    <dialog class="qr-booth qr-company" data-q-cast-room aria-labelledby="qr-cast-title">
+      <header><h3 id="qr-cast-title">Quest cast</h3><button type="button" data-q-cast-close>Close</button></header>
+      <div class="qr-row qr-cast-nav">
+        <button type="button" data-q-cast-new>Direct</button>
+        <button type="button" data-q-cast-history>Listen</button>
+        <button type="button" data-q-cast-refresh>Refresh</button>
+      </div>
+      <p data-q-cast-note role="status"></p>
+      <div data-q-cast-setup hidden>
+        <p data-q-cast-access></p>
+        <div data-q-cast-select>
+          <div class="qr-cast-parts">${['keeper','ally'].map(role=>`<div>
+            <label><span data-q-cast-${role}-name></span><select data-q-cast-${role}></select></label>
+            <label>Pace<select data-q-cast-${role}-pace><option value="measured">Measured</option>
+              <option value="steady" selected>Steady</option><option value="urgent">Urgent</option></select></label>
+          </div>`).join('')}</div>
+          <div class="qr-row"><button type="button" data-q-cast-missing>Missing voices</button>
+            <button type="button" data-q-cast-none>Clear</button></div>
+          <div data-q-cast-script></div>
+          <footer><button type="button" class="ac-main" data-q-cast-start></button></footer>
+        </div>
+      </div>
+      <div data-q-cast-listen hidden>
+        <label>Reading<select data-q-cast-recent></select></label>
+        <div class="qr-row"><a target="_blank" rel="noopener" data-q-cast-mission>Open mission ↗</a>
+          <button type="button" data-q-cast-all>Play all</button></div>
+        <p data-q-cast-progress></p>
+        <div data-q-cast-results></div>
+        <footer data-q-cast-use>
+          <small data-q-cast-time></small>
+          <button type="button" class="ac-main" data-q-cast-keep></button>
+        </footer>
+      </div>
+    </dialog>`;
+}
+
 export function replyPanel(saved,canPin){
   return `<details data-q-direct class="qr-direct">
     <summary>Direct a reply</summary>
     ${saved?'<button type="button" data-q-invite>Ask the conversation team</button>':'<p>Save a version to invite the conversation team.</p>'}
+    ${saved&&canPin?castRoom():''}
     <p>Try a line and a look together. Rehearsing here leaves the player on the same turn.</p>
     <label>Moment<select data-q-cue>${Object.entries(replies).map(([cue,[role,title]])=>
       `<option value="${cue}">${role==='keeper'?'Keeper':'Ally'} · ${title}</option>`).join('')}</select></label>

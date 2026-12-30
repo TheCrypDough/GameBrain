@@ -333,6 +333,17 @@ Save a version to keep the exact approval link in Studio. The opening and immedi
 
 Quest files and playable builds include every player-facing name, choice, line and rule. Check the alternate ending before sharing. A play save also includes the turns. It can resume from the matching quest. A private version keeps the level and crew credits.
 
+#### Direct a reply
+
+In Level Studio, save an RPG quest and open **Direct a reply**. Choose a moment to rehearse the words and expression together. **Ask the conversation team** brings in six specialists. Try their alternatives, keep the changes you want and save a version. The player stays on the same turn.
+
+- **Record this reply** opens a private microphone booth on a supported secure connection. Trim the waveform, listen with the character or download the WAV. Only **Keep & assign** sends a new recording to the project.
+- **Use a project voice** opens a pinned WAV or MP3. Studio checks the words of a known render. Choose the passage to use and keep the original for later edits. A saved selection can still play if you unpin the original.
+- **Audition two readings with the voice team** uses the saved reply, your direction and a time target. The team compares two local performances by timing. Listen and choose one to review on that exact version. Use **Save as new** if another version has appeared.
+- **Cast several replies** puts the keeper and ally in one recording mission. Choose a local voice and pace for each, then check the lines to record. Existing voices start unchecked. A gift price that varies by class needs a shared invitation. Approve the mission unless you have set scoped automatic mode. Choose **Listen** and **Refresh**, play the cast in order, then pick the takes to use or trim an individual reading.
+
+A game holds 30 seconds of distinct sound edits shared between effects and voices. Changing dialogue mutes its old recording until you restore the line or confirm the match. Save the quest to keep your choices. **Hear line** listens again without another turn. Timed local Kokoro takes can shape the mouth across cuts in the booth, the browser and the Godot kit. Other audio uses its volume. The playable download includes the assigned sounds, so check permissions before sharing.
+
 #### Play the shot when the player arrives
 
 In a newly built browser quest, choose **Add a film scene**. Pick a pinned clip or a finished cut. **When to play** includes seven arrivals. A walk must finish before a clip starts. The older game builds keep the events they can play.

@@ -1,5 +1,6 @@
 import {priceHint,response,singleLine} from '../quest/replies.mjs';
 import {replyBooth} from '../quest/reply-booth.mjs';
+import {castRoom} from '../quest/cast-room.mjs';
 import {actionMonitor} from './cue-player.mjs';
 import {lineMotion} from '../figure/stage-voice.mjs';
 
@@ -112,6 +113,26 @@ export function editSounds(root,changed,game,pause){
     const link=()=>{
       events.value=reply();display();
     };
+    if(q('company'))castRoom({root,q,game,pause,monitor,feedback,
+      has:key=>assigned.has('say-'+key),
+      remaining(keys){
+        const skip=new Set(keys.map(k=>'say-'+k));
+        const ids=new Set([...assigned.values()].filter(r=>!skip.has(r.event)).map(r=>r.version));
+        return 5760000-[...ids].reduce((n,id)=>n+(bank.get(id)?.size??44)-44,0);
+      },
+      async place(lines,same){
+        await refresh();
+        if(!same()||lines.some(l=>!bank.get(l.version)?.url))return false;
+        const total=lines.reduce((n,l)=>n+bank.get(l.version).size-44,0);
+        if(total>this.remaining(lines.map(l=>l.key)))return false;
+        for(const {key,version} of lines){
+          const event='say-'+key,caption=assigned.get(event)?.caption??'';
+          originals.set(event,script(event));assigned.set(event,{event,version,caption});stale.delete(event);
+        }
+        display();update();changed();
+        return true;
+      }
+    });
     replyBooth({root,q,game,monitor,feedback,pause,
       origin:()=>bank.get(assigned.get(reply())?.version)?.source,
       budget(){

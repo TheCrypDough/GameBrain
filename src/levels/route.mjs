@@ -1,4 +1,5 @@
 import {projectVoice} from '../quest/project-voice.mjs';
+import {serveEnsemble} from '../quest/ensemble-route.mjs';
 import {roles as questRoles} from '../quest/costume.mjs';
 import {questPlayers,travelerArt} from '../quest/cast.mjs';
 import {levelBrief,planTeam} from './direction.mjs';
@@ -39,6 +40,8 @@ function startingActions(drawing,move,rest){
 export async function serveLevel([,p,id,action,before],tools){
   const {request,response,store,query,page,render,reply,formData,check}=tools;
   const project=store.project(p),book=store.levels,workflow=query.get('from');
+  if(id&&!action&&!before&&query.size===1&&query.has('castReplies'))
+    return serveEnsemble(tools,p,book.open(p,id),query.get('castReplies'));
   if(!id&&!before&&query.size===1&&query.has('replyAudio'))return projectVoice(p,query.get('replyAudio'),tools);
   if(!id&&!before&&request.method==='GET'&&query.size===1&&query.get('mixes')==='1')
     return reply(response,{catalog:cueChoices(store,p).catalog});
@@ -105,7 +108,7 @@ export async function serveLevel([,p,id,action,before],tools){
       view.fromDrawing=!!first;
     }
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
-      "; script-src 'self'; connect-src 'self'");
+      "; script-src 'self'; connect-src 'self'"+(view.saved?.genre==='quest'&&tools.libraryFiles?"; media-src 'self'":""));
     const saved=view.saved?.id;
     if(saved)view.direction=levelBrief(view.saved);
     if(saved&&view.saved.genre==='quest')view.replyDirection=levelBrief(view.saved,true);
