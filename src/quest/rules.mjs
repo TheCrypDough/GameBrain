@@ -18,7 +18,7 @@ export function objective(d,m){
   if(!m.friend)path.push(d.camp+' · '+gift(d,m)+' '+d.supply);
   return (m.paid?'Earn 2 XP at ':'Choose a route · ')+path.join(' or ');
 }
-export function moment(d,m){
+export function moment(d,m,skipped=false){
   const where=d[places[m.here]],line=(speaker,text)=>({speaker,text});
   if(m.finished)return line(where,m.end==='first'?d.echoA:d.echoB);
   if(!m.hero)return line(d.keeper,d.offer);
@@ -35,7 +35,13 @@ export function moment(d,m){
       gift(d,m)?'Bring me '+gift(d,m)+' '+d.supply+'. I’ll show you the way.':'I know your people. Come with me.');
     case 4:return line(where,m.route?'The relic has been taken.':m.friend||m.key?'Choose how to take '+d.item+'.':
       'Bring '+d.tool+' or recruit '+d.ally+' at '+d.camp+'.');
-    case 5:return line(where,m.end?'You chose “'+d[m.end]+'”. This choice will be remembered.':m.route?
+    case 5:
+      if(d.interlude&&m.route){
+        const c=d.interlude;
+        return line(where,m.end?(m.end==='first'?c.replyA:c.replyB)+' '+c.echo:
+          (skipped?c.reminder:c.line)+' '+c.clue);
+      }
+      return line(where,m.end?'You chose “'+d[m.end]+'”. This choice will be remembered.':m.route?
       'Use '+d.item+' once. Return to '+d.keeper+' to see what changed.':'Find '+d.item+' in '+d.vault+'.');
     case 6:return line(where,m.paid?(m.xp>=d.gateXP?'The way is open.':'You need '+(d.gateXP-m.xp)+' more XP. Earn it on the other route.'):
       'You need a reward from '+d.keeper+' and '+d.gateXP+' XP to pass.');

@@ -163,7 +163,7 @@ func guidance() -> String:
         paths.append("%s · %d %s" % [d.camp,gift(),d.supply])
     return "Gather at %s. Try %s." % [d.mine," or ".join(paths)]
 
-func dialogue() -> Array:
+func dialogue(skipped := false) -> Array:
     var place: String = d[PLACES[m.here]]
     if m.finished:
         return [place,d.echoA if m.end == "first" else d.echoB]
@@ -198,8 +198,14 @@ func dialogue() -> Array:
             return [place,"Bring %s or recruit %s at %s." % [d.tool,d.ally,d.camp]]
         5:
             if m.end != "":
+                if d.has("interlude"):
+                    var after: Dictionary = d.interlude
+                    return [place,(after.replyA if m.end == "first" else after.replyB)+" "+after.echo]
                 return [place,"You chose “%s”. This choice will be remembered." % d[m.end]]
             if m.route != "":
+                if d.has("interlude"):
+                    var c: Dictionary = d.interlude
+                    return [place,(c.reminder if skipped else c.line)+" "+c.clue]
                 return [place,"Use %s once. Return to %s to see what changed." % [d.item,d.keeper]]
             return [place,"Find %s in %s." % [d.item,d.vault]]
         6:

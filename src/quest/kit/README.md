@@ -8,6 +8,8 @@ Select a class. Follow the labeled roads. Gather supplies for a tool or an ally,
 
 Under **Journal & play saves** in the browser choose **Save progress**. Use **Load progress** in Godot to continue from those turns. You can also go back the other way. The release already contains the public locations, names, buttons, both endings and other story lines. The play save adds your actions. Use it with the same quest version. Use a new filename when exporting progress to protect your project files.
 
+If this quest has an opening, reaching the decision site with the relic starts a short scene. Watch for the clue or use **Skip to choice**. Both routes wait for you. Choose an action to see its immediate reaction, visit home for the consequence and cross the pass for the payoff. **Replay opening** spends no turns.
+
 ## Edit
 
 - Import `level.json` in GameBrain under **Level Studio → New RPG quest → Import quest**. Save a private version to export a fresh pair of games.

@@ -1,7 +1,7 @@
 import {editHints} from './hint-editor.mjs';
 import {editSounds} from './cue-editor.mjs';
 // The map editors and the household share the same version and release path.
-export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,before,pause,imported,carry,casting,soundChange=sync}){
+export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,before,pause,imported,carry,casting,story,soundChange=sync}){
   const path=root.dataset.project+'/levels';
   const sounds=editSounds(root,soundChange);
   const hints=editHints(root,soundChange);
@@ -22,6 +22,7 @@ export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,un
     try{
       const draft={previous:fork?null:previous,copied:fork?previous:null,workflow,sources:team.selected(),data:readLevel(data)};
       if(casting)draft.actor=casting.selection();
+      if(story)draft.scenePin=story();
       if(sounds)draft.sounds=sounds();
       if(hints)draft.playHints=hints();
       const key=JSON.stringify(draft);
@@ -95,7 +96,9 @@ export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,un
     try{
       if(file.size>16384)throw new Error('size');
       const raw=JSON.parse(await file.text());
-      Object.assign(data,unpack(raw,data.title));
+      const next=unpack(raw,data.title);
+      if(quest)delete data.interlude;
+      Object.assign(data,next);
       imported();
     }catch{fail('Choose a valid GameBrain '+(quest?'quest':island?'island':life?'household':shooter?'first-person':stealth?'patrol':'platformer')+' JSON up to 16 KiB. Your draft is unchanged.');}
     finally{busy=false;root.inert=false;}

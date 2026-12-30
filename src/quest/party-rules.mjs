@@ -55,8 +55,9 @@ export function directions(d,group,seat,rules){
     goal=voted?'Waiting for '+(group.heroes.length-n)+' more vote'+(n===group.heroes.length-1?'':'s'):
       m.here===5?'Cast your vote':'Vote at '+d.tower;
     if(m.here===5){
-      line.text=voted?'You chose “'+d[voted]+'”. You can change your vote here until everyone votes.':
-        'Everyone votes here. P'+(tieBreaker(group,rules)+1)+' breaks a tie.';
+      const prompt=d.interlude?d.interlude.reminder+' '+d.interlude.clue+' ':'';
+      line.text=prompt+(voted?'You chose “'+d[voted]+'”. You can change your vote here until everyone votes.':
+        'Everyone votes here. P'+(tieBreaker(group,rules)+1)+' breaks a tie.');
     }
     if(m.here===0)line.text='The party has '+d.item+'. Meet at '+d.tower+' to vote.';
   }

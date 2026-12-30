@@ -363,6 +363,7 @@ function authorize(view,e){
       <div class="sl-actions">
         ${link||`<form method="post" action="${url}/board">${proof}<button class="quiet" data-board>Make storyboard</button></form>`}
         <form method="post" action="${url}/export">${proof}<button class="action" data-export>Download rehearsal</button></form>
+        <a class="quiet" data-quest-opening href="/studio/projects/${project.id}/levels?decision=${t.id}.${prior.id}#quest-opening">Try this choice in an RPG</a>
         <a class="quiet" data-connect-story href="${url}/paths">What happens next?</a>
         ${t.passage&&view.canSaveBrowser&&!view.revised?`<form method="post" action="${url}/paths#read">${proof}
           <input type="hidden" name="left" value=""><input type="hidden" name="right" value="">
