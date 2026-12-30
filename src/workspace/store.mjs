@@ -154,7 +154,7 @@ export function standard(key,brief,media,response){
 export function prepared(plan){
   if(!plan.lead)return {key:'solo',role:plan.jobs[0][0],brief:plan.brief,...(plan.teach&&{teach:true}),...(plan.need&&{need:plan.need}),
     ...(plan.locks&&!plan.need&&{keep:triples(plan.locks)})};
-  const {title,locks,sequence,levelTake,...fields}=plan;
+  const {title,locks,sequence,levelTake,castTake,...fields}=plan;
   return {...fields,...(locks&&{keep:triples(locks)}),...(sequence&&{passes:connectionFields(sequence)})};
 }
 
@@ -230,6 +230,10 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
   function planCamera(p,request,brief,cameraTake,cameraFrame,cameraLayer,passes,fixedChoices){
     const {key,lead,goal,test,jobs}=workflows.get('framecamera');
     return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{cameraTake,cameraFrame,cameraLayer,passes,fixedChoices});
+  }
+  function planAudition(p,request,brief,castTake,passes,fixedChoices){
+    const {key,lead,goal,test,jobs}=workflows.get('wardrobe');
+    return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{castTake,passes,fixedChoices});
   }
   function planPose(p,request,brief,poseTake,poseFrame,passes){
     const {key,lead,goal,test,jobs}=workflows.get('posecrew');
@@ -709,7 +713,7 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
   const games=ruleGames(db,write,project,rules.inspect,insertRevision);
   const playtest=playReviews(db,write,games,open,writePlan,definition,draft);
   const fieldChecks=crewChecks(db,{write,check,clean,fields,uuid,replies,lineups,definition,insert});
-  return {fieldChecks,playReviews:playtest,ruleGames:games,rules,exposure,comparisons,edits,choices,proposals,checkDecisions,save,joinTransfers,planLevel,planVisit,planCut,planStage,planReturn,planPose,planCamera,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
+  return {fieldChecks,playReviews:playtest,ruleGames:games,rules,exposure,comparisons,edits,choices,proposals,checkDecisions,save,joinTransfers,planLevel,planVisit,planCut,planStage,planReturn,planAudition,planPose,planCamera,planMovement,open,history,decide,details,lineups,staff,collaborations,desk,conversationHistory,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.

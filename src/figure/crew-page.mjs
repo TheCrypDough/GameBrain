@@ -1,5 +1,7 @@
 // Read-only proposal data. The stage edits a private draft and never
 // dispatches a reply, publishes a version or grants model permission.
+import {checkAudition} from './wardrobe.mjs';
+
 function comparison(people,e){
   return `<details data-ac-compare>
     <summary>Compare settings · <span data-ac-difference></span></summary>
@@ -33,6 +35,7 @@ export function crewPanel(crew,saved,base,e,{object='actor',back='See actor',per
     ${crew.runs.map(({mission,people},i)=>`<details${i===0?' open':''} class="ac-run">
       <summary>${i===0?'Latest replies':'Earlier replies '+i} · ${people.length}</summary>
       ${people.flatMap(p=>p.differences??[]).map(d=>`<p class="ac-hint" data-check-brief><strong>Compare ${e(d.label)}</strong> · Request mentions ${e(d.request)} · Proposed ${e(d.proposal)}</p>`).join('')}
+      ${crew.castTake?checkAudition(people).map(o=>`<p class="ac-hint" data-audition-check><strong>Check the wording · You kept ${e(o.choice)}.</strong> ${e(o.name)} also mentions “${e(o.mention)}”. The suggestion uses your setting.</p>`).join(''):''}
       ${comparison(people,e)}
       <div class="ac-links"><button type="button" data-ac-group data-ac-try="${people.flatMap(p=>p.settings.map(s=>s.token)).join(' ')}">Try this group</button>
         <a href="${base}/missions/${mission}">Mission →</a></div>

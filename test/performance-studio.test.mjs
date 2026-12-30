@@ -822,3 +822,64 @@ test('a creator frames an actor, exports PNG, saves a take and revisits it at ph
   assert.ok(await el('save').isHidden());
   assert.deepEqual(errors,[]);
 });
+
+test('a private audition opens the exact saved version and keeps creator decisions with the team',async t=>{
+  const {s,p,q,send,path}=await host(t);
+  const {auditionSource}=await import('../src/figure/audition.mjs');
+  const take=s.actors.save(p,payload({...defaultFigure,motion:'guard',name:'Hidden performer',light:'frost',suit:'scarf'}));
+  const next=s.actors.save(p,payload({...take.data,motion:'walk'},take.id));
+  const url=path+'/'+take.id+'/audition';
+  const {baseline}=auditionSource(take);
+  const fields={request:randomUUID(),direction:'return',note:'Give the player a clear signal before the turn.',baseline,
+    gesture:'keep',expression:'keep',outfit:'keep',light:'keep'};
+  assert.equal((await send(url)).status,200);
+  assert.equal((await send(url,fields,'https://example.org')).status,403);
+  assert.equal((await send(url.replace(p,q),fields)).status,404);
+  for(const change of [{baseline:'Different'},{direction:'constructor'},{gesture:'anything'},{note:'x'.repeat(181)},
+    {note:' ',direction:'own'},{castTake:next.id}]){
+    assert.equal((await send(url,{...fields,...change})).status,400,JSON.stringify(change));
+  }
+  const response=await send(url,fields);
+  assert.equal(response.status,303);
+  const location=response.headers.get('location'),id=location.split('/').at(-1);
+  assert.equal((await send(url,fields)).headers.get('location'),location);
+  assert.equal((await send(url,{...fields,direction:'distance'})).status,409);
+  assert.equal(s.missions.list(p,1).length,0);
+  const {plan}=s.workflows.open(p,id);
+  assert.ok(plan.brief.includes(fields.note));
+  assert.match(plan.brief,/skip the shot/);
+  assert.doesNotMatch(plan.brief,/Hidden performer/);
+  assert.deepEqual(plan.locks.map(r=>r.value),['Guard','Warm','Wind scarf','Blue hour']);
+  assert.equal(s.actors.view(p,null,null,id).base.id,take.id);
+  assert.throws(()=>s.actors.view(p,null,null,id,next.id));
+  const save={...payload(take.data,null,id),fittedFrom:next.id};
+  assert.throws(()=>s.actors.save(p,save),/performance this team/);
+  assert.throws(()=>s.actors.save(p,payload(take.data,null,id)),/performance this team/);
+  const trial=s.actors.save(p,{...save,fittedFrom:take.id});
+  assert.equal(trial.copyOf,take.id);
+  assert.equal(trial.previous,null);
+  assert.equal(s.actors.open(p,take.id).latest,next.id);
+  const alternate=s.actors.save(p,payload({...take.data,suit:'knit'},trial.id,id));
+  assert.equal(alternate.version,2);
+  assert.equal((await send(url,{...fields,note:'',request:randomUUID()})).status,303);
+});
+
+test('an audition calls out different named choices without changing the kept setting or censoring notes',async()=>{
+  const {checkAudition}=await import('../src/figure/wardrobe.mjs');
+  const {crewPanel}=await import('../src/figure/crew-page.mjs');
+  const cast={name:'Costume',settings:[{held:true,control:'suit',value:'mantle',text:'Courier mantle'}],
+    notes:[{text:'Try a tailored suit. Look at the mantle.'}]};
+  const makeup={name:'Makeup',settings:[{held:true,control:'light',value:'amber',text:'Late sun'}],notes:[]};
+  const reference={name:'Casting',settings:[],notes:[],handoff:'Check the face at blue hour.'};
+  const people=[cast,makeup,reference];
+  assert.deepEqual(checkAudition(people),[
+    {name:'Costume',choice:'Courier mantle',mention:'tailored suit'},
+    {name:'Casting',choice:'Late sun',mention:'blue hour'}
+  ]);
+  const html=crewPanel({castTake:randomUUID(),runs:[{people}]},{},'/private',String);
+  assert.match(html,/Check the wording · You kept Courier mantle/);
+  assert.match(html,/Try a tailored suit. Look at the mantle./);
+  assert.equal(cast.settings[0].value,'mantle');
+  assert.deepEqual(checkAudition([{...cast,notes:[{text:'Look at the mantle.'}]}]),[]);
+  assert.deepEqual(checkAudition([{...cast,settings:[{...cast.settings[0],held:false}]}]),[]);
+});

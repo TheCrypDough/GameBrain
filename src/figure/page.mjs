@@ -1,5 +1,6 @@
 import {focusLabel} from './pose-focus.mjs';
 import {posePanel} from './pose-panel.mjs';
+import {auditionPage} from './audition.mjs';
 import {directionPanel,studyPanel} from './performance-notes.mjs';
 import {crewPanel} from './crew-page.mjs';
 import {looks} from '../cast/look.mjs';
@@ -16,6 +17,7 @@ const range=(id,label,from,to,value,suffix='')=>`<label class="ac-range"><span>$
   value="${value}" data-actor="${id}" data-unit="${suffix}"></label>`;
 
 export function actorContent({project,view},e){
+  if(view.audition)return auditionPage(project,view.audition,e);
   const {initial:d,saved,crew,portrait,history,base:source,reference}=view;
   const base='/studio/projects/'+project.id,studio=base+'/actors';
   const offers=crew?.runs.flatMap(run=>run.people.flatMap(p=>p.settings))??[];
@@ -41,6 +43,7 @@ export function actorContent({project,view},e){
         <button class="ac-main" data-ac-save${historic?' hidden':''}>${saved?'Save v'+(saved.version+1):source?'Save new take':'Save take'}</button>
         ${saved?`<button data-ac-fork>Save as new</button>
         <div class="ac-shortcuts">
+          <a href="${studio}/${saved.id}/audition" data-ac-audition target="_blank" rel="noopener">Audition v${saved.version} ↗</a>
           <a href="${studio}/${saved.id}/film" data-ac-film title="Film this take">Film shot →</a>
           <a href="${studio}/${saved.id}/stage" data-ac-stage-link>Film stage →</a>
           <a href="${studio}/${saved.id}/game" data-ac-game title="Play this actor">Play →</a>
@@ -97,6 +100,10 @@ export function actorContent({project,view},e){
         ${!saved&&crew?.canFit&&history.rows.length?`<div class="ac-ref">
           <button data-ac-choose>Use a saved actor</button>
           <span>${source?'Keeps the original take.':'Try this team on an earlier take.'}</span>
+        </div>`:''}
+        ${!saved&&crew?.castTake?`<div class="pt-target">
+          <strong>Audition · ${e(source.name)} · v${source.version}</strong>
+          <p>Compare the team’s direction with the original. Save a separate take to keep your choices.</p>
         </div>`:''}
         ${crew?.focus?`<div class="pt-target">
           <strong>Pose crew · ${e(focusLabel(crew.focus))}</strong>

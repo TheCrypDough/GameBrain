@@ -30,7 +30,7 @@ export function castPage({base,link,cast},e){
       ${paged?`<a href="${browse}">Newest takes</a>`:''}
       ${page.before?`<a href="${browse}&amp;before=${page.before}">Older takes →</a>`:''}</nav>`:''}
     ${take?`<div class="pp-cast-main">
-      ${screen(cast,browse,e)}
+      ${performancePreview(cast,browse,e)}
       <div class="pp-cast-right" id="cast-actions">
         <span class="pp-tag">Casting for</span><h2 class="pp-title">${e(selected.name)}</h2>
         ${assignment(cast,url,e)}
@@ -44,7 +44,7 @@ export function castPage({base,link,cast},e){
     </div>${take?'<script type="module" src="/production/cast.js"></script>':''}`;
 }
 
-function screen({source,performance:take},browse,e){
+export function performancePreview({source,performance:take},browse,e){
   const d=take.data;
   return `<section class="pp-cast-screen">
     <div class="pp-between"><h2>${e(label(take))}</h2><a href="${actorPath(source.id,take.id)}">Open original ↗</a></div>
@@ -55,7 +55,7 @@ function screen({source,performance:take},browse,e){
       <label>Turn<input type="range" data-turn min="-180" max="180" value="20"></label>
     </div>
     <p data-cast-fallback role="status">Preview requires WebGL 2. You can still choose this take.</p>
-    ${take.latest!==take.id?`<p>This is an earlier version. <a href="${browse}&amp;take=${take.latest}">See the latest take →</a></p>`:''}
+    ${take.latest!==take.id?`<p>This is an earlier version. <a href="${browse?browse+'&amp;take='+take.latest:actorPath(source.id,take.latest)+'/audition'}">See the latest take →</a></p>`:''}
   </section>`;
 }
 
@@ -82,6 +82,7 @@ function assignment({source,selected,target,performance,local},url,e){
       <p>The role supplies movement. The character brings their appearance and clothes.</p></form>`:''}
     <p>Only saving in the editor adds a scene or level to this piece.</p>
     <nav class="pp-links" aria-label="Work on this performance">
+      <a href="${actor}/audition" data-cast-audition>Direct an audition</a>
       <a href="${actor}">Edit performance</a><a href="${actor}/game">Play solo</a>
       <a href="${actor}/sprites">Make sprites</a></nav>
   </div>`;

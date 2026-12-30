@@ -13,7 +13,7 @@ export function workLinks(view,base,e,attachedOnly=false){
       ${key==='combat'||stage==='creaturemotion'&&!tool?`<a class="ws-run" href="${base}/encounters?from=${id}">Encounter Studio →</a>`:''}
       ${key==='online'?`<a class="ws-run" href="${base}/parties/work/${id}">Set up party play →</a>`:''}
       ${stage==='acting'||['animate','wardrobe','drape','characters','model','portrait'].includes(key)||single&&!plan.teach&&!plan.need&&['animator','character-modeler','rigging-specialist','fashion-and-costume-designer'].includes(plan.jobs[0][0])?
-        `<a class="ws-run" href="${base}/actors?from=${id}">Performance Studio →</a>`:''}
+        `<a class="ws-run" href="${base}/actors?from=${id}">${plan.castTake?'Try the audition':'Performance Studio'} →</a>`:''}
       <a class="ws-run" data-sheet-link href="${base}/workspace/${id}/sheet">Production sheet →</a>
       ${single&&!plan.teach&&!plan.need&&jobs[0][0]==='cel-animator'?`<a class="ws-run" href="${base}/cels?from=${id}">Open Cel Studio</a>`:''}
       ${single&&!plan.teach&&!plan.need?['finishcel','multiplane'].filter(job=>
