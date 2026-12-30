@@ -45,7 +45,7 @@ export function discussionFor(db,project,subject,version,key=null){
       AND (c.id IS NULL OR c.shared_at IS NOT NULL)
     ORDER BY t.position`).all(post.mission):[];
   for(const reply of replies)if(!reply.testRole||!/^(?:script|cut|transition|reading|mix|join|connection|opinion|finish|acting)\./u.test(subject))delete reply.testRole;
-  if(!/^(?:connection|opinion)\./u.test(subject))for(const reply of replies)delete reply.sourceTask;
+  if(!/^(?:connection|opinion|improve)\./u.test(subject))for(const reply of replies)delete reply.sourceTask;
   for(const reply of replies)if(!reply.alternative||!subject.startsWith('script.'))delete reply.alternative;
   return {...post,replies};
 }

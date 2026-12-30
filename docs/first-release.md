@@ -6756,6 +6756,12 @@ Schema 124 adds versioned launch boards, reusable shots and finished render rece
 
 Choose **Studio floor** in a signed-in Studio or next to the creator on a project. Work in the list and the floor is the same. There are six rooms per floor in the order projects started. Use the project count to search the whole list. A room shows its current work and your marker. Its name opens the room. The specialist below it opens that exact task. The heading in the room opens the project.
 
+### Compare a retest
+
+Open a result in the current plan’s test log. Choose **Repeat this test** or **Try in a retest** under a specialist’s reply. The report shows the earlier observation and the suggestion you chose. Use the same milestone and enter a fresh result, setting and source. No one else can decide the new outcome for you.
+
+**Record as a separate test** removes the link and keeps the fields you entered. After you save a retest, compare both observations and return to the earlier report or its exact discussion. A repeat can use the same build. Two outside reports need a manual check to identify which versions were tested. The log keeps both verdicts, even if you later change the production plan.
+
 ### Ask for improvements
 
 In **Production plan**, open a saved result and choose **Ask for improvements**. A playable film with a control problem gets a different crew from a book with a page proof to check. The original plan owns this review, including when the creator used an editor in a linked project.

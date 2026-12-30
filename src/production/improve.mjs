@@ -1,4 +1,5 @@
 import {confirmedService} from '../subscriptions/page.mjs';
+import {retryAction} from './retest.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {reviewQuestions} from '../review-questions.mjs';
@@ -91,7 +92,7 @@ export function feedbackFor(db,p,row,token){
   return result;
 }
 
-export function testReview({here,root,row,n,post},e){
+export function testReview({here,root,row,n,post,latest},e){
   const roles=Object.keys(improvementCrew(row.kind,n.stage)).map(role=>findSpecialist(role).name);
   const select=(token,label)=>`<a href="${here}?discussion=${e(token)}#test-${n.id}">${label}</a>`;
   return `<div class="pp-improve" data-improve="${n.id}">
@@ -101,9 +102,11 @@ export function testReview({here,root,row,n,post},e){
       <details><summary>${post.mission?'Your request':'Your direction note'}</summary><p>${e(post.body)}</p></details>
       ${post.replies.map(r=>`<section data-improvement-reply>
         <h4>${e(r.author)}</h4>${confirmedService(r,e)}<p>${e(r.body)}</p>
+        ${latest?retryAction(n,r,e):''}
       </section>`).join('')}
       ${post.mission&&!post.replies.length?'<p>No shared replies yet. Open the mission for approval and progress.</p>':''}`:''}
-    <div class="pp-links"><a href="${teamLink(root,n)}">${post?'Ask again':'Ask for improvements'} →</a></div>
+    <div class="pp-links"><a href="${teamLink(root,n)}">${post?'Ask again':'Ask for improvements'} →</a>
+      ${latest?retryAction(n,null,e):''}</div>
     <small>${e(roles.join(' · '))}</small>
     <small>Review the draft in Canvas. Your notes stay here unless you choose to include them.</small>
   </div>`;

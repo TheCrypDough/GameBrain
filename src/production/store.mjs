@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { choice,required,StudioError } from '../studio-fields.mjs';
 import { firstOutput,formats,keys,limits,maxOutputs,mediaFor,stages,suggestOutputs,verdicts,visionLimit } from './plan.mjs';
 import { packet } from './review.mjs';
+import {checkRetest,retestAdvice} from './retest.mjs';
 import {observationReference,improveTest,feedbackFor} from './improve.mjs';
 
 // A name chosen for the creator's own Studio never renames a listing,
@@ -75,11 +76,13 @@ function normalize(data){
 const proofs={revision:'Studio revision',asset:'Library version',external:'Outside build or observation'};
 function observation(data){
   const fields={where:180,label:180,observed:600,keep:300,next:300};
-  shape(data,['id','stage','result','proof',...Object.keys(fields)]);
+  shape(data,['id','stage','result','proof','retest','advice',...Object.keys(fields)]);
   const proof=choice(data.proof,proofs,'source');
   const note={stage:choice(data.stage,stages,'test'),result:choice(data.result,verdicts,'result'),proof};
   for(const [key,max] of Object.entries(fields))note[key]=field(data[key],key,max,key==='keep'||(key==='next'&&note.result==='pass'));
   if(proof!=='external')id(note.label);
+  if(data.retest!==undefined||data.advice!==undefined)note.retest=id(data.retest);
+  if(data.advice!==undefined)note.advice=id(data.advice);
   return {id:id(data.id),note:JSON.stringify(note)};
 }
 const missing=()=>{throw new StudioError('Choose a production in this project.',404)};
@@ -221,7 +224,8 @@ export function productions(db,write,{project,studioIdea,insertProject,activeHol
         return;
       }
       if(selected.plan_id!==latestId(owner))outdated();
-      const {proof,label}=JSON.parse(clean.note);
+      const note=JSON.parse(clean.note),{proof,label}=note;
+      checkRetest(db,owner,selected,note);
       const evidence=proof==='external'?{label}:db.prepare((proof==='revision'?revisionSql:assetSql)+' AND v.id=?')
         .get(owner,selected.project,label);
       if(!evidence)throw new StudioError('Choose a revision or asset in this production.',404);
@@ -235,6 +239,7 @@ export function productions(db,write,{project,studioIdea,insertProject,activeHol
       const entry=output(owner,ref.output);
       return improveTest(entry,entry.notes.find(n=>n.id===test));
     },
+    retests(owner,entry){return retestAdvice(db,owner,entry);},
     feedback(owner,entry,token=null){
       return feedbackFor(db,owner,entry,token);
     },

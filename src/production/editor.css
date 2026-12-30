@@ -138,3 +138,11 @@
 .pp .pp-improve [data-improvement-reply] { padding-block:.8rem; border-top:1px solid var(--stroke) }
 .pp .pp-improve [data-improvement-reply] h4 { color:var(--sea) }
 .pp .pp-improve [data-improvement-reply] p { margin:.45rem 0 0 }
+.pp .pp-result [data-retest],.pp #record [data-standalone] { padding:.6rem .75rem; min-height:44px; font:inherit; font-size:.94rem }
+.pp .pp-comparison { padding:.9rem 1rem; background:#14241f; border-left:3px solid var(--sea); border-radius:4px; margin:.65rem 0 }
+.pp .pp-comparison h4,.pp .pp-comparison h5 { margin:.3rem 0; font-size:1rem; line-height:1.38 }
+.pp .pp-comparison small { color:#bfcec5; display:block; font-size:.9rem; line-height:1.5 }
+.pp .pp-comparison p { margin:.5rem 0; white-space:pre-line; line-height:1.5 }
+.pp .pp-comparison a { display:inline-flex; align-items:center; min-height:44px; font-size:.94rem; color:var(--sea) }
+.pp .pp-comparison .pp-fields>div { min-width:0; padding-top:.5rem }
+.pp .pp-comparison [data-retry-proposal]:not(:empty) { padding-top:.65rem; border-top:1px solid var(--stroke) }
