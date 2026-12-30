@@ -1,3 +1,4 @@
+import {boardSetup,boardStages,retainBoard,stagedBoard} from './stage-board.mjs';
 import {siteFor} from './stage-site.mjs';
 import {recordings} from './stage-cues.mjs';
 import {maxStageModel} from './stage-glb.mjs';
@@ -78,7 +79,7 @@ export function filmStage(db,write,actors,library,looks,images){
   }
   function firstScene(p,take,body){
     const preview=body&&Object.hasOwn(body,'preview');
-    requireValue(body&&typeof body==='object'&&Object.keys(body).length===3+Number(preview)&&Object.hasOwn(body,'partner')&&
+    requireValue(body&&typeof body==='object'&&Object.keys(body).length===3+Number(preview)+Number(Object.hasOwn(body,'board'))&&Object.hasOwn(body,'partner')&&
       Object.hasOwn(body,'plan')&&uuid(body.id)&&(body.partner===null||body.partner==='stand-in'||uuid(body.partner)));
     if(preview){
       const slots=body.preview;
@@ -98,7 +99,7 @@ export function filmStage(db,write,actors,library,looks,images){
       };
       const lead=take??getMark('a',body.partner);
       const partner=body.partner==='stand-in'?getMark('b',lead):body.partner;
-      const id=save(p,lead,{id:body.id,partner,plan:body.plan},token);
+      const id=save(p,lead,{id:body.id,partner,plan:body.plan,...(Object.hasOwn(body,'board')&&{board:body.board})},token);
       return {take:lead,id};
     });
   }
@@ -115,7 +116,7 @@ export function filmStage(db,write,actors,library,looks,images){
     return {id,take,number:row.number,cast,plan,...stageTime(plan)};
   }
   function save(p,take,body,token){
-    requireValue(body&&Object.keys(body).length===3&&uuid(body.id)&&(body.partner===null||uuid(body.partner)));
+    requireValue(body&&Object.keys(body).length===3+Number(Object.hasOwn(body,'board'))&&uuid(body.id)&&(body.partner===null||uuid(body.partner)));
     const {id,partner}=body;
     requireValue(take!==partner,'Choose another take for B.');
     let plan;
@@ -153,6 +154,7 @@ export function filmStage(db,write,actors,library,looks,images){
         db.prepare('INSERT INTO performance_scene(id,take,partner,number,settings,created_at) VALUES(?,?,?,?,?,?)')
           .run(id,take,partner,number,settings,new Date().toISOString());
       }
+      retainBoard(db,p,id,body.board,prior);
       return id;
     });
   }
@@ -204,5 +206,6 @@ export function filmStage(db,write,actors,library,looks,images){
       ORDER BY r.id IN(SELECT value FROM json_each(?)) DESC,r.rowid DESC LIMIT 72`).all(p,JSON.stringify(pin));
     return {history,sources};
   }
-  return {films,filmRequest,built,interactive,open,history,performer,models,model,voices,voice,standIn,firstScene,save,find,keep};
+  return {fromBoard:(p,key)=>boardSetup(db,p,key),boardFor:(p,id)=>stagedBoard(db,p,id),
+    stagesFor:(p,id)=>boardStages(db,p,id),films,filmRequest,built,interactive,open,history,performer,models,model,voices,voice,standIn,firstScene,save,find,keep};
 }

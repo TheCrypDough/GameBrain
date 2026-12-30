@@ -1,3 +1,4 @@
+import {stageLinks} from '../figure/stage-board-page.mjs';
 import {scriptHref} from '../screenplay/shots.mjs';
 import {progressUrl} from './progress-page.mjs';
 import {filmShots} from './film.mjs';
@@ -120,6 +121,7 @@ export function chapterFilmPanel(root,board,source,e){
       <summary>Shot timing · Board v1 · ${timing.at(-1).end} frames</summary>
       ${timingPlayer(false)}
       <a class="action" href="${root}/content/storyboards/${board.id}/1/reel">${changed?'Earlier rehearsals':'Make a rehearsal MP4'}</a>
+      ${stageLinks(root,board.id,frames,source.stages,e)}
       <noscript><p>Enable JavaScript to play through your directions.</p></noscript>
       <details><summary>Read all directions</summary><ol>
         ${board.shots.map((shot,i)=>`<li data-film-cue data-frames="${frames[i]}">

@@ -1,0 +1,46 @@
+import {stageTiming} from './stage-board.mjs';
+
+export function stageLinks(root,id,frames,versions,e){
+  const {lengths,fit,key}=stageTiming(id,frames);
+  return `<div data-stage-board>
+    <p>Try a wide shot, then two closer angles with stand-ins. Bring your own cast, set and sound on Film stage.</p>
+    ${fit?`<p>Board · ${frames.join(' / ')} frames. Stage preview · ${lengths.join(' / ')} frames.
+      The stage allows 3–240 frames per shot and 576 total. The original keeps its timing.</p>`:''}
+    <a class="quiet" data-stage-board-open href="${root}/film-stage?board=${key}">${fit?'Try adjusted timing on Film stage':'Stage these shots in 3D'}</a>
+    ${versions?.length?`<details><summary>Staged versions · ${versions.length}</summary>
+      <ul>${versions.map(v=>`<li><a href="${root}/actors/${v.take}/stage/${v.id}"><bdi>${e(v.title||'Scene '+v.number)}</bdi>${v.title?' · Scene '+v.number:''}</a></li>`).join('')}</ul>
+    </details>`:''}
+  </div>`;
+}
+
+export function boardStrip(base,reference,saved,e){
+  if(!reference)return '';
+  const {board,title,cues,fit}=reference;
+  return `<section class="fs-board" data-fs-board aria-label="Storyboard reference">
+    <div class="fs-board-row">
+      <a href="${base}/content/storyboards/${board}/1#film-timing" target="_blank" rel="noopener"><bdi>${e(title)}</bdi> · Board v1 ↗</a>
+      <small>${fit?'Adjusted preview':'Original timing'} · 24 fps</small>
+    </div>
+    <div class="fs-board-row" role="group" aria-label="Jump to storyboard time">
+      ${cues.map((cue,i)=>`<button type="button" data-fs-board-jump="${i}" aria-pressed="false" aria-label="Storyboard shot ${i+1}, frame ${cue.start+1}">0${i+1} · ${(cue.start/24).toFixed(2)}s</button>`).join('')}
+    </div>
+    <div data-fs-direction>
+      <strong dir="auto" data-fs-board-title></strong>
+      <p dir="auto" data-fs-board-picture></p>
+      <p dir="auto" data-fs-board-sound></p>
+    </div>
+    <details>
+      <summary>Compare directions${saved?' or prepare a crew note':''}</summary>
+      <p>${saved?'':'Play the stand-ins, then try your own takes in Cast. Save to bring in the crew. '}
+        The board follows its own clock from frame zero, even after you change the cuts. It supplies directions only.</p>
+      ${cues.map((cue,i)=>`<div class="fs-board-text">
+        <strong>0${i+1} · ${cue.original}f${fit?' → '+(cue.end-cue.start)+'f':''} · <bdi>${e(cue.title)}</bdi></strong>
+        <p dir="auto">${e(cue.picture)}</p>${cue.notes?`<p dir="auto">${e(cue.notes)}</p>`:''}
+        </div>`).join('')}
+      ${saved?`<label>Copy a direction for the selected camera shot
+        <textarea data-fs-board-line readonly rows="3"></textarea></label>
+        <button data-fs-board-prepare>Use selection in crew note</button>
+        <p role="status" data-fs-board-note>Highlight up to 132 characters. Review before sending.</p>`:''}
+    </details>
+  </section>`;
+}

@@ -187,6 +187,118 @@ test('version 195 camera assignments survive the addition of scene design',async
 });
 
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('stage timing is explicit and an edited or retried performance keeps its private board',async t=>{
+  const {studio}=await import('./fixtures/scene-studio.mjs');
+  const {store:s,p,other,send}=await studio(t);
+  const {moonBoard}=await import('../src/moon/study.mjs');
+  const {stageTiming}=await import('../src/figure/stage-board.mjs');
+  const {cameraBrief}=await import('../src/figure/stage-crew-store.mjs');
+  for(const lengths of [[1,1,1],[1,288,287],[1440,60,1],[240,240,240],[192,192,192],[1440,1,1440],[240,96,240]]){
+    const {lengths:result,fit}=stageTiming('board',lengths);
+    assert.ok(result.every(x=>Number.isInteger(x)&&x>=3&&x<=240));
+    assert.ok(result[0]+result[1]+result[2]<=576);
+    assert.equal(fit,lengths.some((n,i)=>n!==result[i]));
+  }
+  const at=s.filmStage,id=s.chapterFilms.saveShort(p,{...moonBoard,frames1:'1',frames2:'1440'});
+  const key='fit.'+id,first=at.fromBoard(p,key);
+  assert.deepEqual(first.plan.shots.map(s=>s.frames),[3,240,10]);
+  assert.equal(first.plan.format,'tall');
+  assert.equal(first.plan.b.delay,3);
+  assert.throws(()=>at.fromBoard(p,'exact.'+id));
+  assert.throws(()=>at.fromBoard(other,key));
+  const save={id:randomUUID(),board:key,partner:'stand-in',plan:first.plan};
+  assert.throws(()=>at.firstScene(other,null,save));
+  assert.equal(s.actors.page(other).rows.length,0);
+  assert.throws(()=>at.firstScene(p,null,{...save,board:'fit.'+randomUUID()}));
+  assert.equal(s.actors.page(p).rows.length,0);
+  const saved=at.firstScene(p,null,save);
+  assert.deepEqual(at.firstScene(p,null,save),saved);
+  const {board,...plain}=save;
+  assert.throws(()=>at.firstScene(p,null,plain));
+  const record=at.open(p,saved.take,saved.id);
+  assert.ok(!JSON.stringify([shotList(record.plan,true),cameraBrief(record,1,''),record]).includes(id));
+  assert.ok(!JSON.stringify(record).includes(moonBoard.picture1));
+  assert.equal(at.boardFor(p,saved.id).cues[1].original,1440);
+  assert.equal(at.boardFor(other,saved.id),null);
+  const plan=structuredClone(record.plan);
+  plan.shots.splice(1,1);
+  const edit=at.save(p,saved.take,{id:randomUUID(),partner:record.cast[1].id,plan,board});
+  assert.equal(at.boardFor(p,edit).cues[0].original,1);
+  assert.deepEqual(at.stagesFor(p,id).map(v=>v.id),[edit,saved.id]);
+  const base='/studio/projects/'+p;
+  const html=await (await send(base+'/content/storyboards/'+id+'/1')).text();
+  assert.ok(html.includes('Try adjusted timing on Film stage'));
+  assert.ok(html.includes('Staged versions · 2'));
+  assert.equal((await send(base+'/film-stage?board=exact.'+id)).status,409);
+  assert.equal((await send(base+'/film-stage?board='+key+'&idea=1')).status,400);
+});
+
+test('stage a shot board, follow the original frame after a trim and select a crew note on a phone',
+  {skip:!browser,timeout:70000},async t=>{
+  const {studio}=await import('./fixtures/scene-studio.mjs');
+  const {moonBoard}=await import('../src/moon/study.mjs');
+  const {store:s,p,accessKey,origin}=await studio(t);
+  const board={...moonBoard,format:'landscape',title:'Last train',name1:'Two strangers',name2:'Signal',name3:'Reply',
+    picture1:'Two couriers meet on the roof. The last train is passing below.',
+    picture2:'A raised hand interrupts the exchange.',picture3:'The courier guards the sealed parcel.',
+    notes1:'Distant rail noise.',notes2:'A single bell.',notes3:'A train leaves.'};
+  const id=s.chapterFilms.saveShort(p,board);
+  const base=origin+'/studio/projects/'+p,from=base+'/content/storyboards/'+id+'/1#film-timing';
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  page.setDefaultTimeout(12000);
+  const at=k=>page.locator('[data-fs-'+k+']');
+  const wait=()=>page.locator('[data-film-stage]:not([inert])').waitFor();
+  await page.goto(from);
+  const link=page.locator('[data-stage-board-open]');
+  if(!await link.isVisible())await page.locator('#film-timing > summary').tap();
+  await link.tap();
+  await wait();
+  assert.equal(await at('off').isVisible(),false);
+  assert.equal(await at('board-picture').textContent(),board.picture1);
+  assert.equal(await at('partner').inputValue(),'stand-in');
+  assert.equal(s.actors.page(p).rows.length,0);
+  await at('board-jump="1"').tap();
+  assert.equal(await at('time').inputValue(),'31');
+  assert.equal(await at('board-picture').textContent(),board.picture2);
+  await at('board-jump="0"').tap();
+  await at('shot="frames"').evaluate(input=>{
+    input.value='58';
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  await at('board-jump="1"').tap();
+  assert.match(await at('clock').textContent(),/Shot 1 /);
+  assert.equal(await at('board-title').textContent(),board.name2);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await at('name').fill('Roof · First cut');
+  await at('save').tap();
+  await at('inside').waitFor();
+  await wait();
+  const [scene]=s.filmStage.stagesFor(p,id);
+  assert.equal(scene.title,'Roof · First cut');
+  assert.equal(s.filmStage.open(p,scene.take,scene.id).frames,193);
+  await at('board-jump="2"').tap();
+  assert.equal(await at('board-sound').textContent(),board.notes3);
+  await at('board').locator('summary').tap();
+  await at('board-line').evaluate(el=>el.setSelectionRange(0,11));
+  await at('board-prepare').tap();
+  assert.equal(await at('note').inputValue(),board.picture3.slice(0,11));
+  assert.deepEqual(s.stageDirection.recent(p,scene.take,scene.id),[]);
+  await at('prepare').tap();
+  await page.waitForURL(base+'/workspace/*');
+  const [work]=s.stageDirection.recent(p,scene.take,scene.id);
+  assert.equal(work.note,board.picture3.slice(0,11));
+  assert.equal(work.shot,1);
+  assert.equal(work.team,'coverage');
+  assert.deepEqual(errors,[]);
+});
+
 test('a phone director can cast two takes, cut between cameras and retain a private, editable 24 fps master',
   {skip:!browser,timeout:127000},async t=>{
   const tmp=await mkdtemp(join(tmpdir(),'gb-stage-'));

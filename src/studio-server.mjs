@@ -7394,6 +7394,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const board = store.storyboards.page(projectId, boardId, selected);
             const director=store.directorTiming(projectId,board.selected);
             const chapterFilm=store.chapterFilms.origin(projectId,boardId,board.selected.version);
+            if(chapterFilm?.frames)chapterFilm.stages=store.filmStage.stagesFor(projectId,boardId);
             if(director?.source)director.links=store.directorCues.choices(projectId,board.selected,director);
             if(director?.source||chapterFilm?.frames)response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
               "; script-src 'self'"+(director?.source?"; connect-src 'self'":''));

@@ -370,6 +370,7 @@ import {castRehearsals} from './workspace/rehearsal.mjs';
 import {producerSchema,producerDesk} from './workspace/producer-store.mjs';
 import {figureSchema,actorCreditSchema,actorStudio} from './figure/store.mjs';
 import {transferSchema} from './workspace/transfers.mjs';
+import {stageBoardSchema} from './figure/stage-board.mjs';
 import {stageCrewSchema,stageDirection,migrateStageTeams,migrateVoiceTeam,migrateEffectsTeam,migrateScoutTeam} from './figure/stage-crew-store.mjs';
 import {stageSchema,filmStage} from './figure/stage-store.mjs';
 import {actorFilmSchema,actorShots} from './figure/shot-store.mjs';
@@ -396,7 +397,7 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 241;
+export const studioSchemaVersion = 242;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -685,6 +686,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 238) db.exec(screenplaySchema);
       if (version <= 239) db.exec(screenplayShotsSchema);
       if (version <= 240) db.exec(screenplayPlaySchema);
+      if (version <= 241) db.exec(stageBoardSchema);
     });
   } catch (error) {
     db.close();

@@ -379,6 +379,14 @@ Open a saved performance and choose **Film this take**. Choose a wide or vertica
 
 **Save shot** keeps the exact performance and camera together. Choose **Save another shot** to try a second setup without changing the first. With [local rendering](#render-the-film) and WebGL 2 available, choose **Render MP4**. Studio pins a silent 24 fps movie at 1280 × 720 or 720 × 1280 in the private Library. Download the clip or choose **Start rough cut** and **Open rough cut** to edit, add sound and combine shots. Returning to this shot reopens the same cut. Save changed camera settings before rendering a new movie.
 
+### From board to 3D blocking
+
+Open **Shot timing** on the first version of a timed three-shot storyboard. Choose **Stage these shots in 3D** for two stand-ins, a wide view and two closer angles. The stage uses the board’s frame shape and 24 fps timing. If a shot falls outside 3–240 frames or the total exceeds 576, review the proposed timing before choosing **Try adjusted timing on Film stage**. Your original board keeps its cuts.
+
+Use the storyboard buttons under the monitor to jump by time. The live picture and sound directions follow that reference clock. Try holding the first camera longer than the first cue. Watch where the second cue falls in your edit. A disabled jump falls beyond your current edit. You can still read all directions. The stand-ins demonstrate camera coverage. Choose performances and a set, add sound and change the look to match your direction.
+
+**Save scene** retains this private link. Return from **Staged versions** on the original board. In **Compare directions** on the saved scene, highlight up to 132 characters of a picture or sound direction. Choose **Use selection in crew note** and check the actual camera shot and department before preparing the assignment. Only the selected text enters that note. Preparing the assignment leaves sending to you. Keep suggestions in a new scene, render to the Library, start a rough cut or choose **Make it playable**. Stage links use an additive relation in schema 242.
+
 ### Film stage
 
 Save a take in **Performance Studio** and open **Film stage**. Direct a solo or cast a second saved performance. Set the start of each action in frames. Walk and run takes can enter from one stride behind their mark. Change the blocking, spacing, set and light. Cut between a wide view and closer angles with lens, focus, height and motion controls. Undo and redo work across the camera and cast. A cut changes the camera and leaves both performances on the same clock.
