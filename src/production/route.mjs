@@ -35,7 +35,7 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
   const before=query.get('before');
   const decision=query.get('decision'),reply=query.get('reply');
   const pair=query.has('compare')&&query.has('with')&&
-    (query.size===2||decision&&query.size===3+Number(reply!==null));
+    (query.size===2||decision&&query.size===3+Number(reply!==null)+Number(query.get('trial')==='1'));
   if(query.size&&!((pair||query.size===1&&(thread||before))&&request.method==='GET'&&piece&&!action))
     throw new StudioError('Open a single production plan.');
   if(editing==='name'){
@@ -58,6 +58,10 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
     const edit=!!editing||!saved||action==='edit';
     const focus=piece?saved.outputs.findIndex(r=>r.id===piece):0;
     const selected=edit?null:plans.output(owner,piece||saved.outputs[0].id);
+    const trial=query.get('trial')==='1';
+    const pictures=pair?plans.work.pair(owner,selected.id,query.get('compare'),query.get('with'),decision,reply):null;
+    if(trial&&(!pictures?.meeting?.option||!pictures.available))
+      throw new StudioError('Choose one change to preview on the active version.',404);
     const preview=pair?" blob:; worker-src 'self'; img-src blob:":"";
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'"+preview);
     const current=plans.history(owner);
@@ -67,7 +71,7 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
       sources:selected?plans.sources(owner,selected.id):null,
       retests:selected?plans.retests(owner,selected):null,
       work:selected?plans.work.list(owner,selected.id,before):null,
-      ...(pair?plans.work.pair(owner,selected.id,query.get('compare'),query.get('with'),decision,reply):{comparison:null}),
+      ...(pictures??{comparison:null}),trial,
       feedback:selected?plans.feedback(owner,selected,thread):null,
       active:selected?.project?store.project(selected.project):project,
       editor:edit?{id:randomUUID(),parent:null,...(saved?draft(saved):plans.start(owner))}:null}));

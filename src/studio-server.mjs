@@ -568,6 +568,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   ...playerModules.map(file=>'harbor/'+file), 'harbor/client.mjs',
   'production/editor.js','production/plan.mjs','production/audience.js',
   'production/view-pair.js','production/view-frame.js','production/view-level.js',
+  'production/rehearse-level.js','production/level-input.mjs',
   'frames/editor.js','frames/spec.mjs','frames/stage.js','frames/key.mjs',
   'light-table/editor.mjs','light-table/view.mjs','light-table/pictures.mjs','light-table/file.mjs','light-table/sequence.mjs',
   'light-table/directions.mjs','light-table/spacing.mjs',

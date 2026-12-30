@@ -9,16 +9,18 @@ export function choiceMenu(view,e){
     const {names}=choiceCrew(b.kind,genre,o);
     return {id:o.id,title:o.label+' · '+o.to+' → '+o.from,roles:names.join(' · '),
       question:'/studio/projects/'+project.id+'/canvas?studioWork='+meeting.prefix+o.id,
+      trial:'/studio/projects/'+project.id+choicePath(meeting.prefix+o.id).split('#')[0]+'&trial=1#compare-saves',
       value:[selected.id,a.id,b.id,o.id].join('.')};
   });
   const pick=options.find(opt=>opt.id===meeting.option?.id)??options[0];
-  return `<form class="pp-try" action="${e(b.href)}" method="get" data-try-form>
+  return `<form rel="noopener" class="pp-try" action="${e(b.href)}" method="get" data-try-form>
     <label>Try one setting from Before
-      <select name="trySetting">${options.map(o=>`<option data-roles="${e(o.roles)}" data-question="${e(o.question)}"
+      <select name="trySetting">${options.map(o=>`<option data-trial="${e(o.trial)}" data-roles="${e(o.roles)}" data-question="${e(o.question)}"
         value="${e(o.value)}"${pick===o?' selected':''}>${e(o.title)}</option>`).join('')}</select>
     </label>
     <button class="action">Try in ${b.kind==='scene'?'Film stage':b.kind==='drawing'?'Cel Studio':'Level Studio'}</button>
-    <small>Start with Now. Only this setting changes. Your originals stay intact.</small>
+    <a href="${e(pick.trial)}" data-try-preview>Preview just this change →</a>
+    <small>Start with Now. Both original saves stay intact.</small>
     <div class="pp-advisers">
       <a data-choice-ask href="${e(pick.question)}">Prepare a crew question →</a>
       <span data-choice-roles>${e(pick.roles)}</span>

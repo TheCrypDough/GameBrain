@@ -18,10 +18,12 @@ export function compareSaves(view,e){
       <button class="quiet">Compare versions</button>
     </form>`:'';
   const same=comparison&&comparison[0].id===comparison[1].id;
-  const compare=([a,b])=>`${together(link,[a,b],e)}
+  const close=comparison?link+'?compare='+comparison[0].id+'&with='+comparison[1].id+'#compare-saves':'';
+  const compare=([a,b])=>`${together(link,[a,b],e,view)}
+    ${view.trial?`<a class="pp-original" href="${e(close)}">← Return to both saved versions</a>`:''}
     ${view.alternatives?.length?choiceMenu(view,e):''}
     ${responses(view,e)}
-    ${changeTable(a,b,e)||'<p>Open either version to review its full settings.</p>'}
+    ${view.trial?'':changeTable(a,b,e)||'<p>Open either version to review its full settings.</p>'}
     <a href="${link}#piece-work">Back to latest saves</a>`;
   return `<details class="pp-versus" id="compare-saves"${comparison?' open':''}>
     <summary>Compare two saves</summary>

@@ -9,8 +9,9 @@ function center(list){
 const ask=document.querySelector('[data-try-form]');
 if(ask){
   const update=()=>{
-    const {roles,question}=ask.elements.trySetting.selectedOptions[0].dataset;
+    const {roles,question,trial}=ask.elements.trySetting.selectedOptions[0].dataset;
     ask.querySelector('[data-choice-ask]').href=question;
+    ask.querySelector('[data-try-preview]').href=trial;
     ask.querySelector('[data-choice-roles]').textContent=roles;
   };
   ask.elements.trySetting.onchange=update;
@@ -74,7 +75,18 @@ function milestones(desk,report){
     }
   });
   const pair=document.querySelector('.pp-pair');
-  if(pair)pair.addEventListener('submit',()=>{pair.target=hasDraft()?'_blank':'_self'});
+  for(const control of [pair,ask])if(control)
+    control.addEventListener('submit',()=>{control.target=hasDraft()?'_blank':'_self'});
+  const comparison=document.getElementById('compare-saves');
+  comparison?.addEventListener('click',event=>{
+    const link=event.target.closest('a');
+    if(!link||link.getAttribute('href').startsWith('#')||link.target==='_blank'&&!link.hasAttribute('data-draft-window'))return;
+    if(hasDraft()){
+      link.target='_blank';link.rel='noopener';link.setAttribute('data-draft-window','');
+    }else if(link.hasAttribute('data-draft-window')){
+      link.removeAttribute('target');link.removeAttribute('data-draft-window');
+    }
+  });
   const box=report.querySelector('[data-repeating]');
   const source=report.elements.retest,advice=report.elements.advice;
   function hasDraft(){

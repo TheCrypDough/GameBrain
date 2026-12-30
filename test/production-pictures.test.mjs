@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {randomUUID as uuid} from 'node:crypto';
 import {chromium} from 'playwright-core';
 import {firstAction} from '../src/cels/study.mjs';
+import {layout} from '../src/patrol/track.mjs';
+import * as patrol from '../src/patrol/physics.mjs';
+import {replayInputs} from '../src/production/level-input.mjs';
 import {pictureFor} from '../src/production/picture.mjs';
 import {studio} from './fixtures/scene-studio.mjs';
 import {firstOutput} from '../src/production/plan.mjs';
@@ -197,6 +200,50 @@ test('one chosen change previews in the actual editor and keeps both originals o
     await ui.goto(link(a,b));
     const field=el('[data-try-form] select');
     await field.selectOption([piece.id,a.id,b.id,key].join('.'));
+    const total=ledger().length;
+    if(key==='pace'){
+      await el('#record > summary').tap();
+      const observed=el('#record [name=observed]');
+      await observed.fill('Keep this unfinished report here.');
+      const pending=ui.context().waitForEvent('page',{timeout:9000});
+      await el('[data-choice-ask]').tap();
+      const other=await pending;
+      await other.waitForURL(u=>u.searchParams.get('studioWork')?.endsWith('.pace'));
+      assert.equal(await other.evaluate(()=>window.opener),null);
+      await other.close();
+      assert.equal(await observed.inputValue(),'Keep this unfinished report here.');
+      await observed.fill('');
+    }
+    await el('[data-try-preview]').tap();
+    await ui.waitForURL(u=>u.searchParams.get('trial')==='1'&&u.searchParams.get('decision')===key);
+    await ui.waitForFunction(()=>document.querySelectorAll('[data-ready][data-view-frame]').length===2||
+      !!document.querySelector('[data-view-status]')?.textContent);
+    assert.equal(await el('[data-view-status]').textContent(),'',key);
+    assert.equal(await el('.pp-screens b').first().textContent(),'Trial');
+    const sources=await el('[data-view-frame]').evaluateAll(nodes=>nodes.map(n=>n.dataset.viewFrame));
+    assert.ok(sources.every(src=>src.endsWith('work='+b.id)));
+    assert.equal(await field.inputValue(),[piece.id,a.id,b.id,key].join('.'));
+    const scrub=el('[data-view-scrub]');
+    const jump=n=>scrub.evaluate((r,n)=>{r.value=n;r.dispatchEvent(new Event('input'));},n);
+    await jump(60);
+    const texts=()=>el('[data-view-label]').allTextContents();
+    const labels=await texts();
+    const different=()=>el('.pp-screens canvas').evaluateAll(nodes=>nodes[0].toDataURL()!==nodes[1].toDataURL());
+    if(['pace','light','theme','fov','biome'].includes(key))assert.ok(await different(),key);
+    if(key==='hold-2')assert.deepEqual(labels,['Pose 4 of 4 · Frame 18 / 18','Pose 4 of 4 · Frame 20 / 20']);
+    await jump(0);await jump(60);
+    assert.deepEqual(await texts(),labels);
+    assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    if(b.kind==='level'){
+      const drills=el('[data-view-route]');
+      if(await drills.isEnabled()){
+        await drills.selectOption({index:1});
+        assert.equal(await scrub.inputValue(),'0');
+      }
+      await jump(1000);
+      assert.equal(await el('[data-view-status]').textContent(),'',key);
+    }
+    assert.equal(ledger().length,total);
     await el('[data-try-form] button').tap();
     await ui.waitForURL(u=>u.pathname===b.href&&u.searchParams.has('trySetting'));
     await el('[data-try-change]').waitFor();
@@ -241,4 +288,28 @@ test('one chosen change previews in the actual editor and keeps both originals o
   assert.equal(ledger().length,24);
   assert.equal(store.missions.list(p,1).length,0);
   assert.deepEqual(errors,[]);
+});
+
+test('the same fixed inputs preserve the new floor plan and can be replayed backwards',async t=>{
+  const {p,path,store,piece,work,send,level}=await pictures(t);
+  const a=level('stealth',{pace:1,route:'Gallery'}),b=level('stealth',{pace:2,route:'Hangar'});
+  const url=path+'?compare='+a.id+'&with='+b.id+'&decision=pace&trial=1';
+  const {alternatives}=work.pair(p,piece.id,a.id,b.id);
+  const option=alternatives.find(o=>o.id==='pace');
+  const {data}=store.levels.open(p,b.versionId);
+  const world=layout(data),trial={...data,[option.key]:option.was};
+  assert.equal(trial.route,'Hangar');
+  const at=replayInputs(patrol,'stealth',trial,world,0),original=replayInputs(patrol,'stealth',data,world,0);
+  const location=r=>r.guards.map(g=>[g.x,g.y]);
+  const point=location(at(60));
+  assert.notDeepEqual(location(original(60)),point);
+  at(180);at(0);
+  assert.deepEqual(location(at(60)),point);
+  const page=await send(url);
+  assert.equal(page.status,200);
+  const text=await page.text();
+  assert.equal(text.split('/picture?work='+b.id).length,3);
+  assert.ok(!text.includes('/picture?work='+a.id));
+  for(const bad of [url+'&trial=1',url.replace('&decision=pace',''),url.replace('pace','title'),url.replace('trial=1','trial=2')])
+    assert.ok([400,404].includes((await send(bad)).status),bad);
 });
