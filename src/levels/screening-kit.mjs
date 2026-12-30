@@ -137,7 +137,7 @@ async function buildGame(store,p,build,id,webBuilds,libraryFiles,recheck){
   const movie=program(take.genre,build.cinematic.cues,html);
   return {
     prefix:'godot/',
-    clips:[...clips],
+    clips:[...clips],chunks:clip=>webBuilds.archiveChunks(build,clip),
     async send(response,scratch,signal,files,archiveChunks){
       const path=join(scratch,'index.html');
       await writeFile(path,page(),{flag:'wx',mode:0o600,signal});
@@ -148,12 +148,12 @@ async function buildGame(store,p,build,id,webBuilds,libraryFiles,recheck){
   };
 }
 
-async function buildPlayer(store,p,id,webBuilds,recheck,factory){
-  const {events,assets,timestamp}=await savedFilms(store,p,id,webBuilds,recheck);
+async function buildPlayer(films,recheck,factory){
+  const {events,assets,timestamp,chunks}=films;
   const {documents,prefix,filename}=await factory(events);
   return {
     prefix,
-    clips:[...assets.values()].filter(asset=>!asset.path.endsWith('.vtt')),
+    clips:[...assets.values()].filter(asset=>!asset.path.endsWith('.vtt')),chunks,
     send(response,scratch,signal,files,archiveChunks){
       return streamLibraryZip(response,{archiveChunks},{documents,filename,timestamp,files,recheck});
     }
@@ -163,10 +163,10 @@ async function buildPlayer(store,p,id,webBuilds,recheck,factory){
 // Share one bounded local encoder across full games and drop-in players.
 export function createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot}){
   let busy=false;
-  return async (response,p,revision,format,check)=>{
+  return async (response,p,revision,format,check,selection)=>{
     if(busy)throw new StudioError('Another film is converting. Try again after the download.',409);
-    const {build}=store.revisionWebBuild(p,revision);
-    const cut=build.cinematic;
+    const build=selection?null:store.revisionWebBuild(p,revision).build;
+    const cut=build?.cinematic;
     const id=cut?.kind==='level'&&store.levels.sourceTake(p,cut.revisionId);
     const player=players.get(format);
     const target=player?.target??theora;
@@ -183,7 +183,8 @@ export function createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot
     response.once('close',cancel);
     try{
       recheck();
-      const kit=player?await buildPlayer(store,p,revision,webBuilds,recheck,player.factory):
+      const kit=player?await buildPlayer(selection?await selection(recheck):
+        await savedFilms(store,p,revision,webBuilds,recheck),recheck,player.factory):
         await buildGame(store,p,build,id,webBuilds,libraryFiles,recheck);
       const budget={seconds:300,bytes:256*1024*1024};
       const files=[];
@@ -196,7 +197,7 @@ export function createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot
         const input=join(scratch,'source-'+file);
         const name=file.replace(/\.[^.]+$/u,target.extension);
         const path=join(scratch,name);
-        await writeFile(input,webBuilds.archiveChunks(build,clip),{flag:'wx',mode:0o600,signal});
+        await writeFile(input,kit.chunks(clip),{flag:'wx',mode:0o600,signal});
         recheck();
         const size=await transcode(input,path,budget,signal,target);
         files.push({path:kit.prefix+name,version:{path,size}});

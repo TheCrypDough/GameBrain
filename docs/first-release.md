@@ -1615,6 +1615,18 @@ One player watches a clip and another reads a scene description. Can both figure
 5. Open **Play radio game**. Try one wrong channel. Does the reply help without giving the answer away? Tune the correct channel, send a pulse, replay the clip, then send the other two. The game remembers the charge. Reset and try the written path. The 16 automated steps exercise the channels, pulses and reset under desktop or phone emulation. They start and skip the clip, or use the text for cuts under two seconds. Check the clue, captions and pacing yourself.
 6. Choose **Download offline game** to save one HTML file. It contains the picture and audio, player captions, scene description, replies and correct answer. Anyone with the file can extract these. Confirm your rights before sharing. Studio keeps the revision label and team notes private. **From this cut → Edit a copy** starts a new revision without changing the tested one. Recheck the new version before sharing.
 
+#### Start with film before you have a game
+
+Open **Content Studio → Scenes for games**, or choose **Add to a scene set** beside a finished cut. A set is a private list of film events. No game, engine or model account is required to save one.
+
+1. Choose a finished cut to bring its timed caption track, or select a video pinned to this project to use its media as-is. Keep Library versions pinned for later downloads. Trial mixes are excluded.
+2. Name the event, such as `Gate.Opened`. The host game should change the gate state once before it requests the film. The name is case-sensitive. Choose a marker, a sound with a readable label or no hint.
+3. Watch and try **Take a step**. Repeat after **Skip** and with the video muted. This rehearses a cue in Studio. Check the same action against actual game state after connecting the player.
+4. Add and order up to 12 events. Several events can point to one source. Save the set. Editing writes a new version and keeps the original. The version history lets you start again from an older selection.
+5. Choose the browser and Three.js player or a desktop engine kit. The downloads use the same scene data as the game workflow below. The browser pack keeps the original videos, which may contain embedded metadata. The engine copies use local FFmpeg and ffprobe. Keep private recordings and drafts out of anything you share.
+
+The optional **Guide** explains each step. Studio schema 256 stores the list and exact media references. Back up the stopped Studio database and managed assets together. To return to an earlier Studio build, restore its matching backup in a separate directory.
+
 #### Use these scenes in another game
 
 Open **Cut from play to film** for a saved revision. Expand **Use these scenes in another game** and choose **Download scene pack**. The ZIP contains only the film events and their media, a standalone browser player and instructions. Imported game code and project conversations stay out. Check the original files for embedded metadata and review the event names and media rights before sharing.

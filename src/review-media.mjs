@@ -87,6 +87,7 @@ export function createReviewMedia({ sourceDirectory, storageDirectory }) {
       }
     },
     verify(media) { return stream.verify(storedMedia(media)); },
+    archiveChunks(media) { return stream.verifiedChunks(storedMedia(media)); },
     async measureVideo(media) {
       const saved = storedMedia(media);
       return stream.withVerified(saved, async () => {
