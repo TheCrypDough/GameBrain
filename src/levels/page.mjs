@@ -180,7 +180,8 @@ export function levelContent({project,view,portable=false},e){
     ${portable?(view.rehearsal?'':rpg?'<h1>Branching quest</h1>':island?'<h1>Island trail</h1>':home?'<h1>Household</h1>':shooter?'<h1>Beacon run</h1>':stealth?'<h1>Night watch</h1>':'<h1>Crossing</h1>'):`<header class="ac-head">
       <div>
         <div class="ac-links">
-          ${view.hints?`<a href="${base}/idea">← My idea</a>`:''}
+          ${view.back?`<a href="${e(view.back.link)}">← Production plan v${view.back.version}</a>`:
+            view.hints?`<a href="${base}/idea">← My idea</a>`:''}
           <a href="${base}/workspace">← Workspace</a>
           <a href="${base}/workspace${crew?'/'+crew.id:rpg?'?job=quest':island?'?job=voxel':home?'?job=life':shooter?'?job=shooter':stealth?'?job=stealth':'?job=scroll'}">${crew?'Crew replies':rpg?'Quest team':island?'Island team':home?'Household team':shooter?'First-person team':stealth?'Stealth team':'Platformer team'}</a>
           ${rpg?'':`<a href="${path}?genre=quest">New RPG quest</a>`}

@@ -156,6 +156,14 @@ export function productions(db,write,{project,studioIdea,insertProject,activeHol
   function row(owner,key){
     return db.prepare(selectOutput+' WHERE p.project_id=? AND o.id=?').get(owner,id(key))||missing();
   }
+  function startingPiece(target,key){
+    const record=db.prepare(selectOutput+' WHERE o.id=? AND coalesce(c.project_id,p.project_id)=?')
+      .get(id(key),target);
+    if(!record)missing();
+    const selected=item(record);
+    return {selected,saved:open(record.owner,selected.plan),
+      link:'/studio/projects/'+record.owner+'/production/'+selected.plan+'/'+selected.id};
+  }
   function output(owner,key){
     const notes=db.prepare('SELECT * FROM production_observation WHERE output_id=? ORDER BY created_at DESC,rowid DESC').all(id(key))
       .map(n=>({id:n.id,...JSON.parse(n.note),evidence:JSON.parse(n.evidence),created:n.created_at}));
@@ -233,7 +241,7 @@ export function productions(db,write,{project,studioIdea,insertProject,activeHol
       db.prepare('INSERT INTO production_observation VALUES (?,?,?,?,?)').run(clean.id,key,clean.note,JSON.stringify(evidence),now());
     });
   }
-  return {start,latest,open,history,output,save,separate,origin,record,sources,workingTitle,name,
+  return {start,latest,open,history,output,startingPiece,save,separate,origin,record,sources,workingTitle,name,
     audience:audiences(db,write,{row,latestId,id,shape,field}),
     improvement(owner,test){
       const ref=db.prepare(observationReference).get(owner,id(test));

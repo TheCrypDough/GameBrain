@@ -1,0 +1,95 @@
+import {StudioError} from '../studio-fields.mjs';
+import {stageSetup} from '../figure/pitch.mjs';
+import {drawnSetup} from '../cels/pitch.mjs';
+import {actions,palettes} from '../cels/study.mjs';
+import {levelSetup} from '../levels/pitch.mjs';
+import {preferredLevel} from '../workspace/opening-crew.mjs';
+import {setupDirection} from './plan.mjs';
+
+const playKinds=['game','ar','vr','mmo','interactive'];
+const play={
+  quest:'RPG quest',scroll:'Platformer',voxel:'Voxel island',
+  life:'Life sim',stealth:'Stealth level',shooter:'First-person course'
+};
+
+// Extract only named choices. The plan, free text and notes never enter a
+// scene, a drawing, a level, an invitation or a release.
+function setupText(saved,row){
+  const text=setupDirection(saved,row);
+  const defaults={stopmotion:'stop motion',feature:'3D animation',animation:'cartoon'};
+  return text+(defaults[row.kind]?'. '+defaults[row.kind]:'');
+}
+
+export function fromPiece(store,target,key,editor,genre){
+  const {saved,selected,link}=store.production.startingPiece(target,key);
+  const brief=setupText(saved,selected);
+  const back={link,version:selected.version};
+  if(editor==='stage')return {...stageSetup(brief),back};
+  if(editor==='cels')return {...drawnSetup(brief),back};
+  if(editor==='levels'&&playKinds.includes(selected.kind)&&Object.hasOwn(play,genre))return {...levelSetup(genre,brief),back};
+  throw new StudioError('Choose an editor and starter from this piece.');
+}
+
+function sceneSummary({plan,labels}){
+  const count=plan.shots.length;
+  const seconds=plan.shots.reduce((frames,s)=>frames+s.frames,0)/24;
+  return [...labels,count+(count===1?' shot':' shots'),+seconds.toFixed(2)+'s',
+    ...(plan.format==='tall'?['Vertical']:[])].join(' · ');
+}
+function celSummary({kind,theme,size,scenery,step}){
+  return [actions[kind],palettes[theme][0],size,24/step+' poses/s',...(!scenery?['No backdrop']:[])].join(' · ');
+}
+
+export function pieceChoices(saved,row){
+  const text=setupText(saved,row);
+  const primary=preferredLevel(text);
+  const playable=playKinds.includes(row.kind)&&row.kind!=='interactive';
+  const interactive=playKinds.includes(row.kind);
+  const suffix='?piece='+row.id;
+  const game=genre=>{
+    const preview=levelSetup(genre,text);
+    const summary=preview.labels.map(label=>{
+      const [name,value,measure]=label.split(' · ');
+      return measure?name+' '+measure+' '+value:name+' '+value;
+    });
+    return {label:play[genre],path:'/levels'+suffix+'&genre='+genre,summary:summary.join(' · ')||'Starter layout · adjust any setting'};
+  };
+  const scene={label:'Film stage',path:'/film-stage'+suffix,summary:sceneSummary(stageSetup(text))};
+  const drawing={label:'Cel Studio',path:'/cels'+suffix,summary:celSummary(drawnSetup(text))};
+  const screens=row.kind==='animation'?[drawing,scene]:[scene,drawing];
+  const choices=playable?[]:[...screens];
+  if(interactive){
+    const lead=Object.hasOwn(play,primary)?primary:['game','ar','vr'].includes(row.kind)?'scroll':'quest';
+    choices.push(game(lead),...Object.keys(play).filter(k=>k!==lead).map(game));
+  }
+  if(playable)choices.push(...screens);
+  return choices;
+}
+
+export function piecePreview({selected:row,saved,active},e){
+  const [pick,...others]=pieceChoices(saved,row);
+  const target='/studio/projects/'+active.id;
+  const extra=row.kind==='book'||row.kind==='other';
+  const scope={
+    mmo:'Try one local mechanic. Use a game project to try multiplayer in Shared world.',
+    ar:'This is a flat-screen prototype. Check tracking on the target device.',
+    vr:'This is a flat-screen prototype. Check reach and comfort in the headset.',
+    interactive:'Rehearse the picture or controls separately. Add the choice in Playable film or Story lab.',
+    book:'Optional visual rehearsal. Your manuscript stays separate.',
+    stopmotion:'Try timing with digital stand-ins. Use Light table for physical frames.'
+  }[row.kind];
+  const go=(option,main)=>`<a href="${e(target+option.path)}" class="${main?'action':'pp-other-setup'}">
+    ${main?'Open ':''}${option.label} ↗</a>`;
+  return `<section class="pp-first" data-piece-preview aria-label="Start with this piece">
+    <div class="pp-between">
+      <strong>${extra?'Visual rehearsal':'Try an editable first pass'}</strong>
+      ${go(pick,true)}
+    </div>
+    <p>${e(pick.summary)}</p>
+    ${scope?`<small>${scope}</small>`:''}
+    <details><summary>Other starting points</summary>
+      ${others.map(o=>`<div>${go(o,false)}<small>${e(o.summary)}</small></div>`).join('')}
+    </details>
+    <small>Only settings carry over${row.project?' to the linked project':''}. Nothing is saved until you choose Save.</small>
+  </section>`;
+}

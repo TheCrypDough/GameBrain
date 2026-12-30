@@ -36,9 +36,13 @@ const starts={
 };
 const levels=new Set(['quest','voxel','life','shooter','scroll','stealth']);
 
-export function levelDoor(text){
+export function preferredLevel(text){
   const source=formatHints(positivePitch(text));
-  const key=play.find(([match])=>match.test(source))?.[1];
+  return play.find(([match])=>match.test(source))?.[1];
+}
+
+export function levelDoor(text){
+  const key=preferredLevel(text);
   if(key==='combat')return ['/encounters','Encounter Studio'];
   if(levels.has(key))return [key==='scroll'?'/levels':'/levels?genre='+key,starts[key][0].replace(/^Open /u,'')];
 }

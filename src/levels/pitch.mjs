@@ -64,8 +64,12 @@ const hints={
 export function levelStart(idea,media){
   const crew=openingCrew(idea?.body,media);
   if(!crew?.level)throw new StudioError('Choose a level from this project’s idea.');
-  const genre=crew.key,kind=levelKind(genre);
-  const changes={},positive=positivePitch(idea.body);
+  return levelSetup(crew.key,idea.body);
+}
+export function levelSetup(genre,brief){
+  const kind=levelKind(genre);
+  if(!kind)throw new StudioError('Choose a supported type of level.');
+  const changes={},positive=positivePitch(brief);
   for(const [pattern,patch] of hints[genre]){
     if(pattern.test(positive))Object.assign(changes,patch);
   }
