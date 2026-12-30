@@ -134,6 +134,17 @@ test('a phone opens, edits and keeps a linked film, a hand-drawn motion and a pl
   await el('[data-piece-origin] a').tap();
   await page.waitForURL(origin+enter(p,film));
   assert.equal(await el('[data-piece-saved]').count(),1);
+  const item=latest(film);
+  const [settings]=store.production.work.compare(p,film.id,item.id,item.id);
+  assert.equal(settings.settings.Shots,'2');
+  assert.match(settings.settings['Shot 1'],/Low angle/);
+  assert.doesNotMatch(JSON.stringify(settings.settings),/hidden rehearsal|NaN/iu);
+  await el('[data-open-specialists]').tap();
+  await stage.waitFor();
+  await el('[data-fs-team][open]').waitFor();
+  assert.match(await el('[data-fs-ask]').innerText(),/shot 1/iu);
+  assert.equal(await el('[data-fs-prepare]').isVisible(),true);
+  await page.goto(origin+enter(p,film));
   await el('[data-piece-saved]').first().tap();
   await stage.waitFor();
   assert.equal(page.url(),origin+latest(film).href);
@@ -154,6 +165,10 @@ test('a phone opens, edits and keeps a linked film, a hand-drawn motion and a pl
   assert.equal(clip.size,'portrait');
   assert.equal(clip.poses.length,16);
   assert.equal(origin+latest(drawing).href,page.url());
+  const drawingWork=latest(drawing).id;
+  const [drawn]=store.production.work.compare(p,drawing.id,drawingWork,drawingWork);
+  assert.match(drawn.settings['Drawing 1'],/3 frames/);
+  assert.equal(drawn.settings.Drawings,'16');
   await el('[data-keep-piece]').uncheck();
   await draw('name').fill('Separate test');
   const prior=page.url();
@@ -164,6 +179,9 @@ test('a phone opens, edits and keeps a linked film, a hand-drawn motion and a pl
   assert.equal(store.cels.open(p,page.url().split('/').at(-1)).clip.name,'Separate test');
   await page.reload();
   assert.equal(await el('[data-piece-origin]').count(),0);
+  await page.goto(origin+enter(p,drawing));
+  await el('[data-open-specialists]').tap();
+  await el('details.drawing-notes[open]').waitFor();
   await open(game);
   await el('[data-lv-game]:not([inert])').waitFor();
   const config=JSON.parse(await el('[data-lv-game]').getAttribute('data-lv-game'));
@@ -250,4 +268,112 @@ test('production saves are atomic, stable on retry, isolated by piece and pinned
   assert.equal(keep(stale,child).id,stale.id);
   assert.equal(work.list(p,next.id).rows[0].project,child);
   assert.equal(work.back(child,'drawing',stale.id).link,enter(p,drawing));
+});
+
+
+function makeLevel(store,p,row,title,previous=null){
+  const data=fromPiece(store,p,row.id,'levels','stealth').data;
+  if(previous){data.exposure=0.5;data.pace=2;data.route='Hangar';}
+  const payload={production:row.id,previous,workflow:null,id:uuid(),copied:null,sources:[],data:{...data,title}};
+  store.production.work.keep(p,'level',payload,(body,token)=>store.levels.save(p,body,token));
+  return store.production.work.list(p,row.id).rows[0];
+}
+
+test('only linked versions on the same piece can identify a test and an old result keeps its original work',async t=>{
+  const {store,p,send}=await studio(t);
+  const {production}=store;
+  const plan=production.save(p,shoot()),[game,film]=plan.outputs;
+  const first=makeLevel(store,p,game,'Secret name');
+  const report={id:uuid(),stage:'study',result:'revise',proof:'work',label:first.id,where:'Private browser',
+    observed:'Players lose sight of the gap.',keep:'A readable start.',next:'Try a wider gap.'};
+  assert.throws(()=>production.record(p,film.id,report),{status:404});
+  assert.throws(()=>production.record(p,game.id,{...report,label:first.versionId}),{status:404});
+  production.record(p,game.id,report);
+  const second=makeLevel(store,p,game,'Another label',first.versionId);
+  const compare='?compare='+first.id+'&with='+second.id;
+  assert.equal((await send(enter(p,film)+compare)).status,404);
+  assert.equal((await send(enter(p,game)+compare+'&with='+first.id)).status,400);
+  assert.equal((await send(enter(p,game)+compare+'&before='+first.id)).status,400);
+  assert.throws(()=>production.record(p,game.id,{...report,label:second.id}),{status:409});
+  assert.equal(production.output(p,game.id).notes[0].evidence.href,first.href);
+  const next=production.save(p,{id:uuid(),vision:plan.vision,parent:plan.id,outputs:[{...firstOutput('game'),source:game.id}]}).outputs[0];
+  production.record(p,next.id,{...report,id:uuid()});
+  assert.equal(production.output(p,next.id).notes[0].evidence.versionId,first.versionId);
+  const review=production.improvement(p,report.id);
+  assert.doesNotMatch(JSON.stringify([review.direction,review.question]),/Secret name|Private browser|Another label/iu);
+  const html=await (await send(enter(p,game))).text();
+  assert.ok(html.includes(first.href));
+});
+
+test('a creator reopens the level crew and compares two exact editor versions on a phone',{skip:!chrome},async t=>{
+  const {store,p,origin,accessKey}=await studio(t);
+  const {production}=store;
+  const [game]=production.save(p,shoot()).outputs;
+  const first=makeLevel(store,p,game,'Night watch');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  ui.setDefaultTimeout(7000);
+  const el=s=>ui.locator(s),field=k=>el('#record [name="'+k+'"]'),errors=[];
+  ui.on('pageerror',e=>errors.push(e.message));
+  const path=origin+enter(p,game);
+  await ui.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await ui.goto(path);
+  await el('[data-open-specialists]').tap();
+  await ui.waitForURL(origin+first.href+'#direction-crew');
+  await el('[data-lv-invite][open]').waitFor();
+  await el('[data-lv-brief]').waitFor();
+  await ui.goto(path);
+  await el('[data-record-version]').tap();
+  assert.equal(await field('proof').inputValue(),'work:'+first.id);
+  assert.equal(await el('[data-proof-link]').getAttribute('href'),first.href);
+  assert.equal(await field('label').isVisible(),false);
+  const log=async(text,result,next)=>{
+    await field('result').selectOption(result);
+    await field('observed').fill(text);
+    await field('where').fill('Phone');
+    await field('next').fill(next);
+    const nav=ui.waitForEvent('framenavigated',{predicate:f=>f===ui.mainFrame()});
+    await el('#record button').tap();
+    await nav;
+    await el('.pp-result').first().waitFor();
+  };
+  await field('stage').selectOption('first');
+  await log('The guard sees me before I can move.','revise','Move the spawn point.');
+  const original=production.output(p,game.id).notes[0];
+  const second=makeLevel(store,p,game,'Second route',first.versionId);
+  await ui.goto(path);
+  await el('#compare-saves>summary').tap();
+  await el('.pp-pair button').tap();
+  await ui.waitForURL(u=>u.searchParams.get('compare')===first.id&&u.searchParams.get('with')===second.id);
+  const changes=el('#compare-saves .pp-settings');
+  assert.match(await changes.innerText(),/Gallery[\s\S]*Hangar/u);
+  assert.match(await changes.innerText(),/Patrol speed/u);
+  assert.equal(production.output(p,game.id).notes.length,1);
+  assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await ui.goto(path);
+  await ui.reload();
+  await el('[data-retest]').first().tap();
+  assert.equal(await field('proof').inputValue(),'work:'+first.id);
+  await field('observed').fill('Work in progress');
+  await el('[data-record-version]').first().tap();
+  assert.equal(await field('proof').inputValue(),'work:'+first.id);
+  assert.equal(await field('observed').inputValue(),'Work in progress');
+  await field('proof').selectOption('work:'+second.id);
+  assert.equal(await el('[data-proof-link]').getAttribute('href'),second.href);
+  await log('I can reach cover before the patrol turns.','pass','');
+  const block=el('section[aria-label="Compare tests"]');
+  assert.match(await block.innerText(),/Different saved versions/);
+  assert.match(await block.innerText(),/Time to spot/);
+  assert.equal(await block.getByText('Open original version',{exact:false}).getAttribute('href'),first.href);
+  assert.equal(await block.getByText('Open retest version',{exact:false}).getAttribute('href'),second.href);
+  assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const [after,before]=production.output(p,game.id).notes;
+  assert.equal(after.retest,original.id);
+  assert.equal(before.evidence.versionId,first.versionId);
+  assert.equal(after.evidence.versionId,second.versionId);
+  assert.equal(before.result,'revise');
+  assert.equal(after.result,'pass');
+  assert.equal(store.missions.list(p,1).length,0);
+  assert.deepEqual(errors,[]);
 });

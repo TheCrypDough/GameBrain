@@ -1,3 +1,4 @@
+import {changeTable} from './work-settings.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
 // Resolve recommendations from the actual shared run, never the submitted
@@ -31,7 +32,9 @@ export function compareResults(here,prior,current,tip,verdicts,e){
   const before=prior.evidence,now=current.evidence;
   let comparison='Compare the sources by hand';
   if(prior.proof===current.proof&&prior.proof!=='external'){
-    if(before.id===now.id)comparison=current.proof==='revision'?'Same revision':'Same Library version';
+    if(prior.proof==='work')comparison=before.id===now.id?'Same saved version':
+      before.kind===now.kind?'Different saved versions':'Different editors';
+    else if(before.id===now.id)comparison=current.proof==='revision'?'Same revision':'Same Library version';
     else if(current.proof==='revision')comparison='Different revisions';
     else comparison=before.sha256&&before.sha256===now.sha256?'Different versions · identical file':'Different Library versions';
   }
@@ -42,8 +45,10 @@ export function compareResults(here,prior,current,tip,verdicts,e){
     <small>${comparison}</small>
     <div class="pp-fields">
       ${[prior,current].map((n,i)=>`<div><h5>${i?'Now':'Before'} · ${e(n.evidence.label)}</h5>
+        ${n.proof==='work'?`<a href="${e(n.evidence.href)}" target="_blank" rel="noopener">Open ${i?'retest':'original'} version ↗</a>`:''}
         <small>${e(n.where)} · ${verdicts[n.result]}</small><p${i?' data-observed':''}>${e(n.observed)}</p></div>`).join('')}
     </div>
+    ${prior.proof==='work'&&current.proof==='work'&&before.id!==now.id?changeTable(before,now,e):''}
     ${tip?`<details><summary>Tested a suggestion from ${e(tip.author)}</summary>
       <p>${e(tip.body)}</p>
       <a href="${here}?discussion=mission.${tip.mission}#test-${prior.id}">See the original discussion</a></details>`:

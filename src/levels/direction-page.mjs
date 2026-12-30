@@ -13,7 +13,7 @@ export function directionPanel({direction,saved,crew},base,e){
     </div>`:''}
     <details data-lv-invite>
       <summary>Direct ${people.length} specialists on v${saved.version} <span>with the ${e(lead)}</span></summary>
-      <div class="lv-request">
+      <div class="lv-request" id="direction-crew" tabindex="-1">
         <div>
           <label>What would you like the team to improve?
             <textarea rows="4" maxlength="${briefLimit}" data-lv-brief dir="auto">${e(example)}</textarea>

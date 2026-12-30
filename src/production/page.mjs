@@ -94,9 +94,13 @@ function work({selected,active,base,latest},e){
   </section>`;
 }
 
-function observations({selected,base,latest,sources,next,project,feedback,retests},e){
+function observations({selected,base,latest,sources,next,project,feedback,retests,work},e){
   const item=selected,here=base+'/'+url(item),list=item.notes;
   const stages=stagesFor(item.kind),notes=new Map(list.map(n=>[n.id,n]));
+  const prepared=new Map(work.rows.map(r=>[r.id,r]));
+  for(const n of list)if(n.proof==='work'&&!prepared.has(n.evidence.id))prepared.set(n.evidence.id,n.evidence);
+  const created=prepared.size?`<optgroup label="Saved with this piece">${[...prepared.values()].map(r=>
+    `<option value="work:${e(r.id)}" data-open="${e(r.href)}">Plan v${r.planVersion} · ${e(r.title)} · ${e(r.detail)} · ${e(r.versionId.slice(0,8))}</option>`).join('')}</optgroup>`:'';
   const choices=Object.entries(sources).map(([type,items])=>items.length?`<optgroup label="${type==='revision'?'Project revisions':'Library versions'}">${items.map(s=>
     `<option value="${type}:${s.id}">${s.project===project.id?'Here':'Linked'} · ${e(s.label)} · ${s.id.slice(0,8)}</option>`).join('')}</optgroup>`:'').join('');
   return `<section class="pp-block" id="observations">
@@ -108,14 +112,16 @@ function observations({selected,base,latest,sources,next,project,feedback,retest
     <p>Record what someone actually tried. Tests stay on this version. Each new version starts with an empty log.</p>
     ${list.map(n=>{
       const revision=n.proof==='revision'&&sources.revision.find(r=>r.id===n.evidence.id);
-      return `<article class="pp-result" id="test-${n.id}">
+      return `<article class="pp-result" id="test-${n.id}"${n.proof==='work'?` data-original="${e(n.evidence.id)}"`:''}>
         <div class="pp-between"><h4>${stages[n.stage]}</h4><strong>${verdicts[n.result]}</strong></div>
         <p>${e(n.where)} · ${e(n.created.slice(0,10))}</p>
         ${n.retest&&notes.has(n.retest)?compareResults(here,notes.get(n.retest),n,retests.get(n.id),verdicts,e):
           `<p data-observed>${e(n.observed)}</p>`}
         ${n.keep?`<p><b>Keep</b> · ${e(n.keep)}</p>`:''}${n.next?`<p><b>Next</b> · ${e(n.next)}</p>`:''}
-        <details><summary>${n.proof==='external'?'Owner report':n.proof==='revision'?'Studio revision':'Library version'} · ${e(n.evidence.label)}</summary>
-          ${n.evidence.id?`<p>${e(n.evidence.id)}</p>`:'<p>Recorded by hand. No independent verification.</p>'}
+        <details><summary>${n.proof==='external'?'Owner report':n.proof==='revision'?'Studio revision':n.proof==='work'?'Saved editor version':'Library version'} · ${e(n.evidence.label)}</summary>
+          ${n.proof==='work'?`<a href="${e(n.evidence.href)}" target="_blank" rel="noopener">Open saved ${e(n.evidence.kind)} ↗</a>
+            <p>${e(n.evidence.detail)} · Plan v${n.evidence.planVersion} · ${e(n.evidence.versionId)}</p>`:
+            n.evidence.id?`<p>${e(n.evidence.id)}</p>`:'<p>Recorded by hand. No independent verification.</p>'}
           ${revision?`<p>GameBrain listing now · ${revision.listed?'Live':'Not listed'}</p>`:''}
           ${n.evidence.sha256?`<p>SHA-256 · ${e(n.evidence.sha256)}</p>`:''}
         </details>
@@ -128,7 +134,8 @@ function observations({selected,base,latest,sources,next,project,feedback,retest
         ${retestBox}
         <div class="pp-fields"><label>Milestone<select name="stage">${options(stages)}</select></label>
         <label>Result<select name="result">${options(verdicts)}</select></label></div>
-        <label>What was tested?<select name="proof"><option value="external">Outside build, screening or other test</option>${choices}</select></label>
+        <label>What was tested?<select name="proof"><option value="external">Outside build, screening or other test</option>${created}${choices}</select></label>
+        <a data-proof-link hidden target="_blank" rel="noopener">Open this saved version ↗</a>
         <label data-label>Build, receipt or study name<input name="label" required maxlength="180"></label>
         <label>Device, screen or setting<input name="where" required maxlength="180" placeholder="Android · phone · train station"></label>
         <label>What happened?<textarea name="observed" required rows="3" maxlength="600"></textarea></label>

@@ -13,6 +13,10 @@ if(report){
   const refresh=()=>{
     const outside=report.elements.proof.value==='external';
     report.querySelector('[data-label]').hidden=!outside;
+    const link=report.querySelector('[data-proof-link]'),path=report.elements.proof.selectedOptions[0]?.dataset.open;
+    link.hidden=!path;
+    if(path)link.href=path;
+    else link.removeAttribute('href');
     report.elements.label.required=outside;
     if(!outside)report.elements.label.value='';
     report.elements.next.required=report.elements.result.value!=='pass';
@@ -54,6 +58,8 @@ function milestones(desk,report){
       open(a,true);
     }
   });
+  const pair=document.querySelector('.pp-pair');
+  if(pair)pair.addEventListener('submit',()=>{pair.target=hasDraft()?'_blank':'_self'});
   const box=report.querySelector('[data-repeating]');
   const source=report.elements.retest,advice=report.elements.advice;
   function hasDraft(){
@@ -65,6 +71,24 @@ function milestones(desk,report){
     form.open=true;
     form.scrollIntoView({block:'start'});
     stage.focus({preventScroll:true});
+  }
+  function chooseVersion(key){
+    const proof=report.elements.proof;
+    if(![...proof.options].some(o=>o.value==='work:'+key))return;
+    proof.value='work:'+key;
+    proof.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  for(const button of document.querySelectorAll('[data-record-version]')){
+    button.hidden=false;
+    button.onclick=()=>{
+      if(hasDraft())status.textContent='You have a report in progress. Its source is unchanged. Choose a different version below if needed.';
+      else{
+        chooseVersion(button.dataset.recordVersion);
+        stage.value=current()?.dataset.step??desk.dataset.steps;
+        status.textContent='This saved version is selected. Describe what actually happened.';
+      }
+      scrollToTest();
+    };
   }
   for(const a of desk.querySelectorAll('[data-log-step]'))a.addEventListener('click',event=>{
     if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
@@ -86,13 +110,15 @@ function milestones(desk,report){
       }
       const article=button.closest('.pp-result'),reply=button.closest('[data-improvement-reply]');
       stage.value=button.dataset.milestone;
+      if(article.dataset.original)chooseVersion(article.dataset.original);
       for(const option of stage.options)option.disabled=!option.selected;
       source.value=button.dataset.retest;
       source.disabled=false;
       advice.value=button.dataset.advice??'';
       advice.disabled=!advice.value;
       const title=article.querySelector('h4').textContent;
-      box.querySelector('[data-source-title]').textContent='Retesting · '+title;
+      box.querySelector('[data-source-title]').textContent='Retesting · '+title+
+        (article.dataset.original?' · Original version selected. Change it below to test a new save.':'');
       box.querySelector('[data-source-observed]').textContent='Before · '+article.querySelector('[data-observed]').textContent;
       box.querySelector('[data-retry-proposal]').textContent=reply?
         reply.querySelector('h4').textContent+' · '+reply.querySelector('p').textContent:'';

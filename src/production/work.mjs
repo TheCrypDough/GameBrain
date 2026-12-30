@@ -1,3 +1,4 @@
+import {settingsFor} from './work-settings.mjs';
 import {playKinds} from './plan.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
@@ -43,7 +44,8 @@ function describe(row){
   const detail=scene?row.shots+(row.shots===1?' shot':' shots')+' · '+Number((row.duration/24).toFixed(2))+'s':
     drawing?row.frames+' frames · '+row.fps+' fps':
     [kinds[row.genre],row.route].filter(Boolean).join(' · ');
-  return {id,piece,planVersion,project,label,title:title||label,detail,created:created_at,
+  return {id,piece,planVersion,project,kind:scene?'scene':drawing?'drawing':'level',
+    versionId:scene??drawing??level,label,title:title||label,detail,created:created_at,
     href:'/studio/projects/'+project+path};
 }
 
@@ -91,5 +93,16 @@ export function pieceWork(db,write,{row,id,startingPiece}){
     const rows=db.prepare(details+filter+' AND w.rowid<? ORDER BY w.rowid DESC LIMIT 25').all(...params,after);
     return {rows:rows.slice(0,24).map(describe),before:rows.length>24?rows[23].id:null,older:before!==null};
   }
-  return {list,keep,back};
+  function evidence(owner,chosen,link){
+    const found=db.prepare(details+' WHERE p.project_id=? AND o.lineage=? AND p.version<=? AND w.id=?')
+      .get(owner,chosen.lineage,chosen.version,id(link));
+    if(!found)throw new StudioError('Choose a saved editor version from this piece.',404);
+    const saved=describe(found);
+    return {...saved,settings:settingsFor(db,saved),label:saved.title===saved.label?saved.title:saved.title+' · '+saved.label};
+  }
+  function compare(owner,key,first,second){
+    const chosen=row(owner,key);
+    return [first,second].map(link=>evidence(owner,chosen,link));
+  }
+  return {list,keep,back,evidence,compare};
 }

@@ -6762,6 +6762,10 @@ When you start in Film stage, Cel Studio or Level Studio from the plan, **Keep t
 
 An updated plan can show earlier versions of the same piece. An older plan never lists saves from a later plan version. If a piece moved to a linked project, old saves remain in the original project. New work in the linked project uses its own Library. These links record what you made. They grant no approval, do not run a team and do not create a release.
 
+Each save can open its exact shot crew, level team or frame notes. The shortcut does not contact anyone. With two saves on this page, choose **Compare two saves** to check controls side by side. Use **Before** and **Now** to choose the versions. Differences are by shot or drawing position, or by named level setting. Play both to judge motion, artwork or sound.
+
+**Record a test** beside a save selects that version in the test log. Record what you experienced, then ask for improvements if useful. When repeating the test, the original version is selected first. Switch **What was tested?** to the revised one to compare outcomes and changed settings. Neither the work itself nor its settings are added to the specialist question.
+
 Schema 251 stores these private links. Back up before upgrading. To go back, use the prior client and its matching backup.
 
 ### Open a piece in an editor

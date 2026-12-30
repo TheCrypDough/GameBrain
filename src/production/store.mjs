@@ -75,7 +75,7 @@ function normalize(data){
   return {id:id(data.id),parent:data.parent==null?null:id(data.parent),
     vision:field(data.vision,'Your idea',visionLimit),outputs};
 }
-const proofs={revision:'Studio revision',asset:'Library version',external:'Outside build or observation'};
+const proofs={work:'Saved editor version',revision:'Studio revision',asset:'Library version',external:'Outside build or observation'};
 function observation(data){
   const fields={where:180,label:180,observed:600,keep:300,next:300};
   shape(data,['id','stage','result','proof','retest','advice',...Object.keys(fields)]);
@@ -219,6 +219,7 @@ export function productions(db,write,{project,studioIdea,insertProject,activeHol
   const assetSql=`SELECT v.id,p.project_id AS project,a.title||' · '||v.label AS label,v.sha256,v.created_at
     FROM project_library_version p JOIN library_version v ON v.id=p.version_id JOIN library_asset a ON a.id=v.asset_id
     WHERE p.project_id IN (?,?)`;
+  const work=pieceWork(db,write,{row,id,startingPiece});
   function sources(owner,key){
     const related=row(owner,key).project;
     return {revision:db.prepare(revisionSql+' ORDER BY v.created_at DESC').all(owner,related),
@@ -236,14 +237,15 @@ export function productions(db,write,{project,studioIdea,insertProject,activeHol
       if(selected.plan_id!==latestId(owner))outdated();
       const note=JSON.parse(clean.note),{proof,label}=note;
       checkRetest(db,owner,selected,note);
-      const evidence=proof==='external'?{label}:db.prepare((proof==='revision'?revisionSql:assetSql)+' AND v.id=?')
+      const evidence=proof==='external'?{label}:proof==='work'?work.evidence(owner,selected,label):
+        db.prepare((proof==='revision'?revisionSql:assetSql)+' AND v.id=?')
         .get(owner,selected.project,label);
       if(!evidence)throw new StudioError('Choose a revision or asset in this production.',404);
       db.prepare('INSERT INTO production_observation VALUES (?,?,?,?,?)').run(clean.id,key,clean.note,JSON.stringify(evidence),now());
     });
   }
   return {start,latest,open,history,output,startingPiece,save,separate,origin,record,sources,workingTitle,name,
-    work:pieceWork(db,write,{row,id,startingPiece}),
+    work,
     audience:audiences(db,write,{row,latestId,id,shape,field}),
     improvement(owner,test){
       const ref=db.prepare(observationReference).get(owner,id(test));

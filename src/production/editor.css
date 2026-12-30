@@ -187,3 +187,32 @@
 @media(max-width:640px){
   .pp .pp-entry { grid-template-columns:minmax(0,1fr) }
 }
+
+
+.pp .pp-kept .pp-quick { display:flex; align-items:center; gap:.4rem 1.25rem; flex-wrap:wrap; margin:.2rem 0 .65rem }
+.pp .pp-quick a,.pp .pp-quick button,.pp [data-proof-link]:not([hidden]) { font-size:.93rem; color:var(--sea); min-height:44px; display:inline-flex; align-items:center }
+.pp .pp-quick button:not([hidden]) { color:var(--ink); background:transparent; border:1px solid #59605a; padding:.4rem .75rem; border-radius:7px }
+.pp .pp-quick [hidden] { display:none }
+.pp .pp-quick button:hover { background:#203129 }
+.pp .pp-comparison a { display:inline-flex; align-items:center; min-height:44px }
+#direction-crew { scroll-margin-top:5.5rem }
+
+
+.pp .pp-versus { scroll-margin-top:1.5rem; margin:1rem 0; padding:.5rem 0; border-block:1px solid var(--stroke) }
+.pp .pp-versus .pp-fields>div { display:grid; grid-template-rows:auto 1fr auto; padding:.8rem 0; border-top:2px solid var(--stroke); gap:.45rem; min-width:0 }
+.pp .pp-versus .pp-fields>div:last-child { border-color:var(--sea) }
+.pp .pp-pair { display:grid; align-items:end; gap:.7rem; margin:1rem 0; grid-template-columns:repeat(2,minmax(0,1fr)) }
+.pp .pp-pair button { justify-self:start }
+.pp .pp-pair input,.pp .pp-pair select { text-overflow:ellipsis; margin-top:.35rem }
+.pp .pp-settings[open] { border-top:none; margin:.6rem 0; padding:0 }
+.pp .pp-settings dl { display:block; margin:0 auto; max-height:55vh; overflow:auto }
+.pp .pp-settings dl>div { padding:.85rem 0; border-top:1px solid var(--rule); display:block }
+.pp .pp-settings dt { margin-bottom:.35rem; color:var(--ink); font-weight:600 }
+.pp .pp-settings dd { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:0; gap:.6rem; font-size:1rem; line-height:1.5 }
+.pp .pp-settings dd span { font-size:1rem; color:#e8efe9 }
+.pp .pp-settings dd small { display:block; color:var(--muted); font-size:.88rem }
+.pp .pp-settings dd span:last-child small { color:var(--sea) }
+@media(max-width:620px){
+  .pp .pp-pair { grid-template-columns:minmax(0,1fr) }
+  .pp .pp-pair button { justify-self:stretch }
+}
