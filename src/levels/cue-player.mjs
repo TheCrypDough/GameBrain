@@ -38,12 +38,13 @@ export function actionMonitor(root,load,message){
     const cue=event.slice(4),frames=motion.get(clip);
     if(!frames)return;
     const start=context.currentTime;
+    const elapsed=()=>Math.max(0,context.currentTime-start);
     const read=()=>{
-      const n=Math.floor((context.currentTime-start)*24);
+      const n=Math.floor(elapsed()*24);
       return frames[n]??0;
     };
     reading={voice,preview};
-    root.dispatchEvent(new CustomEvent('gb-quest-voice',{detail:{preview,cue,read}}));
+    root.dispatchEvent(new CustomEvent('gb-quest-voice',{detail:{preview,cue,read,elapsed}}));
   }
   function release(voice){
     if(!reading||reading.voice!==voice)return;
@@ -121,7 +122,7 @@ export function actionMonitor(root,load,message){
     }
     await context.resume();
   }
-  async function listen(one,event='preview'){
+  async function listen(one,event='preview',take=null){
     if(document.hidden)return;
     if(one!=null&&voices.has('preview')){stop();return;}
     stop();const at=turn,preview=one!=null;
@@ -133,7 +134,7 @@ export function actionMonitor(root,load,message){
       const ids=preview?[one]:[...new Set(actions.map(a=>a.clip))];
       const ready=new Map();
       for(const id of ids){
-        const data=await load(id);
+        const data=take??await load(id);
         if(at!==turn)return;
         const clip=pcm(context,data);
         if(preview?rehearsal:actions.some(a=>a.clip===id&&a.event.startsWith('say-')))
@@ -141,7 +142,7 @@ export function actionMonitor(root,load,message){
         ready.set(id,clip);
       }
       message('');
-      if(preview){start('preview',ready.get(one),event);resetPreview('Stop');return;}
+      if(preview){start('preview',ready.get(one),event);resetPreview('Stop');return true;}
       for(const [id,clip] of ready)clips.set(id,clip);
       enabled=true;notice();
       power.textContent='Action sounds on';power.setAttribute('aria-pressed','true');
@@ -172,6 +173,8 @@ export function actionMonitor(root,load,message){
       currentLine='say-'+cue;
       hear([currentLine]);
     },
+    stop,
+    tryTake:(data,event)=>listen('local',event,data),
     preview:listen,
     endRehearsal(){if(rehearsal){stop();message('');}},
     assign(rows){

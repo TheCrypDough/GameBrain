@@ -53,7 +53,8 @@ async function studio(t) {
   const send = (path, body, headers) => fetch(origin + path, { redirect: 'manual', method: body ? 'POST' : 'GET', body,
     headers: { Origin: origin, Cookie: cookie, Accept: 'application/json', ...headers } });
   async function post(path, fields) {
-    const response = await send(path, new URLSearchParams(fields));
+    // This helper follows the form redirect. JSON caption saves return a receipt instead.
+    const response = await send(path, new URLSearchParams(fields), { Accept: 'text/html' });
     assert.equal(response.status, 303, await response.text());
     return response.headers.get('location');
   }

@@ -15,6 +15,7 @@ import {pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 import {buffer} from 'node:stream/consumers';
 import yauzl from 'yauzl';
+import {quietEdges} from '../src/quest/reply-booth.mjs';
 import {stereoGaps} from '../src/figure/stage-voice.mjs';
 import {wave,hz} from '../src/sound-edit/mix.mjs';
 import {gameSounds,soundEvents,cueEvents} from '../src/levels/sound-cues.mjs';
@@ -588,5 +589,98 @@ test('a quest voice stays with its words, waits for the ending and never speaks 
   await q('branch').tap();await act('second');await act('go3');await act('go0');
   await page.evaluate(()=>window.skipVisit());
   assert.equal(await sounds(),2);
+  assert.deepEqual(errors,[]);
+});
+
+test('quiet-end selection keeps breaths, a long pause and the last word',()=>{
+  const pcm=new Int16Array(hz*3);
+  assert.equal(quietEdges(pcm),null);
+  pcm.fill(4);
+  pcm.fill(-22000,480*30,480*50);pcm.fill(840,480*201,480*213);
+  assert.deepEqual(quietEdges(pcm),[20,231]);
+  pcm.fill(-105);
+  assert.deepEqual(quietEdges(pcm),[0,300]);
+});
+
+test('record, trim and assign a take at the reply without uploading a discarded pass',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:60000},async t=>{
+  const {store,p,version,libraryFiles,storageDirectory}=await setup(t),accessKey=randomUUID();
+  const server=createStudioServer({store,accessKey,libraryFiles,missionDispatch:false}).listen(0,'127.0.0.1');
+  t.after(()=>{server.closeAllConnections();server.close();});
+  await once(server,'listening');
+  const origin='http://127.0.0.1:'+server.address().port;
+  const url=origin+'/studio/projects/'+p+'/levels';
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true,
+    args:['--enable-unsafe-swiftshader','--use-fake-device-for-media-stream']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true,acceptDownloads:true});
+  page.setDefaultTimeout(11000);
+  await page.context().grantPermissions(['microphone'],{origin});
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const errors=[],uploads=[];
+  page.on('pageerror',error=>errors.push(String(error)));
+  page.on('request',r=>{if(r.method()==='POST')uploads.push(r.url());});
+  await page.addInitScript(()=>{
+    const ask=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    window.streams=[];
+    navigator.mediaDevices.getUserMedia=async config=>{
+      if(config.video||!config.audio)throw Error('Expected only a microphone');
+      const stream=await ask(config);
+      window.streams.push(stream);
+      return stream;
+    };
+  });
+  const q=k=>page.locator('[data-q-'+k+']'),lv=k=>page.locator('[data-lv-'+k+']');
+  const launch=await page.goto(url+'?genre=quest');
+  assert.match(launch.headers()['permissions-policy'],/microphone=\(self\), camera=\(\)/);
+  await q('direct').locator('summary').tap();await q('cue').selectOption('refused');
+  await q('spoken').fill('Come back before the lamps go out.');
+  await q('mix').selectOption(version);
+  await q('booth').tap();
+  assert.equal(await q('script').locator('p').innerText(),'Come back before the lamps go out.');
+  assert.equal(await page.evaluate(()=>window.streams.length),0);
+  await q('mic-begin').tap();
+  await q('mic-state').filter({hasText:'Get ready'}).waitFor();
+  await q('mic-stop').tap();
+  await q('mic-begin').waitFor();
+  for(let i=0;i<2;i++){
+    await q('mic-begin').tap();
+    await page.waitForFunction(()=>parseFloat(document.querySelector('[data-q-mic-time]').textContent)>=1.1);
+    await q('mic-stop').tap();await q('take').waitFor();
+    assert.ok(await page.evaluate(()=>window.streams.every(s=>!s.active)));
+    if(i===0){
+      await page.keyboard.press('Escape');
+      assert.ok(await q('studio').isVisible());
+      await q('redo').tap();
+      assert.equal(await q('mix').inputValue(),version);
+    }
+  }
+  await q('quiet-ends').tap();
+  await q('in').fill('0.20');await q('out').fill('0.90');
+  await q('take-title').fill('Keeper · the lamps');
+  assert.ok(await q('studio').evaluate(d=>d.scrollWidth<=d.clientWidth));
+  assert.equal(await q('length').innerText(),'0.70 s');
+  await q('hear-take').tap();
+  await q('hear-take').filter({hasText:'Play with face'}).waitFor();
+  const [download]=await Promise.all([page.waitForEvent('download'),q('wav').tap()]);
+  const file=join(storageDirectory,'trimmed.wav');
+  await download.saveAs(file);
+  const bytes=await readFile(file);
+  assert.equal(bytes.length,44+hz*4*.7);
+  assert.deepEqual(uploads,[]);
+  await q('pin-voice').tap();
+  await q('studio').waitFor({state:'hidden'});
+  assert.equal(uploads.length,1);
+  const id=await q('mix').inputValue();
+  assert.ok(id&&id!==version);
+  assert.equal(store.filmStage.voice(p,id).size,bytes.length);
+  assert.equal(await q('time').textContent(),'');
+  assert.equal(await q('count').innerText(),'Turn 0');
+  assert.equal(await q('direct').locator('.qr-reading').isVisible(),true);
+  await lv('save').tap();await lv('html').waitFor();
+  const take=store.levels.open(p,page.url().split('/').at(-1));
+  assert.deepEqual(take.sounds,[{event:'say-refused',version:id,caption:''}]);
+  const result=await gameSounds(store,p,take,libraryFiles,()=>{});
+  assert.equal(result.clips[0],bytes.toString('base64'));
   assert.deepEqual(errors,[]);
 });

@@ -1,9 +1,10 @@
 import {priceHint,response,singleLine} from '../quest/replies.mjs';
+import {replyBooth} from '../quest/reply-booth.mjs';
 import {actionMonitor} from './cue-player.mjs';
 
 const key=rows=>JSON.stringify(rows.map(r=>[r.event,r.version,r.caption]));
 
-export function editSounds(root,changed,game){
+export function editSounds(root,changed,game,pause){
   const data=root.querySelector('[data-lv-sounds]');
   if(!data)return null;
   const initial=JSON.parse(data.dataset.lvSounds);
@@ -78,6 +79,11 @@ export function editSounds(root,changed,game){
     }
     display();update();
   }
+  async function refresh(){
+    const res=await fetch(root.dataset.project+'/levels?mixes=1',{headers:{accept:'application/json'},redirect:'error'});
+    if(!res.ok)throw new Error();
+    catalog((await res.json()).catalog);
+  }
   function commit(){
     const event=events.value,version=choice.value;
     // Include muted assignments. Restoring their words can revive them at any time.
@@ -100,6 +106,19 @@ export function editSounds(root,changed,game){
     const link=()=>{
       events.value=reply();display();
     };
+    replyBooth({root,q,game,monitor,feedback,pause,
+      budget(){
+        const ids=new Set([...assigned.values()].filter(r=>r.event!==reply()).map(r=>r.version));
+        const reserved=[...ids].reduce((n,id)=>n+(bank.get(id)?.size??44)-44,0);
+        return Math.max(0,(5760000-reserved)/4);
+      },
+      async assign(version,same){
+        await refresh();
+        if(!bank.get(version)?.url||!same())return false;
+        link();choice.value=version;commit();
+        return assigned.get(reply())?.version===version&&!stale.has(reply());
+      }
+    });
     q('cue').addEventListener('change',()=>{monitor.endRehearsal();link();});
     q('direct').addEventListener('toggle',()=>{if(!q('direct').open)monitor.endRehearsal();});
     q('preview-reply').addEventListener('click',monitor.endRehearsal);
@@ -144,9 +163,7 @@ export function editSounds(root,changed,game){
   reload.onclick=async()=>{
     reload.disabled=true;
     try{
-      const res=await fetch(root.dataset.project+'/levels?mixes=1',{headers:{accept:'application/json'},redirect:'error'});
-      if(!res.ok)throw new Error();
-      catalog((await res.json()).catalog);
+      await refresh();
     }catch{feedback('Could not refresh sounds. Your selections are unchanged.');}
     finally{reload.disabled=false;}
   };
