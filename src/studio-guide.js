@@ -529,6 +529,11 @@
     ['Read this version', 'What has to stay true in every adaptation? Keep a note of anything the audience should only learn later.', '[data-body]'],
     ...(find('[data-plan-book]')?[['Ask the team to help', 'Write a separate pitch for the leads in this project. You can explore a book, film and game together while the chapter is still a draft.', '[data-plan-book]']]:[]),
     ['Approve a version', 'Use this chapter as a private source for a film and game. A new draft leaves that source intact until you approve the change.', '.ms-decision button']]);
+  else if (find('[data-join]')) add('Make two films playable', [
+    ['Choose your cuts', 'Select a pinned rehearsal of each path. Use one frame shape for both.', '[data-join-form]'],
+    ['Find the decision', 'Check the last opening frame. Try Skip and use the same two choices. The viewer should still know what is at stake.', '[data-join-review]'],
+    ['Test the turn', 'Look at the first reaction after each choice. Try See payoff to jump ahead to the later consequence.', '.jf-branch'],
+    ['Screen the movie', 'The finished player has sound. Try both paths and wait once to see which one plays automatically.', '[data-print-movie], [data-join-saved]']]);
   else if (find('[data-short-form]')) add('Direct a short film', [
     ...(find('[data-sound-check] summary')?[['Hear both timings', 'Use one pinned effect on two copies of your ending. A starts on the cut. B rounds your delay to a frame. Switch at the same picture and listen for what changed.', '[data-sound-check] summary']]:[]),
     ...(find('[data-ending-review]')?[['Work from the note', 'A timer and a choice can reach the same shot. Check which one your note belongs to. Try one change in the pictures below. The note stays private when you prepare a brief.', '[data-ending-review]']]:[]),

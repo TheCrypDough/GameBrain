@@ -31,9 +31,10 @@ export async function copyMovie(files,asset,path,check){
 }
 
 export async function printOpening({opening,libraryFiles,check,save},{scratchRoot,executable,probe}){
-  const {frame,frames:full,format,asset}=opening;
-  const frames=frame+1;
-  if(!Number.isSafeInteger(frame)||frame<0||!Number.isSafeInteger(full)||frames>full||full>4320||
+  const {frame,fromFrame=0,frames:full,format,asset}=opening;
+  const frames=frame+1-fromFrame;
+  if(!Number.isSafeInteger(fromFrame)||fromFrame<0||!Number.isSafeInteger(frame)||frame<fromFrame||
+      !Number.isSafeInteger(full)||frame>=full||full>4320||
       !['landscape','portrait'].includes(format)||![undefined,'1080p'].includes(opening.quality)||
       !Number.isSafeInteger(asset.size)||asset.size<=0||asset.size>=256*1024*1024)
     throw new StudioError('Check the chapter movie and its final frame.',409);
@@ -49,15 +50,15 @@ export async function printOpening({opening,libraryFiles,check,save},{scratchRoo
       // Stream copy could include a later keyframe or stop early. Trim the
       // decoded picture and its matching 2,000 audio samples per frame.
       const args=['-v','error','-nostdin','-protocol_whitelist','file','-f','mov','-threads','2','-i',input,
-        '-filter_threads','1','-vf','trim=end_frame='+frames+',setpts=PTS-STARTPTS',
-        '-af','atrim=end_sample='+(frames*48000/fps)+',asetpts=PTS-STARTPTS',...outputOptions(path,'0:a:0')];
+        '-filter_threads','1','-vf','trim=start_frame='+fromFrame+':end_frame='+(frame+1)+',setpts=PTS-STARTPTS',
+        '-af','atrim=start_sample='+(fromFrame*48000/fps)+':end_sample='+((frame+1)*48000/fps)+',asetpts=PTS-STARTPTS',...outputOptions(path,'0:a:0')];
       await run(executable,args,{windowsHide:true,timeout:opening.quality?240000:120000,maxBuffer:32768});
       check();
     }
     const [width,height]=reelDimensions(opening);
     const output=await encodedMovie({path,probe,frames,fps,width,height});
     check();
-    return await save({path},{version:1,status:'verified',closed:true,source:asset.sha256,frames,fps,bytes:output.bytes});
+    return await save({path},{version:1,status:'verified',closed:true,source:asset.sha256,...(fromFrame&&{fromFrame}),frames,fps,bytes:output.bytes});
   }catch(error){
     if(error instanceof StudioError)throw error;
     throw new StudioError('Check the pinned chapter movie and local FFmpeg. The saved movie is unchanged.',409);
