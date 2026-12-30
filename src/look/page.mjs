@@ -1,4 +1,5 @@
 import {controls,stops,techniques,worlds} from './profiles.mjs';
+import {colorDialog} from './color-page.mjs';
 import {crewPanel} from '../figure/crew-page.mjs';
 import {crewNotes} from './crew.mjs';
 import {artDirection} from './route.mjs';
@@ -12,6 +13,7 @@ function askArtists(path,e,id){
     <form method="post" action="${path}/look?brief=1" data-lk-brief="${e(JSON.stringify(menus))}" data-limit="${lockLimit}">
       ${settingFields(menus,e,{prefix:'lk-',placeholder:'A little red buoy stays readable in blue fog. Try Anime with Garden shade.',
         steps:'Style → Palette → Shading → Light → Readability'})}
+      <button type="button" data-lk-colors>Add five colors to brief</button>
       <p>Only your words and fixed settings go into this brief. You can review the team before anyone starts.</p>
       <button type="submit" class="lk-use">Prepare art brief</button>
       <a target="_blank" rel="noopener" href="${path}/workspace?job=lookdev">Edit assignments ↗</a>
@@ -73,7 +75,7 @@ export function lookContent({project,images,view,crew,from},e){
           <input aria-label="Original on the left, treatment on the right" type="range" min="0" max="100" value="0" data-wipe>
           <button data-after>Graded</button>
         </div>
-        <p data-image-line></p>
+        <div class="lk-match"><p data-image-line></p><button data-find-colors>Match a palette</button></div>
         <div class="lk-name">
           <input aria-label="Look name" maxlength="64" placeholder="Name your look" data-name>
           <button data-save>Save version</button><button class="lk-use" data-use>Use for project</button>
@@ -151,6 +153,7 @@ export function lookContent({project,images,view,crew,from},e){
         </section>
       </div>
     </div>
+    ${colorDialog()}
     <p class="lk-footer">The preview changes color and texture. The brief covers shape, lighting and animation. Local images and video frames stay on this device.</p>
     </div><script type="module" src="/look/client.mjs"></script>`;
 }
