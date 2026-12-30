@@ -15,7 +15,7 @@ function shelf({url,items,row,active,openSetups},e){
       <option value="">All · ${items.length}</option>
       <option value="active">In use · ${active.length}</option>
       <option value="review">Check again · ${flagged}</option>
-      <option value="open">Clues awaiting payoff · ${setups.size}</option>
+      <option value="open">Clues with open formats · ${setups.size}</option>
       <option value="draft">Unselected drafts</option>
       ${Object.entries(kinds).map(([id,[label]])=>`<option value="${id}">${label}</option>`).join('')}
     </select></label>
@@ -26,7 +26,7 @@ function shelf({url,items,row,active,openSetups},e){
         <a href="${entry(url,x.id)}"${row?.thread===x.thread?' aria-current="page"':''}>
           <strong>${e(x.name)}</strong><small>${caption(x)}</small>
           <span>${live?'In use v'+live.version:''}${pending?(live?' · ':'')+'Draft v'+x.version:''}</span>
-          ${live?.issue?'<b>Check again</b>':setups.has(live?.pick)?'<b>Awaiting payoff</b>':''}
+          ${live?.issue?'<b>Check again</b>':setups.has(live?.pick)?'<b>Check open formats</b>':''}
           <span hidden>${e(x.guidance+' '+(live?live.name+' '+live.guidance:''))}</span>
         </a></li>`;
     }).join('')}</ol><p hidden data-ct-empty>No matches. Try a different filter.</p>`:
@@ -113,7 +113,7 @@ function trail(view,e){
     ${linkedReview(view,canUse,e)}
     <div class="ms-line ct-actions" data-ct-single>
       ${canUse?`<button type="button" class="action" data-ct-decide="use">${used?'Replace v'+used.version+' with v'+row.version:'Use as guidance'}</button>`:''}
-      ${inUse&&!row.issue?`<a href="${pick(url,used.pick)}">${row.kind==='setup'?'Add a payoff':'Follow this with a new note'}</a>`:''}
+      ${inUse&&!row.issue?`<a href="${pick(url,used.pick)}">${row.kind==='setup'?'Add a payoff':row.kind==='question'?'Plan an answer':'Follow this with a new note'}</a>`:''}
       ${inUse?'<button type="button" class="quiet" data-ct-decide="withdraw">Withdraw guidance</button>':''}
     </div>
     ${canUse?'<p data-ct-explain>Using a version makes it available for selection. You choose what to send each time. The chapter, story bible and adaptations stay unchanged.</p>':''}
@@ -131,13 +131,13 @@ function composer(view,e){
   const anchor=source?{revision:row.revision,approval:row.approval,start:row.start,end:row.end,
     ...source,text:source.sample}:seed;
   const linked=active.find(x=>x.pick===after);
-  const kind=row?.kind??(linked?.kind==='setup'?'payoff':linked?'beat':'voice');
-  const medium=row?.medium??linked?.medium??'all';
+  const kind=row?.kind??view.topic??(linked?.kind==='setup'||linked?.kind==='question'?'payoff':linked?'beat':'voice');
+  const medium=row?.medium??view.target??linked?.medium??'all';
   const follows=row?.follows??after;
   const prior=active.filter(x=>!x.issue&&!chain?.has(x.pick));
   const old=follows&&!prior.some(x=>x.pick===follows);
   return `<form method="post" class="ct-form" data-ct-edit data-id="${next}" data-parent="${row?.id??''}">
-    <h2>${row?'Revise this reference':linked?.kind==='setup'?'Plan the payoff':'New reference'}</h2>
+    <h2>${row?'Revise this reference':kind==='payoff'?'Plan the payoff':kind==='mystery'?'Leave a question open':kind==='question'?'Track a question':'New reference'}</h2>
     <div class="ct-pair">
       <label>Topic<select name="kind">
         ${Object.entries(kinds).map(([id,[label,prompt]])=>`<option value="${id}" data-hint="${e(prompt)}"${id===kind?' selected':''}>${label}</option>`).join('')}
@@ -189,7 +189,7 @@ export function continuityPage({root,base,project,continuity:v},e){
   return `<div class="ms ct" data-ct data-endpoint="${url}" data-decision="${e(JSON.stringify(pick))}">
     <nav aria-label="Continuity"><a href="${base}">← Manuscript</a>
       <a href="${base}/find" target="_blank" rel="noopener">Find in this story ↗</a>
-      <a href="${base}/map">Chapter map</a><a href="${root}/bible">Story bible</a>
+      <a href="${url}?promises=1">Questions and payoffs</a><a href="${base}/map">Chapter map</a><a href="${root}/bible">Story bible</a>
       <a href="${root}">${e(project.title)}</a></nav>
     <div class="ct-top"><div><p class="ms-kicker">Writer’s desk</p><h1>Continuity</h1></div>
       <p>Keep a voice consistent or follow a clue to its payoff. Only guidance you select in the writing room goes to the team.</p></div>
