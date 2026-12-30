@@ -17,6 +17,16 @@ export function choiceControls(root,pauseOpening){
   for(const film of films){
     const result=film.closest('[data-cut-outcome]');
     const mark=Number(film.dataset.endingPayoff);
+    const start=Number(film.dataset.endingFrom||0)/24;
+    // Staged paths have already shared the first shot. Rehearse from
+    // the same frame that the exported movie will start on.
+    if(start){
+      const enter=()=>{if(film.currentTime+.0001<start)film.currentTime=start};
+      film.addEventListener('loadedmetadata',enter);
+      film.addEventListener('seeking',enter);
+      film.addEventListener('play',enter);
+      if(film.readyState)enter();
+    }
     let tick,last;
     const update=()=>{
       const paid=film.currentTime*24+.0001>=mark;
@@ -55,7 +65,7 @@ export function choiceControls(root,pauseOpening){
     for(const result of results){
       result.hidden=result.dataset.cutOutcome!==choice;
       const film=result.querySelector('video');
-      if(film&&film.currentTime)film.currentTime=0;
+      if(film&&film.readyState)film.currentTime=Number(film.dataset.endingFrom||0)/24;
       result.querySelector('details').open=false;
     }
     kind.textContent=choice?(waited?'Timer ran out':'You chose')+' · '+(choice==='left'?'A':'B'):'';

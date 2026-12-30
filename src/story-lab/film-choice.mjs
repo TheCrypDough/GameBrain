@@ -1,3 +1,4 @@
+import {stageTiming} from '../figure/stage-board.mjs';
 import {afterChoice,choiceOrigin} from './continuation.mjs';
 
 // The link belongs to the private Studio. A storyboard export contains the
@@ -26,6 +27,18 @@ export function filmChoice(open,p,key,history=false){
     picture1:scene.opening,picture2:action+'\n'+reaction,picture3:later,
     frames1:scene.handoff,frames2:scene.reaction,frames3:scene.payoff};
   return {key,id,review,arm,version,current,side,action,brief,direction,last:later,fields};
+}
+
+// Save only the approved public-facing pictures of the requested path.
+// A retry with the same form ID must return to that same board.
+export function blockChoice(store,p,id,review,arm,format,request){
+  const path=afterChoice(id,review,arm);
+  const {fields,side}=filmChoice(store.storyLab.open,p,path);
+  const frames=[fields.frames1,fields.frames2,fields.frames3];
+  const board=store.chapterFilms.saveShort(p,{...fields,title:side+' · '+fields.title,
+    id:request,format,notes1:'',notes2:'',notes3:'',
+    frames1:String(frames[0]),frames2:String(frames[1]),frames3:String(frames[2])},path);
+  return stageTiming(board,frames).key;
 }
 
 export function filmPaths(root,take,films,e){

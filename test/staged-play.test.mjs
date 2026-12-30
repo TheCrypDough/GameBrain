@@ -76,15 +76,20 @@ test('only matching screenplay choices and ranges are suggested on either desk',
   assert.equal(get()[0].review,review);
 });
 
-test('a saved stage movie hands off to a reviewed choice on the edited camera clock',
-  {skip:!browser||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:155000},async t=>{
+async function renderStudio(t){
   const temp=await mkdtemp(join(tmpdir(),'gb-stage-cut-'));
   const libraryFiles=createLibraryFiles({storageDirectory:join(temp,'media')});
   const webBuilds=createWebBuilds({storageDirectory:join(temp,'builds')});
   const filmPrinter=createFilmPrinter({browser,scratchRoot:join(temp,'print'),enabled:true});
   const context=await studio(t,{libraryFiles,webBuilds,filmPrinter,missionDispatch:false});
-  const {store:s,p,base,origin,accessKey,send}=context;
   t.after(()=>rm(temp,{recursive:true,force:true,maxRetries:3}));
+  return {...context,webBuilds};
+}
+
+test('a saved stage movie hands off to a reviewed choice on the edited camera clock',
+  {skip:!browser||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:155000},async t=>{
+  const context=await renderStudio(t);
+  const {store:s,p,base,origin,accessKey,webBuilds,send}=context;
   const {stage,film,game,board,path,play,approve}=pair(context,true);
   const review=approve(game.id);
   const other=play(path.replace('.0.','.1.')),wrong=approve(other.id);
@@ -143,5 +148,102 @@ test('a saved stage movie hands off to a reviewed choice on the edited camera cl
   assert.throws(open);
   assert.equal((await send(link)).status,409);
   assert.equal(s.storyMovies.desk(p,id).changed,'film');
+  await webBuilds.verify(build);
+});
+
+test('play two staged performances from the first action through each payoff',
+  {skip:!browser||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:183000},async t=>{
+  const context=await renderStudio(t);
+  const {store:s,p,base,origin,accessKey,webBuilds,send}=context;
+  const {stage,game,board,approve,path}=pair(context,true);
+  const review=approve(game.id),root='/studio/projects/'+p;
+  const print=async scene=>{
+    const res=await send(root+'/actors/'+scene.take+'/stage/'+scene.id,{action:'print'});
+    assert.ok(res.ok,await res.text());
+    return s.filmStage.find(p,scene.take,scene.id).id;
+  };
+  const version=await print(stage);
+  const cut={board,version,review,frame:36};
+  const desk=base+'/'+game.id+'/cut';
+  const link=desk+'?'+new URLSearchParams(cut);
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(15000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+link);
+  const panel=page.locator('[data-staged-endings]');
+  await panel.locator('summary').tap();
+  assert.equal(await panel.locator('[data-block]').count(),2);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  async function shoot(arm,lengths){
+    const a=arm==='left',side=a?'A':'B';
+    const form=panel.locator('[data-block='+side+']');
+    const fields=await form.evaluate(el=>Object.fromEntries(new FormData(el)));
+    assert.deepEqual(fields,{...cut,frame:String(cut.frame),request:fields.request});
+    const route=await form.getAttribute('action');
+    const prepare=await send(route,fields);
+    assert.equal(prepare.status,303,await prepare.text());
+    const dest=prepare.headers.get('location');
+    assert.equal((await send(route,fields)).headers.get('location'),dest);
+    const key=new URL(dest,origin).searchParams.get('board');
+    const {plan,source}=s.filmStage.fromBoard(p,key);
+    assert.equal(source.board,fields.request);
+    assert.equal(source.cues[2].picture,scene[arm+'Later']);
+    assert.ok(!JSON.stringify(source).includes(scene[(a?'right':'left')+'Later']));
+    assert.ok(!JSON.stringify(source).includes(secret));
+    plan.shots.forEach((shot,i)=>shot.frames=lengths[i]);
+    plan.b.delay=lengths[0];
+    plan.cues=[cueFor(a?'steel':'rush',lengths[0],lengths.reduce((a,b)=>a+b))];
+    const sceneEnd=s.filmStage.firstScene(p,null,{id:uuid(),partner:'stand-in',plan,board:key});
+    return print(sceneEnd);
+  }
+  const endingA=await shoot('left',[9,16,28]);
+  const endingB=await shoot('right',[12,21,19]);
+  const both={...cut,endingA,endingB};
+  const view=v=>s.storyMovies.opening(p,game.id,review,v);
+  const opened=view(both);
+  assert.deepEqual(opened.endings.map(v=>[v.fromFrame,v.frame,v.frame-v.offset-v.fromFrame]),[[9,52,16],[12,51,21]]);
+  assert.throws(()=>view({...cut,endingA:endingB,endingB:endingA}));
+  assert.throws(()=>view({...both,review:uuid()}));
+  await panel.locator('[data-refresh-stages]').tap();
+  const pick=page.locator('[data-pick-stages]');
+  await pick.locator('[name=endingA]').selectOption(endingA);
+  await pick.locator('[name=endingB]').selectOption(endingB);
+  await pick.locator('button').tap();
+  await page.locator('[data-selected-endings]').waitFor();
+  const left=page.locator('[data-cut-outcome=left]');
+  await page.locator('[data-choose-cut=left]').tap();
+  await left.locator('video').evaluate(v=>{v.currentTime=0});
+  await page.waitForFunction(()=>document.querySelector('[data-cut-outcome=left] video').currentTime>=9/24-.0001);
+  await left.locator('video').evaluate(v=>{v.currentTime=25/24});
+  await left.locator('[data-payoff]').waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.locator('[data-make-movie]').tap();
+  await page.waitForURL('**/revisions/*/play',{timeout:80000});
+  const id=page.url().split('/').at(-2);
+  const {build}=s.revisionWebBuild(p,id);
+  await webBuilds.verify(build);
+  const res=await send(root+'/revisions/'+id+'/play/export?format=html');
+  assert.equal(res.status,200);
+  const packed=await res.text();
+  for(const hidden of [p,path,secret,board,stage.id,game.id,review,version,endingA,endingB])assert.ok(!packed.includes(hidden));
+  const clips=JSON.parse(packed.match(/<script type="application\/json" id="film">([^<]+)</u)[1]).scenes;
+  assert.deepEqual(clips.slice(1).map(c=>c.pictureText.cues[1].start),[16,21]);
+  assert.equal(s.storyMovies.find(p,game.id,review,both),id);
+  assert.ok(s.storyMovies.desk(p,id).path.includes(endingA));
+  const movie=page.frameLocator('.saved-movie iframe');
+  await movie.locator('#untimed').check();
+  await movie.locator('#start-film').tap();
+  await movie.locator('#skip-opening').tap();
+  await movie.getByRole('button',{name:scene.right,exact:true}).tap();
+  await movie.getByRole('button',{name:'Start over'}).waitFor();
+  assert.deepEqual(errors,[]);
+  s.library.unpin(p,endingA);
+  assert.throws(()=>view(both));
+  assert.equal(s.storyMovies.desk(p,id).changed,'film');
+  assert.equal((await send(desk+'?'+new URLSearchParams(both))).status,409);
   await webBuilds.verify(build);
 });

@@ -48,11 +48,40 @@ export function stageOpening(db,p,take,cut){
   if(!row)return null;
   if(!row.pinned)changed();
   const plan=readStage(JSON.parse(row.settings),!!row.partner);
+  return stageClip(row,plan,cut.version,cut.frame,0);
+}
+
+// These boards describe the same opening, followed by action and result.
+// Keep the common opening just once. The edited stage clock determines
+// the first frame of the action and the last shot reveals its payoff.
+export function stagedEndings(db,p,take,review){
+  const rows=db.prepare(`SELECT b.board,b.arm,s.id,s.take,s.number,s.settings,s.partner,json_extract(z.content,'$.title') AS title,
+      v.id AS version,v.asset_id,v.size,v.sha256
+    FROM choice_storyboard b JOIN beat_review q ON q.id=b.review
+    JOIN storyboard_version z ON z.storyboard_id=b.board AND z.version=1
+    JOIN beat_take t ON t.id=q.take JOIN storyboard d ON d.id=b.board AND d.project_id=t.project_id
+    ${stages}
+    JOIN library_version v ON v.id=s.version_id
+    JOIN project_library_version l ON l.version_id=v.id AND l.project_id=t.project_id
+    WHERE t.project_id=? AND t.id=? AND q.id=? AND q.decision='approve'
+      AND q.rowid=(SELECT max(rowid) FROM beat_review WHERE take=t.id)
+    ORDER BY s.rowid DESC`).all(p,take,review);
+  return rows.map(row=>{
+    const plan=readStage(JSON.parse(row.settings),!!row.partner);
+    const {frames}=stageTime(plan);
+    const fromFrame=plan.shots[0].frames;
+    return {...stageClip(row,plan,row.version,frames-1,fromFrame),
+      arm:row.arm,board:row.board,title:plan.title||row.title,fromFrame};
+  });
+}
+
+function stageClip(row,plan,version,frame,from){
   const {frames}=stageTime(plan);
-  const mark=filmMark(plan.shots.map(s=>s.frames),cut.frame);
+  const mark=filmMark(plan.shots.map(s=>s.frames),frame);
   if(!mark)changed();
-  const sound=!!(plan.sound||plan.cues?.some(c=>!c.muted&&c.volume&&c.at<=cut.frame));
+  const heard=c=>!c.muted&&c.volume&&c.at<=frame&&(!c.length||c.at+c.length>from);
+  const sound=Object.values(plan.sound??{}).some(heard)||!!plan.cues?.some(heard);
   return {...mark,frames,sound,format:plan.format==='tall'?'portrait':'landscape',
     stage:{take:row.take,id:row.id,number:row.number},
-    asset:{id:cut.version,size:row.size,sha256:row.sha256},assetId:row.asset_id};
+    asset:{id:version,size:row.size,sha256:row.sha256},assetId:row.asset_id};
 }

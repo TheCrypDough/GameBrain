@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {endingIds} from '../story-lab/endings.mjs';
 import {discussionFor} from '../story-lab/scene-discussion.mjs';
-import {stageOpening} from '../screenplay/stage-cut.mjs';
+import {stageOpening,stagedEndings} from '../screenplay/stage-cut.mjs';
 import {filmClock,filmMark} from '../director/clock.mjs';
 import {clipPlan,effectPlan,audioChoices} from './reel-clip.mjs';
 
@@ -155,21 +155,34 @@ export function createChapterReels(db,write,boards,films,library,images,filmScor
     // the opening. Only the selected part of the opening can be trimmed.
     return opening(p,null,{board:row.board,version,frame:row.frames-1});
   }
+  function stageMenu(p,take,review){
+    return {boards:films.forTake(p,take).filter(row=>row.review===review),
+      clips:stagedEndings(db,p,take,review)};
+  }
   function opening(p,passage,cut,take){
     const {board,version,frame}=cut;
     const ids=endingIds(cut);
     const origin=films.origin(p,board,1);
     // An independent take has an explicit null passage. An omitted or
     // mismatched pin must never turn an adaptation into an independent cut.
-    if(!origin||ids.length&&!origin.standalone)changed();
+    if(!origin)changed();
     if(origin.standalone){
       if(passage!==null)changed();
     }else if(!passage||['revision','decision','start','end'].some(k=>passage[k]!==origin[k]))changed();
     const stage=stageOpening(db,p,take,cut);
     if(stage){
       if(origin.changed)changed();
+      if(ids.length){
+        const clips=stagedEndings(db,p,take,cut.review??null);
+        const endings=ids.map((id,i)=>clips.find(c=>c.asset.id===id&&c.arm===(i?'right':'left')));
+        if(endings.every(f=>f&&f.format===stage.format&&f.shot>=3))return {...stage,endings};
+        // Independent productions can also use two ordinary full reels.
+        // A chapter never accepts unlinked films or a mixture of sources.
+        if(!origin.standalone)changed();
+      }
       return {...stage,...(ids.length&&{endings:ids.map(id=>completeFilm(p,id))})};
     }
+    if(ids.length&&!origin.standalone)changed();
     const {film,job}=verified(p,board,version);
     const {frames,format}=job.plan;
     const mark=filmMark(origin.frames,frame);
@@ -191,5 +204,5 @@ export function createChapterReels(db,write,boards,films,library,images,filmScor
     });
   }
   const discussion=(p,subject,key)=>discussionFor(db,p,subject,1,key);
-  return {plan,history,get,find,save,place,opening,endingChoices,choiceMenu,choicePair,effects,verified,discussion};
+  return {plan,history,get,find,save,place,opening,stageMenu,endingChoices,choiceMenu,choicePair,effects,verified,discussion};
 }

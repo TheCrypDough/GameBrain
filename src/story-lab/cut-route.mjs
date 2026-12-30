@@ -1,3 +1,4 @@
+import {blockChoice} from './film-choice.mjs';
 import {spotFields,splitPlaces,picturePoints} from './places.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {makeStoryMovie,movieReply,rehearseFilms} from './movie.mjs';
@@ -114,13 +115,14 @@ export async function serveCut(p,id,tools){
   const get=request.method==='GET';
   if(!get&&request.method!=='POST')throw new StudioError('Method not allowed.',405);
   const listen=!get&&query.size===1&&query.get('sound')==='compare';
+  const block=!get&&query.size===1&&['left','right'].includes(query.get('block'));
   const feedback=query.has('feedback');
   if(feedback&&!query.has('direct'))throw new StudioError('Choose the ending to direct.');
   const expected=names.length+Number(query.has('spots'))+Number(query.has('direct'))+Number(feedback)+Number(query.has('discussion'))+
     endingKeys.filter(key=>query.has(key)).length;
-  if(get?query.size!==expected||!names.every(k=>query.has(k)):query.size&&!listen)
+  if(get?query.size!==expected||!names.every(k=>query.has(k)):query.size&&!listen&&!block)
     throw new StudioError('Check the movie, game and final frame.');
-  const fields=listen?await formData(request,1024,[...names,...endingKeys,'direct','feedback','mission','cue'],['spots']):null;
+  const fields=block?await formData(request,512,[...names,'request']):listen?await formData(request,1024,[...names,...endingKeys,'direct','feedback','mission','cue'],['spots']):null;
   const cut=recipe(fields??(get?Object.fromEntries(query):await formData(request,512,names,[...endingKeys,'spots'])));
   const {review}=cut;
   function current(){
@@ -130,6 +132,11 @@ export async function serveCut(p,id,tools){
   }
   const take=current();
   const opening=movies.opening(p,id,review,cut);
+  if(block){
+    if(!opening.stage)throw new StudioError('Start from a staged opening.',409);
+    const key=blockChoice(store,p,id,review,query.get('block'),opening.format,fields.request);
+    return redirect(response,root+'/film-stage?board='+key);
+  }
   if(listen||get&&query.has('direct')){
     const side=listen?fields.direct:query.get('direct');
     if(query.has('discussion')||!['A','B'].includes(side))
@@ -151,8 +158,9 @@ export async function serveCut(p,id,tools){
       "; script-src 'self'; media-src 'self'; connect-src 'self'");
     const discussion=movies.discussion(p,take,cut,query.get('discussion'));
     const trial=movies.opening(p,id,review,{...cut,frame:comparisonFrame(cut.frame,opening.frames)});
+    const staged=opening.stage?store.chapterReels.stageMenu(p,id,review):null;
     const films=take.passage===null?store.chapterReels.endingChoices(p,cut.version):null;
-    return page(response,render({root,projectId:p,take,cut,opening,trial,films,available,saved,discussion,history:movies.history(p,id,review,cut)}));
+    return page(response,render({root,projectId:p,take,cut,opening,trial,films,staged,available,saved,discussion,history:movies.history(p,id,review,cut)}));
   }
   if(saved)return movieReply(tools,async()=>play(saved));
   if(!available)throw new StudioError('Enable local rendering and browser builds on this host.',409);
