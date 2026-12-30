@@ -51,7 +51,7 @@ function compareReaders(card,{replies,source,labels},order){
   card.append(aside);
 }
 
-export function orderCard(card,{order,focus},review,apply){
+export function orderCard(card,{order,focus},review,apply,seat){
   const {beats}=review.source.outline;
   const original=beats.map(b=>b.key).join('');
   const start=review.labels.start;
@@ -80,7 +80,9 @@ export function orderCard(card,{order,focus},review,apply){
   const status=text('p','');
   status.setAttribute('role','status');
   button.onclick=()=>{
-    status.textContent=apply(start,[...order].map(key=>original.indexOf(key)));
+    status.textContent=apply(start,[...order].map(key=>original.indexOf(key)),{
+      mission:review.id,seat,reader:review.replies[seat].name
+    });
   };
   card.append(button,status);
 }

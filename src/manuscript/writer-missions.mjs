@@ -221,5 +221,23 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
     return {id,state,source,labels,replies,action,failed,held,from,next,reviewed:detail.reviewKey,stale,complete:detail.complete,
       ...(second==='single'&&{range:ref.A})};
   }
-  return {choices,preview,draft,prepare,status,recovery};
+  // A continuation can expose an earlier answer. Pin the actual task as well
+  // as the discussion the author was reading. Never infer credit by similarity.
+  function linkOrder(p,before,{mission:id,seat},steps,medium){
+    mission(p,id);
+    const local=tasks(id);
+    const ref=JSON.parse(local[0]?.input??'null')?.writerRoom;
+    const mismatch='Choose the original proposal again or save without linking the reader.';
+    check(ref?.version===4&&ref.first===before.id&&medium===before.medium,mismatch,400);
+    const stop=local.findIndex(row=>row.run_state!=='completed');
+    const {source,rows,parts}=inspect(p,id,ref,stop<0?local.length:stop);
+    const reply=parts[seat];
+    check(reply,mismatch,400);
+    const original=source.outline.beats.map(b=>b.key);
+    const {start}=ref;
+    check([...reply.order].every((key,i)=>steps[start+i]?.key===before.steps[start+original.indexOf(key)].key),
+      mismatch,400);
+    return {task:rows[seat].id,mission:id,seat};
+  }
+  return {choices,preview,draft,prepare,status,recovery,linkOrder};
 }

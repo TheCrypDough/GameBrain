@@ -836,9 +836,18 @@ test('read an outline independently, weigh disagreement and try an order on a ph
   assert.equal(await page.evaluate(()=>document.activeElement.querySelector('[data-wr-order]').dataset.wrOrder),'ABC');
   await suggestion.tap();
   assert.equal(await ol('title').inputValue(),'Turn back');
+  assert.equal(await ol('link').isChecked(),true);
+  await ol('down').tap();
+  assert.equal(await ol('credit').isVisible(),false);
+  await ol('undo').tap();
+  assert.equal(await ol('credit').isVisible(),true);
+  await page.locator('[data-wr-order=ABC]').first().tap();
+  await suggestion.tap();
   assert.equal(await ol('detail').inputValue(),secret);
   await ol('undo').tap();
   assert.equal(await ol('title').inputValue(),'Watch the harbor');
+  assert.equal(await ol('link').isChecked(),true);
+  await ol('link').uncheck();
   await suggestion.tap();
   await ol('detail').fill('My own revised beat.');
   await page.locator('[data-wr-order=ABC]').first().tap();
@@ -849,9 +858,56 @@ test('read an outline independently, weigh disagreement and try an order on a ph
   assert.equal(alternative.parent,id);
   assert.equal(alternative.steps[0].detail,'My own revised beat.');
   assert.equal(alternative.steps[1].revision,first.id);
+  assert.equal(book.outlines.reading(p,alternative.id).seat,4);
+  const [original]=await Promise.all([page.waitForEvent('popup'),ol('discussion').tap()]);
+  await original.waitForFunction(()=>document.activeElement.dataset.part==='chair');
+  assert.equal(await original.locator('[data-part=chair] [data-wr-order]').getAttribute('data-wr-order'),'CAB');
+  assert.equal(packets.length,5);
+  await original.close();
   assert.deepEqual(book.outlines.open(p,id).steps,input.steps);
   assert.equal(book.open(p,first.id).accepted.id,approved);
   await page.goto(invitation);
   await suggestion.waitFor();
   assert.deepEqual(errors,[]);
+});
+
+test('link an exact reading to a new order once, even after edits or a retry, without granting approval',async t=>{
+  const ctx=await setup(t),{book,p,other,json,send,step,base,first,approved}=ctx;
+  const {id,input,url}=planned(ctx);
+  const selection=JSON.stringify(reviewOrder(id)),path=url+'/writers?with=order';
+  const {receipt,requestId}=await json(path,{selection});
+  const mission=await json(path,{selection,receipt,requestId});
+  const link=path+'&mission='+mission.id;
+  const write=base+'/manuscript/outlines';
+  const post=(payload,where=write)=>send(where,{data:JSON.stringify(payload)});
+  const [a,b,c]=input.steps;
+  const reading={mission:mission.id,seat:0};
+  const draft={...input,id:uuid(),parent:id,reading,steps:[{...c,detail:'Author revision.'},a,b]};
+  assert.equal((await post(draft)).status,400);
+  await json(link,{intent:'approve',reviewed:mission.reviewed});
+  await step();
+  const different=planned(ctx).id;
+  const count=book.outlines.shelf(p).length;
+  for(const change of [
+    {steps:input.steps},{steps:[a,c,b]},{medium:'book'},{parent:different},{parent:null},
+    {reading:null},{reading:{...reading,seat:3}},{reading:{...reading,seat:'0'}},
+    {reading:{...reading,task:uuid()}},{reading:{...reading,mission:'unknown'}}
+  ])assert.equal((await post({...draft,...change})).status,400);
+  assert.equal((await post(draft,write.replace(p,other))).status,404);
+  assert.equal(book.outlines.shelf(p).length,count);
+  assert.equal((await post(draft)).status,200);
+  assert.equal((await post(draft)).status,200);
+  const {reading:unused,...plain}=draft;
+  assert.equal((await post(plain)).status,409);
+  assert.equal(book.outlines.shelf(p).length,count+1);
+  const credit=book.outlines.reading(p,draft.id);
+  assert.equal(credit.seat,0);
+  assert.equal(credit.mission,mission.id);
+  assert.equal(credit.reader,(await json(link)).replies[0].name);
+  assert.equal(book.outlines.reading(other,draft.id),undefined);
+  assert.equal(book.open(p,first.id).accepted.id,approved);
+  const uncredited={...plain,id:uuid(),fork:true};
+  assert.equal((await post(uncredited)).status,200);
+  assert.equal(book.outlines.reading(p,uncredited.id),undefined);
+  assert.equal((await post({...uncredited,reading})).status,409);
 });

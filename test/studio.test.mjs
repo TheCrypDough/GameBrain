@@ -20,6 +20,32 @@ const first = { label: '0.1', destination: 'browser', url: 'https://example.com/
 const approval = { reviewer: 'QA lead', decision: 'accepted', evidence: 'Checked the identified build.' };
 const loginKey = 'test-local-key-for-studio-only';
 
+test('schema 253 keeps existing outlines and never invents reader credits',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-outline-link-'));
+  const file=join(root,'studio.sqlite');
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const store=openStudio(file);
+  const p=store.createProject(project);
+  const beat=title=>({title,detail:'',revision:null,needs:null,key:randomUUID()});
+  const steps=[beat('Knock'),beat('Wait')];
+  const record={id:randomUUID(),parent:null,fork:false,title:'The door',note:'An alternative.',medium:'film',steps};
+  try{store.manuscript.outlines.save(p,record);}finally{store.close();}
+  const prior=new DatabaseSync(file);
+  try{prior.exec('DROP TABLE story_outline_reading; PRAGMA user_version=253;');}finally{prior.close();}
+  const next=openStudio(file);
+  try{
+    assert.deepEqual(next.manuscript.outlines.open(p,record.id).steps,steps);
+    assert.equal(next.manuscript.outlines.reading(p,record.id),undefined);
+    assert.equal(next.manuscript.outlines.save(p,record),record.id);
+    assert.equal(next.manuscript.outlines.shelf(p).length,1);
+  }finally{next.close();}
+  const check=new DatabaseSync(file,{readOnly:true});
+  try{
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version,studioSchemaVersion);
+    assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(),[]);
+  }finally{check.close();}
+});
+
 test('schema 109 preserves existing pins without guessing rehearsal links from names', async t => {
   const root = await mkdtemp(join(tmpdir(), 'gb-rehearsal-upgrade-'));
   const file = join(root, 'studio.sqlite');
