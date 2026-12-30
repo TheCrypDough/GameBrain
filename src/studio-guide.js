@@ -514,6 +514,10 @@
     ['Start with the cause', 'Compare your new motive with the one in use. Select the first clue you want to carry forward. You can leave other links paused.', '[data-ct-include]:enabled'],
     ['Follow the effect', 'Read the proposed clue and payoff in order. Keep the earlier wording or revise it. Private notes and the exact pinned passage stay with each link.', '[data-ct-line-editor]:not([hidden]) textarea, [data-ct-impact]'],
     ['Make the decision', 'Review each change before you use the versions together. Earlier wording stays in the history. These selections never rewrite a chapter.', '[data-ct-confirm]:not([hidden]), [data-ct-check]']]);
+  if (find('[data-qp]')) add('Check what the audience knows', [
+    ['Plant one question', 'Name what the audience wants to know. Save it and choose Use as guidance. You can still change your mind later.', '.qp-new a'],
+    ['Check each format', 'A novel can explain the clue while the film leaves it open. Follow one question to a payoff or mark it as a deliberate mystery.', '[data-qp-row], .qp-tabs'],
+    ['Try a different order', 'Pick saved outlines to see when the payoff appears. Link both moments to exact passages for the order check.', '.qp-tools summary']]);
   if (find('[data-ct]')) add('Keep the story consistent', [
     ['Write one constraint', 'Try a voice note, a motive or something the viewpoint character cannot know. A source passage is optional. Private notes stay outside the invitation.', '[data-ct-edit] textarea[name=guidance], .ct-detail h2'],
     ['Pick the working version', 'Save a draft. Use as guidance makes it available for a future request. You decide which references to include separately for each team.', '[data-ct-decide], [data-ct-save], .ct-history summary'],

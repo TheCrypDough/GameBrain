@@ -1,5 +1,18 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
+import {formats,questionsAndPayoffs,startsThread} from './promises.mjs';
+
+function questions(book,p,query){
+  const allowed=['promises','medium','plan','against','show'];
+  if(query.get('promises')!=='1'||[...query.keys()].some(k=>!allowed.includes(k)||query.getAll(k).length!==1))invalid();
+  const scope=query.get('medium')??'all',show=query.get('show')??'all';
+  if(scope!=='all'&&!formats.includes(scope)||!['all','review','open','answered','mystery'].includes(show))invalid();
+  const ids=[query.get('plan'),query.get('against')].filter(Boolean);
+  if(ids.length===2&&ids[0]===ids[1])throw new StudioError('Choose a different second outline to compare.');
+  const plans=ids.map(id=>book.outlines.open(p,id));
+  return {...questionsAndPayoffs(book.continuity.desk(p,null),book.catalog(p),plans,scope),
+    show,versions:book.outlines.shelf(p)};
+}
 
 function invalid(){throw new StudioError('Open a reference or select a passage in this project.');}
 const number=value=>value!==null&&/^(0|[1-9][0-9]{0,5})$/u.test(value)?Number(value):invalid();
@@ -33,6 +46,10 @@ export async function serveContinuity(p,project,root,base,tools){
     return {id,title,version,body,approval,enabled:!!approval||latest===id};
   }
   const id=query.get('ref'),from=query.get('from'),after=query.get('after');
+  if(query.has('promises')){
+    response.setHeader('Cache-Control','private, no-store');
+    return page(response,render({project,root,base,promises:questions(book,p,query)}));
+  }
   if(query.has('trace')){
     if(!id||query.size!==2||query.get('trace')!=='1')invalid();
     response.setHeader('Cache-Control','private, no-store');
@@ -40,18 +57,26 @@ export async function serveContinuity(p,project,root,base,tools){
   }
   let seed=null;
   if(query.has('chapter')&&query.size===1)return reply(response,chapter(query.get('chapter')));
+  const topic=query.get('topic'),target=query.get('medium');
+  if(topic!==null&&!['question','setup','payoff','mystery'].includes(topic))invalid();
+  if(target!==null&&!formats.includes(target)&&target!=='all')invalid();
+  const extras=Number(topic!==null)+Number(target!==null);
+  if(extras&&(id!==null||!topic||((after!==null)!==['payoff','mystery'].includes(topic))))invalid();
   if(from!==null){
-    if(query.size!==3)invalid();
+    if(query.size!==3+extras)invalid();
     const start=number(query.get('start')),end=number(query.get('end')),c=chapter(from);
     if(!c.enabled||start<0||end<=start||end>c.body.length||end-start>300||!c.body.slice(start,end).isWellFormed())invalid();
     seed={revision:from,approval:c.approval,start,end,text:c.body.slice(start,end),title:c.title,version:c.version,
       line:c.body.slice(0,start).split('\n').length};
-  }else if(query.size!==((after!==null||id!==null)?1:0))invalid();
+  }else if(query.size!==extras+((after!==null||id!==null)?1:0))invalid();
   const view=desk.desk(p,id);
   response.setHeader('Cache-Control','private, no-store');
-  if(after!==null&&!view.active.some(x=>x.pick===after&&!x.issue))invalid();
+  if(after!==null){
+    const link=view.active.find(x=>x.pick===after&&!x.issue);
+    if(!link||topic&&!startsThread(link)||target&&link.medium!=='all'&&link.medium!==target)invalid();
+  }
   const catalog=book.catalog(p);
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
-  return page(response,render({project,root,base,continuity:{...view,url,seed,catalog,after,
+  return page(response,render({project,root,base,continuity:{...view,url,seed,catalog,after,topic,target,
     next:randomUUID(),choice:randomUUID(),batch:randomUUID()}}));
 }

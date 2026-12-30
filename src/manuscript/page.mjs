@@ -10,6 +10,7 @@ import {plannedPage} from './beat-page.mjs';
 import {outlinePage} from './outline-page.mjs';
 import {consequencesPage} from './consequences-page.mjs';
 import {continuityPage} from './continuity-page.mjs';
+import {promisesPage} from './promises-page.mjs';
 import {progressPage} from './progress-page.mjs';
 import {screenplayPage} from '../screenplay/page.mjs';
 import {finderPage} from './find-page.mjs';
@@ -248,6 +249,7 @@ export function manuscriptContent(view,e){
   if(view.planned)return plannedPage(view,e);
   if(view.outline)return outlinePage(view,e);
   if(view.trace)return consequencesPage(view,e);
+  if(view.promises)return promisesPage(view,e);
   if(view.continuity)return continuityPage(view,e);
   if(view.drafts)return draftDesk(view,e);
   if(view.pitch)return pitchPage(view,e);
@@ -263,7 +265,7 @@ export function manuscriptContent(view,e){
   return `<div class="ms" data-manuscript>
     <nav aria-label="Manuscript navigation"><a href="${root}">← ${e(project.title)}</a>
       <a href="${base}/find" target="_blank" rel="noopener">Find in this story ↗</a>
-      <a href="${root}/production">Production plan</a><a href="${base}/screenplays">Screenplays</a><a href="${base}/outlines">Outlines</a><a href="${base}/continuity">Continuity</a><a href="${root}/bible">Story bible</a><a href="${root}/story-lab">Story lab</a>
+      <a href="${root}/production">Production plan</a><a href="${base}/screenplays">Screenplays</a><a href="${base}/outlines">Outlines</a><a href="${base}/continuity">Continuity</a><a href="${base}/continuity?promises=1">Questions and payoffs</a><a href="${root}/bible">Story bible</a><a href="${root}/story-lab">Story lab</a>
     </nav>
     <div class="ms-heading"><strong>Manuscript</strong>${contents(view,e)}</div>
     ${view.rule?`<details class="ms-reference" data-plan-rule><summary>${e(view.rule.title)}</summary>

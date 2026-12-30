@@ -5988,13 +5988,21 @@ In **Manuscript**, highlight part of a chapter and choose **Keep selected words 
 
 **Save draft** keeps a version for yourself. **Use as guidance** makes that version available for selection. Book and Shared references can go to the writing room. Film and Game references can go to their respective [scene crews](#bring-continuity-to-a-shot-or-a-playable-scene). Saving a revision leaves the current selection in place. Review the two versions and any later links before replacing it. **Withdraw guidance** keeps the history. These decisions leave chapter approvals, the story bible, film cuts and playable editions unchanged.
 
-For an ongoing story, start with a motive. Choose **Follow this with a new note** and make a clue. From the clue, choose **Add a payoff**. Each entry can point to one earlier selection in its medium or a shared selection. Find **Clues awaiting payoff** to see active clues without a direct, current payoff. **Check again** finds references affected by a replaced link, changed source approval or newer source draft. Revise the affected references in order, explicitly choosing the new sources. Studio checks the links you created. It cannot infer every consequence of a change in prose.
+For an ongoing story, start with a motive. Choose **Follow this with a new note** and make a clue. From the clue, choose **Add a payoff**. Each entry can point to one earlier selection in its medium or a shared selection. Find **Clues with open formats** to see clues still missing a decision in one or more formats. **Check again** finds references affected by a replaced link, changed source approval or newer source draft. Revise the affected references in order, explicitly choosing the new sources. Studio checks the links you created. It cannot infer every consequence of a change in prose.
 
 **Revise linked guidance together.** Open a selected motive with a clue and payoff linked to it. Save the changed motive as a new draft. Under **Follow the change**, check which links to keep, starting with the nearest. Edit the wording or keep it. **Review changes together** shows both versions and counts paused references. Changing a line requires a new preview. **Use all reviewed versions** selects the source draft and creates new selected versions for the checked links in one save. Only the creator makes this decision.
 
 **Used together** reopens the exact decision history from any of those versions. Unchecked branches retain their original wording and pause. A different medium, newer draft or changed passage may require a separate review. A stale preview can’t overwrite more recent work. Existing crew invitations keep their original selections. Schema 238 records the links between decisions. Chapters, their approvals, the story bible, boards and playable scenes are unchanged.
 
 In the writing room, choose up to four available references for that invitation. A separate checkbox includes a cited passage. The team receives only the displayed guidance and the passages you chose, alongside the invitation's other source material. Private notes and linked earlier entries stay out. If an upstream selection changes, earlier proposals stay readable and the next model handoff stops.
+
+### Questions and payoffs
+
+In **Manuscript → Questions and payoffs**, track a question or plant a clue. Choose **Shared** for all three formats or just the one you are writing. Save the draft and choose **Use as guidance** when you are ready. A new draft leaves the earlier decision in place.
+
+Open one format. **Plan an answer** or **Plan a payoff** starts a draft linked directly to the current question or clue. **Leave open on purpose** records a deliberate mystery. Choose **Use as guidance** to count that version. A shared payoff covers the book, film and game. A film-only payoff leaves the other two open. A conflicting choice or an outdated source needs review. A note several steps down the chain stays independent.
+
+Use **Filter and compare outlines** to try two saved orders. The order check needs exact chapter versions and both passages in the same format. Two references in the same chapter use their actual positions. An early payoff can be a deliberate flashback. A missing chapter or different version leaves the order unverified. Check the actual cut and both play paths separately.
 
 ### Follow a change into production
 

@@ -1,5 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {StudioError,choice} from '../studio-fields.mjs';
+import {pendingClues} from './promises.mjs';
 
 // Working notes and permission to offer a reference are separate histories.
 // A draft revision never displaces the writer's last selection.
@@ -59,6 +60,7 @@ export const kinds={
   world:['World rule','What stays true here, and when does the exception apply?'],
   theme:['Theme','Which question or image should return?'],
   beat:['Outline beat','What does this moment do for the story?'],
+  mystery:['Deliberate mystery','What do you want to leave unanswered, and why?'],
   question:['Open question','What still needs an answer?']
 };
 export const media={all:'Shared',book:'Book',film:'Film',game:'Game'};
@@ -183,8 +185,8 @@ export function createContinuity(db,write,open){
     const items=newest.all(p).map(row=>({
       ...checkRow(row),used:byThread.get(row.thread)
     }));
-    const pending=new Set(active.filter(x=>!x.issue&&x.kind==='payoff').map(x=>x.follows));
-    const openSetups=active.filter(x=>!x.issue&&x.kind==='setup'&&!pending.has(x.pick));
+    const openSetups=pendingClues(active);
+
     if(id===null)return {items,active,openSetups};
     const found=uuid(id)&&get.get(p,id);
     if(!found)missing();

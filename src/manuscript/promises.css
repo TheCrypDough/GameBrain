@@ -1,0 +1,47 @@
+.ms.qp { max-width:74rem; margin-inline:auto; overflow-wrap:anywhere }
+.qp :is(header,.qp-intro,.qp-filters,.qp-new,.qp-lines,.qp-choose) { display:flex; flex-wrap:wrap; gap:1rem; align-items:center }
+.qp :is(header,.qp-intro) { justify-content:space-between; align-items:end }
+.qp header { margin:clamp(1rem,2.2vw,1.75rem) 0 1.1rem }
+.qp h1 { font-size:clamp(2rem,4.3vw,3.6rem); margin:0 0 .65rem; line-height:1.06; letter-spacing:-.035em }
+.qp :is(.qp-intro,header) p { margin:0 0 .45rem }
+.qp .qp-new { gap:.35rem 1rem }
+.qp :is(.qp-new,.qp-intro,.qp-aside,.qp-choose) a { display:inline-block; align-content:center; min-height:44px }
+.qp .qp-tools { border-block:1px solid var(--rule) }
+.qp .qp-tools summary { min-height:48px; cursor:pointer; padding:.85rem 0 }
+.qp .qp-tools summary span { color:var(--muted); padding-inline-start:.8rem; font-size:.93rem; font-weight:400 }
+.qp .qp-filters { align-items:end; margin:0; padding:1rem 0; border-top:1px solid var(--rule); gap:.75rem }
+.qp .qp-filters label { min-width:0; flex:1 1 min(15rem,100%); display:grid; gap:.35rem; margin:0; font-size:.92rem }
+.qp .qp-filters label:first-of-type { flex:0 1 11rem }
+.qp .qp-filters :is(button,select) { width:100%; min-width:0; max-width:100%; min-height:44px; font-size:1rem }
+.qp .qp-filters button { width:auto }
+.qp .qp-tabs { gap:0 clamp(.8rem,3vw,2rem); border-bottom:1px solid var(--rule); scroll-margin-top:5rem }
+.qp .qp-tabs a { padding:.65rem 0; text-decoration:none; min-height:44px; color:var(--muted); border-bottom:3px solid transparent }
+.qp .qp-tabs a[aria-current] { color:var(--source); border-color:currentColor }
+.qp .qp-tabs a:hover { text-decoration:underline }
+.qp :is(.qp-tabs b,h3 span) { font:normal .9rem/1.4 var(--mono); margin-inline-start:.28rem }
+.qp p.qp-hint { margin:.9rem 0 0; font-size:.93rem; max-width:95ch }
+.qp article { margin:0; padding:1.25rem 0 1.6rem; border-bottom:1px solid var(--rule) }
+.qp .qp-intro { margin-bottom:1rem; gap:.2rem 1rem }
+.qp .qp-intro h2 { margin:.12rem 0 .4rem; font-size:clamp(1.3rem,2.1vw,1.8rem) }
+.qp .qp-intro h2 a { color:inherit; text-decoration-thickness:1px; text-underline-offset:.18em }
+.qp .qp-lines { align-items:stretch; gap:clamp(.7rem,2.2vw,2rem) }
+.qp .qp-lines section { margin:0; padding:0 0 0 1.1rem; min-width:0; flex:1 1 min(15rem,100%); border-left:2px solid var(--rule) }
+.qp .qp-lines h3 { display:flex; flex-wrap:wrap; align-items:baseline; gap:.75rem; margin:0 0 .55rem; font-size:1.13rem }
+.qp .qp-lines :is(h3 span,.qp-source,small) { color:var(--muted); margin:0 }
+.qp .qp-lines [data-qp-state=open] h3 span,.qp [data-qp-order=later] span { color:var(--source) }
+.qp .qp-lines [data-qp-state=review] h3 span,.qp .qp-alert,.qp [data-qp-order]:not([data-qp-order=later]) span { color:var(--accent) }
+.qp .qp-source,.qp .qp-draft,.qp [data-qp-order] { font-size:.94rem; line-height:1.45 }
+.qp :is(.qp-source,.qp-alert,[data-qp-order] span) { display:block; margin:.3rem 0 }
+.qp :is(.qp-draft,[data-qp-order],.qp-outcome+.qp-outcome) { margin-top:.85rem; padding-top:.75rem; border-top:1px solid var(--rule) }
+.qp .qp-outcome p { margin:.35rem 0 }
+.qp .qp-choose { gap:0 1.1rem }
+.qp .qp-empty { margin:1.5rem 0 }
+.qp .qp-aside summary { padding:.85rem 0; cursor:pointer }
+@media (max-width:42rem) {
+  .qp .qp-tools summary span { display:block; padding:.3rem 0 0 }
+  .qp .qp-filters label:first-of-type { flex:1 1 100% }
+  .qp .qp-lines { display:grid; grid-template-columns:minmax(0,1fr); gap:1.4rem }
+  .qp .qp-lines section { padding-inline-start:.85rem }
+  .qp .qp-filters button { width:100% }
+  .qp .qp-new { gap:.5rem .9rem }
+}

@@ -91,6 +91,7 @@ export function outlinePage({outline,base,root,project},e){
     </form>
     ${selected?`<section class="ol-copy"><h2>Read this saved order</h2>
       <p>Use the ${selected} linked chapter${selected===1?'':'s'} from v${current.version}. Only chapter titles and prose carry over. Unwritten beats and planning notes stay here.</p>
+      <a href="${base}/continuity?promises=1&amp;plan=${current.id}${compare?'&amp;against='+compare.id:''}">Check questions and payoffs</a>
       <a href="${base}/reading?outline=${current.id}" data-ol-read>Arrange reading copy →</a></section>`:''}
   </div><script type="module" src="/manuscript/outline-client.mjs"></script>`;
 }
