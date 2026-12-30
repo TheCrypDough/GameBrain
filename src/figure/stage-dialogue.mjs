@@ -132,5 +132,6 @@ export function dubBrief({plan,frames,shots},index,note,stats={}){
       (plan[slot].avatar?'GLB face fixed':'lip lead '+v.advance+'f motion '+v.amount+'%')+'.'];
   });
   return [`24fps, ${frames}f. Shot ${index+1} f${shots[index].start+1}. Levels only. No audio sent.`,
-    ...lines,'Focus '+focus[plan.balance??'even']+'. Ignore missing roles.',note].filter(Boolean).join(' ');
+    ...lines,'Focus '+focus[plan.balance??'even']+'. Ignore missing roles.',
+    Object.keys(plan.sound??{}).some(k=>k.length>1)?'Direct A and B only. Other lines keep their settings.':'',note].filter(Boolean).join(' ');
 }

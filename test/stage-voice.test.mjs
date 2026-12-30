@@ -203,7 +203,7 @@ test('sound cues are frame-accurate across cuts without voice-driven mouths or p
   assert.throws(()=>voiceMix(line,src,frames,null,[{...fx,trim:3}]),/inside the Library/u);
 });
 
-test('direct two private lines across a cut, correct lips, reopen and hear both lines in the MP4',
+test('direct three private lines across a cut, correct lips, reopen and hear every line in the MP4',
   {skip:!browser,timeout:190000},async t=>{
   const tmp=await mkdtemp(join(tmpdir(),'gb-stage-lines-'));
   const s=openStudio(':memory:'),key=randomUUID(),storageDirectory=join(tmp,'library');
@@ -262,6 +262,25 @@ test('direct two private lines across a cut, correct lips, reopen and hear both 
   assert.ok(await still()!==closed);
   await at('undo').tap();
   assert.ok(await still()===closed);
+  await at('time').fill('7');
+  await at('add-line').tap();
+  assert.equal(await at('line').inputValue(),'');
+  await at('line').selectOption(pin.versionId);
+  assert.equal(await at('performances').inputValue(),'a2');
+  await at('performances').selectOption('a');
+  await at('trim-line').tap();
+  assert.equal(await at('line-unit="length"').inputValue(),'3');
+  await at('undo').tap();
+  assert.equal(await at('line-unit="length"').inputValue(),'6');
+  await at('performances').selectOption('a2');
+  await at('line-unit="at"').fill('11');
+  await at('line-unit="length"').fill('3');
+  assert.ok(await at('collision').isHidden());
+  await at('main-line').tap();
+  assert.equal(await at('performances').inputValue(),'a');
+  assert.equal(await at('line-unit="at"').inputValue(),'11');
+  await at('undo').tap();
+  assert.equal(await at('line-unit="at"').inputValue(),'4');
   await at('speaker="b"').tap();
   await at('listen').fill('16');
   await at('line').selectOption(pin.versionId);
@@ -274,6 +293,7 @@ test('direct two private lines across a cut, correct lips, reopen and hear both 
   const saved=s.filmStage.open(p,a,id);
   assert.deepEqual(saved.plan.sound.a,{...voiceFor(pin.versionId,3),trim:1,length:6,keys:[[1,0,100]]});
   assert.deepEqual(saved.plan.sound.b,voiceFor(pin.versionId,15));
+  assert.deepEqual(saved.plan.sound.a2,{...voiceFor(pin.versionId,10),length:3});
   await at('wave').waitFor();
   const bad={...saved.plan,sound:{a:{...saved.plan.sound.a,trim:10}}};
   const response=await fetch(url,{method:'POST',headers:{cookie,origin,accept:'application/json'},
@@ -298,7 +318,7 @@ test('direct two private lines across a cut, correct lips, reopen and hear both 
     for(let i=0;i<2000;i++)sum+=raw.readInt16LE((n*2000+i)*2)**2;
     return Math.sqrt(sum/2000);
   };
-  assert.ok(rms(0)<50&&rms(6)>2500&&rms(12)<50&&rms(19)>2500);
+  assert.ok(rms(0)<50&&rms(6)>2500&&rms(11)>2500&&rms(14)<50&&rms(19)>2500);
   await at('cut').tap();await at('edit').waitFor();
   const cut=s.content.details(p,s.filmStage.find(p,a,id).cut);
   assert.deepEqual(cut.clips.map(c=>[c.start_ms,c.end_ms]),[[0,500],[500,1000]]);
@@ -339,5 +359,100 @@ test('direct two private lines across a cut, correct lips, reopen and hear both 
   assert.ok(rain.subarray(56000,80000).some(v=>v));
   s.library.unpin(p,pin.versionId);
   assert.throws(()=>s.filmStage.save(p,a,{id:randomUUID(),partner:b,plan:fx.plan}),/original MP3/);
+  assert.deepEqual(errors,[]);
+});
+
+test('several lines per speaker keep one face, priority, corrections and crew focus',async()=>{
+  const {removeLine,detach}=await import('../src/figure/stage-voice.mjs');
+  const {directLine}=await import('../src/figure/stage-dialogue.mjs');
+  const source=randomUUID(),take=analyze(new Int16Array(perFrame*28).fill(3200)),sources=new Map([[source,take]]);
+  const voice=(at,length,shape)=>({...voiceFor(source,at),length,keys:[[0,shape,79]]});
+  const sound={a:voice(1,3,30),a2:voice(6,5,65),a3:voice(8,2,45),a4:voice(14,2,22),
+    b:voice(2,1,21),b2:voice(7,4,75),b3:voice(15,3,63),b4:voice(21,4,98)};
+  const plan={...coverage(true),sound,balance:'a'};
+  assert.deepEqual(readStage(plan,true),plan);
+  assert.throws(()=>readStage({...plan,sound:{...sound,a5:sound.a}},true));
+  const missing={...sound};delete missing.a2;
+  assert.throws(()=>readStage({...plan,sound:missing},true));
+  const mix=voiceMix(sound,sources,26,'a');
+  assert.deepEqual(Object.keys(mix.mouths),['a','b']);
+  for(const [k,v] of Object.entries(sound))assert.deepEqual(mix.mouths[k[0]][v.at],v.keys[0].slice(1));
+  assert.deepEqual(mix.mouths.a[5],[0,100]);
+  assert.ok(mix.mouths.a[10][0]>0);
+  const plain=voiceMix(sound,sources,26);
+  assert.ok(mix.pcm[perFrame*7+1400]<plain.pcm[perFrame*7+1400]*.8);
+  assert.equal(mix.pcm[perFrame*6+1500],plain.pcm[perFrame*6+1500]);
+  directLine(plan,{control:'onsetA',value:1});
+  assert.deepEqual([sound.a.at,sound.a2.at,sound.b.at],[2,6,2]);
+  const stats={duration:576,peak:100};
+  const note=dubBrief({plan,frames:576,shots:[{start:575}]},0,'A'.repeat(132),{a:stats,b:stats});
+  assert.ok(note.length<=420&&!note.includes(source)&&note.includes('Direct A and B only'));
+  assert.ok(!JSON.stringify(shotList(plan,true)).includes(source));
+  removeLine(plan,'a2');
+  assert.deepEqual([sound.a2.at,sound.a3.at,sound.a4],[8,14,undefined]);
+  removeLine(plan,'b');
+  assert.equal(plan.balance,'a');
+  assert.equal(sound.b.at,7);
+  detach(plan,'b');
+  assert.equal(plan.balance,undefined);
+  assert.deepEqual(Object.keys(sound),['a','a2','a3']);
+  detach(plan,'a');
+  assert.equal(plan.sound,undefined);
+});
+
+test('open eight private readings together, audition a reply and keep the full scene in the sound review',
+  {skip:!browser,timeout:73000},async t=>{
+  const {stageHost}=await import('./fixtures/stage-host.mjs');
+  const {base,p,s,launch,cookie,libraryFiles}=await stageHost(t);
+  const plan=coverage(true);
+  plan.sound={};
+  for(const [index,key] of ['a','b','a2','b2','a3','b3','a4','b4'].entries()){
+    const bytes=Buffer.from(await waveBlob(new Int16Array(perFrame*6).fill(450+index*70),48000).arrayBuffer());
+    const [pin]=await libraryFiles.retainGeneratedSet([{filename:'line.wav',bytes}],([file])=>[
+      s.library.save(null,{title:'Private line '+(index+1),label:'Local',rights:'Synthetic'},file)
+    ]);
+    s.library.pin(p,pin.assetId,pin.versionId);
+    plan.sound[key]=voiceFor(pin.versionId,12*index);
+  }
+  const {id,take}=s.filmStage.firstScene(p,null,{plan,partner:'stand-in',id:randomUUID()});
+  const url=base+'/actors/'+take+'/stage/';
+  const page=await (await launch()).newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const [name,value]=cookie.split('='),errors=[];
+  await page.context().addCookies([{name,value,url:new URL(url).origin}]);
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('response',res=>{if(res.status()>=400)errors.push(res.status());});
+  const at=k=>page.locator('[data-fs-'+k+']');
+  page.setDefaultTimeout(13000);
+  await page.goto(url+id);
+  await at('tab="voices"').tap();
+  await at('wave').waitFor();
+  await at('speaker="b"').tap();
+  assert.ok(await at('add-line').isDisabled());
+  await at('performances').selectOption('b4');
+  assert.equal(await at('time').inputValue(),'85');
+  assert.equal(await at('line').inputValue(),plan.sound.b4.version);
+  await at('main-line').tap();
+  assert.equal(await at('performances').inputValue(),'b');
+  assert.equal(await at('line').inputValue(),plan.sound.b4.version);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await at('save').tap();
+  await page.waitForURL(u=>u.href.startsWith(url)&&u.href!==url+id);
+  const saved=page.url().split('/').at(-1);
+  const next=s.filmStage.open(p,take,saved);
+  assert.deepEqual(next.plan.sound,{...plan.sound,b:plan.sound.b4,b4:plan.sound.b});
+  assert.deepEqual(s.filmStage.open(p,take,id).plan.sound,plan.sound);
+  await at('wave').waitFor();
+  await at('tab="voices"').tap();
+  await at('ask-sound').tap();
+  await at('note').fill('Compare the first question with the final reply.');
+  await at('prepare').tap();
+  await page.waitForURL(/\/workspace\//u);
+  const flow=page.url().split('/').at(-1);
+  const brief=s.workflows.open(p,flow).plan.brief;
+  assert.match(brief,/B f85/u);
+  assert.ok(!brief.includes('Private line')&&!brief.includes(plan.sound.b4.version));
+  await page.goto(url+saved+'/crew/'+flow);
+  await page.locator('[data-sc-cue="b4"]').tap();
+  assert.match(await page.locator('[data-sc-cue="b4"]').innerText(),/13/u);
   assert.deepEqual(errors,[]);
 });

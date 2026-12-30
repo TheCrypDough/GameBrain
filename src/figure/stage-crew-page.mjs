@@ -11,7 +11,7 @@ export function stageAssignment({base,url,record,assignments,chosen},e){
         <option value="coverage">Camera crew · this shot</option>
         <option value="soundscape">Sound effects · this shot</option>
         <option value="staging">Scene design · light, motion and color</option>
-        ${record.plan.sound?'<option value="dubbing">Voice and lip sync · all lines</option>':''}
+        ${record.plan.sound?'<option value="dubbing">Voice and lip sync · focus lines</option>':''}
       </select>
     </label>
     <p data-fs-description></p>
@@ -23,7 +23,7 @@ export function stageAssignment({base,url,record,assignments,chosen},e){
       <input type="text" maxlength="132" data-fs-note placeholder="Optional direction">
     </label>
     <button data-fs-prepare>Prepare crew brief</button>
-    ${assignments.length?`<ol>${assignments.map(a=>`<li><a href="${url}/${record.id}/crew/${a.workflow}">${a.team==='scouting'?'Location · Shot '+(a.shot+1):a.team==='soundscape'?'Sound cue · Shot '+(a.shot+1):a.team==='dubbing'?'Voice direction':a.team==='staging'?'Scene design':'Review shot '+(a.shot+1)} · ${e(a.note||(a.team==='scouting'?'Outdoor staging':a.team==='soundscape'?'New effect':a.team==='dubbing'?'All lines':a.team==='staging'?'From shot '+(a.shot+1):'Camera and timing'))}</a></li>`).join('')}</ol>`:''}
+    ${assignments.length?`<ol>${assignments.map(a=>`<li><a href="${url}/${record.id}/crew/${a.workflow}">${a.team==='scouting'?'Location · Shot '+(a.shot+1):a.team==='soundscape'?'Sound cue · Shot '+(a.shot+1):a.team==='dubbing'?'Voice direction':a.team==='staging'?'Scene design':'Review shot '+(a.shot+1)} · ${e(a.note||(a.team==='scouting'?'Outdoor staging':a.team==='soundscape'?'New effect':a.team==='dubbing'?'Focus lines':a.team==='staging'?'From shot '+(a.shot+1):'Camera and timing'))}</a></li>`).join('')}</ol>`:''}
   </details>
   ${chosen?`<details class="sc-credits" data-fs-credits>
     <summary>Shot ${chosen.shot+1} · ${chosen.credits.length} credited choices</summary>
@@ -106,9 +106,11 @@ export function crewCameraContent({project,current,link,workflow,team,brief,runs
           ${current.plan.shots.map((shot,i)=>`<option value="${i}">Shot ${i+1} · ${shot.track?'Blender':e(views[shot.view])}</option>`).join('')}
         </select></label>`}
         ${design||dubbing?`<div class="sc-cues" data-sc-cues>
-          <span>${dubbing?'Voice cues':'Jump to a cue'}</span>
+          <span>${dubbing?'Direct A and B. Numbered replies keep their settings.':'Jump to a cue'}</span>
           <button data-sc-cue="a">A</button>
           ${current.cast.length===2?'<button data-sc-cue="b">B</button>':''}
+          ${dubbing?Object.keys(current.plan.sound??{}).filter(key=>key.length>1).map(key=>
+            `<button data-sc-cue="${e(key)}">${e(key.toUpperCase())}</button>`).join(''):''}
           <button data-sc-start>Reference shot</button>
         </div>`:''}
         <div class="sc-change" data-sc-change hidden>

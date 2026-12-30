@@ -35,7 +35,7 @@ export function recordingBooth({el,base,state,pause,redraw,keep}){
     meter.value=0;
     el('mic-tip').textContent=status==='review'||status==='saving'?
       'Keep pins this WAV to your project and places it on '+role.toUpperCase()+' at frame '+(start+1)+
-      '. It replaces any line on that mark in this draft. Save the scene to retain timing.':
+      '. It replaces only the selected line in this draft. Save the scene to retain timing.':
       'Follow the silent picture. Speak after the count. Your microphone starts only when you ask. A take stays on this device until you keep it.';
   }
   function releaseAudio(){

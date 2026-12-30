@@ -3,7 +3,9 @@ import {mixCues} from './stage-cues.mjs';
 // Both playback and printing use the scene clock. A camera cut never
 // restarts a line. The first sample of frame n is exactly n * 2000.
 export const sampleRate=48000,perFrame=2000,sourceFrames=1440,markLimit=48;
-const slots=['a','b'];
+export const lineLimit=4;
+export const speakerSlots=side=>Array.from({length:lineLimit},(_,i)=>i?side+(i+1):side);
+const slots=['a','b'].flatMap(speakerSlots);
 const valid=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
 const shape=(obj,fields)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&
   fields.length===Object.keys(obj).length&&fields.every(f=>Object.hasOwn(obj,f));
@@ -13,7 +15,11 @@ export function voiceFor(version,at=0){
 }
 export function readVoices(sound,pair){
   const used=slots.filter(slot=>sound&&Object.hasOwn(sound,slot));
-  if(!used.length||!shape(sound,used)||sound.b&&!pair)throw Error('Add the performer first or remove their line.');
+  if(!used.length||!shape(sound,used)||used.some(slot=>slot[0]==='b'&&!pair))throw Error('Add the performer first or remove their line.');
+  for(const side of ['a','b']){
+    const part=speakerSlots(side).filter(slot=>used.includes(slot));
+    if(part.some((slot,i)=>slot!==speakerSlots(side)[i]))throw Error('Keep consecutive line numbers for each performer.');
+  }
   const result={};
   for(const slot of used){
     const v=sound[slot];
@@ -34,9 +40,24 @@ export function readVoices(sound,pair){
   }
   return result;
 }
-export function detach(plan,slot){
+// Keep the first mark as the line under direction. The other slots
+// stay contiguous when a line is removed. Removing a performer clears
+// their whole part, including replies recorded later in the scene.
+export function removeLine(plan,slot){
+  const {sound}=plan;
+  if(!sound?.[slot])return;
+  const keys=speakerSlots(slot[0]);
+  for(let i=keys.indexOf(slot);i>=0&&i<keys.length;i++){
+    if(sound[keys[i+1]])sound[keys[i]]=sound[keys[i+1]];
+    else{delete sound[keys[i]];break;}
+  }
+  if(!sound.a||!sound.b)delete plan.balance;
+  if(!Object.keys(sound).length)delete plan.sound;
+}
+export function detach(plan,side){
   if(!plan.sound)return;
-  delete plan.sound[slot];delete plan.balance;
+  for(const key of speakerSlots(side))delete plan.sound[key];
+  delete plan.balance;
   if(!Object.keys(plan.sound).length)delete plan.sound;
 }
 
@@ -135,23 +156,38 @@ export function listeningPoints(plan,sources,frames){
 // In a two-person exchange, lower the other voice only while the
 // selected voice is audible. Use a gentle attack and a slower release.
 function overlap(sound,sources,frames,balance){
-  const v=sound[balance];
-  if(!v?.volume)return null;
-  const t=sources.get(v.version);
-  if(!t)return null;
-  const curve=new Float32Array(frames*perFrame).fill(1);
-  const count=Math.min(lengthOf(v,t),frames-v.at);
+  const active=new Uint8Array(frames);
+  for(const key of speakerSlots(balance)){
+    const v=sound[key];
+    if(!v?.volume)continue;
+    const t=sources.get(v.version);
+    if(!t)continue;
+    const count=Math.min(lengthOf(v,t),frames-v.at);
+    for(let i=0;i<count;i++)if(t.peaks[v.trim+i]*v.volume>1)active[v.at+i]=1;
+  }
+  const curve=new Float32Array(frames*perFrame);
   let gain=1;
-  for(let n=v.at;n<frames;n++){
-    const i=n-v.at;
-    const active=i<count&&t.peaks[v.trim+i]*v.volume>1;
-    const target=active ? .50 : 1;
+  for(let n=0;n<frames;n++){
+    const target=active[n] ? .5 : 1;
     for(let s=n*perFrame;s<(n+1)*perFrame;s++){
-      gain+=(target-gain)*(active ? .002 : .00025);
+      gain+=(target-gain)*(active[n] ? .002 : .00025);
       curve[s]=gain;
     }
   }
   return curve;
+}
+
+// A performer has one face. At a self-overlap the later entrance
+// takes over until its end. The focus line wins an exact tie.
+// Sound remains audible on both clips so the author can trim the overlap.
+function performance(lines,sources,frames){
+  return Array.from({length:frames},(_,n)=>{
+    for(const v of lines){
+      const t=sources.get(v.version);
+      if(sourceFrame(v,t,n)!==-1)return shapeAt(v,t,n);
+    }
+    return [0,100];
+  });
 }
 export function voiceMix(sound={},sources,frames,balance,cues){
   const curve=balance&&overlap(sound,sources,frames,balance);
@@ -160,14 +196,17 @@ export function voiceMix(sound={},sources,frames,balance,cues){
     const t=sources.get(v.version);
     if(!t||!lengthOf(v,t))throw Error('Choose a start inside the recording.');
     if(v.speech&&!t.speech)throw Error('Mouth timing is unavailable for this take. Check the recording or use volume.');
-    mouths[slot]=Array.from({length:frames},(_,n)=>shapeAt(v,t,n));
     const start=v.at*perFrame,trim=v.trim*perFrame;
     const count=Math.min(lengthOf(v,t)*perFrame,mix.length-start,t.pcm.length-trim);
     for(let i=0;i<count;i++){
       const ramp=Math.min(1,i/160,(count-i-1)/160);
-      const scale=curve&&slot!==balance?curve[start+i]:1;
+      const scale=curve&&slot[0]!==balance?curve[start+i]:1;
       mix[start+i]+=t.pcm[trim+i]*v.volume/100*ramp*scale;
     }
+  }
+  for(const side of ['a','b']){
+    const part=speakerSlots(side).map(key=>sound[key]).filter(Boolean).sort((a,b)=>b.at-a.at);
+    if(part.length)mouths[side]=performance(part,sources,frames);
   }
   if(cues)mixCues(mix,cues,sources,perFrame);
   let peak=0;
