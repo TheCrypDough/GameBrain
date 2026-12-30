@@ -3,11 +3,16 @@ import {rgb} from './profiles.mjs';
 const clamp=n=>Math.max(0,Math.min(255,n));
 const luma=(r,g,b)=>.2126*r+.7152*g+.0722*b;
 
+// Keep the original chroma in the same proportion for the player and monitor.
+export function detailGain(g){
+  return (g.color/100)*(2**(g.light/50)*(1+g.contrast*.012))*(1-.32*(g.bands/100))*(1-g.tint/100);
+}
+
 // Use one transform for the local preview, clean PNG and exported RGB LUT.
 // Work on display RGB. Do not silently bake spatial effects into a 3D table.
 export function transform({grade,palette}){
   const exposure=2**(grade.light/50),gain=1+grade.contrast*.012;
-  const slope=exposure*gain,lift=118*(1-gain),sat=grade.color/100,heat=grade.warmth*.72;
+  const slope=exposure*gain,lift=118*(1-gain),detail=detailGain(grade),heat=grade.warmth*.72;
   const tint=grade.tint/100,bands=grade.bands/100,count=12-Math.round(bands*9);
   const shades=palette.map(rgb);
   const curve=new Float32Array(256*3);
@@ -19,7 +24,7 @@ export function transform({grade,palette}){
     const y=luma(r,g,b),v=clamp(y*slope+lift);
     const mapped=v+bands*(Math.round(v*count/255)*255/count-v);
     const p=Math.round(mapped)*3;
-    const detail=sat*slope*(1-.32*bands)*(1-tint);
+
     const base=mapped*(1-tint);
     out[index]=clamp(base+(r-y)*detail+curve[p]*tint+heat);
     out[index+1]=clamp(base+(g-y)*detail+curve[p+1]*tint+heat*.12);

@@ -18,6 +18,8 @@ import {controls as rangeControls,transport as rangeTransport,rangeHelp} from '.
 import * as patrol from '../patrol/track.mjs';
 import {stealthIcons,patrolControls,patrolPads,patrolKeys,patrolHelp} from '../patrol/page.mjs';
 
+import {colorPanel} from './color.mjs';
+
 function transport(portable,stealth){
   return `<div class="lv-game" data-lv-input hidden>
     <div class="lv-row lv-between">
@@ -192,6 +194,7 @@ export function levelContent({project,view,portable=false},e){
           ${shooter?'':`<a href="${path}?genre=shooter">New first-person level</a>`}
           ${island?'':`<a href="${path}?genre=voxel">New voxel island</a>`}
           ${home?'':`<a href="${path}?genre=life">New household</a>`}
+          ${view.projectColor||saved?.color?'':`<a href="${base}/look" target="_blank" rel="noopener">Look Studio ↗</a>`}
           <a href="#level-versions" data-lv-versions>Versions</a>
         </div>
         <h1>Level Studio${rpg?' · RPG quest':island?' · Voxel island':home?' · Household':shooter?' · First person':stealth?' · Stealth':''}</h1>
@@ -212,6 +215,7 @@ export function levelContent({project,view,portable=false},e){
       ${view.hints?`<span data-lv-hints>${view.hints.length?'Suggested starting settings · '+e(view.hints.join(' / ')):'Starter layout · change any setting'}</span>`:''}
     </div>`}
     ${portable?'':directionPanel(view,base,e)}
+    ${colorPanel(view,portable,e,base)}
     ${cueControls(view,base,portable,e)}
     ${hintControls(view,portable,e)}
     ${rpg||island||home?(rpg?questPage:island?islandPage:householdPage)(view,base,e,portable,portable?'':setTools(view,path,base,e)+delivery(view,path,base,e)):`<div class="lv-body">
