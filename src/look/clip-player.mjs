@@ -94,6 +94,9 @@ export function clipPlayer({get,waiting,show,failed}){
       speed.value='1';loop.checked=false;
       controls.hidden=get('seek-row').hidden=false;
       get('lk-window').open=false;
+      // On some decoders loadeddata precedes the first drawable frame.
+      // Seek to the head explicitly before sampling the source or its swatches.
+      video.currentTime=0;
       present();
     };
     video.onseeked=video.oncanplay=()=>{if(!playing)present();};
@@ -132,5 +135,5 @@ export function clipPlayer({get,waiting,show,failed}){
   speed.onchange=()=>{if(playing)video.playbackRate=Number(speed.value);};
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
   window.addEventListener('pagehide',pause);
-  return {open,reset,pause};
+  return {open,reset,pause,range:()=>({start,end})};
 }

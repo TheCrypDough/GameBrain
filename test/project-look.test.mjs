@@ -519,3 +519,88 @@ test('play, loop and slow a graded clip, pause for a detailed frame and keep eve
   assert.ok(await at('clip').evaluate(v=>v.paused&&!v.hasAttribute('src')));
   assert.deepEqual(errors,[]);
 });
+
+test('export only the marked shot with a clean grade, optional sound and no file or track labels',
+  {skip:!browser||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:50000},async t=>{
+  const {cookie,origin,path,state}=await host(t);
+  const {execFileSync}=await import('node:child_process');
+  const run=(file,...args)=>execFileSync(file,['-v','error',...args],{timeout:12000,windowsHide:true});
+  const clip=join(state,'private-shoot.webm');
+  run('ffmpeg','-f','lavfi','-i','color=red:size=384x216:rate=24:duration=2',
+    '-f','lavfi','-i','anoisesrc=color=pink:duration=2:sample_rate=48000:seed=72',
+    '-vf','drawbox=x=0:y=0:w=iw:h=ih:color=yellow:t=fill:enable=between(t\\,0.5\\,1.49)',
+    '-metadata','title=private-take','-metadata:s:a:0','title=private-voice','-metadata:s:v:0','title=private-picture',
+    '-c:v','libvpx','-threads','2','-deadline','realtime','-c:a','libopus',clip);
+  const info=file=>JSON.parse(run('ffprobe','-count_frames','-show_streams','-show_format','-of','json',file));
+  assert.match(JSON.stringify(info(clip)),/private-voice/);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812}});
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{url:origin,name,value}]);
+  const issues=[];
+  page.on('pageerror',e=>issues.push(e.message));
+  await page.context().route('**/*',route=>{
+    const request=route.request();
+    if(request.method()!=='GET'||!request.url().startsWith(origin)&&!request.url().startsWith('blob:'))
+      issues.push(request.url().slice(0,80));
+    return route.continue();
+  });
+  const at=k=>page.locator('[data-'+k+']');
+  page.setDefaultTimeout(9000);
+  await page.goto(origin+path);
+  await at('file').setInputFiles(clip);
+  await page.getByText(/Local clip · 384/).waitFor();
+  await at('before').click();
+  assert.ok(await at('display').evaluate(c=>c.getContext('2d').getImageData(30,36,1,1).data[0]>188));
+  await at('lk-window').locator('summary').click();
+  for(const [frame,key] of [['0.60','lk-in'],['1.40','lk-out']]){
+    await at('seek').fill(frame);
+    await page.waitForFunction(t=>!document.querySelector('[data-png]').disabled&&
+      Math.abs(document.querySelector('[data-clip]').currentTime-t)<.01,Number(frame));
+    await at(key).click();
+  }
+  await at('lk-speed').selectOption('0.25');
+  await at('pane="grade"').click();
+  for(const key of ['color','tint','warmth','glow','ink','grain','contrast','light','bands'])
+    await at('grade="'+key+'"').fill('0');
+  await at('lx-export').click();
+  assert.equal(await at('lx-range').textContent(),'0.60 – 1.40 s · 0.80 seconds');
+  assert.ok(!await at('lx-audio').isChecked());
+  await at('lx-format').selectOption('webm');
+  await at('lx-render').click();
+  await at('lx-cancel').click();
+  assert.match(await at('lx-status').textContent(),/canceled/);
+  for(const sound of [false,true]){
+    if(sound)await at('lx-audio').check();
+    assert.ok(await at('lx-link').isHidden());
+    await at('lx-render').click();
+    await at('lx-progress').waitFor({state:'hidden',timeout:18000});
+    assert.match(await at('lx-status').textContent(),sound?/With sound/:/Silent/);
+    assert.ok(await at('lx-box').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    const [download]=await Promise.all([page.waitForEvent('download'),at('lx-link').click()]);
+    assert.equal(download.suggestedFilename(),'gamebrain-graded.webm');
+    const out=join(state,'shot-'+sound+'.webm');
+    await download.saveAs(out);
+    const record=info(out);
+    assert.doesNotMatch(JSON.stringify(record),/private-/);
+    assert.ok(Math.abs(Number(record.format.duration)-.8)<.09);
+    assert.equal(record.streams.filter(s=>s.codec_type==='audio').length,Number(sound));
+    const video=record.streams.find(s=>s.codec_type==='video');
+    assert.ok(Number(video.nb_read_frames)>=18&&Number(video.nb_read_frames)<=21);
+    assert.deepEqual([video.width,video.height],[384,216]);
+    const sample=run('ffmpeg','-i',out,'-vf','scale=2:2','-an','-f','rawvideo','-pix_fmt','rgb24','-');
+    // Yellow grades to a light neutral. Red handles and ungraded pixels must stay out.
+    for(const v of sample)assert.ok(v>202&&v<250,v);
+    if(sound){
+      const pcm=run('ffmpeg','-i',out,'-vn','-f','s16le','-');
+      assert.ok(pcm.length>66000&&pcm.some(v=>v>0));
+    }
+  }
+  await at('lx-close').click();
+  await at('lx-export').click();
+  assert.ok(!await at('lx-audio').isChecked());
+  assert.ok(await at('lx-link').isHidden());
+  assert.deepEqual(issues,[]);
+});

@@ -24,7 +24,7 @@ export async function serveLook([,p,version,entry,before],tools){
     const crew=id?book.crew(p,id):null;
     const images=libraryFiles?store.coverTrials.options(p):[];
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
-      "; script-src 'self'; connect-src 'self'; img-src 'self' blob:; media-src blob:");
+      "; script-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self' blob:; media-src blob:");
     return page(response,render({project,view,images,crew,from}));
   }
   if(version||entry||before||request.method!=='POST')throw new StudioError('Save as a new look.',405);

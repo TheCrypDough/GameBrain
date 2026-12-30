@@ -84,6 +84,7 @@ export function lookContent({project,images,view,crew,from},e){
             </div>
             <p>Choose a frame, then set the start or end. Play muted. Pause for full preview detail.</p>
           </details>
+          <button data-lx-export hidden>Export clip</button>
           <p role="status" data-lk-motion-note></p>
         </div>
         <div class="lk-wipe">
@@ -170,6 +171,31 @@ export function lookContent({project,images,view,crew,from},e){
       </div>
     </div>
     ${colorDialog()}
+    <dialog data-lx-box class="lk-export" aria-labelledby="lk-export-title">
+      <h2 id="lk-export-title">Export graded clip</h2>
+      <strong data-lx-range></strong>
+      <p>The marked section plays once at normal speed. The whole frame uses your current grade, without the comparison line.</p>
+      <div class="lk-actions">
+        <label>Format
+          <select data-lx-format>
+            <option value="auto">Automatic · MP4 or WebM</option>
+            <option value="mp4">MP4 · H.264</option>
+            <option value="webm">WebM · VP9 or VP8</option>
+          </select>
+        </label>
+        <label class="lk-audio"><input type="checkbox" data-lx-audio> Include original sound</label>
+      </div>
+      <p>Up to 30 seconds and 1,800 frames, at most 1,920 pixels on the long side. Everything renders on this device.</p>
+      <progress data-lx-progress hidden max="100" value="0" aria-label="Rendering clip"></progress>
+      <video data-lx-result playsinline controls hidden aria-label="Export preview"></video>
+      <p role="status" data-lx-status></p>
+      <div class="lk-actions">
+        <a data-lx-link hidden download></a>
+        <button class="lk-use" data-lx-render>Render clip</button>
+        <button data-lx-cancel hidden>Cancel render</button>
+        <button data-lx-close>Close</button>
+      </div>
+    </dialog>
     <p class="lk-footer">The preview changes color and texture. The brief covers shape, lighting and animation. Local images and video frames stay on this device.</p>
     </div><script type="module" src="/look/client.mjs"></script>`;
 }
