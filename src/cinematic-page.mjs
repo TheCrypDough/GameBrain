@@ -284,7 +284,11 @@ export function cinematicPage(project, settings) {
         <form method="post" action="${base}/revisions/${currentId}/play/export?format=unity-scenes">
           <button class="quiet">Download Unity scene player</button>
           <p class="meta">Open the desktop demo or copy Assets/GameBrainFilm into a Unity 6 project. Check playback in your Editor before you ship.</p>
-          <p class="meta">Studio uses local FFmpeg and ffprobe for both players. Allow up to five minutes of distinct footage.</p>
+          </form>
+        <form method="post" action="${base}/revisions/${currentId}/play/export?format=unreal-scenes">
+          <button class="quiet">Download Unreal scene player</button>
+          <p class="meta">Build the desktop demo or copy Plugins/GameBrainFilm into your game. Use a C++ toolchain and the Blueprint controls.</p>
+          <p class="meta">All three engine players use local FFmpeg and ffprobe. Choose up to five minutes of distinct footage.</p>
         </form>`:''}
       </details>`:''}
       ${settings.carry && settings.nativeFilm ? `<form method="post" action="${base}/revisions/${currentId}/play/export?format=godot-film">
