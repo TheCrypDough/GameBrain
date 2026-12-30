@@ -21,8 +21,90 @@ async function instance(t) {
   const projects = ['film', 'game'].map(media => '/studio/projects/' + store.createProject({
     title: media === 'film' ? 'Last train' : 'Turn back', media, creator: 'Studio', description: 'A rehearsal'
   }));
-  return {origin: 'http://127.0.0.1:' + server.address().port, accessKey, projects};
+  return {origin: 'http://127.0.0.1:' + server.address().port, accessKey, projects, store};
 }
+
+test('the interactive film guide compares both entrances and prepares a private encounter brief',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:85000},async t=>{
+  const {coverage,shot}=await import('../src/figure/stage.mjs');
+  const {origin,store,accessKey:key,projects:[project]}=await instance(t);
+  const p=project.split('/').at(-1);
+  const plan={...coverage(true),shots:[shot('stage',8),shot('a',6)]};
+  const scene=store.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
+  const path=origin+project+'/actors/'+scene.take+'/stage/'+scene.id+'/inside';
+  const login=await fetch(origin+'/studio/sign-in',{redirect:'manual',method:'POST',headers:{origin},body:new URLSearchParams({key})});
+  const [name,value]=login.headers.get('set-cookie').split(';')[0].split('=');
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(12000);
+  const errors=[],sent=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.method()==='POST')sent.push(r.url());});
+  await page.context().addCookies([{name,value,url:origin}]);
+  await page.goto(path);
+  const at=key=>page.locator('[data-ip-'+key+']');
+  const help=()=>page.locator('.gb-coach').tap();
+  const guide=page.locator('.gb-tutor'),menu=guide.locator('select').first();
+  const close=()=>guide.locator('[data-close]').tap();
+  const focus=()=>guide.locator('.gb-actions button').tap();
+  const mode=key=>page.locator('[data-ip-mode="'+key+'"]').waitFor();
+  await mode('ready');
+  await at('play').tap();await mode('move');await help();await mode('paused');
+  assert.equal(await menu.locator('option:checked').textContent(),'Turn a shot into a playable choice');
+  await guide.locator('.gb-pin-reading').tap();
+  await close();
+  await at('restart').tap();await at('skip').tap();await mode('move');await help();
+  assert.match(await guide.locator('.gb-test-runs').innerText(),/Watched.*Took control early/su);
+  await guide.locator('.gb-pin-reading').tap();
+  await menu.selectOption({label:'Give a character a memory'});
+  await focus();
+  const include=page.locator('[data-edit=speak]');
+  assert.ok(await include.isVisible());
+  await include.check();
+  await at('example').tap();
+  await page.locator('[data-dialogue=name]').fill('Private character');
+  await page.locator('[data-dialogue=greeting]').fill('Keep the private key.');
+  await help();
+  await menu.selectOption({label:'Give a character a memory'});
+  const draft=guide.locator('.gb-draft textarea');
+  await draft.fill('An unexpected promise. Preserve my words.');
+  await guide.locator('.gb-draft button:visible').tap();
+  const note=at('invite').locator('textarea');
+  assert.equal(await note.inputValue(),'An unexpected promise. Preserve my words.');
+  assert.equal(await at('department').inputValue(),'meeting');
+  await at('hold="greeting"').check();
+  await help();
+  await menu.selectOption({label:'Direct a playable scene with a crew'});
+  await guide.locator('.gb-draft button:visible').tap();
+  assert.match(await guide.locator('.gb-draft [role=status]').textContent(),/already has words/);
+  await close();
+  await note.fill('');
+  await help();
+  await menu.selectOption({label:'Direct a playable scene with a crew'});
+  await guide.locator('.gb-draft button:visible').tap();
+  assert.match(await guide.locator('.gb-draft [role=status]').textContent(),/checked lines/);
+  await close();
+  assert.ok(await at('hold="greeting"').isChecked());
+  await page.locator('[data-dialogue=gate]').selectOption('right');
+  await at('skip').tap();await at('talk').tap();await at('promise').tap();
+  await help();
+  await guide.locator('.gb-moment button').first().tap();
+  const expert=guide.locator('.gb-specialist');
+  assert.equal(await expert.locator('select').inputValue(),'@npc-behavior-engineer');
+  const request=expert.locator('textarea');
+  assert.match(await request.inputValue(),/promise made/);
+  await expert.locator('.gb-editor summary').tap();
+  await expert.getByText('Path on return · right').tap();
+  const text=await request.inputValue();
+  assert.match(text,/Path on return · right/);
+  for(const part of ['Private character','private key',scene.id,scene.take,p])assert.ok(!text.includes(part));
+  assert.ok(await guide.evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth));
+  await close();
+  assert.deepEqual(sent,[]);
+  assert.deepEqual(errors,[]);
+});
 
 test('the floating guide moves a private question into a separate role or crew draft on request',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:50000},async t=>{

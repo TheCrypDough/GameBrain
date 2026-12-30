@@ -1,5 +1,5 @@
 // Local coaching uses page capabilities only. Never harvest project text, listen
-// to the microphone, or contact a model. Canvas owns recipients and permission.
+// to the microphone, or contact a model. The project owns recipients and permission.
 (() => {
   const main = document.querySelector('main#content');
   if (!main || window.top !== window || !HTMLDialogElement.prototype.showModal) return;
@@ -53,7 +53,54 @@
   const address = find('[data-compose] button[type=button][data-address]');
   const canPick = () => address && !address.disabled && address.getClientRects().length;
   const lessons = [];
-  const add = (label, steps, question) => lessons.push({label, steps, question});
+  const add = (label, steps, question, crew) => lessons.push({label, steps, question, crew});
+  const playable = find('[data-ip-editor]');
+  const invitation = find('[data-ip-invite] textarea[name=note]');
+  if (playable) get('.gb-actions').after(get('.gb-page'));
+  const branch = find('[data-ip-department]');
+  const pages = {
+    cut:'Turn a shot into a playable choice',
+    meeting:'Give a character a memory',
+    voice:'Hear both characters speak',
+    crew:'Direct a playable scene with a crew',
+    build:'Save and share a playable movie'
+  };
+  if (playable) {
+    add(pages.cut, [
+      ['Decide when to give control', 'Stop after the viewer understands the problem. Choose the last frame before someone acts. Too early, and the choice has no context. Too late, and it has already been made.', '[data-edit=at]'],
+      ['Choose the playable actor', 'Pick who will move. The other actor can remember a conversation. Swapping them can hold earlier voice takes out of playback.', '[data-edit=slot]'],
+      ['Write for a player who skips', 'Ask one clear question. Name the cost of waiting or acting. Try it without the opening and check whether the choice still makes sense.', '[data-edit=question]'],
+      ['Play two different consequences', 'Give each mark a verb. Show the result in an ending or cut to the first and last shots of a reaction. Test both paths from the same frame.', '[data-ip-side=left] [data-field=label]'],
+      ['Take control', 'Choose Take control or watch the opening. Pick a mark and confirm. If the scene is paused, resume it. Restart resets the meeting and lets you try the other path.', '[data-ip-skip]:not([hidden]), [data-ip-restart]']
+    ], 'Suggest two choices with different costs and a visible result for each. Keep the question clear even after skipping the opening.', 'film');
+    if (branch) {
+      add(pages.meeting, [
+        ['Meet the other actor', 'Include this conversation. Bring in a saved character, write the lines or try an example in an empty draft. The original film stays as it was.', '[data-edit=speak]'],
+        ['Make a promise', 'Write something the player could honestly promise. Let the other actor protect one detail when pressed. On returning, reveal a consequence of that promise.', '[data-dialogue=choice]'],
+        ['Leave a way out', 'Use After the return to open one path. Keep the other possible without talking so a player can refuse. Both paths can remain open if only the dialogue should change.', '[data-dialogue=gate]'],
+        ['Test the memory', 'Take control and talk. Press for more, make the promise, step away and return. Then restart and try stepping away without promising. Compare what the character remembers.', '[data-ip-talk]:not([hidden]), [data-ip-stage]']
+      ], 'Give the other actor a reason to hold back. Propose a promise, a response on return, one unlocked action and another way out.', 'meeting');
+      add(pages.voice, [
+        ['Choose a voice for each actor', 'Finish the conversation first. Open Cast recordings. Use a pinned recording or make a local table read. You can leave any line silent. The words are always shown.', '[data-ip-booth] > summary'],
+        ['Prepare the table read', 'Set two local voices and their pace, then review the four lines. Approval mode lets you check the mission. Automatic mode can start recording on submit.', '[data-ip-table] > summary'],
+        ['Listen before you pin', 'Keep this tab open. When the mission finishes, check for takes. Listen to the words, then pin and use the readings you want. Changing a line or speaker holds the earlier take back.', '[data-ip-table-refresh]'],
+        ['Use a recording you made', 'Pin an MP3 or WAV to this project, refresh recordings and choose the line. Listen, check for extra sounds, then use this take. Each recording can last up to 24 seconds.', '[data-ip-part]'],
+        ['Check the performance', 'Take control, talk and use Hear again. Watch the speaker’s mouth and listen for a clear handoff. Imported models use their own animation.', '[data-ip-stage]']
+      ]);
+    }
+    add(pages.crew, [
+      ['Choose who directs', branch ? 'Try the film crew for camera cuts and reactions. Try the encounter crew for conversations and game decisions. Each has a lead and six specialists.' : 'The film crew can direct the title, camera cuts and reactions. Add a partner on Film stage to plan a playable conversation as well.', branch ? '[data-ip-department]' : '[data-ip-team] > summary'],
+      ['Keep your wording', 'The team receives the brief, handoff frame, actor mark and shot list. In an encounter, check individual lines to share and hold them fixed. Changing a line clears its check.', '[data-ip-invite] textarea'],
+      ['Review before asking', 'Prepare the discussion. Check recipients, models and words there before starting. The crew has no permission to change the original film.', '[data-ip-invite] button'],
+      ['Try the replies', 'Return from the discussion. Try the set, then undo or choose individual fields. Review wording checks before saving. A field you rewrite no longer credits that suggestion.', find('[data-ip-all]') ? '[data-ip-all]' : '[data-ip-crew]']
+    ], 'Propose two playable outcomes and a reaction for each. Check which one still reads clearly if the player skips the film.', 'film');
+    if (find('[data-ip-build]')) add(pages.build, [
+      ['Keep the choices', 'Save choices downloads the words and directions. Reopen the file on a scene with matching actors and shots. A playable revision also keeps the selected recordings.', '[data-ip-save]'],
+      ['Build a private revision', 'Name this version. Confirm you can use the media. Check every included take, including the parts of the original recordings you might not expect others to hear.', '[data-ip-build] [name=label]'],
+      ['Check the offline copy', 'Download the HTML file after building. Open it offline in a WebGL 2 browser. Test watch, skip, both choices and mute. Anyone with the file can extract the included media.', find('[data-ip-download]') ? '[data-ip-download]' : '[data-ip-package] > summary'],
+      ['Connect another scene', 'Use a saved build as the start of a branching film. Link a second build to an exit, then return to the first choice and try the other way.', find('[data-ip-connect]') ? '[data-ip-connect]' : '[data-ip-package] > summary']
+    ]);
+  }
   const game = ['Give the player one choice', 'Try this brief. A lighthouse keeper has one flare. Signal a passing boat now or save it for the storm. Make both outcomes visible and include a retry.', 'textarea[name=brief]'];
   const movie = ['Plan two shots and a sound', 'Try a wide shot of an empty station. Cut to a hand tightening around a ticket. Let the brakes squeal just before the cut. What does the viewer know before they see the train?', 'textarea[name=brief]'];
   const permissions = ['Check who gets the request', 'Pick a lead for one decision. Read the recipients, model and permission before sending. A comparison can include another request to the lead. Scoped YOLO can run immediately.', '[data-address], [data-team-models]:not([hidden]) summary, a[href*="/missions?agents"]'];
@@ -1022,7 +1069,7 @@
       results.append(hit);
     }
     if (!seen.size) results.textContent = 'No close lesson. Try a tool, a task or a creative role.';
-    if (composer) {
+    if (composer || (invitation && lesson.crew)) {
       const handoff = document.createElement('button');
       handoff.type = 'button';
       handoff.textContent = 'Use my question as the team draft';
@@ -1093,13 +1140,17 @@
     }
     get('[data-back]').disabled = !step;
     get('[data-next]').textContent = step === lesson.steps.length - 1 ? 'Done' : 'Next step →';
-    get('.gb-draft').hidden = !composer || !lesson.question;
+    const brief = invitation && lesson.crew;
+    get('.gb-draft').hidden = !(composer || brief) || !lesson.question;
     get('[role=status]').textContent = '';
-    if (composer && lesson.question) {
-      draft.maxLength = composer.maxLength;
+    if ((composer || brief) && lesson.question) {
+      draft.maxLength = (brief ? invitation : composer).maxLength;
+      get('.gb-draft button').textContent = brief ? 'Draft for the ' + (brief === 'meeting' ? 'encounter' : 'film') + ' crew' : 'Move draft to Canvas';
       draft.value = notes.get(lesson) ?? lesson.question;
       get('[data-pick]').hidden = !canPick();
-      get('[data-transfer]').textContent = canPick()
+      get('[data-transfer]').textContent = brief
+        ? 'This sets the crew and fills an empty brief in the editor. You can still change it before preparing the discussion.'
+        : canPick()
         ? 'Review recipients and permissions on Canvas. Nothing is sent here.'
         : 'This fills the Canvas note. Team questions need team chat enabled.';
     }
@@ -1110,6 +1161,29 @@
   function moveDraft(choose) {
     const status = get('[role=status]');
     if (!draft.value.trim()) { draft.focus(); return; }
+    if (invitation && lesson.crew) {
+      if (invitation.value || invitation.readOnly || invitation.disabled || invitation.closest('[inert]')) {
+        status.textContent = 'The brief is busy or already has words. Your text is unchanged.';
+        return;
+      }
+      if (draft.value.length > invitation.maxLength) {
+        status.textContent = 'Shorten the question to ' + invitation.maxLength + ' characters.';
+        return;
+      }
+      if (branch && branch.value !== lesson.crew) {
+        if (find('[data-ip-hold]:checked')) {
+          status.textContent = 'Your encounter has checked lines. Review those before switching crews.';
+          return;
+        }
+        branch.value = lesson.crew;
+        branch.dispatchEvent(new Event('change', {bubbles:true}));
+      }
+      invitation.value = draft.value;
+      invitation.dispatchEvent(new Event('input', {bubbles:true}));
+      show(invitation);
+      return;
+    }
+    if (!composer) return;
     if (composer.value || composer.readOnly || composer.disabled || !composer.getClientRects().length || (choose && !canPick())) {
       status.textContent = 'Canvas is busy or already has a draft. Your text is unchanged.';
       return;
@@ -1148,8 +1222,29 @@
     }
   });
   let lastPanel;
+  let activity;
+  if (playable) {
+    activity = find('[data-ip-editor] [data-ip-table][open]') ? pages.voice : find('[data-ip-all]') ? pages.crew : pages.cut;
+    const track = event => {
+      const target = event.target;
+      activity = target.closest('[data-ip-booth]') ? pages.voice :
+        target.closest('[data-ip-visits], [data-ip-exchange], [data-ip-talk]') ? pages.meeting :
+        target.closest('[data-ip-team], [data-ip-crew]') ? pages.crew :
+        target.closest('[data-ip-package], [data-ip-prepare], [data-ip-save]') ? pages.build : pages.cut;
+    };
+    playable.addEventListener('focusin', track);
+    playable.addEventListener('pointerdown', track);
+  }
   launch.onclick = () => {
     document.body.append(panel);
+    if (activity && lastPanel !== activity) {
+      const i = lessons.findIndex(item => item.label === activity);
+      if (i >= 0) {
+        lastPanel = activity;
+        select.value = String(i);
+        if (lesson !== lessons[i]) {lesson = lessons[i];step = 0;}
+      }
+    }
     const tool = find('[data-film-stage] [data-fs-panel]:not([hidden])')?.dataset.fsPanel;
     // Follow a change of workbench once, then let the creator browse freely.
     if (tool && lastPanel !== tool) {
@@ -1200,6 +1295,9 @@
       // sample points. Reserve its entire hit target, including the edge.
       for (const el of main.querySelectorAll('.studio-entry a, .studio-entry button, #idea-note, #idea-brief, [data-ch-progress], [data-ch-state], .sc-desk h1, .sc-parts h2, .sc-desk .sc-brief'))
         reserved.push(el.getBoundingClientRect());
+      if (playable) for (const node of playable.querySelectorAll(
+        '.ip-exchange, .ip-quote, .ip-notes, [data-ip-reading], [data-ip-session], [data-ip-line-notice], [data-ip-using], [data-ip-stale], [data-ip-prompt], [data-ip-result]'))
+        reserved.push(node.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();
         if (reserved.some(rect => rect.left < box.right && rect.right > box.left &&
@@ -1259,6 +1357,8 @@
   for (const node of main.querySelectorAll('.stage-monitor, [data-story-run], [data-path-form], [data-transition]')) games.observe(node);
   for (const player of main.querySelectorAll('[data-three-films] :is(video, #decision, #picture-text), .ms video, [data-held-frame], [data-chapter-cut] .ms-screening')) games.observe(player);
   for (const node of main.querySelectorAll('iframe, .lc-motion, .lc-queue, .sj [data-trim], .sj [data-study], .mg [data-mg-stage], .mg [data-mg-print], [data-direct], [data-closeup], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .ed-save, .ed [data-pauses], .ed [data-channels], .ed [data-labels], [data-edit-decision], .ct-stage, .ct-result, [data-ct-cards], .cf-desk, .cf-inbox, [data-cf-status]')) games.observe(node);
+  if (playable) for (const node of playable.querySelectorAll('.ip-exchange, [data-ip-reads], [data-ip-notes], [data-ip-result]'))
+    games.observe(node);
   new MutationObserver(changes => {
     let changed = false;
     for (const change of changes) for (const child of [...change.removedNodes, ...change.addedNodes]) {

@@ -21,8 +21,14 @@ function guideTeam({people,jobs,checks},base,study){
     row.name=plain(row.title);
     row.bag=' '+plain(row.title+' '+row.other+' '+row.group)+' ';
   }
-  function context(){
+  function context(topic){
     const at=selector=>!!main.querySelector(selector);
+    if(at('[data-ip-editor]')){
+      if(topic==='Hear both characters speak')return ['@voice-specialist','@dialogue-performance-director','dubbing'];
+      if(topic==='Give a character a memory')return ['@npc-behavior-engineer','@dialogue-specialist','characters'];
+      if(topic==='Save and share a playable movie')return ['@playability-specialist','@producer-coordinator','takeover'];
+      return ['@playable-film-assembly-specialist','@gameplay-designer','takeover'];
+    }
     if(at('[data-card-deck],#promo-form,[data-shared-trailer]'))return ['@store-copywriter','@trailer-and-shorts-producer','trailer'];
     if(at('[data-shot-design][open],[data-ls-camera-team]'))return ['@cinematographer','@blender-camera-and-shots-specialist','flyover'];
     if(at('[data-landscape]'))return ['@terrain-generation-specialist','@weather-systems-specialist','habitat'];
@@ -59,7 +65,7 @@ function guideTeam({people,jobs,checks},base,study){
     return [];
   }
   function rank(question,title,topic){
-    const words=terms(question),name=plain(question),hints=terms(title+' '+topic),related=context();
+    const words=terms(question),name=plain(question),hints=terms(title+' '+topic),related=context(topic);
     const timing=/\b(?:lip ?sync|viseme|phoneme)s?\b/u.test(name)||
       (/\b(?:mouth|lips?)\b/u.test(name)&&/\b(?:moves?|timing|early|late|before|after|sound|voice|speech|match|line|audio)\b/u.test(name));
     const score=(row,word)=>row.name.split(' ').includes(word)?10:row.bag.includes(' '+word+' ')?4:
@@ -84,10 +90,12 @@ function guideTeam({people,jobs,checks},base,study){
     study(panel);
     const spot=node('section');
     spot.hidden=true;spot.className='gb-moment';
-    wrap.before(spot);
+    const inside=!!main.querySelector('[data-ip-editor]');
+    if(inside)panel.querySelector('.gb-ask').after(spot);
+    else wrap.before(spot);
     function recommend(cue){
       const person=index.get('@'+cue?.role);
-      if(!person)return;
+      if(!person||inside&&!cue.trial)return;
       const mark=node('strong',cue.mark);
       const ask=node('button','Draft with '+person.title);
       ask.type='button';
@@ -184,7 +192,14 @@ function guideTeam({people,jobs,checks},base,study){
       purpose.hidden=purpose.disabled=!!target.crew;
       if(!edited)question.value=starter();
       count();
-      chosen.textContent=target.group+' · '+target.check;
+      const sceneChecks=inside&&{
+        '@npc-behavior-engineer':'Try leaving with and without a promise. Compare which paths are available on return.',
+        '@dialogue-specialist':'Read the return without the buttons. Can you tell whose situation changed?',
+        '@playable-film-assembly-specialist':'Check the last frame of the opening, first input and both exits with and without Skip.',
+        '@voice-specialist':'Listen to each speaker. Check whether a quick reply cuts off an important word.',
+        '@playability-specialist':'Try the same path without the opening. Can a first-time player explain the cost?'
+      };
+      chosen.textContent=target.group+' · '+(sceneChecks?.[target.key]??target.check);
     }
     function options(keep,last=select.value){
 

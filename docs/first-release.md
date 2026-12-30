@@ -437,6 +437,14 @@ A scene holds 1–12 shots at 24 fps, 3–240 frames each, up to 24 seconds tota
 
 On a host with movie rendering enabled, render a private MP4. **Start rough cut** creates one editable clip per camera shot using cumulative boundaries. Each clip includes the rendered dialogue. Add captions, music or effects there. **Source scene** returns to the saved cameras and exact takes. Save another version to keep the earlier edit. You can make a film without a game.
 
+### Learn while testing a playable film
+
+Open **Guide** in **Make it playable**. Choose a lesson about handing over control, working with the crew or saving a movie. With two performers you can also learn to give the other character a memory and direct their voices. Follow a step to its control, then try the scene.
+
+Watch to the decision, hold reading A in Guide, restart and take control early. Reopen Guide at the same decision. Check what a player would know after either entrance. Make a promise and return to see what the other character remembers. The comparison shows the playtest and relevant settings. It cannot judge the story for you.
+
+Draft a question from the exercise or write your own. Check which specialist will receive it and optionally add settings. The playtest summary leaves out names, lines and recording IDs. A lesson can also help you prepare a film or encounter discussion. Review your brief and the checked lines before inviting anyone. Opening Guide does not send a message or run a mission.
+
 ### Record both performers in one local session
 
 Complete a conversation in **Make it playable → Talk to a character**. Open **Cast recordings → Make a local table read**. Use a host with Kokoro or eSpeak NG, FFmpeg, voice storage and Library storage. Enable Render for the Voice and Narration Specialist in this project. Pick the partner and player voices and their pace. Review the four lines.
