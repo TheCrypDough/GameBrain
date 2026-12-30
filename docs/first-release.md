@@ -5720,11 +5720,25 @@ Already writing? Choose **Studio → Start a book**. Give the project and chapte
 
 Open a UTF-8 `.txt` or `.md` file up to 4 MB in the browser. Markdown stays plain text. Select a passage or add the whole file if it fits. Check the text at the end of your draft. **Undo addition** works until your next edit. The file name and unselected material stay out of the saved draft. Adding text leaves your original file unchanged. For longer works, bring in one chapter at a time with **New chapter**.
 
+### Write a screenplay
+
+Open **Screenplays** from Manuscript, Storyboards, Story lab or the project switcher. Start a film with a title and a scene heading. To work beside a book passage, open **Follow this passage → Write from this passage** on an approved selection. Choose a new script or an existing one. For an existing script, add a new scene or link the current scene. **Insert as action** copies words into the script. The reference alone keeps them beside the page.
+
+Type action normally. Write `@MIRA` on its own line for a speaker, put optional direction in parentheses on the next line, then write the dialogue. Leave a blank line to return to action. Start a transition with `>`. A leading `!` forces an action line. The buttons above the writing area insert examples. Edit those words before choosing your version.
+
+**Preview scene** places the script beside its source. **Read script** displays all scenes in order. Reorder scenes, undo the last removal or keep a different cut with **Save alternative**. Saving a draft keeps the earlier version. If another tab saved first, keep your work as an alternative.
+
+Choose **Use for production** on a saved version, check the source and confirm. This selects the script separately from the book or a playable take. A newer draft leaves that decision in place. If a chapter approval changes, its original passage stays readable. Select a current passage or unlink the scene and save before making a new production choice. **Withdraw** keeps the decision history.
+
+Use **Export** on a saved version to download [Fountain text](https://fountain.io/syntax/) or basic FDX XML with [screenplay elements](https://kb.finaldraft.com/hc/en-us/articles/27646947570196-What-are-script-elements). Studio writes scene headings, action, characters, parentheticals, dialogue and transitions. XML structure was checked against a [sample FDX document](https://github.com/rsdoiel/fdx/blob/main/testdata/sample-01.fdx) and in a browser parser. Opening the file in Final Draft is still unverified. **Print / PDF** prints the formatted pages. Turn off browser headers and footers. Only the script text travels. Direction notes, passage links, chapter text you did not insert and decision history stay private.
+
+The screenplay tables are additive in Studio schema 239. Older Studio software needs its own pre-upgrade backup.
+
 ### Find in this story
 
-Open **Find in this story** from Manuscript, Story lab, a storyboard or the project switcher. Type a word or short phrase such as **bell rope**. Select a source or search all six. Use the result counts to jump straight to chapters, outlines, continuity, story bible, film boards or playable scenes.
+Open **Find in this story** from Manuscript, Story lab, a storyboard or the project switcher. Type a word or short phrase such as **bell rope**. Select a source or search all seven. Use the result counts to jump straight to chapters, outlines, continuity, story bible, screenplays, film boards or playable scenes.
 
-The search reads the current project's saved work each time. It matches literal text without regard to case. It includes the latest drafts, approved chapter sources and selected continuity guidance. Check **Include earlier versions** to trace a detail through old drafts. Use **See all** for more than three hits in a source.
+The search reads the current project's saved work each time. It matches literal text without regard to case. It includes the latest drafts, approved chapter sources, production scripts and selected continuity guidance. Check **Include earlier versions** to trace a detail through old drafts. Use **See all** for more than three hits in a source.
 
 Each link opens its saved version in a new tab. A chapter link selects that occurrence, even if the same words appear twice. Check the version and status before relying on it. Finding a line does not approve it. Chat, private notes, decision rationales and hidden character answers stay out of search. It runs locally without sending a question to a model or keeping a second index of your writing.
 

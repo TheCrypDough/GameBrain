@@ -7,7 +7,7 @@ import {kinds,media} from './continuity.mjs';
 // in the original string so repeated words and emoji reopen the correct span.
 export const sources={
   chapter:'Chapters',outline:'Outlines',continuity:'Continuity',
-  bible:'Story bible',film:'Film boards',game:'Playable scenes'
+  bible:'Story bible',script:'Screenplays',film:'Film boards',game:'Playable scenes'
 };
 const sampleSize=3,pageSize=16;
 const reading=['prose','actor','want','pov','voice','turn','bridge','theme','opening','picture','sound',
@@ -70,6 +70,22 @@ function* facts(db,p,history){
     yield {...item,text:r.direction,label:'Direction'};
   }
 }
+function* scripts(db,p,history){
+  const rows=db.prepare(`SELECT r.id,r.title,r.version,s.key,s.heading,s.body,s.position,
+    NOT EXISTS(SELECT 1 FROM screenplay_revision n WHERE n.thread=r.thread AND n.version>r.version) AS latest,
+    EXISTS(SELECT 1 FROM screenplay_decision d WHERE d.revision=r.id AND d.action='use'
+      AND d.rowid=(SELECT max(rowid) FROM screenplay_decision WHERE thread=r.thread)) AS chosen
+    FROM screenplay_revision r JOIN screenplay_scene s ON s.revision=r.id
+    WHERE r.project=? AND (? OR latest OR chosen) ORDER BY r.rowid DESC,s.position`);
+  for(const r of rows.iterate(p,+history)){
+    const href='/manuscript/screenplays?script='+r.id;
+    const item={title:r.title,version:r.version,state:r.chosen?'Production version':r.latest?'Latest draft':'Earlier draft'};
+    if(!r.position)yield {...item,href,text:r.title,label:'Script title'};
+    const hit={...item,href:href+'#scene-'+r.key,label:'Scene '+(r.position+1)};
+    yield {...hit,text:r.heading};
+    yield {...hit,text:r.body};
+  }
+}
 function* films(db,p,history){
   const rows=db.prepare(`SELECT b.id,s.version,s.content,
     NOT EXISTS(SELECT 1 FROM storyboard_version n WHERE n.storyboard_id=b.id AND n.version>s.version) AS latest
@@ -101,7 +117,7 @@ function* scenes(db,p,history){
     }
   }
 }
-const read={chapter:chapters,outline:outlines,continuity:references,bible:facts,film:films,game:scenes};
+const read={chapter:chapters,outline:outlines,continuity:references,bible:facts,script:scripts,film:films,game:scenes};
 
 function fragment({title,version,state,href,text,label,passage},match){
   const start=match.index,end=start+match[0].length;

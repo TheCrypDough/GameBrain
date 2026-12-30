@@ -38,6 +38,7 @@ import { createStoryPaths } from './story-lab/paths.mjs';
 import { locationSchema } from './story-lab/location.mjs';
 import {choiceFilmSchema} from './story-lab/film-choice.mjs';
 import {outlineSchema} from './manuscript/outline-store.mjs';
+import {createScreenplays,screenplaySchema} from './screenplay/store.mjs';
 import {continuitySchema,linkedReviewSchema} from './manuscript/continuity.mjs';
 import { createDirectorMovies } from './director/movie-store.mjs';
 import { directorCues,directorCueSchema } from './director/story-store.mjs';
@@ -393,7 +394,7 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 238;
+export const studioSchemaVersion = 239;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -679,6 +680,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 235) db.exec(outlineSchema);
       if (version <= 236) db.exec(choiceFilmSchema);
       if (version <= 237) db.exec(linkedReviewSchema);
+      if (version <= 238) db.exec(screenplaySchema);
     });
   } catch (error) {
     db.close();
@@ -1360,6 +1362,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     gameDesign,
     storyBible,
     storyLab,
+    screenplays:createScreenplays(db,write,manuscript),
     storyMovies:createStoryMovies(db,write,storyLab,insertRevision,chapterReels,directorMovies),
     storyPaths,
     firstReaders,

@@ -421,6 +421,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./manuscript/beat.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/outline.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/progress.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./screenplay/desk.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/find.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/continuity.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/desk.css', import.meta.url), 'utf8') + '\n' +
@@ -539,6 +540,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'story-lab/first-cut.mjs','story-lab/first-download.mjs','story-lab/film-times.mjs',
   'story-lab/draft-file.mjs','story-lab/compare.mjs','story-lab/movie-client.mjs','story-lab/join-client.mjs','story-lab/cut-client.mjs','story-lab/cut-choice.mjs','story-lab/cut-check.mjs',
   'rooms/story-path.mjs','rooms/story-stage.mjs','rooms/tide-action.mjs','rooms/tide-time.mjs','rooms/tide-vessel.mjs','rooms/visit-input.mjs','rooms/visit-plan.mjs',
+  'screenplay/client.mjs','screenplay/format.mjs',
   'manuscript/beat-client.mjs','manuscript/outline-client.mjs','manuscript/outline-order.mjs',
   'manuscript/continuity-client.mjs','manuscript/writer-client.mjs','manuscript/writer-lines.mjs','manuscript/draft-client.mjs','manuscript/draft-differences.mjs',
   'manuscript/client.mjs','manuscript/file-client.mjs','manuscript/reading-client.mjs','manuscript/crew-guidance.mjs','manuscript/crew-client.mjs','manuscript/preview.mjs',

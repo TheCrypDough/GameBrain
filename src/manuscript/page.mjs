@@ -10,6 +10,7 @@ import {plannedPage} from './beat-page.mjs';
 import {outlinePage} from './outline-page.mjs';
 import {continuityPage} from './continuity-page.mjs';
 import {progressPage} from './progress-page.mjs';
+import {screenplayPage} from '../screenplay/page.mjs';
 import {finderPage} from './find-page.mjs';
 import {chapterMapPage} from './chapter-map-page.mjs';
 import {comparisonPage} from './compare-page.mjs';
@@ -241,6 +242,7 @@ ${e(c.body)}</textarea></label>
 
 export function manuscriptContent(view,e){
   if(view.progress)return progressPage(view,e);
+  if(view.screenplay)return screenplayPage(view,e);
   if(view.finder)return finderPage(view,e);
   if(view.planned)return plannedPage(view,e);
   if(view.outline)return outlinePage(view,e);
@@ -259,7 +261,7 @@ export function manuscriptContent(view,e){
   return `<div class="ms" data-manuscript>
     <nav aria-label="Manuscript navigation"><a href="${root}">← ${e(project.title)}</a>
       <a href="${base}/find" target="_blank" rel="noopener">Find in this story ↗</a>
-      <a href="${root}/production">Production plan</a><a href="${base}/outlines">Outlines</a><a href="${base}/continuity">Continuity</a><a href="${root}/bible">Story bible</a><a href="${root}/story-lab">Story lab</a>
+      <a href="${root}/production">Production plan</a><a href="${base}/screenplays">Screenplays</a><a href="${base}/outlines">Outlines</a><a href="${base}/continuity">Continuity</a><a href="${root}/bible">Story bible</a><a href="${root}/story-lab">Story lab</a>
     </nav>
     <div class="ms-heading"><strong>Manuscript</strong>${contents(view,e)}</div>
     ${view.rule?`<details class="ms-reference" data-plan-rule><summary>${e(view.rule.title)}</summary>

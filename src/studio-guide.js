@@ -428,6 +428,11 @@
     ['Start with a moment', 'Name what changes. A beat can be an idea or point to a particular chapter version.', '[data-ol-title]'],
     ['Test a reveal', 'Choose what needs to happen first. Move the reveal earlier and check what the audience can know.', '[data-ol-needs]'],
     ['Keep both paths', 'Save this order. From a saved outline, save an alternative and compare the two. This leaves all chapter approvals where they are.', '.ol-save button']]);
+  if (find('[data-screenplay]')) add('Write for the screen', [
+    ['Name the moment', 'Write where we are and the time of day. Try an interior at dusk or an exterior at dawn.', '[data-sc-heading]'],
+    ['Start from action', 'Describe something we can see. For dialogue, type @ and the speaker’s name, then put their words on a new line.', '[data-sc-body]'],
+    ['Read it back', 'Preview this scene, then read the entire script. Private notes and source links stay off the page.', '[data-screenplay] [data-mode=scene]'],
+    ['Keep your version', 'Save a draft or an alternative before choosing a version for production. Your chapter remains intact.', '[data-sc-save], [data-sc-fork]']]);
   if (find('[data-passage-progress]')) add('Follow a passage into production', [
     ['Verify the source', 'Check the chapter version and line. A later draft keeps its own approval. Ask the writing room to work on the selected passage.', '[data-passage-progress] blockquote'],
     ['Try the moment', 'Watch a shot or try a choice. Check the clue again after skipping the opening. The crew links let you review the assignments before sending.', '[data-passage-progress] .pg-jump'],

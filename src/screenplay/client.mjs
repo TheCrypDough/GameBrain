@@ -1,0 +1,295 @@
+import {requestId} from '../studio-request.mjs';
+import {coachMoment} from '../workspace/guide-settings.mjs';
+import {paragraphs,sceneIssue,screenplayLimits} from './format.mjs';
+
+const desk=document.querySelector('[data-screenplay]');
+const {current,source,first,next,choice,url}=JSON.parse(desk.dataset.screenplay);
+const chapterBase=url.slice(0,url.lastIndexOf('/'));
+const get=name=>desk.querySelector('[data-sc-'+name+']');
+const title=get('title'),heading=get('heading'),body=get('body'),notes=get('notes'),jump=get('jump');
+const status=get('status'),paper=get('paper'),decide=get('decide'),save=get('save'),fork=get('fork');
+const modes=[...desk.querySelectorAll('[data-mode]')];
+const pin=link=>link?{decision:link.decision,start:link.start,end:link.end}:null;
+const blank=(link,key=requestId())=>({key,heading:'',body:'',notes:'',source:pin(link)});
+const scenes=current?structuredClone(current.scenes):[blank(source,first)];
+const links=new Map(scenes.map((s,i)=>[s.key,current?current.links[i]:source]));
+let index=Math.max(0,scenes.findIndex(s=>location.hash==='#scene-'+s.key));
+let dirty=false,pending=false,mode='edit',removed,attempt;
+let incoming=!!get('attach');
+const active=()=>scenes[index];
+const label=scene=>scene.heading.trim()||'Untitled scene';
+const wordCount=str=>str.match(/\S+/gu)?.length||0;
+const add=(place,name,text)=>{
+  const node=document.createElement(name);
+  node.textContent=text;
+  place.append(node);
+  return node;
+};
+function message(text,problem=false){
+  status.textContent=text;
+  status.classList.toggle('ms-stale',problem);
+  if(problem)status.scrollIntoView({block:'center'});
+}
+function controls(){
+  get('state').textContent=dirty?'Unsaved changes':current?'Saved v'+current.version:'New script';
+  if(save)save.disabled=pending||incoming;
+  if(fork)fork.disabled=pending||incoming;
+  if(decide)decide.disabled=pending||dirty||incoming;
+  if(get('print'))get('print').disabled=pending||dirty||incoming;
+  get('remove').disabled=scenes.length===1;
+  get('up').disabled=!index;
+  get('down').disabled=index===scenes.length-1;
+  get('add').disabled=scenes.length>=screenplayLimits.scenes;
+  get('restore').hidden=!removed||scenes.length>=screenplayLimits.scenes;
+}
+function edit(){
+  dirty=true;
+  message(current?'Save your changes before choosing a production version. Exports use the saved draft.':'');
+  controls();
+}
+window.addEventListener('pageshow',e=>{
+  if(e.persisted&&desk.inert)location.reload();
+});
+window.addEventListener('beforeunload',e=>{
+  if(!dirty&&!pending)return;
+  e.preventDefault();
+  e.returnValue=true;
+});
+function updateList(){
+  const list=get('scenes');
+  list.replaceChildren();
+  jump.replaceChildren();
+  scenes.forEach((s,i)=>{
+    const name=(i+1)+'. '+label(s);
+    jump.add(new Option(name,String(i)));
+    const item=add(list,'li','');
+    const btn=add(item,'button',name);
+    btn.type='button';
+    btn.dir='auto';
+    btn.onclick=()=>select(i);
+    if(i===index)btn.setAttribute('aria-current','true');
+    if(s.source)btn.title=links.get(s.key)?.changed?'Earlier approval':'Linked to a chapter';
+  });
+  get('total').textContent=scenes.length;
+  jump.value=String(index);
+}
+function renderPaper(all,items=scenes){
+  paper.replaceChildren();
+  const group=all?items:[active()];
+  for(const s of group){
+    const section=add(paper,'section','');
+    section.dir='auto';
+    add(section,'h3',label(s));
+    for(const {type,text} of paragraphs(s.body)){
+      const line=add(section,'p',text);
+      line.className='sc-'+type;
+    }
+  }
+}
+function updateCount(){
+  const counts=mode==='all'?scenes:[active()];
+  const n=counts.reduce((sum,s)=>sum+wordCount(s.body),0);
+  get('count').textContent=(mode==='all'?'Full script':'Scene '+(index+1))+' · '+n+(n===1?' word':' words');
+  get('help').textContent=sceneIssue(active())||'Use @ for dialogue. Add a blank line before the next action.';
+  get('has-note').textContent=notes.value.trim()?'· 1':'';
+}
+function show(nextMode){
+  mode=nextMode;
+  modes.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+  get('editor').hidden=mode!=='edit';
+  paper.hidden=mode==='edit';
+  if(mode!=='edit')renderPaper(mode==='all');
+  get('book').hidden=mode==='all'||!active().source;
+  get('copy').hidden=get('unlink').hidden=mode!=='edit';
+  updateCount();
+}
+function select(i,view=mode==='all'?'scene':mode){
+  index=i;
+  const s=active(),link=links.get(s.key);
+  heading.value=s.heading;
+  body.value=s.body;
+  notes.value=s.notes;
+  get('unlinked').hidden=!!link;
+  if(link){
+    get('chapter').textContent=link.title+' · v'+link.version+' ↗';
+    get('chapter').href=chapterBase+'/'+link.revision+'#words-'+link.start+'-'+link.end;
+    get('words').textContent=link.text;
+    get('stale').hidden=!link.changed;
+    get('follow').href=chapterBase+'/'+link.revision+'/progress?'+new URLSearchParams(s.source);
+  }else{
+    get('chapter').textContent=get('words').textContent='';
+    get('chapter').removeAttribute('href');
+    get('follow').removeAttribute('href');
+  }
+  updateList();
+  show(view);
+  controls();
+}
+function insertScene(link=null){
+  if(scenes.length>=screenplayLimits.scenes)return message('Start another script to add more scenes.',true);
+  const scene=blank(link);
+  scenes.splice(index+1,0,scene);
+  links.set(scene.key,link);
+  select(index+1,'edit');
+  edit();
+  heading.focus();
+  return true;
+}
+function move(offset){
+  const target=index+offset;
+  if(target<0||target>=scenes.length)return;
+  [scenes[index],scenes[target]]=[scenes[target],scenes[index]];
+  select(target);
+  edit();
+}
+function insert(text,selectWord){
+  const a=body.selectionStart,b=body.selectionEnd;
+  const prior=body.value.slice(0,a),rest=body.value.slice(b);
+  const start=prior&&!prior.endsWith('\n\n')?(prior.endsWith('\n')?'\n':'\n\n'):'';
+  const end=rest&&!rest.startsWith('\n\n')?(rest.startsWith('\n')?'\n':'\n\n'):'';
+  const block=start+text+end;
+  if(block.length+prior.length+rest.length>screenplayLimits.body)
+    return message('This insert would exceed the scene limit. Add another scene.',true);
+  body.setRangeText(block,a,b,'end');
+  body.focus();
+  if(selectWord){
+    const from=a+block.indexOf(selectWord);
+    body.setSelectionRange(from,from+selectWord.length);
+  }
+  body.dispatchEvent(new Event('input'));
+}
+
+get('action').onclick=()=>insert('!Action','Action');
+get('dialogue').onclick=()=>insert('@NAME\nDialogue','NAME');
+get('transition').onclick=()=>insert('>CUT TO:','CUT TO:');
+get('copy').onclick=()=>insert(links.get(active().key).text.split('\n').map(line=>line.trim()?'!'+line:'').join('\n'));
+get('unlink').onclick=()=>{
+  active().source=null;
+  links.set(active().key,null);
+  select(index);
+  edit();
+};
+if(incoming){
+  function done(){
+    get('attach').hidden=true;
+    incoming=false;
+    controls();
+  }
+  get('append').onclick=()=>{if(insertScene(source))done()};
+  get('attach-here').onclick=()=>{
+    active().source=pin(source);
+    links.set(active().key,source);
+    select(index,'edit');
+    edit();
+    done();
+    heading.focus();
+  };
+}
+get('open').onclick=()=>location.assign(get('shelf').value);
+jump.onchange=()=>select(Number(jump.value));
+get('add').onclick=()=>insertScene();
+get('up').onclick=()=>move(-1);
+get('down').onclick=()=>move(1);
+get('remove').onclick=()=>{
+  if(scenes.length<2)return;
+  removed={index,scene:scenes.splice(index,1)[0]};
+  select(Math.min(index,scenes.length-1));
+  edit();
+};
+get('undo').onclick=()=>{
+  if(!removed||scenes.length>=screenplayLimits.scenes)return;
+  const {scene,index:target}=removed;
+  removed=null;
+  scenes.splice(target,0,scene);
+  select(target);
+  edit();
+};
+desk.querySelectorAll('[data-sc-go]').forEach(a=>a.onclick=e=>{
+  e.preventDefault();
+  const key=current.scenes[Number(a.dataset.scGo)].key;
+  const target=scenes.findIndex(s=>s.key===key);
+  if(target<0)return message('That scene has been removed from this draft.',true);
+  select(target,'edit');
+  heading.focus();
+});
+modes.forEach(b=>b.onclick=()=>show(b.dataset.mode));
+title.oninput=edit;
+heading.oninput=()=>{
+  active().heading=heading.value;
+  updateList();
+  updateCount();
+  edit();
+};
+body.oninput=()=>{
+  active().body=body.value;
+  updateCount();
+  edit();
+};
+notes.oninput=()=>{
+  active().notes=notes.value;
+  updateCount();
+  edit();
+};
+window.addEventListener('beforeprint',()=>{
+  renderPaper(true,current?.scenes??scenes);
+  paper.hidden=false;
+});
+window.addEventListener('afterprint',()=>show(mode));
+if(get('print'))get('print').onclick=()=>{
+  if(dirty||pending||incoming)return;
+  // Use the same private print view for the browser shortcut.
+  window.print();
+};
+async function send(intent,value){
+  if(pending)return;
+  pending=true;
+  message('Saving…');
+  desk.inert=true;
+  controls();
+  try{
+    const response=await fetch(url,{method:'POST',redirect:'error',headers:{Accept:'application/json'},
+      body:new URLSearchParams({intent,data:JSON.stringify(value)})});
+    const result=await response.json();
+    if(!response.ok||!result.path)throw new Error(result.error||'Reopen this script before saving.');
+    pending=false;
+    dirty=false;
+    if(intent==='decide'){
+      // The query is unchanged. A fragment-only navigation would leave
+      // the old selection and locked controls on screen.
+      history.replaceState(null,'',result.path);
+      location.reload();
+    }else location.assign(result.path+'#scene-'+active().key);
+  }catch(error){
+    pending=false;
+    desk.inert=false;
+    controls();
+    message(error instanceof TypeError||error instanceof SyntaxError?
+      'Could not reach Studio. Keep this tab open and retry. Your edits are still here.':error.message,true);
+  }
+}
+function keep(alternative){
+  if(!title.value.trim()){
+    message('Give this script a title before saving.',true);
+    title.focus();
+    return;
+  }
+  const value={title:title.value,parent:current?.id??null,fork:alternative,scenes};
+  const text=JSON.stringify(value);
+  if(attempt?.text!==text)attempt={text,id:attempt?requestId():next};
+  return send('save',{...value,id:attempt.id});
+}
+if(save)save.onclick=()=>keep(false);
+if(fork)fork.onclick=()=>keep(true);
+if(decide)decide.onclick=()=>{
+  if(!dirty&&!incoming)send('decide',{id:choice,revision:current.id,prior:current.prior,
+    action:current.id===current.chosen?'withdraw':'use'});
+};
+select(index);
+coachMoment(desk,()=>{
+  const elements=paragraphs(active().body);
+  const speakers=elements.filter(x=>x.type==='Character').length;
+  return {role:speakers?'dialogue-specialist':'screenwriter',mark:'Scene '+(index+1)+' · '+speakers+' speeches',
+    hint:speakers?'Read the lines without the character names. Can you tell who is speaking?':'Find the first thing an audience can see. Is it a strong opening image?',
+    question:speakers?'Give me a quick exercise to distinguish the voices in my scene without seeing the script.':
+      'Help me turn an internal thought into visible action. Give me a short exercise without seeing the script.'};
+});
