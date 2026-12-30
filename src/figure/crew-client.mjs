@@ -127,7 +127,11 @@ export function directTeam({root,scope=root,data,saved,offers,refresh,readContro
   }
   const snapshot=()=>({credits:[...chosen.values()],protectedKeys:[...keep]});
   const protect=keys=>{for(const key of keys)keep.add(key);};
-  return {selected,restore,snapshot,protect,changed(tokens,manual=tokens===undefined){
+  return {selected,restore,snapshot,protect,changed(tokens,manual=tokens===undefined,guard){
+    if(guard){
+      if(guard.held)keep.add(guard.key);
+      else keep.delete(guard.key);
+    }
     // A map undo can also restore credits from its local snapshot.
     if(tokens){
       chosen.clear();

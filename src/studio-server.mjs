@@ -496,7 +496,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'figure/stage.mjs','figure/stage-focus.mjs','figure/camera-return.mjs','figure/stage-client.mjs','figure/stage-look-wall.mjs','figure/stage-finish-client.mjs','figure/stage-frame.mjs','figure/stage-blocking.mjs','figure/stage-site.mjs','figure/stage-ground.mjs','figure/stage-landscape.mjs','figure/stage-set.mjs','figure/stage-style.mjs','figure/stage-material.mjs','figure/stage-photo.mjs','figure/stage-model.mjs','figure/stage-model-client.mjs',
   'figure/shot-client.mjs','figure/shot-frame.mjs','figure/shot.mjs',
   'figure/crew-client.mjs','figure/recipe.mjs','figure/poses.mjs','figure/pose-focus.mjs','figure/pose-crew-client.mjs','figure/mesh.mjs','figure/drape.mjs','figure/action.mjs','figure/viewer.mjs','figure/client.mjs',
-  'figure/fitting-sheet.mjs','figure/study-client.mjs','figure/pose-client.mjs',
+  'figure/fitting-sheet.mjs','figure/study-client.mjs','figure/pose-client.mjs','figure/compare-client.mjs',
   'workspace/transfer-review-client.mjs','workspace/step-brief-client.mjs','workspace/step-brief.mjs','workspace/pattern-client.mjs','workspace/check-brief.mjs','workspace/check-client.mjs','workspace/collect-client.mjs','workspace/compare-client.mjs','workspace/producer-client.mjs','workspace/rehearsal-client.mjs','workspace/pulse-client.mjs','workspace/paths.mjs','workspace/screen.mjs','workspace/lineup-client.mjs','workspace/lineup-editors-client.mjs','workspace/order-file.mjs','workspace/draft-round.mjs',
   'workspace/staff-list.mjs','workspace/staff-client.mjs','workspace/studio-call-client.mjs',
   'workspace/lead-reviews-client.mjs','workspace/crew-history-client.mjs',

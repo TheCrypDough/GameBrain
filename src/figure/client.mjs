@@ -1,6 +1,7 @@
 import {requestPose} from './pose-crew-client.mjs';
 import {appliedSettings,canDirect,applyPose} from './pose-focus.mjs';
 import {editPoses} from './pose-client.mjs';
+import {comparePerformances} from './compare-client.mjs';
 import {comparisons} from './study-client.mjs';
 import {directTeam} from './crew-client.mjs';
 import {fittingSheet} from './fitting-sheet.mjs';
@@ -22,40 +23,6 @@ offerSettings(root,()=>[
   ['Wardrobe colors',[data.fabric,data.trim,data.pants].join(' ')],
   ['Light',lights[data.light]]
 ]);
-let pair,onPair=false,makeViewer,other,referenceTime;
-function fitReference(){
-  if(!onPair||!pair)return;
-  other=structuredClone(baseTake);
-  if($('sync').checked){
-    for(const key of ['motion','power','travel','tempo','face','light'])other[key]=data[key];
-    if(data.poses)other.poses=structuredClone(data.poses);
-    else delete other.poses;
-  }
-  pair.build(other);
-  referenceTime=timing(other).seconds;
-  $('left').dataset.acLeft=camera.ink?'ink':other.light;
-}
-function hidePair(){
-  onPair=false;
-  $('stage').classList.remove('ac-split');
-  $('left').hidden=$('right').hidden=$('pair').hidden=true;
-  $('compare-take').setAttribute('aria-pressed','false');
-}
-$('compare-take').onclick=()=>{
-  if(!stage)return;
-  if(onPair){hidePair();show();return;}
-  try{
-    pair??=makeViewer($('reference'));
-    onPair=true;fitReference();
-    $('stage').classList.add('ac-split');
-    $('left').hidden=$('right').hidden=$('pair').hidden=false;
-    $('compare-take').setAttribute('aria-pressed','true');
-    show();
-  }catch{
-    hidePair();show();issue(new Error('A second 3D view is unavailable. Close another preview and retry.'));
-  }
-};
-$('sync').onchange=()=>{fitReference();show();};
 if($('choose'))$('choose').onclick=()=>{
   const tab=root.querySelector('[data-ac-tab="history"]');
   tab.click();
@@ -69,6 +36,44 @@ const travel=()=>!!clock.stride;
 const status=text=>{$('status').textContent=text;};
 const issue=error=>{$('error').textContent=error?.message||'';};
 const ask=requestPose({root,data,studio,previous,request,stop,now:()=>index});
+let makeViewer,beforeSpeed,cursor=0;
+const compare=comparePerformances({$,data,baseTake,camera,issue,make:canvas=>makeViewer(canvas),
+  reset(){
+    const resume=playing;
+    stop();
+    setFrame(Math.min(cursor,span()-1));display();show();
+    if(resume)play();
+  },
+  adopt(tempo){
+    beforeSpeed={tempo:data.tempo,credits:team.selected(),held:team.snapshot?.().protectedKeys.includes('tempo')};
+    setTempo(tempo);
+    $('speed-result').textContent=tempo+'% in draft · Save to keep it.';
+    $('speed-change').hidden=false;
+  }
+});
+function span(){return compare.frames(clock.frames);}
+function setFrame(at){
+  cursor=at;
+  // A key, camera study or frame export always uses the actual right frame.
+  index=Math.min(at,clock.frames-1);
+}
+function setTempo(value,restore){
+  data.tempo=value;
+  control('tempo').value=value;
+  readout(control('tempo'));
+  if(restore)team.changed(restore.credits,false,{key:'tempo',held:restore.held});
+  else team.changed();
+  update('speed-trial');
+}
+$('speed-undo').onclick=()=>{
+  if(!beforeSpeed)return;
+  const previous=beforeSpeed;
+  beforeSpeed=null;
+  $('speed-change').hidden=true;
+  $('pace').value=data.tempo;
+  setTempo(previous.tempo,previous);
+  $('compare-pace').focus({preventScroll:true});
+};
 function describe(key,value){
   if(key.startsWith('pose.'))return value===undefined?'No key':String(value);
   if(key==='travel')return value?'Forward':'In place';
@@ -91,7 +96,7 @@ const team=directTeam({root,data,saved:credits,offers,usable,describe,...(focus&
 }),refresh(){
   if(focus){
     stop();poses.discardHistory(focus.motion);
-    if(canDirect(data,focus))index=focus.frame;
+    if(canDirect(data,focus))setFrame(focus.frame);
   }
   for(const field of root.querySelectorAll('[data-actor]')){
     const key=field.dataset.actor;
@@ -103,7 +108,11 @@ const team=directTeam({root,data,saved:credits,offers,usable,describe,...(focus&
   }
   update('crew');
 }});
-function changed(){
+function changed(speedTrial=false){
+  if(!speedTrial&&beforeSpeed){
+    beforeSpeed=null;
+    $('speed-change').hidden=true;
+  }
   dirty=team.dirty()||JSON.stringify(data)!==JSON.stringify(original);
   ask.show(dirty);
   if(focus){
@@ -135,24 +144,21 @@ function display(){
   $('distance').hidden=!travel();
   $('distance').textContent=data.travel?'Forward travel · '+clock.stride.toFixed(2)+' m per cycle.':'In place · move at '+(clock.stride/clock.seconds).toFixed(2)+' m/s in your game.';
   control('power').closest('label').hidden=['greet','still'].includes(data.motion);
-  $('duration').textContent=clock.seconds.toFixed(2)+' s · '+clock.frames+' frames';
+  $('duration').textContent=(compare.realTime()?'Right · ':'')+clock.seconds.toFixed(2)+' s · '+clock.frames+' frames';
   $('stage').dataset.acStage=camera.ink?'ink':data.light;
   $('focus').setAttribute('aria-pressed',camera.zoom>1.5);
   $('ink').setAttribute('aria-pressed',camera.ink);
-  slider.max=clock.frames;
+  slider.max=span();
 }
 const poses=editPoses({root,data,names:moves,now:()=>({index,frames:clock.frames}),stop,seek,
   refresh:()=>{team.changed();update('poses');}});
 function show(){
   ask.show(dirty);
   poses.display();
-  slider.value=index+1;
-  $('code').textContent=String(index+1).padStart(2,'0')+' / '+clock.frames;
+  slider.value=cursor+1;
+  $('code').textContent=String(cursor+1).padStart(2,'0')+' / '+span();
   stage?.draw(data,{...camera,time:index/24});
-  if(onPair&&pair){
-    $('left').dataset.acLeft=camera.ink?'ink':other.light;
-    pair.draw(other,{...camera,time:index/clock.frames*referenceTime});
-  }
+  compare.show(cursor,clock.frames);
 }
 function stop(){
   playing=false;
@@ -161,13 +167,13 @@ function stop(){
 }
 function play(){
   if(!stage)return;
-  const start=performance.now()-1000*index/24;
+  const start=performance.now()-1000*cursor/24;
   playing=true;
   $('play').textContent='Pause';
   function tick(now){
     if(!playing)return;
-    const next=Math.max(0,Math.floor((now-start)*.024))%clock.frames;
-    if(next!==index){index=next;show();}
+    const next=Math.max(0,Math.floor((now-start)*.024))%span();
+    if(next!==cursor){setFrame(next);show();}
     frame=requestAnimationFrame(tick);
   }
   frame=requestAnimationFrame(tick);
@@ -177,11 +183,13 @@ function update(change,reset=false){
   stop();
   const progress=index/clock.frames;
   clock=timing(data);
-  index=reset?0:Math.min(clock.frames-1,Math.round(progress*clock.frames));
-  if(['tempo','power','face','motion','travel','weave','breeze','poses'].includes(change))stage?.retime(data);
+  const retime=['tempo','speed-trial','power','face','motion','travel','weave','breeze','poses'].includes(change);
+  if(retime)stage?.retime(data);
   else if(change!=='light')stage?.build(data);
-  if(onPair)fitReference();
-  changed();display();show();
+  compare.prepare(retime);
+  const preserve=change==='speed-trial'||compare.realTime()&&change!=='crew';
+  setFrame(reset?0:preserve?Math.min(cursor,span()-1):Math.min(clock.frames-1,Math.round(progress*clock.frames)));
+  changed(change==='speed-trial');display();show();
   if(resume)play();
 }
 function view(options){
@@ -195,7 +203,7 @@ function view(options){
 }
 function seek(n){
   stop();
-  index=(n+clock.frames)%clock.frames;
+  setFrame((n+span())%span());
   show();
 }
 
@@ -205,7 +213,7 @@ for(const tab of root.querySelectorAll('[data-ac-tab]'))tab.onclick=()=>{
   if(tab.dataset.acTab==='poses')poses.open();
 };
 if(focus){
-  if(canDirect(data,focus))index=focus.frame;
+  if(canDirect(data,focus))setFrame(focus.frame);
   root.querySelector('[data-pt-return]').onclick=()=>{
     seek(focus.frame);
     canvas.focus({preventScroll:true});
@@ -245,8 +253,8 @@ $('side').onclick=()=>view({yaw:90,pitch:3,zoom:1});
 $('focus').onclick=()=>view({zoom:camera.zoom>1.5?1:2.64});
 $('ink').onclick=()=>view({ink:!camera.ink});
 $('play').onclick=()=>playing?stop():play();
-$('sub').onclick=()=>seek(index-1);
-$('add').onclick=()=>seek(index+1);
+$('sub').onclick=()=>seek(cursor-1);
+$('add').onclick=()=>seek(cursor+1);
 slider.oninput=()=>seek(slider.valueAsNumber-1);
 const tilt=value=>Math.max(-18,Math.min(34,value));
 const turn=value=>value-360*Math.floor((value+180)/360);
@@ -363,7 +371,7 @@ if(more)more.onclick=async()=>{
 
 window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue=true;}});
 window.addEventListener('pageshow',event=>{if(event.persisted&&saving)location.reload();});
-window.addEventListener('pagehide',event=>{stop();if(!event.persisted){pair?.close();stage?.close();}});
+window.addEventListener('pagehide',event=>{stop();if(!event.persisted){compare.close();stage?.close();}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
 ask.restore?.(seek);
 display();show();
@@ -380,5 +388,5 @@ try{
 }catch{
   stage?.close();stage=null;
   $('fallback').textContent='The preview needs WebGL 2. You can still edit, save and export the animated GLB.';
-  for(const key of ['play','still','fit','compare-take'])$(key).disabled=true;
+  for(const key of ['play','still','fit','compare-take','compare-pace'])$(key).disabled=true;
 }

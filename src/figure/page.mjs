@@ -66,7 +66,7 @@ export function actorContent({project,view},e){
           <canvas data-ac-canvas aria-label="Full body character. Drag to orbit, or use the camera controls." tabindex="0"></canvas>
           <div class="ac-reference" data-ac-left hidden>
             <canvas data-ac-reference aria-label="Reference actor at the same point in the gesture"></canvas>
-            <span>${reference?'v'+reference.version:'Opening'}</span>
+            <span data-ac-left-label>${reference?'v'+reference.version:'Opening'}</span>
           </div>
           <span class="ac-result" data-ac-right hidden>Current</span>
           <span class="ac-mark" data-ac-mark></span>
@@ -87,12 +87,27 @@ export function actorContent({project,view},e){
           <span data-ac-duration></span>
           <button data-ac-ink aria-pressed="false">Silhouette</button>
           <button data-ac-compare-take aria-pressed="false">Compare</button>
+          <button data-ac-compare-pace aria-pressed="false">Two speeds</button>
           <button data-ac-still>PNG frame ↓</button>
           ${saved?`<a href="${studio}/${saved.id}/model" data-ac-model="${saved.version}" download>GLB · v${saved.version} ↓</a>`:''}
         </div>
         <div class="ac-pair" data-ac-pair hidden>
           <label><input type="checkbox" data-ac-sync checked> Same motion &amp; light</label>
+          <label data-ac-elapsed-wrap hidden><input type="checkbox" data-ac-elapsed checked> Match seconds</label>
           <span>${reference?`<a href="${studio}/${reference.id}">${e(reference.name)} · v${reference.version}</a>`:'Opening look'} on the left. Orbit the right view to turn both.</span>
+        </div>
+        <div class="ac-speeds" data-ac-two hidden>
+          <label>Left speed <input type="range" min="50" max="150" data-ac-pace>
+            <output data-ac-pace-read></output></label>
+          <div>
+            <button data-ac-pace-85>85%</button><button data-ac-pace-100>100%</button><button data-ac-pace-115>115%</button>
+            <button data-ac-use-pace class="ac-main"></button>
+          </div>
+          <p data-ac-pace-gap></p>
+        </div>
+        <div class="ac-speed-undo" data-ac-speed-change hidden>
+          <span role="status" data-ac-speed-result></span>
+          <button data-ac-speed-undo>Undo speed</button>
         </div>
         <p class="ac-hint" data-ac-export>${saved?'The GLB uses the saved actor and motion. Camera, guides and lighting are preview tools.':'Save a take to download an animated GLB for Blender and game engines.'}</p>
       </section>
