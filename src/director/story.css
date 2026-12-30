@@ -1,0 +1,23 @@
+.dr .dr-connect { margin:.8rem 0 0; border-top:1px solid var(--rule) }
+.dr .dr-connect summary { min-height:44px; align-content:center; cursor:pointer; color:var(--accent) }
+.dr .dr-connect p { font-size:.98rem; line-height:1.55 }
+.dr .dr-connect select { display:block; width:100%; max-width:100%; min-width:0; margin:.5rem 0; text-overflow:ellipsis }
+.dr .dr-connect ul { padding-left:1rem; margin:.6rem 0 }
+.dr .dr-connect li { overflow-wrap:anywhere; margin:.55rem 0 }
+.dr .dr-connect a,.sl-bookmarks a { display:inline-block; min-height:44px; align-content:center }
+.sl .sl-bookmarks a { display:block }
+.sl.sl-linked>h1 { font-size:clamp(2rem,4.6vw,4.5rem); line-height:1.08; margin:.35rem 0 1.2rem; overflow-wrap:anywhere }
+.sl .sl-match .sl-actions>button { min-height:44px }
+.sl .sl-match { display:grid; grid-template-columns:minmax(0,3fr) minmax(16rem,2fr); gap:1.5rem; align-items:start }
+.sl .sl-match>* { min-width:0; overflow-wrap:anywhere }
+.sl .sl-match [hidden],.sl .sl-match [data-begin] { display:none }
+.sl .sl-marker { background:var(--panel); padding:clamp(.8rem,2vw,1.35rem); border:1px solid var(--rule); border-radius:10px }
+.sl .sl-picture { min-height:13rem; border-block:1px solid var(--rule); padding:1rem 0; margin:.9rem 0 1.2rem }
+.sl .sl-picture h2 { font-size:clamp(1.35rem,2.3vw,2rem); margin:.5rem 0 }
+.sl .sl-picture p,.sl .sl-match blockquote { margin:.4rem 0 1rem; font:1.25rem/1.6 Georgia,serif; white-space:pre-wrap; overflow-wrap:anywhere }
+.sl .sl-picture small { color:#a4e7d6; font-size:1rem }
+.sl .sl-marker input { width:100%; min-height:44px; accent-color:var(--accent) }
+.sl .sl-match .sl-actions { margin:.7rem 0 }
+.sl .sl-match .sl-info h2 { margin:.4rem 0 }
+.sl .sl-match [data-link-state] { line-height:1.5 }
+@media(max-width:50rem){.sl .sl-match { grid-template-columns:minmax(0,1fr); gap:.8rem }}

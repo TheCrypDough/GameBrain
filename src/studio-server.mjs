@@ -416,6 +416,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./story-lab/paths.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./story-lab/moment.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./story-lab/first-look.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./director/story.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./director/desk.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/desk.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/draft.css', import.meta.url), 'utf8') + '\n' +
@@ -538,7 +539,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'manuscript/film-client.mjs','manuscript/film.mjs','director/clock.mjs',
   'manuscript/occurrences.mjs','manuscript/rework-client.mjs',
   'manuscript/reel-client.mjs','manuscript/reel-listen.mjs','manuscript/reel-add.mjs','manuscript/reel-view.mjs','manuscript/reel-span.mjs','manuscript/compare-client.mjs','manuscript/compare-movie.mjs',
-  'director/client.mjs',
+  'director/client.mjs','director/story-link.mjs','director/story-player.mjs',
   ...['client','align','map','renderer','radiance','plan','listen'].map(file=>'splats/'+file+'.mjs'),
   ...['client','plan','field','map','view','player','festival','unpack','music'].map(file=>'scout/'+file+'.mjs'),
   ...streetModules.map(file=>'street/'+file), 'street/client.mjs',
@@ -7385,7 +7386,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const board = store.storyboards.page(projectId, boardId, selected);
             const director=store.directorTiming(projectId,board.selected);
             const chapterFilm=store.chapterFilms.origin(projectId,boardId,board.selected.version);
-            if(director?.source||chapterFilm?.frames)response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'");
+            if(director?.source)director.links=store.directorCues.choices(projectId,board.selected,director);
+            if(director?.source||chapterFilm?.frames)response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+              "; script-src 'self'"+(director?.source?"; connect-src 'self'":''));
             return page(response, storyboardPage(project, board, {
               chapterFilm,
               street:store.streetMovies.origin(projectId,boardId),

@@ -172,7 +172,15 @@ if(sound){
 
 const panel=find('#director-timing');
 if(panel){
-  const openTiming=()=>{if(location.hash==='#director-timing')panel.open=true};
+  const openTiming=()=>{
+    if(location.hash==='#director-timing')panel.open=true;
+    const match=/^#director-frame-(0|[1-9][0-9]{0,4})$/u.exec(location.hash);
+    if(match&&Number(match[1])<=last){
+      panel.open=true;
+      seek(Number(match[1]));
+      panel.scrollIntoView({block:'start'});
+    }
+  };
   openTiming();
   addEventListener('hashchange',openTiming);
   panel.addEventListener('toggle',()=>{if(!panel.open)stop(true)});
