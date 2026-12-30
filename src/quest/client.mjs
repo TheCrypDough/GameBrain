@@ -135,7 +135,8 @@ q('test').onclick=()=>{
       point.textContent='Play from decision';
       point.onclick=()=>{
         game.resume(sequence.slice(0,sequence.findIndex(r=>r.key===end)).map(r=>r.key));
-        q('map-view').focus({preventScroll:true});q('map-view').scrollIntoView({block:'center'});
+        const field=q('map-view').hidden?q('journey'):q('map-view');
+        field.focus({preventScroll:true});field.scrollIntoView({block:'center'});
         game.watch();
       };
       box.append(header,body,point);results.append(box);

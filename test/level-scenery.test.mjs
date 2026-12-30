@@ -35,7 +35,14 @@ const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
 test('a saved level becomes a private set and the exact geometry and scene survive a new level version and restore',
   {skip:!browser,timeout:60000},async t=>{
   const tmp=await mkdtemp(join(tmpdir(),'gb-level-scene-'));
-  t.after(()=>rm(tmp,{recursive:true,force:true,maxRetries:5}));
+  let app,shutdown;
+  t.after(async()=>{
+    try{await app?.close();}
+    finally{
+      shutdown?.();
+      await rm(tmp,{recursive:true,force:true,maxRetries:5});
+    }
+  });
   const dir=join(tmp,'home'),archive=join(tmp,'backup'),to=join(tmp,'second');
   await mkdir(dir);
   const storageDirectory=join(dir,'library'),libraryFiles=createLibraryFiles({storageDirectory});
@@ -49,15 +56,15 @@ test('a saved level becomes a private set and the exact geometry and scene survi
   const server=createStudioServer({store:s,accessKey:key,libraryFiles,missionDispatch:false}).listen(0,'127.0.0.1');
   await once(server,'listening');
   const origin='http://127.0.0.1:'+server.address().port;
-  t.after(()=>{if(!closed){server.closeAllConnections();server.close();s.close();}});
+  shutdown=()=>{if(!closed){server.closeAllConnections();server.close();s.close();closed=true;}};
   const create=()=>s.createProject({title:'Private game',creator:'Studio',description:'Internal request',media:'game'});
   const p=create(),q=create();
   const path=origin+'/studio/projects/'+p+'/levels';
   const login=await fetch(origin+'/studio/sign-in',{redirect:'manual',method:'POST',headers:{origin},body:new URLSearchParams({key})});
   const [name,value]=login.headers.get('set-cookie').split(';')[0].split('=');
   const {chromium}=await import('playwright-core');
-  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
-  t.after(()=>app.close());
+  app=await chromium.launch({executablePath:browser,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+
   const page=await app.newPage({acceptDownloads:true,hasTouch:true,viewport:{width:375,height:812}});
   page.setDefaultTimeout(17000);
   const errors=[];
@@ -93,6 +100,7 @@ test('a saved level becomes a private set and the exact geometry and scene survi
   await stage('name').fill('Working scene');
   await stage('save').tap();
   await page.waitForURL(/\/actors\/.+\/stage\//u);
+  await page.locator('[data-film-stage]:not([inert])').waitFor();
   await stage('missing').waitFor({state:'hidden'});
   const url=page.url(),parts=url.split('/'),actor=parts.at(-3),scene=parts.at(-1);
   await stage('tab="model"').tap();
@@ -102,7 +110,9 @@ test('a saved level becomes a private set and the exact geometry and scene survi
   await page.waitForURL(url=>!url.href.includes(id));
   await at('pin').waitFor();
   assert.ok(await at('stage').isHidden());
-  await page.goto(url);await stage('tab="model"').tap();
+  await page.goto(url);
+  await page.locator('[data-film-stage]:not([inert])').waitFor();
+  await stage('tab="model"').tap();
   await stage('missing').waitFor({state:'hidden'});
   assert.equal(await stage('model').inputValue(),set.id);
   assert.equal(new URL(await stage('level').getAttribute('href'),origin).href,link);
@@ -112,7 +122,7 @@ test('a saved level becomes a private set and the exact geometry and scene survi
   assert.deepEqual(await frame.body(),bytes);
   assert.deepEqual(errors,[]);
   await page.close();
-  server.closeAllConnections();server.close();s.close();closed=true;
+  shutdown();
   await backupStudio(dir,archive);
   await restoreStudioBackup(archive,to);
   const copy=openStudio(join(to,'studio.sqlite'));

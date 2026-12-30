@@ -22,7 +22,7 @@ const modules=new Map([
   ['environment/sampler.mjs',new URL('../environment-sampler.mjs',import.meta.url)],
   ['environment-plants.mjs',new URL('../environment-plants.mjs',import.meta.url)],
   ['story-lab/rehearsal.mjs',new URL('../story-lab/rehearsal.mjs',import.meta.url)],
-  ...['offline','track','rules','atlas','play','interlude'].map(name=>
+  ...['offline','track','rules','atlas','play','interlude','roads','journey','terrain','scene'].map(name=>
     ['quest/'+name+'.mjs',new URL('../quest/'+name+'.mjs',import.meta.url)]),
   ...['offline','track','play','walk','map','scene'].map(name=>
     ['voxel/'+name+'.mjs',new URL('../voxel/'+name+'.mjs',import.meta.url)]),

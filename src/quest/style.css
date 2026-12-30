@@ -4,6 +4,29 @@
 .lv-portable:has(.qr) {max-width:960px;margin:0 auto 28px}
 .qr-world, .qr-tools {min-width:0}
 .qr .qr-world canvas {display:block;width:100%;height:auto;background:#35564a;cursor:pointer;border-radius:12px;touch-action:manipulation}
+.qr .qr-map-frame {position:relative;isolation:isolate;container-type:inline-size}
+.qr .qr-pins {position:absolute;inset:0;pointer-events:none}
+.qr .qr-pins button {position:absolute;transform:translate(-50%,-50%);pointer-events:auto;display:flex;align-items:center;justify-content:center;gap:5px;
+  min-width:26px;min-height:26px;max-width:12.8%;padding:3px 6px;border:1px solid #c7ffe7;background:#123532;color:#fffbed;
+  border-radius:8px;box-shadow:0 2px 4px #0004;white-space:nowrap;line-height:1.3;font-size:clamp(.78rem,1.6cqw,.95rem);font-weight:600}
+.qr .qr-pins button:hover,.qr .qr-pins button:focus-visible {color:#151b1c;background:#ffcf6a;z-index:2}
+.qr .qr-pins button span {overflow:hidden;text-overflow:ellipsis}
+.qr .qr-pins button b {color:#9de8d2}
+.qr .qr-pins button:is(:hover,:focus-visible) b {color:inherit}
+.qr [data-q-token]::before {content:attr(data-q-token);margin-inline-end:7px;color:#9de8d2}
+@container (max-width:700px) {
+  .qr .qr-pins button {padding:2px}
+  .qr .qr-pins button span {display:none}
+}
+.qr .qr-world canvas[data-q-journey] {touch-action:none;cursor:grab;outline-offset:3px}
+.qr .qr-world canvas[data-q-journey]:active {cursor:grabbing}
+.qr .qr-world canvas[data-q-journey]:focus-visible {outline:2px solid var(--accent)}
+.qr-world .qr-row.qr-views {justify-content:start;gap:6px}
+.qr .qr-views button,.qr .qr-road button {min-height:44px;padding:8px 11px;white-space:normal}
+.qr .qr-road {display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 0 0}
+.qr .qr-road>div {flex:1 1 12rem;min-width:0}
+.qr .qr-road progress {display:block;width:100%;height:10px;margin-top:3px;accent-color:var(--accent)}
+.qr .qr-story [inert] {opacity:.54}
 .qr .qr-world canvas[data-placing] {cursor:crosshair;outline:3px solid var(--accent)}
 .qr .qr-row {display:flex;flex-wrap:wrap;align-items:center;gap:7px 14px}
 .qr-world>.qr-row {justify-content:space-between;margin-bottom:10px;font-size:.95rem;font-weight:650}

@@ -1,3 +1,4 @@
+import {journey} from './journey.mjs';
 import {interlude} from './interlude.mjs';
 import {move,playEvents,screening} from '../levels/film.mjs';
 import {places,purposes,readLevel} from './track.mjs';
@@ -16,9 +17,10 @@ export function questGame(root,data){
       el('line').parentElement.scrollIntoView({block:'nearest'});
     }
   });
+  const trail=journey(el,data,()=>m,key=>press(key,true),()=>busy||screening()||opening.active()||root.inert||!!placing);
   const atChoice=()=>!!data.interlude&&m.here===5&&!!m.route&&!m.end;
   function watch(){
-    if(!busy&&!screening()&&atChoice())opening.start(data);
+    if(!busy&&!screening()&&!trail.moving()&&atChoice())opening.start(data);
   }
   el('watch').onclick=watch;
   const label=(key,value)=>{el(key).textContent=value;};
@@ -54,11 +56,13 @@ export function questGame(root,data){
     el('to').hidden=!el('exits').childElementCount;
     el('restart').disabled=el('back').disabled=!moves.length;
     el('branch').disabled=!m.end;
+    trail.sync(!!placing);
     if(refocus)(el('actions').querySelector(':enabled')??el('exits').firstElementChild??el('branch')).focus({preventScroll:true});
   }
-  function press(key){
-    if(busy||screening()||opening.active())return;
+  function press(key,arrived=false){
+    if(busy||screening()||opening.active()||trail.moving())return;
     if(moves.length>=2048){fail('This playthrough has reached 2,048 turns. Undo a turn or restart.');return;}
+    if(!arrived&&key.startsWith('go')&&trail.travel(Number(key.slice(2))))return;
     skipped=false;m=turn(data,m,key);moves.push(key);fail('');label('message','');paint();
     const travel=key.startsWith('go');
     move(travel?'Travel':key,'Turn '+m.steps);
@@ -116,7 +120,7 @@ export function questGame(root,data){
   el('upload').onchange=async()=>{
     const file=el('upload').files[0];el('upload').value='';
     if(!file||busy||root.inert)return;
-    busy=true;root.inert=true;
+    trail.pause();busy=true;root.inert=true;
     try{
       if(file.size>65536)throw new Error();
       resume(readRun(data,JSON.parse(await file.text())));
@@ -129,5 +133,5 @@ export function questGame(root,data){
     return m.steps?['Playtest','Turn '+m.steps+', '+m.xp+' XP, stock '+m.stock+
       (m.friend?', recruited':'')+(m.key?', tool crafted':'')+(m.finished?', complete':'')]:null;
   }
-  return {revise,resume,position,readout,watch,moves:()=>[...moves],pause:opening.pause};
+  return {revise,resume,position,readout,watch,moves:()=>[...moves],pause(){trail.pause();opening.pause();}};
 }
