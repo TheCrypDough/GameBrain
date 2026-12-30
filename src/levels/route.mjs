@@ -37,6 +37,9 @@ export async function serveLevel([,p,id,action,before],tools){
   if(!id&&!before&&request.method==='GET'&&query.size===1&&query.get('mixes')==='1')
     return reply(response,{catalog:cueChoices(store,p).catalog});
   if(!id&&!before&&query.size===1&&query.has('tryTeams'))return serveRun(p,project,tools);
+  if(!id&&!before&&request.method==='GET'&&query.size===1&&query.has('questStories'))
+    return reply(response,book.stories.choices(p,query.get('questStories')));
+  const decision=query.get('decision');
   const cast=query.get('cast');
   if(!id&&!before&&query.size===1&&(query.has('designer')||query.has('actions')||query.has('morePlayers')||
     workflow!==null&&request.method==='GET'&&store.workflows.open(p,workflow).plan.key==='sprites'))
@@ -45,7 +48,7 @@ export async function serveLevel([,p,id,action,before],tools){
   const move=query.get('move'),rest=query.get('rest');
   const movement=query.size===3&&move!==null&&rest!==null&&drawing!==null;
   if(query.size&&(request.method!=='GET'||id||before||
-    !movement&&(query.size!==1||!pitch&&workflow===null&&drawing===null&&cast===null&&!['stealth','shooter','life','voxel','quest'].includes(genre))))
+    !movement&&(query.size!==1||!pitch&&workflow===null&&drawing===null&&cast===null&&decision===null&&!['stealth','shooter','life','voxel','quest'].includes(genre))))
     throw new StudioError('Start from a supported level, workflow or saved version.');
   if(action==='scenery.glb'||action==='set')return levelModel(p,id,action,tools);
   if(action==='course.zip'){
@@ -60,7 +63,9 @@ export async function serveLevel([,p,id,action,before],tools){
   if(request.method==='GET'){
     if(before)return reply(response,book.page(p,Number(before)));
     const start=pitch?levelStart(store.studioIdea(p),project.media):null;
-    const view=book.view(p,id,workflow,start?.genre??genre??'scroll');
+    const view=book.view(p,id,workflow,decision===null?(start?.genre??genre??'scroll'):'quest');
+    if(decision!==null)view.proposed=book.stories.preview(p,decision);
+    if(view.saved?.scenePin)view.origin=book.stories.origin(p,view.saved.scenePin);
     if(start){view.data=start.data;view.hints=start.labels;}
     if(genreOf(view.data)==='scroll'){
       const first=cast!==null?store.players.open(p,cast).actor:drawing===null?null:readActor(p,'scroll',startingActions(drawing,move,rest),store.cels,store.lightTakes);

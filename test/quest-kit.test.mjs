@@ -14,6 +14,8 @@ import {createStudioServer} from '../src/studio-server.mjs';
 import {initial,pack} from '../src/quest/track.mjs';
 import {replay,readRun,saveRun,actions,moment} from '../src/quest/rules.mjs';
 import {rehearse} from '../src/quest/rehearse.mjs';
+import {questLines} from '../src/quest/story.mjs';
+import {sceneExample} from '../src/story-lab/scene.mjs';
 import {platformHTML} from '../src/levels/route.mjs';
 
 const godot=process.env.GAMEBRAIN_TEST_GODOT;
@@ -74,7 +76,8 @@ test('an RPG kit keeps the branching quest, geometry and dialogue without privat
     {skip:!godot},async()=>{
     const trials=[];
     for(const d of [data,{...data,memory:'Bloom',cost:4,favor:3,yield:1,roads:['01','12','23','34','45','56']},
-      {...data,favor:1,gateXP:3,memory:'Beacon',xpA:8,xpB:4}]){
+      {...data,favor:1,gateXP:3,memory:'Beacon',xpA:8,xpB:4},
+      {...data,...questLines(sceneExample)}]){
       for(const hero of ['maker','envoy'])for(const end of ['first','second']){
         const path=rehearse(d,hero,end,hero==='maker'?'decline':'skip');
         trials.push({quest:pack(d),steps:path.map(({key,after})=>({
@@ -142,6 +145,31 @@ func play() -> void:
     hud.saving = false
     hud.chosen("res://continued.json")
     assert(rules.m.paid and rules.m.xp == 8 and not rules.press("claim"))
+    var cut = data.trials[-1]
+    room.rules = script.new(cut.quest)
+    for row in cut.steps:
+        if row.key == "second":
+            break
+        hud.use(row.key)
+    assert(hud.cut_active)
+    var step = room.rules.m.steps
+    var original_camera = hud.start_camera
+    hud.use("pause")
+    hud._process(99.0)
+    hud.use("second")
+    assert(hud.cut_active and hud.cut_seconds == 0.0 and room.rules.m.end == "")
+    hud.use("skip")
+    assert(not hud.cut_active and room.rules.m.steps == step)
+    assert(hud.story.get_child(2).text.contains(room.rules.d.interlude.reminder))
+    hud.use("replay")
+    hud._process(float(room.rules.d.interlude.reveal)/24.0)
+    assert(hud.cut_clue.visible and hud.cut_line.text == room.rules.d.interlude.line)
+    hud._process(99.0)
+    assert(not hud.cut_active and room.rules.m.steps == step)
+    assert(room.get_node("Camera").position == original_camera)
+    assert(hud.story.get_child(2).text.contains(room.rules.d.interlude.line))
+    hud.use("second")
+    assert(hud.story.get_child(2).text.contains(room.rules.d.interlude.replyB))
     print("Return after reward")
     quit()
 `);

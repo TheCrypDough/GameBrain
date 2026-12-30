@@ -1016,7 +1016,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const cels=projectCels(db,write,project,workflows);
   const pictures=lightTakes(db,write,project,library,workflows);
   const drawingSheets=designSheets(db,write,project,library,looks,workflows);
-  const levels=levelStudio(db,write,project,workflows,insertRevision,cels,pictures);
+  const levels=levelStudio(db,write,project,workflows,insertRevision,cels,pictures,storyLab);
   const players=playerSets(db,write,project,workflows);
   // Each stage direction refers to the exact saved scene that prompted the brief.
   const actors=actorStudio(db,write,project,workflows);

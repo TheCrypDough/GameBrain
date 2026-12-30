@@ -45,8 +45,52 @@ function tools({crew,saved},base,e){
     ${crew&&!crew.runs.length?`<a href="${base}/workspace/${crew.id}#team-work">Check the crew’s proposals →</a>`:''}
   </aside>`;
 }
+function storyPane({origin,proposed},base,e){
+  return `<details class="qr-source" id="quest-opening" data-q-source="${e(JSON.stringify({origin,proposed}))}"${proposed?' open':''}>
+    <summary>Story at <span data-q-tower dir="auto"></span> <span data-q-origin-label></span></summary>
+    <section data-q-active hidden>
+      <h3 data-q-adapted></h3>
+      <p data-q-origin></p>
+      <div class="qr-row">
+        <button data-q-play-cut class="ac-main">Play from the decision site</button>
+        <button data-q-drop>Remove opening &amp; reactions</button>
+      </div>
+      <p>The shortcut plays a route to this site with your maker and replaces the current playtest. Removing the opening leaves your choices, keeper and exit lines in place.</p>
+    </section>
+    <div class="qr-row">
+      <button data-q-find>Browse approved scenes</button>
+      <a href="${base}/story-lab" target="_blank" rel="noopener">Open Story Lab ↗</a>
+      <button data-q-undo-story hidden>Undo scene change</button>
+    </div>
+    <p role="status" data-q-notice></p>
+    <label data-q-picks hidden>Approved take <select data-q-picker></select></label>
+    <section data-q-diff hidden>
+      <h3 data-q-candidate></h3>
+      <p data-q-timing></p>
+      <div data-q-content></div>
+      <label class="qr-check"><input type="checkbox" data-q-offer> Use the opening as the keeper’s offer too</label>
+      <p data-q-offer-line dir="auto"></p>
+      <p>Players get both paths, including the opening, clue and reactions. You can edit the keeper, actions and exit under People &amp; choices. Your notes, scene title, location and review stay in Studio.</p>
+      <div class="qr-row">
+        <button data-q-use class="ac-main">Use these paths</button>
+        <button data-q-cancel>Cancel</button>
+      </div>
+    </section>
+  </details>`;
+}
 export function questPage(view,base,e,portable,files){
   return `<div class="qr">
+    ${portable?'':storyPane(view,base,e)}
+    <dialog data-q-screening aria-label="Before the decision" class="qr-film">
+      <canvas data-q-cut width="1024" height="352" aria-hidden="true"></canvas>
+      <progress data-q-time value="0" max="1" aria-label="Opening progress"></progress>
+      <div class="qr-captions" aria-live="polite">
+        <b data-q-cut-place dir="auto"></b>
+        <p data-q-caption dir="auto"></p>
+        <p data-q-hint dir="auto" hidden></p>
+      </div>
+      <div class="qr-row"><button data-q-pause>Pause</button><button class="ac-main" data-q-skip>Skip to choice</button></div>
+    </dialog>
     <div class="qr-layout">
       <section class="qr-world" aria-label="Play the quest">
         <div class="qr-row"><span data-q-here></span><span data-q-xp></span></div>
@@ -55,6 +99,7 @@ export function questPage(view,base,e,portable,files){
         <section class="qr-story" aria-label="Current encounter">
           <div class="qr-row"><strong data-q-speaker dir="auto"></strong><span data-q-count></span></div>
           <p data-q-line aria-live="polite" dir="auto"></p>
+          <button data-q-watch hidden>Replay opening</button>
           <div class="qr-row" data-q-actions></div>
           <div data-q-to><span class="qr-small">Travel to</span><div class="qr-row" data-q-exits></div></div>
           <p data-q-goal></p>

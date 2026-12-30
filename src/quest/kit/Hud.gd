@@ -112,15 +112,98 @@ func setup(scene: Node) -> void:
     picker.file_selected.connect(chosen)
     add_child(picker)
 
-func display() -> void:
+# A screening never calls rules.press. The camera returns to the exact
+# overview before the player can spend an action or travel again.
+var cut_active := false
+var cut_paused := false
+var cut_seconds := 0.0
+var cut_line: Label
+var cut_clue: Label
+var cut_pause: Button
+var cut_meter: ProgressBar
+var start_size := 0.0
+var start_camera: Vector3
+
+func play_opening() -> void:
     var rules = host.rules
-    var m: Dictionary = rules.m
-    var d: Dictionary = rules.d
-    var available: Dictionary = rules.actions()
+    if cut_active or not rules.d.has("interlude") or not rules.actions().has("first"):
+        return
+    cut_active = true
+    cut_paused = false
+    cut_seconds = 0.0
+    var camera: Camera3D = host.get_node("Camera")
+    start_size = camera.size
+    start_camera = camera.position
+    for tag in labels:
+        tag.visible = false
+    for key in keys:
+        keys[key].disabled = true
+    clear_story()
+    var c: Dictionary = rules.d.interlude
+    caption(story,rules.d.tower,26,MINT)
+    cut_meter = ProgressBar.new()
+    cut_meter.max_value = c.handoff
+    cut_meter.show_percentage = false
+    cut_meter.custom_minimum_size = Vector2(370,7)
+    story.add_child(cut_meter)
+    var skip_button := button(story,"Skip to choice","skip",true)
+    cut_pause = button(story,"Pause","pause")
+    cut_line = caption(story,c.opening,22,INK)
+    cut_clue = caption(story,c.clue,19,AMBER)
+    cut_clue.visible = false
+    message.text = "Watch for the clue. Skipping keeps your turn."
+    skip_button.grab_focus()
+
+func _process(delta: float) -> void:
+    if not cut_active or cut_paused:
+        return
+    var c: Dictionary = host.rules.d.interlude
+    cut_seconds += delta
+    var frame := floori(cut_seconds * 24)
+    if frame >= c.handoff:
+        end_opening(false)
+        return
+    cut_meter.value = frame
+    if frame >= c.reveal:
+        cut_line.text = c.line
+        cut_clue.visible = true
+    var t := smoothstep(0.0,float(c.handoff),float(frame))
+    if steady.button_pressed:
+        t = 0.0
+    var camera: Camera3D = host.get_node("Camera")
+    camera.size = lerpf(start_size,start_size*0.41,t)
+    var center: Vector3 = host.mark(5) - Vector3(1.68,0.08,0.0)
+    camera.position = start_camera + center*t
+
+func end_opening(skipped: bool) -> void:
+    if not cut_active:
+        return
+    cut_active = false
+    var camera: Camera3D = host.get_node("Camera")
+    camera.position = start_camera
+    camera.size = start_size
+    for tag in labels:
+        tag.visible = true
+    for key in keys:
+        keys[key].disabled = false
+    display(skipped)
+    for child in story.get_children():
+        if child is Button:
+            child.grab_focus()
+            break
+
+func clear_story() -> void:
     for child in story.get_children():
         story.remove_child(child)
         child.queue_free()
     scroll.scroll_vertical = 0
+
+func display(skipped := false) -> void:
+    var rules = host.rules
+    var m: Dictionary = rules.m
+    var d: Dictionary = rules.d
+    var available: Dictionary = rules.actions()
+    clear_story()
     for i in range(7):
         var tag: Button = labels[i]
         tag.disabled = not available.has("go"+str(i))
@@ -141,7 +224,7 @@ func display() -> void:
         bag.append("Reward collected")
     stats.text = "   /   ".join(bag)
     message.text = "Choose a highlighted place or use the travel actions." if m.hero != "" and not m.finished else ""
-    var line: Array = rules.dialogue()
+    var line: Array = rules.dialogue(skipped)
     caption(story,"Turn %d    ·    %d XP    /    Pass needs %d" % [m.steps,m.xp,d.gateXP],17,MINT)
     caption(story,line[0],26,INK)
     caption(story,line[1],20,INK)
@@ -149,6 +232,8 @@ func display() -> void:
     for id in available:
         if not id.begins_with("go"):
             choice(available[id],id,true)
+    if available.has("first") and d.has("interlude"):
+        choice("Replay opening","replay",false)
     if m.hero != "" and not m.finished and not available.is_empty():
         caption(story,"Travel to",17,MINT)
         for id in available:
@@ -181,10 +266,19 @@ func choice(text: String,id: String,primary: bool) -> void:
     item.custom_minimum_size.y = maxf(45,lines.size()*26+12)
 
 func use(id: String) -> void:
+    if cut_active:
+        if id == "skip":
+            end_opening(true)
+        elif id == "pause":
+            cut_paused = not cut_paused
+            cut_pause.text = "Continue" if cut_paused else "Pause"
+        return
     if picker.visible:
         return
     var rules = host.rules
     match id:
+        "replay":
+            play_opening()
         "restart":
             host.seek(0)
         "undo":

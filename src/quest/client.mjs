@@ -1,3 +1,4 @@
+import {storyDesk} from './story-client.mjs';
 import {questGame} from './play.mjs';
 import {readLevel,pack,unpack,places,initial,road,problem,options} from './track.mjs';
 import {rehearse} from './rehearse.mjs';
@@ -15,15 +16,18 @@ playSettings(root,data,options,[
 const el=key=>root.querySelector('[data-lv-'+key+']');
 const q=k=>root.querySelector('[data-q-'+k+']');
 const status=el('status'),idle=status.textContent;
-const team=directTeam({root,data,saved:credits,offers,refresh:sync});
+const team=directTeam({root,data,saved:credits,offers,refresh:sync,
+  keepOnOpen:data.interlude?['first','second','aLine','bLine','echoA','echoB']:[]});
+const desk=storyDesk({root,q,data,game,team,sync});
 const original=JSON.stringify(data);
-const dirty=()=>original!==JSON.stringify(data)||team.dirty()||root.matches('[data-sounds-changed],[data-hints-changed]');
+const dirty=()=>original!==JSON.stringify(data)||desk.sourceChanged()||team.dirty()||root.matches('[data-sounds-changed],[data-hints-changed]');
 
 function fail(issue){
   el('error').textContent=issue;
   if(issue)el('error').scrollIntoView({block:'nearest'});
 }
 function state(){
+  desk.update();
   const pending=dirty();
   status.textContent=pending?'Unsaved quest':idle;
   if(el('save'))el('save').disabled=!!previous&&!pending;
@@ -99,6 +103,7 @@ q('test').onclick=()=>{
       point.onclick=()=>{
         game.resume(sequence.slice(0,sequence.findIndex(r=>r.key===end)).map(r=>r.key));
         q('map-view').focus({preventScroll:true});q('map-view').scrollIntoView({block:'center'});
+        game.watch();
       };
       box.append(header,body,point);results.append(box);
     }
@@ -110,8 +115,8 @@ function carry(id){
   if(!moves.length)return;
   try{sessionStorage.setItem(keyFor(id),JSON.stringify({moves,until:Date.now()+120000}));}catch{}
 }
-connectLevel(root,{soundChange:state,data,team,carry,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,pause:game.pause,
-  imported(){team.changed([],true);sync();}
+connectLevel(root,{story:desk.pin,soundChange:state,data,team,carry,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,pause:game.pause,
+  imported(){desk.imported();team.changed([],true);sync();}
 });
 sync();
 if(previous){

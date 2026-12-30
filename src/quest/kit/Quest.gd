@@ -105,6 +105,8 @@ func advance(key: String) -> void:
         if sounds:
             sounds.fire([key])
         refresh(old != rules.m.here and not $HUD/Panel.steady.button_pressed)
+        if key == "go5":
+            $HUD/Panel.play_opening()
 
 func seek(index: int) -> void:
     if sounds:

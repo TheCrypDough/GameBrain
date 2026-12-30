@@ -1,3 +1,4 @@
+import {interlude} from './interlude.mjs';
 import {move,playEvents,screening} from '../levels/film.mjs';
 import {places,purposes,readLevel} from './track.mjs';
 import {actions,begin,turn,moment,objective,replay,saveRun,readRun} from './rules.mjs';
@@ -6,12 +7,26 @@ import {atlas,width,height,tile} from './atlas.mjs';
 export function questGame(root,data){
   const el=k=>root.querySelector('[data-q-'+k+']');
   const canvas=el('map-view'),draw=atlas(canvas);
-  let moves=[],m=begin(),placing=null,busy=false;
+  let moves=[],m=begin(),placing=null,busy=false,skipped=false;
+  const opening=interlude(el,canvas,pass=>{
+    skipped=pass;paint();
+    const first=el('actions').querySelector('button:enabled');
+    if(first){
+      first.focus({preventScroll:true});
+      el('line').parentElement.scrollIntoView({block:'nearest'});
+    }
+  });
+  const atChoice=()=>!!data.interlude&&m.here===5&&!!m.route&&!m.end;
+  function watch(){
+    if(!busy&&!screening()&&atChoice())opening.start(data);
+  }
+  el('watch').onclick=watch;
   const label=(key,value)=>{el(key).textContent=value;};
   const fail=msg=>label('error',msg);
   function paint(){
     draw(data,m,placing?.i??-1);
-    const {speaker,text}=moment(data,m);
+    const {speaker,text}=moment(data,m,skipped);
+    el('watch').hidden=!atChoice();
     label('here',data[places[m.here]]+' · '+purposes[m.here]);
     label('xp',m.xp+' XP · Pass needs '+data.gateXP);
     label('speaker',speaker);
@@ -42,17 +57,20 @@ export function questGame(root,data){
     if(refocus)(el('actions').querySelector(':enabled')??el('exits').firstElementChild??el('branch')).focus({preventScroll:true});
   }
   function press(key){
-    if(busy||screening())return;
+    if(busy||screening()||opening.active())return;
     if(moves.length>=2048){fail('This playthrough has reached 2,048 turns. Undo a turn or restart.');return;}
-    m=turn(data,m,key);moves.push(key);fail('');label('message','');paint();
+    skipped=false;m=turn(data,m,key);moves.push(key);fail('');label('message','');paint();
     const travel=key.startsWith('go');
     move(travel?'Travel':key,'Turn '+m.steps);
     if(!travel)playEvents([key]);
+    else if(key==='go5')watch();
   }
   function resume(next){
+    skipped=false;
     m=replay(data,next);moves=[...next];fail('');label('message','');paint();
   }
   function revise(){
+    skipped=false;
     let i=0,prior=begin();
     for(const key of moves){
       if(!actions(data,prior).some(a=>a.key===key&&!a.blocked))break;
@@ -111,5 +129,5 @@ export function questGame(root,data){
     return m.steps?['Playtest','Turn '+m.steps+', '+m.xp+' XP, stock '+m.stock+
       (m.friend?', recruited':'')+(m.key?', tool crafted':'')+(m.finished?', complete':'')]:null;
   }
-  return {revise,resume,position,readout,moves:()=>[...moves],pause(){}};
+  return {revise,resume,position,readout,watch,moves:()=>[...moves],pause:opening.pause};
 }

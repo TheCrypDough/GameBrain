@@ -21,7 +21,8 @@ const modules=new Map([
     .map(name=>['landscape/'+name+'.mjs',new URL('../landscape/'+name+'.mjs',import.meta.url)]),
   ['environment/sampler.mjs',new URL('../environment-sampler.mjs',import.meta.url)],
   ['environment-plants.mjs',new URL('../environment-plants.mjs',import.meta.url)],
-  ...['offline','track','rules','atlas','play'].map(name=>
+  ['story-lab/rehearsal.mjs',new URL('../story-lab/rehearsal.mjs',import.meta.url)],
+  ...['offline','track','rules','atlas','play','interlude'].map(name=>
     ['quest/'+name+'.mjs',new URL('../quest/'+name+'.mjs',import.meta.url)]),
   ...['offline','track','play','walk','map','scene'].map(name=>
     ['voxel/'+name+'.mjs',new URL('../voxel/'+name+'.mjs',import.meta.url)]),

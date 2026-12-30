@@ -4,9 +4,9 @@ export const names={
   town:['Home',22],mine:['Supply site',22],shop:['Workshop',22],camp:['Ally camp',22],
   vault:['Relic site',22],tower:['Decision site',22],gate:['Exit',22],
   keeper:['Keeper',22],ally:['Ally',22],item:['Relic',24],supply:['Material',18],tool:['Tool',20],
-  maker:['Maker class',18],envoy:['Envoy class',18],first:['First choice',58],second:['Second choice',58],
+  maker:['Maker class',18],envoy:['Envoy class',18],first:['First choice',60],second:['Second choice',60],
   offer:['The offer',178],refusal:['After refusal',154],aLine:['Return after first choice',169],
-  bLine:['Return after second choice',169],echoA:['At the exit · first choice',154],echoB:['At the exit · second choice',154]
+  bLine:['Return after second choice',169],echoA:['At the exit · first choice',220],echoB:['At the exit · second choice',220]
 };
 export const options={
   theme:['Landscape',['Verdant','Harvest','Snow','Neon']],
@@ -62,8 +62,19 @@ export function problem(data){
   }
   return '';
 }
+const cues={opening:130,clue:135,line:160,reminder:160,replyA:200,replyB:200,echo:135};
+function readInterlude(value){
+  if(!sameKeys(value,{...cues,reveal:0,handoff:0}))throw new Error('Check the quest opening.');
+  const out={};
+  for(const [k,max] of Object.entries(cues))out[k]=line(value[k],k,max);
+  const {reveal,handoff}=value;
+  if(!Number.isInteger(reveal)||!Number.isInteger(handoff)||reveal<1||reveal>672||handoff<12||handoff>720||reveal>=handoff)
+    throw new Error('Show the clue before the player decides.');
+  return {...out,reveal,handoff};
+}
 export function readLevel(data){
-  if(!sameKeys(data,initial)||data.genre!=='quest')throw new Error('Check the quest format.');
+  const scene=data&&Object.hasOwn(data,'interlude');
+  if(!sameKeys(data,scene?{...initial,interlude:null}:initial)||data.genre!=='quest')throw new Error('Check the quest format.');
   const out={genre:'quest',title:line(data.title,'title',80)};
   for(const [k,[label,limit]] of Object.entries(names))out[k]=line(data[k],label,limit);
   for(const [k,[label,list]] of Object.entries(options)){
@@ -79,17 +90,21 @@ export function readLevel(data){
     return [...point];
   });
   out.roads=[...data.roads].sort();
+  if(scene)out.interlude=readInterlude(data.interlude);
   const reason=problem(out);
   if(reason)throw new Error(reason);
   return out;
 }
 export const layout=d=>readLevel(d);
+const versionFor=d=>d.interlude||d.first.length>58||d.second.length>58||d.echoA.length>154||d.echoB.length>154?2:1;
 export function pack(data){
   const {title,...level}=readLevel(data);
-  return {format:'gamebrain.quest',version:1,level};
+  return {format:'gamebrain.quest',version:versionFor(level),level};
 }
 export function unpack(raw,title='Branching quest'){
-  if(!sameKeys(raw,{format:'',version:0,level:0})||raw.format!=='gamebrain.quest'||raw.version!==1||
+  if(!sameKeys(raw,{format:'',version:0,level:0})||raw.format!=='gamebrain.quest'||![1,2].includes(raw.version)||
     !raw.level||Object.hasOwn(raw.level,'title'))throw new Error('Choose a GameBrain quest file.');
-  return readLevel({...raw.level,title});
+  const data=readLevel({...raw.level,title});
+  if(versionFor(data)!==raw.version)throw new Error('Check the quest file version.');
+  return data;
 }
