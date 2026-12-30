@@ -1,3 +1,14 @@
+.ms-crew .ms-guides { margin-block:1rem; padding-block:.45rem; border-block:1px solid var(--rule) }
+.ms-crew .ms-guides summary { min-height:44px; align-content:center; cursor:pointer }
+.ms-crew .sc-choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr)); gap:.7rem 1.2rem; margin-bottom:.9rem }
+.ms-crew .sc-choices>div { border-top:1px solid var(--rule); min-width:0 }
+.ms-crew .sc-choices label { display:flex; align-items:center; gap:.7rem; cursor:pointer; overflow-wrap:anywhere; padding:.5rem 0; min-height:44px; margin:0; font-size:1rem }
+.ms-crew .sc-choices small { display:block; color:var(--muted); font-size:.88rem }
+.ms-crew .sc-choices input[type=checkbox] { width:1.3rem; height:1.3rem; min-height:0; flex:none; margin:0; accent-color:var(--source) }
+.ms-crew [data-sc-words],.ms-crew [data-sc-sent] { max-width:62ch; white-space:pre-wrap; overflow-wrap:anywhere }
+.ms-crew :is([data-sc-words],[data-sc-sent]) blockquote { margin:.6rem 0 1.2rem; padding-left:.9rem; border-left:2px solid var(--source); font:1.1rem/1.55 Georgia,serif }
+.ms-crew :is([data-sc-words],[data-sc-sent]) p { margin:.25rem 0 1rem }
+.ms-crew [data-sc-summary] { color:var(--accent) }
 .ms.ct { max-width:75rem; margin-inline:auto; overflow-wrap:anywhere }
 .ms.ct [hidden] { display:none }
 .ct .ct-top { display:flex; align-items:end; justify-content:space-between; flex-wrap:wrap; gap:1.25rem; margin:1.6rem 0 1.9rem }

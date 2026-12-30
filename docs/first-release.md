@@ -5707,11 +5707,19 @@ Choose **Save as**. Two versions of the same chapter can continue its latest dra
 
 Schema 233 adds the source pair and writing note. They stay out of normal chapter text, adaptation prompts and reading copies. The comparison works locally with no model or merge service.
 
+### Bring continuity to a shot or a playable scene
+
+Use **Ask the film crew** on a short or an approved chapter to invite the film team. Choose **Ask the scene crew** on a playable moment or a chapter adaptation for the interactive team. You can start either standalone workflow with a brief.
+
+If the project has matching references, open **Continuity** inside the invitation. The film crew can read Film and Shared entries. The playable crew can read Game and Shared entries, including for its opening and Skip. Book entries stay in the writing room. Choose up to four references and separately check any passage you want to include. **Preview guidance** shows exactly what these selections add to the crew’s existing inputs. It makes no model request. Changing a selection requires a new preview, including in automatic mode.
+
+Each of the six specialists receives the selected material. A later revision to a reference, its source or an earlier linked note can interrupt a handoff. Studio preserves the earlier mission. Revisit **Manuscript → Continuity**, then issue a fresh invitation. The author still decides what to use in the scene.
+
 ### Keep a character and their story consistent
 
 In **Manuscript**, highlight part of a chapter and choose **Keep selected words for continuity**. Or open **Continuity → New** with no passage. Name a character or moment, choose a topic, and describe the constraint in up to 280 characters. A voice reference might say “She measures time in breaths.” A knowledge limit might say “She heard the crash but never saw the driver.” You can keep up to 300 exact source characters and a separate private note. Follow the citation to reopen the same occurrence.
 
-**Save draft** keeps a version for yourself. **Use as guidance** makes that version available for selection. Book and Shared references can go to the writing room. Film and Game references stay here for planning. Saving a revision leaves the current selection in place. Review the two versions and any later links before replacing it. **Withdraw guidance** keeps the history. These decisions leave chapter approvals, the story bible, film cuts and playable editions unchanged.
+**Save draft** keeps a version for yourself. **Use as guidance** makes that version available for selection. Book and Shared references can go to the writing room. Film and Game references can go to their respective [scene crews](#bring-continuity-to-a-shot-or-a-playable-scene). Saving a revision leaves the current selection in place. Review the two versions and any later links before replacing it. **Withdraw guidance** keeps the history. These decisions leave chapter approvals, the story bible, film cuts and playable editions unchanged.
 
 For an ongoing story, start with a motive. Choose **Follow this with a new note** and make a clue. From the clue, choose **Add a payoff**. Each entry can point to one earlier selection in its medium or a shared selection. Find **Clues awaiting payoff** to see active clues without a direct, current payoff. **Check again** finds references affected by a replaced link, changed source approval or newer source draft. Revise the affected references in order, explicitly choosing the new sources. Studio checks the links you created. It cannot infer every consequence of a change in prose.
 

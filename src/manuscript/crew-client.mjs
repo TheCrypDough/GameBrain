@@ -1,3 +1,5 @@
+import {crewGuidance} from './crew-guidance.mjs';
+
 function outcomes(fields){
   const copy={...fields,line:fields.leftValue,reminder:fields.leftValue,clue:fields.rightValue};
   for(const path of ['left','right']){
@@ -51,12 +53,13 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
   let review,active,timer,pending=false,undo,request=panel.dataset.request,sequence=0;
   const tell=text=>{if(note.textContent!==text)note.textContent=text};
   const element=(tag,words)=>{const node=document.createElement(tag);node.textContent=words;return node};
+  const guidance=crewGuidance(panel,project,()=>sync());
   function sync(){
     if(script){
       el('compose').inert=pending;
       form.querySelector('button[type=submit]').disabled=pending;
     }
-    if(ask)ask.disabled=pending||!(desk?desk.value.trim():value('end'))||form.querySelector('button[type=submit]').disabled;
+    if(ask)ask.disabled=pending||!guidance.ready()||!(desk?desk.value.trim():value('end'))||form.querySelector('button[type=submit]').disabled;
     if(listen)listen.disabled=pending;
     const changed=!!review&&!match();
     restore.hidden=!changed||review.stale;
@@ -110,6 +113,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
     desk.addEventListener('input',sync);
     form.addEventListener('deskready',sync);
     form.addEventListener('draftreplacement',()=>{
+      guidance.reset();
       fields.clear();
       undo=null;
       sync();
@@ -117,6 +121,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
   }
   if(!desk)for(const field of notes)field.addEventListener('input',()=>drafts.set(key(),notes.map(f=>f.value)));
   form.addEventListener('passagechange',()=>{
+    guidance.reset();
     const saved=drafts.get(key());
     notes.forEach((f,i)=>{f.value=saved?.[i]??''});
     if(!film&&(keepA.value||keepB.value))keepA.closest('details').open=true;
@@ -346,6 +351,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
     review=data;
     active=data.id;
     const {action,replies,proposal,stale,dispatch}=data;
+    guidance.report(data);
     if(select&&!stale&&!brief){
       if(film&&!edited.has('format')){
         form.elements.namedItem('format').value=data.format;
@@ -386,7 +392,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
       el('turns').replaceChildren();
       el('paths').replaceChildren();
       el('quote').textContent='';
-      tell(desk?'The permissions or evidence changed. The original discussion is in Missions.':
+      tell(data.referenceChanged?'A reference changed. Review the new version in Continuity. The original conversation is in Missions.':desk?'The permissions or evidence changed. The original discussion is in Missions.':
         'The passage, permissions or evidence changed. The original mission is preserved. Reopen the chapter to ask again.');
       return;
     }
@@ -430,6 +436,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
       if(attempt!==sequence)return;
       if(!response.ok){tell(data.error||'Reopen the source to check the crew.');return}
       if(!id){
+        guidance.reset();
         if(desk)saved=words();
         request=data.next;
         panel.dataset.scope=data.scopeId;
@@ -458,6 +465,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
   button.onclick=()=>load(active,{intent:review.action,reviewed:review.reviewed});
   el('retry').onclick=()=>load(active);
   if(ask)ask.onclick=()=>{
+    if(!guidance.ready())return;
     const {scope,mode}=panel.dataset;
     const left=commandA?.value.trim(),right=commandB?.value.trim();
     if(!!left!==!!right){
@@ -473,7 +481,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
       (leftValue?keepB:keepA).focus();
       return;
     }
-    load(null,{requestId:request,scopeId:scope,mode:!scope&&permission?permission.value:mode,receipt,
+    load(null,{...guidance.fields(),requestId:request,scopeId:scope,mode:!scope&&permission?permission.value:mode,receipt,
       ...(develop?.checked&&{approach:'develop'}),
       ...(script?{brief:script.value}:brief?{brief:brief.value,left,right,...(form.elements.namedItem('after')?.value&&{after:value('after')})}:
         {decision:value('decision'),start:value('start'),end:value('end')}),direction:direction.value,
@@ -535,6 +543,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
       const prompt=ending?'Replace the brief, direction and last picture with this ending?':
         script?'Replace the film brief and clear the direction and last picture?':'Replace the brief and clear its actions, direction and outcomes?';
       if(words().some(Boolean)&&!confirm(prompt))return false;
+      guidance.reset();
       desk.value=text;
       if(develop)develop.checked=!!aim;
       desk.rows=text.includes('\n')?8:4;

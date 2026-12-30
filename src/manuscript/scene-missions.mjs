@@ -11,12 +11,13 @@ import {choiceOrigin} from '../story-lab/continuation.mjs';
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const changed=()=>new StudioError('Reopen the source and review the scene crew again.',409);
 const missing=()=>new StudioError('Open the original crew discussion for this passage.',409);
-const goal=({direction,kept,format,brief,commands,approach})=>(format?'Plan three shots for one '+format+' film at 24 fps.':
+const goal=({direction,kept,format,brief,commands,approach,guidance})=>(format?'Plan three shots for one '+format+' film at 24 fps.':
   approach==='develop'?'Develop a new choice and its consequences for film and play.':'Propose one scene for the film and two choices for the game.')+
   (direction?'\nMy direction · '+direction:'')+
   (commands?'\nKeep action A · '+commands.left+'\nKeep action B · '+commands.right:'')+
   (!kept?'':format?'\nKeep final image · '+kept.picture3:'\nKeep outcome A · '+kept.leftValue+'\nKeep outcome B · '+kept.rightValue)+
-  (brief!==undefined?'\nUse this rehearsal brief only. Leave story decisions and drafts intact.':'\nLeave the chapter and story decisions intact.');
+  (guidance?'\nUse the selected continuity references with this '+(brief!==undefined?'brief.':'passage.')+' Leave all source material intact.':
+    brief!==undefined?'\nUse this rehearsal brief only. Leave story decisions and drafts intact.':'\nLeave the chapter and story decisions intact.');
 const members=seats=>seats.map(seat=>({...seat,role:findSpecialist(seat.id)}));
 const playable=members(sceneCrew),linear=members(filmCrew);
 const withSound=members(checkedFilmCrew);
@@ -70,6 +71,16 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
     if(passage.changed||passage.revision!==request.revision)throw changed();
     return passage;
   }
+  function supporting(p,{format,guidance}){
+    if(guidance===undefined)return {words:[],changed:false};
+    if(!guidance||!isDeepStrictEqual(Object.keys(guidance).sort(),['receipt','references']))throw changed();
+    const result=manuscript.continuity.preview(p,format?'film':'game',guidance.references);
+    if(guidance.receipt!==result.receipt)throw changed();
+    return result;
+  }
+  function summary(passage,words){
+    return [passage.text,...words.map(x=>x.topic+' · '+x.name+'\n'+x.guide+(x.passage?'\n'+x.passage:''))].join('\n\n');
+  }
   function checkRequest(p,request){
     const {requestId,scopeId,mode,direction,receipt,kept,format}=request;
     const line=(value,max)=>typeof value==='string'&&value.length<=max&&value.isWellFormed()&&!/[\p{Cc}]/u.test(value);
@@ -89,7 +100,13 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
       ...(request.commands?[request.commands]:[]),...(request.after?[request.after]:[]),
       ...(request.approach?[{approach:request.approach}]:[])]):
       hash(['chapter-scene',p,requestId,scopeId,mode,direction,receipt,request.revision,request.pin,kept,...(format?[format]:[])]);
-    if(!questionRequest(p,requestId)&&receipt!==roster(p,!!format,desk).receipt)throw changed();
+    const previous=questionRequest(p,requestId);
+    if(!previous&&receipt!==roster(p,!!format,desk).receipt)throw changed();
+    if(request.guidance!==undefined){
+      const {changed:stale}=supporting(p,request);
+      if(!previous&&stale)throw changed();
+      return hash([signature,request.guidance]);
+    }
     return signature;
   }
   function draft(p,request,initial,validate){
@@ -102,6 +119,7 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
         return old.id;
       }
       const passage=source(p,request);
+      const {words}=supporting(p,request);
       if(db.prepare('SELECT 1 FROM project_brief WHERE project_id=? AND id=?').get(p,requestId))
         throw changed();
       let current=scope(p);
@@ -124,7 +142,9 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
           ...(request.approach&&{approach:request.approach}),
           ...(request.commands&&{commands:request.commands}),...(request.after&&{after:request.after})};
         else input.chapterScene={version:format?2:1,revision:request.revision,pin:request.pin,direction,...(kept&&{kept}),...(format&&{format,compareSound:true})};
-        input.specialistWork.canvasSource={kind:'direct',author:desk?(format?'Film brief':'Rehearsal brief'):'Selected passage',body:passage.text,excerpt:true};
+        if(request.guidance)(input.deskScene??input.chapterScene).guidance=request.guidance;
+        input.specialistWork.canvasSource={kind:'direct',author:desk?(format?'Film brief':'Rehearsal brief'):'Selected passage',
+          body:summary(passage,words),excerpt:true};
         input.canvasQuestion={scopeId:current.id,...(!index&&{requestId,signature,direct:true,recipients:names})};
         const task={roleId:role.id,specialist:role.name,agentId:specialistConsultant.id,action:'plan',instructions:job};
         validate(task,input);
@@ -139,6 +159,8 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
   // the exact approval before every handoff. A desk uses its submitted copy.
   function inspect(p,id,ref,count){
     const passage=source(p,ref);
+    const {words,changed:outdated}=supporting(p,ref);
+    const content=summary(passage,words);
     const rows=tasks(id);
     if(ref.compareSound!==undefined&&(!ref.format||ref.compareSound!==true))throw missing();
     const crew=crewFor(ref.format,ref.compareSound===true);
@@ -150,7 +172,7 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
       const work=input.specialistWork;
       if(!isDeepStrictEqual(ref,reference(input))||row.specialist!==role.name||row.position!==i+1||
         row.agent_id!==specialistConsultant.id||row.action!=='plan'||row.instructions!==job||
-        !input.reviewOnly||work?.roleId!==role.id||work.canvasSource?.body!==passage.text)throw missing();
+        !input.reviewOnly||work?.roleId!==role.id||work.canvasSource?.body!==content)throw missing();
       if(i>=count)continue;
       const data=repairResult(id,row.id,'ollama');
       if(row.run_state!=='completed'||!data?.scenePart||
@@ -160,7 +182,7 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
       if(row.answer!==saved.answer||!isDeepStrictEqual(data.scenePart,saved.data.scenePart))throw missing();
       notes.push(saved.data.scenePart);
     }
-    return notes;
+    return {notes,passage:passage.text,words,outdated};
   }
   function reference(input){
     const ref=input?.deskScene??input?.chapterScene;
@@ -170,8 +192,9 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
   function prepare(p,id,input,position){
     if(scope(p)?.id!==input.canvasQuestion.scopeId)throw changed();
     const ref=reference(input);
-    const notes=inspect(p,id,ref,position-1);
-    return {direction:ref.direction,passage:input.specialistWork.canvasSource.body,notes,...(ref.kept&&{kept:ref.kept}),
+    const {notes,passage,words,outdated}=inspect(p,id,ref,position-1);
+    if(outdated)throw changed();
+    return {direction:ref.direction,passage,notes,...(words.length&&{references:words}),...(ref.kept&&{kept:ref.kept}),
       ...(input.deskScene&&{rehearsal:true}),...(ref.after&&{continuation:true}),
       ...(ref.approach&&{approach:ref.approach}),
       ...(ref.commands&&{commands:ref.commands}),...(ref.format&&{format:ref.format}),...(ref.compareSound&&{compareSound:true})};
@@ -195,7 +218,9 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
     const count=replies.findIndex(r=>r.state!=='completed');
     const n=count<0?replies.length:count;
     try{
-      const notes=inspect(p,id,ref,n);
+      const {notes,words,outdated}=inspect(p,id,ref,n);
+      if(words.length)out.guides=words;
+      if(outdated)return {...out,stale:true,referenceChanged:true};
       for(let i=0;i<n;i++)replies[i].body=detail.tasks[i].answer;
       const action=detail.complete?null:state==='draft'&&current.mode==='mission'?'approve':
         state==='ready'?'pause':state==='paused'?'resume':null;

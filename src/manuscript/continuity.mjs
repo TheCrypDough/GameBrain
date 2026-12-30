@@ -109,13 +109,15 @@ export function createContinuity(db,write,open){
     }
     return {byPick,byThread,checkRow};
   }
-  function eligible(p){
-    return [...state(p).byPick.values()].filter(x=>!x.issue&&['book','all'].includes(x.medium))
-      .map(({pick,kind,name,version,revision})=>({pick,kind:kinds[kind][0],name,version,quoted:Boolean(revision)}));
+  function eligible(p,medium='book'){
+    check(['book','film','game'].includes(medium));
+    return [...state(p).byPick.values()].filter(x=>!x.issue&&[medium,'all'].includes(x.medium))
+      .map(({pick,kind,name,version,revision,medium})=>({pick,kind:kinds[kind][0],name,version,medium,quoted:Boolean(revision)}));
   }
   // Resolve old selections even after withdrawal so archived invitations
   // display exactly what was offered. Only a current selection can dispatch.
-  function packet(p,references){
+  function packet(p,references,medium='book'){
+    check(['book','film','game'].includes(medium));
     check(Array.isArray(references)&&references.length>=1&&references.length<=4,'Choose one to four references.',400);
     const {byPick}=state(p),seen=new Set();
     let changed=false;
@@ -123,7 +125,7 @@ export function createContinuity(db,write,open){
       shape(ref,['pick','quote']);
       check(uuid(ref.pick)&&typeof ref.quote==='boolean');
       const row=pick.get(p,ref.pick);
-      check(row&&!seen.has(row.thread)&&['book','all'].includes(row.medium),'Choose distinct book or shared references.',400);
+      check(row&&!seen.has(row.thread)&&[medium,'all'].includes(row.medium),'Choose distinct '+media[medium]+' or Shared references.',400);
       seen.add(row.thread);
       check(!ref.quote||row.revision,'Choose a reference with a passage.',400);
       const active=byPick.get(ref.pick);
@@ -239,5 +241,11 @@ export function createContinuity(db,write,open){
       return reference;
     });
   }
-  return {save,decide,desk,eligible,packet};
+  function preview(p,medium,references){
+    check(medium==='film'||medium==='game','Choose a film or game crew.',400);
+    const {words,changed}=packet(p,references,medium);
+    const receipt=createHash('sha256').update(JSON.stringify([p,medium,references,words])).digest('hex');
+    return {words,changed,receipt};
+  }
+  return {save,decide,desk,eligible,packet,preview};
 }

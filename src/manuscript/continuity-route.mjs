@@ -12,6 +12,11 @@ export async function serveContinuity(p,project,root,base,tools){
     let input;
     try{input=JSON.parse(data);}catch{invalid();}
     check();
+    if(action==='preview'){
+      const preview=desk.preview(p,input?.medium,input?.references);
+      if(preview.changed)throw new StudioError('The guidance changed. Review it again in Continuity.',409);
+      return reply(response,{words:preview.words,receipt:preview.receipt});
+    }
     const id=action==='draft'?desk.save(p,input):action==='decide'?desk.decide(p,input):invalid();
     return redirect(response,url+'?ref='+id+'#reference');
   }
