@@ -42,6 +42,12 @@
 .qr .qr-reading canvas {width:40%;max-width:136px;margin:0 12px 6px 0}
 .qr .qr-reading strong {color:#a8edcf;font-size:1.06rem}
 .qr .qr-reading p {font:1.09rem/1.45 Georgia,serif;margin:5px 0;color:#fff6df}
+.qr [data-q-read-team] {border-block:1px solid #466255;padding:12px 0;margin-bottom:14px}
+.qr [data-q-read-team] p {line-height:1.45;color:#d5e6df;margin:12px 0 6px}
+.qr [data-q-read-team] button {min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.lv .qr .qr-direct [data-q-read-team] button[aria-pressed="true"] {background:#235043;color:#e1fff0;border-color:#77ddb2}
+.qr [data-q-read-team] [data-q-team-name] {color:#b1f3d5;font-weight:650}
+.qr .qr-reading:has([data-q-proposal]) {outline:1px solid #77ddb2}
 .qr .qr-direct p:last-child {padding-inline-end:50px}
 .qr .qr-direct label {display:block;margin:8px 0}
 .qr .qr-direct :is(textarea,select) {width:100%;max-width:100%;min-width:0}

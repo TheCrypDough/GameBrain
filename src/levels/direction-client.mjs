@@ -1,13 +1,26 @@
 export function directLevel(root,previous,request,pause){
-  const box=root.querySelector('[data-lv-direction]');
+  for(const id of ['lv','rp'])invite(root,previous,request,pause,id);
+}
+function invite(root,previous,request,pause,id){
+  const attr='data-'+id+'-';
+  const box=root.querySelector('['+attr+'direction]');
   if(!box)return;
-  const el=key=>box.querySelector('[data-lv-'+key+']');
-  const brief=el('brief'),fixed=[...box.querySelectorAll('[data-lv-keep]')];
+  const el=key=>box.querySelector('['+attr+key+']');
+  const brief=el('brief'),fixed=[...box.querySelectorAll('['+attr+'keep]')];
   const send=el('prepare'),review=el('review-request'),status=el('invite-message');
   const observation=el('observation').textContent;
   const chosen=()=>fixed.filter(input=>input.checked);
   let pending;
   const compare=el('compare');
+  if(id==='rp'){
+    const jump=root.querySelector('[data-q-invite]');
+    if(jump)jump.onclick=()=>{
+      pause();
+      el('invite').open=true;
+      brief.focus({preventScroll:true});
+      box.scrollIntoView({block:'start'});
+    };
+  }
   if(compare)compare.onclick=()=>{
     const panel=root.querySelector('[data-ac-team]');
     if(!panel)return;
@@ -21,10 +34,10 @@ export function directLevel(root,previous,request,pause){
     const count=chosen().length,space=brief.maxLength-brief.value.length;
     el('count').textContent=space+' characters left';
     el('fixed').textContent=count?count+' fixed. The rest are open to proposals.':'All settings open to proposals.';
-    for(const input of fixed)input.disabled=!input.checked&&count>=Number(box.dataset.lvDirection);
+    for(const input of fixed)input.disabled=!input.checked&&count>=Number(box.getAttribute(attr+'direction'));
     for(const block of box.querySelectorAll('.lv-person')){
-      const n=block.querySelectorAll('[data-lv-keep]:checked').length;
-      block.querySelector('[data-lv-held]').textContent=n?' · '+n+' fixed':'';
+      const n=block.querySelectorAll('['+attr+'keep]:checked').length;
+      block.querySelector('['+attr+'held]').textContent=n?' · '+n+' fixed':'';
     }
     send.disabled=!brief.value.trim();
     review.hidden=true;
@@ -43,7 +56,7 @@ export function directLevel(root,previous,request,pause){
   };
   send.onclick=async()=>{
     if(box.inert||send.disabled)return;
-    const content={brief:brief.value,keep:chosen().map(field=>field.dataset.lvKeep)};
+    const content={...(id==='rp'&&{team:'npcreply'}),brief:brief.value,keep:chosen().map(field=>field.getAttribute(attr+'keep'))};
     const signature=JSON.stringify(content);
     if(pending?.signature!==signature)pending={signature,id:crypto.randomUUID()};
     pause();

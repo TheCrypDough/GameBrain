@@ -227,8 +227,9 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
   function save(p,body,transaction){
     return writePlan(p,body,transaction);
   }
-  function planLevel(p,request,brief,take,passes,fixedChoices){
-    const {key,lead,goal,test,jobs}=workflows.get(take.genre);
+  function planLevel(p,request,brief,take,passes,fixedChoices,team=take.genre){
+    check(team===take.genre||team==='npcreply'&&take.genre==='quest');
+    const {key,lead,goal,test,jobs}=workflows.get(team);
     return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,
       {levelTake:take.id,passes,fixedChoices});
   }

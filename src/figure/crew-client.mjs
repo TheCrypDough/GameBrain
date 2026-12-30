@@ -80,10 +80,7 @@ export function directTeam({root,scope=root,data,saved,offers,refresh,readContro
     history.push({data:structuredClone(data),credits:[...chosen]});
     if(history.length>24)history.shift();
   }
-  panel.addEventListener('click',event=>{
-    const button=event.target.closest('[data-ac-try]');
-    if(!button||button.getAttribute('aria-pressed')==='true')return;
-    const rows=applicable(button);
+  function apply(rows){
     if(!rows.length)return;
     remember();
     for(const row of rows){
@@ -93,6 +90,16 @@ export function directTeam({root,scope=root,data,saved,offers,refresh,readContro
       chosen.set(row.control,row);
     }
     display();refresh();
+  }
+  function tryOne(token){
+    const row=catalog.get(token);
+    if(!row||!offers.includes(row)||chosen.get(row.control)?.token===token||!usable(row,[row]))return;
+    apply([row]);
+  }
+  panel.addEventListener('click',event=>{
+    const button=event.target.closest('[data-ac-try]');
+    if(!button||button.getAttribute('aria-pressed')==='true')return;
+    apply(applicable(button));
   });
   undo.onclick=()=>{
     const before=history.pop();
@@ -127,7 +134,7 @@ export function directTeam({root,scope=root,data,saved,offers,refresh,readContro
   }
   const snapshot=()=>({credits:[...chosen.values()],protectedKeys:[...keep]});
   const protect=keys=>{for(const key of keys)keep.add(key);};
-  return {selected,restore,snapshot,protect,changed(tokens,manual=tokens===undefined,guard){
+  return {selected,restore,snapshot,protect,tryOne,canUndo:()=>history.length>0,undo:undo.onclick,changed(tokens,manual=tokens===undefined,guard){
     if(guard){
       if(guard.held)keep.add(guard.key);
       else keep.delete(guard.key);

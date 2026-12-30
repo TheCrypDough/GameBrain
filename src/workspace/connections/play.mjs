@@ -72,6 +72,18 @@ export const play={
     'playability-specialist':['Design a playtest that can disprove the core assumption.',
       ['gameplay-designer','loop'],['mechanics-designer','edge'],['gdd-specialist','scope']]
   },
+  npcreply:{
+    'dialogue-specialist':['Let the ally answer the same need in a different voice.',
+      ['npc-writer','offer','acceptLine']],
+    'narrative-systems-designer':['Relate both outcomes to the keeper’s original need.',
+      ['npc-writer','offer','routeLine'],['dialogue-specialist','joinedLine']],
+    'facial-animator':['Contrast a refusal with a commitment in the same close-up.',
+      ['npc-writer','offer','refusal','acceptLine']],
+    'character-development-specialist':['Preserve the ally’s point of view under both gift rules.',
+      ['dialogue-specialist','inviteLine','welcomeLine','joinedLine']],
+    'film-director':['Read the two outcomes before choosing the expressions.',
+      ['narrative-systems-designer','aLine','bLine','revisit']]
+  },
   quest:{
     'quest-writer':['Give both routes a cost the player can understand.',
       ['rpg-specialist','cost','favor']],

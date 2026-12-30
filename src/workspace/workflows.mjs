@@ -70,6 +70,19 @@ job('lore','Write','bible','worldbuilding lore history story bible cultures worl
     ['narrative-continuity-specialist','Track what each character can know. Separate proposals from decisions.']
   ]);
 
+job('npcreply','Play','levels','npc dialogue roleplaying game character face replies expression ally keeper after refusing recruitment',
+  'Direct a quest conversation','narrative-worlds-lead',
+  'Write and act nine replies for the keeper and ally in a playable quest.',
+  'Refuse, reconsider and recruit. Compare the keeper’s expression on both returns.',
+  [
+    ['npc-writer','Write the offer, refusal, acceptance and return with the relic.'],
+    ['dialogue-specialist','Give the ally a voice before and after joining.'],
+    ['narrative-systems-designer','Write a different keeper reply for each outcome.'],
+    ['facial-animator','Direct the keeper’s face from offer to decision.'],
+    ['character-development-specialist','Let the ally’s face reveal a change of heart.'],
+    ['film-director','Choose the two return expressions. Explain their subtext.']
+  ]);
+
 job('quest','Play','levels','role playing roleplaying rpg quest mission npc branching choices companions party',
   'Write a branching RPG quest','narrative-worlds-lead',
   'Connect a character’s demand to a decision with a delayed cost.',

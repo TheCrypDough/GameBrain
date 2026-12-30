@@ -8627,3 +8627,80 @@ test('a directed audition passes the acting decision to four specialists and tri
   assert.equal(s.actors.open(p,take).data.fabric,'#076968');
   assert.deepEqual(errors,[]);
 });
+
+test('the conversation team rehearses nine reactions, keeps creator decisions and returns all six people to the same RPG',
+  {timeout:420000},async t=>{
+  const {initial,pack}=await import('../src/quest/track.mjs');
+  const {planTeam}=await import('../src/levels/direction.mjs');
+  const {replies,response}=await import('../src/quest/replies.mjs');
+  const live=!!process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
+  const data={...initial,title:'My hidden place',keeper:'Unshared keeper',ally:'Unshared ally',refusedFace:'hurt',
+    offer:'I have one lantern left. Will you guide the boats or the walkers?'};
+  const brief='A lighthouse keeper has one lantern. First action “Guide the boats”. Second action “Lead the walkers”. The ally used to be a ferryman. Keep his words dry. Let one face contradict the line.';
+  const request={id:randomUUID(),previous:null,copied:null,workflow:null,sources:[],data};
+  const key='npcreply';
+  const {s,p,saved,packets,draft}=await exercise(t,{key,live,ordered:true,limit:6,makeSource(s,p){
+    const level=s.levels.save(p,request);
+    return planTeam(s,p,level.id,{request:randomUUID(),team:key,brief,keep:['offer','refusedFace']});
+  }});
+  for(const item of [data.title,data.keeper,data.ally,data.first,data.second,data.refusal,request.id]){
+    assert.ok(!JSON.stringify({draft,packets}).includes(item));
+  }
+  if(!live){
+    const tasks=packets.filter(r=>r.assignment&&!r.crew&&!r.sources);
+    assert.deepEqual(tasks.map(r=>r.handoff?.read?.length??0),[0,2,3,3,3,3]);
+    assert.equal(tasks[1].handoff.read[0].proposal,data.offer);
+    assert.equal(tasks[5].handoff.read[1].proposal,textFor('bLine'));
+  }
+  const {crew,saved:original}=s.levels.view(p,null,saved.id);
+  assert.equal(original.id,request.id);
+  const people=crew.runs[0].people,items=people.flatMap(person=>person.settings);
+  assert.deepEqual(people.map(r=>r.settings.length),[4,3,2,4,3,2]);
+  assert.deepEqual(items.filter(r=>r.held).map(r=>r.value),[data.offer,'hurt']);
+  const proposed={...data,...Object.fromEntries(items.map(r=>[r.control,r.value]))};
+  for(const cue of Object.keys(replies)){
+    const {key,face,words}=response(proposed,cue);
+    assert.equal(words,items.find(r=>r.control===key).value);
+    assert.equal(face,items.find(r=>r.control===cue+'Face').value);
+  }
+  const tokens=items.map(row=>row.token);
+  const next={...request,id:randomUUID(),previous:request.id,workflow:saved.id,sources:tokens,data:proposed};
+  assert.throws(()=>s.levels.save(p,{...next,data:{...proposed,refusedFace:'grin'}}),{status:409});
+  if(process.env.GAMEBRAIN_TEST_CHROMIUM){
+    const {page,errors}=await visit(t,s,p,saved.id,true);
+    const q=k=>page.locator('[data-q-'+k+']');
+    await page.locator('[data-level-return]').first().tap();
+    await q('direct').locator('summary').tap();
+    await q('cue').selectOption('first');
+    await q('preview-reply').tap();
+    const preview=q('preview-reply');
+    assert.equal(await preview.getAttribute('aria-pressed'),'true');
+    assert.equal(await q('try-name').getAttribute('data-q-proposal'),'');
+    assert.equal(await q('try-line').textContent(),proposed.aLine);
+    assert.equal(await q('spoken').inputValue(),data.aLine);
+    await q('use-line').tap();
+    assert.equal(await q('spoken').inputValue(),proposed.aLine);
+    await q('use-face').tap();
+    assert.equal(await q('expression').inputValue(),proposed.firstFace);
+    assert.equal(await preview.getAttribute('aria-pressed'),'false');
+    await q('undo-reply').tap();
+    assert.equal(await q('expression').inputValue(),'');
+    assert.equal(await q('spoken').inputValue(),proposed.aLine);
+    await q('undo-reply').tap();
+    assert.equal(await q('spoken').inputValue(),data.aLine);
+    await page.locator('[data-lv-compare]').tap();
+    await page.locator('[data-ac-group]').first().tap();
+    assert.match(await page.locator('[data-ac-summary]').innerText(),/18 credited/);
+    assert.equal(await q('spoken').inputValue(),proposed.aLine);
+    assert.equal(await page.evaluate(()=>document.scrollingElement.scrollWidth),375);
+    assert.deepEqual(errors,[]);
+  }
+  const kept=s.levels.save(p,next);
+  assert.equal(kept.credits.length,18);
+  assert.equal(new Set(kept.credits.map(r=>r.task)).size,6);
+  assert.deepEqual(kept.data,proposed);
+  assert.deepEqual(s.levels.open(p,request.id).data,data);
+  for(const hidden of [request.id,saved.id,...tokens,people[5].notes[0].text]){
+    assert.ok(!JSON.stringify(pack(kept.data)).includes(hidden));
+  }
+});

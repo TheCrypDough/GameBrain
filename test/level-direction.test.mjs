@@ -61,6 +61,10 @@ test('every level team uses the exact saved settings and can return after a newe
 test('a level invitation is private, checks origin and reuses a save only with the same assignments',async t=>{
   const {p,store,send,base}=await studio(t);
   const {id}=store.levels.save(p,create(levelKind('scroll').initial));
+  assert.throws(()=>planTeam(store,p,id,{...task(),team:'npcreply'}));
+  const game=store.levels.save(p,create(levelKind('quest').initial));
+  assert.throws(()=>planTeam(store,p,game.id,{...task(),team:'unknown'}));
+  assert.throws(()=>planTeam(store,p,game.id,{...task(['gateXP']),team:'npcreply'}));
   const url=base.replace('story-lab','levels/')+id+'/crew';
   const input={data:JSON.stringify(task(['pace']))};
   assert.equal((await send(url,input,false)).status,401);
@@ -95,6 +99,27 @@ test('choose an observation and two authored decisions on a phone and reopen exa
   const levels=origin+base.replace('story-lab','levels');
   const lv=k=>page.locator('[data-lv-'+k+']');
   await page.goto(levels+'/'+saved.id);
+  const npc=k=>page.locator('[data-rp-'+k+']');
+  await page.locator('[data-q-direct] summary').tap();
+  await page.locator('[data-q-invite]').tap();
+  await npc('brief').waitFor();
+  assert.ok(!((await npc('brief').inputValue()).includes(level.first)));
+  await npc('include').tap();
+  assert.ok((await npc('brief').inputValue()).includes(level.first));
+  await npc('direction').locator('.lv-person summary').first().tap();
+  await npc('keep="refusal"').check();
+  await npc('prepare').tap();
+  await npc('review-request').waitFor();
+  const acting=store.workflows.open(p,(await npc('review-request').getAttribute('href')).split('/').at(-1)).plan;
+  assert.equal(acting.key,'npcreply');
+  assert.equal(acting.levelTake,saved.id);
+  assert.equal(acting.locks[0].value,level.refusal);
+  const prompt=workflowMessage(acting).question;
+  assert.ok(prompt.includes(level.item)&&prompt.includes(level.first)&&prompt.includes(level.second));
+  for(const privateField of [level.tower,level.title,level.aLine,level.echoA,take.id,saved.id]){
+    assert.ok(!prompt.includes(privateField));
+  }
+  assert.equal(store.missions.list(p,10).length,0);
   await lv('invite').locator('summary').first().tap();
   const keep=k=>lv('keep="'+k+'"');
   await page.locator('.lv-person summary').filter({hasText:'Quest Writer'}).tap();
