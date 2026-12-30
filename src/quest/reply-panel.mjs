@@ -33,6 +33,7 @@ export function replyPanel(saved){
         <button type="button" data-q-match hidden>Keep this recording</button>
         <button type="button" data-q-audio>Sound options ↑</button></div>
       <p data-q-dub-hint role="status"></p>
+      <p>Listen to see the mouth follow the recording. Use a clean voice without background sounds.</p>
     </div>
     <p data-q-qualification></p>
     <div class="qr-row">

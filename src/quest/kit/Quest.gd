@@ -179,7 +179,13 @@ func hear(manual := true) -> void:
             return
         sounds.enabled = true
     sounds.stop_line()
-    sounds.fire(["say-" + cue])
+    var event := "say-" + cue
+    sounds.fire([event])
+    var player: AudioStreamPlayer = sounds.active.get(event)
+    var face = $HUD/Panel.portrait
+    if face and player and player.playing:
+        var file: String = sounds.entries[event].file
+        face.speak(player,profile.get("speech",{}).get(file,[]))
 
 func advance(key: String) -> void:
     var old: int = rules.m.here

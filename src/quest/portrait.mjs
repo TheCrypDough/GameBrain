@@ -18,22 +18,31 @@ export function replyPose(figure,face){
 export function portrait(canvas,cast){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let monitor,prior='',frame=0,revision=0,failed=false;
+  let active='',read=null,redraw;
+  const trial=canvas.hasAttribute('data-q-try-face');
+  canvas.closest('[data-lv-game]').addEventListener('gb-quest-voice',({detail})=>{
+    if(detail.preview!==trial||!active||failed||detail.read&&detail.cue!==active)return;
+    read=detail.read;
+    redraw?.();
+  });
+  reduced.addEventListener('change',()=>redraw?.());
   async function show(d,cue,again=false){
     if(failed)return;
+    if(active!==cue){active=cue;read=null;}
     if(!cue){
-      prior='';revision++;cancelAnimationFrame(frame);canvas.hidden=true;
+      prior='';revision++;cancelAnimationFrame(frame);canvas.hidden=true;redraw=null;
       return;
     }
     const {role,face}=response(d,cue);
     const figure=costume(role,cast);
     const key=JSON.stringify([role,face,figure]);
     if(key===prior&&!again)return;
-    prior=key;
+    prior=key;redraw=null;
     const turn=++revision;
     cancelAnimationFrame(frame);
     function fallback(){
       if(turn!==revision)return;
-      failed=true;canvas.hidden=true;monitor?.close();monitor=null;
+      failed=true;redraw=null;read=null;canvas.hidden=true;monitor?.close();monitor=null;
     }
     try{
       if(!monitor){
@@ -46,21 +55,24 @@ export function portrait(canvas,cast){
       const start=performance.now();
       function draw(now){
         if(turn!==revision)return;
-        const time=reduced.matches||face==='still'?peak/24:Math.min(peak/24,(now-start)/1000);
+        const time=reduced.matches||face==='still'?peak/24:Math.min(peak/24,Math.max(0,now-start)/1000);
+        const speaking=read&&!reduced.matches;
+        const jaw=speaking?read()/100:0;
         try{
-          monitor.draw(take,{time,yaw:role==='keeper'?-9:9,pitch:3,zoom:2.5,portrait:true,guides:false},
+          monitor.draw(take,{time,yaw:role==='keeper'?-9:9,pitch:3,zoom:2.5,portrait:true,guides:false,jaw},
             {w:280,h:280},true);
           canvas.hidden=false;
-          if(time<peak/24)frame=requestAnimationFrame(draw);
+          if(time<peak/24||speaking)frame=requestAnimationFrame(draw);
         }catch{fallback();}
       }
       canvas.setAttribute('aria-label',moods[face]);
+      redraw=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(draw);};
       draw(start);
     }catch{fallback();}
   }
   window.addEventListener('pagehide',event=>{
     if(!event.persisted){
-      revision++;cancelAnimationFrame(frame);monitor?.close();monitor=null;
+      revision++;cancelAnimationFrame(frame);monitor?.close();monitor=null;read=null;redraw=null;
     }
   });
   return show;

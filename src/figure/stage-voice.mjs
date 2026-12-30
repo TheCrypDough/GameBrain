@@ -92,6 +92,19 @@ export function analyze(pcm,articulation){
   const speech=speechShapes(open.slice(0,articulation.length),articulation);
   return {count,open,peaks,pcm,speech,articulation};
 }
+// Both film and quest performances use 2,000 samples per picture. A
+// stereo line can be panned or have opposed channels, so measure the
+// stronger signal at each sample instead of cancelling it to mono.
+// Call only after verifying the fixed stereo PCM header and duration.
+export function stereoGaps(bytes){
+  const samples=new Int16Array((bytes.byteLength-44)/4);
+  for(let n=0;n<samples.length;n++){
+    const offset=44+4*n;
+    const a=bytes.getInt16(offset,true),b=bytes.getInt16(offset+2,true);
+    samples[n]=Math.abs(a)>Math.abs(b)?a:b;
+  }
+  return analyze(samples).open;
+}
 export function lengthOf(v,take){
   return Math.max(0,Math.min(576,v.length||576,take.count-v.trim));
 }

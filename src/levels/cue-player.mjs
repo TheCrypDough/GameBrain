@@ -1,3 +1,4 @@
+import {stereoGaps} from '../figure/stage-voice.mjs';
 import {listenForActions} from './film.mjs';
 
 // The project provides verified stereo PCM. Copy samples directly to avoid
@@ -31,17 +32,38 @@ export function actionMonitor(root,load,message){
   let context,master,enabled=false,turn=0,actions=[],timer;
   let lineTurn=0,currentLine=null,sameTurn='';
   const notice=()=>root.dispatchEvent(new Event('gb-sound-state'));
+  const motion=new WeakMap();
+  let reading=null,rehearsal=false;
+  function perform(voice,clip,event,preview){
+    const cue=event.slice(4),frames=motion.get(clip);
+    if(!frames)return;
+    const start=context.currentTime;
+    const read=()=>{
+      const n=Math.floor((context.currentTime-start)*24);
+      return frames[n]??0;
+    };
+    reading={voice,preview};
+    root.dispatchEvent(new CustomEvent('gb-quest-voice',{detail:{preview,cue,read}}));
+  }
+  function release(voice){
+    if(!reading||reading.voice!==voice)return;
+    const {preview}=reading;
+    reading=null;
+    root.dispatchEvent(new CustomEvent('gb-quest-voice',{detail:{preview,read:null}}));
+  }
   function stopLine(){
     lineTurn++;
     if(currentLine){
-      voices.get(currentLine)?.stop();voices.delete(currentLine);
+      const voice=voices.get(currentLine);
+      release(voice);voice?.stop();voices.delete(currentLine);
       currentLine=null;
       endCaption();
     }
   }
   function silence(){
     stopLine();
-    for(const voice of voices.values())voice.stop();
+    for(const voice of voices.values()){release(voice);voice.stop();}
+    rehearsal=false;
     voices.clear();
   }
   const previewButton=get('preview');
@@ -56,19 +78,25 @@ export function actionMonitor(root,load,message){
     power.setAttribute('aria-pressed','false');power.textContent='Action sounds off';notice();
   }
   function endCaption(){clearTimeout(timer);caption.textContent='';}
-  function start(key,clip){
+  function start(key,clip,event=key){
     if(document.hidden)return;
     voices.get(key)?.stop();
     if(voices.size>=4){
       const first=voices.keys().next().value;
-      voices.get(first).stop();voices.delete(first);
+      release(voices.get(first));voices.get(first).stop();voices.delete(first);
     }
     const voice=context.createBufferSource();
     voice.buffer=clip;
     voice.connect(master);
     voices.set(key,voice);
-    voice.onended=()=>{voice.disconnect();if(voices.get(key)===voice){voices.delete(key);if(key==='preview')resetPreview();}};
+    voice.onended=()=>{
+      release(voice);voice.disconnect();
+      if(voices.get(key)!==voice)return;
+      voices.delete(key);
+      if(key==='preview'){resetPreview();rehearsal=false;}
+    };
     voice.start();
+    if(event.startsWith('say-'))perform(voice,clip,event,key==='preview');
   }
   function hear(events){
     const hits=actions.filter(a=>events.includes(a.event));
@@ -93,10 +121,11 @@ export function actionMonitor(root,load,message){
     }
     await context.resume();
   }
-  async function listen(one){
+  async function listen(one,event='preview'){
     if(document.hidden)return;
     if(one!=null&&voices.has('preview')){stop();return;}
     stop();const at=turn,preview=one!=null;
+    rehearsal=preview&&event.startsWith('say-');
     try{
       message('Loading action sounds…');
       await unlock();
@@ -106,10 +135,13 @@ export function actionMonitor(root,load,message){
       for(const id of ids){
         const data=await load(id);
         if(at!==turn)return;
-        ready.set(id,pcm(context,data));
+        const clip=pcm(context,data);
+        if(preview?rehearsal:actions.some(a=>a.clip===id&&a.event.startsWith('say-')))
+          motion.set(clip,stereoGaps(new DataView(data)));
+        ready.set(id,clip);
       }
       message('');
-      if(preview){start('preview',ready.get(one));resetPreview('Stop');return;}
+      if(preview){start('preview',ready.get(one),event);resetPreview('Stop');return;}
       for(const [id,clip] of ready)clips.set(id,clip);
       enabled=true;notice();
       power.textContent='Action sounds on';power.setAttribute('aria-pressed','true');
@@ -141,6 +173,7 @@ export function actionMonitor(root,load,message){
       hear([currentLine]);
     },
     preview:listen,
+    endRehearsal(){if(rehearsal){stop();message('');}},
     assign(rows){
       stop();endCaption();actions=rows;
       get('bar').hidden=!actions.length;

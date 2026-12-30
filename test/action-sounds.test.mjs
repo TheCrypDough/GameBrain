@@ -15,6 +15,7 @@ import {pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 import {buffer} from 'node:stream/consumers';
 import yauzl from 'yauzl';
+import {stereoGaps} from '../src/figure/stage-voice.mjs';
 import {wave,hz} from '../src/sound-edit/mix.mjs';
 import {gameSounds,soundEvents,cueEvents} from '../src/levels/sound-cues.mjs';
 import {levelKind} from '../src/levels/kinds.mjs';
@@ -25,16 +26,17 @@ import {initial,layout} from '../src/levels/track.mjs';
 
 const draft=(data,sounds)=>({id:randomUUID(),workflow:null,previous:null,copied:null,data,sources:[],sounds});
 const create=store=>store.createProject({media:'game',title:'First game',description:'Private world',creator:'Studio'});
-async function setup(t){
+async function setup(t,reading=false){
   const store=openStudio(':memory:'),p=create(store);
   const storageDirectory=await mkdtemp(join(tmpdir(),'gb-action-cue-'));
   t.after(()=>rm(storageDirectory,{recursive:true,force:true,maxRetries:3}));
   t.after(()=>store.close());
   const libraryFiles=createLibraryFiles({storageDirectory});
-  const L=Float32Array.from({length:hz/4},(_,i)=>Math.cos(i/23)*.6*Math.exp(-i/1200));
+  const L=reading?Float32Array.from({length:hz*3},(_,i)=>Math.cos(i/23)*.3):
+    Float32Array.from({length:hz/4},(_,i)=>Math.cos(i/23)*.6*Math.exp(-i/1200));
   const bytes=Buffer.from(wave({L,R:new Float32Array(L.length)}));
   const [mix]=await libraryFiles.retainGeneratedSet([{filename:'sound-edit.wav',bytes}],([file])=>
-    [store.library.saveSoundEdit(p,{title:'Secret room',duration:.25},file)]);
+    [store.library.saveSoundEdit(p,{title:'Secret room',duration:L.length/hz},file)]);
   return {store,storageDirectory,libraryFiles,p,bytes,version:mix.versionId};
 }
 test('only accepted actions reach sound and a second real jump can sound again',t=>{
@@ -398,6 +400,14 @@ func verify() -> void:
     var hud = room.get_node("HUD/Panel")
     hud.use("hear")
     assert(desk.enabled and desk.active["say-refused"].playing and desk.notice.text == "After refusal")
+    assert(hud.portrait.speaker == desk.active["say-refused"])
+    assert(hud.portrait.gaps.size() == 6 and hud.portrait.gaps[0] > 0)
+    assert(hud.portrait.opening.scale.y > 0.02 and hud.portrait.lower.position.y < 0.0)
+    hud.steady.button_pressed = true
+    hud.portrait._process(0.0)
+    assert(is_equal_approx(hud.portrait.opening.scale.y,0.02))
+    assert(hud.portrait.lower.position == Vector3.ZERO)
+    hud.steady.button_pressed = false
     var steps = room.rules.m.steps
     hud.use("hear")
     assert(steps == room.rules.m.steps)
@@ -420,6 +430,23 @@ func verify() -> void:
   });
 });
 
+test('an isolated or opposite channel moves a mouth while pauses and silence stay closed',()=>{
+  const R=Float32Array.from({length:20000},(_,i)=>i>=6000&&i<12000?.34:0);
+  const quiet=new Float32Array(R.length);
+  const frames=(a,b)=>{
+    const bytes=Buffer.from(wave({L:a,R:b}));
+    return stereoGaps(new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength));
+  };
+  const jaw=frames(quiet,R);
+  assert.equal(jaw.length,10);
+  assert.deepEqual(frames(R,quiet),jaw);
+  assert.deepEqual(frames(R,R.map(v=>-v)),jaw);
+  assert.equal(jaw[0],0);
+  assert.ok(jaw[4]>85);
+  assert.equal(jaw.at(-1),0);
+  assert.ok(frames(quiet,quiet).every(v=>v===0));
+});
+
 test('nine reply recordings coexist with eight game effects while sharing the clip budget',async t=>{
   const {store,p,version,libraryFiles}=await setup(t),level=levelKind('quest').initial;
   const effects=soundEvents('quest').slice(0,8);
@@ -438,7 +465,7 @@ test('nine reply recordings coexist with eight game effects while sharing the cl
 
 test('a quest voice stays with its words, waits for the ending and never speaks on rewind',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:55000},async t=>{
-  const {store,p,version,libraryFiles,storageDirectory}=await setup(t),accessKey=randomUUID();
+  const {store,p,version,libraryFiles,storageDirectory}=await setup(t,true),accessKey=randomUUID();
   const server=createStudioServer({store,accessKey,libraryFiles,missionDispatch:false}).listen(0,'127.0.0.1');
   t.after(()=>{server.closeAllConnections();server.close();});
   await once(server,'listening');
@@ -474,11 +501,28 @@ test('a quest voice stays with its words, waits for the ending and never speaks 
   await q('cue').selectOption('refused');
   const original=await q('spoken').inputValue();
   await q('mix').selectOption(version);
+  await q('expression').selectOption('still');
+  await q('try-face').waitFor();
+  const capture=k=>q(k).evaluate(c=>c.toDataURL());
+  const silent=await capture('try-face');
+  assert.ok(silent.length>5000);
+  async function talking(k){
+    await page.waitForFunction(({k,silent})=>document.querySelector('[data-q-'+k+']').toDataURL()!==silent,{k,silent},{timeout:6000});
+  }
+  await q('audition').tap();
+  await talking('try-face');
+  assert.equal(await q('count').innerText(),'Turn 0');
+  await q('audition').tap();
+  await page.waitForFunction(s=>document.querySelector('[data-q-try-face]').toDataURL()===s,silent);
+  await page.evaluate(()=>{window.started=0;});
   assert.equal(await cue('event').inputValue(),'say-refused');
   await act('maker');await act('decline');
   assert.equal(await sounds(),0);
   await q('hear').tap();
   await page.waitForFunction(()=>window.started===1);
+  await talking('face');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.waitForFunction(s=>document.querySelector('[data-q-face]').toDataURL()===s,silent);
   assert.equal(await q('count').innerText(),'Turn 2');
   await act('accept');await q('back').tap();
   assert.equal(await sounds(),1);

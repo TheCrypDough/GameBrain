@@ -100,7 +100,9 @@ export function editSounds(root,changed,game){
     const link=()=>{
       events.value=reply();display();
     };
-    q('cue').addEventListener('change',link);
+    q('cue').addEventListener('change',()=>{monitor.endRehearsal();link();});
+    q('direct').addEventListener('toggle',()=>{if(!q('direct').open)monitor.endRehearsal();});
+    q('preview-reply').addEventListener('click',monitor.endRehearsal);
     q('mix').onchange=()=>{
       const version=q('mix').value;
       link();choice.value=version;commit();
@@ -113,9 +115,10 @@ export function editSounds(root,changed,game){
     };
     q('audition').onclick=()=>{
       link();
-      if(choice.value)void monitor.preview(choice.value);
+      if(choice.value)void monitor.preview(choice.value,reply());
     };
     root.addEventListener('gb-quest-words',()=>{
+      monitor.endRehearsal();
       let dirty=false;
       for(const [event,old] of originals){
         const mismatch=script(event)!==old||!singleLine(game,event.slice(4));

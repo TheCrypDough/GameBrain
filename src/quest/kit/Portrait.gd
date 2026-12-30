@@ -8,6 +8,10 @@ var targets := []
 var elapsed := 0.0
 var steady: CheckBox
 var mood: String
+var opening: Node3D
+var lower: Node3D
+var speaker: AudioStreamPlayer
+var gaps: Array = []
 
 func setup(host: Node, cue: String, reduce: CheckBox) -> void:
     steady = reduce
@@ -35,6 +39,8 @@ func setup(host: Node, cue: String, reduce: CheckBox) -> void:
         hide()
         set_process(false)
         return
+    opening = head.find_child("Mouth",true,false)
+    lower = head.find_child("LowerLip",true,false)
     var bounds := AABB(head.global_position,Vector3.ZERO)
     var weights := {
         "Smile":maxf(amounts[0],0.0),"Frown":maxf(-amounts[0],0.0),
@@ -83,11 +89,29 @@ func light(angles: Vector3, strength: float, color: Color) -> void:
     lamp.light_color = color
     view.add_child(lamp)
 
+# Use the sound player's time. Late frames never make a line run longer.
+func speak(voice: AudioStreamPlayer, frames: Array) -> void:
+    if not opening or not lower or frames.is_empty():
+        return
+    speaker = voice
+    gaps = frames
+    set_process(true)
+    _process(0.0)
+
 func _process(delta: float) -> void:
     elapsed = PEAK if steady.button_pressed else minf(PEAK,elapsed + delta)
     var k := smoothstep(0.0,PEAK,elapsed)
     for target in targets:
         target[0].set_blend_shape_value(target[1],target[2] * k)
+    if speaker:
+        var index := floori(speaker.get_playback_position() * 24.0)
+        var moving := speaker.playing and not steady.button_pressed
+        var v := clampf(float(gaps[index])/100.0,0.0,1.0) if moving and index >= 0 and index < gaps.size() else 0.0
+        opening.scale = Vector3(1.0 - 0.078*v,0.02 + 0.98*v,1.0)
+        lower.position = Vector3(0.0,-0.073*v,-0.009*v)
+        lower.scale = Vector3(1.0 - 0.195*v,1.0,1.0)
+        if not moving:
+            speaker = null
     view.render_target_update_mode = SubViewport.UPDATE_ONCE
-    if elapsed >= PEAK:
+    if elapsed >= PEAK and not speaker:
         set_process(false)

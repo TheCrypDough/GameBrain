@@ -2,6 +2,7 @@ import {StudioError} from '../studio-fields.mjs';
 import {renderGlb} from '../cast/glb-worker.mjs';
 import {roles,costume,outfit} from './costume.mjs';
 import {replies,moods} from './replies.mjs';
+import {stereoGaps} from '../figure/stage-voice.mjs';
 import {faceTarget} from '../figure/stage-acting.mjs';
 import {pack} from './track.mjs';
 import {scenery} from '../levels/scenery.mjs';
@@ -38,6 +39,16 @@ export async function questFiles(take){
     defaultFaces:Object.fromEntries(Object.entries(replies).map(([cue,row])=>[cue,row[3]])),
     expressions:Object.fromEntries(Object.keys(moods).map(key=>[key,key==='still'?[0,0,0]:faceTarget(key)]))
   };
+  // Save the 24 fps jaw curve once per recording, even if an actor uses
+  // it for several moments. Only a game with spoken replies needs this.
+  for(const {event,clip} of take.sounds?.actions??[]){
+    if(!event.startsWith('say-'))continue;
+    const file='cue-'+(clip+1)+'.wav';
+    profile.speech??={};
+    if(profile.speech[file])continue;
+    const bytes=Buffer.from(take.sounds.clips[clip],'base64');
+    profile.speech[file]=stereoGaps(new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength));
+  }
   await models(take.art,assets);
   return {
     path:new URL('./kit/',import.meta.url),
