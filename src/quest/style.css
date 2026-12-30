@@ -158,3 +158,26 @@
 .qr .qr-booth .qr-reading {margin:10px 0;overflow-wrap:anywhere;background:#1d312c}
 .qr .qr-booth .qr-reading canvas {max-width:110px}
 .qr .qr-booth div[hidden] {display:none}
+
+.qr .qr-company {width:min(40rem,96vw);scroll-padding-block:12px 96px}
+.qr .qr-company .qr-cast-nav {border-bottom:1px solid #415e54;padding-block:8px;gap:4px}
+.qr .qr-company .qr-cast-nav button {flex:1}
+.qr .qr-company button[aria-pressed=true] {background:#caeddd;color:#142a23;border-color:#caeddd}
+.qr .qr-company p {font:400 .965rem/1.45 system-ui;color:#c5dfd4;margin:10px 0}
+.qr .qr-company p:empty {display:none}
+.qr .qr-company [data-q-cast-note] {color:#ffe0a1}
+.qr .qr-cast-parts {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:0 16px;margin-bottom:10px}
+.qr .qr-cast-parts>div {min-width:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(8rem,36%);gap:8px;align-items:end}
+.qr .qr-company .qr-cast-parts label {font-size:.87rem;margin:2px 0 6px}
+.qr .qr-company .qr-cast-line {display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;margin:0;padding-block:13px;border-top:1px solid #344e47;cursor:pointer}
+.qr .qr-company .qr-cast-line input {min-width:0;margin:2px 0;height:20px;width:20px;accent-color:#acdcca}
+.qr .qr-cast-line :is(small,em) {display:block;color:#9cd1bb;font:500 .91rem/1.4 system-ui}
+.qr .qr-cast-line em {color:#dccfb1}
+.qr .qr-cast-line span span {display:block;font:400 1.12rem/1.37 Georgia,serif;color:#fff4dc;margin-top:4px}
+.qr .qr-company [data-q-cast-script] {margin-top:10px}
+.qr .qr-cast-audio {display:flex;gap:10px;align-items:center;padding-bottom:12px}
+.qr .qr-cast-audio audio {width:0;min-width:0;flex:1;height:44px}
+.qr .qr-company footer {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px 12px;position:sticky;bottom:calc(-1 * clamp(12px,3vw,22px));z-index:1;color:#f4e7ce;background:#101f1d;border-top:1px solid #66877b;padding:10px 0 clamp(12px,3vw,22px)}
+.qr .qr-company footer button {flex:1}
+.qr .qr-company footer[hidden] {display:none}
+@media(max-width:410px){.qr .qr-company footer small{width:100%}.qr .qr-company .qr-cast-audio button{padding-inline:7px}}

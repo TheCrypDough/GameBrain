@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { required, StudioError } from './studio-fields.mjs';
 import {questReading} from './quest/voice-audition.mjs';
+import {createEnsemble} from './quest/ensemble.mjs';
 import { scriptReading } from './screenplay/dialogue.mjs';
 import { characterReading } from './npc-preview.mjs';
 import { canConsultSpecialists, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
@@ -121,7 +122,7 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
     const { state } = mission(projectId, id);
     const rows = tasks(id);
     const request = JSON.parse(rows[0]?.input ?? 'null')?.voiceAudition;
-    if (!request || request.source || request.dialogue || rows.length !== steps.length) throw new StudioError('Open a saved voice audition.', 404);
+    if (!request || request.source || request.dialogue || request.ensemble || rows.length !== steps.length) throw new StudioError('Open a saved voice audition.', 404);
     const result = { id, request, state, replies: [], takes: {}, failed: rows.some(row => row.run_state === 'failed') };
     if (request.questCue) {
       const source = questReading(db, projectId, request.questCue);
@@ -200,7 +201,8 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
   function prepare(claim, input) {
     const { project_id: projectId, position } = claim;
     const request = input.voiceAudition;
-    authority(projectId, request, !request.source && !request.meeting && !request.dialogue);
+    authority(projectId, request, !request.source && !request.meeting && !request.dialogue && !request.ensemble);
+    if (request.ensemble) return ensemble.verify(projectId, request, claim, input);
     if (request.dialogue) return dialogue.verify(projectId, request, claim, input);
     if (request.meeting) return table.verify(projectId, request, claim, input);
     if (request.scriptCue || request.questCue) checkCharacter(projectId, request);
@@ -240,8 +242,8 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
   }
 
   const batches = { db, write, authority, prior, create, insertTask, startReady, mission, tasks, repairResult };
-  const table = createTableReads(batches), dialogue = createSceneReads(batches);
+  const table = createTableReads(batches), dialogue = createSceneReads(batches), ensemble = createEnsemble(batches);
   const readings = createReadings({ db, write, designs, mission, tasks, select: selection, authority, prior,
     create, insertTask, startReady, repairResult });
-  return { draft, read, recent, prepare, reuse, decide, selectedLine, checkCharacter, readings, table, dialogue, questPick };
+  return { draft, read, recent, prepare, reuse, decide, selectedLine, checkCharacter, readings, table, dialogue, ensemble, questPick };
 }

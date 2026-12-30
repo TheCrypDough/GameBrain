@@ -26,28 +26,33 @@ export function voiceExcerpts(db,write,saveVersion,pinVersion){
       WHERE x.project_id=?`).all(project);
     return new Map(rows.map(({derived,...row})=>[derived,row]));
   }
-  function save(project,{title,take,start,end},snapshot){
-    return write(()=>{
-      const original=take.version_id;
-      const row=db.prepare(`SELECT v.credit,v.rights,v.source FROM project_library_version p
-        JOIN library_version v ON v.id=p.version_id JOIN library_asset a ON a.id=v.asset_id
-        WHERE p.project_id=? AND v.id=? AND v.sha256=? AND a.kind='audio'`).get(project,original,take.sha256);
-      if(!row)throw new StudioError('Restore the pinned voice before saving this selection.',409);
-      const prior=db.prepare(`SELECT v.asset_id AS assetId,v.id AS versionId FROM library_voice_excerpt x
-        JOIN library_version v ON v.id=x.version_id JOIN library_asset a ON v.asset_id=a.id
-        WHERE x.project_id=? AND x.original=? AND x.first_sample=? AND x.after_sample=?
-          AND a.title=? AND v.sha256=? LIMIT 1`).get(project,original,start,end,title,snapshot.sha256);
-      if(prior){
-        pinVersion(project,prior.versionId);
-        return prior;
-      }
-      const label='Voice selection · 48 kHz · '+((end-start)/48000).toFixed(3)+' s';
-      const saved=saveVersion(null,{...row,title,label,tool:'GameBrain · Sound edit',
-        rights:row.rights||'Private voice selection. Check permissions and credit before release.'},snapshot);
-      db.prepare('INSERT INTO library_voice_excerpt VALUES(?,?,?,?,?)').run(saved.versionId,project,original,start,end);
-      pinVersion(project,saved.versionId);
-      return saved;
-    });
+  function insert(project,{title,take,start,end},snapshot){
+    const original=take.version_id;
+    const row=db.prepare(`SELECT v.credit,v.rights,v.source FROM project_library_version p
+      JOIN library_version v ON v.id=p.version_id JOIN library_asset a ON a.id=v.asset_id
+      WHERE p.project_id=? AND v.id=? AND v.sha256=? AND a.kind='audio'`).get(project,original,take.sha256);
+    if(!row)throw new StudioError('Restore the pinned voice before saving this selection.',409);
+    const prior=db.prepare(`SELECT v.asset_id AS assetId,v.id AS versionId FROM library_voice_excerpt x
+      JOIN library_version v ON v.id=x.version_id JOIN library_asset a ON v.asset_id=a.id
+      WHERE x.project_id=? AND x.original=? AND x.first_sample=? AND x.after_sample=?
+        AND a.title=? AND v.sha256=? LIMIT 1`).get(project,original,start,end,title,snapshot.sha256);
+    if(prior){
+      pinVersion(project,prior.versionId);
+      return prior;
+    }
+    const label='Voice selection · 48 kHz · '+((end-start)/48000).toFixed(3)+' s';
+    const saved=saveVersion(null,{...row,title,label,tool:'GameBrain · Sound edit',
+      rights:row.rights||'Private voice selection. Check permissions and credit before release.'},snapshot);
+    db.prepare('INSERT INTO library_voice_excerpt VALUES(?,?,?,?,?)').run(saved.versionId,project,original,start,end);
+    pinVersion(project,saved.versionId);
+    return saved;
+  }
+  function saveSet(project,items,files){
+    if(!items.length||files.length!==items.length)throw new StudioError('Choose the recordings to keep.');
+    return write(()=>items.map((item,i)=>insert(project,item,files[i])));
+  }
+  function save(project,item,file){
+    return saveSet(project,[item],[file])[0];
   }
   // Resolve timing only. The selected WAV is independent of its parent's
   // pin and media. Follow an edit of an edit in the same project, adding
@@ -70,5 +75,5 @@ export function voiceExcerpts(db,write,saveVersion,pinVersion){
     }
     throw new StudioError('Check the source of this voice selection.',409);
   }
-  return {sources,save,window};
+  return {sources,save,saveSet,window};
 }

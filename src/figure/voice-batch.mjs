@@ -7,7 +7,7 @@ import {revisionId} from './branch-rules.mjs';
 // and linear readings recheck the exact scene, text and voice on claim
 // and again when the author listens or keeps a take.
 export function voiceBatch({write,authority,prior,create,insertTask,startReady,mission,tasks,repairResult},
-  {session,describe,target,changed}){
+  {session,describe,target,changed,matches=(a,b)=>a.take===b.take&&a.id===b.scene}){
   function draft(p,request,validate){
     return write(()=>{
       const scope=authority(p,request,false);
@@ -41,7 +41,7 @@ export function voiceBatch({write,authority,prior,create,insertTask,startReady,m
     const rows=tasks(id);
     const request=JSON.parse(rows[0]?.input??'null')?.voiceAudition;
     const linked=target(request);
-    if(!linked||record.take!==linked.take||record.id!==linked.scene)throw changed();
+    if(!linked||!matches(record,linked))throw changed();
     const lines=session(p,request,history);
     if(rows.length!==lines.length)throw changed();
     const readings=rows.map((row,i)=>{

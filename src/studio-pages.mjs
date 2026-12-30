@@ -10984,7 +10984,9 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.radioFilm ? radioBuildSummary(project.id, mission) : ''}
       ${mission.shotStudy || mission.shotSource ? `<p><a class="action" href="${projectPath(project.id)}/content/renders/${e((mission.shotStudy ?? mission.shotSource).renderId)}/direction/${e(mission.shotSource?.id ?? mission.id)}${mission.shotSource && mission.complete ? '?take=' + e(mission.tasks[0].delivery_id) : ''}">${mission.shotSource && mission.complete ? 'Compare with rehearsal' : 'Open shot direction'}</a></p>` : ''}
       ${mission.voiceAudition?.target ? `<p><a class="action" href="${projectPath(project.id)}/characters/${e(mission.voiceAudition.target.cardId)}/studio/voice?take=${e(mission.voiceAudition.target.take)}${mission.complete ? '&amp;review=' + e(mission.id) : ''}">${mission.complete ? 'Hear the lines' : 'Voice the scene'}</a></p>` : ''}
-      ${mission.voiceAudition?.dialogue
+      ${mission.voiceAudition?.ensemble
+        ? `<p><a class="action" href="${projectPath(project.id)}/levels/${e(mission.voiceAudition.ensemble.level)}#cast/${e(mission.id)}">Listen to the quest cast</a></p>`
+        : mission.voiceAudition?.dialogue
         ? `<p><a class="action" href="${projectPath(project.id)}/actors/${e(mission.voiceAudition.dialogue.take)}/stage/${e(mission.voiceAudition.dialogue.scene)}#read-lines-${e(mission.id)}">Listen in Film stage</a></p>`
         : mission.voiceAudition?.meeting
         ? `<p><a class="action" href="${projectPath(project.id)}/actors/${e(mission.voiceAudition.meeting.take)}/stage/${e(mission.voiceAudition.meeting.scene)}/inside?table=${e(mission.id)}">Open these four lines in a new copy</a></p>`
