@@ -1,3 +1,5 @@
+import {arrivalNotes} from '../quest/arrival.mjs';
+
 // Public vocabulary only. No map contents, input coordinates, character
 // names or Studio identifiers are sent to the movie player.
 const clear=['won','Exit reached'];
@@ -59,6 +61,10 @@ export const levelEvents={
   ]
 };
 
+// The original quest marker predates road events. Never offer an
+// unreachable cut on a build already saved by a creator.
+export const questFootage=[...levelEvents.quest,...Object.entries(arrivalNotes).map(([id,[label]])=>[id,label])];
 export function levelFootage(genre){
+  if(genre==='questroads')return questFootage;
   return Object.hasOwn(levelEvents,genre)?levelEvents[genre]:null;
 }

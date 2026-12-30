@@ -32,6 +32,17 @@ export function playEvents(events,after,sounds=events){
   if(!playing)show();
   return playing;
 }
+// A story-linked arrival needs to distinguish a full viewing from a
+// skip. Return to the written clue before any gameplay hint starts.
+export function locationFilm(event,done){
+  const player=cinema();
+  if(!player||player.active)return false;
+  const result=player.play(event);
+  if(!player.active)return false;
+  Promise.resolve(result).then(reason=>done(reason!=='ended'),()=>done(true));
+  return true;
+}
+
 export function move(action,result){
   cinema()?.reportMove?.(action,result);
 }

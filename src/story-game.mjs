@@ -1,3 +1,4 @@
+import { arrivalNotes } from './quest/arrival.mjs';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { choice, required, StudioError } from './studio-fields.mjs';
@@ -9,6 +10,10 @@ const audioControls = readFileSync(new URL('./story-audio-player.js', import.met
 // Explain only the route implied by the binding. The crew has no access to
 // the Godot pack, the answers or a recording of the player's screen.
 export function storyEvent(kind, event) {
+  if (kind === 'level' && Object.hasOwn(arrivalNotes, event)) {
+    const [label, handoff] = arrivalNotes[event];
+    return { label, handoff: handoff + ' ' };
+  }
   if (kind === 'courier') {
     if (/^gate-[1-5]$/u.test(event)) {
       const n = Number(event.at(-1));

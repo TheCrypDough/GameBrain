@@ -1,6 +1,7 @@
 import {journey} from './journey.mjs';
+import {arrival} from './arrival.mjs';
 import {interlude} from './interlude.mjs';
-import {move,playEvents,screening} from '../levels/film.mjs';
+import {locationFilm,move,playEvents,screening} from '../levels/film.mjs';
 import {places,purposes,readLevel} from './track.mjs';
 import {actions,begin,turn,moment,objective,replay,saveRun,readRun} from './rules.mjs';
 import {atlas,width,height,tile} from './atlas.mjs';
@@ -9,18 +10,26 @@ export function questGame(root,data,cast={}){
   const el=k=>root.querySelector('[data-q-'+k+']');
   const canvas=el('map-view'),draw=atlas(canvas);
   let moves=[],m=begin(),placing=null,busy=false,skipped=false;
-  const opening=interlude(el,canvas,pass=>{
+  let pending=null;
+  function landed(){
+    if(pending&&pending.turn===m)playEvents([],null,[pending.event]);
+    pending=null;
+  }
+  function handBack(pass){
     skipped=pass;paint();
-    const first=el('actions').querySelector('button:enabled');
+    const first=el('actions').querySelector('button:enabled')??el('exits').querySelector('button:enabled');
     if(first){
       first.focus({preventScroll:true});
       el('line').parentElement.scrollIntoView({block:'nearest'});
     }
-  });
+    landed();
+  }
+  const opening=interlude(el,canvas,handBack);
   const trail=journey(el,data,()=>m,key=>press(key,true),()=>busy||screening()||opening.active()||root.inert||!!placing,cast);
   const atChoice=()=>!!data.interlude&&m.here===5&&!!m.route&&!m.end;
   function watch(){
-    if(!busy&&!screening()&&!trail.moving()&&atChoice())opening.start(data);
+    if(busy||screening()||trail.moving()||!atChoice())return;
+    if(!locationFilm('arrive-tower',handBack))opening.start(data);
   }
   el('watch').onclick=watch;
   const label=(key,value)=>{el(key).textContent=value;};
@@ -67,7 +76,13 @@ export function questGame(root,data,cast={}){
     const travel=key.startsWith('go');
     move(travel?'Travel':key,'Turn '+m.steps);
     if(!travel)playEvents([key]);
-    else if(key==='go5')watch();
+    else{
+      const event=arrival(data,m);
+      if(!event)return;
+      pending={turn:m,event};
+      if(atChoice())watch();
+      else if(!locationFilm(event,handBack))landed();
+    }
   }
   function resume(next){
     skipped=false;

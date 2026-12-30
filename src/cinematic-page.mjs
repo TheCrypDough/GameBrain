@@ -256,7 +256,9 @@ export function cinematicPage(project, settings) {
       ${settings.carry ? `<p><a href="${base}/revisions/${currentId}/play/export?format=html" download>Download game and film</a> · One HTML file with the saved scenes. Open it offline in a browser. Save any new edits first.</p>` : ''}
       ${previous ? `<p><a href="${base}/revisions/${currentId}/cinematics/returns">Compare two cues in the saved game</a></p>` : ''}
       <p><a href="${base}/content">Open Content Studio</a> to make a cut or <a href="/studio/library">Open Library</a> to pin a finished clip, including a render exported from Director.</p>
-    </section><div>${team(base, settings)}<section class="panel">${coaching(source.kind)}</section></div>
+    </section><div>${team(base, settings)}<section class="panel">${coaching(source.kind)}
+      ${source.events.has('arrive-tower')?`<p>For an RPG, choose an arrival to play the scene after the walk. Early visits to the relic, decision, home or exit wait for the conditions in the menu. Leaving and returning can play those scenes again.</p>
+        <p>A film before the decision takes the place of the map opening. Skipping still returns the clue from a linked story. The player chooses what happens next.</p>`:''}</section></div>
     </div><script src="/cinematic-editor.js" defer></script>`, 'studio');
 }
 
