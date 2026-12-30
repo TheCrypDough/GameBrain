@@ -1,6 +1,7 @@
 import { findSpecialist,specialistTeams } from '../specialist-roster.mjs';
 import { caption,formats,guideFor,keys,limits,mediaFor,verdicts,visionLimit } from './plan.mjs';
 import {stagesFor,stepDeck} from './steps.mjs';
+import {testReview} from './improve.mjs';
 
 const options=(items,selected)=>Object.entries(items).map(([key,name])=>`<option value="${key}"${selected===key?' selected':''}>${name}</option>`).join('');
 const url=row=>row.plan+'/'+row.id;
@@ -89,7 +90,7 @@ function work({selected,active,base,latest},e){
   </section>`;
 }
 
-function observations({selected,base,latest,sources,next,project},e){
+function observations({selected,base,latest,sources,next,project,feedback},e){
   const item=selected,here=base+'/'+url(item),list=item.notes;
   const stages=stagesFor(item.kind);
   const choices=Object.entries(sources).map(([type,items])=>items.length?`<optgroup label="${type==='revision'?'Project revisions':'Library versions'}">${items.map(s=>
@@ -112,7 +113,8 @@ function observations({selected,base,latest,sources,next,project},e){
           ${n.evidence.id?`<p>${e(n.evidence.id)}</p>`:'<p>Recorded by hand. No independent verification.</p>'}
           ${revision?`<p>GameBrain listing now · ${revision.listed?'Live':'Not listed'}</p>`:''}
           ${n.evidence.sha256?`<p>SHA-256 · ${e(n.evidence.sha256)}</p>`:''}
-        </details></article>`;
+        </details>
+        ${testReview({here,root:'/studio/projects/'+project.id,row:item,n,post:feedback.get(n.id)},e)}</article>`;
     }).join('')}
     ${latest?`<details id="record" data-observe><summary>Record a test</summary>
       <form method="post" action="${here}/observe">

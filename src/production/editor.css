@@ -130,3 +130,11 @@
   .pp .pp-steps nav a>span:first-child { display:none }
   .pp .pp-steps nav small { margin-top:.18rem }
 }
+
+.pp .pp-improve { padding-block:.65rem; margin-block:.45rem; border-block:1px solid var(--stroke) }
+.pp .pp-improve small { display:block; color:var(--muted); line-height:1.45; margin-bottom:.35rem }
+.pp .pp-improve :is(p,code) { white-space:pre-wrap; overflow-wrap:anywhere }
+.pp .pp-improve details { margin-top:0; border:0 }
+.pp .pp-improve [data-improvement-reply] { padding-block:.8rem; border-top:1px solid var(--stroke) }
+.pp .pp-improve [data-improvement-reply] h4 { color:var(--sea) }
+.pp .pp-improve [data-improvement-reply] p { margin:.45rem 0 0 }

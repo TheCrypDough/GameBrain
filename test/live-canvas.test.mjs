@@ -4475,7 +4475,10 @@ test('Studio opens independent workflow tasks and can put the crew into a discus
   const [work]=await Promise.all([tab.context().waitForEvent('page'),at('job-open').click()]);
   await work.waitForLoadState('domcontentloaded');
   assert.equal(work.url(),origin+base+'/workspace?job=voxel');
-  assert.match(await work.locator('body').innerText(),/Make an editable voxel world/);
+  // The workspace requests its roster after DOMContentLoaded.
+  const workflow=work.locator('[data-ws-title]');
+  await workflow.waitFor();
+  assert.equal(await workflow.innerText(),'Make an editable voxel world');
   await work.close();
   assert.equal(await at('question').inputValue(),'Keep this question and the order separate.');
   assert.equal(posts,0);

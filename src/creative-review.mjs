@@ -1,5 +1,6 @@
 import { StudioError } from './studio-fields.mjs';
 import { productionReview } from './production/review.mjs';
+import {observationReference} from './production/improve.mjs';
 import {coverReview,feedbackReview} from './covers/crew.mjs';
 import { frameReview } from './frame-notes/crew.mjs';
 import { shotReview } from './shot-review/review.mjs';
@@ -169,6 +170,7 @@ const types={
       WHERE w.project_id=? AND r.id=? AND r.status IN ('home','flooded')`,
     view:(store,project,id)=>harborReview(store.harbor.round(project,id))
   },
+  improve:{label:'Test review',reference:observationReference,view:(store,p,id)=>store.production.improvement(p,id)},
   delivery:{
     label:'Production plan',
     reference:'SELECT p.version FROM production_output o JOIN production_plan p ON p.id=o.plan_id WHERE p.project_id=? AND o.id=?',

@@ -25,7 +25,9 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
   const {store,request,response,query,formData,page,render,redirect,check}=tools;
   const plans=store.production,project=store.project(owner);
   const base='/studio/projects/'+owner+'/production',link=base+'/'+plan+'/'+piece;
-  if(query.size)throw new StudioError('Open a single production plan.');
+  const thread=query.get('discussion');
+  if(query.size&&!(query.size===1&&thread&&request.method==='GET'&&piece&&!action))
+    throw new StudioError('Open a single production plan.');
   if(editing==='name'){
     if(request.method!=='POST')throw new StudioError('Set a working title from the project home.',405);
     const fields=await formData(request,2400,['request','prior','title']);
@@ -52,6 +54,7 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
     return page(response,render({base,project,saved,selected,current,focus,next:randomUUID(),hasIdea:!!store.studioIdea(owner),
       origin:plans.origin(owner),latest:saved?.id===current[0]?.id,
       sources:selected?plans.sources(owner,selected.id):null,
+      feedback:selected?plans.feedback(owner,selected,thread):null,
       active:selected?.project?store.project(selected.project):project,
       editor:edit?{id:randomUUID(),parent:null,...(saved?draft(saved):plans.start(owner))}:null}));
   }

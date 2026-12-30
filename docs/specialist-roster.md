@@ -398,6 +398,8 @@ Genre lenses specify what the specialists should check. They can be composed wit
 
 ## Review council and improvement council
 
+[Ask for improvements](first-release.md#ask-for-improvements) connects a creator’s test to three separate assignments. A craft specialist proposes an alternative. The next specialist varies one condition, with a different perspective for the milestone. An Independent Evidence Reviewer describes how the creator could disprove the result. This can happen before the first build exists. A saved release revision can also go through the full councils below.
+
 - **Council of Judges** gives multiple independent readings of one identified build using the same rubric. Candidate rubrics cover clarity and controls, enjoyment and immersion, craft and consistency, stability and performance, and accessibility. Each judge writes observations before seeing peer scores. Final judgment belongs to the creator.
 - **Improvement Council** reconciles judge findings, QA and player feedback into proposed fixes. It records the reason, dependencies, owner and retest criteria. A verified fix produces new evidence on a new build.
 
