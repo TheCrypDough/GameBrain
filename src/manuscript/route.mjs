@@ -93,9 +93,10 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
       if(query.size&&(query.size!==1||!query.has('with')))throw new StudioError('Choose one other draft.');
       const first=book.open(p,revision),other=query.has('with')?query.get('with'):first.history.find(row=>row.id!==revision)?.id;
       if(other===revision)throw new StudioError('Choose two different drafts.');
-      const second=other===undefined?null:book.open(p,other);
+      const alone=other==='single',second=other===undefined||alone?null:book.open(p,other);
       response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
-      return page(response,render({base,root,project,drafts:{first,second,choices:book.catalog(p),room:second&&writerChoices(p,revision,second.id,tools)},next:randomUUID()}));
+      return page(response,render({base,root,project,drafts:{first,second,alone,choices:alone?[]:book.catalog(p),
+        room:(second||alone)&&writerChoices(p,revision,alone?'single':second.id,tools)},next:randomUUID()}));
     }
     if(request.method!=='POST')throw new StudioError('Open the drafts to compare them.',405);
     if(query.size)throw new StudioError('Save from the comparison.');

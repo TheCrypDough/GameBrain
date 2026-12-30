@@ -1,22 +1,23 @@
 export function writingRoom({root,drafts:{first,second,room}},e){
   const {writers,rules,references=[],recent}=room;
-  const endpoint=root+'/manuscript/'+first.id+'/writers?with='+second.id;
-  return `<details class="md-writers" id="writing-room" data-writing data-first="${first.id}" data-second="${second.id}" data-endpoint="${endpoint}">
+  const other=second?.id??'single';
+  const endpoint=root+'/manuscript/'+first.id+'/writers?with='+other;
+  return `<details class="md-writers" id="writing-room" data-writing data-first="${first.id}" data-second="${other}" data-endpoint="${endpoint}">
     <summary>Writing room <span>Compare independent takes with your team</span></summary>
     <div class="ms-line mw-tools">
-      <label>Discussions for these drafts<select data-wr-history>
+      <label>Discussions for ${second?'these drafts':'this source'}<select data-wr-history>
         <option value="">Plan a new discussion</option>
-        ${recent.map(({id,created,state,direction})=>`<option value="${id}">${e(created.slice(0,16).replace('T',' '))} UTC · ${e(state)} · ${e(direction||'Two drafts')}</option>`).join('')}
+        ${recent.map(({id,created,state,direction})=>`<option value="${id}">${e(created.slice(0,16).replace('T',' '))} UTC · ${e(state)} · ${e(direction||(second?'Two drafts':'Selected passage'))}</option>`).join('')}
       </select></label>
       <a href="${root}/providers" target="_blank" rel="noopener">Providers &amp; models ↗</a>
       <a href="${root}/missions" target="_blank" rel="noopener">Missions ↗</a>
     </div>
     <section data-wr-setup>
       <h2>What can the writers read?</h2>
-      <p>Highlight words in A or B above and choose <b>For team</b>. With no highlight, the visible passage is selected. Review the excerpts before sending anything.</p>
-      <div class="md-pair">${['A','B'].map(side=>`<div class="mw-selection">
-        <div class="ms-line"><strong>Draft ${side}</strong>
-          <button class="quiet" type="button" data-wr-use="${side}">Choose ${side}</button>
+      <p>Highlight words ${second?'in A or B':'in the original'} above and choose <b>For team</b>. With no highlight, the visible passage is selected. Review the excerpts before sending anything.</p>
+      <div class="${second?'md-pair':'md-only'}">${(second?['A','B']:['A']).map(side=>`<div class="mw-selection">
+        <div class="ms-line"><strong data-wr-line>${second?'Draft '+side:'Original passage'}</strong>
+          <button class="quiet" type="button" data-wr-use="${side}">Choose ${second?side:'passage'}</button>
           <button class="quiet" type="button" data-wr-clear="${side}" hidden>Remove</button>
         </div>
         <p class="mw-excerpt" dir="auto" data-wr-text="${side}">No excerpt chosen</p>

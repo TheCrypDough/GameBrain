@@ -406,6 +406,14 @@
     ['From shot to game', 'Look through the left window at frame 38. Play the shot, then choose Walk from here. Can you cross both doors? In Linked set you can draft a question for the crew.', '.tour-intro button[formaction$="/tide"]'],
     ['Choose your crew', 'Find a designer to make one change and a tester to check it. In tour mode you direct the work. Automatic assignments stay off.', '.tour-intro a[href="#organization"]'],
     ['Pitch the whole idea', 'Describe your audience, the experience you want and where you want them to play or watch. Keep the big ambition in your brief.', '#idea-brief']]);
+  if (find('.sl-linked[data-joined]')) add('Watch, skip and take control', [
+    ['Watch for the turn', 'Watch through the marked frame. The shot directions use the Director timeline. The scene waits for the player before a consequence can happen.', '[data-link-play], [data-link-return]'],
+    ['Test the reminder', 'Return to the mark, skip the opening and try the other action. Look for the clue you need to choose.', '[data-link-skip], [data-link-retry]'],
+    ['Compare with the page', 'Follow the citation to the chapter. Does the playable result preserve what the character knew at the moment of the choice?', '[data-linked-passage]']]);
+  if (find('[data-ct]')) add('Keep the story consistent', [
+    ['Write one constraint', 'Try a voice note, a motive or something the viewpoint character cannot know. A source passage is optional. Private notes stay outside the invitation.', '[data-ct-edit] textarea[name=guidance], .ct-detail h2'],
+    ['Pick the working version', 'Save a draft. Use as guidance makes it available for a future request. You decide which references to include separately for each team.', '[data-ct-decide], [data-ct-save], .ct-history summary'],
+    ['Follow the consequence', 'Link a clue to a motive, then add a payoff to the clue. Check again shows earlier links affected by a change. Read the original words before replacing them.', '[data-ct-filter], [name=follows]']]);
   if (find('[data-director-player]')) add('Review a decision in time', [
     ['Watch the cut', 'Play through the change. Does the sound arrive before or after your eye finds the new subject?', '[data-dr-play]'],
     ['Find the frame', 'Move one frame at a time with the arrow keys on the timeline. A shot can appear twice. Choose the right appearance.', '[data-dr-frame]'],
@@ -479,6 +487,10 @@
     ['Find the source', 'A newer draft can sit beside an approved version while you keep writing. Filter by Newer draft to see which chapters have both.', '.mp-filter'],
     ['Look for a changed source', 'An earlier approval stays with the film or game that used it. Reopening the original words lets you judge whether that adaptation still works.', '.mp-list [data-chapter]'],
     ['Compare the same moment', 'Open a chapter and choose a passage. Read, watch and play appears when a board and scene use the same passage under the same approval.', '[data-chapter][open] [data-chapter-compare]']]);
+  else if (find('[data-draft-desk]')) add('Direct the writing room', [
+    ['Select the passage', 'Highlight up to 1,500 characters in a saved draft and choose For team. You can include a separate whole-project rule and selected continuity references.', '[data-team-excerpt]'],
+    ['Invite different perspectives', 'Choose two to four writers. Check the words and models in the invitation. The critic compares their drafts. The editor suggests a combination.', '[data-wr-preview], [data-wr-package] summary'],
+    ['Make your own edit', find('[data-one]')?'Try a suggestion in the selected passage and undo it before trying another. If you have changed the draft, add the suggestion at the end to keep those edits.':'Add the words you like from either draft or a team proposal. Edit them yourself and save a new private version.', '#your-draft textarea[name=body]']]);
   else if (find('[data-manuscript] [data-compose]')) add('Write a private chapter', [
     ...(find('[data-file-desk]')?[['Already have a chapter?', 'Open a local text or Markdown file. Select a passage, add it to the draft and check your words before saving.', '[data-file-desk] summary']]:[]),
     ['Begin with a decision', 'Try a moment when someone can do one of two things. Let the reader see what is at stake.', '[name=body]'],
@@ -908,6 +920,17 @@
   add('Prepare a release', [audience,
     ['Verify the exact version', 'Play or watch the export on the target device. Check credits, music rights and any live AI behavior. Preview the listing separately before deciding to publish.', 'a[href$="/play"], a[href*="/release"], #report']],
     'Give me a short pre-release checklist covering the actual export, accessibility, rights and audience promise.');
+
+  if (find('[data-link-panel]')) add('Cut to a playable choice', [
+    ['Find the last image', 'Scrub to the image you want to see just before control changes hands. The same shot can appear twice. Pick the right occurrence.', '[data-dr-frame]'],
+    ['Choose a scene', 'Connect a playable choice lists approved Story lab takes from approved passages in this project. Save the mark independently of a review note.', '[data-link-panel] summary'],
+    ['Check both ways in', 'Open the saved frame. Watch the directions, then skip them. Can the player still make an informed choice?', '[data-link-list] a, [data-link-panel] summary']]);
+  if (find('[data-sc-guides]')) add('Give a scene crew context', [
+    ['Choose the right references', 'A standalone film uses Film and Shared guidance. A playable scene uses Game and Shared guidance, including for the opening. You can choose up to four.', '[data-sc-guides] summary'],
+    ['Check the extra words', 'Check a passage separately to include the source words. Preview guidance before asking the crew. Previewing leaves the models idle.', '[data-sc-preview], [data-sc-guides] summary']]);
+  if (find('[data-first-writers]')) add('Get help with a first draft', [
+    ['Choose one moment', 'Highlight the words where something changes. The team can work from a single saved version. You can also save a continuity note right here.', '[data-body]'],
+    ['Ask for alternatives', 'Use Write with the team to see your selection, then pick writers and decide which words to share. You can try a different emphasis without changing the approved source.', '[data-first-writers]']]);
 
   lessons.forEach(({label}, i) => select.add(new Option(label, String(i))));
   const notes = new Map();

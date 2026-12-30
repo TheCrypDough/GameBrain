@@ -27,6 +27,12 @@
 .md-desk .md-note p { margin-bottom:.6rem }
 .md-desk .md-empty { margin-top:1rem }
 .ms .md-history { margin:.5rem 0; overflow-wrap:anywhere }
+.md-desk [data-one]>.md-source { margin-block:1.2rem }
+.md-desk [data-one]>.md-source .ms-text { font:1.2rem/1.65 Georgia,serif; height:clamp(16rem,35vh,26rem) }
+.md-desk [data-one] .md-write textarea.ms-text { height:clamp(20rem,50vh,37rem); resize:vertical }
+.md-desk [data-one] [data-wr-replace] { margin-left:.5rem; color:var(--accent) }
+.md-desk [data-one] [data-wr-added] { scroll-margin:.8rem; color:var(--accent) }
+.md-desk [data-one] [data-wr-replies] button { margin-bottom:.45rem }
 .md-writers{margin-top:1.3rem;border-block:1px solid var(--rule);padding:.55rem 0}
 .md-writers [hidden]{display:none!important}
 .md-writers>summary{font-size:1.15rem;font-weight:700}

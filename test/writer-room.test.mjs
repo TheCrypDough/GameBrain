@@ -266,6 +266,83 @@ test('a motive changes the clue and later payoff without rewriting any of the th
   assert.equal(ct.desk(p,nextGuide).decisions.length,3);
 });
 
+test('starting with a first draft, try an edit on the second occurrence and reopen the original invitation',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:54000},async t=>{
+  const {origin,store,key,step,book,packets,send}=await setup(t);
+  const p=store.createProject({title:'Fog signal',creator:'Writer',description:'Original scene',media:'content'});
+  const base='/studio/projects/'+p,body='Below the fog line, every boat was blind.\n\n'+A+'\n\n'+
+    'A glove lay on the sill. It was still wet.\n\n'+A+'\n\nThe harbor fell quiet.';
+  const first=book.save(p,{parent:null,id:uuid(),title:'The keeper',body});
+  const home=base+'/manuscript/'+first.id;
+  const start=body.lastIndexOf(A),end=start+A.length;
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(6600);
+  const ui=selector=>page.locator(selector),q=field=>ui('[data-wr-'+field+']');
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key}});
+  await page.goto(origin+home);
+  await ui('[data-body]').evaluate((el,range)=>{el.focus();el.setSelectionRange(...range)},[start,end]);
+  await ui('[data-first-writers]').tap();
+  await ui('.gb-coach').tap();
+  const topics=ui('.gb-tutor select').first();
+  await topics.selectOption({label:'Direct the writing room'});
+  assert.equal(await ui('.gb-tutor h2').textContent(),'Select the passage');
+  await page.keyboard.press('Escape');
+  assert.equal(packets.length,0);
+  await q('preview').waitFor();
+  assert.equal(await q('text="A"').textContent(),A);
+  assert.equal(await ui('[data-source="B"]').count(),0);
+  const draft=ui('[name=body]');
+  assert.equal(await draft.inputValue(),body);
+  await q('aim').fill('Make the decision visible. End with a line of dialogue.');
+  await q('preview').tap();
+  await q('go').waitFor();
+  assert.doesNotMatch(await q('sources').textContent(),/blind|still wet/u);
+  assert.match(await q('sources').textContent(),/Line 7/u);
+  await q('go').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-wr-go]').textContent==='Approve and ask the team');
+  const url=page.url(),link=await q('link').getAttribute('href');
+  assert.ok((await (await send(link)).text()).includes('/drafts?with=single#writing-room='));
+  await q('go').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-wr-go]').textContent==='Pause');
+  for(let i=0;i<5;i++)await step();
+  await q('refresh').tap();
+  const replace=ui('[data-part=edit] [data-wr-replace]');
+  await replace.waitFor();
+  assert.equal(packets.length,5);
+  assert.ok(packets.every(packet=>packet.A===A&&!packet.B&&!/blind|still wet/.test(JSON.stringify(packet))));
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await replace.tap();
+  assert.equal(await draft.inputValue(),body.slice(0,start)+lead+body.slice(end));
+  await ui('[data-revert]').tap();
+  assert.equal(await draft.inputValue(),body);
+  await draft.fill('My edit is private.');
+  await replace.tap();
+  assert.equal(await draft.inputValue(),'My edit is private.');
+  assert.match(await q('added').textContent(),/draft has changed/);
+  page.once('dialog',dialog=>dialog.accept());
+  await page.goto('about:blank');
+  await page.goto(url);
+  await replace.waitFor();
+  await ui('.mw-cut summary').tap();
+  await ui('.mw-cut textarea').fill('For once, her hand was steady.');
+  await ui('.mw-cut button').filter({hasText:'Try my variation in place'}).tap();
+  const edited=body.slice(0,start)+lead.replace('A sliver of light escaped.','For once, her hand was steady.')+body.slice(end);
+  assert.equal(await draft.inputValue(),edited);
+  await ui('#your-draft [type=submit]').tap();
+  await page.waitForURL(u=>!u.pathname.endsWith('/drafts'));
+  const saved=book.open(p,page.url().split('/').at(-1));
+  assert.equal(saved.version,2);
+  assert.equal(saved.parent,first.id);
+  assert.equal(saved.body,edited);
+  assert.equal(saved.accepted,null);
+  assert.equal(book.open(p,first.id).body,body);
+  assert.deepEqual(errors,[]);
+});
+
 test('a phone author links the second occurrence, keeps a draft and sends only chosen reference words',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:52000},async t=>{
   const {origin,home,key,ref,book,p,approved,packets,first}=await setup(t);

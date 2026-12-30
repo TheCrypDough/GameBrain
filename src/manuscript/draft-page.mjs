@@ -1,11 +1,11 @@
 import {writingRoom} from './writer-page.mjs';
 import {chapterLimit} from './store.mjs';
 
-function sourcePanel(base,revision,side,e){
+function sourcePanel(base,revision,side,e,single=false){
   const approved=revision.accepted?.revision===revision.id;
   return `<section class="md-source" data-source="${side}">
     <div class="ms-line">
-      <strong class="md-letter">${side}</strong>
+      ${single?'':`<strong class="md-letter">${side}</strong>`}
       <a target="_blank" rel="noopener" href="${base}/${revision.id}" dir="auto">${e(revision.title)} · v${revision.version} ↗</a>
       <small>${approved?'Approved source':revision.id===revision.latest?'Latest draft':'Earlier draft'}</small>
     </div>
@@ -30,7 +30,50 @@ export function draftHistory(base,row,e){
   </details>`;
 }
 
+function singleDraft({base,root,drafts,next},e){
+  const c=drafts.first,latest=c.latest===c.id;
+  return `<div class="ms md-desk">
+    <nav aria-label="Writing desk">
+      <a href="${base}/${c.id}">← Chapter v${c.version}</a>
+      <a href="${base}/continuity" target="_blank" rel="noopener">Continuity ↗</a>
+      <a href="${base}/${c.id}/drafts">Compare drafts</a>
+    </nav>
+    <div class="ms-line md-heading"><h1>Write with the team</h1><span class="ms-kicker">Private draft</span></div>
+    <div data-manuscript data-draft-desk data-one>
+      <div id="pair" class="ms-line md-diff">
+        <a href="#writing-room">Writing room</a><a href="#your-draft">Your draft ↓</a>
+      </div>
+      <p>Highlight up to 1,500 characters and choose <b>For team</b>. You can try a suggestion in the same spot or add it below. Your original stays here.</p>
+      ${sourcePanel(base,c,'A',e,true)}
+      ${writingRoom({root,drafts},e)}
+      <form id="your-draft" class="md-write" method="post" action="${base}">
+        <input type="hidden" name="id" value="${next}">
+        <div class="ms-line"><h2>Your draft</h2>
+          <button type="button" class="quiet" data-revert disabled>Undo last change</button>
+          <a href="#pair">Original ↑</a>
+          <span data-count></span>
+        </div>
+        <p data-insert aria-live="polite">Your copy starts with all the original words. Edit it freely.</p>
+        <label>Chapter text<textarea name="body" class="ms-text" maxlength="${chapterLimit}" dir="auto" rows="12" required>
+${e(c.body)}</textarea></label>
+        <div class="md-target">
+          <label>Chapter title<input name="title" value="${e(c.title)}" maxlength="100" required></label>
+          <label>Save as<select name="parent">
+            ${latest?`<option value="${c.id}">Next draft · v${c.version+1}</option>`:''}
+            <option value="">Separate chapter · v1</option>
+          </select></label>
+        </div>
+        <p>${latest?'Saving leaves your current approval unchanged.':'This source has a later draft. Save as a separate chapter to keep both.'} The writers do not receive your edits here.</p>
+        <div class="ms-line"><button type="submit" class="action">Save private draft</button>
+          <a href="${base}/${c.id}">Cancel</a></div>
+        <p role="status"></p>
+      </form>
+    </div>
+  </div><script type="module" src="/manuscript/client.mjs"></script>`;
+}
+
 export function draftDesk({base,root,drafts,next},e){
+  if(drafts.alone)return singleDraft({base,root,drafts,next},e);
   const {first,second,choices}=drafts;
   const path=base+'/'+first.id+'/drafts';
   const others=choices.flatMap((group,i)=>group.filter(row=>row.id!==first.id).map(row=>
@@ -50,7 +93,8 @@ export function draftDesk({base,root,drafts,next},e){
     </form></details>`:''}
     ${!second?`<section class="md-empty"><h2>Keep the first version</h2>
       <p>Compare a different chapter or save another version of this one. You can paste an alternative or bring in a text file. Earlier drafts stay available.</p>
-      <a class="action" href="${base}/${first.latest}/edit">Make another draft</a></section>`:
+      <a class="action" href="${base}/${first.latest}/edit">Make another draft</a>
+      <a href="${path}?with=single">Ask writers about this draft</a></section>`:
     `<div data-manuscript data-draft-desk>
       <div id="pair" class="ms-line md-diff">
         <button type="button" class="quiet" data-change="back">Previous</button>

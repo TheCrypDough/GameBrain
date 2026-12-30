@@ -5725,6 +5725,14 @@ For an ongoing story, start with a motive. Choose **Follow this with a new note*
 
 In the writing room, choose up to four available references for that invitation. A separate checkbox includes a cited passage. The team receives only the displayed guidance and the passages you chose, alongside the invitation's other source material. Private notes and linked earlier entries stay out. If an upstream selection changes, earlier proposals stay readable and the next model handoff stops.
 
+### Write with a team from the first page
+
+Save a chapter. Highlight a sentence and choose **Ask about selected words**, or open **Write with the team** to choose a passage on the writing desk. Give the team up to 1,500 characters from that version. **For team** chooses the highlighted text or, if it fits, the whole chapter when nothing is highlighted. Check the line number and words before inviting anyone.
+
+The team can work from a single version. **Try in the selected passage** replaces that exact occurrence in your editable copy. **Undo last change** brings it back. You can also combine two proposed lines with your own transition. If you edit the copy yourself, Studio leaves those edits alone. Add a passage at the end or restore the original words before trying another replacement. The invitation never includes your unsaved copy.
+
+Save a new private draft or a separate chapter. An older source can start a separate chapter. Adaptation approval stays with the selected original until you explicitly change it. Use **Guide** for a walkthrough or return from the mission to reopen the discussion on the original version.
+
 ### Invite the writing room
 
 In **Manuscript → Compare drafts**, highlight words and choose **For team** under A, B or both. With no highlight the visible passage is chosen. Each excerpt can have up to 1,500 characters. In **Writing room**, write an optional direction, such as “Stay with the keeper. The reader can hear the bell but cannot see the ship.” Optionally share one current whole-project rule from the story bible. Replacing or retiring the rule stops the next handoff. Saved chapter excerpts point to exact versions even after a later rewrite.

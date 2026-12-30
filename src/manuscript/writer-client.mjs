@@ -7,7 +7,7 @@ function element(type,text,css){
   return el;
 }
 
-function reviseCut(rows,add){
+function reviseCut(rows,add,replace){
   const edited=rows.at(-1).words;
   const [first,middle,last]=edited.passage.split('\n\n');
   const choices=editorialLines(rows.filter(row=>row.part==='write').map(row=>({by:row.name,passage:row.words.passage})));
@@ -40,12 +40,18 @@ function reviseCut(rows,add){
   use.type='button';
   use.onclick=()=>add(preview.textContent,'your variation');
   box.append(preview,notice,use);
+  if(replace){
+    const tryIt=element('button','Try my variation in place','quiet');
+    tryIt.type='button';
+    tryIt.onclick=()=>replace(preview.textContent,'your variation');
+    box.append(tryIt);
+  }
   box.oninput=update;
   update();
   return box;
 }
 
-export function writingDesk(desk,sources,append){
+export function writingDesk(desk,sources,append,replace){
   const room=desk.querySelector('[data-writing]');
   if(!room)return;
   const {first,second,endpoint}=room.dataset;
@@ -80,7 +86,11 @@ export function writingDesk(desk,sources,append){
     pins[side]=clear?null:{start:offset+start,end:offset+end};
     value.textContent=clear?'No excerpt chosen':selection;
     ui('clear="'+side+'"').hidden=clear;
-    ui('use="'+side+'"').textContent=clear?'Choose '+side:'Replace '+side;
+    ui('use="'+side+'"').textContent=replace?(clear?'Choose passage':'Update selection'):clear?'Choose '+side:'Replace '+side;
+    if(replace){
+      const caption=ui('line');
+      caption.textContent=clear?'Original passage':'Original · Line '+source.full.slice(0,start).split('\n').length;
+    }
     source.pick.textContent=clear?'For team':'Chosen · Update';
     if(!clear)value.scrollIntoView({block:'nearest'});
   }
@@ -133,7 +143,7 @@ export function writingDesk(desk,sources,append){
     function piece(name,body){
       area.append(element('strong',name),element('p',body,'mw-excerpt'));
     }
-    for(const side of ['A','B'])if(source[side])piece(side+' · '+labels[side].title+' · v'+labels[side].version,source[side]);
+    for(const side of ['A','B'])if(source[side])piece((replace?'Original':side)+' · '+labels[side].title+' · v'+labels[side].version+' · Line '+labels[side].line,source[side]);
     if(source.rule)piece('Rule · '+source.rule.title,source.rule.direction);
     for(const x of source.references??[]){
       piece(x.topic+' · '+x.name,x.guide);
@@ -179,7 +189,20 @@ export function writingDesk(desk,sources,append){
           }
           add.onclick=()=>addText(row.words.passage,row.name);
           card.append(add);
-          if(row.part==='edit')card.append(reviseCut(rows,addText));
+          function inPlace(text,by){
+            if(desk.hasAttribute('aria-busy')||busy)return;
+            const error=replace(text,by,review.range,review.source.A);
+            ui('added').textContent=error;
+            if(error)ui('added').scrollIntoView({block:'nearest'});
+          }
+          if(replace){
+            const apply=element('button','Try in the selected passage','quiet');
+            apply.type='button';
+            apply.dataset.wrReplace='';
+            apply.onclick=()=>inPlace(row.words.passage,row.name);
+            card.append(apply);
+          }
+          if(row.part==='edit')card.append(reviseCut(rows,addText,replace?inPlace:null));
         }
       }else card.append(element('p',row.job));
       if(prior)prior.replaceWith(card);
@@ -272,4 +295,16 @@ export function writingDesk(desk,sources,append){
   window.addEventListener('pagehide',()=>clearTimeout(timer));
   const open=/^#writing-room=([a-f0-9-]{36})$/u.exec(location.hash);
   if(open){room.open=true;void request(open[1]);}
+  else if(replace){
+    const range=/^#words-(\d{1,5})-(\d{1,5})$/u.exec(location.hash);
+    const firstSource=sources[0];
+    if(range){
+      const start=Number(range[1]),end=Number(range[2]);
+      if(start<end&&end<=firstSource.full.length&&end-start<=1500){
+        firstSource.text.setSelectionRange(start,end);
+        choose(firstSource);
+        room.scrollIntoView({block:'start'});
+      }
+    }else if(location.hash==='#writing-room')room.open=true;
+  }
 }
