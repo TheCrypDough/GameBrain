@@ -643,6 +643,14 @@ Drag the waveform and listen to a second around the current frame. Without speec
 
 Save the scene and choose **Ask the sound crew**. The brief contains timing and peak measurements plus your note. The recording stays with the project. The Audio & Performance Lead coordinates a Dialogue Performance Director, Voice Specialist, two lip-sync specialists and an Audio Mixer. Compare individual choices in **Hear original** and **Hear choices**. Recommended cues use local estimates of entrances, peaks, endings and overlap. A quiet recording may have no reliable cue. Verify by ear. Save the selected changes as a new credited scene. Check permission for each recorded voice before sharing.
 
+### Match a previous voice
+
+Start a local table read in **Film stage** or a playable film, **Cast several replies** in a quest, or choose **Hear this draft** in **Manuscript**. Open **Match a previous voice** to look up completed local performances in this project. You can also pick a delivery from a character audition.
+
+Select a previous role. Press Play to hear its original line. Choose the new speaker under **Cast as** and select **Use voice and pace**. Check the voice controls and adjust the pace if needed. Only these two settings change. Write or select the new lines before submitting the recording mission. The earlier words, roles, recordings and approvals remain separate.
+
+The list shows the latest example of each role, local voice, format and pace, up to 128 combinations. You need that local voice on this Studio host to use the settings. Separate projects have separate lists.
+
 ### Record a conversation in Film stage
 
 Save a scene and open **Voices → Table read**. Choose a local voice and a pace for each performer. A solo scene supports one speaker. A two-person scene supports both. Each can speak up to four times in the same reading.

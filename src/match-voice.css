@@ -1,0 +1,13 @@
+.match-voice {margin:.65rem 0;min-width:0;text-align:left}
+.match-voice [hidden],.match-voice p:empty {display:none!important}
+.match-voice>button {min-height:44px;max-width:100%;font-size:.97rem;line-height:1.4;cursor:pointer}
+.match-voice>button:after {content:'  +';white-space:pre}
+.match-voice>button[aria-expanded=true]:after {content:'  −'}
+.match-voice:has([aria-expanded=true]) {border-block:1px solid #4b5a54;padding-block:.3rem}
+.match-voice>div {display:grid;grid-template-columns:minmax(0,1fr);gap:.7rem;padding:.4rem 0}
+.match-voice>div label {display:grid;margin:0;min-width:0;gap:.3rem;line-height:1.4;font-size:.95rem}
+.match-voice>div :is(select,input,audio) {box-sizing:border-box;min-width:0;width:100%;max-width:100%;min-height:44px;font-size:1rem}
+.match-voice>div button {min-height:44px;width:max-content;max-width:100%;padding:.5rem .95rem}
+.match-voice>div p,.match-voice>p {color:#dddcd4;overflow-wrap:anywhere;font-size:.96rem;line-height:1.45;margin:0}
+.match-voice>p {margin:.7rem 0}
+.match-voice :focus-visible {outline:2px solid #ffce76;outline-offset:3px}

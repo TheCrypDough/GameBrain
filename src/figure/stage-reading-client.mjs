@@ -1,4 +1,5 @@
 import {arrangeReading,placeReading} from './stage-arrange.mjs';
+import {matchVoice} from '../match-voice.mjs';
 import {lineLimit} from './stage-voice.mjs';
 
 const node=(name,text)=>{
@@ -101,6 +102,9 @@ export function tableDesk({base,path,setup,el,state,change,pause,request,tab}){
   const actors=[setup.lead,setup.partner].filter(Boolean).map((item,i)=>(i?'B':'A')+' · '+item.data.name);
   const source=el('dialogue')?JSON.parse(el('dialogue').dataset.fsDialogue).lines:[];
   const editor=scriptEditor(get,actors,source);
+  const refreshCasting=matchVoice(get('new').querySelector('.fs-table-row'),base,()=>actors.map((label,i)=>({
+    label,voice:get('voice="'+(i?'b':'a')+'"'),pace:get('pace="'+(i?'b':'a')+'"')
+  })));
   const recent=get('recent'),status=get('status'),mission=get('mission'),tracks=get('tracks');
   let catalog,reading,active,working=false,token,draft;
   function stop(){
@@ -138,6 +142,7 @@ export function tableDesk({base,path,setup,el,state,change,pause,request,tab}){
       if(choices.some(v=>v.id===prior))select.value=prior;
       else select.selectedIndex=choices.length?Math.min(i,choices.length-1):-1;
     }
+    refreshCasting();
     const auto=scope?.mode==='yolo';
     const why=!storage?'Enable local voice and Library storage.':!choices.length?'Set up Kokoro or eSpeak NG on the Studio host.':
       !scope?'Allow local voice rendering in this project first.':'';

@@ -234,6 +234,8 @@ test('character readings from local specialist handoffs to playback, decision an
   assert.equal((await send(path + cardQuery + 'greeting')).status, 409);
   assert.equal(store.missions.auditions.read(project, mid).request.line, script);
   if (espeak) {
+    const past=store.missions.auditions.previousVoices(project);
+    assert.ok(past.length&&past.every(p=>p.kind==='Audition'&&p.name==='Mina'));
     const audio = base + '/content/voice/' + take.id;
     const bytes = Buffer.from(await (await send(audio + '/preview')).arrayBuffer());
     assert.equal(digest(bytes), take.sha256);
@@ -488,6 +490,9 @@ test('one private table read records both local actors and lets the creator keep
   assert.ok((await (await send(path)).text()).includes(reopen));
   const read=await (await send(scene+'?reading='+id)).json();
   assert.equal(read.readings.length,4);
+  const past=store.missions.auditions.previousVoices(project);
+  assert.deepEqual(past.map(p=>p.name).sort(),['June','You']);
+  assert.ok(past.every(p=>p.kind==='Playable film'));
   assert.ok(read.readings.every(row=>row.job&&row.ms>0&&row.ms<=24000));
   const first=read.readings[0];
   const pick={id,key:first.key,job:first.job,slot:'a',who:first.who,line:first.line};
@@ -743,6 +748,9 @@ test('record a whole Film stage exchange, listen, cut to each reply and undo as 
     assert.equal(store.filmStage.voices(project).length,0);
     await finish(path);
     await get('refresh').click();
+    const past=store.missions.auditions.previousVoices(project);
+    assert.equal(past.length,2);
+    assert.ok(past.every(p=>p.kind==='Film stage'&&p.name));
     const audio=get('tracks').locator('audio');
     await audio.nth(2).waitFor();
     assert.ok(await audio.nth(1).evaluate(async a=>{await a.play();a.pause();return a.duration>0;}));
@@ -1392,5 +1400,89 @@ test('assemble a passage from separate readings, fill its gap and compare two de
   assert.equal(await chosen(1).inputValue(),middle[2]);
   assert.equal(await chosen(2).inputValue(),alt[2]);
   assert.equal(store.manuscript.open(project,chapter.id).accepted,null);
+  assert.deepEqual(errors,[]);
+});
+
+test('reuse a local delivery in a book, a film, a playable conversation and an RPG without copying the original line',
+  {skip:!chrome||(!espeak&&!process.env.GAMEBRAIN_TEST_KOKORO_PYTHON),timeout:130000},async t=>{
+  const {initial}=await import('../src/quest/track.mjs');
+  const {coverage}=await import('../src/figure/stage.mjs');
+  const {store,project,base,send,scope,finish,neural,browse,origin,cookie}=await studio(t,true);
+  const actor=neural?'kokoro:am_michael':'espeak:en-gb';
+  const beginning='Her voice was almost gone.';
+  const chapter=store.manuscript.save(project,{id:randomUUID(),parent:null,title:'Private title',body:beginning});
+  const path=base+'/manuscript/'+chapter.id+'/listen';
+  const scopeId=scope('mission');
+  const data={scopeId,requestId:randomUUID(),parts:[{name:'Beacon',id:actor,pace:'measured'}],
+    lines:[[0,beginning.length,0]]};
+  const {id}=await (await send(path,{data:JSON.stringify(data)})).json();
+  const endpoint=base+'/content/voice?directions=1';
+  const directions=async()=> (await send(endpoint)).json();
+  assert.deepEqual((await directions()).voices,[]);
+  await finish(base+'/missions/'+id);
+  const notes=await directions();
+  assert.equal(notes.voices.length,1);
+  assert.equal(notes.voices[0].name,'Beacon');
+  assert.equal(notes.voices[0].id,actor);
+  for(const hidden of [beginning,chapter.id,'Private title',id])assert.ok(!JSON.stringify(notes).includes(hidden));
+  const other=store.createProject({title:'Elsewhere',description:'Another project.',media:'content',creator:'Studio'});
+  assert.deepEqual(await (await send(endpoint.replace(project,other))).json(),{voices:[]});
+  const page=await browse(),errors=[];
+  page.on('pageerror',err=>errors.push(err.message));page.setDefaultTimeout(12500);
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:origin}]);
+  const apply=async(voice,pace,index=0)=>{
+    const match=page.locator('.match-voice:visible');
+    await match.getByRole('button',{name:/Match a previous voice/}).click();
+    await match.getByLabel('Cast as').selectOption(String(index));
+    assert.equal(await match.getByLabel('Previous performance in this project').inputValue(),notes.voices[0].job);
+    await match.locator('audio').evaluate(async a=>{await a.play();a.pause();});
+    await match.getByRole('button',{name:'Use voice and pace'}).click();
+    assert.equal(await voice.inputValue(),actor);
+    assert.equal(await pace.inputValue(),'measured');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
+      [...document.querySelectorAll('dialog[open]')].every(node=>node.scrollWidth<=node.clientWidth+1)));
+  };
+  await page.goto(origin+path);
+  await apply(page.locator('[data-part="0"]'),page.locator('[data-tempo="0"]'));
+  const film=store.filmStage.firstScene(project,null,{id:randomUUID(),partner:'stand-in',plan:coverage(true)});
+  const stage=base+'/actors/'+film.take+'/stage/'+film.id;
+  await page.goto(origin+stage);
+  await page.locator('[data-film-stage]:not([inert])').waitFor();
+  await page.locator('[data-fs-tab=voices]').click();await page.locator('[data-fs-table-open]').click();
+  await page.locator('[data-tr-voice="a"] option').first().waitFor({state:'attached'});
+  await apply(page.locator('[data-tr-voice="a"]'),page.locator('[data-tr-pace="a"]'));
+  const line='Light the beacon.';
+  await page.locator('[data-tr-lines] textarea').first().fill(line);
+  const at=k=>page.locator('[data-ip-'+k+']');
+  await page.goto(origin+stage+'/inside');
+  await page.locator('[data-ip-mode=ready]').waitFor();
+  await at('visits').locator('summary').first().click();await page.locator('[data-edit=speak]').check();
+  await at('booth').locator('summary').first().click();await at('table').locator('summary').first().click();
+  await at('partner').waitFor();
+  await apply(at('player'),at('player-pace'),1);
+  const record=store.levels.save(project,{id:randomUUID(),previous:null,copied:null,workflow:null,sources:[],
+    data:{...initial,offer:line}});
+  await page.goto(origin+base+'/levels/'+record.id);
+  const q=k=>page.locator('[data-q-'+k+']'),c=k=>q('cast-'+k);
+  await q('action="maker"').click();await q('action="decline"').click();
+  await q('direct').locator('summary').click();await q('company').click();await c('select').waitFor();
+  await apply(c('keeper'),c('keeper-pace'));
+  await c('none').click();await c('script').locator('[value="offer"]').check();
+  await c('start').click();await c('mission').waitFor();
+  const next=await c('mission').getAttribute('href');
+  const mission=store.missions.details(project,next.split('/').at(-1));
+  assert.equal(mission.state,'draft');
+  assert.equal(mission.tasks.length,1);
+  assert.ok(!JSON.stringify(mission).includes(beginning));
+  assert.ok(!JSON.stringify(mission).includes('Beacon'));
+  assert.ok(mission.tasks[0].instructions.includes(line));
+  await finish(next);
+  const {voices}=await directions();
+  assert.equal(voices[0].kind,'Quest');
+  assert.equal(voices[0].pace,'measured');
+  assert.equal(voices[0].id,actor);
+  assert.equal(voices[1].kind,'Manuscript');
+  assert.equal(store.filmStage.voices(project).length,0);
   assert.deepEqual(errors,[]);
 });

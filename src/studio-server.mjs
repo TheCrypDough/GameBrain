@@ -432,6 +432,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./manuscript/promises.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/look.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/narration.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./match-voice.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/desk.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/draft.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./harbor/player.css', import.meta.url), 'utf8') + '\n' +
@@ -559,6 +560,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'screenplay/client.mjs','screenplay/format.mjs','screenplay/rewrite.mjs','screenplay/review-client.mjs',
   'manuscript/beat-client.mjs','manuscript/outline-client.mjs','manuscript/outline-order.mjs',
   'manuscript/continuity-client.mjs','manuscript/writer-client.mjs','manuscript/writer-lines.mjs','manuscript/draft-client.mjs','manuscript/draft-differences.mjs',
+  'match-voice.mjs',
   'manuscript/reading-lines.mjs','manuscript/narration-client.mjs','manuscript/assemble-reading.mjs',
   'manuscript/client.mjs','manuscript/file-client.mjs','manuscript/reading-client.mjs','manuscript/crew-guidance.mjs','manuscript/crew-client.mjs','manuscript/preview.mjs',
   'manuscript/film-client.mjs','manuscript/film.mjs','director/clock.mjs',
@@ -6265,6 +6267,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const [, projectId, renderId, action] = voiceTarget;
           const base = `/studio/projects/${projectId}`;
           back = `${base}/content/voice`;
+          if (method === 'GET' && !renderId && url.searchParams.get('directions') === '1') {
+            store.project(projectId);
+            response.setHeader('Cache-Control', 'private, no-store');
+            return canvasReply(response, { voices: store.missions.auditions.previousVoices(projectId) });
+          }
           if (method === 'GET' && !renderId) {
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
             return page(response, voiceTakesPage(store.project(projectId), await runner.voiceOptions?.() ?? [],

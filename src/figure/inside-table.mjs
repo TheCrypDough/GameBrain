@@ -1,3 +1,4 @@
+import {matchVoice} from '../match-voice.mjs';
 import {cueKeys,cueNames,linePin} from './inside-voice.mjs';
 
 async function ask(query,data){
@@ -13,6 +14,10 @@ export function tableRead(spec,{el,halt,busy,keep,pinned}){
   const box=el('table'),notice=el('session'),link=el('mission'),list=el('recent-reads');
   const button=el('record'),refresh=el('table-refresh'),details=el('reads');
   const panel=el('casting');
+  const refreshCasting=matchVoice(el('partner').closest('label'),spec.base,()=>[
+    {label:el('character').textContent,voice:el('partner'),pace:el('partner-pace')},
+    {label:'Your character',voice:el('player'),pace:el('player-pace')}
+  ]);
   let current,access,mission=spec.tableId,loading=false,previous,token;
   const rows=[];
   function pause(except){
@@ -41,6 +46,7 @@ export function tableRead(spec,{el,halt,busy,keep,pinned}){
       const lines=el('rehearsal');
       lines.replaceChildren();
       el('character').textContent=play?.talk?.name??'Character';
+      refreshCasting();
       if(play?.talk)for(const key of cueKeys){
         const title=document.createElement('dt'),line=document.createElement('dd');
         title.textContent=cueNames[key];line.dir='auto';line.textContent=play.talk[key];
@@ -117,6 +123,7 @@ export function tableRead(spec,{el,halt,busy,keep,pinned}){
       if(voices.some(v=>v.id===older))field.value=older;
       else if(name==='player'&&voices.length>1)field.selectedIndex=1;
     }
+    refreshCasting();
     panel.hidden=!data.scope||!voices.length||!data.storage;
     el('table-access').hidden=!!data.scope;
     const auto=data.scope?.mode==='yolo';
