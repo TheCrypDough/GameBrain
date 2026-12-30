@@ -2,6 +2,7 @@ import { findSpecialist,specialistTeams } from '../specialist-roster.mjs';
 import { caption,formats,guideFor,keys,limits,mediaFor,verdicts,visionLimit } from './plan.mjs';
 import {stagesFor,stepDeck} from './steps.mjs';
 import {testReview} from './improve.mjs';
+import {castPage} from './cast-page.mjs';
 import {savedWork} from './work-page.mjs';
 import {piecePreview} from './starters.mjs';
 import {audiencePage} from './audience-page.mjs';
@@ -86,6 +87,7 @@ function work({selected,active,base,latest},e){
     <h3>Make the first version</h3>
     ${selected.project?`<p>Working in <a href="${root}">${e(active.title)}</a></p>`:''}
     <nav class="pp-links" aria-label="Start creating">
+      ${latest?`<a href="${here}/cast" data-cast-piece>Cast a character</a>`:''}
       <a href="${root}/workspace/lineups?${selected.project?'kind='+selected.kind:'piece='+selected.id}">Plan a team lineup</a>
       ${linksFor(selected.kind,active.media).map(([path,label])=>`<a href="${root}${path}">${label}</a>`).join('')}</nav>
     ${!selected.project&&latest?`<details ${active.media===media?'':'open'}><summary>Give this piece its own ${projectLabel[media]} project</summary>
@@ -192,6 +194,7 @@ function detail(view,e){
 }
 
 export function planPage(view,e){
+  if(view.cast)return castPage(view,e);
   if(view.audience)return audiencePage(view,e);
   const {project,editor,origin}=view,root='/studio/projects/'+project.id;
   return `<div class="pp" data-production>

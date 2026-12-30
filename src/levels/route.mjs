@@ -1,3 +1,4 @@
+import {roles as questRoles} from '../quest/costume.mjs';
 import {questPlayers,travelerArt} from '../quest/cast.mjs';
 import {levelBrief,planTeam} from './direction.mjs';
 import {gameSounds,cueChoices} from './sound-cues.mjs';
@@ -45,7 +46,10 @@ export async function serveLevel([,p,id,action,before],tools){
   if(!id&&!before&&request.method==='GET'&&query.size===1&&query.has('questPlayers'))
     return reply(response,questPlayers(store.actors,p,query.get('questPlayers')));
   const decision=query.get('decision');
-  const planned=query.size===2&&query.has('piece')&&query.has('genre');
+  const role=query.get('role');
+  const performer=query.get('performer');
+  const withActor=query.size===4&&query.get('genre')==='quest'&&questRoles.includes(role)&&performer!==null;
+  const planned=(query.size===2||withActor)&&query.has('piece')&&query.has('genre');
   const cast=query.get('cast');
   if(!id&&!before&&query.size===1&&(query.has('designer')||query.has('actions')||query.has('morePlayers')||
     workflow!==null&&request.method==='GET'&&store.workflows.open(p,workflow).plan.key==='sprites'))
@@ -87,7 +91,10 @@ export async function serveLevel([,p,id,action,before],tools){
     if(view.saved?.scenePin)view.origin=book.stories.context(p,view.saved.scenePin);
     if(start){view.data=start.data;view.hints=start.labels;view.back=start.back;}
     if(id)view.back=store.production.work.back(p,'level',id,query.get('trySetting'));
-    if(genreOf(view.data)==='quest')view.travelers=questPlayers(store.actors,p,'start',view.saved?.questCast);
+    if(genreOf(view.data)==='quest'){
+      const castForQuest=withActor?Object.fromEntries(questRoles.map(key=>[key,key===role?store.actors.open(p,performer).id:null])):view.saved?.questCast;
+      view.travelers=questPlayers(store.actors,p,'start',castForQuest);
+    }
     if(genreOf(view.data)==='scroll'){
       const first=cast!==null?store.players.open(p,cast).actor:drawing===null?null:readActor(p,'scroll',startingActions(drawing,move,rest),store.cels,store.lightTakes);
       view.casting=castingOptions(store,p,view.saved?.actor??first);

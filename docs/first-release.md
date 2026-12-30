@@ -5962,6 +5962,16 @@ Try this private brief.
 6. **Record a test** against a specific revision, pinned Library asset or named outside build. Describe the setting, the result and what to protect or change. The log shows the latest report for each milestone and retains earlier reports. A new version starts without test results. A device report or distribution receipt records what the owner saw. Official revision reviews and release decisions still happen separately.
 7. **Give another agent a brief** downloads a local JSON file. **Exercise only** contains the format, version, general exercise, checks and roles. **Include my creative brief** adds the entire vision and the selected piece’s fields, which can mention other work. Inspect the file before sharing. Neither packet bundles project files, test notes, provider settings or messages.
 
+### Cast a character across a production
+
+Open the current plan and choose **Cast a character** under **Make the first version**. Choose the original project or a linked piece and press **Browse**. Pick a saved performance and press **Show**. You can turn the actor, check a close-up or play the gesture. **Try this take in** switches pieces with the same version selected.
+
+When the destination is a different project, name the performance and choose **Keep a local take**. This copies the face, costume, body, movement, custom poses and light. You can change the two performances independently. Your portrait card, private title, recordings, team notes and credits stay with the source. The casting record points to the original pair of versions. Choose a newer source take separately to bring it over.
+
+**Lead on Film stage** starts a scene with the piece’s camera setup. On a playable piece, **Try in a quest** puts that appearance on the Maker, Envoy or Ally. The game still controls how the character moves. Save in that editor to keep the result with the piece. For a drawing, open **Make sprites** to find a pose first.
+
+Schema 252 adds a private casting record. [Casting checks](../test/production-casting.test.mjs) cover the earlier database, independent versions, a moved destination, and saving the actor on camera and in an RPG.
+
 ### Compare two saves
 
 Open one piece and choose a starter. An editor can open with a camera setup, drawing exercise or level layout based on that piece. Review the controls and make your own changes. Leave **Keep this save with the piece** checked to add a shortcut to this exact version. Clear it for a separate save. Editing a production plan keeps earlier work in reach.

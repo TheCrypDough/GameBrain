@@ -40,6 +40,7 @@ import {choiceFilmSchema} from './story-lab/film-choice.mjs';
 import {outlineSchema} from './manuscript/outline-store.mjs';
 import {screenplayPlaySchema} from './screenplay/play.mjs';
 import {editRehearsalSchema} from './joins/review.mjs';
+import {productionCastSchema} from './production/casting.mjs';
 import {pieceWorkSchema} from './production/work.mjs';
 import {pitchSchema} from './production/audience-review.mjs';
 import {productionAudienceSchema} from './production/audience-store.mjs';
@@ -405,7 +406,7 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 251;
+export const studioSchemaVersion = 252;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -704,6 +705,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 248) db.exec(productionAudienceSchema);
       if (version <= 249) db.exec(pitchSchema);
       if (version <= 250) db.exec(pieceWorkSchema);
+      if (version <= 251) db.exec(productionCastSchema);
     });
   } catch (error) {
     db.close();
@@ -1008,7 +1010,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const portableResults = createPortableResultStore(db, stateDirectory);
   const editorTests = createEditorTestStore(db, stateDirectory);
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
-  const production = productions(db,write,{project,studioIdea,insertProject,activeHold});
+
   const screenplays=createScreenplays(db,write,manuscript);
   const content = createContentStore(db, write, project, storyboards, library, canvas,screenplays);
   const linkedCues=directorCues(db,write,storyboards,storyLab);
@@ -1033,6 +1035,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const pictures=lightTakes(db,write,project,library,workflows);
   const drawingSheets=designSheets(db,write,project,library,looks,workflows);
   const actors=actorStudio(db,write,project,workflows);
+  const production = productions(db,write,{project,studioIdea,insertProject,activeHold,actors});
   const levels=levelStudio(db,write,project,workflows,insertRevision,cels,pictures,storyLab,actors);
   const players=playerSets(db,write,project,workflows);
   // Each stage direction refers to the exact saved scene that prompted the brief.
