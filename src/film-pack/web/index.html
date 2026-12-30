@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self'">
+<title>Scene player · GameBrain</title>
+<link rel="stylesheet" href="preview.css">
+<script defer src="GameBrainFilm/player.js"></script>
+<script defer src="preview.js"></script>
+</head>
+<body>
+<header><span class="brand"><i aria-hidden="true"></i>GameBrain</span><span>Offline scene player</span></header>
+<main>
+  <section class="stage" aria-labelledby="name">
+    <div class="line"><span id="number">Scene</span><span id="format"></span></div>
+    <h1 id="name" dir="auto">Choose a scene</h1>
+    <button id="play" type="button" disabled>
+      <video muted playsinline preload="metadata" aria-hidden="true"></video>
+      <span><i aria-hidden="true"></i>Play scene</span>
+    </button>
+    <div class="end"><h2>Back in play</h2><p id="cue"></p></div>
+    <p id="result" role="status">Watch to the end, then play again and choose Skip.</p>
+    <button id="resume" type="button" hidden>Try the next input</button>
+    <div class="tests"><span id="watch">Watch · Waiting</span><span id="skip">Skip · Waiting</span></div>
+  </section>
+  <aside aria-label="Scenes">
+    <div class="line"><h2>Game events</h2><span id="total"></span></div>
+    <ol></ol>
+    <details><summary>Use this scene in a game</summary>
+      <p>Copy the GameBrainFilm folder. For a browser game, load player.js and call this after the action.</p>
+      <pre><code></code></pre>
+      <p>Pause game input until the promise resolves. Use the same return state after watching or skipping.</p>
+      <p>Other engines can use the clip and its entry in events.json. Open README.md for the format.</p>
+    </details>
+    <p class="note">These checks cover this player. Repeat them in your game. Results reset when you close the page.</p>
+  </aside>
+</main>
+<noscript>Enable scripts to play the included scenes.</noscript>
+</body>
+</html>

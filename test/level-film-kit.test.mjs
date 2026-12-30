@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import {randomUUID as uuid} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {buffer} from 'node:stream/consumers';
 import yauzl from 'yauzl';
 import {studio} from './fixtures/scene-studio.mjs';
@@ -62,7 +63,7 @@ async function setup(t){
     const cut=await assembleReturnCue(webBuilds,get(first),when1??when0,genre==='quest'?sound:mark,save);
     return {id,cut,take,data,path:target(cut)};
   }
-  return {root,p,other,base,send,pin,film,target,get,store};
+  return {root,p,other,base,send,pin,film,target,get,store,webBuilds,libraryFiles};
 }
 
 test('only a signed-in owner can convert the saved level and bad footage never starts a ZIP',async t=>{
@@ -76,6 +77,130 @@ test('only a signed-in owner can convert the saved level and bad footage never s
   const bad=await send(path,{});
   assert.equal(bad.status,409);
   assert.equal(bad.headers.get('content-disposition'),null);
+});
+
+async function readPack(response){
+  if(response.status!==200)assert.fail(response.status+' '+(await response.text()).slice(-450));
+  assert.equal(response.headers.get('cache-control'),'no-store');
+  assert.equal(response.headers.get('content-type'),'application/zip');
+  const files=new Map();
+  const zip=await yauzl.fromBufferPromise(Buffer.from(await response.arrayBuffer()),{strictFileNames:true});
+  try{
+    for await(const entry of zip.eachEntry()){
+      assert.match(entry.fileName,/^(?:GameBrainFilm\/)?[a-zA-Z0-9_-]+\.[a-z0-9]+$/u);
+      files.set(entry.fileName,await buffer(await zip.openReadStreamPromise(entry)));
+    }
+  }finally{zip.close();}
+  return files;
+}
+
+async function imported(t,real=false){
+  const context=await setup(t);
+  const {p,store,pin,get,webBuilds,libraryFiles,base}=context;
+  const sourcePage='<head><title>Hidden game</title></head><body><script src="custom.js"></script></body>';
+  const save=movie=>store.addRevision(p,{destination:'browser',label:'Secret version '+uuid(),notes:'Private notes'},null,null,movie);
+  const id=await webBuilds.assemble([{path:'index.html',content:Buffer.from(sourcePage)},
+    {path:'custom.js',content:Buffer.from('alert("This script must stay out")')}],save);
+  const clip0=await pin('secret-original.webm',real);
+  const build=get(id);
+  const source=await cinematicSource(webBuilds,build);
+  const event='Harbor.light-1',otherEvent='Bridge_up';
+  const fields={label:'Unseen',fingerprint:source.fingerprint,when0:'custom',event0:event,clip0,
+    when1:'custom',event1:otherEvent,clip1:clip0};
+  const scenes=new Map([[clip0,{durationSeconds:1.4,captions}]]);
+  const first=await assembleCinematics({projectId:p,revisionId:id,build,source,fields,store,webBuilds,libraryFiles,scenes},
+    (_,movie)=>save(movie));
+  const second=await assembleReturnCue(webBuilds,get(first),event,sound,save);
+  const cut=await assembleReturnCue(webBuilds,get(second),otherEvent,mark,save);
+  const target=base+'/revisions/'+cut+'/play/export?format=film-pack';
+  return {...context,id,clip0,event,otherEvent,cut,target};
+}
+
+test('move only the named film events out of an imported game',async t=>{
+  const {root,p,other,send,store,get,base,cut,target,id,clip0,event,otherEvent}=await imported(t);
+  store.library.unpin(p,clip0);
+  const menu=await send(base+'/revisions/'+cut+'/cinematics');
+  assert.ok((await menu.text()).includes('action="'+target+'"'));
+  assert.equal((await send(target)).status,405);
+  assert.equal((await send(target,{},false)).status,401);
+  assert.equal((await send(target,{},true,'https://outside.invalid')).status,403);
+  assert.equal((await send(target.replace(p,other),{})).status,404);
+  assert.equal((await send(target.replace(cut,id),{})).status,409);
+  assert.equal((await send(target,{event:'other'})).status,400);
+
+  const files=await readPack(await send(target,{}));
+  const prefix='GameBrainFilm/';
+  for(const [name,data] of files){
+    for(const secret of [p,id,clip0,cut,get(cut).id,root,'Secret version','Private notes','Private reel','Hidden game',
+      'custom.js','This script must stay out','secret-original','gamebrain:cue-ready'])
+      assert.ok(!data.includes(Buffer.from(secret)),name+' contains '+secret);
+  }
+  assert.equal(files.size,9);
+  assert.ok(files.get(prefix+'return-knock.wav').includes('RIFF'));
+  const map=JSON.parse(files.get(prefix+'events.json'));
+  assert.equal(map.version,1);
+  const [a,b]=map.events;
+  assert.equal(a.event,event);
+  assert.equal(b.event,otherEvent);
+  assert.equal(a.file,b.file);
+  assert.equal(a.sha256,get(cut).cinematic.cues[0].sha256);
+  assert.deepEqual(a.returnCue,{...sound,file:'return-knock.wav'});
+  assert.deepEqual(b.returnCue,mark);
+  assert.deepEqual(a.captions.lines,[{startMs:0,endMs:1100,text}]);
+  assert.equal(a.captions.sha256,captions.sha256);
+  assert.equal(files.get(prefix+a.file).toString(),'bad video');
+  await writeFile(join(root,'builds',get(cut).id,'gb-cinematics',a.file),'another clip');
+  const failed=await send(target,{});
+  assert.ok(failed.status>=400);
+  assert.equal(failed.headers.get('content-disposition'),null);
+});
+
+test('offline film pack plays, skips, tests the next input and runs in another browser game',
+  {skip:!video||!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:40000},async t=>{
+  const {chromium}=await import('playwright-core');
+  const {root,send,target,event,otherEvent}=await imported(t,true);
+  const files=await readPack(await send(target,{}));
+  await mkdir(join(root,'GameBrainFilm'));
+  for(const [name,data] of files)await writeFile(join(root,name),data);
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  try{
+    const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true,offline:true});
+    const errors=[];
+    page.setDefaultTimeout(7000);
+    page.on('pageerror',err=>errors.push(err.message));
+    page.on('request',request=>{if(!request.url().startsWith('file:'))errors.push('Non-local request')});
+    await page.goto(pathToFileURL(join(root,'index.html')).href);
+    assert.equal(await page.locator('#name').innerText(),event);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const play=page.locator('#play'),resume=page.locator('#resume');
+    await play.tap();
+    await page.locator('#gb-cinematic video').waitFor();
+    await page.waitForFunction(()=>document.querySelector('#gb-cinematic video')?.textTracks[0]?.cues?.length===1);
+    await page.locator('#gb-skip').tap();
+    await resume.waitFor();
+    assert.equal(await page.locator('#gb-return-cue').innerText(),'Turn left');
+    assert.match(await page.locator('#skip').innerText(),/Waiting/u);
+    await resume.tap();
+    assert.match(await page.locator('#skip').innerText(),/received/u);
+    await play.tap();
+    await resume.waitFor();
+    await resume.tap();
+    assert.match(await page.locator('#watch').innerText(),/received/u);
+    await page.locator('li button').nth(1).tap();
+    assert.equal(await page.locator('#name').innerText(),otherEvent);
+    assert.match(await page.locator('#watch').innerText(),/Waiting/u);
+    await page.locator('li button').first().tap();
+    assert.match(await page.locator('#watch').innerText(),/received/u);
+    await writeFile(join(root,'game.html'),'<script src="GameBrainFilm/player.js"></script><button id="go">Take turn</button><output></output>'+
+      '<script>go.onclick=async()=>document.querySelector("output").textContent=await GameBrainCinematics.play("Bridge_up")</script>');
+    await page.goto(pathToFileURL(join(root,'game.html')).href);
+    assert.equal(await page.evaluate(()=>window.GameBrainCinematics.play('bridge_up')),'unbound');
+    await page.locator('#go').tap();
+    await page.locator('#gb-skip').tap();
+    assert.equal(await page.locator('output').textContent(),'skipped');
+    assert.equal(await page.locator('#gb-return-cue').innerText(),'The door');
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
 });
 
 const scenes=[
