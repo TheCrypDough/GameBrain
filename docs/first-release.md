@@ -5988,6 +5988,8 @@ When the destination is a different project, name the performance and choose **K
 
 **Lead on Film stage** starts a scene with the piece’s camera setup. On a playable piece, **Try in a quest** puts that appearance on the Maker, Envoy or Ally. The game still controls how the character moves. Save in that editor to keep the result with the piece. For a drawing, open **Make sprites** to find a pose first.
 
+**Try in saved work** opens a specific local scene or RPG quest from this piece. Choose a part in the editor, play the change and use **Undo casting** to compare. On Film stage, the Cast tab also lets you change A or B on a saved scene. Choosing a performance replaces an imported model on that mark and changes a walking entrance to a hold if the new take cannot walk. Shot timing, recordings and camera work stay in the scene. Check the movement, eye lines and lip sync before keeping it. In a quest the character keeps the original part’s abilities, map and decisions. **Save as new** keeps a separate version. The original film, game build and crew feedback remain attached to their sources.
+
 Schema 252 adds a private casting record. [Casting checks](../test/production-casting.test.mjs) cover the earlier database, independent versions, a moved destination, and saving the actor on camera and in an RPG.
 
 ### Compare two saves

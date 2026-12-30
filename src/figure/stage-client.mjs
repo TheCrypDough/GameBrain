@@ -22,6 +22,8 @@ const el=k=>root.querySelector('[data-fs-'+k+']');
 const all=k=>root.querySelectorAll('[data-fs-'+k+']');
 const canvas=el('view'),time=el('time'),play=el('play'),error=el('error'),video=el('video');
 const undo=[],redo=[];
+const recast=root.querySelector('[data-recast]');
+let lastCasting;
 let plan=structuredClone(setup.plan),partner=setup.partner,clock=stageTime(plan),film=setup.film;
 const {comparison}=setup;
 const castView=el('cast-view');
@@ -86,7 +88,10 @@ function settings({plan,lead,partner}=current()){
   }
   return {plan,partner:partner?.id??null,...(Object.keys(preview).length?{preview}:{})};
 }
-const original=JSON.stringify(settings());
+// A saved scene belongs to its lead. Include that key in draft and
+// retry comparisons without changing the editor's wire format.
+const signature=(state=current())=>JSON.stringify([state.lead.id,settings(state)]);
+const original=signature();
 const cameras=cameraDesk({
   root,el,all,source:setup.cameraSource,paint,change,fail,
   stop:()=>{stop();video.pause();},focus:()=>{strip();paint(true);},
@@ -220,7 +225,10 @@ function availability(){
   if(selected<0)return;
   const s=selectedShot(),local=frame-clock.shots[selected].start;
   const full=plan.shots.length>=maxShots,remaining=maxDuration-clock.frames;
-  dirty=JSON.stringify(settings())!==original;
+  dirty=signature()!==original;
+  castStatus();
+  if(el('lead'))el('lead').disabled=!!busy;
+  if(el('inside'))el('inside').textContent=dirty?'Play saved scene →':'Make it playable →';
   refreshFinish?.();
   rehearsal();
   offerPlay();
@@ -400,6 +408,15 @@ function controls(){
     const side=group.dataset.fsPreview,who=side==='a'?lead:partner;
     group.hidden=!who||!!who.version||!!plan[side].avatar;
     if(!group.hidden)for(const field of group.querySelectorAll('select'))field.value=who.data[field.dataset.fsTrait];
+  }
+  if(el('lead')){
+    el('lead').value=lead.id;
+    el('lead-link').href=base+'/actors/'+lead.id;
+    el('lead-link').textContent='← '+lead.data.name+' · v'+lead.version;
+    el('lead-name').textContent='A · '+lead.data.name;
+    el('lead-detail').textContent=motions[lead.data.motion][0]+' · Take v'+lead.version;
+    for(const option of el('lead').options)option.disabled=option.value===partner?.id;
+    for(const option of el('partner').options)option.disabled=option.value===lead.id;
   }
   el('partner').value=partner?.id??'';
   el('b').hidden=!partner;el('cast').hidden=!!partner;
@@ -608,7 +625,7 @@ function change(mutate,source){
   mutate(next,next.plan.shots[selected]);
   try{next.plan=readStage(next.plan,!!next.partner);}
   catch(e){fail(e.message);controls();return;}
-  if(JSON.stringify(settings(next))===JSON.stringify(settings())){
+  if(signature(next)===signature()){
     if(next.frame!==frame)seek(next.frame);
     return;
   }
@@ -800,27 +817,56 @@ async function request(path,values){
   if(!response.ok)throw new Error(data.error??'Reopen the stage.');
   return data;
 }
-el('partner').onchange=async()=>{
-  if(busy)return;
+const roles=[el('lead'),el('partner')].filter(Boolean);
+async function changeCast(side,value,offered=false){
+  if(busy||cameras.display())return;
   stop();
-  const value=el('partner').value;
   busy='Loading performance…';availability();
   try{
     const next=value?await request(url+'?performer='+value):null;
     busy='';
+    if(next&&next.id===(side==='a'?partner:lead)?.id)throw new Error('Choose a different take on each mark.');
+    const previous=undo.at(-1);
     change(n=>{
-      n.partner=next;
-      delete n.plan.b.avatar;
+      if(side==='a')n.lead=next;
+      else n.partner=next;
+      delete n.plan[side].avatar;
       if(!next)detach(n.plan,'b');
       if(!next)for(const s of n.plan.shots){
         if(s.view==='b')s.view='a';
         if(s.pull?.some(v=>v!==0))delete s.pull;
       }
-      if(n.plan.b.finish==='enter'&&(!next||!timing(next.data).stride))n.plan.b.finish='hold';
+      if(n.plan[side].finish==='enter'&&(!next||!timing(next.data).stride))n.plan[side].finish='hold';
     });
+    if(offered&&undo.at(-1)!==previous)lastCasting=undo.at(-1);
   }catch(e){fail(e.message);controls();}
   finally{busy='';availability();}
-};
+}
+el('partner').onchange=()=>changeCast('b',el('partner').value);
+if(el('lead'))el('lead').onchange=()=>changeCast('a',el('lead').value);
+if(recast){
+  for(const button of recast.querySelectorAll('[data-recast-role]')){
+    button.onclick=()=>changeCast(button.dataset.recastRole,recast.dataset.recast,true);
+  }
+  recast.querySelector('[data-recast-undo]').onclick=()=>{
+    if(undo.at(-1)===lastCasting)back(undo,redo);
+  };
+}
+function castStatus(){
+  if(!recast)return;
+  const role=recast.dataset.recast===lead.id?'a':recast.dataset.recast===partner?.id?'b':null;
+  const restore=recast.querySelector('[data-recast-undo]');
+  restore.hidden=!lastCasting||undo.at(-1)!==lastCasting;
+  restore.disabled=!!busy;
+  for(const button of recast.querySelectorAll('[data-recast-role]')){
+    button.setAttribute('aria-pressed',button.dataset.recastRole===role);
+    button.disabled=!!busy||!!role||!!cameras.display();
+  }
+  const note=recast.querySelector('[data-recast-message]');
+  const text=role?'In '+(role==='a'?'A · Lead':'B · Partner')+'. '+(dirty?'Play and save as new to keep the change.':'Already in this scene.'):
+    'Choose a mark to replace its model. An entrance needs a walk or run, otherwise the new actor holds.';
+  if(note.textContent!==text)note.textContent=text;
+}
 el('earlier').onclick=async e=>{
   if(busy)return;
   stop();
@@ -828,9 +874,11 @@ el('earlier').onclick=async e=>{
   busy='Loading cast…';availability();
   try{
     const list=await request(url+'?cast='+node.dataset.fsEarlier);
-    const select=el('partner'),known=new Set([...select.options].map(v=>v.value));
-    for(const r of list.rows){
-      if(r.id!==lead.id&&!known.has(r.id))select.add(new Option(r.name+' · v'+r.version,r.id));
+    for(const select of roles){
+      const known=new Set([...select.options].map(v=>v.value));
+      for(const r of list.rows){
+        if((el('lead')||r.id!==lead.id)&&!known.has(r.id))select.add(new Option(r.name+' · v'+r.version,r.id));
+      }
     }
     node.hidden=!list.before;node.dataset.fsEarlier=list.before;
   }catch(err){fail(err.message);}
@@ -915,9 +963,10 @@ async function saveScene(intent){
   busy='Saving scene…';root.inert=true;error.textContent='';availability();
   try{
     const production=root.querySelector('[data-keep-piece]:checked')?.value;
-    const body={...settings(),production},key=JSON.stringify(body);
+    const destination=lead.id&&lead.id!==setup.lead.id?base+'/actors/'+lead.id+'/stage':url;
+    const body={...settings(),production},key=JSON.stringify([destination,body]);
     if(key!==pending?.key)pending={key,id:crypto.randomUUID()};
-    const saved=await request(url,{data:JSON.stringify({id:pending.id,...body,...(board&&{board:board.key})})});
+    const saved=await request(destination,{data:JSON.stringify({id:pending.id,...body,...(board&&{board:board.key})})});
     const target=setup.guest?'/inside?conversation='+setup.guest:setup.review;
     leaving=true;location.assign(intent?finishLink(saved.take??lead.id,saved.id,intent):base+'/actors/'+(saved.take??lead.id)+'/stage/'+saved.id+target);
   }catch(err){fail(err.message);busy='';root.inert=false;availability();}

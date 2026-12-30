@@ -18,10 +18,10 @@ export function readQuestCast(actors,p,genre,value){
   return roles.some(k=>result[k])?result:null;
 }
 
-export function questPlayers(actors,p,cursor,selected=null){
+export function questPlayers(actors,p,cursor,selected=null,offer=null){
   if(cursor!=='start'&&!/^[1-9][0-9]{0,15}$/u.test(cursor))throw new StudioError('Open the next page of performances.');
   const {rows,before}=actors.page(p,cursor==='start'?null:Number(cursor));
-  const ids=new Set([...rows.map(r=>r.id),...Object.values(selected??{}).filter(Boolean)]);
+  const ids=new Set([...rows.map(r=>r.id),...Object.values(selected??{}).filter(Boolean),...(offer?[offer]:[])]);
   const options=[...ids].map(id=>{
     const {name,version,data}=actors.open(p,id);
     return {id,name,version,figure:outfit(data)};

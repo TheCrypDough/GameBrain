@@ -51,7 +51,7 @@ function describe(row){
     href:'/studio/projects/'+project+path};
 }
 
-export function pieceWork(db,write,{row,id,startingPiece}){
+export function pieceWork(db,write,{row,id,startingPiece,actors,latestId}){
   // A retry may confirm the original link. It can never attach an existing
   // save to a new piece. Both records commit inside the editor transaction.
   function keep(target,kind,payload,save){
@@ -75,12 +75,25 @@ export function pieceWork(db,write,{row,id,startingPiece}){
       return result;
     });
   }
-  function back(target,kind,key,trial=null){
+  function back(target,kind,key,trial=null,recast=null){
     if(!key)return null;
     if(!Object.hasOwn(sources,kind))throw new Error('Unsupported editor.');
     const item=db.prepare(`SELECT w.output_id AS piece,p.project_id AS owner,p.id AS plan,p.version,
       coalesce(c.project_id,p.project_id) AS target`+joined+
       ' LEFT JOIN production_project c ON c.lineage=o.lineage WHERE w.project_id=? AND w.'+kind+'=?').get(target,key);
+    if(recast!==null){
+      const reject=()=>{throw new StudioError('Reopen this performance and save from the current production.',404);};
+      if(!item||item.target!==target||trial!==null)reject();
+      const [piece,link,actor,...extra]=recast.split('.');
+      if(!actor||extra.length)reject();
+      const chosen=row(item.owner,id(piece));
+      const original=resolve(db,item.owner,chosen,id(link));
+      if(chosen.plan_id!==latestId(item.owner)||original.project!==target||original[kind]!==key||
+        !(kind==='scene'||kind==='level'&&original.genre==='quest'&&playKinds.includes(JSON.parse(chosen.spec).kind)))reject();
+      const home=startingPiece(target,piece);
+      const {id:take,name,version}=actors.open(target,id(actor));
+      return {piece,link:home.link,version:chosen.version,recast:{take,name,version,kind}};
+    }
     if(trial!==null){
       const invalid=()=>{throw new StudioError('Open a setting from these two saves on the active piece.',404);};
       if(!item||item.target!==target)invalid();
@@ -96,14 +109,19 @@ export function pieceWork(db,write,{row,id,startingPiece}){
     return {piece:item.target===target?item.piece:null,version:item.version,
       link:'/studio/projects/'+item.owner+'/production/'+item.plan+'/'+item.piece};
   }
-  function list(owner,key,before=null){
+  function list(owner,key,before=null,casting=null){
     const chosen=row(owner,key);
     const filter=' WHERE p.project_id=? AND o.lineage=? AND p.version<=?';
     const params=[owner,chosen.lineage,chosen.version];
     const after=before===null?Number.MAX_SAFE_INTEGER:
       db.prepare('SELECT w.rowid AS place'+joined+filter+' AND w.id=?').get(...params,id(before))?.place;
     if(!after)throw new StudioError('Choose a saved version of this piece.',404);
-    const rows=db.prepare(details+filter+' AND w.rowid<? ORDER BY w.rowid DESC LIMIT 25').all(...params,after);
+    // A piece may have moved to another project. Retain earlier versions
+    // in history, but only offer casting on work local to this actor.
+    const eligible=casting?" AND w.project_id=? AND (w.scene IS NOT NULL OR (? AND l.genre='quest'))":'';
+    const args=casting?[casting.project,Number(casting.quests)]:[];
+    const rows=db.prepare(details+filter+eligible+' AND w.rowid<? ORDER BY w.rowid DESC LIMIT 25')
+      .all(...params,...args,after);
     return {rows:rows.slice(0,24).map(describe),before:rows.length>24?rows[23].id:null,older:before!==null};
   }
   function evidence(owner,chosen,link){
