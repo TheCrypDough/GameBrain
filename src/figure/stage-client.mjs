@@ -1,4 +1,5 @@
 import {attention,focusWindow,focusMode,directFocus,needsPair,rack,focusReadout} from './stage-focus.mjs';
+import {finishDesk} from './stage-finish-client.mjs';
 import {lookWall} from './stage-look-wall.mjs';
 import {cameraDesk} from './camera-return.mjs';
 import {soundDesk} from './stage-cue-client.mjs';
@@ -20,7 +21,8 @@ const all=k=>root.querySelectorAll('[data-fs-'+k+']');
 const canvas=el('view'),time=el('time'),play=el('play'),error=el('error'),video=el('video');
 const undo=[],redo=[];
 let plan=structuredClone(setup.plan),partner=setup.partner,clock=stageTime(plan),film=setup.film;
-let frame=0,selected=-1,draw,playing=false,raf,dirty=false,busy='',leaving=false,pending;
+const {comparison}=setup;
+let refreshFinish,frame=comparison?.frame??0,selected=-1,draw,playing=false,raf,dirty=false,busy='',leaving=false,pending;
 const selectedShot=()=>plan.shots[selected];
 const handoff=el('pass'),takeMenu=el('pass-take');
 function offerPlay(){
@@ -196,6 +198,7 @@ function availability(){
   const s=selectedShot(),local=frame-clock.shots[selected].start;
   const full=plan.shots.length>=maxShots,remaining=maxDuration-clock.frames;
   dirty=JSON.stringify(settings())!==original;
+  refreshFinish?.();
   offerPlay();
   el('status').textContent=busy||`${dirty?'Unsaved · ':''}${clock.width} × ${clock.height} · 24 fps · ${(clock.frames/24).toFixed(2)} s · ${partner?'Two performances':'Solo'}`;
   for(const node of all('performer'))node.disabled=!!busy;
@@ -264,7 +267,7 @@ function availability(){
 
 let compare=false,focusCue,justShot=false;
 const earlier=new Map();
-for(const style of [setup.plan.style,...setup.plan.shots.map(s=>s.look)]){
+for(const style of [setup.plan.style,...setup.plan.shots.map(s=>s.look),comparison?.left,comparison?.right]){
   if(style?.source!=='project'||style.look===setup.projectStyle?.look||earlier.has(style.look))continue;
   const key=earlier.size?'pinned'+earlier.size:'pinned';
   earlier.set(style.look,{key,style});
@@ -638,12 +641,31 @@ for(const node of [...all('plan'),...all('shot')]){
   },node.type==='range'?node:null);
   node.onchange=node.onblur=()=>{drag=null;};
 }
-el('browse').onclick=()=>{
+function finishLink(take,scene,intent){
+  return base+'/actors/'+take+'/stage/'+scene+'?finish=finish.'+take+'.'+scene+'.'+intent+'#finish-team';
+}
+function askAbout(intent){
+  if(!id||dirty)return saveScene(intent);
+  location.assign(finishLink(lead.id,id,intent));
+}
+refreshFinish=finishDesk(el,{
+  base,comparison,ready:()=>({canShow:draw&&!incomplete()&&!cameras.display(),changed:dirty,busy}),
+  tryLook(look){
+    seek(comparison.frame);
+    justShot=true;compare=false;
+    change((n,s)=>{s.look=structuredClone(look);});
+    tab('look');paint(true);el('view').scrollIntoView({block:'nearest'});
+  },
+  showPair(){seek(comparison.frame);browseLooks(comparison);}
+});
+el('browse').onclick=()=>browseLooks();
+function browseLooks(pair){
   if(busy||!draw||incomplete()||cameras.display()||plan.set==='key')return;
   stop();video.pause();availability();
   const mouths=lines.mix()?.mouths;
   canvas.style.visibility='hidden';
   lookWall(el,{plan,index:selected,frame,project:setup.projectStyle,earlier:[...earlier.values()].map(item=>item.style),
+    pair,needsSave:!id||dirty,ask:setup.guest||setup.review||el('note')?.value.trim()||lines.pending()?null:askAbout,
     render:trial=>draw(frame,trial,.55,false,mouths),
     restore(){canvas.style.visibility='';paint(true);},
     apply(targets,look){
@@ -846,7 +868,8 @@ if(id){
   };
 }
 
-el('save').onclick=async()=>{
+el('save').onclick=()=>saveScene();
+async function saveScene(intent){
   if(busy)return;
   stop();video.pause();
   busy='Saving scene…';root.inert=true;error.textContent='';availability();
@@ -855,7 +878,7 @@ el('save').onclick=async()=>{
     if(key!==pending?.key)pending={key,id:crypto.randomUUID()};
     const saved=await request(url,{data:JSON.stringify({id:pending.id,...body,...(board&&{board:board.key})})});
     const target=setup.guest?'/inside?conversation='+setup.guest:setup.review;
-    leaving=true;location.assign(base+'/actors/'+(saved.take??lead.id)+'/stage/'+saved.id+target);
+    leaving=true;location.assign(intent?finishLink(saved.take??lead.id,saved.id,intent):base+'/actors/'+(saved.take??lead.id)+'/stage/'+saved.id+target);
   }catch(err){fail(err.message);busy='';root.inert=false;availability();}
 };
 async function finish(action){

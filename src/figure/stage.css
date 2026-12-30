@@ -73,6 +73,29 @@
 }
 .film-stage .fs-strip button[aria-pressed=true] { background:#24463d; border-color:#81dfbf; color:#dcffed }
 .film-stage .fs-strip .fs-colors {height:4px;margin:6px 0 2px;border-radius:3px}
+.film-stage .fs-choices {
+  margin:12px 0; padding:14px; min-width:0; border:1px solid #40635a; background:#192420; border-radius:10px;
+  scroll-margin-top:14px; overflow-wrap:anywhere;
+}
+.film-stage .fs-choices p {font-size:.91rem;line-height:1.46;margin-block:8px 12px;white-space:pre-wrap}
+.film-stage .fs-choices .fs-pair {margin-top:10px}
+.ac.film-stage .fs-choices button {white-space:normal;max-width:100%;height:auto;padding:8px 10px}
+.ac.film-stage .fs-choices .fs-pair button {background:#25302b;display:block;text-align:left}
+.film-stage .fs-choices .fs-pair span,.film-stage .fs-choices small {display:block;color:#bfccc6;font-size:.82rem;font-weight:450;margin-top:4px}
+.film-stage [data-fs-finish-swatches] {display:block;height:6px;margin:8px 0;border-radius:4px}
+.film-stage [data-fs-finish-undo][hidden] {display:none}
+.film-stage [data-fs-ask-why] {font-size:.87rem;line-height:1.4;margin-top:6px;color:#bbc9c0}
+.ac.film-stage .fs-choices fieldset {border:0;min-width:0;padding:0;margin:12px 0}
+.film-stage .fs-choices legend {color:#c5d6cd}
+.ac.film-stage .fs-choices label {display:flex;gap:10px;align-items:center;min-height:46px;margin:0;padding:6px 0;cursor:pointer}
+.ac.film-stage .fs-choices [type=checkbox] {width:19px;height:19px;margin:0;flex:none}
+.film-stage .fs-choices summary {cursor:pointer;padding:10px 0;color:#a3f7da}
+.film-stage .fs-choices summary b {border-radius:4px;background:#293b35;padding:3px 6px}
+.film-stage .fs-choices .fs-comments {border-block:1px solid #40635a;padding-bottom:8px}
+.film-stage .fs-choices .fs-comments details {border:0;margin:0}
+.film-stage .fs-choices .fs-comments summary {padding-block:12px}
+.ac.film-stage .fs-wall [data-fs-ask-color] {margin-top:9px}
+
 .ac.film-stage .fs-wall {
   box-sizing:border-box; color:inherit; background:#161a18; border:1px solid #52625c; border-radius:15px;
   padding:0; width:min(1190px,96vw); max-width:none; max-height:94dvh; overscroll-behavior:contain;

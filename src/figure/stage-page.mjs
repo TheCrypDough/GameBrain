@@ -1,3 +1,4 @@
+import {finishPanel} from './stage-finish-page.mjs';
 import {attention} from './stage-focus.mjs';
 import {cuePanel} from './stage-cue-panel.mjs';
 import {voicePanel,dialogueStrip} from './stage-voice-panel.mjs';
@@ -34,14 +35,15 @@ function blenderPanel(config,action,e){
   </details>`;
 }
 
-export function stageContent({blender,project,sites=[],lead,record,plan,source,drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
+export function stageContent({blender,project,sites=[],lead,record,plan,source,finishTest,finishHistory=[],drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
   const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
-  const savedColors=[plan.style,...plan.shots.map(s=>s.look)].some(s=>s?.source==='project');
+  const comparison=finishTest&&{subject:finishTest.subject,frame:finishTest.frame,lesson:finishTest.lesson,
+    left:finishTest.left,right:finishTest.right,a:finishTest.a,b:finishTest.b,auto:finishTest.access?.auto};
   const review=team?'/crew/'+team.id:'';
   const voiceCrew=team?.team==='dubbing',scouting=team?.team==='scouting';
-  const config={base,url,reference,panel,review,guest:guest?.id,voiceCrew,scouting,cameraSource:blender?.source,id:record?.id??null,lead,partner,plan,printing,film,projectStyle,sites:sites.map(row=>row.site)};
+  const config={base,url,reference,panel,review,guest:guest?.id,voiceCrew,scouting,cameraSource:blender?.source,id:record?.id??null,lead,partner,plan,printing,film,projectStyle,comparison,sites:sites.map(row=>row.site)};
   const options=index=>Object.entries(index).map(([value,label])=>
     `<option value="${value}">${e(Array.isArray(label)?label[0]:label)}</option>`).join('');
   const slider=(key,label,min,max)=>`<label>${label} <span class="fs-reading" aria-hidden="true" data-fs-read="${key}"></span>
@@ -109,7 +111,7 @@ export function stageContent({blender,project,sites=[],lead,record,plan,source,d
         <div class="fs-transport">
           <button data-fs-play>Play</button>
           <button data-fs-back aria-label="Previous frame">−1</button>
-          <input type="range" min="1" step="1" value="1" data-fs-time aria-label="Frame in scene">
+          <input type="range" min="1" step="1" max="${record?.frames??1}" value="${(comparison?.frame??0)+1}" data-fs-time aria-label="Frame in scene">
           <button data-fs-next aria-label="Next frame">+1</button>
         </div>
         <div class="ac-under"><output data-fs-clock></output><span data-fs-pose></span></div>
@@ -148,6 +150,7 @@ export function stageContent({blender,project,sites=[],lead,record,plan,source,d
           <button data-fs-tab="model" aria-pressed="false" aria-label="3D set piece">3D</button>
           <button data-fs-tab="look" aria-pressed="false">Look</button>
         </div>
+        ${finishPanel(base,finishTest,e)}
         <fieldset class="fs-controls" data-fs-input>
           <div data-fs-panel="camera">
             <div class="fs-title"><h2 data-fs-title>Shot</h2><div>
@@ -238,7 +241,7 @@ export function stageContent({blender,project,sites=[],lead,record,plan,source,d
                 <option value="inherit" data-fs-inherit hidden>Follow scene</option>
                 <option value="">Original light</option>
                 ${projectStyle?`<option value="project">Project look · v${projectStyle.version}</option>`:''}
-                ${savedColors?'<optgroup label="Earlier versions" data-fs-saved-looks hidden></optgroup>':''}
+                <optgroup label="Earlier versions" data-fs-saved-looks hidden></optgroup>
                 ${options(stageStyles)}
               </select>
             </label>
@@ -257,6 +260,9 @@ export function stageContent({blender,project,sites=[],lead,record,plan,source,d
             <button type="button" data-fs-pin-look hidden>Keep this look on this shot</button>
             <button type="button" data-fs-follow-look hidden>Use scene look</button>
             <a href="${base}/look" target="_blank" rel="noopener">Create a custom look ↗</a>
+            ${finishHistory.length?`<details data-fs-finish-history><summary>Recent art discussions</summary>
+              <ol>${finishHistory.map(item=>`<li><a href="${e(base+item.link)}">${e(item.name)}</a></li>`).join('')}</ol>
+            </details>`:''}
           </div>
           ${piecePanel(models,plan,e,base)}
           <div data-fs-panel="set" hidden>
@@ -331,6 +337,8 @@ export function stageContent({blender,project,sites=[],lead,record,plan,source,d
             <button type="button" data-fs-learn-motion>Motion</button>
           </div>
           <p data-fs-craft aria-live="polite"></p>
+          <button type="button" data-fs-ask-color>Ask the art team</button>
+          <p data-fs-ask-why></p>
         </div>
         <section class="fs-wall-list" aria-label="Looks on the current frame">
           <div data-fs-options></div>

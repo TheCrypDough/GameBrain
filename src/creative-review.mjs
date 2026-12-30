@@ -4,6 +4,7 @@ import {coverReview,feedbackReview} from './covers/crew.mjs';
 import { frameReview } from './frame-notes/crew.mjs';
 import { shotReview } from './shot-review/review.mjs';
 import { auditionReview } from './auditions/review.mjs';
+import {finishReview,finishTrial} from './figure/stage-finish-review.mjs';
 import {joinReview,joinReturn} from './joins/review.mjs';
 import {challengeReview} from './manuscript/challenge.mjs';
 import {opinionKey,opinionReview} from './manuscript/opinion.mjs';
@@ -187,6 +188,10 @@ function find(subject){
   if(typeof subject==='string'&&subject.startsWith('opinion.')){
     opinionKey(subject);
     return {type:opinionReview,id:subject};
+  }
+  if(typeof subject==='string'&&subject.startsWith('finish.')){
+    finishTrial(subject);
+    return {type:finishReview,id:subject};
   }
   if(typeof subject==='string'&&subject.startsWith('join.')){
     joinReturn(subject);

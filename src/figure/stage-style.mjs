@@ -50,6 +50,15 @@ export function sameGrade(a,b){
     a.palette.every((hex,i)=>hex===b.palette[i])&&Object.keys(controls).every(k=>a.grade[k]===b.grade[k]);
 }
 
+// A saved project version, an existing shot and a named preset can share
+// the same picture. Compare render inputs, ignoring source identity.
+export function finishKey(style){
+  if(!style?.mix)return 'natural';
+  const {grade,palette,texture,mix}=style;
+  return JSON.stringify([Object.keys(controls).map(k=>grade[k]),palette,texture,mix]);
+}
+export const finishCode=style=>style?.source==='project'?'p'+style.version+'-'+style.mix+'-'+style.texture:style?.source??'natural';
+
 // Color can change at a cut. Pose cadence belongs to the performance and
 // continues across every camera, including an explicit return to natural light.
 // Missing look follows the scene. A null look keeps the shot untreated.

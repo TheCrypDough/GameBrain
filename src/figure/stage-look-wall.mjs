@@ -1,5 +1,5 @@
 import {techniques} from '../look/profiles.mjs';
-import {stageStyles,stageProfile,finishOnly,shotStyle,finishName} from './stage-style.mjs';
+import {stageStyles,stageProfile,finishOnly,shotStyle,finishName,finishKey,finishCode,surfaceModes} from './stage-style.mjs';
 
 const craft={
   comic:{
@@ -36,16 +36,28 @@ function copy(target,source){
 
 // Use the same renderer and pose clock as the stage. Keep a small, bounded
 // contact sheet in memory only while comparing finishes.
-export function lookWall(el,{plan,frame,index,project,earlier,render,restore,apply}){
+export function lookWall(el,{plan,frame,index,project,earlier,render,restore,apply,pair,ask,needsSave}){
   const box=el('wall'),grid=el('options'),numbers=el('on-shots'),status=el('color-progress');
   const left=el('before'),right=el('after'),wipe=el('wipe'),keep=el('apply-color');
   const original=shotStyle(plan,plan.shots[index]);
+  const pinned=new Map();
+  for(const style of [project,...earlier,pair?.left,pair?.right]){
+    if(style?.source==='project')pinned.set(finishCode(style),style);
+  }
   const choices=[{title:'Current · '+finishName(original),look:finishOnly(original)},
-    ...[project,...earlier].filter(Boolean).map(style=>({title:finishName(style),look:finishOnly(style)})),
+    ...[...pinned.values()].map(style=>({title:finishName(style)+(style.mix===100?'':' · '+style.mix+'%'),look:finishOnly(style)})),
     {title:'Original light',look:null},...Object.entries(stageStyles).map(([key,title])=>({title,look:finishOnly(stageProfile(key))}))];
   const trial=structuredClone(plan),targets=new Set([index]);
-  let lesson='shape',active,anchor=choices[0],handle,closed=false,complete=false;
+  const code=x=>x===choices[0]?'current':finishCode(x.look);
+  let requested=pair&&[pair.a,pair.b].map(id=>choices.find(x=>code(x)===id));
+  let lesson=pair?.lesson??'shape',active,anchor=choices[0],handle,closed=false,complete=false;
   function update(){
+    const same=!active||finishKey(anchor.look)===finishKey(active.look);
+    el('ask-color').disabled=!ask||same;
+    el('ask-color').textContent=needsSave?'Save scene and ask the art team':'Ask the art team';
+    el('ask-why').textContent=!ask?'Finish the current work before preparing another comparison.':
+      same?'Choose two different treatments to ask the crew.':
+      'Compare this frame’s settings. The pictures stay here. Review the questions before sending.';
     keep.disabled=!active||!targets.size;
     keep.textContent=active?'Apply '+finishName(active.look):'Choose a finish';
     el('anchor').disabled=!active||anchor===active;
@@ -76,7 +88,7 @@ export function lookWall(el,{plan,frame,index,project,earlier,render,restore,app
   }
   function release(){
     if(closed)return;
-    closed=true;box.oncancel=null;
+    closed=true;box.oncancel=null;el('ask-color').onclick=null;
     cancelAnimationFrame(handle);
     if(!complete)restore();
     left.width=right.width=0;
@@ -99,6 +111,9 @@ export function lookWall(el,{plan,frame,index,project,earlier,render,restore,app
         const ratio=left.width/left.height;
         wipe.parentNode.style.setProperty('--ratio',String(ratio));
       }
+      if(requested?.every(x=>x&&!x.button.disabled)){
+        setAnchor(requested[0]);pick(requested[1]);requested=null;
+      }
       if(i+1<choices.length){
         status.textContent='Previewing '+(i+1)+' of '+choices.length+' finishes…';
         handle=requestAnimationFrame(()=>preview(i+1));
@@ -117,11 +132,16 @@ export function lookWall(el,{plan,frame,index,project,earlier,render,restore,app
     const button=x.button=document.createElement('button');
     button.type='button';button.disabled=true;
     button.dataset.fsOption=x===choices[0]?'current':x.look?.source??'natural';
+    if(x.look?.source==='project'){
+      button.dataset.fsProject=finishCode(x.look);
+      button.title=x.title+' · '+surfaceModes[x.look.texture];
+      button.setAttribute('aria-label',button.title);
+    }
     button.setAttribute('aria-pressed','false');
     x.view=document.createElement('canvas');
     x.view.setAttribute('aria-hidden','true');
     button.append(x.view,x.title);
-    button.onclick=()=>pick(x);
+    button.onclick=()=>{requested=null;pick(x);};
     grid.append(button);
   }
   for(const [i,s] of plan.shots.entries()){
@@ -134,8 +154,13 @@ export function lookWall(el,{plan,frame,index,project,earlier,render,restore,app
   }
   el('wall-title').textContent='Compare looks · Shot '+(index+1)+' · Frame '+(frame+1);
   el('wall-close').onclick=()=>box.close();
-  el('anchor').onclick=()=>setAnchor(active);
-  el('start-over').onclick=()=>setAnchor(choices[0]);
+  el('anchor').onclick=()=>{requested=null;setAnchor(active);};
+  el('ask-color').onclick=()=>{
+    if(!ask||!active||finishKey(active.look)===finishKey(anchor.look))return;
+    const intent=[frame,lesson,code(anchor),code(active)].join('.');
+    box.close();release();ask(intent);
+  };
+  el('start-over').onclick=()=>{requested=null;setAnchor(choices[0]);};
   for(const kind of ['shape','surface','motion'])el('learn-'+kind).onclick=()=>{
     if(!active)return;
     lesson=kind;drawAdvice(el,active,lesson);

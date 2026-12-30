@@ -1,3 +1,6 @@
+import {randomUUID} from 'node:crypto';
+import {canConsultSpecialists} from '../specialist-roster.mjs';
+import {studioWorkReview} from '../creative-review.mjs';
 import {siteFor} from './stage-site.mjs';
 import {serveTable} from './inside-table-route.mjs';
 import {cameraSource,downloadPerformance} from './stage-blender.mjs';
@@ -126,10 +129,19 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       }
     }
     let plan=record?.plan??coverage(false,lead.data.light);
-    let panel='camera',team=null,start=null,standby=null;
+    let panel='camera',team=null,start=null,standby=null,finishTest=null;
     let match=null,recent=null,guest=null;
     let reference=id?shots.boardFor(p,id):null;
-    if(!take&&!id&&query.has('board')&&query.size===1+Number(query.has('match'))){
+    if(record&&query.has('finish')&&query.size===1+Number(query.has('discussion'))){
+      finishTest=store.stageDirection.finishes(p,query.get('finish'),query.get('discussion'));
+      if(finishTest.id!==id||finishTest.take!==take)throw new StudioError('Return to the saved frame for this comparison.',404);
+      finishTest.draft=studioWorkReview(store,p,finishTest.subject);
+      const scope=store.missions.scope(p),{runner}=tools;
+      if(canConsultSpecialists(scope)&&typeof runner.validateTask==='function'&&
+        (runner.specialistTextConfigured??runner.localTextConfigured)!==false)
+        finishTest.access={scope:scope.id,auto:scope.mode==='yolo',request:randomUUID()};
+      panel='look';
+    }else if(!take&&!id&&query.has('board')&&query.size===1+Number(query.has('match'))){
       const initial=shots.fromBoard(p,query.get('board'));
       plan=initial.plan;
       reference=initial.source;
@@ -188,7 +200,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     const locations=store.landscapes.history(p).rows.map(row=>store.landscapes.open(p,row.id));
     if(plan.site&&!locations.some(v=>v.id===plan.site.id))locations.unshift(store.landscapes.open(p,plan.site.id));
     const sites=locations.map(({id,title,version,data})=>({id,title,version,site:siteFor({id,data})}));
-    return page(response,render({project,lead,record,reference,source:sources(store,p,reference?.board),plan,panel,match,recent,guest,
+    return page(response,render({project,lead,record,reference,source:sources(store,p,reference?.board),plan,panel,match,recent,guest,finishTest,
       blender:record&&{source:cameraSource(p,record),native:!!tools.performanceExporter,media:sceneMaterials(record,undefined,true)},
       drafts:shots.rehearsals.list(p,id),
       script:reference?store.screenplays.dialogue(p,reference.board):null,
@@ -197,6 +209,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       voices:libraryFiles?shots.voices(p):[],
       plates:libraryFiles?store.motion.images(p).map(({id,title,label})=>({id,title,label})):[],
       look:store.looks.current(p),roles:store.actors.page(p),history:shots.history(p,lead.id,undefined,team?.team==='dubbing',team?.team==='scouting'),
+      finishHistory:record?store.stageDirection.finishHistory(p,take,id):[],
       assignments:id?store.stageDirection.recent(p,take,id):[],chosen:id?store.stageDirection.chosen(p,take,id):null,
       printing:!!(filmPrinter?.ready&&filmPrinter.stage&&libraryFiles),
       film:id&&libraryFiles?shots.find(p,take,id):null}));

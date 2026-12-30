@@ -5,6 +5,7 @@ import {prepared,standard} from '../workspace/store.mjs';
 import {validSelection,proposals,verifyChoices} from './proposals.mjs';
 import {scoutBrief} from './stage-scout.mjs';
 import {scoutShapes,scoutForms,scoutSetting} from './stage-scout-roles.mjs';
+import {finishDiscussion,finishHistory} from './stage-finish-review.mjs';
 import {designShapes,designForms,designSetting,designSettings,designBrief} from './stage-design.mjs';
 import {dubShapes,dubForms,dubSetting,dubSettings,dubBrief} from './stage-dialogue.mjs';
 import {effectShapes,effectForms,effectSetting,effectSettings,effectBrief} from './stage-effects.mjs';
@@ -212,5 +213,7 @@ export function stageDirection(db,write,stage,workflows,project){
       return id;
     });
   }
-  return {prepare,recent,chosen,desk,destination,open,apply};
+  return {prepare,recent,chosen,desk,destination,open,apply,
+    finishHistory:(p,take,id)=>finishHistory(db,p,take,id),
+    finishes:(p,subject,token=null)=>finishDiscussion(db,p,subject,token)};
 }
