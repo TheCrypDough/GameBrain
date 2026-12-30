@@ -1,0 +1,137 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {mkdir,writeFile,readFile} from 'node:fs/promises';
+import {join,dirname} from 'node:path';
+import {buffer} from 'node:stream/consumers';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import yauzl from 'yauzl';
+import {landKind,originalLand} from '../src/landscape/plan.mjs';
+import {siteFor} from '../src/figure/stage-site.mjs';
+import {stageHost} from './fixtures/stage-host.mjs';
+import {coverage,shot,plateFor,avatarFor,pieceFor} from '../src/figure/stage.mjs';
+import {firstPlay} from '../src/figure/inside-rules.mjs';
+import {linePin} from '../src/figure/inside-voice.mjs';
+import {waveBlob} from '../src/voice-wave.js';
+import {defaultFigure} from '../src/figure/recipe.mjs';
+import {renderGlb} from '../src/cast/glb-worker.mjs';
+import {encodePng} from '../src/png.mjs';
+import {unpackFilm} from '../src/figure/film-media.mjs';
+
+const godot=process.env.GAMEBRAIN_TEST_GODOT;
+
+async function unpack(response,hidden,dir){
+  assert.equal(response.status,200,response.ok?'':await response.text());
+  assert.equal(response.headers.get('content-type'),'application/zip');
+  assert.match(response.headers.get('cache-control'),/no-store/u);
+  const zip=await yauzl.fromBufferPromise(Buffer.from(await response.arrayBuffer()),{strictFileNames:true});
+  const files=new Map();
+  try{
+    for await(const entry of zip.eachEntry()){
+      const name=entry.fileName;
+      assert.match(name,/^(?:README\.md|godot\/(?:project\.godot|film\.json|[A-Za-z0-9-]+\.(?:gd|tscn|gdshader|gdshaderinc)|media\/item\d+\.(?:glb|wav|png)))$/u);
+      assert.ok(!files.has(name));
+      const data=await buffer(await promisify(zip.openReadStream.bind(zip))(entry));
+      for(const text of hidden)assert.ok(!data.includes(Buffer.from(text)),name+' contains '+text);
+      files.set(name,data);
+      if(dir){
+        const path=join(dir,name);
+        await mkdir(dirname(path),{recursive:true});
+        await writeFile(path,data);
+      }
+    }
+  }finally{zip.close();}
+  assert.ok(files.has('godot/Film.tscn')&&files.has('godot/Stage01.tscn'));
+  return {film:JSON.parse(files.get('godot/film.json')),files};
+}
+
+async function engine(dir){
+  const home=join(dir,'godot');
+  async function invoke(...args){
+    const {stdout,stderr}=await promisify(execFile)(godot,['--headless','--path',home,...args],
+      {timeout:30000,windowsHide:true});
+    assert.doesNotMatch(stdout+stderr,/SCRIPT ERROR|Parse Error|ERROR:/u);
+    return stdout;
+  }
+  await invoke('--import');
+  await writeFile(join(home,'Check.gd'),await readFile(new URL('fixtures/playable-film.gd',import.meta.url)));
+  assert.match(await invoke('--script','Check.gd','--quit-after','950'),/Both paths played/u);
+}
+
+test('a saved scene and film produce editable, private Godot projects with voiced visits and reversible branches',
+  {skip:!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:120000},async t=>{
+  const {s,p,other,base,tmp,builds,libraryFiles,send}=await stageHost(t);
+  async function pin(filename,bytes){
+    const [row]=await libraryFiles.retainGeneratedSet([{filename,bytes}],([file])=>[
+      s.library.save(null,{title:'Secret title',label:'Private take',rights:'Generated test'},file)]);
+    s.library.pin(p,row.assetId,row.versionId);
+    return row.versionId;
+  }
+  async function save(url,value){
+    const response=await send(url,{request:randomUUID(),label:'Secret revision '+randomUUID(),include:true,...value});
+    assert.equal(response.status,201,response.ok?'':await response.text());
+    return (await response.json()).id;
+  }
+  const pcm=Int16Array.from({length:72000},(_,j)=>j<10000?(j*97%12345)-6172:0);
+  const speech=await pin('secret.wav',Buffer.from(await waveBlob(pcm,48000).arrayBuffer()));
+  const place=s.landscapes.save(p,{id:randomUUID(),previous:null,copied:null,workflow:null,title:'Private location',
+    sources:[],data:{kind:landKind,land:{...originalLand,weather:'storm'},surface:'autumn',
+      frame:{clock:13,tilt:14,turn:-18,distance:225}}});
+  const site={...siteFor(s.landscapes.open(p,place.id)),point:'shore',bearing:150};
+  const plan={...coverage(true),title:'Private stage',set:'location',site,shots:[shot('stage',9),shot('a',9),shot('b',10)]};
+  const {take,id}=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
+  const url=base+'/actors/'+take+'/stage/'+id+'/inside';
+  const settings={...firstPlay(plan),slot:'b',name:'A </script> [1,2] "visitor"',talk:{
+    name:'Ari',greeting:'I remember you.',choice:'I will return.',fallback:'Not today.',return:'It is yours.',gate:'right'}};
+  const lines=Object.fromEntries(['greeting','choice'].map(k=>[k,linePin(settings,k,speech)]));
+  const first=await save(url,{settings,lines,includeLines:true});
+  const offer=url+'?godot='+first;
+  assert.equal((await fetch(offer,{redirect:'manual'})).status,303);
+  assert.equal((await send(offer.replace(p,other))).status,404);
+  assert.equal((await send(offer+'&godot='+first)).status,404);
+  assert.equal((await send(offer,{})).status,404);
+  assert.ok((await (await send(url+'?revision='+first)).text()).includes('?godot='+first));
+  const hidden=[p,id,place.id,'Private location',first,take,speech,'Secret title','Private stage','Secret revision','secret.wav'];
+  const single=await unpack(await send(offer),hidden);
+  assert.deepEqual(single.film.targets,[[-1,-1]]);
+  const start=single.film.scenes[0];
+  assert.equal(start.camera.length,28);
+  assert.deepEqual(start.settings,settings);
+  assert.equal(start.cast[1].samples.length,28);
+  const wav=single.files.get('godot/'+start.files['say-greeting']);
+  assert.equal(wav.readUInt32LE(24),48000);
+  assert.equal(wav.readUInt32LE(40),wav.length-44);
+
+  const image=await pin('secret.png',encodePng(16,8,Buffer.alloc((16*3+1)*8)));
+  const glb=await pin('secret.glb',await renderGlb({figure:defaultFigure,game:true}));
+  const reverse={...coverage(false),set:'photo',plate:plateFor(image),piece:pieceFor(glb)};
+  reverse.a.avatar={...avatarFor(glb),motion:2};
+  const end=s.filmStage.save(p,take,{id:randomUUID(),plan:reverse,partner:null});
+  const later={...firstPlay(reverse),question:'Keep going?'};
+  later.left.first=later.left.last=-1;
+  const second=await save(url.replace(id,end),{settings:later});
+  const route=base+'/branching-film';
+  const movie=await save(route,{title:'Two scenes',rows:[
+    {id:first,left:second,right:second},{id:second,left:null,right:null}],
+    memories:[{from:first,target:second,side:'returned',question:'You came back.',left:'The letter arrives.',right:''}]});
+  assert.ok((await (await send(route+'?revision='+movie)).text()).includes('?godot='+movie));
+  for(const link of [url+'?godot='+movie,url+'?godot='+second,route+'?godot='+first,route+'?godot=bad'])
+    assert.equal((await send(link)).status,404);
+  const {files,film}=await unpack(await send(route+'?godot='+movie),
+    [...hidden,end,image,glb,second,movie,'secret.glb','secret.png'],tmp);
+  assert.equal(film.format,'gamebrain.playable-film.v1');
+  assert.deepEqual(film.targets,[[1,1],[-1,-1]]);
+  assert.deepEqual(film.scenes[0],start);
+  assert.equal(film.scenes[1].cast[0].file,film.scenes[1].prop.file);
+  assert.ok(files.has('godot/Stage02.tscn'));
+  await t.test('Godot imports the real download and plays both paths',{skip:!godot},()=>engine(tmp));
+
+  const {build}=s.revisionWebBuild(p,movie);
+  const path=join(builds,build.id,'index.html');
+  const bytes=await readFile(path);
+  assert.throws(()=>unpackFilm(bytes,false));
+  bytes[600]^=1;
+  await writeFile(path,bytes);
+  assert.equal((await send(route+'?godot='+movie)).status,409);
+});

@@ -19,6 +19,13 @@ export const moves={
   greet:['Wave',64,'The eyes lead. The wrist finishes after the elbow.'],
   guard:['Guard',56,'Read the change in weight before the hands move.']
 };
+export const lighting={
+  atelier:[0xfff6e6,0xb9c4d5,1.66,0xffe4c7,2.38,0xfff3db,3.4],
+  amber:[0xffce9a,0x957095,1.49,0xffc691,2.74,0xff9a5a,4.4],
+  frost:[0xacd9ff,0x8f79c7,1.51,0xcce2ff,1.97,0x7ffde6,4.6],
+  graphic:[0xffffff,0xc0d2df,2.26,0xfffaee,2.34,0xffffff,1.8]
+};
+
 export const lights={atelier:'Studio',amber:'Late sun',frost:'Blue hour',graphic:'Graphic'};
 export const faces={listen:'Listen',nod:'Nod',scan:'Look around',steady:'Steady'};
 export const labels={skin:'Complexion',face:'Face',hair:'Hair',cut:'Cut',beard:'Facial hair',makeup:'Makeup',

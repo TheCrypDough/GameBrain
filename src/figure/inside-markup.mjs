@@ -161,9 +161,11 @@ function packagePanel(base,url,scene,pack,e){
     <summary>Playable builds${recent.length?' · '+recent.length:''}</summary>
     ${previous?`<section class="ip-saved"><strong>${e(previous.label)}</strong>
       <div class="ip-files"><a href="${build}/export?format=html" data-ip-download download>Download offline HTML ↓</a>
+      <a href="${url}/${scene}/inside?godot=${e(previous.id)}" data-ip-godot download>Godot project ↓</a>
       <a href="${base}/canvas?revision=${e(previous.id)}">Play on Canvas →</a></div>
       <a href="${base}/branching-film?source=${e(previous.id)}" data-ip-connect>Connect to another scene →</a>
       <p>These links open the saved copy. Build again to include edits.</p>
+      <p>Godot 4 includes the 3D set, actions and selected media. Lighting and effects will look different. Unzip and import godot/project.godot.</p>
       ${privateCredits(base,previous.crew,e)}</section>`:''}
     <form data-ip-build method="post">
       <label>Private revision name<input name="label" required maxlength="80" placeholder="First playable cut" autocomplete="off"></label>

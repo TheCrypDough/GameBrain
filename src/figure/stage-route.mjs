@@ -1,5 +1,6 @@
 import {siteFor} from './stage-site.mjs';
 import {serveTable} from './inside-table-route.mjs';
+import {downloadFilm} from './film-download.mjs';
 import {previewLine} from './inside-line-audio.mjs';
 import {loadVoice,stageAudio} from './stage-audio.mjs';
 import {inviteInside,sceneCrew,buildTeam} from './inside-crew.mjs';
@@ -59,6 +60,8 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     return speech(p,query.get('speech'),tools);
   const record=id?shots.open(p,take,id):null;
   if(inside){
+    if(record&&request.method==='GET'&&query.size===1&&query.has('godot'))
+      return downloadFilm(tools,p,key=>playRecord(store,p,record,key),false);
     if(query.has('reading'))return serveTable(tools,p,record,'read');
     if(['cast','table','keep'].includes(query.get('audio')))return serveTable(tools,p,record,query.get('audio'));
     if(record?.cast.length===2&&query.size===1&&query.get('audio')==='line'&&request.method==='POST')return previewLine(tools,p);

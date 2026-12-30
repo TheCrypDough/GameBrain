@@ -437,6 +437,14 @@ A scene holds 1–12 shots at 24 fps, 3–240 frames each, up to 24 seconds tota
 
 On a host with movie rendering enabled, render a private MP4. **Start rough cut** creates one editable clip per camera shot using cumulative boundaries. Each clip includes the rendered dialogue. Add captions, music or effects there. **Source scene** returns to the saved cameras and exact takes. Save another version to keep the earlier edit. You can make a film without a game.
 
+### Take a playable movie into Godot
+
+Open a saved revision under **Make it playable → Playable builds** or **Branching film → Saved films**. Choose **Godot project**, unzip it, import `godot/project.godot` in Godot 4 and run with **F5**. Open `Stage01.tscn` to edit the first 3D set. The ZIP includes script files, `film.json`, native scenes, glTF models and the images and sounds selected for this revision. Keep the ZIP private until you have checked all paths and media. The download does not publish anything or include later edits.
+
+Watch the opening, or choose **Take control now**. Walk with arrows or WASD, or tap a named action to approach it. Confirm at the mark. Try a conversation, withdraw a promise, then make one and come back. **Previous choice** lets you change a decision and compare the outcome later.
+
+The original camera, timing, spoken lines, visits and branch rules travel with the scene. Studio actors carry six movements and speaking faces. Imported avatars use the assigned clip. Godot renders its own materials and sky, with seeded waves, rain and wind outdoors. Compare against the saved HTML for grading, depth of field and the original shaders. The README explains editing the story and adapting the frame data to another engine.
+
 ### Carry a promise into a later scene
 
 Make two playable revisions on Film stage. From the first revision choose **Connect to another scene**. Add the second and send an action there. In the later scene open **Remember a choice**. Along with earlier paths you can now choose a meeting, making a promise or returning after making it. These events appear only if someone could reach this scene without them. A path that opens only on return cannot count as an alternative by itself.

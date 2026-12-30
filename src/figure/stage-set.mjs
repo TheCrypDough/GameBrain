@@ -1,4 +1,4 @@
-import * as T from '../cast/three.module.js';
+// The preview and native export provide their own Three.js module.
 
 export function discard(root){
   const mats=new Set(),geos=new Set();
@@ -12,7 +12,7 @@ export function discard(root){
   for(const m of mats)m.dispose();
 }
 
-function sky(court){
+function sky(T,court){
   const tone=court?['#7baccb','#ffe5ac','#fff5d6']:['#172450','#ed9176','#fff5bb'];
   const shader=new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
@@ -36,7 +36,7 @@ function sky(court){
   return dome;
 }
 
-export function scenery(scene,set){
+export function scenery(T,scene,set){
   const group=new T.Group();
   scene.add(group);
   const court=set==='arcade',roof=set==='terrace',key=set==='key';
@@ -54,7 +54,7 @@ export function scenery(scene,set){
     scene.fog=new T.FogExp2(0x3c4660,.065);
     return {dispose,update(){}};
   }
-  const dome=sky(court);
+  const dome=sky(T,court);
   group.add(dome);
   scene.fog=new T.FogExp2(court?0xffdfa6:0x90799e,court ? .021 : .008);
   const solids=[],glow=[];
