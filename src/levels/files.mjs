@@ -4,7 +4,7 @@ import {editSounds} from './cue-editor.mjs';
 // The map editors and the household share the same version and release path.
 export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,before,pause,imported,carry,casting,story,travelers,soundChange=sync}){
   const path=root.dataset.project+'/levels';
-  const sounds=editSounds(root,soundChange);
+  const sounds=editSounds(root,soundChange,data);
   const hints=editHints(root,soundChange);
   const el=key=>root.querySelector('[data-lv-'+key+']');
   const status=el('status'),error=el('error');

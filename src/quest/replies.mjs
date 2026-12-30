@@ -33,6 +33,11 @@ export function cueAt(d,m){
   }
   return '';
 }
+// A price spoken for one class would quote the wrong amount for the other.
+// With a one-unit gift the envoy hears the separate welcome instead.
+export const singleLine=(d,cue)=>cue!=='invite'||d.favor===1||!!d.inviteLine?.trim();
+export const priceHint='Write a shared invitation without a price before assigning a voice. Each class sees its cost on Recruit.';
+
 export function response(d,cue,hero='maker'){
   const [role,,key,defaultFace]=replies[cue];
   const face=d[faceKey(cue)]??defaultFace;

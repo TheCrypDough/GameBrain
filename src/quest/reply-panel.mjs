@@ -23,6 +23,17 @@ export function replyPanel(saved){
       ${Object.entries(moods).map(([key,name])=>`<option value="${key}">${name}</option>`).join('')}
     </select></label>
     <label>Dialogue<textarea data-q-spoken dir="auto" rows="3"></textarea></label>
+    <div data-q-dub hidden>
+      <div data-q-price hidden>
+        <p>Each class pays a different price. Record one line for both and show the price on Recruit.</p>
+        <button type="button" data-q-share-price>Try “Bring me a gift. I’ll show you the way.”</button>
+      </div>
+      <label>Recorded voice<select data-q-mix></select></label>
+      <div class="qr-row"><button type="button" data-q-audition>Listen</button>
+        <button type="button" data-q-match hidden>Keep this recording</button>
+        <button type="button" data-q-audio>Sound options ↑</button></div>
+      <p data-q-dub-hint role="status"></p>
+    </div>
     <p data-q-qualification></p>
     <div class="qr-row">
       <button type="button" data-q-replay-face>Replay expression</button>

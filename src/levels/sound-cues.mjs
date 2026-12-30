@@ -1,3 +1,4 @@
+import {replies} from '../quest/replies.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {hz,maxTime} from '../sound-edit/mix.mjs';
 import {inspectMix} from '../sound-edit/pcm.mjs';
@@ -16,18 +17,28 @@ export function soundEvents(genre){
   }
 }
 
+// Speech follows dialogue state. It is never a film trigger or an action hint.
+export function cueEvents(genre){
+  const actions=soundEvents(genre);
+  if(genre!=='quest')return actions;
+  return [...actions,...Object.entries(replies).map(([cue,[role,label]])=>
+    ['say-'+cue,(role==='keeper'?'Keeper':'Ally')+' voice · '+label])];
+}
+
 function expect(value){
   if(!value)throw new StudioError('Match each game event to one pinned sound and a short caption.');
 }
 export function readCues(genre,rows){
-  const labels=new Map(soundEvents(genre)),seen=new Set();
-  expect(Array.isArray(rows)&&rows.length<=8);
+  const labels=new Map(cueEvents(genre)),seen=new Set();
+  expect(Array.isArray(rows)&&rows.length<=(genre==='quest'?17:8));
+  let effects=0;
   return rows.map(row=>{
     expect(row&&typeof row==='object'&&Object.keys(row).length===3);
     const {event,version,caption}=row;
     expect(labels.has(event)&&!seen.has(event)&&typeof version==='string'&&
       /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(version)&&
       typeof caption==='string'&&caption.length<=80&&caption.isWellFormed()&&!/\p{Cc}/u.test(caption));
+    if(!event.startsWith('say-'))expect(++effects<=8);
     seen.add(event);
     return {event,version,caption:caption.trim()};
   }).sort((a,b)=>a.event<b.event?-1:1);
@@ -68,7 +79,7 @@ export function cueChoices(store,p,take){
 export async function gameSounds(store,p,take,libraryFiles,check){
   if(!take.sounds?.length)return null;
   if(!libraryFiles)throw new StudioError('Enable the Library to include these sounds.',409);
-  const cues=readCues(take.genre,take.sounds),labels=new Map(soundEvents(take.genre));
+  const cues=readCues(take.genre,take.sounds),labels=new Map(cueEvents(take.genre));
   const ids=[...new Set(cues.map(c=>c.version))],clips=[];
   let left=maxTime*hz*4;
   for(const id of ids){

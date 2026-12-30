@@ -247,6 +247,8 @@ func display(skipped := false) -> void:
     caption(story,line[1],20,INK)
     if d.has("inviteLine") and m.here == 3 and not m.friend and rules.gift() > 0:
         caption(story,"Gift · %d %s" % [rules.gift(),d.supply],17,MINT)
+    if cue != "" and host.sounds and host.sounds.entries.has("say-" + cue):
+        choice("Hear line · enable sound if off","hear",false)
     caption(story,rules.guidance(),18,AMBER)
     for id in available:
         if not id.begins_with("go"):
@@ -296,6 +298,8 @@ func use(id: String) -> void:
         return
     var rules = host.rules
     match id:
+        "hear":
+            host.hear()
         "replay":
             play_opening()
         "restart":

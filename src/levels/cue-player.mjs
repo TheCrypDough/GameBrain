@@ -22,21 +22,38 @@ function unpack(encoded){
   return out.buffer;
 }
 
+const players=new WeakMap();
+export const playerFor=root=>players.get(root);
 export function actionMonitor(root,load,message){
   const get=id=>root.querySelector('[data-cue-'+id+']');
   const power=get('power'),caption=get('now'),show=get('captions');
   const voices=new Map(),clips=new Map();
   let context,master,enabled=false,turn=0,actions=[],timer;
+  let lineTurn=0,currentLine=null,sameTurn='';
+  const notice=()=>root.dispatchEvent(new Event('gb-sound-state'));
+  function stopLine(){
+    lineTurn++;
+    if(currentLine){
+      voices.get(currentLine)?.stop();voices.delete(currentLine);
+      currentLine=null;
+      endCaption();
+    }
+  }
   function silence(){
+    stopLine();
     for(const voice of voices.values())voice.stop();
     voices.clear();
   }
   const previewButton=get('preview');
-  const resetPreview=()=>{if(previewButton)previewButton.textContent='Listen';};
+  const audition=root.querySelector('[data-q-audition]');
+  const resetPreview=(text='Listen')=>{
+    if(previewButton)previewButton.textContent=text;
+    if(audition)audition.textContent=text;
+  };
   function stop(){
     resetPreview();
     turn++;enabled=false;silence();clips.clear();
-    power.setAttribute('aria-pressed','false');power.textContent='Action sounds off';
+    power.setAttribute('aria-pressed','false');power.textContent='Action sounds off';notice();
   }
   function endCaption(){clearTimeout(timer);caption.textContent='';}
   function start(key,clip){
@@ -58,7 +75,11 @@ export function actionMonitor(root,load,message){
     if(!hits.length)return;
     if(show.checked){
       endCaption();
-      caption.textContent=hits.map(a=>a.caption).join(' · ');
+      const line=events[0]?.startsWith('say-');
+      const labels=hits.map(a=>a.caption);
+      if(line&&sameTurn)labels.unshift(sameTurn);
+      caption.textContent=labels.join(' · ');
+      if(!line){sameTurn=caption.textContent;queueMicrotask(()=>{sameTurn='';});}
       timer=setTimeout(endCaption,Math.max(1700,...hits.map(a=>(clips.get(a.clip)?.duration||0)*1000)));
     }
     if(enabled)for(const action of hits)start(action.event,clips.get(action.clip));
@@ -88,9 +109,9 @@ export function actionMonitor(root,load,message){
         ready.set(id,pcm(context,data));
       }
       message('');
-      if(preview){start('preview',ready.get(one));previewButton.textContent='Stop';return;}
+      if(preview){start('preview',ready.get(one));resetPreview('Stop');return;}
       for(const [id,clip] of ready)clips.set(id,clip);
-      enabled=true;
+      enabled=true;notice();
       power.textContent='Action sounds on';power.setAttribute('aria-pressed','true');
     }catch{
       if(at===turn){stop();message('Sound unavailable. Check this mix and audio access. Captions still work.');}
@@ -104,14 +125,30 @@ export function actionMonitor(root,load,message){
   };
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
   window.addEventListener('pagehide',()=>{pause();stop();});
-  return {
+  const api={
+    stopLine,
+    ready:()=>enabled,
+    hasLine:cue=>!!cue&&actions.some(a=>a.event==='say-'+cue),
+    async speak(cue,manual=false){
+      if(!api.hasLine(cue)||document.hidden)return;
+      stopLine();
+      if(manual&&!enabled){
+        const loading=listen(null),ticket=lineTurn;
+        await loading;
+        if(ticket!==lineTurn||!enabled||document.hidden)return;
+      }
+      currentLine='say-'+cue;
+      hear([currentLine]);
+    },
     preview:listen,
     assign(rows){
       stop();endCaption();actions=rows;
       get('bar').hidden=!actions.length;
-      listenForActions(actions.length?hear:null);
+      listenForActions(actions.length?hear:null);notice();
     }
   };
+  players.set(root,api);
+  return api;
 }
 
 export function playSounds(root){

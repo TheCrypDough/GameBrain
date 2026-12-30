@@ -1,3 +1,4 @@
+import {playerFor} from '../levels/cue-player.mjs';
 import {cueAt} from './replies.mjs';
 import {portrait} from './portrait.mjs';
 import {journey} from './journey.mjs';
@@ -14,8 +15,23 @@ export function questGame(root,data,cast={}){
   const canvas=el('map-view'),draw=atlas(canvas);
   let moves=[],m=begin(),placing=null,busy=false,skipped=false;
   let pending=null;
+  const hear=el('hear');
+  function recording(){
+    const audio=playerFor(root);
+    hear.hidden=!audio?.hasLine(cueAt(data,m));
+    hear.textContent=audio?.ready()?'Hear line':'Hear line · turn on sound';
+  }
+  root.addEventListener('gb-sound-state',recording);
+  const quiet=()=>playerFor(root)?.stopLine();
+  const speak=(manual=false)=>playerFor(root)?.speak(cueAt(data,m),manual);
+  hear.onclick=()=>{
+    if(!busy&&!screening()&&!opening.active()&&!trail.moving())speak(true);
+  };
   function landed(){
-    if(pending&&pending.turn===m)playEvents([],null,[pending.event]);
+    if(pending&&pending.turn===m){
+      playEvents([],null,[pending.event]);
+      speak();
+    }
     pending=null;
   }
   function handBack(pass){
@@ -28,7 +44,7 @@ export function questGame(root,data,cast={}){
     landed();
   }
   const opening=interlude(el,canvas,handBack);
-  const trail=journey(el,data,()=>m,key=>press(key,true),()=>busy||screening()||opening.active()||root.inert||!!placing,cast);
+  const trail=journey(el,data,()=>m,key=>press(key,true),()=>busy||screening()||opening.active()||root.inert||!!placing,cast,quiet);
   const atChoice=()=>!!data.interlude&&m.here===5&&!!m.route&&!m.end;
   function watch(){
     if(busy||screening()||trail.moving()||!atChoice())return;
@@ -45,7 +61,7 @@ export function questGame(root,data,cast={}){
     label('xp',m.xp+' XP · Pass needs '+data.gateXP);
     label('speaker',speaker);
     label('line',text);
-    face(data,cueAt(data,m));
+    face(data,cueAt(data,m));recording();
     label('count',m.finished?'Complete':'Turn '+m.steps);
     label('bag',[m.hero?data[m.hero]:'No class',data.supply+' × '+m.stock,m.key&&data.tool,
       m.friend&&data.ally,m.route&&!m.end&&data.item,m.paid&&'Reward collected'].filter(Boolean).join('  /  '));
@@ -75,24 +91,33 @@ export function questGame(root,data,cast={}){
   function press(key,arrived=false){
     if(busy||screening()||opening.active()||trail.moving())return;
     if(moves.length>=2048){fail('This playthrough has reached 2,048 turns. Undo a turn or restart.');return;}
+    quiet();
     if(!arrived&&key.startsWith('go')&&trail.travel(Number(key.slice(2))))return;
+    const before=cueAt(data,m);
     skipped=false;m=turn(data,m,key);moves.push(key);fail('');label('message','');paint();
     const travel=key.startsWith('go');
     move(travel?'Travel':key,'Turn '+m.steps);
-    if(!travel)playEvents([key]);
+    if(!travel){
+      const after=m;
+      const reply=()=>{if(m===after&&(key==='maker'||key==='envoy'||cueAt(data,m)!==before))speak();};
+      if(!playEvents([key],reply))reply();
+    }
     else{
       const event=arrival(data,m);
-      if(!event)return;
+      if(!event){speak();return;}
       pending={turn:m,event};
       if(atChoice())watch();
       else if(!locationFilm(event,handBack))landed();
     }
   }
   function resume(next){
+    quiet();pending=null;
     skipped=false;
     m=replay(data,next);moves=[...next];fail('');label('message','');paint();
   }
   function revise(){
+    quiet();pending=null;
+    root.dispatchEvent(new Event('gb-quest-words'));
     skipped=false;
     let i=0,prior=begin();
     for(const key of moves){
@@ -152,5 +177,5 @@ export function questGame(root,data,cast={}){
     return m.steps?['Playtest','Turn '+m.steps+', '+m.xp+' XP, stock '+m.stock+
       (m.friend?', recruited':'')+(m.key?', tool crafted':'')+(m.finished?', complete':'')]:null;
   }
-  return {revise,resume,position,readout,watch,moves:()=>[...moves],pause(){trail.pause();opening.pause();}};
+  return {revise,resume,position,readout,watch,moves:()=>[...moves],pause(){quiet();trail.pause();opening.pause();}};
 }
