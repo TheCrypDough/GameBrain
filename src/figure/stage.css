@@ -239,6 +239,11 @@
 .film-stage .fs-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 12px }
 .film-stage :is(.fs-export,.fs-controls,details) p { color:var(--quiet); font-size:.87rem; margin:11px 0 }
 .ac.film-stage :is([data-fs-blender-track],.fs-pair,.fs-audition)[hidden] { display:none!important }
+.film-stage .fs-game { border-block:1px solid #455d57; padding-block:14px; margin-block:12px; overflow-wrap:anywhere }
+.film-stage .fs-game label { display:block; margin-block:10px; color:var(--quiet); font-size:.88rem }
+.film-stage .fs-game select { display:block; box-sizing:border-box; width:100%; min-width:0; max-width:100%; margin-top:5px }
+.film-stage .fs-game [role=alert]:empty { display:none }
+.film-stage .fs-game button { max-width:100%; white-space:normal }
 .film-stage .fs-camera-file { display:grid; gap:.55rem; line-height:1.4; color:var(--mint) }
 .film-stage .fs-camera-file input { box-sizing:border-box; width:100%; min-width:0; font-size:.92rem }
 .film-stage .fs-camera-file input::file-selector-button { color:inherit; background:#253733; padding:10px; border:1px solid #638980; border-radius:6px }

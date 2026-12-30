@@ -333,6 +333,16 @@ Save a version to pin the takes. The solo browser game and Godot kit include the
 
 Use **Keep set in Library**. Choose a place in **Film at** and a lead. A class lead brings the ally when you picked two different performances. The shot starts at street level with room for the actors. Check their feet and sight lines, then adjust the set and the camera. Saving the shot creates a film scene. Reopen the quest to keep playing. The original **Open on Film stage** link still gives you the miniature.
 
+#### Bring a finished scene back into your game
+
+In a game project, save a scene using a pinned Level Studio set and choose **Render MP4**. Under **Back to**, confirm the saved level and version. Choose **Build private game and review** if it has no browser build. Otherwise pick the original game or one of its twelve most recent cuts. Each choice shows a short revision ID in case two names match.
+
+Pick a moment. An RPG set still at a recognizable street position can suggest a stop. Check the condition beneath it. A moved set or another kind of level lets you choose the event. **Review in game cinematics** opens the chosen revision with this movie selected. An older quest without arrival events needs another action or a new level version. If an event already has a film, compare the replacement or undo it. Other events keep their existing choices. A full cut never drops an event to make room.
+
+To get advice first, open **Where should the scene play?** The film and the first moment are selected when supported. Pick a second option and describe what happens on screen. Only the event labels and your description go to the team. Save changes separately before starting a discussion.
+
+Use **Save and play** to create a private version. Try watching and skipping. **Download game and film** packs the game and rendered video into one offline HTML file. The editable Godot kit stays separate.
+
 #### Explore the quest in 3D
 
 Choose **Explore in 3D**. Select a class. Tap a numbered stop or use the matching **Travel to** button. Choose **Follow player** for a closer view. To steer, hold an arrow key or W, A, S or D with the view focused, or drag toward a stop. Release to pause. Keep holding in the reverse direction to walk back. **Finish walk** goes straight to the encounter and **Turn back** cancels. A turn counts only on arrival.

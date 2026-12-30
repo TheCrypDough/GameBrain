@@ -24,6 +24,7 @@ let plan=structuredClone(setup.plan),partner=setup.partner,clock=stageTime(plan)
 const {comparison}=setup;
 let refreshFinish,frame=comparison?.frame??0,selected=-1,draw,playing=false,raf,dirty=false,busy='',leaving=false,pending;
 const selectedShot=()=>plan.shots[selected];
+const game=el('game');
 const handoff=el('pass'),takeMenu=el('pass-take');
 function offerPlay(){
   if(!takeMenu)return;
@@ -250,6 +251,14 @@ function availability(){
   button('render',incomplete());
   el('render').hidden=!!film||!printing;
   el('pin').hidden=!film||show;
+  if(game){
+    game.hidden=!show;
+    const moment=el('moment');
+    moment.disabled=!!busy;
+    if(el('version'))el('version').disabled=!!busy;
+    el('when').textContent=moment.selectedOptions[0]?.dataset.hint||'';
+    button('use-film',!moment.value||!show);
+  }
   el('cut').hidden=!show||!!film.cut;
   el('edit').hidden=!show||!film.cut;
   el('download').hidden=video.hidden=!show;
@@ -881,6 +890,30 @@ async function saveScene(intent){
     leaving=true;location.assign(intent?finishLink(saved.take??lead.id,saved.id,intent):base+'/actors/'+(saved.take??lead.id)+'/stage/'+saved.id+target);
   }catch(err){fail(err.message);busy='';root.inert=false;availability();}
 };
+if(game){
+  const moment=el('moment'),version=el('version'),problem=el('problem');
+  moment.onchange=availability;
+  el('use-film').onclick=async()=>{
+    if(!film?.pinned||!id||dirty||busy||cameras.display()||!moment.reportValidity())return;
+    if(lines.pending()||el('note')?.value.trim()){
+      problem.textContent='Finish your dialogue or crew note before leaving Film stage.';
+      return;
+    }
+    stop();video.pause();problem.textContent='';
+    const level=game.dataset.fsGame;
+    const query=new URLSearchParams({onSet:lead.id,shot:id,movie:film.id,moment:moment.value});
+    busy=version?'Opening cinematics…':'Building the private game…';
+    root.inert=true;availability();
+    try{
+      const label='Level v'+game.dataset.version+' · '+level.slice(0,7);
+      const revision=version?version.value:(await request(base+'/levels/'+level+'/build',{data:JSON.stringify({label})})).id;
+      leaving=true;location.assign(base+'/revisions/'+revision+'/cinematics?'+query);
+    }catch(err){
+      problem.textContent=err.message;busy='';leaving=false;root.inert=false;availability();
+    }
+  };
+}
+
 async function finish(action){
   if(!id||dirty||busy)return;
   stop();video.pause();error.textContent='';

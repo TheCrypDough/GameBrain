@@ -8,6 +8,9 @@ const target=(base,view,key)=>
 export function intercutForm(settings,e,clipOptions,clipPreview){
   const {source,current,clips,incoming,canCompare,trial,retryExit}=settings;
   if(!canCompare||!clips.length||trial||retryExit)return '';
+  const events=[...source.events.keys()];
+  const first=Math.max(0,events.indexOf(settings.fromSet?.event));
+  const second=settings.fromSet?.event?(first+1)%events.length:1;
   const event=(key,chosen)=>`<label>Moment ${key}<select name="${key.toLowerCase()}" required>
     ${[...source.events].map(([id,name],i)=>`<option value="${e(id)}"${i===chosen?' selected':''}>${e(name)}</option>`).join('')}
     </select></label>`;
@@ -22,7 +25,7 @@ export function intercutForm(settings,e,clipOptions,clipPreview){
         ${clipOptions(settings,incoming)}
       </select></label>
       ${clipPreview}
-      ${choices.map(event).join('')}
+      ${event('A',first)}${event('B',second)}
       <label>What happens in the scene?<textarea rows="3" name="description" maxlength="200" required placeholder="The pilot sees an empty dock. The player should suspect a trap."></textarea></label>
       <p class="meta">The crew gets your description and both event labels. The video stays here. Save other edits before you leave.</p>
       <button class="quiet">Prepare a crew discussion →</button>
