@@ -1,3 +1,4 @@
+import {projectCoach,coachForm} from './coach.mjs';
 import { cutaway } from './art.mjs';
 
 const start={
@@ -49,6 +50,9 @@ export function projectEntrance(data,e){
   const {project,media,path,idea,productionOrigin,conversation,activity={},dispatch=true,
     play,watch,listing,release,creator,history,restore}=data;
   const [title,explanation,action,href]=next({...data,activity});
+  const recent=activity.recent?.[0];
+  const starting={'/levels':'level_take','/film-stage':'performance_scene','/content':'content_cut'};
+  const plan=projectCoach(href===recent?.path?(activity.coach??recent.desk):starting[href]);
   const home=`/studio/floor?room=${encodeURIComponent(project.id)}`;
   const url=relative=>relative.startsWith('#')||relative.startsWith('/studio/')?relative:path+relative;
   const link=(to,label)=>`<a href="${e(url(to))}">${e(label)}</a>`;
@@ -56,7 +60,9 @@ export function projectEntrance(data,e){
   const groups={
     Create:[['/film-stage','Film stage'],['/levels','Level Studio'],['/content','Content Studio'],['/cels','Cel Studio'],['/multiplane','Multiplane Studio'],
       ['/actors','Performance Studio'],['/encounters','Encounter Studio'],['/systems','Systems lab']],
-    Direction:[['/manuscript','Manuscript'],['/story-lab','Story lab'],['/look','Look Studio'],
+    Writing:[['/manuscript','Manuscript'],['/manuscript/outlines','Outlines'],['/manuscript/screenplays','Screenplays'],
+      ['/manuscript/continuity','Continuity'],['/manuscript/find','Find in this story'],['/story-lab','Story lab']],
+    Direction:[['/branching-film','Branching film'],['/scout','Location scout'],['/landscape','Landscape'],['/look','Look Studio'],
       ['/street','Street set'],...(project.media==='game'?[['/harbor','Shared world']]:[])],
     Production:[['/production','Production plan'],['/workspace/lineups','Team lineups'],['/workspace/lineups?crews=1','Saved crews'],['/responsibilities','Crew responsibilities'],
       ['/missions','Missions'],['/workbench','Workbench']],
@@ -69,10 +75,11 @@ export function projectEntrance(data,e){
       <div class="pj-head"><p>${e(media)} · ${e(project.creator)}</p><h1 id="pj-name">${e(project.title)}</h1></div>
       <div class="pj-art" aria-hidden="true">${cutaway({media:project.media,number:1+(parseInt(project.id.slice(0,2),16)||0)%6})}</div>
       <div class="pj-action">
-        <span>Up next</span><h2>${e(title)}</h2><p>${e(explanation)}</p>
+        <span>Up next</span><h2>${e(title)}</h2><p>${e(recent&&plan?plan.hint:explanation)}</p>
         <div class="pj-row"><a class="action" href="${e(url(href))}">${e(action)} <span aria-hidden="true">→</span></a>
           <a class="quiet" href="${path}/workspace">Open workspace</a>
           <a class="quiet" href="${path}/canvas">Open live Canvas</a></div>
+        ${plan?coachForm(path,plan,e):''}
       </div>
     </div>
     <nav class="pj-jump" aria-label="Project shortcuts">
