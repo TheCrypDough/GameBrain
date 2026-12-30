@@ -4,6 +4,7 @@ import {createOutlines} from './outline-store.mjs';
 import {createContinuity} from './continuity.mjs';
 import {traceConsequences} from './consequences.mjs';
 import {lookInStory} from './look.mjs';
+import {connection} from './challenge.mjs';
 import {passageProgress} from './progress.mjs';
 import {searchStory} from './find.mjs';
 import {chapterMap,workFromApproval} from './chapter-map.mjs';
@@ -218,6 +219,7 @@ export function createManuscript(db,write,project,insertProject){
     saveBeat(p,id,other,input){return saveBeatDraft({book,write,p,id,other,input});},
     trace(p,id){project(p);return traceConsequences(db,p,book.continuity.desk(p,requireUuid(id)));},
     progress(p,revision,pin,store){project(p);return passageProgress(db,p,revision,pin,store);},
+    connection(p,view,token=null){project(p);return connection(db,p,view,token);},
     look(p,fields){project(p);return lookInStory(db,p,book,fields);},
     find(p,fields){project(p);return searchStory(db,p,()=>book.continuity.forSearch(p),fields);},
     chapterMap(p,query){project(p);return chapterMap(db,p,query)},

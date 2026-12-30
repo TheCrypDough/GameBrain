@@ -3,6 +3,15 @@ const ui=key=>desk.querySelector('[data-ct-'+key+']');
 const {endpoint}=desk.dataset;
 const status=ui('status'),form=ui('edit');
 let busy=false,dirty=false;
+const refresh=ui('reload');
+if(refresh)refresh.onclick=event=>{
+  // Revisiting the same fragment alone does not request the new replies.
+  if(!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.shiftKey&&
+    new URL(refresh.href).search===location.search){
+    event.preventDefault();
+    location.reload();
+  }
+};
 function warn(message){
   status.textContent=message;
   status.focus();
@@ -147,6 +156,47 @@ for(const button of desk.querySelectorAll('[data-ct-decide]')){
 if(form){
   let anchor=JSON.parse(ui('quote').dataset.anchor),chapter;
   const {kind,medium,follows}=form.elements;
+  const challenge=ui('connection');
+  if(challenge){
+    const guidance=form.elements.guidance,undo=ui('undo'),notice=ui('trying');
+    let preview=null;
+    function cancel(){
+      preview=null;
+      undo.hidden=true;
+      notice.textContent='';
+    }
+    guidance.addEventListener('input',cancel);
+    for(const button of challenge.querySelectorAll('[data-ct-try]')){
+      button.onclick=()=>{
+        if(busy)return;
+        if(linkedDirty){warn('Finish the linked review or clear its selections first.');return;}
+        if(guidance.value!==(preview?.text??guidance.defaultValue)){
+          warn('Keep your own edit. Save the draft before trying different wording.');
+          return;
+        }
+        const row=button.closest('[data-ct-answer]');
+        const text=guidance.defaultValue+'\n'+row.querySelector('[data-ct-suggestion]').textContent;
+        preview={text,previous:preview?preview.previous:dirty};
+        dirty=true;
+        ui('revise').open=true;
+        guidance.value=text;
+        notice.textContent='Trying a suggestion from '+row.querySelector('h4').textContent+'. Edit freely or save as a new draft.';
+        undo.hidden=false;
+        guidance.focus();
+      };
+    }
+    const preserve=()=>{if(preview)preview.previous=true;};
+    form.addEventListener('input',preserve);
+    ui('remove').addEventListener('click',preserve);
+    ui('use')?.addEventListener('click',preserve);
+    undo.onclick=()=>{
+      if(!preview||busy)return;
+      guidance.value=guidance.defaultValue;
+      dirty=preview.previous;
+      cancel();
+      guidance.focus();
+    };
+  }
   form.oninput=event=>{if(event.target.name)dirty=true;};
   window.addEventListener('beforeunload',event=>{
     if(dirty||linkedDirty){event.preventDefault();event.returnValue=true;}

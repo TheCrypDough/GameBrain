@@ -4290,6 +4290,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               input.canvasQuestion.part?.kind === 'reading' ? 'Choose one reader check. Studio supplies the exact frames and any approved wording.' :
               input.canvasQuestion.part?.kind === 'transition' && input.canvasQuestion.part.lines && role.id === 'screenwriter' ?
                 'Write only one proposed opening line of at most 130 characters, with no label, quotation marks or commentary. Preserve the stated outcome.' :
+              input.canvasQuestion.part?.kind === 'connection' ? 'Test the connection for the author. Only propose a direction for a detail if both guidance lines were included.' :
               input.canvasQuestion.part?.kind === 'join' ? 'Pick a permitted trim and a check for the creator. The creator alone chooses the cut.' :
               input.canvasQuestion.part?.kind === 'transition' ? 'Choose one transition check from the available options. Studio supplies the exact cues and controls.' :
               input.canvasQuestion.part && role.id === 'audience-researcher' ? 'Return one open question the creator can ask a viewer verbatim. No setup, choices or research plan.' :
