@@ -26,6 +26,7 @@ import { councilSkillIds, reviewSkillAdvice, skillAdvice } from './role-skills.m
 import { sceneAssignment } from './scene-assignment.mjs';
 import { assertSubscriptionScope } from './subscriptions/registry.mjs';
 import { sharedPitch } from './production/story-meeting.mjs';
+import {proposeWriting} from './manuscript/writer-crew.mjs';
 import { proposeScene } from './manuscript/scene-crew.mjs';
 import { produceContribution } from './workspace/contribution.mjs';
 import { isSubscription, ProviderError } from './subscriptions/host.mjs';
@@ -238,6 +239,9 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : skillAdvice(input.specialistSkill, skillOwner, Boolean(consultation && !consultation.maxWords),
         Boolean(work?.creatorHandoff?.watchPlay), consultation ? input.context.instructions : '',
         craftMethod, consultation ? sceneAssignment(skillOwner,input.context.instructions) : undefined);
+    if(input.writerRequest&&work){
+      return proposeWriting({...input.writerRequest,role,craftAdvice,model:selected,connected:isSubscription(provider),digest:input.digest});
+    }
     if(input.sceneRequest&&work){
       return proposeScene({...input.sceneRequest,role,craftAdvice,model:selected,connected:isSubscription(provider),digest:input.digest});
     }
@@ -936,6 +940,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         ...(part?.transition && { transition: part.transition }),
         ...(part?.reading && { reading: part.reading }),
         ...(request.input?.storyMeeting && {storyMeeting:request.input.storyMeeting}),
+        ...(request.input?.writerRequest && {writerRequest:request.input.writerRequest}),
         ...(request.input?.sceneRequest && {sceneRequest:request.input.sceneRequest}),
         canvasTextUse: request.input?.canvasTextUse,
         productionDebrief: request.input?.productionDebrief, canvasReplyPlan: request.input?.canvasReplyPlan };

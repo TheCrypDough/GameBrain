@@ -133,6 +133,7 @@ import { deliveryReports } from './delivery-reports.mjs';
 import { researchRecords } from './research-evidence.mjs';
 import { inputCrew } from './control-feedback.mjs';
 import { createStoryChecks } from './story-checks.mjs';
+import { createWriterMissions } from './manuscript/writer-missions.mjs';
 import { createSceneMissions } from './manuscript/scene-missions.mjs';
 import { continuityCrew, continuityGoal, storyLead } from './story-direction.mjs';
 import { createControlChecks } from './control-mission.mjs';
@@ -2914,6 +2915,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   const consultations = createSpecialistConversations(db, write, { project: requireProject, scope, create, insertTask, startReady, library, projectDecisions });
+  const writerRoom = createWriterMissions({db,write,scope,insertScope,mission,create,tasks,insertTask,startReady,
+    reviewWork,questionRequest,repairResult,batchIdPattern,consultations,manuscript,storyBible});
   const sceneCrew = createSceneMissions({db,write,scope,insertScope,mission,create,tasks,insertTask,startReady,
     reviewWork,questionRequest,repairResult,batchIdPattern,consultations,manuscript,storyLab});
 
@@ -2958,7 +2961,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     radioFilms,
     casting,
     syncReviews,
-    controlChecks, storyChecks, sceneCrew,
+    controlChecks, storyChecks, sceneCrew, writerRoom,
     characterScenes,
     teamChecks,
     revisionCrew,
@@ -7339,6 +7342,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         clueReview: firstInput?.clueReview,
         prototype: firstInput?.prototype && !repair && { ...firstInput.prototype, saved: Boolean(db.prepare(
           'SELECT 1 FROM revision WHERE project_id = ? AND mission_id = ? AND id = ?').get(projectId, missionId, firstInput.prototype.revisionId)) },
+        writerPair: firstInput?.writerRoom&&{first:firstInput.writerRoom.first,second:firstInput.writerRoom.second},
         chapterSource: firstInput?.chapterScene?.revision,
         chapterFilm: firstInput?.chapterScene?.version===2,
         deskScene: !!firstInput?.deskScene,
@@ -7602,6 +7606,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           const practice = input?.specialistWork?.creatorHandoff?.practice;
           if (input?.specialistWork?.continuity) storyChecks.verify(projectId,missionId,input.specialistWork.continuity);
+          if (input?.writerRoom && task.position===1) writerRoom.prepare(projectId,missionId,input,1);
           if ((input?.chapterScene||input?.deskScene) && task.position===1) sceneCrew.prepare(projectId,missionId,input,1);
           if (input?.specialistWork?.creatorHandoff?.clarification) verifyBriefSource(projectId,input,task.position);
           if (practice?.kind === 'control') controlChecks.verifyPractice(projectId,practice,missionId);
@@ -8222,6 +8227,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           input.specialistWork.storyNotes = storyChecks.verify(claim.project_id,claim.mission_id,input.specialistWork.continuity,claim.position);
         } catch { return { blockedReason: 'Review the selected facts and the original story handoffs before continuing.' }; }
       }
+      if (input?.writerRoom) {
+        try { input.writerRequest=writerRoom.prepare(claim.project_id,claim.mission_id,input,claim.position); }
+        catch { return {blockedReason:'Review the selected passages, story rule and original writing team before continuing.'}; }
+      }
       if (input?.chapterScene||input?.deskScene) {
         try { input.sceneRequest=sceneCrew.prepare(claim.project_id,claim.mission_id,input,claim.position); }
         catch { return {blockedReason:input.deskScene?'Check the rehearsal brief, permissions and original crew before continuing.':
@@ -8355,7 +8364,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           executionScope: { workspace: claim.workspace, agentIds: JSON.parse(claim.agents), actions: JSON.parse(claim.actions) } },
         mission: { id: claim.mission_id, projectId: claim.project_id, state: claim.mission_state, approvedBy: claim.approved_by,
           goal: claim.goal, tasks: [{ id: claim.id, agentId: claim.agent_id, action: claim.action,
-            instructions: claim.instructions, priorAnswer: input?.leadBrief ? undefined : prior[0]?.answer?.slice(0, 1500), input,
+            instructions: claim.instructions, priorAnswer: input?.leadBrief || input?.writerRoom ? undefined : prior[0]?.answer?.slice(0, 1500), input,
             ...(collate && { priorReports: prior.toReversed().map(report =>
               ({ specialist: report.specialist, report: report.answer.slice(0, input.council ? 2000 : input.leadReview?.roundtable ? 400 : 900),
                 ...(report.nominee && { nominee: report.nominee }) })) }),

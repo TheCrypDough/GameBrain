@@ -5699,6 +5699,16 @@ Choose **Save as**. Two versions of the same chapter can continue its latest dra
 
 Schema 233 adds the source pair and writing note. They stay out of normal chapter text, adaptation prompts and reading copies. The comparison works locally with no model or merge service.
 
+### Invite the writing room
+
+In **Manuscript → Compare drafts**, highlight words and choose **For team** under A, B or both. With no highlight the visible passage is chosen. Each excerpt can have up to 1,500 characters. In **Writing room**, write an optional direction, such as “Stay with the keeper. The reader can hear the bell but cannot see the ship.” Optionally share one current whole-project rule from the story bible. Replacing or retiring the rule stops the next handoff. Saved chapter excerpts point to exact versions even after a later rewrite.
+
+Choose two to four writers and who will supply the opening line. **Preview the invitation** shows the passages and the work assigned to each model. At this point no model has received the words. Check **Providers & models** to change a role’s assignment. The project’s mission permissions apply. In approval mode, **Prepare mission** lets you inspect it before approving. In automatic mode, **Send to the team** allows work to start. A connected model can receive the selected material and incur provider usage. The chapter titles, comparison note and text under **Your draft** are excluded unless you put those words in the selection or direction yourself.
+
+The Storyline Specialist proposes a beat, a turn and a knowledge limit. The writers work in turn. Each gets the same direction, excerpts, optional rule and plan. None gets another writer's answer. The Narrative Continuity Specialist compares the proposals for voice, prose, emotion, plot and pacing, and cites an excerpt from each. The Narrative & Worlds Lead chooses a line from the opening writer and a line from another writer, then drafts a transition and explains the tradeoff. A dialogue assignment asks for an action and an exchange. Warnings about repeated words or unmatched quotations cannot establish meaning, consistency or quality.
+
+Choose **Add passage to my draft** or **Try a different combination**. You can swap the two lines and change the transition locally. **Add my variation** appends the result. Undo works until you manually edit your draft. The variation is temporary until you add and save it. A suggestion never changes the approved version. Reopen a discussion from this pair or its mission. The pair lists its last 24 discussions. A new invitation uses a new mission. Earlier replies remain separate.
+
 ### Start from a pitch
 
 If you already have a chapter, choose **Plan with the team** while reading it. Pick an opening such as **A book, a film and a game.** or **Just my words**. Write what someone wants and what it could cost them. **Save private pitch** uses just that opening and the words you type. No chapter text is copied, no adaptation is approved and no agents run. The discussion belongs to this project. Open it again from **Open team discussion**.

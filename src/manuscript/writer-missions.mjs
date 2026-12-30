@@ -1,0 +1,151 @@
+import {createHash} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
+import {StudioError} from '../studio-fields.mjs';
+import {canConsultSpecialists,findSpecialist,specialistConsultant} from '../specialist-roster.mjs';
+import {studioLead} from '../lead-review.mjs';
+import {isSubscription} from '../subscriptions/host.mjs';
+import {seatsFor,writerChecks,writerContribution,writerPacket} from './writer-crew.mjs';
+
+const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+function check(ok,message='Review the writing team and passages again.',status=409){
+  if(!ok)throw new StudioError(message,status);
+}
+const shape=(item,keys)=>item&&typeof item==='object'&&!Array.isArray(item)&&
+  Object.keys(item).length===keys.length&&keys.every(key=>Object.hasOwn(item,key));
+const relevant=f=>!f.replacedBy&&f.medium==='both'&&f.place.kind==='project';
+const summary=source=>[source.A&&'Draft A\n'+source.A,source.B&&'Draft B\n'+source.B,
+  source.rule&&'Story rule · '+source.rule.title+'\n'+source.rule.direction].filter(Boolean).join('\n\n');
+const goal=ref=>'Plan one beat, write independent alternatives, compare them and propose an edit for the author. Leave approvals and source drafts unchanged.'+
+  (ref.direction?'\nAuthor direction · '+ref.direction:'');
+const permission='Allow planning for Local specialist conversations in Missions.';
+
+export function createWriterMissions({db,write,scope,insertScope,mission,create,tasks,insertTask,startReady,
+  reviewWork,questionRequest,repairResult,batchIdPattern,consultations,manuscript,storyBible}){
+  const recent=db.prepare(`SELECT m.id,m.state,m.created_at AS created,
+    t.input ->> '$.writerRoom.direction' AS direction FROM mission m JOIN mission_task t ON t.mission_id=m.id AND t.position=1
+    WHERE m.project_id=? AND t.input ->> '$.writerRoom.first'=? AND t.input ->> '$.writerRoom.second'=?
+    ORDER BY m.rowid DESC LIMIT 24`);
+  function choices(p,first,second){
+    const rules=storyBible.read(p).facts.filter(relevant).map(({id,version,title})=>({id,version,title}));
+    return {rules,recent:recent.all(p,first,second)};
+  }
+  // Offsets are UTF-16 textarea positions in two immutable chapter versions.
+  // Resolve the words here so repeated lines never pick the first match by accident.
+  function resolve(p,ref){
+    check(shape(ref,['version','first','second','A','B','rule','direction','writers'])&&ref.version===1&&ref.first!==ref.second);
+    const crew=seatsFor(ref.writers);
+    check(crew,'Invite two to four different writers.',400);
+    check(typeof ref.direction==='string'&&ref.direction.length<=400&&ref.direction===ref.direction.trim()&&
+      ref.direction.isWellFormed()&&!/[\x00-\x08\x0b-\x1f\x7f]/u.test(ref.direction),'Give up to 400 characters of plain direction.',400);
+    const source={direction:ref.direction},labels={};
+    for(const [side,id] of [['A',ref.first],['B',ref.second]]){
+      const chapter=manuscript.open(p,id);
+      labels[side]={title:chapter.title,version:chapter.version};
+      const pin=ref[side];
+      if(pin===null)continue;
+      check(shape(pin,['start','end'])&&Number.isSafeInteger(pin.start)&&Number.isSafeInteger(pin.end)&&
+        pin.start>=0&&pin.end<=chapter.body.length&&pin.end>pin.start&&pin.end-pin.start<=1500,
+        'Highlight up to 1,500 characters in each excerpt.',400);
+      const text=chapter.body.slice(pin.start,pin.end);
+      check(text.isWellFormed()&&text.trim(),'Select some complete text for '+side+'.',400);
+      source[side]=text;
+    }
+    check(source.A||source.B,'Choose a passage from A, B or both.',400);
+    let replaced=false;
+    if(ref.rule!==null){
+      check(shape(ref.rule,['id','version'])&&Number.isSafeInteger(ref.rule.version)&&ref.rule.version>0);
+      const match=f=>f.id===ref.rule.id&&f.version===ref.rule.version&&relevant(f);
+      const rule=storyBible.read(p,ref.rule.version).facts.find(match);
+      check(rule,'Choose a whole-project story rule.');
+      source.rule={title:rule.title,direction:rule.direction};
+      replaced=!storyBible.read(p).facts.some(match);
+    }
+    return {crew,source,labels,replaced};
+  }
+  function preview(p,ref,host){
+    const {source,labels,crew,replaced}=resolve(p,ref);
+    check(!replaced,'This story rule has changed. Review the current one before inviting writers.');
+    const current=scope(p);
+    const scopeId=current?.id??'',mode=current?.mode??'mission';
+    const seats=crew.map(({id,name,job,part})=>({id,name,job,part,model:consultations.modelReference(p,id)}));
+    const receipt=hash(['writing-room',p,ref,source,seats,scopeId,mode,host]);
+    return {receipt,source,labels,seats,scopeId,mode,blocked:current&&!canConsultSpecialists(current)?permission:''};
+  }
+  function draft(p,ref,requestId,receipt,host,initial,validate){
+    return write(()=>{
+      check(typeof requestId==='string'&&batchIdPattern.test(requestId)&&typeof receipt==='string');
+      const signature=hash(['writing-room',p,ref,requestId,receipt]);
+      const old=questionRequest(p,requestId);
+      if(old){
+        check(old.signature===signature);
+        return old.id;
+      }
+      const offer=preview(p,ref,host);
+      check(offer.receipt===receipt);
+      check(!db.prepare('SELECT 1 FROM project_brief WHERE project_id=? AND id=?').get(p,requestId));
+      let current=scope(p);
+      if(!current&&initial&&!offer.scopeId){
+        insertScope(p,initial,offer.mode,[specialistConsultant.id,studioLead.id].sort(),['plan']);
+        current=scope(p);
+      }
+      check(canConsultSpecialists(current),permission);
+      const id=create(p,{title:'Writing room · '+ref.writers.length+' independent drafts',goal:goal(ref)});
+      const recipients=offer.seats.map(s=>s.name);
+      for(const [i,seat] of offer.seats.entries()){
+        const input=reviewWork(p,findSpecialist(seat.id),current);
+        input.writerRoom=ref;
+        input.specialistWork.canvasSource={kind:'direct',author:'Selected writing excerpts',body:summary(offer.source),excerpt:true};
+        input.canvasQuestion={scopeId:current.id,...(!i&&{requestId,signature,direct:true,recipients})};
+        const task={roleId:seat.id,specialist:seat.name,agentId:specialistConsultant.id,action:'plan',instructions:seat.job};
+        validate(task,input);
+        insertTask(id,i+1,task,input);
+      }
+      if(current.mode==='yolo')startReady(id,current);
+      return id;
+    });
+  }
+
+  function inspect(p,id,ref,count){
+    const result=resolve(p,ref),{crew,source}=result;
+    const rows=tasks(id),parts=[];
+    check(mission(p,id).goal===goal(ref)&&rows.length===crew.length&&count>=0&&count<=crew.length);
+    const scopeId=JSON.parse(rows[0].input).canvasQuestion.scopeId;
+    for(const [i,row] of rows.entries()){
+      const input=JSON.parse(row.input),work=input.specialistWork,seat=crew[i];
+      check(isDeepStrictEqual(input.writerRoom,ref)&&input.canvasQuestion?.scopeId===scopeId&&row.position===i+1&&
+        row.specialist===seat.name&&row.instructions===seat.job&&row.agent_id===specialistConsultant.id&&row.action==='plan'&&
+        input.reviewOnly&&work?.roleId===seat.id&&work.canvasSource?.body===summary(source));
+      if(i>=count)continue;
+      const data=repairResult(id,row.id,'ollama');
+      check(row.run_state==='completed'&&data?.writerPart&&(!isSubscription(input.specialistModel?.provider)||row.reply_service));
+      const original=writerContribution(seat,data.writerPart,ref.writers.length);
+      check(original.answer===row.answer&&isDeepStrictEqual(data.writerPart,original.data.writerPart));
+      parts.push(original.data.writerPart);
+    }
+    return {...result,parts,scopeId};
+  }
+  function prepare(p,id,input,position){
+    const {crew,source,parts,scopeId,replaced}=inspect(p,id,input.writerRoom,position-1);
+    check(scope(p)?.id===scopeId&&!replaced);
+    return writerPacket(crew,position-1,source,parts);
+  }
+  function status(p,detail,first,second){
+    const ref=JSON.parse(detail.tasks[0]?.input||'null')?.writerRoom;
+    check(ref&&ref.first===first&&ref.second===second,'Open the discussion from its original pair of drafts.',404);
+    const {id,state}=detail;
+    const done=detail.tasks.findIndex(row=>row.run_state!=='completed');
+    const {source,labels,crew,parts,scopeId,replaced}=inspect(p,id,ref,done<0?detail.tasks.length:done);
+    const current=scope(p);
+    const stale=replaced||current?.id!==scopeId||detail.stale;
+    const action=detail.complete?null:state==='ready'?'pause':stale?null:state==='draft'&&current.mode==='mission'?'approve':
+      state==='paused'?'resume':null;
+    const replies=detail.tasks.map((row,i)=>{
+      const {name,part,job}=crew[i];
+      return {name,part,job,state:row.run_state,model:JSON.parse(row.input).specialistModel,
+        service:row.reply_service?JSON.parse(row.reply_service):null,local:row.local_model&&row.model_provider+' · '+row.local_model,
+        words:parts[i],checks:parts[i]&&writerChecks(crew[i],writerPacket(crew,i,source,parts.slice(0,i)).packet,parts[i])};
+    });
+    return {id,state,source,labels,replies,action,reviewed:detail.reviewKey,stale,complete:detail.complete};
+  }
+  return {choices,preview,draft,prepare,status};
+}
