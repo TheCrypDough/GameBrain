@@ -510,6 +510,9 @@
   if (find('[data-story-finder]')) add('Track a detail across the story', [
     ['Look for a repeated detail', 'Try a name or a short phrase. Search uses the words you entered, ignoring case. Add earlier versions to see what changed.', '[data-story-finder] input[type=search]'],
     ['Follow a source', 'A chapter can have an approved version and a newer draft. Check the label. The link opens the original occurrence in another tab.', '[data-sf-kind] a, [data-story-finder] select']]);
+  if (find('[data-ct-peer]')) add('Get a second opinion', [
+    ['Pick one suggestion', 'Compare the direction first. The other specialist can check the method alone or read the exact suggestion and both lines if you include them.', '.ct-proposed[open] [data-ct-peer], .ct-proposed summary'],
+    ['Compare both viewpoints', 'Follow Second opinion back here. Try either direction, undo or write your own. A second view cannot approve the first.', '.ct-second .ct-stance, .ct-second a, #connection']]);
   if (find('[data-ct-connection]')) add('Test a story connection', [
     ['Choose the question', 'The team can suggest a check without any story text. In Canvas, include both guidance lines to focus the team on a detail from your own words.', '.ct-ask, #connection'],
     ['Keep the last word', 'Try one suggestion in a new draft. Undo it or edit freely. Using the new version as guidance is a separate choice.', '[data-ct-try], [data-ct-answer], #connection']]);

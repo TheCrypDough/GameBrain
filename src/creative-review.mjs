@@ -6,6 +6,7 @@ import { shotReview } from './shot-review/review.mjs';
 import { auditionReview } from './auditions/review.mjs';
 import {joinReview,joinReturn} from './joins/review.mjs';
 import {challengeReview} from './manuscript/challenge.mjs';
+import {opinionKey,opinionReview} from './manuscript/opinion.mjs';
 import {passageReview} from './screenplay/review.mjs';
 import { beatReview } from './story-lab/review.mjs';
 import { mixReview,parseMixSubject } from './manuscript/mix-review.mjs';
@@ -183,6 +184,10 @@ function find(subject){
     return {type:workflowReview,id:subject.slice('workflow.'.length)};
   if(typeof subject==='string'&&/^redraft\.[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\.D[1-6]$/u.test(subject))
     return {type:revisionRequest,id:subject.slice('redraft.'.length)};
+  if(typeof subject==='string'&&subject.startsWith('opinion.')){
+    opinionKey(subject);
+    return {type:opinionReview,id:subject};
+  }
   if(typeof subject==='string'&&subject.startsWith('join.')){
     joinReturn(subject);
     const [,cut,key]=subject.split('.');

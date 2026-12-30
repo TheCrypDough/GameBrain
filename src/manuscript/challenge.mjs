@@ -4,6 +4,7 @@ import {reviewQuestions} from '../review-questions.mjs';
 import {challengeQuestions,challengeReply} from './challenge-exercise.mjs';
 import {media} from './continuity.mjs';
 import {startsThread} from './promises.mjs';
+import {opinions} from './opinion.mjs';
 
 export function challengePath(id,token){
   return '/manuscript/continuity?ref='+id+(token?'&discussion='+token:'')+'#connection';
@@ -46,7 +47,7 @@ export const challengeReview={
   }
 };
 
-export function connection(db,p,item,token){
+export function connection(db,p,item,token,selected){
   if(!checkable(item)){
     if(token!==null)throw new StudioError('Choose a discussion on this connection.',404);
     return null;
@@ -58,5 +59,6 @@ export function connection(db,p,item,token){
     const included=post.body.replaceAll('\r\n','\n')===draft.direction;
     for(const reply of post.replies)reply.reading=challengeReply(reply,included&&draft.selectedParts.challenge.text);
   }
+  opinions(db,p,item,post,selected);
   return {subject,post,current:!row.issue&&latest.id===row.id,count:draft.crew.length};
 }

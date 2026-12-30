@@ -130,14 +130,16 @@ function directions(role){
 }
 const shape=(action,phrase)=>action.replace('#',()=>phrase);
 
+const views={keep:'Keep the suggestion',adjust:'Try a different emphasis',test:'Test before changing'};
 export function challengeExercise(role,request){
   if(!request||!Object.hasOwn(team,role))return;
   const {checks}=team[role],ideas=directions(role);
   const details=request.shared&&storyDetails(request.text);
   const direction=request.open?'Leave the answer open.':'Test what links the outcome to the clue.';
-  return options({check:Object.keys(checks),reason:null,...(details&&{direction:Object.keys(ideas),detail:Object.keys(details)})},
+  return options({check:Object.keys(checks),reason:null,...(request.peer&&{view:Object.keys(views)}),...(details&&{direction:Object.keys(ideas),detail:Object.keys(details)})},
     'Choose a check from your role. In reason, identify one possible risk for this audience in under 120 characters. '+
     'Use may or might. No invented people, objects, events, motives or facts. '+direction+' '+
+    (request.peer?'Read previousSuggestion. In reason respond directly to that suggestion. Decide whether to keep it, adjust it or test it first. Give an alternative to compare even when you agree. '+describe(views)+'\n':'')+
     (details?'Choose a detail from the two original lines and a matching direction. # will be the exact detail you choose. '+
       'Pick the passage most relevant to your concern. Return only the key for each choice.\nDetails\n'+describe(details)+'\nDirections\n'+describe(ideas):
       'No story text included. Offer a general exercise.')+
@@ -146,15 +148,18 @@ export function challengeExercise(role,request){
       const reason=line(response.reason);
       if(!reason||!reason.isWellFormed())return;
       const cue=details&&shape(ideas[response.direction],details[response.detail]);
-      return checks[response.check]+'\n\nRisk to check · '+reason+(cue?'\n\nSuggested direction · '+cue:'');
+      const position=request.peer?views[response.view]+'\n\n':'';
+      return position+checks[response.check]+'\n\nRisk to check · '+reason+(cue?'\n\nSuggested direction · '+cue:'');
     },180);
 }
 
 // Restrict a one-click change to a known direction with a detail found
 // in this exact brief. Ordinary replies are always readable as messages.
-export function challengeReply({testRole,body},text){
+export function challengeReply({testRole,body},text,second=false){
   if(!Object.hasOwn(team,testRole))return;
   const parts=body.split('\n\n'),a='Risk to check · ',b='Suggested direction · ';
+  const stance=second?parts.shift():null;
+  if(second&&!Object.values(views).includes(stance))return;
   if(parts.length!==(text?3:2)||!Object.values(team[testRole].checks).includes(parts[0])||
     !parts[1].startsWith(a)||text&&!parts[2].startsWith(b))return;
   const reason=parts[1].slice(a.length),proposal=text?parts[2].slice(b.length):'';
@@ -163,5 +168,5 @@ export function challengeReply({testRole,body},text){
     const details=Object.values(storyDetails(text));
     if(!treatments[testRole].some(action=>details.some(word=>proposal===shape(action,word))))return;
   }
-  return {check:parts[0],reason,proposal};
+  return {check:parts[0],reason,proposal,...(stance&&{stance})};
 }
