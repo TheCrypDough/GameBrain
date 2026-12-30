@@ -480,6 +480,140 @@ test('an idea keeps all its pieces in one private plan without deciding the publ
 });
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('the private working title survives upgrade and reopen without changing release metadata',t=>{
+  const root=mkdtempSync(join(tmpdir(),'gb-title-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const file=join(root,'studio.sqlite'),store=openStudio(file);
+  const p=store.createProject(game),other=store.createProject({...game,title:'Second'});
+  const a=store.production.save(p,input());
+  const original=store.project(p);
+  store.close();
+  const old=new DatabaseSync(file);
+  try{old.exec('DROP TABLE studio_working_title; PRAGMA user_version=243;')}finally{old.close()}
+  const request=randomUUID(),title='Only <we> know',edit={request,title,prior:''};
+  const next=openStudio(file);
+  try{
+    const plans=next.production;
+    assert.deepEqual(plans.workingTitle(p),{id:'',value:''});
+    assert.equal(plans.name(p,edit).value,title);
+    assert.equal(plans.name(p,edit).id,request);
+    assert.throws(()=>plans.name(other,edit),status(409));
+    assert.throws(()=>plans.name(other,{...edit,request:randomUUID(),prior:request}),status(409));
+    assert.throws(()=>plans.name(p,{...edit,title:'other'}),status(409));
+    assert.throws(()=>plans.name(p,{...edit,request:randomUUID()}),status(409));
+    assert.deepEqual(next.project(p),original);
+    assert.deepEqual(plans.latest(p),a);
+  }finally{next.close()}
+  const after=openStudio(file);
+  try{
+    const plans=after.production;
+    assert.equal(plans.workingTitle(p).value,title);
+    assert.equal(after.studioOverview({query:'only <we>'}).projects.rows[0].working_title,title);
+    assert.equal(after.floor().rooms.find(r=>r.id===p).title,title);
+    const again={prior:request,title:'',request:randomUUID()};
+    assert.equal(plans.name(p,again).value,'');
+    assert.equal(plans.name(p,edit).value,'');
+    assert.equal(after.studioOverview({query:'only <we>'}).projects.rows.length,0);
+    assert.equal(after.floor().rooms.find(r=>r.id===p).title,original.title);
+    assert.equal(plans.workingTitle(p).id,again.request);
+    assert.deepEqual(after.project(p),original);
+  }finally{after.close()}
+});
+
+test('working title edits require an owner, the current form and one line of text',async t=>{
+  const {send,store,plans,home,base,project}=await serverFor(t);
+  const name=home+'/name',edit={request:randomUUID(),prior:'',title:'A <hidden> production'};
+  assert.equal((await send(name,edit,false)).status,401);
+  assert.equal((await send(name,edit,true,'https://wrong.invalid')).status,403);
+  assert.equal((await send(name)).status,405);
+  assert.equal((await send(name,{...edit,media:'game'})).status,400);
+  for(const title of ['a\nb','c\u2028d','s'.repeat(121)])
+    assert.equal((await send(name,{...edit,title})).status,400);
+  const saved=await send(name,edit);
+  assert.equal(saved.status,303);
+  assert.equal(saved.headers.get('location'),base+'#pj-name');
+  assert.equal((await send(name,{...edit,request:randomUUID()})).status,409);
+  for(const page of [base,'/studio','/studio/floor']){
+    const html=await (await send(page)).text();
+    assert.match(html,/A &lt;hidden&gt; production/);
+    assert.doesNotMatch(html,/A <hidden> production/);
+  }
+  for(const page of [base+'/canvas',base+'/workspace',base+'/production','/']){
+    const html=await (await send(page)).text();
+    assert.doesNotMatch(html,/(hidden>|hidden&gt;) production/);
+  }
+  assert.equal(plans.workingTitle(project).value,edit.title);
+  assert.equal(store.project(project).title,game.title);
+});
+
+test('all production formats open editors and editable crews in the right project',async t=>{
+  const {plans,send,project,base}=await serverFor(t);
+  const outputs=Object.keys(formats).map(firstOutput);
+  const panel=plans.save(project,input({vision:'A game about an owl.',outputs}));
+  const child=plans.separate(project,panel.outputs.find(r=>r.kind==='mmo').id);
+  const html=await (await send(base)).text();
+  const rows=html.match(/<li class="pj-piece"[^]*?<\/li>/gu);
+  assert.equal(rows.length,outputs.length);
+  for(const [i,row] of rows.entries()){
+    const links=Array.from(row.matchAll(/href="([^"]+)"/gu),m=>m[1]);
+    const item=panel.outputs[i],path=item.kind==='mmo'?'/studio/projects/'+child:base;
+    assert.equal(links[1],path+'/workspace/lineups?'+(item.kind==='mmo'?'kind=mmo':'piece='+item.id));
+    assert.equal(links.at(-1),base+'/production/'+panel.id+'/'+item.id);
+    for(const href of links.slice(0,2)){
+      assert.ok(href.startsWith(path+'/'));
+      const response=await send(href);
+      await response.body?.cancel();
+      assert.equal(response.status,200,href);
+    }
+  }
+});
+
+test('a creator can name one production, open a quest and keep a linked film separate on a phone',{skip:!chrome},async t=>{
+  const {origin,store,key,plans}=await serverFor(t);
+  const vision='A book, a film and a role playing game about a private archipelago.';
+  const p=store.exploreIdea({requestId:randomUUID(),brief:vision});
+  const path=origin+'/studio/projects/'+p;
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  ui.setDefaultTimeout(6000);
+  const el=s=>ui.locator(s),errors=[];
+  ui.on('pageerror',err=>errors.push(err.message));
+  ui.on('request',req=>{if(!req.url().startsWith(origin+'/'))errors.push('Unexpected external request')});
+  await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await ui.goto(path);
+  assert.equal(await el('#pj-pieces').innerText(),'Suggested formats');
+  assert.equal(await el('.pj-piece').count(),3);
+  assert.equal(await el('[data-piece=book] .pj-links a').first().getAttribute('href'),new URL(path).pathname+'/manuscript');
+  await el('.pj-name summary').click();
+  await el('#pj-title').fill('Salt Glass');
+  await ui.getByText('Save working title',{exact:true}).click();
+  await ui.waitForURL('**#pj-name');
+  assert.equal(await el('#pj-name').innerText(),'Salt Glass');
+  assert.equal(plans.latest(p),null);
+  await el('[data-piece=game] .pj-links a').first().click();
+  assert.match(await el('h1').first().innerText(),/RPG quest/);
+  const plan=plans.save(p,input({vision,outputs:suggestOutputs(vision,'content').map(r=>({...r,rule:'A private promise.'}))}));
+  const film=plan.outputs.find(o=>o.kind==='film'),child=plans.separate(p,film.id);
+  await ui.goto(origin+'/studio');
+  await ui.getByRole('link',{name:'Salt Glass',exact:true}).click();
+  await ui.waitForURL(path);
+  assert.equal(await el('#pj-pieces').innerText(),'Your production');
+  assert.equal(await el('.pj-action a.action').getAttribute('href'),'#pieces');
+  assert.match(await el('.pj-pieces').innerText(),/A private promise/);
+  await el('[data-piece=film] summary').click();
+  assert.match(await el('[data-piece=film] details').innerText(),/Film Director/);
+  assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await el('[data-piece=film] .pj-links a').first().click();
+  await ui.waitForURL(origin+'/studio/projects/'+child+'/film-stage');
+  await ui.goto(path);
+  await el('[data-piece=film] .pj-links a').last().click();
+  await ui.waitForURL(origin+'/studio/projects/'+child);
+  assert.doesNotMatch(await ui.content(),/private archipelago|private promise|Salt Glass/);
+  await ui.getByRole('link',{name:'Production home',exact:true}).click();
+  await ui.waitForURL(path+'#pieces');
+  assert.deepEqual(errors,[]);
+});
 test('one story on a phone, from a private rule to the writing crew, without a model request', {skip:!chrome},async t=>{
   const {origin,store,key,plans}=await serverFor(t);
   const p=store.exploreIdea({requestId:randomUUID(),brief:trilogy});

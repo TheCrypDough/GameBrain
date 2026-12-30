@@ -4,7 +4,7 @@ import { keys } from './plan.mjs';
 import { startTogether } from './opening.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const productionRoute=new RegExp(`^/studio/projects/(${id})/production(?:/(edit|start)|/(${id})/(${id})(?:/(project|observe|packet|edit))?)?$`);
+export const productionRoute=new RegExp(`^/studio/projects/(${id})/production(?:/(edit|start|name)|/(${id})/(${id})(?:/(project|observe|packet|edit))?)?$`);
 
 function parse(raw){
   try{return JSON.parse(raw)}catch{throw new StudioError('Check the production plan.')}
@@ -26,6 +26,13 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
   const plans=store.production,project=store.project(owner);
   const base='/studio/projects/'+owner+'/production',link=base+'/'+plan+'/'+piece;
   if(query.size)throw new StudioError('Open a single production plan.');
+  if(editing==='name'){
+    if(request.method!=='POST')throw new StudioError('Set a working title from the project home.',405);
+    const fields=await formData(request,2400,['request','prior','title']);
+    check();
+    plans.name(owner,fields);
+    return redirect(response,'/studio/projects/'+owner+'#pj-name');
+  }
   if(editing==='start'){
     if(request.method!=='POST')throw new StudioError('Start a plan from your private idea.',405);
     const fields=await formData(request,3600,['id','seed','rule']);

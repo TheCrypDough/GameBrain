@@ -1,4 +1,5 @@
 import {projectCoach,coachForm} from './coach.mjs';
+import {privateName,productionHome} from './pieces.mjs';
 import { cutaway } from './art.mjs';
 
 const start={
@@ -12,7 +13,7 @@ const ends=(job)=>job.paused&&job.status!=='Paused'?' · Mission paused':'';
 
 // Return a suggestion, never a command. Opening a project does not spend a
 // credit, submit a decision, arrive as a player or resume held work.
-function next({project,idea,activity,workingRevision,pinned,listing}){
+function next({project,idea,productionPlan,activity,workingRevision,pinned,listing}){
   const {recent=[],tasks=[],alerts={}}=activity;
   const job=tasks.find(t=>t.attention);
   const total=Object.values(alerts).reduce((n,m)=>n+m,0);
@@ -24,6 +25,8 @@ function next({project,idea,activity,workingRevision,pinned,listing}){
   if(workingRevision&&!workingRevision.decision)return ['Review '+workingRevision.label,
     (pinned?'Pinned revision':'Latest revision')+' · Decide what to keep or send back for changes.',
     'Review revision','#revision-'+workingRevision.id];
+  if(productionPlan&&recent[0]?.desk==='production_plan')return ['Choose where to work',
+    'Start with one piece. Open its editor, plan the crew or see what to try first.','See your production','#pieces'];
   if(recent.length)return ['Continue in '+recent[0].label,'Return to your last save in this tool.','Resume work',recent[0].path];
   const unfinished=tasks.find(t=>t.active||['Paused','Draft','Waiting'].includes(t.status));
   if(unfinished)return [unfinished.specialist,unfinished.title+' · '+unfinished.status+ends(unfinished),'Open task',taskPath(unfinished)];
@@ -49,6 +52,8 @@ function work(activity,path,e){
 export function projectEntrance(data,e){
   const {project,media,path,idea,productionOrigin,conversation,activity={},dispatch=true,
     play,watch,listing,release,creator,history,restore}=data;
+  const pieces=productionHome(data,e);
+  const heading=data.workingTitle?.value||project.title.replace(/^(Untitled (?:idea|project)) · [a-f0-9]{8}$/u,'$1');
   const [title,explanation,action,href]=next({...data,activity});
   const recent=activity.recent?.[0];
   const starting={'/levels':'level_take','/film-stage':'performance_scene','/content':'content_cut'};
@@ -70,9 +75,11 @@ export function projectEntrance(data,e){
   };
   return `<section class="pj-home" data-media="${e(project.media)}" aria-labelledby="pj-name">
     <div class="pj-bread"><a href="/studio">← Studio</a><a href="${home}">Studio floor</a>
+      ${productionOrigin?link('/studio/projects/'+productionOrigin.owner+'#pieces','Production home'):''}
       ${dispatch?'':'<span>Mission dispatch held</span>'}</div>
     <div class="pj-lead">
-      <div class="pj-head"><p>${e(media)} · ${e(project.creator)}</p><h1 id="pj-name">${e(project.title)}</h1></div>
+      <div class="pj-head"><p>${e(pieces.heading)} · ${e(project.creator)}</p><h1 id="pj-name">${e(heading)}</h1>
+        ${privateName(data,e)}</div>
       <div class="pj-art" aria-hidden="true">${cutaway({media:project.media,number:1+(parseInt(project.id.slice(0,2),16)||0)%6})}</div>
       <div class="pj-action">
         <span>Up next</span><h2>${e(title)}</h2><p>${e(recent&&plan?plan.hint:explanation)}</p>
@@ -82,6 +89,7 @@ export function projectEntrance(data,e){
         ${plan?coachForm(path,plan,e):''}
       </div>
     </div>
+    ${pieces.html}
     <nav class="pj-jump" aria-label="Project shortcuts">
       ${link('/team','Team')}${conversation.team?link('#project-team',conversation.team.title):''}
       ${conversation.guestReview?.link??''}

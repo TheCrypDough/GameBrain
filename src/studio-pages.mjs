@@ -1123,10 +1123,11 @@ export function studioHome(overview, groups, missionDispatch = true, voice = fal
     <div class="detail-grid studio-grid">
       <section><h2>Projects</h2>
       ${projects.rows.length ? `<ul class="index">${projects.rows.map(project => `
-        <li class="project-row"><div><h3><a href="${projectPath(project.id)}${project.open_idea ? '/idea' : ''}">${project.open_idea
+        <li class="project-row"><div><h3><a href="${projectPath(project.id)}${project.open_idea&&!project.working_title&&!project.planned ? '/idea' : ''}">${project.working_title?e(project.working_title):project.open_idea
           ? e(project.open_idea.slice(0, 90)) + (project.open_idea.length > 90 ? '…' : '') : e(project.title)}</a></h3>
         <p class="muted">${project.open_idea ? 'Open idea' : project.has_chapters && project.media==='content' ? 'Manuscript' : e(mediaTypes[project.media])} · ${project.held ? 'Moderation hold' : project.release_id ? 'Listed' : 'Private'}</p>
-        <a href="${projectPath(project.id)}/workspace" aria-label="Open workspace for ${e(project.title)}">Workspace</a>
+        <a href="${projectPath(project.id)}/workspace" aria-label="Open workspace for ${e(project.working_title||project.title)}">Workspace</a>
+        ${project.open_idea&&(project.planned||project.working_title)?` · <a href="${projectPath(project.id)}/idea">Idea and team</a>`:''}
         ${project.has_chapters ? ` · <a href="${projectPath(project.id)}/manuscript" aria-label="Open manuscript for ${e(project.title)}">Open manuscript</a>` : ''}</div></li>`).join('')}</ul>` :
         `<p class="empty">${query || format || overview.page > 1 ? 'No projects on this page match the filters.' : 'Create a project to add a build, cut, or other revision.'}</p>`}
         ${studioPageNav(overview, view, projects.hasNext, 'Project')}
@@ -5044,7 +5045,7 @@ export function releaseHistoryPage({ project, currentId, lastRestoreId, releases
         <p>${e(item.reason)}</p></li>`).join('')}</ul></section>` : ''}`, 'studio');
 }
 
-export function projectPage({ project, idea, productionOrigin, creatorProfileId, revisions, workingHistory = [], listing, feedback, listedTargets, lastRestoreId }, missions, conversation,
+export function projectPage({ project, idea, productionOrigin, productionPlan, workingTitle, creatorProfileId, revisions, workingHistory = [], listing, feedback, listedTargets, lastRestoreId }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidApk, canImportAndroidBundle, canCheckApple, canCheckIPA, canCheckPlay, canCheckPlayTesting, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], publicDialogueConfigured, libraryAssets = [], referenceUses = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
     modelTrialConfigured, toolSuggestionScopeId, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, androidStartupConfigured, voice,
@@ -5068,7 +5069,7 @@ export function projectPage({ project, idea, productionOrigin, creatorProfileId,
   });
   const downloads = { choices, selected: listedTargets, releaseId: listing?.release_id, lastRestoreId };
   return layout(project.title, `
-    ${projectEntrance({ project, media:mediaTypes[project.media], path, idea, productionOrigin, conversation,
+    ${projectEntrance({ project, media:mediaTypes[project.media], path, idea, productionOrigin, productionPlan, workingTitle, conversation,
       workingRevision, pinned, activity, dispatch, play, watch, listing, restore:lastRestoreId,
       creator:'/studio'+creatorPath(creatorProfileId), history:revisions.some(item=>item.published),
       release:listing&&releasePath(listing.release_id) },e)}

@@ -72,7 +72,7 @@ import { streetMovies,streetFilmSchema } from './street/movie-store.mjs';
 import { streetKitSchema } from './street/library.mjs';
 import { streetSchema,streetSets } from './street/store.mjs';
 import { harborSchema,harborWorlds } from './harbor/store.mjs';
-import { productions, productionSchema } from './production/store.mjs';
+import { productions, productionSchema, workingTitleSchema } from './production/store.mjs';
 import { frameSchema,actorAtlasSchema } from './frames/store.mjs';
 import { creativeReviewSchema } from './creative-review.mjs';
 import { roomForMission } from './workspace/conversation.mjs';
@@ -398,7 +398,7 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 243;
+export const studioSchemaVersion = 244;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -689,6 +689,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 240) db.exec(screenplayPlaySchema);
       if (version <= 241) db.exec(stageBoardSchema);
       if (version <= 242) db.exec(rehearsalSchema);
+      if (version <= 243) db.exec(workingTitleSchema);
     });
   } catch (error) {
     db.close();
@@ -1914,6 +1915,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         project: saved,
         idea: studioIdea(id),
         productionOrigin: production.origin(id),
+        productionPlan: production.latest(id),
+        workingTitle: production.workingTitle(id),
         workingHistory: canvasVersions.history(id),
         creatorProfileId: creators.byName(saved.creator).id,
         revisions: db.prepare(`

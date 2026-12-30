@@ -6,10 +6,13 @@ const views = { overview: true, attention: true, active: true };
 const pageSize = 20;
 const previewSize = 6;
 const matching = `
-  SELECT p.id, p.title, p.media, p.created_at FROM project p
+  SELECT p.id, p.title, p.media, p.created_at, nullif(n.value,'') AS working_title,
+    EXISTS(SELECT 1 FROM production_plan stage WHERE stage.project_id=p.id) AS planned
+  FROM project p LEFT JOIN studio_working_title n ON n.rowid=(
+    SELECT max(rowid) FROM studio_working_title WHERE project_id=p.id)
   WHERE ($format = '' OR p.media = $format OR
     ($format = 'manuscript' AND EXISTS(SELECT 1 FROM chapter_version c WHERE c.project_id = p.id))) AND ($query = '' OR
-    instr(lower(p.title), lower($query)) > 0 OR instr(lower(p.description), lower($query)) > 0 OR instr(lower(p.creator), lower($query)) > 0
+    instr(lower(n.value), lower($query)) > 0 OR instr(lower(p.title), lower($query)) > 0 OR instr(lower(p.description), lower($query)) > 0 OR instr(lower(p.creator), lower($query)) > 0
     OR EXISTS (SELECT 1 FROM studio_idea i JOIN project_brief b ON b.id = i.brief_id
       WHERE i.project_id = p.id AND i.direction IS NULL AND instr(lower(b.body), lower($query)) > 0))
 `;

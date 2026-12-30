@@ -84,7 +84,7 @@ function detail(r, selected, e, capabilities) {
       tabindex="-1" aria-labelledby="name-${r.number}"${selected?'':' hidden'}>
     <div class="fl-brow"><span>Room ${pad(r.number)} · ${title(r)}</span>
       <time title="Latest tracked work" datetime="${new Date(r.at).toISOString()}">${time.format(r.at)} UTC</time></div>
-    <h2 id="name-${r.number}"><a href="${target}">${e(r.title)} <span aria-hidden="true">↗</span></a></h2>
+    <h2 id="name-${r.number}"><a href="${base}">${e(r.title)} <span aria-hidden="true">↗</span></a></h2>
     <div class="fl-links">${r.idea?`<a href="${target}">Explore idea</a>`:''}<a href="${base}/canvas">Canvas</a>
       <a href="${base}/team">Team</a><a href="${base}/production">Plan</a></div>
     ${capabilities.web?preview(r.play,'play','Play'):r.play?'<p>Browser player unavailable on this host.</p>':''}
