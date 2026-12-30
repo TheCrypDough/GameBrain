@@ -115,6 +115,7 @@ export async function serveStoryLab([,p,blank,id,op],tools){
     const movie=take?.reviews[0]&&store.storyMovies.find(p,id,take.reviews[0].id);
     return page(response,render({base,project,canPrint,canPlace,canBlend:!!tools.cutExporter.canBlend,items:lab.list(p),take,edit:!take||op==='edit',blank,discussion,
       filmRef:marked?referenceFilm(store,p,query.get('opening'),take):null,
+      scriptOrigin:take?lab.scriptOrigin(p,take):null,
       movie,canMakeMovie,canSaveBrowser:!!tools.webBuilds,priorChoice:take?lab.continuedFrom(p,take):null,
       directorLinks:id&&!op?store.directorCues.forTake(p,id):[],
       routeFilms:id&&!op?store.routeFilms.list(p,id):[],

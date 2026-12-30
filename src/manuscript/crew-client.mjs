@@ -494,14 +494,15 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
     }
     load(null,{...guidance.fields(),requestId:request,scopeId:scope,mode:!scope&&permission?permission.value:mode,receipt,
       ...(develop?.checked&&{approach:'develop'}),
-      ...(script?{brief:script.value,...(form.elements.namedItem('path')&&{path:value('path')})}:brief?{brief:brief.value,left,right,...(form.elements.namedItem('after')?.value&&{after:value('after')})}:
+      ...(desk&&form.elements.namedItem('path')&&{path:value('path')}),
+      ...(script?{brief:script.value}:brief?{brief:brief.value,left,right,...(form.elements.namedItem('after')?.value&&{after:value('after')})}:
         {decision:value('decision'),start:value('start'),end:value('end')}),direction:direction.value,
       ...(film?{format:value('format'),finalImage:finalImage.value}:{leftValue,rightValue})});
   };
   el('again').onclick=()=>{
     clearTimeout(timer);
     sequence++;
-    if(desk&&!unsent()&&!(script?.readOnly&&review.stale)){
+    if(desk&&!unsent()&&!(desk.readOnly&&review.stale)){
       desk.value=review.stale?'':review.brief;
       direction.value=review.stale?'':review.direction;
       if(script)finalImage.value=review.stale?'':review.kept?.picture3??'';
@@ -548,7 +549,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
     return [unsent()?'Your unsent crew brief will be lost.':'',
       editor?.unfilled()?'Changes in My version will be lost unless you downloaded them.':''].filter(Boolean).join(' ');
   },copy(text,aim='',last){
-    if(pending||el('compose').hidden)return false;
+    if(pending||desk.readOnly||el('compose').hidden)return false;
     const ending=last!==undefined&&film;
     if(text!==desk.value.trim()||ending&&last!==finalImage.value.trim()){
       const prompt=ending?'Replace the brief, direction and last picture with this ending?':

@@ -47,7 +47,7 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
   // people. It has no chapter identity and cannot grant source approval.
   function source(p,request){
     if(request.path!==undefined){
-      if(!request.format||typeof request.path!=='string')throw changed();
+      if(request.after!==undefined||typeof request.path!=='string'||!request.format&&!isScriptPath(request.path))throw changed();
       if(isScriptPath(request.path)){
         if(request.brief!==readScriptSelection(db,p,request.path).brief)throw changed();
       }else{
@@ -108,7 +108,7 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
     const desk=Object.hasOwn(request,'brief');
     const signature=desk&&format?hash(['short-film',p,requestId,scopeId,mode,direction,receipt,source(p,request).text,kept,format,...(request.path?[request.path]:[])]):
       desk?hash(['rehearsal',p,requestId,scopeId,mode,direction,receipt,source(p,request).text,kept,
-      ...(request.commands?[request.commands]:[]),...(request.after?[request.after]:[]),
+      ...(request.commands?[request.commands]:[]),...(request.after?[request.after]:[]),...(request.path?[{path:request.path}]:[]),
       ...(request.approach?[{approach:request.approach}]:[])]):
       hash(['chapter-scene',p,requestId,scopeId,mode,direction,receipt,request.revision,request.pin,kept,...(format?[format]:[])]);
     const previous=questionRequest(p,requestId);
@@ -142,7 +142,8 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
       const crew=crewFor(format);
       const names=crew.map(seat=>seat.role.name);
       const desk=Object.hasOwn(request,'brief');
-      const title=isScriptPath(request.path)?'Direct screenplay lines · Film crew':request.path?'Film path '+(request.path.endsWith('.left')?'A':'B')+' · Film crew':
+      const title=isScriptPath(request.path)?(format?'Direct screenplay lines · Film crew':'Make screenplay lines playable · Scene crew'):
+        request.path?'Film path '+(request.path.endsWith('.left')?'A':'B')+' · Film crew':
         desk&&format?'Direct a short film · Film crew':
         desk?(request.after?'Continue a choice':request.approach?'Develop a choice':'Rehearse an idea')+' · Scene crew':
         (format?'Film only':'Adapt a passage')+' · Chapter v'+passage.version;
@@ -153,7 +154,8 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
           ...(request.path&&{path:request.path})};
         else if(desk)input.deskScene={version:1,brief:passage.text,direction,...(kept&&{kept}),
           ...(request.approach&&{approach:request.approach}),
-          ...(request.commands&&{commands:request.commands}),...(request.after&&{after:request.after})};
+          ...(request.commands&&{commands:request.commands}),...(request.after&&{after:request.after}),
+          ...(request.path&&{path:request.path})};
         else input.chapterScene={version:format?2:1,revision:request.revision,pin:request.pin,direction,...(kept&&{kept}),...(format&&{format,compareSound:true})};
         if(request.guidance)(input.deskScene??input.chapterScene).guidance=request.guidance;
         input.specialistWork.canvasSource={kind:'direct',author:desk?(format?'Film brief':'Rehearsal brief'):'Selected passage',

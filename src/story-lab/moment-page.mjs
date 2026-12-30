@@ -27,11 +27,11 @@ function frameReference({mark,title,cut,frames,shot,offset,media,sound},e){
   </figure>`;
 }
 
-function references(sources,e,crew,prior,filmRef){
+function references(sources,e,crew,prior,filmRef,script){
   if(!sources?.length)return '';
-  return `<details class="fm-source" data-reading${prior?' open':''}>
-    <summary>${prior?'What already happened':filmRef?'Use a shot direction':'Read alongside your scene'} <small>Private · ${sources.length} ${sources.length===1?'source':'sources'}</small></summary>
-    <label${prior?' hidden':''}>Reference<select data-sources="${e(JSON.stringify(sources))}">${sources.map((s,i)=>`<option value="${i}">${e(s.title)}</option>`).join('')}</select></label>
+  return `<details class="fm-source" data-reading${prior||script?' open':''}>
+    <summary>${script?'Screenplay lines':prior?'What already happened':filmRef?'Use a shot direction':'Read alongside your scene'} <small>Private · ${sources.length} ${sources.length===1?'source':'sources'}</small></summary>
+    <label${prior||script?' hidden':''}>Reference<select data-sources="${e(JSON.stringify(sources))}">${sources.map((s,i)=>`<option value="${i}">${e(s.title)}</option>`).join('')}</select></label>
     ${crew&&sources.some(s=>s.starter)?`<div class="fm-starter" data-starter hidden>
       ${prior?`<label class="fm-film"><input type="checkbox" data-include-character autocomplete="off">
         <span>Include my private character line<br><b>${e(prior.actor)}</b></span></label>`:''}
@@ -80,8 +80,13 @@ function openingExport(enabled){
 }
 
 export function momentContent(view,e,stage,crew=''){
-  const {base,home,next,project,sources,set,prior,filmRef,offline=false}=view;
+  const {base,home,next,project,sources,set,prior,filmRef,script,offline=false}=view;
   const line=k=>cue(k,prompts[k],filmRef?pictureHints[k]:undefined);
+  if(script&&!script.current)return `<div class="sl fm">
+    <nav><a href="${base}">Saved scenes</a><a href="${view.root}/missions/${view.crewId}">Earlier discussion</a></nav>
+    <h1>The production choice changed</h1>
+    <p>This crew discussed scene ${script.position+1} of screenplay v${script.version}. Open the current version to make a new playable scene.</p>
+    <a class="action" href="${home}">Read the original lines</a></div>`;
   if(prior&&!prior.current)return `<div class="sl fm">
     <nav><a href="${base}">Saved scenes</a><a href="${view.root}/missions/${view.crewId}">Earlier discussion</a></nav>
     <header><div><span class="sl-tag">Story lab · Earlier rehearsal</span><h1>An earlier approval changed</h1>
@@ -90,10 +95,12 @@ export function momentContent(view,e,stage,crew=''){
       <div class="fm-file-row"><a class="action" href="${home}">Check the earlier choice</a>
         <a href="${base}/moment">Write a separate scene</a></div></div></header></div>`;
   return `<div class="sl fm" data-desk${offline?' data-portable':''} data-set="${e(JSON.stringify(set))}">
-    ${offline?'<div class="fm-brand"><b aria-hidden="true">G</b>GameBrain <span>Offline</span></div>':`<nav><a href="${home||base}">← ${prior?'Earlier choice':filmRef?'Original movie':home?'Idea room':'Story lab'}</a>
+    ${offline?'<div class="fm-brand"><b aria-hidden="true">G</b>GameBrain <span>Offline</span></div>':`<nav><a href="${home||base}">← ${script?'Screenplay v'+script.version+' · Scene '+(script.position+1):prior?'Earlier choice':filmRef?'Original movie':home?'Idea room':'Story lab'}</a>
       <a href="${base}">Saved scenes</a><a href="/studio/projects/${project.id}/manuscript">Manuscript</a></nav>`}
-    <header><div><span class="sl-tag">Story lab · Private rehearsal</span><h1>${prior?'Write the next scene':filmRef?'What can the player change?':'Rehearse your idea'}</h1>
-      ${prior?`<p data-previous-choice>After “${e(prior.action)}” · ${e(prior.result)}</p>
+    <header><div><span class="sl-tag">Story lab · Private rehearsal</span><h1>${script?'Where do players take over?':prior?'Write the next scene':filmRef?'What can the player change?':'Rehearse your idea'}</h1>
+      ${script?`<p data-from-script><bdi>${e(script.heading)}</bdi> · Characters ${script.start+1}–${script.end}</p>
+        <p>Choose the last clue before control changes hands. Ask the scene crew for two paths or write your own. Saving creates a separate take.</p>`:
+        prior?`<p data-previous-choice>After “${e(prior.action)}” · ${e(prior.result)}</p>
         <p>Show what changed. Give the character a new decision. Save this scene for its own review.</p>`:
         filmRef?`<p>At F${filmRef.cut.frame}, offer two actions with different consequences. Save to review them with the film.</p>`:
         '<p>Choose the film ending. Let the player change it.</p>'}</div>
@@ -103,7 +110,7 @@ export function momentContent(view,e,stage,crew=''){
     <p role="status" data-file-note></p>
     <div class="fm-work">
     <aside>${filmRef?frameReference(filmRef,e):''}
-      ${references(sources,e,crew,prior,filmRef)}
+      ${references(sources,e,script?'':crew,prior,filmRef,script)}
       <div class="fm-monitor" aria-hidden="true">
         <div><span data-title>First cut</span><span>24 FPS</span></div>
         <div class="fm-frame"><strong data-monitor>Your opening goes here.</strong></div>
@@ -116,7 +123,7 @@ export function momentContent(view,e,stage,crew=''){
     </aside>
     <form data-lines ${offline?'autocomplete="off"':`action="${base}/moment" method="post"`}>
       ${offline?'':`<input type="hidden" name="id" value="${next}">`}
-      ${prior?`<input type="hidden" name="after" value="${e(prior.after)}">`:''}
+      ${script?`<input type="hidden" name="path" value="${e(script.path)}">`:prior?`<input type="hidden" name="after" value="${e(prior.after)}">`:''}
       ${crew?`<div class="ms fm-crew" id="scene-crew">${crew}</div>`:''}
       <div class="fm-block"><h2>Set the scene</h2>
         ${filmRef?'<p>Describe the picture in your own words. Watch cut and Play choices test the writing. The playable cut will use the movie through the held frame.</p>':''}
@@ -132,7 +139,7 @@ export function momentContent(view,e,stage,crew=''){
           <p id="cut-help">Choose frame 12 to 360. The clue appears here in both the film and the game. Clear the field to let the scene set its pace.</p>
         </details>
         <p>Players who skip still get the clue. Under What survives the choice? you can give them a different opening line.</p>
-        ${crew&&!prior?`<div class="fm-brief" data-cue-prepare hidden>
+        ${crew&&!prior&&!script?`<div class="fm-brief" data-cue-prepare hidden>
           <button type="button" data-cue-brief>Prepare scene brief</button>
           <button type="button" data-cue-film${filmRef?' hidden':''} aria-describedby="short-help">Direct as film ↗</button>
           <p data-cue-status role="status">Start a brief for six specialists with just these two lines. Review it before sending.</p>
@@ -174,6 +181,6 @@ export function momentContent(view,e,stage,crew=''){
       <div data-viewer="cards" hidden>${stage(false)}</div><div data-viewer="tide" hidden>${stage(true)}</div>
       <p class="fm-teach">Try the other ending. After Skip, is the choice still clear?</p>
     </dialog>
-  </div>${crew&&!prior?`<form method="post" action="${base}/short/open" data-short-copy target="_blank" rel="noopener" hidden></form>`:''}
+  </div>${crew&&!prior&&!script?`<form method="post" action="${base}/short/open" data-short-copy target="_blank" rel="noopener" hidden></form>`:''}
   ${offline?'':'<script type="module" src="/story-lab/moment-client.mjs"></script>'}`;
 }

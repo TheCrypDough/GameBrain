@@ -1104,6 +1104,124 @@ function rehearsalDesk({store,missions}){
   return {p,base,desk,endpoint,ask};
 }
 
+function adaptScript(context,linked=true){
+  const {store:{screenplays,storyLab},p,pin,base}=context;
+  const scene={heading:'EXT. TIDE CLOCK - DAY',body:passage+'\n\n'+secret,notes:secret,source:linked?pin:null,key:uuid()};
+  const revision=screenplays.save(p,{id:uuid(),parent:null,fork:false,title:'Borrowed time',scenes:[scene]});
+  const decision=screenplays.decide(p,{id:uuid(),revision,prior:null,action:'use'});
+  const path=['script',decision,scene.key,0,passage.length].join('.');
+  const desk=base+'/story-lab/moment';
+  const url=desk+'?path='+path,brief=scene.heading+'\n'+passage;
+  const withdraw=()=>screenplays.decide(p,{id:uuid(),revision,prior:decision,action:'withdraw'});
+  return {screenplays,storyLab,scene,revision,decision,path,desk,url,brief,withdraw};
+}
+
+test('standalone script adaptations keep the first decision through revisions and never include the script link in play',async t=>{
+  const context=await setup(t),{p,other,send,base}=context;
+  const {storyLab,screenplays,path,revision,scene,decision,withdraw,url}=adaptScript(context,false);
+  assert.equal((await send(url.replace(p,other))).status,409);
+  const draft={id:uuid(),fact:null,parent:null,path,scene:borrowedHour};
+  const take=storyLab.save(p,draft);
+  assert.equal(take.passage,null);
+  assert.equal(take.status,'draft');
+  assert.equal(storyLab.save(p,draft).id,take.id);
+  for(const attempt of [{path:undefined},{path:path.replace('.0.','.1.')},{id:uuid(),path:uuid()},
+    {id:uuid(),after:uuid()},{id:uuid(),passage:context.pin}])assert.throws(()=>storyLab.save(p,{...draft,...attempt}));
+  assert.throws(()=>storyLab.save(other,{...draft,id:uuid()}));
+  assert.equal(storyLab.scriptOrigin(other,take),null);
+  const next=storyLab.save(p,{id:uuid(),parent:take.id,scene:{...borrowedHour,title:'Another version'},fact:null});
+  const [saved]=screenplays.open(p,revision).plays;
+  assert.equal(saved.story,take.id);
+  assert.equal(saved.id,next.id);
+  assert.equal(storyLab.scriptOrigin(p,next).key,scene.key);
+  const words=JSON.stringify(publicScene(next.scene));
+  for(const token of [decision,scene.key,scene.heading,path])assert.ok(!words.includes(token));
+  assert.ok((await (await send(base+'/story-lab/'+next.id)).text()).includes('Adapted from screenplay'));
+  const reviewed=storyLab.review(p,next.id,{id:uuid(),prior:null,decision:'approve',note:'',
+    answers:Object.fromEntries(Object.keys(reviewTopics).map(k=>[k,'holds']))});
+  withdraw();
+  assert.equal(storyLab.scriptOrigin(p,next).current,false);
+  assert.equal(storyLab.approved(p,next.id,reviewed.reviews[0].id).id,next.id);
+  assert.equal((await send(url)).status,409);
+  assert.throws(()=>storyLab.save(p,{...draft,id:uuid()}));
+});
+
+test('make screenplay lines playable with six specialists, skip, choose, save and return to the original words',
+  {skip:!chrome,timeout:model?340000:50000},async t=>{
+  const context=await setup(t,{live:!!model});
+  const {origin,key,p,pin,requests,missions,step,json,base,send}=context;
+  const {path,scene,desk,brief,revision,withdraw,storyLab}=adaptScript(context);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+  page.setDefaultTimeout(8000);
+  const errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin}});
+  const q=css=>page.locator(css);
+  const start=origin+base+'/manuscript/screenplays?script='+revision+'#scene-'+scene.key+'.0.'+passage.length;
+  await page.goto(start);
+  const launch=q('[data-sc-play]');
+  await launch.waitFor();
+  assert.ok((await launch.getAttribute('href')).endsWith(path));
+  await page.goto(origin+await launch.getAttribute('href'));
+  assert.equal(await q('[data-reference]').inputValue(),passage);
+  assert.equal(await q('[data-lines] [name=path]').inputValue(),path);
+  assert.equal(await q('[data-target] option[value=crew]').count(),0);
+  await q('[data-crew] > summary').tap();
+  assert.equal(await q('[data-crew-brief]').inputValue(),brief);
+  assert.ok(await q('[data-crew-brief]').evaluate(field=>field.readOnly));
+  assert.ok(await q('[data-crew-develop]').isChecked());
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await q('[data-direction]').fill(direction);
+  await q('[data-ask-crew]').tap();
+  await q('[data-crew-control]:visible').waitFor();
+  assert.equal(requests.length,0);
+  const [mission]=missions.list(p);
+  assert.equal(mission.state,'draft');
+  assert.ok(!missions.sceneCrew.deskList(p).some(x=>x.id===mission.id));
+  await q('[data-crew-control]').tap();
+  await q('[data-crew-control]').filter({hasText:'Pause'}).waitFor();
+  for(let i=0;i<12&&!missions.details(p,mission.id).complete;i++)await step();
+  await q('[data-crew-preview]').waitFor();
+  const endpoint=desk+'/crew?mission='+mission.id;
+  const result=await json(endpoint);
+  assert.equal(result.path,path);
+  assert.equal(result.replies.filter(r=>r.body&&r.route).length,6);
+  for(const {packet} of requests){
+    assert.equal(packet.passage,brief);
+    assert.ok(!JSON.stringify(packet).includes(secret));
+    assert.ok(!JSON.stringify(packet).includes(pin.decision));
+  }
+  await q('[data-crew-skip]').tap();
+  const stage=q('[data-viewer=cards]');
+  await stage.locator('[data-choice=left]').waitFor();
+  await stage.locator('[data-choice=right]').tap();
+  await stage.locator('[data-next-beat]').tap();
+  assert.ok((await stage.locator('[data-line]').textContent()).trim());
+  await q('[data-close]').tap();
+  await q('[data-crew-use]').tap();
+  await q('[data-crew-undo]').waitFor();
+  const id=await q('[data-lines] [name=id]').inputValue();
+  await q('[data-lines] button[type=submit]').tap();
+  await q('[data-script-origin] a').waitFor();
+  assert.equal(page.url(),origin+base+'/story-lab/'+id);
+  const take=storyLab.open(p,id);
+  assert.equal(take.passage.start,pin.start);
+  assert.equal(take.status,'draft');
+  await q('[data-script-origin] a').tap();
+  await q('[data-sc-games] summary').tap();
+  assert.equal(page.url(),start);
+  assert.ok((await q('[data-sc-games] a').getAttribute('href')).endsWith(id));
+  const saved=desk+'?crew='+mission.id;
+  assert.ok((await (await send(saved)).text()).includes('data-from-script'));
+  withdraw();
+  assert.ok((await json(endpoint)).stale);
+  assert.ok((await (await send(saved)).text()).includes('production choice changed'));
+  assert.deepEqual(errors,[]);
+});
+
 test('a first idea can invite six specialists on a reviewed excerpt without approving a chapter',
   {timeout:300000},async t=>{
   const context=await setup(t,{live:!!model});
