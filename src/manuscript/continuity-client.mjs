@@ -2,6 +2,14 @@ const desk=document.querySelector('[data-ct]');
 const ui=key=>desk.querySelector('[data-ct-'+key+']');
 const {endpoint}=desk.dataset;
 const status=ui('status'),form=ui('edit');
+function showReply(){
+  if(!/^#suggestion-[0-9a-f-]{36}$/u.test(location.hash))return;
+  const reply=document.getElementById(location.hash.slice(1));
+  const details=reply?.querySelector(':scope > .ct-proposed');
+  if(details)details.open=true;
+}
+showReply();
+window.addEventListener('hashchange',showReply);
 let busy=false,dirty=false;
 for(const refresh of desk.querySelectorAll('[data-ct-reload]'))refresh.onclick=event=>{
   // Revisiting the same fragment alone does not request the new replies.
@@ -155,12 +163,14 @@ for(const button of desk.querySelectorAll('[data-ct-decide]')){
 if(form){
   let anchor=JSON.parse(ui('quote').dataset.anchor),chapter;
   const {kind,medium,follows}=form.elements;
+  let credit;
   const challenge=ui('connection');
   if(challenge){
     const guidance=form.elements.guidance,undo=ui('undo'),notice=ui('trying');
     let preview=null;
     function cancel(){
       preview=null;
+      credit=undefined;
       undo.hidden=true;
       notice.textContent='';
     }
@@ -179,7 +189,8 @@ if(form){
         dirty=true;
         ui('revise').open=true;
         guidance.value=text;
-        notice.textContent='Trying a suggestion from '+row.querySelector('h4').textContent+'. Edit freely or save as a new draft.';
+        credit=button.dataset.ctTry;
+        notice.textContent='Trying a suggestion from '+row.querySelector('h4').textContent+'. Save this wording to keep a link to the reply. Editing it clears the link.';
         undo.hidden=false;
         guidance.focus();
       };
@@ -269,7 +280,7 @@ if(form){
       warn('Use the highlighted words or close the chapter before saving.');
       return;
     }
-    void save('draft',{id:form.dataset.id,parent:form.dataset.parent||null,
+    void save('draft',{id:form.dataset.id,parent:form.dataset.parent||null,...(credit&&{credit}),
       kind:kind.value,medium:medium.value,name:fields.namedItem('name').value,
       guidance:fields.guidance.value,note:fields.note.value,follows:follows.value||null,
       anchor:anchor&&{revision:anchor.revision,start:anchor.start,end:anchor.end,approval:anchor.approval}});

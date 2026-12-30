@@ -1,7 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID as uuid} from 'node:crypto';
-import {mkdtemp,realpath,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,realpath,rm} from 'node:fs/promises';
+import {DatabaseSync} from 'node:sqlite';
+import {openStudio} from '../src/studio-store.mjs';
+import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {chromium} from 'playwright-core';
@@ -21,11 +24,11 @@ const clue='The rope is wet but the boat never left. Who rang the bell?';
 const effect='The keeper rings it from a second rope behind the door.';
 const suggestion='Start from “'+effect+'” Check who could know this and when.';
 
-async function story(t,{live,medium='all',kind='payoff'}={}){
+async function story(t,{live,medium='all',kind='payoff',database=':memory:'}={}){
   const host={},packets=[];
   const dir=await mkdtemp(join(tmpdir(),'gb-story-question-'));
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
-  const ctx=await studio(t,{runner:host}),{p,store,base}=ctx;
+  const ctx=await studio(t,{runner:host},database),{p,store,base}=ctx;
   const {missions,manuscript:book}=store,ct=book.continuity;
   const local=live?createOllamaBackend({model:live}):{provider:'ollama',model:'fixture',
     async installedDigest(){return '5'.repeat(64);},
@@ -212,7 +215,10 @@ test('return from Canvas, try a proposal, undo, keep local changes and save a se
     assert.equal(items[0].revision,anchor.revision);
     assert.equal(items[0].follows,follows);
     assert.equal(book.connection(p,ct.desk(p,items[0].id)).post,null);
-    await page.goto(origin+url+'&discussion=mission.'+mission.id);
+    await go('[data-ct-credit] a');
+    await el(':target [data-ct-saved]').waitFor();
+    assert.equal(await el(':target [data-ct-saved]').count(),1);
+    assert.ok(page.url().includes('&discussion=mission.'+mission.id+'#suggestion-'));
     assert.equal(await el('[data-ct-answer]').count(),6);
     assert.equal(await el('[data-ct-try]').count(),0);
     assert.deepEqual(errors,[]);
@@ -318,6 +324,93 @@ test('ask Playability to challenge Gameplay in Canvas and compare both answers o
     assert.equal(await text.inputValue(),effect+'\n'+otherCue);
     await go('[data-ct-undo]');
     assert.equal(await text.inputValue(),effect);
+    await go('[data-ct-second] [data-ct-try]');
+    await go('[data-ct-save]');
+    await el('[data-ct-credit]').waitFor();
+    assert.match(await el('[data-ct-credit]').textContent(),/Playability Specialist.*Second opinion/su);
+    const saved=page.url();
+    await go('[data-ct-credit] a');
+    await el('[data-ct-second] [data-ct-saved]').waitFor();
+    // The server link renders before the module expands the referenced reply.
+    await el('[data-ct-second] :target .ct-proposed[open]').waitFor();
+    assert.ok(page.url().includes('opinion='+source.sourceTask+'&response=mission.'+other.id));
+    assert.equal(await el('[data-ct-second] :target .ct-proposed[open]').count(),1);
+    await go('[data-ct-saved]');
+    await el('[data-ct-credit]').waitFor();
+    assert.equal(page.url(),saved);
+    await go('[data-ct-revise] summary');
+    await text.fill('This time the words are mine.');
+    await go('[data-ct-save]');
+    await page.waitForURL(u=>u.href!==saved);
+    assert.equal(await el('[data-ct-credit]').count(),0);
+    assert.equal((await el('.ct-history').textContent()).includes('Specialist suggestion'),true);
     assert.equal(ct.desk(p,null).active.length,1);
     assert.deepEqual(errors,[]);
   });
+
+test('upgrade an earlier Studio then restore the author decision and both discussions from a cold backup',async t=>{
+  const root=await realpath(await mkdtemp(join(tmpdir(),'gb-writing-source-')));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
+  const host=join(root,'host'),db=join(host,'studio.sqlite'),archive=join(root,'backup'),next=join(root,'restored');
+  await mkdir(host);
+  const original=openStudio(db);
+  let prior,old;
+  try{
+    prior=original.createProject({title:'Older project',creator:'Author',media:'content',description:'A reading test.'});
+    old=original.manuscript.continuity.save(prior,{id:uuid(),parent:null,follows:null,kind:'question',name:'Earlier clue',
+      medium:'all',guidance:'Who heard the bell?',note:'Earlier private note',anchor:null});
+  }finally{original.close();}
+  // Only the new, empty table differs from schema 247 in this fresh fixture.
+  const earlier=new DatabaseSync(db);
+  try{earlier.exec('DROP TABLE writing_direction; PRAGMA user_version=247;');}finally{earlier.close();}
+  let project,reference,credit,decision,primary,peer,source,originalRow;
+  await t.test('save the precise proposal, reject substitutions and keep a retry idempotent',async inner=>{
+    const {book,ct,id,p,follows,anchor,item,start,run,store,use}=await story(inner,{database:db});
+    project=p;originalRow=id;
+    assert.equal(ct.desk(prior,old).row.private_note,'Earlier private note');
+    primary=start(item().direction,['gameplay-designer']);
+    const first=(await run(primary,1)).replies[0];
+    source=first.sourceTask;
+    const request=studioWorkReview(store,p,first.opinion.subject);
+    peer=start(request.direction,null,request);
+    await run(peer,1,true);
+    const post=book.connection(p,ct.desk(p,id),'mission.'+primary).post;
+    const chosen=post.replies[0].opinion.post.replies[0];
+    credit=chosen.sourceTask;
+    const input={id:uuid(),parent:id,kind:'payoff',medium:'all',name:'The keeper',follows,note:'Keep separate.',anchor,
+      guidance:effect+'\n'+chosen.reading.proposal,credit};
+    assert.throws(()=>ct.save(p,{...input,credit:uuid()}));
+    assert.throws(()=>ct.save(p,{...input,guidance:effect}));
+    assert.throws(()=>ct.save(p,{...input,credit:first.sourceTask}));
+    assert.throws(()=>ct.save(prior,{...input,parent:old,anchor:null,follows:null}));
+    assert.equal(ct.desk(p,id).history.length,1);
+    reference=ct.save(p,input);
+    assert.equal(ct.save(p,input),reference);
+    const {credit:omitted,...manual}=input;
+    assert.equal(omitted,credit);
+    assert.throws(()=>ct.save(p,manual));
+    assert.throws(()=>ct.save(p,{...input,credit:first.sourceTask}));
+    decision=use(reference);
+    ct.save(p,{...manual,id:uuid(),parent:reference});
+  });
+  if(!decision)return;
+  await backupStudio(host,archive);
+  await restoreStudioBackup(archive,next);
+  const restored=openStudio(join(next,'studio.sqlite'));
+  try{
+    const book=restored.manuscript;
+    const saved=book.continuity.desk(project,reference);
+    assert.equal(saved.used.pick,decision);
+    assert.equal(saved.credit.task,credit);
+    assert.equal(saved.credit.mission,peer);
+    assert.equal(saved.credit.author,'Playability Specialist');
+    assert.equal(saved.latest.version,3);
+    assert.equal(book.continuity.desk(project,saved.latest.id).credit,undefined);
+    const first=book.connection(project,book.continuity.desk(project,originalRow),'mission.'+primary,
+      {task:source,response:'mission.'+peer}).post.replies[0];
+    assert.equal(first.sourceTask,source);
+    assert.equal(first.opinion.post.replies[0].saved.id,reference);
+    assert.equal(first.opinion.post.replies[0].sourceTask,credit);
+    assert.ok(saved.row.guidance.endsWith(first.opinion.post.replies[0].reading.proposal));
+  }finally{restored.close();}
+});

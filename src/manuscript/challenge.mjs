@@ -5,6 +5,7 @@ import {challengeQuestions,challengeReply} from './challenge-exercise.mjs';
 import {media} from './continuity.mjs';
 import {startsThread} from './promises.mjs';
 import {opinions} from './opinion.mjs';
+import {showSavedDirections} from './direction-credit.mjs';
 
 export function challengePath(id,token){
   return '/manuscript/continuity?ref='+id+(token?'&discussion='+token:'')+'#connection';
@@ -60,5 +61,6 @@ export function connection(db,p,item,token,selected){
     for(const reply of post.replies)reply.reading=challengeReply(reply,included&&draft.selectedParts.challenge.text);
   }
   opinions(db,p,item,post,selected);
+  showSavedDirections(db,p,row.id,post);
   return {subject,post,current:!row.issue&&latest.id===row.id,count:draft.crew.length};
 }

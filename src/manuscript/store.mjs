@@ -215,7 +215,7 @@ export function createManuscript(db,write,project,insertProject){
       .all(p,decision,start,end);
     return {takes,boards};
   }
-  const book={outlines:createOutlines(db,write),continuity:createContinuity(db,write,open),list,catalog,open,start,save,combine,comparison,decide,passage,takes,adaptations,
+  const book={outlines:createOutlines(db,write),continuity:createContinuity(db,write,open,connection),list,catalog,open,start,save,combine,comparison,decide,passage,takes,adaptations,
     saveBeat(p,id,other,input){return saveBeatDraft({book,write,p,id,other,input});},
     trace(p,id){project(p);return traceConsequences(db,p,book.continuity.desk(p,requireUuid(id)));},
     progress(p,revision,pin,store){project(p);return passageProgress(db,p,revision,pin,store);},
