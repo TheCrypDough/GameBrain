@@ -36,6 +36,7 @@ import { createReadingChanges,readingChangeSchema } from './story-lab/reading-ch
 import { guestSchema,guestChoice,pitchGuest } from './idea-specialist.mjs';
 import { createStoryPaths } from './story-lab/paths.mjs';
 import { locationSchema } from './story-lab/location.mjs';
+import {continuitySchema} from './manuscript/continuity.mjs';
 import { directorCues,directorCueSchema } from './director/story-store.mjs';
 import { directorTiming } from './director/store.mjs';
 import { createManuscript,manuscriptSchema,draftComparisonSchema } from './manuscript/store.mjs';
@@ -389,7 +390,7 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 234;
+export const studioSchemaVersion = 235;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -671,6 +672,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 231) db.exec(responseSchema);
       if (version <= 232) db.exec(draftComparisonSchema);
       if (version <= 233) db.exec(directorCueSchema);
+      if (version <= 234) db.exec(continuitySchema);
     });
   } catch (error) {
     db.close();

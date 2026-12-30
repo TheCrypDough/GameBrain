@@ -6,6 +6,7 @@ import {crewPanel} from './crew-page.mjs';
 import {stage} from '../story-lab/page.mjs';
 import {reworkPage} from './rework.mjs';
 import {impactLink,impactPage} from './impact-page.mjs';
+import {continuityPage} from './continuity-page.mjs';
 import {chapterMapPage} from './chapter-map-page.mjs';
 import {comparisonPage} from './compare-page.mjs';
 import {filmFieldsPage,filmList,filmPreview,formatChoice} from './film-page.mjs';
@@ -209,6 +210,7 @@ function read(view,e){
       <div class="ms-line">
         <a href="${base}/${latest?c.id+'/edit':c.latest}">${latest?'Revise chapter':'Open latest draft'}</a>
         <a href="${base}/${c.id}/drafts">Compare drafts</a>
+        ${approved||latest?`<a data-ct-pin="${c.id}" href="${base}/continuity#reference">Keep selected words for continuity</a>`:''}
         ${view.hasPitch?`<a href="${root}/idea">Open team discussion</a>`:
           `<a data-plan-book href="${base}/${c.id}/pitch">Plan with the team</a>`}
         ${approved?'<a href="#adapt">Adapt a passage</a>':''}
@@ -232,6 +234,7 @@ ${e(c.body)}</textarea></label>
 }
 
 export function manuscriptContent(view,e){
+  if(view.continuity)return continuityPage(view,e);
   if(view.drafts)return draftDesk(view,e);
   if(view.pitch)return pitchPage(view,e);
   if(view.starting)return `<div class="ms ms-first" data-manuscript>
@@ -242,10 +245,10 @@ export function manuscriptContent(view,e){
   if(view.chapterMap)return chapterMapPage(view,e);
   if(view.comparison)return comparisonPage(view,e);
   if(view.reading)return readingPage(view,e);
-  const {root,project,edit}=view;
+  const {root,base,project,edit}=view;
   return `<div class="ms" data-manuscript>
     <nav aria-label="Manuscript navigation"><a href="${root}">← ${e(project.title)}</a>
-      <a href="${root}/production">Production plan</a><a href="${root}/bible">Story bible</a><a href="${root}/story-lab">Story lab</a>
+      <a href="${root}/production">Production plan</a><a href="${base}/continuity">Continuity</a><a href="${root}/bible">Story bible</a><a href="${root}/story-lab">Story lab</a>
     </nav>
     <div class="ms-heading"><strong>Manuscript</strong>${contents(view,e)}</div>
     ${view.rule?`<details class="ms-reference" data-plan-rule><summary>${e(view.rule.title)}</summary>

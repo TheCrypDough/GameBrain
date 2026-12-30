@@ -6,6 +6,35 @@ const desk=document.querySelector('[data-manuscript]');
 const area=desk.querySelector('textarea[name=body], [data-body]');
 const adapt=desk.querySelector('[data-adapt]');
 const wordCount=desk.querySelector('[data-count]');
+const range=/^#words-(\d{1,5})-(\d{1,5})$/u.exec(location.hash);
+if(range&&area.hasAttribute('data-body')){
+  const start=Number(range[1]),end=Number(range[2]);
+  if(start<end&&end<=area.value.length&&area.value.slice(start,end).isWellFormed()){
+    area.focus({preventScroll:true});
+    area.setSelectionRange(start,end);
+    area.scrollIntoView({block:'center'});
+  }
+}
+const pin=desk.querySelector('[data-ct-pin]');
+if(pin){
+  const link=pin.href;
+  function mark(){
+    const start=area.selectionStart,end=area.selectionEnd;
+    const words=area.value.slice(start,end);
+    pin.textContent=words.length>300?'Select up to 300 characters for continuity':words.trim()?'Keep selected words for continuity':'New continuity note';
+    const to=new URL(link);
+    if(words.trim()&&words.length<=300&&words.isWellFormed()){
+      to.search=new URLSearchParams({from:pin.dataset.ctPin,start,end});
+    }
+    pin.href=to.href;
+  }
+  for(const event of ['select','selectionchange','keyup','pointerup'])area.addEventListener(event,mark);
+  pin.onclick=event=>{
+    mark();
+    if(area.selectionEnd-area.selectionStart>300){event.preventDefault();area.focus();}
+  };
+  mark();
+}
 const limit=1100;
 let dirty=false;
 function count(){
