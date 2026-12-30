@@ -1,3 +1,4 @@
+import {matchVoice} from '../match-voice.mjs';
 import {arrangement} from './assemble-reading.mjs';
 import {maxParts,readingSections,spanFor} from './reading-lines.mjs';
 
@@ -17,6 +18,10 @@ const target=/^#reading\/([0-9a-f-]{36})$/u.exec(location.hash);
 let busy=false,parts=[],page=0,reading,current=-1,requestId,previous;
 let sections=[],custom;
 const lines=()=>sections[page];
+const refreshCasting=add&&matchVoice(get('parts'),spec.root,()=>parts.map((part,i)=>({
+  label:(i+1)+' · '+(part.name.trim()||'Voice '+(i+1)),
+  voice:root.querySelector('[data-part="'+i+'"]'),pace:root.querySelector('[data-tempo="'+i+'"]')
+})));
 
 function message(text,focus=false){
   note.textContent=text;
@@ -63,7 +68,7 @@ function partEditor(focus){
       const name=node('input');
       name.type='text';name.value=part.name;name.maxLength=40;name.dir='auto';
       name.setAttribute('aria-label','Name of voice '+(i+1));
-      name.oninput=()=>{part.name=name.value;refreshNames();};
+      name.oninput=()=>{part.name=name.value;refreshNames();refreshCasting();};
       title.append(name);
       if(i){
         const remove=node('button','Remove');
@@ -88,6 +93,7 @@ function partEditor(focus){
     who.append(list);pace.append(speed);panel.append(title,who,pace);field.append(panel);
   }
   add.disabled=parts.length>=maxParts;
+  refreshCasting();
   if(focus){const input=field.lastChild.querySelector('input');input.focus();input.select();}
 }
 function newPart(){

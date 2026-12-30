@@ -1,3 +1,4 @@
+import {matchVoice} from '../match-voice.mjs';
 import {replies,response,singleLine} from './replies.mjs';
 
 const roles=['keeper','ally'];
@@ -25,6 +26,9 @@ export function castRoom(desk){
   const start=el('start'),keep=el('keep'),mission=el('mission'),all=el('all'),note=el('note');
   const trigger=q('company'),base=root.dataset.project,level=JSON.parse(root.dataset.lvGame).previous;
   const url=base+'/levels/'+level+'?castReplies=';
+  const refreshCasting=matchVoice(el('select').querySelector('.qr-cast-parts'),base,()=>roles.map((role,i)=>({
+    label:game[role]+' · '+(i?'Ally':'Keeper'),voice:el(role),pace:el(role+'-pace')
+  })));
   const line=key=>response(game,key).words.trim();
   const offers=()=>Object.keys(replies).filter(key=>key!=='welcome'||game.favor===1);
   const signature=()=>JSON.stringify(offers().map(key=>[key,game[replies[key][0]],line(key),singleLine(game,key)]));
@@ -100,6 +104,7 @@ export function castRoom(desk){
       if(info.choices.some(v=>v.id===old))menu.value=old;
       else if(i&&menu.length>1)menu.selectedIndex=1;
     }
+    refreshCasting();
     el('select').hidden=!info.storage||!info.scope||!info.choices.length||!unchanged();
     const auto=info.scope?.mode==='yolo';
     el('access').textContent=!unchanged()?'Save your dialogue changes to direct this cast.':

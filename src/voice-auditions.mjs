@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { required, StudioError } from './studio-fields.mjs';
 import {questReading} from './quest/voice-audition.mjs';
 import {createEnsemble} from './quest/ensemble.mjs';
+import {previousVoices} from './previous-voices.mjs';
 import {createNarrations} from './manuscript/narration.mjs';
 import { scriptReading } from './screenplay/dialogue.mjs';
 import { characterReading } from './npc-preview.mjs';
@@ -248,5 +249,6 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
   const ensemble = createEnsemble(batches), narration = createNarrations(batches);
   const readings = createReadings({ db, write, designs, mission, tasks, select: selection, authority, prior,
     create, insertTask, startReady, repairResult });
-  return { draft, read, recent, prepare, reuse, decide, selectedLine, checkCharacter, readings, table, dialogue, ensemble, narration, questPick };
+  return { draft, read, recent, prepare, reuse, decide, selectedLine, checkCharacter, readings, table, dialogue, ensemble, narration, questPick,
+    previousVoices: projectId => previousVoices(db, projectId) };
 }
