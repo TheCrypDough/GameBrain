@@ -1,3 +1,4 @@
+import {linkPanel} from './story-page.mjs';
 import {liftDigests,liftPicture} from './lift.mjs';
 
 const stamp=n=>String(n).padStart(2,'0');
@@ -25,7 +26,7 @@ function index({base}){
   </div>`;
 }
 
-function review({source,native,notes=[],more},lift,e){
+function review({source,native,notes=[],more,links},lift,e){
   return `<section class="dr-side" data-dr-desk data-digest="${source.sha256}">
     <h2>${lift?'When should the bell ring?':'What changes here?'}</h2>
     <p>${lift?'The editor can announce a cut with sound. The sound designer can wait for motion. Which gives you more suspense?':
@@ -42,6 +43,7 @@ function review({source,native,notes=[],more},lift,e){
       ${native?'<a hidden data-dr-return target="_blank" rel="noopener noreferrer">Open this shot in Director ↗</a>':''}
     </fieldset>
     <p class="muted">This draft lasts until you leave. ${native?'Copy your words, choose the shown offset in Director and approve your review there.':'Copy your words before changing sequences. Only Director saves a linked review.'}</p>
+    ${linkPanel({links,source},e)}
     ${more?'<p>Showing the 25 most recent returns. Open Director for earlier reviews.</p>':''}
   </section>`;
 }
@@ -85,7 +87,7 @@ function player({source},lift,e){
 function cues({source,native,notes=[]},e){
   return `<section class="dr-list" aria-label="Shot timings"><h2>Shot order</h2>
     <ol>${source.shots.map((s,i)=>`<li>
-      <button type="button" data-dr-shot data-id="${s.placement}" data-native="${native?.[i]??''}" data-start="${s.start}" data-end="${s.end}">
+      <button type="button" data-dr-shot data-id="${s.placement}" data-native="${native?.[i]??''}"${native?` data-link-shot="${e(s.shot)}"`:''} data-start="${s.start}" data-end="${s.end}">
         <span class="dr-number">${stamp(i+1)}</span>
         <span><b>${e(s.title)}</b><span class="dr-direction">${e(s.picture)}</span><span class="dr-audio">${e(s.sound)}</span></span>
         <span class="dr-range">F${s.start}–${s.end-1}</span>
@@ -117,7 +119,7 @@ const client='<script type="module" src="/director/client.mjs"></script>';
 export function directorPanel(view,path,e){
   if(view.original)return `<p><a href="${path}/${view.original}#director-timing">Original Director timing · v${view.original}</a></p>`;
   return `<details id="director-timing" class="dr dr-panel"><summary>Review original timing · ${e(view.source.seq.revision)} · ${view.source.frames} frames</summary>
-    ${desk(view,e)}</details>${client}`;
+    ${desk(view,e)}</details>${client}${view.links?'<script type="module" src="/director/story-link.mjs"></script>':''}`;
 }
 
 export function directorContent(view,e){

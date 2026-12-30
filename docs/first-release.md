@@ -2151,6 +2151,14 @@ To keep a review, open the combined workspace from Director and import there. On
 
 Frames and offsets start at zero. In the first order of *The Lift*, the wide shot occurs twice. The second appearance starts at 120. Offset 7 gives frame 127. Put that appearance first and the same cue now falls at 7. A review from the first order stays at 127. Only the editor converts cumulative frame boundaries into milliseconds. A shot shorter than 100 ms can be rehearsed but cannot enter the rough cut at that duration.
 
+#### Connect a Director frame to a playable choice
+
+In **Manuscript**, approve a chapter and send a passage to **Story lab**. Rehearse and approve the resulting take. From the same project's imported Director storyboard, open **Review original timing → Connect a playable choice**. Choose that scene. Mark the last frame to show before the player takes control and save it. You can keep scrubbing without moving this mark or a draft review. Open the saved link here or from **Director frames** on the take.
+
+**Play to choice** runs the shot directions at 24 fps through your frame. **Skip opening** shows your reminder. Both paths wait for the player. Pick a response and follow its consequence. Try the other one or return to the original storyboard frame. This is a private timing rehearsal. It includes no reference footage, recorded sound or automatic edits to your story, film or game.
+
+Each link keeps the approved chapter range and scene review, imported storyboard version, source revision and digest, placement, shot and local frame offset. Reordering a repeated shot leaves earlier links where they were. Replacing an approval labels the old rehearsal as earlier work. A missing or mismatched Director source stops the rehearsal. Portable timing previews do not create links. Back up both sides of a combined workspace.
+
 [Timing checks](../test/director-studio.test.mjs) exercise both orders and reject altered receipts. A Studio backup covers the Studio database and managed assets. Preserve the stopped Director workspace separately, including its pairing marker, library and history. A recovered Studio by itself does not restore the full combined workspace.
 
 #### Rehearse missing shots

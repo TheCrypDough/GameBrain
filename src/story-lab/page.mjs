@@ -1,3 +1,4 @@
+import {directorScene,sceneBookmarks} from '../director/story-page.mjs';
 import {filmPlan} from './film.mjs';
 import {choiceLink,consequenceReview} from './consequences.mjs';
 import {cutReviewPath} from './cut-review.mjs';
@@ -417,6 +418,7 @@ function takeInfo(view,e){
     <span class="sl-tag">${statuses[take.status]} · Take ${take.version}</span>
     ${source?`<p class="sl-quote">${e(source.direction)}</p><a href="/studio/projects/${project.id}/bible?v=${source.version}#fact-${source.id}">${e(source.title)} · Story bible v${source.version}</a>`:''}
     ${passageInfo(take,project,e)}
+    ${sceneBookmarks(view,e)}
     <p class="sl-prose">${e(scene.prose)}</p>
     ${setControls(view,e)}
     <details><summary>Character and direction</summary>
@@ -451,6 +453,7 @@ function example(view,e){
 }
 
 export function storyLabContent(view,e){
+  if(view.link)return directorScene(view,e,stage);
   if(view.morning)return morningPage(view,e,stage);
   if(view.paths)return pathsPage(view,e,stage);
   if(view.routeFilm)return routeFilmPage(view,e);

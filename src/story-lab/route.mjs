@@ -8,6 +8,7 @@ import {filmPlan,filmCaptions} from './film.mjs';
 import {directLocation,hasSetGeometry} from './location.mjs';
 import {borrowedHour,tideMarks} from './borrowed-hour.mjs';
 import {morningPreview,keepMorning} from './next-morning.mjs';
+import {serveDirectorCue} from '../director/story-route.mjs';
 import {serveMoment} from './moment.mjs';
 import {serveShort} from './short.mjs';
 import {serveOpeningFilm} from './first-film-route.mjs';
@@ -19,7 +20,7 @@ import {serveRouteFilm} from './route-film-route.mjs';
 
 const id='[0-9a-f]{8}(?:-[a-f0-9]{4}){3}-[0-9a-f]{12}';
 const editorExports=['godot','three','unity','unreal','blender'];
-export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|tide|morning|moment|moment/crew|moment/film|short|short/open|short/pair|short/crew|desk)|/(${id})(?:/(edit|review|board|export|${editorExports.join('|')}|render|progress|playable|cut|screen|path-film|paths|transition|movie-progress|place|captions|location))?)?$`);
+export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|director-cue|tide|morning|moment|moment/crew|moment/film|short|short/open|short/pair|short/crew|desk)|/(${id})(?:/(edit|review|director-cue|board|export|${editorExports.join('|')}|render|progress|playable|cut|screen|path-film|paths|transition|movie-progress|place|captions|location))?)?$`);
 
 function input({id,parent,fact,...scene}){
   for(const [key,[,rule]] of Object.entries(sceneFields))if(Array.isArray(rule)){
@@ -31,6 +32,7 @@ function input({id,parent,fact,...scene}){
 }
 
 export async function serveStoryLab([,p,blank,id,op],tools){
+  if(blank==='director-cue'||op==='director-cue')return serveDirectorCue(p,id,tools);
   if(blank==='moment')return serveMoment(p,tools);
   if(blank==='short'||blank==='short/open'||blank==='short/pair')return serveShort(p,blank,tools);
   if(blank==='moment/film')return serveOpeningFilm(p,tools);
@@ -112,6 +114,7 @@ export async function serveStoryLab([,p,blank,id,op],tools){
     return page(response,render({base,project,canPrint,canPlace,canBlend:!!tools.cutExporter.canBlend,items:lab.list(p),take,edit:!take||op==='edit',blank,discussion,
       filmRef:marked?referenceFilm(store,p,query.get('opening'),take):null,
       movie,canMakeMovie,canSaveBrowser:!!tools.webBuilds,priorChoice:take?lab.continuedFrom(p,take):null,
+      directorLinks:id&&!op?store.directorCues.forTake(p,id):[],
       routeFilms:id&&!op?store.routeFilms.list(p,id):[],
       laterScenes:id&&!op?store.storyPaths.laterScenes(p,id):[],
       readingChange:take?.parent?store.readingChanges.origin(p,id):null,

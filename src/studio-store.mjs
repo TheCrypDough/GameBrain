@@ -36,6 +36,7 @@ import { createReadingChanges,readingChangeSchema } from './story-lab/reading-ch
 import { guestSchema,guestChoice,pitchGuest } from './idea-specialist.mjs';
 import { createStoryPaths } from './story-lab/paths.mjs';
 import { locationSchema } from './story-lab/location.mjs';
+import { directorCues,directorCueSchema } from './director/story-store.mjs';
 import { directorTiming } from './director/store.mjs';
 import { createManuscript,manuscriptSchema,draftComparisonSchema } from './manuscript/store.mjs';
 import { createChapterFilms,chapterFilmSchema,shortBoardSchema } from './manuscript/film-store.mjs';
@@ -388,7 +389,7 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 233;
+export const studioSchemaVersion = 234;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -669,6 +670,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 230) db.exec(motionShotSchema);
       if (version <= 231) db.exec(responseSchema);
       if (version <= 232) db.exec(draftComparisonSchema);
+      if (version <= 233) db.exec(directorCueSchema);
     });
   } catch (error) {
     db.close();
@@ -1362,6 +1364,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     projectDecisions,
     toolSearch,
     storyboards,
+    directorCues:directorCues(db,write,storyboards,storyLab),
     directorTiming:(projectId,board)=>directorTiming(db,projectId,board),
     references: createReferences(db,write,project,storyboards,library.moves),
     marketing,

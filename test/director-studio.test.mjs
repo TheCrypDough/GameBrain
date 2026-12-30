@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {randomUUID as uuid} from 'node:crypto';
-import {readFile,mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {readFile,mkdtemp,writeFile,rm,mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
 import {pathToFileURL} from 'node:url';
+import {sceneExample,rubric} from '../src/story-lab/scene.mjs';
+import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {openStudio} from '../src/studio-store.mjs';
 import {readSequence,locateNote,practice} from '../src/director/sequence.mjs';
 import {once} from 'node:events';
@@ -144,6 +146,94 @@ async function linkedBoard({s,p,file}){
   return {take,id,revision};
 }
 
+function savedScene(s,p){
+  const scene={
+    ...sceneExample,title:'The second bell',style:'cards',
+    prose:'The lift stopped between floors. I held my thumb above the brass button. The bell rang before I touched it.',
+    actor:'Ada, the night porter',want:'Find out who else has a key to the lift.',
+    secret:'She has kept a letter meant for the missing operator.',
+    pov:'Ada can hear the bell. She cannot see who pressed it.',voice:'First person. Very short sentences.',
+    turn:'Suspicion to resolve',bridge:'A bell rings before she can signal.',
+    theme:'How do you answer a stranger?',opening:'The lift has stopped between floors.',
+    picture:'The doors begin to part.',sound:'A single bell.',reveal:48,handoff:128,
+    clue:'The bell rang before Ada touched the button.',line:'Someone beat me to it.',
+    reminder:'The bell rang by itself. Someone else can signal this lift.',echo:'One ring from the shaft.',
+    left:'Answer with two rings',leftReply:'A small hand reaches through the opening.',leftValue:'The courier hears the reply.',
+    leftLater:'A courier slips an envelope under the door.',
+    right:'Hold the doors open',rightReply:'The empty shaft is lit from below.',rightValue:'Ada sees the ladder.',
+    rightLater:'A missing rung explains the operator’s limp.'
+  };
+  const first=uuid(),decision=uuid(),review=uuid();
+  const body=scene.prose+'\n\nDo not share this note.\n\n'+scene.prose;
+  s.manuscript.save(p,{id:first,parent:null,title:'The night porter',body});
+  s.manuscript.decide(p,{id:decision,revision:first,prior:null,action:'approve'});
+  const take=s.storyLab.save(p,{id:uuid(),scene,parent:null,fact:null,
+    passage:{decision,start:body.lastIndexOf(scene.prose),end:body.length}});
+  s.storyLab.review(p,take.id,{id:review,prior:null,decision:'approve',note:'The private review.',
+    answers:Object.fromEntries(Object.keys(rubric).map(key=>[key,'holds']))});
+  return {take:take.id,review,scene,first,decision};
+}
+
+test('upgrading a saved chapter and board keeps the original approval and does not invent links',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-passage-upgrade-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:4}));
+  const file=join(root,'studio.sqlite');
+  const s=openStudio(file),p=project(s);
+  let scene,board;
+  try{
+    scene=savedScene(s,p);
+    board=await linkedBoard({s,p,file});
+  }finally{s.close()}
+  const old=new DatabaseSync(file);
+  try{old.exec('DROP TABLE director_story_cue; PRAGMA user_version=233')}finally{old.close()}
+  const studio=openStudio(file);
+  try{
+    assert.equal(studio.storyLab.approved(p,scene.take,scene.review).passage.decision,scene.decision);
+    const take=studio.storyboards.get(p,board.id,board.revision);
+    const {options,saved}=studio.directorCues.choices(p,take,studio.directorTiming(p,take));
+    assert.deepEqual(options.map(x=>x.take),[scene.take]);
+    assert.deepEqual(saved,[]);
+  }finally{studio.close()}
+});
+
+test('a cue pins one use of a repeated shot, the selected line and the author approval across edits',async t=>{
+  const room=await host(t,true),{s,p,q,call,file}=room;
+  const {id,revision,take:board}=await linkedBoard(room);
+  const {take,review,first,decision}=savedScene(s,p);
+  const {revision:source,sha256,placement,shot,offset}=expected;
+  const data={id:uuid(),take,review,board:id,version:revision,revision:source,sha256,placement,shot,offset,
+    native:board.shots[2].id,frame:127};
+  const cues=s.directorCues;
+  const path='/studio/projects/'+p+'/story-lab/director-cue';
+  assert.equal((await call(path,{data:JSON.stringify(data)},false)).status,401);
+  for(const bad of [{review:uuid()},{version:revision+2},{revision:'r05'},{sha256:'0'.repeat(64)},{placement:'plc_k8q'},
+    {offset:36},{offset:7.1},{frame:7},{native:board.shots[0].id},{shot:'sh_p7d'},{note:'private'}])
+    assert.throws(()=>cues.save(p,{...data,...bad}));
+  const link=cues.save(p,data);
+  assert.equal(link.id,data.id);
+  assert.equal(cues.save(p,{...data,id:uuid()}).id,link.id);
+  assert.throws(()=>cues.save(q,data));
+  assert.throws(()=>cues.open(q,link.id),status(404));
+  assert.equal(link.index,2);
+  assert.equal(link.frame,127);
+  assert.equal(link.notes[0].body,expected.text);
+  assert.equal(link.take.passage.revision,first);
+  assert.equal(link.current,true);
+  assert.equal(cues.forTake(p,take).length,1);
+  assert.equal(cues.forTake(q,take).length,0);
+  const latest=s.storyboards.get(p,id);
+  assert.equal(cues.choices(p,latest,s.directorTiming(p,latest)).saved.length,0);
+  s.manuscript.decide(p,{id:uuid(),revision:first,prior:decision,action:'withdraw'});
+  assert.equal(cues.open(p,link.id).current,false);
+  assert.throws(()=>cues.save(p,{...data,id:uuid(),offset:5,frame:125}));
+  assert.equal(cues.choices(p,board,s.directorTiming(p,board)).options.length,0);
+  const db=new DatabaseSync(file);
+  db.prepare('UPDATE director_bridge_snapshot SET sha256=? WHERE revision=?').run('0'.repeat(64),'r04');
+  db.close();
+  assert.throws(()=>cues.open(p,link.id),status(409));
+  assert.ok(s.storyLab.open(p,take));
+});
+
 test('only an exact imported version and complete review receipt show a note, with no second writer',async t=>{
   const room=await host(t,true);
   const {s,p,q,base,call,file}=room;
@@ -187,6 +277,102 @@ test('only an exact imported version and complete review receipt show a note, wi
 
 
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
+
+test('a restored passage and Director mark return control after either watching or skipping',
+  {skip:!browser,timeout:60000},async t=>{
+    const root=await mkdtemp(join(tmpdir(),'gb-director-link-'));
+    t.after(()=>rm(root,{recursive:true,force:true,maxRetries:4}));
+    const source=join(root,'original'),archive=join(root,'archive'),restored=join(root,'relocated');
+    await mkdir(source);
+    const file=join(source,'studio.sqlite');
+    const s=openStudio(file),p=project(s);
+    let board,revision,sample;
+    try{
+      ({id:board,revision}=await linkedBoard({s,p,file}));
+      sample=savedScene(s,p);
+    }finally{s.close()}
+    const {take,review,scene}=sample;
+    const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+    t.after(()=>app.close());
+    const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+    page.setDefaultTimeout(9000);
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    const el=q=>page.locator(q);
+    const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    async function visit(dir,run){
+      const store=openStudio(join(dir,'studio.sqlite')),key=uuid();
+      const server=createStudioServer({store,accessKey:key,runner:{}}).listen(0,'127.0.0.1');
+      try{
+        await once(server,'listening');
+        const origin='http://127.0.0.1:'+server.address().port;
+        await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+        await run(origin,store);
+      }finally{
+        await page.goto('about:blank');
+        const closed=once(server,'close');
+        server.close();
+        server.closeAllConnections();
+        await closed;
+        store.close();
+      }
+    }
+    const path='/studio/projects/'+p+'/content/storyboards/'+board+'/'+revision;
+    let href;
+    await visit(source,async origin=>{
+      await page.goto(origin+path+'#director-timing');
+      await el('[data-dr-jump="127"]').tap();
+      await el('[data-dr-mark]').tap();
+      await el('[data-link-panel]>summary').tap();
+      await el('[data-link-choice]').selectOption(take+'.'+review);
+      await el('[data-link-hold]').tap();
+      await el('[data-dr-prev]').tap();
+      await el('[data-link-save]').tap();
+      const anchor=el('[data-link-list] a');
+      await anchor.waitFor();
+      assert.match(await anchor.textContent(),/Frame 127/);
+      href=await anchor.getAttribute('href');
+      assert.equal(await el('[data-dr-frame]').inputValue(),'126');
+      assert.equal(await el('[data-dr-editor]').getAttribute('data-offset'),'7');
+      await fits();
+    });
+    await backupStudio(source,archive);
+    await restoreStudioBackup(archive,restored);
+    await visit(restored,async(origin,store)=>{
+      assert.equal(store.directorCues.forTake(p,take).length,1);
+      await page.goto(origin+href);
+      await el('[data-link-play]:enabled').waitFor();
+      assert.equal(await el('[data-link-frame]').textContent(),'Frame 127');
+      assert.match(await el('[data-link-shot]').textContent(),/Shot 3 · \+7/);
+      assert.equal(await el('[data-linked-passage]').textContent(),scene.prose);
+      assert.equal(await el('[data-linked-note]').textContent(),expected.text);
+      assert.match(await el('.sl-info').textContent(),/Line 5/);
+      assert.doesNotMatch(await page.content(),/Do not share this note|The private review/);
+      await fits();
+      for(const side of ['left','right']){
+        const skip=side==='left';
+        await el(skip?'[data-link-skip]':'[data-link-play]').tap();
+        await el('[data-control]').waitFor();
+        assert.equal(await el('[data-line]').textContent(),skip?scene.reminder:scene.line);
+        assert.equal(await el('[data-clue]').textContent(),scene.clue);
+        await fits();
+        await el('[data-choice='+side+']').tap();
+        assert.equal(await el('[data-line]').textContent(),scene[side+'Reply']);
+        await el('[data-next-beat]').tap();
+        assert.equal(await el('[data-line]').textContent(),scene[side+'Later']);
+        await el('[data-link-return]').tap();
+        assert.equal(await el('[data-link-frame]').textContent(),'Frame 127');
+      }
+      await el('a[href$="#director-frame-127"]').tap();
+      await el('[data-dr-play]:enabled').waitFor();
+      assert.equal(await el('[data-dr-frame]').inputValue(),'127');
+      await page.goto(origin+'/studio/projects/'+p+'/story-lab/'+take);
+      await el('.sl-bookmarks summary').tap();
+      assert.equal(await el('.sl-bookmarks a').getAttribute('href'),href);
+    });
+    assert.deepEqual(errors,[]);
+  });
+
 test('the two timing previews leave the note, playhead and focus intact on a phone and desktop',
   {skip:!browser,timeout:90000},async t=>{
     const {p,s,origin,base,key,root,call}=await host(t);
