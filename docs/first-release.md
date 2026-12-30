@@ -437,6 +437,14 @@ A scene holds 1–12 shots at 24 fps, 3–240 frames each, up to 24 seconds tota
 
 On a host with movie rendering enabled, render a private MP4. **Start rough cut** creates one editable clip per camera shot using cumulative boundaries. Each clip includes the rendered dialogue. Add captions, music or effects there. **Source scene** returns to the saved cameras and exact takes. Save another version to keep the earlier edit. You can make a film without a game.
 
+### Carry a promise into a later scene
+
+Make two playable revisions on Film stage. From the first revision choose **Connect to another scene**. Add the second and send an action there. In the later scene open **Remember a choice**. Along with earlier paths you can now choose a meeting, making a promise or returning after making it. These events appear only if someone could reach this scene without them. A path that opens only on return cannot count as an alternative by itself.
+
+Give the returning player a different question or result. Leave other lines empty to use the original ones. **Trace & build** lets you rehearse the conversation and try the very same exit twice. The portable movie listens to what the player actually does. Taking control early keeps earlier decisions. Going back lets you replace them. Nothing follows the player into a new run.
+
+Ask the story team to work on the consequence if you like. Check the brief first. The event is described as an action and omits the speaker, recordings and dialogue. Only add a detail to your direction note if you want to share it. A change here affects the later question and written results. The original shots, performances and audio stay as recorded.
+
 ### Save an unfinished playable scene
 
 On a saved Film stage performance, open **Make it playable** and choose **Save rehearsal**. Leave a line empty, try the same label for two actions or keep a question for a future team. Each private save remembers this stage, the current choices and conversation, your note, the selected crew, matching credits and usable recording pins. A conversation switched off stays off. A save sends no request to a model, starts no recording and creates no release.
