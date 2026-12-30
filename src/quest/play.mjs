@@ -1,3 +1,5 @@
+import {cueAt} from './replies.mjs';
+import {portrait} from './portrait.mjs';
 import {journey} from './journey.mjs';
 import {arrival} from './arrival.mjs';
 import {interlude} from './interlude.mjs';
@@ -8,6 +10,7 @@ import {atlas,width,height,tile} from './atlas.mjs';
 
 export function questGame(root,data,cast={}){
   const el=k=>root.querySelector('[data-q-'+k+']');
+  const face=portrait(el('face'),cast);
   const canvas=el('map-view'),draw=atlas(canvas);
   let moves=[],m=begin(),placing=null,busy=false,skipped=false;
   let pending=null;
@@ -42,6 +45,7 @@ export function questGame(root,data,cast={}){
     label('xp',m.xp+' XP · Pass needs '+data.gateXP);
     label('speaker',speaker);
     label('line',text);
+    face(data,cueAt(data,m));
     label('count',m.finished?'Complete':'Turn '+m.steps);
     label('bag',[m.hero?data[m.hero]:'No class',data.supply+' × '+m.stock,m.key&&data.tool,
       m.friend&&data.ally,m.route&&!m.end&&data.item,m.paid&&'Reward collected'].filter(Boolean).join('  /  '));

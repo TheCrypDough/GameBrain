@@ -59,7 +59,8 @@ func actions() -> Dictionary:
                 choices.craft = "Craft %s · +2 XP" % d.tool
         3:
             if not m.friend and m.stock >= gift():
-                choices.recruit = "Recruit %s · +2 XP" % d.ally
+                var price := " · %d %s" % [gift(),d.supply] if d.has("inviteLine") and gift() > 0 else ""
+                choices.recruit = "Recruit %s%s · +2 XP" % [d.ally,price]
         4:
             if m.route == "":
                 if m.key:
@@ -172,11 +173,11 @@ func dialogue(skipped := false) -> Array:
             if m.end != "":
                 return [d.keeper,d.aLine if m.end == "first" else d.bLine]
             if m.route != "":
-                return [d.keeper,"Take %s to %s. The decision is yours." % [d.item,d.tower]]
+                return [d.keeper,d.get("routeLine","Take %s to %s. The decision is yours." % [d.item,d.tower])]
             if m.pledge == "refused":
                 return [d.keeper,d.refusal]
             if m.pledge == "accepted":
-                return [d.keeper,"Open %s with %s or ask %s to help." % [d.vault,d.tool,d.ally]]
+                return [d.keeper,d.get("acceptLine","Open %s with %s or ask %s to help." % [d.vault,d.tool,d.ally])]
             return [d.keeper,d.offer]
         1:
             return [place,"Gather %s to trade at %s or %s. Carry up to 12." % [d.supply,d.shop,d.camp]]
@@ -186,10 +187,10 @@ func dialogue(skipped := false) -> Array:
             return [place,"Make %s with %d %s and earn 2 XP." % [d.tool,cost(),d.supply]]
         3:
             if m.friend:
-                return [d.ally,"I’ll walk with you. You keep the promise."]
+                return [d.ally,d.get("joinedLine","I’ll walk with you. You keep the promise.")]
             if gift() == 0:
-                return [d.ally,"I know your people. Come with me."]
-            return [d.ally,"Bring me %d %s. I’ll show you the way." % [gift(),d.supply]]
+                return [d.ally,d.get("welcomeLine","I know your people. Come with me.")]
+            return [d.ally,d.get("inviteLine","Bring me %d %s. I’ll show you the way." % [gift(),d.supply])]
         4:
             if m.route != "":
                 return [place,"The relic has been taken."]

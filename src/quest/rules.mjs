@@ -1,3 +1,4 @@
+import {cueAt,response} from './replies.mjs';
 import {places,exits,pack,unpack} from './track.mjs';
 
 export function begin(){
@@ -21,18 +22,14 @@ export function objective(d,m){
 export function moment(d,m,skipped=false){
   const where=d[places[m.here]],line=(speaker,text)=>({speaker,text});
   if(m.finished)return line(where,m.end==='first'?d.echoA:d.echoB);
-  if(!m.hero)return line(d.keeper,d.offer);
+  const cue=cueAt(d,m);
+  if(cue){
+    const {role,words}=response(d,cue,m.hero);
+    return line(d[role],words);
+  }
   switch(m.here){
-    case 0:
-      if(m.end)return line(d.keeper,m.end==='first'?d.aLine:d.bLine);
-      if(m.route)return line(d.keeper,'Take '+d.item+' to '+d.tower+'. The decision is yours.');
-      if(m.pledge==='refused')return line(d.keeper,d.refusal);
-      if(m.pledge==='accepted')return line(d.keeper,'Open '+d.vault+' with '+d.tool+' or ask '+d.ally+' to help.');
-      return line(d.keeper,d.offer);
     case 1:return line(where,'Gather '+d.supply+' to trade at '+d.shop+' or '+d.camp+'. Carry up to 12.');
     case 2:return line(where,m.key?'You have '+d.tool+'.':'Make '+d.tool+' with '+cost(d,m)+' '+d.supply+' and earn 2 XP.');
-    case 3:return line(d.ally,m.friend?'I’ll walk with you. You keep the promise.':
-      gift(d,m)?'Bring me '+gift(d,m)+' '+d.supply+'. I’ll show you the way.':'I know your people. Come with me.');
     case 4:return line(where,m.route?'The relic has been taken.':m.friend||m.key?'Choose how to take '+d.item+'.':
       'Bring '+d.tool+' or recruit '+d.ally+' at '+d.camp+'.');
     case 5:
@@ -68,7 +65,7 @@ export function actions(d,m){
       if(!m.key)add('craft','Craft '+d.tool+' · +2 XP',m.stock<cost(d,m)?'Gather at '+d.mine:'');
       break;
     case 3:
-      if(!m.friend)add('recruit','Recruit '+d.ally+' · +2 XP',m.stock<gift(d,m)?'Gather at '+d.mine:'');
+      if(!m.friend)add('recruit','Recruit '+d.ally+(d.inviteLine&&gift(d,m)?' · '+gift(d,m)+' '+d.supply:'')+' · +2 XP',m.stock<gift(d,m)?'Gather at '+d.mine:'');
       break;
     case 4:
       if(!m.route){

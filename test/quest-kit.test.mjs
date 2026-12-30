@@ -78,6 +78,9 @@ test('an RPG kit keeps the branching quest, geometry and dialogue without privat
     const trials=[];
     for(const d of [data,{...data,memory:'Bloom',cost:4,favor:3,yield:1,roads:['01','12','23','34','45','56']},
       {...data,favor:1,gateXP:3,memory:'Beacon',xpA:8,xpB:4},
+      {...data,inviteLine:'That road is dear.',joinedLine:'I said I’d walk. I will.',welcomeLine:'Come on.',
+        acceptLine:'Remember our bargain.',routeLine:'You carry our last hope.',offerFace:'relief'},
+      {...data,favor:1,welcomeLine:'I recognize your colors.',joinedLine:'We go at first light.'},
       {...data,...questLines(sceneExample)}]){
       for(const hero of ['maker','envoy'])for(const end of ['first','second']){
         const path=rehearse(d,hero,end,hero==='maker'?'decline':'skip');
