@@ -113,6 +113,10 @@ if(form){
   };
   if(lab.querySelector('[data-compare-cue]'))compareCues({lab,form,initial,updatedScene,show});
   tryChanges.disabled=false;
+  if(lab.querySelector('[data-trial]')){
+    const {tryGuidance}=await import('./what-if.mjs');
+    tryGuidance({lab,form,updatedScene,show,start:mode=>preview.start(mode),stop:()=>preview?.stop()});
+  }
 }
 
 function setupCamera(form){

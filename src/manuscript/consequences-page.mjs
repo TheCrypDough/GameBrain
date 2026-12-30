@@ -1,3 +1,5 @@
+import {trialRows} from './scene-trial.mjs';
+
 const number=(n,name)=>n+' '+name+(n===1?'':'s');
 
 export function consequencesPage({project,base,trace},e){
@@ -44,6 +46,7 @@ export function consequencesPage({project,base,trace},e){
     const {decision,revision,start,end,takes,scripts,boards,links}=group;
     const v=chapters.get(revision),chapter=base+'/'+revision;
     const progress=chapter+'/progress?decision='+decision+'&amp;start='+start+'&amp;end='+end;
+    const canTry=takes.length>0&&trialRows(trace,group).length>0;
     const count=[scripts&&number(scripts,'script scene'),boards&&number(boards,'storyboard'),takes.length&&number(takes.length,'take')].filter(Boolean);
     return `<article data-cc-work>
       <div class="cc-label"><span>${v.decision===decision?'Approved source':'Earlier approval'}</span><span>${count.join(' · ')}</span></div>
@@ -51,8 +54,11 @@ export function consequencesPage({project,base,trace},e){
       <div class="cc-links">${links.map(r=>open(r.id,r.exact)).join(' ')}</div>
       <div class="cc-links"><a href="${chapter}#words-${start}-${end}">See passage</a>
       <a href="${progress}">Follow into production</a></div>
-      ${takes.length?`<p>Watch, then skip. Can the player still find the clue and make the choice?</p>
-        <div class="cc-links">${takes.map(t=>`<a data-cc-play href="${chapter}/compare?take=${t.id}">Try <bdi>${e(t.title)}</bdi> · Take ${t.version}</a>`).join(' ')}</div>`:''}
+      ${takes.length?`<p>Watch, then skip. Can the player still find the clue and make the choice?</p>`:''}
+      ${takes.map(t=>`<div class="cc-links">
+        <a data-cc-play href="${chapter}/compare?take=${t.id}">Try <bdi>${e(t.title)}</bdi> · Take ${t.version}</a>
+        ${canTry&&t.current?`<a data-cc-try href="/studio/projects/${project.id}/story-lab/${t.id}/edit?whatIf=${proposal?.id??entries[0].id}#what-if">What if? · Take ${t.version}</a>`:''}
+      </div>`).join('')}
     </article>`;
   }
   return `<div class="ms ct consequences" data-consequences>

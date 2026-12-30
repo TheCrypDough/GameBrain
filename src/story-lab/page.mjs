@@ -20,6 +20,8 @@ import {publicScene,sceneExample,sceneFields,rubric,storyShots} from './scene.mj
 
 const statuses={'source-changed':'Review the source',draft:'Proposal',approved:'Author approved',revise:'Revision requested'};
 const decisions={holds:'Works',question:'Needs work',exception:'Intentional exception'};
+import {whatIf} from './what-if-page.mjs';
+
 function options(choices,value,e){
   return Object.entries(choices).map(([k,label])=>`<option value="${e(k)}"${value===k?' selected':''}>${e(label)}</option>`).join('');
 }
@@ -97,8 +99,9 @@ function editor(view,e){
     return `<label${wide?' class="sl-wide"':''}>${e(label)}${edit}</label>`;
   };
   const fields=names=>names.split(' ').map(k=>write(k)).join('');
-  return `<form class="sl-editor" action="${base}${view.filmRef?'/'+take.id+'/edit'+filmQuery(view):''}" method="post" data-scene-form>
+  return `<form class="sl-editor" action="${base}${view.trial?'/'+take.id+'/edit?whatIf='+view.trial.ref:view.filmRef?'/'+take.id+'/edit'+filmQuery(view):''}" method="post" data-scene-form>
     <input type="hidden" name="id" value="${next}"><input type="hidden" name="parent" value="${take?.id||''}">
+    ${view.trial?`<input type="hidden" name="receipt" value="${view.trial.receipt}">`:''}
     ${write('title')}
     <label>Start from an accepted fact <select name="fact" required>
       ${take?.status==='source-changed'?'<option value="" selected disabled>Choose again after a source change</option>':''}
@@ -500,9 +503,9 @@ export function storyLabContent(view,e){
     ${view.filmRef?`<p class="sl-intro">${view.filmRef.missing?'Check the original film when you pair this scene.':`<bdi>${e(view.filmRef.title)}</bdi> · F${view.filmRef.cut.frame}`}${edit?'':' <a href="#review">Go to author review</a>'}</p>`:''}
     ${!rehearsal?`<p class="sl-intro">${blank?'Start with one moment. Choose a motive, a clue and two consequences.':'An original example. Watch the film, then play. Skip the opening and see which clue survives.'}</p>`:''}
     <div class="sl-layout">
-      <div>${edit&&take?comparison(take):''}
+      <div>${whatIf(view,e)}${edit&&take?comparison(take):''}
         ${!edit?choiceLink(view):''}
-        <div data-theater${blank||take?.checks.blocks.length?' hidden':''}>${stage(rehearsal?.location)}</div>
+        <div data-theater${blank||take?.checks.blocks.length?' hidden':''}>${stage(rehearsal?.location)}${view.trial?'<button type="button" class="quiet" data-wi-back>Back to What if?</button>':''}</div>
         <div class="sl-empty" data-empty${blank||take?.checks.blocks.length?'':' hidden'}>${blank?'Write your scene, then choose Try changes.':'Resolve the rehearsal issues in another take to try this scene.'}</div>
         ${edit&&take?`<div data-wording hidden><label>Draft wording
           <textarea rows="2" data-cue-words></textarea></label>

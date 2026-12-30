@@ -540,7 +540,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'story-lab/first-look.mjs','story-lab/first-client.mjs','story-lab/first-player.mjs','story-lab/first-picture.mjs',
   'story-lab/first-controls.mjs','story-lab/first-file.mjs','story-lab/first-desk.mjs',
   'story-lab/first-cut.mjs','story-lab/first-download.mjs','story-lab/film-times.mjs',
-  'story-lab/draft-file.mjs','story-lab/compare.mjs','story-lab/movie-client.mjs','story-lab/join-client.mjs','story-lab/cut-client.mjs','story-lab/cut-choice.mjs','story-lab/cut-check.mjs',
+  'story-lab/what-if.mjs','story-lab/draft-file.mjs','story-lab/compare.mjs','story-lab/movie-client.mjs','story-lab/join-client.mjs','story-lab/cut-client.mjs','story-lab/cut-choice.mjs','story-lab/cut-check.mjs',
   'rooms/story-path.mjs','rooms/story-stage.mjs','rooms/tide-action.mjs','rooms/tide-time.mjs','rooms/tide-vessel.mjs','rooms/visit-input.mjs','rooms/visit-plan.mjs',
   'screenplay/client.mjs','screenplay/format.mjs',
   'manuscript/beat-client.mjs','manuscript/outline-client.mjs','manuscript/outline-order.mjs',
