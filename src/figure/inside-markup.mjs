@@ -20,6 +20,30 @@ function branchEditor(settings,clock,e,side){
   </fieldset>`;
 }
 
+function conversationPanel(pair){
+  if(!pair)return '<p>To let the player talk to a character, add a second performer on Film stage and save a new scene.</p>';
+  return `<details class="ip-team" data-ip-visits>
+    <summary>Talk to a character <span data-ip-cast></span></summary>
+    <p>Give the other performer a line to remember. The player can return after a promise to hear what changed.</p>
+    <label class="ip-consent"><input type="checkbox" data-edit="speak">Include this conversation</label>
+    <div class="ip-words" data-ip-words hidden>
+      <button data-ip-example type="button">Try an example</button>
+      <label>Character name<input maxlength="80" autocomplete="off" data-dialogue="name"></label>
+      <label>First meeting<textarea rows="2" maxlength="420" data-dialogue="greeting"></textarea></label>
+      <label>Player’s promise<textarea rows="2" maxlength="300" data-dialogue="choice"></textarea></label>
+      <label>If pressed for more<textarea rows="2" maxlength="420" data-dialogue="fallback"></textarea></label>
+      <label>On returning<textarea rows="2" maxlength="420" data-dialogue="return"></textarea></label>
+      <label>After the return<select data-dialogue="gate">
+        <option value="none">Keep both paths open</option>
+        <option value="left">Unlock the left path</option>
+        <option value="right">Unlock the right path</option>
+      </select></label>
+      <p>Talk, make the promise, step away and talk again. Try the other ending without talking. Restart clears the memory.</p>
+      <p>These lines will appear in the game and the choices file. They work offline as text.</p>
+    </div>
+  </details>`;
+}
+
 export function front(){
   return `<div class="ip-front">
     <div class="ip-meta"><span data-ip-state aria-live="polite">Preparing the stage…</span><span data-ip-clock></span></div>
@@ -32,10 +56,22 @@ export function front(){
       <button data-ip-mute hidden>Mute</button>
     </div>
     <section class="ip-turn" data-ip-turn hidden>
-      <h2 data-ip-question></h2>
-      <div class="ip-actions"><button data-ip-left></button><button data-ip-right></button></div>
-      <p data-ip-prompt role="status"></p>
-      <button class="ip-main" data-ip-choose disabled>Confirm</button>
+      <section class="ip-exchange" data-ip-exchange hidden aria-label="Conversation">
+        <div aria-live="polite"><strong data-ip-speaker dir="auto"></strong><p data-ip-line dir="auto"></p><span data-ip-memory></span></div>
+        <button data-ip-promise class="ip-main" dir="auto"></button>
+        <div class="ip-files">
+          <button data-ip-ask>Press for more</button>
+          <button data-ip-retract>Change my mind</button>
+          <button data-ip-away>Step away</button>
+        </div>
+      </section>
+      <div data-ip-routes>
+        <h2 data-ip-question></h2>
+        <button data-ip-talk hidden></button>
+        <div class="ip-actions"><button data-ip-left></button><button data-ip-right></button></div>
+        <p data-ip-prompt role="status"></p>
+        <button class="ip-main" data-ip-choose disabled>Confirm</button>
+      </div>
     </section>
     <section class="ip-result" data-ip-result hidden aria-live="polite">
       <h2 data-ip-answer></h2><p data-ip-outcome></p>
@@ -94,7 +130,7 @@ export function insideContent({base,url,record,settings,pack,team},e){
         </section>
         <details class="ip-teach"><summary>How to direct a handoff</summary>
           <p>Stop on the last frame the audience needs to understand the choice. Try picking both sides without watching the opening. Can you tell what changes?</p>
-          <p>The shot and voice pause while you move. When you confirm, your actor reacts and the film cuts to the shots you picked. Those shots keep their original blocking and sound. Movement stays inside the choice.</p>
+          <p>The shot and voice pause while you move. With two actors you can add a conversation. Tap the character’s name or press E to talk. When you confirm, your actor reacts and the film cuts to the shots you picked. Those shots keep their original blocking and sound. Movement stays inside the choice.</p>
           <p>Use the arrows or WASD to move and Space to confirm. You can also tap a destination, then confirm. Escape pauses. Stay inside the lit acting area. Imported scenery has no collision mesh.</p>
         </details>
       </div>
@@ -112,6 +148,7 @@ export function insideContent({base,url,record,settings,pack,team},e){
           <label>Fine tune · frame <output data-ip-at></output><input aria-label="Handoff frame" type="range" min="0" max="${clock.frames-1}" data-edit="at" value="${settings.at}"></label>
           <label>Ask the player<input data-edit="question" maxlength="100" required value="${e(settings.question)}"></label>
         </fieldset>
+        ${conversationPanel(cast.length===2)}
         <p>Each mark leads to a reaction, then a shot or a run of shots. Choose End here to finish on the reaction.</p>
         <p data-ip-animated hidden>Imported actors use their own motion when they move. Reaction choices apply to Studio performers.</p>
         ${sides.map(side=>branchEditor(settings,clock,e,side)).join('')}

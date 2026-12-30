@@ -437,13 +437,21 @@ A scene holds 1–12 shots at 24 fps, 3–240 frames each, up to 24 seconds tota
 
 On a host with movie rendering enabled, render a private MP4. **Start rough cut** creates one editable clip per camera shot using cumulative boundaries. Each clip includes the rendered dialogue. Add captions, music or effects there. **Source scene** returns to the saved cameras and exact takes. Save another version to keep the earlier edit. You can make a film without a game.
 
+### Return to a character in a playable scene
+
+Choose two performers on **Film stage**, save the scene, then open **Make it playable → Talk to a character**. The actor you control walks up to the other performer. Write a first meeting, a promise, a refusal and a different line for the second visit. **Try an example** fills empty fields. Keep both paths open, or choose a path that only opens when the player comes back. Save choices or build a private revision to keep the lines.
+
+Tap **Talk to** or focus the picture and press **E**. Press for more to hear a refusal. Make a promise, step away, then return. You can change your mind before leaving. A return after the promise unlocks the designated route. The other route is always open. Try it after skipping the opening. **Restart**, **Play again** and **Try other path** begin a new attempt without that promise.
+
+The conversation uses written lines and gestures. The camera moves in while talking unless you prefer reduced motion. Movie audio pauses during control. No model or network connection is required to play. Put only audience-facing lines in these fields. They travel in the choices file and the offline game. The original movie stays intact.
+
 ### Direct voices
 
 Open **Film stage → Voices**, select an actor and seek to the start of their line. Each of the two marks accepts one pinned WAV or MP3 up to 16 MiB. You can trim from the first minute. The on-screen clock starts at frame 1. Cuts leave both lines on the scene clock. The shot list includes relative timing and manual corrections. It omits recording IDs and file names.
 
 For a new take choose **Record against picture** on localhost or HTTPS. Allow microphone access when you press Start. Follow the silent picture after the count. Stop within 24 seconds and play it back with the picture. Download a WAV, discard it or choose **Keep & use line**. Only Keep uploads the recording to your private Studio Library and places it on the mark. Save the scene to keep your edit. A line can outlast the picture. The WAV keeps the entire recording.
 
-Drag the waveform and listen to a second around the current frame. Automatic mouth opening follows signal strength. Positive lead moves the mouth earlier. A hand-set closed, round, open or wide shape follows its source frame when the recording moves. Choose **Auto** to release it. Imported GLBs retain their own facial motion. A two-speaker mix can lower one voice when the other speaks.
+Drag the waveform and listen to a second around the current frame. Without speech timing, mouth opening follows signal strength. Positive lead moves the mouth earlier. A hand-set closed, round, open or wide shape follows its source frame when the recording moves. Choose **Auto** to release it. Imported GLBs retain their own facial motion. A two-speaker mix can lower one voice when the other speaks.
 
 Save the scene and choose **Ask the sound crew**. The brief contains timing and peak measurements plus your note. The recording stays with the project. The Audio & Performance Lead coordinates a Dialogue Performance Director, Voice Specialist, two lip-sync specialists and an Audio Mixer. Compare individual choices in **Hear original** and **Hear choices**. Recommended cues use local estimates of entrances, peaks, endings and overlap. A quiet recording may have no reliable cue. Verify by ear. Save the selected changes as a new credited scene. Check permission for each recorded voice before sharing.
 

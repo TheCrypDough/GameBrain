@@ -58,6 +58,7 @@ function beacon(root,i){
   line.scale.setScalar(1.24);marker.add(line);
   group.add(border,ring,marker,core);
   return (state,still)=>{
+    group.visible=!state.chat?.visit.conversing;
     const focus=state.side===sides[i];
     marker.visible=!focus;
     marker.position.y=.52+(still?0:Math.sin(state.time*2.7)*.058);
@@ -74,30 +75,44 @@ function beacon(root,i){
 export function playerLayer(state,plan,reduced){
   const root=new T.Group();
   const rig=state.avatar?null:puppet(root,state.figure);
+  const other=state.chat?.actor;
+  const partner=other&&!other.avatar?puppet(root,other.figure):null;
   const markers=spots.map((_,index)=>beacon(root,index));
   const tilt=new T.Vector3(),pivot=new T.Vector3();
+  let focus=0,previous=0;
   return {
     slot:state.slot,
-    avatar(n,player){
+    other,
+    avatar(n,player,guest,yaw){
+      if(guest)return {...player,yaw:player.yaw-yaw+other.yaw*180/Math.PI,
+        delay:0,repeat:true,time:n+Math.floor(24*other.time)};
       return {...player,x:state.x*100,z:state.z*100,
-        yaw:player.yaw+state.yaw*180/Math.PI,delay:0,repeat:true,time:n+Math.floor(24*state.time)};
+        yaw:player.yaw-(other?yaw:0)+state.yaw*180/Math.PI,delay:0,repeat:true,time:n+Math.floor(24*state.time)};
     },
     frame(scene,camera,subjects,w,h){
       if(!root.parent)scene.add(root);
       rig?.show(state,plan.style?.step??1);
+      partner?.show(other,plan.style?.step??1);
       for(const show of markers)show(state,reduced);
       const tall=Math.max(1.8,...subjects.map(a=>a.top));
       const aspect=w/h;
-      const arm=Math.max(6,(tall+1.94)*1.35,9.84/aspect)+1;
+      const speaking=!!state.chat?.visit.conversing;
+      const ease=Math.min(1,(state.time-previous)*9);
+      previous=state.time;
+      focus=reduced?0:focus+(Number(speaking)-focus)*ease;
+      const wide=Math.max(6,(tall+1.94)*1.35,9.84/aspect)+1;
+      const close=Math.max((tall+.50)*1.52,3.55/aspect);
+      const arm=wide+(close-wide)*focus;
       camera.aspect=aspect;camera.fov=39;
-      pivot.set(0,tall*.46,.25);
-      tilt.set(0,.32,1).normalize().multiplyScalar(arm);
+      pivot.set(other?(state.x+other.x)*.5*focus:0,tall*(.46+.08*focus),.25+.26*focus);
+      const direction=other?Math.sign(other.x):0;
+      tilt.set(direction*.2*focus,.32-.25*focus,1).normalize().multiplyScalar(arm);
       camera.position.copy(pivot).add(tilt);
       camera.lookAt(pivot);camera.updateProjectionMatrix();
       return {distance:arm,strength:0};
     },
     dispose(){
-      rig?.dispose();
+      rig?.dispose();partner?.dispose();
       root.removeFromParent();
       discard(root);
     }

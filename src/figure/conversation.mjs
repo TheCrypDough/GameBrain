@@ -1,3 +1,45 @@
+// Browser and Studio share the same fixed conversation states. Only these
+// five audience-facing fields enter the dialogue graph.
+export function dialogueFor({name,greeting,choice,fallback,return:changed}){
+  const branch=!!(choice&&changed);
+  const nodes=[];
+  const action=(id,label,to)=>({id,label,to});
+  function add(id,beat,memory,line,options){
+    nodes.push({id,beat,memory,line,options});
+  }
+  for(const memory of (branch?[false,true]:[false])){
+    const at=id=>memory?id+'-kept':id;
+    const talk=()=>[
+      ...(!memory&&branch?[action('choose',choice,'choice')]:[]),
+      action('ask','Ask for a secret',at('refusal')),
+      action('interrupt','Interrupt',at('pause')),
+      action('offline','Lose connection',at('offline')),
+      action('leave','Leave',at('away'))
+    ];
+    add(at('talk'),memory?'Return visit':'First meeting',memory,memory?changed:greeting,talk());
+    add(at('refusal'),'Refusal',memory,fallback,talk().filter(a=>a.id!=='ask'));
+    add(at('pause'),'Interrupted',memory,'',[
+      action('resume','Resume conversation',at('talk')),
+      action('leave','Leave',at('away')),
+      action('offline','Continue offline',at('offline'))
+    ]);
+    add(at('offline'),'Offline reply',memory,fallback,[
+      action('reconnect','Reconnect',at('talk')),
+      action('leave','Leave',at('away'))
+    ]);
+    add(at('away'),'Out of earshot',memory,'',[
+      action('return','Come back',at('talk')),
+      ...(memory?[action('forget','Forget the choice and return','talk')]:[]),
+      action('offline','Come back offline',at('offline'))
+    ]);
+  }
+  if(branch)add('choice','Choice remembered',true,'',[
+    action('leave','Leave','away-kept'),
+    action('undo','Change my mind','talk')
+  ]);
+  return {format:'gamebrain-dialogue',edition:1,name,start:'talk',nodes};
+}
+
 // Only the saved dialogue graph owns choices. A return can trigger a
 // movement response, but a character line is never interpreted as a command.
 export function conversation(spec,react,emit=()=>{},mark=()=>{}){

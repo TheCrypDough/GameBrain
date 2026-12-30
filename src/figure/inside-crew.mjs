@@ -14,7 +14,7 @@ export function cameraOrder(record,settings){
 
 export async function inviteInside(tools,p,record){
   const {formData,request,store,check,reply,response}=tools;
-  const {data}=await formData(request,8192,['data']);
+  const {data}=await formData(request,32768,['data']);
   let body,settings;
   try{
     body=JSON.parse(data);

@@ -195,6 +195,65 @@ async function playOffline(launch,file,settings){
   assert.deepEqual(issues,[]);
 }
 
+test('the second visit opens one ending in an offline film with a game character',
+  {skip:!chrome,timeout:115000},async t=>{
+  const {s,p,tmp,base,send,launch}=await stageHost(t);
+  const plan={...coverage(true),shots:[shot('stage',36),shot('a',29),shot('b',32)]};
+  const film=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
+  const settings=firstPlay(plan);
+  settings.name='A light for the ferry';
+  settings.question='The ferry is casting off. Do you stay?';
+  Object.assign(settings.left,{label:'Board the ferry',reply:'The lamp goes dark. Nobody answers your wave.'});
+  Object.assign(settings.right,{label:'Light the signal',reply:'Two flashes from the far bank. She made it.'});
+  const talk=settings.talk={name:'June',gate:'right',greeting:'There’s an empty seat on that boat. My sister should be in it.',
+    fallback:'No. I won’t tell you where she’s hiding.',choice:'I’ll stay and signal her.',
+    return:'Two short flashes. She’ll know it’s me. Here’s the key.'};
+  const entry=base+'/actors/'+film.take+'/stage/'+film.id+'/inside';
+  const payload={request:randomUUID(),settings,label:'Private rehearsal',include:true};
+  const bad={...settings,talk:{...talk,persona:'Secret note'}};
+  assert.equal((await send(entry,{...payload,settings:bad})).status,400);
+  const result=await send(entry,payload);
+  assert.equal(result.status,201);
+  const {id}=await result.json();
+  const file=join(tmp,'ferry.html');
+  const html=await (await send(base+'/revisions/'+id+'/play/export?format=html')).text();
+  for(const value of [p,film.take,film.id,id,payload.request,payload.label,'Private notes'])assert.ok(!html.includes(value));
+  await writeFile(file,html);
+  const app=await launch();
+  const page=await app.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(24000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(/^https?:/u.test(r.url()))errors.push(r.url());});
+  await page.context().setOffline(true);
+  await page.goto(pathToFileURL(file).href);
+  const at=k=>page.locator('[data-ip-'+k+']');
+  const done=()=>page.locator('[data-ip-mode=done]').waitFor();
+  await at('skip').tap();
+  await at('right').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-ip-prompt]').textContent.includes('Make a promise'));
+  assert.ok(await at('choose').isDisabled());
+  await at('talk').tap();await at('promise').waitFor();
+  assert.equal(await at('line').innerText(),talk.greeting);
+  await at('promise').tap();
+  await at('away').tap();
+  assert.match(await at('right').innerText(),/Locked/);
+  await at('talk').tap();
+  await at('exchange').waitFor();
+  assert.equal(await at('line').innerText(),talk.return);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await at('away').tap();
+  assert.doesNotMatch(await at('right').innerText(),/Locked/);
+  await at('right').tap();await at('choose').tap();await done();
+  assert.equal(await at('outcome').innerText(),settings.right.reply);
+  await at('play').tap();
+  await at('left').waitFor();
+  assert.match(await at('right').innerText(),/Locked/);
+  await at('left').tap();await at('choose').tap();await done();
+  assert.equal(await at('outcome').innerText(),settings.left.reply);
+  assert.deepEqual(errors,[]);
+});
+
 test('branch links count paths including a reunion and reject loops, duplicates and orphans',()=>{
   const [a,b,c]=[randomUUID(),randomUUID(),randomUUID()];
   const rows=[{id:a,left:b,right:c},{id:b,left:null,right:c},{id:c,left:null,right:null}];

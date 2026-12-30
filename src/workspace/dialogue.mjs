@@ -1,47 +1,11 @@
+import {dialogueFor} from '../figure/conversation.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
 // Compile a fixed set of replayable states. No generated code or private
 // character notes enter the portable game, even on a refusal or recovery.
 export function dialogueGraph(output){
   if(output.kind!=='characters')throw new StudioError('Choose a character rehearsal.',404);
-  const {name,greeting,choice,fallback,return:changed}=output.fields;
-  const branch=!!(choice&&changed);
-  const nodes=[];
-  const action=(id,label,to)=>({id,label,to});
-  function add(id,beat,memory,line,options){
-    nodes.push({id,beat,memory,line,options});
-  }
-  for(const memory of (branch?[false,true]:[false])){
-    const at=id=>memory?id+'-kept':id;
-    const talk=()=>[
-      ...(!memory&&branch?[action('choose',choice,'choice')]:[]),
-      action('ask','Ask for a secret',at('refusal')),
-      action('interrupt','Interrupt',at('pause')),
-      action('offline','Lose connection',at('offline')),
-      action('leave','Leave',at('away'))
-    ];
-    add(at('talk'),memory?'Return visit':'First meeting',memory,memory?changed:greeting,talk());
-    add(at('refusal'),'Refusal',memory,fallback,talk().filter(a=>a.id!=='ask'));
-    add(at('pause'),'Interrupted',memory,'',[
-      action('resume','Resume conversation',at('talk')),
-      action('leave','Leave',at('away')),
-      action('offline','Continue offline',at('offline'))
-    ]);
-    add(at('offline'),'Offline reply',memory,fallback,[
-      action('reconnect','Reconnect',at('talk')),
-      action('leave','Leave',at('away'))
-    ]);
-    add(at('away'),'Out of earshot',memory,'',[
-      action('return','Come back',at('talk')),
-      ...(memory?[action('forget','Forget the choice and return','talk')]:[]),
-      action('offline','Come back offline',at('offline'))
-    ]);
-  }
-  if(branch)add('choice','Choice remembered',true,'',[
-    action('leave','Leave','away-kept'),
-    action('undo','Change my mind','talk')
-  ]);
-  return {format:'gamebrain-dialogue',edition:1,name,start:'talk',nodes};
+  return dialogueFor(output.fields);
 }
 
 export function stage(graph,e){

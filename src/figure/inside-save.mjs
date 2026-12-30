@@ -157,7 +157,7 @@ let packing=false;
 export async function buildInside(tools,p,record){
   const {store,libraryFiles,webBuilds,formData,request,response,reply}=tools;
   if(!webBuilds)throw new StudioError('Enable browser builds on this Studio host.',409);
-  const {data}=await formData(request,8192,['data']);
+  const {data}=await formData(request,32768,['data']);
   let body,settings;
   try{
     body=JSON.parse(data);

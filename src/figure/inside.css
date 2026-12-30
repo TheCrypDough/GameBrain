@@ -56,6 +56,14 @@
 .ip-package form,.ip-saved{display:grid;gap:12px;padding:14px 0}
 .ip-package summary{color:var(--sea);cursor:pointer;font-size:1.05rem}
 .ip .ip-saved{border-bottom:1px solid var(--edge)}
+.ip-words,.ip-exchange{display:grid;gap:12px;margin-top:10px;min-width:0}
+.ip .ip-exchange{margin-top:0;border-left:3px solid var(--sea);padding-left:12px}
+.ip .ip-exchange p{font-size:1.04rem;color:var(--chalk)}
+.ip-exchange strong,.ip [data-ip-memory],.ip [data-ip-cast]{color:var(--sea)}
+.ip-exchange button,.ip [data-ip-talk]{max-width:100%;overflow-wrap:anywhere}
+.ip [data-ip-talk]{margin-top:10px;border-color:var(--sea);color:var(--sea)}
+.ip .ip-words>button{justify-self:start}
+.ip [data-ip-visits] .ip-consent{min-height:44px;align-items:center}
 .ip .ip-consent{display:flex;gap:9px;align-items:flex-start}
 .ip .ip-consent input{width:20px;height:20px;min-height:20px;flex-shrink:0;accent-color:var(--gold)}
 .ip-package [role=status]{color:var(--gold)}

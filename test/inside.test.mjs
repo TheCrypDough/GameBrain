@@ -41,6 +41,48 @@ test('a saved shot hands control to either actor, keeps both exits reachable and
     assert.throws(()=>readPlay({...short,...change},single,false));
 });
 
+test('a promise opens a path on return, with a reachable approach for each actor',()=>{
+  const talk={name:'Kit',greeting:'Who goes there?',choice:'I will look.',fallback:'No.',return:'You came back.',gate:'left'};
+  const plan=coverage(true),game=firstPlay(plan);
+  const check=patch=>readPlay({...game,talk:{...talk,...patch}},plan,true);
+  assert.throws(()=>readPlay({...game,talk},plan,false));
+  for(const patch of [{gate:'both'},{name:''},{fallback:'bad\nline'},{notes:'private'},{choice:'x'.repeat(301)}])
+    assert.throws(()=>check(patch));
+  assert.deepEqual(check({}).talk,talk);
+  const actors=[defaultFigure,defaultFigure];
+  const go=(walk,to)=>{
+    walk.aim=to;
+    for(let i=0;i<720&&walk.aim;i++){
+      walkStep(walk,0,0,1/60);
+      assert.ok(Math.hypot(walk.x-walk.partner,walk.z)>=.759,'clearance');
+    }
+    assert.equal(walk.aim,null);
+    if(to==='talk')assert.equal(walk.chat.visit.conversing,true);
+    else assert.equal(walk.side,to);
+  };
+  for(const slot of ['a','b'])for(const gap of [110,300]){
+    const play={...check({}),slot},stage={...plan,gap};
+    const fresh=()=>startWalk(play,actors,stage);
+    const walk=fresh(),{chat}=walk;
+    assert.equal(chat.actor.slot,slot==='a'?'b':'a');
+    go(walk,'left');assert.ok(!confirmMark(walk,play));
+    go(walk,'talk');assert.equal(chat.visit.row.line,talk.greeting);
+    chat.say('ask');assert.equal(chat.visit.row.line,talk.fallback);
+    chat.say('choose');chat.say('undo');chat.say('leave');
+    assert.ok(chat.locked('left'));
+    go(walk,'talk');assert.equal(chat.visit.row.line,talk.greeting);
+    chat.say('choose');chat.say('leave');assert.ok(chat.locked('left'));
+    go(walk,'talk');assert.equal(chat.visit.row.line,talk.return);
+    chat.say('leave');go(walk,'left');assert.ok(confirmMark(walk,play));
+    const reset=fresh();assert.ok(reset.chat.locked('left'));
+    go(reset,'right');assert.ok(confirmMark(reset,play));
+    for(const dx of [-.73,0,.73]){
+      const behind=fresh();behind.x=behind.partner+dx;behind.z=-1.1;
+      go(behind,'talk');
+    }
+  }
+});
+
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 test('a phone director walks both branches of the same saved scene and can carry the choices',
   {skip:!chrome,timeout:95000},async t=>{
@@ -116,6 +158,29 @@ test('a phone director walks both branches of the same saved scene and can carry
   await page.waitForFunction(()=>document.querySelector('[data-edit=slot]').value==='b');
   await at('skip').tap();
   await state('move');
+  await at('restart').tap();
+  await at('visits').locator('summary').tap();
+  await page.locator('[data-edit=speak]').check();
+  await at('example').tap();
+  const field=k=>page.locator('[data-dialogue='+k+']');
+  await field('name').fill('Tess');
+  await field('gate').selectOption('left');
+  const [exported]=await Promise.all([page.waitForEvent('download'),at('save').tap()]);
+  const withTalk=await readFile(await exported.path(),'utf8');
+  assert.equal(JSON.parse(withTalk).settings.talk.name,'Tess');
+  await page.locator('[data-edit=speak]').uncheck();
+  page.once('dialog',d=>d.accept());
+  await at('file').setInputFiles({name:'talk.json',mimeType:'application/json',buffer:Buffer.from(withTalk)});
+  await at('words').waitFor();
+  assert.equal(await field('gate').inputValue(),'left');
+  await at('skip').tap();
+  await at('talk').tap();
+  await at('ask').tap();
+  assert.equal(await at('line').innerText(),await field('fallback').inputValue());
+  await at('promise').tap();
+  await at('retract').tap();
+  await at('away').tap();
+  assert.match(await at('left').innerText(),/Locked/);
   assert.deepEqual(s.filmStage.open(p,a,id).plan,plan);
   assert.deepEqual(errors,[]);
 });
