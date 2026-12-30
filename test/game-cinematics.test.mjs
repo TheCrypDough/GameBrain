@@ -736,10 +736,14 @@ test('crew recommendations keep their original reference even after more meeting
     async complete({messages:input,format}){
       messages.push(input[1].content);
       const facts={...Object.fromEntries(w.open(p,fields.workflow).plan.jobs),
-        check:'Look for the lamp.',handoff:'Can the next player see the lamp?',moment,reason:'Keep the dock in view.',action:'Choose a role.',reveal:'The lamp goes dark.',
+        check:'Look for the lamp.',handoff:'Can the next player see the lamp?',moment:moment==='B'?'A':moment,reason:'Keep the dock in view.',action:'Choose a role.',reveal:'The lamp goes dark.',
         cut:'Stay on the pier.',memory:'The captain is on the dock.',rejoin:'Point to the captain.',risk:'The dock may be hard to find.'};
       const answers=Object.fromEntries(format.required.map(k=>[k,format.properties[k].enum?.length===2?
         format.properties[k].enum[1]:facts[k]]));
+      if(moment==='B'&&answers.risk){
+        answers.moment='B';
+        answers.reason='A cut could hide the chosen role.';
+      }
       return {complete:true,message:{role:'assistant',content:JSON.stringify(answers)}};
     }};
   const runner=createProductionRunner({openBot:{async listAgents(){return []}},
@@ -778,7 +782,13 @@ test('crew recommendations keep their original reference even after more meeting
       assert.doesNotMatch(message,/Keep this thought|private-footage|Hidden <name>/iu);
     }
     const page=await (await send(base+'/workspace/'+child.id)).text();
-    assert.equal(page.split('Before your follow-up · A → B').length,7);
+    assert.ok(page.includes('1 of 6 changed their choice'));
+    assert.equal(page.split('Before your follow-up · A → B').length,2);
+    assert.equal(page.split('Before your follow-up · A → A').length,6);
+    const changed=page.slice(page.indexOf('<details class="ws-vote"'),page.indexOf('</details>',page.indexOf('<details class="ws-vote"')));
+    assert.ok(changed.includes('open data-moved'));
+    assert.ok(changed.includes('A cut could hide the chosen role.'));
+    assert.ok(changed.includes('Keep the dock in view.'));
     assert.ok(page.includes('Keep after watching or skipping'));
     assert.ok(!page.includes('Before your follow-up · Neither'));
   }finally{await worker.stop();await runner.stop();}
