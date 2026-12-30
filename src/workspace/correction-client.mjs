@@ -69,7 +69,7 @@ export function correctBrief(root,path,request){
         return;
       }
       pick(origin);
-      const text='Rephrase the shared draft in different words. Keep the meaning and any fixed wording.';
+      const text=rewrite.dataset.draftReword||'Rephrase the shared draft in different words. Keep the meaning and any fixed wording.';
       if(text.length<=Math.min(field.maxLength,Number(form.dataset.capacity))){
         field.value=text;
         field.select();

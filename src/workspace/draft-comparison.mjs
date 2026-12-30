@@ -1,4 +1,16 @@
 import {draftWords} from './wording.mjs';
+import {checkDraft,draftLimits} from './draft-constraints.mjs';
+
+export function draftChecks(text,plan,canCorrect,e){
+  const limits=draftLimits(plan.brief,plan.correction?.text);
+  const {count,lengthProblem,label}=checkDraft(text,limits);
+  const message=[lengthProblem&&'Check the length.',label&&'Check for a speaker label or direction.'].filter(Boolean).join(' ');
+  const suggestion=[limits.dialogue&&'Return only the words spoken aloud.',limits.target&&'Use '+limits.target+'.','Keep the intended meaning.'].filter(Boolean).join(' ');
+  return `<dd class="ws-caption" data-draft-check>
+    ${count} ${count===1?'word':'words'}${limits.target?' · Target '+e(limits.target):''}${limits.dialogue?' · Dialogue only':''}
+    ${message?`<strong>${e(message)}</strong>${canCorrect?`<button type="button" data-draft-reword="${e(suggestion)}">Review correction</button>`:''}`:''}
+  </dd>`;
+}
 
 // Both values are saved with the workflow. Compare the selected excerpt,
 // never the latest reply from a different version of the same step.

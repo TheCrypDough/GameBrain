@@ -959,6 +959,74 @@ test('a profile starts a private drafting round, swaps reviewers and previews th
   assert.deepEqual(errors,[]);
 });
 
+test('creator word targets are advisory and uncertain ranges do not become hard counts',async()=>{
+  const {draftLimits,checkDraft}=await import('../src/workspace/draft-constraints.mjs');
+  for(const [brief,target] of [
+    ['One 8-word line. Dialogue only.','exactly 8 words'],
+    ['Write 12 words.','exactly 12 words'],
+    ['Give me a title in ten words.','exactly 10 words'],
+    ['Fit the 12-word limit.','at most 12 words'],
+    ['Under 14 words.','at most 13 words'],
+    ['No more than 3 words.','at most 3 words'],
+    ['Return exactly one word.','exactly 1 word'],
+    ['Keep it to at least 3 words.','at least 3 words'],
+    ['Use 4–6 words.',''],['Aim for about 8 words.',''],['Use 3 words per line.',''],
+    ['Use one 5-word title and one 8-word title.',''],['Between five and eight words.','']
+  ])assert.equal(draftLimits(brief).target,target,brief);
+  for(const change of ['Use 4–6 words instead.','Use five to eight words.','Drop the word limit.','Any length.',
+    'Remove the length limit.','Drop the 8-word limit.','Ignore the previous eight-word maximum.'])
+    assert.equal(draftLimits('Write exactly 8 words.',change).target,'');
+  assert.equal(draftLimits('Write exactly 8 words.','Rephrase in different words.').target,'exactly 8 words');
+  for(const change of ['Include stage directions.','Add speaker labels.','Allow a speaker label.','Include narration.'])
+    assert.equal(draftLimits('Dialogue only.',change).dialogue,false);
+  for(const change of ['Do not add speaker labels.',"Don’t include stage directions.",'Never use narration.']){
+    assert.equal(draftLimits('Dialogue only.',change).dialogue,true);
+    assert.equal(draftLimits('Dialogue only. '+change).dialogue,true);
+  }
+  const {guideDraft}=await import('../src/workspace/draft-constraints.mjs');
+  for(const action of ['Confess that you hid the key.','Hint that you hid the key.','Say nothing about the key.']){
+    const packet={creatorBrief:'Dialogue only. '+action,stage:'Write one line.',fields:{material:'Original words.'}};
+    guideDraft(packet,'make');
+    assert.ok(packet.creatorBrief.endsWith(action));
+    assert.match(packet.fields.material,/requested degree of disclosure/);
+    assert.doesNotMatch(packet.stage,/leave .*unsaid|without admitting|hidden action/iu);
+  }
+  const rules=draftLimits('Write an 8-word reply. Dialogue only.','Use 3 words.');
+  assert.equal(rules.target,'exactly 3 words');
+  assert.deepEqual(checkDraft('I’m still here.',rules),{count:3,lengthProblem:false,label:false});
+  for(const draft of ['[loud] Wait.','Narrator: Wait.','She says, “Wait!”'])assert.ok(checkDraft(draft,rules).label);
+  assert.equal(checkDraft('Hold jump while falling.',draftLimits('Under four words.')).lengthProblem,true);
+});
+
+test('a spoken draft shows missed constraints and a private correction without inventing a count from an incoming proposal',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
+  const material='Scout whispers, “Take cover now.”';
+  const {s,p,runner,worker,scopeId,packets}=await localCrewHost(t,'board',false,'mission',
+    data=>Object.assign(data,{material,assumption:'Make this a 5-word message.'}));
+  const role='screenwriter',brief='Write a 3-word warning. Dialogue only.';
+  const {id}=s.workflows.save(p,{request:randomUUID(),parent:null,plan:{key:'solo',role,brief,need:{type:'make'}}});
+  const reviewDraft=studioWorkReview(s,p,'workflow.'+id);
+  const turn=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+    roleIds:[role],studioWork:reviewDraft.subject,reviewDraft,question:reviewDraft.question},()=>{});
+  s.missions.authorize(p,turn,'mission',s.missions.details(p,turn).reviewKey);
+  for(let i=0;i<6&&await worker.tick();i++)await runner.stop();
+  assert.equal(packets[0].creatorBrief,brief);
+  assert.match(packets[0].fields.material,/exactly 3 words/);
+  assert.match(packets[0].fields.material,/words they say aloud/);
+  const {page,errors}=await visit(t,s,p,id,true,undefined,runner);
+  await page.setViewportSize({width:320,height:768});
+  const check=page.locator('[data-draft-check]');
+  assert.match(await check.innerText(),/5 words · Target exactly 3 words · Dialogue only/);
+  assert.match(await check.innerText(),/speaker label/);
+  await check.locator('button').tap();
+  const field=page.locator('[data-ws-correct] [name=correction]');
+  assert.match(await field.inputValue(),/exactly 3 words/);
+  assert.doesNotMatch(await field.inputValue(),/Scout|5-word/);
+  assert.equal(s.missions.list(p,5).length,1);
+  assert.equal(s.workflows.details(p,id).threads[0].tasks[0].contribution.fields.material,material);
+  assert.deepEqual(errors,[]);
+});
+
 test('a draft comparison preserves the exact source, handles repeats and never treats punctuation as another word',async()=>{
   const {compareDrafts}=await import('../src/workspace/draft-comparison.mjs');
   const all=spans=>spans.map(s=>s.text).join('');

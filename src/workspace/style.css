@@ -331,6 +331,8 @@
 .ws [data-draft-words] small{color:var(--muted)}
 .ws .ws-word-change{padding:12px 0;border-block:1px solid var(--edge);margin-block:12px}
 .ws .ws-word-change ins{color:var(--accent);text-underline-offset:3px}
+.ws [data-draft-check] strong{display:block;color:var(--accent);margin:6px 0}
+.ws .ws-replies .ws-written [data-draft-check]{font-size:.94rem;line-height:1.55;color:var(--muted)}
 .ws .ws-word-change del{text-decoration-thickness:2px}
 .ws .ws-replies .ws-word-change [dir=auto]{line-height:1.65;font-size:1.07rem;color:var(--ink);overflow-wrap:anywhere}
 .ws .ws-replies [data-draft-text]{color:var(--ink);font-size:1.07rem;line-height:1.65}
