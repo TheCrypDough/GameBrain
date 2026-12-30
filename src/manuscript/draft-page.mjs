@@ -1,3 +1,4 @@
+import {writingRoom} from './writer-page.mjs';
 import {chapterLimit} from './store.mjs';
 
 function sourcePanel(base,revision,side,e){
@@ -12,6 +13,7 @@ function sourcePanel(base,revision,side,e){
 ${e(revision.body)}</textarea></label>
     <div class="ms-line">
       <button type="button" class="quiet" data-add>Add from ${side}</button>
+      <button type="button" class="quiet" data-team-excerpt>For team</button>
       <small data-portion></small>
     </div>
   </section>`;
@@ -28,7 +30,7 @@ export function draftHistory(base,row,e){
   </details>`;
 }
 
-export function draftDesk({base,drafts,next},e){
+export function draftDesk({base,root,drafts,next},e){
   const {first,second,choices}=drafts;
   const path=base+'/'+first.id+'/drafts';
   const others=choices.flatMap((group,i)=>group.filter(row=>row.id!==first.id).map(row=>
@@ -54,10 +56,12 @@ export function draftDesk({base,drafts,next},e){
         <button type="button" class="quiet" data-change="back">Previous</button>
         <button type="button" class="quiet" data-change="next">Next change</button>
         <button type="button" class="quiet" data-change="all">Both in full</button>
+        <a href="#writing-room">Writing room</a>
         <a href="#your-draft">Your draft ↓</a>
         <small data-diff aria-live="polite"></small>
       </div>
       <div class="md-pair">${sourcePanel(base,first,'A',e)}${sourcePanel(base,second,'B',e)}</div>
+      ${writingRoom({root,drafts},e)}
       <form id="your-draft" class="md-write" method="post" action="${path}">
         <input type="hidden" name="id" value="${next}">
         <input type="hidden" name="second" value="${second.id}">
@@ -81,7 +85,7 @@ export function draftDesk({base,drafts,next},e){
         </details>
         <div class="ms-line"><button class="action" type="submit">Save private draft</button>
           <a href="${base}/${first.id}">Cancel</a></div>
-        <p>Saving keeps both originals and a link to each. Approval for film or play stays separate. No text goes to a model.</p>
+        <p>Saving keeps both originals and a link to each. Approval for film or play stays separate. Saving a chapter does not contact the team.</p>
         <p role="status"></p>
       </form>
     </div><script type="module" src="/manuscript/client.mjs"></script>`}

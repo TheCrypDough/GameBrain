@@ -7,6 +7,7 @@ import {pitchOpenings} from '../production/plan.mjs';
 import {sharedRule} from '../production/opening.mjs';
 import {readingCopy,verifyCopy} from './reading-copy.mjs';
 import {epub,readingHtml} from './formats.mjs';
+import {serveWriterRoom,writerChoices} from './writer-route.mjs';
 import {crewOffer,serveCrew} from './crew-route.mjs';
 import {filmFields} from './film.mjs';
 import {previousFilm} from './rework.mjs';
@@ -15,7 +16,7 @@ import {comparePassage} from './compare.mjs';
 import {tourMiniature} from '../first-hour.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|impact|pitch|drafts))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
+export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|impact|pitch|drafts|writers))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
 const passageFormFields=['id','decision','start','end'];
 
 // Keep the approved chapter and its editable text independent of the pitch.
@@ -84,6 +85,7 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     return redirect(response,'/studio/projects/'+book.start(input)+'/manuscript/'+input.id);
   }
   const project=store.project(p);
+  if(op==='writers')return serveWriterRoom(p,revision,tools);
   if(op==='drafts'){
     if(get){
       if(query.size&&(query.size!==1||!query.has('with')))throw new StudioError('Choose one other draft.');
@@ -91,7 +93,7 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
       if(other===revision)throw new StudioError('Choose two different drafts.');
       const second=other===undefined?null:book.open(p,other);
       response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
-      return page(response,render({base,root,project,drafts:{first,second,choices:book.catalog(p)},next:randomUUID()}));
+      return page(response,render({base,root,project,drafts:{first,second,choices:book.catalog(p),room:second&&writerChoices(p,revision,second.id,tools)},next:randomUUID()}));
     }
     if(request.method!=='POST')throw new StudioError('Open the drafts to compare them.',405);
     if(query.size)throw new StudioError('Save from the comparison.');

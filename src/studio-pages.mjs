@@ -10717,6 +10717,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         </div>` : ''}
       ${mission.deskFilm?`<p><a class="action" href="${projectPath(project.id)}/story-lab/short?crew=${mission.id}#film-crew">Review the film crew’s proposal</a></p>`:
         mission.deskScene?`<p><a class="action" href="${projectPath(project.id)}/story-lab/moment?crew=${mission.id}#scene-crew">Review the scene crew’s proposal</a></p>`:''}
+      ${mission.writerPair?`<p><a class="action" href="${projectPath(project.id)}/manuscript/${e(mission.writerPair.first)}/drafts?with=${e(mission.writerPair.second)}#writing-room=${mission.id}">Review the writing team’s drafts</a></p>`:''}
       ${mission.chapterSource?`<p><a class="action" href="${projectPath(project.id)}/manuscript/${e(mission.chapterSource)}?${mission.chapterFilm?'filmCrew':'crew'}=${mission.id}#adapt">Review the passage and crew suggestions</a></p>`:''}
       ${mission.storyCheck ? continuityReport(projectPath(project.id),mission.storyCheck,mission.id) :
         mission.canvasQuestion?.clarification ? clarificationReport(mission,index) : mission.canvasQuestion ? `<details open><summary>Canvas source post · ${e(mission.canvasQuestion.source.author)}</summary>
