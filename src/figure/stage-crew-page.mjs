@@ -5,7 +5,7 @@ export function stageAssignment({base,url,record,assignments,chosen},e){
   if(!record)return `<p class="sc-help">Save a scene to ask the film crew about a specific shot.</p>`;
   return `<details class="sc-ask" data-fs-team>
     <summary data-fs-ask>Direct this shot with the crew</summary>
-    <label>Department
+    <label id="direction-crew" tabindex="-1">Department
       <select data-fs-department>
         ${record.plan.site?'<option value="scouting">Location crew · exterior and shot</option>':''}
         <option value="coverage">Camera crew · this shot</option>

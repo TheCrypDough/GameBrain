@@ -5,7 +5,7 @@ export function drawingNotes({crew,notes,recent,type},base,e){
   return `<div class="dn-inspect" data-dn="inspect" role="region" aria-label="Compare adjacent frames" hidden></div>
   <details class="drawing-notes"${crew||notes.length?' open':''}>
     <summary>Frame notes <span data-dn="count"></span></summary>
-    <div class="dn-body">
+    <div class="dn-body" id="direction-crew" tabindex="-1">
       <div class="dn-row">
         <a href="${base}/workspace?job=${job}">${title} with a crew ↗</a>
         ${options.length?`<label class="dn-picker">Assignment

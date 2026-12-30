@@ -215,6 +215,9 @@ for(const node of all('adjust')){
 }
 
 function availability(){
+  // A fragment can open the crew details while the 3D module is loading.
+  // The first paint selects the shot and refreshes the controls.
+  if(selected<0)return;
   const s=selectedShot(),local=frame-clock.shots[selected].start;
   const full=plan.shots.length>=maxShots,remaining=maxDuration-clock.frames;
   dirty=JSON.stringify(settings())!==original;
@@ -979,6 +982,10 @@ try{
 }catch{disableMonitor();}
 if(setup.rehearsal)lines.selectLine(setup.rehearsal.slot);
 tab(setup.panel);strip();paint(true);root.inert=false;
+if(id&&location.hash==='#direction-crew'&&el('team')){
+  el('team').open=true;
+  el('team').scrollIntoView({block:'start'});
+}
 if(handoff&&/^#story-frame-\d{1,3}$/u.test(location.hash)){
   handoff.open=true;
   seek(Number(location.hash.slice('#story-frame-'.length)));
