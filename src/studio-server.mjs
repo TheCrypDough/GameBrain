@@ -18,6 +18,7 @@ import { announcementCampaignPath } from './project-announcement-store.mjs';
 import { gameDesignMarkdown } from './game-design-store.mjs';
 import { createBrowserQaRunner } from './browser-qa-runner.mjs';
 import { verifyCaptions, webVtt } from './captions.mjs';
+import {connectFilmCues} from './workspace/cue-page.mjs';
 import { reviewedSpeechTrack } from './speech-captions.mjs';
 import { comparisonVideoPlan } from './comparison-video.mjs';
 import { comparisonRoles } from './comparison-coaching.mjs';
@@ -395,6 +396,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./workspace/producer.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/collect.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/sheet.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./workspace/cue.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/reading.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./systems/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./systems/reel.css',import.meta.url),'utf8') + '\n' +
@@ -495,6 +497,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'rule-lab/cuts.mjs',
   'rule-lab/boot.mjs','rule-lab/play.mjs','rule-lab/scene.mjs',
   'rule-lab/client.mjs','rule-lab/visuals.mjs','rule-lab/checks.mjs','rule-lab/boards.mjs','rule-lab/journeys.mjs',
+  'workspace/cue-client.mjs','workspace/caption-text.mjs','workspace/screen-cues.mjs','workspace/cue-monitor.mjs',
   'workspace/wording.mjs','workspace/correction-client.mjs','workspace/brief-check-client.mjs','workspace/client.mjs','workspace/connections/picker.mjs','workspace/connections/preview.mjs','workspace/meeting-client.mjs','workspace/conversation-client.mjs','workspace/menu-hints.mjs','workspace/choice-client.mjs','workspace/deliveries.mjs','workspace/write-copy.mjs','workspace/card-preview.mjs','workspace/try-trailer.mjs','workspace/card-layout.mjs','workspace/reading.js','workspace/critique-client.mjs',
   'systems/reel-client.mjs','systems/reel-finish.mjs','systems/reel.mjs','systems/reel-frame.mjs',
   'systems/client.mjs','systems/rules.mjs','systems/starters.mjs','systems/search.mjs','systems/loops.mjs','systems/rebalance.mjs','systems/check.mjs',
@@ -581,6 +584,11 @@ const voiceInput = await readFile(new URL('./voice-input.js', import.meta.url), 
 const storyFieldModule = [createStoryAudio.toString(), connectStoryFields.toString(),
   'export const stopSample = connectStoryFields(createStoryAudio);'].join('\n');
 stageScripts.set('/workspace/entrance.js',entranceScript());
+// Keep the cut editor on its existing hash-only script policy.
+stageScripts.set('/workspace/film-cues.mjs',[
+  stageScripts.get('/workspace/caption-text.mjs'),connectFilmCues.toString(),
+  'connectFilmCues({captionText,readTrack,cueFileLimit});'
+].join('\n'));
 for(const [path,bytes] of stageLibraries)stageScripts.set(path,bytes);
 const studioModules = new Map([
   ['/release-rehearsal.js', await readFile(new URL('./release-rehearsal.js', import.meta.url), 'utf8')],
@@ -820,6 +828,7 @@ const guideHash = 'sha256-' + digest(guide).toString('base64');
 const crewFilterHash = 'sha256-'+digest(stageScripts.get('/crew-review/filter.js')).toString('base64');
 const storyFieldHash = 'sha256-' + digest(storyFieldModule).toString('base64');
 const directoryHash='sha256-'+digest(stageScripts.get('/workspace/entrance.js')).toString('base64');
+const filmCueHash='sha256-'+digest(stageScripts.get('/workspace/film-cues.mjs')).toString('base64');
 const specialistHash = 'sha256-'+digest(stageScripts.get('/idea-specialist.js')).toString('base64');
 const guideEnd = '<!--studio-guide--></body></html>';
 
@@ -7664,8 +7673,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return await pinGameScene({ render, fields, games, reviewed, request, response, session, origin });
           }
           if (method === 'GET' && cutId && !operation) {
-            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'; script-src '${guideHash}' '${filmCueHash}'`);
             const details = content.details(projectId, cutId);
+            details.filmCueHash=filmCueHash;
             const scope = store.missions.scope(projectId);
             const canNarrate = details.clips.length && reviewMedia && runner.filmRenderConfigured &&
               canRenderCut(scope) && scope.agents.includes(voiceSpecialist.id);

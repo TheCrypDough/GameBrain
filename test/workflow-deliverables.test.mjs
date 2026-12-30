@@ -998,6 +998,117 @@ test('creator word targets are advisory and uncertain ranges do not become hard 
   assert.equal(checkDraft('Hold jump while falling.',draftLimits('Under four words.')).lengthProblem,true);
 });
 
+test('a film cut previews screen cues locally and waits for review before replacing even unsaved caption text',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
+  const {s,p,saved}=await exercise(t,{ordered:true});
+  const cut=s.content.create(p,{title:'Threshold',format:'landscape'});
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  const response=await page.goto(new URL('/studio/projects/'+p+'/content/cuts/'+cut+'#captions',page.url()).href);
+  assert.equal(response.status(),200);
+  const policy=response.headers()['content-security-policy'];
+  assert.doesNotMatch(policy,/script-src[^;]*'self'/);
+  const section=page.locator('#captions'),panel=section.locator('[data-film-cues]');
+  await panel.locator('summary').tap();
+  const load=data=>panel.locator('input').setInputFiles({name:'screen.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+  const editor=section.locator('[name=cues]'),accept=panel.locator('[data-accept]');
+  await editor.fill('Unfinished captions');
+  const {firstTrack,nextCue}=await import('../src/workspace/screen-cues.mjs');
+  const file={...firstTrack(),mode:'hint',cues:[nextCue([],'Hold <A> & wait.')]};
+  await load({...file,project:'private'});
+  await panel.getByText('Choose a GameBrain screen cues file, version 1.').waitFor();
+  assert.ok(await accept.isHidden());
+  await load(file);
+  await accept.waitFor();
+  assert.equal(await editor.inputValue(),'Unfinished captions');
+  await accept.tap();
+  assert.equal(await editor.inputValue(),'00:00:00.000 --> 00:00:02.000\nHold <A> & wait.');
+  await panel.locator('[data-restore]').tap();
+  assert.equal(await editor.inputValue(),'Unfinished captions');
+  await load(file);
+  await accept.tap();
+  assert.ok(!s.content.details(p,cut).captions);
+  await section.getByRole('button',{name:'Save captions'}).tap();
+  await page.waitForURL('**/content/cuts/'+cut);
+  assert.deepEqual(s.content.details(p,cut).captions.cues,[{start:0,end:2000,text:'Hold <A> & wait.'}]);
+  assert.deepEqual(errors,[]);
+});
+
+test('a screen test carries only a selected draft through a subtitle, an event and a Studio track',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
+  const material='Wait for the lights to fade.',assumption='Private follow-up for the reviewer.';
+  const {s,p,runner,worker,scopeId}=await localCrewHost(t,'board',false,'mission',
+    data=>Object.assign(data,{material,assumption}));
+  const role='screenwriter',brief='Warn the player before they leave the ridge.';
+  const {id}=s.workflows.save(p,{request:randomUUID(),parent:null,plan:{key:'solo',role,brief,need:{type:'make'}}});
+  const reviewDraft=studioWorkReview(s,p,'workflow.'+id);
+  const turn=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+    roleIds:[role],studioWork:reviewDraft.subject,reviewDraft,question:reviewDraft.question},()=>{});
+  s.missions.authorize(p,turn,'mission',s.missions.details(p,turn).reviewKey);
+  for(let i=0;i<6&&await worker.tick();i++)await runner.stop();
+  const {page,errors}=await visit(t,s,p,id,true,undefined,runner);
+  const open=page.locator('[data-delivery] [data-sc-source]');
+  await open.tap();
+  const view=page.locator('[data-cues]'),ui=k=>view.locator('[data-sc="'+k+'"]');
+  const download=async k=>{
+    const [file]=await Promise.all([page.waitForEvent('download'),ui(k).tap()]);
+    return readFile(await file.path(),'utf8');
+  };
+  assert.equal(await ui('line').textContent(),material);
+  assert.equal(await ui('words').inputValue(),material);
+  await ui('mode').selectOption('hint');
+  await ui('key').fill('ridge.exit');
+  await ui('frame').selectOption('tall');
+  await ui('trigger').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-sc=seek]').valueAsNumber>0);
+  await ui('end').fill('2.375');
+  await ui('new').tap();
+  assert.ok(await ui('save').isDisabled());
+  await ui('words').fill('Hold <A> & move.');
+  await ui('start').fill('2.374');
+  assert.match(await ui('error').innerText(),/previous end/);
+  await ui('start').fill('2.375');
+  await ui('key').fill('ridge.exit');
+  assert.match(await ui('error').innerText(),/unique event/);
+  await ui('key').fill('ridge.jump');
+  assert.ok(await ui('error').isHidden());
+  assert.equal(await view.evaluate(n=>n.scrollWidth<=n.clientWidth),true);
+  const file=await download('save');
+  assert.ok(![assumption,brief,id,scopeId].some(s=>file.includes(s)));
+  const track=JSON.parse(file);
+  assert.equal(track.frame,'tall');
+  assert.equal(track.mode,'hint');
+  assert.deepEqual(track.cues.map(c=>c.key),['ridge.exit','ridge.jump']);
+  assert.match(await download('vtt'),/00:00:02.375 --> 00:00:04.375\nHold &lt;A&gt; &amp; move./);
+  assert.match(await download('srt'),/2\r\n00:00:02,375 --> 00:00:04,375/);
+  await ui('studio').tap();
+  const {parseCaptions}=await import('../src/captions.mjs');
+  const {cues}=parseCaptions({language:'en',label:'Dialogue',cues:await ui('plain').inputValue()});
+  assert.deepEqual(cues,track.cues.map(({key,...c})=>c));
+  await page.keyboard.press('Escape');
+  await open.tap();
+  assert.equal(await ui('key').inputValue(),'ridge.jump');
+  await ui('delete').tap();
+  await ui('undo').tap();
+  assert.equal(await ui('key').inputValue(),'ridge.jump');
+  await ui('mode').selectOption('title');
+  await ui('pick').setInputFiles({name:'cues.json',mimeType:'application/json',buffer:Buffer.from(file)});
+  await ui('ignore').tap();
+  assert.equal(await ui('mode').inputValue(),'title');
+  await ui('pick').setInputFiles({name:'cues.json',mimeType:'application/json',buffer:Buffer.from(file)});
+  await ui('replace').tap();
+  assert.equal(await ui('mode').inputValue(),'hint');
+  assert.equal(await ui('words').inputValue(),material);
+  await page.setViewportSize({width:1280,height:840});
+  await ui('frame').selectOption('wide');
+  await ui('words').fill('Long text. '.repeat(95).trim());
+  await ui('fit').waitFor();
+  await ui('undo').tap();
+  await ui('fit').waitFor({state:'hidden'});
+  await ui('close').tap();
+  assert.equal(s.workflows.details(p,id).threads[0].tasks[0].contribution.fields.material,material);
+  assert.deepEqual(errors,[]);
+});
+
 test('a spoken draft shows missed constraints and a private correction without inventing a count from an incoming proposal',
  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
   const material='Scout whispers, “Take cover now.”';
@@ -7129,6 +7240,9 @@ test('a phone edits, reopens, compares and exports a private sheet without the s
   assert.equal(await edited.inputValue(),'Proposal for costume.');
   await edited.fill('Buttoned cuff.');
   await save();
+  await ui('[data-sc-source="seat3_costume"]').tap();
+  assert.equal(await ui('[data-sc=words]').inputValue(),'Buttoned cuff.');
+  await ui('[data-sc=close]').tap();
   await ui('a[href$="/sheet"]').tap();
   assert.equal(await edited.inputValue(),'Buttoned cuff.');
   await ui('#write-purpose').fill('Hold the mark.');

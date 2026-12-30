@@ -30,6 +30,7 @@ import {panorama} from './panorama.mjs';
 import {outputHistory,outputContent} from './output-page.mjs';
 import {critiqueForm,critiqueShelf} from './critique-page.mjs';
 import {discussions} from './replies.mjs';
+import {screenCues} from './cue-page.mjs';
 import {workflows} from './workflows.mjs';
 import {workLinks} from './workflow-tools.mjs';
 import {destinations} from './directory.mjs';
@@ -424,6 +425,8 @@ function detail(view,base,e){
       <h3>Check the result</h3><p>${e(test)}</p>
       ${correctionForm(details,e)}
       ${discussions(details,base,e)}
+      <div class="ws-line"><button type="button" data-sc-source="">Screen test</button>
+        <span class="ws-caption">Try your words as subtitles, game hints or titles.</span></div>
       ${critiqueForm(details,base,view.council,e)}
       ${critiqueShelf(view.reviews,base,e)}
     </div>
@@ -506,6 +509,7 @@ export function workspaceContent(view,e){
     ${stageBar(view,base,e)}
     ${view.sheets?sheetShelf(view,base,e):view.lineups?lineupsContent(view.lineups,base,e):view.editor||view.output?outputContent(view,base,e):details?detail(view,base,e):view.solo?soloBrief(view,base,e):composer(view,base,e)+
       savedHistory(view,base,e)+progress(view,base,e)+directory(view,base,e)+council(view,base,e)}
+    ${details||view.output?.kind==='sheet'?screenCues():''}
     <script type="module" src="/workspace/client.mjs"></script>
   </div>`;
 }

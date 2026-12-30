@@ -1,0 +1,146 @@
+export function screenCues(){
+  return `<dialog class="sc-dialog" data-cues aria-labelledby="sc-title">
+    <div class="sc-head">
+      <div><p class="ws-kicker">Screen test · Silent</p><h2 id="sc-title">Try on screen</h2></div>
+      <button type="button" data-sc="close" autofocus>Close</button>
+    </div>
+    <div class="sc-body">
+      <section class="sc-monitor" aria-label="Preview">
+        <div class="sc-settings">
+          <label>Show as<select data-sc="mode"><option value="caption">Subtitle</option><option value="hint">Game hint</option><option value="title">Title card</option></select></label>
+          <label>Frame<select data-sc="frame"><option value="wide">Wide · 16∶9</option><option value="tall">Tall · 9∶16</option><option value="square">Square · 1∶1</option></select></label>
+        </div>
+        <div class="sc-matte">
+          <div class="sc-view" data-sc="view" data-frame="wide" data-mode="caption">
+            <div class="sc-scene" aria-hidden="true"><i></i><i></i><i></i></div>
+            <canvas data-sc="art" hidden aria-hidden="true"></canvas>
+            <div class="sc-safe" data-sc="safe"><span dir="auto" data-sc="line"></span></div>
+          </div>
+        </div>
+        <div class="sc-transport">
+          <button type="button" data-sc="play" class="ws-main">Play</button>
+          <input type="range" data-sc="seek" min="0" max="3000" value="0" step="1" aria-label="Preview time">
+          <span data-sc="time"></span>
+        </div>
+        <p class="sc-warning" data-sc="fit" role="status" hidden></p>
+        <div class="ws-line">
+          <button type="button" data-sc="choose">Try a still</button>
+          <input type="file" data-sc="photo" accept="image/png,image/jpeg,image/webp" hidden>
+          <button type="button" data-sc="reset" hidden>Remove still</button>
+          <button type="button" data-sc="trigger">Play this cue</button>
+        </div>
+        <p class="ws-caption">Try your own JPG, PNG or WebP here. The picture stays on this device and out of downloads.</p>
+      </section>
+      <section class="sc-editor" aria-label="Cue editor">
+        <div class="sc-offer" data-sc="offer" hidden>
+          <p data-sc="incoming" dir="auto"></p>
+          <div class="ws-line">
+            <button type="button" data-sc="append">Add these words</button>
+            <button type="button" data-sc="replace">Replace track</button>
+            <button type="button" data-sc="ignore">Keep editing</button>
+          </div>
+        </div>
+        <label>Selected cue<select data-sc="list"></select></label>
+        <label>On-screen words<textarea data-sc="words" dir="auto" rows="3" maxlength="1200"></textarea></label>
+        <div class="sc-settings">
+          <label>Start (seconds)<input inputmode="decimal" data-sc="start" maxlength="10" autocomplete="off"></label>
+          <label>End (seconds)<input inputmode="decimal" data-sc="end" maxlength="10" autocomplete="off"></label>
+        </div>
+        <label data-sc="event">Game event name<input data-sc="key" autocomplete="off" maxlength="48" autocapitalize="none" spellcheck="false"></label>
+        <p class="ws-caption" data-sc="pace"></p>
+        <div class="ws-line">
+          <button type="button" data-sc="new">+ Next cue</button>
+          <button type="button" data-sc="delete">Remove</button>
+          <button type="button" data-sc="undo">Undo</button>
+        </div>
+        <p class="sc-warning" data-sc="error" role="alert" hidden></p>
+        <p class="sc-warning" data-sc="file-error" role="alert" hidden></p>
+      </section>
+    </div>
+    <div class="sc-foot">
+      <div class="ws-line">
+        <button type="button" data-sc="save" class="ws-main">Save cues file</button>
+        <button type="button" data-sc="load">Open cues file</button>
+        <input data-sc="pick" type="file" accept=".json,application/json" hidden>
+        <button type="button" data-sc="vtt">WebVTT</button>
+        <button type="button" data-sc="srt">SRT</button>
+        <button type="button" data-sc="studio">Studio captions</button>
+      </div>
+      <div data-sc="copy" hidden>
+        <label>Paste into a film cut under Captions<textarea data-sc="plain" rows="4" readonly></textarea></label>
+        <button type="button" data-sc="clipboard">Copy timestamps and words</button>
+      </div>
+      <p class="ws-caption" data-sc="state" role="status"></p>
+      <p class="ws-caption">Changes stay here until you leave the page. Save a cues file to reopen timing, words, event names and layout. Subtitles carry words and timing only.</p>
+    </div>
+  </dialog>`;
+}
+
+export function filmCuePicker(clips,hash){
+  if(!hash)return '';
+  const length=clips.reduce((total,clip)=>total+clip.end_ms-clip.start_ms,0);
+  return `<details data-film-cues="${length}"><summary>Bring in a screen test</summary>
+    <p class="muted">Open the cues JSON from a workflow. Review the words and timestamps before changing the caption form. Event names and styling stay out of the cut.</p>
+    <label>Screen cues file<input type="file" accept=".json,application/json"></label>
+    <p role="status" data-result></p>
+    <div data-inspect hidden>
+      <label>Proposed captions<textarea rows="6" readonly dir="auto"></textarea></label>
+      <button class="quiet" type="button" data-accept>Use in caption form</button>
+    </div>
+    <button class="quiet" type="button" data-restore hidden>Undo import</button>
+  </details><script type="module" src="/workspace/film-cues.mjs" integrity="${hash}"></script>`;
+}
+
+// Run only in the cut editor, using the same file reader as Screen test.
+export function connectFilmCues({captionText,readTrack,cueFileLimit}){
+  const panel=document.querySelector('[data-film-cues]');
+  const input=panel.querySelector('input'),preview=panel.querySelector('textarea');
+  const editor=panel.closest('#captions').querySelector('textarea[name="cues"]');
+  const inspect=panel.querySelector('[data-inspect]'),restore=panel.querySelector('[data-restore]');
+  const result=panel.querySelector('[data-result]'),accept=panel.querySelector('[data-accept]');
+  const duration=Number(panel.dataset.filmCues);
+  let serial=0,before;
+  const clear=()=>{inspect.hidden=true;preview.value='';};
+  input.onchange=async()=>{
+    const file=input.files[0];
+    const id=++serial;
+    input.value='';
+    result.textContent='';
+    clear();
+    if(!file)return;
+    try{
+      if(file.size>cueFileLimit)throw Error('Choose a cues file up to 96 KB.');
+      const track=readTrack(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()));
+      if(id!==serial)return;
+      const end=track.cues.at(-1).end;
+      const over=duration>0&&end>duration;
+      const note=over?' The cut ends at '+duration/1000+' s. Adjust the cues in Screen test or extend the cut first.':
+        !duration?' Add footage before rendering.':'';
+      preview.value=captionText(track.cues);
+      inspect.hidden=false;
+      accept.disabled=over;
+      result.textContent=track.cues.length+' total · Last cue ends at '+end/1000+' s.'+note+
+        (editor.value?' Importing replaces the text in the form.':'');
+    }catch(error){if(id===serial)result.textContent=error.message;}
+  };
+  accept.onclick=()=>{
+    before=editor.value;
+    editor.value=preview.value;
+    restore.hidden=false;
+    clear();
+    result.textContent='In the form. Check the language and choose Save captions to keep these words.';
+    editor.focus();
+  };
+  restore.onclick=()=>{
+    editor.value=before;
+    restore.hidden=true;
+    result.textContent='Restored the previous caption text in the form.';
+    editor.focus();
+  };
+  editor.addEventListener('input',()=>{
+    if(!restore.hidden){
+      restore.hidden=true;
+      result.textContent='Your form has further edits. Save captions to keep them.';
+    }
+  });
+}

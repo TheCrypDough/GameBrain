@@ -1,30 +1,14 @@
 import { createHash } from 'node:crypto';
 import { required, StudioError } from './studio-fields.mjs';
 
-export const captionTextLimit = 24000;
+import {captionTextLimit, webVtt} from './workspace/caption-text.mjs';
+export {captionText, captionTextLimit, webVtt} from './workspace/caption-text.mjs';
 const cueTiming = /^(\d{2}:\d{2}(?::\d{2})?\.\d{3})[ \t]+-->[ \t]+(\d{2}:\d{2}(?::\d{2})?\.\d{3})$/u;
 
 function cueTime(timestamp) {
   const [seconds, minutes, hours = 0] = timestamp.split(':').reverse().map(Number);
   if (seconds >= 60 || minutes >= 60) throw new StudioError('Use WebVTT timestamps with minutes and seconds below 60.');
   return Math.round((hours * 3600 + minutes * 60 + seconds) * 1000);
-}
-
-function timestamp(milliseconds) {
-  const hours = Math.floor(milliseconds / 3600000);
-  const minutes = Math.floor(milliseconds / 60000) % 60;
-  const seconds = ((milliseconds % 60000) / 1000).toFixed(3).padStart(6, '0');
-  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${seconds}`;
-}
-
-export function captionText(cues) {
-  return cues.map(cue => `${timestamp(cue.start)} --> ${timestamp(cue.end)}\n${cue.text}`).join('\n\n');
-}
-
-export function webVtt(captions) {
-  const cues = captions.cues.map(cue => ({ ...cue,
-    text: cue.text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') }));
-  return `WEBVTT\n\n${captionText(cues)}\n`;
 }
 
 const digestTrack = captions => createHash('sha256').update(webVtt(captions)).digest('hex');
