@@ -36,6 +36,13 @@ const starts={
 };
 const levels=new Set(['quest','voxel','life','shooter','scroll','stealth']);
 
+export function levelDoor(text){
+  const source=formatHints(positivePitch(text));
+  const key=play.find(([match])=>match.test(source))?.[1];
+  if(key==='combat')return ['/encounters','Encounter Studio'];
+  if(levels.has(key))return [key==='scroll'?'/levels':'/levels?genre='+key,starts[key][0].replace(/^Open /u,'')];
+}
+
 // A first experiment is local advice. Keep a requested platform or engine
 // accessible when a genre gives the creator a more useful place to begin.
 export function openingCrew(brief,media){

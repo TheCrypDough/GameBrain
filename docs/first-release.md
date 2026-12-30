@@ -492,7 +492,7 @@ On a saved Film stage performance, open **Make it playable** and choose **Save r
 
 **History** opens earlier versions in a separate tab. Continue from any version. The next save shows where it came from and keeps both versions. Resume from **Film stage → Rehearsals** or from the performance in **Follow this passage**. If a take is held back, check its words, speaker and Library pin. Check the words you want to send and confirm any media again before sharing. Crew discussions, auditions in progress and the playhead stay separate.
 
-Use **Save choices** to transfer a completed direction file. Use **Build** when you want a complete playable edition. Back up the database and managed assets together before opening a working Studio with schema 243. The upgrade adds the private rehearsal table. For rollback use the original backup with its matching app.
+Use **Save choices** to transfer a completed direction file. Use **Build** when you want a complete playable edition. Back up the database and managed assets together before opening a working Studio with schema 244. Upgrading from 242 adds private rehearsals and working titles. Upgrading from 243 adds working titles. For rollback use the original backup with its matching app.
 
 ### Learn while testing a playable film
 
@@ -6602,6 +6602,12 @@ Schema 124 adds versioned launch boards, reusable shots and finished render rece
 ## Studio floor
 
 Choose **Studio floor** in a signed-in Studio or next to the creator on a project. Work in the list and the floor is the same. There are six rooms per floor in the order projects started. Use the project count to search the whole list. A room shows its current work and your marker. Its name opens the room. The specialist below it opens that exact task. The heading in the room opens the project.
+
+### One project, several pieces
+
+On the project home, **Name this project** sets a private working title. Search for it in Studio or open the same name on the floor. Clear it under **Edit working title** to return to the original name. This leaves releases and team instructions unchanged.
+
+A pitch for a book, film and game starts with **Suggested formats**. Choose formats to change the list. Once saved, **Your production** shows the latest plan. Follow the editor beside each piece or open **First steps** to see a suggested crew and a check. **Plan crew** opens a lineup you can edit. The editor and team links for a linked piece work in its own project. Use **Production home** there to come back. Files and private instructions stay where you put them.
 
 - **Crew** shows up to eight tasks, starting with active requests and live deliveries. Past failures remain in the mission record. A paused mission can still have an earlier delivery in flight. **Meet** opens the corresponding specialist when identified. Use **All missions** for the queue and **Canvas** for team conversations.
 - **Play** and **Watch** open the most recent locally attached browser build and video respectively. They may differ from each other and from the newest revision. **Watch here** streams the private movie and any captions on demand. Switching rooms unloads them. The game keeps its existing separate player.

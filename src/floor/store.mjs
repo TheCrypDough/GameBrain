@@ -138,7 +138,8 @@ function read(db, level) {
   if (!Number.isSafeInteger(level) || level < 1 || level > levels) throw new StudioError('Choose an available floor.');
   const offset = (level - 1) * capacity;
   const projects = db.prepare(`SELECT p.id, p.media, p.title, p.created_at AS created,
-      CASE WHEN i.direction IS NULL THEN substr(b.body,1,90) END AS idea
+      CASE WHEN i.direction IS NULL THEN substr(b.body,1,90) END AS idea,
+      (SELECT value FROM studio_working_title WHERE project_id=p.id ORDER BY rowid DESC LIMIT 1) AS working
     FROM project p LEFT JOIN studio_idea i ON i.project_id=p.id
     LEFT JOIN project_brief b ON b.id=i.brief_id AND b.project_id=p.id
     ORDER BY p.rowid LIMIT ? OFFSET ?`).all(capacity, offset);
@@ -159,13 +160,13 @@ function read(db, level) {
       JOIN mission_run r ON r.task_id=t.id WHERE m.project_id=$project
     UNION ALL SELECT unixepoch(max(created_at),'subsec')*1000 FROM production_plan WHERE project_id=$project
   )`);
-  const rooms = projects.map(({ id, media, title, idea, created }, i) => {
+  const rooms = projects.map(({ id, media, title, idea, created, working }, i) => {
     const recent = recentWork(desk,id);
     const work = tasks.all(id, visibleTasks + 1);
     const head = revision.get(id);
     const at = Math.max(Date.parse(created), last.get({ $project:id }).at ?? 0,
       Date.parse(head?.updated) || 0, Date.parse(recent[0]?.saved) || 0);
-    return { id, number:offset+i+1, title:idea || title, idea:Boolean(idea), media, at,
+    return { id, number:offset+i+1, title:working || idea || title, idea:Boolean(idea), media, at,
       revision:head, play:play.get(id), watch:watch.get(id), recent,
       alerts:Object.fromEntries(alerts.all(id).map(row=>[row.kind,row.n])),
       tasks:work.slice(0,visibleTasks).map(task), more:work.length > visibleTasks };

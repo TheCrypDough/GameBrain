@@ -3,6 +3,17 @@ import { choice,required,StudioError } from '../studio-fields.mjs';
 import { firstOutput,formats,keys,limits,maxOutputs,mediaFor,stages,suggestOutputs,verdicts,visionLimit } from './plan.mjs';
 import { packet } from './review.mjs';
 
+// A name chosen for the creator's own Studio never renames a listing,
+// changes a release snapshot or becomes part of a team's instructions.
+export const workingTitleSchema=`
+  CREATE TABLE IF NOT EXISTS studio_working_title (
+    id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES project(id),
+    prior TEXT REFERENCES studio_working_title(id), value TEXT NOT NULL, created_at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS studio_names ON studio_working_title(project_id);
+  PRAGMA user_version=244;
+`;
+
 export const productionSchema=`
   CREATE TABLE IF NOT EXISTS production_plan (
     id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES project(id),
@@ -84,6 +95,30 @@ function item(row){
 const now=()=>new Date().toISOString();
 
 export function productions(db,write,{project,studioIdea,insertProject,activeHold}){
+  function workingTitle(owner){
+    project(owner);
+    return db.prepare('SELECT id,value FROM studio_working_title WHERE project_id=? ORDER BY rowid DESC LIMIT 1')
+      .get(owner)??{id:'',value:''};
+  }
+  function name(owner,fields){
+    shape(fields,['request','prior','title']);
+    const request=id(fields.request),prior=fields.prior===''?null:id(fields.prior);
+    const title=field(fields.title,'working title',120,true);
+    if(/[\p{Cc}\u2028\u2029]/u.test(title))throw new StudioError('Keep the working title on one line.');
+    return write(()=>{
+      const current=workingTitle(owner);
+      const existing=db.prepare('SELECT * FROM studio_working_title WHERE id=?').get(request);
+      if(existing){
+        if(existing.project_id!==owner||existing.prior!==prior||existing.value!==title)
+          throw new StudioError('Reopen the project before naming it again.',409);
+        return current;
+      }
+      if((current.id||null)!==prior)throw new StudioError('The working title changed. Reopen this project before naming it again.',409);
+      if(current.value===title)return current;
+      db.prepare('INSERT INTO studio_working_title VALUES (?,?,?,?,?)').run(request,owner,prior,title,now());
+      return {id:request,value:title};
+    });
+  }
   function start(owner){
     const p=project(owner),idea=studioIdea(owner);
     const vision=idea?.body||p.description;
@@ -188,7 +223,7 @@ export function productions(db,write,{project,studioIdea,insertProject,activeHol
       db.prepare('INSERT INTO production_observation VALUES (?,?,?,?,?)').run(clean.id,key,clean.note,JSON.stringify(evidence),now());
     });
   }
-  return {start,latest,open,history,output,save,separate,origin,record,sources,
+  return {start,latest,open,history,output,save,separate,origin,record,sources,workingTitle,name,
     export(owner,key,includeCreative=false){
       const selected=row(owner,key);
       return packet(item(selected),includeCreative===true?selected.vision:undefined);
