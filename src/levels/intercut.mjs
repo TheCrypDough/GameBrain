@@ -3,7 +3,7 @@ import {StudioError} from '../studio-fields.mjs';
 import {maxCues} from '../game-cinematics.mjs';
 import {webBuildFingerprint} from '../web-build.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
-import {intercutPasses,intercutShapes} from './intercut-roles.mjs';
+import {intercutPasses,intercutShapes,intercutForms} from './intercut-roles.mjs';
 
 function requireCut(test,message='Open the saved cut discussion for this game.',status=409){
   if(!test)throw new StudioError(message,status);
@@ -45,7 +45,8 @@ export function cutChoices(details){
       const {role,contribution}=task;
       if(!contribution||contribution.shape!==intercutShapes[role])return [];
       const {moment,reason}=contribution.fields;
-      return [{name:findSpecialist(role).name,moment,reason,task:task.id,stamp:draftStamp(task)}];
+      const [field,craft]=intercutForms[contribution.shape][2];
+      return [{name:findSpecialist(role).name,moment,reason,craft,detail:contribution.fields[field],task:task.id,stamp:draftStamp(task)}];
     })
   })).filter(group=>group.voices.length);
   return {id:entry.id,version:entry.version,revision,options,replies,brief:entry.plan.brief};

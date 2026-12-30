@@ -33,12 +33,39 @@ export function intercutForm(settings,e,clipOptions,clipPreview){
   </details>`;
 }
 
+const matchNames={both:'A and B',first:'Saved game and A',second:'Saved game and B'};
+
+function pairPanel(base,view,e){
+  const desk=view.desk;
+  if(!desk)return '';
+  const {pairs,available,game,full,busy}=desk;
+  const saved=Object.entries(pairs).map(([mode,pair])=>{
+    const pick={baseline:mode==='both'?'A':'Saved game',candidate:mode==='first'?'A':'B',equivalent:'Equivalent',inconclusive:'Needs another check'};
+    return `<div class="ws-cut-pick"><a href="${base}/comparisons/${pair.id}">Play ${matchNames[mode]} →</a>
+      ${pair.verdict?`<p><strong>Your verdict · ${pick[pair.verdict]}</strong> ${e(pair.observations??'')}</p>`:''}</div>`;
+  }).join('');
+  return `<div class="ws-match" id="play-moments">
+    <h2>Compare in play</h2>
+    ${saved}
+    ${available.length?`<form method="post" action="${base}/revisions/${view.revision}/cinematics">
+      <input type="hidden" name="intent" value="play-moments">
+      <input type="hidden" name="workflow" value="${view.id}">
+      <input type="hidden" name="snapshot" value="${game}">
+      <label>Which versions?<select name="mode">${available.map(key=>`<option value="${key}">${matchNames[key]}</option>`).join('')}</select></label>
+      <button class="action">Make playable comparison</button>
+    </form>
+    <p>Try each route before deciding. Studio saves private versions for new placements and reuses them next time. Your saved game stays as it is.</p>`:''}
+    ${full?'<p>All twelve events have a film. Edit one version to free a moment.</p>':busy.length?`<p>${busy.join(' and ')} already ${busy.length===1?'has':'have'} a clip. Open the moment above to review a replacement.</p>`:''}
+  </div>`;
+}
+
 function responses(view,e,canCorrect){
   if(!view.replies.length)return '';
   return view.replies.map(({voices},index)=>`<details${index===0?' open':''}>
     <summary>${index===0?'Latest recommendations':'Earlier recommendations'} · ${voices.length}</summary>
     <p class="ws-cut-tally">${[...choices,'Neither'].map(k=>k+' · '+voices.filter(v=>v.moment===k).length).join(' ')}</p>
     ${voices.map(v=>`<p><strong>${e(v.name)} · ${e(v.moment)}</strong><br>${e(v.reason)}
+      ${v.detail?`<br><strong>${e(v.craft)}</strong> · ${e(v.detail)}`:''}
       ${canCorrect?`<button type="button" class="quiet ws-cut-reply" data-correct-task="${v.task}" data-correct-stamp="${v.stamp}" data-correct-author="${e(v.name)}" data-correct-quote="${e(v.reason)}">Question this assumption</button>`:''}</p>`).join('')}
     </details>`).join('');
 }
@@ -49,6 +76,7 @@ export function intercutPanel(base,view,e,canCorrect=false){
     <strong>Where would you give up control?</strong>
     <p>Try either moment in the editor or keep playing without a new scene. The choice is yours.</p>
     <div class="ws-cut-choices">${choices.map(k=>`<a data-cut-try="${k}" href="${target(base,view,k)}"><strong>${k}</strong> ${e(view.options[k].label)} →</a>`).join('')}</div>
+    ${pairPanel(base,view,e)}
     ${view.replies.length?'<p class="ws-caption">The crew worked from the description and event labels. Check their assumptions against the video.</p>':''}
     ${view.replies.length?`<p class="ws-cut-basis" dir="auto">${e(view.brief)}</p>`:''}
     ${responses(view,e,canCorrect)}

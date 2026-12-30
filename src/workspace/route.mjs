@@ -14,6 +14,7 @@ import {draftStep,lineupView} from './lineup-route.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {cutChoices} from '../levels/intercut.mjs';
+import {placementDesk} from '../levels/compare-cuts.mjs';
 import {sourceParts,selectedParts,sourceKey} from './handoff.mjs';
 import {downloadKit} from './dialogue-export.mjs';
 import {teamLimits} from './producer-store.mjs';
@@ -317,6 +318,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const lineup=step??(details?book.lineups.locate(p,section):null);
     const recent=!details&&!step&&!solo?book.lineups.history(p).items[0]:null;
     const intercut=details&&!action?cutChoices(details):null;
+    if(intercut)intercut.desk=placementDesk(store,p,details.entry);
     const visitTeam=details?.entry.plan.key==='companion'&&!action?store.visits.desk(p,section):null;
     const hasPlayReplay=!!(details&&!action&&book.playReviews.has(details.entry.id));
     const study=details&&!action&&!hasPlayReplay?details.entry:null;

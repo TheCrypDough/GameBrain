@@ -7,6 +7,7 @@ import { releaseExperiment } from './release-experiment.mjs';
 import { moveCheck, moveText, readMove } from './cue-moves.js';
 import { createFirstPlayStore } from './first-play.mjs';
 import { createImpressions } from './first-impressions.mjs';
+import {placementComparisons} from './levels/moment-store.mjs';
 import { createImpressionEdits } from './impression-edits.mjs';
 
 export const comparisonSchema = `
@@ -131,7 +132,7 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
   const impressions = createImpressions(db, write, get, cuePair);
   const edits = createImpressionEdits(db, write, get, impressions.review, cuePair, insertRevision);
   return {
-    get, edits,
+    get, edits, placements:placementComparisons(db,write,insertRevision),
     checkPreference(projectId, id, revisionId) {
       const preferred = preferredRevision(get(projectId, id));
       if (!preferred || preferred !== revisionId) {

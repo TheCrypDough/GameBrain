@@ -88,7 +88,7 @@ async function studio(t, playable = false, model, screeningClock, withQa = false
   await once(server, 'listening');
   const origin = 'http://127.0.0.1:' + server.address().port;
   let cookie = '';
-  const send = (path, fields) => fetch(origin + path, { redirect: 'manual', headers: { Cookie: cookie, Origin: origin },
+  const send = (path, fields, headers={}) => fetch(origin + path, { redirect: 'manual', headers: { Cookie: cookie, Origin: origin,...headers },
     ...(fields && { method: 'POST', body: new URLSearchParams(fields) }) });
   cookie = (await send('/studio/sign-in', { key })).headers.get('set-cookie').split(';')[0];
   async function post(path, fields) {
@@ -545,6 +545,117 @@ async function levelMovie(t,playable){
   const cut=(await post(route(id),fields)).split('=').at(-1);
   return {...c,data,id,cut,path:base+'/revisions/'+cut+'/play/export?format=html'};
 }
+
+async function placementRoom(t,playable=false){
+  const c=await levelMovie(t,playable);
+  const {route,post,id,get,clip0}=c;
+  const start=async (game=id,a='maker',b='envoy')=>{
+    const snapshot=webBuildFingerprint(get(game));
+    const url=await post(route(game),{intent:'intercut',requestId:randomUUID(),snapshot,video:clip0,a,b,
+      description:'At the dock, the captain douses the last lamp.'});
+    const workflow=url.split('/').at(-1);
+    const fields={intent:'play-moments',mode:'both',workflow,snapshot};
+    return {url,fields};
+  };
+  return {...c,...await start(),start};
+}
+
+test('the film crew keeps two private placements across three comparisons and a failed second save',async t=>{
+  const {send,store,project,other,post,get,route,id,cut,fields,url,builds,webBuilds,clip0,start}=await placementRoom(t);
+  const original=get(id),path=route(id);
+  const before=(await readdir(builds)).sort();
+  assert.equal((await send(path.replace(project,other),fields)).status,404);
+  assert.equal((await send(route(cut),fields)).status,409);
+  for(const change of [{extra:'a'},{mode:'A'},{snapshot:'yesterday'},{mode:'constructor'}])
+    assert.equal((await send(path,{...fields,...change})).status,409);
+  const pin=store.library.videoSource(project,clip0);
+  const save=webBuilds.assemble;
+  let count=0;
+  webBuilds.assemble=async (...args)=>{
+    if(++count===2)store.library.unpin(project,clip0);
+    return save(...args);
+  };
+  try{
+    const failed=await send(path,fields);
+    assert.ok(failed.status>=400);
+    assert.equal(count,2);
+    assert.deepEqual((await readdir(builds)).sort(),before);
+    assert.equal(store.comparisons.list(project).rows.length,0);
+  }finally{webBuilds.assemble=save;}
+  store.library.pin(project,pin.asset_id,clip0);
+  const first=await post(path,{...fields,mode:'first'});
+  const twice=await post(path,fields);
+  const second=await post(path,{...fields,mode:'second'});
+  const comparison=link=>store.comparisons.get(project,link.split('/').at(-1));
+  const a=comparison(first),b=comparison(second),ab=comparison(twice);
+  assert.equal(a.baseline_id,id);
+  assert.equal(b.baseline_id,id);
+  assert.equal(a.candidate_id,ab.baseline_id);
+  assert.equal(b.candidate_id,ab.candidate_id);
+  assert.equal((await readdir(builds)).length,before.length+2);
+  assert.deepEqual(get(id),original);
+  for(const [version,moment,event] of [[ab.baseline_id,'A','maker'],[ab.candidate_id,'B','envoy']]){
+    const {cinematic}=get(version);
+    assert.equal(cinematic.cues.length,1);
+    assert.equal(cinematic.cues[0].event,event);
+    assert.equal(cinematic.cues[0].versionId,clip0);
+    assert.equal(cinematic.placement.workflow,fields.workflow);
+    assert.equal(cinematic.placement.moment,moment);
+  }
+  assert.ok((await (await send(twice)).text()).includes(url+'#play-moments'));
+  const inline=await send(twice,{verdict:'candidate',observations:'The earlier cut <hid> the lamp.',evidence:'none'},
+    {'x-comparison-review':ab.id});
+  assert.equal(inline.status,200);
+  assert.match((await inline.json()).decision,/Prefer Moment B/);
+  assert.equal(await post(path,fields),twice);
+  const room=await (await send(url)).text();
+  assert.ok(room.includes('Your verdict · B'));
+  assert.ok(room.includes('The earlier cut &lt;hid&gt; the lamp.'));
+  for(const link of [first,twice,second])assert.ok(room.includes(link));
+  const busy=await start(cut,'maker','accept');
+  assert.equal((await send(route(cut),busy.fields)).status,409);
+  const addition=await post(route(cut),{...busy.fields,mode:'second'});
+  const later=comparison(addition);
+  assert.equal(later.baseline_id,cut);
+  assert.deepEqual(get(later.candidate_id).cinematic.cues.slice(0,2),get(cut).cinematic.cues);
+  assert.equal(get(later.candidate_id).cinematic.cues[2].event,'accept');
+});
+
+test('play both placements from a crew discussion and return with the actual verdict',live,async t=>{
+  const {url,open,id,store,project,base}=await placementRoom(t,true);
+  const {page}=await open(id,true,['--enable-unsafe-swiftshader']);
+  const document=new URL(url,page.url());
+  await page.goto(document.href);
+  const desk=page.locator('#play-moments');
+  await desk.waitFor();
+  assert.equal(await page.evaluate(()=>window.innerWidth>=window.document.documentElement.scrollWidth),true);
+  await desk.getByRole('button',{name:'Make playable comparison'}).tap();
+  await page.waitForURL('**/comparisons/*');
+  const pair=page.url().split('/').at(-1);
+  await page.locator('#play-0 iframe').waitFor();
+  await page.locator('#play-1 iframe').waitFor();
+  assert.equal(await page.locator('#comparison-verdict option[value=baseline]').textContent(),'Prefer Moment A');
+  assert.equal(new URL(page.url()).pathname,base+'/comparisons/'+pair);
+  for(const [i,role] of ['maker','envoy'].entries()){
+    const frame=page.frameLocator('iframe.web-player').nth(i);
+    await frame.locator('[data-q-action='+role+']').tap();
+    const film=frame.locator('#gb-cinematic[data-gb-event="'+role+'"]');
+    await film.waitFor();
+    await film.locator('video').evaluate(v=>v.play());
+    if(!i)await film.locator('#gb-skip').tap();
+    await film.waitFor({state:'detached'});
+    await frame.locator('[data-q-action="accept"]').waitFor();
+  }
+  const decision=page.locator('#comparison-verdict');
+  await decision.locator('[name=verdict]').selectOption('baseline');
+  await decision.locator('[name=observations]').fill('I knew to accept the offer.');
+  await decision.getByRole('button',{name:'Record verdict'}).tap();
+  await decision.locator('[name=verdict]').waitFor({state:'detached'});
+  assert.equal(store.comparisons.get(project,pair).verdict,'baseline');
+  await page.locator('a[href="'+url+'#play-moments"]').tap();
+  await desk.getByText('Your verdict · A').waitFor();
+  assert.ok((await desk.innerText()).includes('I knew to accept the offer.'));
+});
 
 test('a cut discussion binds two events to one saved game and scene, with the player in control',async t=>{
   const {store,project,other,send,route,get,id,cut,bad,clip0,post,pin,root}=await levelMovie(t,false);
