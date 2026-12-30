@@ -144,9 +144,12 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels,takes
     return {saved,crew,data:saved?.data??kind.initial,history:page(p)};
   }
   function original(p,revision){
-    return !!db.prepare(`SELECT 1 FROM level_build b JOIN level_take t ON t.id=b.take
+    return !!sourceTake(p,revision);
+  }
+  function sourceTake(p,revision){
+    return db.prepare(`SELECT t.id FROM level_build b JOIN level_take t ON t.id=b.take
       JOIN revision r ON r.id=b.revision_id WHERE t.project_id=? AND r.project_id=t.project_id AND b.revision_id=?`)
-      .get(p,revision);
+      .get(p,revision)?.id??null;
   }
   function built(p,id){
     return db.prepare(`SELECT b.revision_id FROM level_build b JOIN level_take t ON t.id=b.take
@@ -174,5 +177,5 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels,takes
       return revision;
     });
   }
-  return {recent,page,open,save,view,built,original,build,cuts,stories};
+  return {recent,page,open,save,view,built,original,sourceTake,build,cuts,stories};
 }

@@ -84,19 +84,25 @@ function splitPage(original,html,code){
   return [once(tight,"; media-src 'self';","; media-src blob:;"),body];
 }
 
-export async function downloadLevelMovie(response,store,project,build,webBuilds,check){
+export async function verifiedLevelMovie(store,project,build,webBuilds){
   if(!canCarryLevel(store,project,build))throw invalid();
   const original=store.revisionWebBuild(project,build.cinematic.revisionId).build;
   if(webBuildFingerprint(original)!==build.cinematic.fingerprint)throw invalid();
   const clips=mediaFiles(build);
   await webBuilds.verify(build);
   const code=localPlayer(await read(webBuilds,build,player,256*1024));
-  const [start,end]=splitPage(original,await read(webBuilds,build,'index.html',12*1024*1024),code);
+  const html=await read(webBuilds,build,'index.html',12*1024*1024);
+  const [start,end]=splitPage(original,html,code);
   async function* page(){
     yield start;
     for(const clip of clips)yield* embed(clip,webBuilds.archiveChunks(build,clip));
     yield `<script>${code}</script>${end}`;
   }
+  return {clips,html,page};
+}
+
+export async function downloadLevelMovie(response,store,project,build,webBuilds,check){
+  const {page}=await verifiedLevelMovie(store,project,build,webBuilds);
   check();
   return sendMovie(response,build,page());
 }

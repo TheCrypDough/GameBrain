@@ -199,6 +199,7 @@ import { createFilmPrinter,filmBrowser } from './film-print/printer.mjs';
 import {downloadMovie} from './portable-film.mjs';
 import {canCompareMoments,planIntercut,tryIntercut,creditIntercut} from './levels/intercut.mjs';
 import {canCarryLevel,downloadLevelMovie} from './levels/movie.mjs';
+import {createLevelFilmExport} from './levels/screening-kit.mjs';
 import {downloadEnding,storyPrint} from './story-lab/ending-movie.mjs';
 import { createSheetWorker } from './frames/render.mjs';
 import { createTour } from './first-session.mjs';
@@ -1276,6 +1277,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   if (tour && missionDispatch) throw new Error('Use the tour with automatic missions held.');
   const serveAudition=auditionDesk();
   const cutExporter=layoutExporter??createLayoutExporter({});
+  const levelFilmExport = webBuilds && libraryFiles && environmentScratchRoot &&
+    createLevelFilmExport({store,webBuilds,libraryFiles,scratchRoot:environmentScratchRoot});
   const firstVisit = tour && createTour({ store, libraryFiles, webBuilds, sheetWorker, recordingEditor, filmPrinter, layoutExporter, scratchRoot: environmentScratchRoot });
   let packingIcons = false;
   const expectedKey = digest(accessKey);
@@ -2964,6 +2967,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const rehearsal = source.kind === 'custom' ? `; frame-src ${origin}/screen-assets/; connect-src 'self'` : '';
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; media-src 'self'" + rehearsal);
             return page(response, cinematicPage(project, { revisionId, label, currentId, current, previous, source, checkedEvent, eventReport, retryExit,
+              nativeFilm:levelFilmExport && current.build.cinematic?.kind==='level' && store.levels.original(projectId,current.build.cinematic.revisionId),
               carry:canCarryLevel(store,projectId,current.build),canCompare:canCompareMoments(discussion),trial,
               exitCheck: check && { ...check.cinematicReturn, id: check.id },
               guest: url.searchParams.has('response') && store.returnFeedback.get(check, url.searchParams.get('response')),
@@ -4391,6 +4395,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           response.setHeader('Content-Type', plan.shots ? 'application/json' : 'model/gltf+json');
           response.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
           return response.end(JSON.stringify(plan));
+        }
+        if (studioPlay?.[3] === 'export' && url.searchParams.get('format') === 'godot-film') {
+          const [, projectId, revisionId] = studioPlay;
+          back = `/studio/projects/${projectId}/revisions/${revisionId}/cinematics`;
+          if (method !== 'POST') throw new StudioError('Download from a saved game and film.', 405);
+          if (!levelFilmExport) throw new StudioError('Configure the Studio Library and render folder to export this project.', 409);
+          await formData(request, 128, []);
+          return await levelFilmExport(response,projectId,revisionId,()=>{
+            if (sessions.find(origin,request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before exporting.',401);
+          });
         }
         if (method === 'GET' && studioPlay && webBuilds) {
           const [, projectId, revisionId, operation] = studioPlay;

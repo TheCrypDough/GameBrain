@@ -57,6 +57,7 @@ func button(parent: Node, caption_text: String, key: String, accent := false) ->
     muted.bg_color = Color("#202f30")
     item.add_theme_stylebox_override("disabled",muted)
     item.add_theme_color_override("font_color",Color("#172623") if accent else INK)
+    item.add_theme_color_override("font_focus_color",Color("#172623") if accent else INK)
     var hover := style.duplicate()
     hover.bg_color = Color("#58746a")
     item.add_theme_stylebox_override("hover",hover)
@@ -131,6 +132,10 @@ func play_opening() -> void:
     var rules = host.rules
     if cut_active or not rules.d.has("interlude") or not rules.actions().has("first"):
         return
+    if host.screen("arrive-tower"):
+        var skipped: bool = await host.sounds.cinema.returned
+        after_film(skipped)
+        return
     cut_active = true
     cut_paused = false
     cut_seconds = 0.0
@@ -189,6 +194,9 @@ func end_opening(skipped: bool) -> void:
         tag.visible = true
     for key in keys:
         keys[key].disabled = false
+    after_film(skipped)
+
+func after_film(skipped: bool) -> void:
     display(skipped)
     host.landed()
     for child in story.get_children():

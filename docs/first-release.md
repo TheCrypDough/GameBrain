@@ -380,7 +380,11 @@ Pick a moment. An RPG set still at a recognizable street position can suggest a 
 
 To get advice first, open **Where should the scene play?** The film and the first moment are selected when supported. Pick a second option and describe what happens on screen. Only the event labels and your description go to the team. Save changes separately before starting a discussion.
 
-Use **Save and play** to create a private version. Try watching and skipping. **Download game and film** packs the game and rendered video into one offline HTML file. The editable Godot kit stays separate.
+Use **Save and play** to create a private version. Try watching and skipping. **Download game and film** packs the game and rendered video into one offline HTML file. To take a saved Level Studio cut into your editor, choose **Download game and film for Godot**. The ZIP contains that same offline game and a separate editable desktop project. The plain **Web + Godot project** on the level page still exports the game before the cut.
+
+Open `godot/project.godot` in Godot 4 with Theora support. Run the game and reach the action you chose. The game waits for the film. Press **P** to pause or resume, **M** to mute the film and its return sound, **C** for captions or **Escape** to skip one clip. Multiple moments on one turn play in order. In an RPG a film at the decision replaces the map opening. Skip and Replay keep the clue and leave the choice open. The player can return to earlier locations and screen eligible moments again. A saved comparison carries its own marker or captioned sound.
+
+The Studio host needs FFmpeg with Theora and Vorbis, ffprobe and its render folder. Allow up to five minutes of distinct clips, 96 MiB for the original game with footage and 256 MiB for converted video. For Godot, Studio creates local copies up to 1280 × 720 and 30 fps with the first audio track if supplied. Edit the `films` list in `godot/course.json` and replace numbered OGV files to try different timings. Captions use milliseconds. Each converted file must decode cleanly. Studio retries a damaged video with independent frames, which may take more space. The browser file keeps the original clips. Check both versions on the target device. Confirm permission to distribute the media and provide credits.
 
 #### Explore the quest in 3D
 

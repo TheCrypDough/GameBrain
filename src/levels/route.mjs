@@ -38,6 +38,18 @@ function startingActions(drawing,move,rest){
   return {...actor,idle:takeKey(photo.id,photo.key,Number(rest)),[move]:drawing};
 }
 
+function levelArt(store,p,saved,libraryFiles){
+  return saved.genre==='quest'?travelerArt(store.actors,p,saved.questCast):
+    gameArt(store,p,saved.actor,libraryFiles);
+}
+
+export async function readyCourse(store,p,id,libraryFiles,check){
+  const take=store.levels.open(p,id);
+  const art=await levelArt(store,p,take,libraryFiles);
+  const sounds=await gameSounds(store,p,take,libraryFiles,check);
+  return {...take,art,sounds};
+}
+
 export async function serveLevel([,p,id,action,before],tools){
   const {request,response,store,query,page,render,reply,formData,check}=tools;
   const project=store.project(p),book=store.levels,workflow=query.get('from');
@@ -77,17 +89,14 @@ export async function serveLevel([,p,id,action,before],tools){
     return reply(response,{id:entry.id,version:entry.version},201);
   }
   if(action==='scenery.glb'||action==='set')return levelModel(p,id,action,tools);
-  const levelArt=saved=>saved.genre==='quest'?travelerArt(store.actors,p,saved.questCast):
-    gameArt(store,p,saved.actor,tools.libraryFiles);
   if(action==='course.zip'){
     if(request.method!=='GET')throw new StudioError('Download the kit from a saved level.',405);
-    const take=book.open(p,id);
-    const art=await levelArt(take);
-    const sounds=await gameSounds(store,p,take,tools.libraryFiles,check);
-    return downloadCourse(response,{...take,art,sounds},await platformHTML(take.data,art,sounds,take.playHints,take.color),check);
+    const take=await readyCourse(store,p,id,tools.libraryFiles,check);
+    const {art,sounds}=take;
+    return downloadCourse(response,take,await platformHTML(take.data,art,sounds,take.playHints,take.color),check);
   }
   if(action)return releaseGame(p,id,action,tools,{game:async saved=>platformHTML(saved.data,
-    await levelArt(saved),await gameSounds(store,p,saved,tools.libraryFiles,check),saved.playHints,saved.color),book,filename:'GameBrain-level.html'});
+    await levelArt(store,p,saved,tools.libraryFiles),await gameSounds(store,p,saved,tools.libraryFiles,check),saved.playHints,saved.color),book,filename:'GameBrain-level.html'});
   if(request.method==='GET'){
     if(before)return reply(response,book.page(p,Number(before)));
     const start=planned?fromPiece(store,p,query.get('piece'),'levels',genre):

@@ -10,6 +10,7 @@ var active := {}
 var channel_order: Array[String] = []
 var notice := Label.new()
 var timeout := Timer.new()
+var cinema
 var tips := {}
 var hints_on := true
 var hint: Label
@@ -47,6 +48,9 @@ func _ready() -> void:
     var host = get_parent()
     var profile: Dictionary = host.data if kind in ["scroll","stealth"] else host.profile
     notice.hide()
+    if profile.has("films"):
+        cinema = load("res://Cutscenes.gd").new(profile.films)
+        add_child(cinema)
     for row in profile.get("playHints", []):
         tips[row.event] = row
     if not tips.is_empty():
@@ -141,6 +145,8 @@ func _input(event: InputEvent) -> void:
     announce("J  Action sounds %s     K  Captions %s" % ["on" if enabled else "off","on" if captions else "off"],1.7)
 
 func silence() -> void:
+    if cinema:
+        cinema.clear_cue()
     if not tips.is_empty():
         hint.hide()
         hint_timer.stop()
@@ -266,3 +272,30 @@ func finish(r) -> void:
         events.append("won")
     if not events.is_empty():
         fire(events)
+        if cinema:
+            cinema.screen(moments(r,events))
+
+# Film introductions and repeatable sounds have different boundaries.
+# Preserve the browser order when more than one event lands together.
+func moments(r, events: Array) -> Array:
+    if kind in ["life","voxel"]:
+        return events
+    var cuts := []
+    match kind:
+        "scroll":
+            if before.picked == 0 and not r.stars.is_empty():
+                cuts.append("star")
+        "stealth":
+            if before.picked == 0 and not r.keys.is_empty():
+                cuts.append("key")
+            if before.alerts == 0 and r.alerts > 0:
+                cuts.append("alert")
+        "shooter":
+            if before.shots == 0 and r.shots > 0:
+                cuts.append("pulse")
+            if before.lit == 0 and not r.lit.is_empty():
+                cuts.append("light")
+    for event in ["checkpoint","retry","caught","ready","won"]:
+        if event in events:
+            cuts.append(event)
+    return cuts

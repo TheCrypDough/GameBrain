@@ -27,7 +27,7 @@ func _ready() -> void:
     profile = JSON.parse_string(FileAccess.get_file_as_string("res://course.json"))
     if profile.has("levelColors"):
         add_child(load("res://LevelColors.gd").new(profile.levelColors))
-    if profile.has("sounds") or profile.has("playHints"):
+    if profile.has("sounds") or profile.has("playHints") or profile.has("films"):
         sounds = load("res://ActionSounds.gd").new()
         sounds.kind = "shooter"
         add_child(sounds)
@@ -133,6 +133,8 @@ func _physics_process(_delta: float) -> void:
     rules.step(turn, tilt if invert else -tilt, axis_pair(KEY_W, KEY_S, -move.y), axis_pair(KEY_D, KEY_A, move.x), fire, steady)
     if sounds:
         sounds.finish(rules)
+        if sounds.cinema and sounds.cinema.playing:
+            pressing = false
     drag = Vector2.ZERO
     pulse = false
     if rules.won:
