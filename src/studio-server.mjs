@@ -436,6 +436,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./harbor/player.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./production/openings.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./production/editor.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./production/audience.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./frames/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./light-table/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./sound-edit/editor.css', import.meta.url), 'utf8') + '\n' +
@@ -565,7 +566,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   ...['client','plan','field','map','view','player','festival','unpack','music'].map(file=>'scout/'+file+'.mjs'),
   ...streetModules.map(file=>'street/'+file), 'street/client.mjs',
   ...playerModules.map(file=>'harbor/'+file), 'harbor/client.mjs',
-  'production/editor.js','production/plan.mjs',
+  'production/editor.js','production/plan.mjs','production/audience.js',
   'frames/editor.js','frames/spec.mjs','frames/stage.js','frames/key.mjs',
   'light-table/editor.mjs','light-table/view.mjs','light-table/pictures.mjs','light-table/file.mjs','light-table/sequence.mjs',
   'light-table/directions.mjs','light-table/spacing.mjs',
@@ -8276,6 +8277,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const announcement = store.announcements.campaignReport(projectId);
             return page(response, marketingPage(marketing.details(projectId, url.searchParams.get('revision')), sourceTask ? marketing.source(projectId, sourceTask) : null,
               { scope: store.missions.scope(projectId), launchRevision: url.searchParams.get('revision'), audiencePlan,
+                audienceDraft:store.production.audience.origin(projectId),
                 teaserKits: store.teaserKits.list(projectId, url.searchParams.get('revision')),
                 campaignLinks: store.audience.campaignLinks(projectId),
                 announcementCampaigns: announcement.active ? announcement.links : [] }));

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import {campaignText,currentCampaign,replaceCampaign} from './campaign-brief.mjs';
 import { createInvitationResponses } from './invitation-responses.mjs';
 import { createInvitations } from './launch-invitation.mjs';
 import { activeHold } from './moderation-store.mjs';
@@ -151,7 +152,7 @@ function assetFields(input) {
 export function createMarketingStore(db, write, project, revision, browserQa, releaseCovers, launchDestinations, workbench, teaserKits) {
   const invitations = createInvitations(db, write, teaserKits, assetFields, insertCopy);
   function brief(projectId) {
-    return db.prepare('SELECT audience, positioning, goal, version FROM campaign_brief WHERE project_id = ?').get(projectId);
+    return currentCampaign(db,projectId);
   }
 
   function source(projectId, taskId) {
@@ -375,17 +376,11 @@ export function createMarketingStore(db, write, project, revision, browserQa, re
       };
     },
     saveBrief(projectId, input) {
-      const values = [required(input.audience, 'Audience', 360), required(input.positioning, 'Positioning', 600),
-        required(input.goal, 'Campaign goal', 360)];
+      const text=campaignText(input);
       return write(() => {
         project(projectId);
         const retest = workbench.releaseSource(projectId, input.revisionId, input);
-        checkVersion(brief(projectId)?.version ?? 0, input.version, 'campaign brief');
-        db.prepare(`
-          INSERT INTO campaign_brief (project_id, audience, positioning, goal, version) VALUES (?, ?, ?, ?, 1)
-          ON CONFLICT(project_id) DO UPDATE SET audience = excluded.audience, positioning = excluded.positioning,
-          goal = excluded.goal, version = campaign_brief.version + 1
-        `).run(projectId, ...values);
+        replaceCampaign(db,projectId,input.version,text);
         return retest;
       });
     },

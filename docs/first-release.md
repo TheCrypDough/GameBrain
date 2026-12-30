@@ -6756,6 +6756,16 @@ Schema 124 adds versioned launch boards, reusable shots and finished render rece
 
 Choose **Studio floor** in a signed-in Studio or next to the creator on a project. Work in the list and the floor is the same. There are six rooms per floor in the order projects started. Use the project count to search the whole list. A room shows its current work and your marker. Its name opens the room. The specialist below it opens that exact task. The heading in the room opens the project.
 
+### First audience
+
+From a piece in **Production plan**, choose **First audience** before the first build, screening or chapter. Try either starting angle, start blank, or edit an earlier pitch. Choose one person to reach, one thing you could show them and one way to tell whether it mattered. These are hypotheses. The starting angles work offline.
+
+**Save private draft** keeps an alternate in the production. Select **Saved drafts** to revisit older ones. When a new plan continues this piece, you can open its earlier drafts and save a new one on the current plan. Other pieces keep their own history.
+
+**Campaign brief** compares your selection with the campaign for the named project. **Use Draft** or **Replace active brief** deliberately transfers the three saved answers. If several pieces use the same project they share its one active campaign. A linked project has a separate campaign. Follow the source link in **Marketing** to reopen a transferred pitch. Where a previous brief exists, restore it from the active draft while it is still current. Stale pages cannot overwrite a newer campaign. Saving and switching do not start a mission, post material or contact anyone.
+
+Back up your Studio before upgrading. Schema 249 stores the private drafts and campaign switches. Reopen a pre-upgrade backup with its matching client if you need to roll back.
+
 ### Compare a retest
 
 Open a result in the current plan’s test log. Choose **Repeat this test** or **Try in a retest** under a specialist’s reply. The report shows the earlier observation and the suggestion you chose. Use the same milestone and enter a fresh result, setting and source. No one else can decide the new outcome for you.
@@ -6776,7 +6786,7 @@ On the project home, **Name this project** sets a private working title. Search 
 
 A pitch for a book, film and game starts with **Suggested formats**. Choose formats to change the list. Once saved, **Your production** shows the latest plan. Follow the editor beside each piece or open **First steps** to see a suggested crew and a check. **Plan crew** opens a lineup you can edit. The editor and team links for a linked piece work in its own project. Use **Production home** there to come back. Files and private instructions stay where you put them.
 
-The next link beside a saved piece opens one of six milestones. A reader can check a page proof. A player can try reconnecting. A viewer can watch, skip and regain control of a playable film. You can pick any milestone and open **Plan marketing** from day one. Editors, marketing and revision review open in the project that owns the piece.
+The next link beside a saved piece opens one of six milestones. A reader can check a page proof. A player can try reconnecting. A viewer can watch, skip and regain control of a playable film. You can pick any milestone and open **First audience** or **Marketing** from day one. Editors, marketing and revision review open in the project that owns the piece.
 
 Each plan version keeps the latest result for each milestone in view. **Revisit** and **Resume** point to the most recent milestone that still needs attention, even when another milestone passed later. Otherwise the guide suggests the first untested milestone. **Record a test** selects that milestone unless you already have a report in progress. Use the test log for the full history, including different devices and versions. A pass records your observation alone. You decide what to approve or publish.
 
