@@ -3,7 +3,7 @@ import {StudioError} from '../studio-fields.mjs';
 import {maxCues} from '../game-cinematics.mjs';
 import {webBuildFingerprint} from '../web-build.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
-import {intercutPasses,intercutShapes,intercutForms} from './intercut-roles.mjs';
+import {intercutPasses,intercutShapes,intercutForms,returnLock,returnFact} from './intercut-roles.mjs';
 
 function requireCut(test,message='Open the saved cut discussion for this game.',status=409){
   if(!test)throw new StudioError(message,status);
@@ -24,6 +24,9 @@ export function planIntercut(context,fields,scenes){
   requireCut(source.events.has(a)&&source.events.has(b)&&a!==b,
     'Choose two different events from this game.',400);
   const note=fields.description?.trim().replace(/\s+/gu,' ');
+  const fact=fields.continuity?.trim().replace(/\s+/gu,' ');
+  requireCut(!fact||fact.length<=120&&fact.isWellFormed()&&!/\p{Cc}/u.test(fact),
+    'Keep the return fact to 120 characters.',400);
   requireCut(note&&note.length<=200&&note.isWellFormed()&&!/\p{Cc}/u.test(note),
     'Describe the scene in 200 characters or fewer.',400);
   const {sha256}=store.library.videoSource(p,video);
@@ -32,7 +35,7 @@ export function planIntercut(context,fields,scenes){
   const brief=`Scene · ${note}\nA · ${options.A.label}\nB · ${options.B.label}`;
   const cut={revision:currentId,game:fields.snapshot,video,sha256,options,
     ...(scene&&{track:scene.captions?.sha256??''})};
-  return store.workflows.planCut(p,requestId,brief,cut,intercutPasses).id;
+  return store.workflows.planCut(p,requestId,brief,cut,intercutPasses,fact?returnLock(fact):undefined).id;
 }
 
 export function cutChoices(details){
@@ -49,7 +52,7 @@ export function cutChoices(details){
       return [{role,name:findSpecialist(role).name,moment,reason,craft,detail:contribution.fields[field],task:task.id,stamp:draftStamp(task)}];
     })
   })).filter(group=>group.voices.length);
-  return {id:entry.id,version:entry.version,revision,options,replies,brief:entry.plan.brief,playback:entry.plan.playback};
+  return {id:entry.id,version:entry.version,revision,options,replies,continuity:returnFact(entry.plan),brief:entry.plan.brief,playback:entry.plan.playback};
 }
 
 export function tryIntercut(context,query){

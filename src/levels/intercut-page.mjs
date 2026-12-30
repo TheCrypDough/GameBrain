@@ -28,7 +28,9 @@ export function intercutForm(settings,e,clipOptions,clipPreview){
       ${clipPreview}
       ${event('A',first)}${event('B',second)}
       <label>What happens in the scene?<textarea rows="3" name="description" maxlength="200" required placeholder="The pilot sees an empty dock. The player should suspect a trap."></textarea></label>
-      <p class="meta">The crew gets your description and both event labels. The video stays here. Save other edits before you leave.</p>
+      <label>What must still be true if the player skips? <small>Optional</small>
+        <input name="continuity" maxlength="120" placeholder="The pilot knows the dock is empty."></label>
+      <p class="meta">The team gets both event labels and what you write here. Your answer sets the continuity fact for review. The video stays here. Save other edits before you leave.</p>
       <button class="quiet">Prepare a crew discussion →</button>
     </form>
   </details>`;
@@ -120,6 +122,8 @@ export function intercutPanel(base,view,e,canCorrect=false){
     <strong>Where would you give up control?</strong>
     <p>Try either moment in the editor or keep playing without a new scene. The choice is yours.</p>
     <div class="ws-cut-choices">${choices.map(k=>`<a data-cut-try="${k}" href="${target(base,view,k)}"><strong>${k}</strong> ${e(view.options[k].label)} →</a>`).join('')}</div>
+    ${view.continuity?`<div class="ws-match"><strong>Keep after watching or skipping</strong>
+      <p dir="auto">${e(view.continuity)}</p><p>Check both returns against this fact. The game rules stay unchanged.</p></div>`:''}
     ${view.playback?playbackPanel(base,view,e):pairPanel(base,view,e)}
     ${view.replies.length?'<p class="ws-caption">The crew worked from your brief. Check their assumptions against the video.</p>':''}
     ${view.replies.length?`<p class="ws-cut-basis" dir="auto">${e(view.brief)}</p>`:''}
@@ -132,6 +136,7 @@ export function tryPanel(base,{trial,previous},e){
   if(!trial)return previous?.placement?`<p><a href="${base}/workspace/${e(previous.placement.workflow)}">Reopen the discussion for moment ${e(previous.placement.moment)}</a></p>`:'';
   const other=trial.moment==='A'?'B':'A';
   return `<article data-cut-trial>
+    ${trial.continuity?`<p><strong>Keep after watching or skipping</strong> · ${e(trial.continuity)}</p>`:''}
     <p><strong>Trying ${trial.moment} · ${e(trial.options[trial.moment].label)}</strong><br>
       ${trial.replacing?'This replaces the video at that event. ':''}Review the selection below. Save to play it as a new private revision.</p>
     <p><a href="${target(base,trial,other)}">Try ${other} instead</a> ·

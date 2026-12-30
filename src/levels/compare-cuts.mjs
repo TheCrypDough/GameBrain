@@ -3,6 +3,7 @@ import {webBuildFingerprint} from '../web-build.mjs';
 import {assembleCinematics,cinematicScenes,maxCues} from '../game-cinematics.mjs';
 import {canCompareMoments,creditIntercut} from './intercut.mjs';
 import {matchups} from './moment-store.mjs';
+import {returnFact} from './intercut-roles.mjs';
 
 const check=(ok,note='Review the placement on the exact game and clip you chose.')=>{
   if(!ok)throw new StudioError(note,409);
@@ -90,5 +91,5 @@ export function placementOrigin(store,p,id,build){
   const key=Object.keys(pairs).find(mode=>pairs[mode].id===id);
   if(!key)return;
   const labels=matchups[key].map(m=>m==='saved'?'Saved game':'Moment '+m);
-  return {workflow:at.workflow,labels};
+  return {workflow:at.workflow,labels,continuity:returnFact(entry.plan)};
 }
