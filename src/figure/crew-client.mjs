@@ -1,4 +1,4 @@
-export function directTeam({root,scope=root,data,saved,offers,refresh,readControl,writeControl,keepOnOpen=[],blockedReason='need moving fabric',usable=()=>true,describe=(_,value)=>String(value)}){
+export function directTeam({root,scope=root,data,saved,offers,refresh,readControl,writeControl,predictions,keepOnOpen=[],blockedReason='need moving fabric',usable=()=>true,describe=(_,value)=>String(value)}){
   const el=name=>(name==='canvas'?root:scope)?.querySelector('[data-ac-'+name+']');
   const panel=el('team');
   if(!panel)return {selected:()=>[],changed(){},dirty:()=>false};
@@ -38,6 +38,7 @@ export function directTeam({root,scope=root,data,saved,offers,refresh,readContro
   function compare(){
     for(const {box,rows,button} of groups){
       const available=applicable(button);
+      predictions?.(box,data,available);
       let different=0,kept=0;
       for(const {input,item,mine} of rows){
         const value=current(item.control);

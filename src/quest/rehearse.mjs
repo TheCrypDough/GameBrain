@@ -43,3 +43,11 @@ export function rehearse(d,hero,outcome,invitation='accept'){
   go(6);press('leave');
   return tape;
 }
+
+// Use the live rules even when a specialist wrote a different prediction.
+// This is also the route rehearsal used by the editor's play shortcut.
+export function routeResult(data,end,hero='maker'){
+  const path=rehearse(data,hero,end,hero==='maker'?'decline':'skip');
+  const paid=path.find(step=>step.key==='claim').after.xp;
+  return {paid,missing:Math.max(0,data.gateXP-paid),turns:path.length};
+}

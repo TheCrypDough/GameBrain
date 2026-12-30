@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID as uuid} from 'node:crypto';
+import {studio} from './fixtures/scene-studio.mjs';
+import {workflowMessage} from '../src/workspace/store.mjs';
+import {levelKind} from '../src/levels/kinds.mjs';
+import {levelBrief,planTeam} from '../src/levels/direction.mjs';
+import {sceneExample} from '../src/story-lab/scene.mjs';
+import {questLines} from '../src/quest/story.mjs';
+
+const create=(data,options={})=>({id:uuid(),previous:null,copied:null,workflow:null,sources:[],data,...options});
+const task=(keep=[])=>({brief:'Give a beginner a way back.',request:uuid(),keep});
+
+test('every level team uses the exact saved settings and can return after a newer version',async t=>{
+  const {p,other,store,send,base}=await studio(t);
+  const {levels,workflows}=store;
+  const url=base.replace('story-lab','levels');
+  for(const genre of ['scroll','stealth','shooter','quest','life','voxel']){
+    const level={...levelKind(genre).initial,title:'A private map name'};
+    const start=levels.save(p,create(level));
+    const {people,observation}=levelBrief(start);
+    assert.ok(people.length>=4&&observation.length>18);
+    assert.ok(people.slice(1).every(r=>r.from.length>0));
+    const fixed=people[0].settings[0];
+    const input=task([fixed.key]);
+    const team=planTeam(store,p,start.id,input);
+    assert.equal(planTeam(store,p,start.id,input).id,team.id);
+    assert.throws(()=>planTeam(store,other,start.id,input));
+    assert.throws(()=>planTeam(store,p,start.id,{...input,brief:'Other question.'}));
+    assert.throws(()=>planTeam(store,p,start.id,task(['title'])));
+    assert.throws(()=>planTeam(store,p,start.id,task([fixed.key,fixed.key])));
+    assert.throws(()=>planTeam(store,p,start.id,{...input,extra:'surprise'}));
+    const {plan}=workflows.open(p,team.id);
+    assert.equal(plan.locks[0].value,fixed.value);
+    assert.equal(plan.levelTake,start.id);
+    assert.equal(plan.sequence.length,people.length);
+    const msg=JSON.stringify(workflowMessage(plan));
+    for(const hidden of [level.title,observation,start.id])assert.ok(!msg.includes(hidden));
+    assert.throws(()=>workflows.save(p,{parent:null,request:uuid(),plan}));
+    assert.throws(()=>levels.view(other,null,team.id));
+    assert.throws(()=>levels.save(p,create(level,{workflow:team.id})));
+    const fresh=levels.save(p,create({...level,title:'Second map'},{previous:start.id}));
+    const old=levels.view(p,null,team.id);
+    assert.equal(old.saved.id,start.id);
+    assert.deepEqual(old.data,level);
+    const landing=await (await send(url+'?from='+team.id)).text();
+    assert.ok(landing.includes('Open latest')&&landing.includes('Team for v1'));
+    assert.equal(landing.match(/data-lv-invite-message/gu)?.length,1);
+    if(['scroll','stealth','shooter'].includes(genre))assert.equal(landing.match(/data-lv-progress/gu)?.length,1);
+    assert.throws(()=>levels.save(p,create(level,{previous:start.id,workflow:team.id})),/newer version/);
+    assert.throws(()=>levels.save(p,create(level,{copied:fresh.id,workflow:team.id})),/this team worked/);
+    const kept=levels.save(p,create(level,{copied:start.id,workflow:team.id}));
+    assert.equal(kept.workflow,team.id);
+    assert.equal(levels.view(p,kept.id,null).saved.id,kept.id);
+    assert.equal(levels.open(p,start.id).latest,fresh.id);
+    const next=levels.save(p,create(level,{previous:kept.id,workflow:team.id}));
+    assert.equal(next.version,2);
+  }
+});
+
+test('a level invitation is private, checks origin and reuses a save only with the same assignments',async t=>{
+  const {p,store,send,base}=await studio(t);
+  const {id}=store.levels.save(p,create(levelKind('scroll').initial));
+  const url=base.replace('story-lab','levels/')+id+'/crew';
+  const input={data:JSON.stringify(task(['pace']))};
+  assert.equal((await send(url,input,false)).status,401);
+  assert.equal((await send(url,input,true,'https://other.invalid')).status,403);
+  assert.equal((await send(url)).status,405);
+  assert.equal((await send(url,{data:'{'})).status,400);
+  assert.equal((await send(url,{data:JSON.stringify(task(['nameA']))})).status,400);
+  assert.equal((await send(url,{data:JSON.stringify(task(Array.from({length:9},(_,i)=>String(i))))})).status,400);
+  const a=await send(url,input);
+  assert.equal(a.status,201);
+  assert.deepEqual(await a.json(),await (await send(url,input)).json());
+});
+
+const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('choose an observation and two authored decisions on a phone and reopen exactly this map',
+  {skip:!browser,timeout:48000},async t=>{
+  const {p,store,save,approve,origin,accessKey,base}=await studio(t);
+  const take=save(sceneExample,null);
+  const level={...levelKind('quest').initial,...questLines(sceneExample),title:'Secret title',tower:'South bridge'};
+  const scenePin={take:take.id,review:approve(take)};
+  const saved=store.levels.save(p,create(level,{scenePin}));
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>app.close());
+  const page=await app.newPage({hasTouch:true,viewport:{width:360,height:800}});
+  page.setDefaultTimeout(7500);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const login=await fetch(origin+'/studio/sign-in',{method:'POST',headers:{origin},body:new URLSearchParams({key:accessKey}),redirect:'manual'});
+  const [name,value]=login.headers.get('set-cookie').split(';')[0].split('=');
+  await page.context().addCookies([{name,value,url:origin}]);
+  const levels=origin+base.replace('story-lab','levels');
+  const lv=k=>page.locator('[data-lv-'+k+']');
+  await page.goto(levels+'/'+saved.id);
+  await lv('invite').locator('summary').first().tap();
+  const keep=k=>lv('keep="'+k+'"');
+  await page.locator('.lv-person summary').filter({hasText:'Quest Writer'}).tap();
+  await keep('first').check();await keep('second').check();
+  assert.equal(await lv('fixed').innerText(),'2 fixed. The rest are open to proposals.');
+  await lv('brief').fill('Keep the promise. Show two different costs.');
+  await lv('include').tap();
+  assert.match(await lv('brief').inputValue(),/6 XP at home/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await lv('prepare').tap();
+  await lv('review-request').waitFor();
+  const path=await lv('review-request').getAttribute('href');
+  const {plan}=store.workflows.open(p,path.split('/').at(-1));
+  assert.equal(plan.levelTake,saved.id);
+  const {question}=workflowMessage(plan);
+  assert.ok(question.includes(level.first)&&question.includes(level.second)&&question.includes('6 XP at home'));
+  for(const hidden of [level.tower,level.title,level.aLine,level.echoA,take.id,saved.id,take.scene.opening])
+    assert.ok(!question.includes(hidden));
+  await page.goto(origin+path);
+  await page.locator('[data-level-return]').first().tap();
+  await page.locator('[data-lv-game]:not([inert])').waitFor();
+  assert.equal(await page.locator('[data-q-field=tower]').inputValue(),level.tower);
+  assert.match(await page.locator('[data-q-origin-label]').innerText(),/night signal/);
+  assert.equal(await lv('name').inputValue(),level.title);
+  assert.equal(store.levels.page(p).rows.length,1);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.deepEqual(errors,[]);
+});

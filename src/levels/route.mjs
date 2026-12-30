@@ -1,3 +1,4 @@
+import {levelBrief,planTeam} from './direction.mjs';
 import {gameSounds,cueChoices} from './sound-cues.mjs';
 import {servePlayer} from './player-route.mjs';
 import {StudioError} from '../studio-fields.mjs';
@@ -50,6 +51,15 @@ export async function serveLevel([,p,id,action,before],tools){
   if(query.size&&(request.method!=='GET'||id||before||
     !movement&&(query.size!==1||!pitch&&workflow===null&&drawing===null&&cast===null&&decision===null&&!['stealth','shooter','life','voxel','quest'].includes(genre))))
     throw new StudioError('Start from a supported level, workflow or saved version.');
+  if(action==='crew'){
+    if(request.method!=='POST')throw new StudioError('Prepare a team from a saved level.',405);
+    const {data}=await formData(request,16384,['data']);
+    let body;
+    try{body=JSON.parse(data);}catch{throw new StudioError('Check the team request.');}
+    check();
+    const entry=planTeam(store,p,id,body);
+    return reply(response,{id:entry.id,version:entry.version},201);
+  }
   if(action==='scenery.glb'||action==='set')return levelModel(p,id,action,tools);
   if(action==='course.zip'){
     if(request.method!=='GET')throw new StudioError('Download the kit from a saved level.',405);
@@ -76,11 +86,13 @@ export async function serveLevel([,p,id,action,before],tools){
     }
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'");
-    view.built=id?book.built(p,id):null;
+    const saved=view.saved?.id;
+    if(saved)view.direction=levelBrief(view.saved);
+    view.built=saved?book.built(p,saved):null;
     view.canBuild=!!tools.webBuilds;
     view.canPin=!!tools.libraryFiles;
     if(tools.libraryFiles||view.saved?.sounds)view.cueDeck=cueChoices(store,p,view.saved);
-    view.model=id?store.library.levelSets.source(p,id):null;
+    view.model=saved?store.library.levelSets.source(p,saved):null;
     return page(response,render({project,view}));
   }
   if(request.method!=='POST'||id||before)throw new StudioError('Save a draft in Level Studio.',405);

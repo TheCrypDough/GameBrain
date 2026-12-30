@@ -1,3 +1,4 @@
+import {directLevel} from './direction-client.mjs';
 import {editHints} from './hint-editor.mjs';
 import {editSounds} from './cue-editor.mjs';
 // The map editors and the household share the same version and release path.
@@ -16,6 +17,7 @@ export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,un
     if(!res.ok)throw new Error(result.error||'Reopen this project.');
     return result;
   }
+  directLevel(root,previous,request,pause);
   async function save(fork){
     if(busy)return;
     before?.();
