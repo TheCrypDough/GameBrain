@@ -126,6 +126,7 @@ import {serveBranchFilm} from './figure/branch-route.mjs';
 import {pitchDestination,entranceScript} from './workspace/entrance.mjs';
 import {branchPage} from './studio-pages.mjs';
 import {insidePage} from './studio-pages.mjs';
+import {onLocation} from './levels/film-return.mjs';
 import {serveFilmStage} from './figure/stage-route.mjs';
 import {serveShot} from './figure/shot-route.mjs';
 import {serveAtlas} from './figure/atlas-route.mjs';
@@ -2925,6 +2926,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const scenes = cinematicScenes(store, projectId, previous, withScene?trial.cut.video:incoming,
             withScene?trial.cut.track:url.searchParams.get('track'));
           if (method === 'GET') {
+            const fromSet=onLocation(discussion,url.searchParams);
             const eventReport = url.searchParams.get('eventReport');
             const checkedEvent = eventReport && checkedGameEvent(store.browserQaJobs.get(projectId, eventReport), currentId, source);
             const checkId = url.searchParams.get('returnReport');
@@ -2948,7 +2950,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               exitCheck: check && { ...check.cinematicReturn, id: check.id },
               guest: url.searchParams.has('response') && store.returnFeedback.get(check, url.searchParams.get('response')),
               cuts: !incoming && reviewMedia && libraryFiles ? store.content.recentGameCuts(projectId) : [],
-              clips: store.library.videoSources(projectId), scope: canPlan && scope, incoming, scenes, replace }));
+              clips: store.library.videoSources(projectId), scope: canPlan && scope, fromSet,
+              incoming:fromSet?.movie??incoming, scenes, replace:fromSet?.replace??replace }));
           }
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           back = path;

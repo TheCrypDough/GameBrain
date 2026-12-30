@@ -1,3 +1,4 @@
+import {levelReturn} from '../levels/film-return.mjs';
 import {questMark} from '../quest/film.mjs';
 import {places as questPlaces} from '../quest/track.mjs';
 import {randomUUID} from 'node:crypto';
@@ -216,6 +217,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     if(plan.site&&!locations.some(v=>v.id===plan.site.id))locations.unshift(store.landscapes.open(p,plan.site.id));
     const sites=locations.map(({id,title,version,data})=>({id,title,version,site:siteFor({id,data})}));
     return page(response,render({project,lead,record,reference,source:sources(store,p,reference?.board),plan,panel,match,recent,guest,finishTest,
+      game:project.media==='game'&&libraryFiles&&tools.webBuilds&&levelReturn(store,p,record,levels.get(record?.plan.piece?.version)?.take),
       blender:record&&{source:cameraSource(p,record),native:!!tools.performanceExporter,media:sceneMaterials(record,undefined,true)},
       drafts:shots.rehearsals.list(p,id),
       script:reference?store.screenplays.dialogue(p,reference.board):null,

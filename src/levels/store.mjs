@@ -139,6 +139,14 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels,takes
       JOIN revision r ON r.id=b.revision_id WHERE t.project_id=? AND r.project_id=t.project_id AND b.take=?`)
       .get(p,id)?.revision_id??null;
   }
+  function cuts(p,id){
+    return db.prepare(`SELECT r.id,r.label,json_array_length(web.build,'$.cinematic.cues') AS count
+      FROM level_build b JOIN level_take t ON t.id=b.take
+      JOIN revision r ON r.project_id=t.project_id JOIN revision_web_build web ON web.revision_id=r.id
+      WHERE t.project_id=? AND b.take=? AND json_extract(web.build,'$.cinematic.kind')='level'
+      AND json_extract(web.build,'$.cinematic.revisionId')=b.revision_id ORDER BY r.rowid DESC LIMIT 12`)
+      .all(p,id);
+  }
   function build(p,id,label,files){
     return write(()=>{
       const saved=open(p,id);
@@ -152,5 +160,5 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels,takes
       return revision;
     });
   }
-  return {recent,page,open,save,view,built,original,build,stories};
+  return {recent,page,open,save,view,built,original,build,cuts,stories};
 }

@@ -114,7 +114,7 @@ function eventRow({ source, clips, incoming, scenes, previous, replace, checkedE
       <button type="button" class="quiet" data-find-event hidden>Find an event by playing</button>
       <label>Event name in your game<input name="event${index}" data-key="event" autocapitalize="off" spellcheck="false"
         placeholder="gate.open" maxlength="64" required value="${e(cue?.event ?? (checkedEvent || ''))}"></label>` :
-      `<label>When to play<select name="when${index}" data-key="when">${[...source.events].map(([id, title]) =>
+      `<label>When to play<select name="when${index}" data-key="when"${when===''?' required':''}>${when===''?'<option value="">Choose an action</option>':''}${[...source.events].map(([id, title]) =>
         `<option value="${e(id)}"${when === id ? ' selected' : ''}>${e(title)}</option>`).join('')}</select></label>`}
     ${source.events.has('move') ? `<label>Move number<input type="number" name="move${index}" data-key="move"
       value="${move ? move[1] : index + 1}" min="1" max="999999" required></label>` : ''}
@@ -220,6 +220,21 @@ function coaching(kind) {
 
 const retryField = retry => retry ? `<input type="hidden" name="retryExit" value="${e(retry.id)}">` : '';
 
+function setNote(base,{fromSet:scene,currentId}){
+  if(!scene)return '';
+  const {take,shot,number,title,version,label,position,replace,same,full,level}=scene;
+  const action=full?'All event slots are in use. Choose an existing event below and try the new cut there.':
+    !label?`This build predates location films. Choose an action in event ${position} below, or <a href="${base}/levels/${e(level)}">make a new version of the level</a> for arrival scenes.`:
+    replace?`Event ${position} already has a film. Preview the change or undo the replacement below. Saving keeps the previous version intact.`:
+    same?`This film already plays at event ${position}. No new event was added.`:
+    `Your film is selected for event ${position}. Review it before you save a new private version.`;
+  return `<div data-from-set>
+    <a href="${base}/actors/${e(take)}/stage/${e(shot)}">← Film stage · Scene ${number}</a>
+    <p><strong>${e(title)} · v${version}</strong>${label?`<br>${e(label)}`:''}</p>
+    <p>${action} <a href="${base}/revisions/${e(currentId)}/cinematics">Open unchanged</a></p>
+  </div>`;
+}
+
 export function cinematicPage(project, settings) {
   const { currentId, current, previous, revisionId, source, clips, label } = settings;
   const scene = settings.scenes?.get(settings.incoming);
@@ -230,6 +245,7 @@ export function cinematicPage(project, settings) {
     </div><div class="detail-grid studio-grid game-cinematics">
     <section class="panel"><h2>Choose the moment</h2>
       ${settings.retryExit ? `<p><strong>Retest ${e(settings.retryExit.event)}</strong> · Replace just this video or its captions. Keep the other events and gameplay cues as they are.</p>` : ''}
+      ${setNote(base,settings)}
       ${tryPanel(base,settings,e)}
       ${intercutForm(settings,e,clipOptions,clipPreview)}
       ${projectCuts(project, settings)}
@@ -243,7 +259,7 @@ export function cinematicPage(project, settings) {
       ${clips.length ? `<form method="post" data-cinematics data-limit="${maxCues}">
         <input type="hidden" name="fingerprint" value="${source.fingerprint}">
         ${retryField(settings.retryExit)}
-        <div data-events>${(settings.trial?.rows ?? previous?.cues ?? [null]).map((cue, index) => eventRow(settings, cue, index)).join('')}</div>
+        <div data-events>${(settings.trial?.rows ?? settings.fromSet?.rows ?? previous?.cues ?? [null]).map((cue, index) => eventRow(settings, cue, index)).join('')}</div>
         <template>${eventRow({ ...settings, checkedEvent: null })}</template>
         <button type="button" class="quiet" data-add hidden>Add event</button>
         ${previous?.cues.some(cue => cue.returnCue) ? `<p>Keeping an event keeps its gameplay cue, even with a different video.</p>

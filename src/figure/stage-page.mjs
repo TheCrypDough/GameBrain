@@ -11,6 +11,26 @@ import {bodies,suits,faces,moves as motions} from './recipe.mjs';
 
 import {sitePanel} from './stage-site-panel.mjs';
 
+function gamePanel(game,base,e){
+  if(!game)return '';
+  const {id,title,version,revisions,events,event}=game;
+  return `<section data-fs-game="${e(id)}" data-version="${version}" class="fs-game" hidden aria-label="Place the film in your game">
+    <strong>Back to <a href="${base}/levels/${e(id)}">${e(title)} · v${version}</a></strong>
+    <p>${revisions.length?'Choose a private version to continue. Your earlier cuts stay intact.':'Create a private game from this saved level, then review where the film plays.'}</p>
+    ${revisions.length?`<label>Start from<select data-fs-version>${revisions.map(row=>
+      `<option value="${e(row.id)}">${row.original?'Original game':row.count+(row.count===1?' scene':' scenes')} · ${e(row.label)} · ${e(row.id.slice(0,7))}</option>`).join('')}</select></label>`:''}
+    <label>${event?'Suggested moment · check the location':'When should the film play?'}
+      <select data-fs-moment required>
+        <option value="">Choose a game event</option>
+        ${events.map(([key,label,note])=>`<option value="${e(key)}" data-hint="${e(note||'')}"${event===key?' selected':''}>${e(label)}</option>`).join('')}
+      </select>
+    </label>
+    <p data-fs-when aria-live="polite"></p>
+    <button type="button" data-fs-use-film class="ac-main">${revisions.length?'Review in game cinematics →':'Build private game and review →'}</button>
+    <p data-fs-problem role="alert"></p>
+  </section>`;
+}
+
 function blenderPanel(config,action,e){
   if(!config)return '';
   const {media,native}=config;
@@ -35,7 +55,7 @@ function blenderPanel(config,action,e){
   </details>`;
 }
 
-export function stageContent({blender,project,sites=[],lead,record,plan,source,finishTest,finishHistory=[],drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
+export function stageContent({game,blender,project,sites=[],lead,record,plan,source,finishTest,finishHistory=[],drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
   const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
@@ -136,6 +156,7 @@ export function stageContent({blender,project,sites=[],lead,record,plan,source,f
             <a data-fs-edit>Open rough cut →</a><a data-fs-download download="scene.mp4">MP4 ↓</a>
           </div>
           <p data-fs-message></p>
+          ${gamePanel(game,base,e)}
           ${record?blenderPanel(blender,url+'/'+record.id,e):''}
           <video data-fs-video controls playsinline preload="metadata" aria-label="Saved scene"></video>
         </div>
