@@ -225,7 +225,9 @@ export function stageContent({blender,project,sites=[],lead,record,plan,source,d
           ${voicePanel(voices,plan,e,recordable?base:null,!!record?.plan.sound,script)}
           ${cuePanel(voices,e,!!record)}
           <div data-fs-panel="look" hidden>
-            <h2>Color and finish</h2>
+            <div class="ac-save"><h2>Color and finish</h2>
+              <button type="button" data-fs-browse>Compare looks</button>
+            </div>
             <div class="fs-pair fs-scope" role="group" aria-label="Where to apply color">
               <button type="button" data-fs-scene-look aria-pressed="true">Scene default</button>
               <button type="button" data-fs-shot-look aria-pressed="false">This shot</button>
@@ -305,5 +307,40 @@ export function stageContent({blender,project,sites=[],lead,record,plan,source,d
         </details>
       </section>
     </div>
+    <dialog class="fs-wall" aria-labelledby="fs-wall-title" data-fs-wall>
+      <header>
+        <h2 id="fs-wall-title" data-fs-wall-title>Compare looks</h2>
+        <button type="button" data-fs-wall-close autofocus>Cancel</button>
+      </header>
+      <div class="fs-wall-body">
+        <div class="fs-wall-compare">
+          <div class="fs-wipe">
+            <canvas data-fs-before aria-hidden="true"></canvas>
+            <canvas data-fs-after aria-hidden="true"></canvas>
+            <i></i>
+            <input type="range" min="0" max="100" value="48" data-fs-wipe aria-label="Wipe between the reference and the selected look">
+          </div>
+          <div class="fs-legend"><span data-fs-before-label></span><b data-fs-after-label aria-live="polite"></b></div>
+          <div class="fs-pair">
+            <button type="button" data-fs-anchor>Use as reference</button>
+            <button type="button" data-fs-start-over>Original reference</button>
+          </div>
+          <div class="fs-learn" role="group" aria-label="Art direction for this style">
+            <button type="button" data-fs-learn-shape>Shape</button>
+            <button type="button" data-fs-learn-surface>Materials</button>
+            <button type="button" data-fs-learn-motion>Motion</button>
+          </div>
+          <p data-fs-craft aria-live="polite"></p>
+        </div>
+        <section class="fs-wall-list" aria-label="Looks on the current frame">
+          <div data-fs-options></div>
+          <p data-fs-color-progress role="status"></p>
+        </section>
+      </div>
+      <footer>
+        <fieldset data-fs-on-shots><legend>Apply to shots</legend></fieldset>
+        <button class="ac-main" type="button" data-fs-apply-color>Use look</button>
+      </footer>
+    </dialog>
   </section><script type="module" src="/figure/stage-client.mjs"></script>`;
 }

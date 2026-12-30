@@ -1,4 +1,5 @@
 import {attention,focusWindow,focusMode,directFocus,needsPair,rack,focusReadout} from './stage-focus.mjs';
+import {lookWall} from './stage-look-wall.mjs';
 import {cameraDesk} from './camera-return.mjs';
 import {soundDesk} from './stage-cue-client.mjs';
 import {voiceDesk} from './stage-voice-client.mjs';
@@ -208,6 +209,7 @@ function availability(){
   for(const node of all('span'))node.disabled=!!busy||+node.dataset.fsSpan>s.frames+remaining;
   button('save',incomplete()||!!setup.guest&&!partner||!!id&&!dirty||setup.voiceCrew&&!plan.sound||setup.scouting&&!plan.site);button('reset',!dirty);button('undo',!undo.length);button('redo',!redo.length);
   button('play',!draw||incomplete());button('still',!draw||incomplete());button('back',!frame);button('next',frame===clock.frames-1);
+  button('browse',!draw||incomplete()||!!cameras.display()||plan.set==='key');
   button('list',false);button('earlier',false);button('older',false);
   time.disabled=el('input').disabled=el('name').disabled=!!busy;
   if(id){
@@ -636,6 +638,22 @@ for(const node of [...all('plan'),...all('shot')]){
   },node.type==='range'?node:null);
   node.onchange=node.onblur=()=>{drag=null;};
 }
+el('browse').onclick=()=>{
+  if(busy||!draw||incomplete()||cameras.display()||plan.set==='key')return;
+  stop();video.pause();availability();
+  const mouths=lines.mix()?.mouths;
+  canvas.style.visibility='hidden';
+  lookWall(el,{plan,index:selected,frame,project:setup.projectStyle,earlier:[...earlier.values()].map(item=>item.style),
+    render:trial=>draw(frame,trial,.55,false,mouths),
+    restore(){canvas.style.visibility='';paint(true);},
+    apply(targets,look){
+      justShot=true;compare=false;
+      change(n=>{for(const i of targets)n.plan.shots[i].look=structuredClone(look);});
+      if(!targets.has(selected))seek(clock.shots[Math.min(...targets)].start);
+      paint(true);
+    }
+  });
+};
 function scope(local){
   if(busy)return;
   justShot=local;compare=false;paint(true);
