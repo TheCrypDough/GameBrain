@@ -1,3 +1,4 @@
+import {formats} from '../production/plan.mjs';
 import {focusLabel} from './pose-focus.mjs';
 import {posePanel} from './pose-panel.mjs';
 import {auditionPage} from './audition.mjs';
@@ -15,6 +16,31 @@ function control(key,title,values,current,e){
 const range=(id,label,from,to,value,suffix='')=>`<label class="ac-range"><span>${label}
   <output data-read="${id}">${value}${suffix}</output></span><input type="range" min="${from}" max="${to}"
   value="${value}" data-actor="${id}" data-unit="${suffix}"></label>`;
+
+function destinations({saved,crew,destinations:groups},p,e){
+  if(!groups?.length)return '';
+  const fresh=groups[0].rows[0].audition?'Return to your audition':'Choose a piece';
+  function group({owner,version,plan,rows}){
+    const url='/studio/projects/'+owner+'/production/'+plan;
+    return `<section>
+      <h3>${owner===p?'This project':'Linked production'} · Plan v${version}</h3>
+      ${rows.map(row=>`<a href="${url}/${row.id}/cast?from=${p}&amp;take=${saved.id}"
+        target="_blank" rel="noopener" data-ac-role="${row.id}">
+        <span><strong dir="auto">${e(row.name)}</strong> <small>${e(formats[row.kind])}</small></span>
+        <span>${row.audition?'Audition piece':row.local?'Use here':'Review copy'}&nbsp;↗</span>
+      </a>`).join('')}
+    </section>`;
+  }
+  return `<button type="button" data-ac-place aria-haspopup="dialog">Cast v${saved.version}</button>
+    <dialog class="ac-places" data-ac-places aria-labelledby="ac-place-title">
+      <div><h2 id="ac-place-title">${fresh}</h2><button type="button" data-ac-close>Close</button></div>
+      <p>Saved performance · <strong dir="auto">${e(saved.name)}</strong> · v${saved.version}</p>
+      <p data-ac-place-dirty hidden>Save first to include the changes in this draft.</p>
+      ${crew?.guidance?.earlier?'<p>Earlier story guidance. Check the current version before casting.</p>':''}
+      ${groups.map(group).join('')}
+      <p>Each piece opens in a new tab. A different project needs its own copy. Recordings and private directions stay here.</p>
+    </dialog>`;
+}
 
 export function actorContent({project,view},e){
   if(view.audition)return auditionPage(project,view.audition,e,view.guideOptions);
@@ -43,7 +69,8 @@ export function actorContent({project,view},e){
         <button class="ac-main" data-ac-save${historic?' hidden':''}>${saved?'Save v'+(saved.version+1):source?'Save new take':'Save take'}</button>
         ${saved?`<button data-ac-fork>Save as new</button>
         <div class="ac-shortcuts">
-          <a href="${studio}/${saved.id}/audition" data-ac-audition target="_blank" rel="noopener">Audition v${saved.version} ↗</a>
+          ${destinations(view,project.id,e)}
+          <a href="${studio}/${saved.id}/audition${crew?.auditionPiece?'?piece='+crew.auditionPiece:''}" data-ac-audition target="_blank" rel="noopener">Audition v${saved.version} ↗</a>
           <a href="${studio}/${saved.id}/film" data-ac-film title="Film this take">Film shot →</a>
           <a href="${studio}/${saved.id}/stage" data-ac-stage-link>Film stage →</a>
           <a href="${studio}/${saved.id}/game" data-ac-game title="Play this actor">Play →</a>

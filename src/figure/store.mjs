@@ -96,6 +96,7 @@ export function actorStudio(db,write,project,workflows){
         crew.poseTake=take?.id??null;
       }else if(plan.key==='wardrobe'&&plan.castTake){
         crew.castTake=plan.castTake;
+        crew.auditionPiece=entry.auditionPiece;
         if(plan.castGuide)crew.guidance={text:plan.castGuide.guidance,topic:plan.castGuide.topic,
           version:plan.castGuide.version,earlier:!!entry.revised};
         crew.canFit=false;

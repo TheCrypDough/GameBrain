@@ -221,6 +221,8 @@ From a signed-in project page, use **Find in project** or Ctrl K (Command K on a
 
 ### Direct an audition
 
+A saved performance also has **Cast v1** (or the saved version number) when this project has a production plan or belongs to one. Choose the audition piece or any other current destination. Only the saved version goes to casting. The picker opens another tab to keep your draft in place. If the production changes, the original assignment stays on its own version and the picker follows the surviving piece.
+
 From a saved Performance Studio take, choose **Audition**. From [production casting](#cast-a-character-across-a-production), choose **Direct an audition** once the performance belongs to the destination project. Watch the gesture and look at the face. Choose an audience goal or write your own. Describe what the character wants. Tick a gesture, expression, garment or light to keep it fixed in the assignment.
 
 **Prepare the audition** saves a private workflow. Review the exact text, roles, model choices and connections before you ask the team. The Creative Director coordinates the work. Character Development proposes a gesture and gaze, Casting sets expression and tempo, Costume considers movement and color, then Makeup checks the face under the light. The shared request includes your direction and the listed settings. The private take title, recording, picture and portrait stay out.

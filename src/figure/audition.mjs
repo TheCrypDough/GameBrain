@@ -49,7 +49,7 @@ export function planAudition(store,p,actor,fields,piece=null){
   const passes=suggestedPasses(suggestConnections(workflows.get('wardrobe')));
   const from=fields.storyProject??p;
   const story=fields.storyPick?{piece:from===p?null:piece,from,pick:fields.storyPick,direction}:null;
-  return store.workflows.planAudition(p,request,brief,actor.id,passes,fixed,story);
+  return store.workflows.planAudition(p,request,brief,actor.id,passes,fixed,story,piece);
 }
 
 export async function auditionRoute(p,id,tools){

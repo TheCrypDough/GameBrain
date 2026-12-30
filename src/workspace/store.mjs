@@ -156,7 +156,7 @@ export function standard(key,brief,media,response){
 export function prepared(plan){
   if(!plan.lead)return {key:'solo',role:plan.jobs[0][0],brief:plan.brief,...(plan.teach&&{teach:true}),...(plan.need&&{need:plan.need}),
     ...(plan.locks&&!plan.need&&{keep:triples(plan.locks)})};
-  const {title,locks,sequence,levelTake,castTake,castGuide,...fields}=plan;
+  const {title,locks,sequence,levelTake,castTake,castGuide,castPiece,...fields}=plan;
   return {...fields,...(locks&&{keep:triples(locks)}),...(sequence&&{passes:connectionFields(sequence)})};
 }
 
@@ -217,8 +217,9 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
     check(row,'Choose a workflow from this project.',404);
     const plan=JSON.parse(row.definition);
     const revised=changed(db,p,plan);
+    const home=plan.castPiece??plan.castGuide?.piece;
     return {id,version:row.version,parent:row.parent,plan,created:row.created_at,...(revised&&{revised:true}),
-      ...(revised&&plan.castGuide?.piece&&{auditionPiece:auditionPiece(db,p,plan.castGuide.piece)}),
+      ...(home&&{auditionPiece:auditionPiece(db,p,home)}),
       latest:recent.get(id)??null};
   }
   // Only the matching editor supplies a private clip binding. A custom
@@ -235,9 +236,10 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
     const {key,lead,goal,test,jobs}=workflows.get('framecamera');
     return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{cameraTake,cameraFrame,cameraLayer,passes,fixedChoices});
   }
-  function planAudition(p,request,brief,castTake,passes,fixedChoices,story){
+  function planAudition(p,request,brief,castTake,passes,fixedChoices,story,piece=null){
     const {key,lead,goal,test,jobs}=workflows.get('wardrobe');
-    return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{castTake,passes,fixedChoices,...(story&&{castGuide:selectedStory(db,p,story)})});
+    return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,
+      {castTake,passes,fixedChoices,...(piece&&{castPiece:piece}),...(story&&{castGuide:selectedStory(db,p,story)})});
   }
   function planPose(p,request,brief,poseTake,poseFrame,passes){
     const {key,lead,goal,test,jobs}=workflows.get('posecrew');
@@ -419,6 +421,7 @@ export function projectWorkflows(db,write,project,revision,insertRevision){
       if(cinema){
         const {passes,fixedChoices,...binding}=cinema;
         plan=sequencePlan({...plan,...binding},passes);
+        if(plan.castPiece)check(auditionPiece(db,p,plan.castPiece)===plan.castPiece,'Reopen casting on the current plan.');
         if(plan.castGuide){
           checkStory(db,p,plan.castGuide);
           check(draft(plan).question.length<=specialistMessageLimit,'Shorten your direction to fit the selected note.');
