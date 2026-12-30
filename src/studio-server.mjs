@@ -202,6 +202,7 @@ import {canCompareMoments,planIntercut,tryIntercut,creditIntercut} from './level
 import {canCarryLevel,downloadLevelMovie} from './levels/movie.mjs';
 import {createNativeFilmExport} from './levels/screening-kit.mjs';
 import {downloadFilms} from './film-pack/export.mjs';
+import {sceneSetRoute,serveSceneSets} from './film-pack/route.mjs';
 import {downloadEnding,storyPrint} from './story-lab/ending-movie.mjs';
 import { createSheetWorker } from './frames/render.mjs';
 import { createTour } from './first-session.mjs';
@@ -451,6 +452,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./workspace/role-work.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./team-room.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./screen-practice.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./film-pack/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./score.css', import.meta.url), 'utf8');
 const canvasStyle = await readFile(new URL('./live-canvas.css', import.meta.url), 'utf8');
 const canvasScript = await readFile(new URL('./live-canvas-browser.js', import.meta.url), 'utf8');
@@ -464,6 +466,7 @@ const filmProgressScript = await readFile(new URL('./film-progress.js', import.m
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-jobs.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
+  'film-pack/editor.js',
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
   'environment-plants.mjs','landscape/camera.mjs','landscape/grid.mjs','landscape/heightmap.mjs','landscape/plan.mjs',
@@ -865,6 +868,7 @@ const crewFilterHash = 'sha256-'+digest(stageScripts.get('/crew-review/filter.js
 const storyFieldHash = 'sha256-' + digest(storyFieldModule).toString('base64');
 const directoryHash='sha256-'+digest(stageScripts.get('/workspace/entrance.js')).toString('base64');
 const filmCueHash='sha256-'+digest(stageScripts.get('/workspace/film-cues.mjs')).toString('base64');
+const setEditorHash='sha256-'+digest(stageScripts.get('/film-pack/editor.js')).toString('base64');
 const specialistHash = 'sha256-'+digest(stageScripts.get('/idea-specialist.js')).toString('base64');
 const guideEnd = '<!--studio-guide--></body></html>';
 
@@ -1279,7 +1283,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   if (tour && missionDispatch) throw new Error('Use the tour with automatic missions held.');
   const serveAudition=auditionDesk();
   const cutExporter=layoutExporter??createLayoutExporter({});
-  const nativeFilmExport = webBuilds && libraryFiles && environmentScratchRoot &&
+  const nativeFilmExport = (libraryFiles || reviewMedia) && environmentScratchRoot &&
     createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot:environmentScratchRoot});
   const firstVisit = tour && createTour({ store, libraryFiles, webBuilds, sheetWorker, recordingEditor, filmPrinter, layoutExporter, scratchRoot: environmentScratchRoot });
   let packingIcons = false;
@@ -2302,6 +2306,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }}});
         }
+        const setMatch=path.match(sceneSetRoute);
+        if(setMatch){
+          back='/studio/projects/'+setMatch[1]+'/content/scenes'+(setMatch[2]?'/'+setMatch[2]:'');
+          return await serveSceneSets(setMatch,{store,request,response,query:url.searchParams,formData,nativeFilmExport,
+            libraryFiles,reviewMedia,page,json:canvasReply,guideHash,editorHash:setEditorHash,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
         const crewStudy=path.match(crewReviewRoute);
         if(crewStudy){
           back=path;
@@ -2969,8 +2981,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const rehearsal = source.kind === 'custom' ? `; frame-src ${origin}/screen-assets/; connect-src 'self'` : '';
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; media-src 'self'" + rehearsal);
             return page(response, cinematicPage(project, { revisionId, label, currentId, current, previous, source, checkedEvent, eventReport, retryExit,
-              scenePlayer:Boolean(nativeFilmExport),
-              nativeFilm:nativeFilmExport && current.build.cinematic?.kind==='level' && store.levels.original(projectId,current.build.cinematic.revisionId),
+              scenePlayer:Boolean(nativeFilmExport&&webBuilds&&libraryFiles),
+              nativeFilm:nativeFilmExport && webBuilds && libraryFiles && current.build.cinematic?.kind==='level' && store.levels.original(projectId,current.build.cinematic.revisionId),
               carry:canCarryLevel(store,projectId,current.build),canCompare:canCompareMoments(discussion),trial,
               exitCheck: check && { ...check.cinematicReturn, id: check.id },
               guest: url.searchParams.has('response') && store.returnFeedback.get(check, url.searchParams.get('response')),
@@ -4420,7 +4432,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const [, projectId, revisionId] = studioPlay;
           back = `/studio/projects/${projectId}/revisions/${revisionId}/cinematics`;
           if (method !== 'POST') throw new StudioError('Download from a saved game and film.', 405);
-          if (!nativeFilmExport) throw new StudioError('Configure the Studio Library and render folder to export this project.', 409);
+          if (!nativeFilmExport || !webBuilds || !libraryFiles) throw new StudioError('Configure the Studio Library and render folder to export this project.', 409);
           await formData(request, 128, []);
           return await nativeFilmExport(response,projectId,revisionId,url.searchParams.get('format'),()=>{
             if (sessions.find(origin,request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before exporting.',401);

@@ -5272,6 +5272,7 @@ export function contentPage(project, cuts, canRecord) {
   return layout('Content Studio', `
     <div class="hero"><a class="back" href="${path}">← ${e(project.title)}</a><h1>Content Studio</h1>
       <p>Assemble pinned Library clips into a film, trailer, or social cut.</p>
+      <p><a class="action" href="${path}/content/scenes">Scenes for games</a> · Turn clips into playable events before you have a game.</p>
       <div class="row"><a class="quiet" href="${path}/production">Production plan</a>
         <a class="quiet" href="${path}/street">Street set</a>
         <a class="quiet" href="${path}/manuscript">Manuscript</a>
@@ -7446,7 +7447,8 @@ export function cutPage(project, { cut, feedback, script, trims, scene, landscap
   { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots, renderAccess,
     transcripts = [], canTranscribe, canRecord, canUseInGame } = {}) {
   const path = cutPath(project.id, cut.id);
-  const useInGame = render => canUseInGame ? `<a class="quiet" href="${path}/cinematic?render=${e(render.id)}">Use in game</a>` : '';
+  const useInGame = render => `${canUseInGame?`<a class="quiet" href="${path}/cinematic?render=${e(render.id)}">Use in game</a>`:''}
+    <a class="quiet" href="${projectPath(project.id)}/content/scenes?render=${e(render.id)}">Add to a scene set</a>`;
   const base = projectPath(project.id);
   const [latest, ...earlier] = renders;
   const speechForm = render => `${canTranscribe ? `<form method="post" action="${path}/transcribe">

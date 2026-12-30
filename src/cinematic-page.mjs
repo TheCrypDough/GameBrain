@@ -52,6 +52,8 @@ export function gameScenePage(project, cutId, render, games, match, performances
   const source = sourceFields(render);
   return layout('Use in game', `<div class="stage-heading"><a class="back" href="${path}">← ${e(project.title)} · Content Studio</a>
     <h1>Use in game</h1></div>
+    <p><a class="quiet" href="${projectPath(project.id)}/content/scenes?render=${e(render.id)}">Create a scene set</a>
+      · Name events and export to a browser, Godot, Unity or Unreal without starting a game.</p>
     <div class="detail-grid studio-grid game-cinematics">
       <section><h2>${e(render.title)}</h2>
         ${cutPreview(projectPath(project.id), render, 'metadata')}<p>${render.durationSeconds.toFixed(2)} s · ${render.width} × ${render.height} ·

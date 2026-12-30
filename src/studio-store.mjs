@@ -408,7 +408,8 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 255;
+import {sceneSetSchema,sceneSets} from './film-pack/store.mjs';
+export const studioSchemaVersion = 256;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -711,6 +712,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 252) db.exec(voiceExcerptSchema);
       if (version <= 253) db.exec(outlineReadingSchema);
       if (version <= 254) db.exec(bookEditionSchema);
+      if (version <= 255) db.exec(sceneSetSchema);
     });
   } catch (error) {
     db.close();
@@ -1576,6 +1578,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     landscapes,landscapeMovies:landscapeMovies(db,write,landscapes,library),
     players,runRehearsals:runRehearsals(db,write,{workflows,levels,players}),
     levels,parties:questParties(db,write,levels,workflows),
+    sceneSets:sceneSets(db,write,project,content,library),
     encounters,replays,highlights:highlights(db,write,replays,actors,library),
     systems,systemReels:systemFilms,systemMovies:playthroughMovies(db,write,systemFilms,library),
     workflows,

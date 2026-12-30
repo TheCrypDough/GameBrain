@@ -13,7 +13,7 @@ import {rubric} from '../../src/story-lab/scene.mjs';
 
 export async function studio(t,options={},database=':memory:'){
   const store=openStudio(database),key=uuid();
-  const server=createStudioServer({store,accessKey:key,runner:{},...options}).listen(0,'127.0.0.1');
+  const server=createStudioServer({store,accessKey:key,runner:{},...(typeof options==='function'?options(store):options)}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{
     const done=once(server,'close');

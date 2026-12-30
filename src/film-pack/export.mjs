@@ -17,7 +17,10 @@ function browserPlayer(events){
 }
 
 export async function downloadFilms(response,store,p,id,webBuilds,recheck){
-  const {events,assets,timestamp,chunks}=await savedFilms(store,p,id,webBuilds,recheck);
+  return sendFilmPack(response,await savedFilms(store,p,id,webBuilds,recheck),recheck);
+}
+
+export async function sendFilmPack(response,{events,assets,timestamp,chunks},recheck){
   const documents={
     'GameBrainFilm/events.json':JSON.stringify({version:1,events},null,2)+'\n',
     'GameBrainFilm/player.js':browserPlayer(events)
