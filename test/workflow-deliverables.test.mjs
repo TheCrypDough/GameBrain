@@ -7,7 +7,7 @@ import {poseTarget,poseBaseline,poseBrief,applyPose} from '../src/figure/pose-fo
 import {firstPlay} from '../src/figure/inside-rules.mjs';
 import {payoffBrief,payoffPasses} from '../src/figure/payoff-roles.mjs';
 import {payoffTeam,payoffCredits} from '../src/figure/payoff-crew.mjs';
-import {insideLinks} from '../src/figure/inside-roles.mjs';
+import {insideLinks,encounterLead,encounterPlan,encounterJobs} from '../src/figure/inside-roles.mjs';
 import {cameraOrder,sceneCrew,castCredits,buildTeam} from '../src/figure/inside-crew.mjs';
 import {coverage,shot} from '../src/figure/stage.mjs';
 import {siteFor} from '../src/figure/stage-site.mjs';
@@ -75,8 +75,8 @@ async function localCrewHost(t,key,live,mode,prepare){
       assert.ok(messages[0].content.includes(roleSkill('lip-sync-timing-specialist').purpose));
       assert.ok(!messages[0].content.includes('undefined'));
     }
-    const data=Object.fromEntries(format.required.map((id,i)=>[id,packet.crew?
-      ['Propose one motive for the clerk.','Write a response grounded in that motive.','Use the code word at the gate.','Remember which counter was visited first.','Keep the hand visible against the sky.','Check the hold before a change in pose.'][i]:format.properties[id]?.enum?.[0]??textFor(id)]));
+    const data=Object.fromEntries(format.required.map((id,i)=>[id,packet.directions?.[id]?.[0]??(packet.crew?
+      ['Propose one motive for the clerk.','Write a response grounded in that motive.','Use the code word at the gate.','Remember which counter was visited first.','Keep the hand visible against the sky.','Check the hold before a change in pose.'][i]:format.properties[id]?.enum?.[0]??textFor(id))]));
     prepare?.(data);
     if(Object.hasOwn(data,'pose1')){
       Object.assign(data,{pose1:'Ready',hold1:2,pose2:'Reach',hold2:1,pose3:'Contact',hold3:3,pose4:'Lift'});
@@ -3521,7 +3521,7 @@ async function exercise(t,{makeSource,key='characters',ordered=false,live=false,
   s.workflows.decide(p,saved.id,{base:null,state:'continue',result:'Private evidence',revisionId:null});
   const draft=studioWorkReview(s,p,subject);
   const mission=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
-    roleIds:draft.crew,...(ordered&&{handoffLead:lead}),studioWork:subject,reviewDraft:draft,question:draft.question},()=>{});
+    roleIds:draft.crew,...(ordered&&{handoffLead:s.workflows.details(p,saved.id).entry.plan.lead}),studioWork:subject,reviewDraft:draft,question:draft.question},()=>{});
   const record=()=>s.workflows.details(p,saved.id).threads[0].tasks;
   assert.equal(await worker.tick(),false);
   assert.ok(record().every(r=>!r.contribution));
@@ -3643,6 +3643,119 @@ test('the writing team works from an earlier choice and credits only the matchin
   for(const change of [{key:'reason'},{key:'left'},{mission:randomUUID()},{task:randomUUID()}])
     assert.throws(()=>payoffCredits(s,p,[memory],[{...receipt,...change}]),{status:409});
   assert.throws(()=>payoffCredits(s,p,[memory],[receipt,receipt]),{status:409});
+});
+
+test('only selected character lines travel to the encounter crew and come back as creator decisions',async t=>{
+  const plan=coverage(true);
+  const talk={name:'Ada',greeting:'The gallery is closed.',choice:'I will keep watch.',
+    fallback:'Confidential refusal.',return:'Private payoff.',gate:'left'};
+  const settings={...firstPlay(plan),talk};
+  let record;
+  function makeSource(s,p){
+    const {take,id}=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
+    record=s.filmStage.open(p,take,id);
+    return s.workflows.planStage(p,randomUUID(),'Watch the gallery.\n'+cameraOrder(record,settings),
+      {take,scene:id,settings},insideLinks,[['npc-writer','name',talk.name],['dialogue-specialist','choice',talk.choice]]);
+  }
+  const {s,p,saved,packets}=await exercise(t,{key:'takeover',makeSource,ordered:true});
+  const log=JSON.stringify(packets);
+  assert.doesNotMatch(log,/Confidential refusal|Private payoff|gallery is closed/);
+  assert.ok(packets[2].handoff.read.some(f=>f.proposal===talk.name&&f.fixed));
+  assert.ok(packets[3].handoff.read.some(f=>f.proposal===talk.choice&&f.fixed));
+  const group=sceneCrew(s,p,record,saved.id).groups[0];
+  assert.deepEqual(group.items.filter(i=>i.held).map(i=>i.value),[talk.name,talk.choice]);
+});
+
+test('the lead for this exact meeting chooses focus without adding events',()=>{
+  const crew=encounterJobs.map(([id])=>id);
+  const work={roleId:encounterPlan.lead,crew,creatorHandoff:{},canvasSource:{body:'A decision\n'+encounterPlan.goal+'\nTry both.'}};
+  const lead=encounterLead(work);
+  assert.deepEqual(lead.format.required,crew);
+  for(const job of crew)assert.deepEqual(lead.format.properties[job].enum,lead.directions[job]);
+  const choices=crew.map((id,i)=>({id,assignment:lead.directions[id][i%2]}));
+  lead.validate(choices);
+  choices[0].assignment='Invent a festival.';
+  assert.throws(()=>lead.validate(choices),/offered directions/);
+  for(const change of [{roleId:'film-director'},{crew:crew.slice(1)},{crew:crew.toReversed()},{creatorHandoff:null},
+    {canvasSource:{body:'An idea to discuss. '+encounterPlan.goal}},{canvasSource:null}])
+    assert.equal(encounterLead({...work,...change}),undefined);
+});
+
+test('an encounter crew passes a private promise to the game decision and offers a complete playable meeting',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:420000},async t=>{
+  const live=!!process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
+  const plan={...coverage(true),title:'Hidden title'};
+  const settings={...firstPlay(plan),name:'Private setting',question:'Hidden question'};
+  let record;
+  function makeSource(s,p){
+    const {take,id}=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
+    record=s.filmStage.open(p,take,id);
+    const brief='A boat keeper needs help finding her brother. A visitor can sail or stay. On returning with a promise she lends the signal lamp.\n'+cameraOrder(record,settings);
+    return s.workflows.planStage(p,randomUUID(),brief,{take,scene:id,settings},insideLinks,[]);
+  }
+  const {s,p,saved,mission,results,packets}=await exercise(t,{key:'takeover',makeSource,ordered:true,live});
+  const team=sceneCrew(s,p,record,saved.id);
+  assert.equal(s.workflows.details(p,saved.id).entry.plan.lead,'narrative-worlds-lead');
+  const {items}=team.groups[0];
+  assert.equal(items.length,11);
+  assert.deepEqual([...new Set(items.map(i=>i.role))],['npc-writer','dialogue-specialist','narrative-systems-designer',
+    'gameplay-designer','npc-behavior-engineer','screenwriter']);
+  if(!live){
+    assert.doesNotMatch(JSON.stringify(packets),/Hidden title|Private setting|Hidden question|Studio partner/);
+    assert.equal(Object.keys(packets[0].directions).length,6);
+    const reads=n=>packets[n].handoff.read.map(f=>f.proposal);
+    assert.deepEqual(reads(2),[textFor('name'),textFor('greeting')]);
+    assert.deepEqual(reads(5),[textFor('left'),textFor('right'),textFor('return')]);
+    assert.deepEqual(reads(6),[textFor('left'),textFor('right'),results[5].contribution.fields.gate]);
+  }
+  const next={...structuredClone(settings),talk:{}};
+  for(const item of items)(item.slot?next[item.slot]:next)[item.prop]=item.value;
+  const claim={id:saved.id,mission,items:items.map(({task,key})=>({task,key}))};
+  const crew=castCredits(s,p,record,next,claim);
+  assert.throws(()=>castCredits(s,p,record,{...next,talk:{...next.talk,return:'Other words.'}},claim),{status:409});
+  assert.throws(()=>castCredits(s,p,record,settings,claim),{status:409});
+  const source={id:randomUUID(),settings:next,crew};
+  assert.deepEqual(buildTeam(source).groups[0].items.map(i=>i.word),items.map(i=>i.word));
+  assert.equal(castCredits(s,p,record,next,{...claim,basis:source.id},source).items.length,11);
+
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  await page.locator('[data-ws-inside]').tap();
+  const ui=k=>page.locator('[data-ip-'+k+']');
+  const word=k=>page.locator('[data-dialogue="'+k+'"]');
+  await ui('all').tap();
+  assert.equal(await word('return').inputValue(),next.talk.return);
+  assert.equal(await word('gate').inputValue(),next.talk.gate);
+  assert.match(await ui('applied').innerText(),/^11 matching/);
+  await ui('undo').tap();
+  assert.ok(!(await page.locator('[data-edit=speak]').isChecked()));
+  await ui('all').tap();
+  await word('fallback').fill('I can only tell you where he worked.');
+  assert.match(await ui('applied').innerText(),/^10 matching/);
+  if(!live){
+    await word('greeting').fill('I lost my brother.');
+    await word('return').fill('I hope you find your brother.');
+    const question=page.locator('[data-edit=question]');
+    await question.fill('Where is your brother?');
+    await ui('notes').getByRole('button',{name:'Review question for your brother'}).tap();
+    assert.equal(await question.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),'your brother');
+    await ui('notes').getByRole('button',{name:'Review return visit for your brother'}).tap();
+    assert.equal(await word('return').evaluate(el=>document.activeElement===el),true);
+  }
+  await ui('department').selectOption('meeting');
+  const lock=ui('hold="name"');
+  await lock.check();
+  await word('name').fill('Nora');
+  assert.ok(!await lock.isChecked());
+  await lock.check();
+  await ui('hold="choice"').check();
+  await ui('invite').locator('textarea').fill('The promise must matter after the ferry leaves.');
+  await ui('invite').locator('button').tap();
+  await page.waitForURL(url=>url.pathname.includes('/workspace/'));
+  const proposal=s.workflows.details(p,page.url().split('/').at(-1)).entry.plan;
+  assert.equal(proposal.lead,'narrative-worlds-lead');
+  assert.deepEqual(proposal.locks.map(r=>r.value),['Nora',next.talk.choice]);
+  assert.equal(proposal.inside.settings.talk.fallback,'I can only tell you where he worked.');
+  assert.deepEqual(errors,[]);
 });
 
 test('a playable decision uses private settings, six distinct handoffs and only matching crew credits',

@@ -1,7 +1,7 @@
 import {StudioError} from '../studio-fields.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {readPlay,reactions} from './inside-rules.mjs';
-import {insideShapes,insideForms,insideLinks} from './inside-roles.mjs';
+import {insideShapes,insideForms,insideLinks,encounterLocks} from './inside-roles.mjs';
 
 function ensure(test,why='Reopen this scene from its crew discussion.',status=409){
   if(!test)throw new StudioError(why,status);
@@ -23,29 +23,51 @@ export async function inviteInside(tools,p,record){
   const note=flat(body.note);
   ensure(note&&note.length<=190&&note.isWellFormed()&&!/\p{Cc}/u.test(note),
     'Describe the decision in 190 characters or fewer.',400);
+  let encounter;
+  if(Object.hasOwn(body,'encounter')){
+    const keys=body.encounter;
+    ensure(record.cast.length===2&&Array.isArray(keys)&&keys.length<=5&&new Set(keys).size===keys.length,
+      'Choose two performers and the lines you want to keep.',400);
+    encounter=keys.map(key=>{
+      const field=typeof key==='string'&&Object.hasOwn(encounterLocks,key)&&encounterLocks[key];
+      const line=field&&settings.talk?.[key];
+      ensure(line&&line.length<=field.limit&&flat(line)===line,'Check the length and spacing of each fixed line.',400);
+      return [field.id,key,line];
+    });
+  }
   const brief=note+'\n'+cameraOrder(record,settings);
   const speaker=body.speaker===undefined?undefined:store.workflowOutputs.speaker(p,body.speaker,settings.talk??null).id;
   const seat={scene:record.id,take:record.take,settings,...(speaker&&{speaker})};
   check();
-  const entry=store.workflows.planStage(p,body.request,brief,seat,insideLinks);
+  const entry=store.workflows.planStage(p,body.request,brief,seat,insideLinks,encounter);
   return reply(response,{id:entry.id},201);
 }
 
 const gesture=Object.fromEntries(Object.entries(reactions).map(([k,v])=>[v,k]));
 const fields={insideTitle:'name',insideQuestion:'question',insideActions:'label',insideReactions:'gesture',insideOutcomes:'reply',insideShots:'cut'};
+const gate={'Both open':'none','Unlock left':'left','Unlock right':'right'};
+function target(shape,key){
+  if(shape==='insideHost'||shape==='insideExchange'||shape==='insideAccess'&&key==='gate')return {slot:'talk',prop:key};
+  const prop=fields[shape];
+  if(!prop||key!==prop&&key!=='left'&&key!=='right')return null;
+  return {slot:prop===key?null:key,prop};
+}
 function suggestions(plan,task){
   const {contribution,role}=task;
   const shape=contribution?.shape;
   if(!shape||shape!==insideShapes[role])return [];
-  const prop=fields[shape];
+
   const out=[];
   for(const [key,title] of insideForms[shape]){
-    if(key!==prop&&key!=='left'&&key!=='right')continue;
+    const control=target(shape,key);
+    if(!control)continue;
+    const {prop,slot}=control;
     const word=contribution.fields[key];
-    const slot=prop===key?null:key;
-    const value=prop==='gesture'?gesture[word]:prop==='cut'?word==='End here'?-1:Number(word.slice(5))-1:word;
+
+    const value=prop==='gate'?gate[word]:prop==='gesture'?gesture[word]:prop==='cut'?word==='End here'?-1:Number(word.slice(5))-1:word;
     const issue=prop==='cut'&&value>=plan.shots.length?'Shot unavailable in this scene.':'';
     out.push({key,title,slot,prop,value,word,issue,task:task.id,role,name:findSpecialist(role).name,
+      ...(prop==='gate'&&{rehearse:contribution.fields.rehearse}),
       held:!!contribution.held?.includes(key)});
   }
   return out;
@@ -70,11 +92,11 @@ export function buildTeam(saved){
   const {id,version,mission}=saved.crew;
   const {settings}=saved;
   const items=saved.crew.items.map(item=>{
-    const prop=fields[insideShapes[item.role]];
-    const slot=prop===item.key?null:item.key;
+    const {prop,slot}=target(insideShapes[item.role],item.key);
+
     const side=slot?settings[slot]:settings;
     const value=prop==='cut'?side.first:side[prop];
-    const word=prop==='cut'?value===-1?'End here':'Shot '+(value+1):prop==='gesture'?reactions[value]:value;
+    const word=prop==='gate'?Object.keys(gate).find(k=>gate[k]===value):prop==='cut'?value===-1?'End here':'Shot '+(value+1):prop==='gesture'?reactions[value]:value;
     return {...item,prop,slot,value,word,name:findSpecialist(item.role).name};
   });
   return {id,version,basis:saved.id,settings,groups:[{mission,items}]};
@@ -85,14 +107,14 @@ export function matches(settings,item){
   if(!slot)return settings[prop]===value;
   const side=settings[slot];
   if(prop==='cut')return side.first===value&&side.last===value;
-  return side[prop]===value;
+  return side?.[prop]===value;
 }
 
 // Accept only the visible fields from one verified mission. Re-resolve
 // credits here so a posted value cannot impersonate another specialist.
 export function castCredits(store,p,record,settings,receipt,source){
   if(receipt===undefined)return;
-  ensure(receipt&&Array.isArray(receipt.items)&&receipt.items.length>0&&receipt.items.length<=10);
+  ensure(receipt&&Array.isArray(receipt.items)&&receipt.items.length>0&&receipt.items.length<=11);
   const team=receipt.basis===undefined?sceneCrew(store,p,record,receipt.id):buildTeam(source);
   ensure(team&&team.id===receipt.id&&team.basis===receipt.basis);
   const {id,version,groups,basis}=team;

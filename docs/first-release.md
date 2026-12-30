@@ -437,6 +437,16 @@ A scene holds 1–12 shots at 24 fps, 3–240 frames each, up to 24 seconds tota
 
 On a host with movie rendering enabled, render a private MP4. **Start rough cut** creates one editable clip per camera shot using cumulative boundaries. Each clip includes the rendered dialogue. Add captions, music or effects there. **Source scene** returns to the saved cameras and exact takes. Save another version to keep the earlier edit. You can make a film without a game.
 
+### Direct a character encounter with six specialists
+
+Open **Make it playable → Direct with crew** on a two-person scene. Choose **Encounter crew** and describe the decision. Start with just the situation, or check the existing words to keep. Each check shares those words and fixes that field. Leave unchecked words private. If a line exceeds the field limit it stays in your scene and cannot be checked. Preparing the discussion lets you review it before sending.
+
+The Narrative & Worlds Lead chooses a directing note for each specialist. These assignments focus on craft so the lead cannot slip a new event into your brief. The team includes an NPC Writer, Dialogue Specialist, Narrative Systems Designer, Gameplay Designer, NPC Behavior Engineer and Screenwriter. Follow the opening into the promise, the return into the buttons and the buttons into the endings. Review the suggested path and memory check. The other choice must remain possible for a player who skipped the opening.
+
+**Try the set** adds a complete meeting, question, two actions, a return rule and two results. Undo to go back. Once a meeting exists, you can try single fields. Changing an accepted field removes that field’s credit. Build a private revision to keep the version. To direct the camera cuts and reactions, choose **Film crew** instead.
+
+When a character says “my sister” and an ending says “your sister,” the direction check can take you to that ending. This looks for a repeated word after English possessives. It may miss a change or flag an intentional one, such as two siblings who share a parent. You decide whether to edit it.
+
 ### Bring a character into a playable movie
 
 In Workspace, open **Give an NPC a voice and memory**. Write or choose the character’s first line, refusal, earlier choice and return. Save a character, then select **Meet in a playable film**. Set two performers on Film stage and choose **Save and play**. You can also pick a recent two-person scene. Opening a saved conversation keeps the original film intact.

@@ -159,7 +159,7 @@ export function insideContent({base,url,record,settings,pack,team,castChoices=[]
       </div>
       <div class="ip-fields">
         <aside data-ip-notes class="ip-notes" aria-label="Direction checks" hidden></aside>
-        ${invitation(base,team,e)}
+        ${invitation(base,team,e,cast.length===2)}
         ${packagePanel(base,url,id,pack,e)}
         <label>Title<input data-edit="name" required maxlength="72" value="${e(settings.name)}"></label>
         <fieldset><legend>Hand over control</legend>
