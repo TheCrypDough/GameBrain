@@ -6220,6 +6220,16 @@ Two to four readers work independently. Try character motivation, continuity and
 
 Schema 254 adds a table for these links. Earlier outlines keep their existing order with no inferred credit. Before opening an existing Studio in the new build, back up the database and its matching managed assets together. For rollback, restore the earlier pair with the earlier build.
 
+#### Follow a story arc across an outline
+
+Choose **A story arc across the outline** in the order discussion. Select the one beat that could move. **Follow setup links** suggests connected beats, starting with its setup and the moments that depend on it. You can clear that selection, search by number or title and choose your own two to eight beats from anywhere in the saved outline.
+
+For example, a player can lend the last radio to someone who sank a boat. Test whether the player finds out about the sinking before or after handing over the radio. Studio checks the whole outline for existing setup links. A move that would put an event before its required setup stays out of the readers’ options. Only you see which other beat prevents the move.
+
+Check the invitation. The team receives the selected beat numbers, titles, internal setup links and allowed actions. Descriptions, guidance and quoted passages are optional. Readers cannot judge the content between those points. Compare their reasons with their actual proposed moves, especially when a scene is skippable.
+
+Trying the proposal moves just the chosen beat. Other beats keep their relative order, even when the readers didn’t see them. The numbers beside a proposal show its positions after the move. Keep the link on a saved alternative to revisit that proposal. Any later reorder inside the reviewed span removes that credit from the new save. Your original and earlier approvals stay available.
+
 ### Compare and combine drafts
 
 Open any saved chapter and choose **Compare drafts**. If you have only one version, choose **Make another draft**. Use **Choose another pair** to pick an older version or another chapter in this project. Open the pair to see both sources. Save any work in progress before switching pairs.

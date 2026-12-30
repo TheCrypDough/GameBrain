@@ -337,6 +337,10 @@ if(current&&current.steps.length>1){
     const original=reference.slice(start,start+indices.length);
     const shown=steps.slice(start,start+indices.length);
     const byKey=new Map(shown.map(row=>[row.key,row]));
+    const previousTrial=trial?.start===start&&trial.keys.length===shown.length&&
+      trial.keys.every((key,i)=>shown[i].key===key);
+    if(!previousTrial&&original.some((row,i)=>shown[i]?.key!==row.key))
+      return 'The order changed in your draft. Save it separately or undo the change before trying a team order.';
     if(field('medium').value!==current.medium||original.length!==indices.length||
       original.some(row=>JSON.stringify(byKey.get(row.key))!==JSON.stringify(row)))
       return 'The sequence has changed in your draft. Save those edits or open the original version separately to try a different order.';
@@ -346,11 +350,11 @@ if(current&&current.steps.length>1){
     trial={...pin,start,keys:selected.map(row=>row.key)};
     get('link').checked=true;
     steps.splice(start,selected.length,...selected);
-    focusStep(start,true);
+    focusStep(pin.inspect-1,true);
     get('list').scrollIntoView({block:'center'});
     status.textContent=unchanged?'This order already matches. You can keep a private link to this reader on save.':'Trying a team proposal. Check the setups, undo the move or save an alternative.';
     return 'Tried in your draft. No changes saved.';
   }
-  writingDesk(panel,[],null,null,{selectRange,orderCard,apply});
+  writingDesk(panel,[],null,null,{selectRange:(room,ui)=>selectRange(room,ui,reference),orderCard,apply});
 }
 get('edit').disabled=false;

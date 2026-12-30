@@ -489,7 +489,8 @@
     ['Test the reminder', 'Return to the mark, skip the opening and try the other action. Look for the clue you need to choose.', '[data-link-skip], [data-link-retry]'],
     ['Compare with the page', 'Follow the citation to the chapter. Does the playable result preserve what the character knew at the moment of the choice?', '[data-linked-passage]']]);
   if (find('[data-wr-start]')) add('Invite the sequence readers', [
-    ['Choose the part to test', 'Begin with two to eight saved beats. A reader can use the titles alone. Include the descriptions only when the turn needs more context.', '[data-wr-start]'],
+    ['Choose the part to test', 'Try neighboring beats for pace. Choose a story arc to follow a setup to a distant payoff. Choose a beat to move and check the connections before inviting anyone.', '[data-wr-span]'],
+    ['Look between the beats', 'A reveal can depend on a quiet scene many chapters earlier. Check which moves preserve that setup, even if you leave its text out of the discussion.', '[data-wr-effects], [data-wr-count]'],
     ['Compare the advice', 'Check who receives the selected words. Each reader works alone before the lead compares the proposals. Try a move, undo it or save an alternative.', '[data-wr-preview]']
   ]);
   if (find('[data-outline]')) add('Try a different story order', [

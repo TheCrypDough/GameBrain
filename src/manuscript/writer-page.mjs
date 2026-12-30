@@ -12,6 +12,24 @@ function plannedSelection({focus,options},e){
 function orderSelection(plan,e){
   const max=Math.min(8,plan.steps.length);
   return `<p>Choose a section of saved outline v${plan.version}. The team sees the titles and any setup links inside that section. Include descriptions only if they need more context. Private reasoning, linked chapters and edits in progress stay here.</p>
+    <label>What should the team review?
+      <select data-wr-span><option value="range">Neighboring beats</option>
+        <option value="arc">A story arc across the outline</option></select>
+    </label>
+    <div class="ol-arc" data-wr-arc hidden>
+      <label>Which beat can move?<select data-wr-focus>
+        ${plan.steps.map((step,i)=>`<option value="${i}">${i+1} · ${e(step.title)}</option>`).join('')}
+      </select></label>
+      <div class="ms-line"><button type="button" class="quiet" data-wr-connect>Follow setup links</button>
+        <button type="button" class="quiet" data-wr-clear-arc>Keep only the focus</button></div>
+      <p data-wr-suggestion></p>
+      <div class="ol-journey"><div><label>Find a beat<input type="search" data-wr-search autocomplete="off" placeholder="Title or number"></label>
+      <div class="ol-anchors" role="group" aria-label="Beats to share" data-wr-anchors></div></div>
+      <div><strong>Selected for the readers</strong><p data-wr-path></p>
+      <div class="ol-effects" data-wr-effects></div></div></div>
+      <small>Choose two to eight beats. Readers see their numbers and the moves that keep existing setups in order. Intervening text stays here.</small>
+    </div>
+    <div data-wr-adjacent>
     <div class="md-target ol-pick">
       <label>Begin with<select data-wr-start>
         ${plan.steps.slice(0,-1).map((step,i)=>`<option value="${i}">${i+1} · ${e(step.title)}</option>`).join('')}
@@ -24,6 +42,7 @@ function orderSelection(plan,e){
       <select data-wr-move><option value="">Let each reader choose</option>
         ${plan.steps.map((step,i)=>`<option value="${i}">${i+1} · ${e(step.title)}</option>`).join('')}
       </select></label>
+    </div>
     <label class="ol-include"><input type="checkbox" data-wr-details> Include beat descriptions</label>
     <p role="status" data-wr-range></p>`;
 }

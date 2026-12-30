@@ -1,3 +1,4 @@
+import {proposalSequence} from './outline-order.mjs';
 import {reviewOrder,orderContribution,orderPacket} from './order-crew.mjs';
 import {beatSource,outlineBeat} from './outline-beat.mjs';
 import {createHash} from 'node:crypto';
@@ -16,7 +17,7 @@ const shape=(item,keys)=>item&&typeof item==='object'&&!Array.isArray(item)&&
   Object.keys(item).length===keys.length&&keys.every(key=>Object.hasOwn(item,key));
 const relevant=f=>!f.replacedBy&&f.medium==='both'&&f.place.kind==='project';
 const summary=source=>[source.outline&&'Reading order · '+source.outline.medium+'\n'+source.outline.beats.map(b=>
-  b.key+(source.outline.move===b.key?' (only this beat can move)':'')+(b.after?' after '+b.after:'')+' · '+b.title+(b.detail?'\n'+b.detail:'')).join('\n'),source.beat&&'Beat · '+source.beat.medium+'\n'+source.beat.focus,
+  (b.number?'Beat '+b.number+' · ':'')+b.key+(source.outline.move===b.key?' (only this beat can move)':'')+(b.after?' after '+b.after:'')+' · '+b.title+(b.detail?'\n'+b.detail:'')).join('\n'),source.beat&&'Beat · '+source.beat.medium+'\n'+source.beat.focus,
   ...(source.beat?.context??[]).map(x=>x.relation+'\n'+x.text),source.A&&'Draft A\n'+source.A,source.B&&'Draft B\n'+source.B,
   source.rule&&'Story rule · '+source.rule.title+'\n'+source.rule.direction,
   ...(source.references??[]).map(x=>x.topic+' · '+x.name+'\n'+x.guide+(x.passage?'\n'+x.passage:''))].filter(Boolean).join('\n\n');
@@ -233,9 +234,9 @@ export function createWriterMissions({db,write,scope,insertScope,mission,create,
     const {source,rows,parts}=inspect(p,id,ref,stop<0?local.length:stop);
     const reply=parts[seat];
     check(reply,mismatch,400);
-    const original=source.outline.beats.map(b=>b.key);
+    const indices=proposalSequence(source.outline,reply.order);
     const {start}=ref;
-    check([...reply.order].every((key,i)=>steps[start+i]?.key===before.steps[start+original.indexOf(key)].key),
+    check(indices.every((index,i)=>steps[start+i]?.key===before.steps[start+index].key),
       mismatch,400);
     return {task:rows[seat].id,mission:id,seat};
   }

@@ -122,9 +122,10 @@ export function writingDesk(desk,sources,append,replace,sequence){
     const selected=boxes.filter(box=>box.checked);
     opening?.replaceChildren(...selected.map(box=>new Option(box.dataset.name,box.value,false,old===box.value)));
     if(opening)opening.disabled=!selected.length;
-    if(sequence)ui('preview').disabled=busy||selected.length<2;
+    if(sequence)ui('preview').disabled=busy||selected.length<2||range().count<2;
     for(const box of boxes)box.disabled=selected.length===4&&!box.checked;
   }
+  if(sequence)room.addEventListener('sequencechange',updateRoster);
   for(const box of boxes)box.addEventListener('change',updateRoster);
   updateRoster();
   desk.querySelector('a[href="#writing-room"]')?.addEventListener('click',()=>{room.open=true;});
@@ -156,8 +157,9 @@ export function writingDesk(desk,sources,append,replace,sequence){
     }
     if(source.outline){
       area.append(element('h3',source.outline.medium+' · Outline v'+labels.version));
+      if(source.outline.choices)area.append(element('p','Only the numbered beats below go to the readers. A move must preserve existing setup order across the full outline.'));
       for(const [i,b] of source.outline.beats.entries())
-        piece('Beat '+(labels.start+i+1)+' · '+b.key+(source.outline.move===b.key?' · Only this beat can move':'')+(b.after?' after '+b.after:''),[b.title,b.detail].filter(Boolean).join('\n'));
+        piece('Beat '+(b.number??labels.start+i+1)+' · '+b.key+(source.outline.move===b.key?' · Only this beat can move':'')+(b.after?' after '+b.after:''),[b.title,b.detail].filter(Boolean).join('\n'));
     }
     if(source.beat){
       piece(labels.beat+' · '+source.beat.medium,source.beat.focus);

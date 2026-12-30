@@ -55,7 +55,9 @@ export function createOutlines(db,write){
     return {...row,steps:JSON.parse(row.steps),latest:latest.get(p,row.thread).id};
   }
   const origin=db.prepare(`SELECT r.mission,r.seat,r.task,t.specialist AS reader,
-      (t.input ->> '$.writerRoom.start')+1 AS first,t.input ->> '$.writerRoom.count' AS count
+      (t.input ->> '$.writerRoom.start')+1 AS first,
+      coalesce((t.input ->> '$.writerRoom.positions[#-1]')-(t.input ->> '$.writerRoom.start')+1,
+               t.input ->> '$.writerRoom.count') AS count
     FROM story_outline_reading r JOIN story_outline s ON s.id=r.outline
     JOIN mission m ON m.id=r.mission AND m.project_id=s.project
     JOIN mission_task t ON t.id=r.task JOIN mission a ON a.id=t.mission_id AND a.project_id=s.project

@@ -87,3 +87,37 @@
 .ms.ol .md-writers [data-wr-order] { display:block; margin-bottom:.8rem }
 .ms.ol .md-writers [role=status]:empty { display:none }
 @media(max-width:620px){.ms.ol .md-writers .ol-pick{grid-template-columns:minmax(0,1fr)}}
+
+.ms.ol .ol-arc { padding:0 0 1rem; border-bottom:1px solid var(--edge) }
+.ms.ol .ol-arc .ms-line { gap:8px 14px }
+.ms.ol .ol-arc [data-wr-suggestion] { color:var(--muted); margin:.4rem 0 1rem }
+.ms.ol .ol-arc .ol-anchors {
+  max-height:16.5rem; overflow:auto; overscroll-behavior:contain; background:var(--paper);
+  border:1px solid var(--edge); border-radius:.4rem; scrollbar-color:var(--edge) transparent;
+}
+.ms.ol .ol-arc .ol-anchors label:not([hidden]) {
+  display:flex; align-items:center; gap:.85rem; padding:.6rem .85rem; margin:0;
+  min-height:44px; font-weight:400; cursor:pointer; line-height:1.4; overflow-wrap:anywhere;
+}
+.ms.ol .ol-arc .ol-anchors label:focus-within { outline:2px solid var(--accent); outline-offset:-3px }
+.ms.ol .ol-arc .ol-selected { background:#25322e; color:var(--source) }
+.ms.ol .ol-arc [data-wr-path] { margin:1.2rem 0 .8rem; padding-left:1rem; border-left:2px solid var(--source) }
+.ms.ol .ol-arc [data-wr-path] span { display:block; margin:.4rem 0; overflow-wrap:anywhere }
+.ms.ol .ol-arc [data-wr-path] b { color:var(--accent); font-size:.92rem }
+.ms.ol .ol-arc small { display:block }
+.ms.ol .ol-proposal.ol-long { padding-left:0; list-style:none }
+.ms.ol .ol-long em { color:var(--source); font:normal .9rem ui-monospace,monospace }
+.ms.ol .ol-journey { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem 2rem; margin-bottom:.65rem }
+.ms.ol .ol-journey>div { min-width:0 }
+.ms.ol .ol-journey .ol-anchors { max-height:20rem }
+.ms.ol .ol-journey [data-wr-path] { margin-top:.6rem }
+.ms.ol .ol-arc>label { margin-bottom:.75rem }
+@media(max-width:820px){
+  .ms.ol .ol-journey { grid-template-columns:minmax(0,1fr) }
+  .ms.ol .ol-journey .ol-anchors { max-height:14rem }
+}
+
+.ms.ol .ol-effects:not(:empty) { padding:1rem; margin:.6rem 0; border-block:1px solid var(--rule) }
+.ms.ol .ol-effects p { margin:.45rem 0; color:var(--muted) }
+.ms.ol .ol-effects p[data-open=true] span { color:var(--source) }
+.ms.ol .ol-effects p[data-open=false] span { color:var(--accent) }
