@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {StudioError,choice} from '../studio-fields.mjs';
 
 // Working notes and permission to offer a reference are separate histories.
@@ -26,6 +26,25 @@ export const continuitySchema=`
   CREATE INDEX IF NOT EXISTS writing_selection_history ON writing_selection(project,thread);
   PRAGMA user_version=235;
 `;
+
+// A coordinated decision points to immutable selections. Before and after
+// wording comes from their existing version history, never from a second copy.
+export const linkedReviewSchema=`
+  CREATE TABLE IF NOT EXISTS writing_change (
+    id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES project(id),
+    request_hash TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS writing_change_item (
+    batch TEXT NOT NULL REFERENCES writing_change(id),
+    position INTEGER NOT NULL CHECK(position>=0),
+    selection TEXT NOT NULL UNIQUE REFERENCES writing_selection(id),
+    PRIMARY KEY(batch,position)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS writing_selected_reference ON writing_selection(reference);
+  PRAGMA user_version=238;
+`;
+
+export const maxLinked=300;
 
 export const kinds={
   voice:['Voice','Which words or rhythms make this speaker recognizable?'],
@@ -78,6 +97,24 @@ export function createContinuity(db,write,open){
     (SELECT id FROM chapter_decision WHERE chapter=v.chapter AND action='approve' AND rowid=
       (SELECT max(rowid) FROM chapter_decision WHERE chapter=v.chapter)) AS approval
     FROM chapter_version v WHERE v.project_id=? AND v.id=?`);
+
+  const insert=db.prepare(`INSERT INTO writing_reference
+    (id,project,thread,version,parent,kind,medium,name,guidance,private_note,revision,start,end,approval,follows,created)
+    VALUES ($id,$project,$thread,$version,$parent,$kind,$medium,$name,$guidance,$private_note,$revision,$start,$end,$approval,$follows,$created)`);
+  const select=db.prepare('INSERT INTO writing_selection VALUES (?,?,?,?,?,?,?)');
+  function changeHistory(p,id){
+    return db.prepare(`SELECT r.id,r.name,r.version,r.guidance,r.kind,r.medium,
+        b.id AS previous,b.version AS was,b.name AS earlier,b.guidance AS before,s.created
+      FROM writing_change_item i JOIN writing_change c ON c.id=i.batch
+      JOIN writing_selection s ON s.id=i.selection AND s.project=c.project
+      JOIN writing_reference r ON r.id=s.reference AND r.project=c.project AND r.thread=s.thread
+      JOIN writing_selection a ON a.id=s.prior AND a.project=c.project AND a.thread=s.thread
+      JOIN writing_reference b ON b.id=a.reference AND b.project=c.project AND b.thread=s.thread
+      WHERE c.project=? AND c.id=(
+        SELECT item.batch FROM writing_selection x JOIN writing_change_item item ON item.selection=x.id
+        WHERE x.reference=? AND x.project=? LIMIT 1
+      ) ORDER BY i.position`).all(p,id,p);
+  }
 
   function source(p,row){
     if(!row.revision)return null;
@@ -160,14 +197,22 @@ export function createContinuity(db,write,open){
       WHERE s.project=? AND s.thread=? ORDER BY s.rowid DESC`).all(p,row.thread);
     const prior=last.get(p,row.thread)?.id??null;
     const effects=[],chain=new Set(used?[used.pick]:[]);
+    const next=new Map([[used?.pick,row]]);
+    const versions=new Map(items.map(item=>[item.thread,item]));
     for(const r of active)if(chain.has(r.follows)){
-      effects.push(r);
+      const previous=next.get(r.follows);
+      const latest=versions.get(r.thread);
+      const block=!previous?'Review the earlier link on its own first.':
+        previous.medium!=='all'&&previous.medium!==r.medium?'The new source applies to a different medium.':
+        latest.id!==r.id?'A newer draft needs its own review.':r.issue;
+      effects.push({...r,block,latest:latest.id});
       chain.add(r.pick);
+      if(!block)next.set(r.pick,r);
     }
     const review=createHash('sha256').update(JSON.stringify([p,row.id,latest.id,prior,
-      row.issue,used?.issue,effects.map(x=>x.pick)])).digest('hex');
+      row.issue,used?.issue,effects.map(x=>[x.pick,x.latest,x.issue])])).digest('hex');
     return {items,active,openSetups,review,row,source:source(p,row),before:earlier(row),
-      used,latest,prior,history,decisions,effects,chain};
+      used,latest,prior,history,decisions,effects,chain,change:changeHistory(p,id)};
   }
   function save(p,data){
     shape(data,['id','parent','kind','medium','name','guidance','note','anchor','follows']);
@@ -209,10 +254,7 @@ export function createContinuity(db,write,open){
           prev=byPick.get(prev.follows);
         }
       }
-      db.prepare(`INSERT INTO writing_reference
-        (id,project,thread,version,parent,kind,medium,name,guidance,private_note,revision,start,end,approval,follows,created)
-        VALUES ($id,$project,$thread,$version,$parent,$kind,$medium,$name,$guidance,$private_note,$revision,$start,$end,$approval,$follows,$created)`)
-        .run({...row,thread,version,created:new Date().toISOString()});
+      insert.run({...row,thread,version,created:new Date().toISOString()});
       return id;
     });
   }
@@ -236,8 +278,63 @@ export function createContinuity(db,write,open){
         const {issue}=checkList.row;
         check(!issue,issue);
       }else check(existing?.action==='use'&&existing.reference===reference);
-      db.prepare('INSERT INTO writing_selection VALUES (?,?,?,?,?,?,?)')
+      select
         .run(id,p,row.thread,reference,prior,action,new Date().toISOString());
+      return reference;
+    });
+  }
+  function reviseTogether(p,data){
+    shape(data,['id','reference','prior','review','entries']);
+    const {id,reference,prior,review,entries}=data;
+    check(uuid(id)&&uuid(reference)&&uuid(prior)&&typeof review==='string'&&/^[a-f0-9]{64}$/u.test(review));
+    check(Array.isArray(entries)&&entries.length>0&&entries.length<=maxLinked,
+      'Choose between 1 and '+maxLinked+' linked references.',400);
+    const chosen=new Map();
+    for(const item of entries){
+      shape(item,['pick','guidance']);
+      check(uuid(item.pick)&&!chosen.has(item.pick),'Choose each linked reference once.',400);
+      chosen.set(item.pick,text(item.guidance,'Guidance',280));
+    }
+    const digest=createHash('sha256').update(JSON.stringify([p,reference,prior,review,[...chosen]])).digest('hex');
+    return write(()=>{
+      const old=db.prepare('SELECT request_hash FROM writing_change WHERE id=? AND project=?').get(id,p);
+      if(old){
+        check(old.request_hash===digest);
+        return reference;
+      }
+      check(!db.prepare('SELECT id FROM writing_change WHERE id=?').get(id));
+      const view=desk(p,reference);
+      check(view.review===review&&view.used?.pick===prior&&view.row.id===view.latest.id&&
+        view.row.id!==view.used.id&&!view.row.issue,
+        'The guidance or its sources changed. Reopen the reference and review the linked notes again.');
+      const ordered=view.effects.filter(x=>chosen.has(x.pick));
+      check(ordered.length===chosen.size,'Choose only the affected references in this project.');
+      const included=new Set([prior]);
+      for(const item of ordered){
+        check(!item.block&&included.has(item.follows),'Review the earlier link before updating a later one.');
+        included.add(item.pick);
+      }
+
+      // A child can only follow a selection written before it. Walk that
+      // same order so a payoff can follow the new clue in this transaction.
+      const created=new Date().toISOString(),replacements=new Map();
+      db.prepare('INSERT INTO writing_change VALUES (?,?,?)').run(id,p,digest);
+      const record=db.prepare('INSERT INTO writing_change_item VALUES (?,?,?)');
+      function activate(thread,next,before){
+        const key=randomUUID();
+        select.run(key,p,thread,next,before,'use',created);
+        record.run(id,replacements.size,key);
+        replacements.set(before,key);
+      }
+      activate(view.row.thread,reference,prior);
+      for(const item of ordered){
+        const {thread,kind,medium,name,private_note,revision,start,end,approval}=item;
+        const next=randomUUID();
+        insert.run({id:next,project:p,thread,version:item.version+1,parent:item.id,kind,medium,name,
+          guidance:chosen.get(item.pick),private_note,revision,start,end,approval,
+          follows:replacements.get(item.follows),created});
+        activate(thread,next,item.pick);
+      }
       return reference;
     });
   }
@@ -247,5 +344,5 @@ export function createContinuity(db,write,open){
     const receipt=createHash('sha256').update(JSON.stringify([p,medium,references,words])).digest('hex');
     return {words,changed,receipt};
   }
-  return {save,decide,desk,eligible,packet,preview};
+  return {save,decide,reviseTogether,desk,eligible,packet,preview};
 }

@@ -7,11 +7,17 @@ export async function serveContinuity(p,project,root,base,tools){
   const {store,request,response,query,page,reply,redirect,render,formData,check}=tools;
   const book=store.manuscript,desk=book.continuity,url=base+'/continuity';
   if(request.method==='POST'){
-    if(query.size)invalid();
-    const {action,data}=await formData(request,26000,['action','data']);
+    const linked=query.size===1&&query.get('review')==='linked';
+    if(query.size&&!linked)invalid();
+    const {action,data}=await formData(request,linked?1024*1024:26000,['action','data']);
     let input;
     try{input=JSON.parse(data);}catch{invalid();}
     check();
+    if(linked){
+      if(action!=='revise')invalid();
+      const reference=desk.reviseTogether(p,input);
+      return redirect(response,url+'?ref='+reference+'#linked-history');
+    }
     if(action==='preview'){
       const preview=desk.preview(p,input?.medium,input?.references);
       if(preview.changed)throw new StudioError('The guidance changed. Review it again in Continuity.',409);
@@ -37,9 +43,10 @@ export async function serveContinuity(p,project,root,base,tools){
       line:c.body.slice(0,start).split('\n').length};
   }else if(query.size!==((after!==null||id!==null)?1:0))invalid();
   const view=desk.desk(p,id);
+  response.setHeader('Cache-Control','private, no-store');
   if(after!==null&&!view.active.some(x=>x.pick===after&&!x.issue))invalid();
   const catalog=book.catalog(p);
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
   return page(response,render({project,root,base,continuity:{...view,url,seed,catalog,after,
-    next:randomUUID(),choice:randomUUID()}}));
+    next:randomUUID(),choice:randomUUID(),batch:randomUUID()}}));
 }

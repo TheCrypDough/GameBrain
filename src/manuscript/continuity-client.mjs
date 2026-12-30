@@ -17,27 +17,124 @@ if(ui('list')){
   };
   ui('filter').onchange=ui('search').oninput=apply;
 }
+const linked=ui('together');
+let linkedDirty=false;
+if(linked){
+  const next=ui('check'),apply=ui('apply'),summary=ui('summary'),confirm=ui('confirm');
+  const root=JSON.parse(desk.dataset.decision);
+  const controls=[...linked.querySelectorAll('[data-ct-link]')].map(row=>({
+    pick:row.dataset.ctLink,after:row.dataset.after,
+    label:row.querySelector('.ct-name').dataset.name,meta:row.dataset,include:row.querySelector('[data-ct-include]'),
+    editor:row.querySelector('[data-ct-line-editor]'),text:row.querySelector('[data-ct-line-text]')
+  }));
+  let checked;
+  function collect(){
+    const available=new Set([root.prior]),items=[];
+    for(const control of controls){
+      const {include,text,pick,after,editor}=control;
+      if(!include)continue;
+      include.disabled=!available.has(after);
+      if(include.disabled)include.checked=false;
+      const use=include.checked;
+      editor.hidden=!use;
+      if(!use)continue;
+      items.push({pick,guidance:text.value.trim()});
+      available.add(pick);
+    }
+    return items;
+  }
+  function refresh(){
+    checked=null;
+    confirm.hidden=true;
+    apply.disabled=true;
+    const items=collect();
+    const stranded=controls.some(c=>c.text&&!c.include.checked&&c.text.value!==c.text.defaultValue);
+    linkedDirty=!!items.length||stranded;
+    ui('clear').hidden=!linkedDirty;
+    ui('single').hidden=ui('explain').hidden=linkedDirty;
+    if(!dirty)ui('revise').hidden=linkedDirty;
+    const problem=stranded?'A linked edit is unchecked. Include its earlier links and select it again, or restore the original wording.':
+      items.length>Number(linked.dataset.limit)?'Review up to '+linked.dataset.limit+' links together.':
+      items.some(item=>!item.guidance)?'Write guidance for each checked link.':'';
+    next.disabled=!items.length||!!problem;
+    ui('progress').textContent=problem||(items.length+' of '+controls.length+' links selected');
+  }
+  function pair(title,before,after,meta){
+    const label=document.createElement('strong');
+    label.textContent=title;
+    const diff=document.createElement('div');
+    diff.className='ct-diff';
+    for(const [name,words] of [['Before · '+meta.was,before],['After · '+meta.next,after]]){
+      const cell=document.createElement('div'),caption=document.createElement('small'),line=document.createElement('p');
+      caption.textContent=name;line.dir='auto';line.textContent=words;
+      cell.append(caption,line);diff.append(cell);
+    }
+    summary.append(label,diff);
+  }
+  linked.oninput=linked.onchange=refresh;
+  ui('reset').onclick=()=>{
+    for(const c of controls)if(c.include){
+      c.text.value=c.text.defaultValue;
+      c.include.checked=false;
+    }
+    ui('clear').open=false;
+    refresh();
+    linked.querySelector('[data-ct-include]:enabled')?.focus();
+  };
+  next.onclick=()=>{
+    refresh();
+    if(next.disabled)return;
+    if(dirty){warn('Save the separate draft before changing the selected references.');return;}
+    const entries=collect();
+    summary.replaceChildren();
+    pair(desk.querySelector('.ct-detail h2').textContent,desk.querySelector('.ct-used p').textContent,
+      desk.querySelector('.ct-words').textContent,linked.dataset);
+    for(const item of controls)if(item.include?.checked)pair(item.label,item.text.defaultValue,item.text.value.trim(),item.meta);
+    const left=controls.length-entries.length;
+    ui('paused').textContent=left?left+' linked '+(left===1?'reference will':'references will')+
+      ' stay out of future requests until reviewed.':'All linked references included.';
+    checked={...root,id:linked.dataset.ctTogether,entries};
+    apply.textContent='Use all '+(1+entries.length)+' reviewed versions';
+    apply.disabled=false;
+    confirm.hidden=false;
+    confirm.querySelector('h3').focus();
+    confirm.scrollIntoView({block:'start'});
+  };
+  apply.onclick=()=>{
+    if(dirty){warn('Save the separate draft before changing the selected references.');return;}
+    if(!checked||JSON.stringify(checked.entries)!==JSON.stringify(collect())){refresh();return;}
+    void save('revise',checked);
+  };
+  window.addEventListener('pageshow',refresh);
+  refresh();
+}
 async function save(action,data){
+  if(linkedDirty&&action!=='revise'){warn('Finish the linked review or clear its selections first.');return;}
   if(busy)return;
   busy=true;
   status.textContent='Saving…';
   const controls=desk.querySelectorAll('[data-ct-decide], [data-ct-save]');
   for(const control of controls)control.disabled=true;
   if(form)form.inert=true;
+  if(linked)linked.inert=true;
   try{
-    const result=await fetch(endpoint,{method:'POST',redirect:'error',headers:{accept:'application/json'},
+    const result=await fetch(action==='revise'?endpoint+'?review=linked':endpoint,{method:'POST',redirect:'error',headers:{accept:'application/json'},
       body:new URLSearchParams({action,data:JSON.stringify(data)})});
     const reply=await result.json();
     if(!result.ok||!reply.location)throw Error(reply.error||'Open the reference again.');
     const to=new URL(reply.location,location.href);
     if(to.origin!==location.origin||to.pathname!==endpoint)throw Error('Open the reference again.');
-    dirty=false;
-    if(to.href.split('#')[0]===location.href.split('#')[0])location.reload();
+    dirty=false;linkedDirty=false;
+    if(to.href.split('#')[0]===location.href.split('#')[0]){
+      if(action==='revise')history.replaceState(history.state,'',to.href);
+      location.reload();
+    }
     else location.assign(to);
   }catch(error){
     busy=false;
     for(const control of controls)control.disabled=false;
     if(form)form.inert=false;
+    if(linked)linked.inert=false;
     warn(error.message||'Could not confirm the change. Check the connection to Studio.');
   }
 }
@@ -52,7 +149,7 @@ if(form){
   const {kind,medium,follows}=form.elements;
   form.oninput=event=>{if(event.target.name)dirty=true;};
   window.addEventListener('beforeunload',event=>{
-    if(dirty){event.preventDefault();event.returnValue=true;}
+    if(dirty||linkedDirty){event.preventDefault();event.returnValue=true;}
   });
   window.addEventListener('pageshow',event=>{
     if(event.persisted&&busy&&!dirty)location.reload();
