@@ -3,19 +3,20 @@ import {voicePanel,dialogueStrip} from './stage-voice-panel.mjs';
 import {piecePanel,avatarPanel} from './stage-model-panel.mjs';
 import {stageProfile,stageStyles,surfaceModes,intervals} from './stage-style.mjs';
 import {formats,sets,plateModes,lights,marks,finishes,views,sizes,moves,heights,lenses,focusModes} from './stage.mjs';
+import {boardStrip} from './stage-board-page.mjs';
 import {stageAssignment} from './stage-crew-page.mjs';
 import {bodies,suits,faces,moves as motions} from './recipe.mjs';
 
 import {sitePanel} from './stage-site-panel.mjs';
 
-export function stageContent({project,sites=[],lead,record,plan,start=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
+export function stageContent({project,sites=[],lead,record,plan,reference=null,start=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
   const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
   const pinned=plan.style?.source==='project'&&plan.style.look!==look?.id?plan.style:null;
   const review=team?'/crew/'+team.id:'';
   const voiceCrew=team?.team==='dubbing',scouting=team?.team==='scouting';
-  const config={base,url,panel,review,voiceCrew,scouting,id:record?.id??null,lead,partner,plan,printing,film,projectStyle,sites:sites.map(row=>row.site)};
+  const config={base,url,reference,panel,review,voiceCrew,scouting,id:record?.id??null,lead,partner,plan,printing,film,projectStyle,sites:sites.map(row=>row.site)};
   const options=index=>Object.entries(index).map(([value,label])=>
     `<option value="${value}">${e(Array.isArray(label)?label[0]:label)}</option>`).join('');
   const slider=(key,label,min,max)=>`<label>${label} <span class="fs-reading" aria-hidden="true" data-fs-read="${key}"></span>
@@ -76,6 +77,7 @@ export function stageContent({project,sites=[],lead,record,plan,start=null,stand
         <div class="ac-under"><output data-fs-clock></output><span data-fs-pose></span></div>
         ${dialogueStrip}
         <div class="fs-strip" data-fs-strip role="group" aria-label="Cut to shot"></div>
+        ${boardStrip(base,reference,!!record,e)}
         <div class="ac-save fs-edit">
           <button data-fs-split>Cut here</button><button data-fs-add>+ Shot</button>
           <button data-fs-cast>Cast a partner</button><button data-fs-copy>Duplicate</button><button data-fs-remove>Remove shot</button>

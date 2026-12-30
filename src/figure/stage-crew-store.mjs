@@ -204,7 +204,8 @@ export function stageDirection(db,write,stage,workflows,project){
       try{plan=proposal(current,index,choices);}catch(error){throw new StudioError(error.message);}
       const credits=verifyChoices(runs,[],sources,{...plan.shots[index],point:plan.site?.point,bearing:plan.site?.bearing,...designSettings(plan),...dubSettings(plan,current.plan),...effectSettings(plan,index,current.plan)});
       check(!db.prepare('SELECT 1 FROM performance_scene WHERE id=?').get(id),'Save as a new scene.',409);
-      stage.save(p,take,{id,plan,partner:current.cast[1]?.id??null},token);
+      const board=stage.boardFor(p,scene);
+      stage.save(p,take,{id,plan,partner:current.cast[1]?.id??null,...(board&&{board:board.key})},token);
       db.prepare('INSERT INTO stage_choice VALUES(?,?,?,?,?)').run(id,scene,workflow,index,JSON.stringify(credits));
       return id;
     });

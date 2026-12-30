@@ -307,12 +307,59 @@ function strip(){
     host.append(b);
   });
 }
+const board=setup.reference;
+let currentDirection;
+function followBoard(){
+  if(!board)return;
+  const index=board.cues.findIndex(cue=>frame<cue.end);
+  if(currentDirection===index)return;
+  currentDirection=index;
+  const cue=board.cues[index];
+  for(const [i,target] of all('board-jump').entries())target.setAttribute('aria-pressed',String(index===i));
+  el('board-title').textContent=cue?cue.title:'End of the storyboard';
+  el('direction').scrollTop=0;
+  el('board-picture').textContent=cue?cue.picture:'The stage continues beyond the original directions.';
+  el('board-sound').textContent=cue?.notes||'';
+  if(id){
+    el('board-line').value=cue?[cue.picture,cue.notes].filter(Boolean).join('\n'):'';
+    el('board-note').textContent=cue?'Highlight up to 132 characters. Review before sending.':'Return to a board cue to select a direction.';
+  }
+}
+if(board){
+  for(const [i,target] of all('board-jump').entries())target.onclick=()=>{
+    if(!busy)seek(board.cues[i].start);
+  };
+  if(id){
+    const area=el('board-line'),note=el('board-note');
+    area.onfocus=()=>{stop();availability()};
+    el('board-prepare').onclick=()=>{
+      if(busy)return;
+      if(dirty){note.textContent='Save your edits first to give the crew this camera setup.';return}
+      const line=area.value.slice(area.selectionStart,area.selectionEnd).replace(/\s+/gu,' ').trim();
+      if(!line||!line.isWellFormed()||line.length>132||/\p{Cc}/u.test(line)){
+        note.textContent='Select a direction of up to 132 characters for this shot.';
+        area.focus();
+        return;
+      }
+      if(el('note').value.trim()&&el('note').value!==line&&!confirm('Replace the unsent crew note?'))return;
+      el('note').value=line;
+      el('team').open=true;
+      note.textContent='Copied for shot '+(selected+1)+'. Review the team and direction before preparing a brief.';
+      el('note').focus();
+    };
+  }
+}
 function paint(force=false){
+  followBoard();
   const {interval,local}=frameAt(plan,frame);
   const changed=selected!==interval.index;
   selected=interval.index;
   if(force||changed)controls();
   time.max=clock.frames;time.value=frame+1;
+  if(board&&force)for(const [i,b] of all('board-jump').entries()){
+    b.disabled=board.cues[i].start>=clock.frames;
+    b.title=b.disabled?'This cue starts after the current edit.':'Frame '+(board.cues[i].start+1);
+  }
   el('clock').textContent=`Frame ${frame+1} / ${clock.frames} · Shot ${selected+1} +${local}`;
   const cue=(who,data,key)=>{
     if(frame<who.delay)return key+' waiting';
@@ -613,7 +660,7 @@ el('save').onclick=async()=>{
   try{
     const body=settings(),key=JSON.stringify(body);
     if(key!==pending?.key)pending={key,id:crypto.randomUUID()};
-    const saved=await request(url,{data:JSON.stringify({id:pending.id,...body})});
+    const saved=await request(url,{data:JSON.stringify({id:pending.id,...body,...(board&&{board:board.key})})});
     leaving=true;location.assign(base+'/actors/'+(saved.take??lead.id)+'/stage/'+saved.id+setup.review);
   }catch(err){fail(err.message);busy='';root.inert=false;availability();}
 };

@@ -56,7 +56,13 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     }
     let plan=record?.plan??coverage(false,lead.data.light);
     let panel='camera',team=null,start=null,standby=null;
-    if(!take&&!id&&query.size===1&&query.get('idea')==='1'){
+    let reference=id?shots.boardFor(p,id):null;
+    if(!take&&!id&&query.size===1&&query.has('board')){
+      const initial=shots.fromBoard(p,query.get('board'));
+      plan=initial.plan;
+      reference=initial.source;
+      standby=shots.standIn('b');
+    }else if(!take&&!id&&query.size===1&&query.get('idea')==='1'){
       const {plan:initial,a,b,...hints}=stageStart(store.studioIdea(p),project.media);
       plan=initial;start=hints;
       lead=shots.standIn('a',a);
@@ -102,7 +108,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     const locations=store.landscapes.history(p).rows.map(row=>store.landscapes.open(p,row.id));
     if(plan.site&&!locations.some(v=>v.id===plan.site.id))locations.unshift(store.landscapes.open(p,plan.site.id));
     const sites=locations.map(({id,title,version,data})=>({id,title,version,site:siteFor({id,data})}));
-    return page(response,render({project,lead,record,plan,panel,team,models,start,standby,sites,
+    return page(response,render({project,lead,record,reference,plan,panel,team,models,start,standby,sites,
       recordable:!!libraryFiles?.retainRecording,
       voices:libraryFiles?shots.voices(p):[],
       plates:libraryFiles?store.motion.images(p).map(({id,title,label})=>({id,title,label})):[],
