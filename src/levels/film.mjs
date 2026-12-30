@@ -2,12 +2,18 @@
 // share this code. Seeking, importing a save and editing do not fire events.
 const cinema=()=>globalThis.GameBrainCinematics;
 export const screening=()=>Boolean(cinema()?.active);
-let hear;
+let hear,advise;
+export function listenForHints(listener){advise=listener;}
 export function listenForActions(listener){hear=listener;}
 export function playEvents(events,after,sounds=events){
   if(sounds.length)hear?.(sounds);
   const player=cinema();
-  if(!player||player.active)return false;
+  // Wait for the entire clip sequence (including Skip) before timing a hint.
+  // An edit or muting during the cut also invalidates the pending hint.
+  const audience=advise;
+  const show=()=>{if(sounds.length&&audience===advise)audience?.(sounds);};
+  if(!player){show();return false;}
+  if(player.active)return false;
   // Two things can happen on one tick, e.g. the first pulse lights the
   // last beacon. Preserve event order without advancing the game twice.
   let next=0;
@@ -15,14 +21,16 @@ export function playEvents(events,after,sounds=events){
     while(next<events.length){
       const result=player.play(events[next++]);
       if(player.active){
-        const finish=()=>{if(!start())after?.();};
+        const finish=()=>{if(!start()){show();after?.();}};
         Promise.resolve(result).then(finish,finish);
         return true;
       }
     }
     return false;
   }
-  return start();
+  const playing=start();
+  if(!playing)show();
+  return playing;
 }
 export function move(action,result){
   cinema()?.reportMove?.(action,result);
@@ -31,7 +39,7 @@ export function move(action,result){
 // Observe the result of one accepted tick, never raw controls. A clip
 // interrupts the fixed-step loop before it can consume another tick.
 export function stepWithFilm(step,run,input,after,auto){
-  if(!cinema()&&!hear){step(run,input);return false;}
+  if(!cinema()&&!hear&&!advise){step(run,input);return false;}
   const {flag,retries,alerts,shots,onFloor,won}=run;
   const stars=run.stars?.size,keys=run.keys?.size,lit=run.lit?.size;
   const jumped=step(run,input);
@@ -48,7 +56,7 @@ export function stepWithFilm(step,run,input,after,auto){
   const action=input.press?(run.keys?'Use decoy':'Jump'):run.shots>shots?'Pulse':
     input.axis||input.vertical||input.forward||input.strafe?'Move':input.turn||input.tilt?'Aim':null;
   if(!auto&&action)move(action,events.join(', ')||'In play');
-  if(!hear)return events.length>0&&playEvents(events,after);
+  if(!hear&&!advise)return events.length>0&&playEvents(events,after);
   // A later leap or pickup can sound again even when the matching
   // introduction has already screened. Never send these to the film.
   const sounds=[];

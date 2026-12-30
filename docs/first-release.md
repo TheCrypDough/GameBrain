@@ -1933,6 +1933,14 @@ Export the graded PNG, a 33³ display RGB .cube color table or the full look fil
 
 Studio schema 172 adds project look versions and choices. A project starts without an active direction. Keep the previous stopped backup for use with older Studio versions.
 
+### Action hints
+
+Tell players what to try next. In **Level Studio → Action hints**, choose an action, write one line and set how long it should appear. **Preview** checks the wording. **Set hint** puts it in the draft. Play the level, then save to keep it.
+
+To use a specialist's line, open **Try on screen** on the draft and save the screen cues JSON. In **Bring in a screen test**, choose the file, pick one line and select **Use this line**. You can still edit it before setting it. Only assigned lines and durations travel to the game. The cue's original start time, other lines and reference picture stay out.
+
+All six Level Studio game types accept hints. For example, attach “Hold jump to stay in the air longer” to **Jump**. A failed jump in midair won't trigger the line. A matching film finishes or skips before the hint begins. When several actions happen together, the last matching hint appears. Browser players can turn hints off or read the last one again. In the Godot project, **H** toggles hints. Sound captions work independently. Level JSON keeps the rules only.
+
 ### Action sounds
 
 Pin a stereo mix in [Sound edit](#sound-edit). Use **Set action sounds** to pick a recent level or start any of the six game types. In an existing level, open **Action sounds** and choose **Refresh sounds** to see new pins without reloading your draft.

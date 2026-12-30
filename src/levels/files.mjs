@@ -1,8 +1,10 @@
+import {editHints} from './hint-editor.mjs';
 import {editSounds} from './cue-editor.mjs';
 // The map editors and the household share the same version and release path.
 export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,before,pause,imported,carry,casting,soundChange=sync}){
   const path=root.dataset.project+'/levels';
   const sounds=editSounds(root,soundChange);
+  const hints=editHints(root,soundChange);
   const el=key=>root.querySelector('[data-lv-'+key+']');
   const status=el('status'),error=el('error');
   const quest=data.genre==='quest',island=data.genre==='voxel',life=data.genre==='life',shooter=data.genre==='shooter',stealth=data.genre==='stealth';
@@ -21,6 +23,7 @@ export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,un
       const draft={previous:fork?null:previous,copied:fork?previous:null,workflow,sources:team.selected(),data:readLevel(data)};
       if(casting)draft.actor=casting.selection();
       if(sounds)draft.sounds=sounds();
+      if(hints)draft.playHints=hints();
       const key=JSON.stringify(draft);
       if(key!==pending?.key)pending={key,id:crypto.randomUUID()};
       busy=true;root.inert=true;pause();

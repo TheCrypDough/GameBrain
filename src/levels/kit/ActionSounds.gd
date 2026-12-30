@@ -10,6 +10,10 @@ var active := {}
 var channel_order: Array[String] = []
 var notice := Label.new()
 var timeout := Timer.new()
+var tips := {}
+var hints_on := true
+var hint: Label
+var hint_timer: Timer
 var before := {}
 var kind: String
 var ready_to_play := false
@@ -36,13 +40,40 @@ func _ready() -> void:
     timeout.one_shot = true
     add_child(timeout)
     timeout.timeout.connect(notice.hide)
+    notice.resized.connect(position_tip)
+    notice.visibility_changed.connect(position_tip)
     var host = get_parent()
     var profile: Dictionary = host.data if kind in ["scroll","stealth"] else host.profile
-    for row in profile.sounds:
+    notice.hide()
+    for row in profile.get("playHints", []):
+        tips[row.event] = row
+    if not tips.is_empty():
+        hint = Label.new()
+        hint_timer = Timer.new()
+        hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+        hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        hint.add_theme_font_size_override("font_size",20)
+        hint.add_theme_stylebox_override("normal",style)
+        add_child(hint)
+        hint.set_anchors_preset(Control.PRESET_TOP_WIDE)
+        hint.anchor_left = 0.10
+        hint.anchor_right = 0.90
+        hint.offset_top = 55
+        hint.offset_bottom = 98
+        hint_timer.one_shot = true
+        add_child(hint_timer)
+        hint_timer.timeout.connect(hint.hide)
+        hint.hide()
+        show_tip("H  Hints on", 3.5)
+    for row in profile.get("sounds", []):
         var name_only := str(row.file)
         if name_only not in clips:
             clips[name_only] = clip(name_only)
         entries[row.event] = row
+    if entries.is_empty():
+        return
     ready_to_play = not clips.values().has(null)
     announce("J  Action sounds off     K  Captions on" if ready_to_play else "Sound file unavailable · Captions on",3.5)
 
@@ -67,6 +98,17 @@ func clip(file: String) -> AudioStream:
     sound.data = bytes.slice(44)
     return sound
 
+func show_tip(words: String, seconds: float) -> void:
+    hint.text = words
+    hint.show()
+    hint_timer.start(seconds)
+    position_tip()
+
+func position_tip() -> void:
+    if not tips.is_empty():
+        hint.offset_top = notice.offset_top + notice.size.y + 6 if notice.visible else 55
+        hint.offset_bottom = hint.offset_top + 43
+
 func announce(words: String, seconds: float) -> void:
     notice.text = words
     notice.show()
@@ -75,11 +117,18 @@ func announce(words: String, seconds: float) -> void:
 func _input(event: InputEvent) -> void:
     if not (event is InputEventKey and event.pressed and not event.echo):
         return
+    if event.keycode == KEY_H and not tips.is_empty():
+        hints_on = not hints_on
+        get_viewport().set_input_as_handled()
+        show_tip("H  Hints on" if hints_on else "H  Hints off", 1.7)
+        return
+    if entries.is_empty():
+        return
     match event.keycode:
         KEY_J:
             enabled = not enabled and ready_to_play
             if not enabled:
-                silence()
+                stop_audio()
         KEY_K:
             captions = not captions
         _:
@@ -88,6 +137,12 @@ func _input(event: InputEvent) -> void:
     announce("J  Action sounds %s     K  Captions %s" % ["on" if enabled else "off","on" if captions else "off"],1.7)
 
 func silence() -> void:
+    if not tips.is_empty():
+        hint.hide()
+        hint_timer.stop()
+    stop_audio()
+
+func stop_audio() -> void:
     for channel in active.values():
         channel.stop()
     notice.hide()
@@ -102,6 +157,12 @@ func _notification(what: int) -> void:
         listening = true
 
 func fire(events: Array) -> void:
+    if listening and hints_on and not tips.is_empty():
+        for i in range(events.size() - 1, -1, -1):
+            if tips.has(events[i]):
+                var tip: Dictionary = tips[events[i]]
+                show_tip(str(tip.text), float(tip.ms)/1000.0)
+                break
     var lines := PackedStringArray()
     var duration := 1.7
     for id in events:

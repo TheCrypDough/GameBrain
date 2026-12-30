@@ -17,7 +17,7 @@ const q=k=>root.querySelector('[data-q-'+k+']');
 const status=el('status'),idle=status.textContent;
 const team=directTeam({root,data,saved:credits,offers,refresh:sync});
 const original=JSON.stringify(data);
-const dirty=()=>original!==JSON.stringify(data)||team.dirty()||root.hasAttribute('data-sounds-changed');
+const dirty=()=>original!==JSON.stringify(data)||team.dirty()||root.matches('[data-sounds-changed],[data-hints-changed]');
 
 function fail(issue){
   el('error').textContent=issue;

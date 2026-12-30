@@ -15,7 +15,7 @@ var sounds
 
 func _ready() -> void:
     profile = JSON.parse_string(FileAccess.get_file_as_string("res://course.json"))
-    if profile.has("sounds"):
+    if profile.has("sounds") or profile.has("playHints"):
         sounds = load("res://ActionSounds.gd").new()
         sounds.kind = "life"
         add_child(sounds)

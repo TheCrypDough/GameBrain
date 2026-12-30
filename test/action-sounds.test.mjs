@@ -18,7 +18,8 @@ import yauzl from 'yauzl';
 import {wave,hz} from '../src/sound-edit/mix.mjs';
 import {gameSounds,soundEvents} from '../src/levels/sound-cues.mjs';
 import {levelKind} from '../src/levels/kinds.mjs';
-import {listenForActions,stepWithFilm} from '../src/levels/film.mjs';
+import {firstTrack} from '../src/workspace/caption-text.mjs';
+import {listenForHints,playEvents,listenForActions,stepWithFilm} from '../src/levels/film.mjs';
 import {begin,step} from '../src/levels/physics.mjs';
 import {initial,layout} from '../src/levels/track.mjs';
 
@@ -46,6 +47,123 @@ test('only accepted actions reach sound and a second real jump can sound again',
   for(let i=0;i<100&&!run.onFloor;i++)advance(false);
   advance(true);
   assert.deepEqual(hits,['jump','land','jump']);
+});
+test('action hints wait for the last clip and ignore interrupted assignments',async t=>{
+  const shown=[],ended=[],clips=[];
+  const player=globalThis.GameBrainCinematics={active:false,play(id){
+    clips.push(id);player.active=true;
+    return new Promise(resolve=>{player.resume=()=>{player.active=false;resolve();};});
+  }};
+  t.after(()=>{delete globalThis.GameBrainCinematics;listenForHints(null);});
+  listenForHints(events=>shown.push(...events));
+  const after=()=>ended.push(shown.length);
+  assert.equal(playEvents(['star','won'],after,['collect','won']),true);
+  player.resume();await Promise.resolve();
+  assert.deepEqual(clips,['star','won']);
+  assert.deepEqual(shown,[]);
+  player.resume();await Promise.resolve();
+  assert.deepEqual(shown,['collect','won']);
+  assert.deepEqual(ended,[2]);
+  assert.equal(playEvents(['checkpoint'],after),true);
+  listenForHints(null);player.resume();await Promise.resolve();
+  assert.deepEqual(ended,[2,2]);
+});
+test('six kinds of game preserve only assigned action hints, including forks and older clients',t=>{
+  const store=openStudio(':memory:'),p=create(store),levels=store.levels;
+  t.after(()=>store.close());
+  for(const genre of ['scroll','stealth','shooter','quest','life','voxel']){
+    const data=levelKind(genre).initial;
+    const playHints=soundEvents(genre).map(([event])=>({event,text:'Next · '+event,ms:2350}));
+    const body={...draft(data,[]),playHints};
+    const first=levels.save(p,body);
+    assert.equal(first.playHints.length,playHints.length);
+    assert.deepEqual(levels.open(p,first.id),first);
+    assert.deepEqual(levels.save(p,{...body,playHints:playHints.toReversed()}),first);
+    for(const bad of [{text:' '},{text:'a\nb'},{text:'\ud800'},{text:'x'.repeat(121)},{ms:499},{ms:15001},{ms:601.2},{event:'unknown'},{key:'private'}])
+      assert.throws(()=>levels.save(p,{...draft(data,[]),playHints:[{...playHints[0],...bad}]}),/one short hint/u);
+    assert.throws(()=>levels.save(p,{...draft(data,[]),playHints:Array(2).fill(playHints[0])}));
+    for(const fork of [true,false]){
+      const next={...draft(data,[]),[fork?'copied':'previous']:first.id};
+      assert.throws(()=>levels.save(p,next),{status:409});
+      const saved=levels.save(p,{...next,playHints:[]});
+      assert.equal(saved.playHints,undefined);
+      assert.deepEqual(levels.open(p,first.id).playHints,first.playHints);
+    }
+  }
+});
+test('one screened line becomes an optional playable hint on a phone and offline without a sound pin',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
+  const {store,p,storageDirectory}=await setup(t),accessKey=randomUUID();
+  const server=createStudioServer({store,accessKey,missionDispatch:false,runner:{validateTask(){}}}).listen(0,'127.0.0.1');
+  t.after(()=>{server.closeAllConnections();server.close();});
+  await once(server,'listening');
+  const origin='http://127.0.0.1:'+server.address().port;
+  const url=origin+'/studio/projects/'+p+'/levels';
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  page.setDefaultTimeout(7500);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(String(e)));
+  const tip=k=>page.locator('[data-hint-'+k+']'),lv=k=>page.locator('[data-lv-'+k+']');
+  const words='Hold jump to stay in the air longer.';
+  const game=store.levels.save(p,draft(initial,[]));
+  await page.goto(url+'/'+game.id);
+  await tip('edit').locator('summary').first().tap();
+  await tip('import').locator('summary').tap();
+  const track={...firstTrack(),mode:'hint',cues:[
+    {key:'private-note',text:'Keep out of the game',start:0,end:2500},
+    {key:'alternate-a',text:words,start:3200,end:6215}
+  ]};
+  const load=track=>tip('file').setInputFiles({name:'draft.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(track))});
+  await load(track);await tip('choice').selectOption('1');
+  await tip('copy').tap();
+  assert.equal(await tip('words').inputValue(),words);
+  assert.equal(await tip('duration').inputValue(),'3.015');
+  await lv('save').tap();
+  assert.match(await lv('error').textContent(),/pending hint/u);
+  await tip('test').tap();
+  assert.equal(await tip('preview').textContent(),words);
+  await tip('apply').tap();
+  assert.equal(await tip('preview').textContent(),'');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await load({...track,hidden:'something else'});
+  await tip('lines').waitFor({state:'hidden'});
+  assert.equal(await tip('words').inputValue(),words);
+  await lv('save').tap();
+  await page.waitForURL(link=>link.href.startsWith(url+'/')&&!link.href.endsWith(game.id));
+  const location=page.url();
+  const take=store.levels.open(p,location.split('/').at(-1));
+  assert.deepEqual(take.playHints,[{event:'jump',text:words,ms:3015}]);
+  await tip('edit').locator('summary').first().tap();
+  await tip('remove').tap();
+  assert.equal(await lv('save').isEnabled(),true);
+  await tip('words').fill(words);await tip('duration').fill('3.015');await tip('apply').tap();
+  assert.equal(await lv('save').isEnabled(),false);
+  await tip('edit').locator('summary').first().tap();
+  async function play(){
+    if(await lv('start').isVisible())await lv('start').tap();
+    const jump=lv('pad="jump"');
+    const before=await jump.boundingBox();
+    await jump.evaluate(b=>b.click());
+    await page.waitForFunction(()=>!document.querySelector('[data-hint-again]').disabled);
+    assert.equal(await tip('live').textContent(),words);
+    assert.deepEqual(await jump.boundingBox(),before);
+    await tip('toggle').tap();
+    assert.equal(await tip('live').textContent(),'');
+    assert.equal(await tip('again').isDisabled(),true);
+  }
+  await play();
+  const html=await page.request.get(location+'/play.html');
+  assert.ok(html.ok(),String(html.status()));
+  const body=await html.body();
+  for(const secret of ['Keep out of the game','private-note','alternate-a','draft.json',accessKey,p])assert.equal(body.includes(secret),false);
+  const path=join(storageDirectory,'jump.html');
+  await writeFile(path,body);
+  await page.goto(pathToFileURL(path).href);
+  await play();
+  assert.deepEqual(errors,[]);
 });
 test('six game types keep versioned cues and reject private source substitutions',async t=>{
   const {store,libraryFiles,p,bytes,version}=await setup(t);
@@ -178,19 +296,21 @@ test('Godot kits play the same stereo WAV and caption after a move, decision or 
   const login=await fetch(origin+'/studio/sign-in',{method:'POST',redirect:'manual',headers:{origin},
     body:new URLSearchParams({key:accessKey})});
   const cookie=login.headers.get('set-cookie').split(';')[0];
-  for(const [genre,scene,event,simulate] of [
+  for(const [genre,scene,event,simulate,silent=false] of [
+    ['scroll','Level','jump','room.pressed = true\n    room._physics_process(0.016)',true],
     ['scroll','Level','jump','room.pressed = true\n    room._physics_process(0.016)'],
     ['stealth','Level','pickup','room.rules.hero.merge(room.rules.center(int(room.data.tokens[0])),true)\n    room._physics_process(0.016)'],
     ['quest','Quest','maker','room.advance("maker")'],
     ['life','Home','morning','room.advance(["Auto","Auto"])'],
     ['voxel','Island','light-1','for action in room.profile.route:\n        room.begin_move(int(action))\n        if room.rules.target == 2:\n            break'],
     ['shooter','Course','fire','room.held = false\n    room.pulse = true\n    room._physics_process(0.016)']
-  ])await t.test(genre,async()=>{
-    const game=draft(levelKind(genre).initial,[{version,event,caption:'[Sound on '+event+']'}]);
+  ])await t.test(silent?'hints without a mix':genre,async()=>{
+    const game=draft(levelKind(genre).initial,silent?[]:[{version,event,caption:'[Sound on '+event+']'}]);
+    game.playHints=[{event,text:'Tip for '+event,ms:2345}];
     const take=store.levels.save(p,game);
     const result=await fetch(origin+'/studio/projects/'+p+'/levels/'+take.id+'/course.zip',{headers:{cookie}});
     assert.equal(result.status,200);
-    const root=join(storageDirectory,genre);
+    const root=join(storageDirectory,silent?'only-hints':genre);
     await mkdir(root);
     const zip=await yauzl.fromBufferPromise(Buffer.from(await result.arrayBuffer()),{strictFileNames:true});
     try{
@@ -208,6 +328,26 @@ test('Godot kits play the same stereo WAV and caption after a move, decision or 
       return stdout;
     };
     await run(['--import']);
+    if(silent){
+      await writeFile(join(root,'Hint.gd'),`extends SceneTree
+func _initialize() -> void:
+    call_deferred("verify")
+
+func verify() -> void:
+    var room = load("res://${scene}.tscn").instantiate()
+    root.add_child(room)
+    assert(not room.data.has("sounds"))
+    ${simulate}
+    assert(room.sounds.hint.visible and room.sounds.hint.text == "Tip for ${event}")
+    assert(not room.sounds.notice.visible)
+    room.queue_free()
+    await process_frame
+    print("Hint on its own")
+    quit()
+`);
+      assert.match(await run(['--quit-after','200','--script','Hint.gd']),/Hint on its own/u);
+      return;
+    }
     await writeFile(join(root,'Listen.gd'),`extends SceneTree
 func _initialize() -> void:
     call_deferred("verify")
@@ -237,6 +377,14 @@ func verify() -> void:
     key.keycode = KEY_J
     ${simulate}
     assert(desk.notice.text == "[Sound on ${event}]")
+    assert(desk.hint.visible and desk.hint.text == "Tip for ${event}")
+    assert(absf(desk.hint_timer.wait_time - 2.345) < 0.001)
+    key.keycode = KEY_H
+    root.push_input(key)
+    assert(not desk.hints_on and desk.enabled and desk.captions)
+    desk.fire(["${event}"])
+    assert(desk.hint.text == "H  Hints off")
+    key.keycode = KEY_J
     var voice = desk.active["${event}"]
     assert(voice.playing and voice.stream.stereo and voice.stream.mix_rate == 48000)
     assert(absf(voice.stream.get_length() - 0.25) < 0.001)
