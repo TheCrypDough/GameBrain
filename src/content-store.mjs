@@ -1,4 +1,5 @@
 import {readShots,fps as landscapeFps} from './landscape/shots.mjs';
+import {joinStore,trimLinks} from './joins/store.mjs';
 import {screenplaySequence,cutScript} from './screenplay/sequence.mjs';
 import {stageTime} from './figure/stage.mjs';
 import { randomUUID } from 'node:crypto';
@@ -295,10 +296,10 @@ export function createContentStore(db, write, project, storyboards, library, can
     }
   }
 
-  function copyTimeline(projectId, recipe, track, move) {
+  function copyTimeline(projectId, recipe, track, move, title) {
     // Copy the approved inputs of the actual render. The live cut may
     // have changed since the viewer saw it, even its order and mix.
-    const id = create(projectId, { title: ('Review · ' + recipe.title).slice(0, 100), format: recipe.format });
+    const id = create(projectId, { title: title ?? ('Review · ' + recipe.title).slice(0, 100), format: recipe.format });
     recipe.clips.forEach((shot, index) => {
       if (db.prepare(footage).get(projectId, shot.version_id)?.sha256 !== shot.sha256) {
         throw new StudioError('Pin the original footage before copying this edit.', 409);
@@ -603,6 +604,7 @@ export function createContentStore(db, write, project, storyboards, library, can
         ORDER BY c.created_at DESC, c.rowid DESC`).all(projectId);
     },
     create,
+    joins:joinStore(db,write,{cut,clips,captions,audioCues,narration,copyTimeline,sourceFrameRate,footage,maxSourceBytes,maxDuration}),
     sequence:screenplaySequence(db,write,screenplays,{create,insertClip,limits:{maxClips,maxDuration,maxSourceBytes}}),
     fromPlaythrough(projectId, film) {
       return write(() => {
@@ -1047,8 +1049,8 @@ export function createContentStore(db, write, project, storyboards, library, can
       const highlight = db.prepare(`SELECT h.id, h.number, r.id AS run, t.id AS take FROM encounter_clip h
         JOIN encounter_replay r ON r.id=h.replay JOIN encounter_take t ON t.id=r.take
         WHERE h.cut_id=? AND t.project_id=?`).get(id, projectId);
-      const script=cutScript(db,projectId,id);
-      return { cut: selected, ...(script&&{script}), sourceFrameRate: sourceFrameRate(projectId, id), ...(landscape && { landscape }), ...(scene && { scene }), ...(highlight && { highlight }), ...(feedback && { feedback }), ...(experiment && { experiment,
+      const script=cutScript(db,projectId,id),trims=trimLinks(db,projectId,id);
+      return { cut: selected, ...(trims&&{trims}), ...(script&&{script}), sourceFrameRate: sourceFrameRate(projectId, id), ...(landscape && { landscape }), ...(scene && { scene }), ...(highlight && { highlight }), ...(feedback && { feedback }), ...(experiment && { experiment,
         cueReview: cueReview(projectId, id, experiment, { format: selected.format, ...timeline }) }),
         storyboard: cutStoryboard(id), sources, ...timeline,
         audioSources: db.prepare(`${audioSources} ORDER BY a.title, v.created_at DESC`).all(projectId) };

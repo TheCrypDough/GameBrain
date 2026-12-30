@@ -2249,6 +2249,14 @@ Try [Last Train](../fixtures/film/last-train/README.md) or open your own film cu
 **Download offline A/B comparison** embeds both verified MP4s with their sound in an HTML file when each is at most 16 MiB. Anyone with that file can watch the full recordings. Separate caption tracks, project details and team messages stay in Studio. A viewer can download a plain-text listening note. Nothing is submitted from the offline page.
 
 
+#### Shape the cuts
+
+Open a private cut with at least two pinned videos or shots. In **Timeline**, choose **Shape the cuts**. Pick a pair, such as clips 3 and 4. Check the last image on the left against the first on the right. Try ending the gesture three frames earlier, then play the edit and switch to the original. The two images show the neighboring frames around the cut. The Out time marks the boundary after the last visible frame.
+
+The two controls shorten the end of one clip and the beginning of the next. Change as many pairs as you like. A shared shot keeps at least 0.1 seconds. Use **Reset pair** or **Undo** while the page is open. The preview plays up to two seconds of each clip with its own sound. A browser may pause at the boundary or seek approximately.
+
+**Save a new cut** preserves the source and its review history. Extra sound, narration and captions can stay at the same timeline times. If an ending would cut through a sound cue or caption, shorten the trims or choose to copy the clips with their own sound only. Check sync and narration after each change. Render at the displayed rate to review the timing and mix. Use **Saved trims** on the source to find the new copy, or **Trimmed from** on the copy to see the original changes.
+
 #### Direct two cuts
 
 Open a saved timeline in **Content Studio** with one or more pinned MP4 or WebM clips. This includes a camera take opened as an editable cut. Configure a local text model and FFmpeg, then enable **Plan** for **Local specialist conversations** and **Render** for the **Local FFmpeg worker** in the project’s mission scope.

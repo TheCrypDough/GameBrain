@@ -1,4 +1,5 @@
 import { dialogueWave, measureVoice, portraitWave } from './cast/render.mjs';
+import {cutFrameCount,editClock} from './joins/timing.mjs';
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
@@ -28,12 +29,7 @@ export const ffmpegSpecialist = { id: 'gamebrain-local-ffmpeg', name: 'Local FFm
 export const canRenderCut = scope => Boolean(scope?.agents.includes(ffmpegSpecialist.id) && scope.actions.includes('render'));
 export const cutFrameRates = { 24: '24 fps · Blender and Director', 30: '30 fps · Standard preview' };
 
-// Round the shared edit boundaries, never each shot independently. Hold
-// the last frame through the final cue. An endpoint entered to the nearest
-// millisecond (e.g. 417 ms for 10 frames) is already on the frame boundary.
-export function cutFrameCount(milliseconds, rate, end = true) {
-  return end ? Math.ceil((milliseconds - 0.5) * rate / 1000) : Math.round(milliseconds * rate / 1000);
-}
+export {cutFrameCount,editClock};
 
 export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia, workbenchFiles, webBuilds, getWebRevision, getRevisionPreview, speech = localSpeechModel(),
   browser = process.env.GAMEBRAIN_BROWSER_EXECUTABLE,
@@ -143,6 +139,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       // Keep the intermediate audio lossless and encode one continuous track.
       const continuousAudio = Boolean(captions) || clips.length > 1 || Boolean(frameRate && (voice || audioCues.length));
       const measurements = [];
+      const clock=frameRate&&editClock(clips,frameRate);
       let expectedDuration = 0;
       let expectedFrames = 0;
       let encodedBytes = 0;
@@ -189,10 +186,13 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
         // Give concat a video time base of one frame so millisecond audio
         // boundaries cannot turn a constant-rate movie into variable rate.
         // Trim before padding to avoid showing a frame beyond the chosen shot.
-        const boundary = frameRate ? cutFrameCount(expectedDuration, frameRate, outputs.length + 1 === clips.length) : 0;
+        const boundary = frameRate ? clock.shots[outputs.length].until : 0;
         const frames = boundary - expectedFrames;
         expectedFrames = boundary;
-        const samples = duration * 48;
+        // Keep video seeks on the source frame, including e.g. 667 ms
+        // for frame 16. A rounded-up seek can skip the chosen first image.
+        const onset=clock?.exact?Math.floor(Math.round(clip.start_ms*frameRate/1000)*1e6/frameRate)/1e6:clip.start_ms/1000;
+        const samples = clock?.exact ? frames * (48000 / frameRate) : duration * 48;
         const timing = frameRate ? [
           '-vf', `trim=duration=${seconds(duration)},fps=${frameRate}:start_time=0:eof_action=pass,` +
             `tpad=stop_mode=clone:stop=2,trim=end_frame=${frames},${scale}`,
@@ -200,7 +200,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
           '-af', `aresample=48000:first_pts=0,apad=whole_len=${samples},atrim=end_sample=${samples}`
         ] : ['-t', seconds(duration), '-vf', filter, ...(audio ? ['-af', 'apad'] : [])];
         await ffmpeg(['-protocol_whitelist', 'file', '-format_whitelist', sourceFormats,
-          '-ss', seconds(clip.start_ms), '-threads', '2', '-i', source.path,
+          '-ss', onset.toFixed(6), '-threads', '2', '-i', source.path,
           ...(audio ? [] : ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo']),
           '-map', '0:v:0', '-map', audio ? '0:a:0' : '1:a:0', '-map_metadata', '-1', '-map_chapters', '-1',
           '-filter_threads', '1', ...timing,
@@ -244,7 +244,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       // the encoder delay. Only join when there are actual transitions.
       const single = outputs.length === 1;
       if (!single) await writeFile(list, outputs.map((output, i) => `file '${output}'\n` +
-        `duration ${seconds(clips[i].end_ms - clips[i].start_ms)}\n`).join(''));
+        `duration ${clock?.exact?((clock.shots[i].until-clock.shots[i].first)/frameRate).toFixed(6):seconds(clips[i].end_ms - clips[i].start_ms)}\n`).join(''));
       await ffmpeg(['-protocol_whitelist', 'file', ...(single
         ? ['-f', 'mov', '-i', join(scratch, outputs[0])] : ['-f', 'concat', '-safe', '1', '-i', list]),
         '-c', 'copy', '-movflags', '+faststart', '-fs', String(maxOutputBytes), joined]);
