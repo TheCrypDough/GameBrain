@@ -130,7 +130,8 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     const subjects=actors.map((actor,index)=>{
       const slot=index?'b':'a',side=index?-1:1,pair=actors.length===2;
       const player=plan[slot],{avatar}=player;
-      const playing=control?.slot===slot;
+      const partner=control?.other?.slot===slot;
+      const playing=control?.slot===slot||partner;
       actor.show(!avatar&&!playing);
       if(!avatar){
         models[slot].place(n,null,step);
@@ -139,7 +140,7 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
       }
       const {x,yaw}=mark(plan,pair,side);
       const pose={...avatar,x,y:0,z:0,yaw:avatar.yaw+yaw,shadow:true,delay:player.delay,repeat:player.finish==='loop'};
-      const view=playing?control.avatar(n,pose):pose;
+      const view=playing?control.avatar(n,pose,partner,yaw):pose;
       models[slot].place(view.time??n,view,step);
       return models[slot].subject(avatar);
     });

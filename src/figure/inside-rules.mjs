@@ -1,5 +1,6 @@
 import {fps,stageTime} from './stage.mjs';
 import {timing} from './recipe.mjs';
+import {meetPartner,readTalk,steerTo} from './inside-talk.mjs';
 
 export const reactions={greet:'Wave',guard:'Guard',jump:'Jump'};
 export const sides=['left','right'];
@@ -26,7 +27,8 @@ export function readPlay(value,plan,pair){
       'Use 1–'+limit+' characters on one line for '+name+'.');
     return raw.trim();
   }
-  exact(value,['name','question','slot','at',...sides]);
+  const speaking=!!value&&Object.hasOwn(value,'talk');
+  exact(value,['name','question','slot','at',...sides,...(speaking?['talk']:[])]);
   const {slot,at}=value;
   check(slot==='a'||slot==='b'&&pair,'Choose an actor in this scene.');
   check(Number.isInteger(at)&&at>=0&&at<frames,'Choose a frame in this scene.');
@@ -42,6 +44,7 @@ export function readPlay(value,plan,pair){
       gesture,first,last};
   }
   check(result.left.label.toLowerCase()!==result.right.label.toLowerCase(),'Give each choice a different name.');
+  if(speaking)result.talk=readTalk(value.talk,pair,exact,text);
   return result;
 }
 
@@ -56,13 +59,15 @@ export function startWalk(play,figures,plan){
   // Advance animation by distance, so a short performer takes more steps
   // to cross the set. Keep turns and dynamics independent of display rate.
   const walk=timing({...figure,motion:'walk'}),still=timing({...figure,motion:'still'});
-  return {x,z:0,partner:figures.length>1?-x:null,slot:play.slot,side:null,aim:null,chosen:null,
+  const other=index?'a':'b';
+  const chat=play.talk?meetPartner(play.talk,other,figures[1-index],-x,!!plan[other].avatar):null;
+  return {x,z:0,partner:figures.length>1?-x:null,chat,slot:play.slot,side:null,aim:null,chosen:null,
     time:0,phase:0,yaw:0,motion:'still',elapsed:0,done:false,figure,pace:Math.max(1.12,Math.min(3.1,walk.stride/walk.seconds)),
     stride:walk.stride,rest:still.seconds,avatar:!!plan[play.slot].avatar};
 }
 
 export function confirmMark(walk,play){
-  if(!walk.side||walk.chosen)return false;
+  if(!walk.side||walk.chosen||walk.aim||walk.chat?.visit.conversing||walk.chat?.locked(walk.side))return false;
   walk.chosen=walk.side;
   walk.aim=null;
   walk.motion=play[walk.side].gesture;
@@ -78,6 +83,7 @@ export function walkStep(walk,x,z,seconds){
   while(budget>0&&!walk.done){
     const dt=Math.min(budget,1/90);
     budget-=dt;walk.time+=dt;
+    walk.chat?.tick(walk,dt);
     if(walk.chosen){
       walk.yaw=angle(walk.yaw+clamp(angle(-walk.yaw),dt*8));
       walk.elapsed+=dt;
@@ -85,13 +91,17 @@ export function walkStep(walk,x,z,seconds){
       if(walk.phase>=1)walk.done=true;
       continue;
     }
-    let dx=x,dz=z;
+    const talking=walk.chat?.visit.conversing;
+    let dx=talking?0:x,dz=talking?0:z;
     if(dx||dz)walk.aim=null;
     if(walk.aim){
-      const [gx,gz]=spots[sides.indexOf(walk.aim)];
-      dx=walk.z<.96?0:gx-walk.x;
-      dz=gz-walk.z;
-      if(Math.hypot(gx-walk.x,dz)<.035){walk.aim=null;dx=dz=0;}
+      const visiting=walk.aim==='talk';
+      const [gx,gz]=visiting?[walk.partner-Math.sign(walk.partner),1.02]:spots[sides.indexOf(walk.aim)];
+      [dx,dz]=steerTo(walk,gx,gz);
+      if(Math.hypot(gx-walk.x,gz-walk.z)<.035){
+        walk.aim=null;dx=dz=0;
+        if(visiting)walk.chat.begin();
+      }
     }
     const startX=walk.x,startZ=walk.z;
     const length=Math.hypot(dx,dz);
@@ -109,7 +119,8 @@ export function walkStep(walk,x,z,seconds){
     }
     const moved=Math.hypot(walk.x-startX,walk.z-startZ);
     const motion=moved>1e-7?'walk':'still';
-    const yaw=motion==='walk'?Math.atan2(walk.x-startX,walk.z-startZ):0;
+    const yaw=motion==='walk'?Math.atan2(walk.x-startX,walk.z-startZ):
+      walk.chat?.visit.conversing?Math.atan2(walk.partner-walk.x,-walk.z):0;
     walk.yaw=angle(walk.yaw+clamp(angle(yaw-walk.yaw),dt*12));
     if(walk.motion!==motion)walk.phase=0;
     walk.motion=motion;

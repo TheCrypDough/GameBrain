@@ -1,4 +1,5 @@
 import {frameAt,stageTime,sceneModels} from './stage.mjs';
+import {spokenFields} from './inside-talk.mjs';
 import {insideTeam} from './inside-team.mjs';
 import {readPlay,sides,displayClock,reactions} from './inside-rules.mjs';
 import {recordings} from './stage-cues.mjs';
@@ -19,7 +20,24 @@ window.addEventListener('beforeunload',event=>{
   event.returnValue=true;
 });
 
+const story=key=>root.querySelector('[data-dialogue="'+key+'"]');
+const lines=[...Object.keys(spokenFields),'gate'];
+const include=edit('speak');
+function words(talk){
+  include.checked=!!talk;
+  for(const key of lines)story(key).value=talk?.[key]??(key==='gate'?'none':'');
+}
+if(include)el('example').onclick=()=>{
+  if(Object.keys(spokenFields).some(k=>story(k).value))return;
+  words({name:'June',greeting:'You have my brother’s coat. Did you see him?',
+    choice:'I’ll keep looking until I find him.',fallback:'I’ve told enough strangers about him.',
+    return:'Take this key. He slept in the old signal room.',gate:story('gate').value});
+  include.dispatchEvent(new Event('input',{bubbles:true}));
+  story('name').focus();
+};
+
 function display(data){
+  if(include)words(data.talk);
   for(const key of ['name','slot','at','question'])edit(key).value=data[key];
   for(const side of sides)for(const [key,value] of Object.entries(data[side]))field(side,key).value=value;
   refresh();
@@ -34,6 +52,7 @@ function read(){
     for(const key of ['label','gesture','reply'])raw[side][key]=field(side,key).value;
     for(const key of ['first','last'])raw[side][key]=Number(field(side,key).value);
   }
+  if(include?.checked)raw.talk=Object.fromEntries(lines.map(key=>[key,story(key).value]));
   return readPlay(raw,plan,figures.length===2);
 }
 
@@ -80,6 +99,12 @@ function refresh(){
   }
   el('at').textContent=n+' · '+displayClock(n);
   el('shot').value=n===interval.end-1?n:-1;
+  if(include){
+    const letter=edit('slot').value==='a'?'B':'A';
+    el('cast').textContent='· '+letter+(include.checked?' · On':'');
+    el('words').hidden=!include.checked;
+    el('example').hidden=Object.keys(spokenFields).some(k=>story(k).value);
+  }
   const custom=!!plan[edit('slot').value].avatar;
   el('animated').hidden=!custom;
   for(const side of sides){
@@ -101,7 +126,7 @@ function refresh(){
 
 root.querySelector('.ip-fields').addEventListener('input',event=>{
   const input=event.target;
-  if(!input.matches('[data-field],[data-edit],[data-ip-shot]'))return;
+  if(!input.matches('[data-field],[data-edit],[data-dialogue],[data-ip-shot]'))return;
   generation++;dirty=true;
   if(input===el('shot')&&input.value!=='-1')edit('at').value=input.value;
   if(input.dataset.field==='first'||input.dataset.field==='last'){
@@ -120,7 +145,7 @@ el('file').onchange=async e=>{
   if(!file)return;
   const opening=++generation;
   try{
-    if(file.size>8192)throw Error();
+    if(file.size>16384)throw Error();
     const input=JSON.parse(await file.text());
     if(opening!==generation)return;
     if(input?.format!=='gamebrain-choices-v1')throw Error();

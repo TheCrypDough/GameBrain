@@ -89,15 +89,47 @@ export function playPicture(root,spec,draw,sound,session={}){
     shownSide=undefined;
   }
   function prompt(){
-    const state=walk.chosen?'chosen':walk.aim?'walk-'+walk.aim:walk.side;
+    const chat=walk.chat,visit=chat?.visit;
+    const state=walk.chosen?'chosen':walk.aim?'walk-'+walk.aim:visit?.row?.id+'-'+walk.side;
     if(shownSide===state)return;
     shownSide=state;
-    const ready=walk.side&&!walk.aim&&!walk.chosen;
+    const talking=!!visit?.conversing;
+    el('exchange').hidden=!talking;el('routes').hidden=talking;
+    el('talk').hidden=!chat;
+    if(talking){
+      const {row}=visit;
+      const can=id=>row.options.some(action=>action.id===id);
+      el('speaker').textContent=row.id==='choice'?'You':chat.talk.name;
+      el('line').textContent=row.id==='choice'?chat.talk.choice:row.line;
+      el('memory').textContent=row.id==='choice'?'Promise made · Return to hear their answer.':
+        visit.returned?(chat.talk.gate==='none'?'They remember your promise.':'Path open · '+play[chat.talk.gate].label):'';
+      el('ask').hidden=!can('ask');
+      el('promise').hidden=!can('choose');
+      el('promise').textContent=chat.talk.choice;
+      el('retract').hidden=!can('undo');
+      el('away').textContent=row.id==='choice'?'Step away and remember':'Step away';
+      return;
+    }
+    const waiting=walk.aim==='talk';
+    if(chat){
+      el('talk').textContent=(visit.seen?'Return to ':'Talk to ')+chat.talk.name;
+      el('talk').disabled=!!walk.chosen||waiting;
+    }
+    const ready=walk.side&&!walk.aim&&!walk.chosen&&!chat?.locked(walk.side);
     el('choose').disabled=!ready;
     el('choose').textContent=ready?'Confirm · '+play[walk.side].label:'Confirm';
-    for(const key of sides)el(key).setAttribute('aria-pressed',String(key===(walk.aim??walk.side)));
-    el('prompt').textContent=walk.chosen?play[walk.chosen].label:walk.aim?'Walking to the '+walk.aim+' mark…':
-      ready?'Press Space or confirm. You can still change sides.':'Tap a choice to walk there, or move with WASD or the arrows.';
+    for(const key of sides){
+      el(key).setAttribute('aria-pressed',String(key===(walk.aim??walk.side)));
+      el(key).disabled=!!walk.chosen;
+      el(key).textContent=(chat?.locked(key)?'Locked · ':'')+(key==='left'?'← ':'')+play[key].label+(key==='right'?' →':'');
+    }
+    const gate=chat?.talk.gate;
+    el('prompt').textContent=walk.chosen?play[walk.chosen].label:waiting?'Walking over to '+chat.talk.name+'…':
+      walk.aim?'Walking to the '+walk.aim+' mark…':ready?'Press Space or confirm. You can still change sides.':
+      gate&&gate!=='none'&&chat.locked(gate)?(visit.remembered()?'Return to ':'Make a promise and return to ')+
+        chat.talk.name+' to unlock “'+play[gate].label+'”.':
+      visit?.returned&&gate!=='none'?'You unlocked “'+play[gate].label+'”. Choose either path.':
+      'Tap a choice to walk there, or move with WASD or the arrows.';
   }
   function stop(){
     voice.stop();keys.clear();cancelAnimationFrame(raf);
@@ -159,9 +191,13 @@ export function playPicture(root,spec,draw,sound,session={}){
       const pressed=(a,b)=>Number(keys.has(a)||keys.has(b));
       const dx=pressed('ArrowRight','KeyD')-pressed('ArrowLeft','KeyA');
       const dz=pressed('ArrowDown','KeyS')-pressed('ArrowUp','KeyW');
+      const prior=!!walk.chat?.visit.conversing;
       walkStep(walk,dx,dz,Math.max(0,(now-last)/1000));
       last=now;
       prompt();drawFrame(play.at);
+      if(!prior&&walk.chat?.visit.conversing){
+        (el('promise').hidden?el('away'):el('promise')).focus({preventScroll:true});
+      }
       if(walk.done){resolve();return;}
     }else return;
     raf=requestAnimationFrame(step);
@@ -190,8 +226,23 @@ export function playPicture(root,spec,draw,sound,session={}){
       el('mute').textContent=muted?'Unmute':'Mute';
     });
   }
+  function talk(){
+    if(phase!=='move'||!walk?.chat||walk.chosen||paused||walk.chat.visit.conversing)return;
+    keys.clear();
+    walk.aim='talk';
+    prompt();focus();
+  }
+  listen(el('talk'),'click',talk);
+  for(const [key,action] of Object.entries({promise:'choose',away:'leave',ask:'ask',retract:'undo'})){
+    listen(el(key),'click',()=>{
+      if(phase!=='move'||paused||!walk?.chat?.visit.conversing)return;
+      walk.chat.say(action);prompt();
+      if(action==='leave')el('talk').focus({preventScroll:true});
+      else el('away').focus({preventScroll:true});
+    });
+  }
   for(const side of sides)listen(el(side),'click',()=>{
-    if(!walk||walk.chosen||paused)return;
+    if(phase!=='move'||!walk||walk.chosen||paused||walk.chat?.visit.conversing)return;
     keys.clear();walk.aim=side;prompt();
   });
   function confirm(){
@@ -203,7 +254,8 @@ export function playPicture(root,spec,draw,sound,session={}){
   listen(window,'keydown',event=>{
     if(event.altKey||event.ctrlKey||event.metaKey||event.target.matches?.('textarea,input,select,[contenteditable]'))return;
     if(event.code==='Escape'){pause();return;}
-    if(phase!=='move'||paused)return;
+    if(phase!=='move'||paused||walk.chat?.visit.conversing)return;
+    if(event.code==='KeyE'&&document.activeElement===canvas&&!event.repeat){talk();return;}
     if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowRight','ArrowLeft'].includes(event.code)){
       if(document.activeElement!==canvas&&!el('turn').contains(event.target))return;
       event.preventDefault();keys.add(event.code);
