@@ -1215,7 +1215,7 @@ export function launchClipPage(view){
 }
 
 export function manuscriptPage(view) {
-  return layout(view.progress?'Follow this passage':view.finder?'Find in this story':view.continuity?'Continuity':view.impact?'Review affected work':view.chapterMap?'Chapter map':view.reading?'Reading copy':view.pitch?'Plan with the team':'Manuscript',manuscriptContent(view,e),'studio');
+  return layout(view.screenplay?'Screenplay':view.progress?'Follow this passage':view.finder?'Find in this story':view.continuity?'Continuity':view.impact?'Review affected work':view.chapterMap?'Chapter map':view.reading?'Reading copy':view.pitch?'Plan with the team':'Manuscript',manuscriptContent(view,e),'studio');
 }
 export function chapterReelPage(view) {
   return layout('Film rehearsal',reelContent(view,e),'studio');
@@ -5277,6 +5277,7 @@ export function storyboardListPage(project, boards, brief, plan) {
   const path = storyboardPath(project.id);
   return layout('Storyboards', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
       <h1>Storyboards</h1><p>${e(project.title)}</p>
+      <a href="${base}/manuscript/screenplays">Screenplays</a> ·
       <a href="${base}/manuscript/find" target="_blank" rel="noopener">Find in this story ↗</a> ·
       <a href="${base}/content/director">Review a Director sequence</a></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Sequences</h2>

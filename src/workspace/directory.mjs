@@ -23,7 +23,8 @@ const tools={
   ],
   Write:[
     ['manuscript','Manuscript','author chapter book novel draft write adapt'],
-    ['manuscript/find','Find in this story','search clues passages names outlines continuity story bible boards shot choices'],
+    ['manuscript/screenplays','Screenplays','script film movie screenplay action dialogue FDX Fountain scriptwriting'],
+    ['manuscript/find','Find in this story','search clues passages names outlines continuity story bible screenplays boards shot choices'],
     ['manuscript/continuity','Continuity','author guidance character voice motivation clue payoff point of view'],
     ['manuscript/outlines','Outlines','structure plot alternate beats dependencies'],
     ['manuscript/map','Chapter map','book chapters structure outline links impact'],

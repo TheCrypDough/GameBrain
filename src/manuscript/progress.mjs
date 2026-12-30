@@ -3,7 +3,7 @@ import {passageEditions} from './edition-links.mjs';
 
 // One approval and one exact occurrence. Never join two selections because
 // the same line occurs in both, or assume the newest draft has been approved.
-export function passageProgress(db,p,revision,selection,{manuscript,storyLab,storyMovies,chapterFilms}){
+export function passageProgress(db,p,revision,selection,{manuscript,storyLab,storyMovies,chapterFilms,screenplays}){
   const pin=manuscript.passage(p,selection);
   if(pin.revision!==revision)throw new StudioError('Choose the passage in its original chapter.',404);
   const {history,latest,body}=manuscript.open(p,revision);
@@ -56,5 +56,5 @@ export function passageProgress(db,p,revision,selection,{manuscript,storyLab,sto
   }
   const editions=passageEditions(db,p,scenes,boards,prints,storyMovies);
   return {pin,line:body.slice(0,pin.start).split('\n').length,latest,latestVersion:history[0].version,
-    films,scenes,editions};
+    films,scenes,editions,scripts:screenplays.uses(p,pin)};
 }

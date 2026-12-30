@@ -1,3 +1,5 @@
+import {adaptScript} from '../screenplay/page.mjs';
+
 export function progressUrl(base,pin){
   const {revision,decision,start,end}=pin;
   return base+'/'+revision+'/progress?'+new URLSearchParams({decision,start,end}).toString().replaceAll('&','&amp;');
@@ -62,7 +64,7 @@ function editionRow(root,row,e){
 }
 
 export function progressPage({base,root,project,progress},e){
-  const {pin,latest,latestVersion,line,films,scenes,editions}=progress;
+  const {pin,latest,latestVersion,line,films,scenes,editions,scripts}=progress;
   const chapter=base+'/'+pin.revision;
   const span='#words-'+pin.start+'-'+pin.end;
   const adapt=format=>chapter+'?format='+format+'&amp;decision='+pin.decision+'&amp;start='+pin.start+'&amp;end='+pin.end;
@@ -85,10 +87,19 @@ export function progressPage({base,root,project,progress},e){
         ${latest!==pin.revision?`<a href="${base}/${latest}">Latest draft · v${latestVersion}</a>`:''}</div>
     </header>
     <nav class="pg-jump" aria-label="Adaptations and releases">
+      <a href="#scripts">Script <b>${scripts.length}</b></a>
       <a href="#film">Film <b>${films.length}</b></a>
       <a href="#play">Playable scenes <b>${scenes.length}</b></a>
       <a href="#editions">Editions <b>${editions.length}</b></a>
     </nav>
+    <section id="scripts">
+      <h2>Screenplay</h2>
+      ${scripts.length?`<ul class="pg-list">${scripts.map(s=>`<li><div><strong dir="auto">${e(s.title)} · v${s.version}</strong>
+          <small>${s.id===s.chosen?'Production version':s.id===s.latest?'Latest draft':'Earlier draft'}</small></div>
+          <a href="${base}/screenplays?script=${s.id}#scene-${s.key}">Scene ${s.position+1} · ${e(s.heading||'Untitled')}</a></li>`).join('')}</ul>`:
+        '<p>Keep the source beside you as you turn thoughts into actions and dialogue.</p>'}
+      ${active?`<a href="${adaptScript(base,pin)}">Write from this passage</a>`:''}
+    </section>
     <section id="film">
       <h2>Film</h2>
       ${films.length?`<ul class="pg-list">${films.map(b=>boardRow(root,b,e)).join('')}</ul>`:

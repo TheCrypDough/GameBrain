@@ -64,11 +64,11 @@ export function finderPage({project,root,base,finder},e){
       <button type="submit" class="action">Find</button>
       <label class="sf-history"><input type="checkbox" name="archive" value="include"${history?' checked':''}> Include earlier versions</label>
     </form>
-    <p class="sf-scope">Searches saved work in this project, including drafts, approved chapters and selected guidance. Private notes, decisions about drafts and chat stay out. No model calls.</p>
-    ${term?matches(root,url,finder,e):`<div class="sf-empty"><h2>Six places to look</h2>
+    <p class="sf-scope">Searches saved work in this project, including drafts, approved chapters, production scripts and selected guidance. Private notes, decisions about drafts and chat stay out. No model calls.</p>
+    ${term?matches(root,url,finder,e):`<div class="sf-empty"><h2>Seven places to look</h2>
       <dl><dt>Writing</dt><dd>Chapter passages and outline beats</dd>
         <dt>Continuity</dt><dd>Guidance and story bible facts</dd>
-        <dt>Film and play</dt><dd>Shot direction, dialogue, choices and consequences</dd></dl>
+        <dt>Film and play</dt><dd>Screenplays, shot direction, dialogue, choices and consequences</dd></dl>
     </div>`}
   </div>`;
 }

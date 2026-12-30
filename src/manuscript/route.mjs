@@ -1,3 +1,4 @@
+import {serveScreenplays} from '../screenplay/route.mjs';
 import {serveOutlines,outlineReading} from './outline-route.mjs';
 import {serveContinuity} from './continuity-route.mjs';
 import {randomUUID} from 'node:crypto';
@@ -19,7 +20,7 @@ import {comparePassage} from './compare.mjs';
 import {tourMiniature} from '../first-hour.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map|continuity|outlines|find)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|progress|impact|pitch|drafts|writers))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
+export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map|continuity|outlines|find|screenplays)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|progress|impact|pitch|drafts|writers))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
 const passageFormFields=['id','decision','start','end'];
 
 // Keep the approved chapter and its editable text independent of the pitch.
@@ -89,6 +90,7 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     return redirect(response,'/studio/projects/'+book.start(input)+'/manuscript/'+input.id);
   }
   const project=store.project(p);
+  if(blank==='screenplays')return serveScreenplays(p,project,root,base,tools);
   if(blank==='find'){
     if(query.size||!get&&request.method!=='POST')throw new StudioError('Use Find in this story.');
     response.setHeader('Cache-Control','private, no-store');
