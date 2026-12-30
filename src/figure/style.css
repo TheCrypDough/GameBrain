@@ -47,8 +47,9 @@
 .ac [data-ac-stage=graphic],.ac .ac-reference[data-ac-left=graphic] { background:linear-gradient(155deg,#d4ddde 55%,#96b7be 55%) }
 .ac [data-ac-stage=ink],.ac .ac-reference[data-ac-left=ink] { background:#f7f4df }
 .ac canvas { display:block; position:absolute; inset:0; width:100%; height:100%; touch-action:none; cursor:grab }
-.ac .ac-window.ac-split>[data-ac-canvas]{width:50%;left:50%}
-.ac .ac-reference{position:absolute;inset:0 50% 0 0;background:inherit;border-right:1px solid #d7e1da}
+.ac .ac-window.ac-split>[data-ac-canvas]{width:50%;left:50%;background:inherit}
+.ac .ac-reference{position:absolute;inset:0 50% 0 0;background:inherit}
+.ac .ac-reference::after{content:'';position:absolute;inset:0 0 0 auto;width:1px;background:#d7e1da;pointer-events:none}
 .ac .ac-reference[data-ac-left=atelier]{background:radial-gradient(ellipse at 45% 31%,#c6ccbf,#879f9e 57%,#4a6469)}
 .ac .ac-reference canvas{cursor:default;touch-action:pan-y}
 .ac .ac-reference span,.ac .ac-result{position:absolute;bottom:9px;padding:4px 10px;color:white;background:#091817c9;
@@ -61,7 +62,23 @@
 .ac .ac-ref span{flex:1 1 8rem;color:var(--quiet)}
 .ac .ac-pair label{display:flex;align-items:center;gap:7px;cursor:pointer}
 .ac .ac-pair span{color:var(--quiet);overflow-wrap:anywhere}
-.ac .ac-under [data-ac-compare-take][aria-pressed=true]{background:var(--mint);color:#172b29}
+.ac .ac-speeds { margin-top:.4rem; border-top:1px solid var(--line); padding-top:7px }
+.ac .ac-speeds label,.ac .ac-speeds div,.ac .ac-speed-undo { display:flex; gap:6px; align-items:center; font-size:.9rem }
+.ac .ac-speeds label { gap:12px }
+.ac .ac-speeds input { flex:1; min-width:40px; accent-color:var(--mint) }
+.ac .ac-speeds output { width:4ch; text-align:right; font-variant-numeric:tabular-nums }
+.ac .ac-speeds div,.ac .ac-speed-undo { flex-wrap:wrap }
+.ac .ac-speeds p { color:var(--quiet); font-size:.89rem; line-height:1.45; margin-top:.4rem }
+.ac .ac-speeds button { padding-inline:9px }
+.ac .ac-speeds .ac-main,.ac .ac-speed-undo button { margin-left:auto }
+.ac .ac-speed-undo { margin-top:.5rem; color:var(--mint) }
+.ac .ac-preview:has(.ac-speeds:not([hidden])) .ac-window { height:clamp(235px,44dvh,680px) }
+@media(max-width:850px){
+  .ac .ac-preview:has(.ac-speeds:not([hidden])) .ac-window { height:clamp(215px,35svh,480px) }
+  .ac .ac-speeds button { padding-inline:7px }
+  .ac .ac-reference span,.ac .ac-result { font-size:.76rem; font-variant-numeric:tabular-nums; padding:4px 6px }
+}
+.ac .ac-under :is([data-ac-compare-take],[data-ac-compare-pace])[aria-pressed=true]{background:var(--mint);color:#172b29}
 .ac [data-ac-list] a.ac-ref-use{color:var(--mint);font-size:.9rem;padding-top:4px}
 .ac [data-ac-list] a:has(+.ac-ref-use){padding-bottom:5px;border-bottom:0}
 @media(max-width:570px){.ac .ac-split .ac-mark{display:none}}

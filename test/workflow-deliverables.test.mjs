@@ -8523,6 +8523,15 @@ test('a directed audition passes the acting decision to four specialists and tri
   await ac('team').locator('summary').first().tap();
   await ac('group').first().tap();
   assert.equal(await ac('chosen').locator('a').count(),9);
+  const speed=page.locator('[data-actor="tempo"]');
+  const suggested=await speed.inputValue();
+  await ac('compare-pace').tap();
+  await ac('use-pace').tap();
+  assert.notEqual(await speed.inputValue(),suggested);
+  assert.equal(await ac('chosen').locator('a').count(),8);
+  await ac('speed-undo').tap();
+  assert.equal(await speed.inputValue(),suggested);
+  assert.equal(await ac('chosen').locator('a').count(),9);
   await ac('save').tap();
   await ac('model').waitFor();
   const result=s.actors.open(p,s.actors.page(p).rows[0].id);

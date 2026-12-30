@@ -249,7 +249,9 @@ Choose **Direct fabric in motion** for a focused team pass. The Technical Art Le
 
 To dress a saved character, open Performance Studio from the wardrobe, fabric or animation workflow. Choose **Use a saved actor** and **Try this actor with the team**. The saved version stays intact. New choices, manual changes and credits belong to a separate take. An unchanged setting can retain its earlier contributor. A manual change clears that setting’s credit.
 
-**Compare** shows both actors at the same point in their motion. Orbit the right side to turn both. **Same motion & light** lets you isolate clothing and makeup. Turn it off to see each version’s own gesture, tempo and lighting. A saved take compares with its preceding version or the original it came from. This view changes neither take.
+**Compare** shows both actors at the same point in their motion. Orbit the right side to turn both. **Same motion & light** lets you isolate clothing and makeup. Turn it off to play each gesture in its own light at its recorded speed. Clear **Match seconds** to align the two gestures by progress again. A saved take compares with its preceding version or the original it came from. This view changes neither take.
+
+**Two speeds** rehearses your current performance on both sides, including unsaved poses. Try 85%, 100% or 115% on the left or drag between 50% and 150%. Press **Play** or scrub one shared 24 fps timeline. The faster side holds its last frame until the slower one ends. The editor, pose keys and single-frame exports always use the right actor. **Use** puts the left speed into your draft. **Undo speed** immediately restores the previous speed and credits. Save the take or use **Save as new** to keep a separate reading.
 
 ### Direct a full-body performance
 
