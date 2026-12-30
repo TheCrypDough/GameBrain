@@ -122,7 +122,7 @@ export async function serveCut(p,id,tools){
     endingKeys.filter(key=>query.has(key)).length;
   if(get?query.size!==expected||!names.every(k=>query.has(k)):query.size&&!listen&&!block)
     throw new StudioError('Check the movie, game and final frame.');
-  const fields=block?await formData(request,512,[...names,'request']):listen?await formData(request,1024,[...names,...endingKeys,'direct','feedback','mission','cue'],['spots']):null;
+  const fields=block?await formData(request,512,[...names,'request'],['carry']):listen?await formData(request,1024,[...names,...endingKeys,'direct','feedback','mission','cue'],['spots']):null;
   const cut=recipe(fields??(get?Object.fromEntries(query):await formData(request,512,names,[...endingKeys,'spots'])));
   const {review}=cut;
   function current(){
@@ -134,8 +134,11 @@ export async function serveCut(p,id,tools){
   const opening=movies.opening(p,id,review,cut);
   if(block){
     if(!opening.stage)throw new StudioError('Start from a staged opening.',409);
+    if(fields.carry!==undefined&&fields.carry!=='yes')throw new StudioError('Choose whether to keep the opening setup.');
+    if(fields.carry)store.filmStage.setupFor(p,opening.stage.take,opening.stage.id);
     const key=blockChoice(store,p,id,review,query.get('block'),opening.format,fields.request);
-    return redirect(response,root+'/film-stage?board='+key);
+    const match=fields.carry?'&match='+opening.stage.take+'.'+opening.stage.id:'';
+    return redirect(response,root+'/film-stage?board='+key+match);
   }
   if(listen||get&&query.has('direct')){
     const side=listen?fields.direct:query.get('direct');

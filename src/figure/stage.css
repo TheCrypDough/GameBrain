@@ -19,6 +19,10 @@
 .ac.film-stage .fs-pass p { line-height:1.4; margin:.45rem 0; color:#f3eada; font-size:.94rem }
 .film-stage .fs-board { min-width:0; padding:.7rem .8rem; margin:.6rem 0; border-left:2px solid #92e7c9; background:#171f1e; overflow-wrap:anywhere }
 .film-stage .fs-board-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.45rem; margin-bottom:.45rem }
+.film-stage [data-fs-match] { margin-bottom:.6rem; border-left:2px solid #6b9082; padding:.35rem .55rem; overflow-wrap:anywhere }
+.film-stage [data-fs-match] form { display:grid; gap:.55rem; grid-template-columns:minmax(0,1fr) }
+.film-stage [data-fs-match] :is(select,label) { min-width:0; width:100%; max-width:100%; text-overflow:ellipsis }
+.film-stage [data-fs-match] summary { color:#bdf9e4; cursor:pointer }
 .film-stage .fs-board-row a { min-width:0; color:#bdf9e4; font-weight:650 }
 .film-stage .fs-board-row button { flex:auto; font-size:.87rem }
 .ac.film-stage .fs-board .fs-board-row button[aria-pressed=true] { background:#24463d; border-color:#81dfbf; color:#dcffed }

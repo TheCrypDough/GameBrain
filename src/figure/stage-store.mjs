@@ -1,4 +1,4 @@
-import {boardSetup,boardStages,retainBoard,stagedBoard} from './stage-board.mjs';
+import {boardSetup,boardStages,retainBoard,stagedBoard,matchStage} from './stage-board.mjs';
 import {siteFor} from './stage-site.mjs';
 import {recordings} from './stage-cues.mjs';
 import {maxStageModel} from './stage-glb.mjs';
@@ -115,6 +115,21 @@ export function filmStage(db,write,actors,library,looks,images){
     const plan=readStage(JSON.parse(row.settings),!!row.partner);
     return {id,take,number:row.number,cast,plan,...stageTime(plan)};
   }
+  function setupFor(p,take,id){
+    const record=open(p,take,id);
+    const {plan}=record;
+    if(plan.plate)plate(p,plan.plate.version);
+    for(const [,item] of sceneModels(plan))model(p,item.version);
+    return record;
+  }
+  function matched(p,source,key){
+    const [take,id,...extra]=key.split('.');
+    requireValue(uuid(take)&&uuid(id)&&!extra.length,'Choose a scene to match.');
+    const record=setupFor(p,take,id),plan=matchStage(record,source);
+    const [lead,standby]=record.cast;
+    return {lead,standby:standby??null,plan,
+      match:{id,take,number:record.number,lead:lead.data.name,title:record.plan.title}};
+  }
   function save(p,take,body,token){
     requireValue(body&&Object.keys(body).length===3+Number(Object.hasOwn(body,'board'))&&uuid(body.id)&&(body.partner===null||uuid(body.partner)));
     const {id,partner}=body;
@@ -206,6 +221,6 @@ export function filmStage(db,write,actors,library,looks,images){
       ORDER BY r.id IN(SELECT value FROM json_each(?)) DESC,r.rowid DESC LIMIT 72`).all(p,JSON.stringify(pin));
     return {history,sources};
   }
-  return {fromBoard:(p,key)=>boardSetup(db,p,key),boardFor:(p,id)=>stagedBoard(db,p,id),
+  return {setupFor,matched,fromBoard:(p,key)=>boardSetup(db,p,key),boardFor:(p,id)=>stagedBoard(db,p,id),
     stagesFor:(p,id)=>boardStages(db,p,id),films,filmRequest,built,interactive,open,history,performer,models,model,voices,voice,standIn,firstScene,save,find,keep};
 }

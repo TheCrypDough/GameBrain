@@ -81,6 +81,23 @@ export function boardSetup(db,p,key){
   return {source,plan:readStage(plan,true)};
 }
 
+// A new board owns the cuts and the crop. Never carry over a line,
+// cue, camera move or hidden direction from the earlier performance.
+export function matchStage(record,source){
+  const {plan,cast}=record,pair=cast.length===2;
+  const copy=coverage(pair,plan.light);
+  copy.format=source.format==='portrait'?'tall':'wide';
+  for(const key of ['set','marks','gap','style','site','plate','piece']){
+    if(plan[key]!==undefined)copy[key]=plan[key];
+  }
+  for(const side of pair?['a','b']:['a']){
+    const actor=plan[side];
+    copy[side]={...actor,delay:side==='a'?0:source.cues[1].start};
+  }
+  for(const [i,cue] of source.cues.entries())copy.shots[i].frames=cue.end-cue.start;
+  return readStage(copy,pair);
+}
+
 export function retainBoard(db,p,id,key,existing){
   const board=key===undefined?undefined:boardSetup(db,p,key).source.board;
   if(existing)check(linkedBoard(db,p,id)===board);

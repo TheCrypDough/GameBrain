@@ -60,6 +60,7 @@ function stageMenu({root,take,cut,staged,opening},e){
           ${board?`<a href="${root}/content/storyboards/${board.board}/1#film-timing" target="_blank" rel="noopener">Open latest board ↗</a>`:''}
           <form method="post" action="${desk}?block=${arm}" data-block="${side}" target="_blank" rel="noopener">
             ${pins(cut,e)}<input type="hidden" name="request" value="${randomUUID()}">
+            <label class="ms-same-cast"><input type="checkbox" name="carry" value="yes" checked>Use opening cast and set</label>
             <button class="quiet">${board?'New board for':'Stage'} ${side} in 3D ↗</button>
           </form>
           ${films.length?`<a href="${link(films[0])}" target="_blank" rel="noopener">Watch latest ↗</a>`:

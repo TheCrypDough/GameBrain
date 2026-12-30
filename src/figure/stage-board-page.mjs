@@ -36,7 +36,27 @@ export function playerPass(base,links,e){
   </details>`;
 }
 
-export function boardStrip(base,reference,saved,e){
+function matchMenu(base,reference,match,options,e){
+  if(!reference||!options||!match&&!options.length)return '';
+  const open=base+'/film-stage?board='+reference.key;
+  const label=row=>`${row.title?e(row.title)+' · ':''}Scene ${row.number} · ${e(row.lead)}`;
+  const choices=options.filter(row=>row.id!==match?.id);
+  return `<details data-fs-match>
+    <summary>${match?'Using cast and set from scene '+match.number:'Reuse a cast and set'}</summary>
+    ${match?`<a href="${base}/actors/${match.take}/stage/${match.id}" target="_blank" rel="noopener">View ${label(match)} ↗</a>
+      <p><a href="${open}" data-fs-fresh>Start with stand-ins</a></p>`:''}
+    <p>Bring the actors, costumes, set, lights and look into a fresh setup. This board supplies the timing and frame shape. Record voices and add sound here.</p>
+    ${choices.length?`<form action="${base}/film-stage" method="get">
+      <input type="hidden" name="board" value="${reference.key}">
+      <label>Recent scenes<select name="match" required>
+        <option value="">Choose a scene</option>
+        ${choices.map(v=>`<option value="${v.take}.${v.id}">${label(v)}</option>`).join('')}
+      </select></label>
+      <button type="submit">Open with this cast and set</button></form>`:''}
+  </details>`;
+}
+
+export function boardStrip(base,reference,saved,e,match,recent){
   if(!reference)return '';
   const {board,title,cues,fit}=reference;
   return `<section class="fs-board" data-fs-board aria-label="Storyboard reference">
@@ -44,6 +64,7 @@ export function boardStrip(base,reference,saved,e){
       <a href="${base}/content/storyboards/${board}/1#film-timing" target="_blank" rel="noopener"><bdi>${e(title)}</bdi> · Board v1 ↗</a>
       <small>${fit?'Adjusted preview':'Original timing'} · 24 fps</small>
     </div>
+    ${matchMenu(base,reference,match,recent,e)}
     <div class="fs-board-row" role="group" aria-label="Jump to storyboard time">
       ${cues.map((cue,i)=>`<button type="button" data-fs-board-jump="${i}" aria-pressed="false" aria-label="Storyboard shot ${i+1}, frame ${cue.start+1}">0${i+1} · ${(cue.start/24).toFixed(2)}s</button>`).join('')}
     </div>
@@ -54,7 +75,7 @@ export function boardStrip(base,reference,saved,e){
     </div>
     <details>
       <summary>Compare directions${saved?' or prepare a crew note':''}</summary>
-      <p>${saved?'':'Play the stand-ins, then try your own takes in Cast. Save to bring in the crew. '}
+      <p>${saved||match?'':'Play the stand-ins, then try your own takes in Cast. Save to bring in the crew. '}
         The board follows its own clock from frame zero, even after you change the cuts. It supplies directions only.</p>
       ${cues.map((cue,i)=>`<div class="fs-board-text">
         <strong>0${i+1} · ${cue.original}f${fit?' → '+(cue.end-cue.start)+'f':''} · <bdi>${e(cue.title)}</bdi></strong>
