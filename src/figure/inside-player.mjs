@@ -85,7 +85,7 @@ export function playPicture(root,spec,draw,sound,session={}){
   const audible=()=>!!window.AudioContext&&(!!sound||Object.keys(lines).length>0);
   const listenForAudio=()=>{if(audible())voice.enable();};
   const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let play=spec.settings,walk,control,choice,phase='ready',paused=false;
+  let play=spec.settings,walk,control,choice,phase='ready',paused=false,entry;
   let start=0,end=0,frame=0,position=0,last=0,then=0,raf,muted=!!session.quiet,lastDraw,shownSide;
   function drawFrame(n,force=false){
     if(!force&&!control&&lastDraw===n)return;
@@ -176,7 +176,7 @@ export function playPicture(root,spec,draw,sound,session={}){
   }
   function clear(){
     stop();
-    control?.dispose();control=null;walk=null;choice=null;paused=false;lastDraw=undefined;
+    control?.dispose();control=null;walk=null;choice=null;paused=false;lastDraw=undefined;entry=undefined;
   }
   function focus(){
     canvas.focus({preventScroll:true});
@@ -204,8 +204,9 @@ export function playPicture(root,spec,draw,sound,session={}){
     position=a;end=b;phase=part;
     drawFrame(a,true);run();focus();
   }
-  function enter(){
+  function enter(route='Watched'){
     clear();
+    entry=route;
     walk=startWalk(play,figures,plan);
     control=playerLayer(walk,plan,still);
     phase='move';drawFrame(play.at,true);run();focus();
@@ -262,8 +263,8 @@ export function playPicture(root,spec,draw,sound,session={}){
     else if(phase==='ready'||phase==='done'){clear();watch(0,play.at+1,'opening');}
     else pause();
   });
-  listen(el('skip'),'click',()=>{listenForAudio();enter();});
-  listen(el('back'),'click',()=>{listenForAudio();enter();});
+  listen(el('skip'),'click',()=>{listenForAudio();enter('Took control early');});
+  listen(el('back'),'click',()=>{listenForAudio();enter('Retried at the choice');});
   listen(el('restart'),'click',()=>audition(play));
   listen(el('mute'),'click',()=>{
     listenForAudio();
@@ -324,5 +325,12 @@ export function playPicture(root,spec,draw,sound,session={}){
     events.abort();clear();voice.close();draw.close();
   }
   audition(play);
-  return {audition,close,pause,get frame(){return frame;}};
+  function observation(){
+    const chat=walk?.chat;
+    return {slot:play.slot,at:play.at,entry,chosen:walk?.chosen,finished:phase==='done',
+      talk:!!play.talk,gate:play.talk?.gate,muted,audible:audible(),voiced:Object.keys(lines).length,
+      met:chat?.visit.seen,promise:chat?.visit.remembered(),returned:chat?.visit.returned,
+      locked:chat?sides.find(side=>chat.locked(side)):undefined};
+  }
+  return {audition,close,pause,observation,get frame(){return frame;}};
 }

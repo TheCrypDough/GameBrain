@@ -36,9 +36,10 @@ function differences(first,now){
 }
 
 export function playCoach(kind,observe,controls){
-  const [specialist,name,exercise,question]=exercises[kind];
+  const pick=typeof kind==='function'?kind:()=>exercises[kind];
   let held=null;
   return ()=>{
+    const [specialist,name,exercise,question,compareHint]=pick();
     const row=observe();
     const reading=row&&{line:row[0]+' · '+row[1],controls:controls(),assisted:row[0]!=='Playtest'};
     function render(){
@@ -50,6 +51,7 @@ export function playCoach(kind,observe,controls){
       const cue={role:assist?'playability-specialist':specialist,mark,hint,
         question:assist?'Give me one test a new player should try without the replay.':question};
       if(pair){
+        if(compareHint&&!assist)cue.hint=compareHint;
         const both=name+' · A '+held.line+' · B '+reading.line;
         const compare=assist?'. How do I retest this without assistance?':'. What can we conclude? Give me one controlled retest.';
         const change=changes.length===1?' · '+changes[0]:changes.length?' · '+changes.length+' listed changes':'';

@@ -1,4 +1,5 @@
 import {frameAt,stageTime,sceneModels} from './stage.mjs';
+import {directHelp} from './inside-guide.mjs';
 import {voiceDesk} from './inside-recordings.mjs';
 import {characterLines} from './inside-cast.mjs';
 import {spokenFields,viewpointNotes,showViewpoint} from './inside-talk.mjs';
@@ -267,6 +268,11 @@ const credit=insideTeam(root,spec,{
   leave(url){dirty=false;location.assign(url);}
 });
 packaging();
+directHelp(root,()=>valid?player?.observation():undefined);
+root.closest('main').addEventListener('gamebrain:guide',()=>{
+  player?.pause();
+  booth.silence();
+});
 
 async function start(){
   display(spec.settings);
