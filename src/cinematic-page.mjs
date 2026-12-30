@@ -277,6 +277,10 @@ export function cinematicPage(project, settings) {
           <button class="action">Download scene pack</button>
           <p class="meta">ZIP with a browser player, Three.js instructions and events.json for other engines. Original videos can contain metadata. The source game and team notes stay here.</p>
         </form>
+        ${settings.scenePlayer?`<form method="post" action="${base}/revisions/${currentId}/play/export?format=godot-scenes">
+          <button class="quiet">Download Godot scene player</button>
+          <p class="meta">Try the playable demo or copy GameBrainFilm into an existing Godot 4 project. The host converts up to five minutes locally with FFmpeg and ffprobe.</p>
+        </form>`:''}
       </details>`:''}
       ${settings.carry && settings.nativeFilm ? `<form method="post" action="${base}/revisions/${currentId}/play/export?format=godot-film">
         <button class="action">Download game and film for Godot</button>

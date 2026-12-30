@@ -3,6 +3,10 @@ extends CanvasLayer
 # This layer alone keeps processing during a screening. The game has already
 # committed the action. Resume it once, after the last bound moment.
 signal returned(skipped: bool)
+signal resolved(outcome: String)
+
+var media_folder: String
+var recapture: Callable
 
 var bindings := {}
 var queue: Array[Dictionary] = []
@@ -26,8 +30,11 @@ var timeout := Timer.new()
 var last_time := 0.0
 var idle := 0.0
 
-func _init(rows: Array) -> void:
+func _init(rows: Array, folder: String = "res://") -> void:
+    media_folder = folder
     for row in rows:
+        if not row is Dictionary or not row.get("file") is String or not row.get("event") is String:
+            continue
         var file := str(row.file)
         var n := file.trim_prefix("clip-").trim_suffix(".ogv").to_int()
         if n >= 1 and n <= 12 and file == "clip-%d.ogv" % n:
@@ -105,7 +112,7 @@ func screen(events: Array) -> bool:
     for event in events:
         if bindings.has(event):
             var row: Dictionary = bindings[event]
-            if ResourceLoader.exists("res://" + row.file):
+            if ResourceLoader.exists(media_folder.path_join(row.file)):
                 queue.append(row)
     if queue.is_empty():
         return false
@@ -123,7 +130,7 @@ func screen(events: Array) -> bool:
 
 func next_clip() -> void:
     current = queue.pop_front()
-    film.stream = load("res://" + current.file) as VideoStream
+    film.stream = load(media_folder.path_join(current.file)) as VideoStream
     film.paused = false
     last_time = -1.0
     idle = 0.0
@@ -181,6 +188,9 @@ func _input(event: InputEvent) -> void:
     if not playing:
         return
     if event is InputEventKey and event.pressed and not event.echo:
+        if event.keycode not in [KEY_ESCAPE, KEY_P, KEY_M, KEY_C]:
+            return
+        get_viewport().set_input_as_handled()
         match event.keycode:
             KEY_ESCAPE: done(true)
             KEY_P: pause_movie()
@@ -188,12 +198,9 @@ func _input(event: InputEvent) -> void:
             KEY_C:
                 if cc_button.visible:
                     captions()
-            _:
-                return
-        get_viewport().set_input_as_handled()
     elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B:
-        done(true)
         get_viewport().set_input_as_handled()
+        done(true)
 
 func _notification(what: int) -> void:
     if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
@@ -214,13 +221,24 @@ func done(skipped: bool, valid := true) -> void:
     set_process(false)
     backdrop.hide()
     get_tree().paused = false
-    if captured and get_parent().kind == "shooter" and not get_parent().get_parent().rules.won:
+    if captured and (not recapture.is_valid() or recapture.call()):
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
     if is_instance_valid(focus) and focus.is_visible_in_tree():
         focus.grab_focus()
     if valid and current.has("returnCue"):
         show_cue(current.returnCue)
     returned.emit(skipped)
+    resolved.emit(("skipped" if skipped else "ended") if valid else "error")
+
+func _exit_tree() -> void:
+    if playing:
+        playing = false
+        queue.clear()
+        film.stop()
+        if captured and (not recapture.is_valid() or recapture.call()):
+            Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+        get_tree().paused = false
+        resolved.emit("error")
 
 func clear_cue() -> void:
     effect.stop()
@@ -240,7 +258,7 @@ func show_cue(cue: Dictionary) -> void:
     timeout.start(5.2)
     if muted or cue.kind != "sound" or not str(cue.file).is_valid_filename():
         return
-    var path := "res://" + str(cue.file)
+    var path := media_folder.path_join(str(cue.file))
     if ResourceLoader.exists(path):
         effect.stream = load(path) as AudioStream
         if effect.stream:

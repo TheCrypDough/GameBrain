@@ -11,6 +11,9 @@ import {levelFootage} from './events.mjs';
 import {downloadCourse} from './kit.mjs';
 import {verifiedLevelMovie} from './movie.mjs';
 import {readyCourse} from './route.mjs';
+import {streamLibraryZip} from '../library-zip.mjs';
+import {savedFilms} from '../film-pack/manifest.mjs';
+import {godotScenes} from '../film-pack/godot.mjs';
 
 const run=promisify(execFile);
 const invalid=()=>new StudioError('Choose a saved Level Studio game with film in this project.',409);
@@ -110,14 +113,45 @@ async function transcode(input,output,budget,signal){
   }
 }
 
-export function createLevelFilmExport({store,webBuilds,libraryFiles,scratchRoot}){
+async function buildGame(store,p,build,id,webBuilds,libraryFiles,recheck){
+  const {clips,html,page}=await verifiedLevelMovie(store,p,build,webBuilds);
+  const take=await readyCourse(store,p,id,libraryFiles,recheck);
+  const movie=program(take.genre,build.cinematic.cues,html);
+  return {
+    prefix:'godot/',
+    clips:[...clips],
+    async send(response,scratch,signal,files,archiveChunks){
+      const path=join(scratch,'index.html');
+      await writeFile(path,page(),{flag:'wx',mode:0o600,signal});
+      files.push({path:'index.html',version:{path,size:(await stat(path)).size}});
+      recheck();
+      return downloadCourse(response,take,null,recheck,{...movie,files,archiveChunks});
+    }
+  };
+}
+
+async function buildPlayer(store,p,id,webBuilds,recheck){
+  const {events,assets,timestamp}=await savedFilms(store,p,id,webBuilds,recheck);
+  const {documents,prefix,filename}=await godotScenes(events);
+  return {
+    prefix,
+    clips:[...assets.values()].filter(asset=>!asset.path.endsWith('.vtt')),
+    send(response,scratch,signal,files,archiveChunks){
+      return streamLibraryZip(response,{archiveChunks},{documents,filename,timestamp,files,recheck});
+    }
+  };
+}
+
+// Share one bounded local encoder across full games and drop-in players.
+export function createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot}){
   let busy=false;
-  return async (response,p,revision,check)=>{
-    if(busy)throw new StudioError('Another Godot film is converting. Try again after the download.',409);
+  return async (response,p,revision,format,check)=>{
+    if(busy)throw new StudioError('Another film is converting. Try again after the download.',409);
     const {build}=store.revisionWebBuild(p,revision);
     const cut=build.cinematic;
     const id=cut?.kind==='level'&&store.levels.sourceTake(p,cut.revisionId);
-    if(!id)throw invalid();
+    const standalone=format==='godot-scenes';
+    if(!standalone&&!id)throw invalid();
     const controller=new AbortController();
     const {signal}=controller;
     const cancel=()=>controller.abort();
@@ -130,14 +164,14 @@ export function createLevelFilmExport({store,webBuilds,libraryFiles,scratchRoot}
     response.once('close',cancel);
     try{
       recheck();
-      const {clips,html,page}=await verifiedLevelMovie(store,p,build,webBuilds);
-      const take=await readyCourse(store,p,id,libraryFiles,recheck);
-      const movie=program(take.genre,cut.cues,html);
+      const kit=standalone?await buildPlayer(store,p,revision,webBuilds,recheck):
+        await buildGame(store,p,build,id,webBuilds,libraryFiles,recheck);
       const budget={seconds:300,bytes:256*1024*1024};
       const files=[];
+      recheck();
       await mkdir(scratchRoot,{recursive:true,mode:0o700});
       scratch=await mkdtemp(join(scratchRoot,'level-film-'));
-      for(const clip of clips){
+      for(const clip of kit.clips){
         recheck();
         const file=clip.path.slice('gb-cinematics/'.length);
         const input=join(scratch,file);
@@ -146,14 +180,10 @@ export function createLevelFilmExport({store,webBuilds,libraryFiles,scratchRoot}
         await writeFile(input,webBuilds.archiveChunks(build,clip),{flag:'wx',mode:0o600,signal});
         recheck();
         const size=await transcode(input,path,budget,signal);
-        files.push({path:'godot/'+name,version:{path,size}});
+        files.push({path:kit.prefix+name,version:{path,size}});
       }
       recheck();
-      const path=join(scratch,'index.html');
-      await writeFile(path,page(),{flag:'wx',mode:0o600,signal});
-      files.push({path:'index.html',version:{path,size:(await stat(path)).size}});
-      const archiveChunks=version=>createReadStream(version.path);
-      return await downloadCourse(response,take,null,recheck,{...movie,files,archiveChunks});
+      return await kit.send(response,scratch,signal,files,version=>createReadStream(version.path));
     }finally{
       response.off('close',cancel);
       busy=false;

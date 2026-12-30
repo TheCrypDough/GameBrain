@@ -203,6 +203,73 @@ test('offline film pack plays, skips, tests the next input and runs in another b
   }finally{await browser.close();}
 });
 
+test('an imported game can move its scenes into a different Godot project',
+  {skip:!video||!godot,timeout:65000},async t=>{
+  const {root,p,send,target,store,clip0,event,otherEvent,cut,base}=await imported(t,true);
+  store.library.unpin(p,clip0);
+  const path=target.replace('film-pack','godot-scenes');
+  assert.equal((await send(path)).status,405);
+  assert.equal((await send(path,{},false)).status,401);
+  const page=await (await send(base+'/revisions/'+cut+'/cinematics')).text();
+  assert.ok(page.includes('action="'+path+'"'));
+  const files=await readPack(await send(path,{}));
+  const name='GameBrainFilm/';
+  const list=JSON.parse(files.get(name+'events.json'));
+  assert.deepEqual(list.events.map(row=>row.event),[event,otherEvent]);
+  assert.deepEqual(list.events[1].captions,[[0,1100,text]]);
+  assert.equal([...files.keys()].filter(f=>f.endsWith('.ogv')).length,1);
+  assert.ok(files.get(name+'clip-1.ogv').includes('theora'));
+  assert.ok(files.get(name+'return-knock.wav').includes('RIFF'));
+  const dir=join(root,'another-project');
+  await mkdir(join(dir,'inside','scene'),{recursive:true});
+  await writeFile(join(dir,'project.godot'),'config_version=5\n[application]\nconfig/name="Different project"\n');
+  for(const [path,bytes] of files){
+    for(const word of [p,cut,clip0,'custom.js','Secret version','Private reel','secret-original'])
+      assert.ok(!bytes.includes(Buffer.from(word)),path+' · '+word);
+    if(path.startsWith(name))await writeFile(join(dir,'inside','scene',path.slice(name.length)),bytes);
+  }
+  const invoke=async args=>{
+    const {stdout,stderr}=await run(godot,['--headless','--path',dir,...args],{windowsHide:true,timeout:17000});
+    assert.doesNotMatch(stdout+stderr,/SCRIPT ERROR|Parse Error|ERROR:/u);
+    return stdout;
+  };
+  await invoke(['--import']);
+  await writeFile(join(dir,'check.gd'),`extends SceneTree
+func _initialize() -> void:
+    play.call_deferred()
+
+func play() -> void:
+    var movie = load("res://inside/scene/Player.gd").new()
+    root.add_child(movie)
+    assert(await movie.play("missing") == "unbound")
+    paused = true
+    assert(await movie.play("${event}") == "busy" and paused)
+    paused = false
+    assert(await movie.play("${event}") == "ended")
+    assert(not paused and movie.marker.text == "Turn left")
+    var press := InputEventKey.new()
+    press.keycode = KEY_ESCAPE
+    press.pressed = true
+    create_timer(0.20).timeout.connect(func():
+        assert(paused and movie.playing and movie.subtitles.visible and movie.subtitles.text == "${text}")
+        assert(await movie.play("${event}") == "busy")
+        root.push_input(press)
+    )
+    assert(await movie.play("${otherEvent}") == "skipped")
+    assert(not paused and movie.marker.text.contains("The door"))
+    await process_frame
+    movie.bindings["${event}"].file = "clip-12.ogv"
+    assert(await movie.play("${event}") == "error" and not paused)
+    assert(movie.screen(["${otherEvent}"]) and paused)
+    root.remove_child(movie)
+    assert(not paused)
+    movie.free()
+    print("moved-scenes-ok")
+    quit()
+`);
+  assert.match(await invoke(['--script','check.gd','--quit-after','800']),/moved-scenes-ok/);
+});
+
 const scenes=[
   ['quest','Quest','maker','arrive-tower','room.advance("maker")'],
   ['shooter','Course','pulse','light','room.pulse = true\n    room._physics_process(0.016)'],
