@@ -201,6 +201,7 @@ import {compareMoments,placementOrigin} from './levels/compare-cuts.mjs';
 import {canCompareMoments,planIntercut,tryIntercut,creditIntercut} from './levels/intercut.mjs';
 import {canCarryLevel,downloadLevelMovie} from './levels/movie.mjs';
 import {createLevelFilmExport} from './levels/screening-kit.mjs';
+import {downloadFilms} from './film-pack/export.mjs';
 import {downloadEnding,storyPrint} from './story-lab/ending-movie.mjs';
 import { createSheetWorker } from './frames/render.mjs';
 import { createTour } from './first-session.mjs';
@@ -4403,6 +4404,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           response.setHeader('Content-Type', plan.shots ? 'application/json' : 'model/gltf+json');
           response.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
           return response.end(JSON.stringify(plan));
+        }
+        if (studioPlay?.[3] === 'export' && url.searchParams.get('format') === 'film-pack') {
+          const [,projectId,revisionId]=studioPlay;
+          back=`/studio/projects/${projectId}/revisions/${revisionId}/cinematics`;
+          if(method!=='POST')throw new StudioError('Download from the saved film events.',405);
+          if(!webBuilds)throw new StudioError('Configure a web build folder for this Studio.',409);
+          await formData(request,128,[]);
+          return await downloadFilms(response,store,projectId,revisionId,webBuilds,()=>{
+            if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again before exporting.',401);
+          });
         }
         if (studioPlay?.[3] === 'export' && url.searchParams.get('format') === 'godot-film') {
           const [, projectId, revisionId] = studioPlay;
