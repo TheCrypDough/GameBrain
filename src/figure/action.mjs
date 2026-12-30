@@ -1,7 +1,7 @@
 import {upperLeg,lowerLeg,sole} from './mesh.mjs';
 import {settle} from './drape.mjs';
 import {timing} from './recipe.mjs';
-import {keysAt,poseAt,neutral} from './poses.mjs';
+import {keysAt,poseAt,neutral,animatesFace} from './poses.mjs';
 const radians=Math.PI/180;
 
 const {PI,sin,cos,atan2,acos,sqrt,max,min}=Math;
@@ -54,7 +54,7 @@ function legs(T,rig,stance,sway,sink){
 }
 
 function pose(T,rig,d,t,stride,offset){
-  const [gaze,yaw,chin,tilt,blink,twist,angle,left,right,lCurl,rCurl]=offset;
+  const [gaze,yaw,chin,tilt,blink,twist,angle,left,right,lCurl,rCurl,eyesUp,corners,brow,lift]=offset;
   const {motion}=d,k=d.power/100;
   const moving=!!stride,running=motion==='run';
   const phase=t*cycle,beat=cos(phase),breath=sin(phase);
@@ -86,7 +86,18 @@ function pose(T,rig,d,t,stride,offset){
     -watch*.24+.087*wave+tilt*radians,'YXZ');
   const blinking=1-.975*bell(t-.708,.023);
   for(const eye of rig.lids.children)eye.scale.y=min(blinking,1-.975*blink/100);
-  for(const iris of rig.gaze)iris.position.x=gaze*.00042;
+  for(const iris of rig.gaze)iris.position.set(gaze*.00042,eyesUp*.00024,0);
+  if(rig.expression){
+    for(const lip of rig.expression.lips){
+      const weights=lip.morphTargetInfluences;
+      weights[0]=max(0,corners/100);weights[1]=max(0,-corners/100);
+    }
+    for(const arch of rig.expression.brows){
+      const weights=arch.morphTargetInfluences;
+      weights[0]=max(0,brow/100);weights[1]=max(0,-brow/100);
+      weights[2]=max(0,lift/100);weights[3]=max(0,-lift/100);
+    }
+  }
   for(const {s,arm,elbow,hand} of rig.sides){
     const swing=moving?beat*s*(running ? .78 : .46)*k:breath*.025;
     const salute=s===1?wave:0;
@@ -110,8 +121,10 @@ function steppedJoints(rig,keys){
   for(const [i,[,mode,...from]] of keys.entries()){
     if(mode!=='hold')continue;
     const to=keys[i+1]?.slice(2)??exit;
-    const [eyes,turn,chin,tilt,blink,twist,lean,l,r,lc,rc]=from.map((n,j)=>n!==to[j]);
-    if(eyes)for(const iris of rig.gaze)held.add(iris);
+    const [eyes,turn,chin,tilt,blink,twist,lean,l,r,lc,rc,up,corners,brow,lift]=from.map((n,j)=>n!==to[j]);
+    if(eyes||up)for(const iris of rig.gaze)held.add(iris);
+    if(corners)for(const lip of rig.expression.lips)held.add(lip);
+    if(brow||lift)for(const arch of rig.expression.brows)held.add(arch);
     if(turn||chin||tilt||twist)held.add(rig.head);
     if(blink)for(const eye of rig.lids.children)held.add(eye);
     if(twist||lean){held.add(rig.spine);held.add(rig.chest);}
@@ -139,6 +152,9 @@ export function action(T,rig,data){
   for(const eye of rig.lids.children)track(eye,'scale');
   // Every clip in a keyed game kit resets gaze when an action changes.
   if(data.poses)for(const iris of rig.gaze)track(iris,'position');
+  // Every motion in a playable kit must release the previous expression.
+  if(animatesFace(data.poses))rig.expression??=rig.expressionKeys();
+  if(rig.expression)for(const mesh of [...rig.expression.lips,...rig.expression.brows])track(mesh,'morphTargetInfluences');
   for(const {arm,elbow,hand,thigh,shin,foot} of rig.sides){
     for(const joint of [arm,elbow,hand,thigh,shin,foot,...hand.children.filter(n=>n.isGroup)])track(joint,'quaternion');
   }
@@ -147,13 +163,17 @@ export function action(T,rig,data){
   const samples=stride?frames*Math.ceil(140/frames):frames;
   const held=steppedJoints(rig,keys);
   const straight=channels.filter(c=>!held.has(c.node));
+  function record({node,property,values}){
+    const value=node[property];
+    values.push(...(property==='morphTargetInfluences'?value:value.toArray()));
+  }
   for(let sample=0;sample<=samples;sample++){
     const t=sample/samples;
     pose(T,rig,data,t,stride,offsets(t));
     if(rig.panels.length)motion.push({x:rig.hips.position.x,y:rig.hips.position.y,
       turn:rig.spine.rotation.y+rig.chest.rotation.y,lean:rig.spine.rotation.x+rig.chest.rotation.x});
     times.push(t*seconds);
-    for(const {node,property,values} of straight)values.push(...node[property].toArray());
+    for(const channel of straight)record(channel);
   }
   const steps=[];
   if(held.size){
@@ -171,12 +191,13 @@ export function action(T,rig,data){
       time[0]=seconds;
       if(time[0]>seconds)bits[0]--;
       steps.push(time[0]);
-      for(const {node,property,values} of stepped)values.push(...node[property].toArray());
+      for(const channel of stepped)record(channel);
     }
   }
   pose(T,rig,data,0,stride,offsets(0));
   const tracks=channels.map(({node,property,values})=>{
-    const Track=property==='quaternion'?T.QuaternionKeyframeTrack:T.VectorKeyframeTrack;
+    const Track=property==='morphTargetInfluences'?T.NumberKeyframeTrack:
+      property==='quaternion'?T.QuaternionKeyframeTrack:T.VectorKeyframeTrack;
     const name=node.name+'.'+property;
     return held.has(node)?new Track(name,steps,values,T.InterpolateDiscrete):new Track(name,times,values);
   });

@@ -35,6 +35,7 @@ export function posePanel(previous){
         <button type="button" data-pt-phrase="glance">Glance left</button>
         <button type="button" data-pt-phrase="reach">Right hand up</button>
         <button type="button" data-pt-phrase="react">Startle</button>
+        <button type="button" data-pt-phrase="relief">A quiet relief</button>
       </div>
     </div>
     <div>
@@ -60,8 +61,20 @@ export function posePanel(previous){
       <p class="ac-hint">Left and right belong to the actor. Negative numbers turn the other way.</p>
     </div>
     <div class="ac-fields">${adjust(0,5)}</div>
+    <div>
+      <h3>Expression</h3>
+      <p class="ac-hint">Rehearse in Close-up. These choices change the face at this frame. Keep the head, blink and body you directed.</p>
+      <div class="ac-links pt-expressions">
+        <button type="button" data-pt-expression="relief">Relief</button>
+        <button type="button" data-pt-expression="doubt">Doubt</button>
+        <button type="button" data-pt-expression="resolve">Resolve</button>
+        <button type="button" data-pt-expression="rest">Resting face</button>
+      </div>
+    </div>
+    <div class="ac-fields">${adjust(11)}</div>
+    <p class="ac-hint">Lift the mouth corners for a smile or lower them for a frown. Turn the brow angle down for worry or up for resolve. Zero returns to the actor’s resting expression.</p>
     <h3>Shoulders &amp; arms</h3>
-    <div class="ac-fields">${adjust(5)}</div>
+    <div class="ac-fields">${adjust(5,11)}</div>
     <div class="ac-links"><button type="button" data-pt-relax>Return to base here</button></div>
     <p class="ac-hint">The keys offset this action only. It loops to frame 1. Without a key there, it starts and ends on the base motion. A lone key at frame 1 holds through the action. Speed changes keep the order. Save a take to keep your keys.</p>
   </div>`;

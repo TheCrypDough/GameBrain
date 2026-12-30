@@ -1,9 +1,24 @@
 import {channels,capacity,keysAt,neutral,poseAt} from './poses.mjs';
 
+const expressions={
+  relief:{eyesUp:-16,corners:78,brow:-44,lift:18},
+  doubt:{eyesUp:42,corners:-48,brow:-83,lift:64},
+  resolve:{eyesUp:12,corners:-61,brow:92,lift:-65},
+  rest:{eyesUp:0,corners:0,brow:0,lift:0}
+};
+
 // The starter is editable immediately and available only on an empty
 // action. All coordinates refer to the performer, including the arm side.
 function sequence(name,frames){
   const row=(at,pose={})=>[Math.round(at*frames),'smooth',...channels.map(([key])=>pose[key]??0)];
+  if(name==='relief')return [
+    row(0,{...expressions.doubt,gaze:-45,chin:-5}),
+    row(.18,{gaze:34,eyesUp:60,corners:-46,brow:-86,lift:73,chin:-3}),
+    row(.34,{gaze:24,eyesUp:12,brow:-35,lift:15,chin:4,turn:8}),
+    row(.48,{blink:96,chin:-8,corners:12,turn:6,lean:4}),
+    row(.69,{...expressions.relief,turn:7,chin:-3,tilt:5}),
+    row(.87,{...expressions.relief,gaze:8,turn:2,chin:1})
+  ];
   if(name==='glance')return [
     row(0),row(.13,{gaze:95}),row(.35,{gaze:42,turn:29,tilt:-4,twist:6}),
     row(.55,{gaze:35,turn:33,tilt:-6,twist:16}),row(.87)
@@ -26,6 +41,7 @@ export function editPoses({root,data,names,now,stop,seek,refresh}){
   const ease=get('ease'),add=get('add'),remove=get('remove'),undo=get('undo'),redo=get('redo');
   const copy=get('copy'),paste=get('paste'),relax=get('relax'),count=get('count');
   const starters=panel.querySelector('.pt-starters');
+  const faces=panel.querySelectorAll('[data-pt-expression]');
   const controls=channels.map(([key,,,,unit],i)=>({
     field:get('channel="'+key+'"'),read:get('value="'+key+'"'),i,unit
   }));
@@ -54,6 +70,7 @@ export function editPoses({root,data,names,now,stop,seek,refresh}){
     remove.disabled=fresh;
     paste.disabled=!clipboard||blocked;
     relax.disabled=blocked;
+    for(const button of faces)button.disabled=blocked;
     undo.disabled=!history.undo.length;
     redo.disabled=!history.redo.length;
     ease.disabled=fresh;ease.value=current?.[1]??'smooth';
@@ -123,14 +140,23 @@ export function editPoses({root,data,names,now,stop,seek,refresh}){
     };
     field.onchange=field.onblur=()=>{drag=null;};
   }
+  for(const button of faces)button.onclick=()=>{
+    const {values}=state(),choice=expressions[button.dataset.ptExpression];
+    set(channels.map(([key],i)=>choice[key]??values[i]));
+  };
   for(const button of panel.querySelectorAll('[data-pt-phrase]')){
     button.onclick=()=>{
       const {frames,rows}=state();
       if(rows.length)return;
       const keys=sequence(button.dataset.ptPhrase,frames);
       commit(keys,'Try Play to watch these keys. Undo removes the sequence.');
-      seek(keys[2][0]);
-      track.children[2].focus({preventScroll:true});
+      const face=button.dataset.ptPhrase==='relief',peak=face?4:2;
+      seek(keys[peak][0]);
+      track.children[peak].focus({preventScroll:true});
+      if(face){
+        const closer=root.querySelector('[data-ac-focus]');
+        if(closer.getAttribute('aria-pressed')==='false')closer.click();
+      }
     };
   }
   add.onclick=()=>set(state().values);

@@ -19,7 +19,7 @@ export function poseBaseline(data,t){
     return v?[key+' '+v]:[];
   });
   return focusLabel(t)+' · 24 fps · '+(shape?curves[shape[1]]:'no key')+'. '+
-    'Current offsets (degrees, eyes in %) · '+(selected.join(', ')||'none')+'.';
+    'Current offsets (degrees, eyes and expression in %) · '+(selected.join(', ')||'none')+'.';
 }
 
 export function canDirect(data,t){

@@ -21,11 +21,17 @@ assert scene.objects["Prop mark"]
 assert not any(obj.animation_data for obj in bpy.data.collections["Prop"].objects)
 poses = set()
 faces = []
+smiles = [o.data.shape_keys.key_blocks["Smile"] for o in bpy.data.collections["Actor A"].objects
+          if getattr(o.data, "shape_keys", None) and "Smile" in o.data.shape_keys.key_blocks]
+assert len(smiles) == 4, len(smiles)
 for n in range(1, 28):
     scene.frame_set(n)
     assert scene.camera.name.startswith("Shot %02d" % ((n - 1) // 9 + 1))
     poses.add(tuple(round(f, 4) for f in scene.objects["Chest"].rotation_quaternion))
     faces.append(scene.objects["Mouth"].scale.z)
+    if n in (1, 9, 21):
+        for smile in smiles:
+            assert abs(smile.value - (.9 if n == 9 else 0)) < .015, (n, smile.value)
 assert len(poses) > 4 and max(faces) > .08 and min(faces) < .04
 other = bpy.data.collections["Actor B"]
 assert any(obj.animation_data and any(

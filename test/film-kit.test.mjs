@@ -83,7 +83,13 @@ test('a saved scene and film produce editable, private Godot projects with voice
   const site={...siteFor(s.landscapes.open(p,place.id)),point:'shore',bearing:150};
   const plan={...coverage(true),title:'Private stage',set:'location',site,shots:[shot('stage',9),shot('a',9),shot('b',10)]};
   plan.sound={a:{...voiceFor(speech),beat:{...newBeat(),speaker:'lean',listener:'nod'}}};
-  const {take,id}=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
+  const take=s.actors.save(p,{id:randomUUID(),previous:null,workflow:null,design:null,
+    data:{...defaultFigure,name:'Private character',motion:'still',poses:{still:{frames:96,keys:[
+      [0,'smooth',...Array(15).fill(0)],
+      [8,'smooth',...Array(11).fill(0),20,90,-40,50],
+      [20,'smooth',...Array(15).fill(0)]
+    ]}}}}).id;
+  const {id}=s.filmStage.firstScene(p,take,{id:randomUUID(),partner:'stand-in',plan});
   const url=base+'/actors/'+take+'/stage/'+id+'/inside';
   const settings={...firstPlay(plan),slot:'b',name:'A </script> [1,2] "visitor"',talk:{
     name:'Ari',greeting:'I remember you.',choice:'I will return.',fallback:'Not today.',return:'It is yours.',gate:'right'}};

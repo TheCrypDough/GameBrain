@@ -952,3 +952,137 @@ test('a screen test holds only the faster actor, saves a second reading and matc
   assert.equal(await el('reference').isVisible(),false);
   assert.deepEqual(errors,[]);
 });
+
+test('face offsets keep older rows intact and move the brows, mouth corners and eyes independently',()=>{
+  const legacy=[8,'linear',10,4,3,0,25,6,4,10,12,2,3];
+  const data={...defaultFigure,motion:'still',poses:{still:{frames:96,keys:[legacy]}}};
+  assert.deepEqual(readFigure(data),data);
+  assert.deepEqual(keysAt(data.poses.still,96)[0],[...legacy,0,0,0,0]);
+  for(const tail of [[10],[10,0,1],[1,10,0,0,1],[1,101,0,1],[0,1,0,-101],[0,null,0,0]]){
+    const rows=[[...legacy,...tail]];
+    assert.throws(()=>readFigure({...data,poses:{still:{frames:96,keys:rows}}}),/pose track/);
+  }
+  const rig=buildActor(T,data);
+  const old=action(T,rig,data);
+  assert.equal(old.tracks.filter(t=>t.name.endsWith('morphTargetInfluences')).length,0);
+  const poses={still:{frames:96,keys:[legacy,poseKey(38,{corners:100,eyesUp:75,brow:-70,lift:60}),
+    poseKey(70,{corners:-100,eyesUp:-50,brow:90,lift:-70})]}};
+  const clip=action(T,rig,{...data,poses});
+  const mixer=new T.AnimationMixer(rig.base);
+  mixer.clipAction(clip).play();
+  const {lips,brows}=rig.expression;
+  const line=lips[2],corner=new T.Vector3();
+  const at=i=>{mixer.setTime(i/24);return line.getVertexPosition(0,corner).y;};
+  const rest=at(8);
+  assert.ok(at(38)>rest+.025);
+  assert.ok(rig.gaze.every(eye=>eye.position.y>.017));
+  for(const arch of brows){
+    const [stern,worry,up,down]=arch.morphTargetInfluences;
+    assert.ok(worry>.69&&up>.59&&stern===0&&down===0);
+  }
+  assert.ok(at(70)<rest-.09);
+  assert.ok(lips.every(l=>l.morphTargetInfluences[1]>.99));
+  assert.ok(brows.every(b=>b.morphTargetInfluences[0]>.89&&b.morphTargetInfluences[3]>.69));
+  assert.ok(rig.gaze.every(eye=>eye.position.y<-.011));
+  assert.equal(at(8),rest);
+});
+
+test('the exported actor and game clips hold a facial reaction on cue and release it between actions',async t=>{
+  const {s,p,path,send}=await host(t);
+  const poses={still:{frames:96,keys:[poseKey(0,{},'hold'),
+    poseKey(35,{eyesUp:56,corners:72,brow:-40,lift:45},'hold'),poseKey(64)]}};
+  const take=s.actors.save(p,payload({...defaultFigure,motion:'still',poses}));
+  for(const suffix of ['/model','/game/moves.glb']){
+    const result=await send(path+'/'+take.id+suffix);
+    assert.equal(result.status,200);
+    const {scene,animations}=await new GLTFLoader().parseAsync(await result.arrayBuffer(),'');
+    const parts=[];
+    scene.traverse(node=>{if(node.morphTargetInfluences)parts.push(node);});
+    assert.equal(parts.length,6);
+    const smile=parts.find(item=>item.morphTargetDictionary.Smile===0);
+    const brow=parts.find(item=>item.morphTargetDictionary.Worry===1);
+    const mixer=new T.AnimationMixer(scene);
+    mixer.clipAction(animations.find(item=>item.name==='still')).play();
+    const at=i=>{mixer.setTime(i/24);return smile.morphTargetInfluences[0];};
+    assert.equal(at(34.999),0);
+    assert.ok(at(35)>.71&&brow.morphTargetInfluences[1]>.39);
+    assert.equal(at(64),0);
+    assert.ok(at(48)>.71);
+    if(animations.length===6){
+      mixer.stopAllAction();mixer.clipAction(animations.find(item=>item.name==='walk')).play();
+      at(12);
+      assert.ok(parts.every(item=>item.morphTargetInfluences.every(n=>n===0)));
+    }else assert.equal(animations.length,1);
+  }
+});
+
+test('a line keeps its jaw movement through a facial reaction and its baked film clip',async()=>{
+  const {performer}=await import('../src/figure/stage-blocking.mjs');
+  const {filmedAction}=await import('../src/figure/film-performance.mjs');
+  const {coverage}=await import('../src/figure/stage.mjs');
+  const poses={still:{frames:96,keys:[poseKey(0),poseKey(18,{corners:95,lift:70}),poseKey(40)]}};
+  const a=performer(T,new T.Scene(),{...defaultFigure,motion:'still',poses});
+  const {rig}=a.animation;
+  const plan=coverage(false);
+  plan.a.delay=6;
+  const place=(i,v=82)=>a.place(plan,i,false,1,[v,76]);
+  place(24);
+  const line=rig.expression.lips[2];
+  assert.ok(line.morphTargetInfluences[0]>.94);
+  assert.ok(rig.opening.scale.y>.8&&rig.lower.position.y<-.05);
+  place(24,0);
+  assert.ok(line.morphTargetInfluences[0]>.94&&rig.opening.scale.y<.03);
+  const film=filmedAction(T,a.animation,place,48,24);
+  const track=film.tracks.find(t=>t.name===line.name+'.morphTargetInfluences');
+  assert.equal(track.getValueSize(),2);
+  assert.ok(track.values[24*2]>.94);
+  assert.equal(track.values[46*2],0);
+  a.dispose();
+});
+
+test('a director can key, undo, save and watch the face change from a phone without disturbing a gesture',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:48000},async t=>{
+  const {s,p,cookie,origin,path}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,
+    chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,reducedMotion:'reduce'});
+  page.setDefaultTimeout(8500);
+  const [name,value]=cookie.split('='),errors=[];
+  await page.context().addCookies([{name,value,url:origin}]);
+  page.on('pageerror',error=>errors.push(error.message));
+  const el=k=>page.locator('[data-'+k+']'),tap=k=>el(k).tap();
+  const valueOf=k=>el('pt-channel='+k).inputValue();
+  const pixels=()=>el('ac-canvas').evaluate(node=>node.toDataURL());
+  await page.goto(origin+path);await el('ac-fallback').waitFor({state:'hidden'});
+  await tap('ac-move=still');await tap('ac-tab=poses');
+  await tap('pt-phrase=relief');
+  assert.equal(await el('ac-focus').getAttribute('aria-pressed'),'true');
+  assert.equal(await el('pt-seek').count(),6);
+  assert.equal(await valueOf('corners'),'78');
+  await el('pt-channel=right').fill('25');
+  const relief=await pixels();
+  assert.ok(relief.length>16000);
+  await tap('pt-expression=resolve');
+  assert.equal(await valueOf('corners'),'-61');
+  assert.equal(await valueOf('right'),'25');
+  assert.equal(await pixels()===relief,false);
+  await tap('pt-undo');
+  assert.equal(await pixels()===relief,true);
+  await tap('pt-expression=rest');
+  assert.equal(await valueOf('lift'),'0');
+  assert.equal(await valueOf('turn'),'7');
+  assert.equal(await valueOf('right'),'25');
+  await tap('pt-undo');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await tap('ac-save');await el('ac-model').waitFor();
+  await el('ac-fallback').waitFor({state:'hidden'});
+  await tap('ac-tab=poses');
+  await tap('pt-seek="66"');
+  assert.equal(await valueOf('corners'),'78');
+  assert.equal(await valueOf('right'),'25');
+  const row=s.actors.open(p,s.actors.page(p).rows[0].id).data;
+  assert.deepEqual(row.poses.still.keys[4].slice(-4),[-16,78,-44,18]);
+  assert.deepEqual(errors,[]);
+});
