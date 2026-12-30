@@ -10,7 +10,7 @@ export function stageAssignment({base,url,record,assignments,chosen},e){
         ${record.plan.site?'<option value="scouting">Location crew · exterior and shot</option>':''}
         <option value="coverage">Camera crew · this shot</option>
         <option value="soundscape">Sound effects · this shot</option>
-        <option value="staging">Scene design · all shots</option>
+        <option value="staging">Scene design · light, motion and color</option>
         ${record.plan.sound?'<option value="dubbing">Voice and lip sync · all lines</option>':''}
       </select>
     </label>
@@ -23,7 +23,7 @@ export function stageAssignment({base,url,record,assignments,chosen},e){
       <input type="text" maxlength="132" data-fs-note placeholder="Optional direction">
     </label>
     <button data-fs-prepare>Prepare crew brief</button>
-    ${assignments.length?`<ol>${assignments.map(a=>`<li><a href="${url}/${record.id}/crew/${a.workflow}">${a.team==='scouting'?'Location · Shot '+(a.shot+1):a.team==='soundscape'?'Sound cue · Shot '+(a.shot+1):a.team==='dubbing'?'Voice direction':a.team==='staging'?'Scene design':'Review shot '+(a.shot+1)} · ${e(a.note||(a.team==='scouting'?'Outdoor staging':a.team==='soundscape'?'New effect':a.team==='dubbing'?'All lines':a.team==='staging'?'All shots':'Camera and timing'))}</a></li>`).join('')}</ol>`:''}
+    ${assignments.length?`<ol>${assignments.map(a=>`<li><a href="${url}/${record.id}/crew/${a.workflow}">${a.team==='scouting'?'Location · Shot '+(a.shot+1):a.team==='soundscape'?'Sound cue · Shot '+(a.shot+1):a.team==='dubbing'?'Voice direction':a.team==='staging'?'Scene design':'Review shot '+(a.shot+1)} · ${e(a.note||(a.team==='scouting'?'Outdoor staging':a.team==='soundscape'?'New effect':a.team==='dubbing'?'All lines':a.team==='staging'?'From shot '+(a.shot+1):'Camera and timing'))}</a></li>`).join('')}</ol>`:''}
   </details>
   ${chosen?`<details class="sc-credits" data-fs-credits>
     <summary>Shot ${chosen.shot+1} · ${chosen.credits.length} credited choices</summary>

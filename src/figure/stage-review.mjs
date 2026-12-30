@@ -3,6 +3,7 @@ import {listener} from './stage-listen.mjs';
 import {effectPoints} from './stage-effects.mjs';
 import {listeningPoints} from './stage-voice.mjs';
 import {dubSettings,dubControl} from './stage-dialogue.mjs';
+import {shotStyle,colorScope} from './stage-style.mjs';
 import {designSettings,sceneControl} from './stage-design.mjs';
 import {focusReview,labelFor,limitReason,proposal,timingChange} from './stage-options.mjs';
 import {stageTime,frameAt,sceneModels} from './stage.mjs';
@@ -19,7 +20,7 @@ const display=()=>preview?alternate:original;
 const currentRound=()=>runs[round]?.people??[];
 const valid=()=>currentRound().flatMap(p=>p.settings).filter(v=>!limitReason(current,index,v));
 const cues=[];
-const existing=k=>k==='focus'?focusMode(original.shots[index]):k==='point'||k==='bearing'?original.site[k]:dubControl(k)?dubSettings(original)[k]:sceneControl(k)?designSettings(original)[k]:original.shots[index][k];
+const existing=k=>k==='focus'?focusMode(original.shots[index]):k==='point'||k==='bearing'?original.site[k]:dubControl(k)?dubSettings(original)[k]:sceneControl(k)?designSettings(original,index)[k]:original.shots[index][k];
 
 function show(){
   const plan=display(),{frames}=stageTime(plan);
@@ -169,10 +170,10 @@ function refresh(){
   let note=selected.has('light')&&alternate.light!==original.light?'The lighting changes throughout the scene. ':'';
   if(change)note+='The actors keep their timing. ';
   if(design){
-    note='Choices affect the whole scene. The first frame is 1. A delay of 0 starts there. ';
-    if(!original.style&&!selected.has('finish')&&(selected.has('mix')||selected.has('texture')))
+    note=colorScope(original,index)+' Staging, lighting and timing cover the scene. A delay of 0 starts on frame 1. ';
+    if(!shotStyle(original,original.shots[index])&&!selected.has('finish')&&(selected.has('mix')||selected.has('texture')))
       note+='The preview uses Feature animation as its base color. ';
-    if(alternate.style?.mix===0&&(selected.has('finish')||selected.has('texture')))note+='Choose a strength to see the color. ';
+    if(shotStyle(alternate,alternate.shots[index])?.mix===0&&(selected.has('finish')||selected.has('texture')))note+='Choose a strength to see the color. ';
   }
   if(survey){
     const {point,bearing}=display().site;

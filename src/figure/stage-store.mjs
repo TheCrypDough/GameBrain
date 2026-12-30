@@ -143,9 +143,10 @@ export function filmStage(db,write,actors,library,looks,images,voiceArticulation
     let plan;
     try{plan=readStage(body.plan,!!partner);}
     catch(error){throw new StudioError(error.message);}
-    if(plan.style){
-      const record=plan.style.source==='project'?looks.open(p,plan.style.look):null;
-      requireValue(sameGrade(plan.style,stageProfile(plan.style.source,record)),
+    for(const style of [plan.style,...plan.shots.map(shot=>shot.look)]){
+      if(!style)continue;
+      const record=style.source==='project'?looks.open(p,style.look):null;
+      requireValue(sameGrade(style,stageProfile(style.source,record)),
         'The colors differ from the chosen look. Reopen that version.',409);
     }
     const settings=JSON.stringify(plan);

@@ -50,6 +50,32 @@ export function sameGrade(a,b){
     a.palette.every((hex,i)=>hex===b.palette[i])&&Object.keys(controls).every(k=>a.grade[k]===b.grade[k]);
 }
 
+// Color can change at a cut. Pose cadence belongs to the performance and
+// continues across every camera, including an explicit return to natural light.
+// Missing look follows the scene. A null look keeps the shot untreated.
+export const shotStyle=(plan,shot)=>Object.hasOwn(shot,'look')?shot.look:plan.style;
+export function finishOnly(style){
+  if(!style)return null;
+  const {step,...finish}=style;
+  return finish;
+}
+export function readFinish(value){
+  if(value===null)return null;
+  requireStyle(value&&typeof value==='object'&&!Array.isArray(value)&&!Object.hasOwn(value,'step'));
+  return finishOnly(readStyle({...value,step:1}));
+}
+export function publicShot(shot){
+  return shot.look?{...shot,look:finishOnly(publicStyle(shot.look))}:shot;
+}
+export function colorScope(plan,index){
+  if(Object.hasOwn(plan.shots[index],'look'))return 'Color and surface apply only to shot '+(index+1)+'.';
+  return plan.shots.some(s=>Object.hasOwn(s,'look'))?
+    'Color and surface apply to shots following the scene default.':'Color and surface apply to all shots.';
+}
+export function finishName(style){
+  return style?.source==='project'?'Project v'+style.version:stageStyles[style?.source]??'Original light';
+}
+
 // Keep the camera and edit clock at 24 fps. Each actor holds whole poses,
 // starting at that actor's cue, even across a cut to the reverse angle.
 export function exposure(n,player,step=1){

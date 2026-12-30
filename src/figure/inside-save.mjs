@@ -7,7 +7,7 @@ import {stageSources} from './stage-glb.mjs';
 import {stageAudio} from './stage-audio.mjs';
 import {verifyLines,packLines} from './inside-line-audio.mjs';
 import {actorSettings,plateSettings,pieceSettings,sceneModels} from './stage.mjs';
-import {publicStyle} from './stage-style.mjs';
+import {publicStyle,publicShot} from './stage-style.mjs';
 import {publicSite} from './stage-site.mjs';
 import {perFrame} from './stage-voice.mjs';
 import {readLines} from './inside-voice.mjs';
@@ -36,7 +36,7 @@ export function sceneMaterials({plan},lines,full=false){
 function publicPicture(record,settings){
   const {plan,cast}=record;
   const {format,set,light,marks,gap,shots,plate,style,piece}=plan;
-  const picture={format,set,light,marks,gap,shots,a:actorSettings(plan.a),b:actorSettings(plan.b),
+  const picture={format,set,light,marks,gap,shots:shots.map(publicShot),a:actorSettings(plan.a),b:actorSettings(plan.b),
     ...(plan.site&&{site:publicSite(plan.site)}),
     ...(plate&&{plate:plateSettings(plate)}),...(piece&&{piece:pieceSettings(piece)}),...(style&&{style:publicStyle(style)})};
   return {settings,figures:cast.map(({data})=>({...data,name:''})),plan:picture};
