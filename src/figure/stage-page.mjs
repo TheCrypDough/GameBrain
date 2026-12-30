@@ -113,9 +113,9 @@ export function stageContent({game,blender,project,sites=[],lead,record,plan,sou
     </section>`:''}
     ${start?`<div data-fs-pitch class="fs-desk-link">
       <div><strong>${e(start.labels.join(' · '))}</strong>
-        <p>Starting choices from your idea. Press Play, then try a different performance in Cast.</p></div>
-      <div class="ac-links"><a href="${base}/idea">My idea</a>
-        <a href="${base}/${e(start.review)}">${e(start.reviewLabel)} →</a></div>
+        <p>Starting choices from ${start.back?'the production plan':'your idea'}. Press Play, then try a different performance in Cast.</p></div>
+      <div class="ac-links">${start.back?`<a href="${e(start.back.link)}">← Production plan v${start.back.version}</a>`:`<a href="${base}/idea">My idea</a>
+        <a href="${base}/${e(start.review)}">${e(start.reviewLabel)} →</a>`}</div>
     </div>`:''}
     ${team?`<section class="fs-desk-link" data-fs-work>
       <div><strong>${e(team.title)}</strong>

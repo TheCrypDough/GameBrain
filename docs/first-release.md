@@ -6756,6 +6756,17 @@ Schema 124 adds versioned launch boards, reusable shots and finished render rece
 
 Choose **Studio floor** in a signed-in Studio or next to the creator on a project. Work in the list and the floor is the same. There are six rooms per floor in the order projects started. Use the project count to search the whole list. A room shows its current work and your marker. Its name opens the room. The specialist below it opens that exact task. The heading in the room opens the project.
 
+### Open a piece in an editor
+
+On a saved **Production plan**, select the piece. **Try an editable first pass** previews the settings. Open it in the suggested editor or expand **Other starting points**. These are local starting choices, available without an agent or service. Nothing saves on opening.
+
+- **Film stage** starts with stock actors, blocking, style, lighting and camera settings. Try “Two friends run across a plaza at night, anime, two shots, 6 seconds.” Play the scene, change a performance or shot and save.
+- **Cel Studio** creates editable poses and holds. Try “Portrait ink drawing, turns to listen, 8 fps.” Edit the lines, color or timing on one drawing.
+- For a game or playable film, open a platformer, quest, voxel island, life sim, stealth level or first-person course. Try “Stealth in a museum at night, one guard, slow.” Change the patrol route and play again. The level is a local prototype. Multiplayer, device tracking, engine builds and external delivery still need their own checks.
+- A book can stay entirely in Manuscript. The visual rehearsal is optional. The other editors and the crew lineup remain in **Make the first version**.
+
+The starting choices use English cues in this piece’s direction and name. With direction blank, Studio can also read a matching part of the shared idea when the format is unique. For multiple works in the same format, give each its own action. Open the linked project only for its own piece. Free text and private notes stay out of the starter, and the link inside a fresh editor returns to the original plan version.
+
 ### First audience
 
 From a piece in **Production plan**, choose **First audience** before the first build, screening or chapter. Try either starting angle, start blank, or edit an earlier pitch. Choose one person to reach, one thing you could show them and one way to tell whether it mattered. These are hypotheses. The starting angles work offline.

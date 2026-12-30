@@ -14,6 +14,7 @@ import {loadVoice,stageAudio} from './stage-audio.mjs';
 import {inviteInside,sceneCrew,buildTeam} from './inside-crew.mjs';
 import {buildInside,sceneMaterials,playRecord,saveRehearsal,creditedRehearsal} from './inside-save.mjs';
 import {firstPlay} from './inside-rules.mjs';
+import {fromPiece} from '../production/starters.mjs';
 import {stageStart} from './pitch.mjs';
 import {loadStageModel,stageSources} from './stage-glb.mjs';
 import {artwork} from '../motion/artwork.mjs';
@@ -162,8 +163,9 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       guest.scenes=shots.history(p,null,undefined,false,false,true).rows;
       standby=shots.standIn('b');
       plan=coverage(true,lead.data.light);
-    }else if(!take&&!id&&query.size===1&&query.get('idea')==='1'){
-      const {plan:initial,a,b,...hints}=stageStart(store.studioIdea(p),project.media);
+    }else if(!take&&!id&&query.size===1&&(query.get('idea')==='1'||query.has('piece'))){
+      const {plan:initial,a,b,...hints}=query.has('piece')?fromPiece(store,p,query.get('piece'),'stage'):
+        stageStart(store.studioIdea(p),project.media);
       plan=initial;start=hints;
       lead=shots.standIn('a',a);
       if(b)standby=shots.standIn('b',b);

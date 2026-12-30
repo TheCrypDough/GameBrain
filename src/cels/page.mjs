@@ -117,7 +117,8 @@ export function celContent({project,view,palette},e){
       <div class="ce-row">${action('undo','Undo (Ctrl Z)')}${action('redo','Redo (Ctrl Shift Z)')}</div>
       <button class="ce-primary" data-cel="save">Save action</button>
     </div>
-    ${info.study?`<div class="ce-pitch ce-row"><a href="${path}/idea">← My idea</a>
+    ${info.study?.back?`<div class="ce-pitch ce-row"><a href="${e(info.study.back.link)}">← Production plan v${info.study.back.version}</a></div>`:
+      info.study?`<div class="ce-pitch ce-row"><a href="${path}/idea">← My idea</a>
       <a href="${path}/${e(info.study.review)}">${info.study.excerpt?'Choose pitch excerpt':'Review animation crew'} →</a></div>`:''}
     <p role="status" class="ce-msg" data-cel="notice">Draw a pose, duplicate it, then move the copy. Play to check your timing.</p>
     <noscript>Enable JavaScript to draw and play animation.</noscript>

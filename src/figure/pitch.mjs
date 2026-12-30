@@ -34,7 +34,13 @@ const match=(text,cues)=>cues.find(([rule])=>rule.test(text))?.[1];
 export function stageStart(idea,media){
   const crew=openingCrew(idea?.body,media);
   if(!crew?.stage)throw new StudioError('Choose a film scene from this project’s idea.');
-  const text=positivePitch(idea.body);
+  return {...stageSetup(idea.body),
+    review:'workspace?idea=1'+(crew.excerpt||crew.keepTeam?'':'&job='+crew.key),
+    reviewLabel:crew.excerpt?'Choose pitch excerpt':'Review this crew'};
+}
+
+export function stageSetup(brief){
+  const text=positivePitch(brief);
   const pair=!/\b(?:solo|single actor|alone|monologue)\b/iu.test(text)&&
     /\b(?:(?:two|2) (?:people|actors?|performers?|characters?|figures?|friends?|siblings?|brothers?|sisters?|rivals?|strangers?)|couple|duo|pair|dialogue|duet|conversation|two[- ]shot|each other|face[- ]off|duel)\b/iu.test(text);
   const plan=coverage(pair);
@@ -83,7 +89,5 @@ export function stageStart(idea,media){
   plan.b.delay=pair&&count>1?plan.shots[0].frames:0;
   return {plan:readStage(plan,pair),a,b,
     labels:[pair?'Two stand-ins':'Solo stand-in',moves[motion][0],sets[plan.set],lights[plan.light],
-      ...(style&&plan.set!=='key'?[stageStyles[style]]:[]),...(plan.style?[24/plan.style.step+' poses/s']:[])],
-    review:'workspace?idea=1'+(crew.excerpt||crew.keepTeam?'':'&job='+crew.key),
-    reviewLabel:crew.excerpt?'Choose pitch excerpt':'Review this crew'};
+      ...(style&&plan.set!=='key'?[stageStyles[style]]:[]),...(plan.style?[24/plan.style.step+' poses/s']:[])]};
 }

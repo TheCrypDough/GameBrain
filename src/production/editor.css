@@ -146,3 +146,19 @@
 .pp .pp-comparison a { display:inline-flex; align-items:center; min-height:44px; font-size:.94rem; color:var(--sea) }
 .pp .pp-comparison .pp-fields>div { min-width:0; padding-top:.5rem }
 .pp .pp-comparison [data-retry-proposal]:not(:empty) { padding-top:.65rem; border-top:1px solid var(--stroke) }
+
+
+.pp .pp-first { padding:1.1rem 0; border-top:1px solid var(--stroke); margin:.95rem 0; line-height:1.45 }
+.pp .pp-first .pp-between { justify-content:flex-start; gap:.9rem 1.3rem }
+.pp .pp-first .action { display:inline-flex; align-items:center; justify-content:center; white-space:normal; text-align:center }
+.pp .pp-first p { margin:.65rem 0; max-width:57ch }
+.pp .pp-first small { display:block; max-width:65ch; font-size:.91rem; color:#b4bfb8 }
+.pp .pp-first details { margin:.25rem 0; border:0; padding:0 }
+.pp .pp-first summary { font-weight:500; padding:.65rem 0; cursor:pointer; color:var(--sea) }
+.pp .pp-first details div { display:grid; align-items:center; grid-template-columns:minmax(148px,32%) 1fr; column-gap:.9rem; padding:.5rem 0; border-top:1px solid var(--rule) }
+.pp .pp-first .pp-other-setup { display:inline-flex; align-items:center; min-height:44px }
+@media(max-width:620px){
+  .pp .pp-first .pp-between { gap:.5rem }
+  .pp .pp-first .action { flex:1 1 100% }
+  .pp .pp-first details div { display:block; padding-bottom:1rem }
+}

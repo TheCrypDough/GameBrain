@@ -1,0 +1,162 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID as uuid} from 'node:crypto';
+import {chromium} from 'playwright-core';
+import {studio} from './fixtures/scene-studio.mjs';
+import {firstOutput,formats,setupDirection} from '../src/production/plan.mjs';
+import {fromPiece,pieceChoices} from '../src/production/starters.mjs';
+
+const shoot=()=>({id:uuid(),parent:null,
+  vision:'A private outline about a western. No part of the private outline should travel.',
+  outputs:[
+    {...firstOutput('game'),name:'Hidden carnival',action:'A stealth game in a museum at night with one guard. Take it slow.'},
+    {...firstOutput('film'),name:'The hidden rehearsal',action:'Two friends running across a plaza. Two shots. A low angle. A 6 second anime scene at night.'},
+    {...firstOutput('animation'),name:'Hidden turn',action:'A portrait ink drawing at 8 fps. A woman turns to listen.'},
+    {...firstOutput('film'),name:'The other rehearsal',action:'One shot. A solo performer walking in a studio with warm light. No neon.'}
+  ]});
+const enter=(owner,item)=>'/studio/projects/'+owner+'/production/'+item.plan+'/'+item.id;
+
+test('the first pass respects separate directions, exclusions, duplicate formats and settings-only links',()=>{
+  const {outputs}=shoot();
+  for(const [i,row] of outputs.entries()){
+    const choices=pieceChoices({vision:'A snow scene in a game.',outputs},row);
+    assert.doesNotMatch(JSON.stringify(choices),/hidden|rehearsal|snow scene|carnival/iu);
+    const {summary:s,label}=choices[0];
+    if(!i){
+      assert.equal(label,'Stealth level');
+      assert.match(s,/Gallery.*Orchid.*One/);
+    }
+    if(i===1)assert.match(s,/Two stand-ins.*Anime.*2 shots.*6s/);
+    if(i===2)assert.match(s,/Look around.*Ink.*portrait.*8 poses/);
+    if(i===3){
+      assert.match(s,/Solo stand-in.*1 shot/);
+      assert.doesNotMatch(s,/Neon|Anime/);
+    }
+  }
+  const vision='A game in a winter forest. A film with a duel in a plaza. A book about a neon garden.';
+  const plan={vision,outputs:['game','film','book'].map(firstOutput)};
+  assert.match(setupDirection(plan,plan.outputs[0]),/winter forest/);
+  assert.doesNotMatch(setupDirection(plan,plan.outputs[0]),/duel|plaza|neon/);
+  const named={...firstOutput('film'),name:'Crosswind'};
+  assert.match(setupDirection({vision:'A solo night film.',outputs:[named]},named),/solo night/);
+  plan.outputs.push(firstOutput('film'));
+  assert.equal(setupDirection(plan,plan.outputs[1]),'');
+  for(const kind of Object.keys(formats)){
+    const row={...firstOutput(kind),id:uuid()};
+    const choices=pieceChoices({outputs:[row],vision:'Private line'},row);
+    assert.equal(new Set(choices.map(x=>x.path)).size,choices.length);
+    assert.ok(choices.length>=2);
+    for(const {path} of choices)assert.match(path,/^\/(?:(?:cels|film-stage)\?piece=[a-f0-9-]+|levels\?piece=[a-f0-9-]+&genre=\w+)$/u);
+  }
+});
+
+test('each editor accepts only its target and the selected version, never another production or a saved editor state',async t=>{
+  const {store,p,other,send}=await studio(t);
+  const plans=store.production;
+  const plan=plans.save(p,shoot()),[game,film,cel]=plan.outputs;
+  const child=plans.separate(p,film.id);
+  const base=k=>'/studio/projects/'+k;
+  const url=(k,editor)=>base(k)+'/'+editor+'?piece='+film.id;
+  const setup=fromPiece(store,child,film.id,'stage');
+  assert.equal(setup.plan.light,'frost');
+  assert.equal(setup.plan.shots[0].height,'low');
+  assert.equal(setup.back.link,enter(p,film));
+  assert.equal(setup.plan.shots.reduce((n,s)=>n+s.frames,0),144);
+  assert.equal(setup.plan.set,'arcade');
+  assert.doesNotMatch(JSON.stringify(setup),/hidden|rehearsal|private outline/iu);
+  assert.throws(()=>fromPiece(store,p,film.id,'stage'));
+  assert.throws(()=>fromPiece(store,other,film.id,'stage'));
+  assert.throws(()=>fromPiece(store,child,film.id,'levels','quest'));
+  for(const {path} of pieceChoices(plan,game)){
+    const res=await send(base(p)+path);
+    assert.equal(res.status,200,path);
+    const html=await res.text();
+    assert.ok(html.includes(enter(p,game)));
+    assert.doesNotMatch(html,/Hidden carnival|The hidden rehearsal|private outline/i);
+  }
+  for(const editor of ['cels','film-stage']){
+    assert.equal((await send(url(p,editor))).status,404);
+    assert.equal((await send(url(other,editor))).status,404);
+    assert.equal((await send(url(child,editor)+'&idea=1')).status,400);
+    assert.equal((await send(url(child,editor)+'&piece='+cel.id)).status,400);
+  }
+  assert.equal((await send(base(p)+'/levels?piece='+game.id+'&genre=prototype')).status,400);
+  assert.equal((await send(base(p)+'/levels?piece='+game.id+'&genre=quest&idea=1')).status,400);
+  const changed=plans.save(p,{id:uuid(),vision:plan.vision,parent:plan.id,outputs:[
+    {...firstOutput('film'),source:film.id,action:'One shot on a studio floor. Warm light.'}
+  ]});
+  assert.equal(fromPiece(store,child,changed.outputs[0].id,'stage').plan.shots.length,1);
+  assert.equal(fromPiece(store,child,film.id,'stage').plan.shots.length,2);
+  assert.equal(store.actors.page(child).rows.length,0);
+  assert.equal(store.levels.page(p).rows.length,0);
+  assert.equal(store.cels.page(p).rows.length,0);
+  assert.equal(store.missions.list(child,1).length,0);
+  assert.equal(store.missions.list(p,1).length,0);
+});
+
+const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('a phone opens, edits and keeps a linked film, a hand-drawn motion and a playable level from one plan',{skip:!chrome},async t=>{
+  const {store,p,origin,accessKey}=await studio(t);
+  const plan=store.production.save(p,shoot()),[game,film,drawing]=plan.outputs;
+  const child=store.production.separate(p,film.id);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(14000);
+  const errors=[],el=s=>page.locator(s);
+  page.on('pageerror',err=>errors.push(err.message));
+  page.on('request',req=>{if(!req.url().startsWith(origin+'/'))errors.push(req.url())});
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  async function open(row){
+    await page.goto(origin+enter(p,row));
+    await el('[data-piece-preview] summary').tap();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await el('[data-piece-preview] a.action').tap();
+    await el('a[href="'+enter(p,row)+'"]').first().waitFor();
+  }
+  await open(film);
+  const stage=el('[data-film-stage]:not([inert])');
+  await stage.waitFor();
+  assert.equal(new URL(page.url()).pathname,'/studio/projects/'+child+'/film-stage');
+  assert.equal(store.actors.page(child).rows.length,0);
+  await el('[data-fs-tab="cast"]').tap();
+  await el('[data-fs-performer="a"][data-fs-trait="motion"]').selectOption('walk');
+  await el('[data-fs-save]').tap();
+  await page.waitForURL('**/actors/*/stage/*');
+  await stage.waitFor();
+  const saved=JSON.parse(await stage.getAttribute('data-film-stage'));
+  assert.equal(saved.plan.style.source,'anime');
+  assert.equal(saved.lead.data.motion,'walk');
+  assert.equal(saved.plan.shots.length,2);
+  assert.equal(store.actors.page(p).rows.length,0);
+  await open(drawing);
+  const draw=k=>el('[data-cel="'+k+'"]');
+  await draw('strip').locator('button').first().waitFor();
+  assert.equal(await draw('name').inputValue(),'Look around');
+  await draw('play').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-cel=seek]').valueAsNumber>1);
+  await draw('play').tap();
+  await draw('name').fill('Turn once');
+  await draw('save').tap();
+  await page.waitForURL('**/cels/*');
+  const clip=store.cels.open(p,page.url().split('/').at(-1)).clip;
+  assert.equal(clip.name,'Turn once');
+  assert.equal(clip.size,'portrait');
+  assert.equal(clip.poses.length,16);
+  await open(game);
+  await el('[data-lv-game]:not([inert])').waitFor();
+  const config=JSON.parse(await el('[data-lv-game]').getAttribute('data-lv-game'));
+  assert.equal(config.data.route,'Gallery');
+  assert.equal(config.data.guards,'One');
+  await el('[data-lv-tab="route"]').tap();
+  await el('[data-lv-setting="route"]').selectOption('Hangar');
+  await el('[data-lv-save]').tap();
+  await el('[data-lv-html]').waitFor();
+  const take=store.levels.open(p,page.url().split('/').at(-1));
+  assert.equal(take.data.route,'Hangar');
+  assert.equal(take.data.theme,'Orchid');
+  assert.doesNotMatch(JSON.stringify([take.data,clip,saved.plan]),/private outline|hidden carnival|The hidden rehearsal/i);
+  assert.equal(store.missions.list(p,1).length,0);
+  assert.equal(store.missions.list(child,1).length,0);
+  assert.deepEqual(errors,[]);
+});

@@ -128,6 +128,19 @@ function kinds(text){
     scan('game',gameWords);
   return found.sort((a,b)=>a.index-b.index).map(f=>f.kind);
 }
+// A multi-piece pitch may mix settings for different works. Ambiguous
+// clauses and duplicate formats require direction on the individual piece.
+export function setupDirection({vision,outputs},row){
+  const title=row.name===formats[row.kind]?'':row.name;
+  const direction=[row.action,row.feeling,row.rule,row.feedback].filter(Boolean).join('. ');
+  const local=[direction,title].filter(Boolean).join('. ');
+  if(direction||outputs.filter(o=>o.kind===row.kind).length!==1)return local;
+  const brief=positivePitch(vision);
+  const parts=portions(brief).map(text=>({text,found:kinds(text)}));
+  if(outputs.length===1&&parts.every(({found})=>found.every(k=>k===row.kind)))return [local,brief].filter(Boolean).join('. ');
+  return [local,...parts.filter(({found})=>found.length===1&&found[0]===row.kind).map(r=>r.text)].filter(Boolean).join('. ');
+}
+
 export function suggestOutputs(vision,media){
   // Split coordinated formats only when a new format starts the phrase.
   // “iOS and Android” stays intact, as do “Game in Godot 4.8” and tool names.
