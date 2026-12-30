@@ -188,7 +188,7 @@ test('schema 251 gains casting, keeps old performances and recovers only complet
 
 test('preview an audition on a phone, fix a gesture and open the untouched take from the team',
   {skip:!chrome,timeout:42000},async t=>{
-  const {movie,film,take,at,store,origin,accessKey}=await production(t);
+  const {p,movie,film,game,take,at,store,origin,accessKey,plan:productionPlan}=await production(t);
   const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
   t.after(()=>browser.close());
   const ui=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
@@ -212,6 +212,8 @@ test('preview an audition on a phone, fix a gesture and open the untouched take 
   const id=ui.url().split('/').at(-1);
   const {plan}=store.workflows.open(movie,id);
   assert.equal(plan.castTake,take.id);
+  assert.equal(plan.castPiece,film.id);
+  assert.ok(!JSON.stringify(studioWorkReview(store,movie,'workflow.'+id)).includes(film.id));
   assert.match(plan.brief,/without recognizing/);
   assert.equal(plan.locks[0].value,'Wave');
   assert.equal(store.missions.list(movie,1).length,0);
@@ -223,6 +225,38 @@ test('preview an audition on a phone, fix a gesture and open the untouched take 
   await el('[data-ac-model]').waitFor();
   const local=store.actors.page(movie).rows[0].id;
   assert.equal(store.actors.open(movie,local).copyOf,take.id);
+  assert.match(await el('[data-ac-audition]').getAttribute('href'),new RegExp('piece='+film.id+'$'));
+  const picker=el('[data-ac-places]'),roles=picker.locator('[data-ac-role]');
+  await el('[data-ac-place]').tap();
+  assert.ok(await picker.evaluate(node=>node.scrollWidth<=node.clientWidth));
+  assert.equal(await roles.first().getAttribute('data-ac-role'),film.id);
+  assert.match(await roles.first().textContent(),/Audition piece/);
+  assert.equal(await el('[data-ac-place-dirty]').isHidden(),true);
+  await ui.keyboard.press('Escape');
+  const name=el('[data-actor=name]');
+  await name.fill('An unsaved name');
+  await el('[data-ac-place]').tap();
+  assert.ok(await el('[data-ac-place-dirty]').isVisible());
+  const [other]=await Promise.all([ui.context().waitForEvent('page'),el('[data-ac-role="'+game.id+'"]').tap()]);
+  await other.waitForURL(origin+at(game)+'/cast?from='+movie+'&take='+local);
+  assert.equal(await other.locator('[data-cast-keep] [name=take]').inputValue(),local);
+  await other.close();
+  await el('[data-ac-close]').tap();
+  assert.equal(await name.inputValue(),'An unsaved name');
+  await name.fill(store.actors.open(movie,local).name);
+  const revised=store.production.save(p,{id:uuid(),parent:productionPlan.id,vision:'Updated.',
+    outputs:[{...firstOutput('film'),source:film.id,name:'A new cut'}]});
+  await ui.reload();
+  await el('[data-ac-place]').tap();
+  assert.equal(await roles.count(),1);
+  assert.match(await roles.first().textContent(),/A new cut/);
+  assert.equal(await roles.first().getAttribute('data-ac-role'),revised.outputs[0].id);
+  assert.equal(store.workflows.open(movie,id).plan.castPiece,film.id);
+  await el('[data-ac-close]').tap();
+  store.production.save(p,{id:uuid(),parent:revised.id,vision:'Separate plans.',outputs:[firstOutput('book')]});
+  await ui.reload();
+  assert.equal(await el('[data-ac-place]').count(),0);
+  assert.doesNotMatch(await el('[data-ac-audition]').getAttribute('href'),/piece=/);
   assert.deepEqual(errors,[]);
 });
 

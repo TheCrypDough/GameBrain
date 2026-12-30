@@ -344,6 +344,14 @@ async function save(fork){
     issue(error);$('error').scrollIntoView({block:'nearest'});
   }
 }
+if($('place')){
+  $('place').onclick=()=>{
+    stop();
+    $('place-dirty').hidden=!dirty;
+    $('places').showModal();
+  };
+  $('close').onclick=()=>$('places').close();
+}
 $('save').onclick=()=>save(false);
 if($('fork'))$('fork').onclick=()=>save(true);
 const more=$('more');

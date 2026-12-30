@@ -247,7 +247,7 @@ export function productions(db,write,{project,studioIdea,insertProject,activeHol
     });
   }
   return {start,latest,open,history,output,startingPiece,save,separate,origin,record,sources,workingTitle,name,
-    work,cast:productionCasting(db,write,{project,latest,actors,id,work}),
+    work,cast:productionCasting(db,write,{project,latest,actors,id,work,origin}),
     audience:audiences(db,write,{row,latestId,id,shape,field}),
     choiceReview:(owner,subject)=>reviewChoice(db,owner,subject),
     improvement(owner,test){

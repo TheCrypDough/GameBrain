@@ -21,7 +21,7 @@ function demand(value,message='Choose a performance on the current production pl
   return value;
 }
 
-export function productionCasting(db,write,{project,latest,actors,id,work}){
+export function productionCasting(db,write,{project,latest,actors,id,work,origin}){
   // A new plan can remove a linked project. Rebuild the allowed set on
   // every read and again inside the transaction, including for a retry.
   function context(owner,plan,piece,from){
@@ -70,7 +70,27 @@ export function productionCasting(db,write,{project,latest,actors,id,work}){
       return local;
     });
   }
-  return {view,keep,
+  // An actor can belong to a project with its own plan, a piece on a
+  // parent plan, or both. A detached piece no longer grants that route.
+  function destinations(p,preferred){
+    const parent=origin(p)?.owner;
+    const groups=[];
+    for(const owner of [parent,p]){
+      if(!owner)continue;
+      const plan=latest(owner);
+      if(!plan||owner!==p&&!plan.outputs.some(piece=>piece.project===p))continue;
+      const rows=plan.outputs.map(piece=>({
+        id:piece.id,kind:piece.kind,name:piece.name,
+        local:(piece.project??owner)===p,
+        audition:piece.id===preferred
+      }));
+      const order=row=>row.audition?0:row.local?1:2;
+      rows.sort((a,b)=>order(a)-order(b));
+      groups.push({owner,plan:plan.id,version:plan.version,rows});
+    }
+    return groups.sort((a,b)=>Number(b.rows[0].audition)-Number(a.rows[0].audition));
+  }
+  return {view,keep,destinations,
     storySources:(p,piece)=>storySources(db,p,piece),
     storyChoices:(p,piece,from)=>storyChoices(db,p,piece,from)
   };
