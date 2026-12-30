@@ -21,6 +21,10 @@ export async function serveScreenplays(p,project,root,base,tools){
     let input;
     try{input=JSON.parse(data)}catch{invalid()}
     check();
+    if(intent==='sequence'){
+      const cut=store.content.sequence.assemble(p,input);
+      return reply(response,{path:root+'/content/cuts/'+cut});
+    }
     if(intent==='try'){
       const {script,trial}=input??{};
       if(!script?.parent||typeof trial?.receipt!=='string'||typeof trial.key!=='string'||typeof trial.ref!=='string')invalid();
@@ -42,6 +46,12 @@ export async function serveScreenplays(p,project,root,base,tools){
   }
   if(request.method!=='GET')throw new StudioError('Open a screenplay.',405);
   const id=query.get('script'),format=query.get('export');
+  if(query.has('sequence')){
+    if(!id||query.size!==2||query.get('sequence')!=='1')invalid();
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'; media-src 'self'");
+    const sequence=store.content.sequence.read(p,id);
+    return page(response,render({screenplay:{sequence,url,next:randomUUID()},base,root,project}));
+  }
   const link=query.has('decision')&&query.has('start')&&query.has('end');
   const testing=id&&query.has('whatIf')&&query.has('scene')&&!link&&format===null;
   const review=query.has('review')&&id&&format===null&&!link;
