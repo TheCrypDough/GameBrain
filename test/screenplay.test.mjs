@@ -272,3 +272,128 @@ test('a phone can work from a passage, reorder scenes, preview and choose a prod
   assert.deepEqual(sent,[origin+address,origin+address,origin+address]);
   assert.deepEqual(errors,[]);
 });
+
+async function editionScript(t){
+  const ctx=await studio(t);
+  const saved=seed(ctx);
+  const {p,book,v}=saved;
+  const {readingCopy}=await import('../src/manuscript/reading-copy.mjs');
+  const draft=(title,body)=>book.save(p,{id:uuid(),parent:null,title,body});
+  const a=draft('First bell','\n@At the lighthouse\r\n\r\n>She shuts the gate.');
+  const approved=uuid();
+  book.decide(p,{id:approved,revision:a.id,prior:null,action:'approve'});
+  const b=draft('Later','Keep this out until approved.');
+  const c=draft('Omitted','An omitted chapter.');
+  const outside=uuid();
+  book.decide(p,{id:outside,revision:c.id,prior:null,action:'approve'});
+  const form={title:'Into the blue',byline:'Private byline',language:'en',selection:JSON.stringify([a.id,b.id,v.id])};
+  const edition=book.editions.keep(p,{...form,review:readingCopy(book,p,form).review});
+  const plan={edition,title:'Departures',id:uuid(),words:false,headings:false,scenes:[
+    {key:uuid(),decision:approved,start:1,end:19},
+    {key:uuid(),...saved.pin}
+  ]};
+  const post=data=>ctx.send(saved.address,{intent:'edition',data:JSON.stringify(data)});
+  return {...ctx,...saved,a,b,approved,outside,plan,edition,post};
+}
+
+test('a screenplay draft accepts only exact approved edition passages once in reading order',async t=>{
+  const {p,other,send,plan,post,edition,scripts,address,book,a,approved,outside}=await editionScript(t);
+  const url=address+'?edition='+edition;
+  const html=await (await send(url)).text();
+  assert.match(html,/First bell/);
+  assert.doesNotMatch(html,/Keep this out|Private byline|omitted chapter/u);
+  assert.equal((await send(url+'&script='+uuid())).status,400);
+  assert.equal((await send(url.replace(p,other))).status,404);
+  const [first,second]=plan.scenes;
+  for(const scenes of [[],[second,first],[{...first,words:'Extras'}],[{...first,start:2,end:2000}],
+    [first,{...first,key:uuid()}],[{...first,decision:outside,end:4}],[{...first,start:0,end:1}]]){
+    assert.equal((await post({...plan,scenes})).status,400);
+  }
+  assert.equal((await post({...plan,edition:uuid()})).status,404);
+  assert.equal((await post({...plan,headings:'true'})).status,400);
+  assert.equal(scripts.shelf(p).length,0);
+  assert.equal((await post(plan)).status,200);
+  const script=scripts.open(p,plan.id);
+  assert.deepEqual(script.scenes.map(s=>s.body),['','']);
+  assert.deepEqual(script.links.map(pin=>pin.start),[1,second.start]);
+  assert.equal(script.chosen,null);
+  assert.ok(script.problems.length);
+  book.decide(p,{id:uuid(),revision:a.id,prior:approved,action:'withdraw'});
+  assert.equal((await post({...plan,id:uuid()})).status,409);
+  assert.equal((await post(plan)).status,200);
+  assert.equal((await post({...plan,words:true})).status,409);
+  assert.equal(scripts.shelf(p).length,1);
+  assert.equal(scripts.open(p,plan.id).links[0].changed,true);
+  assert.doesNotMatch(await (await send(url)).text(),/At the lighthouse/);
+});
+
+test('choose passages out of order on a phone and reopen the draft at the second occurrence',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
+  const {origin,accessKey,edition,manuscript,address,scripts,p,v,book,decision}=await editionScript(t);
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(6500);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const pick=name=>page.locator('[data-es-'+name+']');
+  await page.goto(origin+manuscript+'/reading?edition='+edition);
+  await page.locator('[data-book-adapt]').tap();
+  assert.ok(await pick('chapter').locator('[value="1"]').isDisabled());
+  await pick('openings').tap();
+  assert.equal(await pick('list').locator('li').count(),2);
+  await page.getByRole('button',{name:'Remove scene 2'}).tap();
+  await page.getByRole('button',{name:'Remove scene 1'}).tap();
+  await pick('chapter').selectOption('2');
+  await pick('next').tap();
+  assert.equal(await pick('source').inputValue(),text);
+  await page.locator('.sp-search summary').tap();
+  await pick('phrase').fill('ticket');
+  await page.getByRole('button',{name:'Find next'}).tap();
+  assert.equal(await pick('number').inputValue(),'1');
+  await page.getByRole('button',{name:'Find next'}).tap();
+  assert.equal(await pick('number').inputValue(),'2');
+  assert.equal(await pick('source').evaluate(f=>f.value.slice(f.selectionStart,f.selectionEnd)),'ticket');
+  await page.locator('.sp-search summary').tap();
+  await pick('source').evaluate(field=>{field.focus();field.setSelectionRange(4,20);});
+  await pick('add').tap();
+  assert.ok(await pick('add').isDisabled());
+  await pick('chapter').selectOption('0');
+  await pick('add').tap();
+  await pick('next').tap();
+  await pick('add').tap();
+  await page.getByRole('button',{name:'Remove scene 1'}).tap();
+  await page.getByRole('button',{name:/Review scene 2/}).tap();
+  assert.equal(await pick('source').evaluate(f=>f.value.slice(f.selectionStart,f.selectionEnd)),text.slice(4,20));
+  await pick('title').fill('At the pier');
+  await pick('headings').check();
+  await pick('words').check();
+  for(const width of [320,375,1280]){
+    await page.setViewportSize({width,height:812});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await pick('save').tap();
+  await page.waitForURL(next=>next.searchParams.has('script'));
+  const id=new URL(page.url()).searchParams.get('script');
+  const draft=scripts.open(p,id);
+  assert.equal(draft.chosen,null);
+  assert.equal(draft.scenes.length,2);
+  assert.deepEqual(draft.scenes.map(s=>s.heading),['First bell','The last ferry']);
+  assert.deepEqual(paragraphs(draft.scenes[0].body),[{type:'Action',text:'>She shuts the gate.'}]);
+  assert.equal(draft.scenes[1].body,'!'+text.slice(4,20));
+  assert.equal(draft.scenes[1].source.start,v.body.lastIndexOf(text)+4);
+  assert.equal(draft.scenes[1].source.decision,decision);
+  assert.equal(book.open(p,v.id).accepted.id,decision);
+  await page.locator('[data-sc-body]').fill('One last flash from the gate.');
+  const switchTo=async i=>{
+    await page.goto(origin+address+'?script='+id+'#scene-'+draft.scenes[i].key);
+    await page.waitForFunction(value=>document.querySelector('[data-sc-words]').textContent===value,draft.links[i].text);
+  };
+  await switchTo(1);
+  assert.equal(await page.locator('[data-sc-words]').textContent(),text.slice(4,20));
+  await switchTo(0);
+  assert.equal(await page.locator('[data-sc-body]').inputValue(),'One last flash from the gate.');
+  assert.equal(book.chapterMap(p,new URLSearchParams({edition})).counts.script,2);
+  assert.deepEqual(errors,[]);
+});

@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {scriptTrial} from '../manuscript/scene-trial.mjs';
+import {editionSelection,saveSelection} from './selection.mjs';
 import {scriptDownload} from './export.mjs';
 
 function invalid(){
@@ -21,6 +22,10 @@ export async function serveScreenplays(p,project,root,base,tools){
     let input;
     try{input=JSON.parse(data)}catch{invalid()}
     check();
+    if(intent==='edition'){
+      const id=saveSelection(store,p,input);
+      return reply(response,{path:url+'?script='+id});
+    }
     if(intent==='sequence'){
       const cut=store.content.sequence.assemble(p,input);
       return reply(response,{path:root+'/content/cuts/'+cut});
@@ -45,6 +50,12 @@ export async function serveScreenplays(p,project,root,base,tools){
     invalid();
   }
   if(request.method!=='GET')throw new StudioError('Open a screenplay.',405);
+  if(query.has('edition')){
+    if(query.size!==1)invalid();
+    const selection=editionSelection(manuscript,p,query.get('edition'));
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
+    return page(response,render({screenplay:{selection,url,next:randomUUID()},base,root,project}));
+  }
   const id=query.get('script'),format=query.get('export');
   if(query.has('sequence')){
     if(!id||query.size!==2||query.get('sequence')!=='1')invalid();

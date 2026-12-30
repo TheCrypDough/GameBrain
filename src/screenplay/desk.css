@@ -110,3 +110,37 @@
   .script-desk .sc-paper :is(h3,.sc-Character,.sc-Parenthetical) { break-after:avoid }
   .script-desk .sc-paper p { widows:2; orphans:2 }
 }
+
+/* Build a private draft from passages already approved for adaptation. */
+.ms.ms-pick-script { max-width:69rem; margin-inline:auto; overflow-wrap:anywhere }
+.ms-pick-script .sp-columns { margin-top:1.35rem; padding-top:1rem; border-top:1px solid var(--rule); display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:clamp(1.1rem,4vw,3.3rem); align-items:start }
+.ms-pick-script .sp-columns :is(input,textarea,select) { display:block; max-width:100%; width:100%; margin-top:.5rem; text-overflow:ellipsis }
+.ms-pick-script .sp-columns textarea { line-height:1.55; font:1.17rem/1.55 Georgia,serif; resize:vertical; color:var(--ink); padding:1rem }
+.ms-pick-script .sp-columns :is(label,p) { margin:0 0 .9rem }
+.ms-pick-script .sp-words .ms-line { gap:.65rem; align-items:center; margin-bottom:.9rem }
+.ms-pick-script .sp-words .ms-line :is(button,input) { margin:0 }
+.ms-pick-script .sp-words input[data-es-number] { width:4.7rem; padding:.4rem; text-align:center }
+.ms-pick-script .sp-words [role=status],.ms-pick-script .sp-order [role=status] { color:var(--source); margin:.35rem 0 }
+.ms-pick-script .sp-search { margin-bottom:.65rem }
+.ms-pick-script .sp-search summary { cursor:pointer; color:var(--source); min-height:44px; align-content:center }
+.ms-pick-script .sp-search input { flex:1 1 9rem; min-width:0 }
+.ms-pick-script [data-es-empty] button { margin-bottom:.6rem }
+.ms-pick-script [hidden] { display:none }
+.ms-pick-script .sp-order h2 { margin:.1rem 0 .9rem; font:1.65rem/1.25 Georgia,serif }
+.ms-pick-script .sp-order ol { margin:0 0 1.35rem; max-height:45vh; overflow:auto; padding-left:1.7rem }
+.ms-pick-script .sp-order ol:empty { display:none }
+.ms-pick-script .sp-order li { padding:.3rem .5rem .55rem .2rem; border-bottom:1px solid var(--rule) }
+.ms-pick-script .sp-order li::marker { color:var(--source); font-family:var(--mono) }
+.ms-pick-script .sp-order li p { line-height:1.45; font-size:1.02rem; margin:0; white-space:pre-wrap }
+.ms-pick-script .sp-order li button { min-height:44px; color:var(--source); border:none; padding:0; margin:0; background:transparent; text-decoration:underline; text-underline-offset:.25rem }
+.ms-pick-script .sp-order li button:last-child { font-size:.92rem; color:var(--muted) }
+.ms-pick-script .sp-order .sp-check { display:flex; gap:.7rem; color:inherit; align-items:center; margin:0 0 .2rem; min-height:44px }
+.ms-pick-script .sp-check input { width:19px; height:19px; min-height:0; margin:0; flex:none; accent-color:var(--accent) }
+@media(max-width:780px){
+  .ms-pick-script .sp-columns { grid-template-columns:minmax(0,1fr) }
+  .ms-pick-script .sp-columns textarea { height:8rem; padding:.65rem }
+  .ms-pick-script .sp-columns .ms-line { gap:.4rem .6rem }
+  .ms-pick-script .sp-words .ms-line button { padding-inline:.55rem; min-height:44px }
+  .ms-pick-script .sp-words input[data-es-number] { width:3.8rem; font-size:1rem; padding:.3rem }
+  .ms-pick-script .sp-order { padding-top:1rem; border-top:1px solid var(--rule) }
+}

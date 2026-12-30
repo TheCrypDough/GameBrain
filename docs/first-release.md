@@ -6088,6 +6088,15 @@ Only current Film or Shared guidance on that passage’s chain appears alongside
 
 Type action normally. Write `@MIRA` on its own line for a speaker, put optional direction in parentheses on the next line, then write the dialogue. Leave a blank line to return to action. Start a transition with `>`. A leading `!` forces an action line. The buttons above the writing area insert examples. Edit those words before choosing your version.
 
+#### Start a screenplay from a book edition
+
+On a saved book edition or its production map, choose **Choose scenes for a screenplay**. Only the chapter versions already approved for adaptation are available. Open **Check sources** if the edition and current approval differ.
+
+1. Choose a chapter and use **Next**, **Previous** or the passage number to move through narration and dialogue. **Find exact words** searches within these short passages, including repeat occurrences. Match the capitalization in the book.
+2. Use **Add scene** for the whole passage or highlight fewer words first. The scene list follows book order. Select the chapter and passage link to see the exact words. Remove a selection to change it. For two to 250 available chapters you can begin with the first passage of each, then remove or add individual scenes.
+3. Review the list before saving. Each scene keeps a private link to its source. You can use chapter titles as working headings or copy the selected words as editable action. With both boxes clear, you get empty scenes beside their source words.
+4. Choose **Save screenplay draft**. In the editor set locations and times, write the dialogue or reorder scenes. The book and approval decisions stay separate. No model is called. Chapter approvals are checked again on save. Up to 250 scenes fit in one screenplay.
+
 #### Review a screenplay sequence
 
 Save a screenplay and open **Review sequence**. The numbers follow the scenes in that saved version. Choose the production version in the screenplay before directing footage. **Lines without a board** shows the text between shot selections. Use **Direct these lines** to open one selection with the film crew. For a long passage, choose up to 900 characters in the writing desk.

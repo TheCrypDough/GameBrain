@@ -1,6 +1,6 @@
 import {requestId} from '../studio-request.mjs';
 import {coachMoment} from '../workspace/guide-settings.mjs';
-import {paragraphs,sceneIssue,screenplayLimits,dialogueCues} from './format.mjs';
+import {paragraphs,sceneIssue,screenplayLimits,dialogueCues,asAction} from './format.mjs';
 
 const desk=document.querySelector('[data-screenplay]');
 const {current,source,first,next,choice,url,trial,review,marks}=JSON.parse(desk.dataset.screenplay);
@@ -13,7 +13,7 @@ const pin=link=>link?{decision:link.decision,start:link.start,end:link.end}:null
 const blank=(link,key=requestId())=>({key,heading:'',body:'',notes:'',source:pin(link)});
 const scenes=current?structuredClone(current.scenes):[blank(source,first)];
 const links=new Map(scenes.map((s,i)=>[s.key,current?current.links[i]:source]));
-const [anchor,from,to]=location.hash.split('.');
+let [anchor,from,to]=location.hash.split('.');
 let rewrite,crew;
 let index=Math.max(0,scenes.findIndex(s=>anchor==='#scene-'+s.key));
 let dirty=false,pending=false,mode='edit',removed,attempt;
@@ -296,7 +296,7 @@ function insert(text,selectWord){
 get('action').onclick=()=>insert('!Action','Action');
 get('dialogue').onclick=()=>insert('@NAME\nDialogue','NAME');
 get('transition').onclick=()=>insert('>CUT TO:','CUT TO:');
-get('copy').onclick=()=>insert(links.get(active().key).text.split('\n').map(line=>line.trim()?'!'+line:'').join('\n'));
+get('copy').onclick=()=>insert(asAction(links.get(active().key).text));
 get('unlink').onclick=()=>{
   active().source=null;
   links.set(active().key,null);
@@ -440,12 +440,25 @@ if(trial){
   rewrite=rewriteScene({get,trial,body,notes,active,original:current.scenes.find(s=>s.key===trial.key),
     go:()=>select(scenes.findIndex(s=>s.key===trial.key),'edit')});
   rewrite.open();
-}else if(anchor==='#scene-'+active().key&&/^\d{1,5}$/u.test(from)&&/^\d{1,5}$/u.test(to)&&
-  +from<+to&&+to<=body.value.length&&+to-+from<=900){
-  body.focus();
-  body.setSelectionRange(+from,+to);
-  filmLink();
 }
+function revealWords(){
+  if(anchor==='#scene-'+active().key&&/^\d{1,5}$/u.test(from)&&/^\d{1,5}$/u.test(to)&&
+    +from<+to&&+to<=body.value.length&&+to-+from<=900){
+    body.focus();
+    body.setSelectionRange(+from,+to);
+    filmLink();
+  }
+}
+if(!trial)revealWords();
+window.addEventListener('hashchange',()=>{
+  if(!current||pending||trial||review||incoming)return;
+  [anchor,from,to]=location.hash.split('.');
+  const i=scenes.findIndex(s=>anchor==='#scene-'+s.key);
+  if(i<0)return;
+  select(i,'edit');
+  // Positions describe saved words, never offsets into a local rewrite.
+  if(scenes[i].body===current.scenes.find(s=>s.key===scenes[i].key)?.body)revealWords();
+});
 coachMoment(desk,()=>{
   const elements=paragraphs(active().body);
   const speakers=elements.filter(x=>x.type==='Character').length;
