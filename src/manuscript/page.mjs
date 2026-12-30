@@ -2,6 +2,7 @@ import {chapterLimit} from './store.mjs';
 import {draftDesk,draftHistory} from './draft-page.mjs';
 import {sceneFields} from '../story-lab/scene.mjs';
 import {readingPage} from './reading-page.mjs';
+import {narrationPage} from './narration-page.mjs';
 import {crewPanel} from './crew-page.mjs';
 import {stage} from '../story-lab/page.mjs';
 import {reworkPage} from './rework.mjs';
@@ -219,6 +220,7 @@ function read(view,e){
       <div class="ms-line">
         <a href="${base}/${latest?c.id+'/edit':c.latest}">${latest?'Revise chapter':'Open latest draft'}</a>
         <a href="${base}/continuity?look=questions&amp;source=chapter.${c.id}">Find questions in this chapter</a>
+        <a data-listen-draft href="${base}/${c.id}/listen">Hear this draft</a>
         <a data-first-writers href="${base}/${c.id}/drafts?with=single">Write with the team</a>
         <a href="${base}/${c.id}/drafts">Compare drafts</a>
         ${approved||latest?`<a data-ct-pin="${c.id}" href="${base}/continuity#reference">Keep selected words for continuity</a>`:''}
@@ -245,6 +247,7 @@ ${e(c.body)}</textarea></label>
 }
 
 export function manuscriptContent(view,e){
+  if(view.aloud)return narrationPage(view,e);
   if(view.progress)return progressPage(view,e);
   if(view.screenplay)return screenplayPage(view,e);
   if(view.finder)return finderPage(view,e);

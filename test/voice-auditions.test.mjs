@@ -1140,3 +1140,97 @@ test('listen to the quest cast on a phone and add selected readings to a draft t
   assert.equal(await c('recent').inputValue(),id);
   assert.deepEqual(errors,[]);
 });
+
+test('a private reading records exact chapter offsets, rechecks authority and never approves prose',async t=>{
+  const {store,project,base,send,scope,finish}=await studio(t);
+  const body='🌑\nFirst. Second. Third. Fourth. Fifth. Last.';
+  const chapter=store.manuscript.save(project,{id:randomUUID(),parent:null,body,title:'Lamp room'});
+  const url=base+'/manuscript/'+chapter.id+'/listen';
+  const parts=[{name:'Narrator',id:'espeak:en-us',pace:'steady'}];
+  const lines=[...body.matchAll(/[A-Za-z]+\./gu)].map(m=>[m.index,m.index+m[0].length,0]);
+  const main={requestId:randomUUID(),scopeId:scope('mission'),parts,lines};
+  const start=params=>send(url,{data:JSON.stringify({...main,...params})});
+  for(const changes of [{script:'Not in this version.'},{parts:[{...parts[0],id:'elevenlabs:SomeVoice123'}]},
+    {parts:[...parts,...parts]},{parts:[{...parts[0],name:'  '}]},{lines:[[1,3,0]]},{lines:[]},
+    {lines:[[3,9,1]]},{lines:lines.slice().reverse()},{lines:[lines[0],lines[3]]},
+    {lines:[[3,8,0],[7,12,0]]},{lines:[[3,2000,0]]},{lines:[[3,9,0,'secret']]}])
+    assert.ok([400,409].includes((await start(changes)).status));
+  const result=await start({});
+  assert.equal(result.status,200);
+  const {id}=await result.json();
+  assert.equal((await (await start({})).json()).id,id);
+  assert.equal((await start({lines:lines.slice(0,2)})).status,409);
+  const draft=store.missions.details(project,id);
+  assert.equal(draft.state,'draft');
+  const scopeId=scope('yolo');
+  assert.throws(()=>store.missions.authorize(project,id,'mission',draft.reviewKey));
+  const response=await start({scopeId,requestId:randomUUID()});
+  const auto=(await response.json()).id;
+  const run=await finish(base+'/missions/'+auto,false);
+  assert.equal(run.tasks.length,6);
+  const reading=await (await send(url+'?reading='+auto)).json();
+  assert.deepEqual(reading.lines,lines);
+  assert.ok(reading.readings.every((r,i)=>r.job&&r.line===body.slice(...lines[i].slice(0,2))));
+  assert.equal(store.manuscript.open(project,chapter.id).accepted,null);
+  assert.equal(store.filmStage.voices(project).length,0);
+  assert.equal((await send(base+'/content/voice/auditions/'+auto)).status,404);
+  const elsewhere=store.createProject({title:'Elsewhere',description:'Another project.',media:'content',creator:'Studio'});
+  assert.equal((await send(url.replace(project,elsewhere)+'?reading='+auto)).status,404);
+});
+
+test('hear a selected draft in two voices and find the exact quote after a newer chapter is approved',
+  {skip:!chrome||(!espeak&&!process.env.GAMEBRAIN_TEST_KOKORO_PYTHON),timeout:160000},async t=>{
+  const {store,project,base,send,scope,finish,origin,cookie,neural,browse}=await studio(t,true);
+  const title='The Night Ferry';
+  const phrase='The rope slipped through her fingers. “Let it go.”';
+  const body='The note under the door was unsigned.\n'+phrase+'\nShe remembered the warning.\n'+phrase;
+  const a=body.lastIndexOf(phrase),b=a+phrase.length;
+  const chapter=store.manuscript.save(project,{id:randomUUID(),parent:null,title,body});
+  const path=base+'/manuscript/'+chapter.id,url=path+'/listen';
+  scope('mission');
+  const page=await browse(),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(13000);
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:origin}]);
+  await page.goto(origin+path+'#words-'+a+'-'+b);
+  const n=id=>page.locator('[data-na-'+id+']');
+  await page.getByRole('link',{name:'Hear selected words'}).click();
+  await n('lines').locator('li').first().waitFor();
+  assert.equal(await n('lines').locator('li').count(),2);
+  assert.ok(!await n('lines').innerText().then(s=>s.includes('unsigned')));
+  await n('add').click();
+  await page.getByLabel('Name of voice 2').fill('Boatswain');
+  await page.locator('[data-part="0"]').selectOption(neural?'kokoro:af_sarah':'espeak:en-us');
+  await page.locator('[data-part="1"]').selectOption(neural?'kokoro:am_michael':'espeak:en-gb');
+  await page.locator('[data-tempo="1"]').selectOption('measured');
+  await page.getByLabel('Speaker for line 2').selectOption('1');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const payload=page.waitForRequest(r=>r.method()==='POST'&&r.url()===origin+url);
+  await n('start').click();
+  assert.ok(!(await payload).postData().includes('unsigned'));
+  await n('mission').waitFor();
+  const mission=await n('mission').getAttribute('href');
+  const id=mission.split('/').at(-1);
+  const next=store.manuscript.save(project,{id:randomUUID(),parent:chapter.id,title,body:'The ferry never sailed.'});
+  const approved=store.manuscript.decide(project,{id:randomUUID(),revision:next.id,prior:null,action:'approve'});
+  assert.ok((await (await send(mission)).text()).includes(url+'#reading/'+id));
+  const completed=await finish(mission);
+  assert.ok(!JSON.stringify(completed.tasks).includes('unsigned'));
+  assert.equal((await send(base+'/manuscript/'+next.id+'/listen?reading='+id)).status,409);
+  await n('refresh').click();await n('play').waitFor();
+  assert.match(await n('quote').innerText(),/^The rope/);
+  await n('play').click();
+  await page.waitForFunction(()=>document.querySelector('[data-na-now]').textContent.includes('Boatswain'));
+  assert.equal(await n('quote').innerText(),'“Let it go.”');
+  const mark=body.lastIndexOf('“');
+  assert.equal(await n('source').getAttribute('href'),path+'#words-'+mark+'-'+b);
+  await n('source').click();
+  await page.waitForFunction(pos=>document.querySelector('[data-body]')?.selectionStart===pos,mark);
+  await page.goto(origin+url+'#reading/'+id);
+  await n('play').waitFor();await n('recast').click();
+  assert.equal(await page.locator('[data-tempo="1"]').inputValue(),'measured');
+  assert.equal(await page.getByLabel('Speaker for line 2').inputValue(),'1');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.deepEqual(store.manuscript.open(project,chapter.id).accepted,approved.accepted);
+  assert.deepEqual(errors,[]);
+});

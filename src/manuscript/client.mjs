@@ -40,6 +40,19 @@ if(range&&area.hasAttribute('data-body')){
     area.scrollIntoView({block:'center'});
   }
 }
+const read=desk.querySelector('[data-listen-draft]');
+if(read){
+  const link=read.href;
+  function mark(){
+    const {selectionStart:a,selectionEnd:b}=area;
+    const active=a<b&&area.value.slice(a,b).trim();
+    read.href=link+(active?'#words-'+a+'-'+b:'');
+    read.textContent=active?'Hear selected words':'Hear this draft';
+  }
+  read.onclick=mark;
+  for(const event of ['select','selectionchange','keyup','pointerup'])area.addEventListener(event,mark);
+  mark();
+}
 const writers=desk.querySelector('[data-first-writers]');
 if(writers){
   const url=new URL(writers.href);

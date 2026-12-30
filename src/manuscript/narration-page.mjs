@@ -1,0 +1,69 @@
+export function narrationPage({base,chapter:c,root,aloud},e){
+  const source=base+'/'+c.id;
+  const access=!aloud.storage?'The Studio host needs private recording storage.':
+    !aloud.choices.length?'Start Studio with a local voice and FFmpeg to record. You can still open earlier readings.':
+    !aloud.scope?'Allow Render for the Voice and Narration Specialist in this project.':'';
+  const next=aloud.scope?.mode==='yolo'?'Automatic mode · Recording starts on submission.':
+    'Review and approve the mission to start recording.';
+  const spec={base:source,root,body:c.body,...aloud};
+  return `<div class="ms ms-aloud" data-read-aloud="${e(JSON.stringify(spec))}">
+    <nav aria-label="Chapter"><a data-na-back href="${source}">← Chapter</a>
+      <a href="${source}/drafts?with=single">Writing room</a>
+      ${c.id!==c.latest?`<a href="${base}/${c.latest}/listen">Open latest draft</a>`:''}
+    </nav>
+    <p class="ms-kicker">Read aloud · Private · v${c.version}</p>
+    <h1 dir="auto">${e(c.title)}</h1>
+    <div class="ms-line na-switch">
+      <button type="button" data-na-direct aria-pressed="true">Direct</button>
+      <button type="button" data-na-listen aria-pressed="false">Listen</button>
+      <a data-na-source href="${source}">Find in chapter ↗</a>
+    </div>
+    <p data-na-note role="status" tabindex="-1"></p>
+    <div class="na-desk" data-na-desk>
+      <aside>
+        ${access?`<p>${e(access)}</p><a href="${root}/missions">Check project access</a>`:`<div class="na-parts" data-na-parts></div>
+          <button type="button" class="quiet" data-na-add>+ Add voice</button>
+          <p data-na-hint>Choose who reads each line below.</p>`}
+        <div class="na-send">
+          <p>${access?'':e(next)}${!aloud.dispatch?' Dispatch is off on this host.':''}</p>
+          <button type="button" class="action" data-na-start disabled${access?' hidden':''}>Prepare reading</button>
+        </div>
+        <details><summary>What gets recorded?</summary><p>The local voice specialist receives the lines shown in this section. Only the parts you use go into the private mission. This leaves your draft and approvals unchanged.</p></details>
+      </aside>
+      <section>
+        <div class="na-page">
+          <h2 data-na-range>Chapter</h2>
+          <a href="${source}/listen" data-na-whole hidden>Whole chapter</a>
+          <div class="ms-line" data-na-pages hidden>
+            <button type="button" data-na-previous>Previous</button><button type="button" data-na-next>Next</button>
+          </div>
+        </div>
+        <ol data-na-lines></ol>
+      </section>
+    </div>
+    <div data-na-studio hidden>
+      <div class="na-top">
+        <label>Reading<select data-na-history></select></label>
+        <button type="button" data-na-refresh>Refresh</button>
+        <a data-na-mission target="_blank" rel="noopener" hidden>Open mission ↗</a>
+      </div>
+      <p data-na-progress></p>
+      <div class="na-desk" data-na-monitor hidden>
+        <aside>
+          <div class="na-play" data-na-playback>
+            <p class="ms-kicker" data-na-now></p>
+            <blockquote data-na-quote dir="auto"></blockquote>
+            <audio data-na-audio controls preload="metadata" aria-label="Current reading"></audio>
+            <div class="ms-line">
+              <button type="button" data-na-play class="action">Play from start</button>
+              <label><input type="checkbox" data-na-follow checked> Continue</label>
+            </div>
+          </div>
+          <button type="button" data-na-recast>Direct another reading</button>
+        </aside>
+        <section><h2>Listen by line</h2><ol data-na-takes></ol></section>
+      </div>
+    </div>
+    <noscript>Enable JavaScript to direct this reading.</noscript>
+  </div><script type="module" src="/manuscript/narration-client.mjs"></script>`;
+}
