@@ -18,6 +18,8 @@ var before := {}
 var kind: String
 var ready_to_play := false
 var listening := true
+var effect_frame := -1
+var effect_text := ""
 
 func _ready() -> void:
     layer = 40
@@ -78,7 +80,9 @@ func _ready() -> void:
     announce("J  Action sounds off     K  Captions on" if ready_to_play else "Sound file unavailable · Captions on",3.5)
 
 func clip(file: String) -> AudioStream:
-    if not file in ["cue-1.wav","cue-2.wav","cue-3.wav","cue-4.wav","cue-5.wav","cue-6.wav","cue-7.wav","cue-8.wav"]:
+    var allowed := 17 if kind == "quest" else 8
+    var index := file.trim_prefix("cue-").trim_suffix(".wav").to_int()
+    if index < 1 or index > allowed or file != "cue-%d.wav" % index:
         return null
     var path := "res://" + file
     if ResourceLoader.exists(path):
@@ -156,6 +160,13 @@ func _notification(what: int) -> void:
     if what == NOTIFICATION_APPLICATION_FOCUS_IN:
         listening = true
 
+func stop_line() -> void:
+    for id: String in active:
+        if id.begins_with("say-") and active[id].playing:
+            active[id].stop()
+            channel_order.erase(id)
+            notice.hide()
+
 func fire(events: Array) -> void:
     if listening and hints_on and not tips.is_empty():
         for i in range(events.size() - 1, -1, -1):
@@ -187,6 +198,12 @@ func fire(events: Array) -> void:
         channel_order.append(id)
         active[id].play()
     if captions and not lines.is_empty():
+        if str(events[0]).begins_with("say-"):
+            if effect_frame == Engine.get_process_frames():
+                lines.insert(0,effect_text)
+        else:
+            effect_frame = Engine.get_process_frames()
+            effect_text = " · ".join(lines)
         announce(" · ".join(lines),duration)
 
 # Compare one accepted simulation step. Editing, importing, rewinding and

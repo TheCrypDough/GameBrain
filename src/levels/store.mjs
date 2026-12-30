@@ -1,3 +1,4 @@
+import {priceHint,singleLine} from '../quest/replies.mjs';
 import {replyContract} from '../quest/reply-roles.mjs';
 import {readQuestCast} from '../quest/cast.mjs';
 import {questStories,readPin} from '../quest/story.mjs';
@@ -90,6 +91,7 @@ export function levelStudio(db,write,project,workflows,insertRevision,cels,takes
     let level,settings;
     try{
       level=levelKind(genre).readLevel(data);
+      if(sounds.some(r=>r.event==='say-invite'))check(singleLine(level,'invite'),priceHint);
       settings=JSON.stringify({...level,...(actor&&{actor}),...(sounds.length&&{sounds}),...(playHints.length&&{playHints}),...(scenePin&&{scenePin}),...(questCast&&{questCast})});
     }catch(error){throw new StudioError(error.message);}
     return lineupWriter(db,write,token)(()=>{

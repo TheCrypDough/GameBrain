@@ -169,9 +169,24 @@ func landed() -> void:
         sounds.fire([pending_arrival])
     pending_arrival = ""
 
+func hear(manual := true) -> void:
+    var cue: String = rules.reply_cue()
+    if not sounds or cue == "" or not sounds.entries.has("say-" + cue):
+        return
+    if manual:
+        if not sounds.ready_to_play:
+            sounds.announce("Sound unavailable. Read the line instead.",2.0)
+            return
+        sounds.enabled = true
+    sounds.stop_line()
+    sounds.fire(["say-" + cue])
+
 func advance(key: String) -> void:
     var old: int = rules.m.here
+    var before: String = rules.reply_cue()
     if rules.press(key):
+        if sounds:
+            sounds.stop_line()
         if sounds and old == rules.m.here:
             sounds.fire([key])
         refresh(old != rules.m.here and not $HUD/Panel.steady.button_pressed)
@@ -181,6 +196,8 @@ func advance(key: String) -> void:
             $HUD/Panel.play_opening()
         if not $HUD/Panel.cut_active:
             landed()
+            if key in ["maker","envoy"] or old != rules.m.here or rules.reply_cue() != before:
+                hear(false)
 
 func seek(index: int) -> void:
     pending_arrival = ""

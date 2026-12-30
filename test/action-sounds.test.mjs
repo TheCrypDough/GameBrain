@@ -16,7 +16,7 @@ import {promisify} from 'node:util';
 import {buffer} from 'node:stream/consumers';
 import yauzl from 'yauzl';
 import {wave,hz} from '../src/sound-edit/mix.mjs';
-import {gameSounds,soundEvents} from '../src/levels/sound-cues.mjs';
+import {gameSounds,soundEvents,cueEvents} from '../src/levels/sound-cues.mjs';
 import {levelKind} from '../src/levels/kinds.mjs';
 import {firstTrack} from '../src/workspace/caption-text.mjs';
 import {listenForHints,playEvents,listenForActions,stepWithFilm} from '../src/levels/film.mjs';
@@ -306,6 +306,7 @@ test('Godot kits play the same stereo WAV and caption after a move, decision or 
     ['shooter','Course','fire','room.held = false\n    room.pulse = true\n    room._physics_process(0.016)']
   ])await t.test(silent?'hints without a mix':genre,async()=>{
     const game=draft(levelKind(genre).initial,silent?[]:[{version,event,caption:'[Sound on '+event+']'}]);
+    if(genre==='quest')game.sounds.push({event:'say-refused',version,caption:'After refusal'});
     game.playHints=[{event,text:'Tip for '+event,ms:2345}];
     const take=store.levels.save(p,game);
     const result=await fetch(origin+'/studio/projects/'+p+'/levels/'+take.id+'/course.zip',{headers:{cookie}});
@@ -392,6 +393,22 @@ func verify() -> void:
     await create_timer(0.05).timeout
     root.push_input(key)
     assert(not desk.enabled and not voice.playing)
+    ${genre==='quest'?`room.advance("decline")
+    assert(not desk.active.has("say-refused"))
+    var hud = room.get_node("HUD/Panel")
+    hud.use("hear")
+    assert(desk.enabled and desk.active["say-refused"].playing and desk.notice.text == "After refusal")
+    var steps = room.rules.m.steps
+    hud.use("hear")
+    assert(steps == room.rules.m.steps)
+    room.advance("accept")
+    assert(not desk.active["say-refused"].playing)
+    room.seek(2)
+    assert(not desk.active["say-refused"].playing)
+    room.seek(1)
+    room.advance("decline")
+    assert(desk.active["say-refused"].playing)
+    desk.silence()`:''}
     room.queue_free()
     await process_frame
     await create_timer(0.12).timeout
@@ -401,4 +418,131 @@ func verify() -> void:
     const report=await run(['--quit-after','200','--script','Listen.gd']);
     assert.ok(report.includes('Sound event matched '+event));
   });
+});
+
+test('nine reply recordings coexist with eight game effects while sharing the clip budget',async t=>{
+  const {store,p,version,libraryFiles}=await setup(t),level=levelKind('quest').initial;
+  const effects=soundEvents('quest').slice(0,8);
+  const voices=cueEvents('quest').filter(([k])=>k.startsWith('say-'));
+  const cues=[...effects,...voices].map(([event])=>({event,version,caption:''}));
+  assert.throws(()=>store.levels.save(p,draft(level,cues)),/shared invitation/);
+  const record=store.levels.save(p,draft({...level,inviteLine:'Trade a gift for a guide.'},cues));
+  assert.equal(record.sounds.length,17);
+  const published=await gameSounds(store,p,record,libraryFiles,()=>{});
+  assert.equal(published.clips.length,1);
+  assert.equal(published.actions.length,17);
+  assert.ok(!JSON.stringify(published).includes(version));
+  assert.throws(()=>store.levels.save(p,draft(level,soundEvents('quest').slice(0,9).map(([event])=>({event,version,caption:''})))));
+  assert.throws(()=>store.levels.save(p,draft(levelKind('life').initial,cues.slice(-1))));
+});
+
+test('a quest voice stays with its words, waits for the ending and never speaks on rewind',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:55000},async t=>{
+  const {store,p,version,libraryFiles,storageDirectory}=await setup(t),accessKey=randomUUID();
+  const server=createStudioServer({store,accessKey,libraryFiles,missionDispatch:false}).listen(0,'127.0.0.1');
+  t.after(()=>{server.closeAllConnections();server.close();});
+  await once(server,'listening');
+  const origin='http://127.0.0.1:'+server.address().port;
+  const url=origin+'/studio/projects/'+p+'/levels';
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,acceptDownloads:true});
+  page.setDefaultTimeout(12000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(String(error)));
+  await page.addInitScript(()=>{
+    window.started=0;
+    const start=AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start=function(...args){window.started++;return start.apply(this,args);};
+  });
+  const q=k=>page.locator('[data-q-'+k+']'),lv=k=>page.locator('[data-lv-'+k+']'),cue=k=>page.locator('[data-cue-'+k+']');
+  const act=k=>q('action="'+k+'"').tap();
+  const sounds=()=>page.evaluate(()=>window.started);
+  await page.goto(url+'?genre=quest');
+  await q('direct').locator('summary').tap();
+  await q('cue').selectOption('refused');
+  await q('cue').selectOption('invite');
+  await q('mix').selectOption(version);
+  assert.equal(await q('mix').inputValue(),'');
+  await q('share-price').tap();
+  await q('mix').selectOption(version);
+  assert.equal(await q('mix').inputValue(),version);
+  await q('natural').tap();
+  assert.ok(await q('match').isHidden());
+  await q('mix').selectOption('');
+  await q('cue').selectOption('refused');
+  const original=await q('spoken').inputValue();
+  await q('mix').selectOption(version);
+  assert.equal(await cue('event').inputValue(),'say-refused');
+  await act('maker');await act('decline');
+  assert.equal(await sounds(),0);
+  await q('hear').tap();
+  await page.waitForFunction(()=>window.started===1);
+  assert.equal(await q('count').innerText(),'Turn 2');
+  await act('accept');await q('back').tap();
+  assert.equal(await sounds(),1);
+  await q('spoken').fill('Perhaps tomorrow.');
+  assert.ok(await q('hear').isHidden());
+  assert.ok(await q('match').isVisible());
+  assert.match(await cue('stale').innerText(),/omitted/);
+  await q('spoken').fill(original);
+  assert.ok(await q('match').isHidden());
+  assert.ok(await q('hear').isVisible());
+  await q('spoken').fill('Perhaps tomorrow.');
+  await q('match').tap();
+  await q('cue').selectOption('first');
+  await q('mix').selectOption(version);
+  await q('cue').selectOption('second');
+  assert.equal(await q('mix').inputValue(),'');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await lv('save').tap();await lv('html').waitFor();
+  const id=page.url().split('/').at(-1),take=store.levels.open(p,id);
+  assert.deepEqual(take.sounds.map(r=>r.event),['say-first','say-refused']);
+  const [download]=await Promise.all([page.waitForEvent('download'),lv('html').tap()]);
+  const file=join(storageDirectory,'voice.html');
+  await download.saveAs(file);
+  const html=await readFile(file,'utf8');
+  assert.ok(!html.includes(version)&&!html.includes('Secret room'));
+  await q('direct').locator('summary').tap();
+  await q('cue').selectOption('refused');await q('spoken').fill('Another version');
+  await lv('save').tap();
+  await page.waitForURL(next=>!next.pathname.endsWith(id));
+  const versionTwo=store.levels.open(p,page.url().split('/').at(-1));
+  assert.deepEqual(versionTwo.sounds.map(r=>r.event),['say-first']);
+  await page.context().setOffline(true);await page.goto(pathToFileURL(file).href);
+  await cue('power').tap();
+  await cue('power').filter({hasText:'sounds on'}).waitFor();
+  await page.evaluate(()=>{
+    window.GameBrainCinematics={active:false,play(event){
+      if(event!=='decline')return;
+      this.active=true;
+      return new Promise(resolve=>{window.played=()=>{this.active=false;resolve('ended');};});
+    }};
+  });
+  await act('maker');await act('decline');
+  assert.equal(await q('line').innerText(),'Perhaps tomorrow.');
+  assert.equal(await sounds(),0);
+  await page.evaluate(()=>window.played());
+  assert.equal(await sounds(),1);
+  for(const key of ['go1','gather','go3','recruit','go4','guide','go5','first','go3'])await act(key);
+  assert.equal(await sounds(),1);
+  await page.evaluate(()=>{
+    const cinema={active:false,play(event){
+      if(event!=='arrive-town')return;
+      this.active=true;
+      return new Promise(resolve=>{window.skipVisit=()=>{this.active=false;resolve('skipped');};});
+    }};
+    window.GameBrainCinematics=cinema;
+  });
+  await act('go0');
+  assert.equal(await sounds(),1);
+  await page.evaluate(()=>window.skipVisit());
+  assert.equal(await sounds(),2);
+  await act('claim');await q('back').tap();
+  assert.equal(await sounds(),2);
+  await q('branch').tap();await act('second');await act('go3');await act('go0');
+  await page.evaluate(()=>window.skipVisit());
+  assert.equal(await sounds(),2);
+  assert.deepEqual(errors,[]);
 });

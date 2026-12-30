@@ -1,5 +1,5 @@
 import {portrait} from './portrait.mjs';
-import {faceKey,replies,response,moods,spoken,replyLimit} from './replies.mjs';
+import {faceKey,replies,response,moods,spoken,replyLimit,singleLine} from './replies.mjs';
 import {names} from './track.mjs';
 
 export function directReply(q,d,cast,offers,team,changed){
@@ -39,6 +39,8 @@ export function directReply(q,d,cast,offers,team,changed){
     if(!panel.open)return;
     const cue=moment.value,[,,key,fallback]=replies[cue];
     const trial=compare(cue);
+    q('dub').hidden=showing||!q('mix').options.length;
+    q('price').hidden=singleLine(d,cue);
     const {words:text,role,face:look}=response(trial,cue);
     const automatic=spoken.includes(key);
     const use=d[key]??'';
@@ -78,6 +80,11 @@ export function directReply(q,d,cast,offers,team,changed){
     const key=replies[moment.value][2];
     if(!spoken.includes(key))return;
     delete d[key];changed();words.focus();
+  };
+  q('share-price').onclick=()=>{
+    if(moment.value!=='invite'||singleLine(d,'invite'))return;
+    words.value='Bring me a gift. I’ll show you the way.';
+    words.oninput();words.focus();
   };
   preview.onclick=()=>update(true,!showing);
   undo.onclick=()=>team.undo();

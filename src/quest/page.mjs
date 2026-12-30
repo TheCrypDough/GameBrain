@@ -122,6 +122,7 @@ export function questPage(view,base,e,portable,files){
           <canvas width="280" height="280" data-q-face role="img" hidden></canvas>
           <div class="qr-row"><strong data-q-speaker dir="auto"></strong><span data-q-count></span></div>
           <p data-q-line aria-live="polite" dir="auto"></p>
+          <button type="button" data-q-hear hidden>Hear line</button>
           <button data-q-watch hidden>Replay opening</button>
           <div class="qr-row" data-q-actions></div>
           <div data-q-to><span class="qr-small">Travel to</span><div class="qr-row" data-q-exits></div></div>
