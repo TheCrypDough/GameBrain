@@ -231,3 +231,33 @@ body:has(.bp-reel[open]){overflow:hidden}
   .bp .bp-reading{max-width:35rem}
   .bp .bp-inputs>.action,.bp .bp-inputs>[data-pair-stop]{width:min(100%,16rem)}
 }
+
+.bs-watch .bs-listen{display:flex;gap:.65rem;align-items:center;min-height:44px;line-height:1.4;cursor:pointer;margin:.35rem 0}
+.bs-watch .bs-listen input{width:1.3rem;height:1.3rem;margin:0;accent-color:#8ef1cc}
+.bs-watch [data-watch-map]{max-width:44rem;border-block:1px solid #474d45;padding-block:.9rem .4rem}
+.bs-watch [data-watch-analysis]:empty,.bs-watch [data-watch-message]:empty{display:none}
+.bs-watch .bs-sound-head{display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:.3rem}
+.bs-watch [data-watch-time]{font:500 .94rem/1.4 var(--mono);color:#95e4ca}
+.bs-watch [data-watch-curve]{display:block;width:100%;height:78px;margin:.8rem 0 0;background:#080a0a;cursor:crosshair;touch-action:pan-y}
+.bs-watch [data-watch-scrub]{display:block;width:100%;margin:0;height:44px;padding:0;accent-color:#ffcf75}
+.bs-watch .bs-sound-row{display:flex;flex-wrap:wrap;gap:.4rem;align-items:end}
+.bs-watch .bs-sound-row :is(button,label){margin:.25rem 0;min-width:0}
+.bs-watch .bs-sound-row label{display:grid;gap:.2rem}
+.bs-watch [data-watch-map] :is(a,button,select){min-height:44px}
+.bs-watch [data-watch-map] a{display:inline-flex;align-items:center}
+.bs-watch [data-watch-map] p{margin:.5rem 0;font-size:.93rem;line-height:1.55;color:#c5cdc7}
+.bs-watch [data-watch-marks] button{color:#95e4ca}
+.bs-watch [data-watch-map] [aria-pressed=true]{border-color:#ffcf75;color:#ffcf75}
+.bs-watch [data-watch-message]{color:#ffcf75;margin:.4rem 0}
+
+.bs-watch{container-type:inline-size}
+.bs .bs-watch>summary{display:list-item;cursor:pointer;padding:.75rem 0;color:var(--bs-warm);font-weight:600}
+.bs-watch .bs-sound-row button{min-width:44px;width:auto;padding:.55rem .7rem}
+.bs-watch [data-watch-movie]{min-width:0}
+@container (min-width:50rem){
+  .bs-watch [data-watch-player]:has([data-watch-map]:not([hidden])){
+    display:grid;grid-template-columns:minmax(0,1.25fr) minmax(21rem,1fr);gap:2rem;align-items:start;margin-top:.75rem
+  }
+  .bs-watch [data-watch-player]:has([data-watch-map]:not([hidden])) [data-watch-movie]{position:sticky;top:2rem}
+  .bs-watch [data-watch-movie] video{max-width:100%}
+}

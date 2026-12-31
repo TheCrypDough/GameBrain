@@ -1760,11 +1760,16 @@ test('native recording preview uses the saved screen change and current sound ch
     await by('[data-ed-bloodshot] [name=sound]').selectOption('mix');
     assert.ok(await by('[data-bq-review]').isHidden());
     await by('[data-watch-first]').fill('16');
+    await by('[data-watch-cues]').check();
     await by('[data-watch-render]').tap();
     await ui.waitForFunction(()=>!document.querySelector('[data-watch-render]').disabled);
     assert.match(await by('[data-watch-status]').innerText(),/Preview ready/);
     await ui.waitForFunction(()=>document.querySelector('[data-watch-video]').readyState>=2);
     await fit();
+    await by('[data-watch-map]').waitFor();
+    await by('[data-watch-later]').tap();
+    await by('[data-watch-move]').tap();
+    assert.equal(await by('.ed-players figure:last-child video').evaluate(v=>Math.floor(v.currentTime*24)),17);
     await by('[data-ed-bloodshot] [name=sound]').selectOption('separate');
     assert.ok(await by('[data-watch-video]').isHidden());
     assert.deepEqual(errors,[]);

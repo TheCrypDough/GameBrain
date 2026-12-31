@@ -71,7 +71,7 @@ async function strip(result){
 
 export function inspection(picker,refresh){
   const panel=picker.querySelector('[data-bq]');
-  const exportForm=document.querySelector('[data-watch]')?.previousElementSibling;
+  const exportForm=document.querySelector('[data-watch]')&&document.querySelector('form[data-bs-export]');
   if(!panel||!exportForm)return;
   const follow=followEditor(panel,exportForm);
   const get=key=>panel.querySelector('[data-bq-'+key+']');
