@@ -7,7 +7,7 @@ export function deliver(response,libraryFiles,kit,fields,recheck,printer,details
     const {id,version}=await details.start(libraryFiles,project,origin,reading,fields.keep,check);
     return {id,version,link:'/studio/projects/'+project+'/content/details/'+id};
   };
-  if(fields.first!==undefined||fields.until!==undefined||fields.mark!==undefined||fields.follow!==undefined){
+  if(fields.frameA!==undefined||fields.frameB!==undefined||fields.first!==undefined||fields.until!==undefined||fields.mark!==undefined||fields.follow!==undefined){
     if(!printer)throw new StudioError('Enable local Bloodshot previews on the Studio host first.',409);
     return printer(response,kit,fields,recheck,keep);
   }

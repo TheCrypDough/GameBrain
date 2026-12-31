@@ -2487,6 +2487,16 @@ Open the specialist in a new tab. Try the check yourself or choose **Prepare que
 
 Find **Bloodshot** in **Studio team** or the offline planner for 56 role-specific exercises. Pick **Bloodshot frame review** for a crew. In a project, start an individual question with **Video edit study.** to use that specialist’s method. Your installed skills stay in place. The exercises are original GameBrain coaching informed by the [Bloodshot reference shelf](https://github.com/anomalyco/bloodshot/tree/ff7732d4d40683674059ffa9d87e336167136947/skills/bloodshot/references). The specialist page links to the relevant reading. Advanced rendering and simulation examples can require the upstream source tools. Only local guidance enters the method.
 
+##### Compare two frames
+
+Open **Edit in Bloodshot → Compare two frames** on a saved cut with the local preview renderer enabled. Pick a join to compare the last frame before it with the first frame after it. To compare distant moments, move the monitor and choose **Set A here** or **Set B here**. You can type the two frame numbers in either order. Choose **Compare**. The host renders just those two pictures using the saved picture timeline and selected frame rate.
+
+Drag the split or press **A**, **B** or **Split**. **Change map** highlights areas with larger pixel differences. Select any square with a tap, or tab into the picture and use the arrow keys. Compare a shirt or face with a wall you expect to stay still. If the wall stays similar and the shirt changes, check for movement or a shadow before grading the whole shot.
+
+The area previews show the same location in both images. The chips show mean colors. Brightness is average luma. Mean change is the average absolute channel difference. Both readings are rounded on a 0–255 scale. A high value can reflect an intentional change of subject, framing, movement or light.
+
+Choose a specialist such as **Colorist** or **Continuity Editor**. **Review the question** brings the two shot positions, area and rounded readings to a draft in a new tab. The pictures and filenames stay behind. These numbers describe a comparison on the selected cut clock. No review note is moved or assigned to another revision. You can edit the draft before asking the specialist.
+
 ##### Inspect picture and sound
 
 With the preview renderer enabled, open **Ask about this frame** and choose **Inspect picture and sound**. A local one-second render uses the saved edit and the Bloodshot mix you selected. At either end of a short movie, the window shifts or shortens to fit. Captions and Studio-only overlays stay separate. Enlarge any picture, listen to the clip or save a PNG of up to five consecutive frames on the project clock. Changing the mix or choosing **Use current frame** clears the result.

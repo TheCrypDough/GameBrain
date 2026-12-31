@@ -715,3 +715,127 @@ test('a phone follows a moving detail, adjusts the path and plays either outcome
     assert.equal(await view('found').inputValue(),'The gate is open.');
     assert.deepEqual(errors,[]);
   });
+
+test('a frame comparison uses matching bounded regions and rejects mixed preview requests',async()=>{
+  const {frameRegions,readRegions}=await import('../src/bloodshot/picture-pair.mjs');
+  const project={rate:'24',clips:[{at:0,duration:156,track:0}]};
+  const request={frameA:'0',frameB:'155'};
+  assert.deepEqual(previewFrames(project,request),{pair:[0,155],fps:24});
+  assert.deepEqual(previewFrames(project,{frameA:'155',frameB:'0'}).pair,[155,0]);
+  for(const change of [{frameA:'00'},{frameB:'156'},{frameA:'-1'},{frameB:'0'},{frameA:'1.5'},{frameA:undefined},
+    {frameB:undefined},{frameB:'1e2'},{frameB:'file'},{mark:'45'},{first:'1'},{until:'25'},{audio:'include'},{captions:'include'},
+    {follow:'{}'},{keep:'test'}])assert.throws(()=>previewFrames(project,{...request,...change}),{status:400});
+  for(const [width,height] of [[1280,720],[720,1280]]){
+    const {patches,cols,rows}=frameRegions(width,height);
+    assert.equal(cols*rows,12);
+    assert.deepEqual(patches[0].rect,[0,0,width,height]);
+    assert.deepEqual(patches.at(-1).rect,[width-width/cols,height-height/rows,width,height]);
+    const report={width,height,ren_orig_w:width,ren_orig_h:height,resized:false,
+      patches:patches.map(p=>({...p,ref_luma:20,ren_luma:95,mae:76,ref_mean:[17.5,25,8],ren_mean:[90,90,110]}))};
+    const parse=r=>readRegions(r,width,height,patches);
+    assert.deepEqual(parse(report).at(-1),{a:20,b:95,delta:76,colorA:[18,25,8],colorB:[90,90,110]});
+    assert.throws(()=>parse({...report,resized:true}),{status:409});
+    for(const bad of [{rect:[0,0,1,1]},{name:'foreign'},{ref_luma:-1},{mae:NaN},{ren_mean:[256,0,0]}])
+      assert.throws(()=>parse({...report,patches:report.patches.with(3,{...report.patches[3],...bad})}),{status:409});
+  }
+});
+
+test('the host measures both sides of a saved cut without sending filenames or a clip',
+  {skip:!previewSettings.executable||!ff,timeout:60000},async t=>{
+  const {send,route,offer,scratchRoot}=await cut(t,previewSettings.executable);
+  const req={...await offer(),frameA:'47',frameB:'48'};
+  assert.equal((await send(route,req,false)).status,401);
+  assert.equal((await send(route,{...req,stamp:'old'})).status,409);
+  assert.equal((await send(route,{...req,frameB:'156'})).status,400);
+  assert.equal((await send(route,{...req,first:'10',until:'25'})).status,400);
+  const response=await send(route,req);
+  if(!response.ok)assert.fail((await response.text()).slice(-250));
+  assert.match(response.headers.get('cache-control'),/no-store/);
+  const result=await response.json();
+  assert.deepEqual(result.frames,[47,48]);
+  assert.equal(result.regions.length,12);
+  assert.deepEqual([result.width,result.height,result.cols,result.rows,result.fps],[1280,720,4,3,24]);
+  assert.ok(result.images.length===2&&result.images.every(image=>image.startsWith('iVBOR')));
+  assert.ok(result.whole.delta>25);
+  assert.ok(result.whole.colorB[2]>result.whole.colorB[0]);
+  assert.equal(JSON.stringify(result).includes('private.mp4'),false);
+  const same=await send(route,{...req,frameA:'53',frameB:'57'});
+  assert.equal(same.status,200);
+  assert.ok((await same.json()).whole.delta<1);
+  assert.deepEqual(await readdir(scratchRoot),[]);
+});
+
+test('a creator compares a cut, selects the area, and opens a question with only the readings',
+  {skip:!previewSettings.executable||!ff||!chrome,timeout:80000},async t=>{
+  const {route,origin,accessKey,scratchRoot}=await cut(t,previewSettings.executable);
+  const app=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+  page.setDefaultTimeout(18200);
+  const posts=[],errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  page.on('request',r=>{
+    if(r.method()==='POST')posts.push(new URLSearchParams(r.postData()));
+    if(!r.url().startsWith(origin+'/')&&!r.url().startsWith('blob:'))errors.push('offsite');
+  });
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+route+'?rate=24');
+  const panel=page.locator('[data-pair]'),q=k=>panel.locator('[data-pair-'+k+']');
+  await panel.locator('summary').first().tap();
+  assert.equal(await q('a').inputValue(),'47');
+  assert.equal(await q('b').inputValue(),'48');
+  const compare=async()=>{
+    await q('run').tap();
+    await q('run').waitFor();
+    assert.ok(await q('results').isVisible(),await q('status').innerText());
+  };
+  await compare();
+  assert.equal(posts.length,1);
+  assert.deepEqual([...posts[0].keys()].sort(),['frameA','frameB','rate','stamp']);
+  assert.match(await q('title').innerText(),/Shot 1 f47 .* Shot 2 f48/);
+  const tiles=q('grid').getByRole('button');
+  assert.equal(await tiles.count(),12);
+  const peak=await q('place').innerText();
+  const url=await q('ask').getAttribute('href');
+  for(const width of [1280,375,320]){
+    await page.setViewportSize({width,height:812});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await tiles.first().tap();
+  await tiles.first().press('ArrowRight');
+  assert.equal(await tiles.nth(1).getAttribute('aria-pressed'),'true');
+  await page.keyboard.press('ArrowDown');
+  assert.match(await q('place').innerText(),/Row 2 .*Column 2/iu);
+  await q('map').tap();
+  assert.equal(await q('map').getAttribute('aria-pressed'),'true');
+  await q('wipe').fill('25');
+  assert.equal(await q('wipe').getAttribute('aria-valuetext'),'75% A and 25% B');
+  await q('max').tap();
+  assert.equal(await q('place').innerText(),peak);
+  assert.equal(await q('ask').getAttribute('href'),url);
+  await q('role').selectOption('continuity-editor');
+  const link=await q('ask').getAttribute('href');
+  assert.match(link,/\/team\/continuity-editor#bloodshot-p-24-1-47-2-48-4-(?:[0-9]+-){4}[0-9]+$/);
+  const [tab]=await Promise.all([page.waitForEvent('popup'),q('ask').tap()]);
+  await tab.locator('[data-study][open]').waitFor();
+  const question=await tab.locator('[data-study-question]').innerText();
+  assert.ok(question.includes(await q('note').innerText()));
+  assert.doesNotMatch(question,/private|Signal|Shore|data:|https?:/i);
+  await tab.close();
+  assert.equal(posts.length,1);
+  await q('join').selectOption('120');
+  assert.ok(await q('results').isHidden());
+  assert.equal(await q('ask').getAttribute('href'),null);
+  assert.equal(await q('a').inputValue(),'119');
+  await page.locator('[data-bs-shot]').nth(2).tap();
+  await page.locator('[data-bs-next]').tap();
+  await panel.locator('[data-pair-take="A"]').tap();
+  assert.equal(await q('a').inputValue(),'121');
+  await q('b').fill('121');
+  assert.ok(await q('run').isDisabled());
+  await q('b').fill('0');
+  await compare();
+  assert.match(await q('note').innerText(),/shot 3 at cut frame 121 .*shot 1 at cut frame 0/);
+  assert.deepEqual(await readdir(scratchRoot),[]);
+  assert.deepEqual(errors,[]);
+});

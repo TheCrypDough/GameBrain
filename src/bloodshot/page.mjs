@@ -1,4 +1,5 @@
 import {studyPicker} from './craft-page.mjs';
+import {picturePanel} from './picture-panel.mjs';
 import {previewPanel} from './preview-panel.mjs';
 import {numbered} from './project.mjs';
 import {timestamp} from '../workspace/caption-text.mjs';
@@ -94,6 +95,7 @@ export function exportPage(p,saved,plan,stamp,e,preview){
       <svg class="bs-map" viewBox="0 0 ${frames} 7" preserveAspectRatio="none" aria-hidden="true">${track}</svg>
       <div class="bs-rail">${rail}</div>
     </section>
+    ${preview?picturePanel('/studio/projects/'+p,frames,rate,timeline,e):''}
     ${studyPicker('/studio/projects/'+p,e,false)}
     ${bringBack(cut,path,stamp,e)}
     <div class="bs-columns">

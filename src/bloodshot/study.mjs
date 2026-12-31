@@ -4,6 +4,13 @@ import {cueNote} from './observation.mjs';
 // Only numeric observations can cross tabs. Treat them as a reading from
 // the creator, never a project binding, an approval or an executable edit.
 export function studyFrame(fragment){
+  const pair=/^#bloodshot-p-(24|30)-([1-9]\d{0,4})-(0|[1-9]\d{0,5})-([1-9]\d{0,4})-(0|[1-9]\d{0,5})-([34])-([1-4])-([1-4])-(0|[1-9]\d{0,2})-(0|[1-9]\d{0,2})-(0|[1-9]\d{0,2})$/u.exec(fragment);
+  if(pair){
+    const [,rate,s,a,t,b,cols,y,x,before,after,change]=pair.map(Number);
+    if(a===b||s>a+1||t>b+1||s!==t&&Math.sign(t-s)!==Math.sign(b-a)||
+      Math.abs(t-s)>Math.abs(b-a)||x>cols||y>12/cols||Math.max(before,after,change)>255)return;
+    return `At ${rate} fps, shot ${s} at cut frame ${a} → shot ${t} at cut frame ${b}. In a ${cols}-column grid, row ${y}, column ${x}, brightness ${before} → ${after}, mean channel change ${change}.`;
+  }
   const cut=/^#bloodshot-c-(24|30)-([1-9]\d{0,4})-(\d{1,9})-(\d{1,9})-(\d{1,9})-(\d{1,9})$/u.exec(fragment);
   if(cut){
     const [,rate,shot,start,end,frame,source]=cut.map(Number);
@@ -22,6 +29,7 @@ export function reportedStudy(fragment){
   const text=studyFrame(key);
   if(!text||extra.length)return;
   if(values===undefined)return text;
+  if(key.startsWith('#bloodshot-p-'))return;
   const fields=key.split('-');
   const frame=Number(fields[1]==='c'?fields[6]:fields[3]),rate=Number(fields[2]);
   const observation=cueNote(values,frame,rate);

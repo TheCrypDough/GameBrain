@@ -1,0 +1,66 @@
+import {findSpecialist} from '../specialist-roster.mjs';
+
+export function picturePanel(base,frames,rate,timeline,e){
+  if(frames<2)return '';
+  const join=timeline[1]?.at;
+  const point=(letter,n)=>`<div>
+    <label>Frame ${letter}<input type="number" data-pair-${letter.toLowerCase()} min="0" max="${frames-1}" step="1" value="${n}"></label>
+    <button type="button" class="quiet" data-pair-take="${letter}">Set ${letter} here</button>
+  </div>`;
+  const detail=key=>`<figure><canvas data-pair-detail="${key}" role="img"></canvas>
+    <figcaption><span data-pair-tint="${key}" aria-hidden="true"></span><strong data-pair-value="${key}"></strong></figcaption></figure>`;
+  return `<details class="bs-round bp" data-pair data-count="${frames}" data-fps="${rate}" hidden>
+    <summary>Compare two frames</summary>
+    <p>Check a cut for a jump in light, color or movement. Set A and B from the monitor above or type their frame numbers.</p>
+    <div class="bp-inputs">
+      ${join?`<label>At a cut<select data-pair-join>
+        ${timeline.slice(1).map(({at},i)=>`<option value="${at}">Shots ${i+1} → ${i+2} · f${at}</option>`).join('')}
+        <option value="">Choose frames</option>
+      </select></label>`:''}
+      ${point('A',join?join-1:0)}${point('B',join??frames-1)}
+      <button class="action" type="button" data-pair-run>Compare</button>
+      <button class="quiet" type="button" data-pair-stop hidden>Cancel comparison</button>
+    </div>
+    <p role="status" data-pair-status></p>
+    <div data-pair-results hidden>
+      <h2 data-pair-title tabindex="-1"></h2>
+      <div class="bp-layout">
+        <div class="bp-picture">
+          <div class="bp-stage">
+            <canvas data-pair-canvas role="img"></canvas>
+            <div class="bp-grid" data-pair-grid role="group" aria-label="Pick an area"></div>
+          </div>
+          <div class="bp-wipe">
+            <button class="quiet" type="button" data-pair-view="0">A</button>
+            <input data-pair-wipe type="range" min="0" max="100" value="50" aria-label="Reveal frame B">
+            <button class="quiet" type="button" data-pair-view="100">B</button>
+          </div>
+          <p>Drag to reveal B from the right. Choose an area to compare the same spot in both frames.</p>
+          <div class="bp-actions">
+            <button class="quiet" type="button" data-pair-view="50">Split</button>
+            <button class="quiet" type="button" data-pair-map aria-pressed="false">Change map</button>
+            <button class="quiet" type="button" data-pair-max>Largest change</button>
+          </div>
+          <p data-pair-legend hidden>Brighter gold marks larger color differences. Movement also changes color at a fixed spot.</p>
+        </div>
+        <div class="bp-reading">
+          <p class="eyebrow" data-pair-place></p>
+          <div class="bp-chips">${detail('a')}${detail('b')}</div>
+          <p data-pair-now role="status"></p>
+          <p data-pair-rest></p>
+          <label>Ask a specialist<select data-pair-role>
+            ${['colorist','continuity-editor','lighting-artist','cinematographer','editor','look-development-artist'].map(id=>
+              `<option value="${id}">${e(findSpecialist(id).name)}</option>`).join('')}
+          </select></label>
+          <p data-pair-note></p>
+          <a data-pair-ask data-team="${base}/team/" target="_blank" rel="noopener">Review the question ↗</a>
+          <p>Only these readings go into the draft. Pictures stay here.</p>
+        </div>
+      </div>
+      <details><summary>How to read this</summary>
+        <p>Bloodshot renders the two pictures from this saved cut at ${rate} fps. Each brightness value averages the displayed luma in a region. Change averages the absolute difference in red, green and blue at matching pixels. Both use a scale from 0 to 255.</p>
+        <p>A darkening wall, a camera move and an actor crossing the frame can give similar readings. Compare a second area you expect to stay still. The color chips show average colors. Captions and audio stay separate.</p>
+      </details>
+    </div>
+  </details>`;
+}
