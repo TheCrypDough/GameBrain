@@ -109,7 +109,7 @@ export function quickPass(shots,total,e){
   </section>`;
 }
 
-function featured(path,{active:cut,shots},{library,preview},e){
+function featured(path,{active:cut,shots},{library,preview,cameraFit},e){
   const editor=path+'/content/cuts/'+cut.id;
   const ready=library&&shots.length;
   const target=editor+'/bloodshot';
@@ -130,6 +130,7 @@ function featured(path,{active:cut,shots},{library,preview},e){
         <p class="cs-kicker">At this moment</p>
         <a href="${target}#sound" data-cs-job="sound">Balance the sound</a>
         <a href="${target}#color" data-cs-job="color">Compare light and color</a>
+        ${cameraFit&&cut.duration>=100?`<a href="${target}#room" data-cs-job="room">Match camera in a room</a>`:''}
         <a href="${target}#titles" data-cs-job="titles">Title this moment</a>
         <a href="${target}#play" data-cs-job="play">Make a playable choice</a>
       </div>`:''}

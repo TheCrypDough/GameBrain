@@ -1,4 +1,5 @@
 import { cameraDesk } from './camera-match.mjs';
+import { openFromEdit } from './match-frame.mjs';
 import { lightingDesk } from './sky-client.mjs';
 import { photoStart } from '../survey/entry-client.mjs';
 import { connectSpaces } from './join-client.mjs';
@@ -73,7 +74,7 @@ const angles=photoCheck($,{
     switchMode('film');
   }
 });
-cameraDesk($,{
+const camera=cameraDesk($,{
   path,
   start(){
     if(saving||mode==='plan')return;
@@ -737,7 +738,11 @@ window.addEventListener('pageshow',e=>{if(e.persisted)entrance?.sync();});
 revisions(history);
 const firstShot=practice&&!version&&location.hash==='#tide-room';
 const cameraLink=location.hash==='#match-camera'&&$('camera-open');
-if(cameraLink)mode='walk';
+const incoming=camera&&openFromEdit(path,version,(image,label)=>{
+  if(dirty||saved!==version||mode!=='walk')throw Error();
+  camera.useFrame(image,label);
+});
+if(cameraLink||incoming)mode='walk';
 if(location.hash==='#sky'){
   mode='walk';
   $('sky-panel').open=true;
@@ -750,6 +755,10 @@ if(firstShot){
 }
 update();
 entrance?.start();
+if(incoming){
+  note('Opening your frame from the cut…');
+  incoming.then(()=>note(''),error=>note(error.message));
+}
 if(cameraLink)requestAnimationFrame(()=>cameraLink.click());
 if(firstShot)note('Tap the bench in the left window to try a turn. Or press Play, then Walk from here.');
 kit.reopen?.();

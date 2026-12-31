@@ -16,6 +16,7 @@ import {inspectMedia} from '../src/inspect-media.mjs';
 import {unzipSync} from 'three/addons/libs/fflate.module.js';
 import {previewHost} from '../src/bloodshot/host.mjs';
 import {motionTools} from '../src/bloodshot/direct.mjs';
+import {observatory} from '../src/rooms/practice.mjs';
 import {createBloodshotPreview,previewFrames} from '../src/bloodshot/preview.mjs';
 import {validZone,coversZone,clearSpot,imagePoint} from '../src/bloodshot/lettering-zone.mjs';
 import {timing,movement,moveWords} from '../src/bloodshot/lettering-motion.mjs';
@@ -68,8 +69,8 @@ async function cut(t,executable,moving=false,signalDuration=5){
   const libraryFiles=createLibraryFiles({storageDirectory:dir});
   const scratchRoot=join(dir,'previews');
   const bloodshotPreview=createBloodshotPreview({libraryFiles,scratchRoot,...previewSettings,executable});
-  const {playableClip}=motionTools({libraryFiles,scratchRoot,...previewSettings,executable});
-  const host=await studio(t,{libraryFiles,bloodshotPreview,playableClip,environmentScratchRoot:scratchRoot});
+  const {playableClip,cameraFit}=motionTools({libraryFiles,scratchRoot,...previewSettings,executable});
+  const host=await studio(t,{libraryFiles,bloodshotPreview,playableClip,cameraFit,environmentScratchRoot:scratchRoot});
   const {store:{library,content},p,send}=host;
   async function source(name,inputs,output,seconds,type='video'){
     const file=join(dir,name);
@@ -1238,6 +1239,90 @@ test('pinning a reviewed cut requires the same movie, timing, placement, project
   assert.equal(hash(await readFile(join(dir,v.id))),hash(bytes));
   assert.deepEqual(await readdir(scratchRoot),[]);
   assert.deepEqual(await offer(),{stamp:fields.stamp,rate:'24'});
+});
+
+test('move original frame B to the selected project room, retry while walking and refuse a newer layout',
+  {skip:!previewSettings.executable||!ff||!chrome,timeout:70000},async t=>{
+  const {route,store,origin,accessKey,p,other}=await cut(t,previewSettings.executable);
+  const {places}=store.library;
+  const site=places.add(p,{name:'Pier',latitude:21,longitude:12,heading:75,pitch:0,fov:68});
+  const save=(project,space,name,from='')=>places.rooms.save(project,space,from,JSON.stringify({...observatory(),name}));
+  save(other,'design','Other project');
+  const first=save(p,site,'Old plan');
+  const saved=save(p,site,'Pier & window',first.id);
+  const app=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+  const context=page.context();
+  context.setDefaultTimeout(17000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const posts=[],errors=[];
+  context.on('weberror',e=>errors.push(e.error().message));
+  context.on('request',r=>{
+    if(!r.url().startsWith(origin+'/')&&!r.url().startsWith('blob:'))errors.push('offsite');
+    if(r.method()==='POST')posts.push(r.url());
+  });
+  await page.goto(origin+route.split('/cuts/')[0]);
+  await page.locator('[data-cs-shot]').last().tap();
+  await page.locator('[data-cs-job=room]').tap();
+  const q=k=>page.locator('[data-pair-'+k+']');
+  await q('run').waitFor();
+  assert.equal(await q('b').inputValue(),'150');
+  assert.match(await q('status').textContent(),/moment is frame B/);
+  const link=new URL(page.url());
+  link.search='?rate=24';
+  await page.goto(link.href);
+  await q('run').tap();
+  await q('open-room').waitFor();
+  assert.equal(await q('title').textContent(),'A · Shot 2 f119 / B · Shot 3 f120');
+  assert.deepEqual(await q('room').locator('option').allTextContents(),['Pier · Pier & window · v2','Practice · The Tide Room']);
+  assert.equal(await q('room').inputValue(),site);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  // Resample both images to the same camera grid with the browser's own filter.
+  const sample=el=>{
+    const copy=document.createElement('canvas');
+    copy.width=1080;copy.height=608;
+    const c=copy.getContext('2d');
+    c.drawImage(el,0,0,1080,608);
+    return [127,328,547,771,977].flatMap(x=>Array.from(c.getImageData(x,411,1,1).data));
+  };
+  await page.locator('[data-pair-view="100"]').tap();
+  const pixels=await q('canvas').evaluate(sample);
+  await q('subject').tap();
+  await q('light').fill('-15');
+  assert.notDeepEqual(await q('canvas').evaluate(sample),pixels);
+  posts.length=0;
+  const open=async()=>{
+    const [tab]=await Promise.all([context.waitForEvent('page'),q('open-room').tap()]);
+    return tab;
+  };
+  const tab=await open(),el=k=>tab.locator('[data-camera-'+k+']');
+  await el('target').waitFor();
+  assert.equal(tab.url(),origin+'/studio/projects/'+p+'/places/'+site+'/layout');
+  assert.equal(await tab.evaluate(()=>window.opener),null);
+  assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.equal(await el('caption').textContent(),'Shot 3 · f120 · 24 fps · Original B');
+  assert.deepEqual(await el('target').evaluate(sample),pixels);
+  await el('scene').tap({position:{x:35,y:30}});
+  assert.match(await el('step').textContent(),/same spot/);
+  await el('move').tap();
+  assert.equal(await el('open').textContent(),'Retry frame B');
+  await el('open').tap();
+  assert.match(await el('step').textContent(),/Pair 1 · Pick/);
+  assert.deepEqual(await el('target').evaluate(sample),pixels);
+  await el('close').tap();
+  await el('open').tap();
+  assert.ok(await el('target').isHidden());
+  assert.equal(await el('caption').textContent(),'');
+  await tab.close();
+  assert.equal(places.rooms.latest(p,site).id,saved.id);
+  save(p,site,'New door',saved.id);
+  const changed=await open();
+  await changed.locator('[data-message]').filter({hasText:'layout changed'}).waitFor();
+  assert.ok(await changed.locator('[data-camera-dialog]').isHidden());
+  assert.match(await q('room-note').textContent(),/layout changed/);
+  assert.deepEqual(posts,[]);
+  assert.deepEqual(errors,[]);
 });
 
 test('open B in Look Studio, keep a separate direction and prepare a private five-person light check',

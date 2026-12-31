@@ -127,6 +127,11 @@ function matchDialog(){
           <button type="button" data-camera-demo>Try a practice angle</button>
           <button type="button" data-camera-practice>Practice a repair</button>
         </div>
+        <div class="rm-row" data-camera-borrowed hidden>
+          <strong data-camera-caption></strong>
+          <button type="button" data-camera-move>Walk and retry</button>
+          <small>Close clears this frame. Walk and retry keeps it in this tab and clears the points.</small>
+        </div>
         <p data-camera-step role="status"></p>
         <div class="rm-pair-images" data-camera-images>
           <div><p>01 / Your set</p>

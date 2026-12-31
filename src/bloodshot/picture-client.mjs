@@ -1,3 +1,4 @@
+import {offerRoom} from '../rooms/match-frame.mjs';
 import {lightReel} from './reel.mjs';
 import {lightDesk} from './light-desk.mjs';
 import {readTrial} from './shot-color.mjs';
@@ -21,6 +22,7 @@ export function pictureDesk(desk,shots,playhead){
   const shot=n=>shots.findLastIndex(button=>Number(button.dataset.start)<=n)+1;
   const views=panel.querySelectorAll('[data-pair-view]');
   let job,result,images=[],selected,mapped=false,graded;
+  const room=offerRoom(get);
   const reel=lightReel(get,form,playhead,(look,full)=>trial.pick(look,full));
   const trial=lightDesk(get,()=>{
     if(!result)return;
@@ -39,7 +41,7 @@ export function pictureDesk(desk,shots,playhead){
     job?.abort();job=null;
     for(const image of images)image.close();
     images=[];result=graded=null;
-    trial.clear();reel.reset();
+    trial.clear();reel.reset();room?.clear();
     for(const item of [canvas,...panel.querySelectorAll('[data-pair-detail]')])item.width=1;
     get('results').hidden=true;
     grid.replaceChildren();
@@ -127,6 +129,7 @@ export function pictureDesk(desk,shots,playhead){
     const title=get('title');
     title.textContent='A · Shot '+shot(x)+' f'+x+' / B · Shot '+shot(y)+' f'+y;
     trial.prepare(images[1],shot(y),shot(x)===shot(y));
+    room?.offer(images[1],shot(y),y,fps);
     graded=trial.state();
     canvas.width=width;canvas.height=height;
     grid.classList.toggle('bp-tall',width<height);

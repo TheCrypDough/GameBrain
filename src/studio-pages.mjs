@@ -7452,8 +7452,8 @@ export function playableDetailPage(view){
   return layout(view.reopen==='titles'?'Titles and captions':view.artwork?'Pin artwork':view.film?'Reframe a shot':'Playable details',playablePage(view,e),'studio');
 }
 
-export function bloodshotPage(p,saved,plan,stamp,preview){
-  return layout('Edit in Bloodshot',bloodshotContent(p,saved,plan,stamp,e,preview),'studio');
+export function bloodshotPage(p,saved,plan,stamp,preview,rooms){
+  return layout('Edit in Bloodshot',bloodshotContent(p,saved,plan,stamp,e,preview,rooms),'studio');
 }
 
 export function recutPage(p,id,model){
