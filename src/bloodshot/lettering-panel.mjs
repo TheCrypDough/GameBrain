@@ -1,3 +1,4 @@
+import {motions,paces} from './lettering-motion.mjs';
 import {faces} from './lettering.mjs';
 
 export function titlePicker(content){
@@ -22,14 +23,20 @@ export function letteringPanel(saved,standalone=false){
     <dialog class="bs-type" data-watch-letters aria-labelledby="bs-type-heading">
       <div class="bt-head">
         <h2 id="bs-type-heading">Titles and captions</h2>
-        <button class="quiet" type="button" data-bt-close>${standalone?'Back to project':'Back to preview'}</button>
+        <button class="quiet" type="button" data-bt-close aria-label="${standalone?'Back to project':'Back to preview'}">Back<span>${standalone?' to project':' to preview'}</span></button>
       </div>
       <div class="bt-grid">
         <div class="bt-stage">
           <video data-bt-video hidden playsinline preload="auto"></video>
-          <canvas data-bt-picture aria-label="Lettering preview"></canvas>
-          <canvas data-bt-track height="12" aria-hidden="true"></canvas>
-          <input type="range" min="0" step="1" data-bt-frame aria-label="Preview frame">
+          <div class="bt-monitor">
+            <canvas data-bt-picture aria-label="Lettering preview"></canvas>
+            <canvas data-bt-track height="12" aria-hidden="true"></canvas>
+            <div class="bt-step">
+              <button type="button" class="quiet" data-bt-before aria-label="Previous frame">−1</button>
+              <input type="range" min="0" step="1" data-bt-frame aria-label="Preview frame">
+              <button type="button" class="quiet" data-bt-after aria-label="Next frame">+1</button>
+            </div>
+          </div>
           <div class="bt-row">
             <button type="button" class="action" data-bt-play>Play</button>
             <button type="button" class="quiet" data-bt-sound>Mute</button>
@@ -52,6 +59,12 @@ export function letteringPanel(saved,standalone=false){
               <label>Position<select data-bt-place><option value="low">Bottom</option><option value="center">Middle</option><option value="high">Top</option></select></label>
             </div>
             <div class="bt-pair">
+              <label>Movement<select data-bt-motion><option value="">Still</option>${Object.entries(motions).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')}</select></label>
+              <label data-bt-speed hidden>Pace<select data-bt-pace>${Object.entries(paces).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')}</select></label>
+              <button class="quiet" type="button" data-bt-replay>Replay line</button>
+              <button class="quiet" type="button" data-bt-settle hidden>First still frame</button>
+            </div>
+            <div class="bt-pair bt-edges">
               <button class="quiet" type="button" data-bt-in>Start here</button>
               <button class="quiet" type="button" data-bt-out>End here</button>
             </div>
@@ -71,14 +84,14 @@ export function letteringPanel(saved,standalone=false){
             <button type="button" class="quiet" data-bt-srt>Save SRT</button>
             <button type="button" class="quiet" data-bt-vtt>Save VTT</button>
           </div>
-          <small>Subtitles start at the first preview frame. Your changes stay in this tab.</small>
+          <small>Subtitle files start at the first preview frame.</small>
           <div class="bt-row">
             <button type="button" class="quiet" data-bt-pack>Prepare title ZIP</button>
             <button type="button" class="quiet" data-bt-stop hidden>Cancel ZIP</button>
             <a data-bt-archive hidden>Download title ZIP</a>
           </div>
           <p data-bt-kit-note role="status"></p>
-          <small>Keep editing on another device. The private ZIP includes the clean picture, sound and every line. Make the MP4 first to include it too.</small>
+          <small>Download to keep editing. Includes clean footage, sound and text. Make the MP4 first to include it too.</small>
         </div>
       </div>
     </dialog>`;

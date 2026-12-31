@@ -85,6 +85,20 @@ export async function portableTitles(t,browser,page,{movie,result,srt,vtt}){
   await view.keyboard.press('Escape');
   assert.ok(await get('archive').isHidden()&&await get('ready').isHidden());
   await get('words').fill('Look up');
+  await get('motion').selectOption('rise');
+  await get('pace').selectOption('slow');
+  assert.equal(await get('settle').textContent(),'Still at f94');
+  await get('replay').tap();
+  await view.waitForFunction(()=>document.querySelector('[data-bt-play]').textContent==='Play');
+  assert.equal(await get('frame').inputValue(),'14');
+  await get('settle').tap();
+  await get('before').tap();
+  assert.equal(await get('frame').inputValue(),'3');
+  await get('after').tap();
+  assert.equal(await get('frame').inputValue(),'4');
+  assert.match(await get('fit').textContent(),/0\.33 s still/u);
+  const rect=await get('picture').boundingBox();
+  assert.ok(rect.y>0&&rect.y+rect.height<760);
   await get('close').tap();
   const bad=Buffer.from(zip);
   bad[bad.indexOf('Blackbird')]^=1;
@@ -94,6 +108,11 @@ export async function portableTitles(t,browser,page,{movie,result,srt,vtt}){
   assert.equal(await get('words').inputValue(),'Look up');
   const next=await save(view);
   assert.equal(next.state.printed,false);
+  assert.equal(next.state.format,'gamebrain-titles/2');
+  assert.equal(next.state.cards[0].motion,'rise');
+  const layers=JSON.parse(Buffer.from(next.files['layers.json']));
+  assert.deepEqual(layers.clips[1].transform.ty.map(k=>k.at),[0,4]);
+  assert.deepEqual(layers.clips[1].transform,layers.clips[2].transform);
   assert.equal(next.state.cards[0].text,'Look up');
   assert.deepEqual(next.files['clean.mp4'],files['clean.mp4']);
   assert.equal(next.files['captioned.mp4'],undefined);
@@ -105,6 +124,7 @@ export async function portableTitles(t,browser,page,{movie,result,srt,vtt}){
   for(const [buffer,text] of [[zip,'Blackbird <&> gold'],[next.zip,'Look up']]){
     await open(buffer);
     assert.equal(await get('words').inputValue(),text);
+    assert.equal(await get('motion').inputValue(),buffer===zip?'':'rise');
     await get('close').tap();
   }
   assert.deepEqual(store.library.videoSources(p),[]);

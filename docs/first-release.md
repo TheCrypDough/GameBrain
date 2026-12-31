@@ -2782,7 +2782,8 @@ Both browser downloads include the opening and both endings, any sound and capti
 After **Render preview**, choose **Titles and captions**. This works for a saved cut or a recording. Write a title on the current frame or choose **Use saved captions** on a captioned cut. The saved track replaces this preview’s text. **Undo** brings the earlier lines back. The editor reads only the current version, clips captions at the preview boundaries and leaves gaps alone. A caption shorter than one sampled frame may have no picture to show on.
 
 - Set the style to **Subtitles**, **Cinema** or **Headline**. Choose the top, middle or bottom. Keep the text clear of faces and the action. Long lines wrap to fit. Shorten a line that cannot fit at a readable size.
-- Drag the playhead or use the arrow keys. Choose **Start here** and **End here**. Both displayed frames count. Move to a gap to add another line. The selected line appears in gold on the strip.
+- **Movement** defaults to **Still**. Try **Fade**, **Rise** or **Move closer** for a title. Choose a pace, then **Replay line**. Select **Still at** to jump to the first settled frame. The solid part of the strip shows the hold. The dim edges mark the movement. The reading hint uses the time at full size and opacity. Cues under five frames stay still.
+- Drag the playhead. Use **−1** and **+1** or the arrow keys for exact frames. Choose **Start here** and **End here**. Both displayed frames count. Move to a gap to add another line. The selected line appears in gold on the strip.
 - **Make captioned MP4** prints the text on a copy of the selected preview and its mix on your device. Check the picture with sound off. Download before leaving. You need a browser with WebCodecs and H.264 encoding on localhost or HTTPS. The rendered copy is limited to 96 MiB.
 - **Save SRT** or **Save VTT** keeps subtitles separate. Use these with the clean preview. The files count time from the first frame of this preview, including when you started in the middle of a cut.
 
@@ -2792,7 +2793,7 @@ One preview can hold 90 non-overlapping entries of up to 180 characters each, wi
 
 On another device open **Content Studio → Edit and release → Open title ZIP** in a project. Choose the intact file. You can change the timing, text and style without the original database or a local Bloodshot installation. The words start on the clean picture again. Save a new ZIP before switching projects. Share only the MP4 or subtitle file if someone just needs to watch.
 
-To keep working in native Bloodshot, extract a copy and follow **Read me.txt**. The editable text in `layers.json` uses the system font. Its appearance can vary, and rendering text layers may require macOS with Metal. Use `cut.json` for the finished browser typography. Changes to extracted files stay separate from the Studio ZIP.
+To keep working in native Bloodshot, extract a copy and follow **Read me.txt**. The editable text in `layers.json` uses the system font. Its appearance can vary, and rendering text layers may require macOS with Metal. Rise and Move closer use the same transform keys for the text and its backing. Keep both together if you retime them. Use `cut.json` for the finished browser typography. Changes to extracted files stay separate from the Studio ZIP.
 
 ##### Watch a Bloodshot preview
 
