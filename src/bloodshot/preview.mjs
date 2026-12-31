@@ -4,6 +4,7 @@ import {delimiter,isAbsolute,join} from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import {regularFile} from '../studio-files.mjs';
 import {StudioError} from '../studio-fields.mjs';
+import {previewHost,wslJob} from './host.mjs';
 import {inspectMedia} from '../inspect-media.mjs';
 
 const MiB=1024*1024;
@@ -29,15 +30,23 @@ function environment(dir){
   return env;
 }
 
-function execute(executable,cwd,args,signal,limit){
+function execute(host,cwd,args,signal,limit){
   signal.throwIfAborted();
   return new Promise((resolve,reject)=>{
-    const child=spawn(executable,args,{cwd,env:environment(cwd),detached:true,stdio:['ignore','pipe','ignore']});
+    const job=host.wsl?wslJob(host,cwd,args,limit):{file:host.executable,args,env:environment(cwd)};
+    const child=spawn(job.file,job.args,{cwd,env:job.env,windowsHide:true,detached:!host.wsl,
+      stdio:[host.wsl?'pipe':'ignore','pipe','ignore']});
+    child.stdin?.on('error',()=>{});
     const data=[];
-    let size=0,stopped=false;
+    let size=0,stopped=false,grace;
     const stop=()=>{
       if(stopped)return;
       stopped=true;
+      if(host.wsl){
+        child.stdin.end();
+        grace=setTimeout(()=>child.kill(),4000);
+        return;
+      }
       // Bloodshot starts FFmpeg. Stop this new POSIX group together.
       if(child.pid)try{process.kill(-child.pid,'SIGKILL');}catch{child.kill('SIGKILL');}
     };
@@ -51,6 +60,7 @@ function execute(executable,cwd,args,signal,limit){
     child.on('error',()=>{stopped=true;});
     child.on('close',code=>{
       clearTimeout(timeout);
+      clearTimeout(grace);
       signal.removeEventListener('abort',stop);
       if(stopped||code!==0)reject(unavailable());
       else resolve(Buffer.concat(data).toString('utf8').trim());
@@ -81,8 +91,9 @@ async function verifyMovie(movie,receipt,project,range){
 
 // Never pass an uploaded JSON or a Library filename to a native process.
 // Both callers rebuild the project from an exact saved Studio timeline.
-export function createBloodshotPreview({executable,libraryFiles,scratchRoot}){
-  if(!executable||!isAbsolute(executable)||process.platform==='win32')return;
+export function createBloodshotPreview({executable,distro,user,libraryFiles,scratchRoot}){
+  const host=previewHost(executable,distro,user);
+  if(!host)return;
   let busy=false;
   return async function preview(response,kit,fields,recheck){
     if(busy)throw new StudioError('A Bloodshot preview is already running. Try again when it finishes.',409);
@@ -106,7 +117,7 @@ export function createBloodshotPreview({executable,libraryFiles,scratchRoot}){
       const bytes=files.reduce((total,item)=>total+item.version.size,0);
       if(bytes+512*MiB>bsize*bavail||bytes>2048*MiB)
         throw new StudioError('Use the editable ZIP for large projects. A local preview needs space for up to 2 GiB of sources and 512 MiB free.',409);
-      check(await execute(executable,dir,['--version'],signal,10000)==='bloodshot 0.1.1',unavailable);
+      check(await execute(host,dir,['--version'],signal,10000)==='bloodshot 0.1.1',unavailable);
       await mkdir(join(dir,'media'),{mode:0o700});
       for(const {path,version} of files){
         current();
@@ -116,7 +127,7 @@ export function createBloodshotPreview({executable,libraryFiles,scratchRoot}){
       current();
       await writeFile(join(dir,'cut.json'),JSON.stringify(project),{flag:'wx',mode:0o600,signal});
       const args=['project','render','cut.json','--from','f'+range.first,'--to','f'+range.until,'-o','review.mp4'];
-      const receipt=JSON.parse(await execute(executable,dir,args,signal,120000));
+      const receipt=JSON.parse(await execute(host,dir,args,signal,120000));
       const handle=await verifyMovie(join(dir,'review.mp4'),receipt,project,range);
       try{
         current();
