@@ -1,5 +1,5 @@
 import {viewpointNotes,showViewpoint} from './inside-talk.mjs';
-import {readPlay} from './inside-rules.mjs';
+import {readPlay,fixedMotion} from './inside-rules.mjs';
 
 export function insideTeam(root,spec,{read,display,changed,busy,leave,source,recordings}){
   const el=k=>root.querySelector('[data-ip-'+k+']');
@@ -76,7 +76,7 @@ export function insideTeam(root,spec,{read,display,changed,busy,leave,source,rec
       const {slot,prop,value}=item;
       const side=settings[slot];
       const match=!slot?settings[prop]===value:prop==='cut'?side.first===value&&side.last===value:
-        side?.[prop]===value&&!(prop==='gesture'&&plan[settings.slot].avatar);
+        side?.[prop]===value&&!(prop==='gesture'&&fixedMotion(plan[settings.slot].avatar));
       if(!match)selected.delete(item);
     }
     const cautions=el('cautions');
@@ -96,7 +96,7 @@ export function insideTeam(root,spec,{read,display,changed,busy,leave,source,rec
     for(const button of box().querySelectorAll('[data-ip-item]')){
       const item=group().items[Number(button.dataset.ipItem)];
       const applied=selected.has(item);
-      const fixed=item.prop==='gesture'&&!!plan[settings.slot].avatar;
+      const fixed=item.prop==='gesture'&&fixedMotion(plan[settings.slot].avatar);
       const first=item.slot==='talk'&&!settings.talk;
       button.disabled=applied||fixed||first;
       button.textContent=applied?'In this draft':first?'Try the set first':fixed?'Uses imported motion':'Try this';
@@ -111,7 +111,7 @@ export function insideTeam(root,spec,{read,display,changed,busy,leave,source,rec
     try{
       const prior=read();
       const next=structuredClone(prior);
-      const compatible=proposals.filter(item=>!item.issue&&!(item.prop==='gesture'&&plan[next.slot].avatar));
+      const compatible=proposals.filter(item=>!item.issue&&!(item.prop==='gesture'&&fixedMotion(plan[next.slot].avatar)));
       if(!compatible.length){message.textContent='These suggestions need different shots or a Studio performer.';return;}
       if(!next.talk&&compatible.some(i=>i.slot==='talk')){
         const keys=['name','greeting','choice','fallback','return'];

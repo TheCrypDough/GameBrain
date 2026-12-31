@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {StudioError,required} from '../studio-fields.mjs';
 import {artwork} from '../motion/artwork.mjs';
-import {stageSources} from './stage-glb.mjs';
+import {stageSources,movementFor} from './stage-glb.mjs';
 import {stageAudio} from './stage-audio.mjs';
 import {verifyLines,packLines} from './inside-line-audio.mjs';
 import {actorSettings,plateSettings,pieceSettings,sceneModels} from './stage.mjs';
@@ -77,6 +77,7 @@ async function mediaFor(store,p,record,spec,files,check,lines){
   const models=await stageSources(store.filmStage,p,files,plan);
   for(const [model,slots] of Map.groupBy([...models.keys()],key=>models.get(key))){
     check();
+    if(spec.settings)for(const key of slots)if(key!=='piece')movementFor(spec.plan[key].avatar,model);
     media.put(slots,'model/gltf-binary',await portableModel(model.bytes,media.remaining()));
   }
   return media;

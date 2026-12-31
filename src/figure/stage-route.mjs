@@ -17,7 +17,7 @@ import {buildInside,sceneMaterials,playRecord,saveRehearsal,creditedRehearsal} f
 import {firstPlay} from './inside-rules.mjs';
 import {fromPiece} from '../production/starters.mjs';
 import {stageStart} from './pitch.mjs';
-import {loadStageModel,stageSources} from './stage-glb.mjs';
+import {loadStageModel,stageSources,movementFor} from './stage-glb.mjs';
 import {artwork} from '../motion/artwork.mjs';
 import {voiceProviders} from '../voice-runner.mjs';
 import {StudioError} from '../studio-fields.mjs';
@@ -99,6 +99,13 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     if(table){settings.slot=table.slot;settings.talk=table.talk;}
     if(matching)settings.talk={...castChoices[0].words,gate:'none'};
     const source=sources(store,p,shots.boardFor(p,id)?.board);
+    for(const slot of ['a','b']){
+      const avatar=record.plan[slot].avatar;
+      if(avatar&&shots.hasControls(p,avatar.version)){
+        movementFor(avatar,await loadStageModel(shots,p,libraryFiles,avatar.version));
+        check();
+      }
+    }
     return page(response,tools.insidePage({base,url,record,source,pack,working,drafts:shots.rehearsals.list(p,id),
       team:team??buildTeam(creditedRehearsal(working)??previous),settings,castChoices,speaker,
       lines:team?.lines??working?.lines??previous?.lines,tableId:table?.id}));
@@ -214,9 +221,9 @@ export async function serveFilmStage([,p,take,id,inside],tools){
         store.library.gestureModel(p,query.get('gesture'));
       const model=await loadStageModel(shots,p,libraryFiles,item.version_id);
       check();
-      const frames=Math.round(model.firstSeconds*24);
-      if(model.count!==1||frames<48||frames>192)throw new StudioError('Choose a two to eight second performance.',409);
-      plan.a.avatar={...avatarFor(item.version_id),motion:1};
+      const frames=Math.round((model.controller?.greet.seconds??model.firstSeconds)*24);
+      if(!model.controller&&model.count!==1||frames<48||frames>192)throw new StudioError('Choose a two to eight second performance.',409);
+      plan.a.avatar={...avatarFor(item.version_id),motion:model.controller?.greet.action??1};
       plan.a.finish='hold';
       plan.shots=[{...shot('stage',frames),size:'room'}];
       panel='cast';

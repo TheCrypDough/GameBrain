@@ -138,10 +138,12 @@ function readScene(m,accessors){
 }
 
 function readClips(m,{accessors,slices},seen){
-  let keys=0,tracks=0,firstSeconds=0;
+  let keys=0,tracks=0;
+  const durations=[];
   const clips=list(m.animations??[],64);
   for(const [i,clip] of clips.entries()){
     clip.name='Action '+(i+1);
+    durations.push(0);
     list(clip.samplers,2048,1);
     for(const channel of list(clip.channels,2048,1)){
       const {node,path}=channel.target;
@@ -161,20 +163,45 @@ function readClips(m,{accessors,slices},seen){
         const t=data.readFloatLE((input.byteOffset??0)+j*step);
         check(t>=0&&t>last&&t<=3600);
         last=t;
-        if(!i&&t>firstSeconds)firstSeconds=t;
+        if(t>durations[i])durations[i]=t;
       }
     }
   }
-  return {count:clips.length,firstSeconds};
+  return durations;
 }
 
-export async function stageModel(bytes){
+// Only the deliberately pinned six-move player has this layout. Never
+// trust arbitrary animation labels or copy unreviewed model metadata.
+const controls=['still','walk','run','jump','greet','guard'];
+function playerStride(m){
+  check(m.animations?.length===controls.length&&controls.every((name,i)=>m.animations[i].name===name));
+  const steps=m.nodes.filter(n=>n.extras?.gamebrainStride!==undefined);
+  check(steps.length===1);
+  const stride=steps[0].extras.gamebrainStride;
+  check(Number.isFinite(stride)&&stride>=.04&&stride<=3);
+  return stride;
+}
+function playerClips(stride,durations){
+  return Object.fromEntries(controls.map((name,i)=>{
+    const seconds=durations[i],frames=Math.round(seconds*24);
+    check(frames>=3&&frames<=192&&Math.abs(seconds-frames/24)<.00001);
+    return [name,{action:i+1,seconds:frames/24,...name==='walk'&&{stride}}];
+  }));
+}
+
+export function movementFor(avatar,model){
+  const clips=model.controller;
+  if(clips)avatar.controls={...clips,walk:{...clips.walk,stride:clips.walk.stride*avatar.height/100}};
+}
+
+export async function stageModel(bytes,playable=false){
   try{
     check(bytes.length<=maxStageModel);
     const m=await readGlbDocument(bytes,bytes.length);
     // Keep one optional head marker as an index. Never send user-defined
     // rig names, project notes or clip labels through to the monitor.
     const head=m.nodes?.findIndex(n=>typeof n.name==='string'&&/(?:^|[.:_ -]|mixamorig)head$/iu.test(n.name));
+    const stride=playable?playerStride(m):null;
     clean(m);
     check((m.extensionsRequired??[]).every(key=>supported.includes(key)));
     m.extensionsUsed=(m.extensionsUsed??[]).filter(key=>supported.includes(key));
@@ -184,8 +211,9 @@ export async function stageModel(bytes){
     const buffers=readBuffers(m,bin);
     const seen=readScene(m,buffers.accessors);
     if(seen.has(head))m.nodes[head].name='AimPoint';
-    const clips=readClips(m,buffers,seen);
-    return {bytes:encodeGlbDocument(m,bin),...clips};
+    const durations=readClips(m,buffers,seen);
+    return {bytes:encodeGlbDocument(m,bin),count:durations.length,firstSeconds:durations[0]??0,
+      ...playable&&{controller:playerClips(stride,durations)}};
   }catch{throw problem();}
 }
 
@@ -204,7 +232,7 @@ export async function loadStageModel(stage,p,libraryFiles,version){
   if(!libraryFiles)throw new StudioError('Enable the project Library to use 3D models.',409);
   const source=stage.model(p,version),chunks=[];
   for await(const chunk of libraryFiles.archiveChunks(source))chunks.push(chunk);
-  const item=await stageModel(Buffer.concat(chunks));
+  const item=await stageModel(Buffer.concat(chunks),stage.hasControls?.(p,version));
   stage.model(p,version);
   return item;
 }

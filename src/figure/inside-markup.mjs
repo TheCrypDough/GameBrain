@@ -243,7 +243,8 @@ export function insideContent({base,url,record,source,settings,pack,working,draf
         </fieldset>
         ${conversationPanel(cast.length===2,base,!!settings.talk)}
         <p>Each mark leads to a reaction, then a shot or a run of shots. Choose End here to finish on the reaction.</p>
-        <p data-ip-animated hidden>Imported actors use their own motion when they move. Reaction choices apply to Studio performers.</p>
+        <p data-ip-animated hidden>Imported actors use their own motion when they move. To choose a reaction, use a Studio performer or a character pinned with all six moves.</p>
+        <p data-ip-moves hidden>This character walks to either mark. Choose Captured gesture, Guard or Jump as the response. Follow the reaction with a shot or end there.</p>
         ${sides.map(side=>branchEditor(settings,clock,e,side)).join('')}
         <p>Save choices keeps the words and direction in a small JSON file. Save a rehearsal to keep matching recordings in Studio. Use it again with a saved scene. Your original movie stays unchanged.</p>
         <p role="status" data-ip-info></p>

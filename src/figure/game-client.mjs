@@ -17,14 +17,21 @@ let tapDirection='',tapRemaining=0;
 const picker=root.querySelector('[data-gesture-menu] select');
 if(picker){
   const film=root.querySelector('[data-film-gesture]');
+  const moves=root.querySelector('[data-include-moves]');
   const showSelection=()=>{
     const option=picker.selectedOptions[0];
     const pending=picker.value!==(picker.querySelector('option[selected]')?.value??'');
     get('fit').textContent=(option?.dataset.fit||'Built-in move')+
       (pending?' · Use this action to update play and exports.':'');
-    if(film)film.disabled=pending;
+    if(film){
+      film.disabled=pending;
+      get('keep').textContent=moves.checked?
+        'Save every movement clip with this actor. In Film Stage, save the scene and choose Make it playable.':
+        'Save only the gesture on this actor. Film Stage opens a new shot.';
+    }
   };
   picker.onchange=showSelection;
+  if(moves)moves.onchange=showSelection;
   window.addEventListener('pageshow',showSelection);
 }
 let state=start(),stage,paused=matchMedia('(prefers-reduced-motion: reduce)').matches;

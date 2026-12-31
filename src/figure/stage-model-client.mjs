@@ -53,7 +53,10 @@ function binding({slot,selected,menu,motion,url,state,refresh}){
   let requested,ready,request=0,actions=[],failure=false;
   function options(piece){
     const clips=ready===piece.version?actions:[];
-    motion.replaceChildren(new Option('Rest pose','0'),...clips.map(({number,frames})=>new Option('Action '+number+' · '+frames+'f',String(number))));
+    const labels=menu.selectedOptions[0]?.hasAttribute('data-player-clips')&&clips.length===6?
+      ['Stand','Walk','Run','Jump','Captured gesture','Guard']:[];
+    motion.replaceChildren(new Option('Rest pose','0'),...clips.map(({number,frames})=>
+      new Option((labels[number-1]??'Action '+number)+' · '+frames+'f',String(number))));
     if(piece.motion>clips.length)motion.add(new Option('Action '+piece.motion,String(piece.motion)));
     motion.value=String(piece.motion);
     motion.disabled=!clips.length;

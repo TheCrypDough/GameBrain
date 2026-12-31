@@ -1,3 +1,4 @@
+import {briefLimit} from '../workspace/suggest.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {verifyLines} from './inside-line-audio.mjs';
@@ -8,8 +9,8 @@ function ensure(test,why='Reopen this scene from its crew discussion.',status=40
   if(!test)throw new StudioError(why,status);
 }
 const flat=v=>typeof v==='string'&&v.trim().replace(/\s+/gu,' ');
-export function cameraOrder(record,settings){
-  const shots=record.plan.shots.map(({view,size,track},i)=>track?(i+1)+' Blender':`${i+1} ${view.toUpperCase()} ${size}`);
+export function cameraOrder(record,settings,compact=false){
+  const shots=record.plan.shots.map(({view,size,track},i)=>track?(i+1)+' Blender':`${i+1} ${compact?view[0].toUpperCase():view.toUpperCase()} ${size}`);
   return `Control ${settings.slot.toUpperCase()} after frame ${settings.at}. Shots: ${shots.join(', ')}.`;
 }
 
@@ -36,7 +37,14 @@ export async function inviteInside(tools,p,record){
       return [field.id,key,line];
     });
   }
-  const brief=note+'\n'+cameraOrder(record,settings);
+  const avatar=record.plan[settings.slot].avatar;
+  const playable=avatar&&store.filmStage.hasControls(p,avatar.version);
+  let brief=note+'\n'+cameraOrder(record,settings)+(playable?
+    '\nWave triggers the creator’s recorded gesture. Its content is private. Guard and Jump use the player rig.':'');
+  // Twelve shots plus the full creator note still fit. Preserve every
+  // shot number and only shorten our own labels.
+  if(brief.length>briefLimit)brief=note+'\n'+cameraOrder(record,settings,true)+
+    '\nS = stage.'+(playable?' Wave = captured gesture.':'');
   const speaker=body.speaker===undefined?undefined:store.workflowOutputs.speaker(p,body.speaker,settings.talk??null).id;
   const lines=verifyLines(store,p,settings,body.lines);
   const seat={scene:record.id,take:record.take,settings,...(speaker&&{speaker}),...(lines&&{lines})};
@@ -126,7 +134,8 @@ export function castCredits(store,p,record,settings,receipt,source){
   const items=receipt.items.map(input=>{
     const item=group.items.find(row=>row.task===input?.task&&row.key===input?.key);
     ensure(item&&!item.issue&&matches(settings,item)&&
-      !(item.prop==='gesture'&&record.plan[settings.slot].avatar),'Only credit a matching proposal from this crew.');
+      !(item.prop==='gesture'&&record.plan[settings.slot].avatar&&
+        !store.filmStage.hasControls(p,record.plan[settings.slot].avatar.version)),'Only credit a matching proposal from this crew.');
     const control=[item.slot,item.prop].join('.');
     ensure(!seen.has(control));seen.add(control);
     const {task,key,title,role,held}=item;

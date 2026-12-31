@@ -85,7 +85,7 @@ async function blocking({scene,assets},save,model){
     const clips=Object.fromEntries(Object.keys(moves).map(motion=>[motion,timing({...figure,motion})]));
     if(avatar){
       const obj=await prop(slot,{...avatar,x,y:0,z:0,yaw:avatar.yaw+yaw,shadow:true,delay,repeat:finish==='loop'});
-      cast.push({...obj.info,slot,clips,mark:yaw,top:avatar.height/100});
+      cast.push({...obj.info,slot,clips:avatar.controls??clips,mark:yaw,top:avatar.height/100});
       players.push(obj);
     }else{
       const directed=plan.acting?.[slot]?.length;

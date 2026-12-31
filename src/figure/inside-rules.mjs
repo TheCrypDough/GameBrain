@@ -4,6 +4,7 @@ import {meetPartner,readTalk,steerTo} from './inside-talk.mjs';
 
 export const reactions={greet:'Wave',guard:'Guard',jump:'Jump'};
 export const sides=['left','right'];
+export const fixedMotion=avatar=>!!avatar&&!avatar.controls;
 export const spots=[[-2.42,1.09],[2.42,1.09]];
 export const radius=.49;
 const angle=d=>Math.atan2(Math.sin(d),Math.cos(d));
@@ -68,12 +69,13 @@ export function startWalk(play,figures,plan){
   const x=figures.length>1?(index?1:-1)*plan.gap/200:0;
   // Advance animation by distance, so a short performer takes more steps
   // to cross the set. Keep turns and dynamics independent of display rate.
-  const walk=timing({...figure,motion:'walk'}),still=timing({...figure,motion:'still'});
+  const controls=plan[play.slot].avatar?.controls;
+  const walk=controls?.walk??timing({...figure,motion:'walk'}),still=controls?.still??timing({...figure,motion:'still'});
   const other=index?'a':'b';
-  const chat=play.talk?meetPartner(play.talk,other,figures[1-index],-x,!!plan[other].avatar):null;
+  const chat=play.talk?meetPartner(play.talk,other,figures[1-index],-x,!!plan[other].avatar,plan[other].avatar?.controls):null;
   return {x,z:0,partner:figures.length>1?-x:null,chat,slot:play.slot,side:null,aim:null,chosen:null,
     time:0,phase:0,yaw:0,motion:'still',elapsed:0,done:false,figure,pace:Math.max(1.12,Math.min(3.1,walk.stride/walk.seconds)),
-    stride:walk.stride,rest:still.seconds,avatar:!!plan[play.slot].avatar};
+    stride:walk.stride,rest:still.seconds,controls,avatar:!!plan[play.slot].avatar};
 }
 
 export function confirmMark(walk,play){
@@ -82,7 +84,7 @@ export function confirmMark(walk,play){
   walk.aim=null;
   walk.motion=play[walk.side].gesture;
   walk.phase=0;
-  walk.duration=timing({...walk.figure,motion:walk.motion}).seconds;
+  walk.duration=walk.controls?.[walk.motion].seconds??timing({...walk.figure,motion:walk.motion}).seconds;
   return true;
 }
 

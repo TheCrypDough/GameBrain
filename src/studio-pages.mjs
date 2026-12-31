@@ -1615,7 +1615,7 @@ function stageUse(base,filename,id,project,size,tool){
     const extra=filename==='performance.glb'&&tool==='Bloodshot 0.1.1 · Performance'?
       `<a href="${base}/film-stage?performance=${e(id)}">Film the performance</a>
        · <a href="${base}/actors/practice/game?performance=${e(id)}">Play the gesture</a> · `:
-      filename==='gesture.glb'&&tool==='GameBrain · Gesture transfer'?
+      (filename==='gesture.glb'||filename==='gesture-player.glb')&&tool==='GameBrain · Gesture transfer'?
         `<a href="${base}/film-stage?gesture=${e(id)}">Film this gesture</a> · `:'';
     return `<p>${prefix}${extra}<a href="${base}/film-stage?character=${e(id)}">Cast in a scene</a>
       · <a href="${base}/film-stage?piece=${e(id)}">Use as set piece</a></p>`;

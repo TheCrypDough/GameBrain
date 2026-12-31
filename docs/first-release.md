@@ -3897,7 +3897,13 @@ From **Play the gesture**, choose **Pin & film this actor** to save the visible 
 
 **Film the performance** takes the full-body capture instead. Both actions start with one locked shot, rounded once to the nearest frame at 24 fps. The performer plays once and holds. Use **Camera → Frame → Room to move** to leave space above an extended hand and around the sides. Scrub the full move before cutting in. A step out of frame or a large prop can still need a wider shot.
 
-Choose **Save scene**. Render a movie or choose **Make it playable** to direct the next decision. The saved run in your game still uses its own controls.
+For a playable film, turn on **Include all six moves** before pinning. This saves a separate player model. **Model action** lets you direct Stand, Walk, Run, Jump, Captured gesture or Guard. The browser edition and Godot project include all six clips, even if only one was visible in the opening. Review them before distributing.
+
+Choose **Save scene → Make it playable**. End the introduction on a frame that makes sense if someone skips straight to the decision. Pick **Captured gesture** for one reaction and **Guard** or **Jump** for the other. Give each a different consequence. Try **Play** once and **Take control** once. At the handoff, movement sets the stride and each reaction has its own duration. A single-action model keeps its imported motion during play.
+
+**Direct with crew** can suggest the two reactions. On the six-move player the crew’s Wave means your recorded gesture. This note tells the crew which action is available. It contains no images, source filenames or joint data. The crew needs your description to understand the meaning of the gesture.
+
+For a standalone movie, leave the extra movements off and use **Render MP4** on the saved scene. The original character and capture remain available.
 
 #### Set up motion capture on the host
 
