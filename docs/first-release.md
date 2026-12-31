@@ -474,7 +474,7 @@ Click a cell or use **Preview row** and the slider to inspect a loop. **Sheet PN
 
 ### Play this actor
 
-From any saved take choose **Play this actor**. Move with WASD, arrow keys or a held direction button. The gold markers appear in the world and on the small map. Turn on **Run** or hold Shift. Space jumps, E waves and Q takes a guard stance. Hold a direction during a jump to travel while airborne. Pause to stop the action. Pick **Side view** for left and right movement or **Overhead** to see more of the course. Each view starts a new run.
+From any saved take choose **Play this actor**. Move with WASD, arrow keys or a held direction button. The gold markers appear in the world and on the small map. Turn on **Run** or hold Shift. Space jumps, E waves and Q takes a guard stance. You can [replace the wave with a captured gesture](#play-a-captured-gesture). Hold a direction during a jump to travel while airborne. Pause to stop the action. Pick **Side view** for left and right movement or **Overhead** to see more of the course. Each view starts a new run.
 
 Your take supplies the actor, expression, light, tempo and stride. To try another pace, open the performance and save a second version. **Six moves · GLB** keeps the exact appearance and generates stand, walk, run, jump, wave and guard clips on one rig. Their names are `still`, `walk`, `run`, `jump`, `greet` and `guard`. The game handles travel using the speeds beside the preview. This keeps the actor from walking twice as far when you move the player. The GLB contains no controller, course or camera. Use the original GLB in Performance Studio to export a single animation with its authored travel.
 
@@ -3882,6 +3882,14 @@ Open **Content Studio → Capture a performance**. Play the practice wave. Choos
 **Fit in 3D** sends the trace to your signed-in Studio host. Each observed pose carries 17 body points and may include two coarse directions for the head. The request also includes frame dimensions, timing and the selected fit. Treat this as private movement data. [Bloodshot Performance](https://github.com/anomalyco/bloodshot/blob/ff7732d4d40683674059ffa9d87e336167136947/scripts/performance/README.md) fits the movement locally. Try **Steady** for a planted signal, **Grounded** for a step or turn, and **Free** when the solver should skip floor estimation. The white rings and pixel gaps compare the fit to the detector. A small gap cannot prove either is correct. Check the video for switched limbs, hidden hands, sliding feet and turns.
 
 **Use this take.** Download the animated GLB and a motion-only BVH (Y up, centimetres) for compatible tools. The skeleton differs from SOMA. Pinning repeats the solve and checks that the actor matches the preview. It adds the GLB to the private project Library. **Open on Film Stage** selects the pinned actor and its first action in a new shot. The trace and source video are absent from the pin. Save the original separately if you want to trace it again.
+
+#### Play a captured gesture
+
+On the same page, choose **Play the gesture** after pinning. Tap **Gesture** or press E to perform it with the practice actor. Press it again to cancel. Try **Switch game actor** to compare two members of your cast. From a saved take you can also open **Play this actor → Action on E**, pick a recent pinned performance, then choose **Use this action**. Select **Original wave** to go back.
+
+The controller keeps the character planted. The captured torso, head and arms replace the wave at 24 fps. Use a wave, shrug or signal. Use the original full-body actor on Film Stage for steps and travelling moves. Changing the action leaves the saved performance and the source capture intact.
+
+**Six moves · GLB** and **Web & Godot kit** carry the selected action under the existing animation name `greet`. The kit keeps the motion and the character’s appearance. It omits the source recording, capture mannequin, trace, private titles and project IDs. Share only performances you have permission to distribute.
 
 #### Set up motion capture on the host
 

@@ -8,11 +8,14 @@ const figure=JSON.parse(root.dataset.actorGame);
 const spec=root.dataset.visitor&&JSON.parse(root.dataset.visitor);
 const get=key=>root.querySelector('[data-game-'+key+']');
 const all=key=>[...root.querySelectorAll('[data-game-'+key+']')];
-const clips=movement(figure);
+const signal=root.dataset.gesture?JSON.parse(root.dataset.gesture):null;
+const clips=movement(figure,signal);
 const screen=get('screen'),count=get('count'),info=get('state'),metres=get('metres');
 const map=get('map').getContext('2d');
 const keys=new Set(),pointers=new Map();
 let tapDirection='',tapRemaining=0;
+const picker=root.querySelector('[data-gesture-menu] select');
+if(picker)picker.onchange=()=>{get('fit').textContent=picker.selectedOptions[0]?.dataset.fit||'Built-in move';};
 let state=start(),stage,paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let sprint=figure.motion==='run',frame,last,dirty=true,failed=false;
 const codes={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowRight:'right',
@@ -86,7 +89,7 @@ function readout(){
   const status=visit&&conversation();
   const label=paused?'Paused':status?status:complete?'Course complete':`Gold markers · ${state.marked} / 5`;
   if(count.textContent!==label)count.textContent=label;
-  const action=moves[state.motion][0]+(state.blocked?' · Blocked':'');
+  const action=(signal&&state.motion==='greet'?'Gesture':moves[state.motion][0])+(state.blocked?' · Blocked':'');
   if(info.textContent!==action){
     info.textContent=action;
     for(const li of root.querySelectorAll('[data-move-row]'))li.toggleAttribute('data-on',state.motion===li.dataset.moveRow);
@@ -163,6 +166,9 @@ get('pause').onclick=()=>{
   else{paused=true;clear();redraw();}
 };
 function perform(verb){
+  if(signal&&verb==='greet'&&state.motion==='greet'){
+    state.motion='still';state.phase=0;return;
+  }
   if(gesture(state,verb)&&visit)move(moves[verb][0],visit.status().text);
 }
 get('reset').onclick=()=>{
@@ -232,5 +238,5 @@ screen.addEventListener('webglcontextlost',problem);
 pad();
 try{
   const {playStage}=await import('./game-scene.mjs');
-  stage=playStage(screen,figure,spec);redraw();
+  stage=playStage(screen,figure,spec,signal);redraw();
 }catch{problem();}

@@ -1,4 +1,4 @@
-export function poseDesk(e,project,detector,host,library){
+export function poseDesk(e,project,detector,host,library,performances){
   const base='/studio/projects/'+project.id;
   return `<article class="gmp" data-pose-desk data-fit="${Number(host)}">
     <header class="gmp-top">
@@ -97,9 +97,17 @@ export function poseDesk(e,project,detector,host,library){
             <button type="button" class="action" data-save>Pin actor to project</button>
             <div class="gmp-row" data-links hidden>
               <a class="action" data-film>Open on Film Stage</a>
-              <a data-asset>Library</a>
+              <a data-game>Play the gesture</a><a data-asset>Library</a>
             </div>`:''}
         </section>
+        ${performances.length?`<details data-pinned><summary>Recent pinned performances</summary>
+          ${performances.map(move=>`<section>
+            <strong>${e(move.title)}</strong><p>${e(move.label)}</p>
+            <div class="gmp-row">
+              <a href="${base}/film-stage?performance=${e(move.version_id)}">Film Stage</a>
+              <a href="${base}/actors/practice/game?performance=${e(move.version_id)}">Play gesture</a>
+            </div>
+          </section>`).join('')}</details>`:''}
         <details><summary>Privacy and capture tips</summary>
           <p>Tracing happens in this browser. Fit in 3D sends body points, head direction and timing to the signed-in Studio host. The video, sound and filename stay on this device.</p>
           <p>Pinning repeats the fit, checks that it matches the preview and saves an animated GLB. Download the BVH separately for a compatible rig. It uses centimetres and Y up.</p>

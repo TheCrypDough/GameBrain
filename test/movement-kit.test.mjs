@@ -13,29 +13,68 @@ import yauzl from 'yauzl';
 import {openStudio} from '../src/studio-store.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {defaultFigure} from '../src/figure/recipe.mjs';
+import {motionTools} from '../src/bloodshot/direct.mjs';
+import {wave} from '../src/bloodshot/pose-take.mjs';
+import {createLibraryFiles} from '../src/library-files.mjs';
+import {capturedGesture,retargetGesture} from '../src/figure/retarget.mjs';
+import {previewSettings} from './fixtures/bloodshot.mjs';
 import {movementProfile} from '../src/figure/game-kit.mjs';
 
 const godot=process.env.GAMEBRAIN_TEST_GODOT;
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
 
-test('a private actor produces a self-contained movement kit with the same stride and no project identifiers',
-  {timeout:110000},async t=>{
+test('the gesture reader refuses non-solver bytes',async()=>{
+  await assert.rejects(retargetGesture(Buffer.from('not an animation')),/pinned actor/u);
+});
+
+for(const capture of [false,true])test(capture?'a pinned performance replaces the wave only on the requested export':
+  'a private actor produces a self-contained movement kit with the same stride and no project identifiers',
+  {skip:capture&&!previewSettings.executable,timeout:110000},async t=>{
   const s=openStudio(':memory:');
   const key=randomUUID();
   const project=()=>s.createProject({title:'Private project',creator:'Studio',description:'Private context',media:'film'});
   const p=project(),q=project();
   const data={...defaultFigure,body:'compact',power:115,tempo:140,travel:true,motion:'run',name:'Secret </script><i>private'};
   const take=s.actors.save(p,{id:randomUUID(),data,design:null,previous:null,workflow:null});
-  const server=createStudioServer({store:s,accessKey:key,missionDispatch:false}).listen(0,'127.0.0.1');
+  const home=await mkdtemp(join(tmpdir(),'gb-gesture-'));
+  t.after(()=>rm(home,{recursive:true,force:true,maxRetries:3}));
+  const libraryFiles=createLibraryFiles({storageDirectory:join(home,'assets')});
+  const server=createStudioServer({store:s,accessKey:key,missionDispatch:false,libraryFiles,
+    ...capture&&motionTools({libraryFiles,scratchRoot:join(home,'scratch'),...previewSettings})}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(()=>{server.closeAllConnections();server.close();s.close();});
   const origin='http://127.0.0.1:'+server.address().port;
-  const url=origin+'/studio/projects/'+p+'/actors/'+take.id+'/game/moves.zip';
+  let url=origin+'/studio/projects/'+p+'/actors/'+take.id+'/game/moves.zip';
   assert.equal((await fetch(url,{redirect:'manual'})).status,303);
   const login=await fetch(origin+'/studio/sign-in',{redirect:'manual',method:'POST',headers:{origin},body:new URLSearchParams({key})});
   const headers={cookie:login.headers.get('set-cookie').split(';')[0]};
   assert.equal((await fetch(url.replace(p,q),{headers})).status,404);
   assert.equal((await fetch(url+'?name=Secret',{headers})).status,400);
+  let gesture,version;
+  if(capture){
+    const post=async fields=>{
+      const res=await fetch(origin+'/studio/projects/'+p+'/content/motion/perform',{method:'POST',headers:{...headers,origin},
+        body:new URLSearchParams({take:JSON.stringify(wave()),style:'steady',...fields})});
+      assert.ok(res.ok,String(res.status));
+      return res.json();
+    };
+    const fit=await post({});
+    version=(await post({keep:fit.digest,title:'Private gesture'})).versionId;
+    ({gesture}=await capturedGesture(s,p,version,libraryFiles,()=>{}));
+    assert.equal(gesture.frames,72);
+    assert.equal(gesture.rows.length,73);
+    const range=url.replace('/moves.zip','');
+    url+='?performance='+version;
+    const practice=url.replace(take.id,'practice').replace('/moves.zip','');
+    const page=await(await fetch(practice,{headers})).text();
+    assert.match(page,/Play your gesture/u);
+    assert.ok(page.includes(range.slice(origin.length)+'?performance='+version));
+    assert.equal((await fetch(practice.replace(p,q),{headers})).status,409);
+    assert.equal((await fetch(url+'&performance='+version,{headers})).status,400);
+    const original=await(await fetch(range,{headers})).text();
+    assert.match(original,/Private gesture/u);
+    assert.doesNotMatch(original,/data-gesture="/u);
+  }
   const response=await fetch(url,{headers});
   assert.equal(response.headers.get('content-type'),'application/zip');
   const zip=await yauzl.fromBufferPromise(Buffer.from(await response.arrayBuffer()),{strictFileNames:true});
@@ -49,7 +88,7 @@ test('a private actor produces a self-contained movement kit with the same strid
       const name=entry.fileName;
       assert.ok(names.includes(name)&&!files.has(name));
       const bytes=await buffer(await promisify(zip.openReadStream.bind(zip))(entry));
-      for(const secret of [key,p,take.id,take.performance,'Private project','Private context','Secret </script>',process.cwd()]){
+      for(const secret of [key,p,take.id,take.performance,...capture?[version,'Private gesture']:[],'Private project','Private context','Secret </script>',process.cwd()]){
         assert.equal(bytes.includes(Buffer.from(secret)),false,name);
       }
       files.set(name,bytes);
@@ -59,7 +98,14 @@ test('a private actor produces a self-contained movement kit with the same strid
   }finally{zip.close();}
   assert.equal(files.size,names.length);
   const profile=JSON.parse(files.get('godot/movement.json'));
-  assert.deepEqual(profile,movementProfile(data));
+  assert.deepEqual(profile,movementProfile(data,gesture));
+  if(capture){
+    assert.equal(profile.clips.greet.captured,true);
+    assert.equal(profile.clips.greet.seconds,3);
+    s.library.unpin(p,version);
+    assert.equal((await fetch(url,{headers})).status,409);
+    assert.equal((await fetch(url.replace('moves.zip','moves.glb'),{headers})).status,409);
+  }
   assert.deepEqual(Object.keys(profile.clips),['still','walk','run','jump','greet','guard']);
   assert.equal(files.get('godot/Player.glb').toString('utf8',0,4),'glTF');
   const page=files.get('index.html').toString('utf8');
@@ -82,6 +128,12 @@ test('a private actor produces a self-contained movement kit with the same strid
       const el=k=>tab.locator('[data-game-'+k+']');
       await el('count').filter({hasText:'Gold'}).waitFor();
       assert.ok((await el('screen').boundingBox()).height>200);
+      if(capture){
+        await el('act="greet"').tap();
+        await el('state').filter({hasText:'Gesture'}).waitFor();
+        await el('act="greet"').tap();
+        await el('state').filter({hasText:'Stand'}).waitFor();
+      }
       await el('view="lane"').tap();
       await el('screen').focus();
       await tab.keyboard.down('ArrowLeft');
@@ -133,6 +185,13 @@ func play() -> void:
     for i in 6:
         actor.advance(Vector2.ZERO, false, 0.1)
     assert(start.distance_to(hand.global_position) > 0.15)
+    if actor.clips.greet.get("captured", false):
+        assert(abs(actor.clips.greet.seconds - 3.0) < 0.00001)
+        for i in 8:
+            actor.advance(Vector2.ZERO, false, 0.1)
+        var other = actor.find_child("Hand_R", true, false)
+        assert(hand.global_position.y > other.global_position.y + 0.45)
+        assert(actor.gesture("greet") and actor.motion == "still")
     room.change_view(0)
     assert(actor.gesture("jump"))
     for i in 20:

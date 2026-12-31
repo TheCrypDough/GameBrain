@@ -5,7 +5,7 @@ import {lighting} from './viewer.mjs';
 import {garden} from './game-garden.mjs';
 import {moves} from './recipe.mjs';
 
-export function playStage(canvas,figure,visitor){
+export function playStage(canvas,figure,visitor,gesture=null){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false});
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.12;
@@ -24,7 +24,7 @@ export function playStage(canvas,figure,visitor){
   rim.position.set(3,3,-4.4);
   scene.add(new T.HemisphereLight(sky,earth,ambient),sun,rim);
   const update=garden(scene);
-  function performer(figure){
+  function performer(figure,signal=null){
     const rig=buildActor(T,figure);
     rig.base.traverse(node=>{if(node.isMesh){node.castShadow=true;node.receiveShadow=true;}});
     const player=new T.Group();player.add(rig.base);scene.add(player);
@@ -36,7 +36,7 @@ export function playStage(canvas,figure,visitor){
     contact.rotation.x=-Math.PI/2;contact.position.y=.017;player.add(contact);
     const mixer=new T.AnimationMixer(rig.base),actions=new Map();
     for(const motion of Object.keys(moves)){
-      const clip=action(T,rig,{...figure,motion,travel:false});
+      const clip=action(T,rig,{...figure,motion,travel:false},signal);
       const target=mixer.clipAction(clip);
       target.paused=true;
       actions.set(motion,target);
@@ -62,7 +62,7 @@ export function playStage(canvas,figure,visitor){
     }
     return {animate,close:()=>mixer.stopAllAction()};
   }
-  const hero=performer(figure),npc=visitor&&performer(visitor.figure);
+  const hero=performer(figure,gesture),npc=visitor&&performer(visitor.figure);
   let time=0;
   function draw(state,dt,guest){
     const ratio=Math.min(1.6,devicePixelRatio);

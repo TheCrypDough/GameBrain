@@ -1339,7 +1339,7 @@ export function encounterPage(view){
 }
 
 export function actorGamePage(view){
-  return layout(view.visitor?'Meet the character':'Play this actor',actorGameContent(view,e),'studio');
+  return layout(view.visitor?'Meet the character':view.gesture?'Play your gesture':'Play this actor',actorGameContent(view,e),'studio');
 }
 
 export function stageCrewPage(view){
@@ -6900,8 +6900,8 @@ export function geniePlaythroughPage(project, ready, playthroughs, { ready: prev
       </li>`).join('')}</ul>` : '<p class="empty">No generated previews yet.</p>'}</section></div>`, 'studio');
 }
 
-export function capturePerformancePage(project,detector,host,library){
-  return layout('Capture a performance',poseDesk(e,project,detector,host,library),'studio');
+export function capturePerformancePage(project,detector,host,library,performances=[]){
+  return layout('Capture a performance',poseDesk(e,project,detector,host,library,performances),'studio');
 }
 
 export function somaMotionPage(project, ready, motions) {
