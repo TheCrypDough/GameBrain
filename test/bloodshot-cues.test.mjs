@@ -6,6 +6,7 @@ import {cueReading,listeningPlan,proposedListen} from '../src/bloodshot/listenin
 import {detailExercise,detailTeam} from '../src/bloodshot/detail-review.mjs';
 import {correctPath} from '../src/bloodshot/detail-path.mjs';
 import {specialistMessageLimit} from '../src/specialist-conversations.mjs';
+import {encodedLevels} from '../src/bloodshot/balance.mjs';
 import {previewFrames} from '../src/bloodshot/preview.mjs';
 
 test('sound keys cover only the requested frame range and carry no input or CLI payload',async()=>{
@@ -128,4 +129,16 @@ test('listening tests use the saved cut, protect the pins and leave previous cho
   assert.equal(correctPath(track.points,extra,record.span).audition(21,[34,59]),undefined);
   const old=listeningPlan({...record,track:{...track,cueReading:undefined}});
   assert.deepEqual(Object.keys(old.compare),['mute']);
+});
+
+test('encoded loudness strips filenames, distinguishes silence and ignores the processed levels',async()=>{
+  const value=report=>encodedLevels(async args=>{
+    assert.equal(args[4],'review.mp4');
+    return 'Input #0, private-path\n[Parsed_loudnorm_0 @ ffff] \r\n'+JSON.stringify(report)+'\r\n[out#0/null @ ff] video 0\n';
+  });
+  assert.deepEqual(await value({input_tp:'-1.32',input_i:'-23.41',output_i:'-11',output_tp:'0'}),
+    {lufs:-23.4,peak:-1.3});
+  assert.deepEqual(await value({input_tp:'-inf',input_i:'-inf'}),{lufs:null,peak:null});
+  assert.equal(await value({input_i:'-28',input_tp:'hello'}),undefined);
+  assert.equal(await encodedLevels(async()=>{throw Error('Meter unavailable');}),undefined);
 });

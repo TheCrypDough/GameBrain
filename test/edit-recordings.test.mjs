@@ -1661,6 +1661,12 @@ test('a private Bloodshot recording keeps a camera switch, detached speech, mute
     assert.ok(project.clips.slice(0,4).every(c=>c.audio===false));
     assert.ok(project.clips.slice(4).every(c=>c.video===false));
     assert.equal(project.clips.at(-1).gain_db,-6.021);
+    const mixPack='export';
+    const balanced=await openZip(await send(route,{...form,mixPack,balance:'voice=3,bed=-4'}));
+    assert.equal(balanced.project.clips.at(-1).gain_db,-10.021);
+    assert.ok(balanced.project.clips.filter(c=>c.track===2).every(c=>c.gain_db===1.062));
+    assert.deepEqual(balanced.project.clips.slice(0,4),project.clips.slice(0,4));
+    assert.equal((await send(route,{...form,mixPack,sound:'mix',balance:'voice=3'})).status,400);
     assert.deepEqual(project.clips[3].rect,[830,456,426,240]);
     assert.equal(project.clips[0].src,project.clips[3].src);
     assert.equal(Object.keys(project.media).length,4);
@@ -1756,7 +1762,7 @@ test('native recording preview uses the saved screen change and current sound ch
     assert.equal(clip.frames,12);
     assert.equal(clip.path[0][2],'pin');
     assert.equal(ctx.store.library.playable.list(film)[0].origin.id,id);
-    await by('[data-watch] summary').tap();
+    await by('[data-watch] > summary').tap();
     await by('[data-ed-bloodshot] [name=sound]').selectOption('mix');
     assert.ok(await by('[data-bq-review]').isHidden());
     await by('[data-watch-first]').fill('16');
@@ -1767,6 +1773,16 @@ test('native recording preview uses the saved screen change and current sound ch
     await ui.waitForFunction(()=>document.querySelector('[data-watch-video]').readyState>=2);
     await fit();
     await by('[data-watch-map]').waitFor();
+    const mix=by('[data-watch-mixer]');
+    await mix.locator('summary').tap();
+    assert.equal(await mix.locator('input').count(),1);
+    await mix.locator('input').press('ArrowLeft');
+    await by('[data-watch-try-levels]').tap();
+    await by('[data-watch-ab]').waitFor();
+    assert.match(await by('[data-watch-readout]').innerText(),/Recording mix -1 dB/u);
+    await by('[data-watch-original]').tap();
+    await ui.waitForFunction(()=>document.querySelector('[data-watch-video]').readyState>=2);
+    await fit();
     await by('[data-watch-later]').tap();
     await by('[data-watch-move]').tap();
     assert.equal(await by('.ed-players figure:last-child video').evaluate(v=>Math.floor(v.currentTime*24)),17);

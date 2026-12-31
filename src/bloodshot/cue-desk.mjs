@@ -140,7 +140,7 @@ export function cueDesk(get,video,fps,goToFrame,form){
     replay=null;
     choice.choose(here);
   };
-  function load(headers,window,movie,body){
+  function load(headers,window,movie,body,restore=[]){
     const header=headers.get('X-GameBrain-Envelope');
     clear();
     start=window.start;
@@ -159,8 +159,9 @@ export function cueDesk(get,video,fps,goToFrame,form){
       'Jump to a sharp rise. Check it by ear before marking a cut, effect or action.':
       'No sharp rise here. Scrub to choose a frame by ear.';
     get('rises').replaceChildren(...rises.map(i=>button(i,'')));
+    for(const [i,value] of restore)marks.set(i,value);
     here=0;
     refresh();
   }
-  return {load,clear,quiet:choice.quiet};
+  return {load,clear,quiet:choice.quiet,markers:()=>[...marks]};
 }

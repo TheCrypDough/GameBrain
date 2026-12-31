@@ -118,6 +118,7 @@ export function assembleCut(recipe,rate,sources,captions,marker){
     ...plan.timeline.map(row=>'* '+row.id+' · '+stamp(row.startMs)+' to '+stamp(row.endMs))];
   const documents={'cut.json':json(project),'Read me.md':guide(plan,shots,{sound:audio.length>0,captions,extra}),
     ...captionFiles(captions)};
-  return {project,documents,files:[...sources.values()].map(({path,version})=>({path,version})),
+  const audible=[...sources.values()].filter(f=>f.hasAudio).map(f=>f.key);
+  return {project,documents,audible,files:[...sources.values()].map(({path,version})=>({path,version})),
     filename:'gamebrain-bloodshot-'+rate+'fps.zip',timestamp:new Date().toISOString()};
 }

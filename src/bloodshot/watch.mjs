@@ -1,3 +1,4 @@
+import {balanceDesk} from './balance-desk.mjs';
 import {cueDesk} from './cue-desk.mjs';
 
 // The preview belongs to the saved version and track choice shown next to
@@ -9,6 +10,7 @@ export function watchPreview(panel,{stop,playhead,goToFrame}){
   const first=get('first'),length=get('length'),video=get('video'),download=get('download');
   const fps=Number(panel.dataset.fps),total=Number(panel.dataset.total);
   const cues=cueDesk(get,video,fps,goToFrame,form);
+  const balance=balanceDesk(get,form,video,cues,stop);
   let job,url;
   function range(){
     const start=first.valueAsNumber;
@@ -18,6 +20,8 @@ export function watchPreview(panel,{stop,playhead,goToFrame}){
   }
   function reset(){
     if(mix)mix.checked=form.elements.audio.checked;
+    balance.clear();
+    download.textContent='Save preview MP4';
     cues.clear();
     job?.abort();
     job=null;
@@ -86,7 +90,10 @@ export function watchPreview(panel,{stop,playhead,goToFrame}){
       video.src=download.href=url=URL.createObjectURL(movie);
       download.download='bloodshot-f'+window.start+'-f'+(window.end-1)+'.mp4';
       get('player').hidden=false;
-      if(body.has('cues'))cues.load(response.headers,window,movie,body);
+      if(body.has('cues')){
+        cues.load(response.headers,window,movie,body);
+        balance.load(response.headers,window,movie,body,url);
+      }
       get('status').textContent='Preview ready. Check the join and sound.';
       video.focus({preventScroll:true});
       video.scrollIntoView({block:'nearest'});
