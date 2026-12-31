@@ -1,7 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError,required} from '../studio-fields.mjs';
 import {discussionFor} from '../story-lab/scene-discussion.mjs';
-import {editClock} from '../joins/timing.mjs';
 import {verifyCaptions} from '../captions.mjs';
 import {reviewQuestions} from '../review-questions.mjs';
 import {purposes,alternates} from './recut-options.mjs';
@@ -42,11 +41,8 @@ export function recutStore(db,write,{read,copyTimeline,maxSourceBytes,maxDuratio
       ensure(token===null&&Object.hasOwn(purposes,aim));
       ensure(fps===undefined||['24','30'].includes(fps),'Choose 24 or 30 fps.');
       const current=from===undefined?read(p,id):trial(p,id,from);
-      const {stamp,data,savedRate}=current;
-      // Raw imports may not carry a Studio render rate. Prefer an exact
-      // edit grid when only 24 fits. Do not infer the camera frame rate.
-      const rate=fps??(from?current.rate:savedRate)??(
-        editClock(data.clips,24).exact&&!editClock(data.clips,30).exact?24:30);
+      const {stamp,data}=current;
+      const rate=fps??current.rate;
       const count=data.clips.length-(aim==='control'?1:0);
       ensure(shot===undefined||/^(?:[1-9]|[12][0-9]|3[0-2])$/u.test(shot)&&+shot<=data.clips.length);
       const focus=Math.min((shot??2)-1,count-1);

@@ -1,6 +1,7 @@
 import { StudioError } from '../studio-fields.mjs';
 import { timestamp, subRip, webVtt } from '../workspace/caption-text.mjs';
 import { editClock } from '../joins/timing.mjs';
+import {clockInstructions} from './clock-copy.mjs';
 
 // Bloodshot v0.1.1 project v1. Time is measured in project frames. One
 // placement can reuse a source without sharing any of its trim controls.
@@ -8,6 +9,18 @@ const extension={'video/mp4':'mp4','video/webm':'webm','audio/mpeg':'mp3','audio
 export const numbered=(kind,n)=>kind+String(n+1).padStart(2,'0');
 export const gainDb=ratio=>Math.round(20000*Math.log10(ratio))/1000;
 const need=(ok,message)=>{if(!ok)throw new StudioError(message,409);};
+
+// The MP4 edit list can report e.g. 4.708008 seconds for 113 pictures
+// at 24 fps. Trust that last picture only when the stream count, rate
+// and millisecond endpoint all agree. Keep audio and conversions strict.
+export function sourceFrames(stream,seconds,fps){
+  const count=stream.frameCount;
+  const [n,d]=(stream.frameRate??'').split('/').map(Number);
+  if(stream.type==='video'&&Number.isSafeInteger(count)&&count>0&&n/d===fps&&
+    Math.abs(seconds-count/fps)<=.00050051&&Math.round(seconds*1000)===Math.round(count*1000/fps))
+    return count;
+  return Math.floor((seconds+.00000051)*fps);
+}
 
 export function sourceList(items){
   const sources=new Map();
@@ -77,7 +90,7 @@ export function captionFiles(captions){
   return captions?.cues?.length?{'captions.srt':subRip(captions),'captions.vtt':webVtt(captions)}:{};
 }
 
-export function guide({rate,frames},marks,{captions=false,sound=false,extra=[],recording=false}={}){
+export function guide({rate,frames},marks,{captions=false,sound=false,extra=[],recording=false,files=[]}={}){
   return [
     '# Edit the cut in Bloodshot','',
     'This private folder includes the full original files, unused portions, embedded sound and any embedded metadata. Check permission and credits before sending any material to someone else.',
@@ -85,6 +98,7 @@ export function guide({rate,frames},marks,{captions=false,sound=false,extra=[],r
     'The project uses '+frames+' frames at '+rate+' fps. Frame 0 is the start. Each duration ends just before the next frame.',
     'Inspect at least one cut, then watch the full render at speed. Check every entrance, hold, crop and sync point.',
     'A marker identifies a placement, even when the same media appears twice.','',
+    ...clockInstructions(files),
     '## With the official Bloodshot CLI','',
     'Built for the project v1 format of Bloodshot 0.1.1. Confirm the format before changing versions.',
     'Use FFmpeg 8 or newer on the rendering PATH. An older ffmpeg can report that the scale filter has no reset_sar option.',
@@ -116,9 +130,13 @@ export function assembleCut(recipe,rate,sources,captions,marker){
   const extra=[plan.exact?'Trims use the original frame grid.':
     'Some trims fall between frames. Studio rounded cumulative cut boundaries. Original millisecond trims follow.','',
     ...plan.timeline.map(row=>'* '+row.id+' · '+stamp(row.startMs)+' to '+stamp(row.endMs))];
-  const documents={'cut.json':json(project),'Read me.md':guide(plan,shots,{sound:audio.length>0,captions,extra}),
+  const files=[...sources.values()].map(({key,path,version,clock,frames})=>{
+    const last=clock&&shots.some(shot=>shot.src===key&&shot.in+shot.duration===frames);
+    return {path,version,...(last?{clock}:{})};
+  });
+  const documents={'cut.json':json(project),'Read me.md':guide(plan,shots,{sound:audio.length>0,captions,extra,files}),
     ...captionFiles(captions)};
   const audible=[...sources.values()].filter(f=>f.hasAudio).map(f=>f.key);
-  return {project,documents,audible,files:[...sources.values()].map(({path,version})=>({path,version})),
+  return {project,documents,audible,files,
     filename:'gamebrain-bloodshot-'+rate+'fps.zip',timestamp:new Date().toISOString()};
 }
