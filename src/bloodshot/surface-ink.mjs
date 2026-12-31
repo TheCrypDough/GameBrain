@@ -1,3 +1,5 @@
+import {protectPixels} from './foreground.mjs';
+
 // Shared by the editor and local output. The Bloodshot grid is expressed
 // in pixel centers. Each cell splits from top left to bottom right.
 export function surfaceBounds(vertices,width,height){
@@ -26,9 +28,10 @@ export function surfaceTriangles(vertices,art,options,visit){
 
 // Interpolate in material coordinates. Transparent pixels show the plate.
 // A visited bit gives the shared diagonal exactly one coat of ink.
-export function printInk(pixels,{x,y,w,h},vertices,art,options,mask){
+export function printInk(pixels,{x,y,w,h},vertices,art,options,mask,cover){
   if(!vertices||!options.opacity)return;
   const touched=new Uint8Array(w*h);
+  protectPixels(touched,{x,y,w,h},cover);
   let painted=false;
   const {data,width,height}=art;
   const opacity=options.opacity/25500,shade=options.shade/100;
@@ -66,14 +69,14 @@ export function printInk(pixels,{x,y,w,h},vertices,art,options,mask){
 }
 
 // A lost grid leaves the clean plate in place in both preview and export.
-export function paintPrint(brush,points,texture,options,hit){
+export function paintPrint(brush,points,texture,options,hit,cover){
   const {width,height}=brush.canvas;
   const patch=surfaceBounds(points,width,height);
   if(!patch)return false;
   const {x,y,w,h}=patch;
   const pixels=brush.getImageData(x,y,w,h);
   const mask=hit?new Uint8Array(Math.ceil(w*h/8)):null;
-  if(!printInk(pixels.data,patch,points,texture,options,mask))return false;
+  if(!printInk(pixels.data,patch,points,texture,options,mask,cover))return false;
   if(mask?.some(Boolean)){
     // One bit per rendered pixel in the tracked bounds. Only this hit
     // area and the finished movie leave the editor in a playable file.

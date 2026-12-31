@@ -3,6 +3,7 @@
 import {Input,BlobSource,BufferSource,MP4,Output,BufferTarget,Mp4OutputFormat,
   Conversion,canEncodeVideo,QUALITY_HIGH} from '../look/mediabunny.min.mjs';
 import {paintPrint} from './surface-ink.mjs';
+import {foregroundAt} from './foreground.mjs';
 
 const limit=64*1024*1024;
 class PrintIssue extends Error {}
@@ -45,7 +46,8 @@ async function write(input,{mesh,texture,options,fps}){
         need(count<frames.length&&Math.abs(sample.timestamp*fps-count)<.05,
           'The picture no longer matches this track. Try a new selection.');
         sample.draw(ctx,0,0,width,height);
-        if(paintPrint(ctx,frames[count].vertices,texture,options,hit=>{hits[count]=hit;}))printed++;
+        const cover=foregroundAt(options.foreground,count);
+        if(paintPrint(ctx,frames[count].vertices,texture,options,hit=>{hits[count]=hit;},cover))printed++;
         count++;
         if(count===1||count%4===0||count===frames.length)postMessage({count});
         return canvas;
@@ -54,7 +56,7 @@ async function write(input,{mesh,texture,options,fps}){
   need(conversion.isValid&&conversion.utilizedTracks.includes(video)&&(!audio||conversion.utilizedTracks.includes(audio)),
     'This browser could not prepare all the tracks. Try another browser or select a silent clip.');
   await conversion.execute();
-  need(printed,'No print was visible. Check the placement, opacity and PNG transparency.');
+  need(printed,'No print was visible. Check the foreground, opacity and PNG transparency.');
   const buffer=target.buffer;
   need(count===frames.length&&buffer?.byteLength&&buffer.byteLength<=limit,'The movie is incomplete. Try a shorter section.');
   await verify(buffer,width,height,fps,count,audio?await audio.computeDuration():null);

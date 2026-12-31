@@ -1,5 +1,6 @@
 import {localArchive} from './local-archive.mjs';
 import {inkTransform} from './surface-ink.mjs';
+import {attachForeground} from './foreground.mjs';
 
 const json=value=>JSON.stringify(value,null,2)+'\n';
 const names={found:'answer',missed:'pass'};
@@ -37,12 +38,14 @@ export function cutFile(state,editable,outcome){
     clips.push({id:'ending',src:what,track:0,at:frames,in:0,duration:state.endings[outcome].frames,fit:'contain'});
     markers.result={clip:'ending',edge:'start',offset:0};
   }
-  return {version:1,rate:String(fps),size:[width,height],media,markers,clips};
+  const project={version:1,rate:String(fps),size:[width,height],media,markers,clips};
+  if(editable)attachForeground(project,state.foreground);
+  return project;
 }
 
 function instructions(state){
   return [
-    'GameBrain · Editable print v1','',
+    'GameBrain · Editable print '+(state.foreground?'v2':'v1'),'',
     'Private source package. It contains the unprinted shot, artwork, text, any attached endings and their chosen audio.',
     'Keep this original ZIP intact. In GameBrain open Content Studio → Edit and release → Open print ZIP.',
     'To send just the playable result, make a printed MP4, choose Make the print playable and download the playable HTML.','',
@@ -50,6 +53,7 @@ function instructions(state){
     'The opening starts at frame 0 in this folder. It began at f'+state.first+' of the selected source at '+state.fps+' fps.',
     'layers.json pairs the clean MP4 with art.png and surface.json. Replace the square PNG to change the design.',
     'The track hides the mark during loss. The PNG keeps your position and scale. Opacity is on the clip.',
+    ...(state.foreground?['The inverted alpha matte keeps the foreground clear between its first and last keys. Edit its shape in Studio or edit the path in layers.json.']:[]),
     'The native layer has no GameBrain light response. Its renderer may need macOS and Metal.','',
     '    bloodshot project validate layers.json',
     '    bloodshot project inspect layers.json --at f'+(state.mark-state.first),'',
@@ -65,11 +69,15 @@ function instructions(state){
   ].join('\n');
 }
 
-export async function printArchive({track,clip,art,texture,settings,words,shots,printed},signal,progress){
+export async function printArchive({track,clip,art,texture,settings,words,shots,printed,foreground},signal,progress){
   const {mesh,first,fps,frames,mark,roi}=track;
   const {width,height}=mesh;
   const state={format:'gamebrain-print/1',first,fps,frames,mark,roi,width,height,settings,artwork:art,
     words,printed:!!printed,endings:{}};
+  if(foreground?.length){
+    state.format='gamebrain-print/2';
+    state.foreground=foreground;
+  }
   const files={'plate.mp4':clip,'surface.json':JSON.stringify(mesh),'art.png':await artwork(texture,settings)};
   signal.throwIfAborted();
   if(art==='local'){

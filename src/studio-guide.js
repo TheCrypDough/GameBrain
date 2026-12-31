@@ -622,10 +622,18 @@
       ['Keep the consequence', 'With an ending attached, try Skip ending. Check that the words still describe what happened.', '[data-press-skip]'],
       ['Make a change', 'Return to edit the question, wording or endings. Save the playable file when both decisions feel clear.', '[data-su-revise]']
     ]);
+    printLesson('[data-su-sketch]:not([hidden]), [data-su-cover][open]:not([hidden])', 'Keep an object in front', [
+      ['Catch the first crossing', 'Pause on the first frame where the object crosses the print. Draw an outline or hide the whole print. A single key protects just one frame.', '[data-su-draw], [data-su-time]'],
+      ['Trace the edge', 'Tap around the object in order and finish the outline. Use three to 24 corners. Avoid crossing lines. With a keyboard, use the arrows and Enter for each point.', '[data-su-picture]'],
+      ['Follow the motion', 'Move to the last frame you need. Drag inside the dashed guide to move it. Drag a corner to reshape it. Set key here holds the same shape. The outline changes smoothly between keys.', '[data-su-pin-cover], [data-su-time]'],
+      ['Check the middle', 'Play the shot with this panel closed. Add a key wherever the outline slips. Undo change reverses your last adjustment.', '[data-su-cover] summary'],
+      ['Protect the choice', 'A covered part of the print ignores taps. Check the playable shot on a covered frame. Save an editable ZIP to keep the foreground for later.', '[data-su-package] summary']
+    ]);
     printLesson('[data-surface]:not([hidden])', 'Check the print', [
       ['Follow a seam', 'Show the grid and play the shot. Watch one crossing against a seam or stone. If it slides, try a different patch or reference frame.', '[data-su-grid]'],
       ['Check the gaps', 'Red on the strip means the track broke. The print hides there. First gap jumps to the first missing frame when there is one.', '[data-su-gap]'],
       ['Compare with the original', 'Switch Original on and off at a fold. Look for hands or objects that should pass in front of the artwork.', '[data-su-original]'],
+      ['Keep an object in front', 'Does the print cover a hand or prop? Pause at the crossing. Draw an outline and set keys to keep the foreground clear.', '[data-su-cover] summary'],
       ['Choose the mark', 'Compare the star, swift and tide at the size people will see them. Keep a recognizable outline.', '[data-su-preset]'],
       ['Try your own art', 'Choose a PNG with a transparent background. Keep it under 4 MiB and at most 2,048 pixels per side. It stays in this browser.', '[data-su-file]'],
       ['Let the light through', 'Use Surface light to carry shadows through the ink. Adjust opacity if the fabric should show through.', '[data-su-shade]'],

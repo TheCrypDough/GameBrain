@@ -3,6 +3,7 @@ import {paintPrint} from './surface-ink.mjs';
 import {surfaceMovie} from './surface-movie.mjs';
 import {printSave} from './surface-save.mjs';
 import {newArtwork} from './artwork.mjs';
+import {foregroundEditor} from './foreground-editor.mjs';
 
 function download(blob,name){
   const a=document.createElement('a');
@@ -30,9 +31,10 @@ export function surfaceEditor(parent,back){
   const get=key=>root.querySelector('[data-su-'+key+']');
   const ink=newArtwork();
   const edit=printSave(get,()=>!current||!clip||!texture||get('movie').disabled?null:{
-    track:current,clip,art:art.value,texture,settings:settings(),...movie.draft()
+    track:current,clip,art:art.value,texture,settings:settings(),foreground:front.keys(),...movie.draft()
   });
   const movie=surfaceMovie(get,edit);
+  const front=foregroundEditor(get,{paint,seek,quiet,clear:edit.clear});
   root.addEventListener('input',()=>edit.clear());
   let clip;
   const video=get('video'),canvas=get('picture'),status=get('status'),time=get('time');
@@ -41,13 +43,14 @@ export function surfaceEditor(parent,back){
   const keys=['scale','across','down','opacity','shade'];
   const settings=()=>Object.fromEntries(keys.map(key=>[key,+get(key).value]));
   let current,url,ticket=0,texture,tick,loop,index=0;
-  function paint(showGrid=grid.checked){
+  function paint(showGrid=grid.checked,annotate=true){
     if(!current||video.readyState<2||video.seeking)return;
     const {frames,fps,mesh,first}=current;
     const {width,height}=mesh;
     const row=mesh.frames[index],points=row.vertices;
     brush.drawImage(video,0,0,width,height);
-    if(!original.checked)paintPrint(brush,points,texture,settings());
+    const cover=front.cover(index);
+    if(!original.checked)paintPrint(brush,points,texture,settings(),null,cover);
     if(showGrid&&points)drawGrid(brush,points);
     time.value=String(index);
     const name=first+index;
@@ -63,6 +66,7 @@ export function surfaceEditor(parent,back){
       strip.fillStyle=f.status==='lost'?'#ae5949':f.status==='reference'?'#ffd277':'#358773';
       strip.fillRect(i*bar,0,bar+1,14);
     }
+    if(annotate)front.annotate(brush,strip,bar);
     strip.fillStyle='#fff';strip.fillRect(index*bar,0,Math.max(3,bar),14);
     get('still').disabled=false;
   }
@@ -96,6 +100,7 @@ export function surfaceEditor(parent,back){
     quiet();
     ticket++;
     current=null;
+    front.reset();
     movie.reset(true);clip=null;get('movie').disabled=true;
     for(const field of get('writing').querySelectorAll('input,textarea'))field.value=field.defaultValue;
     root.hidden=true;
@@ -105,6 +110,9 @@ export function surfaceEditor(parent,back){
     url=null;
     get('source').removeAttribute('href');
     canvas.width=0;
+    get('clock').textContent='';
+    time.removeAttribute('aria-valuetext');
+    strip.clearRect(0,0,strip.canvas.width,strip.canvas.height);
     file.value='';
     texture=local=null;
     art.querySelector('[value="local"]')?.remove();
@@ -165,6 +173,7 @@ export function surfaceEditor(parent,back){
         'Check a corner of the print as the surface moves. Watch for objects crossing in front.');
     canvas.width=width;canvas.height=height;
     current=data;
+    front.reset(data,saved?.foreground);
     clip=saved?.clip??new Blob([Uint8Array.from(atob(data.movie),c=>c.charCodeAt(0))],{type:'video/mp4'});
     url=URL.createObjectURL(clip);
     get('source').href=url;
@@ -199,11 +208,11 @@ export function surfaceEditor(parent,back){
   get('movie').onclick=()=>{
     if(!current||!clip||!texture)return;
     quiet();
-    movie.exportMovie(current,clip,texture,settings());
+    movie.exportMovie(current,clip,texture,{...settings(),foreground:front.keys()});
   };
   get('still').onclick=()=>{
     if(!current||video.seeking||video.readyState<2)return;
-    quiet();paint(false);
+    quiet();paint(false,false);
     const name='print-f'+(index+current.first)+'.png';
     canvas.toBlob(blob=>{if(blob)download(blob,name);else status.textContent='The frame did not save. Try again.';});
     paint();

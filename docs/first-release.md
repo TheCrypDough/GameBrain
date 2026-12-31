@@ -2667,11 +2667,11 @@ To try it without importing footage, start the [media tour](agent-quickstart.md#
 
 With local Bloodshot enabled, open **Content Studio → Edit and release → Pin artwork** on a pinned clip. For a cut, choose **Edit in Bloodshot → Ask about this frame → Inspect picture and sound → Follow a detail**. Under Motion, choose **Pin artwork to fabric or scenery**.
 
-Pick a frame where the fabric, sign or wall is clear. Select a patch with visible seams, grain or printed marks and choose **Track the surface**. On a cut, the track stops at picture edits and presenter switches. Use **Show grid** to check how the 25 points move, then compare **Original** as you adjust the print and its response to the light. You can try a transparent PNG locally in the browser. Red marks show where tracking failed and the print disappears. Inspect folds and occlusions by eye. Objects passing in front may need a separate mask.
+Pick a frame where the fabric, sign or wall is clear. Select a patch with visible seams, grain or printed marks and choose **Track the surface**. On a cut, the track stops at picture edits and presenter switches. Use **Show grid** to check how the 25 points move, then compare **Original** as you adjust the print and its response to the light. You can try a transparent PNG locally in the browser. Red marks show where tracking failed and the print disappears. Inspect folds by eye.
 
 Choose **Make printed MP4** for a finished shot. Preview it and select **Download MP4** before closing. The browser prints each decoded frame with the chosen design, placement and surface lighting. The preview grid and Original switch stay out of the movie. The export retains the excerpt’s audio, if present. The panel reports how many frames received ink. Check any gaps before using it in a cut.
 
-To let a player act on the print, choose **Make the print playable** in the finished shot. Write a question, an action label and two different outcomes. **Try both choices** lets you tap the moving design or use its button. Transparent holes and missing frames give no target. A pixel needs at least 4% effective opacity. Letting the film end and choosing **Let it pass** lead to the same outcome.
+To let a player act on the print, choose **Make the print playable** in the finished shot. Write a question, an action label and two different outcomes. **Try both choices** lets you tap the moving design or use its button. Transparent holes, covered ink and missing frames give no target. A pixel needs at least 4% effective opacity. Letting the film end and choosing **Let it pass** lead to the same outcome.
 
 Under either answer, **Add shot** opens the project’s pinned videos. Play to a moment and choose **Start here** or **End here**, or enter the first and last frames. Both count. Each ending can use two frames through six seconds at the printed shot’s frame rate. Sound starts off for each selection. **Preview ending** prepares only that range on the Studio host. **Use this ending** attaches it. Canceling a replacement keeps the prior ending. Use **Remove** to go back to words only.
 
@@ -2681,21 +2681,29 @@ Choose **Prepare offline movie → Download playable HTML**. The file includes t
 
 This render runs on your device and needs WebCodecs with H.264 encoding on localhost or HTTPS. The printed MP4 limit is 64 MiB. Each extra shot must be under 24 MiB. You can cancel the render and adjust the same print.
 
+##### Keep an object in front of the print
+
+Pause on the first frame where a hand, strap or prop passes in front of the artwork. Open **Keep an object in front**. Choose **Draw outline**, tap around the object in order and finish with 3–24 corners. For a full obstruction, choose **Hide whole print**. One key affects one frame.
+
+Move the slider to the last frame of the crossing. The dashed outline shows where you started. Drag it to move the shape or drag a corner. The editor sets a key for each changed frame. **Set key here** keeps the same shape on that frame. Inspect the frames between keys and adjust where the object changes direction. Use up to 16 keys for one continuous outline. Keep edges from crossing. Outside those frames the artwork returns.
+
+With a keyboard, move the drawing cursor with the arrows and press Enter for each corner. Shift gives larger steps. After drawing, choose **Move with keys**. Use arrows to move the entire outline or press Enter to cycle through its corners. **Undo change** reverses a move or removal. Close the panel to watch without outlines. The still, movie and playable touch areas all respect the covered region.
+
 Open **Guide** at any point in the print editor. The lesson follows the current step from a fresh shot or ZIP through the render, ending picker and playtest. In the movie window, **Guide** pauses playback. **Show me where** focuses a control without operating it. Escape closes the lesson and leaves your work open.
 
 ##### Save and reopen an editable print
 
-Choose **Save editable project → Prepare project ZIP → Download editable ZIP** in the print editor or its finished movie. The ZIP is a private working copy. It includes the clean excerpt, artwork pixels, tracking grid, print settings, current words and any attached endings with sound. It leaves out the rest of the source video, original filenames, project paths and private crew notes. Use the playable HTML for a viewer.
+Choose **Save editable project → Prepare project ZIP → Download editable ZIP** in the print editor or its finished movie. The ZIP is a private working copy. Projects with foreground keys use version 2. This editor also opens version 1. It includes the clean excerpt, artwork pixels, tracking grid, print settings, current words and any attached endings with sound. It leaves out the rest of the source video, original filenames, project paths and private crew notes. Use the playable HTML for a viewer.
 
 To resume, open **Content Studio → Edit and release → Open print ZIP** in a project. Select the original ZIP on your device. The browser checks it locally. It restores the reference frame, artwork and decisions, even without access to the old project or its Bloodshot renderer. Changing the artwork and making a new movie needs the same browser video support as the original render. Adding another ending still needs a pinned video and local FFmpeg. Save again before closing. A new file preserves your earlier version.
 
 For Bloodshot 0.1.1, extract a separate copy. Keep the ZIP intact for GameBrain. External edits stay separate.
 
-- **layers.json** places art.png on surface.json above the clean plate. Inspect the reference frame and adjust the native layers. GameBrain’s shading is separate. Native layer rendering can require macOS with Metal.
+- **layers.json** places art.png on surface.json above the clean plate. Inspect the reference frame and adjust the native layers. A foreground outline travels as an animated path that masks the artwork with inverted alpha. GameBrain’s shading is separate. Native layer rendering can require macOS with Metal.
 - Save from the finished movie to include **printed.mp4** and **cut.json**. The latter is a Linux-compatible Bloodshot timeline with the finished look. For each attached ending, **answer.json** or **pass.json** plays a linear edit after the full opening. Use **Read me.txt** in the ZIP for the commands.
 - The playable HTML responds immediately when you act. The linear cuts are for editing or screening.
 
-**Save frame PNG** captures the current picture without the grid. Under **Take the track to Bloodshot**, keep the clean MP4 excerpt together with its [surface JSON](https://github.com/anomalyco/bloodshot/blob/v0.1.1/docs/cloth.md). The track starts at excerpt frame zero. Neither file includes your artwork.
+**Save frame PNG** captures the current picture without the grid or outline handles. Under **Take the track to Bloodshot**, keep the clean MP4 excerpt together with its [surface JSON](https://github.com/anomalyco/bloodshot/blob/v0.1.1/docs/cloth.md). The track starts at excerpt frame zero. Neither file includes your artwork.
 
 ##### Follow a detail and make the shot playable
 
