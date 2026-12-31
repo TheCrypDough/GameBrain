@@ -24,7 +24,7 @@ const check=(value,error)=>{if(!value)throw error();};
 export function previewFrames(project,fields){
   const {first,until,mark,captions,follow,frameA,frameB,audio,keep,gradeFrame,light,warmth}=fields;
   const grading=[gradeFrame,light,warmth,fields.gradeVersion].some(n=>n!==undefined);
-  if(fields.cues!==undefined&&(fields.cues!=='find'||grading||[mark,captions,follow,frameA,frameB,keep].some(n=>n!==undefined)))
+  if(fields.cues!==undefined&&(fields.cues!=='find'||grading||[mark,captions,follow,frameA,frameB].some(n=>n!==undefined)))
     throw new StudioError('Find sound cues on a separate movie preview.');
   if(grading&&[mark,captions,follow,frameA,frameB,keep].some(n=>n!==undefined))
     throw new StudioError('Preview the color change separately from inspection or tracking.');
@@ -196,7 +196,7 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
               }});
             current();
           }else{
-            let proof;
+            let proof,action,envelope;
             if(range.correction){
               if(fields.treatment==='full'){
                 await fullTreatment({dir,ffmpeg,env:environment(dir),size:project.size,range,signal});
@@ -210,9 +210,16 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
               current();
             }
             if(!reading){
-              const envelope=fields.cues?await soundEnvelope(command,range,receipt.audio):null;
+              envelope=fields.cues?await soundEnvelope(command,range,receipt.audio):null;
               current();
+              if(envelope&&review){
+                ({action,saved:reading}=await review({handle,range,project,current,bytes:receipt.bytes,envelope}));
+                current();
+              }
+            }
+            if(!reading){
               response.writeHead(200,{'Cache-Control':'private, no-store','Content-Type':'video/mp4',
+                ...(action?{'X-GameBrain-Action':action}:{}),
                 ...(proof?{'X-GameBrain-Review':proof}:{}),
                 ...(envelope?{'X-GameBrain-Envelope':envelope}:{}),
                 'Content-Disposition':trial?'inline; filename="light-preview.mp4"':'inline; filename="bloodshot-preview.mp4"'});

@@ -8,7 +8,7 @@ export function watchPreview(panel,{stop,playhead,goToFrame}){
   const get=k=>panel.querySelector('[data-watch-'+k+']');
   const first=get('first'),length=get('length'),video=get('video'),download=get('download');
   const fps=Number(panel.dataset.fps),total=Number(panel.dataset.total);
-  const cues=cueDesk(get,video,fps,goToFrame);
+  const cues=cueDesk(get,video,fps,goToFrame,form);
   let job,url;
   function range(){
     const start=first.valueAsNumber;
@@ -86,7 +86,7 @@ export function watchPreview(panel,{stop,playhead,goToFrame}){
       video.src=download.href=url=URL.createObjectURL(movie);
       download.download='bloodshot-f'+window.start+'-f'+(window.end-1)+'.mp4';
       get('player').hidden=false;
-      if(body.has('cues'))cues.load(response.headers.get('X-GameBrain-Envelope'),window);
+      if(body.has('cues'))cues.load(response.headers,window,movie,body);
       get('status').textContent='Preview ready. Check the join and sound.';
       video.focus({preventScroll:true});
       video.scrollIntoView({block:'nearest'});
@@ -101,8 +101,9 @@ export function watchPreview(panel,{stop,playhead,goToFrame}){
     }
   };
   video.onerror=()=>{if(url)get('status').textContent='This browser cannot play the preview. Save the MP4 to review it.';};
-  video.onplay=stop;
-  panel.ontoggle=()=>{if(!panel.open)video.pause();};
+  video.onplay=()=>{cues.quiet();stop();};
+  panel.addEventListener('toggle',()=>{if(!panel.open){video.pause();cues.quiet();}});
+  panel.addEventListener('pause-preview',()=>{video.pause();cues.quiet();});
   document.addEventListener('play',event=>{if(event.target!==video)video.pause();},true);
   window.addEventListener('pagehide',reset);
   reset();
