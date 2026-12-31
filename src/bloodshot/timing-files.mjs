@@ -1,3 +1,4 @@
+import {unrealCurves,unityClock,unityPlayer} from './timing-engines.mjs';
 import {cueKinds} from './pulse.mjs';
 
 function clock(n){
@@ -147,9 +148,20 @@ Open a new Blender file. In the Scripting workspace, open blender_cues.py from t
 
 Copy SoundCues.tscn into a project and instance it near a surface. Open Player in the Animation panel. Play Cues to drive the Beacon light and inspect the markers. Its time zero is edit frame ${first}. Start your game audio on that same clock. The MP4 is a separate reference and no scripts run at scene load.
 
-Both lights follow the mix at picture-frame boundaries. Adjust the strength for your scene. Review fast changes before using them with an audience.
+## Unreal Engine 5.9
+
+Import GameBrainCurves.csv as a Curve Table with Linear interpolation. Evaluate SoundLevel at local seconds to drive a light or material. EditFrame gives the original frame number. CutCue, LightCue, MovementCue, SoundCue and PlayerActionCue are one-frame markers. Read each frame crossed during playback once, sampling at local frame / fps and testing for a value above 0.5. On a seek, skip directly to the destination. Stop at the last frame so the final key cannot continue firing.
+
+## Unity
+
+Use one copy of CueClock.cs and GameBrainCuePlayer.cs per project. Import timing.json and preview.mp4 together. Attach GameBrainCuePlayer to an object. Assign Timing to the JSON, Movie to the VideoPlayer for preview.mp4 and optionally Beacon to a Light. Connect On Cue to a method taking the marker kind and original edit frame. Only connect actions intended for this preview.
+
+The component observes playback. Use SeekMovie for a silent seek and call Rewind before playing again after the end. For a custom game timeline leave Movie empty. Call AdvanceFrame with the local frame, SeekFrame to jump without firing skipped events, and Rewind to start a new pass. Check imports and timing in your target editor and build.
+
+The lights follow the mix at picture-frame boundaries. Adjust the strength for your scene. Review fast changes before using them with an audience.
 `;
   return {'Read me.md':guide,'timing.json':JSON.stringify(sheet,null,2)+'\n',
     'markers.csv':lines.join('\r\n')+'\r\n','cut.json':JSON.stringify(project(sheet,size),null,2)+'\n',
+    'GameBrainCurves.csv':unrealCurves(sheet),'CueClock.cs':unityClock,'GameBrainCuePlayer.cs':unityPlayer,
     'blender_cues.py':blender,'SoundCues.tscn':godot(sheet)};
 }

@@ -94,3 +94,55 @@ func _initialize():
     assert.match(stdout,/CUE_GODOT_OK/);
     assert.doesNotMatch(stderr,/ERROR:/);
   });
+
+test('Unreal CurveTable has strictly increasing preview seconds and one flag per selected frame',()=>{
+  const [header,...rows]=files['GameBrainCurves.csv'].trim().split('\r\n').map(l=>l.split(','));
+  const table=Object.fromEntries(rows.map(([name,...values])=>[name,values.map(Number)]));
+  assert.equal(header[0],'---');
+  assert.equal(header.length,73);
+  assert.equal(+header[37],1.5);
+  assert.ok(header.slice(2).every((v,i)=>+v>+header[i+1]));
+  assert.equal(rows.length,7);
+  assert.deepEqual(table.SoundLevel,levels);
+  assert.equal(table.EditFrame[36],121);
+  assert.deepEqual(table.PlayerActionCue.filter(Boolean),[1]);
+  assert.deepEqual([table.LightCue[0],table.PlayerActionCue[36],table.CutCue[71]],[1,1,1]);
+  const full=timingFiles(timingSheet(Array(1800).fill(.15),{start:90,fps:60},new Map()),[720,1280]);
+  const times=full['GameBrainCurves.csv'].split('\r\n')[0].split(',').slice(1).map(n=>Math.fround(+n));
+  assert.equal(new Set(times).size,1800);
+});
+
+test('Unity cue clock emits skipped playback frames once, seeks silently and rewinds',
+  {skip:!process.env.GAMEBRAIN_TEST_PWSH,timeout:30000},async t=>{
+    const options=await prepared(t,false);
+    const script=`
+$ErrorActionPreference='Stop'
+Add-Type -Path ./CueClock.cs
+$tree=[Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText([IO.File]::ReadAllText((Resolve-Path -LiteralPath ./GameBrainCuePlayer.cs)))
+foreach($issue in $tree.GetDiagnostics()){if($issue.Severity -eq 'Error'){throw "$issue"}}
+[GameBrain.Timing.CueSheet]$timing=Get-Content -LiteralPath ./timing.json -Raw|ConvertFrom-Json
+$clock=[GameBrain.Timing.CueClock]::new($timing)
+$seen=[Collections.Generic.List[string]]::new()
+$receiver=[Action[string,int]]{param($kind,$at) $seen.Add($kind+'-'+$at)}
+if($clock.FrameAt(1.5) -ne 36 -or $clock.FrameAt(9) -ne 71 -or [Math]::Abs($clock.Level(36)-.7) -gt .001){throw 'time'}
+$clock.Advance(0,$receiver)
+$clock.Advance(40,$receiver)
+$clock.Advance(40,$receiver)
+$clock.Seek(71)
+$clock.Advance(71,$receiver)
+if(($seen -join ' ') -ne 'light-85 control-121'){throw 'seek'}
+$clock.Rewind()
+$seen.Clear()
+$clock.Advance(90,$receiver)
+if(($seen -join ' ') -ne 'light-85 control-121 cut-156'){throw 'full replay'}
+$clock.Rewind()
+$seen.Clear()
+$clock.Advance(71,[Action[string,int]]{param($kind,$at) $seen.Add($kind); $clock.Seek(70)})
+if(($seen -join ' ') -ne 'light'){throw 'interrupt'}
+$timing.cues[0].offset=5
+if($timing.IsValid()){throw 'bad offset'}
+'UNITY_CUES_OK'
+`;
+    const {stdout}=await run(process.env.GAMEBRAIN_TEST_PWSH,['-NoLogo','-NoProfile','-NonInteractive','-Command',script],options);
+    assert.match(stdout,/UNITY_CUES_OK/);
+  });

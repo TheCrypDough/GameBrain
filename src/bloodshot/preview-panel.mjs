@@ -56,7 +56,7 @@ export function previewPanel(frames,fps,sound=false){
           <a data-watch-save-pack hidden>Download timing ZIP</a>
         </div>
         <div role="status" data-watch-pack-note></div>
-        <p>The ZIP includes this private MP4 and mix, Bloodshot markers, a Blender script and a Godot light.</p>
+        <p>Includes the private MP4, mix and timing for Bloodshot, Blender, Godot, Unreal and Unity.</p>
         <p>Save before changing the mix or range. The JSON holds levels and markers in frames. The MP4 and project stay unchanged.</p>
       </section>
     </div>
