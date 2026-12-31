@@ -329,6 +329,7 @@ import { creativeGuides, transitionTeam } from './creative-guide.mjs';
 import { crewPlanner } from './crew-planner.mjs';
 import { observationQuestion } from './team-check.mjs';
 import {playerStyle} from './bloodshot/detail-player.mjs';
+import {printStyle} from './bloodshot/surface-player.mjs';
 import {servePose} from './bloodshot/pose-route.mjs';
 import {motionTools} from './bloodshot/direct.mjs';
 import {serveCamera} from './bloodshot/take-route.mjs';
@@ -437,7 +438,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./manuscript/beat.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/outline.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/progress.css', import.meta.url), 'utf8') + '\n' +
-  playerStyle+'\n'+await readFile(new URL('./bloodshot/detail.css',import.meta.url),'utf8')+'\n'+
+  playerStyle+printStyle+'\n'+await readFile(new URL('./bloodshot/detail.css',import.meta.url),'utf8')+'\n'+
   await readFile(new URL('./assembly/recut.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./assembly/desk.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./content-shelf.css',import.meta.url),'utf8') + '\n' +
@@ -584,6 +585,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'bloodshot/reframe.mjs','bloodshot/camera-editor.mjs',
   'bloodshot/surface-editor.mjs','bloodshot/surface-ink.mjs','bloodshot/artwork.mjs',
   'bloodshot/surface-movie.mjs','bloodshot/surface-writer.mjs',
+  'bloodshot/surface-player.mjs','bloodshot/surface-choice.mjs',
   'bloodshot/pose-take.mjs','bloodshot/pose-sides.mjs','bloodshot/pose-stage.mjs','bloodshot/pose-reader.mjs','bloodshot/pose-client.mjs','bloodshot/pose-adjust.mjs',
   'bloodshot/study.mjs','bloodshot/picture-client.mjs','bloodshot/light-desk.mjs','bloodshot/saved-colors.mjs','bloodshot/shot-color.mjs','bloodshot/reel.mjs','bloodshot/reel-choices.mjs','bloodshot/movie-note.mjs','bloodshot/reel-readings.mjs','bloodshot/monitor.mjs','bloodshot/compare.mjs','bloodshot/watch.mjs','bloodshot/balance-desk.mjs',
   'assembly/plan.mjs','assembly/desk.mjs','assembly/recut.mjs','assembly/picture-pass.mjs',

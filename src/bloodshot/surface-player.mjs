@@ -1,0 +1,155 @@
+// Used unchanged in the rehearsal and its offline movie. Only the pixels
+// that received visible ink can respond. The original PNG stays behind.
+export function playPrint(root,data,url){
+  const get=k=>root.querySelector('[data-press-'+k+']');
+  const movie=get('movie'),play=get('start'),act=get('act'),pass=get('pass');
+  const scrub=get('time'),notice=get('notice'),state=get('outcome');
+  const {copy,hits,fps,width,height}=data;
+  const last=hits.length-1;
+  let finished=false,stopped=false,frame=0,step,run=0;
+  const clock=t=>Math.min(last,Math.max(0,Math.floor((t+.000001)*fps)));
+  function show(i){
+    if(stopped||finished)return;
+    frame=i;
+    act.disabled=!hits[i]||movie.seeking||movie.readyState<2;
+    scrub.value=String(i);
+    scrub.setAttribute('aria-valuetext','Frame '+(i+1)+' of '+hits.length+(act.disabled?'':' · Signal visible'));
+    get('count').textContent=(i+1)+' / '+hits.length;
+  }
+  function watch(){
+    if(stopped||finished||movie.paused)return;
+    if(movie.requestVideoFrameCallback){
+      step=movie.requestVideoFrameCallback((_,info)=>{
+        if(!movie.seeking)show(clock(info.mediaTime));
+        watch();
+      });
+    }else{
+      step=requestAnimationFrame(()=>{if(!movie.seeking)show(clock(movie.currentTime));watch();});
+    }
+  }
+  function halt(){
+    run++;
+    if(step!==undefined){
+      if(movie.requestVideoFrameCallback)movie.cancelVideoFrameCallback(step);
+      else cancelAnimationFrame(step);
+    }
+    step=undefined;
+    movie.pause();
+    play.textContent=finished?'Play again':'Play';
+  }
+  function choose(found){
+    if(stopped||finished||found&&(act.disabled||movie.seeking||!hits[frame]))return;
+    finished=true;
+    halt();
+    act.hidden=pass.hidden=scrub.disabled=true;
+    state.textContent=found?'Answered':'Passed by';
+    notice.textContent=found?copy.found:copy.missed;
+    play.focus({preventScroll:true});
+  }
+  function begin(){
+    finished=false;
+    act.hidden=pass.hidden=scrub.disabled=false;
+    notice.textContent=copy.prompt;
+    state.textContent='Your choice';
+    show(0);
+  }
+  movie.onclick=event=>{
+    const patch=hits[frame];
+    if(!patch||act.disabled||movie.seeking||finished)return;
+    const rect=movie.getBoundingClientRect();
+    const scale=Math.min(rect.width/width,rect.height/height);
+    if(!scale)return;
+    const x=Math.floor((event.clientX-rect.left-rect.width/2)/scale+width/2)-patch.x;
+    const y=Math.floor((event.clientY-rect.top-rect.height/2)/scale+height/2)-patch.y;
+    if(x<0||x>=patch.w||y<0||y>=patch.h)return;
+    const i=y*patch.w+x;
+    if(atob(patch.bits).charCodeAt(i>>3)&(1<<(i&7)))choose(true);
+  };
+  movie.onloadeddata=()=>{
+    play.disabled=false;
+    if(!finished){scrub.disabled=false;show(clock(movie.currentTime));}
+  };
+  movie.onseeking=()=>{act.disabled=true;};
+  movie.onseeked=()=>show(clock(movie.currentTime));
+  movie.onended=()=>choose(false);
+  movie.onpause=()=>{if(movie.paused&&!movie.ended&&!finished)halt();};
+  movie.onerror=()=>{
+    halt();
+    act.disabled=play.disabled=scrub.disabled=true;
+    notice.textContent='Open this shot in a browser that plays H.264 movies.';
+  };
+  act.onclick=()=>choose(true);
+  pass.onclick=()=>choose(false);
+  play.onclick=async()=>{
+    if(!movie.paused){halt();return;}
+    if(finished){movie.currentTime=0;begin();}
+    const id=++run;
+    play.textContent='Pause';
+    notice.textContent=copy.prompt;
+    try{
+      await movie.play();
+      if(id===run)watch();
+    }catch{
+      if(id===run){halt();notice.textContent='Press Play to try again.';}
+    }
+  };
+  scrub.max=String(last);
+  scrub.oninput=()=>{
+    halt();
+    const frame=Number(scrub.value);
+    movie.currentTime=(frame+.2)/fps;
+    show(frame);
+  };
+  get('sound').hidden=!data.sound;
+  get('sound').onclick=()=>{
+    movie.muted=!movie.muted;
+    get('sound').textContent=movie.muted?'Unmute':'Mute';
+  };
+  act.textContent=copy.action;
+  movie.muted=false;
+  get('sound').textContent='Mute';
+  play.textContent='Play';
+  begin();
+  play.disabled=act.disabled=scrub.disabled=true;
+  movie.src=url;
+  return ()=>{
+    stopped=true;
+    halt();
+    for(const name of ['click','loadeddata','seeking','seeked','ended','pause','error'])movie['on'+name]=null;
+    play.onclick=act.onclick=pass.onclick=scrub.oninput=get('sound').onclick=null;
+    movie.removeAttribute('src');movie.load();
+    notice.textContent=state.textContent='';
+  };
+}
+
+export const printBody=`<section class="dot-player print-player" aria-label="Playable print">
+  <div class="dot-stage">
+    <video data-press-movie playsinline preload="auto" aria-label="Movie with a selectable print"></video>
+  </div>
+  <div class="dot-words" aria-live="polite">
+    <span data-press-outcome></span><p data-press-notice></p>
+  </div>
+  <div class="dot-time">
+    <input type="range" min="0" value="0" step="1" data-press-time aria-label="Choose a frame">
+    <small data-press-count></small>
+  </div>
+  <div class="dot-actions">
+    <button type="button" data-press-start>Play</button>
+    <button type="button" data-press-act></button>
+    <button type="button" data-press-pass>Let it pass</button>
+    <button type="button" data-press-sound>Mute</button>
+  </div>
+  <small>Tap the print or use the action button while it’s visible. Pause or drag the timeline for more time.</small>
+</section>`;
+
+export const printStyle=`
+.print-player .dot-stage [data-press-movie]{pointer-events:auto;cursor:crosshair;touch-action:manipulation}
+.print-player .dot-actions button{overflow-wrap:anywhere;min-width:44px;max-width:100%}
+.print-player [data-press-act]{background:var(--lamp);border-color:transparent;color:#17130c}
+.print-player [data-press-act]:disabled{cursor:default}
+.print-player [data-press-start]{background:var(--sea);color:#0c1c18;border-color:transparent}
+`;
+export function printProgram(){
+  return '('+playPrint.toString().replaceAll('\r\n','\n')+
+    ')(document.querySelector(".print-player"),JSON.parse(document.querySelector("#positions").textContent),document.querySelector("#movie").textContent);';
+}

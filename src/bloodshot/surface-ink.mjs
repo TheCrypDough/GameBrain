@@ -26,7 +26,7 @@ export function surfaceTriangles(vertices,art,options,visit){
 
 // Interpolate in material coordinates. Transparent pixels show the plate.
 // A visited bit gives the shared diagonal exactly one coat of ink.
-export function printInk(pixels,{x,y,w,h},vertices,art,options){
+export function printInk(pixels,{x,y,w,h},vertices,art,options,mask){
   if(!vertices||!options.opacity)return;
   const touched=new Uint8Array(w*h);
   let painted=false;
@@ -53,6 +53,7 @@ export function printInk(pixels,{x,y,w,h},vertices,art,options){
         const alpha=data[src+3]*opacity;
         if(!alpha)continue;
         painted=true;
+        if(mask&&alpha>=.04)mask[pos>>3]|=1<<(pos&7);
         const dst=pos*4;
         const luma=pixels[dst]*.2126+pixels[dst+1]*.7152+pixels[dst+2]*.0722;
         const gain=1+shade*(luma/255-.54);
@@ -65,13 +66,21 @@ export function printInk(pixels,{x,y,w,h},vertices,art,options){
 }
 
 // A lost grid leaves the clean plate in place in both preview and export.
-export function paintPrint(brush,points,texture,options){
+export function paintPrint(brush,points,texture,options,hit){
   const {width,height}=brush.canvas;
   const patch=surfaceBounds(points,width,height);
   if(!patch)return false;
   const {x,y,w,h}=patch;
   const pixels=brush.getImageData(x,y,w,h);
-  if(!printInk(pixels.data,patch,points,texture,options))return false;
+  const mask=hit?new Uint8Array(Math.ceil(w*h/8)):null;
+  if(!printInk(pixels.data,patch,points,texture,options,mask))return false;
+  if(mask?.some(Boolean)){
+    // One bit per rendered pixel in the tracked bounds. Only this hit
+    // area and the finished movie leave the editor in a playable file.
+    let bytes='';
+    for(let i=0;i<mask.length;i+=8192)bytes+=String.fromCharCode(...mask.subarray(i,i+8192));
+    hit({...patch,bits:btoa(bytes)});
+  }
   brush.putImageData(pixels,x,y);
   return true;
 }
