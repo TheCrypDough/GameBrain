@@ -1,4 +1,7 @@
 import {execFile} from 'node:child_process';
+import {createReadStream} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {pipeline} from 'node:stream/promises';
 import {mkdir,mkdtemp,rm,stat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {promisify} from 'node:util';
@@ -68,14 +71,45 @@ async function retain(store,libraryFiles,canDirect,p,media,input,check,signal){
     ...canDirect&&reviewLinks(p,versionId,reference,fps)};
 }
 
-export function createPrintIntake({store,libraryFiles,scratchRoot,canDirect}){
+async function convert(engine,printer,request,response,work,signal,check,formData){
+  let source;
+  if(request.headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded'){
+    const {card}=await formData(request,48,['card']);
+    if(card!=='silent')throw invalid();
+  }else{
+    const options={...profile,fields:new Set(['clock','digest'])};
+    const {media,input}=await readUpload(request,multipart(request,options),work,options);
+    check();
+    await inspect(media.path,input,signal);
+    const digest=createHash('sha256');
+    for await(const chunk of createReadStream(media.path,{signal}))digest.update(chunk);
+    if(digest.digest('hex')!==input.digest)throw changed();
+    source=media.path;
+  }
+  check();
+  const {path,size,type}=await printer.convertPrint(engine,source,work,signal);
+  check();
+  response.writeHead(200,{'Content-Type':type,'Content-Length':size,'Cross-Origin-Resource-Policy':'same-origin'});
+  await pipeline(createReadStream(path),response);
+}
+
+export function createPrintIntake({store,libraryFiles,scratchRoot,canDirect,printer}){
   let busy=false;
-  return async function intake([,p],{request,response,query,reply,check}){
+  return async function intake([,p,action],{request,response,query,reply,check,formData}){
     response.setHeader('Cache-Control','private, no-store');
-    if(request.method!=='POST')throw new StudioError('Pin the movie from the print editor.',405);
+    const pin=action==='pin';
     if(query.size)throw new StudioError(profile.selection);
     store.project(p);
-    if(!libraryFiles?.retainGeneratedFiles||!scratchRoot)throw new StudioError('Enable the Library and media folder on your Studio host.',409);
+    if(!pin){
+      if(!printer)throw new StudioError('Enable local film conversion on your Studio host.',409);
+      if(request.method==='GET'){
+        const template=await printer.printTemplate(action);
+        check();
+        return reply(response,template);
+      }
+    }
+    if(request.method!=='POST')throw new StudioError('Use the finished movie in the print editor.',405);
+    if(!scratchRoot||pin&&!libraryFiles?.retainGeneratedFiles)throw new StudioError('Enable the Library and media folder on your Studio host.',409);
     if(busy)throw new StudioError('Another shot is being checked. Try again in a moment.',409);
     busy=true;
     let work;
@@ -83,10 +117,10 @@ export function createPrintIntake({store,libraryFiles,scratchRoot,canDirect}){
     response.once('close',cancel);
     try{
       check();
-      const parser=multipart(request,profile);
       await mkdir(scratchRoot,{recursive:true,mode:0o700});
       work=await mkdtemp(join(scratchRoot,'printed-'));
-      const {media,input}=await readUpload(request,parser,work,profile);
+      if(!pin)return await convert(action,printer,request,response,work,abort.signal,check,formData);
+      const {media,input}=await readUpload(request,multipart(request,profile),work,profile);
       check();
       const saved=await retain(store,libraryFiles,canDirect,p,media,input,check,abort.signal);
       return reply(response,{saved});

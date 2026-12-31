@@ -1,3 +1,4 @@
+import {NativeIssue,nativePrint} from './native-print.mjs';
 import {shotEndings} from './surface-endings.mjs';
 import {playPrint} from './surface-player.mjs';
 import {portableScene} from './detail-export.mjs';
@@ -20,11 +21,9 @@ export function printChoice(get,archive){
     get('ready').hidden=true;get('ready').removeAttribute('href');
     get('save').disabled=false;
     build?.abort();build=null;
-    get('single').disabled=false;
+    lockBuild(false);
     get('game-ready').hidden=true;get('game-ready').removeAttribute('href');
     get('build-status').textContent='';
-    get('build').disabled=false;
-    get('cancel-build').hidden=true;
   }
   function go(view,focus){
     stop();
@@ -68,37 +67,45 @@ export function printChoice(get,archive){
     go(get('game'));
     rehearsal=rehearseGame(get,data,url);
   };
+  const engine=get('engine'),native=get('native');
+  function lockBuild(locked){
+    get('single').disabled=get('build').disabled=native.disabled=engine.disabled=locked;
+    get('cancel-build').hidden=!locked;
+  }
+  engine.onchange=stop;
+  native.onclick=()=>prepare('engine');
   get('cancel-build').onclick=()=>{stop();get('build').focus();};
-  get('build').onclick=()=>prepare(false);
-  get('single').onclick=()=>prepare(true);
-  async function prepare(single){
+  get('build').onclick=()=>prepare('zip');
+  get('single').onclick=()=>prepare('html');
+  async function prepare(mode){
     const data=read();
     if(!data)return;
     stop();
     const task=build=new AbortController(),notice=get('build-status');
-    get('single').disabled=get('build').disabled=true;
-    get('cancel-build').hidden=false;
-    notice.textContent='Preparing the game on this device…';
+    const single=mode==='html',project=mode==='engine';
+    const label=project?engine.selectedOptions[0].textContent:'game';
+    lockBuild(true);
+    const status=text=>{if(build===task)notice.textContent=text;};
+    status('Preparing the game on this device…');
     try{
-      const output=await gameArchive(data,file,endings.shots(),task.signal,n=>{
-        if(build===task)notice.textContent='Preparing game · '+n+'%';
-      },single);
+      const output=project?await nativePrint(engine.value,data,file,endings.shots(),task.signal,status):
+        await gameArchive(data,file,endings.shots(),task.signal,n=>status('Preparing game · '+n+'%'),single);
       if(build!==task)return;
       const link=get('game-ready');
       finished=link.href=URL.createObjectURL(output);
-      link.download='game-print-f'+scene.first+(single?'.html':'.zip');
-      link.textContent=single?'Download game HTML':'Download game ZIP';
+      link.download=(project?engine.value:'game')+'-print-f'+scene.first+(single?'.html':'.zip');
+      link.textContent='Download '+label+(single?' HTML':' ZIP');
       link.hidden=false;
       notice.textContent='Game ready · '+(output.size/1048576).toFixed(2)+' MiB';
       link.focus();
-    }catch{
-      if(build===task)notice.textContent=single?'Try the game ZIP for large shots or a browser without local hashing.':'The game could not be prepared. Try a shorter shot.';
+    }catch(error){
+      if(error instanceof NativeIssue)status(error.message);
+      else if(project)status('Check your Studio connection and FFmpeg, then prepare the game again.');
+      else status(single?'Try the game ZIP for large shots or a browser without local hashing.':'The game could not be prepared. Try a shorter shot.');
     }finally{
       if(build===task){
         build=null;
-        get('single').disabled=false;
-        get('build').disabled=false;
-        get('cancel-build').hidden=true;
+        lockBuild(false);
       }
     }
   }

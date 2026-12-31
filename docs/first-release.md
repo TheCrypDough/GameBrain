@@ -2693,6 +2693,12 @@ From **Make the print playable**, open **Use the choice in a game → Try the ga
 - **Prepare game ZIP** makes a browser project. Extract it and open **index.html**. For your own browser or Three.js game, copy **GameBrainFilm** and follow **README.md**. It uses the same `GameBrainChoice.play()` interface as other filmed choices. The return value includes the decision, its event and the reason control returned.
 - Both downloads contain the finished opening, action pixels, text and any ending clips with their sound. The source plate, clean artwork, crew notes and editable mask stay behind. Check both paths before sharing.
 
+##### Play the printed choice in Godot
+
+In **Make the print playable → Use the choice in a game**, choose **Godot → Prepare engine ZIP** and download the folder. The signed-in Studio host uses FFmpeg to convert only finished MP4 clips to Theora and Vorbis. It removes working copies after each conversion. The browser adds your question, outcomes and visible touch areas to the project locally. An ending without footage gets a five-second silent background. Keep the editable print ZIP for your own revisions.
+
+Extract the folder and import **project.godot**. Run the scene and choose **Play movie**. Pause with **P**. Tap a painted pixel, use your action button, or press **F** while ink is visible. Hidden frames disable the action. **S** lets the opening pass or skips the ending after a decision. Take a step after either result. **Exit movie** cancels the attempt. For your own game, copy **GameBrainFilm** and follow **README.md**.
+
 ##### Keep an object in front of the print
 
 Pause on the first frame where a hand, strap or prop passes in front of the artwork. Open **Keep an object in front**. Choose **Draw outline**, tap around the object in order and finish with 3–24 corners. For a full obstruction, choose **Hide whole print**. One key affects one frame.

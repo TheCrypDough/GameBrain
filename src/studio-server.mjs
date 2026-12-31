@@ -590,7 +590,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'bloodshot/reframe.mjs','bloodshot/camera-editor.mjs',
   'bloodshot/foreground.mjs','bloodshot/foreground-editor.mjs',
   'bloodshot/surface-editor.mjs','bloodshot/surface-ink.mjs','bloodshot/artwork.mjs',
-  'bloodshot/surface-movie.mjs','bloodshot/print-host.mjs','bloodshot/surface-writer.mjs',
+  'bloodshot/surface-movie.mjs','bloodshot/print-host.mjs','bloodshot/native-print.mjs','bloodshot/surface-writer.mjs',
   'bloodshot/surface-player.mjs','bloodshot/surface-choice.mjs','bloodshot/surface-endings.mjs',
   'bloodshot/surface-package.mjs','bloodshot/local-archive.mjs','bloodshot/surface-save.mjs','bloodshot/surface-data.mjs',
   'bloodshot/surface-open.mjs','bloodshot/surface-resume.mjs',
@@ -686,7 +686,7 @@ const cameraMoveRoute = new RegExp(`^/studio/projects/(${uuid})/content/moves(?:
 const shotReferenceRoute = new RegExp(`^/studio/projects/(${uuid})/content/references(?:/(${uuid})(?:/(review|withdraw|download))?)?$`);
 const coverTrialRoute = new RegExp(`^/studio/projects/(${uuid})/content/covers(?:/(${uuid})(?:/(feedback)(?:/(${uuid}))?)?)?$`);
 const frameNoteRoute = new RegExp(`^/studio/projects/(${uuid})/content/frame-notes(?:/(${uuid})(?:/(${uuid}|still))?)?$`);
-const printIntakeRoute=new RegExp(`^/studio/projects/(${uuid})/content/prints/pin$`);
+const printIntakeRoute=new RegExp(`^/studio/projects/(${uuid})/content/prints/(pin|godot)$`);
 const playableDetailRoute=new RegExp(`^/studio/projects/(${uuid})/content/details(?:/(new|endings|print|${uuid})(?:/(edit|crew|reframe))?)?$`);
 const reframeShotRoute=new RegExp(`^/studio/projects/(${uuid})/content/reframe(?:/(${uuid})(?:/(edit|crew|play))?)?$`);
 const editRecordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/recordings(?:/(?:(words)|(${uuid})(?:/(render|listen|channels|package|bloodshot|cut|candidates|decide))?))?$`);
@@ -1325,9 +1325,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   if (tour && missionDispatch) throw new Error('Use the tour with automatic missions held.');
   const serveAudition=auditionDesk();
   const cutExporter=layoutExporter??createLayoutExporter({});
-  const printIntake=createPrintIntake({store,libraryFiles,scratchRoot:environmentScratchRoot,canDirect:!!playableClip});
   const nativeFilmExport = (libraryFiles || reviewMedia) && environmentScratchRoot &&
     createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot:environmentScratchRoot});
+  const printIntake=createPrintIntake({store,libraryFiles,scratchRoot:environmentScratchRoot,
+    canDirect:!!playableClip,printer:nativeFilmExport});
   const firstVisit = tour && createTour({ tracking: !!(bloodshotPreview && playableClip), store, libraryFiles, webBuilds, sheetWorker, recordingEditor, filmPrinter, layoutExporter, scratchRoot: environmentScratchRoot });
   let packingIcons = false;
   const expectedKey = digest(accessKey);
@@ -2754,7 +2755,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const printTarget=path.match(printIntakeRoute);
         if(printTarget){
           back='/studio/projects/'+printTarget[1]+'/content';
-          return await printIntake(printTarget,{request,response,query:url.searchParams,reply:canvasReply,check(){
+          return await printIntake(printTarget,{request,response,formData,query:url.searchParams,reply:canvasReply,check(){
             if(response.destroyed||sessions.find(origin,request.headers.cookie)?.id!==session.id)
               throw new StudioError('Sign in again before saving this shot.',401);
           }});

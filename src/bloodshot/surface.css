@@ -40,6 +40,11 @@
 .su .su-film [data-su-writing] button{min-height:44px}
 .su .su-film [data-su-browser]{border-top:1px solid #48594f;padding-top:.8rem;margin-top:1rem}
 .su .su-film [data-su-browser] summary{color:var(--mint);font-weight:600;cursor:pointer;min-height:36px}
+.su .su-film .su-native{border-top:1px solid #48594f;padding:.3rem 0 .7rem;margin-top:1rem}
+.su .su-film .su-native h3{font-size:1.08rem;margin:.65rem 0}
+.su .su-film .su-native p{color:#e3e3df;margin:.45rem 0 .85rem}
+.su .su-film [data-su-writing] .su-native label{display:grid;grid-template-columns:max-content minmax(6rem,1fr);align-items:center;gap:.6rem;margin:0}
+.su .su-film [data-su-engine]{font-size:1rem;min-height:44px;margin:0}
 .su .su-film [data-su-build-status]:empty{display:none}
 .su .su-film [data-su-game-back]{margin-top:1rem;min-height:44px}
 .su .su-film [data-su-game-play] h2{overflow-wrap:anywhere}

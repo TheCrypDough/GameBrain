@@ -17,6 +17,7 @@ import {unzipSync} from 'three/addons/libs/fflate.module.js';
 import {previewHost} from '../src/bloodshot/host.mjs';
 import {motionTools} from '../src/bloodshot/direct.mjs';
 import {createBloodshotPreview,previewFrames} from '../src/bloodshot/preview.mjs';
+import {tryNative} from './fixtures/native-print.mjs';
 import {portablePrint} from './fixtures/saved-print.mjs';
 import {openZip,previewSettings} from './fixtures/bloodshot.mjs';
 import {readdir,mkdtemp,realpath,readFile,rm,writeFile} from 'node:fs/promises';
@@ -2519,6 +2520,7 @@ test('the print cuts to either film offline and skipping preserves the chosen co
     assert.ok(await player.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await player.close();
     await portablePrint(t,browser,page,false);
+    await tryNative(page,get,dir,[a,b,origin,'private.mp4','Take one']);
     await get('missed-remove').tap();
     assert.ok(await get('ready').isHidden());
     assert.equal(await get('missed-note').textContent(),'Text only');
