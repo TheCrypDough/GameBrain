@@ -62,7 +62,7 @@ async function cut(t,executable,moving=false,signalDuration=5){
   const scratchRoot=join(dir,'previews');
   const bloodshotPreview=createBloodshotPreview({libraryFiles,scratchRoot,...previewSettings,executable});
   const {playableClip}=motionTools({libraryFiles,scratchRoot,...previewSettings,executable});
-  const host=await studio(t,{libraryFiles,bloodshotPreview,playableClip});
+  const host=await studio(t,{libraryFiles,bloodshotPreview,playableClip,environmentScratchRoot:scratchRoot});
   const {store:{library,content},p,send}=host;
   async function source(name,inputs,output,seconds,type='video'){
     const file=join(dir,name);
@@ -2156,7 +2156,7 @@ test('a rounded MP4 duration preserves the last frame only with matching picture
 
 test('pin artwork on a clip and an edited placement, try a private PNG and hide lost frames',
   {skip:!ff||!previewSettings.executable||!chrome,timeout:100000},async t=>{
-    const {p,content,origin,a,id,route,send,offer,accessKey,scratchRoot}=await cut(t,previewSettings.executable);
+    const {p,content,origin,a,id,route,send,offer,accessKey,scratchRoot,dir,store}=await cut(t,previewSettings.executable);
     const url='/studio/projects/'+p+'/content/details/new',artwork=url+'?artwork=1';
     assert.equal((await send(artwork+'&artwork=1')).status,409);
     const fields={source:a,frame:'11',length:'2',rate:'24',area:'500,500,48',sound:'source',method:'surface'};
@@ -2299,6 +2299,36 @@ test('pin artwork on a clip and an edited placement, try a private PNG and hide 
     await get('prompt').fill('A changed idea');
     assert.ok(await get('ready').isHidden());
     await get('back').tap();
+    assert.equal(requests.length,count);
+    await get('library').locator('summary').tap();
+    await get('name').fill('A finished shot');
+    const endpoint=origin+'/studio/projects/'+p+'/content/prints/pin';
+    let first;
+    // Lose the first reply after the Studio host saved it.
+    await page.route(endpoint,async route=>{
+      const post=route.request().postDataBuffer();
+      for(const value of ['local-name','ink.rgba','Who stitched','A changed idea','You walk on','surface.json'])
+        assert.ok(!post.includes(value));
+      const res=await route.fetch();
+      assert.equal(res.status(),200,await res.text());
+      first=(await res.json()).saved;
+      await route.abort();
+    },{times:1});
+    await get('retain').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-su-kept]').textContent.includes('Retrying'));
+    await get('retain').tap();
+    await get('open-assembly').waitFor();
+    assert.equal(await get('open-assembly').getAttribute('href'),first.assembly);
+    assert.match(first.film,/at=11&fps=24$/u);
+    const clip=new URL(first.assembly,origin).searchParams.get('clip');
+    assert.deepEqual(await readFile(join(dir,clip)),await readFile(print.file));
+    assert.equal(store.library.videoSources(p).filter(f=>f.title==='A finished shot').length,1);
+    assert.ok(await get('film').evaluate(e=>e.scrollWidth<=e.clientWidth));
+    const [desk]=await Promise.all([page.waitForEvent('popup'),get('open-assembly').tap()]);
+    await desk.locator('[data-as-add]:enabled').waitFor();
+    assert.equal(await desk.locator('[data-as-file]').inputValue(),clip);
+    assert.equal(await desk.locator('[data-as-end]').inputValue(),'2.000');
+    await desk.close();
     await get('close').tap();
     const loss=mesh.frames.find(f=>f.status==='lost');
     assert.ok(loss);
@@ -2315,7 +2345,7 @@ test('pin artwork on a clip and an edited placement, try a private PNG and hide 
     await get('ref').tap();
     await get('play').tap();
     await page.waitForFunction(()=>Number(document.querySelector('[data-su-time]').value)>12);
-    assert.equal(requests.length,count);
+    assert.deepEqual(requests.slice(count),[endpoint,endpoint]);
     for(const width of [320,375,1250]){
       await page.setViewportSize({width,height:857});
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -2342,6 +2372,7 @@ test('pin artwork on a clip and an edited placement, try a private PNG and hide 
     assert.match(await get('clock').textContent(),/f127 /u);
     assert.match(await get('report').textContent(),/f120–155/u);
     const reprint=await printable();
+    assert.ok(await get('open-assembly').isHidden());
     assert.equal(reprint.name,'printed-f120-f155.mp4');
     assert.equal((await inspectMedia(reprint.file)).streams[0].frameCount,36);
     await get('close').tap();
@@ -2501,4 +2532,42 @@ test('the print cuts to either film offline and skipping preserves the chosen co
     assert.equal(await view('notice').textContent(),'The boats keep sailing.');
     assert.ok(await view('ending').isHidden());
     assert.deepEqual(errors,[]);
+  });
+
+test('the Library checks printed footage, rejects mismatched copies and reopens only the right pinned shot',
+  {skip:!ff},async t=>{
+    const {send,origin,accessKey,p,other,dir,scratchRoot,store,a}=await cut(t);
+    const route='/studio/projects/'+p+'/content/prints/pin';
+    assert.equal((await send(route,{},false)).status,401);
+    assert.equal((await send(route)).status,405);
+    assert.equal((await send(route+'?keep=all',{})).status,400);
+    assert.equal((await send(route,{})).status,415);
+    assert.equal((await send(route,{},true,'https://invalid.test')).status,403);
+    const login=await fetch(origin+'/studio/sign-in',{method:'POST',headers:{origin},body:new URLSearchParams({key:accessKey}),redirect:'manual'});
+    const cookie=login.headers.get('set-cookie').split(';')[0];
+    const shot=await readFile(join(dir,a));
+    async function pin(fields={},bytes=shot){
+      const body=new FormData();
+      for(const [key,value] of Object.entries({title:'Whole shot',clock:'24/120/30',digest:hash(bytes),...fields}))body.append(key,value);
+      body.append('media',new Blob([bytes],{type:'video/mp4'}),'printed.mp4');
+      return fetch(origin+route,{method:'POST',body,headers:{origin,cookie,Accept:'application/json'}});
+    }
+    for(const fields of [{clock:'24/120/120'},{title:'  '},{clock:'24/119/14'},{digest:'!'},{extra:'guess'}])
+      assert.equal((await pin(fields)).status,400);
+    assert.equal((await pin({},Buffer.from('no video'))).status,400);
+    assert.equal((await pin({digest:'0'.repeat(64)})).status,409);
+    assert.equal(store.library.videoSources(p).length,2);
+    const result=await pin();
+    assert.equal(result.status,200);
+    const {saved}=await result.json();
+    const id=new URL(saved.assembly,origin).searchParams.get('clip');
+    assert.deepEqual(await readFile(join(dir,id)),shot);
+    assert.notEqual((await (await pin({title:'A second print'})).json()).saved.assembly,saved.assembly);
+    assert.equal((await send(saved.assembly.replace(p,other))).status,409);
+    assert.equal((await send(saved.assembly+'&clip='+a)).status,409);
+    const markup=await (await send(saved.assembly)).text();
+    assert.ok(markup.includes('value="'+id+'" selected'));
+    assert.ok(markup.includes('data-whole'));
+    assert.ok(!markup.includes('value="'+a+'" selected'));
+    assert.deepEqual(await readdir(scratchRoot),[]);
   });

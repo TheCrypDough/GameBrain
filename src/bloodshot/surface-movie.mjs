@@ -1,10 +1,10 @@
 import {printChoice} from './surface-choice.mjs';
+import {printLibrary} from './print-host.mjs';
 
-// Keep both the private texture and rendered movie on the creator's device.
 export function surfaceMovie(get,edit){
   const dialog=get('film'),status=get('progress-note'),bar=get('progress');
   const link=get('download'),result=get('result'),close=get('close');
-  const choice=printChoice(get,edit);
+  const choice=printChoice(get,edit),library=printLibrary(get);
   let worker,timer,url;
 
   function stop(){
@@ -16,6 +16,7 @@ export function surfaceMovie(get,edit){
   }
   function reset(clear=false){
     stop();
+    library.reset(clear);
     choice.reset(clear);
     edit.place(get('keep'));
     if(dialog.open)dialog.close();
@@ -66,6 +67,7 @@ export function surfaceMovie(get,edit){
         stop();
         const file=new Blob([data.buffer],{type:'video/mp4'});
         url=URL.createObjectURL(file);
+        library.start(file,[fps,total,mesh.reference_frame]);
         choice.start({format:'gamebrain-printed-v1',first,fps,width:mesh.width,height:mesh.height,
           sound:data.sound,hits:data.hits},file,url);
         result.src=link.href=url;

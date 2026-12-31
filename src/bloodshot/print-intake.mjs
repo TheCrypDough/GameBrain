@@ -1,0 +1,100 @@
+import {execFile} from 'node:child_process';
+import {mkdir,mkdtemp,rm,stat} from 'node:fs/promises';
+import {join} from 'node:path';
+import {promisify} from 'node:util';
+import {inspectMedia} from '../inspect-media.mjs';
+import {multipart,readUpload} from '../media-upload.mjs';
+import {required,StudioError} from '../studio-fields.mjs';
+import {reviewLinks} from './review-moment.mjs';
+
+const execute=promisify(execFile);
+const profile={
+  name:'printed shot',formats:{'.mp4':true},fields:new Set(['title','clock','digest']),
+  selection:'Choose one finished MP4 in the print editor.',size:'Use a shorter shot, up to 64 MiB.'
+};
+const invalid=()=>new StudioError('Check the printed MP4 and its timing. Make the shot again before retrying.');
+const changed=()=>new StudioError('The copy differs from the printed MP4. Make the shot again before retrying.',409);
+
+// Treat the browser render as uploaded footage. A matching digest checks
+// the copy. It cannot establish provenance or grant permission to share.
+async function inspect(path,input,signal){
+  const clock=/^(24|30)\/([1-9]\d{0,2})\/(0|[1-9]\d{0,2})$/u.exec(input.clock);
+  if(!clock||!/^[a-f0-9]{64}$/u.test(input.digest))throw invalid();
+  const [,fps,frames,reference]=clock.map(Number);
+  if(frames<2||frames>6*fps||reference>=frames)throw invalid();
+  if((await stat(path)).size>64*1024*1024)throw new StudioError(profile.size,413);
+  try{
+    const {streams,durationSeconds}=await inspectMedia(path,{formatWhitelist:'mov'});
+    const v=streams.find(s=>s.type==='video'),a=streams.find(s=>s.type==='audio');
+    if(streams.length!==(a?2:1)||v?.codec!=='h264'||v.frameCount!==frames||v.frameRate!==fps+'/1'||
+      v.rotation||v.startSeconds!==0||!v.durationSeconds||Math.abs(v.durationSeconds-frames/fps)>.002||
+      !(v.width>0&&v.height>0&&v.width<=4096&&v.height<=4096&&v.width*v.height<=4096*2160)||
+      !durationSeconds||Math.abs(durationSeconds-frames/fps)>.1||
+      a&&(a.codec!=='aac'||!(a.channels>=1&&a.channels<=8)||!a.durationSeconds||Math.abs(a.durationSeconds-frames/fps)>.1))
+      throw invalid();
+    const {stdout}=await execute(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',
+      ['-nostdin','-v','error','-xerror','-abort_on','empty_output','-protocol_whitelist','file',
+        '-format_whitelist','mov','-max_pixels','9437184','-max_alloc','201326592','-threads','2',
+        '-f','mov','-i',path,'-map','0:v:0','-map','0:a:0?','-t','7','-fps_mode','passthrough',
+        '-progress','pipe:1','-f','null','-'],{windowsHide:true,timeout:45000,maxBuffer:65536,signal});
+    if(Number([...stdout.matchAll(/^frame=(\d+)/gmu)].at(-1)?.[1])!==frames)throw invalid();
+    return {frames,fps,reference,sound:!!a};
+  }catch(error){
+    if(error.code==='ENOENT')throw new StudioError('Install FFmpeg and ffprobe on the Studio host.',409);
+    throw invalid();
+  }
+}
+
+async function retain(store,libraryFiles,canDirect,p,media,input,check,signal){
+  const title=required(input.title,'Shot title',80);
+  if(!title.isWellFormed()||/[\p{Cc}\u2028\u2029]/u.test(title))throw new StudioError('Use a one-line shot title.');
+  const {frames,fps,reference,sound}=await inspect(media.path,input,signal);
+  check();
+  const info={title,tool:'GameBrain · Printed artwork',
+    label:frames+' frames · '+fps+' fps · '+(sound?'sound':'silent'),
+    credit:'Browser print · Reference f'+reference+' · MP4 '+input.digest,
+    rights:'Private shot. Check footage, artwork and sound permissions before sharing.'};
+  const [saved]=await libraryFiles.retainGeneratedFiles([{filename:'printed.mp4',path:media.path}],([file])=>{
+    check();
+    if(file.sha256!==input.digest||file.preview!=='video/mp4')throw changed();
+    return [store.library.pinReviewedMovie(p,info,file,check)];
+  });
+  check();
+  const {assetId,versionId}=saved;
+  await libraryFiles.verify(store.library.version(assetId,versionId));
+  check();
+  return {link:'/studio/library/assets/'+assetId+'#version-'+versionId,
+    ...frames/fps>=.1&&libraryFiles.checkFootage&&{assembly:'/studio/projects/'+p+'/content/assembly?clip='+versionId},
+    ...canDirect&&reviewLinks(p,versionId,reference,fps)};
+}
+
+export function createPrintIntake({store,libraryFiles,scratchRoot,canDirect}){
+  let busy=false;
+  return async function intake([,p],{request,response,query,reply,check}){
+    response.setHeader('Cache-Control','private, no-store');
+    if(request.method!=='POST')throw new StudioError('Pin the movie from the print editor.',405);
+    if(query.size)throw new StudioError(profile.selection);
+    store.project(p);
+    if(!libraryFiles?.retainGeneratedFiles||!scratchRoot)throw new StudioError('Enable the Library and media folder on your Studio host.',409);
+    if(busy)throw new StudioError('Another shot is being checked. Try again in a moment.',409);
+    busy=true;
+    let work;
+    const abort=new AbortController(),cancel=()=>abort.abort();
+    response.once('close',cancel);
+    try{
+      check();
+      const parser=multipart(request,profile);
+      await mkdir(scratchRoot,{recursive:true,mode:0o700});
+      work=await mkdtemp(join(scratchRoot,'printed-'));
+      const {media,input}=await readUpload(request,parser,work,profile);
+      check();
+      const saved=await retain(store,libraryFiles,canDirect,p,media,input,check,abort.signal);
+      return reply(response,{saved});
+    }finally{
+      busy=false;
+      response.off('close',cancel);
+      if(!request.complete)request.resume();
+      if(work)await rm(work,{recursive:true,force:true,maxRetries:4});
+    }
+  };
+}

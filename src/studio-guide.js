@@ -594,6 +594,7 @@
     printLesson('[data-su-film][open] [data-su-review]:not([hidden])', 'Keep a finished shot', [
       ['Review the printed movie', 'When the render finishes, play it here. Watch one corner of the artwork as the fabric turns. Listen for any sound that should stay private.', '[data-su-result]'],
       ['Take the film', 'Download MP4 keeps the printed shot as a linear movie. You can stop here for a film.', '[data-su-download]'],
+      ['Keep editing the film', 'Give the shot a title and pin it to your project Library. Start a cut opens this whole clip in a new tab. You can trim it before adding it.', '[data-su-library] summary'],
       ['Invite the player in', 'Make the print playable adds a decision to visible ink. If that option is missing, check opacity and placement in the print editor.', '[data-su-choice]'],
       keepPrint,
       ['Return to the fabric', 'Back to print lets you adjust the design. During a render this button cancels the render.', '[data-su-close]']

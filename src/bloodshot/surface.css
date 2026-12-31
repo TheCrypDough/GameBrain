@@ -14,6 +14,16 @@
 .su .su-film progress{accent-color:var(--mint);width:100%}
 .su .su-film p{font-variant-numeric:tabular-nums;line-height:1.55}
 .su .su-film a.action{color:#121512}
+.su .su-film [data-su-library]{border-top:1px solid #48594f;margin-top:1rem;padding-top:.5rem}
+.su .su-film [data-su-library] summary{color:var(--mint);font-weight:600;cursor:pointer;padding-block:.65rem}
+.su [data-su-library] .su-tools{align-items:end;gap:.8rem}
+.su [data-su-library] .su-tools label{display:block;flex:1 1 14rem;min-width:0}
+.su [data-su-library] p{margin:.5rem 0 .75rem}
+.su [data-su-library] input{display:block;margin-top:.35rem;width:100%;font-size:1rem}
+.su [data-su-library] :is(button,a,input){min-height:44px}
+.su [data-su-library] a:not(.action){color:var(--mint);padding:.7rem .1rem}
+.su [data-su-kept]{overflow-wrap:anywhere}
+.su [data-su-kept]:empty{display:none}
 .su [data-su-package] summary{color:var(--mint);font-weight:600;cursor:pointer}
 .su .su-film [data-su-package]{margin-top:1rem;padding-top:.7rem;border-top:1px solid #48594f}
 .su .su-film [data-su-package] summary{padding:.6rem 0}
