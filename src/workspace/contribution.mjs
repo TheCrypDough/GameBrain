@@ -6,6 +6,7 @@ import {finishingNotes,timingPolicy,usesClock,paintedCameraJobs,eventFields} fro
 import {postCues,postMix,actingNotes} from './crafts/performance.mjs';
 import {meetingRoute} from './meeting-route.mjs';
 import {recipeForms,makerShapes} from '../systems/recipes.mjs';
+import {letterForms,letterJobs,titleField,titleDirections} from '../bloodshot/lettering-jobs.mjs';
 import {practiceForms,practiceJobs} from '../bloodshot/print-checks.mjs';
 import {trialForms,trialSeats} from '../encounter/qa-roles.mjs';
 import {platformShapes,platformForms} from '../levels/roles.mjs';
@@ -90,6 +91,7 @@ const templates={
   ...encounterForms,
   ...trialForms,
   ...practiceForms,
+  ...letterForms,
   piece:[
     ['draft','Draft',640,'Write the actual piece, spec or concrete worked example requested by the creator.'],
     ['reason','Why it works',175,'Explain one creative or technical tradeoff in beginner language.']
@@ -234,6 +236,7 @@ export function fieldList(shape){
   if(shape==='lesson')return [...lessonFields];
   if(answerType(shape))return [...answerKinds[answerType(shape)].fields];
   if(!Object.hasOwn(templates,shape))throw new Error('Unknown contribution format.');
+  if(Object.hasOwn(letterForms,shape))return [...letterForms[shape]];
   if(Object.hasOwn(practiceForms,shape))return [...practiceForms[shape]];
   if(Object.hasOwn(trialForms,shape))return [...trialForms[shape]];
   if(Object.hasOwn(wardrobeForms,shape))return [...templates[shape],
@@ -286,6 +289,7 @@ export function readContribution(row){
     const saved=JSON.parse(row.result)?.contribution;
     if(saved?.edition!==1||saved.shape!==row.shape)return null;
     if(typeof saved.shape==='string'&&saved.shape.startsWith('craft-')&&saved.shape!==craftId(row.role))return null;
+    if(Object.hasOwn(letterForms,saved.shape)&&letterJobs[row.role]?.[0]!==saved.shape)return null;
     if(Object.hasOwn(practiceForms,saved.shape)&&practiceJobs[row.role]?.[0]!==saved.shape)return null;
     if(Object.hasOwn(trialForms,saved.shape)&&trialSeats[row.role]?.[0]!==saved.shape)return null;
     if(Object.hasOwn(replyForms,saved.shape)&&replyShapes[row.role]!==saved.shape)return null;
@@ -426,6 +430,8 @@ export async function produceContribution({approved,role,skill,work,guides,model
   const {revision,omit}=approved;
   if(omit&&!phrases(omit))throw invalid();
   if(typeof shape==='string'&&shape.startsWith('craft-')&&shape!==craftId(role.id))throw invalid();
+  const lettering=Object.hasOwn(letterForms,shape);
+  if(lettering&&letterJobs[role.id]?.[0]!==shape)throw invalid();
   const practice=Object.hasOwn(practiceForms,shape);
   if(practice&&practiceJobs[role.id]?.[0]!==shape)throw invalid();
   const trial=Object.hasOwn(trialForms,shape);
@@ -503,13 +509,13 @@ export async function produceContribution({approved,role,skill,work,guides,model
     if(key!==revision.field)preserved[key]=value;
   }
   const fields=fieldList(shape).filter(([key])=>!Object.hasOwn(preserved,key)).map(row=>
-    focus||practice||trial||dubbing||effects||scouting||drawing||duet||miniature||visit||trailer||habitat||flyover||palette||!revision||row===check||row===pass?row:[row[0],row[1],row[2],
+    lettering?titleField(shape,shared,row):focus||practice||trial||dubbing||effects||scouting||drawing||duet||miniature||visit||trailer||habitat||flyover||palette||!revision||row===check||row===pass?row:[row[0],row[1],row[2],
       'The old field is being replaced. Write the exact proposed correction by itself when it fits. Do not append another instruction. No new rules, counts or timings.']);
   if(revision?.field&&!fields.some(([key])=>key===revision.field))throw invalid();
   function contract(slots){
     return {type:'object',additionalProperties:false,required:slots.map(([key])=>key),
-      properties:Object.fromEntries(slots.map(([key,,maxLength,description])=>{
-        const choices=edits&&key==='pick'?Object.values(edits):focus==='compare'&&key==='pick'?optionCodes:choicesFor(shape,key);
+      properties:Object.fromEntries(slots.map(([key,,maxLength,description,options])=>{
+        const choices=lettering?options:edits&&key==='pick'?Object.values(edits):focus==='compare'&&key==='pick'?optionCodes:choicesFor(shape,key);
         return [key,{type:'string',minLength:1,maxLength,description,...(choices&&{enum:choices})}];
       }))};
   }
@@ -647,6 +653,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(shape==='fittingRead')packet.stage+=' Direct the same silent gesture twice. Show the contrast through body position, eyeline and timing. Test it on screen with the audio off.';
   if(online)packet.stage='Direct a private co-op rehearsal. Every hero votes. One person finds the relic. Supply transfers move one unit. A repeated request cannot collect twice. Choose exact menu labels. Honor explicit seating, trading and tie-break instructions.';
   if(numeric)packet.rules='A turn may gather material, refine material into one part for XP, recycle one part or finish an item. XP is earned only by refining and is never spent. If any cost, unlock or capacity check fails, nothing changes. Nothing is discarded automatically. For quantities return one of the allowed decimal strings, without units. Counts may match. Write names without punctuation.';
+  if(lettering)packet.stage=titleDirections;
   if(practice)packet.stage='Plan a silent test with aggregate rehearsal counts only. Visible ink can be inactive. Only solid active ink or the enabled action button can answer. A miss does nothing. Wait or pass for the other outcome. Pause, scrub with arrow keys, Tab and Enter are available. Use the fixed choices when listed. Do not claim to have played the film.';
   if(trial)packet.stage='Choose a concrete timing experiment. The selected press is always relative to the original guard window, including when changing its duration. A press inside the final window blocks the hit. Outside the window, a clear lane dodges and a marked lane is hit. Predict the main trial only. The Studio independently runs it and the control. Use the exact options in the format.';
   if(reply)packet.stage=replyDirections[shape]+' Use the creator’s two actions in order. Give the speaker a recognizable voice. Dialogue fields are spoken words alone, without labels, quotes, notes, directions or rewards. Expression fields take exact listed labels. Address the check and handoff to the creator.';
@@ -767,6 +774,7 @@ ${shape==='lines'||shape==='insideExchange'?'Speak as the NPC for greeting, fall
       const raw=poses&&slots.some(([id])=>id==='timing')?poses.read(sent):route?route.read(sent):sent;
       frame?.read(raw);
       if(study&&!study.check(raw))throw invalid();
+      if(lettering&&slots.some(([key,,,,choices])=>choices&&!choices.includes(raw[key])))throw invalid();
       if(focus==='compare'&&Object.hasOwn(raw,'pick'))raw.pick=namedOption(approved.fixed,raw.pick);
       if(focus==='review'&&typeof raw.handoff==='string'&&raw.handoff.trim().toLowerCase().startsWith(role.name.toLowerCase()))
         throw invalid();
