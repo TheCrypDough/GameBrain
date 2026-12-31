@@ -6907,8 +6907,8 @@ export function geniePlaythroughPage(project, ready, playthroughs, { ready: prev
       </li>`).join('')}</ul>` : '<p class="empty">No generated previews yet.</p>'}</section></div>`, 'studio');
 }
 
-export function capturePerformancePage(project,detector,host,library,performances=[]){
-  return layout('Capture a performance',poseDesk(e,project,detector,host,library,performances),'studio');
+export function capturePerformancePage(project,detector,host,library,performances=[],order=null){
+  return layout('Capture a performance',poseDesk(e,project,detector,host,library,performances,order),'studio');
 }
 
 export function somaMotionPage(project, ready, motions) {

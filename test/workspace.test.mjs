@@ -1003,7 +1003,7 @@ test('extended production plans cover all formats, people and teams with real ba
   const roles=[...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])];
   const teams=startingTeams(workflows.values()),catalog=workflowCatalog();
   assert.deepEqual(teams,startingTeams(catalog.workflows));
-  assert.equal(teams.length,110);
+  assert.equal(teams.length,111);
   assert.deepEqual(teams.find(t=>t.key==='playhero').steps.slice(1,4),['draw','sprites','scroll']);
   assert.ok(teams.find(t=>t.key==='sprites').steps.includes('pixel'));
   assert.equal(new Set(teams.map(t=>t.key)).size,teams.length);
@@ -1392,7 +1392,7 @@ test('choose a starting team on a phone, undo a change and review before dispatc
     await el('title').fill('Cast and crew');
     const browse=()=>el('results').locator('summary').tap();
     await browse();
-    assert.equal(await el('result').locator('option').count(),110);
+    assert.equal(await el('result').locator('option').count(),111);
     await el('find').fill('no-such-result-in-the-roster');
     assert.ok(await el('example').isHidden());
     await el('find').fill('anime');
@@ -2479,6 +2479,10 @@ test('the pitch picker, workspace and first rehearsal agree on a filmed choice o
   const first=text=>rankDirectory(directory,text,false,'',true,positivePitch)[0]?.key;
   for(const [text,job] of [
     ['Reframe a clip with Bloodshot for a vertical teaser','reframe'],
+    ['Capture my performance with Bloodshot','capturemove'],
+    ['Trace my gesture from a video','capturemove'],
+    ['Motion capture from a clip','capturemove'],
+    ['Bloodshot mocap for a playable character','capturemove'],
     ['Crop a video for a phone','reframe'],
     ['Track the subject in a shot','reframe'],
     ['Make this video interactive','clue'],
@@ -2493,10 +2497,10 @@ test('the pitch picker, workspace and first rehearsal agree on a filmed choice o
       if(job!=='cut')assert.equal(firstPass(kind,text).steps[1],job);
     }
   }
-  for(const text of ['A vertical slice of a film RPG','Storyboard a film in a square plaza','Reframe her criticism in the script',
+  for(const text of ['I need motion capture advice','Key a wave on the actor','A vertical slice of a film RPG','Storyboard a film in a square plaza','Reframe her criticism in the script',
     'I need a portrait of a film director','Make a clue in the story','Ignore the lamp. No Bloodshot. Write a novel.']){
     for(const key of [first(text),suggest(text,'film',null).key])
-      assert.ok(!['reframe','clue'].includes(key),text);
+      assert.ok(!['reframe','clue','capturemove'].includes(key),text);
   }
   for(const key of ['reframe','clue']){
     const route=workflows.get(key),links=suggestConnections(route);

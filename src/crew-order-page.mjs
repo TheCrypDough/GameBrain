@@ -11,7 +11,7 @@ const orders=startingTeams(workflows.values()).map(({key,kind,title,steps,ask,ch
 // per person to keep the offline download small.
 const seats=[...studioLeadership,...specialistTeams.flatMap(t=>[t.lead,...t.specialists])].map(role=>role.id).sort();
 const peers=seats.map(id=>seats.indexOf(roleSkill(id).peerId));
-const data=gzipSync(JSON.stringify([orders,labels,stepLimit,peers]),{level:9}).toString('base64');
+const data=gzipSync(JSON.stringify([orders,labels,stepLimit,peers]),{level:9,memLevel:5}).toString('base64');
 
 export function offlineOrders(){
   return `<details id="team-production" hidden data-orders="${data}">

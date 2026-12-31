@@ -8748,3 +8748,40 @@ for(const key of ['reframe','clue'])test('Bloodshot crew hands a '+key+' proposa
     }
   }
 });
+
+test('Bloodshot crew coaches a captured gesture through fit and player control',{timeout:540000},async t=>{
+  const {suggestConnections,suggestedPasses}=await import('../src/workspace/connections/suggest.mjs');
+  const {shotProposals}=await import('../src/bloodshot/shot-brief.mjs');
+  const live=!!process.env.GAMEBRAIN_TEST_IDEA_OPENBOT,key='capturemove';
+  const brief='A courier plants both feet and raises her right hand to stop a train. She hesitates and waves it through.';
+  const keep=['movement-director','signal','The courier raises her right hand.'];
+  const passes=suggestedPasses(suggestConnections(workflows.get(key)));
+  const ctx=await exercise(t,{key,live,ordered:true,limit:5,passes,brief,locks:[keep],
+    prepare(data){
+      const words={edge:'Leave space above the <hand>.',takeLength:'6 seconds',sampleRate:'12 fps',
+        startCue:'Settle on both heels.',footwork:'Grounded',inspect:'Right wrist',contact:'Check the right wrist against the raised palm.'};
+      for(const field of Object.keys(data))if(Object.hasOwn(words,field))data[field]=words[field];
+    }});
+  const {s,p,packets,saved}=ctx;
+  const details=s.workflows.details(p,saved.id);
+  const proposals=shotProposals(details,key);
+  assert.equal(proposals.length,1);
+  const [{settings,crew,copy}]=proposals;
+  assert.equal(crew.length,5);
+  assert.equal(copy,undefined);
+  assert.deepEqual(crew[0].notes[0],{label:'Gesture',value:keep[2],fixed:true});
+  const run=details.threads[0];
+  assert.equal(shotProposals({...details,threads:[{...run,state:'running'},{...run,tasks:run.tasks.slice(0,-1)},
+    {...run,tasks:run.tasks.slice(-1)}]},key).length,0);
+  assert.throws(()=>shotProposals(details,'reframe'),{status:409});
+  if(!live){
+    assert.equal(packets.length,6);
+    assert.ok(packets[2].handoff.read.some(row=>row.fixed&&row.proposal===keep[2]));
+    assert.ok(packets[5].handoff.read.some(row=>row.proposal==='Check the right wrist against the raised palm.'));
+    assert.deepEqual(settings,{takeLength:'6',sampleRate:'12',footwork:'ground',inspect:'6'});
+    if(process.env.GAMEBRAIN_TEST_FFMPEG==='1'&&process.env.GAMEBRAIN_TEST_CHROMIUM){
+      const {tryCaptureCrew}=await import('./fixtures/shot-crew.mjs');
+      await tryCaptureCrew(t,ctx);
+    }
+  }
+});

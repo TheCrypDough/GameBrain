@@ -25,8 +25,8 @@ export function shotProposals({entry,threads},key){
       crew.push({specialist,notes,check:fields.check,handoff:fields.handoff});
     }
     const film=key==='reframe';
-    if(Object.keys(settings).length!==(film?7:3))continue;
-    proposals.push({mission,settings,crew,...(!film&&{copy})});
+    if(Object.keys(settings).length!==(film?7:key==='capturemove'?4:3))continue;
+    proposals.push({mission,settings,crew,...(key==='clue'&&{copy})});
   }
   return proposals;
 }
@@ -44,6 +44,16 @@ export function crewLink(content,order,film,e){
   const base=workspace(content);
   if(order)return `<a class="back" data-qs-back href="${base}/${e(order.id)}">← Crew assignment</a>`;
   return `<a data-qs-plan href="${base}?job=${film?'reframe':'clue'}">Plan with a crew →</a>`;
+}
+
+export function crewNotes(crew,e){
+  return `<details><summary>Read the five handoffs</summary>
+    ${crew.map(({specialist,notes,check,handoff})=>`<section>
+      <h3>${e(specialist)}</h3>
+      ${notes.map(({label,value,fixed})=>`<p><strong>${e(label)}${fixed?' · Yours':''}</strong> ${e(value)}</p>`).join('')}
+      <p><strong>Try</strong> ${e(check)}</p><p><strong>Next</strong> ${e(handoff)}</p>
+    </section>`).join('')}
+  </details>`;
 }
 
 export function shotOffer(content,order,film,tracking,e){
@@ -69,13 +79,7 @@ export function shotOffer(content,order,film,tracking,e){
         <p class="qs-values">${e(names.join(' · '))}</p>
         ${manual?`<p>${e(trackingMenus.method[1][settings.method])} needs Bloodshot. Here you can move the ring by hand.</p>`:''}
         ${film&&settings.camera==='keys'?'<p>Place two or more pins after opening the editor to see the crop.</p>':''}
-        <details><summary>Read the five handoffs</summary>
-          ${crew.map(({specialist,notes,check,handoff})=>`<section>
-            <h3>${e(specialist)}</h3>
-            ${notes.map(({label,value,fixed})=>`<p><strong>${e(label)}${fixed?' · Yours':''}</strong> ${e(value)}</p>`).join('')}
-            <p><strong>Try</strong> ${e(check)}</p><p><strong>Next</strong> ${e(handoff)}</p>
-          </section>`).join('')}
-        </details>
+        ${crewNotes(crew,e)}
         ${copy?`<section class="qs-story">
           <h3>What changes if they act?</h3>
           <p class="qs-guide">Edit a copy. The writer’s original stays in the handoffs.</p>

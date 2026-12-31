@@ -526,8 +526,11 @@
   ]);
   if (find('[data-pose-desk]')) add('Capture a performance', [
     ['Read a gesture','Play the practice wave. Follow the gold wrist as it changes direction. Step one pose at a time.','.gmp [data-play]'],
+    ['Direct the movement','Let five specialists plan one gesture from a written brief. They can suggest a framing and a joint to check. You choose whether to try the settings.','.gmp [data-move-plan], .gmp [data-move-offer]:not([hidden]) summary'],
     ['Trace your own move','Use a steady clip of one performer, with room around the feet and fingertips. Trace a short section on this device.','.gmp [data-pick], .gmp [data-trace]'],
+    ['Choose your section','Try crew settings before tracing. Restore my settings brings your start and timing back. The recording stays on this device.','.gmp [data-move-try]'],
     ['Fit in 3D','Start with Steady. Only the body points, directions and timing go to your Studio host. The picture and sound stay on this device.','.gmp [data-solve]'],
+    ['Inspect the gesture','Check the joint suggested by rigging. Inspect jumps to the largest visible gap between that joint and the trace. Look at the picture before moving it.','.gmp [data-move-inspect]'],
     ['Check the match','Use Largest gap and compare the white rings with the original. Try Adjust a joint if the trace missed a hand. Fit the change to see the result.','.gmp [data-gap], .gmp [data-edit] summary'],
     ['Keep the performance','Pin the reviewed actor to use it in a scene or download the GLB with its movement. Use BVH for a compatible skeleton.','.gmp [data-export]'],
     ['Play the gesture','Pin your performance, then try it on a character. Switch game actor lets you compare the same move across the cast.','.gmp [data-game]']

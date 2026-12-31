@@ -36,6 +36,12 @@
 .gmp [data-status]:not(:empty){font-weight:540;color:var(--mint)}
 .gmp [data-status][data-error]{color:#ffb8a3}
 .gmp aside :is(.action,button[data-stop]){display:flex;align-items:center;justify-content:center;width:100%;margin-top:.7rem}
+.gmp aside .gmp-plan{margin:0 0 1rem;padding:0;border:0;border-bottom:1px solid var(--line)}
+.gmp-plan details>section:last-child{margin-bottom:1rem}
+.gmp-plan h3{font-size:1rem;margin:0}
+.gmp aside>h2{margin-top:.72rem}
+.gmp [data-move-status]:empty{display:none}
+.gmp .gmp-proposal,.gmp [data-move-status]{color:var(--mint);font-weight:560}
 .gmp aside a:not(.action),.gmp summary{color:var(--mint);min-height:38px;display:inline-flex;align-items:center}
 .gmp summary{display:list-item;cursor:pointer}
 .gmp legend{padding-right:.54rem}

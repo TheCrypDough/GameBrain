@@ -797,7 +797,7 @@ export const workflowReview={
     const nextJobs=plan.meeting?.jobs;
     const routes=nextJobs?.length&&review.crew.includes('main-studio-agent')&&!plan.locks?.some(f=>f.role==='main-studio-agent'&&f.key==='route');
     return {title,version,lead,...review,shapes,
-      ...((plan.cut||['reframe','clue'].includes(plan.key)||plan.inputs?.length||['make','choice'].includes(plan.need?.type))&&plan.brief&&{creatorBrief:plan.brief,
+      ...((plan.cut||['reframe','clue','capturemove'].includes(plan.key)||plan.inputs?.length||['make','choice'].includes(plan.need?.type))&&plan.brief&&{creatorBrief:plan.brief,
         ...(plan.inputs?.length>1&&plan.inputs.every(part=>part.source&&(['pick','scope'].includes(part.field)||
           part.field==='basis'&&plan.inputs.some(item=>item.field==='pick'&&part.task&&item.task===part.task&&item.mission===part.mission)))&&{comparePicks:true}),
         ...(plan.correction&&{creatorCorrection:prefix+plan.correction.text})}),

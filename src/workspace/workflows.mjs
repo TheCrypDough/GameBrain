@@ -735,6 +735,12 @@ job('grade','Visuals','look','color gradients palette grading look art direction
     ['input-and-readability-specialist','Verify that the contrast protects text and interactive cues.']
   ]);
 
+job('capturemove','Film','content/motion/perform','bloodshot motion capture mocap performance video pose gesture animation trace full body actor',
+  'Capture a performance from video','technical-art-lead',
+  'Coach one physical gesture from a private video through a body fit and into a playable scene.',
+  'Compare the lead hand and planted foot. Play the gesture on the game actor after watching and after skipping.',
+  shotAssignments('capturemove'));
+
 job('reframe','Film','content/reframe','bloodshot reframe reframing crop vertical square portrait follow moving subject motion tracking camera footage video shorts',
   'Reframe a shot with Bloodshot','cinematics-editorial-lead',
   'Keep the intended reveal in a moving crop. Give the creator a camera setup to try on their own footage.',

@@ -129,6 +129,16 @@ export const studio={
     'campaign-analyst':['Choose a comparison that can change the launch decision.',
       ['growth-strategist','experiment'],['launch-producer','gate'],['community-lead','loop']]
   },
+  capturemove:{
+    cinematographer:['Protect the leading limb and the change of pose in one fixed view.',
+      ['movement-director','signal','turn']],
+    'motion-capture-specialist':['Frame the briefest complete action and leave stillness before it starts.',
+      ['movement-director','turn'],['cinematographer','edge']],
+    'rigging-specialist':['Support the weight shift without losing the signal at the chosen rate.',
+      ['movement-director','signal'],['motion-capture-specialist','sampleRate','startCue']],
+    'gameplay-animator':['Keep the signal recognizable with the game actor’s own legs.',
+      ['movement-director','signal','turn'],['rigging-specialist','contact']]
+  },
   reframe:{
     compositor:['Select a patch on the subject the director wants us to notice.',
       ['film-director','subject','reveal']],

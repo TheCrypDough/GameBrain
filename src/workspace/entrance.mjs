@@ -47,7 +47,7 @@ export function rankDirectory({people,workflows,styleRoutes=[]},text,solo,group,
   for(const item of solo?people:workflows){
     const team=solo?item.team:item.group;
     const id=solo?item.id:item.key;
-    if(usePitch&&query.length&&['reframe','clue'].includes(id)&&!preferred)continue;
+    if(usePitch&&query.length&&['reframe','clue','capturemove'].includes(id)&&!preferred)continue;
     if(usePitch&&id==='rpg-maker-specialist'&&!/\brpg maker\b/u.test(phrase)&&query.length)continue;
     if(group&&team!==group)continue;
     const headline=norm(solo?item.name:item.title);
