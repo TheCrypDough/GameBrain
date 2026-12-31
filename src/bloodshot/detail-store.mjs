@@ -52,12 +52,12 @@ const parse=value=>{
 
 // Only the host can supply a match or confidence. The editor can hide a
 // position, request the original match or place a correction in pixels.
-function draft(body,track){
-  const input=parse(body);
+export function editPositions(input,track){
+  // The same proof and pixel rules apply to the playable scene and a film crop.
   if(!input||!Array.isArray(input.path)||input.path.length!==track.frames)throw invalid();
   if(input.proof!==track.proof)throw stale();
-  const {prompt,found,missed}=input.copy??{};
-  const path=input.path.map((p,i)=>{
+
+  return input.path.map(p=>{
     if(p===null||p===false)return p;
     if(!Array.isArray(p)||p.length!==3)throw invalid();
     const [x,y,source]=p;
@@ -65,6 +65,12 @@ function draft(body,track){
       !['pin','bridge'].includes(source))throw invalid();
     return [x,y,source];
   });
+}
+
+function draft(body,track){
+  const input=parse(body);
+  const path=editPositions(input,track);
+  const {prompt,found,missed}=input.copy??{};
   let span=input.span;
   if(span!==undefined){
     if(!Array.isArray(span)||span.length!==2||!span.every(Number.isInteger)||

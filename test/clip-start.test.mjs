@@ -2,10 +2,11 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {mkdir,mkdtemp,readdir,rm} from 'node:fs/promises';
+import {mkdir,mkdtemp,readdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {motionTools} from '../src/bloodshot/direct.mjs';
+import {compose} from '../src/bloodshot/reframe.mjs';
 import {clipRange} from '../src/bloodshot/follow-window.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 import {studio} from './fixtures/scene-studio.mjs';
@@ -27,7 +28,8 @@ async function fixture(t,native=false){
   const filename='original-video.mp4';
   await run(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',['-nostdin','-v','error','-f','lavfi','-i',
     'testsrc2=size=198x352:rate=24:duration=7','-f','lavfi','-i','anoisesrc=color=pink:duration=7:seed=513',
-    '-map','0:v:0','-map','1:a:0','-metadata','comment=Internal notes stay private','-c:v','libx264','-threads','1',
+    '-map','0:v:0','-map','1:a:0','-metadata','comment=Internal notes stay private',
+    '-metadata:s:v','handler_name=Internal notes on picture','-metadata:s:a','handler_name=Internal notes on sound','-c:v','libx264','-threads','1',
     '-c:a','aac','-shortest',join(sourceDirectory,filename)],{windowsHide:true,timeout:14000});
   const {assetId,versionId}=await libraryFiles.attach(filename,source=>store.library.save(null,{title:'Pier',label:'Evening'},source));
   store.library.pin(p,assetId,versionId);
@@ -64,6 +66,7 @@ test('a pinned video becomes an exact short choice through reviewed private mate
   assert.ok(!Buffer.from(preview.movie,'base64').includes('mp4a'));
   const sound=await read(await send(path,{...fields,sound:'source',rate:'30'}));
   assert.ok(Buffer.from(sound.movie,'base64').includes('mp4a'));
+  assert.ok(!Buffer.from(sound.movie,'base64').includes('Internal notes'));
   assert.equal(sound.frames,90);
   const keep=JSON.stringify({title:'Signal',proof:preview.proof,path:preview.points.map(()=>false),
     copy:{prompt:'Light the way',found:'Run',missed:'Wait'}});
@@ -182,5 +185,153 @@ test('a phone starts with one pinned vertical clip and reaches the editor for bo
   await page.waitForURL(origin+base.replace(/details$/u,'scenes')+'?detail='+latest.id);
   assert.equal(await page.locator('h1').textContent(),'Film both endings');
   await fit();
+  await page.goto(origin+base+'/'+saved.id);
+  await page.locator('[data-dt-reframe]').tap();
+  await page.locator('[data-rf-make]').waitFor();
+  assert.match(await track('count').textContent(),/48 of 48 positions/);
+  await page.locator('[data-rf-ratio]').selectOption('wide');
+  await page.locator('[data-rf-make]').tap();
+  await page.locator('[data-rf-ready]').waitFor();
+  assert.match(await page.locator('[data-rf-spec]').textContent(),/192 × 108 · 48 frames · 24 fps · Silent/);
+  assert.equal(store.library.playable.list(p).length,1);
+  assert.deepEqual(store.library.playable.source(p,saved.id).span,[12,35]);
+  await fit();
+  assert.deepEqual(errors,[]);
+});
+
+test('a moving camera preserves the preview pixels per frame, pins one clean MP4 and reuses a saved path',
+  {skip:!video,timeout:78000},async t=>{
+  const {store,p,other,fields,path,base,send,root,scratchRoot,versionId}=await fixture(t);
+  const page=base.replace(/details$/u,'reframe');
+  const input={...fields,rate:'30',frame:'89',length:'6',sound:'source'};
+  const preview=await read(await send(page,input));
+  const positions=preview.points.map((_,i)=>[99,99+2*(i%78),'pin']);
+  const options={proof:preview.proof,ratio:'square',zoom:100,anchor:4,camera:'exact',path:positions,sound:'silent'};
+  const render=extra=>({...input,render:JSON.stringify({...options,...extra})});
+  assert.equal((await send(page,render(),false)).status,401);
+  assert.equal((await send(page.replace(p,other),render())).status,409);
+  assert.equal((await send(page,render({proof:'stale'}))).status,409);
+  assert.equal((await send(page,render({ratio:'wide,fps=1'}))).status,400);
+  assert.equal((await send(page,render({path:positions.map(()=>null)}))).status,400);
+  assert.equal((await send(page,render({path:[[1,2,'pin']]}))).status,400);
+  const square=await read(await send(page,render()));
+  assert.deepEqual([square.width,square.height,square.frames,square.fps,square.sound],[198,198,180,30,false]);
+  assert.equal(store.library.videoSources(p).length,1);
+  assert.ok(!Buffer.from(square.movie,'base64').includes('mp4a'));
+  async function decode(movie,name){
+    const filename=join(root,name+'.mp4');
+    await writeFile(filename,Buffer.from(movie,'base64'));
+    const {stdout}=await run(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',['-nostdin','-v','error','-threads','1','-i',filename,
+      '-an','-f','rawvideo','-pix_fmt','yuv420p','-threads','1','-'],{encoding:'buffer',windowsHide:true,maxBuffer:24*1024*1024,timeout:15000});
+    return stdout;
+  }
+  const before=await decode(preview.movie,'original'),after=await decode(square.movie,'result');
+  const stride=198*352*1.5,crop=198*198*1.5;
+  assert.equal(before.length,stride*180);
+  assert.equal(after.length,crop*180);
+  for(let i=0;i<180;i++){
+    const top=positions[i][1]-99;
+    let error=0;
+    for(let k=0;k<198*198;k+=7)error+=Math.abs(before[i*stride+top*198+k]-after[i*crop+k]);
+    assert.ok(error*7/(198*198)<4,'Crop position at frame '+i);
+  }
+  const pin={title:'Harbor close-up',pin:square.proof};
+  assert.equal((await send(page,render({...pin,sound:'source'}))).status,409);
+  assert.equal((await send(page,render({...pin,camera:'locked'}))).status,409);
+  const first=await read(await send(page,render(pin)));
+  assert.equal((await read(await send(page,render(pin)))).link,first.link);
+  assert.equal(store.library.videoSources(p).length,2);
+  const keep=JSON.stringify({proof:preview.proof,title:'One position',span:[2,4],path:positions,
+    copy:{prompt:'Look closely',found:'Spotted',missed:'Unseen'}});
+  const saved=await read(await send(path,{...input,keep}));
+  const fromSaved=saved.link+'/reframe';
+  const {row,media}=store.library.playable.source(p,saved.id);
+  assert.equal(row.origin.id,versionId);
+  store.library.unpin(p,versionId);
+  const clean=await read(await send(fromSaved,{render:JSON.stringify({...options,sound:'source'})}));
+  assert.equal(clean.sound,true);
+  assert.ok(Buffer.from(clean.movie,'base64').includes('mp4a'));
+  assert.ok(!Buffer.from(clean.movie,'base64').includes('Internal notes'));
+  assert.deepEqual(store.library.playable.source(p,saved.id).span,[2,4]);
+  store.library.unpin(p,media.id);
+  assert.equal((await send(fromSaved,{render:JSON.stringify(options)})).status,409);
+  assert.deepEqual(await readdir(scratchRoot),[]);
+});
+
+test('the camera eases between pins only, keeps edges even and reports a lost subject',()=>{
+  const data={frames:5,fps:24,width:720,height:360,first:18,mark:19};
+  const points=[{x:180,y:180,source:'pin'},{x:720-1,y:170,confidence:.99},null,
+    {x:0,y:0,source:'bridge'},{x:540,y:180,source:'pin'}];
+  const options={ratio:'square',zoom:100,anchor:4,camera:'keys'};
+  const plan=compose(data,points,options);
+  assert.deepEqual(plan.moves,[[0,0],[56,0],[180,0],[304,0],[360,0]]);
+  assert.equal(compose(data,points.map(()=>null),options),undefined);
+  const lock=compose(data,points,{...options,camera:'locked'});
+  assert.deepEqual(lock.moves,Array(5).fill([360,0]));
+  assert.equal(lock.outside,2);
+  assert.equal(lock.missing,1);
+  for(const ratio of ['wide','square','portrait','classic','vertical','scope']){
+    for(let anchor=0;anchor<9;anchor++){
+      const p=compose(data,points,{...options,ratio,anchor,zoom:150,camera:'steady'});
+      assert.ok(p.moves.every(([x,y])=>!(x%2||y%2||x<0||y<0||x+p.width>720||y+p.height>360)));
+      assert.ok(!(p.width%2||p.height%2));
+    }
+  }
+});
+
+test('a filmmaker can direct the full shot on a phone, preview, change and pin a clean crop',
+  {skip:!video||!chrome,timeout:68000},async t=>{
+  const {origin,accessKey,base,store,p}=await fixture(t);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const tab=await browser.newPage({viewport:{width:320,height:776},isMobile:true,hasTouch:true});
+  tab.setDefaultTimeout(14500);
+  const errors=[];
+  tab.on('pageerror',e=>errors.push(e.message));
+  tab.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,180))});
+  const fit=async()=>assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const get=k=>tab.locator('[data-rf-'+k+']'),ui=k=>tab.locator('[data-dt-'+k+']');
+  await tab.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await tab.goto(origin+base.replace(/\/details$/u,''));
+  await tab.getByRole('link',{name:'Reframe a shot',exact:true}).tap();
+  await tab.waitForURL(origin+base.replace(/details$/u,'reframe'));
+  await tab.locator('[data-qs-length]').selectOption('1');
+  await tab.locator('[data-qs-run]').tap();
+  await get('make').waitFor();
+  await get('ratio').selectOption('square');
+  await get('camera').selectOption('keys');
+  await fit();
+  assert.ok(await get('make').isDisabled());
+  await get('mark').tap();
+  await ui('frame').press('End');
+  await get('mark').tap();
+  await get('back').tap();
+  assert.match(await ui('here').innerText(),/f0 · Camera pin/);
+  await get('forward').tap();
+  assert.match(await ui('here').innerText(),/f23 · Camera pin/);
+  await get('mark').tap();
+  assert.match(await ui('count').innerText(),/1 camera pin$/);
+  await tab.locator('.rf-correct summary').tap();
+  await ui('undo').tap();
+  assert.match(await ui('count').innerText(),/2 camera pins$/);
+  await fit();
+  await get('make').tap();
+  await get('file').waitFor();
+  assert.ok(await get('sound').isDisabled());
+  assert.match(await get('spec').innerText(),/198 × 198 · 24 frames · 24 fps · Silent/);
+  await get('zoom').selectOption('150');
+  assert.ok(await get('file').isHidden());
+  await get('make').tap();
+  await get('file').waitFor();
+  assert.match(await get('spec').innerText(),/132 × 132/);
+  await get('name').fill('Follow the ferry');
+  await get('save').tap();
+  await get('link').waitFor();
+  await fit();
+  assert.equal(store.library.videoSources(p).length,2);
+  assert.equal(store.library.playable.list(p).length,0);
+  await get('link').tap();
+  await tab.getByRole('heading',{name:'Follow the ferry'}).first().waitFor();
   assert.deepEqual(errors,[]);
 });

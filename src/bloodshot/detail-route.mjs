@@ -2,20 +2,26 @@ import {StudioError} from '../studio-fields.mjs';
 import {teamReplies,writingRoom,writingTeam} from './detail-team-page.mjs';
 import {detailPanel} from './detail-panel.mjs';
 import {clipStart} from './clip-page.mjs';
+import {cameraPage} from './camera-page.mjs';
 
 export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,bloodshotPreview,playableClip,request,response,query,check,formData,reply,render,page}){
   const project=store.project(p),details=store.library.playable;
   response.setHeader('Cache-Control','private, no-store');
-  if(id==='new'){
-    if(edit||query.size||!libraryFiles||!playableClip)throw new StudioError('Open Playable details with local FFmpeg enabled.',409);
+  if(edit==='reframe'&&id==='new')throw new StudioError('Open a saved version.',404);
+  const film=id==='reframe'||edit==='reframe';
+  if(id==='new'||film){
+    if((edit&&!film)||query.size||!libraryFiles||!playableClip)throw new StudioError('Enable local FFmpeg on the Studio host to prepare a shot.',409);
+    const detail=edit==='reframe'?id:null;
     if(request.method==='GET'){
       response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
         "; script-src 'self'; connect-src 'self'; media-src 'self' blob:");
-      return page(response,render({project,start:store.library.videoSources(p),tracking:!!bloodshotPreview}));
+      if(detail)return page(response,render({project,film,framing:details.source(p,detail).row}));
+      return page(response,render({project,start:store.library.videoSources(p),film,tracking:!!bloodshotPreview}));
     }
     if(request.method!=='POST')throw new StudioError('Open a pinned clip first.',405);
-    const fields=await formData(request,32*1024,['source','frame','rate','length','area','sound','method'],['keep']);
-    const result=await playableClip({store,p,response,fields,check});
+    const fields=detail?await formData(request,32*1024,['render']):
+      await formData(request,32*1024,['source','frame','rate','length','area','sound','method'],[film?'render':'keep']);
+    const result=await playableClip({store,p,response,fields,check,detail});
     if(result&&!response.destroyed){check();return reply(response,result);}
     return;
   }
@@ -57,9 +63,10 @@ export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,bloo
   return reply(response,{...track,title:row.title,copy:row.copy,path:positions,span,movie:Buffer.concat(chunks).toString('base64')});
 }
 
-export function playablePage({project,active,list,room,cuts,start,tracking,canStart},e){
+export function playablePage({project,active,list,room,cuts,start,tracking,canStart,film,framing},e){
   const content='/studio/projects/'+e(project.id)+'/content',base=content+'/details';
-  if(start)return clipStart(content,start,tracking,e);
+  if(framing)return cameraPage(base,framing,e);
+  if(start)return clipStart(content,start,tracking,e,film);
   function title(row){
     const inherited=row.from_version?' · from v'+row.from_version:'';
     const kind=row.origin.kind==='library'?'Pinned video':row.origin.kind==='recording'?'Recording':'Film cut';
@@ -90,6 +97,7 @@ export function playablePage({project,active,list,room,cuts,start,tracking,canSt
     <h1>${e(active.title)}</h1>
     <p>${title(active)} · <a href="${asset}">Original clip</a></p>
     ${active.pinned?`<p><a data-film-both class="quiet" href="${content}/scenes?detail=${e(active.id)}">Film both endings</a> · Choose clips for the saved words and path in v${active.version}.</p>`:''}
+    ${active.pinned&&canStart?`<p><a class="quiet" data-dt-reframe href="${base}/${e(active.id)}/reframe">Reframe this clip</a> · Make a clean video with the saved motion.</p>`:''}
     ${cuts.length?`<details><summary>Filmed choices · ${cuts.length}</summary><ul>
       ${cuts.map(c=>`<li><a href="${content}/scenes/${e(c.id)}">${e(c.title)} · v${c.number}</a></li>`).join('')}
     </ul></details>`:''}

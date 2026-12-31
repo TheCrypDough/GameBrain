@@ -1,4 +1,5 @@
 import {followEditor} from './detail-editor.mjs';
+import {cameraEditor} from './camera-editor.mjs';
 import {position} from './detail-path.mjs';
 import {clipRange,trackBox} from './follow-window.mjs';
 
@@ -6,7 +7,8 @@ const root=document.querySelector('[data-clip-start]');
 const get=key=>root.querySelector('[data-qs-'+key+']');
 const [form,source,video,aim,play,time,clock,rate,length,sound,method,size,notice,run,stop,edit]=
   ['form','source','video','aim','play','time','clock','rate','length','sound','method','size','notice','run','stop','edit'].map(get);
-const editor=followEditor(root,form);
+const film=!!root.querySelector('[data-rf]');
+const editor=film?cameraEditor(root,form.action):followEditor(root,form);
 let busy,ready=false,x=500,y=500,cue,tick;
 const fixed=()=>method.value==='hold';
 const clamp=n=>Math.min(999,Math.max(0,n));
@@ -47,7 +49,7 @@ function controls(){
   for(const el of form.elements)if(el!==stop)el.disabled=locked;
   play.disabled=time.disabled=locked||!ready;
   run.disabled=locked||!ready||!cue||video.seeking;
-  run.textContent=fixed()?'Place the ring':'Track this detail';
+  run.textContent=fixed()?(film?'Choose framing':'Place the ring'):'Track this detail';
   stop.hidden=!locked;
 }
 function stopPlaying(){

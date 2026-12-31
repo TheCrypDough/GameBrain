@@ -511,7 +511,16 @@
   if (find('[data-start-detail]')) add('Turn a video into a choice', [
     ['Choose a clue','Pin a video in the Library. Start with one shot where you can see the point of the choice. What changes if someone misses it?','[data-start-detail]']
   ]);
-  if (find('[data-clip-start]')) add('Make a playable shot', [
+  if (find('[data-rf]')) add('Reframe a shot', [
+    ...(find('[data-qs-aim]')?[
+      ['Find the subject','Start with a pinned clip. Play it and tap the detail you want to follow. Include sound here if you might want it in the final movie.','[data-qs-aim]'],
+      ['Make a starting path','Hold here gives you a starting position. Bloodshot can also try to follow a moving detail. Pick a tight patch with clear edges.','[data-qs-run]']
+    ]:[]),
+    ['Choose the shape','Compare the box on the source with the clean picture. Place a runner on the left to leave more room in front of them.','[data-rf-ratio]'],
+    ['Direct a pan','If the tracking breaks up, choose Ease between my pins. Pause and tap the original on two different frames. Play to check the move.','[data-rf-camera]'],
+    ['Keep the result','Render a clean movie, watch it, then download the MP4 or give it a name and pin it to the Library for another cut.','[data-rf-make], [data-rf-save]']
+  ]);
+  if (find('[data-clip-start]') && !find('[data-rf]')) add('Make a playable shot', [
     ['Find your moment','Pick the exact take you want. Move the playhead until the clue is clear.','[data-qs-source]'],
     ['Place the ring','Tap the picture or use the arrows. A clear edge is easier to track than a flat patch of sky.','[data-qs-aim]'],
     ['Decide how it moves','Hold here starts with a stationary ring. You can pin a path by hand later. With Bloodshot enabled, try following the patch automatically.','[data-qs-method]'],

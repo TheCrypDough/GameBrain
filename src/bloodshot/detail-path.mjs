@@ -84,12 +84,12 @@ function plot(ctx,points,index){
   ctx.strokeStyle=point.source?'#82e2ff':'#ffc266';ctx.lineWidth=radius/4;ctx.stroke();
 }
 
-function timing(canvas,points,frame,[from,to]){
+function timing(canvas,points,frame,[from,to],keys){
   const {width,height}=canvas,ctx=canvas.getContext('2d');
   const step=width/points.length;
   ctx.fillStyle='#252b2b';
   ctx.fillRect(0,0,width,height);
-  ctx.fillStyle='#713e34';
+  ctx.fillStyle=keys?'#294540':'#713e34';
   ctx.fillRect(Math.floor(step*from),0,Math.ceil(step*(to+1))-Math.floor(step*from),height);
   for(const [i,p] of points.entries()){
     if(!p)continue;
@@ -103,10 +103,11 @@ function timing(canvas,points,frame,[from,to]){
   ctx.fillRect(at-2,0,4,height);
 }
 
-export function adjustTrack(get,track,source,changed){
+export function adjustTrack(get,track,source,changed,onDraw){
   const {width,height,first,mark,fps,frames}=track;
   const scene=get('video'),overlay=get('overlay'),transport=get('frame');
-  const controls=['prev','next','gap','hide','restore','fill','undo','x','y','start','end','whole'];
+  const controls=['prev','next','gap','hide','restore','fill','undo','x','y'];
+  if(!onDraw)controls.push('start','end','whole');
   const path=correctPath(track.points,track.path,track.span),last=frames-1;
   const [start,end]=path.bounds();
   let frame=Math.max(start,Math.min(end,mark-first)),playing=false,timer,run=0;
@@ -119,10 +120,12 @@ export function adjustTrack(get,track,source,changed){
   get('y').max=String(height-1);
   function draw(){
     const points=path.points(),p=points[frame];
-    plot(overlay.getContext('2d'),points,frame);
+    const brush=overlay.getContext('2d');
+    plot(brush,points,frame);
+    const camera=onDraw?.({scene,brush,points,frame,playing});
     const [a,b]=path.bounds(),outside=!path.active(frame);
-    timing(get('map'),points,frame,[a,b]);
-    const state=outside?'Outside the choice':!p?'Gap':p.fixed?'Held here':p.source==='pin'?'Pinned':p.source==='bridge'?'Between pins':'Match '+Math.round(p.confidence*100)+'%';
+    timing(get('map'),camera?.keys??points,frame,[a,b],camera?.keys);
+    const state=camera?.keys?(p?.source==='pin'?'Camera pin':'No pin'):outside?'Outside the choice':!p?'Gap':p.fixed?'Held here':p.source==='pin'?'Pinned':p.source==='bridge'?'Between pins':'Match '+Math.round(p.confidence*100)+'%';
     const caption='f'+(first+frame)+' · '+state;
     get('here').textContent=caption;
     transport.value=String(frame);
@@ -135,17 +138,18 @@ export function adjustTrack(get,track,source,changed){
     const gaps=b-a+1-count;
     const pins=path.positions().filter(p=>p?.source==='pin').length;
     const secs=n=>(n/fps).toFixed(2)+' s';
-    get('duration').textContent='f'+(first+a)+'–'+(first+b)+' · '+(!count?'No ring in this range. Add a point or widen the choice.':
+    if(!onDraw)get('duration').textContent='f'+(first+a)+'–'+(first+b)+' · '+(!count?'No ring in this range. Add a point or widen the choice.':
       secs(count)+' available'+(opportunities>1?' · '+secs(longest)+' longest stretch':'')+
       (gaps?' · '+gaps+(gaps===1?' gap frame':' gap frames'):''));
-    get('map').setAttribute('aria-label','Choice timing. '+get('duration').textContent);
-    get('count').textContent='Frames '+first+'–'+(first+last)+' · '+fps+' fps · '+count+' of '+frames+' positions · '+pins+' pinned';
+    get('map').setAttribute('aria-label',camera?.keys?pins+' camera pins':onDraw?count+' of '+frames+' camera positions':'Choice timing. '+get('duration').textContent);
+    get('count').textContent='Frames '+first+'–'+(first+last)+' · '+fps+' fps · '+
+      (camera?.keys?pins+(pins===1?' camera pin':' camera pins'):count+' of '+frames+' positions · '+pins+' pinned');
     const disabled={prev:frame===0,next:frame===last,gap:!gaps,hide:!p,fill:!ends,undo:!path.canUndo(),restore:outside||p===track.points[frame],
       x:outside,y:outside,start:frame===a||frame>b,end:frame===b||frame<a,whole:!path.span()};
     for(const key of controls)get(key).disabled=!!disabled[key];
     get('between').textContent=ends?'Join replaces positions between f'+(first+ends[0])+' and f'+(first+ends[1])+'. You can undo this.':
       'Pin each end of a gap, then choose either end or a frame between those pins.';
-    for(const key of ['try','export','keep'])get(key).disabled=count===0;
+    if(!onDraw)for(const key of ['try','export','keep'])get(key).disabled=count===0;
   }
   function stop(){
     run++;
@@ -174,7 +178,8 @@ export function adjustTrack(get,track,source,changed){
     changed();
   }
   on(scene,'loadedmetadata',()=>select(frame));
-  on(scene,'loadeddata',()=>{get('play').disabled=false;});
+  on(scene,'loadeddata',()=>{get('play').disabled=false;if(onDraw)draw();});
+  if(onDraw)on(scene,'seeked',draw);
   on(scene,'ended',()=>{stop();select(last);});
   on(scene,'pause',()=>{if(playing)stop()});
   on(scene,'error',()=>{stop();get('status').textContent='Could not play this movie here. Check the MP4 on your device.';});
@@ -198,9 +203,11 @@ export function adjustTrack(get,track,source,changed){
     select(next>=0?next:points.findIndex(gap));
   });
   on(get('map'),'click',event=>select(position(get('map'),event,frames,1)[0]));
-  on(get('start'),'click',()=>change(()=>path.setRange(frame,frame,path.bounds()[1])));
-  on(get('end'),'click',()=>change(()=>path.setRange(frame,path.bounds()[0],frame)));
-  on(get('whole'),'click',()=>change(()=>path.setRange(frame,0,last)));
+  if(!onDraw){
+    on(get('start'),'click',()=>change(()=>path.setRange(frame,frame,path.bounds()[1])));
+    on(get('end'),'click',()=>change(()=>path.setRange(frame,path.bounds()[0],frame)));
+    on(get('whole'),'click',()=>change(()=>path.setRange(frame,0,last)));
+  }
   on(overlay,'click',event=>{
     if(playing){stop();return;}
     if(path.active(frame)&&!scene.seeking)change(()=>path.pin(frame,...position(overlay,event,width,height)));
@@ -213,7 +220,12 @@ export function adjustTrack(get,track,source,changed){
   get('play').disabled=true;
   scene.src=source;
   draw();
-  return {points:path.points,positions:path.positions,span:path.span,stop,dispose(){
+  function pinHere(){
+    const p=path.points()[frame];
+    if(p?.source==='pin'){change(()=>path.reset(frame));return;}
+    change(()=>path.pin(frame,Math.min(width-1,Math.round(p?.x??width/2)),Math.min(height-1,Math.round(p?.y??height/2))));
+  }
+  return {points:path.points,positions:path.positions,span:path.span,stop,draw,select,pinHere,dispose(){
     stop();
     controller.abort();
     scene.removeAttribute('src');
