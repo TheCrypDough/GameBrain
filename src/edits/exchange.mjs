@@ -7,7 +7,7 @@ import { captionRows } from './timeline.mjs';
 const ext={'video/mp4':'mp4','video/webm':'webm','audio/mpeg':'mp3','audio/wav':'wav'};
 const name=(key,file)=>'media/'+key+'.'+ext[file.preview];
 const escape=value=>value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-function lanes({edit,receipt}){
+export function lanes({edit,receipt}){
   const {plan:p}=edit;
   const tracks={picture:[],inset:[],voice:[],bed:[]};
   function put(lane,role,start,first,duration) {

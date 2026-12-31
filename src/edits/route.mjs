@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { StudioError } from '../studio-fields.mjs';
+import { downloadRecording } from './bloodshot.mjs';
 import { downloadEdit } from './exchange.mjs';
 import { parseCue } from './store.mjs';
 import { changedRanges } from './timeline.mjs';
@@ -86,6 +87,10 @@ export async function serveRecordingEdit([,projectId,words,id,action],tools){
       check();
       edits.decide(projectId,id,{...fields,from:parts[0],to:parts[1]});
       return redirect(response,base+'/'+id+(fields.cue?'#review-'+fields.id:'#preference'));
+    }
+    if(action==='bloodshot'){
+      const fields=await formData(request,256,['stamp','sound'],['captions']);
+      return downloadRecording(response,libraryFiles,edits,projectId,id,fields,check);
     }
     if(action==='package'||action==='cut'){
       const {stamp}=await formData(request,256,['stamp']);

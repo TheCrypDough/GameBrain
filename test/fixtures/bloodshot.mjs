@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import {buffer} from 'node:stream/consumers';
+import yauzl from 'yauzl';
+
+export async function openZip(res){
+  if(res.status!==200)assert.fail((await res.text()).slice(-680));
+  assert.equal(res.headers.get('content-type'),'application/zip');
+  assert.match(res.headers.get('cache-control'),/no-store/);
+  const bytes=Buffer.from(await res.arrayBuffer());
+  const zip=await yauzl.fromBufferPromise(bytes,{strictFileNames:true});
+  const files={};
+  try{
+    for await(const entry of zip.eachEntry()){
+      const path=entry.fileName;
+      assert.match(path,/^(?:media\/source\d{2}\.(?:mp4|webm|mp3|wav)|cut\.json|Read me\.md|captions\.(?:vtt|srt))$/u);
+      assert.ok(!Object.hasOwn(files,path));
+      files[path]=await buffer(await zip.openReadStreamPromise(entry));
+    }
+  }finally{zip.close();}
+  return {files,project:JSON.parse(files['cut.json'].toString()),bytes};
+}

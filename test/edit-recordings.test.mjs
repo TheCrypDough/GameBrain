@@ -1611,3 +1611,110 @@ test('the review shows the frame question only while the accepted interval can r
   assert.ok(!(await read()).includes(ask));
   assert.equal(store.missions.list(film,10).length,0);
 });
+
+import {openZip} from './fixtures/bloodshot.mjs';
+import {extract} from './fixtures/scene-studio.mjs';
+import {recordingProject} from '../src/edits/bloodshot.mjs';
+
+test('a recording keeps its full edit clock, silent camera and lower right inset at every project rate',()=>{
+  for(const fps of [24,25,30,48,50,60]){
+    const main=randomUUID(),screen=randomUUID();
+    const edit=compileEdit(request({main,screen,fps,format:'portrait',from:12,to:75,micGain:0,
+      ranges:[change('cut',21,30),change('pip',30,42)]}));
+    const file=id=>({id,preview:'video/mp4'});
+    const saved={edit,sources:{main:file(main),screen:file(screen)},version:2,output:{pinned:true},
+      receipt:{width:720,height:1280,tracks:{main:{seconds:4,audio:true},screen:{seconds:4,audio:false}}}};
+    const result=recordingProject(saved,'separate',false);
+    const p=JSON.parse(result.documents['cut.json']);
+    assert.deepEqual([p.rate,p.size],[String(fps),[720,1280]]);
+    assert.ok(p.clips.every(c=>c.audio===false));
+    assert.deepEqual(p.clips.filter(c=>!c.track).map(c=>[c.at,c.in,c.duration]),[[0,12,9],[9,30,12],[21,42,33]]);
+    assert.deepEqual(p.clips.at(-1).rect,[456,830,240,426]);
+    assert.equal(result.files.length,2);
+    assert.throws(()=>recordingProject(saved,'separate',true),/spoken/);
+    saved.receipt.tracks.screen.seconds=.1;
+    assert.throws(()=>recordingProject(saved,'separate',false),/picture frame/);
+  }
+});
+
+test('a private Bloodshot recording keeps a camera switch, detached speech, muted gap and separate background',
+  {skip:!ffmpeg,timeout:60000},async t=>{
+    const ctx=await serverFor(t,await sources(t));
+    const {edits,main,screen,mic,bed,send,film,home,other,root}=ctx;
+    const {id,stamp}=edits.save(film,request({id:randomUUID(),main,screen,mic,bed,to:90,micGain:80,bedGain:50,
+      words:readTimedText(passage,24),screenOffset:-12,micOffset:4,bedOffset:-3,
+      ranges:[change('cut',24,48,'Try a better line'),change('pip',48,72),change('mute',72,84)]}));
+    const path=home+'/'+id,route=path+'/bloodshot';
+    const form={stamp,sound:'separate'};
+    assert.equal((await send(route,form,false)).status,401);
+    assert.equal((await send(other+'/'+id+'/bloodshot',form)).status,404);
+    assert.equal((await send(route,form)).status,409);
+    assert.equal((await send(path+'/render',{stamp,review:'yes'})).status,303);
+    assert.equal((await send(route,{...form,stamp:'old'})).status,409);
+    assert.equal((await send(route,{...form,sound:'other'})).status,400);
+    const {project,files}=await openZip(await send(route,{...form,captions:'include'}));
+    assert.deepEqual(project.clips.map(c=>[c.track,c.at,c.in,c.duration]),[
+      [0,0,0,24],[0,24,36,24],[0,48,72,18],[1,24,48,24],
+      [2,0,4,24],[2,24,52,24],[2,60,88,6],[3,3,0,21]
+    ]);
+    assert.ok(project.clips.slice(0,4).every(c=>c.audio===false));
+    assert.ok(project.clips.slice(4).every(c=>c.video===false));
+    assert.equal(project.clips.at(-1).gain_db,-6.021);
+    assert.deepEqual(project.clips[3].rect,[830,456,426,240]);
+    assert.equal(project.clips[0].src,project.clips[3].src);
+    assert.equal(Object.keys(project.media).length,4);
+    assert.match(files['captions.srt'].toString(),/I can/);
+    assert.doesNotMatch(files['captions.vtt'].toString(),/not|fly|Try/);
+    const guide=files['Read me.md'].toString();
+    assert.doesNotMatch(guide,/studio_|Try a better line|private-source/);
+    assert.match(guide,/presenter/);
+    for(const key of [main,screen,mic,bed,id,stamp])assert.ok(!JSON.stringify(project).includes(key));
+    const original=await openZip(await send(route,{stamp,sound:'mix'}));
+    assert.equal(original.files['captions.srt'],undefined);
+    assert.equal(Object.keys(original.project.media).length,3);
+    assert.deepEqual(original.project.clips.filter(c=>c.video===false).map(c=>[c.track,c.duration]),[[2,66]]);
+    if(browserPath){
+      const {ui,by,fit,errors}=await openBrowser(t,ctx,true);
+      await ui.goto(ctx.origin+path+'#print');
+      await by('[data-ed-bloodshot] summary').tap();
+      await fit();
+      await by('[data-ed-bloodshot] [name=captions]').check();
+      const [download]=await Promise.all([ui.waitForEvent('download'),by('[data-ed-bloodshot] button').tap()]);
+      assert.match(download.suggestedFilename(),/recording-v1-bloodshot\.zip/);
+      assert.equal(await download.failure(),null);
+      assert.deepEqual(errors,[]);
+    }
+    const bin=process.env.GAMEBRAIN_TEST_BLOODSHOT;
+    if(bin){
+      const {root:cwd}=await extract(t,files);
+      const cli=async(...args)=>JSON.parse((await run(bin,['project',...args],{cwd,timeout:30000})).stdout);
+      assert.equal((await cli('validate','cut.json')).frames,66);
+      const peek=await cli('inspect','cut.json','--at','f35');
+      assert.deepEqual(peek.active.map(c=>c.track).sort(),[0,1,2]);
+      assert.equal((await cli('render','cut.json','-o','out.mp4')).frames,66);
+      const movie=join(cwd,'out.mp4');
+      const pixels=await ff(['-ss','1.2','-i',movie,'-frames:v','1','-vf','scale=320:180','-pix_fmt','rgb24','-f','rawvideo','-']);
+      assert.ok(pixels[(90*320+110)*3+2]>180,'screen behind the presenter');
+      assert.ok(pixels[(145*320+255)*3]>180,'presenter inside lower right');
+      const audio=await ff(['-i',movie,'-vn','-ac','2','-ar','48000','-f','s16le','pipe:1']);
+      assert.ok(tone(audio,0,880)>1200&&tone(audio,0,440)<90&&tone(audio,0,250)>500);
+      assert.ok(tone(audio,1,880,2.12)<90,'speech remains muted');
+    }
+    assert.equal(edits.open(film,id).cut_id,null);
+    await writeFile(join(root,bed),'replaced');
+    assert.equal((await send(route,form)).status,409);
+  });
+
+test('a left-only speech edit exports the rendered mix and never reopens both inputs for playback',
+  {skip:!ffmpeg},async t=>{
+    const {edits,main,split,room,send,film,home,root}=await splitInputs(t);
+    const {id,stamp}=edits.save(film,request({id:randomUUID(),main,to:72,mic:split,micChannel:'left',bed:room}));
+    const path=home+'/'+id,route=path+'/bloodshot';
+    assert.equal((await send(path+'/render',{stamp,review:'yes'})).status,303);
+    assert.equal((await send(route,{stamp,sound:'separate'})).status,400);
+    const {files,project}=await openZip(await send(route,{stamp,sound:'mix'}));
+    const audio=project.clips.find(c=>c.video===false);
+    assert.deepEqual(files[project.media[audio.src]],await readFile(join(root,edits.open(film,id).output.id)));
+    assert.equal(Object.keys(project.media).length,2);
+    assert.ok(project.clips.find(c=>c.track===0).audio===false);
+  });
