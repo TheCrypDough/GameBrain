@@ -1,3 +1,5 @@
+import {readReturn,originMarker,compareReturn} from './return.mjs';
+import {trackWarning} from '../joins/timing.mjs';
 import { StudioError } from '../studio-fields.mjs';
 import {verifyCaptions} from '../captions.mjs';
 import { timelineKey } from '../film-feedback.mjs';
@@ -42,7 +44,7 @@ async function measure(libraryFiles,sources,recipe,fps,check){
   }
 }
 
-export async function serveBloodshot(p,id,{store,request,response,query,page,render,libraryFiles,check,formData}){
+export async function serveBloodshot(p,id,{store,request,response,query,page,render,reply,libraryFiles,check,formData}){
   if(!libraryFiles)throw new StudioError('Open this cut on the Studio host with the Library connected.',409);
   response.setHeader('Cache-Control','private, no-store');
   const read=()=>store.content.details(p,id);
@@ -55,9 +57,11 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
     return page(response,render(p,saved,plan,stamp(saved)));
   }
   if(request.method!=='POST')throw new StudioError('Open the Bloodshot review to export.',405);
-  if(query.size)throw invalid();
-  const fields=await formData(request,512,['stamp','rate'],['audio','captions']);
-  const fps=rate(fields.rate);
+  const mode=query.get('return');
+  if(query.size&&(query.size!==1||!['preview','save'].includes(mode)))throw invalid();
+  const saving=mode==='save';
+  const fields=mode?await formData(request,224*1024,['stamp','project',...(saving?['request','review','title','tracks']:[])]):
+    await formData(request,512,['stamp','rate'],['audio','captions']);
   const assertCurrent=()=>{
     check();
     const state=read();
@@ -65,16 +69,49 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
     return state;
   };
   const state=assertCurrent();
-  if(fields.audio!==undefined&&(fields.audio!=='include'||!state.narration&&!state.audioCues.length)||
-    fields.captions!==undefined&&(fields.captions!=='include'||!state.captions))throw invalid();
-  const recipe=store.content.recipe(p,id,{pictureOnly:!fields.audio,includeNarration:!!fields.audio});
-  const whole={...recipe,format:state.cut.format,audioCues:fields.audio?recipe.audioCues??[]:[]};
-  if(fields.captions)verifyCaptions(state.captions,recipe.clips.reduce((sum,c)=>sum+c.end_ms-c.start_ms,0));
+  const incoming=mode?readReturn(fields.project,fields.stamp):null;
+  const fps=incoming?.rate??rate(fields.rate);
+  const audio=incoming?.audio??(fields.audio==='include');
+  const captions=incoming?.captions??(fields.captions==='include');
+  const hasAudio=!!state.narration||state.audioCues.length>0;
+  if(audio&&!hasAudio||captions&&!state.captions||fields.audio!==undefined&&!audio||
+     fields.captions!==undefined&&!captions||saving&&!['keep','omit'].includes(fields.tracks))throw invalid();
+  const recipe=store.content.recipe(p,id,{pictureOnly:!audio,includeNarration:audio});
+  const whole={...recipe,format:state.cut.format,audioCues:audio?recipe.audioCues??[]:[]};
+  if(captions)verifyCaptions(state.captions,recipe.clips.reduce((sum,c)=>sum+c.end_ms-c.start_ms,0));
   const sources=sourcesFor(store,p,whole);
   await measure(libraryFiles,sources,whole,fps,check);
-  const kit=assembleCut(whole,fps,sources,fields.captions?state.captions:null);
-  return streamLibraryZip(response,libraryFiles,{...kit,recheck(){
+  const marker=originMarker(fields.stamp,fps,audio,captions);
+  const kit=assembleCut(whole,fps,sources,captions?state.captions:null,marker);
+  const recheck=()=>{
     assertCurrent();
     sourcesFor(store,p,whole);
-  }});
+  };
+  if(!mode)return streamLibraryZip(response,libraryFiles,{...kit,recheck});
+  recheck();
+  const proposal=compareReturn(incoming.doc,kit.project,whole,sources);
+  const {frames,rate:returnedRate,review,changes,time}=proposal;
+  const tracks=!!(hasAudio||state.captions);
+  const warning=trackWarning({captionEnd:Math.max(0,...(state.captions?.cues??[]).map(c=>c.end)),
+    cueEnd:Math.max(0,...state.audioCues.map(c=>c.at_ms+c.end_ms-c.start_ms))},time);
+  if(!saving){
+    const original=kit.project.clips.filter(c=>c.track===0).map(({at,in:first,duration},position)=>({position,at,in:first,duration}));
+    const proposed=original.map(c=>changes.find(row=>row.position===c.position)?.after??c)
+      .map((shot,position)=>({...shot,position})).sort((a,b)=>a.at-b.at);
+    return reply(response,{review,frames,rate:returnedRate,changes,tracks,warning,timelines:[original,proposed]});
+  }
+  if(fields.review!==review)throw stale();
+  const copyTracks=fields.tracks==='keep';
+  if(copyTracks){
+    if(!tracks||warning)throw new StudioError(warning||'There are no extra tracks to copy.',409);
+    if(!audio&&hasAudio){
+      const all=store.content.recipe(p,id);
+      const extra=sourcesFor(store,p,{...all,audioCues:all.audioCues??[]});
+      for(const {version} of extra.values())if(!sources.has(version.id))await libraryFiles.verify(version);
+    }
+  }
+  recheck();
+  const next=store.content.joins.saveReturn(p,id,{...proposal,stamp:fields.stamp,copyTracks,
+    title:fields.title,request:fields.request});
+  return reply(response,{id:next});
 }

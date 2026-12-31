@@ -9,6 +9,13 @@ export function joinLinks(project,id,count,links,e){
   function back(){
     if(!parent)return '';
     const {rate,trims,copyTracks,rehearsal}=parent.settings;
+    if(parent.settings.bloodshot){
+      const changed=parent.settings.bloodshot;
+      return `<details data-bs-history><summary>Bloodshot edit from ${e(parent.title)}</summary>
+        <p>Saved at ${rate} fps · ${copyTracks?'Studio sound and captions kept at their original times':'Original clip audio only'}</p>
+        <ul>${changed.map(({position,to,before:a,after:b})=>`<li>Shot ${position+1} → ${to+1} · Cut f${a.at} → f${b.at} · Source f${a.in} → f${b.in} · ${a.duration} → ${b.duration} frames</li>`).join('')}</ul>
+        <a href="${base}${parent.id}#timeline">Open source cut</a></details>`;
+    }
     const changes=trims.flatMap(([a,b],i)=>a||b?[`<li>Clips ${i+1} → ${i+2} · ${a}f off the end, ${b}f off the start</li>`]:[]);
     return `<details><summary>Trimmed from ${e(parent.title)}</summary>
       <p>Original changes at ${rate} fps · ${copyTracks?'Extra tracks kept at their original times':'Clip sound only'}</p>

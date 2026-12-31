@@ -99,6 +99,7 @@ export function guide({rate,frames},marks,{captions=false,sound=false,extra=[]}=
     ...marks.map(m=>'* Frame '+m.at+' · '+m.id+' · '+m.src+' from frame '+m.in+' for '+m.duration+' frames'),
     '',
     '## Compare with Studio','',
+    'To return timing, preserve the studio_ marker, source assignments and shot IDs. In the original Studio cut open Edit in Bloodshot, then Compare an edited Bloodshot project. Select the edited JSON only. The review supports picture order, slips and trims on one continuous video track. Studio can keep its sound and captions at their original times. Render any effects or changed mix in Bloodshot.',
     'Compare the view, first and last picture and total length against your Studio cut. A different decoder, rotation or variable frame rate can affect the result.',
     ...(sound?['Check levels and fades by ear. The editable tracks use frame timing. Fade shapes and final limiting can differ from the Studio mix.']:[]),
     ...(captions?['Captions are separate SRT and WebVTT files. They retain Studio times. Check them again after moving a clip.']:[]),
@@ -106,16 +107,17 @@ export function guide({rate,frames},marks,{captions=false,sound=false,extra=[]}=
   ].join('\n');
 }
 
-export function assembleCut(recipe,rate,sources,captions){
+export function assembleCut(recipe,rate,sources,captions,marker){
   const plan=cutPlan(recipe,rate);
   const shots=pictureTrack(plan,recipe,sources);
   const audio=audioTrack(plan,recipe,sources);
   const project=projectFile(plan.size,rate,sources,[...shots,...audio],shots.map(s=>s.id));
+  if(marker)project.markers[marker]=0;
   const extra=[plan.exact?'Trims use the original frame grid.':
     'Some trims fall between frames. Studio rounded cumulative cut boundaries. Original millisecond trims follow.','',
     ...plan.timeline.map(row=>'* '+row.id+' · '+stamp(row.startMs)+' to '+stamp(row.endMs))];
   const documents={'cut.json':json(project),'Read me.md':guide(plan,shots,{sound:audio.length>0,captions,extra}),
     ...captionFiles(captions)};
-  return {documents,files:[...sources.values()].map(({path,version})=>({path,version})),
+  return {project,documents,files:[...sources.values()].map(({path,version})=>({path,version})),
     filename:'gamebrain-bloodshot-'+rate+'fps.zip',timestamp:new Date().toISOString()};
 }

@@ -157,7 +157,9 @@ test('native Bloodshot validates, scrubs and renders a relocated A/B/A export wi
     }
     const checked=await read('validate');
     assert.deepEqual([checked.frames,checked.rate,checked.clips],[156,'24',5]);
-    assert.deepEqual(checked.markers,{shot01:0,shot02:48,shot03:120});
+    const {shot01,shot02,shot03,...markers}=checked.markers;
+    assert.deepEqual([shot01,shot02,shot03],[0,48,120]);
+    assert.match(Object.keys(markers).join(','),/^studio_[0-9a-f]{64}$/u);
     for(const [n,src,frame] of [[127,'source01',55],[48,'source02',12],[47,'source01',47],[119,'source02',83],[120,'source01',48]]){
       const info=await read('inspect','--at','f'+n);
       const row=info.active.find(x=>x.track===0);
@@ -212,5 +214,145 @@ test('inspect a source and export the matching clock and chosen tracks on a phon
     const file=await download;
     assert.equal(file.suggestedFilename(),'gamebrain-bloodshot-24fps.zip');
     assert.equal(await file.failure(),null);
+    assert.deepEqual(errors,[]);
+  });
+
+function rolled(project){
+  const result=structuredClone(project);
+  const [first,second]=result.clips;
+  first.duration+=3;
+  second.at+=3;
+  second.in+=3;
+  second.duration-=3;
+  return result;
+}
+
+test('compare a roll with the pinned sources, return it once and keep the first cut and its sound',{skip:!ff},async t=>{
+  const {send,content,p,id,route,offer}=await cut(t);
+  const req=await offer();
+  const {project}=await openZip(await send(route,{...req,audio:'include',captions:'include'}));
+  const before=content.details(p,id);
+  const check=route+'?return=preview',save=route+'?return=save';
+  const payload=doc=>({stamp:req.stamp,project:JSON.stringify(doc)});
+  assert.equal((await send(check,payload(project))).status,400);
+  const document=rolled(project);
+  const values=payload(document);
+  const preview=await send(check,values);
+  assert.equal(preview.status,200);
+  const result=await preview.json();
+  assert.equal(result.rate,24);
+  assert.equal(result.changes.length,2);
+  assert.deepEqual(result.timelines.map(items=>items.map(s=>s.at)),[[0,48,120],[0,51,120]]);
+  const fields={...values,title:'Roll the entrance',request:uuid(),review:result.review,tracks:'keep'};
+  const changed=structuredClone(document);
+  changed.clips[2].in-=2;
+  assert.equal((await send(save,{...fields,...payload(changed)})).status,409);
+  assert.ok(!content.details(p,id).trims);
+  const next=await send(save,fields);
+  assert.equal(next.status,200);
+  const {id:newId}=await next.json();
+  assert.notEqual(newId,id);
+  assert.deepEqual(await (await send(save,fields)).json(),{id:newId});
+  assert.equal((await send(save,{...fields,title:'Inconsistent second save'})).status,409);
+  const copy=content.details(p,newId);
+  assert.deepEqual(copy.clips.map(c=>[c.start_ms,c.end_ms]),[[0,2125],[625,3500],[2000,3500]]);
+  assert.equal(copy.sourceFrameRate,24);
+  assert.equal(copy.trims.parent.id,id);
+  assert.equal(copy.trims.parent.settings.bloodshot.length,2);
+  assert.deepEqual(copy.narration,before.narration);
+  assert.equal(copy.audioCues[0].at_ms,5000);
+  assert.deepEqual(copy.captions,before.captions);
+  assert.deepEqual(content.details(p,id).clips,before.clips);
+  assert.equal(content.details(p,id).trims.children.length,1);
+  const again=route.replace(id,newId);
+  const copyForm=/name="stamp" value="([0-9a-f]{64})"/u.exec(await (await send(again)).text());
+  assert.equal((await send(again+'?return=preview',{...values,stamp:copyForm[1]})).status,409);
+  content.trimClip(p,id,before.clips[0].id,{start:'0',end:'1.5'});
+  assert.equal((await send(save,{...fields,request:uuid()})).status,409);
+});
+
+test('a return accepts a reorder and slip, rejects new sources, effects, track edits, gaps and out of range timing',{skip:!ff},async t=>{
+  const {send,offer,route,content,p,id}=await cut(t);
+  const {stamp,rate}=await offer();
+  const {project}=await openZip(await send(route,{stamp,rate}));
+  const compare=doc=>send(route+'?return=preview',{stamp,project:JSON.stringify(doc)});
+  const reordered=structuredClone(project);
+  const [a,b,c]=reordered.clips;
+  c.at=0;c.in=12;b.at=36;a.at=108;
+  const reply=await (await compare(reordered)).json();
+  assert.deepEqual(reply.timelines[1].map(q=>q.position),[2,1,0]);
+  const bad=async change=>{
+    const copy=structuredClone(reordered);
+    change(copy);
+    assert.ok([400,409].includes((await compare(copy)).status));
+  };
+  for(const change of [
+    d=>d.media.source01='../take.mp4',d=>d.media.source02={type:'live_take'},d=>d.effects=[],
+    d=>d.clips[0].id='shot02',d=>d.clips[0].at=100,d=>d.clips[0].in=3.5,d=>d.clips[0].in=1000,
+    d=>d.clips[1].src='source01',d=>d.clips[1].effects=['grade'],d=>d.clips[1].track=7,
+    d=>d.clips[2].speed='2',d=>d.rate='30',d=>d.size.reverse(),d=>d.markers={},d=>d.clips.pop()
+  ])await bad(change);
+  const shorter=structuredClone(project);
+  shorter.clips[2].duration=12;
+  const info=await (await compare(shorter)).json();
+  assert.match(info.warning,/caption|sound cue/iu);
+  const values={stamp,project:JSON.stringify(shorter),tracks:'keep',request:uuid(),title:'Shorter',review:info.review};
+  assert.equal((await send(route+'?return=save',values)).status,409);
+  const saved=await send(route+'?return=save',{...values,tracks:'omit'});
+  assert.equal(saved.status,200);
+  const updated=content.details(p,(await saved.json()).id);
+  assert.equal(updated.audioCues.length,0);
+  assert.ok(!updated.narration&&!updated.captions);
+  assert.ok(content.details(p,id).captions);
+});
+
+test('a phone compares both sides of an edited join and keeps a new cut with the original available',
+  {skip:!ff||!chrome,timeout:60000},async t=>{
+    const {origin,route,accessKey,send,offer,id,p,content}=await cut(t);
+    const {project,files}=await openZip(await send(route,{...await offer(),audio:'include',captions:'include'}));
+    let bytes;
+    if(bin){
+      const {root}=await extract(t,files);
+      const ops=JSON.stringify([{op:'roll',left:'shot01',right:'shot02',delta:3}]);
+      await run(bin,['project','apply','cut.json','--ops',ops,'-o','edit.json'],{cwd:root});
+      bytes=await readFile(join(root,'edit.json'));
+      const {stdout}=await run(bin,['project','inspect','edit.json','--at','f48'],{cwd:root});
+      assert.equal(JSON.parse(stdout).active.find(c=>c.track===0).id,'shot01');
+    }else bytes=Buffer.from(JSON.stringify(rolled(project)));
+    const app=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>app.close());
+    const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+    page.setDefaultTimeout(9800);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(origin+route+'?rate=24#compare');
+    const ui=name=>page.locator('[data-br-'+name+']');
+    const choose=buffer=>ui('file').setInputFiles({name:'edit.json',mimeType:'application/json',buffer});
+    await choose(Buffer.from('{}'));
+    await page.waitForFunction(()=>document.querySelector('[data-br-status]').textContent.includes('cut.json'));
+    assert.ok(await ui('review').isHidden());
+    await choose(bytes);
+    await page.waitForFunction(()=>!document.querySelector('[data-br-file]').disabled);
+    assert.match(await ui('status').innerText(),/2 shots differ/);
+    assert.match(await ui('frame').innerText(),/Cut frame 48/);
+    assert.match(await ui('info').nth(0).innerText(),/Shot 2 · Source f12/);
+    assert.match(await ui('info').nth(1).innerText(),/Shot 1 · Source f48/);
+    await ui('earlier').tap();
+    assert.equal(await ui('info').first().innerText(),await ui('info').last().innerText());
+    await ui('later').tap();
+    await page.waitForFunction(()=>[...document.querySelectorAll('[data-br-screen]')].every(v=>v.readyState>=2&&!v.seeking));
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await ui('title').fill('Hold the signal');
+    await ui('tracks').check();
+    await ui('save').tap();
+    await page.waitForURL(u=>u.hash==='#timeline'&&!u.pathname.includes(id));
+    const next=new URL(page.url()).pathname.split('/').at(-1);
+    assert.equal(content.details(p,next).clips[0].end_ms,2125);
+    assert.equal(content.details(p,next).audioCues.length,1);
+    assert.equal(content.details(p,id).clips[0].end_ms,2000);
+    await page.locator('[data-bs-history] summary').tap();
+    await page.getByRole('link',{name:'Open source cut'}).tap();
+    await page.waitForURL(u=>u.pathname.endsWith(id));
     assert.deepEqual(errors,[]);
   });
