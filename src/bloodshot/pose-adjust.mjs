@@ -1,13 +1,13 @@
-const joints={5:'Left wrist',6:'Right wrist',3:'Left elbow',4:'Right elbow',11:'Left ankle',12:'Right ankle',
+export const joints={5:'Left wrist',6:'Right wrist',3:'Left elbow',4:'Right elbow',11:'Left ankle',12:'Right ankle',
   9:'Left knee',10:'Right knee',15:'Left toe',16:'Right toe'};
 export const editable=[5,6,3,4,11,12,9,10,15,16];
 export const fitMap=[3,4,7,5,8,6,9,10,14,11,15,12,16,null,null,13,17];
 
-export function worstFit(take,projected){
+export function worstFit(take,projected,selection=editable){
   let peak;
   for(const [i,row] of take.frames.entries()){
     if(!row)continue;
-    for(const k of editable){
+    for(const k of selection){
       const [x,y,,,,v]=row[k];
       if(v<.65)continue;
       const [u,w]=projected[i][fitMap[k]],gap=Math.hypot(x-u,y-w);
@@ -84,7 +84,8 @@ export function correctionDesk(el,{current,index,move,review,repaint,note,locked
     const {take,i,k}=undo.pop();joint.value=String(k);
     move(take,i);
   };
-  el('gap').onclick=()=>{
+  el('gap').onclick=()=>inspect(peak);
+  function inspect(peak){
     if(!peak)return;
     joint.value=String(peak.k);
     review(peak.i);
@@ -93,6 +94,14 @@ export function correctionDesk(el,{current,index,move,review,repaint,note,locked
   let peak;
   return {
     mark,
+    inspect(fit,k){
+      const focus=worstFit(current(),fit.projection,[k]);
+      if(!focus){note(joints[k]+' is hidden or uncertain throughout this section. Check the picture.');return;}
+      desk.open=true;
+      inspect(focus);
+      joint.focus({preventScroll:true});
+      canvas.scrollIntoView({block:'center'});
+    },
     compare(fit){
       peak=fit&&worstFit(current(),fit.projection);
       el('gap').hidden=!peak;

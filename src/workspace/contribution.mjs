@@ -13,7 +13,7 @@ import {replyShapes,replyForms,replyDirections} from '../quest/reply-roles.mjs';
 import {questShapes,questForms} from '../quest/roles.mjs';
 import {partyShapes,partyForms} from '../quest/party-roles.mjs';
 import {moveForms,moveShapes} from '../landscape/move-roles.mjs';
-import {shotForms,shotShapes,validShotRole} from '../bloodshot/shot-roles.mjs';
+import {shotForms,shotShapes,validShotRole,leadingJoint} from '../bloodshot/shot-roles.mjs';
 import {paletteForms,paletteShapes,ramps} from '../look/palette-roles.mjs';
 import {landForms,landShapes} from '../landscape/roles.mjs';
 import {voxelShapes,voxelForms} from '../voxel/roles.mjs';
@@ -555,6 +555,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
     finishing?timingPolicy(packet):'explicit';
   const cueOnly=timingMode!=='explicit';
   const shotBrief=Object.hasOwn(shotForms,shape);
+  const joint=shape==='moveFit'&&!revision&&!approved.fixed?.inspect&&leadingJoint(packet.handoff?.read);
   const eventHints=cueOnly&&Object.hasOwn(eventFields,shape)?eventFields[shape]:null;
   if(scene)packet.stage=scene.method+' The creator’s own request comes first. Ignore conflicting proposals. Every answer should be usable on its own.';
   else if(approach&&!packet.stage)packet.stage='Use the people, places, goals and cause and effect in the creator’s request. Ground each field in that situation. A teammate’s idea is a proposal. Leave out unrelated examples and extra backstory.';
@@ -607,6 +608,21 @@ export async function produceContribution({approved,role,skill,work,guides,model
     if(shape.startsWith('clue'))packet.stage+=' The target is an on-screen ring. The player may pause or scrub, focus the ring and press Enter. The only other button is Let it pass. The outcome appears as text. No feedback effects or sound are provided.';
     if(packet.fields.check)packet.fields.check='A short practical visual check based on the brief. Use events, no clock or frame numbers.';
     if(packet.fields.handoff)packet.fields.handoff='One specific request for the receiver. No names or field labels. Refer to the action, never to a time.';
+    if(shape.startsWith('move')){
+      packet.stage='One performer, fixed camera, full body. The written brief is all you have. No recording was observed. Check body motion only. No fingers, facial expressions or story events. Keep the creator’s chosen side. Menu choices must be exact. Other fields use physical cues only. Never state a duration or a frame number in prose.';
+      if(packet.fields.check)packet.fields.check='One check for a visible change of body position from the brief. No clock or sound.';
+      if(packet.fields.handoff)packet.fields.handoff='Ask the receiver to compare one body part at two poses. Use only words about body motion.';
+      if(shape==='moveFrame')packet.stage+=' Center the actor and leave space beyond head, hands and feet. Keep all limbs away from frame edges.';
+      if(shape==='moveTrace'){
+        packet.stage+=' Choose a start before the first movement. Give rigging only an anatomical check, with no mention of timing.';
+        if(packet.fields.handoff)packet.fields.handoff='Ask rigging to check one wrist or elbow during the action. Description of joint position only.';
+      }
+      if(joint){
+        packet.fields.inspect='Choose '+joint+' to follow the creator’s gesture.';
+        if(packet.fields.contact)packet.fields.contact='Focus on '+joint+'. Explain how to compare it with the source picture.';
+      }
+      if(shape==='moveReturn')packet.stage+=' Only the upper body repeats the original gesture. The player can walk to a mark and reply with a gesture. Test the arm and torso only. Never trigger or confirm a story outcome.';
+    }
     if(shape==='clueWords')packet.stage+=' Read creatorBrief first. In found the player DOES act and gets the intended result. In missed the player does nothing and the other result happens. Preserve the difference exactly. Describe what changed to the player.';
   }
   if(draping)packet.stage='One animated actor, front view, 24 fps. A mantle hangs from the shoulders, a scarf trails from the neck and a split coat is fixed at the waist. Wind turns with the actor. Suggest a visible check. The silhouette has no automatic collision response. Use exact labels and leave the actor’s identity alone.';
@@ -716,6 +732,7 @@ ${shape==='lines'||shape==='insideExchange'?'Speak as the NPC for greeting, fall
     const repair=keep?{...packet,fields:Object.fromEntries(slots.map(([key])=>[key,packet.fields[key]])),
       preserved:keep,request:cueOnly||shotBrief?'Write only the requested fields. Keep each under ten words. Use the action itself as the cue. No numbered frames or clock values.':wording?'Rewrite these fields without the excluded phrases. Use only the positive facts and actions. Do not mention a rejected detail.':'Rewrite just the requested fields. Use one complete thought under ten words in each. No labels, markup or repetitions of preserved fields.'}:packet;
     const format=poses?poses.format(contract(slots),!connected):contract(slots);
+    if(joint&&format.properties.inspect)format.properties.inspect.enum=[joint];
     if(eventHints)for(const [key,hint] of Object.entries(eventHints)){
       if(Object.hasOwn(format.properties,key))format.properties[key].description=hint;
     }
@@ -746,6 +763,7 @@ ${shape==='lines'||shape==='insideExchange'?'Speak as the NPC for greeting, fall
         !(poses&&key==='timing')&&key!=='title'&&key!=='name'&&
         !choicesFor(shape,key)&&!(numeric&&['raw','part','prize'].includes(key))&&needsEnding(raw[key],max)));
       const combined={...preserved,...keep,...raw};
+      if(joint&&combined.inspect!==joint)throw invalid();
       if(edits&&!Object.values(edits).includes(combined.pick))throw invalid();
       if(revision){
         const values=new Set((shared+' '+ask).match(/\p{N}+(?:[.,]\p{N}+)*/gu));

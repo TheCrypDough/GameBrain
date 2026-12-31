@@ -167,6 +167,7 @@ const topics=[
 ];
 export function firstPass(kind,brief){
   const shot=shotIntent(positivePitch(brief));
+  if(shot==='capturemove')return take('Capture a performance','@movement-director capturemove @gameplay-animator','Compare the signal in the recording, on the film actor and above the waist after the player moves.');
   if(shot==='clue')return take('Play a filmed clue','@gameplay-designer clue @playability-specialist','Tap the clue and let it pass. Can you tell why the two outcomes differ?');
   if(shot==='reframe')return take('Frame the reveal','@film-director reframe @continuity-editor','Check the tightest edge at phone size. Does the subject stay clear through the turn?');
   if(kind==='game'){

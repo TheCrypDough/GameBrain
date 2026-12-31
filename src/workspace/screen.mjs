@@ -21,10 +21,14 @@ export function formatHints(pitch){
 }
 
 // This also runs in the offline project picker. Avoid matching story clues,
-// square buildings, camera rigs and requests for motion capture.
+// square buildings, camera rigs and general acting requests.
 export function shotIntent(brief){
   const words=brief.toLowerCase().replace(/[^a-z0-9]+/gu,' ').trim();
   const tool=/\bbloodshot\b/u.test(words);
+  if(/\bcapture (?:a |the |my )?performance\b/u.test(words)||
+    tool&&/\b(?:mocap|motion capture|body tracking|gesture|performance capture)\b/u.test(words)||
+    /\b(?:video|recording|footage|clip)\b/u.test(words)&&
+    /\b(?:mocap|motion capture|body tracking|(?:trace|capture|extract|retarget) (?:a |the |my |her |his |their )?(?:body|pose|gesture|movement|motion|wave))\b/u.test(words))return 'capturemove';
   const footage=tool||/\b(?:videos?|films?|filmed|movie|clip|footage|shot|shorts?|reel|teaser)\b/u.test(words);
   if(/\b(?:playable (?:detail|clue)s?|filmed (?:detail|clue)|(?:tap|catch|spot|click) (?:a |the |on the )?(?:moving |hidden )?(?:detail|clue|target)s?)\b/u.test(words)||
     footage&&/\b(?:tappable|clickable|playable choice|interactive (?:video|clip|detail|clue)|(?:video|clip) interactive|tap (?:on )?(?:the |a )?\w+|moving target)\b/u.test(words)||

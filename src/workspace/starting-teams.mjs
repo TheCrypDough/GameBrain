@@ -100,6 +100,11 @@ export function startingTeams(workflows){
     '@film-director habitat scouting staging coverage @continuity-editor',
     'Who enters, what draws their eye and what terrain surrounds them?',
     'Scout a stop in Landscape. Check screen direction on Film stage before reversing the angle.');
+  team('capturemove','interactive','Carry a recorded gesture into play',
+    '@movement-director capturemove @gameplay-animator',
+    'Which movement should still be recognizable after the player takes control?',
+    'Trace one cleared clip. Compare the joint the crew flagged, then watch and skip the same shot.',
+    ['bloodshot','gesture','mocap','motion capture','body tracking']);
   team('bloodshot','interactive','Turn a film shot into a playable choice',
     '@film-director reframe clue @playability-specialist',
     'What should the camera follow, what can the player spot, and what will change if they miss it?',

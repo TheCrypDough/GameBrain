@@ -1,4 +1,4 @@
-import {correctionDesk} from './pose-adjust.mjs';
+import {correctionDesk,joints} from './pose-adjust.mjs';
 import {wave,validateMotion,styles} from './pose-take.mjs';
 import {openVideo,traceVideo} from './pose-reader.mjs';
 import {drawPose,actorStage} from './pose-stage.mjs';
@@ -19,6 +19,69 @@ const editor=correctionDesk(el,{
   },
   review:focusPose,repaint:()=>paint(index,false)
 });
+// The written plan never opens a local file or starts a trace. Applying it
+// is available only between selecting a section and tracing that section.
+function planControls(){
+  const offers=[...root.querySelectorAll('[data-move-offer]')];
+  if(!offers.length)return;
+  const choose=el('move-order'),inspect=el('move-inspect'),apply=el('move-try');
+  const message=el('move-status'),undo=el('move-undo');
+  let selected,prior;
+  function refresh(){
+    const phase=fit?.saved?'play':sourceFile?take?'fit':'start':'stage';
+    for(const item of selected.querySelectorAll('[data-move-cue]'))item.hidden=item.dataset.moveCue!==phase;
+    inspect.hidden=!fit;
+  }
+  function select(){
+    selected=offers[Number(choose?.value??0)];
+    for(const offer of offers)offer.hidden=offer!==selected;
+    const {inspect:k}=JSON.parse(selected.dataset.moveOffer);
+    inspect.textContent='Inspect '+joints[k].toLowerCase();
+    inspect.onclick=()=>{if(fit&&!work)editor.inspect(fit,Number(k));};
+    if(message)message.textContent='';
+    refresh();
+  }
+  if(choose)choose.onchange=select;
+  select();
+  function clear(){
+    prior=null;
+    if(undo)undo.hidden=true;
+    if(message)message.textContent='';
+  }
+  if(apply){
+    const duration=el('duration'),rate=el('rate'),start=el('start'),style=el('style');
+    function set(length,fps,footwork,at){
+      duration.value=length;rate.value=fps;
+      if(style){style.value=footwork;describeStyle();}
+      resetSection();
+      start.value=at;seek();
+    }
+    apply.onclick=()=>{
+      if(take||!sourceFile||work)return;
+      const {takeLength,sampleRate,footwork}=JSON.parse(selected.dataset.moveOffer);
+      const length=[...duration.options].filter(o=>!o.disabled&&+o.value<=+takeLength).at(-1).value;
+      prior??={length:duration.value,rate:rate.value,footwork:style?.value,start:start.value};
+      const at=start.value;
+      set(length,sampleRate,footwork,at);
+      undo.hidden=false;
+      message.textContent=[
+        length===takeLength?'Using the crew’s timing.':'This clip fits '+length+' seconds of the proposed '+takeLength+'.',
+        at!==start.value?'Start moved earlier to fit.':'',
+        style?styles[footwork]+' footwork for the 3D fit.':'Enable Bloodshot for footwork.'
+      ].filter(Boolean).join(' ');
+    };
+    undo.onclick=()=>{
+      if(take||!sourceFile||!prior||work)return;
+      set(prior.length,prior.rate,prior.footwork,prior.start);
+      clear();
+      message.textContent='Previous settings restored.';
+      apply.focus({preventScroll:true});
+    };
+    for(const control of [duration,rate,start])control.addEventListener('input',()=>{message.textContent='';});
+  }
+  return {refresh,clear};
+}
+const plan=planControls();
 function focusPose(n){
   if(!take||work)return;
   paused();
@@ -62,6 +125,7 @@ function update(){
   for(const item of buttons)item.disabled=!!work;
   el('stop').hidden=!work||work.keeping;
   el('report').hidden=!fit;
+  plan?.refresh();
   editor.mark();
 }
 function release(){
@@ -104,6 +168,7 @@ function reviewNotes(){
     'Play the wave. Notice when the hand changes direction, then fit it to an actor.';
 }
 function setTake(data){
+  plan?.clear();
   release();
   take=data;
   editor.reset();
@@ -118,6 +183,7 @@ function setTake(data){
   paint(sourceFile?0:29);
 }
 function clearSource(){
+  plan?.clear();
   release();
   if(sourceFile)URL.revokeObjectURL(sourceFile.url);
   video.removeAttribute('src');video.load();video.hidden=true;
@@ -231,15 +297,17 @@ function download(key,base64,type){
   urls.push(url);el(key).href=url;
   return bytes.buffer;
 }
-if(el('style')){
+function describeStyle(){
   const notes={
     steady:'Use for a planted gesture. The solver smooths small shakes and estimates foot contact.',
     ground:'Try a step or turn. Check the planted foot for sliding.',
     direct:'Try airborne moves. The fit follows the image without estimating depth travel.'
   };
-  const note=()=>{el('style-note').textContent=notes[el('style').value];};
-  note();
-  el('style').onchange=()=>{note();release();reviewNotes();update();paint(index);tell('Fit the new footwork to preview it.');};
+  el('style-note').textContent=notes[el('style').value];
+}
+if(el('style')){
+  describeStyle();
+  el('style').onchange=()=>{describeStyle();release();reviewNotes();update();paint(index);tell('Fit the new footwork to preview it.');};
   el('solve').onclick=()=>busy('Fitting on the Studio host…',async signal=>{
     const result=await request(signal);
     release();

@@ -1,4 +1,32 @@
-export function poseDesk(e,project,detector,host,library,performances){
+import {crewNotes} from './shot-brief.mjs';
+import {trackingMenus} from './shot-roles.mjs';
+import {joints} from './pose-adjust.mjs';
+
+function capturePlan(base,order,e){
+  if(!order)return `<a data-move-plan href="${base}/workspace?job=capturemove">Plan with a crew →</a>`;
+  const {proposals}=order;
+  const back=`<a data-move-back href="${base}/workspace/${e(order.id)}">← Crew assignment</a>`;
+  if(!proposals.length)return `${back}<p>Finish one run with all five assignments to try its settings here. You can also start by hand.</p>`;
+  return `<section class="gmp-plan" aria-label="Movement crew">
+    ${back}
+    ${proposals.length>1?`<label>Completed run<select data-move-order>${proposals.map(({mission},i)=>
+      `<option value="${i}">Proposal ${i+1} · ${e(mission.slice(0,8))}</option>`).join('')}</select></label>`:''}
+    ${proposals.map(({crew,settings},i)=>{
+      const first=crew[0].notes[0],{takeLength,sampleRate,footwork,inspect}=settings;
+      return `<div data-move-offer="${e(JSON.stringify(settings))}"${i?' hidden':''}>
+        <p><strong>${first.fixed?'Your gesture':'Gesture'}</strong> ${e(first.value)}</p>
+        <p class="gmp-proposal">${takeLength} s · ${sampleRate} fps · ${e(trackingMenus.footwork[1][footwork])} · ${e(joints[inspect])}</p>
+        <p data-move-cue="stage">${e(crew[1].notes[0].value)}. ${e(crew[1].notes[1].value)}</p>
+        <p data-move-cue="start" hidden><strong>Start</strong> ${e(crew[2].notes[2].value)}</p>
+        <p data-move-cue="fit" hidden><strong>Check</strong> ${e(crew[3].notes[2].value)}</p>
+        <p data-move-cue="play" hidden><strong>In play</strong> ${e(crew[4].notes[0].value)} ${e(crew[4].notes[1].value)}</p>
+        ${crewNotes(crew,e)}
+      </div>`;
+    }).join('')}
+  </section>`;
+}
+
+export function poseDesk(e,project,detector,host,library,performances,order){
   const base='/studio/projects/'+project.id;
   return `<article class="gmp" data-pose-desk data-fit="${Number(host)}">
     <header class="gmp-top">
@@ -30,6 +58,7 @@ export function poseDesk(e,project,detector,host,library,performances){
             <button type="button" data-next aria-label="Next frame">+1</button>
             <button type="button" data-check hidden>Check a frame</button>
             <button type="button" data-gap hidden>Largest gap</button>
+            ${order?.proposals.length?'<button type="button" data-move-inspect hidden>Inspect joint</button>':''}
             <button type="button" data-turn hidden>Side view</button>
             <button type="button" data-overlay aria-pressed="true" hidden>Body points</button>
             <button type="button" data-only aria-pressed="false" hidden>Solo 3D</button>
@@ -55,6 +84,7 @@ export function poseDesk(e,project,detector,host,library,performances){
         </div>
       </section>
       <aside>
+        ${capturePlan(base,order,e)}
         <h2>Choose a move</h2>
         <div class="gmp-row">
           <button type="button" data-demo aria-pressed="true">Practice wave</button>
@@ -65,6 +95,10 @@ export function poseDesk(e,project,detector,host,library,performances){
         <button type="button" data-reselect hidden>Change section</button>
         <fieldset hidden data-window>
           <legend>Trace a short section</legend>
+          ${order?.proposals.length?`<div class="gmp-row">
+            <button type="button" data-move-try>Try crew settings</button>
+            <button type="button" data-move-undo hidden>Restore my settings</button>
+          </div><p data-move-status role="status"></p>`:''}
           <label>Start in seconds <output data-time>0.00</output>
             <input type="range" data-start min="0" step=".01" max="0" value="0"></label>
           <div class="gmp-options">

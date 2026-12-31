@@ -1,3 +1,5 @@
+import {joints} from './pose-adjust.mjs';
+
 // The same tracking choices are available in film and play. The
 // cinematographer controls the film crop. Only the writer offers words.
 export const trackingMenus={
@@ -7,6 +9,10 @@ export const trackingMenus={
   ratio:['Frame shape',{wide:'Wide 16:9',vertical:'Vertical 9:16',square:'Square 1:1',portrait:'Portrait 4:5',classic:'Classic 4:3',scope:'Cinema 2.4:1'}],
   camera:['Camera',{steady:'Smooth follow',exact:'Follow each frame',locked:'Locked camera',keys:'Use my pins'}],
   anchor:['Subject position',{3:'Left third',4:'Center',5:'Right third'}],
+  takeLength:['Duration',{2:'2 seconds',3:'3 seconds',4:'4 seconds',6:'6 seconds',8:'8 seconds'}],
+  sampleRate:['Rate',{12:'12 fps',24:'24 fps',30:'30 fps'}],
+  inspect:['Inspect',joints],
+  footwork:['Footwork',{steady:'Steady',ground:'Grounded',direct:'Free'}],
   zoom:['Zoom',{100:'100%',115:'115%',130:'130%',150:'150%',175:'175%',200:'200%'}]
 };
 function pick(key,why){
@@ -14,7 +20,54 @@ function pick(key,why){
   const choices=Object.values(table);
   return [key,name,Math.max(...choices.map(v=>v.length)),why+' Choose one. '+choices.join(' / ')+'.',choices];
 }
+const movementViews=[
+  'Front view, head to toe',
+  'Three-quarter view from the actor’s right, head to toe',
+  'Three-quarter view from the actor’s left, head to toe',
+  'Side view, lead arm nearest the camera, head to toe'
+];
+const handbacks=[
+  'Watch the shot, walk to the mark and answer with the gesture.',
+  'Skip the shot, walk to the mark and answer with the gesture.',
+  'Compare the gesture after watching and skipping the shot.',
+  'In Play your gesture, use E to start the move and E again to interrupt it.'
+];
+
+// Only narrow a new recommendation for an unambiguous creator direction.
+// A held rigging choice or an explicitly requested revision always wins.
+export function leadingJoint(read){
+  const held=read?.find(row=>row.label==='Gesture'&&row.fixed===true)?.proposal;
+  if(!held||/\b(?:not|never|avoid|both|without|instead|either|switch|other|no|don.t|except)\b/iu.test(held))return;
+  const names=[...held.matchAll(/\b(left|right)[ -](hand|wrist|elbow|foot|ankle|toe|knee)\b/giu)];
+  if(names.length!==1||(held.match(/\b(?:right|left)\b/giu)||[]).length!==1)return;
+  const [,side,part]=names[0].map(word=>word.toLowerCase());
+  const joint=part==='hand'?'wrist':part==='foot'?'ankle':part;
+  return Object.values(joints).find(label=>label.toLowerCase()===side+' '+joint);
+}
+
 export const shotForms={
+  moveBeat:[
+    ['signal','Gesture',115,'Name one visible movement that communicates the brief. Say which side of the actor leads.'],
+    ['turn','Change of intention',140,'Name the beat where the movement changes meaning and the pose that follows.']
+  ],
+  moveFrame:[
+    ['view','Camera position',70,'Choose the fixed full-body view that best separates the leading limb from the torso.',movementViews],
+    ['edge','Keep visible',135,'Name what needs space at the widest point and where to allow that room in the full-body frame.']
+  ],
+  moveTrace:[
+    pick('takeLength','Include a little stillness on both sides of one complete move.'),
+    pick('sampleRate','Use 12 fps for a slow study, 24 fps for an ordinary gesture or 30 fps for a quick change.'),
+    ['startCue','Where to start',135,'Name the visible event just before the move. The creator picks the start on their device.']
+  ],
+  moveFit:[
+    pick('footwork','Choose Steady for a planted signal, Grounded for a step, Free for flight without a floor estimate.'),
+    pick('inspect','Pick one joint to inspect on the actor’s own left or right. If the director names a leading hand, choose that wrist.'),
+    ['contact','3D check',145,'Check only the joint chosen in Inspect. Compare its position with the source image. Use side view for estimated depth.']
+  ],
+  moveReturn:[
+    ['read','During play',145,'The game actor repeats only the upper body. Explain what has to read above the waist, even without the original steps.'],
+    ['control','Back in control',85,'Choose an available rehearsal. The gesture changes no world state on its own.',handbacks]
+  ],
   shotSubject:[
     ['subject','Subject',115,'Name a single subject and the exact part to mark, based on the brief alone.'],
     ['reveal','Reveal',145,'Describe when a viewer should notice the crucial detail and what else should stay visible.']
@@ -57,6 +110,13 @@ export const shotForms={
   ]
 };
 export const shotJobs={
+  capturemove:[
+    ['movement-director','moveBeat','Define the gesture and its change of intention.'],
+    ['cinematographer','moveFrame','Stage a clear head-to-toe view for one fixed camera.'],
+    ['motion-capture-specialist','moveTrace','Set the section length and sampling rate around the change.'],
+    ['rigging-specialist','moveFit','Choose the footwork and inspect a contact in the 3D fit.'],
+    ['gameplay-animator','moveReturn','Plan a readable upper-body signal and a clean return to control.']
+  ],
   reframe:[
     ['film-director','shotSubject','Identify the subject and the reveal.'],
     ['compositor','shotMatch','Choose a textured patch and a motion test.'],
