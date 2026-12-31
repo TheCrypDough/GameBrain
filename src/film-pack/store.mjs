@@ -39,6 +39,7 @@ function entries(input,stored=false){
     if(names.has(event))throw new StudioError('Give each scene a different event. '+event+' is already in use.');
     names.add(event);
     const item={source,event};
+    if(stored&&index===0&&uuid.test(row.detail))item.detail=row.detail;
     if(stored&&uuid.test(row.discussion?.id)&&['A','B'].includes(row.discussion.choice))
       item.discussion={id:row.discussion.id,choice:row.discussion.choice};
     if(!cue)return item;
@@ -118,9 +119,34 @@ export function sceneSets(db,write,project,content,library,insertRevision){
       ORDER BY version DESC`).all(p,id);
   }
 
-  function save(p,previous,fields,trial){
+  // A playable cut is a scene set with a precise opening and two ordinary
+  // scene events. Only the dedicated editor can attach a saved choice.
+  function decision(p,id,rows){
+    const {media,track,row,path}=library.playable.source(p,id);
+    if(rows.length!==3||rows[0].source!==selection('pin',media.id,media)||
+      rows.some((entry,i)=>entry.event!==['Choice','Found','Passed'][i]||entry.returnCue))
+      throw new StudioError('Reopen the saved choice and its two outcomes.',409);
+    const {fps,width,height,points}=track;
+    return {fps,width,height,copy:row.copy,points:path.map((item,i)=>{
+      const point=item===false?points[i]:item&&{x:item[0],y:item[1]};
+      return point?{x:point.x,y:point.y}:null;
+    })};
+  }
+
+  function choiceDraft(p,id,{title,found,missed}){
+    const {media}=library.playable.source(p,id);
+    return {title,entries:[{event:'Choice',source:selection('pin',media.id,media)},
+      {event:'Found',source:found},{event:'Passed',source:missed}]};
+  }
+
+  function save(p,previous,fields,trial,detail){
     return write(()=>{
       const {title,entries:rows,parent}=plan(p,previous,fields);
+      if(parent&&parent.entries[0].detail!==detail)throw new StudioError('Use the same choice for a new cut.',409);
+      if(detail){
+        decision(p,detail,rows);
+        rows[0].detail=detail;
+      }
       // A private link follows the event and source through a reorder.
       // Names, sources and selections come from a verified version, never from a submitted credit.
       for(const row of rows){
@@ -150,5 +176,10 @@ export function sceneSets(db,write,project,content,library,insertRevision){
       (SELECT 1 FROM film_scene_set b WHERE b.project=a.project AND b.series=a.series AND b.number>a.number)
       ORDER BY a.rowid DESC`).all(p);
   }
-  return {options,get,plan,save,history,discussions,...transfers(db,write,library,insertRevision)};
+  function cuts(p,detail){
+    return db.prepare(`SELECT id,number,title FROM film_scene_set
+      WHERE project=? AND json_extract(entries,'$[0].detail')=? ORDER BY rowid DESC`).all(p,detail);
+  }
+
+  return {options,get,plan,save,history,discussions,decision,choiceDraft,cuts,...transfers(db,write,library,insertRevision)};
 }

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; media-src 'self' file:; base-uri 'none'; form-action 'none'">
+<title>A playable film · GameBrain</title>
+<link rel="stylesheet" href="movie.css">
+</head>
+<body>
+<header>GameBrain <span>Interactive film</span></header>
+<main>
+  <figure><video playsinline muted preload="auto" aria-label="Opening frame"></video></figure>
+  <div class="invitation"><div><h1></h1>
+    <p>Find the moving ring, or let it pass.</p></div>
+    <button type="button" id="start">Play the movie →</button></div>
+  <p id="result" role="status"></p>
+  <button type="button" id="act" hidden>Take the next step</button>
+  <noscript>Enable JavaScript to play this film offline.</noscript>
+</main>
+<footer><a href="scenes.html">Check the three clips separately</a></footer>
+<script src="GameBrainFilm/choice.js"></script>
+<script src="movie.js"></script>
+</body>
+</html>

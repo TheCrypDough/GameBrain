@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
-import {randomUUID} from 'node:crypto';
+import {pathToFileURL} from 'node:url';
+import {createHash,randomUUID} from 'node:crypto';
 import {studioWorkReview} from '../src/creative-review.mjs';
 import {specialistConsultant} from '../src/specialist-roster.mjs';
 import {studioLead} from '../src/lead-review.mjs';
@@ -8,7 +9,7 @@ import {createLocalTextRunner} from '../src/local-text-runner.mjs';
 import {readyForTouch} from '../src/browser-qa-runner.mjs';
 import {levelKind} from '../src/levels/kinds.mjs';
 import {createWebBuilds,webBuildFingerprint} from '../src/web-build.mjs';
-import {mkdir,mkdtemp,readdir,rm,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {buffer} from 'node:stream/consumers';
@@ -549,4 +550,155 @@ test('named exports and numbered moves use their own event types and reject a pi
     assert.equal(response.status,409);
     assert.ok(!store.cinematicGames(target).some(item=>item.label==='Late pin'));
   }finally{webBuilds.assemble=assemble;}
+});
+
+async function filmedChoice(t,real=false){
+  const host=await project(t,real);
+  const {libraryFiles,store,p,root,path,base,pin}=host;
+  const source={kind:'cut',id:randomUUID(),sound:'silent',stamp:randomUUID()};
+  if(real)await run('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i',
+    'testsrc2=size=320x180:rate=24:duration=2','-c:v','libx264','-threads','1',join(root,'open.mp4')],{windowsHide:true});
+  const bytes=real?await readFile(join(root,'open.mp4')):Buffer.from('Storage test');
+  const points=Array.from({length:48},(_,i)=>i>=32?null:{x:30+i*4,y:90,confidence:.95});
+  const reading={movie:bytes.toString('base64'),digest:createHash('sha256').update(bytes).digest('hex'),proof:randomUUID(),
+    width:320,height:180,frames:48,fps:24,first:12,mark:31,roi:[52,24,25,25],points};
+  const copy={prompt:'Flash for the ferry?',found:'The gate opens. </script><script>window.stolen=true</script>',missed:'A light flashes back.'};
+  const body=JSON.stringify({proof:reading.proof,path:points.map((_,i)=>i===0?[95,70,'pin']:false),title:'Unsent label',copy});
+  const {id}=await store.library.playable.start(libraryFiles,p,source,reading,body,()=>{});
+  const open=base+'/content/details/'+id,edit=path+'?detail='+id;
+  const fields={action:'save',title:'Private film title',found:pin,missed:pin};
+  return {...host,id,open,edit,fields,copy};
+}
+
+test('a moving detail and two selected clips stay bound to the saved private revision and export only audience data',async t=>{
+  const {store,p,other,send,post,id,fields,open,edit,assetId,versionId,save}=await filmedChoice(t);
+  assert.equal((await send(edit.replace(p,other))).status,404);
+  assert.equal((await send(edit,fields,false)).status,401);
+  assert.equal((await send(edit,{...fields,missed:'pin:earlier'})).status,409);
+  assert.equal((await send(edit,{...fields,until:'9'})).status,400);
+  const location=await post(edit,fields);
+  assert.equal(await post(edit,fields),location);
+  const key=location.split('/').at(-1);
+  const book=store.sceneSets.get(p,key);
+  assert.equal(book.entries[0].detail,id);
+  assert.deepEqual(book.entries.map(r=>r.event),['Choice','Found','Passed']);
+  assert.match(await (await send(open)).text(),/Filmed choices · 1/);
+  const version=await post(location+'/edit',{...fields,title:'Another film'});
+  assert.notEqual(version,location);
+  assert.equal(store.sceneSets.get(p,version.split('/').at(-1)).previous,key);
+  const plain=await (await save(book.entries)).json();
+  assert.ok(!store.sceneSets.get(p,plain.location.split('/').at(-1)).entries[0].detail);
+  assert.equal((await send(location+'/edit',{data:JSON.stringify({title:'Change',entries:book.entries})})).status,400);
+  const download=()=>send(location+'/download',{format:'film-pack'});
+  const files=await unpack(await download()),card=JSON.parse(files.get('GameBrainFilm/choice.json'));
+  assert.deepEqual(card.points[0],{x:95,y:70});
+  assert.equal(card.points[32],null);
+  assert.equal(card.found.file,card.missed.file);
+  assert.equal(card.opening.file,'clip-1.mp4');
+  for(const [name,value] of files){
+    if(/\.(mp4|webm)$/u.test(name))continue;
+    assert.ok(!value.includes(p)&&!value.includes(id)&&!value.includes(key)&&!value.includes(versionId));
+    assert.doesNotMatch(value.toString(),/Unsent label|Private film title|private-harbor|Private staff|Private version label|Private book|Secret ending/);
+  }
+  store.library.unpin(p,versionId);
+  assert.equal((await download()).status,409);
+  assert.equal((await send(location,{action:'play'})).status,409);
+  assert.match(await (await send(location)).text(),/Missing clip/);
+  store.library.pin(p,assetId,versionId);
+  assert.equal((await send(location,{action:'play'})).status,200);
+  assert.equal(store.sceneSets.history(p).length,2);
+});
+
+test('frame pick and pass lead to different films in Studio and the extracted offline browser player',
+  {skip:!chrome||!video,timeout:85000},async t=>{
+  const {chromium}=await import('playwright-core');
+  const {store,p,accessKey,origin,root,send,open,edit,pin,copy,render}=await filmedChoice(t,true);
+  const {take}=await render();
+  const found=store.sceneSets.options(p).find(c=>c.id===take.id).source;
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const size={viewport:{width:375,height:812},hasTouch:true,isMobile:true};
+  const page=await browser.newPage(size),errors=[];
+  const watch=tab=>{
+    tab.setDefaultTimeout(11500);
+    tab.on('pageerror',e=>errors.push(e.message));
+    tab.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,115))});
+  };
+  const fit=async tab=>assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  watch(page);
+  const field=k=>page.locator('[data-film-'+k+']');
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+open);
+  await page.getByRole('link',{name:'Film both endings'}).tap();
+  await page.waitForURL(origin+edit);
+  await field('end').nth(0).selectOption(found);
+  await field('end').nth(1).selectOption(pin);
+  await fit(page);
+  const select=async (tab,branch,skip)=>{
+    const dlg=tab.locator('dialog[open].gbc-screen');
+    await dlg.waitFor();
+    const by=k=>dlg.locator('[data-choice-'+k+']');
+    if(branch==='found'){
+      await dlg.locator('[data-dot-target]').waitFor();
+      await dlg.locator('[data-dot-target]').focus();
+      await tab.keyboard.press('Enter');
+    }else await dlg.locator('[data-dot-pass]').tap();
+    await by('end').waitFor();
+    assert.equal(await by('result').textContent(),copy[branch]);
+    await tab.waitForFunction(()=>document.querySelector('dialog[open] [data-choice-movie]').readyState>=2);
+    const count=await by('movie').evaluate(el=>el.textTracks.length);
+    assert.equal(count,branch==='found'?1:0);
+    assert.ok(await dlg.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.equal(await tab.evaluate(()=>!!window.stolen),false);
+    await by(skip?'skip':'continue').tap();
+    await dlg.waitFor({state:'hidden'});
+    await fit(tab);
+  };
+  await field('play').tap();
+  await select(page,'found',true);
+  assert.match(await field('status').innerText(),/Found · Skipped/);
+  await field('play').tap();
+  await select(page,'missed',false);
+  assert.match(await field('status').innerText(),/Passed · Reached/);
+  await page.getByRole('button',{name:'Save private movie'}).tap();
+  await page.waitForURL('**/content/scenes/*');
+  const location=new URL(page.url()).pathname;
+  await field('play').tap();
+  await select(page,'found',false);
+  await fit(page);
+  const archive=await unpack(await send(location+'/download',{format:'film-pack'}));
+  const folder=join(root,'Offline movie');
+  await mkdir(join(folder,'GameBrainFilm'),{recursive:true});
+  for(const [file,bytes] of archive){
+    assert.ok(/^(GameBrainFilm\/)?[a-z\d-]+\.\w+$/iu.test(file));
+    await writeFile(join(folder,file),bytes);
+  }
+  const offline=await browser.newPage({...size,offline:true,viewport:{width:320,height:740}});
+  watch(offline);
+  offline.on('request',r=>{if(!['file:','blob:'].includes(new URL(r.url()).protocol))errors.push(r.url().slice(0,80))});
+  await offline.goto(pathToFileURL(join(folder,'index.html')).href);
+  for(const branch of ['found','missed']){
+    await offline.locator('#start').tap();
+    assert.ok(await offline.evaluate(()=>GameBrainChoice.active&&GameBrainChoice.play()===GameBrainChoice.play()));
+    await select(offline,branch,branch==='missed');
+    await offline.locator('#act').tap();
+    assert.match(await offline.locator('#result').innerText(),new RegExp((branch==='found'?'Found':'Passed')+' · Input received'));
+  }
+  await offline.locator('#start').tap();
+  await offline.keyboard.press('Escape');
+  await offline.waitForFunction(()=>!window.GameBrainChoice.active);
+  assert.ok(await offline.locator('#act').isHidden());
+  const html=await send(location+'/download',{format:'choice-html'});
+  assert.equal(html.status,200);
+  const source=await html.text();
+  assert.doesNotMatch(source,/private-harbor|Unsent label|Private version|<script>window\.stolen|\/studio\//u);
+  await writeFile(join(folder,'Offline.html'),source);
+  await offline.goto(pathToFileURL(join(folder,'Offline.html')).href);
+  assert.equal(await offline.locator('h1').textContent(),copy.prompt);
+  await offline.locator('#start').tap();
+  await select(offline,'found',true);
+  await offline.locator('#act').tap();
+  await offline.locator('#start').tap();
+  await select(offline,'missed',false);
+  assert.deepEqual(errors,[]);
 });

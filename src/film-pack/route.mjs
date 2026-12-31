@@ -1,3 +1,5 @@
+import {sendChoice} from './choice-export.mjs';
+import {serveChoice} from './choice-route.mjs';
 import {useInGame} from './game.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {storyWave} from '../story-wave.mjs';
@@ -23,6 +25,11 @@ export async function serveSceneSets(match,host){
     return response.end(wav);
   }
   const current=key?desk.get(p,key):null;
+  const detail=current?.entries[0].detail;
+  if(!action||action==='edit'){
+    if(detail||!current&&query.has('detail'))return serveChoice({project,base,current,detail,edit:!current||action==='edit'},host);
+  }
+  if(detail&&action!=='download')throw new StudioError('Open the playable cut for this action.',409);
   if(action==='game')return useInGame(current,base,host);
   if(action==='crew'){
     if(request.method!=='POST')throw new StudioError('Start the discussion from a saved scene.',405);
@@ -34,8 +41,13 @@ export async function serveSceneSets(match,host){
   if(action==='download'){
     if(request.method!=='POST')throw new StudioError('Use the download button on the saved scene set.',405);
     const {format}=await formData(request,128,['format']);
-    if(!['film-pack','godot-scenes','unity-scenes','unreal-scenes'].includes(format))throw new StudioError('Choose a scene player.');
-    const selection=recheck=>selectedFilms(desk.plan(p,null,current),current.created,host,recheck);
+    if(!(detail&&format==='choice-html')&&!['film-pack','godot-scenes','unity-scenes','unreal-scenes'].includes(format))throw new StudioError('Choose a scene player.');
+    const selection=async recheck=>{
+      const selected=await selectedFilms(desk.plan(p,null,current),current.created,host,recheck);
+      if(detail)selected.decision=desk.decision(p,detail,current.entries);
+      return selected;
+    };
+    if(format==='choice-html')return sendChoice(response,await selection(check),check);
     if(format==='film-pack')return sendFilmPack(response,await selection(check),check);
     if(!nativeFilmExport)throw new StudioError('Configure a local conversion folder for the desktop players.',409);
     return nativeFilmExport(response,p,null,format,check,selection);
