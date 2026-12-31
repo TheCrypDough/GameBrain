@@ -993,7 +993,7 @@ Each team brings five contributors together under the Game Systems Lead. Review 
 
 **Try on screen** opens one specialist draft or one field on a saved production sheet. Use **Screen test** on a workflow to start with your own words. Try a subtitle, game hint or title in a wide, tall or square frame. Play a single cue or the sequence. Enter seconds to three decimal places. Read the line at the chosen speed. An advisory word count can spot a missed limit in a draft. Check the meaning yourself.
 
-Save the cues file before leaving. The editor holds up to 24 cues in this tab. The JSON file keeps event names, layout, timing and words. A local still stays out of the file. Download WebVTT or SRT for another editor. For a Studio film, choose **Captions → Bring in a screen test** in the cut. Inspect the text before filling in the form. Undo is available until you type over the imported text. Check the language and choose **Save captions** separately.
+Save the cues file before leaving. The editor holds up to 24 cues in this tab. The JSON file keeps event names, layout, timing and words. A local still stays out of the file. Download WebVTT or SRT for another editor. For a Studio film, choose **Captions → Import subtitles or a screen test** in the cut. Inspect the text before filling in the form. Undo is available until you type over the imported text. Check the language and choose **Save captions** separately.
 
 **Try a suggestion.** In Team lineups → Crew replies, open a specialist reply
 and choose **Record what happened**. Pick one proposed line, name the cut,
@@ -2776,6 +2776,12 @@ Choose **Play the movie** to try it in place. Tap the ring while it is visible, 
 - **Unity project** includes the moving choice, C# callback and a local demo. After import, choose **GameBrain → Open Film Player**. Press Play and choose **Play movie**. Use `TryPlayChoice`, react to `result.Committed` and check `BlocksInput` in your own game. Check video import, sound and the next input on the target editor and build.
 
 Both browser downloads include the opening and both endings, any sound and captions, your three audience lines and the motion path. Anyone with the file can inspect both outcomes and media metadata. Check permissions before sharing. The private title, version history, team discussion and review anchors stay in Studio.
+
+##### Subtitle a full cut
+
+Open your cut in **Content Studio → Captions → Import subtitles or a screen test**. Choose a UTF-8 SRT or VTT up to 128 KiB, or use [a specialist’s screen test](#collect-drafts-from-the-crew). Use plain text with non-overlapping times counted from the beginning of the whole cut. A preview that began later has its own clock.
+
+Check the proposed text and last time. If a cue runs past the picture, adjust the file or extend the cut. The full track can hold 24,000 characters including timestamps. **Use in caption form** replaces the current text. **Undo import** brings it back until you type or save. Choose the label and language before **Save captions**. Only the saved track goes to Studio.
 
 ##### Write on the picture
 
