@@ -30,11 +30,23 @@ const checks={
   }
 };
 
+// Pair each approved inspection choice with the matching instrument. A
+// hand-written check remains text unless it exactly matches such a choice.
+const instruments=new Map();
+for(const [shape,modes] of Object.entries({
+  paintStyle:['phone','phone'],paintPalette:['color','mono'],paintRamp:['change','clip'],
+  paintLight:['color','clip','clip'],paintEdge:['phone','mono']
+})){
+  checks[shape].check.forEach((check,i)=>instruments.set(check,modes[i]));
+}
+export function inspectionMode(check){return instruments.get(check);}
+
 export function guideLook(packet,shape,revision){
   packet.stage='Propose settings for the same frame. Use exact menu labels. You have no image. Keep the subject supplied by the creator. No invented characters, props, story or scenery. Describe a check to try and never claim a result. The five colors run from shadow to highlight.';
-  const {trial,colors,hasSubjectBrief}=references(packet.creatorBrief);
-  if(!trial&&!colors)return;
-  packet.reference={trial,colors};
+  const {trial,colors,readings,hasSubjectBrief}=references(packet.creatorBrief);
+  if(!trial&&!colors&&!readings)return;
+  packet.reference={trial,colors,...(readings&&{readings})};
+  if(readings)packet.stage+=' Readings describe a selected area of the paused frame before and after grading. A high or low is the percentage of pixels newly reaching a channel limit. If either is above zero, prioritize a check for detail at that limit. Do not infer what the area contains.';
   packet.stage+=' The reference gives values for comparison. A menu choice is an alternative, never a measurement. Compare the reference against the original before trying any proposed style.';
   if(hasSubjectBrief||revision||packet.creatorCorrection)return;
   packet.stage+=' The creator supplied no subject. Use the provided inspection choices for descriptions, checks and handoffs. Preserve the existing world unless the creator fixed a world.';

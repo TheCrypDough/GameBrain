@@ -22,7 +22,7 @@ function comparison(people,e){
   </details>`;
 }
 
-export function crewPanel(crew,saved,base,e,{object='actor',back='See actor',persistent=false}={}){
+export function crewPanel(crew,saved,base,e,{object='actor',back='See actor',persistent=false,inspection}={}){
   if(!crew||!persistent&&!crew.runs.length&&!saved?.credits?.length)return '';
   return `<details class="ac-crew" data-ac-team>
     <summary>Team directions · <span data-ac-summary>${crew.runs[0]?.people.length??0} replies</span></summary>
@@ -43,6 +43,7 @@ export function crewPanel(crew,saved,base,e,{object='actor',back='See actor',per
         <h3><a href="${base}/missions/${mission}#task-${person.task}">${e(person.name)} ↗</a></h3>
         ${person.notes.map(item=>`<p>${e(item.text)}</p>`).join('')}
         <div class="ac-links">${person.settings.map(v=>`<button type="button" data-ac-try="${v.token}" aria-pressed="false">${e(v.label)} · ${e(v.text)}${v.held?' · Yours':''}</button>`).join('')}</div>
+        ${inspection?.(person)??''}
         <details><summary>Check &amp; handoff</summary><p>${e(person.check)}</p><p>${e(person.handoff)}</p></details>
       </article>`).join('')}
     </details>`).join('')}

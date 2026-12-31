@@ -2525,6 +2525,16 @@ The handoff needs a new tab on the same Studio origin and device. If the connect
 
 When you send only those generated lines, the artists choose concrete checks for the subject, edge, shadows and highlights without guessing what is in the picture. Their alternate settings are design ideas. Adding your own description lets the team address a particular scene. The picture itself never enters the brief.
 
+##### Check the light with the artists
+
+In **Look Studio**, pause on a frame and choose **Check light**. This works on a local image, clip, light study or a frame from Bloodshot. The viewer compares the current draft with the source in your browser. It does not require a GPU preview on the host.
+
+- Use **Grayscale** and **Phone size** together to see which shapes merge. Phone size caps the picture at 320 CSS pixels.
+- **Clipping** marks new channel limits in orange for highs and cyan for lows. Pink marks both on one pixel. The gray background locates them. **Change** highlights larger color differences in gold.
+- Choose an area by touch or with the arrow keys. **Find clipping** jumps to the area with the most newly clipped pixels. If none clip, **Find change** locates the largest mean difference. Compare the histogram and average brightness of the two versions. Transparent areas with no visible common pixels have no reading.
+
+**Ask the art team** shows the exact text you can add to your brief. Edit it before preparing the assignment. When a reference-only team returns, **Check for replies → Team directions → Try the check** opens the artist's suggested viewing mode on the current monitor frame. You can try the check without taking their proposed settings. The artists have no view of your screen. If you have moved to a different picture, return to the intended moment first.
+
 ##### Inspect picture and sound
 
 With the preview renderer enabled, open **Ask about this frame** and choose **Inspect picture and sound**. A local one-second render uses the saved edit and the Bloodshot mix you selected. At either end of a short movie, the window shifts or shortens to fit. Captions and Studio-only overlays stay separate. Enlarge any picture, listen to the clip or save a PNG of up to five consecutive frames on the project clock. Changing the mix or choosing **Use current frame** clears the result.

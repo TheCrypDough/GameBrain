@@ -1,4 +1,6 @@
 import {controls,stops,techniques,worlds} from './profiles.mjs';
+import {lightReview} from './light-review-page.mjs';
+import {inspectionMode} from './guide-look.mjs';
 import {colorDialog} from './color-page.mjs';
 import {crewPanel} from '../figure/crew-page.mjs';
 import {crewNotes} from './crew.mjs';
@@ -30,6 +32,12 @@ function askArtists(path,e,id){
 function artTeam(path,crew,from,e){
   const offers=crew?.runs.flatMap(run=>run.people.flatMap(p=>p.settings))??[];
   const context={workflow:crew?.id,offers,from};
+  const inspection=person=>{
+    const mode=inspectionMode(person.check);
+    if(!mode)return '';
+    const label={phone:'Phone size',mono:'Grayscale',clip:'Clipping',change:'Change',color:'Color'}[mode];
+    return `<button type="button" data-light-review="${mode}" data-light-cue="${e(person.name+' · '+person.check)}">Try the check · ${label}</button>`;
+  };
   return `<div class="lk-art" data-art="${e(JSON.stringify(context))}">
     <div class="lk-next">
       <a href="${path}/landscape" target="_blank" rel="noopener">Landscape ↗</a>
@@ -38,7 +46,7 @@ function artTeam(path,crew,from,e){
     ${crew&&!offers.length?`<p>Waiting for the artists. <a href="${path}/workspace/${crew.id}">Review the workflow →</a></p>`:''}
     <div class="ac" data-artist-choices hidden>
       <p class="lk-accent" hidden data-collision>Set the style mix to zero or choose a different accent to try this style.</p>
-      ${crewPanel(crew??{runs:[]},null,path,e,{object:'look',back:'See frame',persistent:true})}
+      ${crewPanel(crew??{runs:[]},null,path,e,{object:'look',back:'See frame',persistent:true,inspection})}
     </div>
   </div>`;
 }
@@ -93,7 +101,7 @@ export function lookContent({project,images,view,crew,from},e){
           <input aria-label="Original on the left, treatment on the right" type="range" min="0" max="100" value="0" data-wipe>
           <button data-after>Graded</button>
         </div>
-        <div class="lk-match"><p data-image-line></p><button data-find-colors>Match a palette</button></div>
+        <div class="lk-match"><p data-image-line></p><button type="button" data-light-review="color">Check light</button><button data-find-colors>Match a palette</button></div>
         <div class="lk-name">
           <input aria-label="Look name" maxlength="64" placeholder="Name your look" data-name>
           <button data-save>Save version</button><button class="lk-use" data-use>Use for project</button>
@@ -171,6 +179,7 @@ export function lookContent({project,images,view,crew,from},e){
         </section>
       </div>
     </div>
+    ${lightReview()}
     ${colorDialog()}
     <dialog data-lx-box class="lk-export" aria-labelledby="lk-export-title">
       <h2 id="lk-export-title">Export graded clip</h2>
