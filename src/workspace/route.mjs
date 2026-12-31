@@ -1,3 +1,4 @@
+import {drillReport} from '../bloodshot/print-review.mjs';
 import {editShortcut} from './edit-shortcut.mjs';
 import {sets} from '../set-lab/plan.mjs';
 import {setGlb} from '../set-lab/model.mjs';
@@ -36,6 +37,12 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const {request,response,store,capabilities,query,page,render,reply,check,formData,council}=tools;
   const project=store.project(p),book=store.workflows;
   if(['play-rules','rules.html','rules-build','play-review','play-replay'].includes(action))return serveChallenge(project,section,action,tools);
+  if(query.has('print-playtest')){
+    if(request.method!=='GET'||action||query.size!==1||query.get('print-playtest')!=='1'||
+      !/^[a-f0-9-]{36}$/u.test(section))invalid();
+    check();
+    return reply(response,drillReport(book.details(p,section)));
+  }
   if(action==='set.glb'){
     if(query.size||request.method!=='POST'||!/^[a-f0-9-]{36}$/u.test(section))invalid();
     check();

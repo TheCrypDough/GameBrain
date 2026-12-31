@@ -2,6 +2,7 @@ import {preciseShape} from './precise.mjs';
 import {meetingJobs,tableJobs} from './meeting-roles.mjs';
 import {lessonJob} from './teaching.mjs';
 import {roleSkill} from '../role-skills.mjs';
+import {practiceShape} from '../bloodshot/print-checks.mjs';
 import {trialShape} from '../encounter/qa-roles.mjs';
 import {earlierPlatform} from '../levels/roles.mjs';
 import {earlierPatrol} from '../patrol/roles.mjs';
@@ -28,6 +29,7 @@ export function expectedShape(key,id,job){
   // Earlier untouched assignments keep their original editor formats.
   const stock=workflows.get(key)?.jobs.find(([role])=>role===id)?.[1];
   if(key==='takeover'&&encounterJobs.some(([role,task])=>id===role&&task===job))return workShape(key,id,true);
+  if(key==='teach'&&practiceShape(id,job))return practiceShape(id,job);
   if(key==='debug'&&trialShape(id,job))return trialShape(id,job);
   const old=key==='cel'&&id==='cel-animator'&&job===earlierCelJob;
   if(key==='quest'&&Object.hasOwn(earlierQuest,id)&&job===earlierQuest[id])return craftId(id)??'piece';

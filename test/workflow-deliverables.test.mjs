@@ -8953,3 +8953,27 @@ test('Bloodshot costume crew turns a private mark into film and player settings'
     }
   }
 });
+
+test('the printed playtest crew returns advice from a single connected rehearsal',{timeout:540000},async t=>{
+  const {drillPlan,drillReport}=await import('../src/bloodshot/print-review.mjs');
+  const {practiceBrief,emptyPractice}=await import('../src/bloodshot/print-practice.mjs');
+  const live=!!process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
+  const {key}=drillPlan();
+  const sample={frames:60,fps:24,first:27,last:59,count:33,longest:33,smallest:55,share:'0.87%'};
+  const brief=practiceBrief(sample,{...emptyPractice(),button:1,miss:1,closed:1});
+  const {s,p,saved,mission}=await exercise(t,{live,key,ordered:true,brief,limit:4,
+    makeSource:(s,p)=>s.workflows.save(p,{plan:{...drillPlan(),brief},request:randomUUID(),parent:null})});
+  const details=s.workflows.details(p,saved.id);
+  const report=drillReport(details);
+  assert.equal(report.mission,mission);
+  assert.ok(report.timing>=0&&report.timing<4);
+  assert.deepEqual(report.notes.map(n=>n.role),drillPlan().jobs.map(([id])=>id));
+  assert.ok(report.notes.every(n=>n.notes.length===5&&n.notes.every(([label,line])=>label&&line)));
+  const [row]=details.threads;
+  const partial={...row,tasks:row.tasks.slice(0,-1)};
+  const unlinked={...row,tasks:row.tasks.map((task,i)=>i===4?{...task,sources:[]}:task)};
+  for(const threads of [[partial,unlinked],[{...row,state:'running'}],[{...row,connected:null}]]){
+    assert.deepEqual(drillReport({...details,threads}),{ready:false});
+  }
+  assert.doesNotMatch(JSON.stringify(report),/Private evidence|Private title|Hidden context/u);
+});

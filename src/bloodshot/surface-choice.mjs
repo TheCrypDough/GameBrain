@@ -1,4 +1,5 @@
 import {NativeIssue,nativePrint} from './native-print.mjs';
+import {playtest} from './print-playtest.mjs';
 import {printWindow} from './print-window.mjs';
 import {shotEndings} from './surface-endings.mjs';
 import {playPrint} from './surface-player.mjs';
@@ -11,13 +12,24 @@ export function printChoice(get,archive){
   const keys=['prompt','action','found','missed'];
   const inputs=keys.map(get);
   let scene,reader,rehearsal,file,url,finished,build;
-  const endings=shotEndings(get,go,()=>scene.fps,()=>{stop();archive.clear();});
-  const timing=printWindow(get,()=>{stop();archive.clear();hint.textContent='';});
+  const endings=shotEndings(get,go,()=>scene.fps,changed);
+  const timing=printWindow(get,changed);
+  const drill=playtest(get,timing,rehearse);
+  let trial;
+  function changed(){
+    stop();
+    archive.clear();
+    hint.textContent='';
+    if(scene)drill.start(scene);
+  }
   function stop(){
     reader?.abort();
     reader=null;
     rehearsal?.();
     rehearsal=null;
+    trial=null;
+    get('trial-note').hidden=get('apply-trial').hidden=true;
+    get('revise').textContent='Edit the choice';
     if(finished)URL.revokeObjectURL(finished);
     finished=null;
     get('ready').hidden=true;get('ready').removeAttribute('href');
@@ -59,13 +71,31 @@ export function printChoice(get,archive){
     get('result').pause();
     go(edit,get('prompt'));
   };
-  get('revise').onclick=()=>go(edit,get('try'));
+  get('revise').onclick=()=>{
+    const back=trial?get('compare'):get('try');
+    go(edit,back);
+    back.scrollIntoView({block:'nearest'});
+  };
   get('back').onclick=()=>go(review,get('choice'));
-  get('try').onclick=()=>{
+  get('try').onclick=()=>rehearse();
+  function rehearse(suggestion){
     const data=read();
     if(!data)return;
     go(test,test);
-    rehearsal=playPrint(body,data,url);
+    if(suggestion){
+      trial=suggestion;
+      get('trial-note').hidden=get('apply-trial').hidden=false;
+      get('trial-note').textContent='Timing preview · '+trial.count+' playable frames. Your counts and timing are unchanged.';
+      get('revise').textContent='Keep original';
+      rehearsal=playPrint(body,{...data,hits:trial.playable},url);
+    }else rehearsal=playPrint(body,data,url,null,drill.record);
+  }
+  get('apply-trial').onclick=()=>{
+    const choice=trial;
+    if(!choice)return;
+    go(edit);
+    timing.apply(choice);
+    timing.inspect(choice.span[0]);
   };
   get('game-back').onclick=()=>go(edit,get('walk'));
   get('walk').onclick=()=>{
@@ -145,7 +175,7 @@ export function printChoice(get,archive){
     };
     try{job.readAsDataURL(file);}catch{failed();}
   };
-  for(const input of inputs)input.oninput=()=>{stop();hint.textContent='';};
+  for(const input of inputs)input.oninput=changed;
   return {
     draft(){
       return {words:Object.fromEntries(keys.map(k=>[k,get(k).value])),shots:endings.shots(),span:timing.draft()};
@@ -154,11 +184,13 @@ export function printChoice(get,archive){
     start(shot,source,href){
       scene=shot;file=source;url=href;
       timing.start(shot,href);
+      drill.start(shot);
       archive.place(get('after'),file);
       get('choice').hidden=!shot.hits.some(Boolean);
     },
     reset(clear){
       endings.stop(clear);
+      drill.reset();
       timing.reset(clear);
       go(review);
       get('choice').hidden=true;
