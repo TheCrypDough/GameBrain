@@ -1,6 +1,6 @@
 // Used unchanged in the rehearsal and its offline movie. Only the pixels
 // that received visible ink can respond. The original PNG stays behind.
-export function playPrint(root,data,url){
+export function playPrint(root,data,url,jump){
   const get=k=>root.querySelector('[data-press-'+k+']');
   const movie=get('movie'),play=get('start'),act=get('act'),pass=get('pass');
   const scrub=get('time'),notice=get('notice'),state=get('outcome');
@@ -72,6 +72,7 @@ export function playPrint(root,data,url){
     if(stopped||finished||found&&(act.disabled||movie.seeking||!hits[frame]))return;
     finished=true;
     halt();
+    if(jump)return jump(found?'found':'missed');
     act.hidden=pass.hidden=scrub.disabled=true;
     state.textContent=found?'Answered':'Passed by';
     notice.textContent=found?copy.found:copy.missed;
@@ -115,6 +116,7 @@ export function playPrint(root,data,url){
   movie.onerror=()=>{
     halt();
     act.disabled=play.disabled=scrub.disabled=true;
+    if(jump)return jump(null);
     notice.textContent='Open this shot in a browser that plays H.264 movies.';
   };
   act.onclick=()=>choose(true);

@@ -28,6 +28,14 @@
 .su .su-film [data-su-writing] .su-guide{margin:.3rem 0 .8rem;color:#cfddd6;line-height:1.4}
 .su .su-film [data-su-writing] h2{margin-bottom:.35rem}
 .su .su-film [data-su-writing] button{min-height:44px}
+.su .su-film [data-su-browser]{border-top:1px solid #48594f;padding-top:.8rem;margin-top:1rem}
+.su .su-film [data-su-browser] summary{color:var(--mint);font-weight:600;cursor:pointer;min-height:36px}
+.su .su-film [data-su-build-status]:empty{display:none}
+.su .su-film [data-su-game-back]{margin-top:1rem;min-height:44px}
+.su .su-film [data-su-game-play] h2{overflow-wrap:anywhere}
+.su .su-film [data-su-game-scene]{clear:both;max-height:none;max-width:none;background:none;border:0}
+.su .su-film [data-su-game] video{max-height:45svh}
+.su .su-film [data-su-game] .gb-crossing-row{clear:both}
 .su .su-film .su-pair{display:grid;gap:.85rem;margin-bottom:1rem}
 .su .su-film .su-outcome{min-width:0;border-top:2px solid #e7b978;padding-top:.6rem}
 .su .su-film .su-outcome+.su-outcome{border-color:#8ecbbf}

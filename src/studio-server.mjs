@@ -330,6 +330,8 @@ import { crewPlanner } from './crew-planner.mjs';
 import { observationQuestion } from './team-check.mjs';
 import {playerStyle} from './bloodshot/detail-player.mjs';
 import {printStyle} from './bloodshot/surface-player.mjs';
+import {choiceStyle} from './film-pack/choice-body.mjs';
+import {pathStyle} from './film-pack/play-crossing.mjs';
 import {servePose} from './bloodshot/pose-route.mjs';
 import {motionTools} from './bloodshot/direct.mjs';
 import {serveCamera} from './bloodshot/take-route.mjs';
@@ -468,7 +470,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./workspace/role-work.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./team-room.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./screen-practice.css', import.meta.url), 'utf8') + '\n' +
-  await readFile(new URL('./film-pack/choice.css',import.meta.url),'utf8')+'\n'+
+  choiceStyle+pathStyle+await readFile(new URL('./film-pack/choice.css',import.meta.url),'utf8')+'\n'+
   await readFile(new URL('./film-pack/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./score.css', import.meta.url), 'utf8');
 const canvasStyle = await readFile(new URL('./live-canvas.css', import.meta.url), 'utf8');
@@ -484,6 +486,8 @@ const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', 
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-jobs.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'film-pack/editor.js','film-pack/choice-editor.mjs','film-pack/choice-player.mjs',
+  'film-pack/choice-install.mjs','film-pack/choice-body.mjs','film-pack/play-crossing.mjs',
+  'film-pack/crossing.mjs','bloodshot/print-game.mjs','film-pack/portable-player.mjs',
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
   'environment-plants.mjs','landscape/camera.mjs','landscape/grid.mjs','landscape/heightmap.mjs','landscape/plan.mjs',
