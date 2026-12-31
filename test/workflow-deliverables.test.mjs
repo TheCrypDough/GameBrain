@@ -8977,3 +8977,40 @@ test('the printed playtest crew returns advice from a single connected rehearsal
   }
   assert.doesNotMatch(JSON.stringify(report),/Private evidence|Private title|Hidden context/u);
 });
+
+test('a connected title team returns one look without receiving private lines or footage',{timeout:540000},async t=>{
+  const {titlePlan,titleReport}=await import('../src/bloodshot/lettering-review.mjs');
+  const {measureTitle,tryTitle}=await import('../src/bloodshot/lettering-study.mjs');
+  const live=!!process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
+  const {key}=titlePlan();
+  const scene={width:1280,height:720,frames:132,fps:24};
+  const line={text:'Private evidence',first:3,until:57,motion:'rise',pace:'slow',style:'film',place:'high'};
+  const ctx={measureText:()=>({width:442})};
+  const brief=measureTitle(ctx,line,scene,'Opening title','low');
+  assert.ok(brief.length<=420);
+  assert.doesNotMatch(brief,/Private evidence/u);
+  const {s,p,saved,mission}=await exercise(t,{live,key,ordered:true,brief,limit:5,
+    makeSource:(s,p)=>s.workflows.save(p,{plan:{...titlePlan(),brief},request:randomUUID(),parent:null})});
+  const details=s.workflows.details(p,saved.id);
+  const report=titleReport(details);
+  assert.equal(report.mission,mission);
+  assert.equal(titlePlan().passes.length,11);
+  assert.notEqual(report.look.place,'Bottom');
+  assert.deepEqual(report.notes.map(n=>n.role),titlePlan().jobs.map(([id])=>id));
+  assert.ok(report.notes.every(n=>n.notes.length===5&&n.notes.every(([label,value])=>label&&value)));
+  assert.ok(['Captioned MP4','Clean MP4 with VTT','Clean MP4 with SRT'].includes(report.master));
+  assert.deepEqual(Object.keys(report.look).sort(),['motion','pace','place','style']);
+  const {proposal}=tryTitle(ctx,line,scene,'low',{...report.look,place:'Bottom',style:'Headline',motion:'Rise'});
+  assert.deepEqual([proposal.first,proposal.until,proposal.text],[line.first,line.until,line.text]);
+  assert.equal(proposal.place,'high');
+  assert.equal(proposal.style,'bold');
+  assert.equal(line.style,'film');
+  const [row]=details.threads;
+  assert.equal(row.tasks.length,6);
+  const partial={...row,tasks:row.tasks.slice(0,-1)};
+  const unlinked={...row,tasks:row.tasks.map((task,i)=>i===5?{...task,sources:[]}:task)};
+  for(const threads of [[partial,unlinked],[{...row,state:'running'}],[{...row,connected:null}]]){
+    assert.deepEqual(titleReport({...details,threads}),{ready:false});
+  }
+  assert.doesNotMatch(JSON.stringify(report),/Private evidence|Private title|Hidden context/u);
+});

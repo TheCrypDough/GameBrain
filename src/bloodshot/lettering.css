@@ -52,3 +52,15 @@
   .bs-type .bt-edit{margin-top:.9rem}
   .bs-type .bt-edit :is(button,a,input,select,textarea){scroll-margin-top:calc(23svh + 6rem)}
 }
+
+.bs-type .bt-team{margin:.6rem 0 1rem;border-block:1px solid #42554d}
+.bs-type .bt-team summary{cursor:pointer;min-height:44px;padding:.7rem 0;color:#a7ecd2;font-weight:600}
+.bs-type .bt-team blockquote{padding:.6rem .9rem;border-left:3px solid #81cfba;margin:.6rem 0;background:#202d28}
+.bs-type .bt-team :is(p,blockquote){line-height:1.55;font-size:.95rem;overflow-wrap:anywhere}
+.bs-type .bt-team [data-bt-advice] details{border-top:1px solid #42554d}
+.bs-type .bt-team label{min-width:0}
+.bs-type .bt-team .bt-row{margin-bottom:.75rem}
+.bs-type .bt-monitor{position:relative}
+.bs-type .bt-monitor .bt-trial{position:absolute;right:.2rem;top:.25rem;z-index:1;font-size:.85rem;padding:.1rem .5rem;color:#fce3b1;background:#080b0bde;border-radius:.25rem}
+.bs-type .bt-monitor .bt-trial[data-place=high]{top:auto;bottom:5.5rem}
+@media(max-width:894px) and (min-height:580px){.bs-type .bt-stage .bt-monitor{position:sticky}}

@@ -1,5 +1,6 @@
 import {timing} from './lettering-motion.mjs';
 import {captionRange,atFrame,checkCards,layoutLine,paintWords} from './lettering.mjs';
+import {titleTeam} from './lettering-team.mjs';
 import {titleOutput} from './lettering-output.mjs';
 import {pictureFrame} from './follow-window.mjs';
 
@@ -11,12 +12,29 @@ export function lettering(dialog,form){
   const output=titleOutput(get,snapshot);
   const drafts=new Map();
   let take,cards,selected,head,previous,playing,job;
+  const team=titleTeam(get,{
+    pause,replay,
+    current(){
+      if(!take||!cards[selected]||frame.disabled)return;
+      const {width,height}=canvas;
+      return {row:cards[selected],scene:{width,height,frames:take.frames,fps:take.fps},ctx};
+    },
+    accept(line){
+      pause();remember();change();
+      cards[selected]=line;
+      select(selected);
+      get('team').open=false;
+      status.textContent='Team look applied to this line. Undo returns to yours.';
+      get('undo').focus();
+    }
+  });
   const name=card=>'f'+(card.first+take.start)+'–'+(card.until-1+take.start);
 
   function paint(){
     if(!take||video.readyState<2||video.seeking)return;
     ctx.drawImage(video,0,0);
-    const active=atFrame(cards,head);
+    const marked=atFrame(cards,head);
+    const active=playing?.proposal&&marked===cards[selected]?playing.proposal:marked;
     canvas.setAttribute('aria-label',active?.text.trim()||'Preview without text');
     if(active?.text.trim()){
       try{
@@ -36,7 +54,10 @@ export function lettering(dialog,form){
     paint();
   }
   function pause(){
+    const restore=playing?.proposal;
     playing=null;
+    get('trial').hidden=true;
+    if(restore)paint();
     video.pause();
     play.textContent='Play';
   }
@@ -84,6 +105,7 @@ export function lettering(dialog,form){
       }
     }else pick.add(new Option('Add a line at the playhead',''));
     get('undo').hidden=!previous;
+    team.refresh();
     paint();
   }
   function select(i,jump=true){
@@ -163,19 +185,25 @@ export function lettering(dialog,form){
       updateMovie(key,video.currentTime);
     });
   }
-  async function playFromHere(until){
+  async function playFromHere(until,proposal){
     if(playing){pause();return;}
     if(!until&&(video.ended||head===take.frames-1))seek(0);
-    const key=playing={until};
+    const key=playing={until,proposal};
+    if(until){
+      get('trial').textContent=proposal?'Team preview':'Your line';
+      get('trial').dataset.place=(proposal??cards[selected]).place;
+      get('trial').hidden=false;
+    }
     play.textContent='Pause';
     try{await video.play();tick(key);}
     catch{if(key===playing){pause();status.textContent='Try Play again.';}}
   };
   play.onclick=()=>playFromHere();
-  get('replay').onclick=()=>{
+  get('replay').onclick=()=>replay();
+  function replay(proposal){
     const row=cards[selected];
     seek(Math.max(0,row.first-Math.round(take.fps*.2)));
-    playFromHere(row.until);
+    playFromHere(row.until,proposal);
   };
   get('settle').onclick=()=>{
     const row=cards[selected];
@@ -261,6 +289,7 @@ export function lettering(dialog,form){
     pause();
     job?.abort();job=null;
     output.clear();
+    team.reset();
     take=previous=null;
     canvas.width=300;
     canvas.height=150;

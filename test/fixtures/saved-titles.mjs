@@ -65,7 +65,9 @@ export async function portableTitles(t,browser,page,{movie,result,srt,vtt}){
   view.on('pageerror',e=>errors.push(e.message));
   await view.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
   await view.goto(origin+route);
+  const sends=[];
   view.on('request',r=>{
+    if(r.method()==='POST'&&r.url()===origin+'/studio/projects/'+p+'/workspace/save'){sends.push(r.postData());return;}
     if(r.method()!=='GET'||/^https?:/u.test(r.url())&&new URL(r.url()).origin!==origin)errors.push(r.url());
   });
   const open=async buffer=>{
@@ -84,6 +86,41 @@ export async function portableTitles(t,browser,page,{movie,result,srt,vtt}){
   assert.equal(await view.locator('.gb-tutor option:checked').textContent(),'Time a title');
   await view.keyboard.press('Escape');
   assert.ok(await get('archive').isHidden()&&await get('ready').isHidden());
+  await get('team').locator('summary').tap();
+  await get('reserve').selectOption('low');
+  assert.match(await get('brief').textContent(),/Keep clear · Bottom third/u);
+  assert.equal(sends.length,0);
+  await get('ask').tap();
+  await get('assignment').waitFor();
+  assert.equal(sends.length,1);
+  assert.doesNotMatch(decodeURIComponent(sends[0].replaceAll('+',' ')),/Blackbird|Answer twice|blob:http|titles\.zip/u);
+  const id=(await get('assignment').getAttribute('href')).split('/').at(-1);
+  const saved=store.workflows.details(p,id);
+  assert.equal(saved.entry.plan.brief,await get('brief').textContent());
+  assert.deepEqual(saved.threads,[]);
+  assert.equal(saved.entry.plan.sequence.flatMap(r=>r.read).length,11);
+  await get('replies').tap();
+  await view.waitForFunction(()=>!document.querySelector('[data-bt-replies]').disabled);
+  assert.match(await get('feedback').textContent(),/No complete connected/u);
+  const target='/studio/projects/'+p+'/workspace/'+id+'?title-advice=1';
+  assert.equal((await send(target+'&more=1')).status,400);
+  assert.equal((await send(target,{})).status,400);
+  // The separate connected-run check covers the real five-agent report.
+  await view.route(origin+target,r=>r.fulfill({json:{ready:true,mission:id,master:'Clean MP4 with VTT',
+    look:{style:'Cinema',place:'Bottom',motion:'Rise',pace:'Quick'},notes:[]}}));
+  await get('replies').tap();
+  await get('theirs').waitFor();
+  assert.match(await get('comparison').textContent(),/protect the bottom third/u);
+  await get('theirs').tap();
+  assert.equal(await get('style').inputValue(),'bold');
+  await get('accept').tap();
+  assert.equal(await get('style').inputValue(),'film');
+  assert.equal(await get('place').inputValue(),'high');
+  assert.equal(await get('words').inputValue(),'Blackbird <&> gold');
+  assert.match(await get('length').textContent(),/^f90–104 /u);
+  await get('undo').tap();
+  assert.equal(await get('style').inputValue(),'bold');
+  assert.equal(await get('assignment').isHidden(),true);
   await get('words').fill('Look up');
   await get('motion').selectOption('rise');
   await get('pace').selectOption('slow');
@@ -127,6 +164,7 @@ export async function portableTitles(t,browser,page,{movie,result,srt,vtt}){
     assert.equal(await get('motion').inputValue(),buffer===zip?'':'rise');
     await get('close').tap();
   }
+  assert.equal(sends.length,1);
   assert.deepEqual(store.library.videoSources(p),[]);
   assert.deepEqual(errors,[]);
   await view.close();

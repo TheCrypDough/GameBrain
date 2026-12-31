@@ -1,7 +1,6 @@
-import {StudioError} from '../studio-fields.mjs';
+import {crewReport} from './crew-report.mjs';
 import {workflows} from '../workspace/workflows.mjs';
 import {practiceJobs,alternatives} from './print-checks.mjs';
-import {seats} from '../workspace/sequence.mjs';
 import {suggestConnections,suggestedPasses} from '../workspace/connections/suggest.mjs';
 
 // Use the existing onboarding team, including its approved handoffs. The
@@ -15,28 +14,10 @@ export function drillPlan(){
   return {key,lead,goal,test,jobs,passes:suggestedPasses(suggestConnections(template))};
 }
 
-export function drillReport({entry,threads}){
-  const {plan}=entry;
-  const expected=drillPlan();
-  if(plan.key!==expected.key||plan.lead!==expected.lead||!plan.sequence||
-    JSON.stringify(plan.jobs)!==JSON.stringify(expected.jobs)||
-    JSON.stringify(suggestedPasses(plan.sequence))!==JSON.stringify(expected.passes))
-    throw new StudioError('Open the original playtest assignment.',409);
-  const team=seats(expected);
-  // Never stitch incomplete replies or later independent edits together.
-  const run=threads.find(r=>r.mission&&r.connected?.jobs&&r.state==='ready'&&
-    r.tasks.length===team.length+1&&r.tasks.every(t=>t.state==='completed')&&
-    team.every(({id,shape},i)=>{
-      const task=r.tasks[i+1];
-      return task.role===id&&task.contribution?.shape===shape&&
-        (task.sources?.length??0)===plan.sequence[i].read.length;
-    }));
-  if(!run)return {ready:false};
-  const timing=run.tasks.find(t=>t.role==='playability-specialist').contribution.fields.replay;
-  return {ready:true,mission:run.mission,timing:alternatives.indexOf(timing),notes:team.map(({id,name,fields},i)=>{
-    const task=run.tasks[i+1];
-    return {role:id,name,notes:fields.map(([key,label])=>[label,task.contribution.fields[key]])};
-  })};
+export function drillReport(details){
+  return crewReport(details,drillPlan(),get=>({
+    timing:alternatives.indexOf(get('playability-specialist','replay'))
+  }));
 }
 
 export function drillPanel(){

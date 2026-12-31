@@ -1,3 +1,4 @@
+import {titleTeamPanel} from './lettering-review.mjs';
 import {motions,paces} from './lettering-motion.mjs';
 import {faces} from './lettering.mjs';
 
@@ -29,6 +30,7 @@ export function letteringPanel(saved,standalone=false){
         <div class="bt-stage">
           <video data-bt-video hidden playsinline preload="auto"></video>
           <div class="bt-monitor">
+            <span class="bt-trial" data-bt-trial hidden></span>
             <canvas data-bt-picture aria-label="Lettering preview"></canvas>
             <canvas data-bt-track height="12" aria-hidden="true"></canvas>
             <div class="bt-step">
@@ -72,6 +74,7 @@ export function letteringPanel(saved,standalone=false){
               <button type="button" class="quiet" data-bt-drop>Remove</button>
             </div>
             <p class="bt-note" data-bt-fit></p>
+            ${titleTeamPanel()}
           </fieldset>
           <div class="bt-row">
             <button class="action" type="button" data-bt-render>Make captioned MP4</button>
