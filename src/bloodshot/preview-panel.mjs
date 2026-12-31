@@ -16,6 +16,7 @@ export function previewPanel(frames,fps,sound=false){
     <button type="button" class="quiet" data-watch-center>Center on playhead</button>
     <p data-watch-window></p>
     <label class="bs-listen"><input type="checkbox" data-watch-cues>Find sound cues in this preview and compare levels</label>
+    <p data-watch-focus hidden></p>
     <button type="button" class="action" data-watch-render>Render preview</button>
     <button type="button" class="quiet" data-watch-cancel hidden>Cancel render</button>
     <p role="status" data-watch-status></p>

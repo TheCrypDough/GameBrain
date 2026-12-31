@@ -609,6 +609,24 @@ export function createContentStore(db, write, project, storyboards, library, can
       project(projectId);
       return db.prepare('SELECT * FROM content_cut WHERE project_id = ? ORDER BY created_at DESC, rowid DESC').all(projectId);
     },
+    shelf(projectId,selection=null){
+      project(projectId);
+      const cuts=db.prepare(`SELECT c.id,c.title,c.format,COUNT(s.id) AS total,COALESCE(SUM(s.end_ms-s.start_ms),0) AS duration,
+          COUNT(s.id)-COUNT(p.version_id) AS missing
+        FROM content_cut c LEFT JOIN content_clip s ON s.cut_id=c.id
+        LEFT JOIN project_library_version p ON p.version_id=s.version_id AND p.project_id=c.project_id
+        WHERE c.project_id=? GROUP BY c.id ORDER BY c.created_at DESC,c.rowid DESC`).all(projectId);
+      const active=selection===null?cuts.find(row=>row.total&&!row.missing)??cuts[0]:cuts.find(row=>row.id===selection);
+      if(!active&&selection!==null)throw new StudioError('Choose a cut in this project.',404);
+      // Keep the picture pass on exact, pinned versions. An absent shot
+      // needs attention in the cut editor, never an automatic substitute.
+      if(!active?.total||active.missing)return {cuts,active,shots:[]};
+      const rows=clips(active.id);
+      const stamp=timelineKey({format:active.format,clips:rows,narration:narration(active.id),captions:captions(active.id),audioCues:audioCues(active.id)});
+      const shots=rows.map(({asset_id,version_id,title,start_ms,end_ms})=>
+        ({asset_id,version_id,title,start_ms,end_ms}));
+      return {cuts,active,shots,stamp};
+    },
     renderableCuts(projectId) {
       return db.prepare(`SELECT c.id, c.title FROM content_cut c
         WHERE c.project_id = ? AND EXISTS (SELECT 1 FROM content_clip s WHERE s.cut_id = c.id)

@@ -437,6 +437,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./manuscript/outline.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/progress.css', import.meta.url), 'utf8') + '\n' +
   playerStyle+'\n'+await readFile(new URL('./bloodshot/detail.css',import.meta.url),'utf8')+'\n'+
+  await readFile(new URL('./content-shelf.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./bloodshot/desk.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./bloodshot/pose.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./joins/desk.css',import.meta.url),'utf8') + '\n' +
@@ -579,7 +580,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'bloodshot/reframe.mjs','bloodshot/camera-editor.mjs',
   'bloodshot/pose-take.mjs','bloodshot/pose-sides.mjs','bloodshot/pose-stage.mjs','bloodshot/pose-reader.mjs','bloodshot/pose-client.mjs','bloodshot/pose-adjust.mjs',
   'bloodshot/study.mjs','bloodshot/picture-client.mjs','bloodshot/light-desk.mjs','bloodshot/saved-colors.mjs','bloodshot/shot-color.mjs','bloodshot/reel.mjs','bloodshot/reel-choices.mjs','bloodshot/movie-note.mjs','bloodshot/reel-readings.mjs','bloodshot/monitor.mjs','bloodshot/compare.mjs','bloodshot/watch.mjs','bloodshot/balance-desk.mjs',
-  'bloodshot/pulse.mjs','bloodshot/cue-desk.mjs','bloodshot/cue-track.mjs','bloodshot/cue-choice.mjs',
+  'content-shelf.mjs','content-clock.mjs','bloodshot/pulse.mjs','bloodshot/cue-desk.mjs','bloodshot/cue-track.mjs','bloodshot/cue-choice.mjs',
   'bloodshot/timing-files.mjs','bloodshot/timing-download.mjs','bloodshot/timing-engines.mjs',
   'joins/client.mjs','joins/timing.mjs','joins/screening.mjs','joins/crew-client.mjs',
   'screenplay/client.mjs','screenplay/format.mjs','screenplay/selection-client.mjs','screenplay/rewrite.mjs','screenplay/review-client.mjs',
@@ -7755,8 +7756,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 canConsultSpecialists(scope) && typeof runner.validateTask === 'function' && pictureHash(source)
             }));
           }
-          if (method === 'GET' && !resource) return page(response, contentPage(store.project(projectId), content.list(projectId),
-            Boolean(libraryFiles?.retainRecording)));
+          if (method === 'GET' && !resource) {
+            const shelf=content.shelf(projectId,url.searchParams.get('cut'));
+            response.setHeader('Cache-Control','private, no-store');
+            response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; media-src 'self'; script-src 'self'");
+            return page(response,contentPage(store.project(projectId),shelf,{
+              canRecord:Boolean(libraryFiles?.retainRecording),library:!!libraryFiles,preview:!!bloodshotPreview
+            }));
+          }
           if (method === 'POST' && resource && !cutId) {
             const id = content.create(projectId, await formData(request));
             return redirect(response, `${back}/cuts/${id}`);

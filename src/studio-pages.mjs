@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import {studioShelf} from './content-shelf-page.mjs';
 import {poseDesk} from './bloodshot/pose-page.mjs';
 import { finishedCrew } from './crew-clarification.mjs';
 import { proposedEdit } from './release-experiment.mjs';
@@ -5282,65 +5283,13 @@ const cutPath = (projectId, cutId) => `${projectPath(projectId)}/content/cuts/${
 const storyboardPath = (projectId, id, version) => `${projectPath(projectId)}/content/storyboards${id ? `/${e(id)}` : ''}${version ? `/${e(version)}` : ''}`;
 const clipSeconds = milliseconds => milliseconds / 1000;
 
-export function contentPage(project, cuts, canRecord) {
-  const path = projectPath(project.id);
-  return layout('Content Studio', `
-    <div class="hero"><a class="back" href="${path}">← ${e(project.title)}</a><h1>Content Studio</h1>
-      <p>Assemble pinned Library clips into a film, trailer, or social cut.</p>
-      <p><a class="action" href="${path}/content/scenes">Scenes for games</a> · Turn clips into playable events before you have a game.</p>
-      <div class="row"><a class="quiet" href="${path}/production">Production plan</a>
-        <a class="quiet" href="${path}/street">Street set</a>
-        <a class="quiet" href="${path}/manuscript">Manuscript</a>
-        <a class="quiet" href="${path}/story-lab">Story lab</a>
-        <a class="quiet" href="${storyboardPath(project.id)}">Storyboards</a>
-        <a class="quiet" href="${path}/content/shots">Blender shots</a>
-        <a class="quiet" href="${path}/content/moves">Camera moves</a>
-        <a class="quiet" href="${path}/content/references">Shot references</a>
-        <a class="quiet" href="${path}/content/recordings">Edit recordings</a>
-        <a class="quiet" href="${path}/content/details">Playable details</a>
-        <a class="quiet" href="${path}/content/reframe">Reframe a shot</a>
-        <a class="quiet" href="${path}/content/frame-notes">Frame notes</a>
-        <a class="quiet" href="${path}/content/covers">Compare covers</a>
-        <a class="quiet" href="${path}/cels">Cel Studio</a>
-        <a class="quiet" href="${path}/multiplane">Multiplane Studio</a>
-        <a class="quiet" href="${path}/content/frames">Panels and sprites</a>
-        <a class="quiet" href="${path}/content/materials">Poly Haven materials</a>
-        <a class="quiet" href="${path}/art-direction/icons">Icon workshop</a>
-        <a class="quiet" href="${path}/film-stage">Film stage</a>
-        <a class="quiet" href="${path}/content/models">Blender models</a>
-        <a class="quiet" href="${path}/content/launch-clips">Launch clips</a>
-        <a class="quiet" href="${path}/content/motion">Motion capture</a>
-        <a class="quiet" href="${path}/content/motion/perform">Capture a performance</a>
-        <a class="quiet" href="${path}/content/voice/auditions">Voice auditions</a>
-        <a class="quiet" href="${path}/characters">Live characters and 3D designs</a>
-        <a class="quiet" href="${path}/casting">Casting room</a>
-        <a class="quiet" href="${path}/auditions">Test two characters</a>
-        <a class="quiet" href="${path}/content/voice">Voice takes</a>
-        ${canRecord ? `<a class="quiet" href="${path}/content/record-voice">Record voice</a>` : ''}
-        <a class="quiet" href="${path}/content/sounds/edit">Sound edit</a>
-        <a class="quiet" href="${path}/content/sounds">Sound effects</a>
-        <a class="quiet" href="${path}/content/score">Score Composer</a>
-        <a class="quiet" href="${path}/content/music">Generate music</a>
-        <a class="quiet" href="${path}/content/tripo">Generate a 3D model</a>
-        <a class="quiet" href="${path}/content/higgsfield">Higgsfield shots</a>
-        <a class="quiet" href="${path}/content/flow">Google Flow media</a>
-        <a class="quiet" href="${path}/content/earth-camera">Google Earth cameras</a>
-        <a class="quiet" href="${path}/content/terrain">Geographic terrain</a>
-        <a class="quiet" href="${path}/content/city">City districts</a>
-        <a class="quiet" href="${path}/places">Build a place</a>
-        <a class="quiet" href="${path}/scout">Location scout</a>
-        <a class="quiet" href="${path}/splats">Splat camera</a>
-        <a class="quiet" href="${path}/content/deformation">Cloth and deformation</a>
-        <a class="quiet" href="${path}/landscape">Landscape</a>
-        <a class="quiet" href="${path}/content/environment">Weather and water</a>
-        <a class="quiet" href="${path}/content/project-genie">Project Genie playthroughs</a>
-        <a class="quiet" href="${path}/content/playable-film">Playable film</a></div></div>
-    <div class="detail-grid"><section class="panel"><h2>Project cuts</h2>
-      ${cuts.length ? `<ul class="index">${cuts.map(cut => `<li><a href="${cutPath(project.id, cut.id)}">${e(cut.title)}</a>
-        <p class="muted">${e(cutFormats[cut.format])}</p></li>`).join('')}</ul>` : '<p class="muted">No cuts yet.</p>'}</section>
-      <section class="panel" id="new-cut"><h2>Create a cut</h2><form method="post" action="${path}/content/cuts">
-        ${input('title', 'Cut title', 100)}<label>Frame format<select name="format">${options(cutFormats)}</select></label>
-        <button class="action">Create cut</button></form></section></div>`, 'studio');
+export function contentPage(project,shelf,access) {
+  const path=projectPath(project.id);
+  const create=`<form method="post" action="${path}/content/cuts">
+    ${input('title','Cut title',100)}
+    <label>Frame format<select name="format">${options(cutFormats)}</select></label>
+    <button class="action">Create cut</button></form>`;
+  return layout('Content Studio',studioShelf(path,project,shelf,access,create,e),'studio');
 }
 
 function storyboardSequenceFields(board = {}) {

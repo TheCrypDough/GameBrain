@@ -11,7 +11,7 @@ export function watchPreview(panel,{stop,playhead,goToFrame}){
   const fps=Number(panel.dataset.fps),total=Number(panel.dataset.total);
   const cues=cueDesk(get,video,fps,goToFrame,form);
   const balance=balanceDesk(get,form,video,cues,stop);
-  let job,url;
+  let job,url,focus;
   function range(){
     const start=first.valueAsNumber;
     const end=Math.min(total,start+Number(length.value)*fps);
@@ -36,6 +36,10 @@ export function watchPreview(panel,{stop,playhead,goToFrame}){
     get('player').hidden=true;
     get('status').textContent='';
     const window=range();
+    const note=get('focus');
+    note.hidden=!focus||!window||focus.frame<window.start||focus.frame>=window.end||!get('cues').checked;
+    if(!note.hidden)note.textContent='Render to open f'+focus.frame+' from Content Studio. '+
+      (focus.purpose==='play'?'Choose Make this frame playable to place the ring.':'Open Balance the mix under the video to compare levels.');
     get('window').textContent=window?
       'Frames '+window.start+'–'+(window.end-1)+' · '+((window.end-window.start)/fps).toFixed(2)+' s · '+fps+' fps':
       'Choose a frame between 0 and '+(total-1)+'.';
@@ -49,6 +53,13 @@ export function watchPreview(panel,{stop,playhead,goToFrame}){
     form.elements.audio.dispatchEvent(new Event('change',{bubbles:true}));
   };
   form.addEventListener('change',reset);
+  panel.addEventListener('position-preview',event=>{
+    focus=event.detail;
+    length.value='3';
+    get('cues').checked=true;
+    first.value=String(Math.max(0,Math.min(total-3*fps,focus.frame-fps)));
+    reset();
+  });
   get('cancel').onclick=()=>{
     reset();
     get('status').textContent='Preview canceled.';
@@ -93,6 +104,14 @@ export function watchPreview(panel,{stop,playhead,goToFrame}){
       if(body.has('cues')){
         cues.load(response.headers,window,movie,body);
         balance.load(response.headers,window,movie,body,url);
+        if(focus&&!get('focus').hidden){
+          const offset=focus.frame-window.start;
+          if(!get('map').hidden){
+            get('scrub').value=String(offset);
+            get('scrub').dispatchEvent(new Event('input'));
+          }else video.currentTime=offset/fps;
+          if(focus.purpose==='sound'&&!get('levels').hidden)get('mixer').open=true;
+        }
       }
       get('status').textContent='Preview ready. Check the join and sound.';
       video.focus({preventScroll:true});
