@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import {buffer} from 'node:stream/consumers';
 import yauzl from 'yauzl';
 
+export const previewSettings={
+  executable:process.env.GAMEBRAIN_TEST_BLOODSHOT_HOST??process.env.GAMEBRAIN_TEST_BLOODSHOT,
+  distro:process.env.GAMEBRAIN_TEST_BLOODSHOT_WSL,user:process.env.GAMEBRAIN_TEST_BLOODSHOT_WSL_USER
+};
+
 export async function openZip(res,crew=false){
   if(res.status!==200)assert.fail((await res.text()).slice(-680));
   assert.equal(res.headers.get('content-type'),'application/zip');

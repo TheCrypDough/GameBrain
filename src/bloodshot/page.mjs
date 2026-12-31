@@ -121,7 +121,7 @@ export function exportPage(p,saved,plan,stamp,e,preview){
           <code>bloodshot project validate cut.json</code>
           <code>bloodshot project render cut.json -o review.mp4</code>
           <p>Keep the media folder next to the project. Read me.md lists the shot markers and frames to check. Windows users can use a configured Linux workstation.</p>
-          ${preview?'':'<p>For previews in Studio, the Linux or Mac host can set GAMEBRAIN_LOCAL_FFMPEG to 1 and GAMEBRAIN_BLOODSHOT to the full path of a trusted 0.1.1 executable.</p>'}
+          ${preview?'':'<p>For local previews, set GAMEBRAIN_LOCAL_FFMPEG to 1 and GAMEBRAIN_BLOODSHOT to a trusted 0.1.1 executable. On Windows, also configure GAMEBRAIN_BLOODSHOT_WSL and GAMEBRAIN_BLOODSHOT_WSL_USER.</p>'}
         </details>
       </section>
     </div>

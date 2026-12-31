@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {createHash,randomUUID as uuid} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
+import {previewHost} from '../src/bloodshot/host.mjs';
 import {createBloodshotPreview,previewFrames} from '../src/bloodshot/preview.mjs';
-import {openZip} from './fixtures/bloodshot.mjs';
+import {openZip,previewSettings} from './fixtures/bloodshot.mjs';
 import {readdir,mkdtemp,realpath,readFile,rm,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -44,7 +45,7 @@ async function cut(t,executable){
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:4}));
   const libraryFiles=createLibraryFiles({storageDirectory:dir});
   const scratchRoot=join(dir,'previews');
-  const bloodshotPreview=createBloodshotPreview({libraryFiles,scratchRoot,executable});
+  const bloodshotPreview=createBloodshotPreview({libraryFiles,scratchRoot,...previewSettings,executable});
   const host=await studio(t,{libraryFiles,bloodshotPreview});
   const {store:{library,content},p,send}=host;
   async function source(name,inputs,output,seconds,type='video'){
@@ -358,8 +359,8 @@ test('local Bloodshot rendering is optional and limited to a valid half-open ran
 });
 
 test('native preview validates an exact MP4 and plays only the selected cut range in the browser',
-  {skip:!bin||!ff||!chrome,timeout:60000},async t=>{
-    const {send,route,offer,origin,accessKey,scratchRoot,content,id,p}=await cut(t,bin);
+  {skip:!previewSettings.executable||!ff||!chrome,timeout:60000},async t=>{
+    const {send,route,offer,origin,accessKey,scratchRoot,content,id,p}=await cut(t,previewSettings.executable);
     const fields={...await offer(),first:'33',until:'68',audio:'include'};
     assert.equal((await send(route,fields,false)).status,401);
     assert.equal((await send(route,{...fields,until:'157'})).status,400);
@@ -399,13 +400,17 @@ test('native preview validates an exact MP4 and plays only the selected cut rang
   });
 
 test('leaving a live preview stops its native process and releases the studio scratch space',
-  {skip:!ff||process.platform==='win32',timeout:25000},async t=>{
-    const host=await mkdtemp(join(tmpdir(),'gb-render-cancel-'));
+  {skip:!ff||process.platform==='win32'&&!previewSettings.distro,timeout:25000},async t=>{
+    const host=await mkdtemp(join(tmpdir(),'gb render cancel '));
     t.after(()=>rm(host,{force:true,recursive:true,maxRetries:3}));
     const tool=join(host,'example');
     await writeFile(tool,'#!/bin/sh\nif [ "$1" = "--version" ]; then echo "bloodshot 0.1.1"; exit 0; fi\n'+
       'echo $$ > running\nexec sleep 15\n',{mode:0o700});
-    const {offer,send,route,scratchRoot,origin,accessKey}=await cut(t,tool);
+    const wsl=previewSettings.distro&&((...args)=>run(join(process.env.SystemRoot,'System32','wsl.exe'),
+      ['--distribution',previewSettings.distro,'--user',previewSettings.user,'--cd',host,'--exec',...args],
+      {windowsHide:true,timeout:8000}));
+    const command=wsl?(await wsl('/bin/pwd')).stdout.trim()+'/example':tool;
+    const {offer,send,route,scratchRoot,origin,accessKey}=await cut(t,command);
     const fields={...await offer(),first:'0',until:'24'};
     const cookie=(await fetch(origin+'/studio/sign-in',{method:'POST',headers:{origin},redirect:'manual',
       body:new URLSearchParams({key:accessKey})})).headers.get('set-cookie').split(';')[0];
@@ -426,5 +431,19 @@ test('leaving a live preview stops its native process and releases the studio sc
     for(let tries=0;tries<140&&(await readdir(scratchRoot)).length;tries++)
       await new Promise(resolve=>setTimeout(resolve,25));
     assert.deepEqual(await readdir(scratchRoot),[]);
-    assert.throws(()=>process.kill(pid,0),e=>e.code==='ESRCH');
+    if(wsl)await wsl('/usr/bin/test','!','-d','/proc/'+pid);
+    else assert.throws(()=>process.kill(pid,0),e=>e.code==='ESRCH');
   });
+
+test('only an explicit Linux user, distribution and absolute executable can enable the Windows bridge',()=>{
+  const command=(file,dist,user)=>previewHost(file,dist,user,'win32');
+  const exe='/home/lex/Studio Tools/bloodshot';
+  assert.deepEqual(command(exe,'Ubuntu-24.04','lex'),{executable:exe,wsl:{distro:'Ubuntu-24.04',user:'lex'}});
+  for(const distro of ['-u','Ubuntu --exec','Ubuntu/elsewhere',undefined,null,''])
+    assert.equal(command(exe,distro,'lex'),undefined);
+  for(const user of ['','root','-u','lex/root','lex --exec',null,undefined])
+    assert.equal(command(exe,'Ubuntu',user),undefined);
+  for(const file of ['bloodshot','C:\\Tools\\bloodshot','/usr/../other','//other/cli','/usr/bin/\nbloodshot','/bin\\alt'])
+    assert.equal(command(file,'Ubuntu','lex'),undefined);
+  assert.equal(previewHost('/usr/bin/bloodshot','Ubuntu','lex','linux'),undefined);
+});

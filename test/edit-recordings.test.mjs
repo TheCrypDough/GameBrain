@@ -1612,7 +1612,7 @@ test('the review shows the frame question only while the accepted interval can r
   assert.equal(store.missions.list(film,10).length,0);
 });
 
-import {openZip} from './fixtures/bloodshot.mjs';
+import {openZip,previewSettings} from './fixtures/bloodshot.mjs';
 import {extract} from './fixtures/scene-studio.mjs';
 import {recordingProject} from '../src/edits/bloodshot.mjs';
 import {createBloodshotPreview} from '../src/bloodshot/preview.mjs';
@@ -1721,9 +1721,9 @@ test('a left-only speech edit exports the rendered mix and never reopens both in
   });
 
 test('native recording preview uses the saved screen change and current sound choice on a phone',
-  {skip:!process.env.GAMEBRAIN_TEST_BLOODSHOT||!ffmpeg||!browserPath,timeout:50000},async t=>{
+  {skip:!previewSettings.executable||!ffmpeg||!browserPath,timeout:50000},async t=>{
     const input=await sources(t);
-    const bloodshotPreview=createBloodshotPreview({...input,executable:process.env.GAMEBRAIN_TEST_BLOODSHOT});
+    const bloodshotPreview=createBloodshotPreview({...input,...previewSettings});
     const ctx=await serverFor(t,{...input,bloodshotPreview});
     const {main,screen,film,edits,send,home,scratchRoot}=ctx;
     const {id,stamp}=edits.save(film,request({id:randomUUID(),main,screen,to:90,ranges:[change('pip',12,36)]}));

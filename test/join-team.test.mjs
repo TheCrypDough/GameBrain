@@ -8,7 +8,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {chromium} from 'playwright-core';
 import {studio} from './fixtures/scene-studio.mjs';
-import {openZip} from './fixtures/bloodshot.mjs';
+import {openZip,previewSettings} from './fixtures/bloodshot.mjs';
 import {createBloodshotPreview} from '../src/bloodshot/preview.mjs';
 import {studioWorkReview} from '../src/creative-review.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
@@ -29,7 +29,7 @@ async function rehearsal(t,{movie=false,live}={}){
   const dir=await mkdtemp(join(tmpdir(),'gb-join-review-'));
   const libraryFiles=createLibraryFiles({sourceDirectory:dir,storageDirectory:join(dir,'library')});
   const host={},packets=[];
-  const bloodshotPreview=createBloodshotPreview({executable:process.env.GAMEBRAIN_TEST_BLOODSHOT,
+  const bloodshotPreview=createBloodshotPreview({...previewSettings,
     libraryFiles,scratchRoot:join(dir,'render')});
   const ctx=await studio(t,{runner:host,libraryFiles,bloodshotPreview});
   const {p,store,base}=ctx,{content,missions,library}=store;
@@ -205,7 +205,7 @@ test('on a phone, save the rehearsal, ask six people, try one reply and undo',
     const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download both timings'}).tap()]);
     assert.equal(download.suggestedFilename(),'gamebrain-team-timing-30fps.zip');
     assert.equal(await download.failure(),null);
-    if(process.env.GAMEBRAIN_TEST_BLOODSHOT){
+    if(previewSettings.executable){
       await j('compare').tap();
       await page.waitForFunction(()=>!document.querySelector('[data-jt-compare]').disabled);
       assert.match(await j('ab-state').innerText(),/ready/);
