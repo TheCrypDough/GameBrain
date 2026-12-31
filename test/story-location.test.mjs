@@ -362,3 +362,16 @@ test('walking stays under player control on phone and desktop, with an editable 
   assert.deepEqual(attempts,[]);
   assert.deepEqual(errors,[]);
 });
+
+test('a measured room carries the same light from a shot to player control',t=>{
+  const {rooms,lab,p,take,direct}=fixture(t);
+  const daylight={sun:null,fill:[1,1,1],exposure:Math.PI,turn:0,stops:.5};
+  const save=plan=>rooms.save(p,'design','',JSON.stringify(plan));
+  assert.throws(()=>direct(assignment('tide',{light:'measured'})),status(400));
+  const a=save({...observatory(),daylight});
+  assert.ok(lab.locations(p).find(r=>r.id===a.id).measured);
+  const first=direct(assignment(a.id,{light:'measured'}),take.id,uuid());
+  assert.equal(first.location.set.light,'measured');
+  assert.deepEqual(first.location.set.plan.daylight,daylight);
+  assert.deepEqual(publicScene(first.scene,first.location).set.plan.daylight,daylight);
+});

@@ -105,6 +105,38 @@ test('take a matched still, compare two detail levels, seek to a camera, walk, a
     assert.deepEqual(faults,[]);
   });
 
+test('a held frame can compare measured light in an offline room without moving the camera',
+  {skip:!chrome,timeout:65000},async t=>{
+  const plan={...observatory(),daylight:{sun:null,fill:[1,1,1],exposure:Math.PI,turn:0,stops:-1}};
+  const {page,q,faults}=await launch(t,{plan,settings:{...settings,time:'measured'}},{phone:true});
+  await q('sky').waitFor();
+  assert.match(await q('chapter').innerText(),/Measured sky/iu);
+  await q('seek').fill('168');
+  await page.waitForFunction(()=>document.body.dataset.frame==='169');
+  await q('still').tap();
+  await q('sky').tap();
+  await page.waitForFunction(()=>document.querySelector('#chapter').textContent.includes('Afternoon'));
+  assert.ok(await q('split').isVisible());
+  assert.equal(await page.locator('body').getAttribute('data-frame'),'169');
+  assert.equal(await q('divider').getAttribute('aria-label'),'Compare Measured on the left with Afternoon on the right');
+  await q('divider').fill('24');
+  await q('sky').tap();
+  await page.waitForFunction(()=>document.querySelector('#chapter').textContent.includes('Measured sky'));
+  await q('still').tap();
+  await q('switch').tap();
+  await page.waitForFunction(()=>document.body.dataset.mode==='walk');
+  assert.equal(await q('sky').getAttribute('aria-pressed'),'true');
+  await q('layer').selectOption('plan');
+  await q('sky').waitFor({state:'hidden'});
+  await q('layer').selectOption('room');
+  await q('sky').waitFor();
+  for(const width of [320,375,1280]){
+    await page.setViewportSize({width,height:812});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  assert.deepEqual(faults,[]);
+});
+
 test('phone without WebGL keeps a playable overhead view and gives a reason when the camera is over furniture',
   {skip:!chrome,timeout:55000},async t=>{
     const plan=observatory();

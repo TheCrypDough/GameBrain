@@ -6,7 +6,7 @@ import {distance} from '../rooms/story-path.mjs';
 
 // The authenticated player, portable file and isolated renderer share these
 // installed modules. Project data never selects an import or script path.
-export const setModules=['story-path','story-stage','tide-action','tide-time','tide-vessel','world','surface','geometry','mesh','shell','navigation',
+export const setModules=['story-path','story-stage','tide-action','tide-time','tide-vessel','world','surface','daylight','geometry','mesh','shell','navigation',
   'furnish','visit-input','visit-plan'];
 
 export const locationSchema=`
@@ -43,11 +43,11 @@ export function hasSetGeometry(location){
 
 export function stageChoices(db,p,selected=''){
   const rows=db.prepare(`SELECT id,revision,json_extract(record,'$.name') AS name,
-    json_array_length(record,'$.stops') AS marks FROM place_layout
+    json_type(record,'$.daylight') AS sky,json_array_length(record,'$.stops') AS marks FROM place_layout
     WHERE project_id=? AND json_array_length(record,'$.stops')>=3
     ORDER BY (id=?) DESC,rowid DESC LIMIT 100`).all(p,selected);
   const builtIn=Array.from(practiceSets,([id,{name,create}])=>({id,name,marks:create().stops.length}));
-  return [...builtIn,...rows];
+  return [...builtIn,...rows.map(({sky,...row})=>sky==='object'?{...row,measured:true}:row)];
 }
 
 function markNumber(value,count){
@@ -85,7 +85,7 @@ export function directLocation(rooms,p,input){
   const {plan,revision}=preset?{plan:exportPlan(preset.create()),revision:null}:rooms.forCrew(p,source);
   const read=k=>markNumber(selection[k],plan.stops.length);
   const set={plan,control:read('control'),left:read('left'),right:read('right'),
-    light:choice(light,{afternoon:1,sunset:1,blue:1},'light'),coast:source==='tide'};
+    light:choice(light,{afternoon:1,sunset:1,blue:1,...(plan.daylight&&{measured:1})},'light'),coast:source==='tide'};
   if(event!=='none')set.event=event;
   if(preset&&source!=='tide')set.preset=source;
   checkRoute(set);

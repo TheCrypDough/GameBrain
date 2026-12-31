@@ -82,6 +82,7 @@ function instructions({scan,checks,film,geometry,quality,light,stage},version,li
     '- collision.glb contains closed simplified shapes. Hide the proxy from the camera. Windows block movement. Doors have a clear opening below the beam. Godot generates static collision from these shapes.',
     '- Move the visible parts and their matching proxies together. Inspect owner in the collision node extras. Recheck the route after edits.',
     '- layout.json holds the plan in metres, camera, geometry counts, lighting and route checks. Open it with Plans & revisions → Open geometry file in GameBrain to edit the source plan. Changes in another editor do not write back.',
+    ...(light.time==='measured'?['- Measured light. The plan holds sky irradiance, optional direct sun, rotation and exposure adjustments. The panorama stays in the original project. Do not add a second sun or a full-strength HDRI on top. Check exposure per renderer.']:[]),
     '- Local east is X, up is Y, north is −Z. Unreal positions in centimetres are 100 × (−Z, X, Y). Check the forward axis of the scene importer and compare a doorway and the first camera before building more.',
     '',
     '## Film',

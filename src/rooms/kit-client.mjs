@@ -105,6 +105,7 @@ export function delivery($,path,save,state,showMovie,restore,propose){
     const usingPhoto=(page||film)&&photo.checked;
     $('kit-look').textContent=(usingPhoto?(paired?'Two photo models':'Photo model'):scene('quality')+' · '+scene('sun'))+' · '+
       (frames.length?frames.length+' frames at 24 fps':'Start camera only')+((page||film)&&!usingPhoto?' · '+scene('coast'):'');
+    if(plan.daylight)$('kit-look').textContent+=' · '+(usingPhoto?'Photo lighting stays baked in':$('sun').value==='measured'?'Sky values included':'Sky kept with plan, selected light used');
     button.disabled=saving||exporting||linked&&!$('blend')||film&&(!permit||!frames.length);
     const action=!saved||dirty?'Save & download ':'Download ';
     button.textContent=exporting?'Preparing…':film?(!saved||dirty?'Save & render MP4':'Render MP4'):

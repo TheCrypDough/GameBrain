@@ -825,6 +825,12 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         return saved;
       });
     },
+    skySources(projectId) {
+      return db.prepare(`${pinnedAssets} AND lower(v.filename) LIKE '%.hdr' ORDER BY a.title, v.rowid DESC`).all(projectId);
+    },
+    skySource(projectId, versionId) {
+      return db.prepare(`${pinnedAssets} AND lower(v.filename) LIKE '%.hdr' AND v.id = ?`).get(projectId, versionId ?? '');
+    },
     videoSources(projectId) {
       return db.prepare(`${pinnedAssets} AND v.preview IN ('video/mp4', 'video/webm') ORDER BY a.title, v.rowid DESC`).all(projectId);
     },

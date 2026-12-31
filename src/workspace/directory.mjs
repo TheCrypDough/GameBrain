@@ -83,6 +83,7 @@ const tools={
     ['content/deformation','Cloth and deformation','animation physics nedo costume garment fashion simulation']
   ],
   Worlds:[
+    ['places/design/layout#sky','Light a room','bloodshot panorama daylight hdr hdri sky room sun shadows walkthrough film gameplay 3d lighting'],
     ['scout','Location scout','maps location reference interiors site exterior photos real place'],
     ['splats','Splat camera','gaussian splatting location 3d walk photos reconstruction'],
     ['content/earth-camera','Google Earth cameras','earth studio location import flight'],

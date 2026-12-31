@@ -146,7 +146,7 @@ function draw(now){
   }
   const pose=state.walking?state.pose:frames[frame];
   views.draw(pose,playing||moving,playing?frame:null);
-  const chapter=state.walking?'Explore':$('preview').hidden?'Camera pass':'Film preview';
+  const chapter=(state.walking?'Explore':$('preview').hidden?'Camera pass':'Film preview')+views.sky();
   if($('chapter').textContent!==chapter)$('chapter').textContent=chapter;
   document.body.dataset.ready='yes';
   document.body.dataset.north=pose.north;

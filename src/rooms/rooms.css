@@ -215,3 +215,24 @@
 .rm [data-view-gap]{position:absolute;top:43%;left:50%;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:.55rem;color:#fff9eb;font-size:.9rem;white-space:nowrap;pointer-events:none;}
 .rm [data-view-gap] button{pointer-events:auto;min-height:44px;}
 @media(max-width:620px){.rm [data-view-gap]{top:30%;gap:.25rem;}}
+
+.rm .rm-sky{border-top:1px solid var(--line);margin-block:.6rem;padding:0 .1rem}
+.rm .rm-sky summary{color:var(--mint);font-weight:650;cursor:pointer;padding:.8rem 0}
+.rm .rm-sky .rm-row{align-items:end;margin:.6rem 0;gap:.6rem}
+.rm .rm-sky .rm-row label{flex:1 1 14rem}
+.rm .rm-sky small{display:block;color:var(--mute);line-height:1.5}
+.rm .rm-daylight{display:grid;align-items:center;grid-template-columns:auto minmax(10rem,1fr) minmax(12rem,1.2fr);gap:1rem;margin:.7rem 0}
+.rm .rm-daylight span{display:block}
+.rm .rm-daylight strong,.rm [data-sky-status]:not(:empty){color:var(--gold)}
+.rm [data-sky-status]:not(:empty){margin-block:.5rem}
+.rm .rm-daylight output{float:right;color:var(--mint)}
+.rm .rm-daylight input{display:block;width:100%;margin:0;min-height:2.2rem;accent-color:var(--mint)}
+.rm .rm-sky button,.rm .rm-sky select{min-height:2.75rem}
+@media(max-width:77rem){
+  .rm .rm-daylight{grid-template-columns:5rem minmax(0,1fr);gap:.6rem}
+  .rm .rm-daylight svg{width:100%;height:auto}
+  .rm .rm-daylight div:last-child{grid-column:1/-1}
+}
+@media(min-width:77rem) and (max-height:62rem){
+  .rm-scene:has(.rm-sky[open]){position:static}
+}

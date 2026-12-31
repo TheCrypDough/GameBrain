@@ -18,7 +18,7 @@ function setMethod(){
 }
 const current=()=>parts.find(v=>v.name===part.value);
 const set=(k,v)=>{$(k).textContent=v;};
-const lighting={afternoon:'Afternoon',blue:'Blue hour',sunset:'Sunset'};
+const lighting={afternoon:'Afternoon',blue:'Blue hour',sunset:'Sunset',measured:'Measured sky'};
 const teams={
   Ground:'Ground · Check the approach, floor contact and a known distance. Hand a reference point to Architecture.',
   Architecture:'Architecture · Check a threshold at standing height. Keep the trim and opening aligned with their wall and leave a clear path for Props.',

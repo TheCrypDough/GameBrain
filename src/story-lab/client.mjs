@@ -126,6 +126,14 @@ function setupCamera(form){
   function marks(reset){
     const effect=form.elements.event;
     effect.closest('label').hidden=effect.disabled=source.value!=='tide';
+    const lighting=form.elements.light;
+    const measured=lighting.querySelector('option[value="measured"]');
+    if(measured){
+      const available=source.selectedOptions[0].hasAttribute('data-sky');
+      measured.disabled=measured.hidden=!available;
+      if(reset&&available)lighting.value='measured';
+      if(!available&&lighting.value==='measured')lighting.value='afternoon';
+    }
     const count=Number(source.selectedOptions[0].dataset.marks);
     for(const field of [control,left,right])for(const option of field.options)
       option.disabled=Number(option.value)>count;

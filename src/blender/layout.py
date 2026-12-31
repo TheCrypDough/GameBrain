@@ -40,14 +40,17 @@ def lighting(scene, kit, geometry):
         scene.world.use_nodes = True
     background = scene.world.node_tree.nodes.get("Background")
     background.inputs["Color"].default_value = (*color(sky["air"]), 1)
-    background.inputs["Strength"].default_value = .58
+    measured = sky["time"] == "measured"
+    background.inputs["Strength"].default_value = sky["ambient"] / math.pi if measured else .58
+    if measured:
+        scene.view_settings.exposure = math.log2(sky["exposure"])
     sun = bpy.data.lights.new("Key", "SUN")
     sun.color = color(sky["sky"])
     sun.energy = sky["intensity"]
-    sun.angle = .12
+    sun.angle = math.radians(sky["diameter"]) if measured else .12
     obj = bpy.data.objects.new("Sun", sun)
     geometry.objects.link(obj)
-    obj.location = xyz(sky["sun"])
+    obj.location = xyz(sky["sun"]) * (12 if measured else 1)
     obj.rotation_euler = (-obj.location).to_track_quat("-Z", "Y").to_euler()
     bpy.ops.mesh.primitive_plane_add(size=2100, location=(0, 0, -.018))
     floor = bpy.context.object

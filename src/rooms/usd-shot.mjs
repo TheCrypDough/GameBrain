@@ -11,7 +11,7 @@ const unit=v=>v.map(n=>n/Math.hypot(...v));
 function cameraMatrix(eye,forward){
   // USD row vectors. The camera looks along local -Z, with Y upwards.
   const [a,b,c]=normal(forward);
-  const [x,y]=unit([a,b]);
+  const [x,y]=a===0&&b===0?[1,0]:unit([a,b]);
   return '('+[tuple([y,-x,0,0]),tuple([-x*c,-y*c,Math.hypot(a,b),0]),
     tuple([-a,-b,-c,0]),tuple([...cm(eye),1])].join(', ')+')';
 }
@@ -63,11 +63,16 @@ function practicals(plan,quality){
 export function shotLayer({film,light,plan,quality}){
   const frames=film.frames.length?film.frames:[film.start];
   const lens=f=>Number((18/Math.tan(f.horizontalFov*degree/2)).toFixed(8));
+  const measured=light.time==='measured';
   const sky=tuple(new Color(light.sky).toArray());
+  const fill=measured?`def DomeLight "Fill" {
+    float inputs:intensity = ${light.ambient/Math.PI}
+    color3f inputs:color = ${tuple(new Color(light.air).toArray())}
+  }`:null;
   return header(film,true)+`
   def Camera "Walkthrough" {
     token projection = "perspective"
-    float horizontalAperture = 36
+    float horizontalAperture = 36${measured?'\n    float exposure = '+plan.daylight.stops:''}
     float verticalAperture = 20.25
     float2 clippingRange = (4, 220000)
     ${track('float focalLength',frames,lens)}
@@ -75,19 +80,19 @@ export function shotLayer({film,light,plan,quality}){
     uniform token[] xformOpOrder = ["xformOp:transform"]
   }
   def DistantLight "Key" {
-    float inputs:angle = 6.88
+    float inputs:angle = ${light.diameter??6.88}
     float inputs:intensity = ${light.intensity}
     color3f inputs:color = ${sky}
     matrix4d xformOp:transform = ${cameraMatrix(light.sun,unit(light.sun.map(n=>-n)))}
     uniform token[] xformOpOrder = ["xformOp:transform"]
   }
-  def DistantLight "Fill" {
+  ${fill??`def DistantLight "Fill" {
     float inputs:angle = 17
     float inputs:intensity = 1.2
     color3f inputs:color = (0.7, 0.85, 1)
     float3 xformOp:rotateXYZ = (0, -66, ${10-plan.start.heading})
     uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
-  }${practicals(plan,quality)}
+  }`}${practicals(plan,quality)}
 }
 `;
 }

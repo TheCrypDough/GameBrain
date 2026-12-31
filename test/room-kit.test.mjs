@@ -138,10 +138,10 @@ import { blenderSceneWriter } from '../src/blender-scene.mjs';
 const godot=process.env.GAMEBRAIN_TEST_GODOT,blender=process.env.GAMEBRAIN_TEST_BLENDER;
 const run=promisify(execFile);
 
-async function prepare(t,plan=observatory()){
+async function prepare(t,plan=observatory(),time='sunset'){
   const cwd=await mkdtemp(join(tmpdir(),'gb-layout-kit-'));
   t.after(()=>rm(cwd,{recursive:true,force:true,maxRetries:4}));
-  const data=kitFiles({plan,quality:'full',time:'sunset'});
+  const data=kitFiles({plan,quality:'full',time});
   const files={...data,...await gameDocuments(JSON.parse(data['layout.json']))};
   for(const [name,bytes] of Object.entries(files))await writeFile(join(cwd,name),bytes);
   return cwd;
@@ -389,3 +389,60 @@ test('a linked Blender set moves as one folder, follows a prop edit and keeps th
     }
     assert.equal(hex(await readFile(join(cwd,'layout.glb'))),info.visual);
   });
+
+test('Godot loads the saved sun vector, diameter and exposure in a playable layout',{skip:!godot,timeout:105000},async t=>{
+  const cwd=await prepare(t,measuredPlan(),'measured'),start=startGodot(cwd);
+  await start(['--import']);
+  await writeFile(join(cwd,'day.gd'),`extends SceneTree
+
+func _initialize():
+    run.call_deferred()
+
+func run():
+    var game = load("res://layout.tscn").instantiate()
+    root.add_child(game)
+    await process_frame
+    var env = null
+    var sun = null
+    for child in game.get_children():
+        if child is WorldEnvironment:
+            env = child.environment
+        if child is DirectionalLight3D:
+            sun = child
+    var ok = env != null and sun != null and game.eye.current
+    ok = ok and is_equal_approx(env.tonemap_exposure, 0.5)
+    ok = ok and is_equal_approx(sun.light_angular_distance, 0.8)
+    ok = ok and sun.global_basis.z.dot(Vector3(-0.8, 0.6, 0)) > 0.9999
+    print("daylight=", ok)
+    game.free()
+    quit()
+`);
+  assert.match(await start(['--quit-after','60','--script','res://day.gd']),/daylight=true/u);
+});
+
+test('Blender opens the matching rotated light, disk angle and grey-card exposure',{skip:!blender,timeout:130000},async t=>{
+  const cwd=await prepare(t,measuredPlan(),'measured');
+  const make=blenderSceneWriter(blender,fileURLToPath(new URL('../src/blender/layout.py',import.meta.url)));
+  const file=join(cwd,'day.blend');
+  await make(cwd,file,[file]);
+  const verify=join(cwd,'check.py');
+  await writeFile(verify,`import math, bpy
+from mathutils import Vector
+scene = bpy.context.scene
+sun = next(x for x in scene.objects if x.type == 'LIGHT' and x.data.type == 'SUN')
+assert (sun.matrix_world.to_3x3() @ Vector((0, 0, 1))).normalized().dot(Vector((-.8, 0, .6))) > .9999
+assert abs(sun.data.angle - math.radians(.8)) < 1e-6
+assert abs(sun.data.energy - 2 * math.pi / 2.2) < 1e-5
+assert abs(scene.world.node_tree.nodes.get('Background').inputs['Strength'].default_value - 1 / 2.2) < 1e-5
+assert scene.view_settings.exposure == -1
+print('DAYLIGHT OK')
+`);
+  const {stdout}=await run(blender,['--background','--factory-startup','--disable-autoexec',file,
+    '--python-exit-code','1','--python',verify],{cwd,windowsHide:true,timeout:50000});
+  assert.match(stdout,/DAYLIGHT OK/u);
+});
+
+function measuredPlan(){
+  return {...observatory(),daylight:{sun:{toward:[0,.6,.8],radius_deg:.4,beam:[2,2,2]},
+    fill:[1,1,1],exposure:Math.PI/2.2,turn:90,stops:-1}};
+}

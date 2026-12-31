@@ -3113,6 +3113,18 @@ If the **Photo model** film jumps ahead, pause it and open the information butto
 - During playback the header reads **Film preview**. Pause, seek or choose **Walk here** to return to full detail at that camera. Movement still depends on the device's 3D performance.
 - The tab holds up to 24 MiB of preview pixels in a small window or 48 MiB in a large one. A long film can look softer. The live renderer and the held still use extra memory. **Prepared film** has its own row in the measurements. The page saves no frames to disk and makes no network requests.
 
+#### Light a room from a sky
+
+Search **Light a room** in the workspace, or open a layout in **Walk** or **Film**. In **Light the room from a sky**, choose **Sample · Low sun → Try sample**. Face a window. Turn the sun until the shadow reaches the place your actor stops. Compare with **Cloud cover** for a soft scene with no direct beam. The samples work without a renderer installation.
+
+To use your own light, [enable Bloodshot previews](#watch-a-bloodshot-preview) with local FFmpeg. Pin a 2:1 Radiance RGBE `.hdr` panorama in the project Library, up to 4096 × 2048 and 64 MiB. Reopen the layout, choose that version and press **Measure sky**. The host runs [Bloodshot daylight](https://github.com/anomalyco/bloodshot/blob/ff7732d4d40683674059ffa9d87e336167136947/skills/bloodshot/references/lighting.md) locally. It separates the sun from the light of the rest of the sky. A grey card sets the starting exposure. Keep the panorama in the Library if you want to measure it again.
+
+- Use **Turn light** to rotate the reading clockwise around the plan. The compass shows the resulting bearing from north. Adjust exposure in quarter stops between −4 and +4. Compare against an ordinary light without moving the camera.
+- Choose **Measured sky** and save the plan. Open it again in Story Lab, render the walk or include the light in the editor kit. The plan stores the reading and adjustments. The panorama and its filename stay out of the kit. **Remove sky** changes the draft and supports Undo.
+- In a downloaded walk, choose a geometry view and **Hold still**. Tap the sun, then slide between the two looks. **Release** returns to a single view. Play the film or walk from that position, even offline.
+
+The light is an approximation for the modeled surfaces. A photo model keeps the light in its pixels. Very low direct sun is limited, and color and shadow softness vary across renderers. The sky image itself never becomes a background here.
+
 #### Keeping the photo view responsive
 
 The [viewer](../src/splats/renderer.mjs) sends the sorted points to WebGL 2 in rows of up to 1,024. Each row uses the same [indexed triangles](https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext/drawElementsInstanced) in the original depth order. The memory estimate includes the index buffer and sorted texture. A 120,000-point pass needs 118 such rows. The last row draws only the active points.

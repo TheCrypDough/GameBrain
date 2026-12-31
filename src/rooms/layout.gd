@@ -70,16 +70,22 @@ func set_light():
     env.background_mode = Environment.BG_COLOR
     env.background_color = Color.from_string(data.light.air, Color.WHITE)
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    env.ambient_light_color = Color.from_string(data.light.sky, Color.WHITE)
-    env.ambient_light_energy = 0.65
+    var measured: bool = data.light.time == "measured"
+    env.ambient_light_color = Color.from_string(data.light.air if measured else data.light.sky, Color.WHITE)
+    env.ambient_light_energy = data.light.ambient / PI if measured else 0.65
+    if measured:
+        env.tonemap_exposure = data.light.exposure
     env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
     add_child(world)
     var sun := DirectionalLight3D.new()
     sun.light_color = Color.from_string(data.light.sky, Color.WHITE)
     sun.light_energy = data.light.intensity * 0.67
-    sun.shadow_enabled = true
+    sun.shadow_enabled = data.light.intensity > 0.0
+    if measured:
+        sun.light_angular_distance = data.light.diameter
     add_child(sun)
-    sun.look_at(-vec(data.light.sun))
+    var toward := vec(data.light.sun).normalized()
+    sun.look_at(-toward, Vector3.FORWARD if absf(toward.y) > 0.9999 else Vector3.UP)
     var ground := MeshInstance3D.new()
     ground.name = "Ground"
     var plane := PlaneMesh.new()

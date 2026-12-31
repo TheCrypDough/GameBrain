@@ -192,6 +192,53 @@ function workspace(entries){
         ${select('Light','sun',{afternoon:'Afternoon',sunset:'Sunset',blue:'Blue hour'})}
         ${select('Surroundings','coast',{flat:'Neutral ground',sea:'Coastal set'})}
       </div>
+      <details class="rm-sky" data-sky-panel>
+        <summary>Light the room from a sky</summary>
+        <p>Use a practice sky or measure a panorama with Bloodshot. Save the plan to carry this light into a shot or walkthrough.</p>
+        <div class="rm-row">
+          <label>Sky<select data-sky-source>
+            <option value="low">Sample · Low sun</option>
+            <option value="soft">Sample · Cloud cover</option>
+          </select></label>
+          <button type="button" class="rm-main" data-sky-read>Try sample</button>
+          <button type="button" data-sky-cancel hidden>Stop</button>
+          <a href="/studio/library" data-sky-library>Library</a>
+        </div>
+        <p data-sky-host></p>
+        <div data-sky-controls hidden>
+          <div class="rm-daylight">
+            <svg viewBox="0 0 96 96" width="96" height="96" role="img" data-sky-dial>
+              <circle cx="48" cy="48" r="33" data-sky-fill opacity=".22"/>
+              <circle cx="48" cy="48" r="33" fill="none" stroke="currentColor" opacity=".5"/>
+              <text text-anchor="middle" x="48" y="11" font-size="12" fill="currentColor">N</text>
+              <g data-sky-orbit>
+                <path d="M48 20 V48" stroke="#ffc877" stroke-width="2"/>
+                <path d="M48 48 V76" stroke="currentColor" stroke-dasharray="3 3"/>
+                <circle cx="48" cy="21" r="6" data-sky-key/>
+              </g>
+              <circle cx="48" cy="48" r="3" fill="currentColor"/>
+            </svg>
+            <div><strong data-sky-current></strong><span data-sky-position></span><span data-sky-amount></span></div>
+            <div>
+              <label data-sky-turn-box>Turn light <output data-sky-angle></output>
+                <input type="range" min="-180" max="180" step="1" data-sky-turn>
+              </label>
+              <label>Exposure <output data-sky-ev></output>
+                <input type="range" min="-4" max="4" step=".25" data-sky-stops>
+              </label>
+            </div>
+          </div>
+          <p data-sky-limit hidden>The sun is close to the horizon. Direct light is limited in this preview.</p>
+          <div class="rm-row">
+            <button type="button" data-sky-compare></button>
+            <button type="button" data-sky-zero>Reset adjustments</button>
+            <button type="button" data-sky-remove>Remove sky</button>
+          </div>
+          <small>The dotted line points down the shadow. Percentages show the light on a level surface. North follows the room plan.</small>
+        </div>
+        <p data-sky-status role="status"></p>
+        <small>Only the lighting values travel with the room. The panorama stays private. A photo model keeps its own lighting.</small>
+      </details>
       <p data-performance></p>
       <div data-match hidden class="rm-row">
         <label>Compare a photo<select data-overlay></select></label>
@@ -377,7 +424,7 @@ export function roomContent({site,project,path,back,state,changes,blocks=[],film
           <p>The sample is an imagined coastal studio. The current site does not supply its rooms or surroundings.</p>
           <button type="button" data-download>Download geometry</button>
           <label>Open geometry file<input type="file" accept=".json" data-import></label>
-          <p>Local JSON includes the shapes, start and camera marks. It omits names, sources, images and the location.</p>
+          <p>Local JSON includes the shapes, start, camera marks and any measured lighting. It omits names, sources, images and the location.</p>
         </details>
       </div>
     </div>

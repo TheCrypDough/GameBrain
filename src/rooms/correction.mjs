@@ -146,7 +146,7 @@ export function frameFor(plan,job){
   return pose;
 }
 export function settings(plan,input){
-  if(!input||typeof input!=='object'||!['afternoon','sunset','blue'].includes(input.time)||
+  if(!input||typeof input!=='object'||!['afternoon','sunset','blue'].includes(input.time)&&!(input.time==='measured'&&plan.daylight)||
     !['full','fast','blockout'].includes(input.quality)||typeof input.coast!=='boolean')
     throw new Error('Choose a view and light for this comparison.');
   const {target,width,time,coast,quality,focus}=input;
