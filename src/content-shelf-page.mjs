@@ -56,9 +56,10 @@ const departments=[
     ['content/score','Score Composer'],
     ['content/music','Generate music']
   ]],
-  ['Edit and release','cut','edit video montage timeline trailer promote',[
+  ['Edit and release','cut','edit video montage timeline trailer promote surface tracking cloth patches decal emblem logo fabric',[
     ['content/recordings','Edit recordings'],
     ['content/reframe','Reframe a shot'],
+    ['content/details/new?artwork=1','Pin artwork'],
     ['content/covers','Compare covers'],
     ['content/launch-clips','Launch clips']
   ]],
@@ -70,9 +71,9 @@ const departments=[
   ]]
 ];
 
-function department(path,[title,job,tags,items],e,canRecord){
+function department(path,[title,job,tags,items],e,{canRecord,preview}){
   const plan=workflows.get(job);
-  const tools=items.filter(([key])=>canRecord||key!=='content/record-voice');
+  const tools=items.filter(([key])=>(canRecord||key!=='content/record-voice')&&(preview||key!=='content/details/new?artwork=1'));
   return `<details data-cs-group data-topics="${tags}">
     <summary>${title}<span aria-hidden="true">${tools.length+(job==='cut'?1:0)}</span></summary>
     <div class="cs-tools">
@@ -176,7 +177,7 @@ export function studioShelf(path,project,shelf,access,create,e){
         <label hidden data-cs-search>Find a tool or team<input type="search" placeholder="Try Blender, voice or terrain" autocomplete="off" data-cs-filter></label>
       </div>
       <p data-cs-match role="status"></p>
-      <div class="cs-list">${departments.map(d=>department(path,d,e,access.canRecord)).join('')}</div>
+      <div class="cs-list">${departments.map(d=>department(path,d,e,access)).join('')}</div>
     </section>
   </article><script type="module" src="/content-shelf.mjs"></script>`;
 }

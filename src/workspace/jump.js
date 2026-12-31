@@ -15,7 +15,8 @@ function projectSearch(catalog,guideTeam,study){
   }
   for(const [group,links] of Object.entries(tools)){
     for(const [route,title,terms,need] of links){
-      if(need==='game'&&opener.dataset.jumpMedia!=='game'||need==='library'&&opener.dataset.jumpLibrary!=='yes')continue;
+      if(need==='game'&&opener.dataset.jumpMedia!=='game'||need==='library'&&opener.dataset.jumpLibrary!=='yes'||
+        need==='bloodshot'&&opener.dataset.jumpBloodshot!=='yes')continue;
       add('Tools',title,group,terms,route&&!route.startsWith('#')?'/'+route:route);
     }
   }

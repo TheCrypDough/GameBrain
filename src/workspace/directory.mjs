@@ -57,6 +57,7 @@ const tools={
     ['content/assembly','Assemble clips','start rough cut pinned footage trims combine reorder sequence timeline montage bloodshot edit video','library'],
     ['content','Content Studio','edit film timeline movie footage clips render export captions bloodshot mix balance sound color light preview'],
     ['content/references','Shot references','camera lens framing visual reference board'],
+    ['content/details/new?artwork=1','Pin artwork','bloodshot surface track tracking cloth clothing logo decal emblem fabric vfx moving patch poster crest','bloodshot'],
     ['content/reframe','Reframe a shot','bloodshot tracking motion camera pins vertical square portrait crop footage follow subject video','library'],
     ['content/moves','Camera moves','lens path keyframes framing blocking'],
     ['content/shots','Blender shots','camera render scene 3d'],
@@ -119,9 +120,9 @@ const tools={
 };
 
 export const sections=Object.keys(tools);
-export function destinations(media,library){
+export function destinations(media,library,bloodshot=false){
   return sections.flatMap(group=>tools[group].filter(([,,,need])=>
-    !need||need==='game'&&media==='game'||need==='library'&&library
+    !need||need==='game'&&media==='game'||need==='library'&&library||need==='bloodshot'&&library&&bloodshot
   ).map(([path,name,terms])=>({group,path,name,terms})));
 }
 

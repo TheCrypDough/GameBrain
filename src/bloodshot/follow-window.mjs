@@ -7,8 +7,15 @@ export function trackBox(width,height,x,y,size){
   return [left,top,edge,edge];
 }
 
+// Surface endpoints are pixel centers and both ends must lie inside the frame.
+export function surfaceBox(width,height,x,y,size){
+  const edge=Math.min(width-1,height-1,Math.max(128,trackBox(width,height,x,y,size)[2]));
+  const place=(total,where)=>Math.max(0,Math.min(total-edge-1,Math.round(total*where/1000-edge/2)));
+  return [place(width,x),place(height,y),edge,edge];
+}
+
 export function trackingWindow(project,mark,selection){
-  const match=typeof selection==='string'&&/^(0|[1-9]\d{0,2}|1000),(0|[1-9]\d{0,2}|1000),(12|20|32|48|64)(?:,(turn|plane|compare))?$/u.exec(selection);
+  const match=typeof selection==='string'&&/^(0|[1-9]\d{0,2}|1000),(0|[1-9]\d{0,2}|1000),(12|20|32|48|64)(?:,(turn|plane|compare|surface))?$/u.exec(selection);
   const fps=Number(project.rate);
   if(!match||!Number.isInteger(mark)||mark<0||!Number.isInteger(fps)||fps<1)return;
   let from=0,to=Infinity,main=false;
@@ -25,7 +32,7 @@ export function trackingWindow(project,mark,selection){
   if(!main||to-from<2)return;
   const frames=Math.min(180,fps*6,to-from);
   const first=Math.max(from,Math.min(mark-Math.floor(frames/2),to-frames));
-  const roi=trackBox(...project.size,...match.slice(1,4).map(Number));
+  const roi=(match[4]==='surface'?surfaceBox:trackBox)(...project.size,...match.slice(1,4).map(Number));
   return {first,until:first+frames,frames,fps,mark,roi,...match[4]&&{method:match[4]}};
 }
 

@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {surfaceTrack} from './surface.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
 const fail=()=>new StudioError('The motion result does not match this shot. Choose a detailed part of the picture and try again.',409);
@@ -31,6 +32,15 @@ export function followPoints(data,range,[width,height],method='follow'){
 export async function followDetail({command,project,range,handle,receipt}){
   const {first,mark,frames,roi,method='follow'}=range;
   if(receipt.bytes>24*1024*1024)throw new StudioError('The tracking clip exceeds 24 MiB. Use a shorter shot.',409);
+  if(method==='surface'){
+    if(roi[2]<128||roi[3]<128)throw new StudioError('Use a video at least 129 pixels wide and high for artwork.',409);
+    const raw=await command(['track','--input','review.mp4','--from','0','--to',String(frames),
+      '--reference',String(mark-first),'--roi',roi.join(','),'--model','surface','--grid','5']);
+    const mesh=surfaceTrack(raw,range,project.size);
+    const {digest,movie}=await clipData(handle,receipt);
+    const track={method,first,mark,frames,fps:range.fps,roi,mesh,digest};
+    return {...track,movie,proof:createHash('sha256').update(JSON.stringify(track)).digest('hex')};
+  }
   const solve=async key=>{
     valid(Object.hasOwn(methods,key));
     const result=await command(['track','--input','review.mp4','--from','0','--to',String(frames),

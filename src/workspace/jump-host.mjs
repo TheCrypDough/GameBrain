@@ -17,8 +17,8 @@ const integrity='sha256-'+createHash('sha256').update(jumpScript).digest('base64
 const pages=new WeakMap();
 const mark='<nav aria-label="Main navigation">';
 
-export function scopeJump(response,project,library){
-  pages.set(response,{project,library});
+export function scopeJump(response,project,library,bloodshot=false){
+  pages.set(response,{project,library,bloodshot:library&&bloodshot});
 }
 
 export function withJump(response,body,guideHash){
@@ -28,7 +28,7 @@ export function withJump(response,body,guideHash){
   const {id,media}=context.project();
   const policy=response.getHeader('Content-Security-Policy');
   const local=policy.match(/(?:^|;)\s*connect-src\s+([^;]+)/u)?.[1]?.split(/\s+/u).includes("'self'");
-  const link=`<a class="gb-jump" href="/studio/projects/${id}/workspace" data-jump-read="${local?'yes':'no'}" data-jump-media="${media}" data-jump-library="${library?'yes':'no'}" aria-label="Find a tool, workflow or person">
+  const link=`<a class="gb-jump" href="/studio/projects/${id}/workspace" data-jump-read="${local?'yes':'no'}" data-jump-media="${media}" data-jump-library="${library?'yes':'no'}" data-jump-bloodshot="${context.bloodshot?'yes':'no'}" aria-label="Find a tool, workflow or person">
     <svg width="17" height="17" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="5.5"/><path d="m12 12 5 5"/></svg>
     Find in project <kbd>Ctrl K</kbd></a>`;
   // Existing shell pages either allow local scripts or pin individual

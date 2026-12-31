@@ -12,7 +12,7 @@ import {savedTake} from './take-route.mjs';
 import {reframe} from './reframe-render.mjs';
 import {playableCrop} from './crop-choice.mjs';
 import {followDetail,readMotion} from './follow.mjs';
-import {trackBox,clipRange} from './follow-window.mjs';
+import {trackBox,surfaceBox,clipRange} from './follow-window.mjs';
 
 const MiB=1024*1024;
 const invalid=()=>new StudioError('Pick a moment and a place in a pinned video.');
@@ -24,8 +24,8 @@ function selection(fields,enabled){
   const {source,frame,rate,length,area,sound,method}=fields;
   if(!/^[a-f0-9-]{36}$/u.test(source)||!/^(0|[1-9]\d{0,7})$/u.test(frame)||!['24','30'].includes(rate)||
     !['1','2','3','4','5','6'].includes(length)||!['silent','source'].includes(sound)||
-    !['hold','follow','turn','plane','compare'].includes(method))throw invalid();
-  if(method==='compare'&&(fields.keep!==undefined||fields.render!==undefined||fields.take!==undefined))
+    !['hold','follow','turn','plane','compare','surface'].includes(method))throw invalid();
+  if((method==='compare'||method==='surface')&&(fields.keep!==undefined||fields.render!==undefined||fields.take!==undefined))
     throw new StudioError('Choose a path to keep first.');
   if(method!=='hold'&&!enabled)throw new StudioError('Use Hold here or configure Bloodshot on the Studio host.',409);
   const box=/^(0|[1-9]\d{0,2}|1000),(0|[1-9]\d{0,2}|1000),(12|20|32|48|64)$/u.exec(area);
@@ -75,7 +75,7 @@ async function derive(dir,version,report,spec,options,host,current,signal){
     if(info.size<=0||info.size>=24*MiB)throw failed();
     const size=[width,height],receipt={bytes:info.size};
     const {x,y}=spec;
-    range.roi=trackBox(width,height,x,y,spec.size);
+    range.roi=(spec.method==='surface'?surfaceBox:trackBox)(width,height,x,y,spec.size);
     if(spec.method==='hold'){
       const point={x:Math.min(width-1,Math.round(x*width/1000)),y:Math.min(height-1,Math.round(y*height/1000)),fixed:true};
       return await readMotion(range,size,Array(range.frames).fill(point),handle,receipt);

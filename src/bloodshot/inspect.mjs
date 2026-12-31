@@ -109,5 +109,5 @@ export async function inspectMoment({dir,range,project,sound,command,decode}){
     const wave=await inspectionOutput(join(dir,'mix.wav'),256*1024);
     audio={...signal,bars:levels(wave,samples),wave:wave.toString('base64')};
   }
-  return {first,frames,fps,mark,width,height,tiles,strip:strip.toString('base64'),audio};
+  return {first,frames,fps,mark,width,height,picture:project.size,tiles,strip:strip.toString('base64'),audio};
 }

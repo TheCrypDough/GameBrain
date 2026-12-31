@@ -308,7 +308,7 @@ function composer(view,base,e){
 }
 
 function directory({project,capabilities},base,e){
-  const list=destinations(project.media,capabilities.library);
+  const list=destinations(project.media,capabilities.library,capabilities.bloodshot);
   const groups=Map.groupBy(list,t=>t.group);
   return `<section class="ws-desks" id="project-tools">
     <div class="ws-line ws-between"><h2>Project tools</h2>
