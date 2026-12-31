@@ -1,3 +1,4 @@
+import {movieObservation,movieReview} from './movie-note.mjs';
 import {options} from '../skill-choices.mjs';
 import {studies} from './craft.mjs';
 import {reportedStudy} from './study.mjs';
@@ -68,6 +69,12 @@ function timing(role,question){
   if(!item||!checks.has(role))return;
   const prefix='Video edit study. ';
   if(question===prefix+item.question)return {note:'',item};
+  if(question.startsWith(prefix+'Rendered B ')){
+    const stage=movieReview(role);
+    if(!stage||!question.endsWith(' '+stage.question))return;
+    const observation=movieObservation(question.slice(prefix.length,-stage.question.length-1));
+    return observation?{note:observation+'\n\n',item:stage}:undefined;
+  }
   if(question.startsWith(prefix+'At ')&&question.includes('-column grid,')){
     const values=question.slice(prefix.length).split(' mean channel change ')[0].match(/\d+/gu);
     const last=/ mean channel change (\d+)\./u.exec(question)?.[1];
@@ -99,7 +106,7 @@ export function studyOffer(role,question,{limit,brief,guides,decisions,history}=
   if(limit||brief||guides?.length||decisions?.length||history?.length)return;
   const entry=timing(role,question);
   if(!entry)return;
-  const {note,item}=entry,tests=checks.get(role);
+  const {note,item}=entry,tests=item.checks??checks.get(role);
   return options({start:tests},
     'Choose the better first experiment for this particular question and frame. Studio supplies the frame facts and suggests the alternate check. You have no media or test results.',
     ({start})=>({answer:note+'Try first · '+start+'\n\n'+item.method+
