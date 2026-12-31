@@ -46,7 +46,7 @@ export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,bloo
     const result=details.revise(p,id,keep);
     return reply(response,{...result,link:'/studio/projects/'+p+'/content/details/'+result.id});
   }
-  const {row,media,track,path}=details.source(p,id);
+  const {row,media,track,positions,span}=details.source(p,id);
   const chunks=[];
   for await(const chunk of libraryFiles.archiveChunks(media)){
     check();
@@ -54,7 +54,7 @@ export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,bloo
   }
   check();
   details.source(p,id);
-  return reply(response,{...track,title:row.title,copy:row.copy,path,movie:Buffer.concat(chunks).toString('base64')});
+  return reply(response,{...track,title:row.title,copy:row.copy,path:positions,span,movie:Buffer.concat(chunks).toString('base64')});
 }
 
 export function playablePage({project,active,list,room,cuts,start,tracking,canStart},e){

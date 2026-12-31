@@ -167,7 +167,7 @@ export function followEditor(panel,form){
     }
     const scene=build();
     if(!scene)return;
-    const payload={title,copy:scene.copy,proof:render.proof,path:scene.points.map(p=>!p?null:p.source?[p.x,p.y,p.source]:false)};
+    const payload={title,copy:scene.copy,proof:render.proof,span:path.span(),path:path.positions().map(p=>!p?null:p.source?[p.x,p.y,p.source]:false)};
     const body=saved?new URLSearchParams():new URLSearchParams(fields);
     body.set('keep',JSON.stringify(payload));
     const stamp=changes;

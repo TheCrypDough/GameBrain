@@ -1,19 +1,26 @@
+import {availability,within} from './detail-window.mjs';
+
 // Undo belongs to one editing session. Original matches stay immutable.
 // A missing position is intentional until the creator places or joins pins.
-export function correctPath(original,editsFromSave){
+export function correctPath(original,editsFromSave,span){
   let points=editsFromSave?editsFromSave.map((p,i)=>p===false?original[i]:p?{x:p[0],y:p[1],source:p[2]}:null):original.slice();
   const edits=[];
-  function change(index,updates){
-    edits.push({index,points});
+  const all=[0,original.length-1];
+  const bounds=()=>span??all;
+  const active=i=>i>=bounds()[0]&&i<=bounds()[1];
+  function change(index,updates,range=bounds()){
+    edits.push({index,points,span});
+    span=range[0]===0&&range[1]===all[1]?undefined:range;
     if(edits.length>64)edits.shift();
     const copy=points.slice();
     for(const [i,value] of updates)copy[i]=value;
     points=copy;
   }
   function pair(index){
+    if(!active(index))return;
     let start=-1,end=-1;
     for(const [i,p] of points.entries()){
-      if(p?.source!=='pin')continue;
+      if(!active(i)||p?.source!=='pin')continue;
       if(i<index)start=i;
       else if(i>index){end=i;break;}
     }
@@ -22,7 +29,13 @@ export function correctPath(original,editsFromSave){
     if(points[index]?.source==='pin'&&start>=0&&index>start+1)return [start,index];
   }
   return {
-    points:()=>points,
+    points:()=>within(points,span),
+    positions:()=>points,span:()=>span,bounds,active,
+    setRange(index,a,b){
+      if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b>=points.length||b<a)return;
+      if(a===bounds()[0]&&b===bounds()[1])return;
+      change(index,[],[a,b]);
+    },
     pin:(i,x,y)=>change(i,[[i,{x,y,source:'pin'}]]),
     clear:i=>change(i,[[i,null]]),
     reset:i=>change(i,[[i,original[i]]]),
@@ -31,6 +44,7 @@ export function correctPath(original,editsFromSave){
       const prior=edits.pop();
       if(!prior)return;
       points=prior.points;
+      span=prior.span;
       return prior.index;
     },
     bridge(i){
@@ -70,12 +84,32 @@ function plot(ctx,points,index){
   ctx.strokeStyle=point.source?'#82e2ff':'#ffc266';ctx.lineWidth=radius/4;ctx.stroke();
 }
 
+function timing(canvas,points,frame,[from,to]){
+  const {width,height}=canvas,ctx=canvas.getContext('2d');
+  const step=width/points.length;
+  ctx.fillStyle='#252b2b';
+  ctx.fillRect(0,0,width,height);
+  ctx.fillStyle='#713e34';
+  ctx.fillRect(Math.floor(step*from),0,Math.ceil(step*(to+1))-Math.floor(step*from),height);
+  for(const [i,p] of points.entries()){
+    if(!p)continue;
+    ctx.fillStyle=p.source?'#82e2ff':'#eeb35e';
+    ctx.fillRect(Math.floor(step*i),3,Math.ceil(step*(i+1))-Math.floor(step*i),height-6);
+  }
+  const at=Math.min(width-3,Math.max(3,Math.round((frame+.5)*step)));
+  ctx.fillStyle='#111';
+  ctx.fillRect(at-5,0,10,height);
+  ctx.fillStyle='white';
+  ctx.fillRect(at-2,0,4,height);
+}
+
 export function adjustTrack(get,track,source,changed){
   const {width,height,first,mark,fps,frames}=track;
   const scene=get('video'),overlay=get('overlay'),transport=get('frame');
-  const controls=['prev','next','gap','hide','restore','fill','undo','x','y'];
-  const path=correctPath(track.points,track.path),last=frames-1;
-  let frame=mark-first,playing=false,timer,run=0;
+  const controls=['prev','next','gap','hide','restore','fill','undo','x','y','start','end','whole'];
+  const path=correctPath(track.points,track.path,track.span),last=frames-1;
+  const [start,end]=path.bounds();
+  let frame=Math.max(start,Math.min(end,mark-first)),playing=false,timer,run=0;
   const controller=new AbortController();
   function on(target,event,fn){target.addEventListener(event,fn,{signal:controller.signal});}
   overlay.width=width;
@@ -86,7 +120,9 @@ export function adjustTrack(get,track,source,changed){
   function draw(){
     const points=path.points(),p=points[frame];
     plot(overlay.getContext('2d'),points,frame);
-    const state=!p?'Gap':p.fixed?'Held here':p.source==='pin'?'Pinned':p.source==='bridge'?'Between pins':'Match '+Math.round(p.confidence*100)+'%';
+    const [a,b]=path.bounds(),outside=!path.active(frame);
+    timing(get('map'),points,frame,[a,b]);
+    const state=outside?'Outside the choice':!p?'Gap':p.fixed?'Held here':p.source==='pin'?'Pinned':p.source==='bridge'?'Between pins':'Match '+Math.round(p.confidence*100)+'%';
     const caption='f'+(first+frame)+' · '+state;
     get('here').textContent=caption;
     transport.value=String(frame);
@@ -95,14 +131,21 @@ export function adjustTrack(get,track,source,changed){
     get('x').value=String(Math.round(p?.x??width/2));
     get('y').value=String(Math.round(p?.y??height/2));
     const ends=path.pair(frame);
-    const gaps=points.filter(p=>!p).length;
-    const pins=points.filter(p=>p?.source==='pin').length;
-    get('count').textContent='Frames '+first+'–'+(first+last)+' · '+fps+' fps · '+(frames-gaps)+' of '+frames+' positions · '+pins+' pinned';
-    const disabled={prev:frame===0,next:frame===last,gap:!gaps,hide:!p,fill:!ends,undo:!path.canUndo(),restore:p===track.points[frame]};
+    const {count,longest,opportunities}=availability(points);
+    const gaps=b-a+1-count;
+    const pins=path.positions().filter(p=>p?.source==='pin').length;
+    const secs=n=>(n/fps).toFixed(2)+' s';
+    get('duration').textContent='f'+(first+a)+'–'+(first+b)+' · '+(!count?'No ring in this range. Add a point or widen the choice.':
+      secs(count)+' available'+(opportunities>1?' · '+secs(longest)+' longest stretch':'')+
+      (gaps?' · '+gaps+(gaps===1?' gap frame':' gap frames'):''));
+    get('map').setAttribute('aria-label','Choice timing. '+get('duration').textContent);
+    get('count').textContent='Frames '+first+'–'+(first+last)+' · '+fps+' fps · '+count+' of '+frames+' positions · '+pins+' pinned';
+    const disabled={prev:frame===0,next:frame===last,gap:!gaps,hide:!p,fill:!ends,undo:!path.canUndo(),restore:outside||p===track.points[frame],
+      x:outside,y:outside,start:frame===a||frame>b,end:frame===b||frame<a,whole:!path.span()};
     for(const key of controls)get(key).disabled=!!disabled[key];
     get('between').textContent=ends?'Join replaces positions between f'+(first+ends[0])+' and f'+(first+ends[1])+'. You can undo this.':
       'Pin each end of a gap, then choose either end or a frame between those pins.';
-    for(const key of ['try','export','keep'])get(key).disabled=gaps===frames;
+    for(const key of ['try','export','keep'])get(key).disabled=count===0;
   }
   function stop(){
     run++;
@@ -150,12 +193,17 @@ export function adjustTrack(get,track,source,changed){
   on(get('next'),'click',()=>select(frame+1));
   on(get('gap'),'click',()=>{
     const points=path.points();
-    const next=points.findIndex((p,i)=>i>frame&&!p);
-    select(next>=0?next:points.findIndex(p=>!p));
+    const gap=(p,i)=>path.active(i)&&!p;
+    const next=points.findIndex((p,i)=>i>frame&&gap(p,i));
+    select(next>=0?next:points.findIndex(gap));
   });
+  on(get('map'),'click',event=>select(position(get('map'),event,frames,1)[0]));
+  on(get('start'),'click',()=>change(()=>path.setRange(frame,frame,path.bounds()[1])));
+  on(get('end'),'click',()=>change(()=>path.setRange(frame,path.bounds()[0],frame)));
+  on(get('whole'),'click',()=>change(()=>path.setRange(frame,0,last)));
   on(overlay,'click',event=>{
     if(playing){stop();return;}
-    if(!scene.seeking)change(()=>path.pin(frame,...position(overlay,event,width,height)));
+    if(path.active(frame)&&!scene.seeking)change(()=>path.pin(frame,...position(overlay,event,width,height)));
   });
   for(const key of ['x','y'])on(get(key),'input',()=>change(()=>path.pin(frame,Number(get('x').value),Number(get('y').value))));
   on(get('hide'),'click',()=>change(()=>path.clear(frame)));
@@ -165,7 +213,7 @@ export function adjustTrack(get,track,source,changed){
   get('play').disabled=true;
   scene.src=source;
   draw();
-  return {points:path.points,stop,dispose(){
+  return {points:path.points,positions:path.positions,span:path.span,stop,dispose(){
     stop();
     controller.abort();
     scene.removeAttribute('src');
