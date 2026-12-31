@@ -1,4 +1,6 @@
 import {spawn} from 'node:child_process';
+import {inspectionRange} from './observation.mjs';
+import {inspectMoment} from './inspect.mjs';
 import {mkdir,mkdtemp,rm,statfs,writeFile} from 'node:fs/promises';
 import {delimiter,isAbsolute,join} from 'node:path';
 import {pipeline} from 'node:stream/promises';
@@ -13,10 +15,16 @@ const unavailable=()=>new StudioError('Check Bloodshot 0.1.1, FFmpeg 8 and the s
 const checkMovie=()=>new StudioError('The rendered movie did not match this edit. Check the frame rate and source tracks.',409);
 const check=(value,error)=>{if(!value)throw error();};
 
-export function previewFrames(project,{first,until}){
+export function previewFrames(project,{first,until,mark,captions}){
   const fps=Number(project.rate);
   const frames=Math.max(...project.clips.filter(c=>c.track===0).map(c=>c.at+c.duration));
   const number=n=>typeof n==='string'&&/^(0|[1-9]\d{0,5})$/u.test(n);
+  if(mark!==undefined){
+    check(number(mark)&&first===undefined&&until===undefined&&captions===undefined,invalid);
+    const range=inspectionRange(frames,fps,Number(mark));
+    check(range,invalid);
+    return range;
+  }
   check(number(first)&&number(until)&&+first<+until&&+until<=frames&&+until-+first<=30*fps,invalid);
   return {first:+first,until:+until,frames:+until-+first,fps};
 }
@@ -25,7 +33,7 @@ function environment(dir){
   // Only the trusted host configuration locates the CLI and its libraries.
   // Do not pass Studio sessions or provider keys into the render process.
   const paths=s=>(s??'').split(delimiter).filter(p=>isAbsolute(p)).join(delimiter);
-  const env={PATH:paths(process.env.PATH),HOME:dir,TMPDIR:dir,XDG_RUNTIME_DIR:dir,XDG_CACHE_HOME:dir,LC_ALL:'C'};
+  const env={...(process.platform==='win32'?{SystemRoot:process.env.SystemRoot}:{}),PATH:paths(process.env.PATH),HOME:dir,TMPDIR:dir,XDG_RUNTIME_DIR:dir,XDG_CACHE_HOME:dir,LC_ALL:'C'};
   if(process.env.LD_LIBRARY_PATH)env.LD_LIBRARY_PATH=paths(process.env.LD_LIBRARY_PATH);
   return env;
 }
@@ -34,7 +42,7 @@ function execute(host,cwd,args,signal,limit){
   signal.throwIfAborted();
   return new Promise((resolve,reject)=>{
     const job=host.wsl?wslJob(host,cwd,args,limit):{file:host.executable,args,env:environment(cwd)};
-    const child=spawn(job.file,job.args,{cwd,env:job.env,windowsHide:true,detached:!host.wsl,
+    const child=spawn(job.file,job.args,{cwd,env:job.env,windowsHide:true,detached:process.platform!=='win32',
       stdio:[host.wsl?'pipe':'ignore','pipe','ignore']});
     child.stdin?.on('error',()=>{});
     const data=[];
@@ -48,6 +56,7 @@ function execute(host,cwd,args,signal,limit){
         return;
       }
       // Bloodshot starts FFmpeg. Stop this new POSIX group together.
+      if(process.platform==='win32'){child.kill();return;}
       if(child.pid)try{process.kill(-child.pid,'SIGKILL');}catch{child.kill('SIGKILL');}
     };
     const timeout=setTimeout(stop,limit);
@@ -62,7 +71,8 @@ function execute(host,cwd,args,signal,limit){
       clearTimeout(timeout);
       clearTimeout(grace);
       signal.removeEventListener('abort',stop);
-      if(stopped||code!==0)reject(unavailable());
+      // qa --json returns 1 for completed measurements with findings.
+      if(stopped||code!==0&&!(args[0]==='qa'&&code===1))reject(unavailable());
       else resolve(Buffer.concat(data).toString('utf8').trim());
     });
   });
@@ -91,7 +101,7 @@ async function verifyMovie(movie,receipt,project,range){
 
 // Never pass an uploaded JSON or a Library filename to a native process.
 // Both callers rebuild the project from an exact saved Studio timeline.
-export function createBloodshotPreview({executable,distro,user,libraryFiles,scratchRoot}){
+export function createBloodshotPreview({executable,distro,user,libraryFiles,scratchRoot,ffmpeg=process.env.GAMEBRAIN_FFMPEG??'ffmpeg'}){
   const host=previewHost(executable,distro,user);
   if(!host)return;
   let busy=false;
@@ -107,7 +117,7 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
       recheck();
     };
     response.once('close',cancel);
-    let dir;
+    let dir,reading;
     busy=true;
     try{
       current();
@@ -131,11 +141,24 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
       const handle=await verifyMovie(join(dir,'review.mp4'),receipt,project,range);
       try{
         current();
-        response.writeHead(200,{'Cache-Control':'private, no-store','Content-Type':'video/mp4',
-          'Content-Disposition':'inline; filename="bloodshot-preview.mp4"'});
-        // Send the final HTTP chunk only after cleanup. A browser can
-        // immediately request B as soon as the body for A is complete.
-        await pipeline(handle.createReadStream({autoClose:false}),response,{end:false});
+        if(range.mark!==undefined){
+          reading=await inspectMoment({dir,range,project,sound:receipt.audio,
+            command:async args=>{
+              current();
+              return JSON.parse(await execute(host,dir,args,signal,30000));
+            },
+            decode:args=>{
+              current();
+              return execute({executable:ffmpeg},dir,args,signal,20000);
+            }});
+          current();
+        }else{
+          response.writeHead(200,{'Cache-Control':'private, no-store','Content-Type':'video/mp4',
+            'Content-Disposition':'inline; filename="bloodshot-preview.mp4"'});
+          // Send the final HTTP chunk only after cleanup. A browser can
+          // immediately request B as soon as the body for A is complete.
+          await pipeline(handle.createReadStream({autoClose:false}),response,{end:false});
+        }
       }finally{await handle.close();}
     }catch(error){
       if(!response.destroyed)throw error instanceof StudioError?error:unavailable();
@@ -144,6 +167,11 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
       try{if(dir)await rm(dir,{recursive:true,force:true,maxRetries:3});}
       finally{busy=false;}
     }
-    if(!response.destroyed)response.end();
+    if(response.destroyed)return;
+    if(reading){
+      current();
+      response.writeHead(200,{'Cache-Control':'private, no-store','Content-Type':'application/json'});
+      response.end(JSON.stringify(reading));
+    }else response.end();
   };
 }

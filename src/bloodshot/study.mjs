@@ -1,3 +1,6 @@
+import {inspection} from './inspect-client.mjs';
+import {cueNote} from './observation.mjs';
+
 // Only numeric observations can cross tabs. Treat them as a reading from
 // the creator, never a project binding, an approval or an executable edit.
 export function studyFrame(fragment){
@@ -14,28 +17,42 @@ export function studyFrame(fragment){
   }
 }
 
+export function reportedStudy(fragment){
+  const [key,values,...extra]=fragment.split('-q-');
+  const text=studyFrame(key);
+  if(!text||extra.length)return;
+  if(values===undefined)return text;
+  const fields=key.split('-');
+  const frame=Number(fields[1]==='c'?fields[6]:fields[3]),rate=Number(fields[2]);
+  const observation=cueNote(values,frame,rate);
+  if(observation)return text+' '+observation;
+}
+
 export function framePicker(picker,sample){
   if(!picker)return;
   const select=picker.querySelector('select');
   const link=picker.querySelector('[data-study-link]');
   const position=picker.querySelector('[data-study-position]');
   let fragment;
+  const inspector=inspection(picker,show);
   function show(){
     const choice=select.selectedOptions[0];
     picker.querySelector('[data-study-method]').textContent=choice.dataset.method;
     link.textContent='Open with '+choice.dataset.name+' ↗';
-    link.href=link.dataset.team+choice.value+fragment;
+    if(fragment)link.href=link.dataset.team+choice.value+fragment+(inspector?.suffix()??'');
   }
   function take(){
     const values=sample();
     fragment='#bloodshot-'+values.join('-');
     const description=studyFrame(fragment);
     if(!description){
+      inspector?.reset();
       link.removeAttribute('href');
       position.textContent='Pause at a valid frame and try again.';
       fragment='';
       return;
     }
+    inspector?.take(values);
     position.textContent=description;
     show();
   }
@@ -44,6 +61,7 @@ export function framePicker(picker,sample){
   picker.querySelector('[data-study-take]').onclick=take;
   select.onchange=()=>fragment?show():take();
   if(picker.open)take();
+  return inspector?.reset;
 }
 
 export function openStudy(panel){
@@ -55,7 +73,7 @@ export function openStudy(panel){
   const alert=panel.querySelector('[data-study-alert]');
   function receive(){
     const hash=location.hash;
-    const description=studyFrame(hash);
+    const description=reportedStudy(hash);
     question.textContent=label+(description?description+' ':'')+original;
     next.hash=description?hash:'#bloodshot';
     alert.hidden=!hash.startsWith('#bloodshot-')||!!description;

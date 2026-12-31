@@ -1,6 +1,6 @@
 import {options} from '../skill-choices.mjs';
 import {studies} from './craft.mjs';
-import {studyFrame} from './study.mjs';
+import {reportedStudy} from './study.mjs';
 
 // The model chooses an experiment. Studio supplies the readout. A playhead
 // is neither a cut nor a measured impact nor the moment input resumes.
@@ -68,20 +68,23 @@ function timing(role,question){
   if(!item||!checks.has(role))return;
   const prefix='Video edit study. ';
   if(question===prefix+item.question)return {note:'',item};
-  const data=question.match(/\d+/gu)?.map(Number);
+  const cue=/ The preview check found a brightness change at frame (\d+) and a sound onset (?:in the same millisecond|(\d+) ms (later|earlier))\. These could be different events\./u.exec(question);
+  const data=(cue?question.replace(cue[0],''):question).match(/\d+/gu)?.map(Number);
   if(!data||![3,6].includes(data.length))return;
   const cut=data.length===6;
   const key=cut?['c',...data]:['r',data[2],data[0],data[1]];
-  const line=studyFrame('#bloodshot-'+key.join('-'));
+  const suffix=cue?'-q-'+cue[1]+'-'+(cue[3]==='earlier'?'m':'p')+(cue[2]??'0'):'';
+  const line=reportedStudy('#bloodshot-'+key.join('-')+suffix);
   if(!line||question!==prefix+line+' '+item.question)return;
+  const note=cue?'\nReported observation · '+cue[0].trim():'';
   if(!cut){
     const [,rate,frame,length]=key;
-    return {note:'Recording · '+rate+' fps · Playhead f'+frame+' · Last frame f'+(length-1)+'\n\n',item};
+    return {note:'Recording · '+rate+' fps · Playhead f'+frame+' · Last frame f'+(length-1)+note+'\n\n',item};
   }
   const [,rate,shot,start,end,frame,source]=key;
   const location='Shot '+shot+' · '+rate+' fps · '+(shot===1?'Opens at f0':'Opening join f'+(start-1)+' → f'+start)+
     ' · Last frame f'+end+'\nPlayhead f'+frame+' · '+(frame-start)+' frames from the shot start · Picture source f'+source;
-  return {note:location+'\n\n',item};
+  return {note:location+note+'\n\n',item};
 }
 
 export function studyOffer(role,question,{limit,brief,guides,decisions,history}={}){

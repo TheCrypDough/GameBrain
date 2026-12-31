@@ -89,7 +89,7 @@ export async function serveRecordingEdit([,projectId,words,id,action],tools){
       return redirect(response,base+'/'+id+(fields.cue?'#review-'+fields.id:'#preference'));
     }
     if(action==='bloodshot'){
-      const fields=await formData(request,256,['stamp','sound'],['captions','first','until']);
+      const fields=await formData(request,256,['stamp','sound'],['captions','first','until','mark']);
       return downloadRecording(response,libraryFiles,edits,projectId,id,fields,check,bloodshotPreview);
     }
     if(action==='package'||action==='cut'){
