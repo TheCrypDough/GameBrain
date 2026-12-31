@@ -8,7 +8,7 @@ export function clipStart(content,clips,tracking,e,film=false,shelf='',order,art
   const base=content+'/details';
   const top=artwork?`<a class="back" href="${content}">← Content Studio</a><h1>Pin artwork</h1>`:film?`<a class="back" href="${content}">← Content Studio</a><h1>Reframe a shot</h1>`:`<a class="back" href="${base}">← Playable details</a>
     <h1>Make a playable shot</h1>`;
-  if(!clips.length)return `<article class="dt-desk">${top}${shelf}<p>${crewLink(content,order,film,e,artwork)}</p>
+  if(!clips.length)return `<article class="dt-desk"${artwork?' data-print-empty':''}>${top}${shelf}<p>${crewLink(content,order,film,e,artwork)}</p>
     <p>Start with a video that belongs to this project. Pin a version of an MP4 or WebM in your Library, then return here to pick the moment.</p>
     <a class="action" href="/studio/library">Open Library</a></article>`;
   const action=`<p class="qs-window" data-qs-window></p>
@@ -30,7 +30,7 @@ export function clipStart(content,clips,tracking,e,film=false,shelf='',order,art
         <section>
           <div class="qs-screen">
             <video data-qs-video aria-label="Pinned clip" muted playsinline preload="auto"></video>
-            <canvas data-qs-aim tabindex="0" role="img" aria-label="Place the ring"></canvas>
+            <canvas data-qs-aim tabindex="0" role="img" aria-label="${artwork?'Place the artwork patch':'Place the ring'}"></canvas>
           </div>
           <div class="qs-actions">
             <button class="quiet" type="button" data-qs-play disabled>Play</button>

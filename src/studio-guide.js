@@ -525,6 +525,7 @@
       ...(find('[data-cs-job]')?[['Hear it or make it playable','Balance the sound and Make a playable choice take the selected moment into Bloodshot. Check the range, then render a short preview.','[data-cs-job="sound"]']]:[])
     ]:[]),
     ['Start a cut','If Assemble clips is available, use it to trim and arrange pinned videos. For an empty cut, name the cut and choose a frame format. You can add MP4 or WebM footage pinned in the Library.','#new-cut input'],
+    ...(find('a[href$="/content/details/print"]') ? [['Reopen a moving print','In Edit and release, Open print ZIP loads a project with the original clip and track. Use Pin artwork on a tracking host to start from footage.', 'a[href$="/content/details/print"]']] : []),
     ['Find a specialist','Search for a tool or department. Open the team link to review the lead, their specialists and the handoffs before starting work.','[data-cs-filter]']
   ]);
   if (find('[data-bs-open]')) add('Edit outside Studio', [
@@ -563,6 +564,75 @@
     ['Check the shadows','Switch to a familiar light at the same frame. On a cloudy day, use exposure to judge the room without a direct beam.','[data-sky-compare], [data-sun]'],
     ['Take the light with you','Use Measured sky and save the plan. In the offline walk, hold a still and tap the sun to compare both looks.','[data-sky-controls]']
   ]);
+  const printStages = new Map();
+  function printLesson(where, label, steps) {
+    printStages.set(where, label);
+    add(label, steps);
+  }
+  if (find('[data-print-empty]')) printLesson('[data-print-empty]', 'Start a moving print', [
+    ['Bring in a shot', 'Pin a version of your MP4 or WebM to this project in the Library. Return to Pin artwork and look for a seam that stays in view.', '[data-print-empty] a.action'],
+    ['Plan with the crew', 'A costume on a moving character needs a mark the audience can read. Give the team the motif and what it means if someone answers.', '[data-qs-plan], [data-qs-back]']
+  ]);
+  if (find('[data-print-open]')) printLesson('[data-print-picker]:not([hidden])', 'Open a print project', [
+    ['Choose the editable ZIP', 'Pick the intact project you saved in GameBrain. The clean shot, track, print and endings open in this browser. You can change the art without tracking again.', '[data-print-picker] input'],
+    ['Keep the original', 'Save a new project ZIP before you leave. An MP4 is a finished movie. For another edit you need the original ZIP.', '[data-su-package] summary']
+  ]);
+  if (find('[data-clip-start][data-artwork]')) printLesson('[data-qs-form]:not([hidden])', 'Plan a moving print', [
+    ['Choose your shot', 'Play a pinned clip and pause when a seam, crease or pattern is clear. A patch of one flat color gives the tracker little to follow.', '[data-qs-source]'],
+    ...(find('[data-qs-plan]') ? [['Bring in the crew', 'Ask six specialists to plan the print and its consequences. Return here from the assignment to try their proposal.', '[data-qs-plan]']] : []),
+    ...(find('[data-qs-try]') ? [
+      ['Try the crew’s settings', 'Check the team notes. Try these settings applies the proposed timing and print. Restore my settings brings yours back.', '[data-qs-try]'],
+      ['Choose the words separately', 'Check the action and both outcomes. Tick Bring these lines into the editor to use the wording you see. Your original assignment stays intact.', '[data-qs-words]']
+    ] : []),
+    ['Find an edge', 'Tap the picture or use the arrows to place the square. Hold Shift for larger steps. Keep the square on one surface.', '[data-qs-aim]'],
+    ['Fit the patch', 'Change Area to follow until the square catches detail that moves with the fabric. Avoid a mix of costume and background.', '[data-qs-size]'],
+    ['Listen before tracking', 'Keep the excerpt inside one shot. Choose whether to include clip sound. The same sound travels with the print.', '[data-qs-sound]'],
+    ['Follow the fabric', 'Track the surface sends the selection to your Studio host. Bloodshot follows a grid forward and back from this frame.', '[data-qs-run]']
+  ]);
+  if (find('[data-surface]')) {
+    const keepPrint = ['Keep an editable copy', 'Prepare and download a project ZIP before leaving. Keep it private. It includes the clean shot, your artwork, words and any endings with sound.', '[data-su-package] summary'];
+    printLesson('[data-su-film][open] [data-su-review]:not([hidden])', 'Keep a finished shot', [
+      ['Review the printed movie', 'When the render finishes, play it here. Watch one corner of the artwork as the fabric turns. Listen for any sound that should stay private.', '[data-su-result]'],
+      ['Take the film', 'Download MP4 keeps the printed shot as a linear movie. You can stop here for a film.', '[data-su-download]'],
+      ['Invite the player in', 'Make the print playable adds a decision to visible ink. If that option is missing, check opacity and placement in the print editor.', '[data-su-choice]'],
+      keepPrint,
+      ['Return to the fabric', 'Back to print lets you adjust the design. During a render this button cancels the render.', '[data-su-close]']
+    ]);
+    printLesson('[data-su-film][open] [data-su-writing]:not([hidden])', 'Make the print playable', [
+      ['Ask one question', 'Give the audience a reason to touch the print. Try “Will you risk a signal?”', '[data-su-prompt]'],
+      ['Name the action', 'Use a short verb on the button. Someone using a keyboard can answer while the print is visible.', '[data-su-action]'],
+      ['Make both decisions matter', 'Write what changes when someone answers, then what changes if they wait. Make each line work even if the ending is skipped.', '[data-su-found]'],
+      ['Show the consequence', 'Each outcome can have its own shot. Add one or leave it as text. Check that the picture agrees with the words.', '[data-su-found-add]'],
+      ['Rehearse both paths', 'Try answering first. Play again and let the moment pass. Check that the prompt makes sense on a small screen.', '[data-su-try]'],
+      ['Save the playable movie', 'Prepare offline movie, then download the HTML. It includes the printed picture, words and any chosen endings and sound. Check rights before sharing.', '[data-su-save]'],
+      keepPrint
+    ]);
+    printLesson('[data-su-film][open] [data-su-picker]:not([hidden])', 'Choose an ending shot', [
+      ['Find a reaction', 'Pick a pinned video for this outcome. If the list is empty, cancel and save your project before visiting the Library.', '[data-su-pin]'],
+      ['Set the first frame', 'Pause the video and choose Start here, or enter a frame number. The first frame is zero.', '[data-su-from]'],
+      ['Give the reaction time', 'End here includes the frame you see. Keep at least two frames and up to six seconds.', '[data-su-until]'],
+      ['Choose sound for this ending', 'Silence can give a decision weight. To hear the source, choose Keep clip audio if present and listen to the prepared ending.', '[data-su-audio]'],
+      ['Check the cut', 'Preview ending prepares just this excerpt. Watch for a stray frame from the following shot.', '[data-su-cut]'],
+      ['Keep or adjust', 'Use this ending attaches it to the outcome. Change frames lets you try again. Cancel leaves the earlier version in place.', '[data-su-use]']
+    ]);
+    printLesson('[data-su-film][open] [data-su-test]:not([hidden])', 'Play both outcomes', [
+      ['Try the other path', 'Play the shot. After either choice, Play again takes you to the beginning. Opening this guide pauses playback.', '[data-press-start]'],
+      ['Look for the ink', 'Pause or drag to a frame with visible ink. Tap the mark or use the action button. Transparent parts let a touch pass through.', '[data-press-time]'],
+      ['Let it pass', 'Choose Let it pass or wait for the end of the shot. You should get the same result.', '[data-press-pass]'],
+      ['Keep the consequence', 'With an ending attached, try Skip ending. Check that the words still describe what happened.', '[data-press-skip]'],
+      ['Make a change', 'Return to edit the question, wording or endings. Save the playable file when both decisions feel clear.', '[data-su-revise]']
+    ]);
+    printLesson('[data-surface]:not([hidden])', 'Check the print', [
+      ['Follow a seam', 'Show the grid and play the shot. Watch one crossing against a seam or stone. If it slides, try a different patch or reference frame.', '[data-su-grid]'],
+      ['Check the gaps', 'Red on the strip means the track broke. The print hides there. First gap jumps to the first missing frame when there is one.', '[data-su-gap]'],
+      ['Compare with the original', 'Switch Original on and off at a fold. Look for hands or objects that should pass in front of the artwork.', '[data-su-original]'],
+      ['Choose the mark', 'Compare the star, swift and tide at the size people will see them. Keep a recognizable outline.', '[data-su-preset]'],
+      ['Try your own art', 'Choose a PNG with a transparent background. Keep it under 4 MiB and at most 2,048 pixels per side. It stays in this browser.', '[data-su-file]'],
+      ['Let the light through', 'Use Surface light to carry shadows through the ink. Adjust opacity if the fabric should show through.', '[data-su-shade]'],
+      keepPrint,
+      ['Make the movie', 'Make printed MP4 renders the design with your selected sound. The grid and Original switch only affect this preview. Next you can add a playable choice.', '[data-su-movie]']
+    ]);
+  }
   if (find('[data-mv]')) add('Compare three paths', [
     ['Try the same detail','Choose Compare three paths and pick a textured part of the picture. The host checks the same clip three times.','[data-qs-method], [data-dt-method]'],
     ['Spot drift','Scrub to a turn. Choose A, B and C at the same frame. Does the ring stay on the subject or slip onto the background?','[data-mv-cards]'],
@@ -589,7 +659,7 @@
     ['Keep the result','Render a clean movie, watch it, then download the MP4 or pin it to the Library for another cut.','[data-rf-make], [data-rf-save]'],
     ['Turn it into a game','Start a playable detail from the saved version. The camera can move through a gap. The clue needs a position of its own.','[data-rf-scene], [data-rf-play]']
   ]);
-  if (find('[data-clip-start]') && !find('[data-rf]')) add('Make a playable shot', [
+  if (find('[data-clip-start]') && !find('[data-rf], [data-artwork]')) add('Make a playable shot', [
     ['Find your moment','Pick the exact take you want. Move the playhead until the clue is clear.','[data-qs-source]'],
     ['Place the ring','Tap the picture or use the arrows. A clear edge is easier to track than a flat patch of sky.','[data-qs-aim]'],
     ['Decide how it moves','Hold here starts with a stationary ring. You can pin a path by hand later. With Bloodshot enabled, try following the patch automatically.','[data-qs-method]'],
@@ -616,6 +686,7 @@
     ...(find('[data-watch]')?[['Time an action to sound', 'Select Find sound cues and render. Open Balance the mix to hear a different level. Jump to a sharp rise, hear it in context and mark a frame. Use Make this frame playable to place a ring and write two outcomes. Prepare timing project takes the preview and markers to Bloodshot, Blender and game engines. Save before changing the range.', '[data-watch] > summary']]:[]),
     ...(find('[data-watch]')?[['Check the picture and sound', 'Open Ask about this frame. Inspect five frames and listen to the short mix. Include the measured gap only if it matches the action you care about.', '[data-study-picker] > summary']]:[]),
     ...(find('[data-watch]')?[['Make a moving clue', 'Inspect a frame, then open Follow a detail. Pick a textured patch and check where the ring goes. It disappears at gaps. Pin corrections and try the scene. Save it in Studio to edit later or download the private HTML.', '[data-study-picker] > summary']]:[]),
+    ...(find('[data-dt-method] [value="surface"]') ? [['Print on fabric or scenery','Inspect a frame, then open Follow a detail. For Motion, choose Pin artwork to fabric or scenery. Put the square over an edge on the surface and track it.', '[data-dt-method], [data-study-picker] > summary']] : []),
     ...(find('[data-pair]')?[['Compare two frames', 'Pick a cut or set A and B from the monitor. Drag the split. Find a still patch of wall. Choose Adjust B to try saved colors or match the light. Full look adds ink, glow, grain and pixel size. Open B in Look Studio to build a new look. Compare four looks in Review in motion. Render original to check B across looks. Use on B brings the displayed alternative to the frame. Keep this shot in the project pins the adjusted movie to your Library. After saving, choose Refresh colors to see new versions.', '[data-pair] > summary']]:[]),
     ['Ask about this frame', 'Choose a craft question. Use current frame refreshes the numbers. Open a specialist to read the check and prepare a question with just the shot and timing.', '[data-study-picker] > summary'],
     ['Compare two edits', 'Choose the edited JSON under Compare an edited Bloodshot project. Look at both versions on the same frame. Keep the change in a separate cut only if it helps.', '[data-br-desk] summary'],
@@ -1338,7 +1409,9 @@
     get('.gb-part').textContent = 'Step ' + (step + 1) + ' of ' + lesson.steps.length;
     get('h2').textContent = title;
     get('.gb-tip').textContent = tip;
+    const front = find('dialog[data-su-film][open]');
     target = selector && [...main.querySelectorAll(selector)].find(node =>
+      (!front || front.contains(node)) && !node.closest('dialog:not([open])') &&
       !node.closest('[hidden], [inert]') && !node.disabled && (node.getClientRects().length || node.closest('details:not([open])')));
     const actions = get('.gb-actions');
     actions.replaceChildren();
@@ -1422,7 +1495,7 @@
   get('[data-hide]').onclick = () => {
     panel.close();
     save(floating() ? 'off' : 'right');
-    launch.focus();
+    (find('dialog[data-su-film][open] [data-su-guide]') || launch).focus();
   };
   if (find('[data-three-films]')) main.addEventListener('gamebrain:guide', () => {
     find('#screen video')?.pause();
@@ -1456,6 +1529,26 @@
         if (lesson !== lessons[i]) {lesson = lessons[i];step = 0;}
       }
     }
+    const print = [...printStages].find(([where]) => {
+      const part = find(where);
+      return part && !part.closest('[hidden], details:not([open])');
+    })?.[1];
+    if (print) {
+      for (const video of main.querySelectorAll('[data-surface] video, [data-artwork] [data-qs-video]'))
+        if (!video.paused) video.pause();
+      if (lastPanel !== print) {
+        lastPanel = print;
+        const i = lessons.findIndex(item => item.label === print);
+        select.value = String(i);
+        lesson = lessons[i];
+        step = 0;
+      }
+    } else if (printStages.size && lastPanel) {
+      lastPanel = undefined;
+      select.value = '0';
+      lesson = lessons[0];
+      step = 0;
+    }
     const tool = find('[data-film-stage] [data-fs-panel]:not([hidden])')?.dataset.fsPanel;
     // Follow a change of workbench once, then let the creator browse freely.
     if (tool && lastPanel !== tool) {
@@ -1476,6 +1569,20 @@
     select.focus();
   };
 
+  // A modal movie makes the floating launcher inert. Keep the same lessons
+  // available from inside the movie, with native focus return on Escape.
+  for (const box of main.querySelectorAll('dialog[data-su-film]')) {
+    const help = document.createElement('button');
+    help.type = 'button';
+    help.className = 'quiet';
+    help.setAttribute('aria-label', 'Open print guide');
+    help.setAttribute('aria-haspopup', 'dialog');
+    help.dataset.suGuide = '';
+    help.textContent = 'Guide';
+    help.onclick = launch.onclick;
+    box.prepend(help);
+  }
+  const printAreas = '.su-view, [data-su-package][open], [data-artwork] .qs-screen, [data-artwork] .qs-story, [data-qs-window], [data-qs-notice], [data-print-picker]';
   // Keep the launcher out of the way of editors, playback and focused controls.
   let frame, resized = false;
   function avoidControls(event) {
@@ -1501,6 +1608,8 @@
       const reserved = [...main.querySelectorAll('.jt-side, .jt-copy .jt-top, .jt-copy [data-jt-total], .jt-room form, .gmp-side, .bp .bp-reading, .bp [data-pair-status], .gmp .gmp-note, .gmp-plan, .gmp [data-status], .stage-inspector > p, .stage-monitor .stage-note, .stage-monitor [data-next], .stage-monitor .stage-controls, [data-compose], [data-reading][open], .lc-motion, .lc-queue, iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .fn #fn-error, .ed-save, .ed [data-pauses][open], .ed [data-channels][open], .ed [data-labels][open], [data-compare-edits][open], [data-edit-decision] form, [data-edit-decision] .decision-excerpt, .ct-stage, .ct-result, .ct-source, .cf-picture, .cf-comment, .cf-inbox, [data-cf-compose] .cf-reader, [data-cf-status], [data-cf-exchange][open], [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider], .qr-story, .qr-source .qr-row, .qr-source .qr-check, .qr-source [data-q-content] p, .qr-source [data-q-diff]>p, .quest-uses li, [data-q-prediction], .lv-direction .lv-row, .pj-piece>div:first-child, .pj-piece details p, .pj-pieces>p, .pj-pieces h2, .pj-name[open], .pj-action>p, .sq-lines, .sq-scenes h2, .sq-gaps, .sq-desk aside, .sq-desk header, [data-views], [data-try-form], #compare-crew, .fs-transport, [data-try-change], .ce-msg, .gbset-list-heading, .gbset-bar, .gbset-meta, #gbset-return, #gbset-format-info, #gbset-guide, .gbset-settings h2, .gmp .gmp-view, .gmp .gmp-note, .gmp [data-status], .gmp [data-edit], .gmp [data-export], .ag-heading, .ag-gesture, .ag-readout, .ag .ac-hint, .ag .ag-table, [data-sky-panel][open]')]
         .map(node => node.getBoundingClientRect());
       for (const part of main.querySelectorAll('[data-three-films] :is(video, #decision, .check, #picture-text), .ms video, .match-voice, .ms-aloud :is(li, .na-play, .na-top, .na-send, [data-na-export], [data-na-missing], [data-na-combine]), [data-handoff][open], [data-film-mark], [data-desk] [data-lesson], [data-desk] .fm-frame, [data-desk] [data-crew][open], [data-lines] .fm-block, [data-continuity][open], [data-story-run], [data-lessons], [data-path-form] .sp-quote, [data-transition-screen], .st-paper, .st [data-scene-notes], [data-route-film], [data-route-review] video, [data-chapter-map] .mp-list, .ms-adapt:has([data-rework]), .mi-offer, [data-impact-review] :is(.mi-quotes,.mi-work,.mi-selections)'))
+        reserved.push(part.getBoundingClientRect());
+      if (printStages.size) for (const part of main.querySelectorAll(printAreas))
         reserved.push(part.getBoundingClientRect());
       // At phone widths the corner of a wrapped link can fall between
       // sample points. Reserve its entire hit target, including the edge.
@@ -1565,6 +1674,8 @@
   // Switching a scene from Watch to Play can reveal an iframe without
   // scrolling the page, resizing the viewport or moving keyboard focus.
   const games = new ResizeObserver(avoidControls);
+  if (printStages.size) for (const part of main.querySelectorAll(printAreas + ', [data-su-package]'))
+    games.observe(part);
   for (const node of main.querySelectorAll('.stage-monitor, [data-story-run], [data-path-form], [data-transition], .ms-aloud .na-desk, .ms-aloud .na-play, .ms-aloud [data-na-missing], .match-voice')) games.observe(node);
   for (const player of main.querySelectorAll('[data-three-films] :is(video, #decision, #picture-text), .ms video, [data-held-frame], [data-chapter-cut] .ms-screening')) games.observe(player);
   for (const node of main.querySelectorAll('iframe, .lc-motion, .lc-queue, .sj [data-trim], .sj [data-study], .mg [data-mg-stage], .mg [data-mg-print], [data-direct], [data-closeup], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .ed-save, .ed [data-pauses], .ed [data-channels], .ed [data-labels], [data-edit-decision], .ct-stage, .ct-result, [data-ct-cards], .cf-desk, .cf-inbox, [data-cf-status], [data-views]')) games.observe(node);

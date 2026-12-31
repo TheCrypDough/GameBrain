@@ -2423,6 +2423,11 @@ test('the print cuts to either film offline and skipping preserves the chosen co
       assert.ok(await get('film').evaluate(el=>el.scrollWidth<=el.clientWidth));
     };
     await open('found',a);
+    await get('guide').tap();
+    assert.equal(await page.locator('.gb-tutor option:checked').textContent(),'Choose an ending shot');
+    await page.locator('.gb-tutor').getByText('Show me where').tap();
+    assert.ok(await get('pin').evaluate(el=>el===document.activeElement));
+    assert.equal(await text('pin'),a);
     await get('preview').evaluate(v=>{v.currentTime=.5;});
     await get('from').tap();
     assert.equal(await text('in'),'12');
