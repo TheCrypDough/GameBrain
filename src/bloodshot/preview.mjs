@@ -2,6 +2,7 @@ import {spawn} from 'node:child_process';
 import {inspectionRange} from './observation.mjs';
 import {followDetail} from './follow.mjs';
 import {trackingWindow} from './follow-window.mjs';
+import {applyMovieLight,movieCorrection} from './movie-light.mjs';
 import {comparePictures} from './picture-pair.mjs';
 import {inspectMoment} from './inspect.mjs';
 import {mkdir,mkdtemp,rm,statfs,writeFile} from 'node:fs/promises';
@@ -18,7 +19,11 @@ const unavailable=()=>new StudioError('Check Bloodshot 0.1.1, FFmpeg 8 and the s
 const checkMovie=()=>new StudioError('The rendered movie did not match this edit. Check the frame rate and source tracks.',409);
 const check=(value,error)=>{if(!value)throw error();};
 
-export function previewFrames(project,{first,until,mark,captions,follow,frameA,frameB,audio,keep}){
+export function previewFrames(project,fields){
+  const {first,until,mark,captions,follow,frameA,frameB,audio,keep,gradeFrame,light,warmth}=fields;
+  const grading=[gradeFrame,light,warmth].some(n=>n!==undefined);
+  if(grading&&[mark,captions,follow,frameA,frameB,keep].some(n=>n!==undefined))
+    throw new StudioError('Preview the color change separately from inspection or tracking.');
   const fps=Number(project.rate);
   const frames=Math.max(...project.clips.filter(c=>c.track===0).map(c=>c.at+c.duration));
   const number=n=>typeof n==='string'&&/^(0|[1-9]\d{0,5})$/u.test(n);
@@ -40,7 +45,9 @@ export function previewFrames(project,{first,until,mark,captions,follow,frameA,f
     return range;
   }
   check(number(first)&&number(until)&&+first<+until&&+until<=frames&&+until-+first<=30*fps,invalid);
-  return {first:+first,until:+until,frames:+until-+first,fps};
+  const range={first:+first,until:+until,frames:+until-+first,fps};
+  if(grading)range.correction=movieCorrection(project,fields,range);
+  return range;
 }
 
 function environment(dir){
@@ -94,19 +101,26 @@ function execute(host,cwd,args,signal,limit){
 }
 
 async function verifyMovie(movie,receipt,project,range){
-  const [w,h]=project.size;
-  const {frames,fps,first,until}=range;
+  const {frames,first,until}=range;
   check(receipt?.ok&&receipt.frames===frames&&receipt.rate===project.rate&&
-    receipt.range?.[0]===first&&receipt.range?.[1]===until&&receipt.codec==='h264',checkMovie);
+    receipt.range?.[0]===first&&receipt.range?.[1]===until&&receipt.codec==='h264'&&Number.isSafeInteger(receipt.bytes),checkMovie);
+  return verifyFile(movie,project,range,receipt.audio,receipt.bytes);
+}
+
+async function verifyFile(movie,project,range,audio,bytes){
+  const [w,h]=project.size;
+  const {frames,fps}=range;
+  const verifySize=size=>bytes===undefined||bytes===size;
+
   const {handle,info}=await regularFile(movie);
   try{
     if(info.size>96*MiB)throw new StudioError('The preview exceeds 96 MiB. Choose a shorter range.',409);
-    check(info.size>0&&receipt.bytes===info.size,checkMovie);
+    check(info.size>0&&verifySize(info.size),checkMovie);
     const {streams}=await inspectMedia(movie,{formatWhitelist:'mov'});
     const v=streams.find(c=>c.type==='video'),a=streams.find(c=>c.type==='audio');
     const [n,d]=(v?.frameRate??'').split('/').map(Number);
     check(v?.codec==='h264'&&v.width===w&&v.height===h&&v.frameCount===frames&&n/d===fps,checkMovie);
-    check(!!a===receipt.audio&&(!a||a.codec==='aac')&&streams.length===(a?2:1),checkMovie);
+    check(!!a===audio&&(!a||a.codec==='aac')&&streams.length===(a?2:1),checkMovie);
     return handle;
   }catch(error){
     await handle.close();
@@ -162,6 +176,7 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
         const args=['project','render','cut.json','--from','f'+range.first,'--to','f'+range.until,'-o','review.mp4'];
         const receipt=JSON.parse(await execute(host,dir,args,signal,120000));
         const handle=await verifyMovie(join(dir,'review.mp4'),receipt,project,range);
+        let trial;
         try{
           current();
           if(range.mark!==undefined){
@@ -177,13 +192,21 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
               }});
             current();
           }else{
+            if(range.correction){
+              await applyMovieLight(dir,range.correction,args=>{
+                current();
+                return execute({executable:ffmpeg},dir,args,signal,120000);
+              },signal);
+              trial=await verifyFile(join(dir,'trial.mp4'),project,range,receipt.audio);
+              current();
+            }
             response.writeHead(200,{'Cache-Control':'private, no-store','Content-Type':'video/mp4',
-              'Content-Disposition':'inline; filename="bloodshot-preview.mp4"'});
+              'Content-Disposition':trial?'inline; filename="light-preview.mp4"':'inline; filename="bloodshot-preview.mp4"'});
             // Send the final HTTP chunk only after cleanup. A browser can
             // immediately request B as soon as the body for A is complete.
-            await pipeline(handle.createReadStream({autoClose:false}),response,{end:false});
+            await pipeline((trial||handle).createReadStream({autoClose:false}),response,{end:false});
           }
-        }finally{await handle.close();}
+        }finally{await Promise.all([handle.close(),trial?.close()]);}
       }
     }catch(error){
       if(!response.destroyed)throw error instanceof StudioError?error:unavailable();

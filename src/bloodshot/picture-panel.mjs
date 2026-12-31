@@ -65,7 +65,8 @@ export function picturePanel(base,frames,rate,timeline,e){
             <p data-pair-caution role="status"></p>
             <div class="bp-actions">
               <button class="quiet" type="button" data-pair-neutral>Reset</button>
-              <button class="action" type="button" data-pair-lut>Save .cube</button>
+              <button class="quiet" type="button" data-pair-lut>Save .cube</button>
+              <button class="action" type="button" data-pair-motion disabled>Review in motion</button>
             </div>
             <p>Save a color preset for your editor. Closing this panel shows the original. A new comparison clears the trial.</p>
           </details>
@@ -79,6 +80,42 @@ export function picturePanel(base,frames,rate,timeline,e){
           <p>Only these readings go into the draft. Pictures stay here.</p>
         </div>
       </div>
+      <dialog class="bp-reel" data-pair-reel aria-labelledby="bp-reel-title">
+        <div class="bp-header">
+          <h2 id="bp-reel-title">Review in motion</h2>
+          <button type="button" class="quiet" data-pair-back>Back to frames</button>
+        </div>
+        <p data-pair-settings class="eyebrow"></p>
+        <div class="bp-scope">
+          <label>Range
+            <select data-pair-length>
+              <option value="shot">Only this shot · up to 30 s</option>
+              <option value="3">Around B · up to 3 s</option>
+              <option value="6">Around B · up to 6 s</option>
+              <option value="12" selected>Around B · up to 12 s</option>
+              <option value="30">Around B · up to 30 s</option>
+            </select>
+          </label>
+          <label data-pair-sound><input type="checkbox" data-pair-mix>Include separate sound tracks</label>
+        </div>
+        <p data-pair-timing></p>
+        <div data-pair-player hidden>
+          <div class="bp-header">
+            <strong data-pair-edition></strong>
+            <button type="button" class="quiet" data-pair-jump>Jump to B</button>
+          </div>
+          <video data-pair-movie aria-label="Color comparison" controls playsinline preload="auto" tabindex="0"></video>
+        </div>
+        <p role="status" data-pair-message></p>
+        <div class="bp-actions">
+          <button class="action" type="button" data-pair-render>Render preview</button>
+          <button class="quiet" type="button" data-pair-cancel hidden>Cancel</button>
+          <button class="quiet" type="button" data-pair-unchanged hidden>Render original</button>
+          <button class="quiet" type="button" data-pair-flip hidden>See original</button>
+          <a data-pair-download>Save adjusted MP4</a>
+        </div>
+        <p>Embedded sound stays with the picture. Captions stay separate. This private preview is recompressed. Save it before changing the range or closing.</p>
+      </dialog>
       <details><summary>How to read this</summary>
         <p>Bloodshot renders the two pictures from this saved cut at ${rate} fps. Each brightness value averages the displayed luma in a region. Change averages the absolute difference in red, green and blue at matching pixels. Both use a scale from 0 to 255.</p>
         <p>A darkening wall, a camera move and an actor crossing the frame can give similar readings. Compare a second area you expect to stay still. The color chips show average colors. Captions and audio stay separate.</p>

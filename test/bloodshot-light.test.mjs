@@ -1,7 +1,34 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {matchLight,paintTrial,readTrial,shotLook} from '../src/bloodshot/shot-color.mjs';
+import {reelRange} from '../src/bloodshot/reel.mjs';
+import {previewFrames} from '../src/bloodshot/preview.mjs';
 import {colorCube} from '../src/look/grade.mjs';
+
+test('an in-motion review shows both sides when possible and caps long shots at thirty seconds',()=>{
+  const around=(frame,choice)=>reelRange({fps:24,total:1400,at:15,length:900,frame},choice);
+  assert.deepEqual(around(15,'6'),{first:0,until:144,start:15,end:144});
+  assert.deepEqual(around(914,'shot'),{first:195,until:915,start:195,end:915});
+  assert.deepEqual(around(898,'12'),{first:754,until:1042,start:754,end:915});
+  assert.deepEqual(reelRange({fps:30,total:7,at:6,length:1,frame:6},'shot'),{first:6,until:7,start:6,end:7});
+});
+
+test('the correction window follows a placement, clips to both ends and excludes other preview modes',()=>{
+  const project={rate:'24',clips:[
+    {track:0,src:'a',at:0,duration:48},{track:0,src:'b',at:48,duration:72},
+    {track:0,src:'a',at:120,duration:36},{track:1,src:'voice',at:0,duration:156}]};
+  const trial=(values={})=>previewFrames(project,{first:'40',until:'133',gradeFrame:'120',light:'4',warmth:'-9',...values});
+  assert.deepEqual(trial().correction,{look:shotLook(4,-9),start:80,end:93});
+  assert.equal(trial({gradeFrame:'119'}).correction.end,80);
+  assert.equal(trial({gradeFrame:'40'}).correction.start,0);
+  assert.equal(trial({gradeFrame:'47'}).correction.end,8);
+  assert.equal(trial({first:'120',until:'121'}).correction.end,1);
+  for(const invalid of [{first:undefined},{gradeFrame:'39'},{gradeFrame:'133'},{gradeFrame:'01'},
+    {warmth:'9.1'},{light:'-0'},{light:'4e1'},{warmth:'-21'},{light:'26'},{light:'4;echo'},
+    {warmth:'0',light:'0'},{gradeFrame:undefined},{warmth:undefined},{light:undefined},{light:4},
+    {frameA:'13'},{frameB:'25'},{captions:'include'},{keep:'try'},{follow:'path'},{mark:'120'}])
+    assert.throws(()=>trial(invalid),{status:400});
+});
 
 test('a brightness suggestion uses middle tones and stops at a half step',()=>{
   assert.deepEqual(matchLight({a:100,b:100}),{light:0,limited:false});

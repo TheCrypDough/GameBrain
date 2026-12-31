@@ -2,7 +2,7 @@ import {colorCube} from '../look/grade.mjs';
 import {matchLight,paintTrial,shotLook} from './shot-color.mjs';
 
 const signed=n=>n>0?'+'+n:String(n);
-export function lightDesk(get,refresh){
+export function lightDesk(get,refresh,setReel){
   const box=get('adjust'),light=get('light'),warmth=get('warmth');
   const original=get('original'),match=get('match'),save=get('lut'),reset=get('neutral');
   const canvas=document.createElement('canvas');
@@ -28,6 +28,7 @@ export function lightDesk(get,refresh){
     original.disabled=reset.disabled=!look;
     original.setAttribute('aria-pressed',String(bypass));
     save.disabled=!visible;
+    setReel(visible?look.grade:null);
     get('caution').textContent=!visible?'':clipped>=.005?
       Math.round(clipped*100)+'% of pixels hit a new color limit. Check shadows and highlights.':'';
     get('subject').textContent=(visible?'Preview on B':'Adjust B')+' · Shot '+number;

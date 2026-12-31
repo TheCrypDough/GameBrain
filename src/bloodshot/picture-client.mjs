@@ -1,3 +1,4 @@
+import {lightReel} from './reel.mjs';
 import {lightDesk} from './light-desk.mjs';
 import {readTrial} from './shot-color.mjs';
 import {reportedStudy} from './study.mjs';
@@ -20,19 +21,25 @@ export function pictureDesk(desk,shots,playhead){
   const shot=n=>shots.findLastIndex(button=>Number(button.dataset.start)<=n)+1;
   const views=panel.querySelectorAll('[data-pair-view]');
   let job,result,images=[],selected,mapped=false,graded;
+  const reel=lightReel(get,form,playhead);
   const trial=lightDesk(get,()=>{
     if(!result)return;
     mapped=false;
     graded=trial.state();
     if(graded&&wipe.value==='0')wipe.value='50';
     draw();choose(selected);
+  },grade=>{
+    if(!grade)return reel.update(null);
+    const frame=result.frames[1],number=shot(frame);
+    const {start,length}=shots[number-1].dataset;
+    reel.update({number,frame,light:grade.light,warmth:grade.warmth,at:Number(start),length:Number(length),fps,total});
   });
   const pair=()=>[a.valueAsNumber,b.valueAsNumber];
   function reset(){
     job?.abort();job=null;
     for(const image of images)image.close();
     images=[];result=graded=null;
-    trial.clear();
+    trial.clear();reel.reset();
     for(const item of [canvas,...panel.querySelectorAll('[data-pair-detail]')])item.width=1;
     get('results').hidden=true;
     grid.replaceChildren();
