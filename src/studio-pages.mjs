@@ -66,6 +66,7 @@ import {actingReturn} from './figure/stage-acting-review.mjs';
 import {joinReturn} from './joins/review.mjs';
 import {challengePath} from './manuscript/challenge.mjs';
 import {opinionPath} from './manuscript/opinion.mjs';
+import {exportPage as bloodshotContent} from './bloodshot/page.mjs';
 import {joinContent,joinLinks} from './joins/page.mjs';
 import {scriptReturn} from './screenplay/review.mjs';
 import { mixPath,parseMixSubject } from './manuscript/mix-review.mjs';
@@ -7438,12 +7439,16 @@ function listenToCut(path, render, trials, scopeId, automatic, canCompare) {
   </section>`;
 }
 
+export function bloodshotPage(p,saved,plan,stamp){
+  return layout('Edit in Bloodshot',bloodshotContent(p,saved,plan,stamp,e),'studio');
+}
+
 export function joinPage(p,id,model){
   return layout('Shape the cuts',joinContent(p,id,model,e),'studio');
 }
 
 export function cutPage(project, { cut, feedback, script, trims, scene, landscape, highlight, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions, sourceFrameRate,
-  cueTrials = [], canCompare, changedTiming, filmCueHash, filmedDialogue }, renders,
+  cueTrials = [], canCompare, changedTiming, filmCueHash, filmedDialogue, bloodshot }, renders,
   { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots, renderAccess,
     transcripts = [], canTranscribe, canRecord, canUseInGame } = {}) {
   const path = cutPath(project.id, cut.id);
@@ -7505,6 +7510,7 @@ export function cutPage(project, { cut, feedback, script, trims, scene, landscap
       <a class="quiet" href="${base}/workbench/${e(feedback.finding_id)}#film-review">${latest?.revision_id ? 'Compare the new cut' : 'Return to the note and team'}</a></section>` : ''}
     <div class="detail-grid studio-grid"><section id="timeline"><h2>Timeline</h2>
       ${joinLinks(project.id,cut.id,clips.length,trims,e)}
+      ${bloodshot&&clips.length?`<p><a data-bs-open href="${path}/bloodshot?rate=${latest?.frameRate===24||!latest?.frameRate&&sourceFrameRate===24?24:30}">Edit in Bloodshot →</a> · Check the shots and take an editable copy</p>`:''}
       ${clips.length ? `<ol class="mission-steps">${clips.map((clip, index) => cutClip(clip, index, clips.length, path)).join('')}</ol>
         ${renderAccess ? `<section id="render-copy">${renderAccess.configured
           ? productionPermissions(base, path + '/render?access=1', renderAccess.setup)

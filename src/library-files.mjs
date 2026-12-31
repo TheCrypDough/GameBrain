@@ -343,6 +343,17 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
       if (!snapshotId.test(version.id)) throw new StudioError('This asset version is unavailable.', 404);
       return stream.verify({ path: join(storageDirectory, version.id), size: version.size, digest: version.sha256 });
     },
+    async inspectAudio(version) {
+      if(!snapshotId.test(version.id)||!['audio/mpeg','audio/wav'].includes(version.preview))
+        throw new StudioError('Select a pinned WAV or MP3.',409);
+      const input={path:join(storageDirectory, version.id),size:version.size,digest:version.sha256};
+      await stream.verify(input);
+      try {
+        return await inspectMedia(input.path,{formatWhitelist:version.preview==='audio/mpeg'?'mp3':'wav'});
+      } catch {
+        throw new StudioError('Could not read this sound. Check the original recording and local ffprobe.',409);
+      }
+    },
     async checkFootage(version, end, probe) {
       if (!snapshotId.test(version.id)) throw new StudioError('This footage version is unavailable.', 404);
       const input = { path: join(storageDirectory, version.id), size: version.size, digest: version.sha256 };

@@ -498,6 +498,14 @@
     ['Follow a clue', 'Open Who knows what? Name the decision. Choose when a character and the audience learn the fact. Look for intentional surprises and clues the player could miss after Skip.', '[data-kn-desk] summary'],
     ['Test a reveal', 'Choose what needs to happen first. Move the reveal earlier and check what the audience can know.', '[data-ol-needs]'],
     ['Keep both paths', 'Save this order. From a saved outline, save an alternative and compare the two. This leaves all chapter approvals where they are.', '.ol-save button']]);
+  if (find('[data-bs-open]')) add('Edit outside Studio', [
+    ['Open an editable copy', 'Check the shot order and frame rate first. The ZIP includes the complete source files. Your original cut stays here.', '[data-bs-open]']
+  ]);
+  if (find('[data-bloodshot]')) add('Edit in Bloodshot', [
+    ['Find the cut', 'Select a shot number and check its opening and final frame. The monitor uses the original clip. Added voices and cues play in the exported edit.', '[data-bs-deck]'],
+    ['Check the tracks', 'Choose whether separate sound files and captions should travel. Check rights and any private material outside the trims.', '.bs-package form'],
+    ['Open the project', 'Extract the ZIP and keep cut.json next to the media folder. Run the validate command in the included guide before rendering.', '[data-bs-get]']
+  ]);
   if (find('[data-jt]')) add('Shape the cuts', [
     ['Choose a change of shot', 'Pick the two clips that share a cut. Check the direction of a look or gesture in the last and first images.', '[data-jt-choose]'],
     ['Change one side first', 'Try ending one frame earlier, then three. Find the last moment when the action is still clear.', '[data-jt-step]'],
