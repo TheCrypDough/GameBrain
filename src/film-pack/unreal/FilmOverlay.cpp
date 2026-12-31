@@ -54,7 +54,9 @@ void UGameBrainCinema::DrawFilm(AHUD* Surface, float Width, float Height)
         const FGBFilmChoice& Movie = Catalog.Choice;
         if (bMovie) Lines.Add(Session.Opening() ? Movie.Copy.Prompt :
             Session.Current() == 1 ? Movie.Copy.Found : Movie.Copy.Missed);
-        const float Top = bMovie ? 65 * Unit : 0;
+        const bool bPrinted = Session.Opening() && HasPrint();
+        const float Top = bPrinted ? 118 * Unit : bMovie ? 65 * Unit : 0;
+        InkSize = FVector2D::ZeroVector;
         const float Bottom = bMovie ? FMath::Min(Height * .30f, 135 * Unit) : 0;
         const float Area = FMath::Max(1.f, Height - Top - Bottom);
         const float W = Picture->GetSurfaceWidth(), H = Picture->GetSurfaceHeight();
@@ -64,7 +66,17 @@ void UGameBrainCinema::DrawFilm(AHUD* Surface, float Width, float Height)
             const float Left = (Width - W * Fit) / 2, Y = Top + (Area - H * Fit) / 2;
             Surface->DrawTexture(Picture, Left, Y,
                 W * Fit, H * Fit, 0, 0, 1, 1, FLinearColor::White, BLEND_Opaque, 1, false, 0, FVector2D::ZeroVector);
-            if (const FGBFilmPoint* Point = TargetPoint())
+            if (bPrinted)
+            {
+                InkOrigin = FVector2D(Left, Y);
+                InkSize = FVector2D(W * Fit, H * Fit);
+                const float Span = FMath::Min(Width - Edge * 2, 480 * Unit);
+                const float X = (Width - Span) / 2;
+                const bool bLive = TargetVisible();
+                Line(bLive ? Movie.Copy.Action : FString(TEXT("Wait for the print")), X, 65 * Unit, Span, 44 * Unit);
+                if (bLive) Surface->AddHitBox(FVector2D(X, 65 * Unit), FVector2D(Span, 44 * Unit), CatchBox, true, 90);
+            }
+            else if (const FGBFilmPoint* Point = TargetPoint())
             {
                 const float CX = Left + Point->X / Movie.Width * W * Fit;
                 const float CY = Y + Point->Y / Movie.Height * H * Fit;

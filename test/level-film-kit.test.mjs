@@ -336,6 +336,17 @@ test('Unreal C++ session blocks through the release frame, times out and release
 int main()
 {
     GameBrainFilm::Session S;
+    // A 5 by 2 pixel patch crosses the byte boundary without row padding.
+    const unsigned char Ink[] = {0x41, 2};
+    auto Hit = [&](double U, double V) {
+        return S.OnInk(U, V, 10, 10, 3, 5, 5, 2, Ink, 2);
+    };
+    assert(Hit(.35, .55) && Hit(.45, .65) && Hit(.75, .65));
+    assert(!Hit(.45, .55) && !Hit(.65, .65) && !Hit(.85, .65));
+    assert(!Hit(-.1, .5) && !Hit(.35, 1) && !Hit(1, .5));
+    assert(!S.OnInk(.35, .55, 10, 10, 3, 5, 5, 2, Ink, 1));
+    assert(!S.OnInk(.35, .55, 10, 10, 3, 5, 5, 2, nullptr, 2));
+    assert(!S.OnInk(.35, .55, 10, 10, -1, -1, 0, 0, nullptr, 0));
     assert(!S.Blocks(0) && S.Finish(0) == -1);
     assert(!S.Begin(-1, 0, 0) && !S.Begin(12, 0, 0));
     assert(S.Begin(1, 0, 0) && S.Blocks(0) && S.Current() == 1);

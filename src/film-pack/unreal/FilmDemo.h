@@ -32,4 +32,5 @@ private:
     FString Report;
     int32 Steps = 0;
     bool bCanStep = false;
+    bool bWasTouching = false;
 };

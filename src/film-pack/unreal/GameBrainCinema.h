@@ -54,8 +54,21 @@ struct FGBFilmWords
 {
     GENERATED_BODY()
     UPROPERTY() FString Prompt;
+    UPROPERTY() FString Action;
     UPROPERTY() FString Found;
     UPROPERTY() FString Missed;
+};
+
+USTRUCT()
+struct FGBFilmInk
+{
+    GENERATED_BODY()
+    UPROPERTY() int32 X = -1;
+    UPROPERTY() int32 Y = -1;
+    UPROPERTY() int32 W = 0;
+    UPROPERTY() int32 H = 0;
+    UPROPERTY() FString Bits;
+    TArray<uint8> Pixels;
 };
 
 USTRUCT()
@@ -67,6 +80,7 @@ struct FGBFilmChoice
     UPROPERTY() int32 Fps = 0;
     UPROPERTY() FGBFilmWords Copy;
     UPROPERTY() TArray<FGBFilmPoint> Points;
+    UPROPERTY() TArray<FGBFilmInk> Ink;
 };
 
 USTRUCT()
@@ -102,6 +116,10 @@ public:
     bool HasChoice() const;
     UFUNCTION(BlueprintPure, Category="GameBrain Film")
     bool TargetVisible() const;
+    UFUNCTION(BlueprintPure, Category="GameBrain Film")
+    bool HasPrint() const;
+    UFUNCTION(BlueprintCallable, Category="GameBrain Film")
+    bool CatchPrintAt(FVector2D Point);
     UFUNCTION(BlueprintCallable, Category="GameBrain Film")
     EGBFilmStart TryPlayChoice();
     UFUNCTION(BlueprintCallable, Category="GameBrain Film")
@@ -148,7 +166,11 @@ private:
     UPROPERTY(Transient) TObjectPtr<UAudioComponent> Effect;
     UFUNCTION() void Ended();
     UFUNCTION() void Failed(FString Url);
+    FVector2D InkOrigin = FVector2D::ZeroVector;
+    FVector2D InkSize = FVector2D::ZeroVector;
     const FGBFilmPoint* TargetPoint() const;
+    const FGBFilmInk* TargetInk() const;
+    bool Answer();
     void PlayCurrent();
     void CloseCurrent();
     void Resolve(EGBFilmExit Result);

@@ -8,6 +8,7 @@
 #include "MediaPlayer.h"
 #include "MediaSoundComponent.h"
 #include "MediaTexture.h"
+#include "Misc/Base64.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
@@ -21,6 +22,32 @@ FString FilmFile(const FString& Name)
 {
     return FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectPluginsDir(),
         TEXT("GameBrainFilm/Resources/Scenes"), Name));
+}
+
+// Decode the print once at startup. A missing or covered
+// frame has no mask and cannot acquire an input target.
+bool LoadPrint(FGBFilmChoice& Movie)
+{
+    if (Movie.Ink.IsEmpty()) return true;
+    if (Movie.Copy.Action.IsEmpty() || !Movie.Points.IsEmpty() || (Movie.Fps != 24 && Movie.Fps != 30) ||
+        Movie.Width <= 0 || Movie.Height <= 0 || Movie.Width > 4096 || Movie.Height > 4096 ||
+        Movie.Ink.Num() > Movie.Fps * 6) return false;
+    int32 Budget = 16 * 1024 * 1024;
+    bool bPainted = false;
+    for (FGBFilmInk& Patch : Movie.Ink)
+    {
+        if (Patch.W == 0 && Patch.H == 0 && Patch.Bits.IsEmpty()) continue;
+        if (Patch.X < 0 || Patch.Y < 0 || Patch.W <= 0 || Patch.H <= 0 ||
+            Patch.X > Movie.Width - Patch.W || Patch.Y > Movie.Height - Patch.H) return false;
+        const int32 Count = (Patch.W * Patch.H + 7) / 8;
+        if (Patch.Bits.Len() > Budget || Patch.Bits.Len() != 4 * ((Count + 2) / 3) ||
+            !FBase64::Decode(Patch.Bits, Patch.Pixels) || Patch.Pixels.Num() != Count ||
+            !Patch.Pixels.ContainsByPredicate([](uint8 Byte) { return Byte != 0; })) return false;
+        Budget -= Patch.Bits.Len();
+        Patch.Bits.Empty();
+        bPainted = true;
+    }
+    return bPainted;
 }
 }
 
@@ -37,7 +64,7 @@ void UGameBrainCinema::BeginPlay()
     FString Document;
     if (!FFileHelper::LoadFileToString(Document, *FilmFile(TEXT("events.json"))) ||
         !FJsonObjectConverter::JsonObjectStringToUStruct(Document, &Catalog, 0, 0) ||
-        Catalog.Version != 1 || Catalog.Events.IsEmpty() || Catalog.Events.Num() > 12)
+        Catalog.Version != 1 || Catalog.Events.IsEmpty() || Catalog.Events.Num() > 12 || !LoadPrint(Catalog.Choice))
     {
         Catalog = FGBFilmCatalog();
         UE_LOG(LogTemp, Warning, TEXT("Check GameBrainFilm/Resources/Scenes/events.json"));
@@ -65,6 +92,7 @@ bool UGameBrainCinema::HasChoice() const
         const FGBFilmEvent& Item = Catalog.Events[N];
         if (!Item.Name.Equals(Names[N], ESearchCase::CaseSensitive) || Item.Clip < 1 || Item.Clip > 12) return false;
     }
+    if (HasPrint()) return true;
     return Data.Points.ContainsByPredicate([&](const FGBFilmPoint& P) {
         return P.X >= 0 && P.Y >= 0 && P.X < Data.Width && P.Y < Data.Height;
     });
@@ -90,11 +118,37 @@ const FGBFilmPoint* UGameBrainCinema::TargetPoint() const
     return P.X >= 0 && P.Y >= 0 && P.X < Data.Width && P.Y < Data.Height ? &P : nullptr;
 }
 
-bool UGameBrainCinema::TargetVisible() const { return TargetPoint() != nullptr; }
+const FGBFilmInk* UGameBrainCinema::TargetInk() const
+{
+    if (!Session.Opening() || !Player || !Player->IsReady() || !Picture ||
+        Picture->GetSurfaceWidth() <= 0 || Picture->GetSurfaceHeight() <= 0) return nullptr;
+    const FGBFilmChoice& Movie = Catalog.Choice;
+    const int32 Index = GameBrainFilm::Session::MotionFrame(Player->GetTime().GetTotalSeconds(), Movie.Fps, Movie.Ink.Num());
+    if (!Movie.Ink.IsValidIndex(Index) || Movie.Ink[Index].Pixels.IsEmpty()) return nullptr;
+    return &Movie.Ink[Index];
+}
+
+bool UGameBrainCinema::HasPrint() const { return !Catalog.Choice.Ink.IsEmpty(); }
+bool UGameBrainCinema::TargetVisible() const { return HasPrint() ? TargetInk() != nullptr : TargetPoint() != nullptr; }
+
+bool UGameBrainCinema::CatchPrintAt(FVector2D Point)
+{
+    const FGBFilmInk* Patch = TargetInk();
+    if (!Patch || InkSize.X <= 0 || InkSize.Y <= 0) return false;
+    const FVector2D UV = (Point - InkOrigin) / InkSize;
+    if (!GameBrainFilm::Session::OnInk(UV.X, UV.Y, Catalog.Choice.Width, Catalog.Choice.Height,
+        Patch->X, Patch->Y, Patch->W, Patch->H, Patch->Pixels.GetData(), Patch->Pixels.Num())) return false;
+    return Answer();
+}
 
 bool UGameBrainCinema::CatchDetail()
 {
-    if (!TargetVisible() || !Session.Select(true, FPlatformTime::Seconds())) return false;
+    return TargetVisible() && Answer();
+}
+
+bool UGameBrainCinema::Answer()
+{
+    if (!Session.Select(true, FPlatformTime::Seconds())) return false;
     CloseCurrent();
     PlayCurrent();
     return true;
@@ -123,6 +177,7 @@ EGBFilmStart UGameBrainCinema::TryPlay(const FString& EventName)
 
 void UGameBrainCinema::PlayCurrent()
 {
+    InkSize = FVector2D::ZeroVector;
     const int32 Clip = Catalog.Events[Session.Current()].Clip;
     ClearCue();
     bPaused = false;

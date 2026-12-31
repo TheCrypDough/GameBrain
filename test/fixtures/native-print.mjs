@@ -49,6 +49,19 @@ async function runUnity(root,files,prefix){
   assert.match(stdout,/printed-unity-ok/u);
 }
 
+function runUnreal(files,prefix){
+  const plugin='project/Plugins/GameBrainFilm/Source/GameBrainFilm/';
+  const code=path=>Buffer.from(files[plugin+path]).toString('utf8');
+  assert.match(code('Public/GameBrainCinema.h'),/CatchPrintAt/u);
+  assert.match(code('Private/GameBrainCinema.cpp'),/Session::OnInk/u);
+  assert.match(code('Private/FilmOverlay.cpp'),/InkOrigin/u);
+  for(const n of [1,2,3]){
+    const clip=Buffer.from(files[prefix+'clip-'+n+'.webm']);
+    assert.ok(clip.includes('V_VP8'));
+    assert.equal(clip.includes('A_VORBIS'),n===2);
+  }
+}
+
 export async function tryNative(page,get,root,privateItems){
   const native=get('native'),link=get('game-ready');
   await get('browser').locator('summary').tap();
@@ -68,7 +81,8 @@ export async function tryNative(page,get,root,privateItems){
     };
   });
   let original;
-  const players={godot:'GameBrainFilm/',unity:'project/Assets/GameBrainFilm/Resources/GameBrainFilm/'};
+  const players={godot:'GameBrainFilm/',unity:'project/Assets/GameBrainFilm/Resources/GameBrainFilm/',
+    unreal:'project/Plugins/GameBrainFilm/Resources/Scenes/'};
   for(const [engine,prefix] of Object.entries(players)){
     await get('engine').selectOption(engine);
     assert.ok(await link.isHidden());
@@ -100,7 +114,8 @@ export async function tryNative(page,get,root,privateItems){
     original??=book.choice;
     assert.deepEqual(book.choice,original);
     if(engine==='godot')await runGodot(root,files);
-    else await runUnity(root,files,prefix);
+    else if(engine==='unity')await runUnity(root,files,prefix);
+    else runUnreal(files,prefix);
   }
   await get('browser').locator('summary').tap();
 }

@@ -39,6 +39,21 @@ public:
         return Tick < Frames ? static_cast<int>(Tick) : -1;
     }
 
+    // u and v run from the top left across the fitted picture. Each
+    // mask is tightly packed row by row, least significant bit first.
+    static bool OnInk(double U, double V, int Width, int Height, int Left, int Top, int W, int H,
+        const unsigned char* Bytes, int Count)
+    {
+        if (!(U >= 0 && V >= 0 && U < 1 && V < 1) || !Bytes || Width < 1 || Width > 4096 ||
+            Height < 1 || Height > 4096 || W < 1 || W > Width || H < 1 || H > Height ||
+            Left < 0 || Left > Width - W || Top < 0 || Top > Height - H || Count != (W * H + 7) / 8)
+            return false;
+        const int X = static_cast<int>(U * Width) - Left, Y = static_cast<int>(V * Height) - Top;
+        if (X < 0 || X >= W || Y < 0 || Y >= H) return false;
+        const int Bit = Y * W + X;
+        return (Bytes[Bit >> 3] & (1 << (Bit & 7))) != 0;
+    }
+
     bool Begin(int Index, unsigned long long Frame, double Now)
     {
         if (Index < 0 || Index >= 12 || Blocks(Frame)) return false;
