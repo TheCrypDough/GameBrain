@@ -20,6 +20,12 @@ function requestTeam(panel,get,load){
     get('basic').hidden=share.checked;
     get('writing').hidden=!share.checked;
   }
+  for(const button of form.querySelectorAll('[data-line-preset]'))button.onclick=()=>{
+    if(seats[0].disabled)return;
+    const group=button.dataset.linePreset;
+    for(const seat of seats)seat.checked=group==='all'||!seat.hasAttribute(group==='sound'?'data-line-writer':'data-line-audio');
+    review();
+  };
   if(terms)terms.oninput=review;
   form.onchange=review;
   review();
@@ -68,12 +74,14 @@ export function inviteWriters(desk,editor){
   const edit=key=>desk.querySelector('[data-dt-'+key+']');
   const names=['prompt','found','missed'],fields=names.map(edit);
   const test=get('test'),room=desk.querySelector('[data-dt]');
+  const listen=get('listen'),trying=get('trying'),stageTiming=get('stage');
   let stop,copy;
   const undo=[];
   function stopTest(){
     stop?.();
     stop=null;
     test.hidden=true;
+    if(trying)trying.textContent='';
   }
   function stage(values){
     for(const [i,v] of values.entries())fields[i].value=v;
@@ -117,8 +125,43 @@ export function inviteWriters(desk,editor){
     test.scrollIntoView({block:'nearest'});
     test.querySelector('[data-dot-start]').focus({preventScroll:true});
   };
+  function audition(proposal){
+    stopTest();
+    test.hidden=false;
+    stop=editor.listen(test,proposal);
+    if(!stop){
+      test.hidden=true;
+      trying.textContent='Open the saved version to try this suggestion.';
+      return;
+    }
+    trying.textContent=proposal?'B · '+proposal.label:'A · Your saved choice with sound.';
+    test.scrollIntoView({block:'nearest'});
+    test.querySelector('[data-dot-start]').focus({preventScroll:true});
+  }
+  function timing(proposal){
+    if(!listen)return;
+    listen.hidden=!proposal;
+    get('staged').textContent='';
+    get('a').onclick=()=>audition();
+    get('b').textContent=proposal?.muted?'B · Try on mute':'B · Try timing';
+    get('b').onclick=()=>audition(proposal);
+    stageTiming.hidden=!proposal?.range;
+    stageTiming.onclick=()=>{
+      stopTest();
+      if(!proposal?.range)return;
+      const used=editor.useTiming(proposal.range);
+      get('staged').textContent=used?'Timing staged. Use Undo in the editor to go back. Save a version to keep it.':
+        'Your timing or pins already changed. Keep them, undo the changes or save and ask again.';
+      if(used){
+        room.open=true;
+        edit('undo').focus();
+        edit('overlay').scrollIntoView({block:'center'});
+      }
+    };
+  }
   panel.addEventListener('toggle',()=>{if(!panel.open)stopTest();});
   room.addEventListener('play',stopTest,true);
+  if(listen)edit('undo').addEventListener('click',()=>{get('staged').textContent='';});
   room.addEventListener('input',event=>{
     if(edit('x')===event.target||edit('y')===event.target)stopTest();
   });
@@ -130,6 +173,7 @@ export function inviteWriters(desk,editor){
     stopTest();
     const reply=replies[index];
     copy=reply.copy;
+    timing(reply.listen);
     for(const [i,button] of [...get('people').children].entries())button.setAttribute('aria-pressed',String(i===index));
     get('who').textContent=reply.author;
     get('via').textContent=reply.via??'';
@@ -181,7 +225,7 @@ function thread(panel,get,show,clear){
     }));
     get('status').textContent=count?'':post?.mission?'No shared replies yet. Check the mission or return here after it finishes.':
       post?'This note is saved in Canvas.':'No discussion yet.';
-    if(count)show(replies,Math.max(0,replies.findIndex(row=>row.copy||row.framing)));
+    if(count)show(replies,Math.max(0,replies.findIndex(row=>row.copy||row.framing||row.listen)));
   }
   async function load(next){
     const turn=pending=Symbol();

@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
+import {cueReading} from './listening.mjs';
 import {cueTrack} from './cue-track.mjs';
 
 const stale=()=>new StudioError('The excerpt or sound changed. Review this preview again before saving.',409);
@@ -31,7 +32,7 @@ export function cueReview(fields,p,origin,details,files){
     // The ordinary playable-detail store validates proof, copy, span and
     // every editable pin before it writes. A retried save is idempotent.
     const track=cueTrack(receipt,range,+cueAt);
-    const reading={...track,movie:movie.toString('base64')};
+    const reading={...track,cueReading:cueReading(track,cuts,envelope),movie:movie.toString('base64')};
     const {id,version}=await details.start(files,p,{...origin,cue:+cueAt},reading,keep,current);
     return {saved:{id,version,link:'/studio/projects/'+p+'/content/details/'+id}};
   };
