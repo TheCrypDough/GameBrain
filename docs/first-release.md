@@ -2523,6 +2523,8 @@ In **Brief the art team**, choose **Add a light check** to ask how the change af
 
 The handoff needs a new tab on the same Studio origin and device. If the connection expires or the browser blocks the new tab, reopen the trial from the comparison or save a .cube file.
 
+When you send only those generated lines, the artists choose concrete checks for the subject, edge, shadows and highlights without guessing what is in the picture. Their alternate settings are design ideas. Adding your own description lets the team address a particular scene. The picture itself never enters the brief.
+
 ##### Inspect picture and sound
 
 With the preview renderer enabled, open **Ask about this frame** and choose **Inspect picture and sound**. A local one-second render uses the saved edit and the Bloodshot mix you selected. At either end of a short movie, the window shifts or shortens to fit. Captions and Studio-only overlays stay separate. Enlarge any picture, listen to the clip or save a PNG of up to five consecutive frames on the project clock. Changing the mix or choosing **Use current frame** clears the result.

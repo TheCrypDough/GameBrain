@@ -1,3 +1,4 @@
+import {colorLine,lightLine} from './reference-lines.mjs';
 import {acceptLight} from './light-channel.mjs';
 import {stillDirection} from './still-direction.mjs';
 import {offerSettings} from '../workspace/guide-settings.mjs';
@@ -250,14 +251,12 @@ sampleColors({get,look,frame,notify:message,apply(palette,tint){
   changed();populate();revise(null);
   message('Palette applied to this draft. Save a version to keep it.');
 }});
-get('lk-light').onclick=()=>{
-  const {light,warmth}=look.grade;
-  addToBrief('Compare the original light with exposure '+light+' and warmth '+warmth+
-    ' on the Studio display RGB controls. Check a fixed surface and the subject at two moments. What detail could we lose?',
-    'This light check is already in the brief.','Only the light check and two settings were added. Review before preparing the brief.');
-};
+get('lk-light').onclick=()=>addToBrief(
+  lightLine(look.grade),
+  'This light check is already in the brief.',
+  'Only the light check and two settings were added. Review before preparing the brief.');
 get('lk-colors').onclick=()=>addToBrief(
-  'Reference from dark to light · '+look.palette.join(' ')+' · '+look.grade.tint+'% influence.',
+  colorLine(look),
   'These colors are already in the brief.',
   'Only the five colors and their influence were added. Check the brief before preparing it.');
 function addToBrief(line,duplicate,success){
