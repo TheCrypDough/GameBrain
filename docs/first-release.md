@@ -2867,9 +2867,25 @@ In Blender 5, open the supplied Python file in the Scripting workspace. Review i
 
 **Unreal** can import GameBrainCurves.csv as a linear Curve Table. Sample SoundLevel or EditFrame at local seconds. Visit the cue rows once for every crossed local frame. **Unity** gets the timing JSON, a C# frame clock and a player component with an optional light and a cue event. Advance through normal playback, seek silently and rewind for a new pass. The included guide explains both setups. Verify the Unity component in your target editor.
 
-The optional host renderer requires a trusted Bloodshot 0.1.1 executable on Linux or macOS, FFmpeg 8 or newer on its PATH and local ffprobe. Set `GAMEBRAIN_LOCAL_FFMPEG=1` and `GAMEBRAIN_BLOODSHOT` to the absolute executable path. On Omarchy put these in the service's `studio.env` under the GameBrain config directory, then restart the user service when ready. The Windows host can exchange ZIPs, compare returned timing and [render with Ubuntu under WSL](#use-bloodshot-from-windows-with-ubuntu). A phone can request a preview from a configured private host. Native rendering on physical Omarchy hardware and mobile device checks remain open.
+The optional host renderer requires a trusted Bloodshot 0.1.1 executable on Linux or macOS, FFmpeg 8.1 or newer on its PATH and local ffprobe. Set `GAMEBRAIN_LOCAL_FFMPEG=1` and `GAMEBRAIN_BLOODSHOT` to the absolute executable path. On Omarchy put these in the service's `studio.env` under the GameBrain config directory, then restart the user service when ready. The Windows host can exchange ZIPs, compare returned timing and [render with Ubuntu under WSL](#use-bloodshot-from-windows-with-ubuntu). A phone can request a preview from a configured private host. Native rendering on physical Omarchy hardware and mobile device checks remain open.
 
 This is a private audition of a saved version. It runs one preview at a time for up to 30 seconds of footage, with up to 2 GiB of pinned sources, 512 MiB of additional free space and a 96 MiB output limit. Studio regenerates the project from the saved edit, stages verified files, checks the MP4 against the expected frame count, rate and dimensions and removes the temporary workspace. Canceling the in-flight preview stops its process group. Captions remain separate. No mission runs, project changes, publication or approval result from the preview. Use the editable ZIP for longer renders.
+
+##### Check a preview without a project
+
+Run `npm run check:bloodshot` with the same environment as Studio, or give it the three Bloodshot options from the [tour](agent-quickstart.md) on Windows. A Linux or macOS tour needs just `--bloodshot`.
+
+```sh
+npm run check:bloodshot -- --bloodshot=/absolute/path/to/bloodshot
+```
+
+```powershell
+npm.cmd run check:bloodshot -- --bloodshot=/home/alex/.local/bin/bloodshot --bloodshot-wsl=Ubuntu --bloodshot-user=alex
+```
+
+Use a trusted executable. When you supply options the check uses only those Bloodshot options and local FFmpeg and ffprobe on your PATH, just like the tour. Without options it uses your exported Studio variables. It does not read service files. The check makes a one-second test clip, verifies the second shot, renders 12 frames across the edit and checks for a short sound in the encoded movie. It removes its temporary media without opening a project, account or server.
+
+If the first step fails on Linux, check the libraries required by your trusted renderer. The Linux x64 Bloodshot 0.1.1 release needs `libavcodec.so.62`, `libavformat.so.62`, `libavutil.so.60`, `libswscale.so.9` and `libGLU.so.1` among others. A newer `ffmpeg` command by itself may leave those libraries missing. Keep any older runtime private to the renderer. Never relink system libraries to a different major version.
 
 ##### Use Bloodshot from Windows with Ubuntu
 
