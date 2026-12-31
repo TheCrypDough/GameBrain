@@ -54,7 +54,7 @@ const tools={
   Film:[
     ['story-lab/short','Direct a short film','make movie two shots cut film crew video'],
     ['content/storyboards','Storyboards','shots animatic board imported director rough cut sequence'],
-    ['content','Content Studio','edit film timeline movie footage clips render export captions'],
+    ['content','Content Studio','edit film timeline movie footage clips render export captions bloodshot mix balance sound color light preview'],
     ['content/references','Shot references','camera lens framing visual reference board'],
     ['content/reframe','Reframe a shot','bloodshot tracking motion camera pins vertical square portrait crop footage follow subject video','library'],
     ['content/moves','Camera moves','lens path keyframes framing blocking'],

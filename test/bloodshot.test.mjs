@@ -1718,3 +1718,97 @@ test('source balance changes reach the encoded preview, its choice and a separat
     assert.deepEqual(await readdir(scratchRoot),[]);
     assert.deepEqual(errors,[]);
   });
+
+test('the Content Studio picture pass opens the second use of a shot and keeps departments reachable',
+  {skip:!ff||!chrome,timeout:70000},async t=>{
+    const {route,send,origin,accessKey,p,other,content,id,a,store}=await cut(t,previewSettings.executable);
+    const home=route.split('/cuts/')[0];
+    const foreign=content.create(other,{title:'Other project',format:'portrait'});
+    assert.equal((await send(home+'?cut='+foreign)).status,404);
+    const blank=content.create(p,{title:'<new> short',format:'portrait'});
+    const app=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>app.close());
+    const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+    page.setDefaultTimeout(15000);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(origin+home);
+    const ui=k=>page.locator('[data-cs-'+k+']');
+    await ui('filter').waitFor();
+    assert.equal(await ui('shot').count(),3);
+    assert.equal(await ui('group').count(),8);
+    assert.equal(await page.locator('.cs-tools a:not([data-cs-jump])').count(),48);
+    await ui('filter').fill('Bloodshot');
+    assert.ok(await ui('jump').isVisible());
+    await ui('filter').clear();
+    assert.equal(await page.locator('.cs-cuts [aria-current]').getAttribute('href'),home+'?cut='+id+'#current-cut');
+    const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    for(const width of [1280,375,320]){
+      await page.setViewportSize({width,height:850});
+      await fit();
+    }
+    await ui('filter').fill('Blender shots');
+    assert.equal(await page.locator('[data-cs-group]:visible').count(),1);
+    await page.getByRole('link',{name:'Blender shots',exact:true}).waitFor();
+    await fit();
+    await ui('filter').fill('voicelessxyz');
+    assert.match(await ui('match').textContent(),/No matches/u);
+    await ui('filter').clear();
+    assert.equal(await page.locator('[data-cs-group][open]').count(),0);
+    for(const team of await ui('team').all()){
+      const next=await send(await team.getAttribute('href'));
+      assert.equal(next.status,200);
+      await next.text();
+    }
+    await ui('shot').nth(1).tap();
+    const video=ui('film');
+    assert.equal(await video.evaluate(v=>v.muted),true);
+    const seek=async n=>{
+      await ui('seek').evaluate((s,value)=>{s.value=String(value);s.dispatchEvent(new Event('input'));},n);
+      await page.waitForFunction(()=>{const v=document.querySelector('[data-cs-film]');return v.readyState>=2&&!v.seeking;});
+    };
+    await seek(4880);
+    await ui('play').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-cs-at]').textContent.includes('3 / 3'));
+    await ui('play').tap();
+    await seek(5250);
+    assert.ok(Math.abs(await video.evaluate(v=>v.currentTime)-2.25)<.03);
+    const target=await ui('edit').getAttribute('href');
+    assert.equal(target,route+'#shot-2-250-'+content.shelf(p,id).stamp);
+    if(previewSettings.executable){
+      for(const job of ['color','play','sound']){
+        await page.goto(origin+home);
+        await ui('filter').waitFor();
+        await seek(5250);
+        await page.locator('[data-cs-job="'+job+'"]').tap();
+        await page.locator('[data-bs-shot][aria-pressed=true]').nth(0).waitFor();
+        const rate=Number(await page.locator('[data-bs-deck]').getAttribute('data-rate'));
+        const frame=5*rate+Math.floor(rate/4);
+        await page.waitForFunction(n=>+document.querySelector('[data-bs-frame]').value===n,frame);
+        assert.equal(await page.locator('[data-bs-shot]').last().getAttribute('aria-pressed'),'true');
+        if(job==='color'){
+          assert.equal(await page.locator('[data-pair-b]').inputValue(),String(frame));
+          assert.ok(await page.locator('[data-pair-run]').isVisible());
+        }else{
+          assert.ok(await page.locator('[data-watch-cues]').isChecked());
+          await page.locator('[data-watch-render]').tap();
+          await page.locator('[data-watch-map]').waitFor();
+          assert.ok((await page.locator('[data-watch-time]').textContent()).startsWith('f'+frame+' '));
+        }
+      }
+    }
+    // Return to the shelf. Another device changes the timeline before this link is opened.
+    await page.goto(origin+home);
+    content.addClip(p,id,{versionId:a,start:'0',end:'0.75'});
+    await page.goto(origin+target);
+    await page.waitForFunction(()=>document.querySelector('[data-bs-error]').textContent.includes('cut changed'));
+    await page.goto(origin+home+'?cut='+blank);
+    assert.equal(await ui('screen').count(),0);
+    await page.getByRole('link',{name:'Add a shot →'}).waitFor();
+    store.library.unpin(p,a);
+    const missing=await (await send(home+'?cut='+id)).text();
+    assert.match(missing,/Reconnect the original footage/u);
+    assert.ok(!missing.includes('data-cs-film'));
+    assert.deepEqual(errors,[]);
+  });

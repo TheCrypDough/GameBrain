@@ -1,0 +1,90 @@
+.cs-home{--cs-note:#92e2c9;--cs-wash:#19241f;padding-top:1.5rem;overflow-wrap:anywhere}
+.cs-home [hidden]{display:none!important}
+.cs-home :is(section,div,label,input,select,details,nav){min-width:0}
+.cs-home :is(button,a,summary,select,input){min-height:44px}
+.cs-home>header,.cs-home header nav,.cs-actions,.cs-query{display:flex;align-items:center;flex-wrap:wrap;gap:1rem}
+.cs-home>header,.cs-query{justify-content:space-between}
+.cs-home>header{padding-bottom:1.4rem}
+.cs-home header .back{margin:0;min-height:0;display:inline-block}
+.cs-home h1{font-size:clamp(2rem,4vw,3.25rem);letter-spacing:-.045em;margin-top:.55rem}
+.cs-home h2{margin-bottom:.7rem}
+.cs-home header nav a,.cs-link{display:inline-flex;align-items:center}
+.cs-home p{color:var(--muted);line-height:1.55}
+.cs-home a:not(.action,.quiet){text-decoration-thickness:1px;text-underline-offset:.28em}
+.cs-home :is(.cs-link,.cs-lead,.cs-kicker){color:var(--cs-note)}
+.cs-home :is(.cs-link,.cs-lead):hover{color:var(--accent)}
+.cs-kicker,.cs-head>span{font:500 .82rem/1.5 var(--mono);text-transform:uppercase;letter-spacing:.075em}
+.cs-focus,.cs-work{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(18rem,1fr);gap:clamp(1.1rem,3.6vw,3.5rem);padding-block:1.65rem;border-top:1px solid var(--rule)}
+.cs-focus{grid-template-areas:"stage controls"}
+.cs-focus>.cs-trial{grid-area:controls;display:flex;flex-direction:column;gap:1.1rem;justify-content:flex-start}
+.cs-focus>div{grid-area:stage}
+.cs-trial h2{font-size:clamp(1.65rem,3vw,2.5rem);letter-spacing:-.035em;line-height:1.12;margin:.52rem 0}
+.cs-actions{gap:.65rem}
+.cs-home .cs-action,.cs-home .quiet,.cs-home .action{white-space:normal;justify-content:center}
+.cs-options{border-top:1px solid var(--rule);padding-top:1.25rem}
+.cs-options a{display:flex;align-items:center;gap:.75rem;justify-content:space-between;text-decoration:none;border-bottom:1px solid var(--rule)}
+.cs-options a::after{content:"→";color:var(--accent)}
+.cs-options p{margin-bottom:.4rem}
+.cs-screen{background:#090b0a;overflow:hidden;border-radius:.65rem}
+.cs-screen video{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#060706;max-height:50vh}
+.cs-strip{background:var(--panel);padding:.85rem 1rem .6rem}
+.cs-head{display:flex;align-items:center;gap:.8rem}
+.cs-head span{color:var(--cs-note);flex:none}
+.cs-head b{font-weight:550;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cs-transport{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.8rem;align-items:center;margin:.55rem 0 .35rem}
+.cs-transport button{min-width:5.2rem;margin:0}
+.cs-transport input{width:100%;accent-color:var(--accent);cursor:pointer;padding:0;margin:0}
+.cs-transport output{font:500 .85rem/1.4 var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cs-takes{display:flex;gap:.3rem;overflow-x:auto;scrollbar-width:thin;padding:.3rem .1rem}
+.cs-takes button{font:.94rem var(--mono);min-width:44px;flex:1 0 44px;border:1px solid transparent;border-radius:.2rem;background:#2e3531;color:var(--ink)}
+.cs-takes button:focus-visible{outline-offset:-3px}
+.cs-takes button[aria-pressed=true]{background:#294b42;border-color:var(--cs-note);color:#dcfff4}
+.cs-takes button:hover{border-color:var(--accent)}
+.cs-caption{font-size:.88rem;margin-top:.45rem}
+.cs-home [data-cs-error]:not(:empty){color:#ffcbaf;margin-top:.5rem}
+.cs-path{padding:2rem;background:var(--cs-wash);border-left:3px solid var(--cs-note);align-self:start}
+.cs-path p{margin:.65rem 0 1rem}
+.cs-cuts ul{list-style:none;margin:0;padding:0;max-height:21rem;overflow-y:auto}
+.cs-cuts li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.8rem;border-bottom:1px solid var(--rule)}
+.cs-cuts li>a{padding:.8rem .7rem;text-decoration:none}
+.cs-cuts li>a[aria-current]{border-left:3px solid var(--cs-note);background:var(--cs-wash)}
+.cs-cuts li>a:focus-visible{outline-offset:-3px}
+.cs-cuts li span{display:block;color:var(--muted);font-size:.92rem;margin-top:.15rem}
+.cs-cuts .cs-actions{margin-top:1rem}
+.cs-home #new-cut{scroll-margin:2rem}
+.cs-home #new-cut form{display:grid;gap:.75rem}
+.cs-home #new-cut label,.cs-query label{display:grid;gap:.3rem;margin:0}
+.cs-home #new-cut :is(select,input),.cs-query input{width:100%;font-size:1rem}
+.cs-directory{border-top:1px solid var(--rule);padding-top:1.65rem}
+.cs-query label{flex:0 1 22rem}
+.cs-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 2rem;align-items:start;margin-top:1.2rem}
+.cs-list details{margin:0;border:0;border-top:1px solid var(--rule);border-radius:0;padding:0;background:transparent}
+.cs-list summary{font-size:1.05rem;font-weight:620;min-height:56px;padding:1rem .35rem 1rem .1rem}
+.cs-list summary::marker{color:var(--cs-note)}
+.cs-list summary span{font:500 .9rem/1.65 var(--mono);color:var(--muted);float:right}
+.cs-list details[open] summary{color:var(--cs-note)}
+.cs-tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));column-gap:1rem}
+.cs-tools a{display:flex;align-items:center;line-height:1.35;padding:.35rem .1rem}
+.cs-list .cs-lead{display:block;padding:.85rem 1rem;background:var(--cs-wash);margin:.6rem 0 1.35rem;text-decoration:none}
+.cs-lead span{display:block;font-size:.9rem;margin-bottom:.25rem;color:var(--muted)}
+.cs-home [data-cs-match]:not(:empty){margin-top:.65rem;color:var(--cs-note)}
+@media(max-width:840px){
+  .cs-focus,.cs-work{grid-template-columns:1fr;gap:1.6rem}
+  .cs-focus{grid-template-areas:"stage" "controls";gap:1.15rem}
+  .cs-focus>.cs-trial{gap:.75rem}
+  .cs-home>header{gap:.6rem;padding-bottom:.8rem}
+  .cs-home header nav{gap:.75rem}
+  .cs-home .cs-actions{gap:.65rem}
+  .cs-focus{padding-top:.9rem}
+  .cs-list{grid-template-columns:1fr}
+}
+@media(max-width:520px){
+  .cs-transport{gap:.5rem;grid-template-columns:auto 1fr;grid-template-areas:"button time" "track track"}
+  .cs-transport button{grid-area:button}
+  .cs-transport input{grid-area:track}
+  .cs-transport output{grid-area:time;text-align:right}
+  .cs-strip{padding:.8rem .8rem .3rem}
+  .cs-transport{margin-bottom:0;row-gap:0}
+  .cs-takes{padding-top:0}
+  .cs-path{padding:1.1rem}
+}

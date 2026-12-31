@@ -506,6 +506,14 @@
     ['Follow a clue', 'Open Who knows what? Name the decision. Choose when a character and the audience learn the fact. Look for intentional surprises and clues the player could miss after Skip.', '[data-kn-desk] summary'],
     ['Test a reveal', 'Choose what needs to happen first. Move the reveal earlier and check what the audience can know.', '[data-ol-needs]'],
     ['Keep both paths', 'Save this order. From a saved outline, save an alternative and compare the two. This leaves all chapter approvals where they are.', '.ol-save button']]);
+  if (find('[data-cs-home]')) add('Find your next shot', [
+    ...(find('[data-cs-screen]')?[
+      ['Watch the picture','Play the source trims silently or jump to a shot number. Use the slider to choose a moment. Open cut to change the actual edit.','[data-cs-seek]'],
+      ...(find('[data-cs-job]')?[['Hear it or make it playable','Balance the sound and Make a playable choice take the selected moment into Bloodshot. Check the range, then render a short preview.','[data-cs-job="sound"]']]:[])
+    ]:[]),
+    ['Start a cut','Name the cut and choose a frame format. You can add MP4 or WebM footage pinned in the Library.','#new-cut input'],
+    ['Find a specialist','Search for a tool or department. Open the team link to review the lead, their specialists and the handoffs before starting work.','[data-cs-filter]']
+  ]);
   if (find('[data-bs-open]')) add('Edit outside Studio', [
     ['Open an editable copy', 'Check the shot order and frame rate first. The ZIP includes the complete source files. Your original cut stays here.', '[data-bs-open]']
   ]);
@@ -577,7 +585,7 @@
     ['Give the choice a consequence','Write both outcomes and try catching the ring. Play again and let it pass. After saving you can film both endings.','[data-dt-prompt]']
   ]);
   if (find('[data-detail-load]')) add('Revisit a playable detail', [
-    ['Try different consequences','Open Writing room. Ask for a playtest check, or include the three saved lines for alternate endings. Try a reply on your path before you borrow a line. The choice is yours.','[data-line-team] > summary'],
+    ['Try different consequences','Open the team below your saved choice. Compare a sound test on the saved version, ask for a playtest check, or include the three saved lines for alternate endings. Try a reply on your path before you borrow a line. The choice is yours.','[data-line-team] > summary'],
     ['Watch the path','Check the target at slow points and quick changes in direction. Reset frame returns to the original estimate at that moment.','[data-dt] > summary'],
     ['Time the reveal','Move to the first moment that should count, then use Start here. Set End here at the last. Full shot restores the path outside those frames.','[data-dt-start]'],
     ['Try each ending','Tap the ring once. Replay and let it pass. What should change for the viewer who spotted the detail?','[data-dt-try]'],
@@ -592,7 +600,7 @@
   ]);
   if (find('[data-bloodshot]')) add('Edit in Bloodshot', [
     ['Find the cut', 'Select a shot number and check its opening and final frame. The monitor uses the original clip. Added voices and cues play in the exported edit.', '[data-bs-deck]'],
-    ...(find('[data-watch]')?[['Time an action to sound', 'Find sound cues in a preview. Jump to a sharp rise, hear it in context and mark a frame. Use Make this frame playable to place a ring and write two outcomes. Prepare timing project takes the preview and markers to Bloodshot, Blender and game engines. Save before changing the range.', '[data-watch] > summary']]:[]),
+    ...(find('[data-watch]')?[['Time an action to sound', 'Select Find sound cues and render. Open Balance the mix to hear a different level. Jump to a sharp rise, hear it in context and mark a frame. Use Make this frame playable to place a ring and write two outcomes. Prepare timing project takes the preview and markers to Bloodshot, Blender and game engines. Save before changing the range.', '[data-watch] > summary']]:[]),
     ...(find('[data-watch]')?[['Check the picture and sound', 'Open Ask about this frame. Inspect five frames and listen to the short mix. Include the measured gap only if it matches the action you care about.', '[data-study-picker] > summary']]:[]),
     ...(find('[data-watch]')?[['Make a moving clue', 'Inspect a frame, then open Follow a detail. Pick a textured patch and check where the ring goes. It disappears at gaps. Pin corrections and try the scene. Save it in Studio to edit later or download the private HTML.', '[data-study-picker] > summary']]:[]),
     ...(find('[data-pair]')?[['Compare two frames', 'Pick a cut or set A and B from the monitor. Drag the split. Find a still patch of wall. Choose Adjust B to try saved colors or match the light. Full look adds ink, glow, grain and pixel size. Open B in Look Studio to build a new look. Compare four looks in Review in motion. Render original to check B across looks. Use on B brings the displayed alternative to the frame. Keep this shot in the project pins the adjusted movie to your Library. After saving, choose Refresh colors to see new versions.', '[data-pair] > summary']]:[]),

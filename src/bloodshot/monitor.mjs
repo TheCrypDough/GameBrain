@@ -104,3 +104,39 @@ watchPreview(desk.querySelector('[data-watch]'),{stop,playhead:()=>Number(seek.v
   seek.focus({preventScroll:true});
   ui('deck').scrollIntoView({block:'center'});
 }});
+
+
+// A placement and an offset within it disambiguate two uses of the same
+// source. Each visit just positions the tools. Rendering is a separate act.
+const focus=/^#(shot|sound|play|color)-(\d{1,2})-(\d{1,7})-([0-9a-f]{64})$/u.exec(location.hash);
+if(focus&&focus[4]!==desk.querySelector('form[data-bs-export] [name=stamp]').value){
+  ui('error').textContent='The cut changed. Pick the moment again on this timeline.';
+}else if(focus&&+focus[2]<buttons.length){
+  const [,purpose,index,offset]=focus;
+  select(+index);
+  const frame=Math.min(end,start+Math.floor(Number(offset)*rate/1000));
+  move(frame);
+  let panel=ui('deck');
+  if(purpose==='color'){
+    const pair=desk.querySelector('[data-pair]');
+    if(pair&&!pair.hidden){
+      panel=pair;
+      pair.open=true;
+      const join=pair.querySelector('[data-pair-join]');
+      if(join)join.value='';
+      const a=pair.querySelector('[data-pair-a]');
+      const b=pair.querySelector('[data-pair-b]');
+      a.value=frame===0?1:frame===start?frame-1:start;
+      b.value=frame;
+      b.dispatchEvent(new Event('input'));
+    }
+  }else if(purpose==='sound'||purpose==='play'){
+    const watch=desk.querySelector('[data-watch]');
+    if(watch){
+      panel=watch;
+      watch.open=true;
+      watch.dispatchEvent(new CustomEvent('position-preview',{detail:{frame,purpose}}));
+    }
+  }
+  panel.scrollIntoView({block:'start'});
+}

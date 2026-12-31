@@ -2435,6 +2435,12 @@ On December 6, 2026, Windows Chrome at 390 CSS pixels uploaded a distinct PNG, d
 
 ### Content Studio cuts
 
+Open **Content Studio** in a project. Choose a cut title for a silent picture pass, or **Open** to change the edit. The picture pass plays the original trims without effects, captions or the final crop. It starts on the newest cut with pinned footage. Tap a shot number or drag to a moment. A missing shot needs its original version pinned again in the Library.
+
+**Edit in Bloodshot** opens on that placement, even if another shot uses the same file. With local preview enabled, **Balance the sound**, **Compare light and color** and **Make a playable choice** take you to the corresponding controls. Check the two frames or render the proposed three-second excerpt. The position follows the cut’s frame rate. A changed timeline asks you to choose again.
+
+Use **Find a tool** to look up a department, specialist lead or tool such as Blender or Google Flow. A team link opens a proposed workflow for review. The picture pass and team links do not render a movie or start an agent.
+
 On 2026-12-05, the Windows and Ubuntu WSL tests used native FFmpeg to render an approved portrait cut from a pinned MP4 with audio and a silent WebM. Edits made after drafting left the approved order and timing intact. Tests decoded both rendered shots to check order, verified anonymous playback rejection and byte ranges, and confirmed that the same checked MP4 attached to the private revision without a second copy. Publication remained gated. This qualifies local clip assembly, trims and review. External creator distribution and native Omarchy desktop acceptance remain open. [FFmpeg concat demuxer](https://ffmpeg.org/ffmpeg-formats.html#concat)
 
 #### Keep the picture and sound in time
