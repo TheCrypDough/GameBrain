@@ -1,11 +1,14 @@
+import {cueDesk} from './cue-desk.mjs';
+
 // The preview belongs to the saved version and track choice shown next to
 // it. No URL outlives a changed range, a different mix or the current tab.
-export function watchPreview(panel,{stop,playhead}){
+export function watchPreview(panel,{stop,playhead,goToFrame}){
   if(!panel)return;
-  const form=panel.previousElementSibling;
+  const form=document.querySelector('form[data-bs-export]');
   const get=k=>panel.querySelector('[data-watch-'+k+']');
   const first=get('first'),length=get('length'),video=get('video'),download=get('download');
   const fps=Number(panel.dataset.fps),total=Number(panel.dataset.total);
+  const cues=cueDesk(get,video,fps,goToFrame);
   let job,url;
   function range(){
     const start=first.valueAsNumber;
@@ -14,6 +17,8 @@ export function watchPreview(panel,{stop,playhead}){
     return {start,end};
   }
   function reset(){
+    if(mix)mix.checked=form.elements.audio.checked;
+    cues.clear();
     job?.abort();
     job=null;
     video.pause();
@@ -33,7 +38,12 @@ export function watchPreview(panel,{stop,playhead}){
     get('render').disabled=!window;
     get('cancel').hidden=true;
   }
-  first.oninput=length.onchange=reset;
+  first.oninput=length.onchange=get('cues').onchange=reset;
+  const mix=get('mix');
+  if(mix)mix.onchange=()=>{
+    form.elements.audio.checked=mix.checked;
+    form.elements.audio.dispatchEvent(new Event('change',{bubbles:true}));
+  };
   form.addEventListener('change',reset);
   get('cancel').onclick=()=>{
     reset();
@@ -60,6 +70,7 @@ export function watchPreview(panel,{stop,playhead}){
     get('cancel').hidden=false;
     const body=new URLSearchParams(new FormData(form));
     body.delete('captions');
+    if(get('cues').checked)body.set('cues','find');
     body.set('first',String(window.start));
     body.set('until',String(window.end));
     try{
@@ -75,6 +86,7 @@ export function watchPreview(panel,{stop,playhead}){
       video.src=download.href=url=URL.createObjectURL(movie);
       download.download='bloodshot-f'+window.start+'-f'+(window.end-1)+'.mp4';
       get('player').hidden=false;
+      if(body.has('cues'))cues.load(response.headers.get('X-GameBrain-Envelope'),window);
       get('status').textContent='Preview ready. Check the join and sound.';
       video.focus({preventScroll:true});
       video.scrollIntoView({block:'nearest'});

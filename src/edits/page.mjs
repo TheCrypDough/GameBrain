@@ -43,7 +43,7 @@ function recordingExport(s,path,count,preview,base,e){
     <p>${s.edit.length} frames at ${fps} fps. Take the camera cuts, screen switches and presenter inset to another editor.
       The original recordings stay editable. Finish the new version in Bloodshot.</p>
     ${count?'<p>Recreate on-screen labels there. The Studio movie keeps your lettering.</p>':''}
-    <form action="${path}/bloodshot" method="post">${stamp(s)}
+    <form action="${path}/bloodshot" method="post" data-bs-export>${stamp(s)}
       ${routed?`<input type="hidden" name="sound" value="mix">
         <p>The Studio mix keeps the ${s.edit.plan.micChannel} input on both sides. The complete rendered movie travels with this mix.</p>`:
         `<label>Sound<select name="sound"><option value="separate">Separate voice and background tracks</option>

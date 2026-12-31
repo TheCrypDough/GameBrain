@@ -96,6 +96,7 @@ export function exportPage(p,saved,plan,stamp,e,preview){
       <div class="bs-rail">${rail}</div>
     </section>
     ${preview?picturePanel('/studio/projects/'+p,frames,rate,timeline,e):''}
+    ${preview?previewPanel(frames,rate,sound):''}
     ${studyPicker('/studio/projects/'+p,e,false)}
     ${bringBack(cut,path,stamp,e)}
     <div class="bs-columns">
@@ -107,7 +108,7 @@ export function exportPage(p,saved,plan,stamp,e,preview){
       <section class="bs-package">
         <h2>Edit in Bloodshot</h2>
         <p>Open a copy with independent trims and a marker for each shot. Studio keeps the original cut.</p>
-        <form method="post" action="${path}/bloodshot">
+        <form method="post" action="${path}/bloodshot" data-bs-export>
           <input type="hidden" name="stamp" value="${stamp}">
           <input type="hidden" name="rate" value="${rate}">
           <strong>Included · ${tally(used.length,'video source')}</strong>
@@ -119,7 +120,7 @@ export function exportPage(p,saved,plan,stamp,e,preview){
           <button class="action" data-bs-get>Download editable cut ↓</button>
           <small>Project v1 · Bloodshot 0.1.1 · Files verified on download</small>
         </form>
-        ${preview?previewPanel(frames,rate):''}
+
         <details><summary>How to open the cut</summary>
           <p>Extract the folder. With the <a href="https://github.com/anomalyco/bloodshot/releases/tag/v0.1.1" rel="noopener noreferrer" target="_blank">Linux or Apple Silicon CLI</a> and FFmpeg 8 or newer, open a terminal there and run</p>
           <code>bloodshot project validate cut.json</code>

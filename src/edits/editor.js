@@ -375,6 +375,13 @@ function start(form){
     const watch=print.querySelector('[data-watch]');
     const resetWatch=watchPreview(watch,{
       stop(){stopVideo();pauses?.stop();channels.stop();},
+      goToFrame(frame){
+        const movie=print.querySelector('.ed-players figure:last-child video');
+        movie.pause();
+        movie.currentTime=(frame+.25)/plan.fps;
+        movie.focus({preventScroll:true});
+        movie.scrollIntoView({block:'center'});
+      },
       playhead:()=>Math.floor((print.querySelector('.ed-players figure:last-child video')?.currentTime??0)*plan.fps)
     });
     if(watch){

@@ -10,6 +10,7 @@ import {mkdir,mkdtemp,rm,statfs,writeFile} from 'node:fs/promises';
 import {delimiter,isAbsolute,join} from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import {regularFile} from '../studio-files.mjs';
+import {soundEnvelope} from './sound-envelope.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {previewHost,wslJob} from './host.mjs';
 import {inspectMedia} from '../inspect-media.mjs';
@@ -23,6 +24,8 @@ const check=(value,error)=>{if(!value)throw error();};
 export function previewFrames(project,fields){
   const {first,until,mark,captions,follow,frameA,frameB,audio,keep,gradeFrame,light,warmth}=fields;
   const grading=[gradeFrame,light,warmth,fields.gradeVersion].some(n=>n!==undefined);
+  if(fields.cues!==undefined&&(fields.cues!=='find'||grading||[mark,captions,follow,frameA,frameB,keep].some(n=>n!==undefined)))
+    throw new StudioError('Find sound cues on a separate movie preview.');
   if(grading&&[mark,captions,follow,frameA,frameB,keep].some(n=>n!==undefined))
     throw new StudioError('Preview the color change separately from inspection or tracking.');
   const fps=Number(project.rate);
@@ -86,7 +89,7 @@ function execute(host,cwd,args,signal,limit){
     signal.addEventListener('abort',stop,{once:true});
     child.stdout.on('data',chunk=>{
       size+=chunk.length;
-      if(size>(args[0]==='track'?262144:65536))stop();
+      if(size>(args[0]==='track'||args[1]==='audio-keys'?262144:65536))stop();
       else data.push(chunk);
     });
     child.on('error',()=>{stopped=true;});
@@ -207,8 +210,11 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
               current();
             }
             if(!reading){
+              const envelope=fields.cues?await soundEnvelope(command,range,receipt.audio):null;
+              current();
               response.writeHead(200,{'Cache-Control':'private, no-store','Content-Type':'video/mp4',
                 ...(proof?{'X-GameBrain-Review':proof}:{}),
+                ...(envelope?{'X-GameBrain-Envelope':envelope}:{}),
                 'Content-Disposition':trial?'inline; filename="light-preview.mp4"':'inline; filename="bloodshot-preview.mp4"'});
               // Send the final HTTP chunk only after cleanup. A browser can
               // immediately request B as soon as the body for A is complete.

@@ -14,7 +14,7 @@ export function pictureDesk(desk,shots,playhead){
   const panel=desk.querySelector('[data-pair]');
   if(!panel)return;
   const get=name=>panel.querySelector('[data-pair-'+name+']');
-  const form=desk.querySelector('.bs-package form');
+  const form=desk.querySelector('form[data-bs-export]');
   const a=get('a'),b=get('b'),join=get('join'),status=get('status'),run=get('run');
   const total=Number(panel.dataset.count),fps=Number(panel.dataset.fps);
   const canvas=get('canvas'),wipe=get('wipe'),grid=get('grid'),ask=get('ask');

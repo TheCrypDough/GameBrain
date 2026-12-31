@@ -96,4 +96,11 @@ framePicker(desk.querySelector('[data-study-picker]'),()=>{
   const frame=Number(seek.value);
   return ['c',rate,shot,start,end,frame,first+frame-start];
 });
-watchPreview(desk.querySelector('[data-watch]'),{stop,playhead:()=>Number(seek.value)});
+watchPreview(desk.querySelector('[data-watch]'),{stop,playhead:()=>Number(seek.value),goToFrame(frame){
+  const i=buttons.findIndex(({dataset:d})=>frame>=+d.start&&frame<Number(d.start)+Number(d.length));
+  if(i<0)return;
+  select(i);
+  move(frame);
+  seek.focus({preventScroll:true});
+  ui('deck').scrollIntoView({block:'center'});
+}});
