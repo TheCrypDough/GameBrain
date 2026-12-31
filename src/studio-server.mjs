@@ -7732,11 +7732,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if(method==='GET'){
               const q=url.searchParams;
               const subject=q.get('trial'),token=q.get('discussion');
-              const fields=subject?['trial','discussion']:['aim','shot','from'];
+              const fields=subject?['trial','discussion']:['aim','shot','from','fps'];
               if([...q.keys()].some(k=>!fields.includes(k)||q.getAll(k).length!==1||!q.get(k)))
                 throw new StudioError('Open the options from the source cut.');
               const model=edits.open(projectId,cutId,subject?{subject,token}:Object.fromEntries(q));
               if(!model.historical){
+                model.bloodshot=!!libraryFiles;
+                model.nativePreview=!!bloodshotPreview;
                 model.draft=studioWorkReview(store,projectId,model.subject);
                 const scope=store.missions.scope(projectId);
                 if(canConsultSpecialists(scope)&&typeof runner.validateTask==='function'&&
@@ -7744,7 +7746,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                   model.access={scope:scope.id,auto:scope.mode==='yolo',request:randomUUID()};
               }
               response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
-                "; media-src 'self'; script-src 'self'; connect-src 'self'");
+                "; media-src 'self'"+(model.nativePreview?" blob:":"")+"; script-src 'self'; connect-src 'self'");
               return page(response,recutPage(projectId,cutId,model));
             }
             if(method!=='POST'||url.search)throw new StudioError('Choose an order to save.',405);

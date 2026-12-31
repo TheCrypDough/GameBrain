@@ -510,6 +510,7 @@
     ['Choose one shot', 'Select the image that carries the scene and an intent. For a playable film, the return to control keeps the last shot in place.', '[data-rc-setup]'],
     ['Watch the difference', 'Try a new order, then switch between A and B. Turn on Stay on the same shot to compare what leads into it.', '[data-rc-orders]'],
     ['Invite the crew', 'Preview the brief. Pick the specialists you want to hear from. Try any of their orders without changing the original cut.', '#sequence-team'],
+    ...(find('[data-rc-print]')?[['Check the sound', 'On a Bloodshot host, render A and B with the shot sound or extra tracks. Try the rate of your footage if the final frame falls outside a clip.', '[data-rc-print]']]:[]),
     ['Keep both versions', 'With B selected, give it a name. Keep extra tracks only if they still line up. Save the alternate as its own editable cut.', '[data-rc-save]']
   ]);
   if (find('[data-as-room]')) add('Make a rough cut', [

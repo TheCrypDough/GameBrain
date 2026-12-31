@@ -73,21 +73,27 @@ function compareTeam(panel,tryTiming){
   const briefs=panel.querySelectorAll('[data-jt-briefing]');
   const get=k=>panel.querySelector('[data-jt-'+k+']');
   const form=select.form;
-  let job,urls=[];
+  const clear=compareMovies(panel,form);
   function update(){
     for(const [i,node] of briefs.entries())node.hidden=i!==select.selectedIndex;
-    if(get('compare'))clear();
+    clear?.();
   }
   select.onchange=update;
   get('use').onclick=()=>{
     get('take')?.pause();
     tryTiming(select.selectedOptions[0].dataset.reply);
   };
+}
+
+export function compareMovies(panel,form,{query='crew',labels=['Saved rehearsal','Team proposal'],ready,reset}={}){
+  const get=k=>panel.querySelector('[data-jt-'+k+']');
   if(!get('compare'))return;
+  let job,urls=[];
   const video=get('take'),status=get('ab-state');
   function clear(){
     job?.abort();
     job=null;
+    reset?.();
     get('pair').hidden=true;
     video.pause();
     video.removeAttribute('src');
@@ -104,7 +110,7 @@ function compareTeam(panel,tryTiming){
     video.pause();
     if(video.src!==url)video.src=url;
     else video.currentTime=0;
-    status.textContent=index?'B · Team proposal':'A · Saved rehearsal';
+    status.textContent=(index?'B · ':'A · ')+labels[index];
     try{await video.play();}catch{
       if(video.src===url&&urls.includes(url))status.textContent='Press Play or check this file in the editable ZIP.';
     }
@@ -112,7 +118,8 @@ function compareTeam(panel,tryTiming){
   function show(first){
     video.src=first;
     get('pair').hidden=false;
-    status.textContent='A · Saved rehearsal ready. Play both versions to judge the timing.';
+    status.textContent='A · '+labels[0]+' ready. Play both versions to judge the timing.';
+    ready?.();
     get('a').focus({preventScroll:true});
     video.scrollIntoView({block:'nearest'});
   }
@@ -125,9 +132,9 @@ function compareTeam(panel,tryTiming){
     const fields=new URLSearchParams(new FormData(form));
     try{
       for(const key of ['a','b']){
-        status.textContent=key==='a'?'Rendering the saved rehearsal…':'Rendering the team proposal…';
+        status.textContent='Rendering '+labels[key==='a'?0:1].toLowerCase()+'…';
         const url=new URL(form.action);
-        url.searchParams.set('crew',key);
+        url.searchParams.set(query,key);
         const response=await fetch(url,{method:'POST',body:fields,headers:{Accept:'application/json'},
           signal:request.signal,redirect:'error'});
         if(!response.ok)throw Error((await response.json()).error||'Check the saved timing.');
@@ -154,6 +161,7 @@ function compareTeam(panel,tryTiming){
   get('b').onclick=()=>play(1);
   get('cancel').onclick=()=>{clear();get('compare').focus();status.textContent='Comparison canceled.';};
   document.addEventListener('play',event=>{if(event.target!==video)video.pause();},true);
-  panel.ontoggle=()=>{if(!panel.open)video.pause();};
+  if(panel.tagName==='DETAILS')panel.ontoggle=()=>{if(!panel.open)video.pause();};
   window.addEventListener('pagehide',clear);
+  return clear;
 }

@@ -1,6 +1,8 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError,required} from '../studio-fields.mjs';
 import {discussionFor} from '../story-lab/scene-discussion.mjs';
+import {editClock} from '../joins/timing.mjs';
+import {verifyCaptions} from '../captions.mjs';
 import {reviewQuestions} from '../review-questions.mjs';
 import {purposes,alternates} from './recut-options.mjs';
 import {recutAsks,recutPick} from './recut-exercise.mjs';
@@ -29,16 +31,22 @@ export function recutStore(db,write,{read,copyTimeline,maxSourceBytes,maxDuratio
     const {id:source,stamp,rate,aim,focus}=parse(subject);
     ensure(source===id);
     const live=read(p,id);
-    ensure(live.stamp===stamp&&live.rate===rate,'This order belongs to an earlier cut. Check the current timeline first.',409);
+    ensure(live.stamp===stamp,'This order belongs to an earlier cut. Check the current timeline first.',409);
     const {clips}=live.data;
     ensure(focus<clips.length-(aim==='control'?1:0)&&clips.length<=32);
     const menu=alternates(clips,focus,aim);
-    return {...live,menu,aim,focus,subject};
+    return {...live,rate,menu,aim,focus,subject};
   }
-  function open(p,id,{subject,token=null,aim='reveal',shot,from}={}){
+  function open(p,id,{subject,token=null,aim='reveal',shot,from,fps}={}){
     if(!subject){
       ensure(token===null&&Object.hasOwn(purposes,aim));
-      const {stamp,rate,data}=from===undefined?read(p,id):trial(p,id,from);
+      ensure(fps===undefined||['24','30'].includes(fps),'Choose 24 or 30 fps.');
+      const current=from===undefined?read(p,id):trial(p,id,from);
+      const {stamp,data,savedRate}=current;
+      // Raw imports may not carry a Studio render rate. Prefer an exact
+      // edit grid when only 24 fits. Do not infer the camera frame rate.
+      const rate=fps??(from?current.rate:savedRate)??(
+        editClock(data.clips,24).exact&&!editClock(data.clips,30).exact?24:30);
       const count=data.clips.length-(aim==='control'?1:0);
       ensure(shot===undefined||/^(?:[1-9]|[12][0-9]|3[0-2])$/u.test(shot)&&+shot<=data.clips.length);
       const focus=Math.min((shot??2)-1,count-1);
@@ -58,8 +66,9 @@ export function recutStore(db,write,{read,copyTimeline,maxSourceBytes,maxDuratio
     return {title,rate,focus:index,aim:live.aim,tracks,menu,post,subject,request:randomUUID(),
       clips:data.clips.map(({title,asset_id,version_id,start_ms,end_ms})=>({title,asset_id,version_id,start_ms,end_ms}))};
   }
-  function resolve(p,subject){
+  function resolve(p,subject,source){
     const {id}=parse(subject);
+    ensure(source===undefined||source===id);
     return trial(p,id,subject);
   }
   function save(p,id,input){
@@ -90,6 +99,8 @@ export function recutStore(db,write,{read,copyTimeline,maxSourceBytes,maxDuratio
       const recipe={format:data.format,clips};
       if(copyTracks){
         ensure(data.narration||data.audioCues.length||data.captions,'There are no extra tracks to keep.');
+        ensure(data.audioCues.every(c=>c.at_ms+c.end_ms-c.start_ms<=duration),'A cue goes past the cut. Check its time before keeping extra tracks.',409);
+        if(data.captions)verifyCaptions(data.captions,duration);
         recipe.narration=data.narration;
         recipe.audioCues=data.audioCues;
       }

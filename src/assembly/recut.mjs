@@ -1,5 +1,5 @@
 import {picturePass} from './picture-pass.mjs';
-import {sendQuestions} from '../joins/crew-client.mjs';
+import {compareMovies,sendQuestions} from '../joins/crew-client.mjs';
 import {locateTrim} from '../content-clock.mjs';
 
 const room=document.querySelector('[data-rc-desk]');
@@ -16,10 +16,37 @@ for(const [i,item] of source.entries())item.dataset.placement=String(i+1);
 const trims=source.map(row=>({from:+row.dataset.start,to:+row.dataset.end}));
 const switchA=find('a'),switchB=find('b'),save=find('save'),title=find('title');
 const moves=[...room.querySelectorAll('[data-rc-option]')];
-const {aim,shot}=find('setup').elements;
-const initial=[aim,shot].map(el=>Array.from(el.options).find(o=>o.defaultSelected).value);
+const {aim,shot,fps}=find('setup').elements;
+const initial=[aim,shot,fps].map(el=>Array.from(el.options).find(o=>o.defaultSelected).value);
 const last=shot.options[shot.options.length-1];
 let order=original,alternate,dispose=picturePass(find('view')),pending=false;
+const print=find('print');
+const extra=save.elements.tracks;
+const compare=print&&compareMovies(print,print,{
+  query:'order',labels:['Original','Alternate'],
+  ready(){
+    const play=room.querySelector('[data-cs-play]');
+    if(play.textContent==='Pause')play.click();
+    find('pass').hidden=true;
+    find('print-start').hidden=true;
+  },
+  reset(){find('pass').hidden=false;find('print-start').hidden=false;}
+});
+if(find('return'))find('return').onclick=()=>{
+  compare();
+  switchB.focus();
+};
+function syncPair(){
+  if(!print)return;
+  compare?.();
+  print.hidden=save.hidden;
+  print.elements.choice.value=save.elements.choice.value;
+  print.elements.tracks.value=extra.value;
+  find('track-info').textContent=extra.value==='keep'?
+    'Both versions keep extra tracks at their original times. Check sync.':'Both versions use clip sound only.';
+}
+extra.onchange=syncPair;
+
 let named=false;
 title.oninput=()=>{named=!!title.value.trim();};
 
@@ -39,6 +66,7 @@ function show(next,reset=false){
   switchA.setAttribute('aria-pressed',String(base));
   switchB.setAttribute('aria-pressed',String(!base));
   save.hidden=base;
+  syncPair();
   dispose=picturePass(find('view'),at);
 }
 switchA.onclick=()=>show(original);
@@ -75,7 +103,7 @@ function changed(){
   if(lock&&last.selected)shot.selectedIndex=shot.options.length-2;
   last.disabled=lock;
   find('hold').hidden=!lock;
-  const dirty=aim.value!==initial[0]||shot.value!==initial[1];
+  const dirty=aim.value!==initial[0]||shot.value!==initial[1]||fps.value!==initial[2];
   find('remake').hidden=!dirty;
   find('orders').hidden=dirty;
   room.querySelector('#sequence-team').hidden=dirty;
@@ -93,7 +121,7 @@ find('setup').onchange=changed;
 changed();
 function freeze(value){
   pending=value;
-  for(const item of [aim,shot,title,...moves,find('create'),...save.querySelectorAll('select'),switchA,switchB])
+  for(const item of [aim,shot,fps,title,...moves,find('create'),...save.querySelectorAll('select'),switchA,switchB])
     item.disabled=value;
 }
 save.onsubmit=async event=>{
@@ -101,6 +129,7 @@ save.onsubmit=async event=>{
   if(pending||save.hidden||order===original)return;
   const body=new URLSearchParams(new FormData(save)),status=find('status');
   freeze(true);
+  if(print)print.inert=true;
   status.textContent='Saving the alternate…';
   try{
     const response=await fetch(save.action,{method:'POST',body,redirect:'error',headers:{Accept:'application/json'}});
@@ -110,8 +139,9 @@ save.onsubmit=async event=>{
   }catch(error){
     status.textContent=error instanceof TypeError||error instanceof SyntaxError?'Check the Studio connection, then try again.':error.message;
     freeze(false);
+    if(print)print.inert=false;
   }
 };
-aim.disabled=shot.disabled=false;
+aim.disabled=shot.disabled=fps.disabled=false;
 room.inert=false;
 window.addEventListener('pageshow',event=>{if(event.persisted&&pending)location.reload();});
