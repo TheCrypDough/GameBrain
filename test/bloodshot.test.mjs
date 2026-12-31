@@ -848,7 +848,13 @@ test('open B in Look Studio, keep a separate direction and prepare a private fiv
   await comparison.locator('summary').first().tap();
   await item('run').tap();
   await item('subject').tap();
-  assert.ok(await item('look').isDisabled());
+  await comparison.locator('[data-pair-look]:enabled').waitFor();
+  assert.ok(await item('motion').isDisabled());
+  const [untouched]=await Promise.all([page.waitForEvent('popup'),item('look').tap()]);
+  await untouched.getByText(/Original B on the left/).waitFor();
+  assert.equal(await untouched.locator('[data-name]').inputValue(),'Shot 2 · Palette study');
+  assert.equal(await untouched.locator('[data-grade=light]').inputValue(),'0');
+  await untouched.close();
   await item('light').fill('-10');await item('warmth').fill('5');
   await comparison.locator('[data-pair-view="100"]').tap();
   const pixel=el=>Array.from(el.getContext('2d').getImageData(945,431,1,1).data);
@@ -902,6 +908,95 @@ test('open B in Look Studio, keep a separate direction and prepare a private fiv
   assert.equal(plan.jobs.length,5);
   assert.equal(plan.brief,await brief.inputValue());
   assert.equal(store.looks.current(p).id,chosen.active.id);
+  assert.deepEqual(errors,[]);
+});
+
+test('saved colors move from Look Studio to B without adopting a version or exposing direction',
+  {skip:!previewSettings.executable||!ff||!chrome,timeout:110000},async t=>{
+  const {route,store,origin,accessKey,p,other,send,offer}=await cut(t,previewSettings.executable);
+  const looks=store.looks;
+  const save=(project,name,style='anime',action='save')=>looks.save(project,{action,source:null,
+    base:looks.view(project).base,look:{...startingLook(style),name,direction:'Private direction',avoid:'Private exclusions'}}).selected;
+  const hidden=save(other,'Other project');
+  const active=save(p,'Hand drawn','anime','adopt');
+  const old=save(p,'Cold glass');
+  for(let i=0;i<25;i++)save(p,'Study '+(i+1));
+  const path='/studio/projects/'+p+'/look';
+  const panel=await send(path+'?colors=latest');
+  assert.equal(panel.status,200);
+  const list=await panel.json();
+  assert.equal(list.rows.length,25);
+  assert.equal(list.active.id,active.id);
+  assert.doesNotMatch(JSON.stringify(list),/Private|Other project|direction|avoid|source|crew|world|team/);
+  assert.equal((await send(path+'?colors=0')).status,400);
+  const req={...await offer(),gradeFrame:'61',gradeVersion:old.id,first:'48',until:'96'};
+  for(const [data,status] of [[{gradeVersion:hidden.id},404],[{light:'0'},400],[{warmth:'5'},400],
+    [{gradeFrame:''},400],[{frameA:'3',frameB:'4'},400],[{saved:JSON.stringify(active)},400]])
+    assert.equal((await send(route,{...req,...data})).status,status);
+  const app=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:320,height:812},isMobile:true,hasTouch:true});
+  const errors=[],posts=[];
+  page.context().setDefaultTimeout(24000);
+  page.context().on('page',tab=>tab.on('pageerror',e=>errors.push(e.message)));
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  page.on('request',r=>{
+    if(r.method()==='POST')posts.push(Object.fromEntries(new URLSearchParams(r.postData())));
+    if(!r.url().startsWith(origin+'/')&&!r.url().startsWith('blob:'))errors.push('offsite');
+  });
+  await page.goto(origin+route+'?rate=24');
+  const desk=page.locator('[data-pair]'),q=k=>desk.locator('[data-pair-'+k+']');
+  await desk.locator('summary').first().tap();
+  await q('b').fill('61');
+  await q('run').tap();
+  await q('subject').tap();
+  await q('light').fill('-7');
+  await q('refresh').tap();
+  await q('older').tap();
+  await q('older').waitFor({state:'hidden'});
+  assert.equal(await q('grades').locator('option').count(),28);
+  await q('grades').selectOption(old.id);
+  assert.ok(await q('manual').isHidden());
+  assert.match(await q('treatment').textContent(),/Cold glass/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const [tab]=await Promise.all([page.waitForEvent('popup'),q('look').tap()]);
+  await tab.getByText(/Original B on the left/).waitFor();
+  assert.equal(tab.url(),origin+path+'/'+old.id);
+  assert.equal(await tab.locator('[data-name]').inputValue(),'Cold glass');
+  assert.equal(await tab.locator('[data-direction]').inputValue(),'Private direction');
+  await tab.locator('[data-name]').fill('Blue stone');
+  await tab.locator('[data-grade=warmth]').fill('-4');
+  await tab.locator('[data-save]').tap();
+  await tab.waitForURL(u=>u.pathname.startsWith(path+'/')&&!u.pathname.endsWith(old.id));
+  const v=looks.open(p,tab.url().split('/').at(-1));
+  assert.equal(v.source,old.id);
+  await tab.close();
+  await q('refresh').tap();
+  await q('grades').locator('option[value="'+v.id+'"]').waitFor({state:'attached'});
+  assert.equal(await q('grades').inputValue(),old.id);
+  await q('grades').selectOption(v.id);
+  assert.match(await q('treatment').textContent(),/Blue stone .*warmth -4/);
+  await q('motion').tap();
+  await q('length').selectOption('shot');
+  await q('render').tap();
+  await q('reserve').waitFor();
+  assert.match(await q('settings').innerText(),/Blue stone/i);
+  assert.deepEqual(posts.at(-1),{...req,gradeVersion:v.id,until:'120',audio:'include'});
+  await q('reserve').locator('summary').tap();
+  await q('pin').tap();
+  await q('asset').waitFor();
+  const [saved]=store.library.projectAssets(p);
+  const item=store.library.version(saved.id,saved.version_id);
+  assert.ok(item.label.includes('Look v'+v.version)&&item.credit.includes(v.id));
+  // Even a second version with identical colors needs its own review.
+  const another=looks.save(p,{action:'save',source:v.id,base:looks.view(p).base,look:v.look}).selected;
+  assert.equal((await send(route,{...posts.at(-1),gradeVersion:another.id})).status,409);
+  await q('back').tap();
+  await q('grades').selectOption('');
+  assert.ok(await q('manual').isVisible());
+  assert.equal(await q('light').inputValue(),'-7');
+  assert.equal(looks.current(p).id,active.id);
   assert.deepEqual(errors,[]);
 });
 

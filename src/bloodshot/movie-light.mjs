@@ -8,14 +8,16 @@ const whole=s=>typeof s==='string'&&/^(?:0|-?[1-9]\d{0,5})$/u.test(s);
 
 // Derive a placement from the saved picture track. A clip source can occur
 // several times. Never key the filter by a source name, path or media ID.
-export function movieCorrection(project,{gradeFrame,light,warmth},{first,until}){
+export function movieCorrection(project,{gradeFrame,light,warmth,gradeVersion,saved},{first,until}){
   const invalid=()=>new StudioError('Choose a light or warmth setting and a frame inside this preview.');
-  if(![gradeFrame,light,warmth].every(whole)||+gradeFrame<first||+gradeFrame>=until||!(+light||+warmth))
+  if(!whole(gradeFrame)||+gradeFrame<first||+gradeFrame>=until||
+     (gradeVersion!==undefined?saved?.id!==gradeVersion||light!==undefined||warmth!==undefined:
+       ![light,warmth].every(whole)||!(+light||+warmth)))
     throw invalid();
   const shot=project.clips.find(c=>c.track===0&&c.at<=+gradeFrame&&+gradeFrame<c.at+c.duration);
   if(!shot)throw invalid();
   let look;
-  try{look=shotLook(+light,+warmth);}catch{throw invalid();}
+  try{look=gradeVersion!==undefined?saved:shotLook(+light,+warmth);}catch{throw invalid();}
   return {look,start:Math.max(first,shot.at)-first,end:Math.min(until,shot.at+shot.duration)-first};
 }
 

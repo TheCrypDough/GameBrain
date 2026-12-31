@@ -1,3 +1,4 @@
+import {savedColors} from './saved-colors.mjs';
 import {offerLight} from '../look/light-channel.mjs';
 import {colorCube} from '../look/grade.mjs';
 import {matchLight,paintTrial,shotLook} from './shot-color.mjs';
@@ -10,7 +11,10 @@ export function lightDesk(get,refresh,setReel){
   const canvas=document.createElement('canvas');
   const pen=canvas.getContext('2d',{willReadFrequently:true});
   let source,target,image,look,patch,number,bypass=false,clipped=0;
+  let version=null;
+  const colors=savedColors(get,value=>{version=value;repaint();});
   function clear(){
+    version=null;colors.reset();
     source=target=image=look=patch=null;
     canvas.width=canvas.height=1;
     light.value=warmth.value='0';
@@ -31,8 +35,9 @@ export function lightDesk(get,refresh,setReel){
     original.disabled=reset.disabled=!look;
     original.setAttribute('aria-pressed',String(bypass));
     save.disabled=!visible;
-    setReel(visible?look.grade:null);
-    send.offer(image,number,visible?look.grade:null);
+    setReel(visible?look.grade:null,version);
+    const settings=box.open&&!bypass?(look?.grade??{light:0,warmth:0}):null;
+    send.offer(image,number,settings,version?.id);
     get('caution').textContent=!visible?'':clipped>=.005?
       Math.round(clipped*100)+'% of pixels hit a new color limit. Check shadows and highlights.':'';
     get('subject').textContent=(visible?'Preview on B':'Adjust B')+' · Shot '+number;
@@ -42,7 +47,7 @@ export function lightDesk(get,refresh,setReel){
     if(!image)return;
     const l=light.valueAsNumber,w=warmth.valueAsNumber;
     bypass=false;
-    look=l||w?shotLook(l,w):null;
+    look=version??(l||w?shotLook(l,w):null);
     if(look){
       if(!source){
         const {width,height}=image;
@@ -66,14 +71,15 @@ export function lightDesk(get,refresh,setReel){
   light.oninput=warmth.oninput=repaint;
   match.onclick=()=>{if(patch){light.value=patch.light;repaint();}};
   original.onclick=()=>{bypass=!bypass;refresh();};
-  reset.onclick=()=>{light.value=warmth.value='0';repaint();light.focus({preventScroll:true});};
+  reset.onclick=()=>{version=null;colors.reset();light.value=warmth.value='0';repaint();light.focus({preventScroll:true});};
   box.ontoggle=()=>{if(image)refresh();};
   save.onclick=()=>{
     if(save.disabled||!box.open||bypass||!look)return;
     const bytes=new Blob([colorCube(look)],{type:'application/octet-stream'});
     const link=document.createElement('a');
     link.href=URL.createObjectURL(bytes);
-    link.download='shot-'+number+'_light'+signed(look.grade.light)+'_warmth'+signed(look.grade.warmth)+'.cube';
+    link.download='shot-'+number+(version?'_look-v'+version.version:
+      '_light'+signed(look.grade.light)+'_warmth'+signed(look.grade.warmth))+'.cube';
     link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),30000);
   };

@@ -28,11 +28,11 @@ export function pictureDesk(desk,shots,playhead){
     graded=trial.state();
     if(graded&&wipe.value==='0')wipe.value='50';
     draw();choose(selected);
-  },grade=>{
+  },(grade,version)=>{
     if(!grade)return reel.update(null);
     const frame=result.frames[1],number=shot(frame);
     const {start,length}=shots[number-1].dataset;
-    reel.update({number,frame,light:grade.light,warmth:grade.warmth,at:Number(start),length:Number(length),fps,total});
+    reel.update({number,frame,version,light:grade.light,warmth:grade.warmth,at:Number(start),length:Number(length),fps,total});
   });
   const pair=()=>[a.valueAsNumber,b.valueAsNumber];
   function reset(){

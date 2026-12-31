@@ -13,6 +13,11 @@ export async function serveLook([,p,version,entry,before],tools){
     const id=artDirection.save(store.workflows,p,fields);
     return reply(response,{id},201);
   }
+  if(query.size===1&&query.has('colors')&&request.method==='GET'&&!version&&!entry&&!before){
+    const cursor=query.get('colors');
+    if(cursor!=='latest'&&!/^[1-9]\d{0,15}$/u.test(cursor))throw new StudioError('Check the saved look list.');
+    return reply(response,book.colors(p,cursor==='latest'?null:Number(cursor)));
+  }
   const from=query.get('from');
   const fresh=query.get('draft')==='1'&&!version;
   if(query.size&&(!from&&!fresh||query.size!==1||entry||before||request.method!=='GET'))

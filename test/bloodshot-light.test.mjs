@@ -20,7 +20,10 @@ test('a fresh look samples the adjusted palette and exactly reproduces one light
   assert.deepEqual(look.palette,frameColors({data:expected}).scene);
   assert.deepEqual(gradePixels(source,5,1,look),expected);
   assert.equal(colorCube(look),colorCube(shotLook(-11,7)));
-  for(const patch of [{number:0},{number:1.5},{light:27},{warmth:-21},{light:0,warmth:0}]){
+  const original=stillDirection(source,{light:0,warmth:0,number:2});
+  assert.equal(original.name,'Shot 2 · Palette study');
+  assert.deepEqual(gradePixels(source,5,1,original),source);
+  for(const patch of [{number:0},{number:1.5},{light:27},{warmth:-21},{light:0,warmth:null}]){
     assert.throws(()=>stillDirection(source,{...trial,...patch}));
   }
 });
