@@ -50,7 +50,13 @@ export function previewPanel(frames,fps,sound=false){
           <button type="button" class="quiet" data-watch-action hidden>Make this frame playable</button>
         </div>
         <p data-watch-action-note></p>
-        <a data-watch-json>Save timing and markers</a>
+        <div class="bs-sound-row">
+          <a data-watch-json>Save timing and markers</a>
+          <button type="button" class="quiet" data-watch-package disabled>Prepare timing project</button>
+          <a data-watch-save-pack hidden>Download timing ZIP</a>
+        </div>
+        <div role="status" data-watch-pack-note></div>
+        <p>The ZIP includes this private MP4 and mix, Bloodshot markers, a Blender script and a Godot light.</p>
         <p>Save before changing the mix or range. The JSON holds levels and markers in frames. The MP4 and project stay unchanged.</p>
       </section>
     </div>

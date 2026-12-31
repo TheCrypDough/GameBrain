@@ -1,3 +1,4 @@
+import {timingDownload} from './timing-download.mjs';
 import {cueChoice} from './cue-choice.mjs';
 import {pictureFrame} from './follow-window.mjs';
 import {cueKinds,findRises,readEnvelope,timingSheet} from './pulse.mjs';
@@ -31,9 +32,11 @@ export function cueDesk(get,video,fps,goToFrame,form){
   const choice=cueChoice(get,form,video);
   const map=get('map'),save=get('json'),scrub=get('scrub'),curve=get('curve');
   const kind=get('kind'),message=get('message'),marks=new Map();
+  const bundle=timingDownload(get,video,()=>timingSheet(levels,{start,fps},marks));
   const max=24;
   let levels,rises,start,here,url,tick,replay;
   function clear(){
+    bundle.load(null);
     choice.clear();
     cancelAnimationFrame(tick);
     replay=null;
@@ -87,6 +90,7 @@ export function cueDesk(get,video,fps,goToFrame,form){
   }
   function refresh(){
     if(url)URL.revokeObjectURL(url);
+    bundle.clear();
     const sheet=timingSheet(levels,{start,fps},marks);
     save.href=url=URL.createObjectURL(new Blob([JSON.stringify(sheet)],{type:'application/json'}));
     save.download='sound-cues-f'+start+'-f'+(sheet.until-1)+'.json';
@@ -146,6 +150,7 @@ export function cueDesk(get,video,fps,goToFrame,form){
         'The sound curve is unavailable. You can still play the preview.';
       return;
     }
+    bundle.load(movie);
     choice.load(headers.get('X-GameBrain-Action'),{first:start,frames:levels.length,fps},movie,body);
     rises=findRises(levels,fps);
     map.hidden=false;
