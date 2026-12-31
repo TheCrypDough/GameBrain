@@ -168,9 +168,10 @@ func acting(rig: Dictionary, state, lead: bool) -> void:
     node.rotation.y = yaw
     node.position = Vector3(point.x, 0, point.y) if lead else Vector3(data.x, 0, 0)
     var motion: String = state.motion if lead else state.guest
+    var controls: bool = data.clips[motion].has("action")
     var duration := float(data.clips[motion].seconds)
     var seconds: float = duration * state.phase if lead else state.guest_time
-    if data.external:
+    if data.external and not controls:
         motion = data.motion
         duration = data.duration
         seconds = (state.frame + floorf(fps * state.time)) / fps
@@ -183,6 +184,8 @@ func acting(rig: Dictionary, state, lead: bool) -> void:
             seconds = fposmod(seconds - duration, data.clips.still.seconds)
         if scene.step > 1:
             seconds = floorf(seconds * fps / scene.step) * scene.step / fps
+    if controls:
+        motion = "Take" + str(int(data.clips[motion].action))
     sample_clip(rig, motion, seconds)
     var speaks: bool = state.mode == "talk" and (state.cue == "choice") == lead
     speak(rig, scene.speaking.get(state.cue, []) if speaks else [], int(state.cue_time * fps))

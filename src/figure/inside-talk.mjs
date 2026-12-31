@@ -16,12 +16,12 @@ export function readTalk(data,pair,exact,text){
 
 // Run the same dialogue as an outdoor visit. Allow only the actions shown
 // to this player. A promise alone cannot open the selected ending.
-export function meetPartner(talk,slot,figure,x,avatar){
-  const actor={slot,figure,x,z:0,avatar,yaw:0,motion:'still',phase:0,time:0};
+export function meetPartner(talk,slot,figure,x,avatar,controls){
+  const actor={slot,figure,x,z:0,avatar,controls,yaw:0,motion:'still',phase:0,time:0};
   const react=motion=>{
     actor.motion=motion;
     actor.phase=0;
-    actor.seconds=timing({...figure,motion}).seconds;
+    actor.seconds=controls?.[motion].seconds??timing({...figure,motion}).seconds;
   };
   react('still');
   const visit=conversation({graph:dialogueFor(talk),after:'still'},react);

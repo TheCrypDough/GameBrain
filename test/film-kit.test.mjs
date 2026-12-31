@@ -17,6 +17,10 @@ import {voiceFor} from '../src/figure/stage-voice.mjs';
 import {newBeat} from '../src/figure/stage-acting.mjs';
 import {waveBlob} from '../src/voice-wave.js';
 import {defaultFigure} from '../src/figure/recipe.mjs';
+import {previewSettings} from './fixtures/bloodshot.mjs';
+import {motionTools} from '../src/bloodshot/direct.mjs';
+import {wave} from '../src/bloodshot/pose-take.mjs';
+import {createLibraryFiles} from '../src/library-files.mjs';
 import {renderGlb} from '../src/cast/glb-worker.mjs';
 import {encodePng} from '../src/png.mjs';
 import {unpackFilm} from '../src/figure/film-media.mjs';
@@ -48,7 +52,7 @@ async function unpack(response,hidden,dir){
   return {film:JSON.parse(files.get('godot/film.json')),files};
 }
 
-async function engine(dir){
+async function engine(dir,script='playable-film.gd'){
   const home=join(dir,'godot');
   async function invoke(...args){
     const {stdout,stderr}=await promisify(execFile)(godot,['--headless','--path',home,...args],
@@ -57,9 +61,63 @@ async function engine(dir){
     return stdout;
   }
   await invoke('--import');
-  await writeFile(join(home,'Check.gd'),await readFile(new URL('fixtures/playable-film.gd',import.meta.url)));
+  await writeFile(join(home,'Check.gd'),await readFile(new URL('fixtures/'+script,import.meta.url)));
   assert.match(await invoke('--script','Check.gd','--quit-after','950'),/Both paths played/u);
 }
+
+test('a captured player keeps movement through the cut in signed-in, offline and Godot editions',
+  {skip:!previewSettings.executable,timeout:100000},async t=>{
+  const {s,p,base,send,tmp,cookie,builds}=await stageHost(t,tmp=>motionTools({...previewSettings,
+    scratchRoot:join(tmp,'scratch'),libraryFiles:createLibraryFiles({storageDirectory:join(tmp,'library')})}));
+  const {origin}=new URL(base);
+  const post=(path,fields)=>fetch(base+path,{method:'POST',headers:{origin,cookie},redirect:'manual',
+    body:new URLSearchParams(fields)});
+  const capture='/content/motion/perform';
+  const fields={take:JSON.stringify(wave()),style:'steady'};
+  const fit=await(await post(capture,fields)).json();
+  const {versionId:performance}=await(await post(capture,{...fields,keep:fit.digest,title:'Secret signal'})).json();
+  const pin='/actors/practice/game/film';
+  assert.equal((await post(pin,{performance,moves:'maybe'})).status,400);
+  const single=await post(pin,{performance});
+  const result=await post(pin,{performance,moves:'six'});
+  assert.equal(result.status,303);
+  const version=r=>new URL(r.headers.get('location'),origin).searchParams.get('gesture');
+  const player=version(result);
+  assert.notEqual(version(single),player);
+  assert.equal(s.filmStage.hasControls(p,version(single)),false);
+  assert.equal(s.filmStage.hasControls(p,player),true);
+  assert.equal(version(await post(pin,{performance,moves:'six'})),player);
+  assert.equal(s.library.projectAssets(p).length,3);
+  const config=html=>JSON.parse(html.match(/data-film-stage="([^"]+)"/u)[1].replaceAll('&quot;','"'));
+  const page=await(await send(origin+result.headers.get('location'))).text();
+  assert.ok(page.includes('value="'+player+'" data-player-clips'));
+  const {plan}=config(page);
+  assert.equal(plan.a.avatar.motion,5);
+  assert.deepEqual(plan.shots,[{...shot('stage',72),size:'room'}]);
+  const {take,id}=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:null,plan});
+  const url=base+'/actors/'+take+'/stage/'+id+'/inside';
+  s.library.unpin(p,performance);
+  const edit=await(await send(url)).text();
+  assert.match(edit,/&quot;controls&quot;/u);
+  const request={request:randomUUID(),label:'Private sequence',settings:firstPlay(plan)};
+  assert.equal((await send(url,request)).status,400);
+  const revision=await send(url,{...request,include:true});
+  assert.equal(revision.status,201,revision.ok?'':await revision.text());
+  const saved=(await revision.json()).id;
+  const file=join(builds,s.revisionWebBuild(p,saved).build.id,'index.html');
+  const data=await readFile(file);
+  const hidden=[take,id,p,player,performance,'Secret signal','Private sequence','gamebrainStride'];
+  for(const item of hidden)assert.ok(!data.includes(Buffer.from(item)));
+  const {film}=await unpack(await send(url+'?godot='+saved),hidden,tmp);
+  const actor=film.scenes[0].cast[0];
+  assert.equal(actor.motion,'Take5');
+  assert.deepEqual(actor.clips.greet,{action:5,seconds:3});
+  assert.ok(actor.clips.walk.stride>0&&actor.clips.walk.stride<2);
+  assert.equal(actor.clips.walk.action,2);
+  assert.equal(actor.clips.guard.action,6);
+  await t.test('Godot walks after watching and after skipping, then plays each reaction',
+    {skip:!godot},()=>engine(tmp,'gesture-film.gd'));
+});
 
 test('a saved scene and film produce editable, private Godot projects with voiced visits and reversible branches',
   {skip:!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:120000},async t=>{

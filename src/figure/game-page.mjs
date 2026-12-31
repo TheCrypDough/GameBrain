@@ -82,8 +82,10 @@ export function actorGameContent(view,e){
             </div></details>
             ${canFilm?`<form method="post" action="${back}/game/film">
               <input type="hidden" name="performance" value="${e(selected.version_id)}">
+              <label class="ag-include"><input type="checkbox" name="moves" value="six" data-include-moves>
+                <span>Include all six moves for a playable film</span></label>
               <button class="action" data-film-gesture>Pin &amp; film this actor</button>
-              <small>Save this actor and the active move as one animated model. Film Stage opens a new shot.</small>
+              <small data-game-keep>Save only the gesture on this actor. Film Stage opens a new shot.</small>
             </form>`:''}
             <p>The GLB and kit include this gesture as <code>greet</code>. Your saved actor and full-body take stay unchanged.</p>`:''}
           <a href="${capture}">Capture a new move</a>

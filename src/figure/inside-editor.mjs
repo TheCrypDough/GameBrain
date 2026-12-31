@@ -5,7 +5,7 @@ import {characterLines} from './inside-cast.mjs';
 import {spokenFields,viewpointNotes,showViewpoint} from './inside-talk.mjs';
 import {insideTeam} from './inside-team.mjs';
 import {keepWork} from './inside-drafts.mjs';
-import {readPlay,readRehearsal,firstPlay,sides,displayClock,reactions} from './inside-rules.mjs';
+import {readPlay,readRehearsal,firstPlay,sides,displayClock,reactions,fixedMotion} from './inside-rules.mjs';
 import {recordings} from './stage-cues.mjs';
 import {analyze,voiceMix} from './stage-voice.mjs';
 import {loadPicture,playPicture} from './inside-player.mjs';
@@ -69,7 +69,7 @@ function read(){
 
 // Only suggest a literal action match. Irony and ambiguous choices can
 // be deliberate, so a note never changes a gesture without a click.
-function checkDirection(settings,custom){
+function checkDirection(settings,custom,labels){
   const notes=el('notes');
   notes.replaceChildren();
   function hint(text,side,gesture){
@@ -79,7 +79,7 @@ function checkDirection(settings,custom){
     if(!side)return;
     const accept=document.createElement('button');
     accept.type='button';
-    accept.textContent='Try '+reactions[gesture]+' on the '+side;
+    accept.textContent='Try '+labels[gesture]+' on the '+side;
     accept.onclick=()=>{
       const control=field(side,'gesture');
       control.value=gesture;
@@ -100,9 +100,9 @@ function checkDirection(settings,custom){
     if(!custom)for(const side of sides){
       const {label,gesture}=settings[side];
       const verb=label.split(/\s/u,1)[0].toLowerCase();
-      const literal=Object.keys(reactions).find(key=>reactions[key].toLowerCase()===verb);
+      const literal=Object.keys(labels).find(key=>labels[key].toLowerCase()===verb);
       if(literal&&literal!==gesture)
-        hint('“'+label+'” currently plays '+reactions[gesture]+'. Is that contrast intentional?',side,literal);
+        hint('“'+label+'” currently plays '+labels[gesture]+'. Is that contrast intentional?',side,literal);
     }
     if(settings.left.reply.toLowerCase()===settings.right.reply.toLowerCase())
       hint('Both endings say the same thing. Could a different consequence make the choice clearer?');
@@ -125,16 +125,22 @@ function refresh(){
     el('example').hidden=Object.keys(spokenFields).some(k=>story(k).value);
   }
   casting.sync();
-  const custom=!!plan[edit('slot').value].avatar;
+  const avatar=plan[edit('slot').value].avatar;
+  const custom=fixedMotion(avatar);
+  const labels=avatar?.controls?{...reactions,greet:'Captured gesture'}:reactions;
+  el('moves').hidden=!avatar?.controls;
   el('animated').hidden=!custom;
   for(const side of sides){
-    field(side,'gesture').disabled=custom;
+    const select=field(side,'gesture');
+    select.disabled=custom;
+    const greet=select.querySelector('option[value="greet"]');
+    if(greet.textContent!==labels.greet)greet.textContent=labels.greet;
     field(side,'last').disabled=field(side,'first').value==='-1';
   }
   let next;
   try{next=read();el('info').textContent='';}
   catch(e){el('info').textContent=e.message;}
-  checkDirection(next,custom);
+  checkDirection(next,custom,labels);
   booth.sync(next);
   valid=!!next;
   if(!valid)player?.pause();

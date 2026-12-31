@@ -110,3 +110,5 @@
 .ag .ag-gesture a{display:flex;align-items:center;min-height:38px}
 .ag .ag-gesture form + p,.ag .ag-gesture form[method=post] {margin-top:.8rem}
 .ag .ag-gesture [data-film-gesture]{margin:0}
+.ag .ag-gesture .ag-include{display:flex;gap:.6rem;align-items:center;min-height:44px;cursor:pointer;margin-bottom:.5rem}
+.ag .ag-gesture .ag-include input{flex:none;width:20px;height:20px;accent-color:var(--accent);margin:0}

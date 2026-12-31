@@ -942,11 +942,11 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       return write(()=>{
         project(projectId);
         const tool='GameBrain · Gesture transfer';
-        const title=take.name+' · Gesture';
+        const title=take.name+(snapshot.filename==='gesture-player.glb'?' · Playable gesture':' · Gesture');
         const label=(take.id==='practice'?'':'v'+take.version+' · ')+frames+'f · 24 fps';
         const credit='Motion from '+source.title+' · '+(source.credit==='GameBrain · Practice wave'?'Practice wave':'Local study');
-        const previous=db.prepare(`${pinnedAssets} AND v.tool=? AND v.filename='gesture.glb'
-          AND v.sha256=? AND v.label=? AND a.title=? AND v.credit=? LIMIT 1`).get(projectId,tool,snapshot.sha256,label,title,credit);
+        const previous=db.prepare(`${pinnedAssets} AND v.tool=? AND v.filename=?
+          AND v.sha256=? AND v.label=? AND a.title=? AND v.credit=? LIMIT 1`).get(projectId,tool,snapshot.filename,snapshot.sha256,label,title,credit);
         if(previous)return {assetId:previous.asset_id,versionId:previous.version_id};
         const saved=saveVersion(null,{title,label,tool,credit,
           rights:'Review consent for the performance and the character design before distributing.'},snapshot);
@@ -956,7 +956,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     },
     gestureModel(projectId,id){
       const item=db.prepare(`${pinnedAssets} AND v.tool='GameBrain · Gesture transfer'
-        AND v.filename='gesture.glb' AND v.id=?`).get(projectId,id);
+        AND v.filename IN ('gesture.glb','gesture-player.glb') AND v.id=?`).get(projectId,id);
       if(!item)throw new StudioError('Open a game gesture pinned to this project.',409);
       return item;
     },

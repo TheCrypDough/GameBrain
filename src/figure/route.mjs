@@ -31,16 +31,17 @@ async function download(response,take,check,format,gesture){
   });
 }
 
-async function filmGesture(store,p,take,{model,gesture},libraryFiles,current){
+async function filmGesture(store,p,take,{model,gesture},libraryFiles,current,playable){
   return exclusive(async()=>{
     const figure={...take.data,motion:'greet',travel:false,name:'Performer'};
-    const bytes=await renderGlb({figure,gesture});
+    const bytes=await renderGlb({figure,gesture,game:playable,controller:playable});
     current();
     // Verify the same import path the Film Stage monitor will use.
-    const {count,firstSeconds}=await stageModel(bytes);
-    if(count!==1||Math.round(firstSeconds*24)!==gesture.frames)
+    const {count,firstSeconds,controller}=await stageModel(bytes,playable);
+    const seconds=controller?.greet.seconds??firstSeconds;
+    if(count!==(playable?6:1)||Math.round(seconds*24)!==gesture.frames)
       throw new StudioError('Could not match this gesture to the Film Stage clock.',409);
-    const [pin]=await libraryFiles.retainGeneratedSet([{filename:'gesture.glb',bytes}],([file])=>{
+    const [pin]=await libraryFiles.retainGeneratedSet([{filename:playable?'gesture-player.glb':'gesture.glb',bytes}],([file])=>{
       current();
       return [store.library.keepGesture(p,take,model,gesture.frames,file)];
     });
@@ -55,7 +56,9 @@ export async function serveGame([,p,id,model],{request,response,store,query,page
   const project=store.project(p),practice=id==='practice';
   const take=practice?{id,name:'Practice actor',created_at:'2000-01-01T00:00:00Z',data:{...defaultFigure,body:'study',motion:'still'}}:
     store.actors.open(p,id);
-  const version=film?(await formData(request,256,['performance'])).performance:query.get('performance');
+  const selection=film?await formData(request,256,['performance'],['moves']):null;
+  if(selection?.moves!==undefined&&selection.moves!=='six')throw new StudioError('Choose the gesture or all six moves.');
+  const version=film?selection.performance:query.get('performance');
   const current=()=>{
     check();
     if(version)store.library.performanceModel(p,version);
@@ -63,7 +66,7 @@ export async function serveGame([,p,id,model],{request,response,store,query,page
   const capture=version?await capturedGesture(store,p,version,libraryFiles,current):null;
   if(film){
     if(!capture||!libraryFiles.retainGeneratedSet)throw new StudioError('Pin a performance to this project first.',409);
-    const pin=await filmGesture(store,p,take,capture,libraryFiles,current);
+    const pin=await filmGesture(store,p,take,capture,libraryFiles,current,selection.moves==='six');
     return redirect(response,'/studio/projects/'+p+'/film-stage?gesture='+pin.versionId);
   }
   if(model)return download(response,take,current,model,capture?.gesture);

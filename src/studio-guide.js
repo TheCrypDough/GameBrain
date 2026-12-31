@@ -68,6 +68,7 @@
   if (playable) {
     add(pages.cut, [
       ['Decide when to give control', 'Stop after the viewer understands the problem. Choose the last frame before someone acts. Too early, and the choice has no context. Too late, and it has already been made.', '[data-edit=at]'],
+      ['Play the move you recorded', 'Choose Captured gesture for one response. Compare it with Guard or Jump on the other mark. Try the opening once, then skip it.', '[data-ip-moves]:not([hidden])'],
       ['Choose the playable actor', 'Pick who will move. The other actor can remember a conversation. Swapping them can hold earlier voice takes out of playback.', '[data-edit=slot]'],
       ['Write for a player who skips', 'Ask one clear question. Name the cost of waiting or acting. Try it without the opening and check whether the choice still makes sense.', '[data-edit=question]'],
       ['Play two different consequences', 'Give each mark a verb. Show the result in an ending or cut to the first and last shots of a reaction. Test both paths from the same frame.', '[data-ip-side=left] [data-field=label]'],
@@ -350,6 +351,7 @@
     ...(find('[data-gesture-menu]') ? [
       ['Choose a signature move', 'Try a pinned performance on this actor. The torso, head and arms follow the capture. Choose Original wave to switch back.', '[data-gesture-menu]'],
       ['Perform it in play', 'Press E or tap Gesture to start the captured move. Press again to stop. The kit will include the move you see here.', '[data-gesture] [data-game-act="greet"]'],
+      ['Give the player control', 'Include all six moves before pinning to let this character walk and react. Leave it off to save just the current gesture.', '[data-include-moves]'],
       ['Direct this actor', 'Pin the current look and move together. Film Stage holds the whole gesture in one shot. Keep the hand in frame before cutting closer.', '[data-film-gesture]']
     ] : []),
     ['Choose a view', 'Try Side view for a platformer. Switch to Overhead to see more of the course. Each view starts a fresh run.', '[data-game-modes]'],

@@ -32,8 +32,12 @@ export function filmStage(db,write,actors,library,looks,images,voiceArticulation
   const eligible=`FROM project_library_version b JOIN library_version v ON v.id=b.version_id
     JOIN library_asset a ON a.id=v.asset_id WHERE b.project_id=? AND a.kind='model'
     AND lower(v.filename) LIKE '%.glb' AND v.size BETWEEN 1 AND ?`;
+  const gameModel="v.filename='gesture-player.glb' AND v.tool='GameBrain · Gesture transfer'";
   function models(p){
-    return db.prepare(`SELECT v.id,a.title,v.label ${eligible} ORDER BY a.title,v.label,v.id`).all(p,maxStageModel);
+    return db.prepare(`SELECT v.id,a.title,v.label,(${gameModel}) AS playable ${eligible} ORDER BY a.title,v.label,v.id`).all(p,maxStageModel);
+  }
+  function hasControls(p,id){
+    return !!(uuid(id)&&db.prepare(`SELECT 1 ${eligible} AND v.id=? AND ${gameModel}`).get(p,maxStageModel,id));
   }
   function model(p,id){
     const item=uuid(id)&&db.prepare(`SELECT v.id,v.size,v.sha256 ${eligible} AND v.id=?`).get(p,maxStageModel,id);
@@ -229,5 +233,5 @@ export function filmStage(db,write,actors,library,looks,images,voiceArticulation
     return {history,sources};
   }
   return {rehearsals:rehearsals(db,write),articulation,setupFor,matched,fromBoard:(p,key)=>boardSetup(db,p,key),boardFor:(p,id)=>stagedBoard(db,p,id),
-    stagesFor:(p,id)=>boardStages(db,p,id),films,filmRequest,built,interactive,open,history,performer,models,model,voices,voice,standIn,firstScene,save,find,keep};
+    stagesFor:(p,id)=>boardStages(db,p,id),films,filmRequest,built,interactive,open,history,performer,models,model,hasControls,voices,voice,standIn,firstScene,save,find,keep};
 }
