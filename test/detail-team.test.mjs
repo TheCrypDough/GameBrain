@@ -33,7 +33,7 @@ const privateText=/Unsent name|Hidden door|Secret ending|Vault label|Private boo
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 const ff=process.env.GAMEBRAIN_TEST_FFMPEG==='1';
 
-async function room(t,{movie=false,live}={}){
+async function room(t,{movie=false,live,cue=false}={}){
   const dir=await mkdtemp(join(tmpdir(),'gb-playable-writing-'));
   const libraryFiles=createLibraryFiles({storageDirectory:join(dir,'library')});
   const host={},packets=[];
@@ -60,6 +60,7 @@ async function room(t,{movie=false,live}={}){
     agentIds:[studioLead.id,specialistConsultant.id]});
   const file=join(dir,'private-roll.mp4');
   if(movie)await promisify(execFile)('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=320x180:rate=24:duration=2',
+    ...(cue?['-f','lavfi','-i','anoisesrc=d=0.1:amplitude=0.08','-af','adelay=417:all=1,apad=whole_dur=2','-c:a','aac']:[]),
     '-c:v','libx264','-threads','1',file]);
   const bytes=movie?await readFile(file):Buffer.from('Storage fixture');
   const points=Array.from({length:48},(_,i)=>i<5?null:{x:22+i*4,y:112,confidence:.97});
@@ -67,6 +68,14 @@ async function room(t,{movie=false,live}={}){
   const track={digest:createHash('sha256').update(bytes).digest('hex'),proof:uuid(),movie:bytes.toString('base64'),
     width:320,height:180,fps:24,frames:48,first:8,mark:10,roi:[10,20,40,40],points};
   const draft={title:'Vault label',proof:track.proof,path:points.map(()=>false),copy};
+  if(cue){
+    source.cue=track.mark=20;
+    source.sound='mix';
+    track.points.fill(null);
+    track.cueReading={from:8,to:38,rise:10};
+    draft.span=[12,35];
+    draft.path=points.map((_,i)=>i<12||i>35?null:[120,85,i===12||i===35?'pin':'bridge']);
+  }
   const {id}=await library.playable.start(libraryFiles,p,source,track,JSON.stringify(draft),()=>{});
   const root=base.replace('/story-lab',''),url=root+'/content/details/'+id;
   const work=studioWorkReview(store,p,'detail.'+id);
@@ -74,7 +83,7 @@ async function room(t,{movie=false,live}={}){
     const original=missions.details(p,turn);
     assert.equal(original.state,'draft');
     missions.authorize(p,turn,'mission',original.reviewKey);
-    for(let i=0;i<18&&await worker.tick();i++)await runner.stop();
+    for(let i=0;i<26&&await worker.tick();i++)await runner.stop();
     const {tasks}=missions.details(p,turn);
     assert.deepEqual(tasks.map(r=>r.run_state),Array(count).fill('completed'),tasks.map(r=>r.last_error).join(' '));
   }
@@ -325,5 +334,103 @@ test('a camera crew can propose a framing from measurements and the filmmaker ca
   await l('apply').tap();
   await cam('trial').waitFor();
   await fit();
+  assert.deepEqual(errors,[]);
+});
+
+test('all eight specialists can work together while only the selected writers see the lines',async t=>{
+  const {work,p,url,send,scope,runner,store,accept,packets}=await room(t,{cue:true});
+  const question=lockedQuestion(copy,work.direction,'ferry, brother');
+  const turn=store.missions.draftCanvasQuestion(p,{kind:'direct',scopeId:scope,requestId:uuid(),roleIds:work.crew,
+    studioWork:work.subject,reviewDraft:work,question},(task,input)=>runner.validateTask(task,input));
+  await accept(turn,8);
+  const {post}=await (await send(url+'/crew?discussion=mission.'+turn)).json();
+  assert.equal(post.replies.filter(r=>r.copy).length,3);
+  assert.equal(post.replies.filter(r=>r.listen).length,3);
+  assert.equal(packets.filter(m=>m.includes('ferry')).length,3);
+  assert.ok(packets.every(m=>!privateText.test(m)));
+});
+
+test('a sound and play crew can compare a cue on a phone and keep a different timing',
+  {skip:!ff||!chrome,timeout:220000},async t=>{
+  const {p,id,store,work,url,origin,accessKey,packets,accept}=await room(t,{movie:true,cue:true,live});
+  assert.equal(work.crew.length,8);
+  const roles=['supervising-sound-editor','audio-mixer','sound-effects-designer'];
+  for(const role of roles){
+    const check=reviewPart(work,work.direction,role);
+    assert.ok(check.playable.listening&&!check.playable.words&&!JSON.stringify(check).includes('ferry'));
+  }
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:740},hasTouch:true,isMobile:true});
+  page.setDefaultTimeout(10500);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const l=k=>page.locator('[data-line-'+k+']'),edit=k=>page.locator('[data-dt-'+k+']');
+  const dot=k=>l('test').locator('[data-dot-'+k+']');
+  const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+url);
+  await edit('title').waitFor();
+  await edit('missed').fill('Unsent name');
+  await l('team').locator(':scope > summary').tap();
+  await l('invite').locator('summary').first().tap();
+  const selected=()=>page.locator('[data-line-seat]:checked').count();
+  assert.equal(await selected(),5);
+  await l('preset').last().tap();
+  assert.equal(await selected(),8);
+  await l('words').check();
+  await l('preset').first().tap();
+  assert.equal(await selected(),5);
+  assert.ok(await l('words').isDisabled()&&!await l('words').isChecked());
+  await fit();
+  await l('send').tap();
+  const link=l('sent').locator('a');
+  await link.waitFor();
+  const mission=(await link.getAttribute('href')).split('/').at(-1);
+  assert.equal(packets.length,0);
+  await accept(mission,5);
+  assert.ok(packets.length>=5&&packets.every(p=>!privateText.test(p)&&!p.includes('ferry')&&!p.includes('Unsent name')));
+  await l('invite').locator('summary').first().tap();
+  await l('update').tap();
+  await l('card').waitFor();
+  const {post}=await (await page.request.get(origin+url+'/crew')).json();
+  const replies=post.replies.filter(r=>r.listen);
+  if(live)console.log(replies.map(r=>[r.author,r.body]));
+  assert.equal(replies.length,3);
+  await fit();
+  for(const reply of replies){
+    await l('people').getByText(reply.author,{exact:true}).tap();
+    await l('b').tap();
+    assert.equal(await dot('movie').evaluate(v=>v.muted),!!reply.listen.muted);
+    await dot('pass').tap();
+    assert.equal(await dot('notice').innerText(),copy.missed);
+    await l('a').tap();
+    assert.ok(!await dot('movie').evaluate(v=>v.muted));
+    await fit();
+  }
+  const adjustable=replies.find(r=>r.listen.range);
+  if(!live)assert.deepEqual(adjustable.listen.range,[10,35]);
+  if(adjustable){
+    await l('people').getByText(adjustable.author,{exact:true}).tap();
+    const [a,b]=adjustable.listen.range;
+    await l('b').tap();
+    await dot('time').evaluate((s,i)=>{s.value=i;s.dispatchEvent(new Event('input'));},a);
+    assert.match(await dot('time').getAttribute('aria-valuetext'),/Detail available/u);
+    await l('stage').tap();
+    assert.ok((await edit('duration').textContent()).startsWith('f'+(a+8)+'–'+(b+8)));
+    await l('stage').tap();
+    assert.match(await l('staged').textContent(),/already changed/u);
+    await edit('undo').tap();
+    assert.match(await edit('duration').textContent(),/^f20–43/u);
+    await l('stage').tap();
+    assert.equal(await edit('missed').inputValue(),'Unsent name');
+    await edit('keep').tap();
+    await edit('link').waitFor();
+    const child=(await edit('link').getAttribute('href')).split('/').at(-1);
+    const next=store.library.playable.source(p,child);
+    assert.deepEqual(next.span,[a,b]);
+    assert.deepEqual(store.library.playable.source(p,id).span,[12,35]);
+    assert.equal(next.row.copy.missed,'Unsent name');
+  }
   assert.deepEqual(errors,[]);
 });

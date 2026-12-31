@@ -32,6 +32,20 @@ export function correctPath(original,editsFromSave,span){
   return {
     points:()=>within(points,span),
     positions:()=>points,span:()=>span,bounds,active,
+    // A timing proposal can only hold an existing endpoint outside
+    // the interval or trim the head. No gap is bridged implicitly.
+    audition(index,range){
+      if(!Array.isArray(range)||range.length!==2)return;
+      const [c,d]=range,[a,b]=bounds();
+      if(!Number.isInteger(c)||!Number.isInteger(d)||c<0||d>=points.length||c>b||d<b||
+         (c===a&&d===b)||(c!==a&&d!==b)||!points[a]||!points[b]||(c>a&&!points[c]))return;
+      const updates=[];
+      for(let i=c;i<a;i++)updates.push([i,{x:points[a].x,y:points[a].y,source:i===c?'pin':'bridge'}]);
+      for(let i=b+1;i<=d;i++)updates.push([i,{x:points[b].x,y:points[b].y,source:i===d?'pin':'bridge'}]);
+      if(updates.some(([i])=>points[i]))return;
+      change(index,updates,range);
+      return true;
+    },
     setRange(index,a,b){
       if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b>=points.length||b<a)return;
       if(a===bounds()[0]&&b===bounds()[1])return;
@@ -234,7 +248,16 @@ export function adjustTrack(get,track,source,changed,onDraw){
       return p.source?[p.x,p.y,p.source]:false;
     });
   }
-  return {points:path.points,edits,span:path.span,stop,draw,select,pinHere,dispose(){
+  function useTiming(range){
+    if(JSON.stringify([path.span(),edits()])!==JSON.stringify([track.span,track.path]))return false;
+    stop();
+    const [a,b]=path.bounds();
+    if(!path.audition(frame,range))return false;
+    select(a===range[0]?b+1:range[0]);
+    changed();
+    return true;
+  }
+  return {points:path.points,edits,useTiming,span:path.span,stop,draw,select,pinHere,dispose(){
     stop();
     controller.abort();
     scene.removeAttribute('src');

@@ -1,3 +1,4 @@
+import {listeningPlan,listeningExercise} from './listening.mjs';
 import {availability} from './detail-window.mjs';
 import {hasPhrases} from './word-lock.mjs';
 import {options} from '../skill-choices.mjs';
@@ -27,7 +28,8 @@ const tests={
   }
 };
 
-export function detailTeam({track,path,row}){
+export function detailTeam(record){
+  const {track,path,row}=record,listen=listeningPlan(record);
   const visible=path.map((p,i)=>!!(p===false?track.points[i]:p));
   const {count,longest,opportunities}=availability(visible);
   const assembly=[
@@ -36,6 +38,18 @@ export function detailTeam({track,path,row}){
       (opportunities>1?' The longest uninterrupted chance is '+longest+' frames.':'')
   ];
   const asks=Object.fromEntries(Object.entries(jobs).map(([role,[focus]])=>[role,findSpecialist(role).name+' · '+focus]));
+  if(listen){
+    const focused={
+      'game-writer':'Clarify what each choice costs.',
+      'screenwriter':'Change how the last image reads.',
+      'dialogue-specialist':'Voice the choice and outcomes.',
+      'playability-specialist':'Test if missing it feels fair.',
+      'accessibility-qa-specialist':'Test without precise taps or sound.'
+    };
+    for(const [role,job] of Object.entries({...focused,...listen.asks}))asks[role]=findSpecialist(role).name+' · '+job;
+    assembly[0]='Tap a ring or let the shot pass. Each ends with one line.';
+    assembly[1]=listen.facts+' '+track.fps+' fps. Visible '+count+'/'+track.frames+' frames. Can pause and scrub.';
+  }
   const facts=[...assembly,'No video or sound is attached. Suggest a possible test.'];
   const basic=reviewQuestions(facts,asks);
   const {prompt,found,missed}=row.copy;
@@ -43,7 +57,11 @@ export function detailTeam({track,path,row}){
     'Prompt · '+prompt,'Found · '+found,'Passed by · '+missed],asks);
   basic.parts.playable={words:false};
   writing.parts.playable={original:row.copy,writers:Object.keys(jobs).filter(role=>jobs[role][1])};
+  if(listen){
+    basic.parts.playable.listening=writing.parts.playable.listening=listen.menus;
+  }
   return {title:'Playable detail',version:row.version,assembly,...basic,
+    ...(listen&&{soundCrew:Object.keys(listen.menus),soundFact:listen.facts}),
     direction:writing.question,selectedParts:writing.parts,selectionLabel:'Include my three saved lines',
     link:'/content/details/'+row.id+'#writing-team',reopen:'Try their suggestions',
     disclosure:'Share the timing for a playtest idea. Opt in to give the three saved lines to the selected writers. The clip, source, scene title and exact path stay private.'};
@@ -62,6 +80,7 @@ const valid=text=>text.length&&text.length<=140&&text===text.trim()&&text.isWell
 const alternative=lines=>'Try these words\n'+lines.map((line,i)=>labels[i]+' · '+line).join('\n');
 
 export function detailExercise(role,request){
+  if(request?.listening)return listeningExercise(role,request.listening);
   if(!request||!Object.hasOwn(jobs,role))return;
   const [,direction]=jobs[role];
   if(direction&&request.words){

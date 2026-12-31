@@ -2,6 +2,10 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {packEnvelope,soundEnvelope} from '../src/bloodshot/sound-envelope.mjs';
 import {readEnvelope,findRises,timingSheet} from '../src/bloodshot/pulse.mjs';
+import {cueReading,listeningPlan,proposedListen} from '../src/bloodshot/listening.mjs';
+import {detailExercise,detailTeam} from '../src/bloodshot/detail-review.mjs';
+import {correctPath} from '../src/bloodshot/detail-path.mjs';
+import {specialistMessageLimit} from '../src/specialist-conversations.mjs';
 import {previewFrames} from '../src/bloodshot/preview.mjs';
 
 test('sound keys cover only the requested frame range and carry no input or CLI payload',async()=>{
@@ -81,4 +85,47 @@ test('an audible cue starts a fixed choice, cutting off at the next picture edit
   for(const cueAt of ['84','157'])
     await assert.rejects(cueReview({cueAt,keep:'{}'},'p',origin,details)(inputs),/inside/);
   assert.equal((await cueReview({cueAt:'121',keep:receipt.proof},'p',origin,details)(inputs)).saved.id,'edit');
+});
+
+test('listening tests use the saved cut, protect the pins and leave previous choices intact',()=>{
+  const track={first:85,frames:72,fps:24,mark:121,points:Array(72).fill(null)};
+  const samples=Buffer.alloc(144);
+  samples.writeUInt16BE(34000,34*2);
+  const keys='v1.'+samples.toString('base64url');
+  const reading=cueReading(track,[4,65],keys);
+  assert.deepEqual(reading,{from:4,to:64,rise:34});
+  assert.equal(cueReading(track,[36,65],keys).rise,undefined);
+  assert.equal(cueReading({...track,mark:144},[4,65],keys).rise,undefined);
+  track.cueReading=reading;
+  const path=track.points.map((_,i)=>i<36||i>59||i===50?null:[124,46,i===36||i===59?'pin':'bridge']);
+  const copy={prompt:'a'.repeat(140),found:'b'.repeat(220),missed:'c'.repeat(220)};
+  const record={row:{origin:{cue:121,kind:'recording'},copy},path,positions:path,span:[36,59],track};
+  const draft=detailTeam(record);
+  assert.ok(draft.direction.length+130<=specialistMessageLimit);
+  assert.equal(draft.crew.length,8);
+  const plan=listeningPlan(record);
+  const testRole='supervising-sound-editor';
+  assert.deepEqual(plan.compare.sync.range,[34,59]);
+  assert.deepEqual(plan.compare.hold.range,[36,64]);
+  const check=detailExercise(testRole,{listening:plan.menus[testRole]});
+  const body=check.read(JSON.stringify({trial:'sync',observe:'edit'}));
+  assert.deepEqual(proposedListen({testRole,body},plan).range,[34,59]);
+  for(const other of [{body},{body,testRole:'audio-mixer'},{body:body+'!',testRole}])assert.equal(proposedListen(other,plan),undefined);
+  const saved=correctPath(track.points,path,record.span);
+  for(const trial of ['sync','delay','hold']){
+    const range=plan.compare[trial].range;
+    assert.ok(saved.audition(21,range));
+    assert.deepEqual(saved.bounds(),range);
+    assert.equal(saved.points()[50],null);
+    assert.equal(saved.points()[range[0]].x,124);
+    assert.equal(saved.points()[range[1]].y,46);
+    assert.equal(saved.undo(),21);
+    assert.deepEqual(saved.bounds(),record.span);
+    assert.equal(saved.points()[34],null);
+  }
+  const extra=path.with(35,[30,120,'pin']);
+  assert.equal(listeningPlan({...record,positions:extra}).compare.sync,undefined);
+  assert.equal(correctPath(track.points,extra,record.span).audition(21,[34,59]),undefined);
+  const old=listeningPlan({...record,track:{...track,cueReading:undefined}});
+  assert.deepEqual(Object.keys(old.compare),['mute']);
 });

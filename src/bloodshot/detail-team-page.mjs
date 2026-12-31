@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {canConsultSpecialists,findSpecialist} from '../specialist-roster.mjs';
 import {clientName} from '../subscriptions/page.mjs';
 import {playerBody} from './detail-player.mjs';
+import {listeningPlan,proposedListen} from './listening.mjs';
 import {detailTeam,proposedLines} from './detail-review.mjs';
 
 import {framingBrief,suggestedFraming} from './framing-review.mjs';
@@ -26,10 +27,11 @@ function room(store,runner,p,id,token,kind,draft){
 export function teamReplies(details,p,id,token,record){
   const post=details.discussion(p,id,token);
   if(!post)return {post:null};
+  const listen=!record&&post.replies.length?listeningPlan(details.source(p,id)):null;
   return {post:{...post,replies:post.replies.map(row=>{
     const {provider,model}=row.reply_service?JSON.parse(row.reply_service):{};
     const service=clientName(provider);
-    return {author:row.author,body:row.body,...record?{framing:suggestedFraming(row,record)}:{copy:proposedLines(row)},
+    return {author:row.author,body:row.body,...record?{framing:suggestedFraming(row,record)}:{copy:proposedLines(row),listen:proposedListen(row,listen)},
       ...(service&&model?{via:service+' · '+model}:{})};
   })}};
 }
@@ -51,9 +53,14 @@ export function writingTeam({project,id,token,subject,draft,access},e){
       <input type="hidden" name="studioWork" value="${subject}">
       <input type="hidden" name="id" value="${access.request}">
       <fieldset><legend>Choose your team</legend>
+        ${draft.soundCrew?`<div class="dt-thread">
+          <button type="button" class="quiet" data-line-preset="sound">Sound and play</button>
+          <button type="button" class="quiet" data-line-preset="words">Writing and play</button>
+          <button type="button" class="quiet" data-line-preset="all">All eight</button>
+        </div>`:''}
         ${draft.crew.map(role=>`<label>
           <input type="checkbox" data-line-seat${!framing&&draft.selectedParts.playable.writers.includes(role)?' data-line-writer':''}
-            name="role-${role}" value="yes" checked>
+            name="role-${role}" value="yes"${draft.soundCrew?.includes(role)?' data-line-audio':' checked'}>
           <span><b>${e(findSpecialist(role).name)}</b> ${e(draft.parts.asks[role].split(' · ')[1])}</span>
         </label>`).join('')}
       </fieldset>
@@ -69,6 +76,15 @@ export function writingTeam({project,id,token,subject,draft,access},e){
         <div class="dt-thread" data-line-alternative hidden>
           <button type="button" data-line-apply class="action">Compare on my shot</button>
         </div>`:`
+        ${draft.soundCrew?`<div data-line-listen hidden>
+          <div class="dt-thread">
+            <button class="quiet" type="button" data-line-a>A · Saved v${draft.version}</button>
+            <button class="action" type="button" data-line-b>B · Try suggestion</button>
+          </div>
+          <p data-line-trying role="status"></p>
+          <button type="button" data-line-stage class="quiet" hidden>Use timing in editor</button>
+          <p data-line-staged role="status"></p>
+        </div>`:''}
         <div data-line-alternative hidden>
           ${['Prompt','Found','Passed by'].map((label,i)=>`<div class="dt-suggestion">
             <span><b>${label}</b><span data-line-text></span></span>
@@ -89,8 +105,9 @@ export function writingTeam({project,id,token,subject,draft,access},e){
   const team=framing?'camera-team':'writing-team';
   return `<details class="dt-team" id="${team}" data-line-team data-token="${e(token??'')}" data-project="${project}"
     data-endpoint="${project}/content/${framing?'reframe':'details'}/${id}/crew"${token?' open':''}>
-    <summary>${framing?'Camera crew':'Writing room'} · Saved v${draft.version}<span data-line-total></span></summary>
-    <p>${framing?'Try the crew’s framing on your current path. For feedback on a new take, save and open that version.':'Ask about this version, then try a reply on the current path. To discuss newer changes, save and open that version first.'}</p>
+    <summary>${framing?'Camera crew':draft.soundCrew?'Sound, writing and play':'Writing room'} · Saved v${draft.version}<span data-line-total></span></summary>
+    <p>${framing?'Try the crew’s framing on your current path. For feedback on a new take, save and open that version.':
+      draft.soundCrew?e(draft.soundFact)+' Compare sound tests on the saved choice. Try wording on your current path.':'Ask about this version, then try a reply on the current path. To discuss newer changes, save and open that version first.'}</p>
     <details data-line-invite><summary>Ask the team</summary>${invite}</details>
     <div class="dt-thread">
       <a data-line-mission hidden target="_blank" rel="noopener">Open mission ↗</a>

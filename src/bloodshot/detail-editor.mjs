@@ -2,7 +2,7 @@ import {trackBox} from './follow-window.mjs';
 import {comparePaths,movementTips} from './track-review.mjs';
 import {playDetail} from './detail-player.mjs';
 import {detailMovie,portableScene} from './detail-export.mjs';
-import {adjustTrack,position} from './detail-path.mjs';
+import {adjustTrack,correctPath,position} from './detail-path.mjs';
 
 function save(file,filename){
   const a=document.createElement('a');
@@ -267,6 +267,15 @@ export function followEditor(panel,form){
     quiet();
     return playDetail(root,detailMovie(render,path.points(),copy),url);
   }
+  function listen(root,proposal){
+    quiet();
+    const savedPath=correctPath(render.points,render.path,render.span);
+    if(proposal?.range&&!savedPath.audition(0,proposal.range))return;
+    const video=root.querySelector('[data-dot-movie]');
+    video.muted=!!proposal?.muted;
+    const finish=playDetail(root,detailMovie(render,savedPath.points(),render.copy),url);
+    return ()=>{finish();video.muted=false;};
+  }
   function fromClip(data,request){
     reset();
     if(!data.copy)for(const key of ['prompt','found','missed'])get(key).value=get(key).defaultValue;
@@ -275,5 +284,5 @@ export function followEditor(panel,form){
     setup(data);
     get('reselect').hidden=true;
   }
-  return {reset,start,quiet,resume,tryWords,fromClip};
+  return {reset,start,quiet,resume,tryWords,fromClip,listen,useTiming:range=>path.useTiming(range)};
 }
