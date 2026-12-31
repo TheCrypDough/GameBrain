@@ -111,14 +111,14 @@ function execute(host,cwd,args,signal,limit,report=false){
   });
 }
 
-async function verifyMovie(movie,receipt,project,range){
+export async function verifyMovie(movie,receipt,project,range,probe){
   const {frames,first,until}=range;
   check(receipt?.ok&&receipt.frames===frames&&receipt.rate===project.rate&&
     receipt.range?.[0]===first&&receipt.range?.[1]===until&&receipt.codec==='h264'&&Number.isSafeInteger(receipt.bytes),checkMovie);
-  return verifyFile(movie,project,range,receipt.audio,receipt.bytes);
+  return verifyFile(movie,project,range,receipt.audio,receipt.bytes,probe);
 }
 
-async function verifyFile(movie,project,range,audio,bytes){
+async function verifyFile(movie,project,range,audio,bytes,probe){
   const [w,h]=project.size;
   const {frames,fps}=range;
   const verifySize=size=>bytes===undefined||bytes===size;
@@ -127,7 +127,7 @@ async function verifyFile(movie,project,range,audio,bytes){
   try{
     if(info.size>96*MiB)throw new StudioError('The preview exceeds 96 MiB. Choose a shorter range.',409);
     check(info.size>0&&verifySize(info.size),checkMovie);
-    const {streams}=await inspectMedia(movie,{formatWhitelist:'mov'});
+    const {streams}=await inspectMedia(movie,{...probe,formatWhitelist:'mov'});
     const v=streams.find(c=>c.type==='video'),a=streams.find(c=>c.type==='audio');
     const [n,d]=(v?.frameRate??'').split('/').map(Number);
     check(v?.codec==='h264'&&v.width===w&&v.height===h&&v.frameCount===frames&&n/d===fps,checkMovie);

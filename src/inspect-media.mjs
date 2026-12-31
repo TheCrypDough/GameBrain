@@ -12,12 +12,12 @@ function displayRotation(stream) {
   return Number.isFinite(degrees) && degrees % 360 ? { rotation: degrees % 360 } : {};
 }
 
-export async function inspectMedia(file, { executable = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe', formatWhitelist, colorTags = false } = {}) {
+export async function inspectMedia(file, { executable = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe', formatWhitelist, colorTags = false, signal } = {}) {
   const input = await realpath(file);
   if (!(await stat(input)).isFile()) throw new Error('Select a local media file.');
   const args = ['-v', 'error', '-protocol_whitelist', 'file',
     ...(formatWhitelist ? ['-format_whitelist', formatWhitelist] : []), '-show_format', '-show_streams', '-of', 'json', '-i', input];
-  const { stdout } = await execute(executable, args, { timeout: 30_000, maxBuffer: 1024 * 1024, windowsHide: true });
+  const { stdout } = await execute(executable, args, { signal, timeout: 30_000, maxBuffer: 1024 * 1024, windowsHide: true });
   const { streams, format } = JSON.parse(stdout);
   return {
     container: format.format_name,

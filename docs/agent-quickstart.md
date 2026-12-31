@@ -118,6 +118,8 @@ Pick any of these optional local editors and renderers. Run one tour at a time.
 | PowerShell with Blender in its standard 5.3 folder | `npm.cmd run tour -- "--blender=$env:ProgramFiles\Blender Foundation\Blender 5.3\blender.exe"` |
 | A Blender binary elsewhere | `npm run tour -- "--blender=/absolute/path/to/blender"` |
 
+**Check before opening Studio.** For either Bloodshot tour above, replace `tour -- --media` with `check:bloodshot --`. Keep the executable and any WSL options. [The check](first-release.md#check-a-preview-without-a-project) renders a tiny test movie with sound and removes the files.
+
 Supply your own trusted paths and a non-root Linux account on Windows. The tour ignores inherited Studio settings, including Bloodshot. It runs the selected Bloodshot binary when requested and keeps automatic missions off. See [local preview setup](first-release.md#edit-in-bloodshot).
 
 The tour checks the selected Blender version on startup, then enables Blender for layout exports and the [editable miniature film](../src/pier/README.md#take-the-set-home). In **Rehearse a playable cut → Watch**, choose **Get Blender set** under the example film. Compare the shoes at frames 121 and 127. If Blender cannot start, the tour still opens and you can still watch the example. The tour ignores inherited Studio settings. Stopping and restarting in the same checkout keeps your examples.
