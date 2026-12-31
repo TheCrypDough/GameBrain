@@ -2,6 +2,7 @@ import { buildEnvironmentKit, environmentDefaults, environmentInput } from './en
 import { stageThreeEnvironment } from './environment-three.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { chimeReview } from './frames/chime.mjs';
+import { courierSource, openOrder, orderCut } from './frames/order.mjs';
 import { moonBrief } from './moon/study.mjs';
 import { openMoon,openLight } from './moon/tour.mjs';
 import { openHour } from './first-hour.mjs';
@@ -53,12 +54,12 @@ const examples={
 };
 
 const bookVisits=new Set(['hour','opening','crossing','morning']);
-const known=name=>bookVisits.has(name)||name==='clip'||Object.hasOwn(examples,name);
+const known=name=>bookVisits.has(name)||name==='order'||name==='clip'||Object.hasOwn(examples,name);
 
 export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEditor,filmPrinter,layoutExporter,scratchRoot}){
   const chime=!!(sheetWorker.canRender&&recordingEditor?.render);
   const moon=!!(filmPrinter?.ready&&typeof filmPrinter.chapter==='function'&&libraryFiles);
-  const available=name=>known(name)&&(name!=='chime'||chime)&&(!['moon','light'].includes(name)||moon);
+  const available=name=>known(name)&&(name!=='order'||(sheetWorker.canRender&&!!libraryFiles))&&(name!=='chime'||chime)&&(!['moon','light'].includes(name)||moon);
   let active=false;
   async function rescue(projectId,check){
     const label='Three crews · First crossing';
@@ -83,7 +84,7 @@ export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEd
     });
   }
   return {
-    media:sheetWorker.canRender,chime,moon,
+    media:sheetWorker.canRender,chime,moon,order:available('order'),orderCut,
     blender:!!layoutExporter?.canBlend,
     match(path){
       const name=/^\/studio\/tour\/([a-z]+)$/u.exec(path)?.[1];
@@ -96,12 +97,13 @@ export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEd
       try{
         check();
         if(bookVisits.has(name))return openHour(store,name);
-        const {projectId}=store.startIdea({...examples[name==='clip'?'signal':name],creator:'GameBrain demo crew',action:'rehearse'});
+        const {projectId}=store.startIdea({...examples[name==='clip'?'signal':name==='order'?'wick':name],creator:'GameBrain demo crew',action:'rehearse'});
         const path='/studio/projects/'+projectId;
         if(name==='moon'||name==='light'){
           const open=name==='light'?openLight:openMoon;
           return await open({store,p:projectId,libraryFiles,filmPrinter,check});
         }
+        if(name==='order')return await openOrder({store,projectId,sheetWorker,libraryFiles,check});
         if(name==='chime'){
           const review=await chimeReview({store,projectId,sheetWorker,recordingEditor,libraryFiles,check});
           return path+'/content/frame-notes/'+review;
@@ -121,7 +123,7 @@ export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEd
         const source=sheetWorker.canRender?await sheetWorker.movie(sheets,projectId,check):
           await sheetWorker.sample(sheets,projectId,check);
         check();
-        const recent=sheets.list(projectId).find(item=>item.source_id===source);
+        const recent=courierSource(sheets.list(projectId),source);
         return path+'/content/frames'+(recent?'/'+recent.id:'?source='+source);
       }finally{active=false}
     }

@@ -21,8 +21,10 @@ import { createTour } from '../src/first-session.mjs';
 import { openHour } from '../src/first-hour.mjs';
 import { backupStudio,restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { checkBlender,tourOptions } from '../ops/tour-tools.mjs';
+import { createBloodshotPreview } from '../src/bloodshot/preview.mjs';
+import { previewSettings,openZip } from './fixtures/bloodshot.mjs';
 
-async function sample(t,{tour=true,media=false,layoutExporter,filmPrinter}={}){
+async function sample(t,{tour=true,media=false,layoutExporter,filmPrinter,editing=false}={}){
   const dir=await mkdtemp(join(tmpdir(),'gb-tour-'));
   const store=openStudio(join(dir,'studio.sqlite'));
   const libraryFiles=createLibraryFiles({storageDirectory:join(dir,'library')});
@@ -32,6 +34,7 @@ async function sample(t,{tour=true,media=false,layoutExporter,filmPrinter}={}){
   if(filmPrinter===true)filmPrinter=createFilmPrinter({enabled:true,browser:chrome,scratchRoot});
   const accessKey=randomUUID();
   const server=createStudioServer({store,accessKey,runner:{},libraryFiles,webBuilds,sheetWorker,layoutExporter,filmPrinter,
+    bloodshotPreview:editing?createBloodshotPreview({libraryFiles,scratchRoot,...previewSettings}):undefined,
     recordingEditor:createRecordingEditor({libraryFiles,scratchRoot,encode:media}),
     gameplay:media && createGameplayIntake({libraryFiles,scratchRoot}),environmentScratchRoot:scratchRoot,missionDispatch:false,tour}).listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -59,6 +62,7 @@ test('the tour is optional and held regular studios do not gain starter projects
   await enter();
   assert.doesNotMatch(await(await send('/studio')).text(),/tour-intro/u);
   assert.equal((await send('/studio/tour/rescue',{})).status,404);
+  assert.equal((await send('/studio/tour/order',{})).status,404);
   assert.equal((await send('/studio/tour/tide',{})).status,404);
   assert.equal((await send('/studio/tour/hour',{})).status,404);
   assert.equal((await send('/studio/tour/opening',{})).status,404);
@@ -76,6 +80,7 @@ test('a private first visit starts only the chosen example and returns to the or
   const home=await(await send('/studio')).text();
   assert.match(home,/tour-intro/u);
   assert.match(home,/Animate Wick/u);
+  assert.equal((await send('/studio/tour/order',{})).status,404);
   assert.doesNotMatch(home,/Hear two cuts/u);
   assert.equal((await send('/studio/tour/chime',{})).status,404);
   assert.equal((await send(sail,{},'https://unrelated.invalid')).status,403);
@@ -1598,4 +1603,89 @@ test('an interrupted chime render reuses the first cut and both return after a s
       await assert.rejects(tour.open('chime',check),/pin the original/);
       assert.equal(store.library.edits.pins(p).length,pins.length-1);
     }finally{restored.store.close();}
+  });
+
+test('tour editing needs an explicit local Bloodshot path with media and a complete host',()=>{
+  const path='/home/creator/bloodshot';
+  const wsl=['--bloodshot-wsl=Ubuntu','--bloodshot-user=creator'];
+  const flags=['--bloodshot='+path,...process.platform==='win32'?wsl:[]];
+  const host={executable:path};
+  if(process.platform==='win32')host.wsl={distro:'Ubuntu',user:'creator'};
+  assert.deepEqual(tourOptions([...flags,'--media']),{media:true,blender:undefined,bloodshot:host});
+  for(const xs of [flags,['--media','--bloodshot=relative'],['--media',...flags,flags[0]],
+    ['--media',...wsl],['--media','--bloodshot='+path,'--bloodshot-wsl=Ubuntu'],
+    ['--media','--bloodshot='+path,wsl[0],'--bloodshot-user=root'],['--media','--bloodshot=',...flags]])
+    assert.throws(()=>tourOptions(xs),/npm run tour/u);
+});
+
+test('try another order prepares four shots with sound, leaves panel decisions alone and resumes the edited source',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:150000},async t=>{
+    const {store,origin,accessKey,send,enter}=await sample(t,{media:true,editing:true});
+    const route='/studio/tour/order';
+    assert.equal((await send(route,{})).status,401);
+    await enter();
+    assert.equal((await send(route,{},'https://other.invalid')).status,403);
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({hasTouch:true,viewport:{width:375,height:812}});
+    page.setDefaultTimeout(13000);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{if(/^https?:/u.test(r.url())&&new URL(r.url()).origin!==origin)errors.push('external request');});
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(origin+'/studio');
+    await page.getByRole('button',{name:'Try another order',exact:true}).tap({timeout:50000});
+    const el=k=>page.locator('[data-rc-'+k+']'),j=k=>page.locator('[data-jt-'+k+']');
+    await el('desk').waitFor({timeout:50000});
+    const first=page.url().slice(origin.length);
+    const [,p,id]=first.match(/^\/studio\/projects\/([\w-]+)\/content\/cuts\/([\w-]+)\/recut\?aim=control&shot=2$/u);
+    const {content,library:{sheets}}=store;
+    const a=content.details(p,id);
+    assert.equal(a.sourceFrameRate,24);
+    assert.deepEqual(a.clips.map(c=>c.end_ms),[3000,3000,3000,3000]);
+    assert.deepEqual(a.audioCues.map(c=>c.kind),['music','effect']);
+    assert.equal(store.projects().length,1);
+    const [sheet]=sheets.list(p);
+    assert.deepEqual(sheets.open(p,sheet.id).reviews,[]);
+    const trial=page.getByRole('button',{name:'B · Open on shot 2',exact:true});
+    assert.ok((await trial.boundingBox()).y<756);
+    await trial.tap();
+    assert.equal(await trial.getAttribute('aria-pressed'),'true');
+    await el('a').tap();
+    await trial.tap();
+    assert.equal(await el('save').locator('select').inputValue(),'omit');
+    const pack=new URL(await el('print').getAttribute('action'),origin);
+    const fields=await el('print').evaluate(f=>Object.fromEntries(new FormData(f)));
+    const {files}=await openZip(await send(pack.pathname+pack.search,{...fields,tracks:'keep'}),true);
+    const b=JSON.parse(files['proposal.json']);
+    assert.deepEqual(b.clips.filter(c=>c.track===0).map(c=>c.id),['shot02','shot01','shot03','shot04']);
+    assert.equal(b.clips.filter(c=>c.track!==0).length,2);
+    if(previewSettings.executable){
+      await el('score').tap();
+      await page.waitForFunction(()=>!document.querySelector('[data-jt-compare]').disabled,undefined,{timeout:72000});
+      assert.ok(await j('pair').isVisible(),await j('ab-state').textContent());
+      for(const key of ['a','b']){
+        await j(key).tap();
+        await page.waitForFunction(()=>{const v=document.querySelector('[data-jt-take]');return v.readyState>=2&&!v.paused&&v.currentTime>.04;});
+        assert.ok(await j('take').evaluate(v=>{v.pause();return Math.abs(v.duration-12)<.1;}));
+      }
+      await el('return').tap();
+    }else{
+      assert.equal(await j('compare').count(),0);
+      await el('save').locator('select').selectOption('keep');
+    }
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await el('create').tap();
+    await page.waitForURL(/\/content\?cut=.+#current-cut/u);
+    const saved=content.details(p,new URL(page.url()).searchParams.get('cut'));
+    assert.deepEqual(saved.clips.map(c=>c.version_id),[1,0,2,3].map(i=>a.clips[i].version_id));
+    assert.equal(saved.audioCues.length,2);
+    assert.equal((await send(route,{})).headers.get('location'),first);
+    for(const clip of a.clips.slice(1))content.removeClip(p,id,clip.id);
+    assert.equal((await send(route,{})).headers.get('location'),first.split('/recut')[0]+'#timeline');
+    assert.equal(content.details(p,id).clips.length,1);
+    assert.equal(content.list(p).length,2);
+    assert.equal(sheets.list(p).length,1);
+    assert.deepEqual(errors,[]);
   });

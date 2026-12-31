@@ -1201,7 +1201,7 @@ export function createContentStore(db, write, project, storyboards, library, can
     verifyEditVoice,
     openEdit(projectId, { editId, title, format, clips: timeline, audioCues: music, narration: voice, captions: track }) {
       return write(() => {
-        this.verifyEditMusic(projectId, music[0]);
+        for (const cue of music) this.verifyEditMusic(projectId, cue);
         this.verifyEditVoice(projectId, voice);
         if (track) verifyCaptions(track, timeline.reduce((sum, c) => sum + c.end_ms - c.start_ms, 0));
         for (const clip of timeline) {
@@ -1217,7 +1217,7 @@ export function createContentStore(db, write, project, storyboards, library, can
         if (track) db.prepare('INSERT INTO content_caption VALUES (?, ?)').run(editId, JSON.stringify(track));
         for (const cue of music) {
           db.prepare('INSERT INTO content_audio_cue VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), editId,
-            cue.version_id, 'music', 0, cue.start_ms, cue.end_ms, cue.level, cue.fade_in_ms, cue.fade_out_ms);
+            cue.version_id, cue.kind === 'effect' ? 'effect' : 'music', 0, cue.start_ms, cue.end_ms, cue.level, cue.fade_in_ms, cue.fade_out_ms);
         }
         return editId;
       });

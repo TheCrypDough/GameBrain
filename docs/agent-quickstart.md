@@ -76,6 +76,8 @@ For the sign-in page to open on this computer, run `npm run tour -- --open`. The
 
 Have FFmpeg and ffprobe on your PATH? Use `npm run tour -- --media --open` for the editing and sound exercises. A working H.264 encoder is required for extraction. If the tools are missing, the tour opens the sprite exercise. The regular game and playable film work without these media tools. Use a WebGL 2 browser with hardware acceleration.
 
+**Compare two openings** with no uploads. In the media tour choose **Special delivery → Try another order → B · Open on shot 2**. The last shot stays in place for the return to gameplay. Is the goal still clear when you see the courier in motion first? With a local Bloodshot renderer, choose **Keep extras and hear both cuts**. Play A and B. The music and effects stay on the original clock. Listen for the letter box as you watch the landing. **Save B as a new cut** keeps both edits. Without a renderer, compare the silent picture passes and use **Take both edits to Bloodshot** for a private ZIP. Choose **Keep extras at their original times** before export to include the music and effects.
+
 **Play the last light** in a tour with local media and Chromium. Open **Thread of Hope → Try both endings**. The first visit prepares two sound mixes and two endings. Choose **Stitch the moon back**. Watch the boat. Start over and let the five seconds pass. What did it cost to bring the pilot home? You can give yourself unlimited time. **Revise this take** keeps both films in place as you change the dialogue or the outcome of waiting. Reopening this tour returns to the latest take. The Studio never approves it for you. To keep a copy outside Studio, finish **Author review → Review playable cut → Make private playable cut → Download offline movie**.
 
 **Mix a short film** in a tour with local media and Chromium. Open **Thread of Hope → Mix the short film**. The Studio prepares two private Full HD movies. Open **Compare sound**, play A and B from the start, then close the comparison. Choose **See the snip** to check the blades on frame 72. **Try a softer thread** puts 28% in the draft. **Make rehearsal MP4** saves the change as a third movie. Reopen the tour exercise to find both originals and a link to the latest mix. The [Blender scene and audio recipes](../src/moon/README.md) explain how to rebuild the source.
@@ -98,17 +100,23 @@ To revise just one ending of a standalone cut, save an outcome note. **Direct en
 
 In **Compare sound**, expand **Try either mix on ending A** or **ending B**. Open a timing in its own tab and play the choice, including the other ending. Save a new private playable cut if you want to keep the test. Reopen the listening link or refresh that page to find **Compare saved cuts**. It returns to the original note with your second movie and the matching path selected. A timer stays a timer even if pressing the button leads to the same footage. Check both paths, choose a comparison question and listen again before keeping a version.
 
-**To try a 3D set**, choose **Walk The Tide Room**. You can play it, plan an edit with your crew or export a Godot project without another editor. For the linked Blender files, use one of these optional launch commands. Run one tour at a time.
+**To try a 3D set**, choose **Walk The Tide Room**. You can play it, plan an edit with your crew or export a Godot project without another editor. For the linked Blender files, include the Blender flag.
+
+Pick any of these optional local editors and renderers. Run one tour at a time.
 
 | On this computer | Start from the repository folder |
 | --- | --- |
 | Blender on PATH | `npm run tour -- --blender` |
 | Blender and media tools on PATH | `npm run tour -- --media --blender` |
+| Bloodshot on Linux or macOS | `npm run tour -- --media --bloodshot=/absolute/path/to/bloodshot` |
+| Windows with Bloodshot in Ubuntu WSL | `npm.cmd run tour -- --media --bloodshot=/home/artist/bin/bloodshot --bloodshot-wsl=Ubuntu --bloodshot-user=artist` |
 | Chromium outside the standard installation folders | `npm run tour -- --media --render-browser="/absolute/path/to/chromium"` |
 | PowerShell with Blender in its standard 5.3 folder | `npm.cmd run tour -- "--blender=$env:ProgramFiles\Blender Foundation\Blender 5.3\blender.exe"` |
 | A Blender binary elsewhere | `npm run tour -- "--blender=/absolute/path/to/blender"` |
 
-Choose a local executable you trust. The tour checks its version on startup, then enables Blender for layout exports and the [editable miniature film](../src/pier/README.md#take-the-set-home). In **Rehearse a playable cut → Watch**, choose **Get Blender set** under the example film. Compare the shoes at frames 121 and 127. If Blender cannot start, the tour still opens and you can still watch the example. The tour ignores inherited Studio settings. Stopping and restarting in the same checkout keeps your examples.
+Supply your own trusted paths and a non-root Linux account on Windows. The tour ignores inherited Studio settings, including Bloodshot. It runs the selected Bloodshot binary when requested and keeps automatic missions off. See [local preview setup](first-release.md#edit-in-bloodshot).
+
+The tour checks the selected Blender version on startup, then enables Blender for layout exports and the [editable miniature film](../src/pier/README.md#take-the-set-home). In **Rehearse a playable cut → Watch**, choose **Get Blender set** under the example film. Compare the shoes at frames 121 and 127. If Blender cannot start, the tour still opens and you can still watch the example. The tour ignores inherited Studio settings. Stopping and restarting in the same checkout keeps your examples.
 
 For a movie file from **The night signal**, use media mode with a local Chromium browser and H.264 and AAC encoders. Save a proposal and review the two outcomes. After you approve the take, **Render film to Library** makes a 720p MP4 on the Studio host. Try **Reaction** and **Payoff** under the movie, then take the four shots to the storyboard. [Film render requirements and controls](first-release.md#render-the-film).
 

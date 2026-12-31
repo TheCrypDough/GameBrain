@@ -42,10 +42,24 @@ function syncPair(){
   print.hidden=save.hidden;
   print.elements.choice.value=save.elements.choice.value;
   print.elements.tracks.value=extra.value;
+  if(score){
+    score.hidden=extra.value==='keep';
+    get('compare').textContent=score.hidden?'Hear both cuts in Bloodshot':'Compare without extras';
+  }
   find('track-info').textContent=extra.value==='keep'?
     'Both versions keep extra tracks at their original times. Check sync.':'Both versions use clip sound only.';
 }
 extra.onchange=syncPair;
+const score=find('score');
+if(score){
+  score.onclick=()=>{
+    if(get('compare').disabled)return;
+    extra.value='keep';
+    syncPair();
+    get('compare').click();
+    get('cancel').focus({preventScroll:true});
+  };
+}
 
 let named=false;
 title.oninput=()=>{named=!!title.value.trim();};
@@ -70,7 +84,7 @@ function show(next,reset=false){
   dispose=picturePass(find('view'),at);
 }
 switchA.onclick=()=>show(original);
-switchB.onclick=()=>show(alternate);
+switchB.onclick=()=>alternate?show(alternate):pick(moves[0].dataset.rcOption);
 
 function pick(key,credit=''){
   if(pending)return;
@@ -80,6 +94,7 @@ function pick(key,credit=''){
   if(!button)return;
   alternate=button.dataset.order.split(',').map(Number);
   switchB.disabled=false;
+  if(setup.practice)switchB.textContent='B · '+button.querySelector('span').textContent;
   for(const el of moves)el.setAttribute('aria-pressed',String(el===button));
   save.elements.choice.value=key;
   if(!named)title.value=button.querySelector('span').textContent;
@@ -113,7 +128,7 @@ function changed(){
     switchB.disabled=true;
     find('credit').textContent='Update options to use this direction.';
   }else{
-    switchB.disabled=!alternate;
+    switchB.disabled=!alternate&&!(setup.practice&&moves.length);
     find('credit').textContent='';
   }
 }

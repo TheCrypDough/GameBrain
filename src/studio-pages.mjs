@@ -929,7 +929,7 @@ function studioPageNav(overview, view, hasNext, label) {
     <span>Page ${page}</span>${hasNext ? `<a href="${e(studioHomeUrl(overview, view, page + 1))}">Next page</a>` : ''}</nav>` : '';
 }
 
-function tourIntro({media, blender, chime, moon}) {
+function tourIntro({media, blender, chime, moon, order}) {
   return `<section class="tour-intro" aria-labelledby="tour-title">
     <div class="tour-lead">
       <div><p class="tour-kicker">GAMEBRAIN &nbsp; / &nbsp; FIRST SESSION</p>
@@ -1001,6 +1001,7 @@ function tourIntro({media, blender, chime, moon}) {
         <p>${media?'Turn four panels into a film. Keep them in order to add the music and hear the letter box answer.':
           'Watch Wick cross the rooftops. Try four actions, then change a loop or adjust where the character lands.'}</p>
         <button class="quiet">${media?'Edit the four shots':'Animate Wick'}</button>
+        ${order?'<button class="quiet" formaction="/studio/tour/order">Try another order</button>':''}
         ${chime?'<button class="quiet" formaction="/studio/tour/chime">Hear two cuts</button>':''}
         <button class="quiet" formaction="/studio/tour/signal">Write a playable scene</button>
         <button class="quiet" formaction="/studio/tour/clip">Make a launch clip</button>
