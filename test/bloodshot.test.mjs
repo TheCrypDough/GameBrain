@@ -2092,7 +2092,13 @@ test('a crew request opens the selected cut at the right placement without sendi
 
 test('a whole 113 frame import keeps the 24 fps edit grid from the cut to Bloodshot and a trimmed copy',
   {skip:!ff},async t=>{
-    const {content,id,p,path,route,send,dir}=await cut(t,previewSettings.executable,false,113/24);
+    const {content,id,p,path,route,send,dir,a}=await cut(t,previewSettings.executable,false,113/24);
+    const endings='/studio/projects/'+p+'/content/details/endings';
+    const tail={source:a,first:'100',last:'112',rate:'24',sound:'silent'};
+    const answer=await send(endings,tail);
+    assert.equal(answer.status,200);
+    assert.equal((await answer.json()).frames,13);
+    assert.equal((await send(endings,{...tail,last:'113'})).status,400);
     const row=content.details(p,id).clips[2];
     content.trimClip(p,id,row.id,{start:'0',end:'4.708'});
     assert.equal(content.sourceFrameRate(p,id),undefined);
@@ -2336,5 +2342,150 @@ test('pin artwork on a clip and an edited placement, try a private PNG and hide 
     assert.ok(await page.locator('[data-dt-track]').isVisible());
     assert.deepEqual(content.details(p,id).clips,before);
     assert.deepEqual(await readdir(scratchRoot),[]);
+    assert.deepEqual(errors,[]);
+  });
+
+test('a choice ending extracts the exact frames of a project pin with sound only on request',{skip:!ff},async t=>{
+  const {send,p,other,dir,a,b,sound,scratchRoot}=await cut(t);
+  const path='/studio/projects/'+p+'/content/details/endings';
+  const body={source:a,first:'12',last:'35',rate:'24',sound:'silent'};
+  assert.equal((await send(path,body,false)).status,401);
+  const {choices}=await (await send(path)).json();
+  assert.deepEqual(choices.map(c=>c.source).sort(),[a,b].sort());
+  assert.deepEqual(Object.keys(choices[0]).sort(),['label','preview','source','title']);
+  assert.equal((await send(path+'?foo=1')).status,400);
+  assert.equal((await send(path.replace(p,other),body)).status,409);
+  assert.equal((await send(path,{...body,source:sound})).status,409);
+  for(const change of [{first:'-1'},{last:'12'},{last:'120'},{first:'01'},{last:'156'},
+    {last:'24.5'},{rate:'60'},{sound:'include'},{keep:'{}'}])
+    assert.equal((await send(path,{...body,...change})).status,400);
+  for(const keep of [false,true]){
+    const response=await send(path,{...body,sound:keep?'source':'silent'});
+    assert.equal(response.status,200);
+    const {movie,...info}=await response.json();
+    assert.deepEqual(info,{first:12,frames:24,fps:24,width:320,height:180,sound:keep});
+    const file=join(dir,'ending-'+keep+'.mp4');
+    await writeFile(file,Buffer.from(movie,'base64'));
+    const {streams}=await inspectMedia(file,{formatWhitelist:'mov'});
+    assert.equal(streams[0].frameCount,24);
+    assert.deepEqual(streams.map(s=>s.codec),keep?['h264','aac']:['h264']);
+    const frame=async(file,f)=>(await run('ffmpeg',['-nostdin','-v','error','-ss',String(f/24),'-i',file,
+      '-frames:v','1','-an','-f','rawvideo','-pix_fmt','gray','pipe:1'],{encoding:'buffer'})).stdout;
+    if(!keep)for(const f of [0,23]){
+      const actual=await frame(file,f),expected=await frame(join(dir,a),12+f);
+      assert.equal(actual.length,320*180);
+      assert.ok(actual.reduce((n,c,i)=>n+Math.abs(c-expected[i]),0)/actual.length<2);
+    }
+  }
+  assert.deepEqual(await readdir(scratchRoot),[]);
+});
+
+test('the print cuts to either film offline and skipping preserves the chosen consequence',
+  {skip:!ff||!previewSettings.executable||!chrome,timeout:100000},async t=>{
+    const {origin,p,accessKey,a,b,dir}=await cut(t,previewSettings.executable);
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const size={viewport:{width:320,height:736},hasTouch:true};
+    const page=await browser.newPage(size);
+    const errors=[],posts=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{
+      if(r.method()==='POST')posts.push(r.postData());
+      if(/^https?:/u.test(r.url())&&new URL(r.url()).origin!==origin)errors.push(r.url());
+    });
+    page.setDefaultTimeout(15000);
+    const first=origin+'/studio/projects/'+p+'/content/details/new?artwork=1';
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(first);
+    const el=k=>page.locator('[data-qs-'+k+']'),get=k=>page.locator('[data-su-'+k+']');
+    const text=k=>get(k).inputValue();
+    await el('source').selectOption(a);
+    await el('length').selectOption('1');
+    await el('time').fill('11');
+    await el('run').tap();
+    await get('title').waitFor({timeout:35000});
+    await get('movie').tap();
+    await get('choice').tap();
+    await get('found').fill('The bay lights up.');
+    await get('missed').fill('The boats keep sailing.');
+    const open=async(key,id)=>{
+      await get(key+'-add').tap();
+      await get('pin').selectOption(id);
+      await page.waitForFunction(()=>!document.querySelector('[data-su-from]').disabled);
+      assert.equal(await text('audio'),'silent');
+      assert.ok(await get('film').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    };
+    await open('found',a);
+    await get('preview').evaluate(v=>{v.currentTime=.5;});
+    await get('from').tap();
+    assert.equal(await text('in'),'12');
+    await get('out').fill('12');
+    assert.ok(await get('cut').isDisabled());
+    await get('out').fill('47');
+    await get('audio').selectOption('source');
+    await get('cut').tap();
+    await get('change').tap();
+    await get('out').fill('59');
+    await get('cut').tap();
+    await get('use').tap();
+    assert.match(await get('found-note').textContent(),/f12–59.*With sound/);
+    await open('found',b);
+    await get('cancel').tap();
+    assert.match(await get('found-note').textContent(),/f12–59/);
+    await open('missed',b);
+    await get('out').fill('23');
+    await get('cut').tap();
+    await get('use').tap();
+    assert.match(await get('missed-note').textContent(),/f0–23.*Silent/);
+    await get('try').tap();
+    const view=k=>page.locator('[data-press-'+k+']');
+    await view('pass').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-press-ending]').readyState>=2);
+    assert.equal(await view('notice').textContent(),'The boats keep sailing.');
+    await get('revise').tap();
+    await get('save').tap();
+    const [download]=await Promise.all([page.waitForEvent('download'),get('ready').tap()]);
+    const filename=join(dir,'two.html');
+    await download.saveAs(filename);
+    const html=await readFile(filename,'utf8');
+    for(const secret of [a,b,origin,'private.mp4','Take one','blob:'])assert.ok(!html.includes(secret));
+    assert.equal(posts.length,4);
+    assert.ok(posts.every(body=>!body.includes('boats')&&!body.includes('bay')));
+    const player=await browser.newPage({...size,offline:true});
+    player.on('pageerror',e=>errors.push(e.message));
+    await player.goto(pathToFileURL(filename).href);
+    const btn=k=>player.locator('[data-press-'+k+']');
+    await player.waitForFunction(()=>!document.querySelector('[data-press-start]').disabled);
+    await btn('time').fill('11');
+    await player.waitForFunction(()=>!document.querySelector('[data-press-act]').disabled);
+    await btn('act').press('Enter');
+    await player.waitForFunction(()=>document.querySelector('[data-press-ending]').currentTime>0);
+    assert.equal(await btn('ending').evaluate(v=>v.duration),2);
+    await btn('skip').tap();
+    assert.ok(await btn('ending').isHidden());
+    assert.equal(await btn('notice').textContent(),'The bay lights up.');
+    await btn('start').tap();
+    await player.waitForFunction(()=>document.querySelector('[data-press-ending]').currentTime>0);
+    assert.equal(await btn('ending').evaluate(v=>v.duration),1);
+    assert.equal(await btn('notice').textContent(),'The boats keep sailing.');
+    await player.waitForFunction(()=>document.querySelector('[data-press-ending]').ended);
+    await btn('start').tap();
+    await btn('pass').tap();
+    assert.ok(await btn('ending').isVisible());
+    assert.equal(await btn('notice').textContent(),'The boats keep sailing.');
+    assert.ok(await player.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await player.close();
+    await get('missed-remove').tap();
+    assert.ok(await get('ready').isHidden());
+    assert.equal(await get('missed-note').textContent(),'Text only');
+    await get('back').tap();
+    await get('close').tap();
+    await get('movie').tap();
+    await get('choice').tap();
+    assert.match(await get('found-note').textContent(),/With sound/);
+    await get('try').tap();
+    await view('pass').tap();
+    assert.equal(await view('notice').textContent(),'The boats keep sailing.');
+    assert.ok(await view('ending').isHidden());
     assert.deepEqual(errors,[]);
   });

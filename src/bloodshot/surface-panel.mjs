@@ -6,6 +6,49 @@ const hash=text=>createHash('sha256').update(text.replaceAll('\r\n','\n')).diges
 const slide=(key,name,value,min=0,max=100)=>`<label>${name} <output data-su-${key}-text>${value}%</output>
   <input type="range" min="${min}" max="${max}" value="${value}" data-su-${key}></label>`;
 
+function branch(id,label,text){
+  return `<div class="su-outcome" role="group" aria-label="${label}">
+    <label>${label}<textarea data-su-${id} maxlength="320" rows="2">${text}</textarea></label>
+    <div class="su-tools">
+      <button type="button" class="quiet" data-su-${id}-add aria-label="Add shot · ${label}">Add shot</button>
+      <span data-su-${id}-note>Text only</span>
+      <button type="button" class="quiet" data-su-${id}-remove hidden aria-label="Remove shot · ${label}">Remove</button>
+    </div>
+  </div>`;
+}
+
+function shotPicker(){
+  return `<section data-su-picker hidden>
+    <h2 data-su-target tabindex="-1"></h2>
+    <p data-su-caption></p>
+    <fieldset data-su-settings hidden>
+      <legend>Choose a shot of up to six seconds</legend>
+      <label>Pinned video<select data-su-pin></select></label>
+      <video data-su-preview playsinline controls muted preload="metadata" aria-label="Source preview"></video>
+      <small data-su-at></small>
+      <div class="su-points">
+        <div><label>First frame<input data-su-in type="number" step="1" min="0" inputmode="numeric"></label>
+          <button class="quiet" type="button" data-su-from>Start here</button></div>
+        <div><label>Last frame<input data-su-out type="number" step="1" min="1" inputmode="numeric"></label>
+          <button class="quiet" type="button" data-su-until>End here</button></div>
+      </div>
+      <p data-su-duration></p>
+      <label>Sound<select data-su-audio><option value="silent">Silent</option><option value="source">Keep clip audio if present</option></select></label>
+      <button class="action" type="button" data-su-cut>Preview ending</button>
+    </fieldset>
+    <div data-su-proof hidden>
+      <video controls playsinline data-su-trim aria-label="Prepared ending"></video>
+      <p data-su-info></p>
+      <div class="su-tools">
+        <button type="button" class="action" data-su-use>Use this ending</button>
+        <button type="button" class="quiet" data-su-change>Change frames</button>
+      </div>
+    </div>
+    <p data-su-error role="status"></p>
+    <button type="button" class="quiet" data-su-cancel>Cancel</button>
+  </section>`;
+}
+
 export function surfacePanel(){
   return `<section class="su" aria-label="Artwork on a moving surface" data-surface hidden>
     <div class="su-top">
@@ -71,12 +114,14 @@ export function surfacePanel(){
           <button type="button" data-su-close class="quiet">Back to print</button></div>
       </section>
       <section data-su-writing hidden>
-        <h2>Give the print a consequence</h2>
-        <p>Players can touch the moving artwork or use a button. The action is available only when the print is visible.</p>
+        <h2>What happens next?</h2>
+        <p class="su-guide">Tap the print or use the button. Waiting counts as a pass.</p>
         <label>Question<textarea data-su-prompt maxlength="150" rows="2">Someone has left you a signal. Will you answer?</textarea></label>
         <label>Action button<input data-su-action maxlength="44" value="Answer the signal"></label>
-        <label>When the player answers<textarea data-su-found maxlength="320" rows="2">A light answers from the far ridge. The path opens.</textarea></label>
-        <label>When they pass or the movie ends<textarea data-su-missed maxlength="320" rows="2">The last light goes out. You take the long way home.</textarea></label>
+        <div class="su-pair">
+          ${branch('found','If they answer','A light answers from the far ridge. The path opens.')}
+          ${branch('missed','If they pass','The last light goes out. You take the long way home.')}
+        </div>
         <div class="su-tools">
           <button type="button" class="action" data-su-try>Try both choices</button>
           <button type="button" class="quiet" data-su-save>Prepare offline movie</button>
@@ -84,8 +129,9 @@ export function surfacePanel(){
         </div>
         <p role="status" data-su-hint></p>
         <a class="action" data-su-ready hidden>Download playable HTML</a>
-        <small>This file includes the printed movie with its sound, touch areas and your words. Check rights before sharing. Download before leaving the editor.</small>
+        <small>Download before leaving. The file includes your words, touch areas, printed movie, attached endings and any sound you kept. Check rights before sharing.</small>
       </section>
+      ${shotPicker()}
       <section data-su-test tabindex="-1" aria-label="Rehearse your choice" hidden>
         <div data-su-playable data-code="${hash(printProgram())}" data-style="${hash(offlineStyle+printStyle)}">${printBody}</div>
         <button type="button" data-su-revise class="quiet">Edit the choice</button>

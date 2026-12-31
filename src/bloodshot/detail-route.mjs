@@ -11,6 +11,21 @@ import {cropPage} from './crop-page.mjs';
 export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,bloodshotPreview,playableClip,request,response,query,check,formData,reply,render,page}){
   const project=store.project(p),details=store.library.playable;
   response.setHeader('Cache-Control','private, no-store');
+  if(id==='endings'){
+    if(edit||query.size)throw new StudioError('Open endings from the choice editor.');
+    if(!libraryFiles||!playableClip)throw new StudioError('Enable local FFmpeg to make an ending.',409);
+    if(request.method==='GET'){
+      const choices=sourceChoices(store.library,p).map(({version_id,asset_id,title,label})=>({
+        source:version_id,title,label,preview:'/studio/library/assets/'+asset_id+'/versions/'+version_id+'/preview'
+      }));
+      return reply(response,{choices});
+    }
+    if(request.method!=='POST')throw new StudioError('Choose an ending first.',405);
+    const fields=await formData(request,2048,['source','first','last','rate','sound']);
+    const result=await playableClip({store,p,response,fields,check,ending:true});
+    if(result&&!response.destroyed){check();return reply(response,result);}
+    return;
+  }
   if(edit==='reframe'&&id==='new')throw new StudioError('Open a saved version.',404);
   const film=edit==='reframe';
   if(id==='new'||film){

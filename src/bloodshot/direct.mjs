@@ -13,12 +13,24 @@ import {reframe} from './reframe-render.mjs';
 import {playableCrop} from './crop-choice.mjs';
 import {followDetail,readMotion} from './follow.mjs';
 import {trackBox,surfaceBox,clipRange} from './follow-window.mjs';
+import {sourceFrames} from './project.mjs';
 
 const MiB=1024*1024;
 const invalid=()=>new StudioError('Pick a moment and a place in a pinned video.');
 const failed=()=>new StudioError('Could not make this excerpt. Check the video, FFmpeg and ffprobe, or try a shorter range.',409);
 const stale=()=>new StudioError('This video is no longer pinned. Reopen the project and choose a pinned version.',409);
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+// A branch begins at an exact frame. Unlike a tracking window, never
+// slide the selected interval earlier to make it fit inside the source.
+function endingSelection({source,first,last,rate,sound}){
+  const frame=/^(0|[1-9]\d{0,7})$/u;
+  const frames=Number(last)-Number(first)+1;
+  if(!/^[a-f0-9-]{36}$/u.test(source)||!frame.test(first)||!frame.test(last)||!['24','30'].includes(rate)||
+    !['silent','source'].includes(sound)||frames<2||frames>Number(rate)*6)
+    throw new StudioError('Choose at least two frames and up to six seconds for an ending.');
+  return {method:'ending',id:source,first:Number(first),fps:Number(rate),frames,sound};
+}
 
 function selection(fields,enabled){
   const {source,frame,rate,length,area,sound,method}=fields;
@@ -76,19 +88,28 @@ async function derive(dir,version,report,spec,options,host,current,signal){
   const [picture]=pictures;
   if(pictures.length!==1||picture.width<16||picture.height<16||picture.width*picture.height>4096*2160||
     (picture.rotation??0)%90!==0)throw failed();
-  const range=clipRange(picture.durationSeconds??report.durationSeconds,spec.mark,spec.fps,spec.seconds);
+  const duration=picture.durationSeconds??report.durationSeconds;
+  const ending=spec.method==='ending';
+  const range=ending?{fps:spec.fps,first:spec.first,frames:spec.frames}:clipRange(duration,spec.mark,spec.fps,spec.seconds);
+  if(ending&&!(range.first+range.frames<=sourceFrames(picture,duration,spec.fps)))
+    throw new StudioError('The ending extends past the picture. Choose an earlier last frame.');
   if(!range)throw invalid();
   const input=version.preview==='video/mp4'?'source.mp4':'source.webm';
   await writeFile(join(dir,input),options.libraryFiles.archiveChunks(version),{flag:'wx',mode:0o600,signal});
   current();
   const sound=spec.sound==='source'&&report.streams.some(t=>t.type==='audio');
   const ffmpeg=options.ffmpeg??process.env.GAMEBRAIN_FFMPEG??'ffmpeg';
-  const color=spec.method==='surface'?printColor(picture):[];
+  const color=ending||spec.method==='surface'?printColor(picture):[];
   const {file,width,height}=await excerpt(dir,input,range,sound,ffmpeg,signal,color);
   current();
   const {handle,info}=await regularFile(file);
   try{
     if(info.size<=0||info.size>=24*MiB)throw failed();
+    if(ending){
+      const bytes=await handle.readFile();
+      if(bytes.length!==info.size)throw failed();
+      return {...range,width,height,sound,movie:bytes.toString('base64')};
+    }
     const size=[width,height],receipt={bytes:info.size};
     const {x,y}=spec;
     range.roi=(spec.method==='surface'?surfaceBox:trackBox)(width,height,x,y,spec.size);
@@ -118,9 +139,9 @@ export function motionTools(options){
       try{return await fn(...args);}finally{active=false;}
     };
   }
-  async function prepare({store,p,response,fields,check,detail,take,play}){
+  async function prepare({store,p,response,fields,check,detail,take,play,ending}){
     if((detail||take&&!play)&&fields.render===undefined)throw invalid();
-    const spec=detail||take?null:selection(fields,!!host);
+    const spec=detail||take?null:ending?endingSelection(fields):selection(fields,!!host);
     const {library}=store;
     const savedClip=detail?library.playable.source(p,detail):take?library.reframes.source(p,take):null;
     const id=savedClip?savedClip.media.id:spec.id;
@@ -137,7 +158,7 @@ export function motionTools(options){
     response.once('close',stop);
     try{
       current();
-      const report=await libraryFiles.checkFootage(version,0,true,spec?.method==='surface');
+      const report=await libraryFiles.checkFootage(version,0,true,!!ending||spec?.method==='surface');
       current();
       await mkdir(scratchRoot,{recursive:true,mode:0o700});
       const {bsize,bavail}=await statfs(scratchRoot);
@@ -154,6 +175,7 @@ export function motionTools(options){
       }
       const data=await derive(dir,version,report,spec,options,host,current,controller.signal);
       current();
+      if(ending)return data;
       // Two pinned takes can have identical frames. Keep the creator's chosen
       // source, timing, sound and placement attached to that particular preview.
       if(data.paths){
