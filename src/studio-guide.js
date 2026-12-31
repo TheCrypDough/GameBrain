@@ -512,7 +512,14 @@
     ['Try different consequences','Open Writing room. Ask for a playtest check, or include the three saved lines for alternate endings. Try a reply on your path before you borrow a line. The choice is yours.','[data-line-team] > summary'],
     ['Watch the path','Check the target at slow points and quick changes in direction. Reset frame returns to the original estimate at that moment.','[data-dt] > summary'],
     ['Try each ending','Tap the ring once. Replay and let it pass. What should change for the viewer who spotted the detail?','[data-dt-try]'],
-    ['Keep the alternative','Save a new version and open its history. You can go back and change the first version in a different way.','[data-dt-keep]']
+    ['Keep the alternative','Save a new version and open its history. You can go back and change the first version in a different way.','[data-dt-keep]'],
+    ['Film both endings','Open the saved version. Pick two finished clips to show what changes when the viewer spots the detail.','[data-film-both]']
+  ]);
+  if (find('[data-film-desk]')) add('Film both endings', [
+    ['Make the choice visible','Find the moving detail in the opening. That is the moment when your audience can act.','.gbc-opening'],
+    ['Show the consequence','Compare the two clips. Without reading either line, can you tell what changed?','.gbc-outcomes'],
+    ['Try both paths','Tap the ring on your first play. This time try waiting. Pause and scrub if you need a closer look.','[data-film-play]'],
+    ['Take it with you','Choose the single file for a short movie. Use the browser ZIP to connect the result to your game.','.gbc-summary']
   ]);
   if (find('[data-bloodshot]')) add('Edit in Bloodshot', [
     ['Find the cut', 'Select a shot number and check its opening and final frame. The monitor uses the original clip. Added voices and cues play in the exported edit.', '[data-bs-deck]'],

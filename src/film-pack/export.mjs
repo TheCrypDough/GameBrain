@@ -1,3 +1,4 @@
+import {addMovie} from './choice-export.mjs';
 import {readFile} from 'node:fs/promises';
 import {installCinematics,returnPlayer} from '../cinematic-player.mjs';
 import {createStoryAudio} from '../story-audio.js';
@@ -20,7 +21,7 @@ export async function downloadFilms(response,store,p,id,webBuilds,recheck){
   return sendFilmPack(response,await savedFilms(store,p,id,webBuilds,recheck),recheck);
 }
 
-export async function sendFilmPack(response,{events,assets,timestamp,chunks},recheck){
+export async function sendFilmPack(response,{events,assets,timestamp,chunks,decision},recheck){
   const documents={
     'GameBrainFilm/events.json':JSON.stringify({version:1,events},null,2)+'\n',
     'GameBrainFilm/player.js':browserPlayer(events)
@@ -35,7 +36,8 @@ export async function sendFilmPack(response,{events,assets,timestamp,chunks},rec
     event,file,language:captions?.language,returnCue:returnCue?.label
   }));
   documents['preview.js']='const films='+JSON.stringify(menu)+';\n'+documents['preview.js'];
+  if(decision)await addMovie(documents,decision,events);
   const files=Array.from(assets,([name,asset])=>({path:'GameBrainFilm/'+name,version:{size:asset.bytes,asset}}));
   return streamLibraryZip(response,{archiveChunks:version=>chunks(version.asset)},
-    {filename:'GameBrain-scenes.zip',timestamp,documents,files,recheck});
+    {filename:decision?'GameBrain-movie.zip':'GameBrain-scenes.zip',timestamp,documents,files,recheck});
 }

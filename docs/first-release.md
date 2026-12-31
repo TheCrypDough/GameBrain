@@ -2515,6 +2515,20 @@ Approve a drafted mission or use your existing automatic mode. **Check for repli
 
 **Save playable HTML** creates one offline file. It includes the rendered excerpt and selected audio, the motion and the three lines of text. Share only with people allowed to receive that media. **Save clip MP4** and **Save motion JSON** give another editor the same movie and a separate path. Its first frame is zero-based on the edit clock. Coordinates are pixels from the top left. Null means missing. The SHA-256 in the JSON identifies the exact MP4. Save your changes before refreshing the mark, changing the mix or leaving.
 
+##### Film both endings
+
+In **Content Studio → Playable details**, open a saved version and choose **Film both endings**. The opening uses the exact words, clip and path from that version. Pin a video in the Library or render a finished cut for each ending. Choose a clip for **Found** and one for **Passed by**. Play them separately to check that the picture makes the difference clear.
+
+Choose **Play the movie** to try it in place. Tap the ring while it is visible, or pause and move to a frame with a ring. You can tab to the ring and press Enter. Waiting until the end or choosing **Let it pass** plays the other ending. **Skip ending** keeps the choice. **Continue** returns after the clip finishes. **Exit movie** or Escape cancels this run.
+
+**Save private movie** keeps all three clips together in **Scenes for games**. You can reopen the movie under **Filmed choices** on the original detail. Edit as a new version to compare different endings. If an exact clip is missing, pin it again or restore the original material.
+
+- **Download offline movie** puts up to 96 MiB of media in one HTML file. Open it in a browser that supports your video formats. The player needs no Studio connection. On a device that restricts local files, use the ZIP on your own web server.
+- **Browser and Three.js ZIP** includes `index.html` for the movie, `scenes.html` for the separate clips and `GameBrainFilm/choice.js` for a game. Pause your game, call `await window.GameBrainChoice.play()` and apply the returned `choice` only for `ended` or `skipped`. Restore input on every exit. The included instructions show both paths.
+- The desktop engine kits package separate `Choice`, `Found` and `Passed` events. Wire the decision into your game.
+
+Both browser downloads include the opening and both endings, any sound and captions, your three audience lines and the motion path. Anyone with the file can inspect both outcomes and media metadata. Check permissions before sharing. The private title, version history, team discussion and review anchors stay in Studio.
+
 ##### Watch a Bloodshot preview
 
 In **Edit in Bloodshot** on a cut or **Edit this recording in Bloodshot** on a rendered recording, choose the sound you want to hear. Pause near a change, open **Watch a Bloodshot preview**, choose three seconds and select **Center on playhead**. The first frame and the final included frame appear before you start. Use **Render preview** and play the result. Check the voice just before and after the change. **Save preview MP4** saves this range to your device. Changing the range or mix clears the player.

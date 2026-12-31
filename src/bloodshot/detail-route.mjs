@@ -19,7 +19,7 @@ export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,requ
       "; script-src 'self'; connect-src 'self'; media-src blob:");
     if(token)details.discussion(p,id,token);
     const room=active?.pinned?writingRoom(store,runner,p,id,token):null;
-    return page(response,render({project,active,list,room}));
+    return page(response,render({project,active,list,room,cuts:id?store.sceneSets.cuts(p,id):[]}));
   }
   if(!edit||!['GET','POST'].includes(request.method))throw new StudioError('Open the saved detail to edit it.',405);
   if(!libraryFiles)throw new StudioError('Open the Studio host with its Library.',409);
@@ -43,7 +43,7 @@ export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,requ
   return reply(response,{...track,title:row.title,copy:row.copy,path,movie:Buffer.concat(chunks).toString('base64')});
 }
 
-export function playablePage({project,active,list,room},e){
+export function playablePage({project,active,list,room,cuts},e){
   const content='/studio/projects/'+e(project.id)+'/content',base=content+'/details';
   function title(row){
     const inherited=row.from_version?' · from v'+row.from_version:'';
@@ -72,6 +72,10 @@ export function playablePage({project,active,list,room},e){
     <a class="back" href="${base}">← Playable details</a>
     <h1>${e(active.title)}</h1>
     <p>${title(active)} · <a href="${asset}">Original clip</a></p>
+    ${active.pinned?`<p><a data-film-both class="quiet" href="${content}/scenes?detail=${e(active.id)}">Film both endings</a> · Choose clips for the saved words and path in v${active.version}.</p>`:''}
+    ${cuts.length?`<details><summary>Filmed choices · ${cuts.length}</summary><ul>
+      ${cuts.map(c=>`<li><a href="${content}/scenes/${e(c.id)}">${e(c.title)} · v${c.number}</a></li>`).join('')}
+    </ul></details>`:''}
     ${active.pinned?`<p data-detail-load role="status">Opening the saved clip…</p>
       ${writingTeam(room,e)}
       ${detailPanel(true)}

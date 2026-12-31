@@ -1,6 +1,6 @@
 // Shared by the private rehearsal and its offline export. Keep the player
 // self-contained. Only the short rendered movie, coordinates and copy enter it.
-export function playDetail(root,clip,source){
+export function playDetail(root,clip,source,jump){
   const get=key=>root.querySelector('[data-dot-'+key+']');
   const movie=get('movie'),target=get('target'),play=get('start'),pass=get('pass');
   const notice=get('notice'),scrub=get('time');
@@ -39,6 +39,7 @@ export function playDetail(root,clip,source){
     scrub.disabled=true;
     notice.textContent=copy[key];
     get('result').textContent=key==='found'?'Found':'Passed by';
+    if(jump)return jump(key);
     play.focus({preventScroll:true});
   }
   movie.onloadeddata=()=>{play.disabled=false;show(timing())};
@@ -46,7 +47,7 @@ export function playDetail(root,clip,source){
   movie.onseeked=()=>show(timing());
   movie.onended=()=>choose('missed');
   movie.onpause=()=>{if(!movie.ended&&playing)halt()};
-  movie.onerror=()=>{halt();target.hidden=true;play.disabled=true;notice.textContent='Open this clip in a browser that can play H.264 video.'};
+  movie.onerror=()=>{halt();target.hidden=true;play.disabled=true;if(jump)return jump(null);notice.textContent='Open this clip in a browser that can play H.264 video.'};
   target.onclick=()=>{if(!target.hidden&&!movie.seeking)choose('found')};
   pass.onclick=()=>choose('missed');
   scrub.max=String(last);
@@ -89,6 +90,9 @@ export function playDetail(root,clip,source){
   scrub.disabled=false;
   scrub.value='0';
   movie.src=source;
+  // Opening the interactive film is a user action. Keep Play available
+  // when the host browser requires another gesture after a private check.
+  if(jump)play.onclick();
   return ()=>{
     halt();
     for(const k of ['loadeddata','seeking','seeked','pause','ended','error'])movie['on'+k]=null;
