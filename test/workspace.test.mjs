@@ -25,7 +25,8 @@ import {rolePaths} from '../src/workspace/role-paths.mjs';
 import {combinedPlan,matchingTeams,matchPeople} from '../src/workspace/team-matches.mjs';
 import {suggest,workflowCatalog} from '../src/workspace/suggest.mjs';
 import {rankDirectory,pitchDestination} from '../src/workspace/entrance.mjs';
-import {positivePitch} from '../src/workspace/screen.mjs';
+import {positivePitch,shotIntent} from '../src/workspace/screen.mjs';
+import {openingCrew} from '../src/workspace/opening-crew.mjs';
 
 const create=(s,media)=>s.createProject({title:'Private title',description:'Private project description',creator:'Studio',media});
 function payload(key,brief=''){
@@ -2508,4 +2509,28 @@ test('the pitch picker, workspace and first rehearsal agree on a filmed choice o
     assert.deepEqual(links[0].read.map(field=>field.key),key==='reframe'?['subject','reveal']:['clue']);
     assert.equal(route.jobs[1][0],'compositor');
   }
+});
+
+
+test('requests for an edit, a mix or color reach the right lead in the picker, suggestion, first lesson and opening crew',()=>{
+  const listing=workflowCatalog();
+  for(const [text,key] of [
+    ['Balance the sound in Bloodshot','soundpost'],['Find sound cues in my video','soundpost'],
+    ['Use Bloodshot to mix a game trailer','soundpost'],['Use Bloodshot to grade a film','grade'],
+    ['Compare the color on shot 2 in Bloodshot','grade'],['Match the colour on my clips','grade'],
+    ['Arrange a rough cut from my clips','cut'],['Assemble clips','cut'],
+    ['Try another shot order in Bloodshot','cut'],['Reorder my clips for a return to player control','cut']
+  ]){
+    assert.equal(rankDirectory(listing,text,false,'',true,positivePitch)[0]?.key,key,text);
+    assert.equal(suggest(text,'film',null).key,key,text);
+    const crew=openingCrew(text,'film');
+    assert.equal(crew.key,key,text);
+    assert.equal(crew.path,'content');
+    for(const kind of ['game','film','interactive']){
+      assert.equal(firstPass(kind,text).steps[1],key,text);
+      assert.ok(startingSteps(kind,text).includes(key),text);
+    }
+  }
+  for(const text of ['A movie about a poor grade in school','A mix of film and animation','Create a dialogue scene about a game',
+    'No sound or color correction. Crop a clip for a phone.'])assert.ok(!['grade','soundpost'].includes(shotIntent(positivePitch(text))));
 });

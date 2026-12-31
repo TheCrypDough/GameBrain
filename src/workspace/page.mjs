@@ -93,6 +93,10 @@ function editor(e){
     </div>
     <div data-ws-alert></div>
     <p class="ws-caption" data-ws-why></p>
+    <div class="ws-cut-link" data-ws-footage hidden>
+      <div><strong data-ws-latest></strong><p data-ws-prompt></p></div>
+      <a class="ws-run" target="_blank" rel="noopener" data-ws-screen></a>
+    </div>
     <form method="post" data-ws-plan>
       ${fixedPanel()}
       <section class="ws-connect-start" data-ws-connect-start hidden>
@@ -386,6 +390,10 @@ function detail(view,base,e){
       <a href="/studio/projects/${plan.castGuide.from}/manuscript/continuity?ref=${plan.castGuide.id}">Original reference ↗</a>
       ${entry.revised?`<p role="alert">The note or production has changed. This earlier assignment is closed to new requests.
         <a href="${base}/actors/${plan.castTake}/audition${entry.auditionPiece?'?piece='+entry.auditionPiece:''}">Direct a new audition</a></p>`:''}
+    </div>`:''}
+    ${view.shortcut?`<div class="ws-cut-link" data-ws-footage>
+      <div>${view.shortcut.title?`<strong>Recent cut · ${e(view.shortcut.title)}</strong>`:''}<p>${e(view.shortcut.hint)}</p></div>
+      <a class="ws-run" href="${base}${e(view.shortcut.path)}" data-ws-screen>${e(view.shortcut.label)} →</a>
     </div>`:''}
     ${playReviewLink(base,id,view.hasPlayReplay)}
     ${ruleLink(base,id,view.ruleCard)}

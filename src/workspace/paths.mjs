@@ -169,6 +169,9 @@ export function firstPass(kind,brief){
   const shot=shotIntent(positivePitch(brief));
   if(shot==='capturemove')return take('Capture a performance','@movement-director capturemove @gameplay-animator','Compare the signal in the recording, on the film actor and above the waist after the player moves.');
   if(shot==='clue')return take('Play a filmed clue','@gameplay-designer clue @playability-specialist','Tap the clue and let it pass. Can you tell why the two outcomes differ?');
+  if(shot==='cut')return take('Try another order','@film-director cut @continuity-editor','Keep the same trims. Lead with a different shot and check whether the audience still understands the last action.');
+  if(shot==='grade')return take('Compare the light','@cinematographer grade @colorist','Match one area in both pictures, then replay the cut at phone size. Can you follow the same detail?');
+  if(shot==='soundpost')return take('Hear the change','@supervising-sound-editor soundpost @audio-mixer','Compare the same phrase in two mixes. Can you hear the first word and the cue for the next action?');
   if(shot==='reframe')return take('Frame the reveal','@film-director reframe @continuity-editor','Check the tightest edge at phone size. Does the subject stay clear through the turn?');
   if(kind==='game'){
     const words=formatHints(positivePitch(brief));

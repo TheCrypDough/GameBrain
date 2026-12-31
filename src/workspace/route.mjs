@@ -1,3 +1,4 @@
+import {editShortcut} from './edit-shortcut.mjs';
 import {sets} from '../set-lab/plan.mjs';
 import {setGlb} from '../set-lab/model.mjs';
 import {offlineTiming} from '../exposure/portable.mjs';
@@ -332,7 +333,9 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const hasPlayReplay=!!(details&&!action&&book.playReviews.has(details.entry.id));
     const study=details&&!action&&!hasPlayReplay?details.entry:null;
     const editorProposal=study?.plan.need?.type==='edit'?book.edits.summary(p,section):null;
-    const view={project,handoffOrigin:details?store.producer.reviews.origin(p,section):null,checkOrigin:details?book.fieldChecks.origin(p,section):null,editorProposal,selectedStudy:study?book.choices.card(p,study):null,hasPlayReplay,ruleCard:study?book.rules.card(study):null,
+    const shortcut=details&&!action&&!details.entry.revised?
+      editShortcut(store.content,p,capabilities,details.entry.plan.brief,details.entry.plan.key):null;
+    const view={project,shortcut,handoffOrigin:details?store.producer.reviews.origin(p,section):null,checkOrigin:details?book.fieldChecks.origin(p,section):null,editorProposal,selectedStudy:study?book.choices.card(p,study):null,hasPlayReplay,ruleCard:study?book.rules.card(study):null,
       exposureCard:study?book.exposure.card(study):null,crewOrigin:details?book.collaborations.parent(p,section):null,visitTeam,intercut,...lineup,picked,relay:!!relay,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
@@ -380,6 +383,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   if(!body||typeof body!=='object'||Object.keys(body).length!==2)invalid();
   const choice=suggest(body.brief,project.media,body.key);
   return reply(response,{...choice,production:describeRoute(choice.key),
+    shortcut:editShortcut(store.content,p,capabilities,body.brief,choice.key),
     connections:suggestConnections(workflows.get(choice.key)),
     space:handoffSpace(choice.key,project.media),lockLimit,settings:choiceFields(workflows.get(choice.key))});
 }

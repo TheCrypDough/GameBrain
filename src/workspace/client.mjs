@@ -521,7 +521,7 @@ async function compose(){
   }
   function changed(){dirty=true;refresh();}
   watchParts(changed);
-  field.oninput=changed;
+  field.oninput=()=>{$('footage').hidden=true;changed();};
   plan.oninput=changed;
   lead.onchange=changed;
 
@@ -589,6 +589,13 @@ async function compose(){
     const names=ids=>ids.map(id=>person.get(id).name).join(', ');
     text($('label'),source.group+' · Local suggestion');
     text($('title'),source.title);
+    const next=choice.shortcut;
+    $('footage').hidden=!next;
+    if(next){
+      text($('latest'),next.title?'Recent cut · '+next.title:'');
+      text($('prompt'),next.hint);
+      text($('screen'),next.label+' ↗').href=base+next.path;
+    }
     const extra=choice.production;
     $('route').hidden=!!parent||!!step||!extra;
     if(!$('route').hidden){

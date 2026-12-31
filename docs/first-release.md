@@ -2758,6 +2758,12 @@ Use **Save a separate cut** to accept the timing. Each original shot appears onc
 
 This return handles reordering, rolling, slipping and trimming contiguous shots at the exported rate and size. Keep the same files, IDs, markers, sound settings and layers. Studio rejects gaps, overlaps, stale sources and shots shorter than 100 ms. It reads timing from the JSON and looks up the original media locally. It never executes the file or follows paths from it. Finish changes to effects, tracks or mix in Bloodshot and bring the rendered movie into the Library.
 
+#### Go from a crew request to the cut
+
+Try “Balance the sound on shot 3 in Bloodshot”, “Compare the color on shot 2 in Bloodshot”, “Try another shot order for player control” or “Assemble my clips” in the workspace. Choose **Find my crew**. The shortcut names the most recent cut with all its footage pinned. It opens separately while you are drafting. Look for the shot number when one clip appears twice.
+
+Check the title first. The shortcut is a convenience for the current project. It can point to a newer cut when you reopen a workflow. It does not add the footage, cut title, marker or captions to the assignment. Anything you type into the brief remains part of that brief. For another cut, open **Content Studio**.
+
 #### Try another order
 
 In **Content Studio**, choose a cut with two or more shots and select **Try another order**. Pick one shot, choose an intent and update the options. For **Return to player control**, keep the last shot in place. With two shots that can leave only the original order. Try a longer scene or a different intent.

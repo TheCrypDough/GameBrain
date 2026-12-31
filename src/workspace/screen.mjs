@@ -35,6 +35,22 @@ export function shotIntent(brief){
     tool&&/\b(?:clue|choice|playable|endings?|interactive|tap)\b/u.test(words))return 'clue';
   if(/^(?:reframe|reframing)$/u.test(words)||/\b(?:(?:vertical|portrait|square) (?:crop|cut|frame|video|clip|teaser|shorts?|reel|format)|motion tracking|track (?:the |a )?subject)\b/u.test(words)||
     footage&&/\b(?:crop|cropping|reframe|reframing|tracked|tracking|follow (?:the |a )?subject|(?:to|it|for) (?:a )?(?:vertical|square|portrait)(?! (?:slice|plaza|painting|building|portrait)))\b/u.test(words))return 'reframe';
-  if(tool)return /\b(?:edit|timeline|cut|montage|transition|resolve|export)\b/u.test(words)?'cut':'reframe';
+  // A named editor is not always a crop request. Keep performance,
+  // interaction and explicit reframing above general post-production terms.
+  const timeline=tool||footage||/\b(?:clips|shots|footage|videos|timeline|rough cut|shot order|saved cut|another order for (?:my |the )?shots)\b/u.test(words);
+  const grade=/\b(?:colou?r (?:grade|grading|correction|matching)|grade|grading|exposure|contrast|saturation|white balance|lut|compare (?:the )?looks|match (?:the )?(?:light|colou?rs?))\b/u;
+  const mix=/\b(?:mix|remix|mixing|sound (?:cue|cues|edit|levels?|mix)|audio (?:cue|cues|edit|levels?|mix)|lufs|loudness|room tone|foley|(?:balance|clean up|rebalance|sync) (?:the |my )?(?:sound|dialogue|music|voice|audio))\b/u;
+  if(tool){
+    if(grade.test(words)||/\b(?:colou?rs?|look|palette|brightness|warmth)\b/u.test(words))return 'grade';
+    if(mix.test(words)||/\b(?:audio|sound|speech|dialogue|voice|music|effects volume|sfx)\b/u.test(words))return 'soundpost';
+  }
+  if(timeline){
+    if(/\b(?:grade|grading) (?:the |a |my |these |this )?(?:footage|clips?|shots?|films?|videos?|movie|cut)\b/u.test(words)||
+      /\b(?:colou?r (?:grade|grading|correction|matching)|compare (?:the )?looks|match (?:the )?(?:light|colou?rs?))\b/u.test(words))return 'grade';
+    if(mix.test(words)&&/\b(?:mix|remix|balance|edit|clean|sync|measure|audio|sound|lufs|loudness)\b/u.test(words)&&
+      /\b(?:audio|sound|dialogue|sfx|voice|levels?|music|foley|lufs|loudness)\b/u.test(words))return 'soundpost';
+    if(/\b(?:shot order|another order|combine clips|change the opening|order of (?:the |my )?(?:shots|clips)|rough cut|reorder|recut|re edit|assemble|stitch (?:the |my )?(?:shots|clips))\b/u.test(words))return 'cut';
+  }
+  if(tool)return /\b(?:edit|editing|timeline|cuts?|clips?|order|assembly|montage|trims?|trimming|transition|resolve|export)\b/u.test(words)?'cut':'reframe';
   return '';
 }
