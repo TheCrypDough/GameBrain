@@ -28,6 +28,21 @@ test('a fresh look samples the adjusted palette and exactly reproduces one light
   }
 });
 
+test('a motion comparison shares one bounded adjusted budget across manual, color and full treatments',async()=>{
+  const {fits,identity,movieFile}=await import('../src/bloodshot/reel-choices.mjs');
+  const size=1024*1024;
+  const version={id:'V',version:4};
+  const color={version,number:2},treatment={...color,full:true};
+  const record=(scene,mb)=>[identity(scene),{scene,bytes:mb*size}];
+  const movies=new Map([['base',{bytes:96*size}],record({},60),record(color,20),record(treatment,15)]);
+  assert.equal(movies.size,4);
+  assert.equal(fits(movies,size),true);
+  assert.equal(fits(movies,size+1),false);
+  assert.equal(movieFile(treatment,{first:3,until:8}),'shot-2_f3-f7_full-look-v4.mp4');
+  movies.set('other',{scene:{},bytes:1});
+  assert.equal(fits(movies,1),false);
+});
+
 test('an in-motion review shows both sides when possible and caps long shots at thirty seconds',()=>{
   const around=(frame,choice)=>reelRange({fps:24,total:1400,at:15,length:900,frame},choice);
   assert.deepEqual(around(15,'6'),{first:0,until:144,start:15,end:144});

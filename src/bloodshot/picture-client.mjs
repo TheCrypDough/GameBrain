@@ -21,7 +21,7 @@ export function pictureDesk(desk,shots,playhead){
   const shot=n=>shots.findLastIndex(button=>Number(button.dataset.start)<=n)+1;
   const views=panel.querySelectorAll('[data-pair-view]');
   let job,result,images=[],selected,mapped=false,graded;
-  const reel=lightReel(get,form,playhead);
+  const reel=lightReel(get,form,playhead,(look,full)=>trial.pick(look,full));
   const trial=lightDesk(get,()=>{
     if(!result)return;
     mapped=false;

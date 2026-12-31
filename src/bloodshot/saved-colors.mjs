@@ -72,5 +72,19 @@ export function savedColors(get,choose){
     notice.textContent='';
     choose(selected);
   };
-  return {reset};
+  function use(item,full){
+    job?.abort();job=null;
+    earlier.disabled=refresh.disabled=false;
+    if(!rows.has(item.id)){
+      if(!menu.options.length)menu.add(new Option('Manual light and warmth',''));
+      menu.add(new Option(caption(item),item.id));
+      rows.set(item.id,item);
+    }
+    line.hidden=false;
+    pick(item);
+    get('full').checked=full;
+    notice.textContent='Showing this look on B. Your project selection is unchanged.';
+    choose(item);
+  }
+  return {reset,use};
 }
