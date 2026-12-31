@@ -118,6 +118,8 @@ Pick any of these optional local editors and renderers. Run one tour at a time.
 | PowerShell with Blender in its standard 5.3 folder | `npm.cmd run tour -- "--blender=$env:ProgramFiles\Blender Foundation\Blender 5.3\blender.exe"` |
 | A Blender binary elsewhere | `npm run tour -- "--blender=/absolute/path/to/blender"` |
 
+**New Linux renderer.** Follow [Set up Bloodshot](first-release.md#set-up-bloodshot-on-omarchy-or-linux). Use the tour command it prints. Your existing projects and service settings stay where they are.
+
 **Check before opening Studio.** For either Bloodshot tour above, replace `tour -- --media` with `check:bloodshot --`. Keep the executable and any WSL options. [The check](first-release.md#check-a-preview-without-a-project) renders a tiny test movie with sound and removes the files.
 
 Supply your own trusted paths and a non-root Linux account on Windows. The tour ignores inherited Studio settings, including Bloodshot. It runs the selected Bloodshot binary when requested and keeps automatic missions off. See [local preview setup](first-release.md#edit-in-bloodshot).

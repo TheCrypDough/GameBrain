@@ -108,7 +108,7 @@ To open the sign-in page automatically on a desktop, use one of these commands. 
 
 With Claude Code installed in Ubuntu on Windows, append `--claude-wsl=Ubuntu` to the last command. The browser flag only opens Studio on this computer. It leaves account sign-in, model selection, approval and network settings alone. A host without a desktop can use the printed address. The installed Omarchy app launcher continues to use its existing user service.
 
-GameBrain's primary self-hosted platform is native Omarchy 4.6.0 on x86-64. The official installer confirms the current target as of December 5, 2026. Omarchy 4.5.0 remains a compatibility target. Studio and project data run directly on Linux. Build and rendering jobs use the toolchain available on the assigned worker. [Omarchy 4.6.0 announcement and installers](https://omarchy.org/news/2026/12/omarchy-4-6/) · [Native host acceptance](https://github.com/TheCrypDough/GameBrain/issues/20)
+GameBrain targets native Omarchy 4.6.x on x86-64, including [4.6.3](https://github.com/omacom/omarchy/releases/tag/v4.6.3). Omarchy 4.5.x remains a compatibility target. Physical installation and recovery still need verification. Studio and project data run directly on Linux. Build and rendering jobs use the toolchain available on the assigned worker. [Omarchy 4.6.0 announcement and installers](https://omarchy.org/news/2026/12/omarchy-4-6/) · [Native host acceptance](https://github.com/TheCrypDough/GameBrain/issues/20)
 
 ### Run Studio as an Omarchy user service
 
@@ -117,6 +117,8 @@ From a GameBrain checkout on Omarchy, run `npm ci` and then `npm run setup:omarc
 Sign in using the key from `~/.config/gamebrain/studio.key` or its location under your XDG config directory. With the default port you can also open `http://127.0.0.1:4390/studio` directly. The service reads the owner-only key file through systemd credentials. Use `journalctl --user -u gamebrain.service -n 50` to check startup and `systemctl --user restart gamebrain.service` after changing the configuration or key. Rerun setup from the intended checkout with the new Node.js binary when either path moves. [systemd credentials](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Credentials)
 
 The default state directory is `~/.local/state/gamebrain` or `$XDG_STATE_HOME/gamebrain`. The user service binds to loopback. Use the private HTTPS relay configuration below when you are ready to connect devices on your private network. [systemd state directories](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#RuntimeDirectory=)
+
+**Optional film tools.** [Set up Bloodshot on Linux](docs/first-release.md#set-up-bloodshot-on-omarchy-or-linux) for private previews. On a host with a different FFmpeg version, `npm run setup:bloodshot -- --build-ffmpeg` builds a separate copy for Bloodshot and checks an edit before installation.
 
 After opening GameBrain Studio on Omarchy, run `npm run check:omarchy`. It checks the installed stable package, user-service configuration, app entry, key permissions and local sign-in response. The check does not start services or read the access key. Complete the desktop, mission and phone checks in the [native host acceptance issue](https://github.com/TheCrypDough/GameBrain/issues/20).
 

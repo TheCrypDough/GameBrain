@@ -1,6 +1,6 @@
 // Exercise the same render, media and sound checks as Studio without
 // opening a Studio, loading a project or accepting a user media path.
-import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -58,22 +58,34 @@ export async function checkBloodshot({host,ffmpeg='ffmpeg',ffprobe='ffprobe'},re
     expect(await run(['--version'])==='bloodshot 0.1.1');
     report('Bloodshot 0.1.1 started'+(host.wsl?' in WSL.':'.'));
 
-    hint='Check local FFmpeg with lavfi, libx264 and AAC on the machine running Studio.';
+    // A renderer-only FFmpeg build may omit lavfi input. Supply raw
+    // pictures and a short test pulse, then reverse the two half-seconds.
+    const area=320*180;
+    const pixels=Buffer.alloc(area*36,128);
+    for(let i=0;i<24;i++){
+      const start=i*area*3/2;
+      pixels.fill(i<12?42:210,start,start+area);
+    }
+    const audio=Buffer.alloc(48000*2);
+    for(let i=2000;i<5000;i++)audio.writeInt16LE(i%32<16?4800:-4800,i*2);
+    await writeFile(join(dir,'gray.yuv'),pixels,{flag:'wx',mode:0o600});
+    await writeFile(join(dir,'pulse.pcm'),audio,{flag:'wx',mode:0o600});
+    hint='Check local FFmpeg with raw video, libx264 and AAC on the machine running Studio.';
     await runPreviewCommand({executable:ffmpeg},dir,['-nostdin','-v','error','-n',
-      '-f','lavfi','-i','testsrc2=size=320x180:rate=24',
-      '-f','lavfi','-i','anoisesrc=d=0.08:r=48000:a=0.2:s=24,adelay=500:all=1,apad',
+      '-f','rawvideo','-video_size','320x180','-pixel_format','yuv420p','-framerate','24','-i','gray.yuv',
+      '-f','s16le','-ar','48000','-ac','1','-i','pulse.pcm',
       '-t','1','-threads','1','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-ac','2','shot.mp4'],signal,15000);
     report('Local FFmpeg made a one-second picture and sound test.');
 
     hint='Check project validation and inspection in Bloodshot 0.1.1.';
-    const clips=[0,12].map((at,i)=>({id:'shot'+i,src:'source',track:0,at,in:at,duration:12,fit:'contain'}));
+    const clips=[0,12].map((at,i)=>({id:'shot'+i,src:'source',track:0,at,in:12-at,duration:12,fit:'contain'}));
     const project=projectFile([320,180],24,[{key:'source',path:'shot.mp4'}],clips,['shot1']);
     await writeFile(join(dir,'cut.json'),JSON.stringify(project),{mode:0o600,flag:'wx'});
     const cut=await command(['project','validate','cut.json']);
     expect(cut.ok&&cut.frames===24&&cut.markers?.shot1===12);
     const frame=await command(['project','inspect','cut.json','--at','f13']);
-    expect(frame.ok&&frame.revision===cut.revision&&frame.at===13&&frame.active?.[0]?.id==='shot1'&&frame.active[0].source_frame==='13');
-    report('The second shot starts at frame 12. Frame 13 matched the source.');
+    expect(frame.ok&&frame.revision===cut.revision&&frame.at===13&&frame.active?.[0]?.id==='shot1'&&frame.active[0].source_frame==='1');
+    report('The second shot starts at frame 12. Frame 13 matched source frame 1.');
 
     hint='Check FFmpeg 8.1 or later and its libraries on the Bloodshot host.'+
       (host.wsl?' WSL needs its own copy on the minimal PATH or in a trusted wrapper.':'');
@@ -84,11 +96,16 @@ export async function checkBloodshot({host,ffmpeg='ffmpeg',ffprobe='ffprobe'},re
     const handle=await verifyMovie(join(dir,'review.mp4'),receipt,project,range,{executable:ffprobe,signal});
     await handle.close();
     signal.throwIfAborted();
-    report('Verified 12 frames at 24 fps with AAC across the edit.');
+    hint='Check FFmpeg video decoding and the order of the two shots.';
+    await runPreviewCommand({executable:ffmpeg},dir,['-nostdin','-v','error','-n','-i','review.mp4',
+      '-an','-threads','1','-frames:v','12','-vf','scale=1:1','-pix_fmt','gray','-f','rawvideo','order.raw'],signal,15000);
+    const order=await readFile(join(dir,'order.raw'));
+    expect(order.length===12&&order.every((light,i)=>i<8?light>160:light<80));
+    report('Verified 12 frames at 24 fps with AAC. The bright shot plays first.');
 
     hint='The preview rendered. Check Bloodshot audio-keys and its FFmpeg audio decoder.';
     const levels=readEnvelope(await soundEnvelope(command,range,true),12);
-    expect(levels&&Math.max(...levels.slice(7,11))>.005&&levels[0]<.005);
+    expect(levels&&Math.max(...levels.slice(8,12))>.005&&Math.max(...levels.slice(0,6))<.005);
     report('Found the sound cue in the rendered movie.');
   }catch{
     if(stop?.aborted)throw Error('Stopped the Bloodshot check.');
