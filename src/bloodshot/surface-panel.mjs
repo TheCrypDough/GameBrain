@@ -120,7 +120,7 @@ export function surfacePanel(reopen=false){
           <option value="tide">Rising tide</option>
         </select></label>
         <label>Use your own PNG<input type="file" accept="image/png" data-su-file></label>
-        <small>Up to 4 MiB and 2,048 pixels per side. Your image stays in this browser.</small>
+        <small>Up to 4 MiB and 2,048 pixels per side. Your source PNG stays in this browser.</small>
         <div class="su-slides">
           ${slide('scale','Size',70,10)}
           ${slide('opacity','Opacity',96)}
@@ -163,6 +163,19 @@ export function surfacePanel(reopen=false){
         <div class="su-tools"><a data-su-download class="action" hidden>Download MP4</a>
           <button type="button" class="quiet" data-su-choice hidden>Make the print playable</button>
           <button type="button" data-su-close class="quiet">Back to print</button></div>
+        <details data-su-library hidden>
+          <summary>Keep this shot in the project</summary>
+          <p>Send the finished MP4 with any sound, its timing, checksum and title to your Studio host. The editable artwork, question and endings stay on this device.</p>
+          <div class="su-tools" data-su-pin-fields><label>Shot title<input data-su-name type="text" maxlength="80" autocomplete="off" placeholder="A signal at dawn"></label>
+            <button type="button" class="action" data-su-retain>Pin to Library</button></div>
+          <p role="status" data-su-kept></p>
+          <div class="su-tools">
+            <a class="action" target="_blank" rel="noopener" data-su-open-assembly hidden>Start a cut ↗</a>
+            <a target="_blank" rel="noopener" data-su-open-film hidden>Reframe ↗</a>
+            <a target="_blank" rel="noopener" data-su-open-play hidden>Follow a detail ↗</a>
+            <a target="_blank" rel="noopener" data-su-open-link hidden>Library ↗</a>
+          </div>
+        </details>
         <div data-su-after></div>
       </section>
       <section data-su-writing hidden>

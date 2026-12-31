@@ -200,6 +200,7 @@ import {downloadMovie} from './portable-film.mjs';
 import {compareMoments,placementOrigin} from './levels/compare-cuts.mjs';
 import {canCompareMoments,planIntercut,tryIntercut,creditIntercut} from './levels/intercut.mjs';
 import {canCarryLevel,downloadLevelMovie} from './levels/movie.mjs';
+import {createPrintIntake} from './bloodshot/print-intake.mjs';
 import {createNativeFilmExport} from './levels/screening-kit.mjs';
 import {downloadFilms} from './film-pack/export.mjs';
 import {sceneSetRoute,serveSceneSets} from './film-pack/route.mjs';
@@ -589,7 +590,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'bloodshot/reframe.mjs','bloodshot/camera-editor.mjs',
   'bloodshot/foreground.mjs','bloodshot/foreground-editor.mjs',
   'bloodshot/surface-editor.mjs','bloodshot/surface-ink.mjs','bloodshot/artwork.mjs',
-  'bloodshot/surface-movie.mjs','bloodshot/surface-writer.mjs',
+  'bloodshot/surface-movie.mjs','bloodshot/print-host.mjs','bloodshot/surface-writer.mjs',
   'bloodshot/surface-player.mjs','bloodshot/surface-choice.mjs','bloodshot/surface-endings.mjs',
   'bloodshot/surface-package.mjs','bloodshot/local-archive.mjs','bloodshot/surface-save.mjs','bloodshot/surface-data.mjs',
   'bloodshot/surface-open.mjs','bloodshot/surface-resume.mjs',
@@ -685,6 +686,7 @@ const cameraMoveRoute = new RegExp(`^/studio/projects/(${uuid})/content/moves(?:
 const shotReferenceRoute = new RegExp(`^/studio/projects/(${uuid})/content/references(?:/(${uuid})(?:/(review|withdraw|download))?)?$`);
 const coverTrialRoute = new RegExp(`^/studio/projects/(${uuid})/content/covers(?:/(${uuid})(?:/(feedback)(?:/(${uuid}))?)?)?$`);
 const frameNoteRoute = new RegExp(`^/studio/projects/(${uuid})/content/frame-notes(?:/(${uuid})(?:/(${uuid}|still))?)?$`);
+const printIntakeRoute=new RegExp(`^/studio/projects/(${uuid})/content/prints/pin$`);
 const playableDetailRoute=new RegExp(`^/studio/projects/(${uuid})/content/details(?:/(new|endings|print|${uuid})(?:/(edit|crew|reframe))?)?$`);
 const reframeShotRoute=new RegExp(`^/studio/projects/(${uuid})/content/reframe(?:/(${uuid})(?:/(edit|crew|play))?)?$`);
 const editRecordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/recordings(?:/(?:(words)|(${uuid})(?:/(render|listen|channels|package|bloodshot|cut|candidates|decide))?))?$`);
@@ -1323,6 +1325,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   if (tour && missionDispatch) throw new Error('Use the tour with automatic missions held.');
   const serveAudition=auditionDesk();
   const cutExporter=layoutExporter??createLayoutExporter({});
+  const printIntake=createPrintIntake({store,libraryFiles,scratchRoot:environmentScratchRoot,canDirect:!!playableClip});
   const nativeFilmExport = (libraryFiles || reviewMedia) && environmentScratchRoot &&
     createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot:environmentScratchRoot});
   const firstVisit = tour && createTour({ tracking: !!(bloodshotPreview && playableClip), store, libraryFiles, webBuilds, sheetWorker, recordingEditor, filmPrinter, layoutExporter, scratchRoot: environmentScratchRoot });
@@ -2747,6 +2750,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             render:frameNotesPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
+        }
+        const printTarget=path.match(printIntakeRoute);
+        if(printTarget){
+          back='/studio/projects/'+printTarget[1]+'/content';
+          return await printIntake(printTarget,{request,response,query:url.searchParams,reply:canvasReply,check(){
+            if(response.destroyed||sessions.find(origin,request.headers.cookie)?.id!==session.id)
+              throw new StudioError('Sign in again before saving this shot.',401);
+          }});
         }
         const framing=path.match(reframeShotRoute);
         const playableMatch=framing??path.match(playableDetailRoute);
@@ -7705,7 +7716,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if(method==='GET'){
             response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
               "; media-src 'self'; script-src 'self'; connect-src 'self'");
-            return page(response,roughCutPage(store.project(projectId),assembly.view(projectId)));
+            const model=assembly.view(projectId);
+            if(url.searchParams.has('clip')){
+              const clip=url.searchParams.get('clip');
+              if(url.searchParams.size!==1||!model.files.some(file=>file.id===clip))
+                throw new StudioError('Pin this clip in the project before starting the cut.',409);
+              model.first=clip;
+            }
+            return page(response,roughCutPage(store.project(projectId),model));
           }
           if(method!=='POST')throw new StudioError('Use the rough cut editor.',405);
           const measure=url.search==='?measure';

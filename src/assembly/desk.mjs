@@ -43,7 +43,7 @@ function trim(){
   end.setAttribute('aria-invalid',String(!Number.isInteger(item[2])||item[2]>active.duration||item[2]-item[1]<100));
 }
 let loading;
-async function source(id,values){
+async function source(id,values,whole=false){
   stop();
   loading?.abort();
   const request=loading=new AbortController();
@@ -75,7 +75,7 @@ async function source(id,values){
     start.max=seconds(file.duration-100);
     end.max=seconds(file.duration);
     start.value=seconds(values?.[1]??0);
-    end.value=seconds(values?.[2]??Math.min(file.duration,3000));
+    end.value=seconds(values?.[2]??(whole?file.duration:Math.min(file.duration,3000)));
     get('duration').textContent=(file.fps?file.fps+' fps · ':'')+seconds(file.duration)+' s';
     movie.currentTime=read(start)/1000;
     trim();
@@ -267,4 +267,4 @@ save.onclick=async()=>{
 window.addEventListener('pagehide',()=>{stop();closePass();});
 window.addEventListener('pageshow',()=>{get('desk').disabled=false;});
 draw();
-source(select.value);
+source(select.value,undefined,room.hasAttribute('data-whole'));

@@ -2671,6 +2671,10 @@ Pick a frame where the fabric, sign or wall is clear. Select a patch with visibl
 
 Choose **Make printed MP4** for a finished shot. Preview it and select **Download MP4** before closing. The browser prints each decoded frame with the chosen design, placement and surface lighting. The preview grid and Original switch stay out of the movie. The export retains the excerpt’s audio, if present. The panel reports how many frames received ink. Check any gaps before using it in a cut.
 
+To edit the shot into a film, choose **Keep this shot in the project**, give it a title and choose **Pin to Library**. This sends the finished MP4, its timing, a checksum and your title to the signed-in Studio host. The clean shot, editable design, words and endings stay in the local project. Check the picture and sound before pinning. Retrying the same title and print reuses the pinned copy.
+
+**Start a cut** opens that exact version with the whole shot selected. Trim it or select **Add shot**, combine it with other footage, then choose **Create cut**. The editor needs at least 0.1 seconds. **Reframe** and **Follow a detail** open at the print’s reference frame when those tools are connected. Keep the editable ZIP for changes to the artwork.
+
 To let a player act on the print, choose **Make the print playable** in the finished shot. Write a question, an action label and two different outcomes. **Try both choices** lets you tap the moving design or use its button. Transparent holes, covered ink and missing frames give no target. A pixel needs at least 4% effective opacity. Letting the film end and choosing **Let it pass** lead to the same outcome.
 
 Under either answer, **Add shot** opens the project’s pinned videos. Play to a moment and choose **Start here** or **End here**, or enter the first and last frames. Both count. Each ending can use two frames through six seconds at the printed shot’s frame rate. Sound starts off for each selection. **Preview ending** prepares only that range on the Studio host. **Use this ending** attaches it. Canceling a replacement keeps the prior ending. Use **Remove** to go back to words only.
