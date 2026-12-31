@@ -52,6 +52,10 @@ export function movieStore(db,write,library){
     const pin={id:row.pin,asset_id:row.asset_id,size:row.size,sha256:row.sha256};
     return {...take,id,version:row.version,pin,report};
   }
+  function byPin(p,pin){
+    const row=db.prepare('SELECT m.id'+from+'WHERE l.project_id=? AND m.pin=?').get(p,pin);
+    return row?open(p,row.id):null;
+  }
   function list(p,key){
     return db.prepare('SELECT m.id,m.version,l.revision AS layout'+from+
       'WHERE l.project_id=? AND l.space=? ORDER BY m.rowid DESC LIMIT 60').all(p,key);
@@ -94,5 +98,5 @@ export function movieStore(db,write,library){
     if(!row)throw unavailable();
     return {take:open(p,row.movie),frame:row.frame,focus:row.focus};
   }
-  return {prepare,find,open,list,keep,mark,note};
+  return {prepare,find,open,byPin,list,keep,mark,note};
 }

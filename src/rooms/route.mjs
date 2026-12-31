@@ -3,7 +3,7 @@ import { serveFilm } from './film-route.mjs';
 import { StudioError } from '../studio-fields.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(kit|joins|pair|film|angles|change|reference|sky|camera|${uid})(?:/(${uid})(?:/(keep|reject|revert|mark|ask|progress))?)?)?$`);
+export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(kit|joins|pair|film|angles|change|reference|sky|camera|${uid})(?:/(${uid})(?:/(keep|reject|revert|mark|ask|progress|cut))?)?)?$`);
 
 export async function serveRoom([,p,key,id,changeId,action],{store,formData,request,response,check,page,redirect,render,renderComparison,layoutExporter,daylightMeter,cameraFit,filmPrinter,libraryFiles,query=new URLSearchParams()}){
   const project=store.project(p),rooms=store.library.places.rooms;
@@ -66,6 +66,19 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
       if(!(e instanceof StudioError)||response.headersSent||response.destroyed)throw e;
       return data({error:e.message},e.status);
     }
+  }
+  if(action==='cut'){
+    if(id!=='film'||!changeId||request.method!=='POST'||query.size)
+      throw new StudioError('Open a cut from a saved room movie.',405);
+    const {at}=await formData(request,512,['at']);
+    check();
+    if(!/^(0|[1-9]\d{0,2})$/u.test(at))throw new StudioError('Select a frame from the saved movie.');
+    const cut=store.content.fromRoomMovie(p,key,changeId,Number(at));
+    const {stamp}=store.content.shelf(p,cut);
+    // The edit link uses milliseconds. Round up so flooring at 24 fps
+    // always lands back on the selected, zero-based movie frame.
+    const ms=Math.ceil(Number(at)*1000/24);
+    return redirect(response,'/studio/projects/'+p+'/content/cuts/'+cut+'/bloodshot?rate=24#shot-0-'+ms+'-'+stamp);
   }
   if(id==='film'){
     response.setHeader('Cache-Control','no-store');

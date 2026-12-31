@@ -11,6 +11,23 @@ const change=({a,b})=>{
   return diff===0?'Similar brightness':diff>0?'Brighter by '+diff:'Darker by '+(-diff);
 };
 
+// The room player counts from 1. Its URL, cut clock and trim source
+// all count from 0. Use the actual shot placement, including its in point.
+export function savedCamera(panel,link,where,shot,frame,rate){
+  const source=Number(shot.in)+frame-Number(shot.start);
+  const limit=Number(shot.roomFrames);
+  if(!shot.roomUrl||source<0||source*24>=limit*rate){
+    panel.hidden=true;
+    link.removeAttribute('href');
+    where.textContent='';
+    return;
+  }
+  const index=Math.min(limit-1,Math.round(source*24/rate));
+  link.href=shot.roomUrl+index;
+  where.textContent=shot.roomTake+' · '+(rate===24?'Frame ':'Near frame ')+(index+1)+' · 24 fps';
+  panel.hidden=false;
+}
+
 export function pictureDesk(desk,shots,playhead){
   const panel=desk.querySelector('[data-pair]');
   if(!panel)return;
@@ -130,6 +147,7 @@ export function pictureDesk(desk,shots,playhead){
     title.textContent='A · Shot '+shot(x)+' f'+x+' / B · Shot '+shot(y)+' f'+y;
     trial.prepare(images[1],shot(y),shot(x)===shot(y));
     room?.offer(images[1],shot(y),y,fps);
+    if(get('saved'))savedCamera(get('saved'),get('camera'),get('location'),shots[shot(y)-1].dataset,y,fps);
     graded=trial.state();
     canvas.width=width;canvas.height=height;
     grid.classList.toggle('bp-tall',width<height);

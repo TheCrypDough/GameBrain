@@ -47,6 +47,27 @@ async function measure(libraryFiles,sources,recipe,fps,check){
   }
 }
 
+// Offer the saved camera only for a verified movie in this project. A
+// different pin of the same bytes has no claim on the original room.
+function attachCameras(store,p,clips,timeline){
+  const known=new Map();
+  for(const [i,{version_id:pin}] of clips.entries()){
+    if(!known.has(pin)){
+      let movie;
+      try{movie=store.roomMovies.byPin(p,pin);}
+      catch(error){
+        if(!(error instanceof StudioError))throw error;
+        // A broken room receipt should not hide an otherwise editable cut.
+      }
+      if(movie){
+        const {id,key,layout,frames,version}=movie;
+        known.set(pin,{id,key,layout,frames,version});
+      }else known.set(pin,null);
+    }
+    if(known.get(pin))timeline[i].room=known.get(pin);
+  }
+}
+
 export async function serveBloodshot(p,id,{store,request,response,query,page,render,reply,printer,libraryFiles,playableClip,cameraFit,check,formData}){
   if(!libraryFiles)throw new StudioError('Open this cut on the Studio host with the Library connected.',409);
   response.setHeader('Cache-Control','private, no-store');
@@ -57,6 +78,7 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
     if(!saved.clips.length)throw new StudioError('Add a shot to the cut first.',409);
     const fps=query.has('rate')?rate(query.get('rate')):defaultEditRate(saved.clips,saved.sourceFrameRate);
     const plan=cutPlan({...saved,format:saved.cut.format},fps);
+    attachCameras(store,p,saved.clips,plan.timeline);
     const rooms=printer&&cameraFit&&plan.frames>1?store.library.places.rooms.cameraRooms(p):null;
     return page(response,render(p,saved,plan,stamp(saved),!!printer,rooms));
   }
