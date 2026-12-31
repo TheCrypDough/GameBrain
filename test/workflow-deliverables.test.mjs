@@ -1066,6 +1066,27 @@ test('a film cut previews screen cues locally and waits for review before replac
   await editor.fill('Unfinished captions');
   const {firstTrack,nextCue}=await import('../src/workspace/screen-cues.mjs');
   const file={...firstTrack(),mode:'hint',cues:[nextCue([],'Hold <A> & wait.')]};
+  const source=async(name,words)=>{
+    await panel.locator('input').setInputFiles({name,mimeType:'text/plain',buffer:Buffer.from(words)});
+  };
+  const draft='00:00:00.250 --> 00:00:40.080\nFirst <A> & last';
+  const requests=[];
+  page.on('request',r=>{if(r.method()!=='GET')requests.push(r.url());});
+  await source('single.srt','1\r\n00:00:00,250 --> 00:00:40,080\r\nFirst &lt;A&gt; &amp; last\r\n');
+  await accept.waitFor();
+  assert.equal(await panel.locator('textarea').inputValue(),draft);
+  assert.equal(await editor.inputValue(),'Unfinished captions');
+  await accept.tap();
+  assert.equal(await editor.inputValue(),draft);
+  await panel.locator('[data-restore]').tap();
+  assert.equal(await editor.inputValue(),'Unfinished captions');
+  await source('film.vtt','WEBVTT\n\n'+draft.replace('<A>','&lt;A&gt;'));
+  await accept.waitFor();
+  assert.equal(await panel.locator('textarea').inputValue(),draft);
+  await source('extra.srt','00:00:00,000 --> 00:00:02,000\n'+'a'.repeat(24000));
+  await panel.getByText(/Shorten this track/u).waitFor();
+  assert.ok(await accept.isHidden());
+  assert.deepEqual(requests,[]);
   await load({...file,project:'private'});
   await panel.getByText('Choose a GameBrain screen cues file, version 1.').waitFor();
   assert.ok(await accept.isHidden());

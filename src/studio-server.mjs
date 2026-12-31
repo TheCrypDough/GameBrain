@@ -669,8 +669,9 @@ const storyFieldModule = [createStoryAudio.toString(), connectStoryFields.toStri
 stageScripts.set('/workspace/entrance.js',entranceScript());
 // Keep the cut editor on its existing hash-only script policy.
 stageScripts.set('/workspace/film-cues.mjs',[
-  stageScripts.get('/workspace/caption-text.mjs'),connectFilmCues.toString(),
-  'connectFilmCues({captionText,readTrack,cueFileLimit});'
+  stageScripts.get('/workspace/caption-text.mjs'),stageScripts.get('/workspace/subtitle-file.mjs'),
+  connectFilmCues.toString(),
+  'connectFilmCues({captionText,captionTextLimit,readTrack,cueFileLimit,readSubtitleFile});'
 ].join('\n'));
 for(const [path,bytes] of stageLibraries)stageScripts.set(path,bytes);
 const studioModules = new Map([

@@ -717,6 +717,11 @@
     ['Try both paths','Tap the ring on your first play. This time try waiting. Pause and scrub if you need a closer look.','[data-film-play]'],
     ['Take it with you','Choose the single file for a short movie. Use the browser ZIP to connect the result to your game.','.gbc-summary']
   ]);
+  if (find('[data-film-cues]')) add('Subtitle a film', [
+    ['Check the clock','Open a subtitle file or screen test. The first moment of this cut is zero. Check the last cue against the length of the cut.', '[data-film-cues] > summary'],
+    ['Review the words','Compare the proposed lines with your draft. Use in caption form fills the editor. Undo import restores your earlier text until you type or save.', '[data-film-cues] [data-accept], [data-film-cues]'],
+    ['Save the track','Set the label and language, then choose Save captions. Download SRT or WebVTT to take the words and timing to another editor.', '#captions textarea[name=cues]']
+  ]);
   if (find('[data-bloodshot]')) add('Edit in Bloodshot', [
     ['Find the cut', 'Select a shot number and check its opening and final frame. The monitor uses the original clip. Added voices and cues play in the exported edit.', '[data-bs-deck]'],
     ...(find('[data-watch]')?[['Time an action to sound', 'Select Find sound cues and render. Open Balance the mix to hear a different level. Jump to a sharp rise, hear it in context and mark a frame. Use Make this frame playable to place a ring and write two outcomes. Prepare timing project takes the preview and markers to Bloodshot, Blender and game engines. Save before changing the range.', '[data-watch] > summary']]:[]),

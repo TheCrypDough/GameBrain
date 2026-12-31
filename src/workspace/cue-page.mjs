@@ -98,9 +98,9 @@ function recordedPreview(draft,escape){
 export function filmCuePicker(clips,hash,draft,escape){
   if(!hash)return '';
   const length=clips.reduce((total,clip)=>total+clip.end_ms-clip.start_ms,0);
-  return `${recordedPreview(draft,escape)}<details data-film-cues="${length}"><summary>Bring in a screen test</summary>
-    <p class="muted">Open the cues JSON from a workflow. Review the words and timestamps before changing the caption form. Event names and styling stay out of the cut.</p>
-    <label>Screen cues file<input type="file" accept=".json,application/json"></label>
+  return `${recordedPreview(draft,escape)}<details data-film-cues="${length}"><summary>Import subtitles or a screen test</summary>
+    <p class="muted">Use a plain SRT or VTT timed from the beginning of this cut, or a screen test JSON. Review words and times here on this device. Styling and event names stay out of the form.</p>
+    <label>Subtitle or screen cues file<input type="file" accept=".srt,.vtt,.json,text/vtt,application/x-subrip,application/json"></label>
     <p role="status" data-result></p>
     <div data-inspect hidden>
       <label>Proposed captions<textarea rows="6" readonly dir="auto"></textarea></label>
@@ -111,7 +111,7 @@ export function filmCuePicker(clips,hash,draft,escape){
 }
 
 // Run only in the cut editor, using the same file reader as Screen test.
-export function connectFilmCues({captionText,readTrack,cueFileLimit}){
+export function connectFilmCues({captionText,captionTextLimit,readTrack,cueFileLimit,readSubtitleFile}){
   const panel=document.querySelector('[data-film-cues]');
   const input=panel.querySelector('input'),preview=panel.querySelector('textarea');
   const editor=panel.closest('#captions').querySelector('textarea[name="cues"]');
@@ -120,6 +120,11 @@ export function connectFilmCues({captionText,readTrack,cueFileLimit}){
   const duration=Number(panel.dataset.filmCues);
   let serial=0,before;
   const clear=()=>{inspect.hidden=true;preview.value='';};
+  async function readFile(file){
+    if(/\.(srt|vtt)$/iu.test(file.name))return readSubtitleFile(file);
+    if(file.size>cueFileLimit)throw Error('Choose a cues JSON file up to 96 KB.');
+    return readTrack(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())).cues;
+  }
   input.onchange=async()=>{
     const file=input.files[0];
     const id=++serial;
@@ -128,17 +133,18 @@ export function connectFilmCues({captionText,readTrack,cueFileLimit}){
     clear();
     if(!file)return;
     try{
-      if(file.size>cueFileLimit)throw Error('Choose a cues file up to 96 KB.');
-      const track=readTrack(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()));
+      const cues=await readFile(file);
+      const text=captionText(cues);
       if(id!==serial)return;
-      const end=track.cues.at(-1).end;
+      if(text.length>captionTextLimit)throw Error('Shorten this track to 24,000 characters including timestamps.');
+      const end=cues.at(-1).end;
       const over=duration>0&&end>duration;
-      const note=over?' The cut ends at '+duration/1000+' s. Adjust the cues in Screen test or extend the cut first.':
+      const note=over?' The cut ends at '+duration/1000+' s. Adjust the file or extend the cut first.':
         !duration?' Add footage before rendering.':'';
-      preview.value=captionText(track.cues);
+      preview.value=text;
       inspect.hidden=false;
       accept.disabled=over;
-      result.textContent=track.cues.length+' total · Last cue ends at '+end/1000+' s.'+note+
+      result.textContent=cues.length+' total · Last cue ends at '+end/1000+' s.'+note+
         (editor.value?' Importing replaces the text in the form.':'');
     }catch(error){if(id===serial)result.textContent=error.message;}
   };
