@@ -1,3 +1,4 @@
+import {detailPanel} from './detail-panel.mjs';
 import {cueKinds} from './pulse.mjs';
 
 export function previewPanel(frames,fps,sound=false){
@@ -45,9 +46,38 @@ export function previewPanel(frames,fps,sound=false){
         </div>
         <div data-watch-marks class="bs-sound-row" role="group" aria-label="Your markers"></div>
         <div role="status" data-watch-message></div>
+        <div class="bs-sound-row">
+          <button type="button" class="quiet" data-watch-action hidden>Make this frame playable</button>
+        </div>
+        <p data-watch-action-note></p>
         <a data-watch-json>Save timing and markers</a>
         <p>Save before changing the mix or range. The JSON holds levels and markers in frames. The MP4 and project stay unchanged.</p>
       </section>
+    </div>
+    <div data-watch-place hidden>
+      <h3>Where can the player act?</h3>
+      <p>Tap a spot or move the ring with the arrow keys. Hold Shift for a single pixel. You can move it from frame to frame in the next step.</p>
+      <canvas role="img" aria-label="Choose a location for the ring" tabindex="0" data-watch-aim></canvas>
+      <div class="bs-sound-row">
+        <label>Time to respond<select data-watch-duration>
+          <option value="0.5">Half a second</option><option value="1" selected>One second</option>
+          <option value="2">Two seconds</option><option value="3">Three seconds</option>
+        </select></label>
+        <button class="action" type="button" data-watch-create>Use this spot</button>
+        <button class="quiet" type="button" data-watch-back>Back to preview</button>
+      </div>
+      <p role="status" data-watch-aim-note></p>
+    </div>
+    <template data-watch-template>${detailPanel(false,false)}</template>
+    <div data-watch-existing hidden>
+      <p data-watch-previous hidden>This draft keeps the picture, sound and timing of your earlier preview. Save it before starting another choice.</p>
+      <button type="button" class="quiet" data-watch-undo>Start another choice</button>
+      <div data-watch-discard hidden>
+        <p>Discard this draft? Any saved versions stay in the project.</p>
+        <button type="button" class="quiet" data-watch-stay>Keep editing</button>
+        <button type="button" class="quiet" data-watch-another-choice>Discard draft</button>
+      </div>
+      <div data-watch-workshop></div>
     </div>
   </details>`;
 }

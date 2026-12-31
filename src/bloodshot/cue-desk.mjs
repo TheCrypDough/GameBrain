@@ -1,3 +1,4 @@
+import {cueChoice} from './cue-choice.mjs';
 import {pictureFrame} from './follow-window.mjs';
 import {cueKinds,findRises,readEnvelope,timingSheet} from './pulse.mjs';
 
@@ -26,12 +27,14 @@ function plot(canvas,levels,rises,marks,at){
   c.fillRect(x(at)-9,0,18,13);
 }
 
-export function cueDesk(get,video,fps,goToFrame){
+export function cueDesk(get,video,fps,goToFrame,form){
+  const choice=cueChoice(get,form,video);
   const map=get('map'),save=get('json'),scrub=get('scrub'),curve=get('curve');
   const kind=get('kind'),message=get('message'),marks=new Map();
   const max=24;
   let levels,rises,start,here,url,tick,replay;
   function clear(){
+    choice.clear();
     cancelAnimationFrame(tick);
     replay=null;
     map.hidden=true;
@@ -129,7 +132,12 @@ export function cueDesk(get,video,fps,goToFrame){
       message.textContent='Use the player to listen from here.';
     }
   };
-  function load(header,window){
+  get('action').onclick=()=>{
+    replay=null;
+    choice.choose(here);
+  };
+  function load(headers,window,movie,body){
+    const header=headers.get('X-GameBrain-Envelope');
     clear();
     start=window.start;
     levels=readEnvelope(header,window.end-start);
@@ -138,6 +146,7 @@ export function cueDesk(get,video,fps,goToFrame){
         'The sound curve is unavailable. You can still play the preview.';
       return;
     }
+    choice.load(headers.get('X-GameBrain-Action'),{first:start,frames:levels.length,fps},movie,body);
     rises=findRises(levels,fps);
     map.hidden=false;
     scrub.max=String(levels.length-1);
@@ -148,5 +157,5 @@ export function cueDesk(get,video,fps,goToFrame){
     here=0;
     refresh();
   }
-  return {load,clear};
+  return {load,clear,quiet:choice.quiet};
 }

@@ -43,3 +43,42 @@ test('sound suggestions favor distinct attacks and the timing sheet keeps the ed
   assert.deepEqual([sheet.first,sheet.until,sheet.fps],[85,145,24]);
   assert.deepEqual(sheet.cues,[{frame:121,offset:36,kind:'control'},{frame:125,offset:40,kind:'sound'}]);
 });
+
+
+test('an audible cue starts a fixed choice, cutting off at the next picture edit',async()=>{
+  const {cueReview}=await import('../src/bloodshot/cue-review.mjs');
+  const {cueTrack,cueWindow,cuePath}=await import('../src/bloodshot/cue-track.mjs');
+  const range={first:85,until:157,frames:72,fps:24};
+  const origin={kind:'cut',id:'test',stamp:'r3',sound:'mix'};
+  const inputs={handle:{readFile:async()=>Buffer.from('sample')},current(){},bytes:6,envelope:'v1.test',range,
+    project:{size:[1280,720],clips:[{at:0,duration:36},{at:36,duration:113},{at:149,duration:48},{at:123,duration:1,video:false}]}};
+  const details={start:async(_,p,o,r,body)=>{
+    assert.equal(o.cue,121);
+    assert.equal(r.mark,121);
+    assert.equal(body,r.proof);
+    return {id:'edit',version:1};
+  }};
+  const run=cueReview({},'p',origin,details);
+  const {action}=await run(inputs);
+  const receipt=JSON.parse(action);
+  assert.deepEqual(receipt.cuts,[64]);
+  assert.deepEqual(cueWindow(receipt,range,36,72),[36,63]);
+  assert.deepEqual(cueWindow(receipt,range,64,72),[64,71]);
+  assert.deepEqual(cueWindow(receipt,range,71,72),[71,71]);
+  const span=cueWindow(receipt,range,36,24);
+  const path=cuePath(72,span,864,212);
+  assert.deepEqual(span,[36,59]);
+  assert.deepEqual([path[35],path[36],path[37],path[59],path[60]],
+    [null,[864,212,'pin'],[864,212,'bridge'],[864,212,'pin'],null]);
+  assert.ok(cueTrack(receipt,range,121).points.every(p=>p===null));
+  for(const changed of [{...inputs,bytes:25*1024*1024},{...inputs,envelope:'silent'},{...inputs,range:{...range,frames:145}}])
+    assert.deepEqual(await run(changed),{});
+  const next=await run({...inputs,envelope:'v1.other'});
+  assert.notEqual(JSON.parse(next.action).proof,receipt.proof);
+  assert.notEqual(JSON.parse((await cueReview({},'p',{...origin,stamp:'r4'},details)(inputs)).action).proof,receipt.proof);
+  for(const cueAt of ['084','1.0',undefined])
+    assert.throws(()=>cueReview({cueAt,keep:'{}'},'p',origin,details));
+  for(const cueAt of ['84','157'])
+    await assert.rejects(cueReview({cueAt,keep:'{}'},'p',origin,details)(inputs),/inside/);
+  assert.equal((await cueReview({cueAt:'121',keep:receipt.proof},'p',origin,details)(inputs)).saved.id,'edit');
+});

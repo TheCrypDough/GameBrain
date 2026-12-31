@@ -1770,7 +1770,17 @@ test('native recording preview uses the saved screen change and current sound ch
     await by('[data-watch-later]').tap();
     await by('[data-watch-move]').tap();
     assert.equal(await by('.ed-players figure:last-child video').evaluate(v=>Math.floor(v.currentTime*24)),17);
+    await by('[data-watch-action]').tap();
+    await by('[data-watch-create]').tap();
+    const choice=by('[data-watch-workshop]');
+    await choice.locator('[data-dt-keep]').tap();
+    await choice.locator('[data-dt-saved]').waitFor();
+    const cueId=(await choice.locator('[data-dt-link]').getAttribute('href')).split('/').at(-1);
+    const {track,row}=ctx.store.library.playable.source(film,cueId);
+    assert.deepEqual([track.first,track.mark,row.origin.kind,row.origin.sound],[16,17,'recording','mix']);
     await by('[data-ed-bloodshot] [name=sound]').selectOption('separate');
+    assert.ok(await by('[data-watch-previous]').isVisible());
+    assert.equal((await choice.locator('[data-dt-link]').getAttribute('href')).split('/').at(-1),cueId);
     assert.ok(await by('[data-watch-video]').isHidden());
     assert.deepEqual(errors,[]);
     assert.deepEqual(await readdir(scratchRoot),[]);

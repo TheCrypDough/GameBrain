@@ -388,7 +388,7 @@ function start(form){
       form.addEventListener('input',resetWatch);
       if(clearInspection)form.addEventListener('input',clearInspection);
       watch.closest('[data-ed-bloodshot]').addEventListener('toggle',event=>{
-        if(event.target===watch.closest('[data-ed-bloodshot]')&&!event.target.open)watch.querySelector('video').pause();
+        if(event.target===watch.closest('[data-ed-bloodshot]')&&!event.target.open)watch.dispatchEvent(new Event('pause-preview'));
       });
     }
   }
