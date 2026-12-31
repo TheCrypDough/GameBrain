@@ -280,12 +280,20 @@ reviewLight({root,get,frame,look,message,add:addToBrief,keep(values){
 }});
 show(selected);
 const pendingFrame=acceptLight(endpoint,trial=>{
-  const draft=stillDirection(still(trial.image,trial.number).data,trial);
+  const raw=still(trial.image,trial.number).data;
+  if(trial.version){
+    get('wipe').value='50';
+    populate();
+    root.querySelector('[data-pane="grade"]').click();
+    message('Original B on the left. This version includes its full treatment. Save any changes as another version.');
+    return;
+  }
+  const draft=stillDirection(raw,trial);
   get('wipe').value='50';
   show(null,draft);
   root.querySelector('[data-pane="grade"]').click();
   message('Original B on the left. Choose Save version to keep the trial settings and five colors. The picture stays in this tab.');
-});
+},selected?.id);
 if(pendingFrame){
   root.inert=true;
   message('Opening the frame from your other tab…');

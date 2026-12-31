@@ -63,7 +63,7 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
   const saving=mode==='save';
   const fields=crew?await formData(request,1024,['stamp','rate','rehearsal','discussion','choice']):
     mode?await formData(request,224*1024,['stamp','project',...(saving?['request','review','title','tracks']:[])]):
-    await formData(request,32*1024,['stamp','rate'],['audio','captions','first','until','mark','follow','keep','frameA','frameB','gradeFrame','light','warmth','pinTrial','trialTitle']);
+    await formData(request,32*1024,['stamp','rate'],['audio','captions','first','until','mark','follow','keep','frameA','frameB','gradeFrame','light','warmth','gradeVersion','pinTrial','trialTitle']);
   const assertCurrent=()=>{
     check();
     const state=read();
@@ -71,6 +71,12 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
     return state;
   };
   const state=assertCurrent();
+  if(fields.gradeVersion!==undefined){
+    if(fields.gradeFrame===undefined||fields.light!==undefined||fields.warmth!==undefined||
+       !/^[a-f0-9-]{36}$/u.test(fields.gradeVersion))throw invalid();
+    // Only an immutable version in this project can supply a display grade.
+    fields.saved=store.looks.color(p,fields.gradeVersion);
+  }
   const choice=crew?crewPair(store,p,id,fields):null;
   const incoming=mode?readReturn(fields.project,fields.stamp):null;
   const fps=incoming?.rate??rate(fields.rate);

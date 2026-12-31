@@ -83,13 +83,22 @@ export function projectLooks(db,write,project,workflows){
     const id=decision(p)?.look_id;
     return id?open(p,id):null;
   }
-  function page(p,before=null){
+  function shotLook(record){
+    if(!record)return null;
+    const {id,version,look:{palette,grade,name}}=record;
+    return {id,version,name,palette,grade};
+  }
+  function page(p,before=null,colors=false){
     check(before===null || Number.isSafeInteger(before) && before>0);
-    const rows=db.prepare(`SELECT id,version,json_extract(definition,'$.name') AS name
+    const projection=colors?'definition':"json_extract(definition,'$.name') AS name";
+    const rows=db.prepare(`SELECT id,version,${projection}
       FROM project_look WHERE project_id=? AND version<? ORDER BY version DESC LIMIT 25`)
       .all(p,before??Number.MAX_SAFE_INTEGER);
     const last=rows.at(-1)?.version;
-    return {rows,before:last>1?last:null};
+    const next=last>1?last:null;
+    if(!colors)return {rows,before:next};
+    return {before:next,active:shotLook(current(p)),
+      rows:rows.map(r=>shotLook({...r,look:JSON.parse(r.definition)}))};
   }
   function save(p,body){
     return write(()=>{
@@ -121,6 +130,8 @@ export function projectLooks(db,write,project,workflows){
     });
   }
   return {current,open,save,page,inspect,crew,
+    colors:(p,before)=>page(p,before,true),
+    color:(p,id)=>shotLook(open(p,id)),
     view(p,id){
       project(p);
       const active=current(p);

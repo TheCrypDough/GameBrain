@@ -123,9 +123,16 @@ export function lightReel(get,form,stop){
     const controller=job=new AbortController();
     const corrected=which==='trial';
     const {first,until}=range;
-    const {frame,light,warmth,fps,number}=scene;
+    const {frame,light,warmth,fps,number,version}=scene;
     const body=new URLSearchParams({stamp:form.elements.stamp.value,rate:String(fps),first:String(first),until:String(until)});
-    if(corrected)for(const [key,value] of Object.entries({gradeFrame:frame,light,warmth}))body.set(key,String(value));
+    if(corrected){
+      body.set('gradeFrame',String(frame));
+      if(version)body.set('gradeVersion',version.id);
+      else{
+        body.set('light',String(light));
+        body.set('warmth',String(warmth));
+      }
+    }
     if(mix.checked)body.set('audio','include');
     stop();video.pause();
     render.hidden=compare.hidden=true;
@@ -144,7 +151,8 @@ export function lightReel(get,form,stop){
         const key=response.headers.get('X-GameBrain-Review');
         if(key)proof={key,body:body.toString()};
         save.href=urls.get('trial');
-        save.download='shot-'+number+'_f'+first+'-f'+(until-1)+'_light'+light+'_warmth'+warmth+'.mp4';
+        save.download='shot-'+number+'_f'+first+'-f'+(until-1)+
+          (version?'_look-v'+version.version:'_light'+light+'_warmth'+warmth)+'.mp4';
       }
       status.textContent='';
       view(which,corrected?0:video.currentTime);
@@ -165,7 +173,8 @@ export function lightReel(get,form,stop){
     const audio=form.elements.audio;
     get('sound').hidden=!audio;
     mix.checked=!!audio?.checked;
-    get('settings').textContent='Shot '+scene.number+' · Light '+scene.light+' · Warmth '+scene.warmth;
+    get('settings').textContent='Shot '+scene.number+
+      (scene.version?' · Look v'+scene.version.version+' · '+scene.version.name:' · Light '+scene.light+' · Warmth '+scene.warmth);
     setup();
     modal.showModal();
   };

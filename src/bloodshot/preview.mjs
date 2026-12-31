@@ -21,7 +21,7 @@ const check=(value,error)=>{if(!value)throw error();};
 
 export function previewFrames(project,fields){
   const {first,until,mark,captions,follow,frameA,frameB,audio,keep,gradeFrame,light,warmth}=fields;
-  const grading=[gradeFrame,light,warmth].some(n=>n!==undefined);
+  const grading=[gradeFrame,light,warmth,fields.gradeVersion].some(n=>n!==undefined);
   if(grading&&[mark,captions,follow,frameA,frameB,keep].some(n=>n!==undefined))
     throw new StudioError('Preview the color change separately from inspection or tracking.');
   const fps=Number(project.rate);

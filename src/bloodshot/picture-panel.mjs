@@ -52,16 +52,31 @@ export function picturePanel(base,frames,rate,timeline,e){
             <summary data-pair-subject>Adjust B</summary>
             <p data-pair-advice></p>
             <div class="bp-actions">
+              <button class="quiet" type="button" data-pair-refresh>Try saved colors</button>
+              <button class="quiet" type="button" data-pair-older hidden>Earlier versions</button>
+            </div>
+            <p data-pair-grades-note role="status"></p>
+            <div data-pair-versions hidden>
+              <label>Color on B<select data-pair-grades></select></label>
+              <div data-pair-chosen hidden>
+                <canvas width="300" height="15" role="img" data-pair-ramp></canvas>
+                <p data-pair-treatment></p>
+                <p>Color only. Ink, pixel size, grain and glow stay in Look Studio.</p>
+              </div>
+            </div>
+            <div class="bp-actions">
               <button class="quiet" type="button" data-pair-match>Match light here</button>
               <button class="quiet" type="button" data-pair-original aria-pressed="false">Original B</button>
             </div>
             <p data-pair-limit></p>
+            <div data-pair-manual>
             <label>Light <output data-pair-level></output>
               <input type="range" min="-25" max="25" step="1" value="0" data-pair-light>
             </label>
             <label>Warmth <output data-pair-heat></output>
               <input type="range" min="-20" max="20" step="1" value="0" data-pair-warmth>
             </label>
+            </div>
             <p data-pair-caution role="status"></p>
             <div class="bp-actions">
               <button class="quiet" type="button" data-pair-neutral>Reset</button>
@@ -70,7 +85,7 @@ export function picturePanel(base,frames,rate,timeline,e){
             </div>
             <button class="quiet" type="button" data-pair-look="${base}/look" disabled>Open B in Look Studio ↗</button>
             <p data-pair-offer role="status"></p>
-            <p>Save a preset for your editor or open this frame and adjustment in another Studio tab. A new comparison clears the trial.</p>
+            <p>Save a version in Look Studio, then refresh the colors here to try it on this shot. A new comparison clears the trial.</p>
           </details>
           <p data-pair-active></p>
           <label>Ask a specialist<select data-pair-role>

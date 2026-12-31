@@ -2505,6 +2505,13 @@ The right picture and B sample show the trial. The new brightness is a local est
 
 **Save .cube** downloads a 33-point RGB color table for the active trial. Apply it to the intended shot in a compatible editor using display RGB. It uses Look Studio's transform. The saved cut, its other uses of that take, media and editable project package stay unchanged.
 
+##### Try a saved look on a shot
+
+1. In **Adjust B**, choose **Try saved colors**. The project selection appears first. A version that you saved as an alternative works too. Choose **Earlier versions** for older work.
+2. Pick a version in **Color on B**. Inspect the palette and try **Original B**. The color preview uses exposure, warmth, contrast, saturation, palette influence and cel shading. Ink, glow, pixel size and grain stay in Look Studio.
+3. **Open B in Look Studio** opens that exact version with the original picture. Try a change, then **Save version**. Return to your cut, choose **Refresh colors** and pick the new version. Refreshing keeps the preview you were comparing. **Manual light and warmth** returns to your earlier slider values.
+4. Use **Review in motion** to see this placement in the cut. A private pin records the chosen look version. Changing the project selection later leaves that movie alone.
+
 ##### Review the light in motion
 
 With a correction visible, choose **Review in motion**. Check just the shot containing B or watch the surrounding edit for up to 3, 6, 12 or 30 seconds. The displayed frame numbers include both ends. Only the portion of B's shot inside the preview receives the grade. If A and B are in the same shot, the movie grades that placement, including A if it falls within the range. Other uses of the source remain ungraded.
@@ -2519,7 +2526,7 @@ The private clip includes the entire displayed range. To isolate one shot, choos
 
 ##### Keep the correction in Look Studio
 
-With a trial visible, choose **Open B in Look Studio**. Keep both tabs open until the frame appears. The browser hands the original B picture, shot number and two settings to a fresh draft for this project. The original appears on the left. The trial on the right uses the same exposure and warmth as the shot. Its five colors are sampled from the result with palette influence at zero, so they do not apply another tint. Edit them in **Color** or **Style**.
+From **Adjust B**, choose **Open B in Look Studio**. You can start with the untouched frame to sample its palette or take a light adjustment with you. Keep both tabs open until the frame appears. The browser hands the original B picture, shot number and two settings to a fresh draft for this project. The original appears on the left. The trial on the right uses the same exposure and warmth as the shot. Its five colors are sampled from the result with palette influence at zero, so they do not apply another tint. Edit them in **Color** or **Style**.
 
 Name the draft and choose **Save version** to keep the settings and palette as a separate alternative. Your project selection stays in place. Only **Use for project** changes the selection. The preview frame stays on this device while the tab is open. Saving a look does not store the picture or grade every shot in the cut. To export the picture with the treatment, choose **Export or import → Graded PNG**.
 

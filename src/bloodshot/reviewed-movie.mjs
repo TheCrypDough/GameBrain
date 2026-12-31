@@ -8,7 +8,7 @@ const invalid=()=>new StudioError('Review the adjusted movie and give the shot a
 // No preview cache or uploaded movie. Replay this exact cut in scratch space
 // and compare its identity and bytes before any Library file is retained.
 export function reviewedMovie(fields,origin,p,{library,canDirect}={},libraryFiles){
-  const {pinTrial,trialTitle,gradeFrame,light,warmth}=fields;
+  const {pinTrial,trialTitle,gradeFrame,light,warmth,saved:look}=fields;
   const pin=pinTrial!==undefined||trialTitle!==undefined;
   if(!pin&&gradeFrame===undefined)return;
   if(gradeFrame===undefined||!library||origin?.kind!=='cut')throw invalid();
@@ -23,13 +23,14 @@ export function reviewedMovie(fields,origin,p,{library,canDirect}={},libraryFile
     current();
     const digest=stream.digest('hex');
     const proof=createHash('sha256').update(JSON.stringify([
-      p,origin.id,origin.stamp,origin.sound,fps,first,until,gradeFrame,start,end,light,warmth,sound,digest
+      p,origin.id,origin.stamp,origin.sound,fps,first,until,gradeFrame,start,end,light,warmth,sound,digest,...(look?[look.id]:[])
     ])).digest('hex');
     if(!pin)return {proof};
     if(proof!==pinTrial)throw changed();
+    const settings=look?'Look v'+look.version:'Light '+light+' · Warmth '+warmth;
     const info={title,tool:'GameBrain · Bloodshot',
-      label:'f'+first+'–'+(until-1)+' · '+fps+' fps · Light '+light+' · Warmth '+warmth+' · '+(sound?'sound':'silent'),
-      credit:'Cut '+origin.id+' · Adjusted f'+(first+start)+'–'+(first+end-1)+' · Review '+proof,
+      label:'f'+first+'–'+(until-1)+' · '+fps+' fps · '+settings+' · '+(sound?'sound':'silent'),
+      credit:'Cut '+origin.id+' · Adjusted f'+(first+start)+'–'+(first+end-1)+(look?' · Look '+look.id:'')+' · Review '+proof,
       rights:'Private adjusted clip. Check the original picture and sound permissions before sharing.'};
     const [saved]=await libraryFiles.retainGeneratedFiles([{filename:'adjusted.mp4',path}],([file])=>{
       current();

@@ -12,7 +12,7 @@ export function offerLight(button,note){
     button.disabled=true;
     button.onclick=null;
   }
-  function offer(image,number,grade){
+  function offer(image,number,grade,version){
     clear();
     if(!grade)return;
     button.disabled=false;
@@ -37,7 +37,7 @@ export function offerLight(button,note){
         port.onmessage=({data})=>{
           if(!sent&&data==='ready'){
             sent=true;
-            try{port.postMessage({image,number,light:grade.light,warmth:grade.warmth});}
+            try{port.postMessage(version?{image,number,version}:{image,number,light:grade.light,warmth:grade.warmth});}
             catch{unavailable();}
           }else if(sent&&data==='opened'){
             stop();
@@ -47,17 +47,18 @@ export function offerLight(button,note){
         port.onmessageerror=unavailable;
         timer=setTimeout(unavailable,lifetime);
         note.textContent='Opening the original B frame and the trial on this device…';
-        window.open(path+'?draft=1#light-'+key,'_blank','noopener,noreferrer');
+        window.open(path+(version?'/'+version:'?draft=1')+'#light-'+key,'_blank','noopener,noreferrer');
       }catch{unavailable();}
     };
   }
   return {clear,offer};
 }
 
-export function acceptLight(endpoint,apply){
+export function acceptLight(endpoint,apply,selected){
   const key=/^#light-([a-f0-9]{32})$/u.exec(location.hash)?.[1];
-  if(location.pathname!==endpoint||location.search!=='?draft=1'||!key)return;
-  history.replaceState(null,'',endpoint);
+  const saved=!!selected&&location.pathname===endpoint+'/'+selected&&!location.search;
+  if(!key||!saved&&(location.pathname!==endpoint||location.search!=='?draft=1'))return;
+  history.replaceState(null,'',saved?location.pathname:endpoint);
   return new Promise((resolve,reject)=>{
     let port,timer;
     const end=()=>{
@@ -73,7 +74,7 @@ export function acceptLight(endpoint,apply){
       port=bus(endpoint,key);
       port.onmessage=({data})=>{
         const {image,number}=data??{};
-        if(!(image instanceof ImageBitmap)||!Number.isSafeInteger(number)||number<1||
+        if((saved?data?.version!==selected:data?.version!==undefined)||!(image instanceof ImageBitmap)||!Number.isSafeInteger(number)||number<1||
            !(image.width===1280&&image.height===720||image.width===720&&image.height===1280)){
           if(image instanceof ImageBitmap)image.close();
           return fail();
