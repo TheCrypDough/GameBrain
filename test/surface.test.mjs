@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {surfaceTrack} from '../src/bloodshot/surface.mjs';
+import {printColor} from '../src/bloodshot/direct.mjs';
 import {surfaceBox,trackingWindow} from '../src/bloodshot/follow-window.mjs';
 import {surfaceBounds,printInk} from '../src/bloodshot/surface-ink.mjs';
 
@@ -53,4 +54,12 @@ test('transparent texels preserve the original and moving grid edges never recei
   printInk(frame,{x:0,y:0,w:240,h:168},vertices,art,options);
   assert.equal(pixel(130,87),128);
   assert.equal(pixel(151,87),0);
+});
+
+test('surface movies fill missing SD and HD color tags without overwriting the camera profile',()=>{
+  const small={width:768,height:432};
+  assert.deepEqual(printColor(small),['-colorspace','smpte170m','-color_trc','bt709','-color_primaries','bt709']);
+  assert.equal(printColor({...small,rotation:90})[1],'bt709');
+  assert.deepEqual(printColor({...small,colorTags:{matrix:'bt709',transfer:'smpte170m',primaries:'bt709'}}),[]);
+  assert.deepEqual(printColor({...small,colorTags:{transfer:'smpte2084'}}),[]);
 });

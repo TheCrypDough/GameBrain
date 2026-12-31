@@ -29,6 +29,7 @@ export function surfaceTriangles(vertices,art,options,visit){
 export function printInk(pixels,{x,y,w,h},vertices,art,options){
   if(!vertices||!options.opacity)return;
   const touched=new Uint8Array(w*h);
+  let painted=false;
   const {data,width,height}=art;
   const opacity=options.opacity/25500,shade=options.shade/100;
   surfaceTriangles(vertices,art,options,(a,b,c)=>{
@@ -51,6 +52,7 @@ export function printInk(pixels,{x,y,w,h},vertices,art,options){
         const src=4*(Math.floor(fy)*width+Math.floor(fx));
         const alpha=data[src+3]*opacity;
         if(!alpha)continue;
+        painted=true;
         const dst=pos*4;
         const luma=pixels[dst]*.2126+pixels[dst+1]*.7152+pixels[dst+2]*.0722;
         const gain=1+shade*(luma/255-.54);
@@ -59,4 +61,17 @@ export function printInk(pixels,{x,y,w,h},vertices,art,options){
       }
     }
   });
+  return painted;
+}
+
+// A lost grid leaves the clean plate in place in both preview and export.
+export function paintPrint(brush,points,texture,options){
+  const {width,height}=brush.canvas;
+  const patch=surfaceBounds(points,width,height);
+  if(!patch)return false;
+  const {x,y,w,h}=patch;
+  const pixels=brush.getImageData(x,y,w,h);
+  if(!printInk(pixels.data,patch,points,texture,options))return false;
+  brush.putImageData(pixels,x,y);
+  return true;
 }

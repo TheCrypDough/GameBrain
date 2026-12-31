@@ -12,7 +12,7 @@ function displayRotation(stream) {
   return Number.isFinite(degrees) && degrees % 360 ? { rotation: degrees % 360 } : {};
 }
 
-export async function inspectMedia(file, { executable = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe', formatWhitelist } = {}) {
+export async function inspectMedia(file, { executable = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe', formatWhitelist, colorTags = false } = {}) {
   const input = await realpath(file);
   if (!(await stat(input)).isFile()) throw new Error('Select a local media file.');
   const args = ['-v', 'error', '-protocol_whitelist', 'file',
@@ -28,6 +28,9 @@ export async function inspectMedia(file, { executable = process.env.GAMEBRAIN_FF
       codec: stream.codec_name,
       ...(stream.codec_type === 'video' && { width: stream.width, height: stream.height, frameRate: stream.avg_frame_rate,
         ...displayRotation(stream),
+        ...colorTags && { colorTags: {
+          matrix: stream.color_space, transfer: stream.color_transfer, primaries: stream.color_primaries
+        } },
         frameCount: Number(stream.nb_frames) || null, startSeconds: duration(stream.start_time), durationSeconds: duration(stream.duration) }),
       ...(stream.codec_type === 'audio' && { channels: stream.channels, sampleRate: Number(stream.sample_rate) || null,
         startSeconds: duration(stream.start_time), durationSeconds: duration(stream.duration) }),

@@ -42,8 +42,10 @@ export function surfacePanel(){
         </div>
         <div class="su-tools">
           <button type="button" class="quiet" data-su-reset>Reset print</button>
-          <button type="button" class="action" data-su-still>Save frame PNG</button>
+          <button type="button" class="quiet" data-su-still>Save frame PNG</button>
         </div>
+        <button type="button" class="action" data-su-movie disabled>Make printed MP4</button>
+        <small>The movie includes your print and the excerpt’s sound. The grid and Original switch only affect the preview.</small>
         <details>
           <summary>Take the track to Bloodshot</summary>
           <p>Keep the movie and surface JSON together. Frame 0 starts this excerpt. The track uses the picture dimensions of this MP4. The grid describes a surface in the image. Folds and foreground objects may still need a mask.</p>
@@ -52,5 +54,13 @@ export function surfacePanel(){
         </details>
       </div>
     </div>
+    <dialog data-su-film class="su-film" aria-label="Finished movie">
+      <h2>Printed shot</h2>
+      <video controls playsinline data-su-result hidden></video>
+      <progress data-su-progress aria-label="Rendering the shot"></progress>
+      <p data-su-progress-note role="status"></p>
+      <div class="su-tools"><a data-su-download class="action" hidden>Download MP4</a>
+        <button type="button" data-su-close class="quiet">Back to print</button></div>
+    </dialog>
   </section>`;
 }

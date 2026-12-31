@@ -1,6 +1,13 @@
 .dt-desk.qs[data-artwork] h1{font-size:clamp(2rem,4vw,3rem);letter-spacing:-.045em;margin:.8rem 0 1rem}
 .su{--mint:#9de5cc;min-width:0;margin:1.25rem auto 1rem;text-align:left;color:#f3f1eb}
 .su [hidden],.su[hidden]{display:none!important}
+.su .su-film{background:#151a18;color:#f3f1eb;max-width:min(48rem,94vw);width:100%;max-height:93svh;padding:clamp(1rem,3vw,1.45rem);border:1px solid #58645e;border-radius:.65rem}
+.su .su-film::backdrop{background:#030806c9}
+.su .su-film h2{margin:0 0 1rem}
+.su .su-film video{display:block;width:100%;height:auto;max-width:100%;max-height:58svh;background:#070909;object-fit:contain}
+.su .su-film progress{accent-color:var(--mint);width:100%}
+.su .su-film p{font-variant-numeric:tabular-nums;line-height:1.55}
+.su .su-film a.action{color:#121512}
 .su .su-top,.su .su-tools{display:flex;align-items:center;gap:.65rem 1rem;flex-wrap:wrap}
 .su .su-top{justify-content:space-between;margin-bottom:1rem}
 .su .su-top h2{margin:0}
