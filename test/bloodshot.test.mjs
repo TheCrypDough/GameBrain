@@ -478,6 +478,53 @@ test('a moving title holds still for reading and shares its keyed pose with both
   assert.deepEqual(Object.keys(movement({...text,motion:'fade'},24,box,240)),['opacity']);
 });
 
+test('titles open one verified pinned movie on request and keep the current draft when another pin disappears',
+  {skip:!ff||!chrome,timeout:45000},async t=>{
+    const {p,other,origin,accessKey,send,dir,store,a,b}=await cut(t);
+    const project='/studio/projects/'+p;
+    const root=project+'/content/details/titles';
+    const chosen=root+'?clip='+a,movie=root+'?movie='+a;
+    assert.equal((await send(movie,undefined,false)).status,401);
+    assert.equal((await send(movie,{})).status,405);
+    assert.equal((await send(chosen+'&clip='+b)).status,400);
+    assert.equal((await send(chosen+'&movie='+b)).status,400);
+    assert.equal((await send(root+'?movie=unknown')).status,400);
+    for(const link of [chosen,movie])assert.equal((await send(link.replace(p,other))).status,409);
+    assert.ok((await (await send(project)).text()).includes(chosen));
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({hasTouch:true,viewport:{width:320,height:760}});
+    page.setDefaultTimeout(8000);
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    const requests=[],errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{
+      if(r.method()!=='GET'||/^https?:/u.test(r.url())&&new URL(r.url()).origin!==origin)errors.push(r.url());
+      if(r.url().includes('?movie='))requests.push(r.url());
+    });
+    await page.goto(origin+chosen);
+    const fetch=page.locator('[data-title-fetch]'),select=page.locator('[data-title-versions]');
+    assert.equal(await select.inputValue(),a);
+    assert.deepEqual(requests,[]);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await fetch.tap();
+    const words=page.locator('[data-bt-words]');
+    await words.fill('In the shallows');
+    assert.deepEqual(requests,[origin+movie]);
+    await page.locator('[data-bt-pack]').tap();
+    const [download]=await Promise.all([page.waitForEvent('download'),page.locator('[data-bt-archive]').tap()]);
+    const files=unzipSync(await readFile(await download.path()));
+    assert.deepEqual(Buffer.from(files['clean.mp4']),await readFile(join(dir,a)));
+    await page.locator('[data-bt-close]').tap();
+    await select.selectOption(b);
+    store.library.unpin(p,b);
+    await fetch.tap();
+    await page.locator('[data-title-picker] [role=status]').filter({hasText:'resume the previous edit'}).waitFor();
+    await page.locator('[data-title-resume]').tap();
+    assert.equal(await words.inputValue(),'In the shallows');
+    assert.deepEqual(errors,[]);
+  });
+
 test('a subtitle copy stays with the right cut and rejects stale or conflicting requests',{skip:!ff},async t=>{
   const {p,content,id,send,route,offer,a}=await cut(t);
   const review=route+'?subtitles=source',save=route+'?subtitles=copy';

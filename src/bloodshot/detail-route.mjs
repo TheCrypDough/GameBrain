@@ -10,15 +10,31 @@ import {cameraPage,takePage} from './camera-page.mjs';
 import {savedTake} from './take-route.mjs';
 import {cropPage} from './crop-page.mjs';
 
+const titleSource=pin=>pin.size>0&&pin.size<=96*1024*1024&&/\.mp4$/iu.test(pin.filename);
+
 export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,bloodshotPreview,playableClip,request,response,query,check,formData,reply,render,page}){
   const project=store.project(p),details=store.library.playable;
   response.setHeader('Cache-Control','private, no-store');
   if(id==='print'||id==='titles'){
-    if(edit||query.size)throw new StudioError('Open a project from this device.');
+    const titles=id==='titles';
+    if(edit||query.size&&(!titles||!libraryFiles||query.size!==1||!query.has('clip')&&!query.has('movie')))
+      throw new StudioError('Open a project from this device.');
     if(request.method!=='GET')throw new StudioError('The project file opens on your device.',405);
+    const selected=query.get('clip')??query.get('movie');
+    if(selected!==null){
+      if(!/^[a-f0-9-]{36}$/u.test(selected))throw new StudioError('Select one pinned MP4.');
+      const pin=store.library.videoSource(p,selected);
+      const version=store.library.version(pin.asset_id,selected);
+      if(version.preview!=='video/mp4'||!titleSource(pin))throw new StudioError('Choose a pinned MP4 up to 96 MiB.',409);
+      if(query.has('movie')){
+        check();
+        return libraryFiles.serve(request,response,version,true);
+      }
+    }
+    const pins=titles&&libraryFiles?store.library.videoSources(p).filter(titleSource):[];
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'; media-src 'self' blob:");
-    return page(response,render({project,artwork:true,reopen:id==='titles'?'titles':true}));
+    return page(response,render({project,artwork:true,reopen:titles?'titles':true,pins,selected}));
   }
   if(id==='endings'){
     if(edit||query.size)throw new StudioError('Open endings from the choice editor.');
@@ -108,9 +124,9 @@ export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,bloo
   return reply(response,{...track,title:row.title,copy:row.copy,path:positions,span,movie:Buffer.concat(chunks).toString('base64')});
 }
 
-export function playablePage({project,active,list,room,cuts,start,tracking,artwork,reopen,canStart,film,framing,shot,takes,cameraTeam,crop,choices,order},e){
+export function playablePage({project,active,list,room,cuts,start,tracking,artwork,reopen,pins,selected,canStart,film,framing,shot,takes,cameraTeam,crop,choices,order},e){
   const content='/studio/projects/'+e(project.id)+'/content',base=content+'/details';
-  if(reopen==='titles')return titlePicker(content);
+  if(reopen==='titles')return titlePicker(content,pins,selected,e);
   if(reopen)return `<article class="dt-desk qs" data-print-open data-artwork>
     <a class="back" href="${content}">← Content Studio</a>
     <section data-print-picker>

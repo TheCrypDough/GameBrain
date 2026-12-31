@@ -584,6 +584,7 @@
     ['Keep editing','Prepare and download the title ZIP. It includes the unlettered movie and text. Reopen it in Content Studio under Edit and release.', '[data-bt-pack]']
   ]);
   if (find('[data-title-picker]')) printLesson('[data-title-picker]', 'Start or reopen titles', [
+    ...(find('[data-title-project]')?[['Use a project shot','Select a pinned MP4, then Open pinned shot. Check the version before adding more words. If the first titles are already visible, use the clean clip or the editable ZIP to replace them.', '[data-title-versions]']]:[]),
     ['Write on a shot','Choose a short MP4. Pause where the words should appear. Set the start and end, then play the line back.', '[data-title-source] input'],
     ['Bring the whole edit','Choose the private title ZIP. The clean picture lets you replace the words. If you already have a project open, save it first.', '[data-title-picker] input']
   ]);

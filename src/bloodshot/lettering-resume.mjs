@@ -6,10 +6,12 @@ const input=picker.querySelector('input'),movie=root.querySelector('[data-title-
 const status=picker.querySelector('[role=status]');
 const cancel=picker.querySelector('[data-title-cancel]'),resume=picker.querySelector('[data-title-resume]');
 const dialog=root.querySelector('dialog'),editor=lettering(dialog);
+const pins=root.querySelector('[data-title-versions]'),open=root.querySelector('[data-title-fetch]');
 let active,saved;
 function stop(){
   active?.abort();active=null;
   cancel.hidden=true;movie.disabled=input.disabled=resume.disabled=false;
+  if(open)pins.disabled=open.disabled=false;
 }
 function forget(){
   if(saved)URL.revokeObjectURL(saved.url);
@@ -40,17 +42,17 @@ function playable(url,signal){
 resume.onclick=()=>{if(saved)editor.open(saved);};
 dialog.onclose=()=>{if(saved)resume.focus();};
 async function choose(control,read,error){
-  const file=control.files[0];
-  control.value='';
-  if(!file||active)return;
+  if(active)return;
   const task=active=new AbortController();
   movie.disabled=input.disabled=resume.disabled=true;
+  if(open)pins.disabled=open.disabled=true;
   cancel.hidden=false;
   cancel.onclick=()=>{stop();status.textContent='Canceled.';control.focus();};
-  status.textContent='Checking the picture and timing…';
+  status.textContent=control===open?'Opening the pinned version…':'Checking the picture and timing…';
+  cancel.focus();
   let url;
   try{
-    const {cards,...take}=await read(file,task.signal);
+    const {cards,...take}=await read(task.signal);
     if(task!==active)return;
     url=URL.createObjectURL(take.clip);
     await playable(url,task.signal);
@@ -63,13 +65,30 @@ async function choose(control,read,error){
   }catch{
     if(task!==active)return;
     status.textContent=error+(saved?' You can resume the previous edit.':'');
+    status.scrollIntoView({block:'nearest'});
   }finally{
     if(url)URL.revokeObjectURL(url);
     if(task===active)stop();
   }
 }
-input.onchange=()=>choose(input,readTitles,'Choose an intact title ZIP saved in GameBrain.');
-movie.onchange=()=>choose(movie,readMovie,'Choose a playable H.264 MP4 up to 30 seconds and 96 MiB. Check the frame rate and sound under “Which movies fit?”');
+function local(control,read,message){
+  control.onchange=()=>{
+    const file=control.files[0];
+    control.value='';
+    if(file)choose(control,signal=>read(file,signal),message);
+  };
+}
+local(input,readTitles,'Choose an intact title ZIP saved in GameBrain.');
+local(movie,readMovie,'Choose a playable H.264 MP4 up to 30 seconds and 96 MiB. Check the frame rate and sound under “Which movies fit?”');
+if(open){
+  open.onclick=()=>choose(open,async signal=>{
+    const response=await fetch(location.pathname+'?movie='+encodeURIComponent(pins.value),
+      {redirect:'error',signal,cache:'no-store'});
+    if(!response.ok||response.headers.get('Content-Type')!=='video/mp4')throw Error();
+    return readMovie(await response.blob(),signal);
+  },'Check that the MP4 is still pinned and fits this editor. For a longer shot, use a preview from the cut.');
+  if(location.search)open.focus();
+}
 window.addEventListener('pagehide',()=>{
   stop();editor.close();forget();status.textContent='';
 });
