@@ -521,7 +521,7 @@ test('native preview validates an exact MP4 and plays only the selected cut rang
     const [bundle]=await Promise.all([page.waitForEvent('download'),ui('save-pack').tap()]);
     assert.equal(bundle.suggestedFilename(),'sound-cues-f12-f83.zip');
     const files=unzipSync(await readFile(await bundle.path()));
-    assert.deepEqual(Object.keys(files).sort(),['Read me.md','SoundCues.tscn','blender_cues.py','cut.json','markers.csv','preview.mp4','timing.json']);
+    assert.deepEqual(Object.keys(files).sort(),['CueClock.cs','GameBrainCuePlayer.cs','GameBrainCurves.csv','Read me.md','SoundCues.tscn','blender_cues.py','cut.json','markers.csv','preview.mp4','timing.json']);
     assert.deepEqual(JSON.parse(Buffer.from(files['timing.json'])),sheet);
     assert.deepEqual(Buffer.from(files['preview.mp4']),await readFile(await download.path()));
     assert.equal(JSON.parse(Buffer.from(files['cut.json'])).markers.Player_action_f48.offset,36);
