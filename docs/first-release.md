@@ -2793,6 +2793,10 @@ One preview can hold 90 non-overlapping entries of up to 180 characters each, wi
 
 If the backing or movement crosses this area, try the suggested position. **Undo** returns to the previous placement. When every position overlaps, the editor explains why and leaves the decision to you. The guide stays in the editable title ZIP. It never appears in the finished movie, subtitle files or team brief. Marking or changing the box checks existing team suggestions locally without running the team again.
 
+After **Make captioned MP4**, choose **Keep the captioned shot in Studio**. Enter a shot title and choose **Pin to Library**. This sends the finished MP4 with visible text and any sound, the title, timing and checksum to your Studio host. The host needs a Library and local FFmpeg. It checks the movie and pins a private copy in the open project. The original edit, clean preview, separate text and marked areas stay where they were. Keep the title ZIP if you plan to change the words.
+
+Open **Start a cut** to use the pinned copy in a new edit. A rough cut needs at least a tenth of a second. For shots at 24 or 30 fps with at least two frames, a host with playable details can also open **Reframe** or **Follow a detail** on the first settled frame of the first line. This lets you turn a visible clue into a choice. Keep the subtitles off when playing a movie with the same words printed on the picture.
+
 **Ask the title team** opens a brief for the selected line. Choose the purpose and an area of the picture to keep clear. Read the brief. It includes dimensions, timing, line length and treatment. It leaves the words and footage on your device. Save the assignment to Workspace and open it to review a connected handoff. Saving alone starts no agents. Keep the line open while the team works.
 
 The Cinematics and Editorial Lead coordinates five decisions. Motion Graphics suggests a pace, UI/UX selects a position, Color Direction chooses a style, the Compositor chooses a movement and Film Delivery suggests a viewing copy. They work from measurements. Check faces, contrast and line breaks on the actual shot yourself.
