@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import {pathToFileURL} from 'node:url';
 import {followPoints} from '../src/bloodshot/follow.mjs';
+import {divergence} from '../src/bloodshot/track-review.mjs';
 import {correctPath} from '../src/bloodshot/detail-path.mjs';
 import assert from 'node:assert/strict';
 import {createHash,randomUUID as uuid} from 'node:crypto';
@@ -538,6 +539,10 @@ test('a moving clue stays on one visible shot and gaps require explicit hands or
   const query={mark:'36',follow:'500,500,20'};
   const range=previewFrames(project,query);
   assert.deepEqual(range,{first:24,until:84,mark:36,fps:60,frames:60,roi:[568,288,144,144]});
+  for(const method of ['turn','plane','compare']){
+    assert.deepEqual(previewFrames(project,{...query,follow:query.follow+','+method}),{...range,method});
+  }
+  assert.throws(()=>previewFrames(project,{...query,follow:query.follow+',turn,plane'}));
   assert.equal(previewFrames(project,{...query,mark:'23'}).until,24);
   assert.equal(previewFrames(project,{...query,mark:'84'}).first,84);
   assert.equal(previewFrames(project,{...query,mark:'799'}).first,620);
@@ -550,6 +555,16 @@ test('a moving clue stays on one visible shot and gaps require explicit hands or
     frames:Array.from({length:60},(_,i)=>({frame:i,confidence:1,matches:12,inliers:10,status:'tracked',center:{x:640,y:360}}))};
   const read=input=>followPoints(input,range,project.size);
   assert.throws(()=>read({...response,reference:13}));
+  assert.throws(()=>followPoints(response,range,project.size,'turn'));
+  assert.throws(()=>followPoints(response,range,project.size,'constructor'));
+  const plane={...response,model:'homography',frames:structuredClone(response.frames)};
+  plane.frames[0].inliers=3;
+  plane.frames[1].center.x=1279.9999;
+  const check=followPoints(plane,range,project.size,'plane');
+  assert.deepEqual(check.slice(0,2),[null,null]);
+  assert.equal(check[2].confidence,1);
+  const line=(...xs)=>({width:400,height:400,frames:xs.length,points:xs.map(x=>x?{x,y:20}:null)});
+  assert.deepEqual(divergence([line(0,4,1,1,1,0,1),line(0,7,5,12,2,0,0),line(0,4,1,1,4,0,1)]),[2,6]);
   assert.throws(()=>read({...response,width:640}));
   response.frames[0].status='lost';
   response.frames[1].confidence=.05;
@@ -600,6 +615,16 @@ test('a phone follows a moving detail, adjusts the path and plays either outcome
     await page.locator('[data-dt] > summary').tap();
     const bounds=await view('box').boundingBox();
     await view('box').tap({position:{x:bounds.width*.38,y:bounds.height*.48}});
+    await view('method').selectOption('compare');
+    await view('track').tap();
+    const compare=page.locator('[data-dt] [data-mv]');
+    await compare.waitFor();
+    await fit(page);
+    await compare.locator('[data-mv-cards] button').nth(1).tap();
+    assert.equal(await compare.locator('[data-mv-use]').innerText(),'Use path B');
+    await compare.locator('[data-mv-again]').tap();
+    await view('box').waitFor();
+    await view('method').selectOption('follow');
     await view('track').tap();
     await page.waitForFunction(()=>document.querySelector('[data-dt-cancel]').hidden);
     assert.equal(await view('status').textContent(),'');

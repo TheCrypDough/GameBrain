@@ -22,8 +22,10 @@ function selection(fields,enabled){
   const {source,frame,rate,length,area,sound,method}=fields;
   if(!/^[a-f0-9-]{36}$/u.test(source)||!/^(0|[1-9]\d{0,7})$/u.test(frame)||!['24','30'].includes(rate)||
     !['1','2','3','4','5','6'].includes(length)||!['silent','source'].includes(sound)||
-    !['hold','follow'].includes(method))throw invalid();
-  if(method==='follow'&&!enabled)throw new StudioError('Use Hold here or configure Bloodshot on the Studio host.',409);
+    !['hold','follow','turn','plane','compare'].includes(method))throw invalid();
+  if(method==='compare'&&(fields.keep!==undefined||fields.render!==undefined||fields.take!==undefined))
+    throw new StudioError('Choose a path to keep first.');
+  if(method!=='hold'&&!enabled)throw new StudioError('Use Hold here or configure Bloodshot on the Studio host.',409);
   const box=/^(0|[1-9]\d{0,2}|1000),(0|[1-9]\d{0,2}|1000),(12|20|32|48|64)$/u.exec(area);
   if(!box)throw invalid();
   const [x,y,size]=box.slice(1).map(Number);
@@ -81,7 +83,7 @@ async function derive(dir,version,report,spec,options,host,current,signal){
       current();
       return JSON.parse(await runPreviewCommand(host,dir,args,signal,30000));
     };
-    return await followDetail({command,project:{size},range,handle,receipt});
+    return await followDetail({command,project:{size},range:{...range,method:spec.method},handle,receipt});
   }finally{await handle.close();}
 }
 
@@ -136,6 +138,13 @@ export function motionTools(options){
       current();
       // Two pinned takes can have identical frames. Keep the creator's chosen
       // source, timing, sound and placement attached to that particular preview.
+      if(data.paths){
+        for(const path of data.paths){
+          const choice={...spec,method:path.method??'follow'};
+          path.proof=hash([version.sha256,choice,path.proof]);
+        }
+        return data;
+      }
       data.proof=hash([version.sha256,spec,data.proof]);
       if(fields.take!==undefined){
         const origin={kind:'library',id:spec.id,sound:spec.sound,method:spec.method};

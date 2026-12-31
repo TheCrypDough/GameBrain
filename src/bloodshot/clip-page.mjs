@@ -1,5 +1,6 @@
 import {detailPanel} from './detail-panel.mjs';
 import {cameraPanel} from './camera-page.mjs';
+import {trackOptions,comparisonPanel} from './track-review.mjs';
 
 export function clipStart(content,clips,tracking,e,film=false,shelf=''){
   const base=content+'/details';
@@ -29,7 +30,7 @@ export function clipStart(content,clips,tracking,e,film=false,shelf=''){
         </section>
         <section class="qs-set">
           <label>${film?'Subject movement':'Ring movement'}<select name="method" data-qs-method>
-            ${tracking?'<option value="follow">Follow with Bloodshot</option>':''}
+            ${tracking?trackOptions:''}
             <option value="hold">Hold here</option>
           </select></label>
           <p data-qs-help></p>
@@ -58,12 +59,13 @@ export function clipStart(content,clips,tracking,e,film=false,shelf=''){
       <small>Only your selected excerpt is prepared on this Studio host. ${film?'Choose the crop and adjust the path next.':'You can correct individual frames and write both outcomes before saving.'}</small>
       ${tracking?'':'<p><small>To follow a moving subject automatically, enable Bloodshot on the Studio host. You can also move the ring by hand in the next step.</small></p>'}
     </form>
+    ${tracking?comparisonPanel:''}
     <div data-qs-edit hidden>
       <details data-qs-change><summary>Choose a different moment</summary>
         <p>${film?'Download or pin the result first if you want to keep it.':'Save the scene first if you want to keep it.'} Returning to the video discards unsaved changes.</p>
         <button type="button" data-qs-again class="quiet">Discard changes and return to the video</button>
       </details>
-      ${film?cameraPanel():detailPanel()}
+      ${film?cameraPanel():detailPanel(false,false)}
     </div>
     <script type="module" src="/bloodshot/clip-start.mjs"></script>
   </article>`;

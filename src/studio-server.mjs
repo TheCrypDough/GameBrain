@@ -572,7 +572,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'rooms/story-path.mjs','rooms/story-stage.mjs','rooms/tide-action.mjs','rooms/tide-time.mjs','rooms/tide-vessel.mjs','rooms/visit-input.mjs','rooms/visit-plan.mjs',
   'screenplay/sequence-client.mjs','screenplay/sequence-plan.mjs',
   'bloodshot/word-lock.mjs','bloodshot/detail-team.mjs','bloodshot/detail-desk.mjs','bloodshot/detail-editor.mjs','bloodshot/detail-path.mjs','bloodshot/detail-window.mjs','bloodshot/detail-export.mjs','bloodshot/detail-player.mjs','bloodshot/follow-window.mjs',
-  'bloodshot/inspect-client.mjs','bloodshot/observation.mjs','bloodshot/clip-start.mjs','bloodshot/crop-start.mjs',
+  'bloodshot/inspect-client.mjs','bloodshot/observation.mjs','bloodshot/clip-start.mjs','bloodshot/crop-start.mjs','bloodshot/track-review.mjs',
   'bloodshot/reframe.mjs','bloodshot/camera-editor.mjs',
   'bloodshot/study.mjs','bloodshot/monitor.mjs','bloodshot/compare.mjs','bloodshot/watch.mjs',
   'joins/client.mjs','joins/timing.mjs','joins/screening.mjs','joins/crew-client.mjs',

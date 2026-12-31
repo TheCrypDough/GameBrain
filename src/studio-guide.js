@@ -517,6 +517,12 @@
     ['See what would change','Compare the two crops and watch them together. Apply the framing on this page or close the comparison.','[data-line-apply], [data-rf-apply]'],
     ['Keep your choice','Save a version when the movement works. Earlier versions keep their own framing and discussions.','[data-rf-keep]']
   ]);
+  if (find('[data-mv]')) add('Compare three paths', [
+    ['Try the same detail','Choose Compare three paths and pick a textured part of the picture. The host checks the same clip three times.','[data-qs-method], [data-dt-method]'],
+    ['Spot drift','Scrub to a turn. Choose A, B and C at the same frame. Does the ring stay on the subject or slip onto the background?','[data-mv-cards]'],
+    ['Check the gaps','Each bar shows where a match was found. Jump to a disagreement or play through the gaps. The longest track may be wrong.','[data-mv-jump], [data-mv-play]'],
+    ['Take one path','Use the path that follows your subject. You can repair individual frames before saving.','[data-mv-use]']
+  ]);
   if (find('[data-crop-setup]')) add('Make the framing playable', [
     ['Choose the clue','Use the original story when available, work from the camera marks or place your own ring. Look at the longest stretch to see how long a player can act.','.rf-start fieldset'],
     ['Check the crop','Use Next gap to see what happens when the subject leaves the picture. Place a new pin only if the clue is visible.','[data-dt-gap]'],

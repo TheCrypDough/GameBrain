@@ -47,8 +47,13 @@ function prepare(record,kind,library,p){
     copy=prior.row.copy;
   }else if(!['camera','empty'].includes(kind))throw new StudioError('Choose a starting path for this shot.');
   const cleared=kind==='empty';
+  // When the camera was redirected, old tracking points may refer
+  // to a completely different subject. Offer only the camera's pins.
+  const pins=kind==='camera'&&settings.camera==='keys';
+  if(pins)positions=positions.map(pin=>pin?.[2]==='pin'?pin:null);
+  const mapped=pins?{...track,roi:undefined,points:Array(track.frames).fill(null)}:track;
   const {points,path,roi}=cleared?{points:Array(track.frames).fill(null),path:Array(track.frames).fill(false)}:
-    inCrop(track,positions,plan);
+    inCrop(mapped,positions,plan);
   const {first,mark,frames,fps}=track;
   const {width,height}=plan;
   const motion={first,mark,frames,fps,width,height,points,roi};
@@ -63,7 +68,7 @@ export function playOptions(record,library,p){
   const kinds=record.origin.kind==='detail'?['original','camera','empty']:['camera','empty'];
   const {track:{fps,frames},row}=record;
   const choices=kinds.map(kind=>prepare(record,kind,library,p).stats);
-  return {row,fps,frames,choices};
+  return {row,fps,frames,choices,pins:record.settings.camera==='keys'};
 }
 
 export async function playableCrop({dir,ffmpeg,signal,library,libraryFiles,p,current},record,fields){
