@@ -4,6 +4,37 @@ import {quickPass} from '../content-shelf-page.mjs';
 import {purposes,orderText} from './recut-options.mjs';
 import {recutPath} from './recut-store.mjs';
 
+function comparePlayback(base,model,time,e){
+  if(!model.bloodshot)return '';
+  return `<form class="rc-print" data-rc-print method="post" action="${base}/bloodshot?order=pack" hidden>
+    <input type="hidden" name="subject" value="${e(model.subject)}">
+    <input type="hidden" name="choice">
+    <input type="hidden" name="tracks">
+    ${model.nativePreview?`<div data-jt-pair hidden>
+      <video controls playsinline preload="metadata" data-jt-take aria-label="Shot order preview with source sound"></video>
+      <div class="cs-actions">
+        <button class="quiet" type="button" data-jt-a>Play A · Original</button>
+        <button class="quiet" type="button" data-jt-b>Play B · Alternate</button>
+        <button class="quiet" type="button" data-rc-return>Back to picture pass</button>
+      </div>
+    </div>
+    <p role="status" data-jt-ab-state></p>
+    <div data-rc-print-start>
+      <div class="cs-actions">
+        <button class="quiet" type="button" data-jt-compare>Hear both cuts in Bloodshot</button>
+        <button class="quiet" type="button" data-jt-cancel hidden>Cancel</button>
+      </div>
+    </div>`:''}
+    <p data-rc-track-info></p>
+    ${model.nativePreview?`<p>${time<=30000?'Both full edits.':'Up to 30 seconds around this shot in each edit.'} Captions stay separate.</p>`:''}
+    <details><summary>Take both edits to Bloodshot</summary>
+      <p>Private ZIP with both full timelines and complete source files. Check for unused footage, sound and metadata before sharing.</p>
+      <button class="quiet" type="submit">Download both projects</button>
+      <a href="${base}/bloodshot?rate=${model.rate}#compare">Compare a returned edit</a>
+    </details>
+  </form>`;
+}
+
 function crew(path,model,e){
   const {post,subject,historical}=model;
   const back=(token,title)=>token?`<a href="${e(path+recutPath(subject,token))}">${title}</a>`:'';
@@ -58,6 +89,7 @@ export function recutPageBody(path,id,model,e){
     </header>
     <div class="cs-focus">
       <div data-rc-view>
+        <div data-rc-pass>
         <div class="rc-switch" role="group" aria-label="Order to watch">
           <button class="quiet" type="button" aria-pressed="true" data-rc-a>A · Original</button>
           <button class="quiet" type="button" aria-pressed="false" data-rc-b disabled>B · Alternate</button>
@@ -65,14 +97,20 @@ export function recutPageBody(path,id,model,e){
         ${quickPass(clips,time,e)}
         <p class="cs-caption">Silent picture pass · Numbers follow the original shots. Compare at the same time or follow one shot.</p>
         <label class="rc-follow"><input type="checkbox" data-rc-follow> Stay on the same shot when switching</label>
+        </div>
+        ${comparePlayback(base,model,time,e)}
         <p class="rc-credit" role="status" data-rc-credit></p>
       </div>
       <section class="cs-trial">
-        <div><p class="cs-kicker">Edit · ${model.rate} fps</p><h2>${e(title)}</h2></div>
+        <div><p class="cs-kicker">Source cut</p><h2>${e(title)}</h2></div>
         <form class="rc-setup" method="get" action="${here}" data-rc-setup>
           <input type="hidden" name="from" value="${subject}">
+          <div class="rc-intent">
           <label>Intent<select name="aim" data-rc-aim disabled>${Object.entries(purposes).map(([key,name])=>
             `<option value="${key}"${key===aim?' selected':''}>${name}</option>`).join('')}</select></label>
+          <label>Edit rate<select name="fps" data-rc-rate disabled>
+            ${[24,30].map(r=>`<option value="${r}"${model.rate===r?' selected':''}>${r} fps</option>`).join('')}</select></label>
+          </div>
           <label>Key shot<select name="shot" data-rc-shot disabled>${clips.map((c,i)=>
             `<option value="${i+1}"${i===focus?' selected':''}>${i+1} · ${e(c.title)} · ${((c.end_ms-c.start_ms)/1000).toFixed(2)} s</option>`).join('')}</select></label>
           <button class="quiet" data-rc-remake hidden>Update options</button>

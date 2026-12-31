@@ -59,6 +59,14 @@ export function compareReturn(doc,original,recipe,sources){
     if(picture)after.push({clip,old:matched.clip,position:matched.i});
   }
   after.sort((a,b)=>a.clip.at-b.clip.at);
+  // A pure reorder can move a fractional cut boundary by a frame. Keep
+  // its millisecond trims only when the entire incoming picture clock is
+  // exactly what Studio would write for that permutation.
+  const reordered=editClock(after.map(item=>recipe.clips[item.position]),rate);
+  const orderOnly=after.some(({position},i)=>position!==i)&&after.every(({clip,old},i)=>{
+    const {first,until}=reordered.shots[i];
+    return clip.in===old.in&&clip.at===first&&clip.duration===until-first;
+  });
   let frames=0;
   const changes=[];
   const ms=frame=>Math.round(frame*1000/rate);
@@ -70,8 +78,8 @@ export function compareReturn(doc,original,recipe,sources){
     frames+=clip.duration;
     const moved=clip.at!==old.at||position!==i;
     const changed=clip.in!==old.in||clip.duration!==old.duration;
-    const start_ms=changed?ms(clip.in):row.start_ms;
-    const end_ms=changed?ms(clip.in+clip.duration):row.end_ms;
+    const start_ms=changed&&!orderOnly?ms(clip.in):row.start_ms;
+    const end_ms=changed&&!orderOnly?ms(clip.in+clip.duration):row.end_ms;
     check(end_ms-start_ms>=100,'Keep each shot at least a tenth of a second long for the cut editor.');
     if(moved||changed)changes.push({id:numbered('shot',position),position,to:i,
       before:{at:old.at,in:old.in,duration:old.duration},after:{at:clip.at,in:clip.in,duration:clip.duration}});

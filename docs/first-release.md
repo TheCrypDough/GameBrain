@@ -2764,6 +2764,10 @@ In **Content Studio**, choose a cut with two or more shots and select **Try anot
 
 Watch A and B at the same time in the sequence or select **Stay on the same shot**. The numbered buttons follow the original placements, even when a video appears more than once. The picture pass is silent. Use **Editing team** to review a brief based on positions and lengths and select individual specialists. Their suggestions remain hypotheses. Try a proposed order and check it against the original yourself. An older discussion stays with the timeline it came from.
 
+Set the **Edit rate** to 24 or 30 fps. A saved Studio rate takes priority. For untagged footage Studio starts at 24 when all the trim boundaries fit that grid and some miss the 30 fps grid. Otherwise it starts at 30. This setting controls edit timing. Check the original footage if a trim needs a frame past the end.
+
+With B selected, choose **Hear both cuts in Bloodshot** on a preview host. Listen to each full edit up to 30 seconds. On longer cuts, each preview follows the key shot. Changing the order or the track selection clears the movies. **Take both edits to Bloodshot** downloads the complete original and alternative projects. Each original shot number stays attached to the same trim. Return proposal.json from the original cut to review the edit in Studio. The ZIP contains entire source files. Check unused footage, embedded audio and metadata before sharing it.
+
 **Save B as a new cut** keeps the original trims and clip sound. Extra tracks are optional and hold their absolute times. Check captions, voice and sound again before release. The source cut, existing Director notes and approvals stay where they were.
 
 #### Shape the cuts

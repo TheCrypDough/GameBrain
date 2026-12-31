@@ -1,3 +1,4 @@
+import {orderRequest,orderProjects} from './order.mjs';
 import {crewPair,crewProjects} from './crew.mjs';
 import {readReturn,originMarker,compareReturn} from './return.mjs';
 import {trackWarning} from '../joins/timing.mjs';
@@ -58,10 +59,11 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
     return page(response,render(p,saved,plan,stamp(saved),!!printer));
   }
   if(request.method!=='POST')throw new StudioError('Open the Bloodshot review to export.',405);
-  const mode=query.get('return'),crew=query.get('crew');
-  if(query.size&&(query.size!==1||!['preview','save'].includes(mode)&&!['pack','a','b'].includes(crew)))throw invalid();
+  const mode=query.get('return'),crew=query.get('crew'),order=query.get('order');
+  if(query.size&&(query.size!==1||!['preview','save'].includes(mode)&&!['pack','a','b'].includes(crew??order)))throw invalid();
   const saving=mode==='save';
-  const fields=crew?await formData(request,1024,['stamp','rate','rehearsal','discussion','choice']):
+  const selection=order?await formData(request,1024,['subject','choice','tracks']):null;
+  const fields=order?orderRequest(store,p,id,selection):crew?await formData(request,1024,['stamp','rate','rehearsal','discussion','choice']):
     mode?await formData(request,224*1024,['stamp','project',...(saving?['request','review','title','tracks']:[])]):
     await formData(request,32*1024,['stamp','rate'],['audio','captions','first','until','cues','cueAt','balance','mixPack','mark','follow','keep','frameA','frameB','gradeFrame','light','warmth','gradeVersion','treatment','pinTrial','trialTitle']);
   const assertCurrent=()=>{
@@ -96,6 +98,7 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
   const recheck=()=>{
     assertCurrent();
     if(crew)crewPair(store,p,id,fields);
+    if(order)orderRequest(store,p,id,selection);
     sourcesFor(store,p,whole);
   };
   if(crew){
@@ -104,6 +107,10 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
       const variant=variants[crew==='a'?0:1];
       return deliver(response,libraryFiles,variant.kit,variant.fields,recheck,printer);
     }
+  }
+  if(order){
+    const job=orderProjects(kit,whole,sources,marker,fields,order);
+    return deliver(response,libraryFiles,job.kit,job.fields,recheck,printer);
   }
   if(!mode)return deliver(response,libraryFiles,kit,fields,recheck,printer,store.library.playable,p,
     {kind:'cut',id,stamp:fields.stamp,sound:audio?'mix':'silent'},{library:store.library,canDirect:!!playableClip});

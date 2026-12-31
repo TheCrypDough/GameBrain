@@ -33,7 +33,7 @@ export function trimLinks(db,p,id){
 
 export function joinStore(db,write,{cut,clips,captions,audioCues,narration,copyTimeline,sourceFrameRate,footage,maxSourceBytes,maxDuration}){
   function read(p,id){
-    const {title,format}=cut(p,id),rate=sourceFrameRate(p,id)??30;
+    const {title,format}=cut(p,id),savedRate=sourceFrameRate(p,id),rate=savedRate??30;
     const data={format,clips:clips(id),captions:captions(id),audioCues:audioCues(id),narration:narration(id)};
     check(data.clips.length>=2,'Add at least two clips to this cut.',409);
     const pinned=db.prepare(footage);
@@ -44,7 +44,7 @@ export function joinStore(db,write,{cut,clips,captions,audioCues,narration,copyT
       cueEnd:Math.max(0,...data.audioCues.map(s=>s.at_ms+s.end_ms-s.start_ms)),
       captionEnd:data.captions?.cues.reduce((end,c)=>Math.max(end,c.end),0)??0
     };
-    return {title,rate,data,stamp:timelineKey(data),tracks};
+    return {title,rate,savedRate,data,stamp:timelineKey(data),tracks};
   }
   function open(p,id,practice=null,token=null){
     const review=practice===null?null:editorialDiscussion(db,p,id,practice,token);

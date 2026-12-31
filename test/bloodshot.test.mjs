@@ -23,6 +23,8 @@ import {tmpdir} from 'node:os';
 import {chromium} from 'playwright-core';
 import {studio,extract} from './fixtures/scene-studio.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
+import {orderProjects,orderWindow} from '../src/bloodshot/order.mjs';
+import {compareReturn} from '../src/bloodshot/return.mjs';
 import {assembleCut,cutPlan,sourceList} from '../src/bloodshot/project.mjs';
 
 const ff=process.env.GAMEBRAIN_TEST_FFMPEG==='1';
@@ -1900,5 +1902,126 @@ test('assemble pinned trims with a phone and review one silent pass before savin
     assert.equal((await problem(Array(33).fill([a,0,500]))).status,400);
     assert.equal((await send(path.replace(p,other),{...posts[1],request:uuid()})).status,400);
     assert.equal(content.list(p).length,before+1);
+    assert.deepEqual(errors,[]);
+  });
+
+
+test('a Bloodshot order keeps fractional trims across a one frame boundary change and follows distant shots',()=>{
+  const files=sourceList([{id:'one',preview:'video/mp4'}]);
+  files.get('one').frames=14400;
+  const clips=[142,144,145].map((d,i)=>({id:'clip'+i,version_id:'one',start_ms:i*1000,end_ms:i*1000+d}));
+  const recipe={format:'landscape',clips};
+  const kit=assembleCut(recipe,24,files,null,'key');
+  const settings={move:{order:[1,0,2]},focus:1,aim:'control'};
+  orderProjects(kit,recipe,files,'key',settings,'pack');
+  const proposal=JSON.parse(kit.documents['proposal.json']);
+  const results=compareReturn(proposal,kit.project,recipe,files);
+  assert.ok(results.changes.some(r=>r.before.duration!==r.after.duration));
+  assert.deepEqual(results.shots,[clips[1],clips[0],clips[2]]);
+  const shifted=structuredClone(proposal);
+  shifted.clips[1].at++;
+  assert.throws(()=>compareReturn(shifted,kit.project,recipe,files),/gap/);
+  const long=assembleCut({...recipe,clips:[0,1,2].map(n=>({...clips[n],start_ms:0,end_ms:45000}))},24,files);
+  assert.deepEqual(orderWindow(long.project,0),{first:'0',until:'720'});
+  assert.deepEqual(orderWindow(long.project,1),{first:'1008',until:'1728'});
+  assert.deepEqual(orderWindow(long.project,2),{first:'2088',until:'2808'});
+});
+
+test('a Bloodshot order package preserves repeated placements with an explicit track choice and returns B',
+  {skip:!ff},async t=>{
+    const {id,content,route,send,p,other}=await cut(t);
+    const {subject}=content.joins.recut.open(p,id,{aim:'control'});
+    const target=route+'?order=pack';
+    const fields={subject,choice:'open',tracks:'omit'};
+    assert.equal((await send(target,fields,false)).status,401);
+    assert.equal((await send(target.replace(p,other),fields)).status,404);
+    const next=content.create(p,{title:'New source',format:'portrait'});
+    const {version_id:versionId}=content.details(p,id).clips[0];
+    for(const end of ['4.708','1.5'])content.addClip(p,next,{versionId,start:'0',end});
+    const tools=content.joins.recut;
+    const automatic=tools.open(p,next);
+    assert.equal(automatic.rate,24);
+    const manual=tools.open(p,next,{fps:'30',from:automatic.subject});
+    assert.equal(manual.rate,30);
+    assert.notEqual(manual.subject,automatic.subject);
+    assert.throws(()=>tools.open(p,next,{fps:'25'}));
+    assert.equal((await send(target.replace(id,next),fields)).status,400);
+    for(const patch of [{choice:'payoff'},{choice:'keep'},{choice:'constructor'},{tracks:'all'},{rate:'30'}])
+      assert.equal((await send(target,{...fields,...patch})).status,400);
+    assert.equal((await send(target+'&crew=a',fields)).status,400);
+    const {files,project}=await openZip(await send(target,fields),true);
+    assert.deepEqual(Object.keys(files).sort(),['Compare.md','Read me.md','cut.json','media/source01.mp4','media/source02.mp4','proposal.json']);
+    const b=JSON.parse(files['proposal.json']);
+    assert.deepEqual(b.clips.map(c=>[c.id,c.at,c.in,c.src]),[
+      ['shot02',0,15,'source02'],['shot01',90,0,'source01'],['shot03',150,60,'source01']
+    ]);
+    assert.deepEqual(b.markers,project.markers);
+    const text=Object.entries(files).filter(([k])=>!k.startsWith('media/')).map(([,v])=>v.toString()).join('\n');
+    for(const value of [id,p,subject,'-private','A signal from shore','Answer twice.'])assert.ok(!text.includes(value));
+    const full=await openZip(await send(target,{...fields,tracks:'keep'}),true);
+    assert.match(full.files['captions.srt'].toString(),/Answer twice/);
+    const edited=full.files['proposal.json'].toString();
+    assert.deepEqual(JSON.parse(edited).clips.slice(3),full.project.clips.slice(3));
+    const {stamp}=content.joins.open(p,id);
+    const input={stamp,project:edited};
+    const preview=await send(route+'?return=preview',input);
+    assert.equal(preview.status,200);
+    const {review}=await preview.json();
+    const response=await send(route+'?return=save',{...input,review,tracks:'keep',title:'Returned reaction first',request:uuid()});
+    assert.equal(response.status,200);
+    const saved=content.details(p,(await response.json()).id);
+    assert.deepEqual(saved.clips.map(c=>c.start_ms),[500,0,2000]);
+    assert.equal(saved.audioCues[0].at_ms,5000);
+    assert.equal(saved.captions.cues.length,1);
+    const direct=content.joins.recut.save(p,id,{...fields,tracks:'keep',title:'Direct with sound',request:uuid()});
+    assert.deepEqual(content.details(p,direct).audioCues.map(c=>c.at_ms),[5000]);
+    content.moveClip(p,id,content.details(p,id).clips[0].id,'down');
+    assert.equal((await send(target,fields)).status,409);
+});
+
+test('a Bloodshot order pair plays two real sound edits on a phone and clears them when the mix changes',
+  {skip:!previewSettings.executable||!ff||!chrome,timeout:90000},async t=>{
+    const {origin,path,accessKey,content,p,id,scratchRoot}=await cut(t,previewSettings.executable);
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+    page.setDefaultTimeout(8500);
+    const errors=[],requests=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{
+      if(new URL(r.url()).origin!==origin)errors.push('Unexpected request');
+      if(r.url().includes('?order='))requests.push([r.url().split('?order=')[1],r.postDataJSON().tracks]);
+    });
+    const el=k=>page.locator('[data-rc-'+k+']'),j=k=>page.locator('[data-jt-'+k+']');
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(origin+path+'/recut');
+    await el('option').first().tap();
+    const tracks=el('save').locator('select');
+    await tracks.selectOption('keep');
+    await j('compare').tap();
+    await page.waitForFunction(()=>!document.querySelector('[data-jt-compare]').disabled,undefined,{timeout:70000});
+    assert.ok(await j('pair').isVisible(),await j('ab-state').textContent());
+    assert.ok(!await el('pass').isVisible());
+    assert.deepEqual(requests,[['a','keep'],['b','keep']]);
+    const urls=[];
+    for(const key of ['a','b']){
+      await j(key).tap();
+      await page.waitForFunction(()=>{const v=document.querySelector('[data-jt-take]');return v.readyState>=2&&!v.paused&&v.currentTime>.05;});
+      const [src,duration]=await j('take').evaluate(v=>{v.pause();return [v.src,v.duration];});
+      assert.ok(Math.abs(duration-6.5)<.1);
+      urls.push(src);
+    }
+    assert.notEqual(urls[0],urls[1]);
+    for(const width of [1280,320]){
+      await page.setViewportSize({width,height:855});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    }
+    await tracks.selectOption('omit');
+    assert.equal(await j('take').getAttribute('src'),null);
+    assert.ok(await el('pass').isVisible());
+    assert.equal(await el('print').locator('[name=tracks]').inputValue(),'omit');
+    assert.equal(content.list(p).length,1);
+    assert.deepEqual(content.details(p,id).clips.map(c=>c.start_ms),[0,500,2000]);
+    assert.deepEqual(await readdir(scratchRoot),[]);
     assert.deepEqual(errors,[]);
   });

@@ -1,5 +1,15 @@
 .rc-desk .cs-focus{grid-template-columns:minmax(0,1.72fr) minmax(19rem,1fr)}
 .rc-desk [data-rc-view]{align-self:start}
+.rc-intent{display:grid;gap:.65rem;grid-template-columns:minmax(0,1fr) 7rem}
+@media(max-width:390px){.rc-intent{grid-template-columns:1fr}}
+.rc-print{display:grid;gap:.5rem;min-width:0}
+.rc-print .cs-actions{gap:.5rem}
+.rc-print video{width:100%;display:block;max-height:48vh;background:#060706;aspect-ratio:16/9;object-fit:contain;margin:.25rem 0 .7rem}
+.rc-print p{font-size:.93rem}
+.rc-print [role=status]:not(:empty){font-weight:620;color:var(--cs-note)}
+.rc-print summary{cursor:pointer;color:var(--accent);padding:.6rem 0}
+.rc-print details button{display:block;margin:.55rem 0}
+.rc-print details a{display:inline-flex;align-items:center}
 .rc-desk .cs-trial{gap:.8rem}
 .rc-desk .cs-trial h2{font-size:clamp(1.25rem,2.1vw,1.8rem)}
 .rc-desk .rc-switch{display:flex;gap:.55rem;flex-wrap:wrap;padding-bottom:.85rem;scroll-margin-top:.65rem}
