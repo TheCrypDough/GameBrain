@@ -480,7 +480,7 @@ test('a moving title holds still for reading and shares its keyed pose with both
 
 test('write on a real Bloodshot preview without changing the cut, the AAC soundtrack or its saved captions',
   {skip:!ff||!previewSettings.executable||!chrome,timeout:90000},async t=>{
-    const {origin,p,id,accessKey,content,route,send,offer}=await cut(t,previewSettings.executable);
+    const {origin,p,id,accessKey,content,route,send,offer,store,dir}=await cut(t,previewSettings.executable);
     const before=content.details(p,id);
     const target=route+'?lettering=1';
     const {stamp}=await offer();
@@ -539,7 +539,25 @@ test('write on a real Bloodshot preview without changing the cut, the AAC soundt
     assert.ok(vtt.includes('Blackbird &lt;&amp;&gt; gold'));
     assert.ok(!requests.some(body=>body?.includes('Blackbird')));
     await portableTitles(t,browser,page,{movie,result,srt,vtt});
+    assert.deepEqual(content.details(p,id),before);
+    assert.equal(store.library.videoSources(p).length,2);
+    await get('library').locator('summary').tap();
+    await get('retain').tap();
+    assert.match(await get('kept').textContent(),/title/u);
+    await get('name').fill('Captioned Blackbird');
+    await get('retain').tap();
+    await get('open-assembly').waitFor();
+    const assembly=await get('open-assembly').getAttribute('href');
+    const pinned=new URL(assembly,origin).searchParams.get('clip');
+    assert.deepEqual(await readFile(join(dir,pinned)),await readFile(result));
+    assert.equal(await audio(join(dir,pinned)),await audio(movie));
+    assert.equal(store.library.videoSources(p).length,3);
+    assert.ok((await get('open-play').getAttribute('href')).endsWith('&at=0&fps=24'));
+    assert.ok((await get('open-film').getAttribute('href')).includes(pinned));
+    assert.equal((await send(assembly)).status,200);
     await get('words').fill('A new heading');
+    assert.ok(await get('library').isHidden());
+    assert.equal(await get('open-assembly').getAttribute('href'),null);
     assert.ok(await get('archive').isHidden());
     assert.ok(await get('ready').isHidden());
     await page.keyboard.press('Escape');
@@ -547,7 +565,10 @@ test('write on a real Bloodshot preview without changing the cut, the AAC soundt
     await get('pick').selectOption('0');
     assert.equal(await get('words').inputValue(),'A new heading');
     await get('close').tap();
-    assert.deepEqual(content.details(p,id),before);
+    const after=content.details(p,id);
+    const added=after.sources.filter(s=>s.id===pinned);
+    assert.deepEqual(added.map(s=>({...s})),[{id:pinned,title:'Captioned Blackbird',label:'66 frames · 24 fps · sound'}]);
+    assert.deepEqual({...after,sources:after.sources.filter(s=>s.id!==pinned)},before);
     assert.deepEqual(errors,[]);
   });
 
@@ -2766,3 +2787,49 @@ test('the Library checks printed footage, rejects mismatched copies and reopens 
     assert.ok(!markup.includes('value="'+a+'" selected'));
     assert.deepEqual(await readdir(scratchRoot),[]);
   });
+
+test('captioned Library shots keep the full Studio clock and reject a different movie or range',{skip:!ff},async t=>{
+  const {send,origin,accessKey,p,other,dir,scratchRoot,store}=await cut(t);
+  const base='/studio/projects/'+p+'/content/prints/';
+  const dest=base+'titles';
+  assert.equal((await send(dest,{},false)).status,401);
+  assert.equal((await send(dest,{},true,'https://invalid.test')).status,403);
+  assert.equal((await send(dest+'?clip=outside',{})).status,400);
+  assert.equal((await send(dest)).status,405);
+  const login=await fetch(origin+'/studio/sign-in',{method:'POST',headers:{origin},body:new URLSearchParams({key:accessKey}),redirect:'manual'});
+  const cookie=login.headers.get('set-cookie').split(';')[0];
+  async function pin(bytes,clock,digest=hash(bytes),url=dest){
+    const body=new FormData();
+    for(const [key,value] of Object.entries({title:'Two lines at dusk',clock,digest}))body.append(key,value);
+    body.append('media',new Blob([bytes],{type:'video/mp4'}),'captioned.mp4');
+    return fetch(origin+url,{method:'POST',body,headers:{origin,cookie,Accept:'application/json'}});
+  }
+  for(const fps of [24,25,30,48,50,60]){
+    const path=join(dir,'titles-'+fps+'.mp4');
+    const count=fps===60?1800:fps*7;
+    await run('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','color=size=160x90:color=blue:rate='+fps,
+      '-frames:v',String(count),'-c:v','libx264','-threads','2',path]);
+    const bytes=await readFile(path);
+    const clock=fps+'/'+count+'/'+(count-1);
+    if(fps===60){
+      for(const wrong of ['60/1801/1','60/1799/5','60/1800/1800','24/720/6','60/01800/0'])
+        assert.equal((await pin(bytes,wrong)).status,400);
+      assert.equal((await pin(bytes,clock,'0'.repeat(64))).status,409);
+    }
+    assert.equal((await pin(bytes,clock,hash(bytes),base+'pin')).status,400);
+    const res=await pin(bytes,clock);
+    assert.equal(res.status,200);
+    const {saved}=await res.json();
+    const id=new URL(saved.assembly,origin).searchParams.get('clip');
+    assert.deepEqual(await readFile(join(dir,id)),bytes);
+    assert.equal(Boolean(saved.play),[24,30].includes(fps));
+    if(saved.play)assert.ok(saved.play.endsWith('&at='+(count-1)+'&fps='+fps));
+    if(fps===60){
+      assert.deepEqual((await (await pin(bytes,clock)).json()).saved,saved);
+      assert.equal((await send(saved.assembly.replace(p,other))).status,409);
+    }
+  }
+  assert.equal(store.library.videoSources(p).length,8);
+  assert.equal(store.library.videoSources(other).length,0);
+  assert.deepEqual(await readdir(scratchRoot),[]);
+});

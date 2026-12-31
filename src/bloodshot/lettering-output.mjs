@@ -1,3 +1,5 @@
+import {printLibrary} from './print-host.mjs';
+import {timing} from './lettering-motion.mjs';
 import {sidecar} from './lettering.mjs';
 import {webVtt,subRip} from '../workspace/caption-text.mjs';
 
@@ -58,6 +60,7 @@ export function titleOutput(get,snapshot){
   const status=get('report'),button=get('render'),cancel=get('cancel'),ready=get('ready'),bar=get('progress');
   let job,url,timer,printed;
   const kit=titleArchive(get,snapshot,()=>printed);
+  const library=printLibrary(get,true);
   function finish(){
     clearTimeout(timer);
     job?.terminate();
@@ -68,6 +71,7 @@ export function titleOutput(get,snapshot){
   function clear(){
     finish();
     kit.clear();printed=null;
+    library.reset(true);
     if(url)URL.revokeObjectURL(url);
     url=null;
     ready.hidden=true;
@@ -79,7 +83,8 @@ export function titleOutput(get,snapshot){
     clear();
     const data=snapshot();
     if(!data)return;
-    const {name,clip,frames,fps,width,height,boxes}=data;
+    const {name,clip,frames,fps,width,height,boxes,cards}=data;
+    const reference=cards[0].first+timing(cards[0],fps).enter;
     if(!window.VideoEncoder||!window.VideoDecoder||!window.Worker||!window.OffscreenCanvas){
       status.textContent='Use Studio locally or over HTTPS in Chrome with WebCodecs. You can still save subtitles here.';
       return;
@@ -108,6 +113,7 @@ export function titleOutput(get,snapshot){
         finish();
         printed=new Blob([data.buffer],{type:'video/mp4'});
         ready.href=url=URL.createObjectURL(printed);
+        library.start(printed,[fps,frames,reference]);
         ready.download=name+'.mp4';
         ready.hidden=false;
         status.textContent=frames+' frames · '+(data.sound?'With sound':'Silent')+' · '+(data.buffer.byteLength/1048576).toFixed(2)+' MiB';

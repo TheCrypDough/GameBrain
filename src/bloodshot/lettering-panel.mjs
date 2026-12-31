@@ -7,7 +7,7 @@ export function titlePicker(content){
     <a class="back" href="${content}">← Content Studio</a>
     <section data-title-picker>
       <h1>Open a title project</h1>
-      <p>Choose the original GameBrain ZIP. Your preview opens here with its sound, text and timing. The file stays on this device.</p>
+      <p>Choose the original GameBrain ZIP. Your preview opens here with its sound, text and timing. The ZIP stays on this device. You can choose to pin a finished movie to the project.</p>
       <label>Editable title ZIP<input type="file" accept=".zip,application/zip"></label>
       <button type="button" class="quiet" hidden data-title-cancel>Cancel</button>
       <p role="status"></p>
@@ -99,6 +99,21 @@ export function letteringPanel(saved,standalone=false){
           </div>
           <progress data-bt-progress hidden aria-label="Printing text"></progress>
           <p role="status" data-bt-report></p>
+          <details class="bt-team" data-bt-library hidden>
+            <summary>Keep the captioned shot in Studio</summary>
+            <p>Pin a copy of the finished MP4 with its visible text and any sound. Your Studio host gets that movie, shot title, timing and checksum. The clean preview, editable text and marked areas stay on this device.</p>
+            <div data-bt-pin-fields>
+              <label>Shot title<input data-bt-name type="text" maxlength="80" autocomplete="off" placeholder="Opening with titles"></label>
+              <button type="button" class="action" data-bt-retain>Pin to Library</button>
+            </div>
+            <p role="status" data-bt-kept></p>
+            <div class="bt-row">
+              <a target="_blank" rel="noopener" data-bt-open-assembly hidden>Start a cut ↗</a>
+              <a target="_blank" rel="noopener" data-bt-open-film hidden>Reframe ↗</a>
+              <a target="_blank" rel="noopener" data-bt-open-play hidden>Follow a detail ↗</a>
+              <a target="_blank" rel="noopener" data-bt-open-link hidden>Library ↗</a>
+            </div>
+          </details>
           <div class="bt-row">
             <button type="button" class="quiet" data-bt-srt>Save SRT</button>
             <button type="button" class="quiet" data-bt-vtt>Save VTT</button>

@@ -15,17 +15,18 @@ const profile={
   name:'printed shot',formats:{'.mp4':true},fields:new Set(['title','clock','digest']),
   selection:'Choose one finished MP4 in the print editor.',size:'Use a shorter shot, up to 64 MiB.'
 };
-const invalid=()=>new StudioError('Check the printed MP4 and its timing. Make the shot again before retrying.');
-const changed=()=>new StudioError('The copy differs from the printed MP4. Make the shot again before retrying.',409);
+const captioned={...profile,name:'captioned shot',selection:'Choose one finished MP4 in Titles and captions.',size:'Use a shorter preview, up to 96 MiB.'};
+const invalid=()=>new StudioError('Check the finished MP4 and its timing. Make the shot again before retrying.');
+const changed=()=>new StudioError('The copy differs from the finished MP4. Make the shot again before retrying.',409);
 
 // Treat the browser render as uploaded footage. A matching digest checks
 // the copy. It cannot establish provenance or grant permission to share.
-async function inspect(path,input,signal){
-  const clock=/^(24|30)\/([1-9]\d{0,2})\/(0|[1-9]\d{0,2})$/u.exec(input.clock);
+async function inspect(path,input,signal,titles=false){
+  const clock=/^(24|25|30|48|50|60)\/([1-9]\d{0,3})\/(0|[1-9]\d{0,3})$/u.exec(input.clock);
   if(!clock||!/^[a-f0-9]{64}$/u.test(input.digest))throw invalid();
   const [,fps,frames,reference]=clock.map(Number);
-  if(frames<2||frames>6*fps||reference>=frames)throw invalid();
-  if((await stat(path)).size>64*1024*1024)throw new StudioError(profile.size,413);
+  if(reference>=frames||frames>(titles?30:6)*fps||!titles&&(![24,30].includes(fps)||frames<2))throw invalid();
+  if((await stat(path)).size>(titles?96:64)*1024*1024)throw new StudioError((titles?captioned:profile).size,413);
   try{
     const {streams,durationSeconds}=await inspectMedia(path,{formatWhitelist:'mov'});
     const v=streams.find(s=>s.type==='video'),a=streams.find(s=>s.type==='audio');
@@ -38,7 +39,7 @@ async function inspect(path,input,signal){
     const {stdout}=await execute(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',
       ['-nostdin','-v','error','-xerror','-abort_on','empty_output','-protocol_whitelist','file',
         '-format_whitelist','mov','-max_pixels','9437184','-max_alloc','201326592','-threads','2',
-        '-f','mov','-i',path,'-map','0:v:0','-map','0:a:0?','-t','7','-fps_mode','passthrough',
+        '-f','mov','-i',path,'-map','0:v:0','-map','0:a:0?','-t',titles?'31':'7','-fps_mode','passthrough',
         '-progress','pipe:1','-f','null','-'],{windowsHide:true,timeout:45000,maxBuffer:65536,signal});
     if(Number([...stdout.matchAll(/^frame=(\d+)/gmu)].at(-1)?.[1])!==frames)throw invalid();
     return {frames,fps,reference,sound:!!a};
@@ -48,16 +49,16 @@ async function inspect(path,input,signal){
   }
 }
 
-async function retain(store,libraryFiles,canDirect,p,media,input,check,signal){
+async function retain(store,libraryFiles,canDirect,p,media,input,check,signal,titles){
   const title=required(input.title,'Shot title',80);
   if(!title.isWellFormed()||/[\p{Cc}\u2028\u2029]/u.test(title))throw new StudioError('Use a one-line shot title.');
-  const {frames,fps,reference,sound}=await inspect(media.path,input,signal);
+  const {frames,fps,reference,sound}=await inspect(media.path,input,signal,titles);
   check();
-  const info={title,tool:'GameBrain · Printed artwork',
+  const info={title,tool:titles?'GameBrain · Titles and captions':'GameBrain · Printed artwork',
     label:frames+' frames · '+fps+' fps · '+(sound?'sound':'silent'),
-    credit:'Browser print · Reference f'+reference+' · MP4 '+input.digest,
-    rights:'Private shot. Check footage, artwork and sound permissions before sharing.'};
-  const [saved]=await libraryFiles.retainGeneratedFiles([{filename:'printed.mp4',path:media.path}],([file])=>{
+    credit:(titles?'Captioned preview · First hold f':'Browser print · Reference f')+reference+' · MP4 '+input.digest,
+    rights:titles?'Private shot. Check picture, text and sound permissions before sharing.':'Private shot. Check footage, artwork and sound permissions before sharing.'};
+  const [saved]=await libraryFiles.retainGeneratedFiles([{filename:titles?'captioned.mp4':'printed.mp4',path:media.path}],([file])=>{
     check();
     if(file.sha256!==input.digest||file.preview!=='video/mp4')throw changed();
     return [store.library.pinReviewedMovie(p,info,file,check)];
@@ -68,7 +69,7 @@ async function retain(store,libraryFiles,canDirect,p,media,input,check,signal){
   check();
   return {link:'/studio/library/assets/'+assetId+'#version-'+versionId,
     ...frames/fps>=.1&&libraryFiles.checkFootage&&{assembly:'/studio/projects/'+p+'/content/assembly?clip='+versionId},
-    ...canDirect&&reviewLinks(p,versionId,reference,fps)};
+    ...canDirect&&frames>=2&&[24,30].includes(fps)&&reviewLinks(p,versionId,reference,fps)};
 }
 
 async function convert(engine,printer,request,response,work,signal,check,formData){
@@ -97,8 +98,9 @@ export function createPrintIntake({store,libraryFiles,scratchRoot,canDirect,prin
   let busy=false;
   return async function intake([,p,action],{request,response,query,reply,check,formData}){
     response.setHeader('Cache-Control','private, no-store');
-    const pin=action==='pin';
-    if(query.size)throw new StudioError(profile.selection);
+    const titles=action==='titles',pin=action==='pin'||titles;
+    const upload=titles?captioned:profile;
+    if(query.size)throw new StudioError(upload.selection);
     store.project(p);
     if(!pin){
       if(!printer)throw new StudioError('Enable local film conversion on your Studio host.',409);
@@ -108,7 +110,7 @@ export function createPrintIntake({store,libraryFiles,scratchRoot,canDirect,prin
         return reply(response,template);
       }
     }
-    if(request.method!=='POST')throw new StudioError('Use the finished movie in the print editor.',405);
+    if(request.method!=='POST')throw new StudioError('Use the finished movie in Studio.',405);
     if(!scratchRoot||pin&&!libraryFiles?.retainGeneratedFiles)throw new StudioError('Enable the Library and media folder on your Studio host.',409);
     if(busy)throw new StudioError('Another shot is being checked. Try again in a moment.',409);
     busy=true;
@@ -120,9 +122,9 @@ export function createPrintIntake({store,libraryFiles,scratchRoot,canDirect,prin
       await mkdir(scratchRoot,{recursive:true,mode:0o700});
       work=await mkdtemp(join(scratchRoot,'printed-'));
       if(!pin)return await convert(action,printer,request,response,work,abort.signal,check,formData);
-      const {media,input}=await readUpload(request,multipart(request,profile),work,profile);
+      const {media,input}=await readUpload(request,multipart(request,upload),work,upload);
       check();
-      const saved=await retain(store,libraryFiles,canDirect,p,media,input,check,abort.signal);
+      const saved=await retain(store,libraryFiles,canDirect,p,media,input,check,abort.signal,titles);
       return reply(response,{saved});
     }finally{
       busy=false;
