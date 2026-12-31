@@ -126,6 +126,13 @@ export function playableDetails(db,write,project,saveVersion,pinVersion,version)
       const {row}=source(p,id);
       return discussionFor(db,p,'detail.'+id,row.version,token);
     },
+    fromTake(p,take){
+      const rows=db.prepare(`SELECT e.id,e.title,e.version FROM detail_edit e
+        JOIN playable_detail d ON d.id=e.detail_id WHERE d.project_id=? AND json_extract(d.origin,'$.kind')='camera'
+        AND json_extract(d.origin,'$.id')=? AND e.version=(SELECT max(version) FROM detail_edit WHERE detail_id=d.id)
+        ORDER BY e.rowid DESC`).all(p,take);
+      return rows;
+    },
     list(p,detail){
       project(p);
       const filter=detail?' AND d.id=?':' AND e.version=(SELECT max(version) FROM detail_edit WHERE detail_id=d.id)';
@@ -156,7 +163,7 @@ export function playableDetails(db,write,project,saveVersion,pinVersion,version)
         const current=signature();
         if(current)return [replay(current)];
         const {versionId}=saveVersion(null,{title:'Playable · '+data.title,label:'f'+track.first+'–'+(track.first+track.frames-1)+' · '+track.fps+' fps',
-          tool:origin.kind==='library'&&origin.method==='hold'?'GameBrain · Fixed detail':'GameBrain · Bloodshot',rights:'Private playable excerpt. Check the original picture and sound rights before sharing.'},item);
+          tool:origin.kind==='camera'?'GameBrain · Camera take':origin.kind==='library'&&origin.method==='hold'?'GameBrain · Fixed detail':'GameBrain · Bloodshot',rights:'Private playable excerpt. Check the original picture and sound rights before sharing.'},item);
         pinVersion(p,versionId);
         const detail=randomUUID();
         db.prepare('INSERT INTO playable_detail VALUES (?,?,?,?,?,?)')

@@ -4,6 +4,7 @@ import {detailPanel} from './detail-panel.mjs';
 import {clipStart} from './clip-page.mjs';
 import {cameraPage,takePage} from './camera-page.mjs';
 import {savedTake} from './take-route.mjs';
+import {cropPage} from './crop-page.mjs';
 
 export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,bloodshotPreview,playableClip,request,response,query,check,formData,reply,render,page}){
   const project=store.project(p),details=store.library.playable;
@@ -72,14 +73,15 @@ export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,bloo
   return reply(response,{...track,title:row.title,copy:row.copy,path:positions,span,movie:Buffer.concat(chunks).toString('base64')});
 }
 
-export function playablePage({project,active,list,room,cuts,start,tracking,canStart,film,framing,shot,takes,cameraTeam},e){
+export function playablePage({project,active,list,room,cuts,start,tracking,canStart,film,framing,shot,takes,cameraTeam,crop,choices},e){
   const content='/studio/projects/'+e(project.id)+'/content',base=content+'/details';
+  if(crop)return cropPage(content,crop,e);
   if(framing)return cameraPage(base,framing,e);
-  if(film)return takePage(content,shot,takes,start,tracking,canStart,e,clipStart,cameraTeam?writingTeam(cameraTeam,e):'');
+  if(film)return takePage(content,shot,takes,start,tracking,canStart,e,clipStart,cameraTeam?writingTeam(cameraTeam,e):'',choices);
   if(start)return clipStart(content,start,tracking,e);
   function title(row){
     const inherited=row.from_version?' · from v'+row.from_version:'';
-    const kind=row.origin.kind==='library'?'Pinned video':row.origin.kind==='recording'?'Recording':'Film cut';
+    const kind=row.origin.kind==='camera'?'Camera take':row.origin.kind==='library'?'Pinned video':row.origin.kind==='recording'?'Recording':'Film cut';
     return `<span>v${row.version}${inherited} · ${kind} · ${e(row.saved.slice(0,10))}</span>`;
   }
   function entry(row){
@@ -105,7 +107,8 @@ export function playablePage({project,active,list,room,cuts,start,tracking,canSt
   return `<article class="dt-desk" data-detail-desk data-link="${base}/${e(active.id)}">
     <a class="back" href="${base}">← Playable details</a>
     <h1>${e(active.title)}</h1>
-    <p>${title(active)} · <a href="${asset}">Original clip</a></p>
+    <p>${title(active)} · <a href="${asset}">Original clip</a>
+      ${active.origin.kind==='camera'?` · <a data-dt-take href="${content}/reframe/${e(active.origin.id)}">Open the saved framing</a>`:''}</p>
     ${active.pinned?`<p><a data-film-both class="quiet" href="${content}/scenes?detail=${e(active.id)}">Film both endings</a> · Choose clips for the saved words and path in v${active.version}.</p>`:''}
     ${active.pinned&&canStart?`<p><a class="quiet" data-dt-reframe href="${base}/${e(active.id)}/reframe">Reframe this clip</a> · Make a clean video with the saved motion.</p>`:''}
     ${cuts.length?`<details><summary>Filmed choices · ${cuts.length}</summary><ul>

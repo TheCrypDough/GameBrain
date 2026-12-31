@@ -75,7 +75,7 @@ export function cameraPanel(canRender=true,crew=''){
     </div>
     <small data-rf-custody>Keep the full excerpt with its prepared sound and your camera moves in this project. You can reopen it and change the framing.</small>
     <p data-rf-status role="status"></p>
-    <p data-rf-saved hidden><a data-rf-version></a></p>
+    <p data-rf-saved hidden><a data-rf-version></a>${canRender?' · <a data-rf-scene></a>':''}</p>
     <section data-rf-output hidden>
       <h3 tabindex="-1" data-rf-ready>Review the MP4</h3>
       <p data-rf-spec></p>
@@ -118,7 +118,7 @@ function versions(base,takes,e,active){
   </details>`;
 }
 
-export function takePage(content,shot,takes,start,tracking,canStart,e,begin,crew){
+export function takePage(content,shot,takes,start,tracking,canStart,e,begin,crew,choices=[]){
   const base=content+'/reframe',shelf=versions(base,takes,e,shot);
   if(!shot){
     if(start)return begin(content,start,tracking,e,true,shelf);
@@ -131,6 +131,11 @@ export function takePage(content,shot,takes,start,tracking,canStart,e,begin,crew
     <a class="back" href="${base}">← Reframe a shot</a>
     <h1>${e(shot.title)}</h1>
     <p>Camera take · v${shot.version}${shot.from_version?' from v'+shot.from_version:''} · <a href="${asset}">Source clip</a></p>
+    ${shot.pinned&&canStart?`<p><a class="quiet" data-rf-play href="${base}/${e(shot.id)}/play">Make this framing playable</a>
+      · Uses saved v${shot.version}. Save changes first to use them here.</p>`:''}
+    ${choices.length?`<details data-rf-choices><summary>Playable choices · ${choices.length}</summary>
+      <ul>${choices.map(c=>`<li><a href="${content}/details/${e(c.id)}">${e(c.title)} · v${c.version}</a></li>`).join('')}</ul>
+    </details>`:''}
     ${shelf}
     ${shot.pinned?`<p role="status" data-rf-loading>Opening the saved take…</p>
       <div data-rf-session hidden>${cameraPanel(canStart,crew)}</div>

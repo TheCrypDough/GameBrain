@@ -28,7 +28,7 @@ function expression(moves,axis){
   return sum(0,steps.length);
 }
 
-async function render(dir,ffmpeg,signal,{frames,fps},plan,keepSound){
+export async function renderCrop(dir,ffmpeg,signal,{frames,fps},plan,keepSound){
   const {width,height,moves}=plan;
   const file=join(dir,'composition.mp4');
   const crop="crop="+width+":"+height+":'"+expression(moves,0)+"':'"+expression(moves,1)+"',setsar=1";
@@ -57,7 +57,7 @@ async function render(dir,ffmpeg,signal,{frames,fps},plan,keepSound){
 export async function reframe({dir,ffmpeg,signal,reading,source,value,p,library,libraryFiles,current}){
   const {settings,plan,pin,title}=readFraming(value,reading);
   const {width,height}=plan;
-  const {bytes,sound}=await render(dir,ffmpeg,signal,reading,plan,settings.sound==='source');
+  const {bytes,sound}=await renderCrop(dir,ffmpeg,signal,reading,plan,settings.sound==='source');
   current();
   const digest=hash(bytes);
   const proof=hash(JSON.stringify([source,reading.proof,settings,digest]));

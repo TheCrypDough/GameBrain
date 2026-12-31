@@ -205,6 +205,10 @@ export function cameraEditor(root,endpoint){
         showVersion();
         version.href=takeUrl;
         version.textContent='Open v'+out.version+' and its history';
+        if(get('scene')){
+          get('scene').href=takeUrl+'/play';
+          get('scene').textContent='Make v'+out.version+' playable';
+        }
         saved.hidden=false;
         status.textContent='Saved “'+spec.title+'” · v'+out.version;
         version.focus();
