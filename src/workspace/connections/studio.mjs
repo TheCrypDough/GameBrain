@@ -129,6 +129,26 @@ export const studio={
     'campaign-analyst':['Choose a comparison that can change the launch decision.',
       ['growth-strategist','experiment'],['launch-producer','gate'],['community-lead','loop']]
   },
+  reframe:{
+    compositor:['Select a patch on the subject the director wants us to notice.',
+      ['film-director','subject','reveal']],
+    cinematographer:['Choose a move that can protect the reveal even if the match drifts.',
+      ['film-director','reveal'],['compositor','method','aim']],
+    editor:['Leave enough time for the camera to find the subject before the cut.',
+      ['film-director','reveal'],['cinematographer','camera','margin']],
+    'trailer-and-shorts-producer':['Protect the intended shape and the cut cue on a smaller screen.',
+      ['cinematographer','ratio','margin'],['editor','beat']]
+  },
+  clue:{
+    compositor:['Define the patch around the actual detail a player should spot.',
+      ['gameplay-designer','clue']],
+    'game-writer':['Keep the cost of acting or waiting clear in both outcomes.',
+      ['gameplay-designer','clue','change'],['compositor','aim']],
+    'playability-specialist':['Leave time to read the prompt and act before the clue disappears.',
+      ['game-writer','prompt'],['compositor','method','aim']],
+    'accessibility-qa-specialist':['Check that the same moment works without precise pointer timing.',
+      ['game-writer','prompt'],['playability-specialist','duration','window']]
+  },
   cut:{
     'continuity-editor':['Track the relationships that must survive the edit.',
       ['editor','sequence','timing']],

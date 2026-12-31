@@ -130,14 +130,14 @@ export function cameraEditor(root,endpoint){
     version.removeAttribute('href');
     track('status').textContent='';
   }
-  function fromClip(clip,fields){
+  function fromClip(clip,fields,framing={}){
     reset();
     data=clip;
     request=fields;
     source=movieUrl(data.movie);
     takeUrl=root.hasAttribute('data-camera-take')?endpoint:null;
     showVersion();
-    const options=clip.settings??{ratio:'vertical',camera:'steady',anchor:4,zoom:100,sound:fields.get('sound')??'silent'};
+    const options=clip.settings??{ratio:'vertical',camera:'steady',anchor:4,zoom:100,...framing,sound:fields.get('sound')??'silent'};
     for(const k of ['ratio','camera','zoom','anchor','sound'])get(k).value=String(options[k]);
     get('sound').disabled=fields.get('sound')==='silent';
     name.value=clip.settings?clip.title:'Reframed shot';

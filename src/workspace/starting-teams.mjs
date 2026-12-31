@@ -100,6 +100,11 @@ export function startingTeams(workflows){
     '@film-director habitat scouting staging coverage @continuity-editor',
     'Who enters, what draws their eye and what terrain surrounds them?',
     'Scout a stop in Landscape. Check screen direction on Film stage before reversing the angle.');
+  team('bloodshot','interactive','Turn a film shot into a playable choice',
+    '@film-director reframe clue @playability-specialist',
+    'What should the camera follow, what can the player spot, and what will change if they miss it?',
+    'Try the proposed framing and both outcomes. Confirm the moving camera leaves enough time to act.',
+    ['bloodshot','crop','reframe','tracking','playable detail']),
   team('camera','film','Block a camera move in Blender',
     '@screenwriter board camera @blender-camera-and-shots-specialist @editor',
     'What should the audience discover when the camera moves?',

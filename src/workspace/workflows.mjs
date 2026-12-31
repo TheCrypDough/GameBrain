@@ -1,4 +1,5 @@
 import {styleTeams} from './style-teams.mjs';
+import {assignments as shotAssignments} from '../bloodshot/shot-roles.mjs';
 import {genreTeams} from './genre-teams.mjs';
 import {paintedCameraJobs} from './crafts/finish.mjs';
 import {postMix} from './crafts/performance.mjs';
@@ -734,7 +735,19 @@ job('grade','Visuals','look','color gradients palette grading look art direction
     ['input-and-readability-specialist','Verify that the contrast protects text and interactive cues.']
   ]);
 
-job('cut','Film','content','editor edit editing movie film footage timeline vfx cut continuity montage post production',
+job('reframe','Film','content/reframe','bloodshot reframe reframing crop vertical square portrait follow moving subject motion tracking camera footage video shorts',
+  'Reframe a shot with Bloodshot','cinematics-editorial-lead',
+  'Keep the intended reveal in a moving crop. Give the creator a camera setup to try on their own footage.',
+  'Check the first and last image, a turn and the closest approach to an edge. Try the crop on its intended screen.',
+  shotAssignments('reframe'));
+
+job('clue','Play','content/details','bloodshot playable detail clue moving ring tap target tracked interactive video film footage choice endings',
+  'Turn a filmed detail into a playable choice','game-systems-lead',
+  'Make one detail in the shot worth noticing. Give the player a real chance to act and two distinct consequences.',
+  'Try tapping the clue, passing, pausing and using the keyboard. Check where the action stops making sense.',
+  shotAssignments('clue'));
+
+job('cut','Film','content','editor edit editing movie film footage timeline vfx cut continuity montage post production bloodshot',
   'Edit a scene from available footage','cinematics-editorial-lead',
   'Choose a cut that preserves the performance and works with the available picture and sound.',
   'Play the cut with and without sound, then inspect both sides of the edit one frame at a time.',

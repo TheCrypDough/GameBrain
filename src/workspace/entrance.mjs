@@ -1,6 +1,6 @@
 import {workflowCatalog} from './suggest.mjs';
 import {workflows} from './workflows.mjs';
-import {positivePitch,formatHints,rates} from './screen.mjs';
+import {shotIntent,positivePitch,formatHints,rates} from './screen.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {openDirectory} from './entrance-client.mjs';
@@ -20,6 +20,7 @@ export function rankDirectory({people,workflows,styleRoutes=[]},text,solo,group,
   const clean=usePitch?formatHints(positive(text)):text;
   const ignore=new Set('a an the of on for with without your make give me please thing it this we my you and to all game games making use build want create is have from in story like i can as that who how help film some first do style'.split(' '));
   const phrase=norm(clean);
+  const preferred=solo?'':shotIntent(phrase);
   const query=[...new Set(phrase.split(' ').filter(k=>k&&(!usePitch||!ignore.has(k))))];
   // Common descriptions can differ from a job title. Reference styles
   // point to a discipline while keeping the creator's own words intact.
@@ -46,6 +47,7 @@ export function rankDirectory({people,workflows,styleRoutes=[]},text,solo,group,
   for(const item of solo?people:workflows){
     const team=solo?item.team:item.group;
     const id=solo?item.id:item.key;
+    if(usePitch&&query.length&&['reframe','clue'].includes(id)&&!preferred)continue;
     if(usePitch&&id==='rpg-maker-specialist'&&!/\brpg maker\b/u.test(phrase)&&query.length)continue;
     if(group&&team!==group)continue;
     const headline=norm(solo?item.name:item.title);
@@ -69,9 +71,10 @@ export function rankDirectory({people,workflows,styleRoutes=[]},text,solo,group,
     if(phrase&&headline.includes(phrase))points+=26;
     if(usePitch&&headline&&(' '+phrase+' ').includes(' '+headline+' '))points+=48;
     const direct=priorities.find(([pattern,job,person])=>id===(solo?person:job)&&pattern.test(phrase));
+    if(preferred===id)points+=68;
     if(direct)points+=direct[3]??30;
     points+=styles.get(id)??0;
-    if(!query.length||direct||styles.has(id)||(usePitch?hits>0:hits===query.length))result.push({item,points,hits});
+    if(!query.length||direct||preferred===id&&usePitch||styles.has(id)||(usePitch?hits>0:hits===query.length))result.push({item,points,hits});
   }
   return result.sort((a,b)=>b.points-a.points||b.hits-a.hits).map(r=>r.item);
 }
@@ -83,7 +86,7 @@ export function entranceScript(){
   const {people,workflows,styleRoutes}=workflowCatalog();
   const listing={people,styleRoutes,workflows:workflows.map(({roles,...item})=>item)};
   // Supply the same frame-rate and subject parser to the offline home picker.
-  return Buffer.from(`(()=>{const rates=${rates};\n${formatHints.toString()}\n(${openDirectory.toString()})(${JSON.stringify(listing)},${rankDirectory.toString()},${positivePitch.toString()});\n})();\n`);
+  return Buffer.from(`(()=>{const rates=${rates};\n${shotIntent.toString()}\n${formatHints.toString()}\n(${openDirectory.toString()})(${JSON.stringify(listing)},${rankDirectory.toString()},${positivePitch.toString()});\n})();\n`);
 }
 
 export function pitchPicker(){

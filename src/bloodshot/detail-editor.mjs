@@ -269,6 +269,7 @@ export function followEditor(panel,form){
   }
   function fromClip(data,request){
     reset();
+    if(!data.copy)for(const key of ['prompt','found','missed'])get(key).value=get(key).defaultValue;
     fields=request;
     box.open=true;
     setup(data);

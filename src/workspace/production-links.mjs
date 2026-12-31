@@ -25,6 +25,8 @@ function offer(row){
 // earlier decision even when the step directly above it belongs elsewhere.
 // Lists run in priority order. A group name refers to its most recent crew.
 const sources={
+  reframe:'@film-director cut board',
+  clue:'reframe @gameplay-designer narrative',
   toonacting:'@character-designer direction',
   animecut:'@storyboard-artist direction',
   featurepose:'@character-development-specialist direction',
@@ -167,11 +169,17 @@ function previous(rows,target){
 
 // A choice belongs with its consequence. Falling back to just one
 // branch of a proposed decision would change what the next team sees.
-const paired=new Set(['characters','payoff','takeover','quest','npcreply','intercut']);
+const paired=new Set(['clue','characters','payoff','takeover','quest','npcreply','intercut']);
 function selectAnswers(source,plan,fits){
   const fields=offer(source);
   if(!fields.length)return;
   if(fits(plan,fields))return fields;
+  // When the prompt and both outcomes would crowd out a long brief,
+  // preserve the contrast the next editor needs to see.
+  if(source.key==='clue'){
+    const endings=fields.filter(f=>f.field==='found'||f.field==='missed');
+    if(endings.length===2&&fits(plan,endings))return endings;
+  }
   if(paired.has(source.key))return;
   const one=fields.find(field=>fits(plan,[field]));
   if(one)return [one];

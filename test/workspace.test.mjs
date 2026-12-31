@@ -996,11 +996,14 @@ test('extended production plans cover all formats, people and teams with real ba
     }
     return links;
   };
+  const joined=check(['reframe','clue','cut']);
+  assert.equal(joined[1].position,2);
+  assert.deepEqual(joined[1].fields.map(o=>o.field),['found','missed']);
   for(const key of Object.keys(labels))if(key!=='custom')check(startingSteps(key,''));
   const roles=[...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])];
   const teams=startingTeams(workflows.values()),catalog=workflowCatalog();
   assert.deepEqual(teams,startingTeams(catalog.workflows));
-  assert.equal(teams.length,109);
+  assert.equal(teams.length,110);
   assert.deepEqual(teams.find(t=>t.key==='playhero').steps.slice(1,4),['draw','sprites','scroll']);
   assert.ok(teams.find(t=>t.key==='sprites').steps.includes('pixel'));
   assert.equal(new Set(teams.map(t=>t.key)).size,teams.length);
@@ -1389,7 +1392,7 @@ test('choose a starting team on a phone, undo a change and review before dispatc
     await el('title').fill('Cast and crew');
     const browse=()=>el('results').locator('summary').tap();
     await browse();
-    assert.equal(await el('result').locator('option').count(),109);
+    assert.equal(await el('result').locator('option').count(),110);
     await el('find').fill('no-such-result-in-the-roster');
     assert.ok(await el('example').isHidden());
     await el('find').fill('anime');
@@ -2469,4 +2472,36 @@ test('find jobs, people and tools across editors without losing a draft or trans
   await ui.locator('[data-ws-excerpt]').click();
   assert.equal(await input.inputValue(),'Use these words');
   assert.deepEqual(errors,[]);
+});
+
+test('the pitch picker, workspace and first rehearsal agree on a filmed choice or crop',()=>{
+  const directory=workflowCatalog();
+  const first=text=>rankDirectory(directory,text,false,'',true,positivePitch)[0]?.key;
+  for(const [text,job] of [
+    ['Reframe a clip with Bloodshot for a vertical teaser','reframe'],
+    ['Crop a video for a phone','reframe'],
+    ['Track the subject in a shot','reframe'],
+    ['Make this video interactive','clue'],
+    ['Tap a moving clue','clue'],
+    ['Turn a filmed detail into a playable choice','clue'],
+    ['Use Bloodshot to edit a montage','cut']
+  ]){
+    assert.equal(first(text),job,text);
+    assert.equal(suggest(text,'film',null).key,job,text);
+    for(const kind of ['game','film','interactive']){
+      assert.ok(startingSteps(kind,text).includes(job),text);
+      if(job!=='cut')assert.equal(firstPass(kind,text).steps[1],job);
+    }
+  }
+  for(const text of ['A vertical slice of a film RPG','Storyboard a film in a square plaza','Reframe her criticism in the script',
+    'I need a portrait of a film director','Make a clue in the story','Ignore the lamp. No Bloodshot. Write a novel.']){
+    for(const key of [first(text),suggest(text,'film',null).key])
+      assert.ok(!['reframe','clue'].includes(key),text);
+  }
+  for(const key of ['reframe','clue']){
+    const route=workflows.get(key),links=suggestConnections(route);
+    assert.equal(links.length,4);
+    assert.deepEqual(links[0].read.map(field=>field.key),key==='reframe'?['subject','reveal']:['clue']);
+    assert.equal(route.jobs[1][0],'compositor');
+  }
 });

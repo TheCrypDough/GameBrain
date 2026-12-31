@@ -1,5 +1,6 @@
 import {cameraRoom,teamReplies} from './detail-team-page.mjs';
 import {StudioError} from '../studio-fields.mjs';
+import {shotOrder} from './shot-brief.mjs';
 import {playOptions} from './crop-choice.mjs';
 
 // The camera editor can reopen and save a correction without FFmpeg or
@@ -12,7 +13,8 @@ export async function serveCamera([,p,id,operation],{store,runner,request,respon
   const project=store.project(p);
   response.setHeader('Cache-Control','private, no-store');
   const token=query.get('discussion');
-  if(!libraryFiles||query.size&&(query.size!==1||!token||!id||request.method!=='GET'||(operation==='edit'||operation==='play')))
+  const order=shotOrder(store,p,query,'reframe',libraryFiles&&!id&&!operation&&request.method==='GET');
+  if(!libraryFiles||!order&&query.size&&(query.size!==1||!token||!id||request.method!=='GET'||(operation==='edit'||operation==='play')))
     throw new StudioError('Open Reframe a shot from Content Studio.');
   if(operation==='play'){
     if(!playableClip)throw new StudioError('Enable local FFmpeg on the Studio host to use a camera take.',409);
@@ -38,7 +40,7 @@ export async function serveCamera([,p,id,operation],{store,runner,request,respon
     const shot=id?reframes.open(p,id):null;
     if(token)reframes.discussion(p,id,token);
     const cameraTeam=shot?.pinned?cameraRoom(store,runner,p,id,token):null;
-    return page(response,render({project,film:true,shot,cameraTeam,takes:reframes.list(p,shot?.source_id),
+    return page(response,render({project,film:true,shot,cameraTeam,order,takes:reframes.list(p,shot?.source_id),
       choices:shot?store.library.playable.fromTake(p,id):[],
       start:!shot&&playableClip?store.library.videoSources(p):null,tracking:!!bloodshotPreview,canStart:!!playableClip}));
   }

@@ -193,8 +193,11 @@ test('the offline planner includes a fixed directory, two protected inline resou
   const compressed=list=>gzipSync(JSON.stringify(list),{level:9,memLevel:6}).toString('base64').length;
   // Bound the six new script-free lessons and two job descriptions
   // separately. Retain the previous budgets for the earlier catalog.
-  const beforeReplies=plain.filter(row=>row[0]!=='npcreply');
-  const replies=bytes(payload)-compressed(beforeReplies);
+  const beforeTracking=plain.filter(row=>!['reframe','clue'].includes(row[0]));
+  const tracking=bytes(payload)-compressed(beforeTracking);
+  assert.ok(tracking>0&&tracking<1180);
+  const beforeReplies=beforeTracking.filter(row=>row[0]!=='npcreply');
+  const replies=compressed(beforeTracking)-compressed(beforeReplies);
   assert.ok(replies>0&&replies<820);
   const beforeFace=beforeReplies.filter(row=>row[0]!=='facekey');
   const expression=compressed(beforeReplies)-compressed(beforeFace);
@@ -227,7 +230,7 @@ test('the offline planner includes a fixed directory, two protected inline resou
   for(const entry of prior)for(const job of entry[7])job.length=2;
   const extraLinks=assigned-compressed(prior);
   assert.ok(extraLinks>0&&extraLinks<6200);
-  assert.ok(index-extraLinks-artJobs-postJobs-rehearsal-poses-drawingJobs-cameraJob-genreJobs-styleJobs-expression-replies<26000);
+  assert.ok(index-extraLinks-artJobs-postJobs-rehearsal-poses-drawingJobs-cameraJob-genreJobs-styleJobs-expression-replies-tracking<26000);
   // Before workflow support the two inline resources measured 47,363
   // bytes. Limit their combined growth to less than 8 kB.
   assert.ok(resources<55363);
@@ -238,7 +241,7 @@ test('the offline planner includes a fixed directory, two protected inline resou
   const directory=bytes(priorHtml)-orders;
   assert.ok(directory-expansion-additional-artLessons-postLessons-methods-drawingLessons-lessons-styleLessons-index-resources+47363<440000);
   // The two inline resources together used 44,880 bytes before order editing.
-  const beforeStyling=directory-replies-expression-styleLessons-styleJobs-Math.max(0,resources-44880);
+  const beforeStyling=directory-tracking-replies-expression-styleLessons-styleJobs-Math.max(0,resources-44880);
   const beforeExpansion=beforeStyling-lessons-genreJobs;
   const beforeDrawings=beforeExpansion-drawingLessons-drawingJobs-cameraJob;
   const priorCatalog=beforeDrawings-methods-rehearsal-poses;

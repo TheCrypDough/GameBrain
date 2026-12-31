@@ -181,3 +181,38 @@
 .dt-trials [data-mv-count]{font-size:.94rem;line-height:1.4;margin:.8rem 0}
 .dt-follow [data-dt-motion]{display:block;margin:.5rem 0;color:#b7e0d8}
 @media(max-width:740px){.dt-trials .mv-work{grid-template-columns:minmax(0,1fr);row-gap:.6rem}.dt-trials .mv-screen video{max-height:32svh}.dt-trials [data-mv-cards] button{padding:.45rem .75rem}.dt-trials [data-mv-cards] span{margin:0}}
+
+.qs .qs-crew:not(:empty){border-block:1px solid #41534e;margin-block:1rem;padding-block:1rem;overflow-wrap:anywhere}
+.qs .qs-crew h2,.qs .qs-crew h3{margin:.6rem 0 .2rem}
+.qs .qs-crew p{margin:.4rem 0 .8rem;max-width:70ch}
+.qs .qs-crew .qs-values{font-weight:650;color:#ffd285}
+.qs .qs-crew details{margin:.5rem 0}
+.qs .qs-crew details>section{padding:.35rem 0;border-top:1px solid #41534e}
+.qs .qs-crew .qs-wording{display:flex;gap:.6rem;align-items:center;min-height:44px;margin:0}
+.qs .qs-crew .qs-wording input{width:1.25rem;height:1.25rem;flex:none;margin:0}
+.qs .qs-crew button{text-align:start;white-space:normal}
+.qs .qs-crew [data-qs-staged]:empty{display:none}
+
+.qs .qs-crew a.back{margin:0}
+.qs .qs-crew summary{padding:.55rem 0;cursor:pointer}
+.qs .qs-crew h2.qs-head{font-size:1.37rem}
+.qs .qs-crew .qs-guide{color:#bbcbc6;font-size:.94rem;margin:.15rem 0 .55rem}
+.qs .qs-crew .qs-target{margin:.55rem 0 0}
+.qs .qs-target strong{color:#93d3bf;margin-right:.35rem}
+.qs .qs-story{margin-block:.6rem}
+.qs .qs-story>label,.qs .qs-endings label{margin:0;display:block}
+.qs .qs-endings label{color:#a3e5cf}
+.qs .qs-endings label+label{color:#ffd285}
+.qs .qs-endings label textarea{color:#eef8f5;border-top:2px solid #6bb69e}
+.qs .qs-endings label+label textarea{border-top-color:#dda767}
+.qs .qs-story [data-qs-swap],.qs .qs-story [data-qs-original]{font-size:.92rem}
+.qs .qs-crew [data-qs-try]{border-color:#9ae3ca;color:#9ae3ca}
+@media(min-width:52rem){
+  .qs .qs-crew .back{float:right;padding:.5rem 0}
+  .qs .qs-crew details[open]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1.5rem}
+  .qs .qs-crew details[open] summary{grid-column:1/-1}
+}
+.qs .qs-story textarea{box-sizing:border-box;width:100%;max-width:100%;resize:vertical;margin:.2rem 0 .55rem;font:inherit;font-weight:400;field-sizing:content;min-height:4.4rem;line-height:1.45;background:#0c1518;color:inherit;border:1px solid #55746c;border-radius:.35rem;padding:.6rem}
+.qs .qs-endings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:0 1rem}
+.qs .qs-story button{margin-block:.15rem}
+.qs .qs-story [role="status"]{display:block;color:#ffd285}

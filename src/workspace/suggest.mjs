@@ -1,6 +1,6 @@
 import {styleTeams,styleRoles} from './style-teams.mjs';
 import {genreTeams,genreRoles} from './genre-teams.mjs';
-import {formatHints,positivePitch} from './screen.mjs';
+import {shotIntent,formatHints,positivePitch} from './screen.mjs';
 import {briefTerms,matchBrief,roleAliases} from '../crew-vocabulary.mjs';
 import {normalized} from '../crew-search.mjs';
 import {handoffLeads,guidedCrewLimit} from '../creative-guide.mjs';
@@ -111,7 +111,10 @@ export function pitchSuggestion(value,media,key){
   const {matches,namedLeads,omitted,reviews,split}=matchBrief(text);
   const requested=[...namedLeads,...matches];
   const input=tokens(text),positive=tokens(formatHints(positivePitch(text)));
+  const shot=shotIntent(positivePitch(text));
   const ranked=index.map(row=>{
+    if(!key&&row.w.key===shot)return {key:shot,points:34};
+    if(['clue','reframe'].includes(row.w.key))return {key:row.w.key,points:0};
     // Several matching menu items are a stronger clue than a single
     // generic term such as "gameplay" in a request about cloth movement.
     const matched=row.options.length&&!key?menuHints(text,row.options).length:0;

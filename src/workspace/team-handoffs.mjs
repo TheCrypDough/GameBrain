@@ -38,6 +38,8 @@ const routes={
     [1],[from(1,'frame'),from(2,'build')],[3],[3,from(4,'depth')]],
   location:['Keep the location risk beside the staging plan and check both against the proposed coverage.',
     [1],[2],[3],[3,4],[3,5]],
+  bloodshot:['Protect the reveal when writing both endings. Try them against the proposed crop and camera path.',
+    [from(1,'intent')],[from(1,'intent'),2],[2,3]],
   camera:['Keep the board beside the camera move. Let the editor compare the intended turn with the Blender plan.',
     [1],[2],[from(2,'turn'),3],[2,4]],
   take:['Keep the board in view through coverage. Give the editor both the take and the proposed insert.',

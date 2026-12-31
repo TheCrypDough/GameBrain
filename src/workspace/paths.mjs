@@ -1,6 +1,6 @@
 import {styleCues} from './style-teams.mjs';
 import {genres} from './genre-teams.mjs';
-import {formatHints,positivePitch} from './screen.mjs';
+import {shotIntent,formatHints,positivePitch} from './screen.mjs';
 import {formats,pictureKinds,suggestOutputs} from '../production/plan.mjs';
 
 // These are editable work orders. The selected format never changes the
@@ -116,6 +116,8 @@ export function startingSteps(kind,brief,recommended=[]){
   // Reserve space for requested tools and launch platforms first.
   for(const key of recommended)insert(key,key.endsWith('-release-specialist')?['deliver','launch']:build);
   const words=formatHints(positivePitch(brief));
+  const shot=shotIntent(words);
+  if(shot)insert(shot,['cut',...finish]);
   for(const [match,steps] of cues)if(match.test(words))for(const key of steps.split(' ')){
     const art=['direction','grade','wardrobe','@casting-director','@rigging-specialist'];
     const late=['languages','campaign','trailer','proof'];
@@ -164,6 +166,9 @@ const topics=[
   [/\b(?:voxel|voxels)\b/iu,take('Change one block','@level-designer voxel @test-engineer','Remove a block at a chunk boundary. Does the path stay open after a reload?')]
 ];
 export function firstPass(kind,brief){
+  const shot=shotIntent(positivePitch(brief));
+  if(shot==='clue')return take('Play a filmed clue','@gameplay-designer clue @playability-specialist','Tap the clue and let it pass. Can you tell why the two outcomes differ?');
+  if(shot==='reframe')return take('Frame the reveal','@film-director reframe @continuity-editor','Check the tightest edge at phone size. Does the subject stay clear through the turn?');
   if(kind==='game'){
     const words=formatHints(positivePitch(brief));
     for(const [pattern,pass] of topics)if(pattern.test(words))return pass;
