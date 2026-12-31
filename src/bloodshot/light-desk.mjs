@@ -12,6 +12,8 @@ export function lightDesk(get,refresh,setReel){
   const pen=canvas.getContext('2d',{willReadFrequently:true});
   let source,target,image,look,patch,number,bypass=false,clipped=0;
   let version=null;
+  const full=get('full');
+  full.onchange=()=>{if(version)repaint();};
   const colors=savedColors(get,value=>{version=value;repaint();});
   function clear(){
     version=null;colors.reset();
@@ -35,7 +37,7 @@ export function lightDesk(get,refresh,setReel){
     original.disabled=reset.disabled=!look;
     original.setAttribute('aria-pressed',String(bypass));
     save.disabled=!visible;
-    setReel(visible?look.grade:null,version);
+    setReel(visible?look.grade:null,version,!!version&&full.checked);
     const settings=box.open&&!bypass?(look?.grade??{light:0,warmth:0}):null;
     send.offer(image,number,settings,version?.id);
     get('caution').textContent=!visible?'':clipped>=.005?
@@ -57,7 +59,7 @@ export function lightDesk(get,refresh,setReel){
         target=pen.createImageData(width,height);
       }
       // Always re-grade the untouched still, even after using several controls.
-      clipped=paintTrial(source,target.data,look);
+      clipped=paintTrial(source,target.data,look,version&&full.checked?image.width:0);
       pen.putImageData(target,0,0);
     }
     refresh();

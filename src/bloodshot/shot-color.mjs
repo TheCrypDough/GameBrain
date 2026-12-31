@@ -1,5 +1,5 @@
 import {limits} from '../look/light-meters.mjs';
-import {transform} from '../look/grade.mjs';
+import {gradePixels,transform} from '../look/grade.mjs';
 
 // Studio grades display RGB. Keep the same controls and curve for the still,
 // exported table and any preview rendered from it.
@@ -16,7 +16,13 @@ export function matchLight({a,b}){
   return {light,limited:desired!==light};
 }
 
-export function paintTrial(source,target,look){
+export function paintTrial(source,target,look,width){
+  if(width){
+    target.set(gradePixels(source,width,source.length/4/width,look));
+    let clipped=0;
+    for(let i=0;i<source.length;i+=4)if(limits(source,target,i))clipped++;
+    return 4*clipped/source.length;
+  }
   const paint=transform(look);
   let clipped=0;
   for(let i=0;i<source.length;i+=4){

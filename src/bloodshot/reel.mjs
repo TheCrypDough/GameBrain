@@ -127,7 +127,10 @@ export function lightReel(get,form,stop){
     const body=new URLSearchParams({stamp:form.elements.stamp.value,rate:String(fps),first:String(first),until:String(until)});
     if(corrected){
       body.set('gradeFrame',String(frame));
-      if(version)body.set('gradeVersion',version.id);
+      if(version){
+        body.set('gradeVersion',version.id);
+        if(scene.full)body.set('treatment','full');
+      }
       else{
         body.set('light',String(light));
         body.set('warmth',String(warmth));
@@ -139,7 +142,7 @@ export function lightReel(get,form,stop){
     showProject();
     cancel.hidden=false;
     cancel.focus({preventScroll:true});
-    status.textContent=corrected?'Rendering your correction on the Studio host…':'Rendering the same range without the correction…';
+    status.textContent=corrected?(scene.full?'Applying the full look frame by frame…':'Rendering your correction on the Studio host…'):'Rendering the same range without the correction…';
     try{
       const response=await fetch(form.action,{method:'POST',headers:{Accept:'application/json'},redirect:'error',body,signal:controller.signal});
       if(!response.ok)throw Error((await response.json()).error||'Check the saved cut and try again.');
@@ -152,7 +155,7 @@ export function lightReel(get,form,stop){
         if(key)proof={key,body:body.toString()};
         save.href=urls.get('trial');
         save.download='shot-'+number+'_f'+first+'-f'+(until-1)+
-          (version?'_look-v'+version.version:'_light'+light+'_warmth'+warmth)+'.mp4';
+          (version?(scene.full?'_full-look-v':'_look-v')+version.version:'_light'+light+'_warmth'+warmth)+'.mp4';
       }
       status.textContent='';
       view(which,corrected?0:video.currentTime);
@@ -174,7 +177,7 @@ export function lightReel(get,form,stop){
     get('sound').hidden=!audio;
     mix.checked=!!audio?.checked;
     get('settings').textContent='Shot '+scene.number+
-      (scene.version?' · Look v'+scene.version.version+' · '+scene.version.name:' · Light '+scene.light+' · Warmth '+scene.warmth);
+      (scene.version?(scene.full?' · Full look v':' · Look v')+scene.version.version+' · '+scene.version.name:' · Light '+scene.light+' · Warmth '+scene.warmth);
     setup();
     modal.showModal();
   };

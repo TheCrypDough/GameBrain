@@ -1,4 +1,5 @@
 import {spawn} from 'node:child_process';
+import {fullTreatment} from './full-treatment.mjs';
 import {inspectionRange} from './observation.mjs';
 import {followDetail} from './follow.mjs';
 import {trackingWindow} from './follow-window.mjs';
@@ -194,7 +195,9 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
           }else{
             let proof;
             if(range.correction){
-              await applyMovieLight(dir,range.correction,args=>{
+              if(fields.treatment==='full'){
+                await fullTreatment({dir,ffmpeg,env:environment(dir),size:project.size,range,signal});
+              }else await applyMovieLight(dir,range.correction,args=>{
                 current();
                 return execute({executable:ffmpeg},dir,args,signal,120000);
               },signal);

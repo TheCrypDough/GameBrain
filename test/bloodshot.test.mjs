@@ -9,7 +9,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {specialistConsultant} from '../src/specialist-roster.mjs';
 import {startingLook} from '../src/look/profiles.mjs';
-import {colorCube} from '../src/look/grade.mjs';
+import {gradePixels,colorCube} from '../src/look/grade.mjs';
 import {shotLook} from '../src/bloodshot/shot-color.mjs';
 import {inspectMedia} from '../src/inspect-media.mjs';
 import {previewHost} from '../src/bloodshot/host.mjs';
@@ -911,6 +911,91 @@ test('open B in Look Studio, keep a separate direction and prepare a private fiv
   assert.deepEqual(errors,[]);
 });
 
+test('a portrait treatment checks its frame count and closes both pipes when canceled',
+  {skip:!ff,timeout:30000},async t=>{
+  const {fullTreatment}=await import('../src/bloodshot/full-treatment.mjs');
+  const dir=await mkdtemp(join(tmpdir(),'gb-look-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:4}));
+  const ffmpeg=process.env.GAMEBRAIN_FFMPEG??'ffmpeg';
+  const output=join(dir,'trial.mp4');
+  await run(ffmpeg,['-v','error','-nostdin','-f','lavfi','-i','color=c=red:r=30:s=720x1280',
+    '-frames:v','90','-c:v','libx264','-preset','ultrafast','-threads','2',join(dir,'review.mp4')]);
+  const control=new AbortController();
+  const data={dir,ffmpeg,env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot},
+    size:[720,1280],signal:control.signal,
+    range:{fps:30,frames:90,correction:{look:startingLook('anime'),start:0,end:90}}};
+  await assert.rejects(fullTreatment({...data,ffmpeg:join(dir,'missing')}),{status:409});
+  const pending=assert.rejects(fullTreatment(data),{status:409});
+  try{
+    for(let n=0;n<250;n++){
+      if((await readdir(dir)).includes('trial.mp4'))break;
+      await new Promise(resolve=>setTimeout(resolve,20));
+    }
+    assert.ok((await readdir(dir)).includes('trial.mp4'));
+  }finally{
+    control.abort();
+    await pending;
+  }
+  await rm(output);
+  const range={...data.range,frames:89,correction:{...data.range.correction,start:1,end:2}};
+  await assert.rejects(fullTreatment({...data,signal:new AbortController().signal,range}),{status:409});
+  await rm(output,{force:true});
+  await fullTreatment({...data,signal:new AbortController().signal,range:{...range,frames:90}});
+  const [movie]=(await inspectMedia(output)).streams;
+  assert.deepEqual([movie.frameCount,movie.width,movie.height],[90,720,1280]);
+});
+
+test('a full look renders the same ink, glow, grain and pixels on B alone with the original audio',
+  {skip:!previewSettings.executable||!ff,timeout:140000},async t=>{
+  const {send,route,offer,dir,scratchRoot,store:{looks,library},p}=await cut(t,previewSettings.executable);
+  const look={...startingLook('anime'),name:'Signal on paper'};
+  Object.assign(look.grade,{ink:85,grid:8,grain:20,glow:39});
+  const {selected}=looks.save(p,{action:'save',source:null,base:null,look});
+  const shape={...await offer(),first:'112',until:'137',audio:'include'};
+  const request={...shape,gradeFrame:'121',gradeVersion:selected.id,treatment:'full'};
+  for(const bad of [{...shape,treatment:'full'},{...request,treatment:'other'},
+    {...shape,gradeFrame:'121',light:'8',warmth:'3',treatment:'full'}])
+    assert.equal((await send(route,bad)).status,400);
+  async function render(fields,name){
+    const response=await send(route,fields);
+    if(response.status!==200)assert.fail(await response.text());
+    const movie=Buffer.from(await response.arrayBuffer());
+    const file=join(dir,name);
+    await writeFile(file,movie);
+    const read=async args=>(await run('ffmpeg',['-v','error','-nostdin','-i',file,...args,'pipe:1'],
+      {encoding:'buffer',maxBuffer:4000000})).stdout;
+    const audio=await read(['-map','0:a:0','-c:a','copy','-f','adts']);
+    const frame=n=>read(['-map','0:v:0','-vf','select=eq(n\\,'+n+')','-frames:v','1','-pix_fmt','rgba','-f','rawvideo']);
+    return {frame,audio,sha:hash(movie),proof:response.headers.get('x-gamebrain-review')};
+  }
+  const base=await render(shape,'base.mp4');
+  const styled=await render(request,'full.mp4');
+  assert.equal(hash(styled.audio),hash(base.audio));
+  const diff=(a,b)=>{
+    assert.equal(a.length,1280*720*4);
+    assert.equal(b.length,a.length);
+    let delta=0;
+    for(let i=0;i<a.length;i++)delta+=Math.abs(a[i]-b[i]);
+    return delta/a.length;
+  };
+  assert.ok(diff(await base.frame(4),await styled.frame(4))<4);
+  const before=await base.frame(13),after=await styled.frame(13);
+  const expected=gradePixels(before,1280,720,look);
+  assert.ok(diff(before,after)>8);
+  assert.ok(diff(expected,after)<5);
+  const pin={...request,pinTrial:styled.proof,trialTitle:'The light returns'};
+  const {treatment,...color}=pin;
+  assert.equal((await send(route,color)).status,409);
+  const kept=await send(route,pin);
+  assert.equal(kept.status,200);
+  await kept.json();
+  const [entry]=library.projectAssets(p);
+  assert.match(entry.label,/Full look v1/);
+  assert.equal(library.version(entry.id,entry.version_id).sha256,styled.sha);
+  assert.equal(looks.current(p),null);
+  assert.deepEqual(await readdir(scratchRoot),[]);
+});
+
 test('saved colors move from Look Studio to B without adopting a version or exposing direction',
   {skip:!previewSettings.executable||!ff||!chrome,timeout:110000},async t=>{
   const {route,store,origin,accessKey,p,other,send,offer}=await cut(t,previewSettings.executable);
@@ -929,7 +1014,7 @@ test('saved colors move from Look Studio to B without adopting a version or expo
   assert.equal(list.active.id,active.id);
   assert.doesNotMatch(JSON.stringify(list),/Private|Other project|direction|avoid|source|crew|world|team/);
   assert.equal((await send(path+'?colors=0')).status,400);
-  const req={...await offer(),gradeFrame:'61',gradeVersion:old.id,first:'48',until:'96'};
+  const req={...await offer(),gradeFrame:'121',gradeVersion:old.id,first:'120',until:'156'};
   for(const [data,status] of [[{gradeVersion:hidden.id},404],[{light:'0'},400],[{warmth:'5'},400],
     [{gradeFrame:''},400],[{frameA:'3',frameB:'4'},400],[{saved:JSON.stringify(active)},400]])
     assert.equal((await send(route,{...req,...data})).status,status);
@@ -948,7 +1033,8 @@ test('saved colors move from Look Studio to B without adopting a version or expo
   await page.goto(origin+route+'?rate=24');
   const desk=page.locator('[data-pair]'),q=k=>desk.locator('[data-pair-'+k+']');
   await desk.locator('summary').first().tap();
-  await q('b').fill('61');
+  // The middle shot is a flat blue slate. Use the detailed returning shot for ink.
+  await q('b').fill('121');
   await q('run').tap();
   await q('subject').tap();
   await q('light').fill('-7');
@@ -977,18 +1063,28 @@ test('saved colors move from Look Studio to B without adopting a version or expo
   assert.equal(await q('grades').inputValue(),old.id);
   await q('grades').selectOption(v.id);
   assert.match(await q('treatment').textContent(),/Blue stone .*warmth -4/);
+  const pixels=()=>q('canvas').evaluate(el=>{
+    const bytes=el.getContext('2d').getImageData(652,84,525,570).data;
+    return bytes.reduce((total,n)=>total+n,0);
+  });
+  const colorOnly=await pixels();
+  await q('full').check();
+  assert.notEqual(await pixels(),colorOnly);
+  await q('full').uncheck();
+  assert.equal(await pixels(),colorOnly);
+  await q('full').check();
   await q('motion').tap();
   await q('length').selectOption('shot');
   await q('render').tap();
   await q('reserve').waitFor();
   assert.match(await q('settings').innerText(),/Blue stone/i);
-  assert.deepEqual(posts.at(-1),{...req,gradeVersion:v.id,until:'120',audio:'include'});
+  assert.deepEqual(posts.at(-1),{...req,gradeVersion:v.id,audio:'include',treatment:'full'});
   await q('reserve').locator('summary').tap();
   await q('pin').tap();
   await q('asset').waitFor();
   const [saved]=store.library.projectAssets(p);
   const item=store.library.version(saved.id,saved.version_id);
-  assert.ok(item.label.includes('Look v'+v.version)&&item.credit.includes(v.id));
+  assert.ok(item.label.includes('Full look v'+v.version)&&item.credit.includes(v.id));
   // Even a second version with identical colors needs its own review.
   const another=looks.save(p,{action:'save',source:v.id,base:looks.view(p).base,look:v.look}).selected;
   assert.equal((await send(route,{...posts.at(-1),gradeVersion:another.id})).status,409);

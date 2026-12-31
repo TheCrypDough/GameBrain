@@ -9,6 +9,7 @@ const invalid=()=>new StudioError('Review the adjusted movie and give the shot a
 // and compare its identity and bytes before any Library file is retained.
 export function reviewedMovie(fields,origin,p,{library,canDirect}={},libraryFiles){
   const {pinTrial,trialTitle,gradeFrame,light,warmth,saved:look}=fields;
+  const full=fields.treatment==='full';
   const pin=pinTrial!==undefined||trialTitle!==undefined;
   if(!pin&&gradeFrame===undefined)return;
   if(gradeFrame===undefined||!library||origin?.kind!=='cut')throw invalid();
@@ -23,11 +24,11 @@ export function reviewedMovie(fields,origin,p,{library,canDirect}={},libraryFile
     current();
     const digest=stream.digest('hex');
     const proof=createHash('sha256').update(JSON.stringify([
-      p,origin.id,origin.stamp,origin.sound,fps,first,until,gradeFrame,start,end,light,warmth,sound,digest,...(look?[look.id]:[])
+      p,origin.id,origin.stamp,origin.sound,fps,first,until,gradeFrame,start,end,light,warmth,sound,digest,...(look?[look.id]:[]),...(full?['full']:[])
     ])).digest('hex');
     if(!pin)return {proof};
     if(proof!==pinTrial)throw changed();
-    const settings=look?'Look v'+look.version:'Light '+light+' · Warmth '+warmth;
+    const settings=look?(full?'Full look v':'Look v')+look.version:'Light '+light+' · Warmth '+warmth;
     const info={title,tool:'GameBrain · Bloodshot',
       label:'f'+first+'–'+(until-1)+' · '+fps+' fps · '+settings+' · '+(sound?'sound':'silent'),
       credit:'Cut '+origin.id+' · Adjusted f'+(first+start)+'–'+(first+end-1)+(look?' · Look '+look.id:'')+' · Review '+proof,

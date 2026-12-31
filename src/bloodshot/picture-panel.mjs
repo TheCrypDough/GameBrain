@@ -61,7 +61,8 @@ export function picturePanel(base,frames,rate,timeline,e){
               <div data-pair-chosen hidden>
                 <canvas width="300" height="15" role="img" data-pair-ramp></canvas>
                 <p data-pair-treatment></p>
-                <p>Color only. Ink, pixel size, grain and glow stay in Look Studio.</p>
+                <label class="bp-full"><input type="checkbox" data-pair-full>Full look</label>
+                <p data-pair-effects></p>
               </div>
             </div>
             <div class="bp-actions">
@@ -80,7 +81,7 @@ export function picturePanel(base,frames,rate,timeline,e){
             <p data-pair-caution role="status"></p>
             <div class="bp-actions">
               <button class="quiet" type="button" data-pair-neutral>Reset</button>
-              <button class="quiet" type="button" data-pair-lut>Save .cube</button>
+              <button class="quiet" type="button" data-pair-lut>Save color .cube</button>
               <button class="action" type="button" data-pair-motion disabled>Review in motion</button>
             </div>
             <button class="quiet" type="button" data-pair-look="${base}/look" disabled>Open B in Look Studio ↗</button>
