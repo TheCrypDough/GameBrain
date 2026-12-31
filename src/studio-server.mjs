@@ -298,7 +298,7 @@ import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, candidateReviewPage, cityPage, comparisonIndex, comparisonPage, creatorEditPage, earthCamerasPage, flowMediaPage, gameDesignPage, geniePlaythroughPage,
   feedbackInboxPage, feedbackThreadPage, filmPathsPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage, soundEffectsPage, materialsPage,
-  canvasQuestionPage, canvasReplyPlanPage, environmentPage, kimodoGenerationPage, motionbricksTransitionPage, nedoPage, releaseHistoryPage, somaMotionPage, storyboardListPage, productionPermissions, rehearsalPage, stageTeamForm, storyboardPage, storyboardRenderPage, terrainPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
+  canvasQuestionPage, canvasReplyPlanPage, environmentPage, kimodoGenerationPage, motionbricksTransitionPage, nedoPage, releaseHistoryPage, somaMotionPage, capturePerformancePage, storyboardListPage, productionPermissions, rehearsalPage, stageTeamForm, storyboardPage, storyboardRenderPage, terrainPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild, serveRehearsal, webBuildFingerprint } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
@@ -329,6 +329,7 @@ import { creativeGuides, transitionTeam } from './creative-guide.mjs';
 import { crewPlanner } from './crew-planner.mjs';
 import { observationQuestion } from './team-check.mjs';
 import {playerStyle} from './bloodshot/detail-player.mjs';
+import {servePose} from './bloodshot/pose-route.mjs';
 import {motionTools} from './bloodshot/direct.mjs';
 import {serveCamera} from './bloodshot/take-route.mjs';
 import {servePlayable} from './bloodshot/detail-route.mjs';
@@ -436,6 +437,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./manuscript/progress.css', import.meta.url), 'utf8') + '\n' +
   playerStyle+'\n'+await readFile(new URL('./bloodshot/detail.css',import.meta.url),'utf8')+'\n'+
   await readFile(new URL('./bloodshot/desk.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./bloodshot/pose.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./joins/desk.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./screenplay/sequence.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./screenplay/desk.css', import.meta.url), 'utf8') + '\n' +
@@ -574,6 +576,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'bloodshot/word-lock.mjs','bloodshot/detail-team.mjs','bloodshot/detail-desk.mjs','bloodshot/detail-editor.mjs','bloodshot/detail-path.mjs','bloodshot/detail-window.mjs','bloodshot/detail-export.mjs','bloodshot/detail-player.mjs','bloodshot/follow-window.mjs',
   'bloodshot/inspect-client.mjs','bloodshot/observation.mjs','bloodshot/clip-start.mjs','bloodshot/crop-start.mjs','bloodshot/track-review.mjs',
   'bloodshot/reframe.mjs','bloodshot/camera-editor.mjs',
+  'bloodshot/pose-take.mjs','bloodshot/pose-stage.mjs','bloodshot/pose-reader.mjs','bloodshot/pose-client.mjs','bloodshot/pose-adjust.mjs',
   'bloodshot/study.mjs','bloodshot/monitor.mjs','bloodshot/compare.mjs','bloodshot/watch.mjs',
   'joins/client.mjs','joins/timing.mjs','joins/screening.mjs','joins/crew-client.mjs',
   'screenplay/client.mjs','screenplay/format.mjs','screenplay/selection-client.mjs','screenplay/rewrite.mjs','screenplay/review-client.mjs',
@@ -769,6 +772,7 @@ const nedoRoute = new RegExp(`^/studio/projects/(${uuid})/content/deformation(?:
 const environmentRoute = new RegExp(`^/studio/projects/(${uuid})/content/environment(?:/(${uuid})/(browser|unity|unreal|direct|course-map))?$`);
 const projectGenieRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie$`);
 const geniePreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/project-genie/preview(?:/([a-f0-9]{64})/(video|library))?$`);
+const poseRoute=new RegExp(`^/studio/projects/(${uuid})/content/motion/perform(?:/([a-zA-Z0-9_.-]+))?$`);
 const somaMotionRoute = new RegExp(`^/studio/projects/(${uuid})/content/motion$`);
 const motionGenerationRoute = new RegExp(`^/studio/projects/(${uuid})/content/motion/(generate|transition)(?:/([a-f0-9]{64})/(blend|bvh|library))?$`);
 const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/(preview|captions)$`);
@@ -1288,7 +1292,7 @@ function canConveneDesktopStartup(runner, scope) {
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot, blenderSequence,
   githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, controlRequest, deliveryRequest, issueRequest, polyHaven = createPolyHaven(), placeSearch = createPlaceSearch(),
-  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor, bloodshotPreview, daylightMeter, playableClip, sheetWorker, filmPrinter, trailerPrinter, photoWorker, reconstructionWorker, tour = false,
+  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor, bloodshotPreview, daylightMeter, performanceFit, playableClip, sheetWorker, filmPrinter, trailerPrinter, photoWorker, reconstructionWorker, tour = false,
   layoutExporter = libraryFiles && createLayoutExporter({libraryFiles}),
   performanceExporter,landscapeExporter,
   streetExporter = libraryFiles && createStreetExporter({libraryFiles}) }) {
@@ -7357,6 +7361,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               snapshot => store.library.saveGeniePlaythrough(projectId, input, snapshot)));
             return redirect(response, path + '#genie-' + saved.versionId);
           }
+        }
+        const pose=path.match(poseRoute);
+        if(pose){
+          back='/studio/projects/'+pose[1]+'/content/motion';
+          return await servePose(pose,{store,request,response,query:url.searchParams,check(){
+            if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+          },formData,performanceFit,libraryFiles,page,reply:canvasReply,render:capturePerformancePage});
         }
         const motionTarget = path.match(somaMotionRoute);
         if (motionTarget) {

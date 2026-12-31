@@ -209,6 +209,11 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       plan.set='studio';
       for(const shot of plan.shots){shot.focus='deep';shot.lens=28;shot.move='fixed';}
       panel='model';
+    }else if(!take&&query.size===1&&query.has('performance')){
+      const item=store.library.performanceModel(p,query.get('performance'));
+      const asset=shots.model(p,item.version_id);
+      plan.a.avatar={...avatarFor(asset.id),motion:1};
+      panel='cast';
     }else if(!take&&query.size===1&&(query.has('character')||query.has('piece'))){
       const asset=shots.model(p,query.get('character')??query.get('piece'));
       if(query.has('piece')){plan.piece=pieceFor(asset.id);panel='model';}
