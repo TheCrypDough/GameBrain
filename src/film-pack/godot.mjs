@@ -24,7 +24,11 @@ export async function godotScenes(events,choice){
   if(choice){
     documents[prefix+'Choice.gd']=await source('./godot/Choice.gd');
     documents['Demo.gd']=await source('./godot/ChoiceDemo.gd');
-    documents['README.md']=await source('./godot/choice.md')+'\n\n'+documents['README.md'].slice(documents['README.md'].indexOf('## Bring'));
+    if(choice.printed){
+      documents[prefix+'PrintedChoice.gd']=await source('./godot/PrintedChoice.gd');
+      documents['Demo.gd']=documents['Demo.gd'].replace('GameBrainFilm/Choice.gd','GameBrainFilm/PrintedChoice.gd');
+    }
+    documents['README.md']=await source(choice.printed?'./godot/print.md':'./godot/choice.md')+'\n\n'+documents['README.md'].slice(documents['README.md'].indexOf('## Bring'));
   }
   documents[prefix+'events.json']=JSON.stringify({version:1,events:rows,choice},null,2)+'\n';
   return {documents,prefix,filename:'GameBrain-Godot-scenes.zip'};

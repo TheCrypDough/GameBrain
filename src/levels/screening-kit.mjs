@@ -72,7 +72,7 @@ function program(genre,cues,html){
 
 // Each engine gets a desktop-friendly codec. Keep the saved originals,
 // encode one local copy per file and bound both encoder time and disk usage.
-async function transcode(input,output,budget,signal,target){
+async function transcode(input,output,budget,signal,target,precise=false){
   const badMedia=()=>unreadable(target);
   try{
     const source=await inspectMedia(input,{formatWhitelist:input.endsWith('.mp4')?'mov':'matroska,webm'});
@@ -96,6 +96,7 @@ async function transcode(input,output,budget,signal,target){
     ];
     const ffmpeg=process.env.GAMEBRAIN_FFMPEG??'ffmpeg';
     const options={windowsHide:true,signal,timeout:180000,maxBuffer:128*1024};
+    const tolerance=precise ? .05 : .2;
     const encode=async intra=>{
       // Some Windows Theora encoders produce corrupt interframes with exit code
       // zero and a valid header. Read every packet before delivering a project.
@@ -104,22 +105,26 @@ async function transcode(input,output,budget,signal,target){
       try{
         const {stderr}=await run(ffmpeg,['-nostdin','-v','error','-xerror','-threads','2','-protocol_whitelist','file',
           '-format_whitelist',target.read,'-i',output,'-map','0:v:0','-map','0:a:0?','-f','null','-'],options);
-        if(!stderr.trim())return;
+        if(!stderr.trim()){
+          // A still tail in Theora can lose all frames after the last
+          // keyframe. Retry with all keyframes before accepting the timing.
+          const copy=await inspectMedia(output,{formatWhitelist:target.read});
+          if(!source.durationSeconds||Math.abs(copy.durationSeconds-source.durationSeconds)<=tolerance)return copy;
+        }
       }catch(error){
         if(signal.aborted||error.killed)throw error;
       }
       if(intra||target!==theora)throw badMedia();
       await rm(output);
-      await encode(true);
+      return encode(true);
     };
-    await encode(false);
+    const movie=await encode(false);
     const {size}=await stat(output);
-    const movie=await inspectMedia(output,{formatWhitelist:target.read});
     const {durationSeconds,streams}=movie;
     if(durationSeconds>budget.seconds+0.1)throw large();
     if(!(durationSeconds>0)||!streams.some(s=>s.type==='video'&&s.codec===target.codec)||
       audio&&!streams.some(s=>s.type==='audio'&&s.codec==='vorbis')||
-      source.durationSeconds&&Math.abs(durationSeconds-source.durationSeconds)>0.2)throw badMedia();
+      source.durationSeconds&&Math.abs(durationSeconds-source.durationSeconds)>tolerance)throw badMedia();
     budget.seconds=Math.max(0,budget.seconds-durationSeconds);
     budget.bytes-=size;
     return size;
@@ -163,7 +168,7 @@ async function buildPlayer(films,recheck,factory){
 // Share one bounded local encoder across full games and drop-in players.
 export function createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot}){
   let busy=false;
-  return async (response,p,revision,format,check,selection)=>{
+  const serve=async (response,p,revision,format,check,selection)=>{
     if(busy)throw new StudioError('Another film is converting. Try again after the download.',409);
     const build=selection?null:store.revisionWebBuild(p,revision).build;
     const cut=build?.cinematic;
@@ -210,4 +215,37 @@ export function createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot
       if(scratch)await rm(scratch,{recursive:true,force:true,maxRetries:4});
     }
   };
+  // Templates contain no project data. The browser adds the words and
+  // per-frame target masks after receiving the converted shots.
+  serve.printTemplate=async engine=>{
+    const player=players.get(engine+'-scenes');
+    if(!player)throw invalid();
+    const events=['Choice','Found','Passed'].map((event,i)=>({event,file:'clip-'+(i+1)+'.mp4'}));
+    const {documents,prefix}=await player.factory(events,{printed:true,points:[]});
+    return {documents,prefix,extension:player.target.extension};
+  };
+  serve.convertPrint=async(engine,input,work,signal)=>{
+    const target=players.get(engine+'-scenes')?.target;
+    if(!target)throw invalid();
+    if(busy)throw new StudioError('Another film is converting. Try again after the download.',409);
+    busy=true;
+    try{
+      // Text-only outcomes share a silent backdrop. The native player
+      // displays the author's words separately, including while paused.
+      if(!input){
+        input=join(work,'hold.mp4');
+        await run(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',[
+          '-nostdin','-v','error','-xerror','-n','-f','lavfi','-i','color=c=0x101c23:s=480x270:r=24:d=5',
+          '-an','-c:v','libx264','-threads','2','-preset','veryfast','-pix_fmt','yuv420p',input
+        ],{windowsHide:true,signal,timeout:15000,maxBuffer:65536});
+      }
+      const path=join(work,'scene'+target.extension);
+      const size=await transcode(input,path,{seconds:7,bytes:48*1024*1024},signal,target,true);
+      return {path,size,type:target===theora?'video/ogg':'video/webm'};
+    }catch(error){
+      if(error instanceof StudioError)throw error;
+      throw unreadable(target);
+    }finally{busy=false;}
+  };
+  return serve;
 }

@@ -47,6 +47,8 @@ func _ready() -> void:
     style(note, 20, DIM)
     note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     note.text = "Tap the moving ring or press F. Wait to take the other path."
+    if film.decision.has("ink"):
+        note.text = "Tap the visible print or press F. Wait to take the other path."
     box.add_child(note)
     var space := Control.new()
     space.size_flags_vertical = Control.SIZE_EXPAND_FILL

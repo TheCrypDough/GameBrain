@@ -202,11 +202,22 @@ export function surfacePanel(reopen=false){
             <button type="button" class="action" data-su-walk>Try the game</button>
             <button type="button" class="quiet" data-su-single>Prepare game HTML</button>
             <button type="button" class="quiet" data-su-build>Prepare game ZIP</button>
+          </div>
+          <small>The HTML plays on its own. For the ZIP, extract it and open index.html. Reuse GameBrainFilm in a browser or Three.js game.</small>
+          <section class="su-native">
+            <h3>Open in a game engine</h3>
+            <p>Convert the finished clips with any sound on your Studio host. Your words and touch areas join the ZIP here. A text-only outcome plays over a silent background.</p>
+            <div class="su-tools">
+              <label>Engine<select data-su-engine><option value="godot">Godot</option></select></label>
+              <button type="button" class="quiet" data-su-native>Prepare engine ZIP</button>
+            </div>
+          </section>
+          <div class="su-tools">
             <button type="button" class="quiet" data-su-cancel-build hidden>Cancel</button>
           </div>
           <p data-su-build-status role="status"></p>
           <a class="action" data-su-game-ready hidden>Download game ZIP</a>
-          <small>The HTML plays on its own. For the ZIP, extract it and open index.html. Reuse GameBrainFilm in a browser or Three.js game. Includes the printed shot, both results, any clips and their sound. Check rights before sharing.</small>
+          <small>Review the opening, both results and any sound before sharing.</small>
         </details>
         <div data-su-choice-save></div>
       </section>

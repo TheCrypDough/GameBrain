@@ -612,6 +612,7 @@
       ['Show the consequence', 'Each outcome can have its own shot. Add one or leave it as text. Check that the picture agrees with the words.', '[data-su-found-add]'],
       ['Rehearse both paths', 'Try answering first. Play again and let the moment pass. Check that the prompt makes sense on a small screen.', '[data-su-try]'],
       ['Try a game', 'Use the choice in a game opens a playable example. Prepare game HTML makes one file to play. Prepare game ZIP gives you the player for your own browser game.', '[data-su-browser] summary'],
+      ['Take the scene to a game engine', 'Choose an engine, then Prepare engine ZIP. Your Studio host converts only the finished footage. Download and extract the folder. Open README.md to try the scene in your engine.', '[data-su-native]'],
       ['Save the playable movie', 'Prepare offline movie, then download the HTML. It includes the printed picture, words and any chosen endings and sound. Check rights before sharing.', '[data-su-save]'],
       keepPrint
     ]);
