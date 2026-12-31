@@ -67,12 +67,15 @@ function shot(v){
 function validate(v){
   const keys=['format','first','fps','frames','mark','roi','width','height','settings','artwork','words','printed','endings'];
   const local=v?.artwork==='local';
-  const covered=v?.format==='gamebrain-print/2';
+  const timed=v?.format==='gamebrain-print/3';
+  const covered=v?.format==='gamebrain-print/2'||timed&&Object.hasOwn(v,'foreground');
+  if(timed)keys.push('span');
   if(covered)keys.push('foreground');
   if(local)keys.push('ink');
-  check(exact(v,keys)&&(covered||v.format==='gamebrain-print/1')&&typeof v.printed==='boolean'&&shot(v));
+  check(exact(v,keys)&&(timed||covered||v.format==='gamebrain-print/1')&&typeof v.printed==='boolean'&&shot(v));
   check(int(v.mark,v.first,v.first+v.frames-1)&&int(v.width,129,4096)&&int(v.height,129,4096)&&
     !(v.width%2||v.height%2)&&v.width*v.height<=4096*2160);
+  if(timed)check(Array.isArray(v.span)&&v.span.length===2&&int(v.span[0],0,v.frames-1)&&int(v.span[1],v.span[0],v.frames-1));
   if(covered)check(validForeground(v.foreground,v));
   check(Array.isArray(v.roi)&&v.roi.length===4);
   const [x,y,w,h]=v.roi;
@@ -148,5 +151,5 @@ export async function openPrint(file,signal){
     local=new ImageData(new Uint8ClampedArray(await pixels.arrayBuffer()),w,h);
   }
   signal.throwIfAborted();
-  return {data:{method:'surface',fps,frames,first,mark,roi,mesh},clip,artwork,local,settings,words,shots,foreground:state.foreground};
+  return {data:{method:'surface',fps,frames,first,mark,roi,mesh},clip,artwork,local,settings,words,shots,span:state.span,foreground:state.foreground};
 }

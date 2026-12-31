@@ -45,10 +45,12 @@ export function cutFile(state,editable,outcome){
 
 function instructions(state){
   return [
-    'GameBrain · Editable print '+(state.foreground?'v2':'v1'),'',
+    'GameBrain · Editable print v'+state.format.at(-1),'',
     'Private source package. It contains the unprinted shot, artwork, text, any attached endings and their chosen audio.',
     'Keep this original ZIP intact. In GameBrain open Content Studio → Edit and release → Open print ZIP.',
     'To send just the playable result, make a printed MP4, choose Make the print playable and download the playable HTML.','',
+    ...(state.span?['Players can act on visible ink from frame '+(state.span[0]+1)+' through '+(state.span[1]+1)+
+      ' of the opening, counting from 1. The linear timelines keep the whole shot.','']:[]),
     'Bloodshot 0.1.1 · Extract to a new folder and work on a copy.',
     'The opening starts at frame 0 in this folder. It began at f'+state.first+' of the selected source at '+state.fps+' fps.',
     'layers.json pairs the clean MP4 with art.png and surface.json. Replace the square PNG to change the design.',
@@ -60,7 +62,7 @@ function instructions(state){
     ...(state.printed?[
       'cut.json uses the finished print with its lighting. Check it with a Linux or Mac installation.',
       'Use FFmpeg 8 or newer. The optional linear edits play the whole opening before the ending.',
-      'Only the playable HTML responds to a touch.','',
+      'Use a playable movie or game export for interaction.','',
       '    bloodshot project render cut.json -o review.mp4',
       ...Object.keys(state.endings).map(k=>'    bloodshot project render '+names[k]+'.json -o watch-'+names[k]+'.mp4')
     ]:['Make the MP4 before saving to include a finished timeline and linear edits.']),
@@ -69,7 +71,7 @@ function instructions(state){
   ].join('\n');
 }
 
-export async function printArchive({track,clip,art,texture,settings,words,shots,printed,foreground},signal,progress){
+export async function printArchive({track,clip,art,texture,settings,words,shots,printed,foreground,span},signal,progress){
   const {mesh,first,fps,frames,mark,roi}=track;
   const {width,height}=mesh;
   const state={format:'gamebrain-print/1',first,fps,frames,mark,roi,width,height,settings,artwork:art,
@@ -77,6 +79,10 @@ export async function printArchive({track,clip,art,texture,settings,words,shots,
   if(foreground?.length){
     state.format='gamebrain-print/2';
     state.foreground=foreground;
+  }
+  if(span){
+    state.format='gamebrain-print/3';
+    state.span=span;
   }
   const files={'plate.mp4':clip,'surface.json':JSON.stringify(mesh),'art.png':await artwork(texture,settings)};
   signal.throwIfAborted();

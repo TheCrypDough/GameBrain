@@ -15,7 +15,7 @@ export function playPrint(root,data,url,jump){
     frame=i;
     act.disabled=!hits[i]||movie.seeking||movie.readyState<2;
     scrub.value=String(i);
-    scrub.setAttribute('aria-valuetext','Frame '+(i+1)+' of '+hits.length+(act.disabled?'':' · Signal visible'));
+    scrub.setAttribute('aria-valuetext','Frame '+(i+1)+' of '+hits.length+(act.disabled?'':' · Action available'));
     get('count').textContent=(i+1)+' / '+hits.length;
   }
   function watch(){
@@ -185,7 +185,7 @@ export const printBody=`<section class="dot-player print-player" aria-label="Pla
     <button type="button" data-press-sound>Mute</button>
     <button type="button" data-press-skip hidden>Skip ending</button>
   </div>
-  <small data-press-tip>Tap the print or use the action button while it’s visible. Pause or drag the timeline for more time.</small>
+  <small data-press-tip>When the button lights up, tap the print or use the button. Pause or drag the timeline for more time.</small>
 </section>`;
 
 export const printStyle=`

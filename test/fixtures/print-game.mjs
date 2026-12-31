@@ -40,6 +40,7 @@ export async function tryGame(t,browser,view,get,withClips){
     assert.deepEqual(card.found,{file:'answer.mp4',event:'Found'});
     assert.deepEqual(card.missed,{file:'pass.mp4',event:'Passed'});
     assert.ok(card.hits[11].bits);
+    for(const i of [0,2,19,23])assert.equal(card.hits[i],null);
     assert.equal(card.first,undefined);
     await mkdir(join(dir,'GameBrainFilm'));
     for(const [path,data] of Object.entries(files)){

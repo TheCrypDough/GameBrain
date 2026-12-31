@@ -38,6 +38,17 @@
 .su .su-film [data-su-writing] .su-guide{margin:.3rem 0 .8rem;color:#cfddd6;line-height:1.4}
 .su .su-film [data-su-writing] h2{margin-bottom:.35rem}
 .su .su-film [data-su-writing] button{min-height:44px}
+.su [data-su-opportunity]{margin:.15rem 0 1rem;padding:.35rem 0;border-top:1px solid #48594f}
+.su [data-su-opportunity] summary{color:var(--mint);cursor:pointer;font-weight:600;padding-block:.65rem;min-height:44px}
+.su [data-su-chance-label]{display:inline-block;margin-inline-start:.6rem;font-variant-numeric:tabular-nums;color:#f7d294;font-weight:500}
+.su [data-su-opportunity][open]{padding-bottom:.65rem}
+.su [data-su-moment]{display:block;width:100%;height:auto;max-height:29svh;background:#090d0b;object-fit:contain}
+.su .su-moment{display:flex;justify-content:space-between;flex-wrap:wrap;gap:.3rem .65rem;color:#cbd1cb;margin:.6rem 0 .35rem;font-size:.9rem}
+.su [data-su-at-frame]{color:#f3f1eb;font-variant-numeric:tabular-nums}
+.su [data-su-chances]{display:block;width:calc(100% - 16px);height:16px;margin:0 8px}
+.su .su-film [data-su-writing] input[data-su-frame]{accent-color:var(--mint);cursor:pointer;height:44px;padding:0;margin:0;border:0;background:none}
+.su [data-su-range-note]{margin:.65rem 0;font-size:.93rem;color:var(--mint)}
+.su [data-su-opportunity] button{min-width:0;white-space:normal;font-size:.93rem;padding:.45rem .7rem}
 .su .su-film [data-su-browser]{border-top:1px solid #48594f;padding-top:.8rem;margin-top:1rem}
 .su .su-film [data-su-browser] summary{color:var(--mint);font-weight:600;cursor:pointer;min-height:36px}
 .su .su-film .su-native{border-top:1px solid #48594f;padding:.3rem 0 .7rem;margin-top:1rem}

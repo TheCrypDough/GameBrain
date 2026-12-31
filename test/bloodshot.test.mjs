@@ -17,6 +17,7 @@ import {unzipSync} from 'three/addons/libs/fflate.module.js';
 import {previewHost} from '../src/bloodshot/host.mjs';
 import {motionTools} from '../src/bloodshot/direct.mjs';
 import {createBloodshotPreview,previewFrames} from '../src/bloodshot/preview.mjs';
+import {actionWindow} from '../src/bloodshot/print-window.mjs';
 import {tryNative} from './fixtures/native-print.mjs';
 import {portablePrint} from './fixtures/saved-print.mjs';
 import {openZip,previewSettings} from './fixtures/bloodshot.mjs';
@@ -2153,6 +2154,15 @@ test('a rounded MP4 duration preserves the last frame only with matching picture
     assert.equal(sourceFrames({...picture,...patch},4.708008,24),112);
   assert.equal(sourceFrames(picture,4.707,24),112);
   assert.equal(sourceFrames(picture,4.708008,30),141);
+});
+
+test('timing a printed choice preserves the original hit map, gaps and equal-length alternatives',()=>{
+  const hits=[null,1,2,null,3,4,null];
+  const timed=actionWindow(hits,[2,5]);
+  assert.deepEqual(timed,{best:[1,2],playable:[null,null,2,null,3,4,null],count:3,longest:2,opportunities:2});
+  assert.equal(actionWindow(hits,[3,3]).count,0);
+  assert.equal(actionWindow(hits,[2,2]).count,1);
+  assert.deepEqual(actionWindow(hits).playable,[null,1,2,null,3,4,null]);
 });
 
 test('pin artwork on a clip and an edited placement, try a private PNG and hide lost frames',

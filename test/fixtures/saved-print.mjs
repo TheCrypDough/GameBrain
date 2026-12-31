@@ -20,6 +20,31 @@ async function save(page){
   return {zip,files:unzipSync(zip)};
 }
 
+async function timeIt(view,get){
+  await get('opportunity').locator('summary').tap();
+  await get('frame').fill('2');
+  await get('frame').press('ArrowRight');
+  await get('set-first').tap();
+  await get('frame').fill('18');
+  await get('set-last').tap();
+  assert.match(await get('range-note').textContent(),/Frames 4–19/u);
+  await get('frame').fill('1');
+  assert.equal(await get('set-last').isDisabled(),true);
+  await get('frame').fill('11');
+  assert.match(await get('at-frame').textContent(),/Can act/u);
+  assert.ok(await get('film').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await get('opportunity').locator('summary').tap();
+  await get('try').tap();
+  const clock=view.locator('[data-press-time]');
+  await view.waitForFunction(()=>!document.querySelector('[data-press-start]').disabled);
+  for(const [frame,live] of [[2,false],[11,true],[19,false]]){
+    await clock.fill(String(frame));
+    await view.waitForFunction(()=>!document.querySelector('[data-press-movie]').seeking);
+    assert.equal(await view.locator('[data-press-act]').isEnabled(),live);
+  }
+  await get('revise').tap();
+}
+
 async function tryCover(t,browser,view,get,load){
   const panel=get('cover').locator('summary'),picture=get('picture');
   const sample=()=>picture.evaluate(c=>c.getContext('2d').getImageData(148,88,1,1).data[0]);
@@ -85,6 +110,13 @@ async function tryCover(t,browser,view,get,load){
   const layer=JSON.parse(Buffer.from(files['layers.json']));
   assert.equal(layer.media.foreground.commands[1].at,6);
   assert.equal(layer.clips.at(-1).duration,7);
+  await timeIt(view,get);
+  const again=await save(view);
+  const timed=JSON.parse(Buffer.from(again.files['gamebrain.json']));
+  assert.equal(timed.format,'gamebrain-print/3');
+  assert.deepEqual(timed.span,[3,18]);
+  assert.deepEqual(timed.foreground,state.foreground);
+  for(const file of ['printed.mp4','cut.json','layers.json'])assert.deepEqual(files[file],again.files[file]);
   await tryGame(t,browser,view,get,false);
   await view.keyboard.press('Escape');
   await get('again').tap();
@@ -92,6 +124,17 @@ async function tryCover(t,browser,view,get,load){
   await view.waitForFunction(()=>document.querySelector('[data-su-clock]').textContent.includes('Reference'));
   assert.ok(await sample()<30);
   assert.equal(await get('count').textContent(),'2 keys');
+  await get('again').tap();
+  await load(again.zip);
+  await get('movie').tap();
+  await get('choice').tap();
+  await get('opportunity').locator('summary').tap();
+  assert.match(await get('range-note').textContent(),/Frames 4–19/u);
+  await get('longest').tap();
+  assert.match(await get('at-frame').textContent(),/Can act/u);
+  await get('entire').tap();
+  assert.ok(await get('entire').isDisabled());
+  await view.keyboard.press('Escape');
   await panel.tap();
   await get('clear').tap();
   assert.ok(await sample()>220);
@@ -187,6 +230,7 @@ export async function portablePrint(t,browser,page,custom){
     await get('prompt').fill('How far does this sound carry?');
     await teach(get('guide'),'Make the print playable',get('prompt'));
     assert.equal(await get('prompt').inputValue(),'How far does this sound carry?');
+    await timeIt(view,get);
     await tryGame(t,browser,view,get,true);
     await get('try').tap();
     await view.locator('[data-press-pass]').tap();
