@@ -57,6 +57,7 @@ test('the host renders an edit, finds the sound and removes all check media',
     const root=await temp(t),notes=[];
     await checkBloodshot({host},message=>notes.push(message),root);
     assert.match(notes.join(' '),/12 frames at 24 fps with AAC/);
+    assert.match(notes.join(' '),/bright shot plays first/);
     assert.match(notes.at(-1),/sound cue/);
     assert.ok(!notes.join(' ').includes(root));
     assert.deepEqual(await readdir(root),[]);

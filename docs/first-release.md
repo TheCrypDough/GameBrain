@@ -2871,6 +2871,24 @@ The optional host renderer requires a trusted Bloodshot 0.1.1 executable on Linu
 
 This is a private audition of a saved version. It runs one preview at a time for up to 30 seconds of footage, with up to 2 GiB of pinned sources, 512 MiB of additional free space and a 96 MiB output limit. Studio regenerates the project from the saved edit, stages verified files, checks the MP4 against the expected frame count, rate and dimensions and removes the temporary workspace. Canceling the in-flight preview stops its process group. Captions remain separate. No mission runs, project changes, publication or approval result from the preview. Use the editable ZIP for longer renders.
 
+##### Set up Bloodshot on Omarchy or Linux
+
+Already have a trusted Bloodshot 0.1.1 executable? [Check it](#check-a-preview-without-a-project) first. For an editable ZIP alone, skip this setup.
+
+On x86-64 Linux, use your regular account, Node 24 or later and a checkout with `npm ci` complete. Studio needs its own FFmpeg with H.264 and AAC, plus ffprobe. The renderer needs the [Linux runtime libraries](https://github.com/anomalyco/bloodshot/blob/v0.1.1/docs/setup.md#linux-headless), including GLU. For the two options below, use GNU tar, gzip and xz. No compiler for the Blood language is needed.
+
+**If your Linux installation has a different FFmpeg version**, keep it. With a C compiler, GNU make, NASM, pkg-config, x264 and zlib development files available, run this from the checkout.
+
+```sh
+npm run setup:bloodshot -- --build-ffmpeg
+```
+
+That command verifies the [Bloodshot 0.1.1 release](https://github.com/anomalyco/bloodshot/releases/tag/v0.1.1) and its Linux signature, checks the pinned [FFmpeg source](https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz) and compiles a private FFmpeg 8.1.4 with x264 and networking disabled. Allow 800 MiB of working space for the build and extra room for the test clip. On [Arch with FFmpeg 9](https://archlinux.org/packages/extra/x86_64/ffmpeg/sonames/) this keeps the older shared libraries inside the renderer directory. Leave the system tools on Studio’s PATH.
+
+**If compatible FFmpeg 8.1 tools and libraries are already available**, run `npm run setup:bloodshot` to install only the signed Linux release. For offline setup append `--offline=/absolute/folder` after the npm separator `--`. Supply `bloodshot-0.1.1-linux-x64.tar.gz` there and, for a private build, `ffmpeg-8.1.4.tar.xz`. Both modes verify the same release bytes.
+
+Setup tests a temporary edit before installing under `$XDG_DATA_HOME/gamebrain/tools/bloodshot`, normally `~/.local/share/gamebrain/tools/bloodshot`. It keeps existing versions, projects and service settings intact. Use the printed tour command or set the two printed variables in your own Studio environment. For an Omarchy service, use the absolute path in `studio.env` and restart the user service when ready. In WSL, install as the same ordinary Linux user you select for the [Windows preview](#use-bloodshot-from-windows-with-ubuntu) and check again from Windows with that account.
+
 ##### Check a preview without a project
 
 Run `npm run check:bloodshot` with the same environment as Studio, or give it the three Bloodshot options from the [tour](agent-quickstart.md) on Windows. A Linux or macOS tour needs just `--bloodshot`.
@@ -2883,7 +2901,7 @@ npm run check:bloodshot -- --bloodshot=/absolute/path/to/bloodshot
 npm.cmd run check:bloodshot -- --bloodshot=/home/alex/.local/bin/bloodshot --bloodshot-wsl=Ubuntu --bloodshot-user=alex
 ```
 
-Use a trusted executable. When you supply options the check uses only those Bloodshot options and local FFmpeg and ffprobe on your PATH, just like the tour. Without options it uses your exported Studio variables. It does not read service files. The check makes a one-second test clip, verifies the second shot, renders 12 frames across the edit and checks for a short sound in the encoded movie. It removes its temporary media without opening a project, account or server.
+Use a trusted executable. When you supply options the check uses only those Bloodshot options and local FFmpeg and ffprobe on your PATH, just like the tour. Without options it uses your exported Studio variables. It does not read service files. The check makes two half-second shots and switches their order. It verifies the frame numbers, decodes 12 frames across the edit and checks that the bright shot runs first and the sound moved with the dark shot. It removes its temporary media without opening a project, account or server.
 
 If the first step fails on Linux, check the libraries required by your trusted renderer. The Linux x64 Bloodshot 0.1.1 release needs `libavcodec.so.62`, `libavformat.so.62`, `libavutil.so.60`, `libswscale.so.9` and `libGLU.so.1` among others. A newer `ffmpeg` command by itself may leave those libraries missing. Keep any older runtime private to the renderer. Never relink system libraries to a different major version.
 
