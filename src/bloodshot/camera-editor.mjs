@@ -1,3 +1,4 @@
+import {inviteCamera} from './detail-team.mjs';
 import {adjustTrack} from './detail-path.mjs';
 import {compose,formats} from './reframe.mjs';
 
@@ -20,6 +21,7 @@ export function cameraEditor(root,endpoint){
   const video=track('video'),keep=get('keep'),saved=get('saved'),version=get('version');
   const initial=get('custody').textContent;
   let takeUrl;
+  const crew=crewView(root,get,track,()=>path?.draw(),resetFraming,i=>path?.select(i));
   function showVersion(){
     keep.textContent=takeUrl?'Save new version':'Save editable take';
     get('custody').textContent=takeUrl?'Each change shares the same clip. Open an earlier take to try another direction.':initial;
@@ -86,6 +88,7 @@ export function cameraEditor(root,endpoint){
       explain();
       controls();
     }
+    crew?.draw({points,frame,scene,playing},data,plan);
     if(keyPoints){
       before=keyFrames.findLast(i=>i<frame);
       after=keyFrames.find(i=>i>frame);
@@ -122,6 +125,7 @@ export function cameraEditor(root,endpoint){
     path?.dispose();
     if(source)URL.revokeObjectURL(source);
     source=path=lastPoints=plan=data=request=takeUrl=null;
+    crew?.reset();
     saved.hidden=true;
     version.removeAttribute('href');
     track('status').textContent='';
@@ -185,7 +189,7 @@ export function cameraEditor(root,endpoint){
     controls();
     const message=pin?receipt:status;
     message.textContent=take?'Saving a private camera take…':pin?'Checking the reviewed MP4 and pinning a copy…':'Rendering a clean MP4 on this Studio host…';
-    const spec={...settings(get),proof:data.proof,path:path.positions().map(p=>!p?null:p.source?[p.x,p.y,p.source]:false)};
+    const spec={...settings(get),proof:data.proof,path:path.edits()};
     if(pin){spec.pin=result.proof;spec.title=name.value.trim();}
     if(take)spec.title=name.value.trim();
     const body=new URLSearchParams(takeUrl?undefined:request);
@@ -256,4 +260,93 @@ if(resume){
   document.addEventListener('visibilitychange',()=>{if(document.hidden)editor.quiet()});
   window.addEventListener('pagehide',()=>editor.quiet());
   start();
+}
+
+// Replies carry one menu choice. Compare its crop on the current path,
+// leaving sound, positions and rendered bytes alone until the creator acts.
+function crewView(root,get,track,redraw,stage,seek){
+  const team=root.querySelector('[data-line-team]');
+  if(!team)return;
+  const desk=get('test'),heading=get('offer'),apply=get('apply'),watch=get('watch'),used=get('used');
+  const crop=setup=>[setup.ratio,setup.camera,setup.zoom,setup.anchor].join('/');
+  const scrub=get('scrub'),edge=get('edge');
+  let choice,last,preview,previous,first;
+  scrub.oninput=()=>seek(+scrub.value);
+  edge.onclick=()=>{if(first!==undefined)seek(first)};
+  function frame(canvas,scene,plan,index){
+    canvas.hidden=!plan;
+    if(!plan)return;
+    const {width,height}=plan;
+    const [x,y]=plan.moves[index];
+    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
+    const ctx=canvas.getContext('2d');
+    if(scene.readyState>=2&&!scene.seeking)ctx.drawImage(scene,x,y,width,height,0,0,width,height);
+    else ctx.clearRect(0,0,width,height);
+  }
+  function close(){
+    desk.hidden=true;
+    choice=last=preview=null;
+  }
+  function restore(){
+    used.hidden=true;
+    previous=null;
+  }
+  function set(options){
+    for(const key of ['ratio','zoom','anchor','camera'])get(key).value=String(options[key]);
+    stage();
+  }
+  inviteCamera(team,reply=>{
+    if(!reply.framing)return;
+    heading.textContent=reply.author;
+    get('reason').textContent=reply.body;
+    choice=reply.framing;
+    last=preview=null;
+    desk.hidden=false;
+    redraw();
+    heading.focus();
+    desk.scrollIntoView({block:'start'});
+  });
+  watch.onclick=()=>track('play').click();
+  get('close').onclick=()=>{
+    close();
+    team.querySelector('[data-line-apply]').focus();
+  };
+  apply.onclick=()=>{
+    if(!choice||!preview)return;
+    previous=settings(get);
+    set(choice);
+    close();
+    used.hidden=false;
+    get('undo').focus();
+  };
+  get('undo').onclick=()=>{
+    if(previous)set(previous);
+    restore();
+    get('camera').focus();
+  };
+  for(const key of ['ratio','zoom','camera','anchor'])get(key).addEventListener('change',restore);
+  return {
+    reset(){close();restore();},
+    draw({points,frame:index,scene,playing},data,plan){
+      if(!choice)return;
+      if(points!==last){
+        preview=compose(data,points,choice);
+        last=points;
+      }
+      const describe=p=>p?p.width+' × '+p.height+' · '+p.outside+' outside':'No usable position';
+      get('difference').textContent='Frame '+(data.first+index)+' · Yours '+describe(plan)+' · Proposal '+describe(preview)+
+        '. Counts cover marked positions only.';
+      scrub.max=String(data.frames-1);
+      scrub.value=String(index);
+      scrub.setAttribute('aria-valuetext','Frame '+(data.first+index));
+      first=[plan?.firstOutside,preview?.firstOutside].filter(Number.isInteger).sort((a,b)=>a-b)[0];
+      edge.hidden=first===undefined;
+      if(!edge.hidden)edge.textContent='First outside · f'+(data.first+first);
+      watch.disabled=scene.readyState<2&&!playing;
+      watch.textContent=playing?'Pause both':'Play together';
+      apply.disabled=!preview||crop(settings(get))===crop(choice);
+      frame(get('mine'),scene,plan,index);
+      frame(get('trial'),scene,preview,index);
+    }
+  };
 }

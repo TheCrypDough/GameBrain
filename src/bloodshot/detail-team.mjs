@@ -5,9 +5,10 @@ function requestTeam(panel,get,load){
   if(!form)return;
   const seats=[...form.querySelectorAll('[data-line-seat]')],send=get('send'),share=get('words'),status=get('sent');
   const terms=get('terms'),again=get('again');
-  const original=JSON.parse(terms.dataset.original),base=get('writing').textContent;
+  const original=terms&&JSON.parse(terms.dataset.original),base=get('writing')?.textContent;
   function review(){
     const chosen=seats.filter(el=>el.checked);
+    if(!share){send.disabled=!chosen.length;return;}
     share.disabled=!chosen.some(el=>el.hasAttribute('data-line-writer'));
     if(share.disabled)share.checked=false;
     get('lock').hidden=!share.checked;
@@ -19,15 +20,15 @@ function requestTeam(panel,get,load){
     get('basic').hidden=share.checked;
     get('writing').hidden=!share.checked;
   }
-  terms.oninput=review;
+  if(terms)terms.oninput=review;
   form.onchange=review;
   review();
   form.onsubmit=async event=>{
     event.preventDefault();
     if(send.disabled)return;
     const body=new URLSearchParams(new FormData(form));
-    body.set('brief',get(share.checked?'writing':'basic').textContent);
-    for(const el of [send,...seats,share,terms])el.disabled=true;
+    body.set('brief',get(share?.checked?'writing':'basic').textContent);
+    for(const el of [send,...seats,share,terms].filter(Boolean))el.disabled=true;
     status.textContent='Preparing the mission…';
     try{
       const response=await fetch(form.action,{method:'POST',redirect:'error',headers:{Accept:'application/json'},body});
@@ -44,8 +45,7 @@ function requestTeam(panel,get,load){
         again.onclick=()=>{
           again.hidden=true;
           form.elements.namedItem('id').value=data.nextId;
-          share.checked=false;terms.value='';
-          terms.disabled=false;
+          if(share){share.checked=false;terms.value='';terms.disabled=false;}
           for(const el of seats)el.disabled=false;
           review();
           seats[0].focus();
@@ -55,7 +55,7 @@ function requestTeam(panel,get,load){
     }catch(error){
       status.textContent=error instanceof TypeError||error instanceof SyntaxError?
         'Check your connection and look for the mission in Canvas before retrying.':error.message;
-      terms.disabled=false;
+      if(terms)terms.disabled=false;
       for(const el of seats)el.disabled=false;
       review();
     }
@@ -68,7 +68,7 @@ export function inviteWriters(desk,editor){
   const edit=key=>desk.querySelector('[data-dt-'+key+']');
   const names=['prompt','found','missed'],fields=names.map(edit);
   const test=get('test'),room=desk.querySelector('[data-dt]');
-  let stop,copy,pending,token=panel.dataset.token;
+  let stop,copy;
   const undo=[];
   function stopTest(){
     stop?.();
@@ -138,9 +138,27 @@ export function inviteWriters(desk,editor){
     get('alternative').hidden=!copy;
     for(const [i,span] of [...panel.querySelectorAll('[data-line-text]')].entries())span.textContent=copy?.[names[i]]??'';
   }
+  thread(panel,get,show,()=>{stopTest();copy=null;});
+}
+
+export function inviteCamera(panel,compare){
+  const get=k=>panel.querySelector('[data-line-'+k+']');
+  function show(replies,index){
+    const reply=replies[index];
+    for(const [i,button] of [...get('people').children].entries())button.setAttribute('aria-pressed',String(i===index));
+    get('who').textContent=reply.author;
+    get('via').textContent=reply.via??'';
+    get('message').textContent=reply.body;
+    get('alternative').hidden=!reply.framing;
+    get('apply').onclick=()=>compare(reply);
+  }
+  thread(panel,get,show,()=>{});
+}
+
+function thread(panel,get,show,clear){
+  let pending,token=panel.dataset.token;
   function render(post){
-    stopTest();
-    copy=null;
+    clear();
     token=post?.token;
     get('post').hidden=!post;
     get('original').textContent=post?.body??'';
@@ -163,7 +181,7 @@ export function inviteWriters(desk,editor){
     }));
     get('status').textContent=count?'':post?.mission?'No shared replies yet. Check the mission or return here after it finishes.':
       post?'This note is saved in Canvas.':'No discussion yet.';
-    if(count)show(replies,Math.max(0,replies.findIndex(row=>row.copy)));
+    if(count)show(replies,Math.max(0,replies.findIndex(row=>row.copy||row.framing)));
   }
   async function load(next){
     const turn=pending=Symbol();

@@ -1,5 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
+import {discussionFor} from '../story-lab/scene-discussion.mjs';
 import {readFraming} from './framing-spec.mjs';
 
 // One short verified source can support a family of alternate compositions.
@@ -71,6 +72,10 @@ export function cameraTakes(db,write,project,saveVersion,pinVersion,version){
 
   return {
     open,source,
+    discussion(p,id,token){
+      const {row}=source(p,id);
+      return discussionFor(db,p,'framing.'+id,row.version,token);
+    },
     list(p,ref){
       project(p);
       const filter=ref?' AND t.source_id=?':' AND t.version=(SELECT max(version) FROM reframe_take WHERE source_id=t.source_id)';

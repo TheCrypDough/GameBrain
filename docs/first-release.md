@@ -2510,6 +2510,12 @@ You can also open a saved version in **Playable details** and choose **Reframe t
 
 Open **Reframe a shot → Open a saved camera take**. The latest take for each source is listed. **Other takes and history** shows where each version started. Change an earlier take and use **Save new version** to try another approach. All its versions share the same source, even when the full original has since been unpinned. If you unpin the short camera source itself, pin that exact version again. Viewing and saving revisions work with local rendering turned off. Restore a stopped backup of the database and Library together.
 
+On a saved version, open **Camera crew → Ask the team**. The Film Director considers the reveal. The Cinematographer leaves room for movement. The Editor checks whether the move helps the cut. The Trailer and Shorts Producer tests a phone format. The Accessibility QA Specialist considers legibility and camera motion. A small source can limit the distinct crops available. Studio omits duplicate paths.
+
+The question contains measurements and a short menu for each role. Local structured replies pair one crop with a viewing test from that role’s menu. It leaves the actual footage, path, shot name and notes private. The default sends each selected specialist the shared measurements and their own choices. Use Canvas for a custom question or model choice. A custom response is a note. Approve the mission, or use automatic mode if you already selected it. Press **Check for replies** after it finishes.
+
+Choose a reply and **Compare on my shot** to play your framing beside the proposal at the same instant. Drag the slider to check a gesture or choose **First outside** to find the first marked point missing from either crop. Both views use the path currently on the page. The crew's comments concern the saved version. The outside count describes known points or pins beyond the crop. It cannot show whether an entire face or gesture fits. **Use framing** stages only the camera, format, placement and zoom. **Restore my framing** returns to your previous settings. Save a new take to keep a version. Earlier takes and their discussions stay together.
+
 The exact aspect ratio and even dimensions can trim a few pixels at the edges. A zoom crops further and reduces output resolution. For example, 1,280 × 720 can give a 396 × 704 vertical crop. Start with the resolution you need. Confirm the picture and sound rights before releasing a new cut.
 
 ##### Start with a pinned video

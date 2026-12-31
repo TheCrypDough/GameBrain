@@ -1,3 +1,4 @@
+import {cameraRoom,teamReplies} from './detail-team-page.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
 // The camera editor can reopen and save a correction without FFmpeg or
@@ -5,16 +6,24 @@ import {StudioError} from '../studio-fields.mjs';
 const link=(p,take)=>'/studio/projects/'+p+'/content/reframe/'+take.id;
 export const savedTake=(p,saved)=>({link:link(p,saved),version:saved.version});
 
-export async function serveCamera([,p,id,operation],{store,request,response,query,libraryFiles,bloodshotPreview,playableClip,formData,check,reply,render,page}){
+export async function serveCamera([,p,id,operation],{store,runner,request,response,query,libraryFiles,bloodshotPreview,playableClip,formData,check,reply,render,page}){
   const {reframes}=store.library;
   const project=store.project(p);
   response.setHeader('Cache-Control','private, no-store');
-  if(query.size||!libraryFiles)throw new StudioError('Open Reframe a shot from Content Studio.');
+  const token=query.get('discussion');
+  if(!libraryFiles||query.size&&(query.size!==1||!token||!id||request.method!=='GET'||operation==='edit'))
+    throw new StudioError('Open Reframe a shot from Content Studio.');
+  if(operation==='crew'){
+    if(request.method!=='GET')throw new StudioError('Open the camera crew to check replies.',405);
+    return reply(response,teamReplies(reframes,p,id,token,reframes.source(p,id)));
+  }
   if(!operation&&request.method==='GET'){
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'; media-src 'self' blob:");
     const shot=id?reframes.open(p,id):null;
-    return page(response,render({project,film:true,shot,takes:reframes.list(p,shot?.source_id),
+    if(token)reframes.discussion(p,id,token);
+    const cameraTeam=shot?.pinned?cameraRoom(store,runner,p,id,token):null;
+    return page(response,render({project,film:true,shot,cameraTeam,takes:reframes.list(p,shot?.source_id),
       start:!shot&&playableClip?store.library.videoSources(p):null,tracking:!!bloodshotPreview,canStart:!!playableClip}));
   }
   if(id&&operation==='edit'&&request.method==='GET'){

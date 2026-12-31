@@ -72,10 +72,10 @@ export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,bloo
   return reply(response,{...track,title:row.title,copy:row.copy,path:positions,span,movie:Buffer.concat(chunks).toString('base64')});
 }
 
-export function playablePage({project,active,list,room,cuts,start,tracking,canStart,film,framing,shot,takes},e){
+export function playablePage({project,active,list,room,cuts,start,tracking,canStart,film,framing,shot,takes,cameraTeam},e){
   const content='/studio/projects/'+e(project.id)+'/content',base=content+'/details';
   if(framing)return cameraPage(base,framing,e);
-  if(film)return takePage(content,shot,takes,start,tracking,canStart,e,clipStart);
+  if(film)return takePage(content,shot,takes,start,tracking,canStart,e,clipStart,cameraTeam?writingTeam(cameraTeam,e):'');
   if(start)return clipStart(content,start,tracking,e);
   function title(row){
     const inherited=row.from_version?' · from v'+row.from_version:'';

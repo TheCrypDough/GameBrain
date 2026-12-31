@@ -1,9 +1,28 @@
 import {pathPanel} from './detail-panel.mjs';
 import {formats,magnifications} from './reframe.mjs';
 
-export function cameraPanel(canRender=true){
+export function cameraPanel(canRender=true,crew=''){
   return `<section data-rf class="rf dt-follow">
     <div class="dt-top"><h2 tabindex="-1" data-dt-title>Compose the shot</h2></div>
+    ${crew}
+    ${crew?`<section class="rf-test" data-rf-test hidden>
+      <div class="dt-top"><h3 tabindex="-1" data-rf-offer></h3>
+        <button type="button" class="quiet" data-rf-close>Close comparison</button></div>
+      <p data-rf-reason></p>
+      <div class="rf-match">
+        <div><strong>My framing</strong><canvas role="img" aria-label="My framing" data-rf-mine></canvas></div>
+        <div><strong>Proposed framing</strong><canvas role="img" aria-label="Proposed framing" data-rf-trial></canvas></div>
+      </div>
+      <input type="range" min="0" step="1" aria-label="Compare framings at frame" data-rf-scrub>
+      <p data-rf-difference></p>
+      <div class="dt-thread">
+        <button type="button" class="quiet" data-rf-watch>Play together</button>
+        <button type="button" class="quiet" data-rf-edge hidden></button>
+        <button type="button" class="action" data-rf-apply>Use framing</button>
+      </div>
+    </section>
+    <div data-rf-used hidden><span role="status">Staged on this page. Save a new version to keep the change.</span>
+      <button type="button" class="quiet" data-rf-undo>Restore my framing</button></div>`:''}
     <div class="rf-setup">
       <label>Format<select data-rf-ratio>${Object.entries(formats).map(([key,[w,h,label]])=>
         `<option value="${key}">${label} · ${key==='scope'?'2.4:1':w+':'+h}</option>`).join('')}</select></label>
@@ -99,7 +118,7 @@ function versions(base,takes,e,active){
   </details>`;
 }
 
-export function takePage(content,shot,takes,start,tracking,canStart,e,begin){
+export function takePage(content,shot,takes,start,tracking,canStart,e,begin,crew){
   const base=content+'/reframe',shelf=versions(base,takes,e,shot);
   if(!shot){
     if(start)return begin(content,start,tracking,e,true,shelf);
@@ -114,7 +133,7 @@ export function takePage(content,shot,takes,start,tracking,canStart,e,begin){
     <p>Camera take · v${shot.version}${shot.from_version?' from v'+shot.from_version:''} · <a href="${asset}">Source clip</a></p>
     ${shelf}
     ${shot.pinned?`<p role="status" data-rf-loading>Opening the saved take…</p>
-      <div data-rf-session hidden>${cameraPanel(canStart)}</div>
+      <div data-rf-session hidden>${cameraPanel(canStart,crew)}</div>
       <script type="module" src="/bloodshot/camera-editor.mjs"></script>`:
       `<p>Pin this <a href="${asset}">exact version of the camera source</a> to the project to open the take again.</p>`}
   </article>`;
