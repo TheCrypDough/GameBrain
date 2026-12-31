@@ -66,6 +66,8 @@ import { storyLabContent } from './story-lab/page.mjs';
 import {finishReturn} from './figure/stage-finish-review.mjs';
 import {choicePath} from './production/choice-meeting.mjs';
 import {actingReturn} from './figure/stage-acting-review.mjs';
+import {recutPageBody} from './assembly/recut-page.mjs';
+import {recutPath} from './assembly/recut-store.mjs';
 import {joinReturn} from './joins/review.mjs';
 import {challengePath} from './manuscript/challenge.mjs';
 import {opinionPath} from './manuscript/opinion.mjs';
@@ -1975,6 +1977,10 @@ export function questionContext(base, post) {
   if(post.studio_work?.startsWith('detail.')){
     const token=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
     return `<a class="lc-reference" href="${base}/content/details/${e(post.studio_work.slice(7))}?discussion=${e(token)}#writing-team">Review playable choice · v${post.work_version}</a>`+discussionContext(base,post);
+  }
+  if(post.studio_work?.startsWith('recut.')){
+    const token=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
+    return `<a class="lc-reference" href="${e(base+recutPath(post.studio_work,token))}">Compare shot orders</a>`+discussionContext(base,post);
   }
   if(post.studio_work?.startsWith('join.')){
     const token=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
@@ -7421,6 +7427,10 @@ export function playableDetailPage(view){
 
 export function bloodshotPage(p,saved,plan,stamp,preview){
   return layout('Edit in Bloodshot',bloodshotContent(p,saved,plan,stamp,e,preview),'studio');
+}
+
+export function recutPage(p,id,model){
+  return layout('Try another order',recutPageBody(projectPath(p),id,model,e),'studio');
 }
 
 export function joinPage(p,id,model){

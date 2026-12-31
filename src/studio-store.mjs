@@ -1766,7 +1766,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         attachCamera(db, projectId, camera, { brief:id }, result.changes);
         attachReference(db, projectId, referenceSet, { brief:id }, result.changes);
         attachEdit(db, projectId, recordingEdit, { brief:id }, result.changes);
-        attachStudioWork(db,projectId,studioWork,{brief:id,storyLab,firstReaders,chapterReels},result.changes);
+        attachStudioWork(db,projectId,studioWork,{brief:id,storyLab,firstReaders,chapterReels,content},result.changes);
         canvas.attach(projectId, id, binding, result.changes, filmOutcome);
         if (crewDirection) {
           if (teamCheck || directionMission || comparisonOption || viewerNote || choiceResponse) {

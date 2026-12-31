@@ -121,6 +121,7 @@ function featured(path,{active:cut,shots},{library,preview},e){
       <div class="cs-actions">
         <a class="action" href="${editor}">${cut.total?'Open cut':'Add a shot'} →</a>
         ${ready?`<a class="quiet" data-cs-edit href="${target}">Edit in Bloodshot</a>`:''}
+        ${ready&&cut.total>=2?`<a class="quiet" data-cs-recut href="${editor}/recut">Try another order</a>`:''}
       </div>
       ${controls?`<div class="cs-options" data-cs-options>
         <p class="cs-kicker">At this moment</p>

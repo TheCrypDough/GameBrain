@@ -16,6 +16,10 @@ export function askEditors({room,find,model,preview}){
     const author=post.replies.filter(row=>row.pick?.key===pick.key).map(r=>r.author).join(', ');
     button.onclick=()=>preview(item,pick,author);
   }
+  sendQuestions(form,find,draft,access,id=>'?rehearsal='+item.id+'&discussion=mission.'+id+'#editorial-team');
+}
+
+export function sendQuestions(form,find,draft,access,back){
   if(!form)return;
   const seats=[...form.querySelectorAll('[data-jt-seat]')],send=find('send'),share=find('share'),status=find('sent');
   const load=()=>share?.checked?draft.direction:draft.question;
@@ -40,7 +44,7 @@ export function askEditors({room,find,model,preview}){
       const project=form.getAttribute('action').split('/canvas')[0];
       const mission=point(access.auto?'Open mission ↗':'Review and approve ↗',project+'/missions/'+data.id);
       mission.target='_blank';mission.rel='noopener';
-      const check=point('Check for replies','?rehearsal='+item.id+'&discussion=mission.'+data.id+'#editorial-team');
+      const check=point('Check for replies',back(data.id));
       status.replaceChildren(document.createTextNode(access.auto?'Mission started. ':'Mission drafted. '),mission,check);
     }catch(error){
       status.textContent=error instanceof TypeError||error instanceof SyntaxError?

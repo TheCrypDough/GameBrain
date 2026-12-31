@@ -233,7 +233,7 @@ export function createContentStore(db, write, project, storyboards, library, can
   // Start a revision from the exact movie that prompted the note. The
   // creator may have changed or re-rendered its editable timeline since.
   function sourceFrameRate(projectId, id) {
-    const returned=db.prepare("SELECT settings ->> '$.rate' AS rate FROM cut_trim WHERE cut=? AND json_type(settings,'$.bloodshot')='array'").get(id);
+    const returned=db.prepare("SELECT settings ->> '$.rate' AS rate FROM cut_trim WHERE cut=? AND (json_type(settings,'$.bloodshot')='array' OR json_type(settings,'$.sequence')='object')").get(id);
     if(returned&&[24,30].includes(returned.rate))return returned.rate;
     const origin = db.prepare(`SELECT w.revision_id FROM film_feedback_edit f
       JOIN workbench_finding w ON w.id = f.finding_id WHERE f.cut_id = ?

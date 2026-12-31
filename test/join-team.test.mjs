@@ -36,7 +36,9 @@ async function rehearsal(t,{movie=false,live}={}){
   const roleBackend=live?createOllamaBackend({model:live}):{provider:'ollama',model:'fixture',
     async installedDigest(){return '3'.repeat(64)},
     async complete({format}){
-      const {timing,check}=format.properties;
+      const {timing,check,order}=format.properties;
+      if(order)return {complete:true,message:{role:'assistant',content:JSON.stringify({
+        order:order.enum.includes('open')?'open':'keep',check:check.enum[0],reason:'An earlier look could build anticipation.'})}};
       return {complete:true,message:{role:'assistant',content:JSON.stringify({timing:timing.enum.includes('later')?'later':'saved',check:check.enum[0],reason:'A little space could make the next action clearer.'})}};
     }};
   const watched={...roleBackend,async complete(args){
@@ -292,4 +294,147 @@ test('Bloodshot projects carry only the selected shared timing, pinned footage a
   assert.equal(c.list(p).length,1);
   c.moveClip(p,id,c.details(p,id).clips[1].id,'up');
   assert.equal((await send(pack,fields)).status,409);
+});
+
+
+test('a sequence rehearsal keeps original shot identities, clip lengths and the last playable moment',async t=>{
+  const {store,p,id,other}=await rehearsal(t);
+  const {content}=store,tools=content.joins.recut;
+  const base=tools.open(p,id),{subject}=base;
+  assert.equal(base.focus,1);
+  assert.deepEqual(base.menu.map(m=>m.order),[[0,1,2],[1,0,2],[0,2,1]]);
+  const guard=tools.open(p,id,{aim:'control'});
+  assert.deepEqual(guard.menu.map(m=>m.order),[[0,1,2],[1,0,2]]);
+  const draft=studioWorkReview(store,p,guard.subject);
+  assert.equal(draft.crew.length,6);
+  assert.doesNotMatch(JSON.stringify(draft),privateText);
+  assert.throws(()=>studioWorkReview(store,other,guard.subject));
+  for(const patch of [{aim:'prototype'},{shot:'0'},{shot:'4'},{subject:subject+'x'},{subject:subject.replace(id,uuid())}])
+    assert.throws(()=>tools.open(p,id,patch));
+  const request={title:'Show the reaction',request:uuid(),choice:'open',subject:guard.subject,tracks:'omit'};
+  for(const patch of [{choice:'payoff'},{choice:'keep'},{tracks:'keep'},{discussion:'mission.'+uuid()}])
+    assert.throws(()=>tools.save(p,id,{...request,...patch}));
+  assert.equal(content.list(p).length,1);
+  const brief=store.postBrief(p,{id:uuid(),brief:'A question <script>before the door</script>'},undefined,undefined,{studioWork:guard.subject});
+  const token='brief.'+brief;
+  const post=tools.open(p,id,{subject:guard.subject,token}).post;
+  assert.equal(post.token,token);
+  assert.throws(()=>tools.save(p,id,{...request,subject,discussion:token}));
+  const alt=tools.save(p,id,request);
+  const saved=content.details(p,alt);
+  assert.deepEqual(saved.clips.map(c=>[c.start_ms,c.end_ms]),[[1000,2000],[0,1000],[0,1000]]);
+  assert.equal(saved.sourceFrameRate,guard.rate);
+  assert.deepEqual(saved.trims.parent.settings.sequence.order,[1,0,2]);
+  assert.equal(content.details(p,id).trims.children[0].id,alt);
+  assert.throws(()=>tools.save(other,id,request));
+  assert.throws(()=>tools.save(p,id,{...request,title:'Different'}));
+  const clip=content.details(p,id).clips[0];
+  content.moveClip(p,id,clip.id,'down');
+  assert.equal(tools.save(p,id,request),alt);
+  assert.throws(()=>tools.save(p,id,{...request,request:uuid()}),/earlier cut/);
+  assert.throws(()=>studioWorkReview(store,p,guard.subject),/earlier cut/);
+  assert.equal(tools.open(p,id,{subject:guard.subject,token}).historical,true);
+  assert.equal(content.list(p).length,2);
+});
+
+test('the editing team chooses whole orders without receiving any media or file names',{timeout:230000},async t=>{
+  const live=process.env.GAMEBRAIN_TEST_RECUT_OPENBOT;
+  const {store,p,id,scope,accept,runner,packets}=await rehearsal(t,{live});
+  const tools=store.content.joins.recut;
+  const {subject}=tools.open(p,id,{aim:'control'});
+  const work=studioWorkReview(store,p,subject);
+  const turn=store.missions.draftCanvasQuestion(p,{kind:'direct',scopeId:scope,requestId:uuid(),roleIds:work.crew,
+    studioWork:work.subject,reviewDraft:work,question:work.question},(task,input)=>runner.validateTask(task,input));
+  await accept(turn,work.crew.length);
+  const token='mission.'+turn;
+  const {post}=tools.open(p,id,{subject,token});
+  assert.equal(post.replies.length,6);
+  assert.ok(packets.length>=6);
+  for(const packet of packets){
+    assert.doesNotMatch(packet,privateText);
+    assert.equal(Object.values(work.parts.asks).filter(a=>packet.includes(a)).length,1);
+  }
+  for(const r of post.replies){
+    assert.ok(r.pick?.check,r.body);
+    assert.ok(['open','keep'].includes(r.pick.key));
+    if(live)console.log(r.author+' · '+r.pick.name+' · '+r.pick.reason);
+  }
+  assert.equal(store.content.list(p).length,1);
+});
+
+
+test('try an editing team order on a phone, follow a repeated image and save a new cut',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:65000},async t=>{
+  const {id,root,url,origin,accessKey,accept,store,p,packets,send,other}=await rehearsal(t,{movie:true});
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+  page.setDefaultTimeout(8500);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(new URL(r.url()).origin!==origin)errors.push('Unexpected request');});
+  const ui=k=>page.locator('[data-rc-'+k+']'),j=k=>page.locator('[data-jt-'+k+']');
+  const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const path=url.replace('/joins','/recut');
+  assert.equal((await send(path.replace(p,other))).status,404);
+  assert.equal((await send(path+'?shot=1&shot=2')).status,400);
+  assert.equal((await send(path+'?shot=1&order=2')).status,400);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+root+'/content?cut='+id);
+  await page.locator('[data-cs-recut]').tap();
+  await ui('aim').selectOption('control');
+  await ui('remake').tap();
+  await page.waitForURL(u=>u.searchParams.get('aim')==='control');
+  assert.ok(await ui('shot').locator('option').last().isDisabled());
+  await fit();
+  await j('ask').locator('summary').first().tap();
+  assert.equal(await j('seat').count(),6);
+  await j('send').tap();
+  const nav=j('sent').locator('a').first();
+  await nav.waitFor();
+  const mission=(await nav.getAttribute('href')).split('/').at(-1);
+  assert.equal(packets.length,0);
+  await accept(mission,6);
+  await j('sent').locator('a').last().tap();
+  await ui('try').first().tap();
+  assert.equal(await ui('response').count(),6);
+  assert.match(await ui('credit').textContent(),/Film Director/);
+  const shots=page.locator('[data-cs-shot]'),seek=page.locator('[data-cs-seek]');
+  assert.deepEqual(await shots.allTextContents(),['2','1','3']);
+  const at=async ms=>seek.evaluate((s,ms)=>{s.value=String(ms);s.dispatchEvent(new Event('input'));},ms);
+  await at(1250);
+  await ui('follow').check();
+  await ui('a').tap();
+  assert.equal(await seek.inputValue(),'250');
+  assert.ok(await ui('create').isHidden());
+  await ui('b').tap();
+  assert.equal(await seek.inputValue(),'1250');
+  await shots.last().tap();
+  await ui('a').tap();
+  assert.equal(await seek.inputValue(),'2000');
+  await ui('follow').uncheck();
+  await at(728);
+  await ui('b').tap();
+  assert.equal(await seek.inputValue(),'728');
+  await page.waitForFunction(()=>{
+    const v=document.querySelector('[data-cs-film]');
+    return v.readyState>=2&&!v.seeking&&Math.abs(v.currentTime-1.728)<.05;
+  });
+  await ui('title').fill('With the reaction first');
+  for(const width of [1280,320]){await page.setViewportSize({width,height:860});await fit();}
+  assert.equal(store.content.list(p).length,1);
+  await ui('create').tap();
+  await page.waitForURL(u=>u.hash==='#current-cut');
+  const next=new URL(page.url()).searchParams.get('cut');
+  assert.notEqual(next,id);
+  const saved=store.content.details(p,next);
+  assert.equal(saved.trims.parent.settings.sequence.discussion,'mission.'+mission);
+  assert.equal(saved.cut.title,'With the reaction first');
+  assert.deepEqual(saved.clips.map(c=>c.start_ms),[1000,0,0]);
+  await page.goto(origin+root+'/content/cuts/'+next);
+  await ui('history').locator('summary').tap();
+  await ui('history').getByRole('link',{name:'Review shot order'}).tap();
+  await ui('response').first().waitFor();
+  assert.equal(store.content.list(p).length,2);
+  assert.deepEqual(errors,[]);
 });

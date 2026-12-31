@@ -41,7 +41,7 @@ export function invite(model,e){
   </details>`;
 }
 
-function ask(project,{draft,access},e){
+export function ask(project,{draft,access},e){
   const link=project+'/canvas?studioWork='+draft.subject;
   return `<details class="jt-ask" data-jt-ask>
     <summary>Ask the editing team</summary>
