@@ -63,7 +63,7 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
   const saving=mode==='save';
   const fields=crew?await formData(request,1024,['stamp','rate','rehearsal','discussion','choice']):
     mode?await formData(request,224*1024,['stamp','project',...(saving?['request','review','title','tracks']:[])]):
-    await formData(request,32*1024,['stamp','rate'],['audio','captions','first','until','cues','cueAt','mark','follow','keep','frameA','frameB','gradeFrame','light','warmth','gradeVersion','treatment','pinTrial','trialTitle']);
+    await formData(request,32*1024,['stamp','rate'],['audio','captions','first','until','cues','cueAt','balance','mixPack','mark','follow','keep','frameA','frameB','gradeFrame','light','warmth','gradeVersion','treatment','pinTrial','trialTitle']);
   const assertCurrent=()=>{
     check();
     const state=read();

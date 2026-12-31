@@ -15,7 +15,7 @@ export function previewPanel(frames,fps,sound=false){
     </div>
     <button type="button" class="quiet" data-watch-center>Center on playhead</button>
     <p data-watch-window></p>
-    <label class="bs-listen"><input type="checkbox" data-watch-cues>Find sound cues in this preview</label>
+    <label class="bs-listen"><input type="checkbox" data-watch-cues>Find sound cues in this preview and compare levels</label>
     <button type="button" class="action" data-watch-render>Render preview</button>
     <button type="button" class="quiet" data-watch-cancel hidden>Cancel render</button>
     <p role="status" data-watch-status></p>
@@ -24,6 +24,28 @@ export function previewPanel(frames,fps,sound=false){
         <video data-watch-video controls playsinline preload="auto" aria-label="Bloodshot review movie"></video>
         <a data-watch-download>Save preview MP4</a>
         <p data-watch-analysis></p>
+        <section data-watch-levels hidden aria-label="Compare the sound">
+          <div class="bs-sound-row" data-watch-ab hidden>
+            <button type="button" class="quiet" data-watch-original>A · Original</button>
+            <button type="button" class="quiet" data-watch-variation>B · New mix</button>
+          </div>
+          <div data-watch-readout aria-live="polite"></div>
+          <details data-watch-mixer>
+            <summary>Balance the mix</summary>
+            <p>LUFS describes average loudness here. A true peak near 0 dBTP leaves little room. Check both by ear at the same device volume.</p>
+            <div data-watch-faders></div>
+            <div class="bs-sound-row">
+              <button class="action" type="button" data-watch-try-levels>Render mix B</button>
+              <button class="quiet" type="button" data-watch-defaults>Reset to A</button>
+              <button class="quiet" type="button" data-watch-stop-levels hidden>Cancel mix</button>
+            </div>
+            <p data-watch-level-status role="status"></p>
+            <div data-watch-project hidden>
+              <p>Download the full editable cut with B’s levels across every scene. Includes original files and unused footage. Check the rest of the film before sharing.</p>
+              <button type="button" class="quiet" data-watch-save-b>Download mix B project</button>
+            </div>
+          </details>
+        </section>
       </div>
       <section data-watch-map hidden aria-label="Time a sound cue">
         <div class="bs-sound-head"><strong>Sound cues</strong><span data-watch-time></span></div>
@@ -57,7 +79,7 @@ export function previewPanel(frames,fps,sound=false){
         </div>
         <div role="status" data-watch-pack-note></div>
         <p>Includes the private MP4, mix and timing for Bloodshot, Blender, Godot, Unreal and Unity.</p>
-        <p>Save before changing the mix or range. The JSON holds levels and markers in frames. The MP4 and project stay unchanged.</p>
+        <p>Markers follow you between A and B. Save them before changing the range or source tracks.</p>
       </section>
     </div>
     <div data-watch-place hidden>

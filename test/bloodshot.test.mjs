@@ -466,7 +466,7 @@ test('native preview validates an exact MP4 and plays only the selected cut rang
     assert.doesNotMatch(await link.getAttribute('href'),/-q-/);
     assert.ok(await inspect('review').isHidden());
     await page.locator('input[name=audio]').check();
-    await page.locator('[data-watch] summary').tap();
+    await page.locator('[data-watch] > summary').tap();
     await ui('length').selectOption('3');
     await ui('center').tap();
     assert.equal(await ui('first').inputValue(),'12');
@@ -1634,3 +1634,87 @@ test('a creator compares a cut, selects the area, and opens a question with only
   assert.deepEqual(await readdir(scratchRoot),[]);
   assert.deepEqual(errors,[]);
 });
+
+test('source balance changes reach the encoded preview, its choice and a separate editable project',
+  {skip:!previewSettings.executable||!ff||!chrome,timeout:90000},async t=>{
+    const {route,send,offer,origin,accessKey,p,store,scratchRoot}=await cut(t,previewSettings.executable);
+    const fields={...await offer(),audio:'include'};
+    for(const balance of ['voice=+2','effects=-19','location=7','voice=5,voice=6','voice=01','voice=0','file=2','voice=1,']){
+      assert.equal((await send(route,{...fields,balance,mixPack:'export'})).status,400);
+    }
+    const adjust={...fields,balance:'voice=-6,location=-6'};
+    assert.equal((await send(route,adjust)).status,400);
+    assert.equal((await send(route,{...adjust,mixPack:'export',cues:'find'})).status,400);
+    assert.equal((await send(route,{...fields,balance:'effects=-2',cues:'find',first:'12',until:'84'})).status,400);
+    const app=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>app.close());
+    const page=await app.newPage({viewport:{width:320,height:800},hasTouch:true,isMobile:true});
+    page.setDefaultTimeout(20000);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(origin+route+'?rate=24');
+    await page.locator('[data-watch] > summary').tap();
+    const q=k=>page.locator('[data-watch-'+k+']');
+    const d=k=>q('workshop').locator('[data-dt-'+k+']');
+    await q('mix').check();
+    await q('first').fill('12');
+    await q('length').selectOption('3');
+    await q('cues').check();
+    await q('render').tap();
+    await q('map').waitFor();
+    const meter=async()=>[...(await q('readout').innerText()).matchAll(/(-?\d+\.\d+) LUFS · (-?\d+\.\d+) dBTP/gu)]
+      .map(([,i,tp])=>[+i,+tp]);
+    const [a]=await meter();
+    assert.ok(a,await q('readout').innerText());
+    await q('scrub').evaluate(s=>{s.value=36;s.dispatchEvent(new Event('input'));});
+    await q('add').tap();
+    await q('mixer').locator('summary').tap();
+    const faders=q('faders').locator('input');
+    assert.equal(await faders.count(),2);
+    for(const el of await faders.all())await el.evaluate(input=>{input.value=-6;input.dispatchEvent(new Event('input'));});
+    await q('try-levels').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-watch-stop-levels]').hidden);
+    assert.ok(await q('ab').isVisible(),await q('level-status').innerText());
+    const [,b]=await meter();
+    assert.ok(a.every((v,i)=>Math.abs(v-b[i]-6)<.65),JSON.stringify({a,b}));
+    assert.equal(await q('marks').locator('button').count(),1);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const position=async()=>{
+      await page.waitForFunction(()=>{const v=document.querySelector('[data-watch-video]');return v.readyState>=2&&!v.seeking;});
+      assert.match(await q('time').innerText(),/^f48/u);
+    };
+    await position();
+    const url=await q('video').getAttribute('src');
+    await q('original').tap();
+    await position();
+    assert.notEqual(await q('video').getAttribute('src'),url);
+    assert.ok(await q('project').isHidden());
+    await q('variation').tap();
+    await position();
+    assert.equal(await q('download').getAttribute('href'),url);
+    const [download]=await Promise.all([page.waitForEvent('download'),q('download').tap()]);
+    assert.match(download.suggestedFilename(),/mix-b\.mp4$/u);
+    const [archive]=await Promise.all([page.waitForEvent('download'),q('save-b').tap()]);
+    assert.match(archive.suggestedFilename(),/mix-b\.zip$/u);
+    const files=unzipSync(await readFile(await archive.path()));
+    const project=JSON.parse(Buffer.from(files['cut.json']));
+    const baseline=unzipSync(new Uint8Array(await (await send(route,fields)).arrayBuffer()));
+    const original=JSON.parse(Buffer.from(baseline['cut.json']));
+    for(const clip of original.clips)if(['narration','shot01','shot03'].includes(clip.id))clip.gain_db=+((clip.gain_db??0)-6).toFixed(3);
+    assert.deepEqual(project,original);
+    assert.match(Buffer.from(files['Read me.md']).toString(),/Mix B/u);
+    await q('action').tap();
+    await page.waitForFunction(()=>!document.querySelector('[data-watch-create]').disabled);
+    await q('create').tap();
+    await d('keep').tap();
+    await d('link').waitFor();
+    const id=(await d('link').getAttribute('href')).split('/').at(-1);
+    const saved=store.library.playable.source(p,id);
+    assert.equal(saved.row.origin.balance,'location=-6,voice=-6');
+    assert.equal(saved.track.digest,hash(await readFile(await download.path())));
+    await q('first').fill('25');
+    assert.ok(await q('levels').isHidden());
+    assert.deepEqual(await readdir(scratchRoot),[]);
+    assert.deepEqual(errors,[]);
+  });

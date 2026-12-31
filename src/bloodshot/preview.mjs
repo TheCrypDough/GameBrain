@@ -10,6 +10,7 @@ import {mkdir,mkdtemp,rm,statfs,writeFile} from 'node:fs/promises';
 import {delimiter,isAbsolute,join} from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import {regularFile} from '../studio-files.mjs';
+import {encodedLevels} from './balance.mjs';
 import {soundEnvelope} from './sound-envelope.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {previewHost,wslJob} from './host.mjs';
@@ -64,12 +65,12 @@ function environment(dir){
 }
 
 export {execute as runPreviewCommand};
-function execute(host,cwd,args,signal,limit){
+function execute(host,cwd,args,signal,limit,report=false){
   signal.throwIfAborted();
   return new Promise((resolve,reject)=>{
     const job=host.wsl?wslJob(host,cwd,args,limit):{file:host.executable,args,env:environment(cwd)};
     const child=spawn(job.file,job.args,{cwd,env:job.env,windowsHide:true,detached:process.platform!=='win32',
-      stdio:[host.wsl?'pipe':'ignore','pipe','ignore']});
+      stdio:[host.wsl?'pipe':'ignore',report?'ignore':'pipe',report?'pipe':'ignore']});
     child.stdin?.on('error',()=>{});
     const data=[];
     let size=0,stopped=false,grace;
@@ -87,7 +88,7 @@ function execute(host,cwd,args,signal,limit){
     };
     const timeout=setTimeout(stop,limit);
     signal.addEventListener('abort',stop,{once:true});
-    child.stdout.on('data',chunk=>{
+    (report?child.stderr:child.stdout).on('data',chunk=>{
       size+=chunk.length;
       if(size>(args[0]==='track'||args[1]==='audio-keys'?262144:65536))stop();
       else data.push(chunk);
@@ -196,7 +197,7 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
               }});
             current();
           }else{
-            let proof,action,envelope;
+            let proof,action,envelope,mix;
             if(range.correction){
               if(fields.treatment==='full'){
                 await fullTreatment({dir,ffmpeg,env:environment(dir),size:project.size,range,signal});
@@ -212,6 +213,11 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
             if(!reading){
               envelope=fields.cues?await soundEnvelope(command,range,receipt.audio):null;
               current();
+              if(envelope&&receipt.audio&&!fields.keep){
+                const levels=await encodedLevels(args=>execute({executable:ffmpeg},dir,args,signal,20000,true));
+                current();
+                mix=JSON.stringify({groups:kit.groups??[],levels});
+              }
               if(envelope&&review){
                 ({action,saved:reading}=await review({handle,range,project,current,bytes:receipt.bytes,envelope}));
                 current();
@@ -221,6 +227,7 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
               response.writeHead(200,{'Cache-Control':'private, no-store','Content-Type':'video/mp4',
                 ...(action?{'X-GameBrain-Action':action}:{}),
                 ...(proof?{'X-GameBrain-Review':proof}:{}),
+                ...(mix?{'X-GameBrain-Mix':mix}:{}),
                 ...(envelope?{'X-GameBrain-Envelope':envelope}:{}),
                 'Content-Disposition':trial?'inline; filename="light-preview.mp4"':'inline; filename="bloodshot-preview.mp4"'});
               // Send the final HTTP chunk only after cleanup. A browser can
