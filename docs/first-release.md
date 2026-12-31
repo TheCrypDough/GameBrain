@@ -2505,6 +2505,14 @@ The right picture and B sample show the trial. The new brightness is a local est
 
 **Save .cube** downloads a 33-point RGB color table for the active trial. Apply it to the intended shot in a compatible editor using display RGB. It uses Look Studio's transform. The saved cut, its other uses of that take, media and editable project package stay unchanged.
 
+##### Review the light in motion
+
+With a correction visible, choose **Review in motion**. Check just the shot containing B or watch the surrounding edit for up to 3, 6, 12 or 30 seconds. The displayed frame numbers include both ends. Only the portion of B's shot inside the preview receives the grade. If A and B are in the same shot, the movie grades that placement, including A if it falls within the range. Other uses of the source remain ungraded.
+
+Choose whether to include separate sound tracks. Source sound travels with the picture. Captions stay separate. **Render preview** runs Bloodshot locally. Studio applies the display RGB preset through FFmpeg, recompresses the picture and copies the rendered audio packets. Check the result in motion. A decoded MP4 can differ slightly from the still.
+
+**Jump to B** pauses at the chosen moment. **Render original** requests the same range and sound once more. Switch between versions at the paused time without rendering again. **Save adjusted MP4** downloads the correction even while viewing the original. Changing the range or mix, closing the review or leaving the page discards the movies. **Back to frames** keeps the light settings for more adjustments.
+
 ##### Inspect picture and sound
 
 With the preview renderer enabled, open **Ask about this frame** and choose **Inspect picture and sound**. A local one-second render uses the saved edit and the Bloodshot mix you selected. At either end of a short movie, the window shifts or shortens to fit. Captions and Studio-only overlays stay separate. Enlarge any picture, listen to the clip or save a PNG of up to five consecutive frames on the project clock. Changing the mix or choosing **Use current frame** clears the result.

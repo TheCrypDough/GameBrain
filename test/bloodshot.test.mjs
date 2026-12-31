@@ -10,6 +10,7 @@ import {promisify} from 'node:util';
 import {specialistConsultant} from '../src/specialist-roster.mjs';
 import {colorCube} from '../src/look/grade.mjs';
 import {shotLook} from '../src/bloodshot/shot-color.mjs';
+import {inspectMedia} from '../src/inspect-media.mjs';
 import {previewHost} from '../src/bloodshot/host.mjs';
 import {createBloodshotPreview,previewFrames} from '../src/bloodshot/preview.mjs';
 import {openZip,previewSettings} from './fixtures/bloodshot.mjs';
@@ -740,6 +741,114 @@ test('a frame comparison uses matching bounded regions and rejects mixed preview
     for(const bad of [{rect:[0,0,1,1]},{name:'foreign'},{ref_luma:-1},{mae:NaN},{ren_mean:[256,0,0]}])
       assert.throws(()=>parse({...report,patches:report.patches.with(3,{...report.patches[3],...bad})}),{status:409});
   }
+});
+
+test('a color trial affects only the returning placement and preserves the Bloodshot mix',
+  {skip:!previewSettings.executable||!ff,timeout:90000},async t=>{
+  const {send,route,offer,dir,scratchRoot}=await cut(t,previewSettings.executable);
+  const shape={...await offer(),first:'23',until:'151',audio:'include'};
+  const adjust={...shape,gradeFrame:'124',light:'-25',warmth:'0'};
+  assert.equal((await send(route,adjust,false)).status,401);
+  assert.equal((await send(route,{...adjust,stamp:'old'})).status,409);
+  for(const body of [{...await offer(),warmth:'3'},{...adjust,captions:'include'},{...adjust,gradeFrame:'151'}])
+    assert.equal((await send(route,body)).status,400);
+  const bytes=async(file,args)=>(await run('ffmpeg',['-v','error','-nostdin','-i',file,...args,'pipe:1'],
+    {encoding:'buffer',maxBuffer:500000})).stdout;
+  async function render(fields,name){
+    const response=await send(route,fields);
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('cache-control'),/no-store/);
+    assert.equal(response.headers.get('content-type'),'video/mp4');
+    const file=join(dir,name);
+    await writeFile(file,Buffer.from(await response.arrayBuffer()));
+    const audio=await bytes(file,['-map','0:a:0','-c:a','copy','-f','adts']);
+    const video=await bytes(file,['-map','0:v:0','-vf','scale=24:16:flags=area','-pix_fmt','rgb24','-f','rawvideo']);
+    const {streams}=await inspectMedia(file);
+    return {audio,video,sound:streams.find(s=>s.type==='audio')};
+  }
+  const base=await render(shape,'original.mp4'),trial=await render(adjust,'adjusted.mp4');
+  assert.ok(base.audio.length>1000);
+  assert.equal(hash(trial.audio),hash(base.audio));
+  assert.equal(trial.sound.durationSeconds,base.sound.durationSeconds);
+  assert.equal(trial.sound.startSeconds,base.sound.startSeconds);
+  const stride=24*16*3;
+  for(const v of [base.video,trial.video])assert.equal(v.length,stride*128);
+  for(let n=23;n<151;n++){
+    let difference=0;
+    for(let p=(n-23)*stride;p<(n-22)*stride;p++)difference+=Math.abs(base.video[p]-trial.video[p]);
+    difference/=stride;
+    assert.ok(n<120?difference<5:difference>12,'f'+n+' mean change '+difference);
+  }
+  assert.deepEqual(await readdir(scratchRoot),[]);
+});
+
+test('review the light in motion, switch at B, save the trial and release both movies',
+  {skip:!previewSettings.executable||!ff||!chrome,timeout:90000},async t=>{
+  const {route,origin,accessKey,scratchRoot}=await cut(t,previewSettings.executable);
+  const app=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:320,height:812},hasTouch:true,isMobile:true});
+  page.setDefaultTimeout(25000);
+  const posts=[],errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+route+'?rate=24');
+  page.on('request',r=>{
+    if(r.method()==='POST')posts.push(Object.fromEntries(new URLSearchParams(r.postData())));
+    if(!r.url().startsWith(origin+'/')&&!r.url().startsWith('blob:'))errors.push('offsite');
+  });
+  const desk=page.locator('[data-pair]'),q=k=>desk.locator('[data-pair-'+k+']');
+  await desk.locator('summary').first().tap();
+  await q('b').fill('85');
+  await q('run').tap();
+  await q('subject').tap();
+  assert.ok(await q('motion').isDisabled());
+  await q('light').fill('-15');
+  await q('warmth').fill('5');
+  await q('motion').tap();
+  assert.ok(await q('mix').isChecked());
+  await q('length').selectOption('shot');
+  assert.match(await q('timing').innerText(),/Watch f48–119 .*shot 2 at f48–119/);
+  await q('length').selectOption('3');
+  assert.match(await q('timing').innerText(),/Watch f49–120 .*shot 2 at f49–119/);
+  await q('mix').uncheck();
+  await q('render').tap();
+  await q('unchanged').waitFor();
+  assert.deepEqual(posts[1],{stamp:posts[0].stamp,rate:'24',first:'49',until:'121',gradeFrame:'85',light:'-15',warmth:'5'});
+  assert.ok(await q('reel').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  const trial=await q('download').getAttribute('href');
+  assert.match(trial,/^blob:/);
+  await q('jump').tap();
+  const checkFrame=()=>page.waitForFunction(()=>{
+    const v=document.querySelector('[data-pair-movie]');
+    return !v.seeking&&v.readyState>=2&&v.paused&&Math.abs(v.currentTime-1.5)<.01;
+  });
+  await checkFrame();
+  await q('unchanged').tap();
+  await q('flip').waitFor();
+  await checkFrame();
+  assert.equal(await q('edition').innerText(),'Original');
+  assert.deepEqual(posts[2],{stamp:posts[0].stamp,rate:'24',first:'49',until:'121'});
+  const base=await q('movie').getAttribute('src');
+  assert.ok(base&&trial!==base);
+  assert.equal(await q('download').getAttribute('href'),trial);
+  const [file]=await Promise.all([page.waitForEvent('download'),q('download').tap()]);
+  assert.equal(file.suggestedFilename(),'shot-2_f49-f120_light-15_warmth5.mp4');
+  assert.ok((await readFile(await file.path())).length>512);
+  await file.delete();
+  await q('flip').tap();
+  await checkFrame();
+  assert.equal(await q('movie').getAttribute('src'),trial);
+  assert.equal(posts.length,3);
+  await q('mix').check();
+  assert.ok(await q('player').isHidden());
+  assert.equal(await q('movie').getAttribute('src'),null);
+  assert.equal(await q('download').getAttribute('href'),null);
+  await page.keyboard.press('Escape');
+  assert.ok(await q('reel').isHidden());
+  assert.equal(await q('light').inputValue(),'-15');
+  assert.deepEqual(await readdir(scratchRoot),[]);
+  assert.deepEqual(errors,[]);
 });
 
 test('the host measures both sides of a saved cut without sending filenames or a clip',
