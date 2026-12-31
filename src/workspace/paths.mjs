@@ -167,6 +167,7 @@ const topics=[
 ];
 export function firstPass(kind,brief){
   const shot=shotIntent(positivePitch(brief));
+  if(shot==='printmark')return take('Play the print','@fashion-and-costume-designer printmark @playability-specialist','Check the moving print, touch the design and let the same shot pass.');
   if(shot==='capturemove')return take('Capture a performance','@movement-director capturemove @gameplay-animator','Compare the signal in the recording, on the film actor and above the waist after the player moves.');
   if(shot==='clue')return take('Play a filmed clue','@gameplay-designer clue @playability-specialist','Tap the clue and let it pass. Can you tell why the two outcomes differ?');
   if(shot==='cut')return take('Try another order','@film-director cut @continuity-editor','Keep the same trims. Lead with a different shot and check whether the audience still understands the last action.');

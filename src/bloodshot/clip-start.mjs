@@ -195,7 +195,7 @@ function restore(){
 }
 function stagedNotice(){
   const wording=staged.offer.querySelector('[data-qs-words]')?.checked?' Your lines are included.':'';
-  get('staged').textContent=(film?'Framing will open in the camera editor.':'Check the action window in the editor.')+wording+' You can still change everything.';
+  get('staged').textContent=(artwork?'The print will open with these settings.':film?'Framing will open in the camera editor.':'Check the action window in the editor.')+wording+' You can still change everything.';
 }
 for(const offer of offers){
   const settings=JSON.parse(offer.dataset.qsOffer);
@@ -208,22 +208,22 @@ for(const offer of offers){
       if(staged)stagedNotice();
     };
     offer.querySelector('[data-qs-swap]').onclick=()=>{
-      const [,tap,pass]=lines;
+      const [tap,pass]=['found','missed'].map(k=>lines.find(el=>el.dataset.qsLine===k));
       [tap.value,pass.value]=[pass.value,tap.value];
       status.textContent='Swapped the two outcomes.';
     };
     offer.querySelector('[data-qs-original]').onclick=()=>{
       for(const line of lines)line.value=line.defaultValue;
-      status.textContent='Restored the writer’s proposal.';
+      status.textContent='Restored the original lines.';
     };
   }
   offer.querySelector('[data-qs-try]').onclick=()=>{
     undo??=[method.value,size.value,length.value];
     const {method:move,patch,duration,ratio,camera,anchor,zoom}=settings;
-    method.value=[...method.options].some(o=>o.value===move)?move:'hold';
+    if(!artwork)method.value=[...method.options].some(o=>o.value===move)?move:'hold';
     size.value=patch;
     length.value=duration;
-    staged={framing:{ratio,camera,anchor,zoom},offer};
+    staged={framing:{ratio,camera,anchor,zoom},offer,settings};
     get('undo').hidden=false;
     stagedNotice();
     refresh();
@@ -265,10 +265,10 @@ form.onsubmit=async event=>{
   if(!ready||busy||video.seeking||!cue)return;
   mark();
   const copy=stagedLines();
-  if(copy&&(!copy.prompt||!copy.found||!copy.missed||copy.found===copy.missed)){
-    const key=!copy.prompt?'prompt':!copy.found?'found':'missed';
+  if(copy&&(!copy.prompt||!copy.found||!copy.missed||copy.found===copy.missed||artwork&&!copy.action)){
+    const key=!copy.prompt?'prompt':artwork&&!copy.action?'action':!copy.found?'found':'missed';
     const offer=offers.find(o=>!o.hidden);
-    offer.querySelector('[data-qs-word-status]').textContent='Give the player a prompt and two different outcomes.';
+    offer.querySelector('[data-qs-word-status]').textContent=artwork?'Write a question, an action label and two different outcomes.':'Give the player a prompt and two different outcomes.';
     offer.querySelector('[data-qs-line="'+key+'"]').focus();
     return;
   }
@@ -284,7 +284,8 @@ form.onsubmit=async event=>{
     if(busy!==task)return;
     if(!response.ok)throw Error(data.error||'Check the pinned video and try again.');
     if(artwork){
-      editor.start(data,fields);
+      const offer=staged?.offer??(copy?offers.find(o=>!o.hidden):null);
+      editor.start(data,fields,{copy,settings:staged?.settings,notes:offer?.querySelector('details')});
       form.hidden=true;
       notice.textContent='';
       return;

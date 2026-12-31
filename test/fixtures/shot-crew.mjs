@@ -14,13 +14,13 @@ import {motionTools} from '../../src/bloodshot/direct.mjs';
 import {previewSettings} from './bloodshot.mjs';
 
 async function visit(t,{s:store,p,saved,runner},key){
-  const capture=key==='capturemove',film=key==='reframe';
+  const capture=key==='capturemove',film=key==='reframe',print=key==='printmark';
   const root=await mkdtemp(join(tmpdir(),'gb-film-proposal-'));
   const sourceDirectory=join(root,'video');
   await mkdir(sourceDirectory);
   const libraryFiles=createLibraryFiles({sourceDirectory,storageDirectory:join(root,'library')});
   const accessKey=randomUUID();
-  const workers=motionTools({libraryFiles,scratchRoot:join(root,'clips'),...capture&&previewSettings});
+  const workers=motionTools({libraryFiles,scratchRoot:join(root,'clips'),...(capture||print)&&previewSettings});
   const server=createStudioServer({store,accessKey,runner,libraryFiles,...workers}).listen(0,'127.0.0.1');
   t.after(async()=>{
     const done=once(server,'close');
@@ -34,7 +34,7 @@ async function visit(t,{s:store,p,saved,runner},key){
   const path=capture?'motion/perform':film?'reframe':'details/new';
   const route=base+'/content/'+path;
   const project=store.createProject({title:'Other',creator:'Elsewhere',media:'film',description:'Other film.'});
-  const link=route+'?from='+saved.id;
+  const link=route+(print?'?artwork=1&from=':'?from=')+saved.id;
   const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
@@ -45,7 +45,7 @@ async function visit(t,{s:store,p,saved,runner},key){
   await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
   assert.equal((await page.request.get(origin+link.replace(p,project))).status(),404);
   assert.equal((await page.request.get(origin+link+'&from='+saved.id)).status(),400);
-  assert.equal((await page.request.get(origin+link.replace(path,film?'details/new':'reframe'))).status(),409);
+  assert.equal((await page.request.get(origin+(print?link.replace('artwork=1&',''):link.replace(path,film?'details/new':'reframe')))).status(),409);
   assert.equal((await page.request.post(origin+link,{headers:{origin},form:{}})).status(),400);
   const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   const file='local-only.mp4';
@@ -212,6 +212,72 @@ export async function tryCaptureCrew(t,ctx){
     await fit();
     assert.equal(sent.length,previewSettings.executable?1:0);
   }
+  assert.equal(s.workflows.details(p,saved.id).threads.length,1);
+  assert.deepEqual(errors,[]);
+}
+
+export async function tryPrint(t,ctx){
+  if(!previewSettings.executable)return;
+  const {s,p,saved}=ctx;
+  const {origin,base,page,route,link,sent,errors,fit,libraryFiles,file}=await visit(t,ctx,'printmark');
+  const qs=k=>page.locator('[data-qs-'+k+']');
+  const get=k=>page.locator('[data-su-'+k+']');
+  const line=k=>page.locator('[data-qs-line="'+k+'"]');
+  await page.goto(origin+link);
+  assert.equal(await qs('back').getAttribute('href'),base+'/workspace/'+saved.id);
+  assert.equal(await qs('form').count(),0);
+  const {assetId,versionId}=await libraryFiles.attach(file,source=>s.library.save(null,{title:'Crest',label:'Pass'},source));
+  s.library.pin(p,assetId,versionId);
+  await page.goto(origin+route+'?artwork=1');
+  const plan=await qs('plan').getAttribute('href');
+  assert.equal(plan,base+'/workspace?job=printmark');
+  assert.equal((await page.request.get(origin+plan)).status(),200);
+  await page.goto(origin+base+'/workspace/'+saved.id);
+  await page.locator('a[href="'+link+'"]').first().tap();
+  await qs('try').waitFor();
+  assert.equal(await qs('source').inputValue(),versionId);
+  assert.equal(await qs('method').inputValue(),'surface');
+  assert.match(await qs('kept').innerText(),/Emblem · When answered · When passed/);
+  await qs('offer').locator('summary').tap();
+  assert.equal(await qs('offer').locator('details h3').count(),6);
+  assert.match(await qs('offer').innerText(),/Follow the <gold> stitches/);
+  assert.equal(await qs('offer').locator('gold').count(),0);
+  await fit();
+  await qs('offer').locator('summary').tap();
+  await qs('length').selectOption('2');
+  await qs('try').tap();
+  assert.equal(await qs('length').inputValue(),'3');
+  assert.equal(await qs('size').inputValue(),'32');
+  await qs('undo').tap();
+  assert.equal(await qs('length').inputValue(),'2');
+  assert.equal(await qs('size').inputValue(),'48');
+  await qs('try').tap();
+  await qs('swap').tap();
+  assert.equal(await line('action').inputValue(),'Signal the tower');
+  assert.equal(await line('found').inputValue(),'You slip through unseen.');
+  await qs('original').tap();
+  await qs('words').check();
+  await line('action').fill('  ');
+  await qs('run').tap();
+  assert.equal(sent.length,0);
+  await line('action').fill('Raise the light');
+  await qs('time').fill('11');
+  await qs('run').tap();
+  await get('title').waitFor({timeout:45000});
+  assert.equal(sent.length,1);
+  assert.equal(sent[0][0],origin+route);
+  assert.deepEqual([...new URLSearchParams(sent[0][1]).keys()].sort(),['area','frame','length','method','rate','sound','source']);
+  assert.equal(await get('team').locator('details h3').count(),6);
+  for(const [field,value] of Object.entries({preset:'swift',scale:'90',opacity:'85',shade:'65'}))
+    assert.equal(await get(field).inputValue(),value);
+  await fit();
+  await get('movie').tap();
+  await get('choice').waitFor({timeout:50000});
+  await get('choice').tap();
+  for(const [field,value] of Object.entries({action:'Raise the light',prompt:'Risk a signal?',found:'One hundred lights answer.',missed:'You slip through unseen.'}))
+    assert.equal(await get(field).inputValue(),value);
+  await fit();
+  assert.equal(sent.length,1);
   assert.equal(s.workflows.details(p,saved.id).threads.length,1);
   assert.deepEqual(errors,[]);
 }

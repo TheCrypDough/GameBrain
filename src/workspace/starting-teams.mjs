@@ -100,6 +100,11 @@ export function startingTeams(workflows){
     '@film-director habitat scouting staging coverage @continuity-editor',
     'Who enters, what draws their eye and what terrain surrounds them?',
     'Scout a stop in Landscape. Check screen direction on Film stage before reversing the angle.');
+  team('printmark','interactive','Turn a costume detail into a signal',
+    '@fashion-and-costume-designer printmark @playability-specialist',
+    'What moves under the emblem, and what happens when the player touches it or waits?',
+    'Track a seam, preview the print, and try answering or waiting on the smallest screen.',
+    ['bloodshot','emblem','cloth','pin artwork','playable print','surface tracking']);
   team('capturemove','interactive','Carry a recorded gesture into play',
     '@movement-director capturemove @gameplay-animator',
     'Which movement should still be recognizable after the player takes control?',

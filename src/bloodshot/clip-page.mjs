@@ -8,7 +8,7 @@ export function clipStart(content,clips,tracking,e,film=false,shelf='',order,art
   const base=content+'/details';
   const top=artwork?`<a class="back" href="${content}">← Content Studio</a><h1>Pin artwork</h1>`:film?`<a class="back" href="${content}">← Content Studio</a><h1>Reframe a shot</h1>`:`<a class="back" href="${base}">← Playable details</a>
     <h1>Make a playable shot</h1>`;
-  if(!clips.length)return `<article class="dt-desk">${top}${shelf}${artwork?'':'<p>'+crewLink(content,order,film,e)+'</p>'}
+  if(!clips.length)return `<article class="dt-desk">${top}${shelf}<p>${crewLink(content,order,film,e,artwork)}</p>
     <p>Start with a video that belongs to this project. Pin a version of an MP4 or WebM in your Library, then return here to pick the moment.</p>
     <a class="action" href="/studio/library">Open Library</a></article>`;
   const action=`<p class="qs-window" data-qs-window></p>
@@ -20,7 +20,7 @@ export function clipStart(content,clips,tracking,e,film=false,shelf='',order,art
     ${top}${shelf}
     <form method="post" action="${film?content+'/reframe':base+'/new'}" data-qs-form>
       <p>${artwork?'Place the square over a seam or pattern. Track it, then choose a print.':film?'Pick the moment and tap what matters. Keep that subject in frame for a vertical short, square post or wide cut.':'Tap a detail in the picture. Give the viewer a different ending if they catch it.'}</p>
-      ${artwork?'':shotOffer(content,order,film,tracking,e)}
+      ${shotOffer(content,order,film,tracking,e,artwork)}
       <label>Pinned video<select name="source" data-qs-source>${menu}</select></label>
       <p data-qs-landmark hidden>
         <button type="button" class="quiet" data-qs-return>${artwork?'Return to mark':'Return to B'}</button>

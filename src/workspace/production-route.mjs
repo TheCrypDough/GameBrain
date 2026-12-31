@@ -141,6 +141,8 @@ const plans={
     'Keep the silhouette and focal accent legible from a wide shot to a close-up.'),
   grade:via('cinematographer','composition','color-direction-specialist','palette shift','colorist',
     'Check skin, readable silhouettes and highlight detail across the transition.'),
+  printmark:via('fashion-and-costume-designer','costume','game-writer','prompt found missed','playability-specialist',
+    'Check that the player recognizes the printed signal in motion and understands both outcomes.'),
   capturemove:via('movement-director','lead','rigging-specialist','footwork inspect contact','gameplay-animator',
     'Compare the recommended joint on the film actor with the same gesture after the player takes control.'),
   reframe:via('film-director','intent','cinematographer','ratio camera margin','continuity-editor',

@@ -8909,3 +8909,47 @@ test('Bloodshot crew coaches a captured gesture through fit and player control',
     }
   }
 });
+
+test('Bloodshot costume crew turns a private mark into film and player settings',{timeout:540000},async t=>{
+  const {suggestConnections,suggestedPasses}=await import('../src/workspace/connections/suggest.mjs');
+  const {shotProposals}=await import('../src/bloodshot/shot-brief.mjs');
+  const live=!!process.env.GAMEBRAIN_TEST_IDEA_OPENBOT,key='printmark';
+  const brief='Give the courier’s cloak a swift crest. Signal the tower to light the pass. Wait to slip through unseen.';
+  const keep=['fashion-and-costume-designer','mark','The blue panel between the shoulder seams.'];
+  const passes=suggestedPasses(suggestConnections(workflows.get(key)));
+  const ctx=await exercise(t,{key,live,ordered:true,limit:6,passes,brief,locks:[keep,[keep[0],'motif','Swift'],
+      ['game-writer','found','One hundred lights answer.'],['game-writer','missed','You slip through unseen.']],
+    prepare(data){
+      const words={motif:'Swift',patch:'Large patch',duration:'3 seconds',printLight:'Natural shading',
+        printAlpha:'Layered',printSize:'Large print',seam:'Follow the <gold> stitches.',action:'Signal the tower',
+        prompt:'Risk a signal?',found:'One hundred lights answer.',missed:'You slip through unseen.'};
+      for(const field of Object.keys(data))if(Object.hasOwn(words,field))data[field]=words[field];
+    }});
+  const {s,p,packets,saved}=ctx;
+  const details=s.workflows.details(p,saved.id);
+  const proposals=shotProposals(details,key);
+  assert.equal(proposals.length,1);
+  const [{settings,crew,copy}]=proposals;
+  assert.equal(crew.length,6);
+  assert.equal(settings.motif,'swift');
+  assert.ok(crew[0].notes[1].fixed);
+  assert.ok(crew[5].notes.slice(1).every(note=>note.fixed));
+  assert.equal(copy.found,'One hundred lights answer.');
+  assert.equal(copy.missed,'You slip through unseen.');
+  assert.equal(crew[0].notes[0].fixed,true);
+  assert.equal(crew[0].notes[0].value,keep[2]);
+  const run=details.threads[0];
+  assert.ok(!shotProposals({...details,threads:[{...run,state:'running'},
+    {...run,tasks:run.tasks.slice(0,-1)},{...run,tasks:run.tasks.slice(-1)}]},key).length);
+  assert.throws(()=>shotProposals(details,'clue'),{status:409});
+  if(!live){
+    assert.equal(packets.length,7);
+    assert.ok(packets[2].handoff.read.some(row=>row.fixed&&row.proposal===keep[2]));
+    assert.deepEqual(settings,{motif:'swift',patch:'32',duration:'3',printLight:'65',printSize:'90',printAlpha:'85'});
+    assert.deepEqual(copy,{action:'Signal the tower',prompt:'Risk a signal?',found:'One hundred lights answer.',missed:'You slip through unseen.'});
+    if(process.env.GAMEBRAIN_TEST_FFMPEG==='1'&&process.env.GAMEBRAIN_TEST_CHROMIUM){
+      const {tryPrint}=await import('./fixtures/shot-crew.mjs');
+      await tryPrint(t,ctx);
+    }
+  }
+});
