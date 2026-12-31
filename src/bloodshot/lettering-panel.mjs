@@ -65,6 +65,11 @@ export function letteringPanel(saved,standalone=false){
               ${saved?'<button class="quiet" type="button" data-bt-bring>Use saved captions</button>':''}
               <button class="quiet" type="button" data-bt-undo hidden>Undo</button>
             </div>
+            <details class="bt-team" data-bt-import>
+              <summary>Import SRT or VTT</summary>
+              <p id="bt-file-help">Times start at the beginning of this preview. Choosing a file replaces its lines. Matching times keep your style, movement and marked areas. Undo restores the previous lines.</p>
+              <label>Plain UTF-8 subtitles · up to 90 cues<input type="file" data-bt-subtitles accept=".srt,.vtt,text/vtt,application/x-subrip" aria-describedby="bt-file-help"></label>
+            </details>
           </div>
           <p data-bt-status role="status"></p>
         </div>

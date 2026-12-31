@@ -172,6 +172,28 @@ export async function portableTitles(t,browser,page,{movie,result,srt,vtt}){
   assert.ok(!Buffer.from(marked.files['layers.json']).includes('"zone"'));
   await get('close').tap();
   await open(marked.zip);
+  const loadFile=async(name,text)=>{
+    if(!await get('subtitles').isVisible())await get('import').locator('summary').tap();
+    await get('subtitles').setInputFiles({name,mimeType:'text/plain',buffer:Buffer.from(text)});
+    await view.waitForFunction(()=>!document.querySelector('[data-bt-subtitles]').disabled);
+  };
+  await loadFile('long.srt',srt+'\r\n3\r\n00:03:00,000 --> 00:03:05,000\r\nOutside');
+  assert.match(await get('status').textContent(),/Cue 3/u);
+  assert.equal(await get('words').inputValue(),'Look up');
+  for(const [name,text] of [['English.srt',srt],['English.vtt',vtt]]){
+    await loadFile(name,text);
+    assert.equal(await get('words').inputValue(),'Blackbird <&> gold');
+    assert.equal(await get('motion').inputValue(),'rise');
+    assert.match(await get('length').textContent(),/^f90–104 /u);
+    const edited=await save(view);
+    assert.deepEqual(edited.state.cards[0],{...marked.state.cards[0],text:'Blackbird <&> gold'});
+    assert.deepEqual(edited.state.cards[1],state.cards[1]);
+    await get('undo').tap();
+    assert.equal(await get('words').inputValue(),'Look up');
+    assert.ok(await get('archive').isHidden());
+  }
+  await get('close').tap();
+  await open(marked.zip);
   await get('protect').locator('summary').tap();
   await get('place').selectOption('center');
   assert.match(await get('protected').textContent(),/crosses/u);

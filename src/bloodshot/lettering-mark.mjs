@@ -80,7 +80,7 @@ export function protectDetail(get,{current,commit,pause,seek,paint}){
   mark.onclick=()=>{
     const data=current();
     if(!data)return;
-    if(get('bring')?.disabled){note.textContent='Wait for the saved captions to finish loading.';return;}
+    if(get('subtitles').disabled){note.textContent='Wait for the captions to finish loading.';return;}
     const {row,scene}=data;
     pause();
     const frame=Number(get('frame').value);

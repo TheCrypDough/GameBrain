@@ -13,6 +13,22 @@ export function captionRange(cues,{start,end,fps},frames=false){
   return results;
 }
 
+// Standalone sidecars are always relative to the beginning of this
+// picture, including on an excerpt that starts partway through a cut.
+export function subtitleCards(cues,{frames,fps},previous){
+  const styles=new Map(previous.map(row=>[row.first+'/'+row.until,row]));
+  const endMs=Math.round(1000*frames/fps);
+  const result=cues.map(({start,end,text},i)=>{
+    const first=Math.ceil(start*fps/1000);
+    const until=end===endMs?frames:Math.ceil(end*fps/1000);
+    if(first>=frames||end>endMs)throw Error('Cue '+(i+1)+' · Keep the whole cue inside this preview, starting from zero.');
+    if(first>=until)throw Error('Cue '+(i+1)+' · Allow at least one frame for these words.');
+    const old=styles.get(first+'/'+until);
+    return old?{...old,text}:{first,until,text,style:'clear',place:'low'};
+  });
+  return checkCards(result,frames);
+}
+
 export const faces={
   clear:{name:'Subtitles',family:'sans-serif',weight:'bold',ratio:.058,ink:'#FFFFFF',plate:'#07100FEB'},
   film:{name:'Cinema',family:'serif',weight:'normal',ratio:.081,ink:'#FFEAC6',plate:'#1B100BC7'},
