@@ -425,6 +425,21 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     street:streetLibrary(db,write,saveVersion,pinVersion),
     moves: cameraLibrary(db,write,project,saveVersion,pinVersion),
     playable:playableDetails(db,write,project,saveVersion,pinVersion,version),
+    saveReframe(p,info,file,check){
+      return write(()=>{
+        project(p);
+        check();
+        const prior=db.prepare(`SELECT a.id AS assetId,v.id AS versionId FROM project_library_version pin
+          JOIN library_version v ON v.id=pin.version_id JOIN library_asset a ON a.id=v.asset_id
+          WHERE pin.project_id=? AND v.sha256=? AND v.filename=? AND v.credit=? AND v.tool=? AND
+            v.label=? AND v.rights=? AND a.title=? LIMIT 1`)
+          .get(p,file.sha256,file.filename,info.credit,info.tool,info.label,info.rights,info.title);
+        if(prior)return prior;
+        const entry=saveVersion(null,info,file);
+        pinVersion(p,entry.versionId);
+        return entry;
+      });
+    },
     edits: recordingEdits(db,write,project,saveVersion,pinVersion),
     voiceExcerpts:voiceExcerpts(db,write,saveVersion,pinVersion),
     stills: movieStills(db,write,saveVersion,pinVersion),

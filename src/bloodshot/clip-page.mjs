@@ -1,8 +1,9 @@
 import {detailPanel} from './detail-panel.mjs';
+import {cameraPanel} from './camera-page.mjs';
 
-export function clipStart(content,clips,tracking,e){
+export function clipStart(content,clips,tracking,e,film=false){
   const base=content+'/details';
-  const top=`<a class="back" href="${base}">← Playable details</a>
+  const top=film?`<a class="back" href="${content}">← Content Studio</a><h1>Reframe a shot</h1>`:`<a class="back" href="${base}">← Playable details</a>
     <h1>Make a playable shot</h1>`;
   if(!clips.length)return `<article class="dt-desk">${top}
     <p>Start with a video that belongs to this project. Pin a version of an MP4 or WebM in your Library, then return here to pick the moment.</p>
@@ -10,8 +11,8 @@ export function clipStart(content,clips,tracking,e){
   const menu=clips.map(c=>`<option value="${e(c.version_id)}" data-src="/studio/library/assets/${e(c.asset_id)}/versions/${e(c.version_id)}/preview">${e(c.title)}${c.label?' · '+e(c.label):''}</option>`).join('');
   return `<article class="dt-desk qs" data-clip-start>
     ${top}
-    <form method="post" action="${base}/new" data-qs-form>
-      <p>Tap a detail in the picture. Give the viewer a different ending if they catch it.</p>
+    <form method="post" action="${film?content+'/reframe':base+'/new'}" data-qs-form>
+      <p>${film?'Pick the moment and tap what matters. Keep that subject in frame for a vertical short, square post or wide cut.':'Tap a detail in the picture. Give the viewer a different ending if they catch it.'}</p>
       <label>Pinned video<select name="source" data-qs-source>${menu}</select></label>
       <div class="qs-work">
         <section>
@@ -27,7 +28,7 @@ export function clipStart(content,clips,tracking,e){
           <small>Tap to pause and place the ring. Use the arrow keys to move it or Shift + arrows for larger steps.</small>
         </section>
         <section class="qs-set">
-          <label>Ring movement<select name="method" data-qs-method>
+          <label>${film?'Subject movement':'Ring movement'}<select name="method" data-qs-method>
             ${tracking?'<option value="follow">Follow with Bloodshot</option>':''}
             <option value="hold">Hold here</option>
           </select></label>
@@ -54,15 +55,15 @@ export function clipStart(content,clips,tracking,e){
         </section>
       </div>
       <p role="status" data-qs-notice></p>
-      <small>Only your selected excerpt is prepared on this Studio host. You can correct individual frames and write both outcomes before saving.</small>
+      <small>Only your selected excerpt is prepared on this Studio host. ${film?'Choose the crop and adjust the path next.':'You can correct individual frames and write both outcomes before saving.'}</small>
       ${tracking?'':'<p><small>To follow a moving subject automatically, enable Bloodshot on the Studio host. You can also move the ring by hand in the next step.</small></p>'}
     </form>
     <div data-qs-edit hidden>
       <details data-qs-change><summary>Choose a different moment</summary>
-        <p>Save the scene first if you want to keep it. Returning to the video discards unsaved changes.</p>
+        <p>${film?'Download or pin the result first if you want to keep it.':'Save the scene first if you want to keep it.'} Returning to the video discards unsaved changes.</p>
         <button type="button" data-qs-again class="quiet">Discard changes and return to the video</button>
       </details>
-      ${detailPanel()}
+      ${film?cameraPanel():detailPanel()}
     </div>
     <script type="module" src="/bloodshot/clip-start.mjs"></script>
   </article>`;

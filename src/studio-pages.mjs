@@ -5290,6 +5290,7 @@ export function contentPage(project, cuts, canRecord) {
         <a class="quiet" href="${path}/content/references">Shot references</a>
         <a class="quiet" href="${path}/content/recordings">Edit recordings</a>
         <a class="quiet" href="${path}/content/details">Playable details</a>
+        <a class="quiet" href="${path}/content/reframe">Reframe a shot</a>
         <a class="quiet" href="${path}/content/frame-notes">Frame notes</a>
         <a class="quiet" href="${path}/content/covers">Compare covers</a>
         <a class="quiet" href="${path}/cels">Cel Studio</a>
@@ -7447,7 +7448,7 @@ function listenToCut(path, render, trials, scopeId, automatic, canCompare) {
 }
 
 export function playableDetailPage(view){
-  return layout('Playable details',playablePage(view,e),'studio');
+  return layout(view.film?'Reframe a shot':'Playable details',playablePage(view,e),'studio');
 }
 
 export function bloodshotPage(p,saved,plan,stamp,preview){

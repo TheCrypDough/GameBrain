@@ -25,41 +25,7 @@ export function detailPanel(saved=false){
     <div data-dt-result hidden>
       <div class="dt-top"><h3 tabindex="-1" data-dt-title>Check the path</h3>
         <button data-dt-reselect${saved?' hidden':''} type="button" class="quiet">Discard track and choose again</button></div>
-      <p data-dt-count></p>
-      <div class="dt-film">
-        <video data-dt-video playsinline preload="auto" aria-label="Review the motion track"></video>
-        <canvas data-dt-overlay aria-label="Motion path. Pause and tap to correct this frame." role="img"></canvas>
-      </div>
-      <div class="dt-transport">
-        <button type="button" data-dt-prev aria-label="Previous tracked frame" class="quiet">−1</button>
-        <button type="button" data-dt-play class="quiet">Play track</button>
-        <button type="button" data-dt-next aria-label="Next tracked frame" class="quiet">+1</button>
-        <span data-dt-here></span>
-      </div>
-      <canvas data-dt-map width="1440" height="28" role="img" aria-label="Choice timing"></canvas>
-      <input type="range" data-dt-frame aria-label="Frame to adjust" min="0" step="1">
-      <div class="dt-limits">
-        <strong>When can the viewer act?</strong>
-        <span data-dt-duration role="status"></span>
-      </div>
-      <div class="dt-options">
-        <button type="button" class="quiet" data-dt-start>Start here</button>
-        <button type="button" class="quiet" data-dt-end>End here</button>
-        <button type="button" class="quiet" data-dt-whole>Full shot</button>
-        <button type="button" class="quiet" data-dt-undo disabled>Undo</button>
-      </div>
-      <small>Both ends count. Full shot brings back hidden positions. Gold shows the starting path, blue shows your corrections and red marks gaps. Pause and tap the picture or use the sliders to correct one frame.</small>
-      <div class="dt-xy">
-        <label>Across<input data-dt-x type="range" min="0" step="1"></label>
-        <label>Down<input data-dt-y type="range" min="0" step="1"></label>
-      </div>
-      <div class="dt-options">
-        <button type="button" class="quiet" data-dt-gap>Next gap</button>
-        <button type="button" class="quiet" data-dt-hide>Hide point</button>
-        <button type="button" class="quiet" data-dt-restore>Reset frame</button>
-        <button type="button" class="quiet" data-dt-fill>Join two pins</button>
-      </div>
-      <small data-dt-between>Place a point at each end of a gap to draw a straight path between them.</small>
+      ${pathPanel()}
       <h3>Give the viewer a choice</h3>
       <p>Write a prompt and two outcomes. A tap on the moving ring reveals one. The other appears if the viewer lets the moment pass.</p>
       <label>Prompt<input data-dt-prompt maxlength="140" value="What moves through the frame?"></label>
@@ -84,4 +50,45 @@ export function detailPanel(saved=false){
       <p class="muted">Private downloads. The playable file includes the full excerpt, selected sound, path and your words. Check rights before sharing. Save your work before changing the area, frame selection or mix, or leaving the page.</p>
     </div>
   </details>`;
+}
+
+export function pathPanel(film=false){
+  return `      <p data-dt-count></p>
+      <div class="dt-film">
+        <video data-dt-video playsinline preload="auto" aria-label="Review the motion track"></video>
+        <canvas data-dt-overlay aria-label="Motion path. Pause and tap to correct this frame." role="img"></canvas>
+      </div>
+      <div class="dt-transport">
+        <button type="button" data-dt-prev aria-label="Previous tracked frame" class="quiet">−1</button>
+        <button type="button" data-dt-play class="quiet">Play track</button>
+        <button type="button" data-dt-next aria-label="Next tracked frame" class="quiet">+1</button>
+        <span data-dt-here></span>
+      </div>
+      <canvas data-dt-map width="1440" height="28" role="img" aria-label="Choice timing"></canvas>
+      <input type="range" data-dt-frame aria-label="Frame to adjust" min="0" step="1">
+      ${film?`<p class="rf-tip" data-rf-tip>Pause and tap the original picture to pin a correction, or use the sliders. Blue marks your changes. Red shows where a position is missing.</p>
+      <details class="rf-correct"><summary>Correct or draw a path</summary>`:`<div class="dt-limits">
+        <strong>When can the viewer act?</strong>
+        <span data-dt-duration role="status"></span>
+      </div>
+      <div class="dt-options">
+        <button type="button" class="quiet" data-dt-start>Start here</button>
+        <button type="button" class="quiet" data-dt-end>End here</button>
+        <button type="button" class="quiet" data-dt-whole>Full shot</button>
+        <button type="button" class="quiet" data-dt-undo disabled>Undo</button>
+      </div>
+      <small>Both ends count. Full shot brings back hidden positions. Gold shows the starting path, blue shows your corrections and red marks gaps. Pause and tap the picture or use the sliders to correct one frame.</small>`}
+      <div class="dt-xy">
+        <label>Across<input data-dt-x type="range" min="0" step="1"></label>
+        <label>Down<input data-dt-y type="range" min="0" step="1"></label>
+      </div>
+      <div class="dt-options">
+        <button type="button" class="quiet" data-dt-gap>Next gap</button>
+        <button type="button" class="quiet" data-dt-hide>Hide point</button>
+        <button type="button" class="quiet" data-dt-restore>Reset frame</button>
+        <button type="button" class="quiet" data-dt-fill>Join two pins</button>
+        ${film?'<button type="button" class="quiet" data-dt-undo disabled>Undo</button>':''}
+      </div>
+      <small data-dt-between>Place a point at each end of a gap to draw a straight path between them.</small>
+      ${film?'</details>':''}`;
 }

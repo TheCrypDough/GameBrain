@@ -6,6 +6,7 @@ import {regularFile} from '../studio-files.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {createBloodshotPreview,runPreviewCommand} from './preview.mjs';
 import {previewHost} from './host.mjs';
+import {reframe} from './reframe-render.mjs';
 import {followDetail,readMotion} from './follow.mjs';
 import {trackBox,clipRange} from './follow-window.mjs';
 
@@ -35,7 +36,7 @@ async function excerpt(dir,input,range,sound,ffmpeg,signal){
   const audio=sound?['-map','0:a:0','-af','aresample=async=1:first_pts=0,apad','-c:a','aac','-ar','48000','-ac','2']:['-an'];
   const args=['-nostdin','-v','error','-xerror','-n','-filter_threads','1','-protocol_whitelist','file',
     '-format_whitelist',input.endsWith('.mp4')?'mov':'webm,matroska','-threads','2',
-    '-ss',String(first/fps),'-i',input,'-map','0:v:0',...audio,'-sn','-dn','-map_metadata','-1','-map_chapters','-1',
+    '-ss',String(first/fps),'-i',input,'-map','0:v:0',...audio,'-sn','-dn','-map_metadata','-1','-map_metadata:s','-1','-map_chapters','-1',
     '-vf','fps='+fps+','+scale,'-c:v','libx264','-preset','veryfast','-threads','2','-pix_fmt','yuv420p',
     '-crf','18','-t',String(frames/fps),'-fs',String(24*MiB),'-movflags','+faststart',file];
   try{
@@ -95,17 +96,20 @@ export function motionTools(options){
       try{return await fn(...args);}finally{active=false;}
     };
   }
-  async function prepare({store,p,response,fields,check}){
-    const spec=selection(fields,!!host);
+  async function prepare({store,p,response,fields,check,detail}){
+    if(detail&&fields.render===undefined)throw invalid();
+    const spec=detail?null:selection(fields,!!host);
     const {library}=store;
-    const base=library.videoSource(p,spec.id);
-    const version=library.version(base.asset_id,spec.id);
+    const savedClip=detail?library.playable.source(p,detail):null;
+    const id=savedClip?savedClip.media.id:spec.id;
+    const base=library.videoSource(p,id);
+    const version=library.version(base.asset_id,id);
     if(version.size>2048*MiB)throw new StudioError('Choose a pinned video of at most 2 GiB.',409);
     const controller=new AbortController();
     const stop=()=>controller.abort();
     const current=()=>{
       check();
-      if(controller.signal.aborted||response.destroyed||library.videoSource(p,spec.id).sha256!==version.sha256)throw stale();
+      if(controller.signal.aborted||response.destroyed||library.videoSource(p,id).sha256!==version.sha256)throw stale();
     };
     let dir;
     response.once('close',stop);
@@ -117,11 +121,19 @@ export function motionTools(options){
       const {bsize,bavail}=await statfs(scratchRoot);
       if(bsize*bavail<version.size+512*MiB)throw new StudioError('Make room for this video and 512 MiB of working space.',409);
       dir=await mkdtemp(join(scratchRoot,'bloodshot-'));
+      const crop=reading=>reframe({dir,reading,p,library,libraryFiles,current,value:fields.render,
+        ffmpeg:options.ffmpeg??process.env.GAMEBRAIN_FFMPEG??'ffmpeg',signal:controller.signal,source:id});
+      if(savedClip){
+        await writeFile(join(dir,'review.mp4'),libraryFiles.archiveChunks(version),{flag:'wx',mode:0o600,signal:controller.signal});
+        current();
+        return await crop(savedClip.track);
+      }
       const data=await derive(dir,version,report,spec,options,host,current,controller.signal);
       current();
       // Two pinned takes can have identical frames. Keep the creator's chosen
       // source, timing, sound and placement attached to that particular preview.
       data.proof=hash([version.sha256,spec,data.proof]);
+      if(fields.render!==undefined)return await crop(data);
       if(fields.keep===undefined)return data;
       const origin={kind:'library',id:spec.id,sound:spec.sound,method:spec.method,stamp:hash([version.sha256,spec])};
       const saved=await library.playable.start(libraryFiles,p,origin,data,fields.keep,current);

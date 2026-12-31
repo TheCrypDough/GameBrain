@@ -2495,6 +2495,19 @@ The gold line on the waveform marks the selected frame. A white tick can indicat
 
 The optional **Include this timing observation** checkbox carries only the candidate picture frame and the rounded time difference in the question link. The recipient sees the words before preparing the question. The stills, waveform and sound remain local. An inspection records no project or release decision.
 
+##### Reframe a shot
+
+In **Content Studio → Reframe a shot**, choose a pinned MP4 or WebM and tap what should stay in view. Start with one to six seconds. Local FFmpeg prepares the excerpt. Use **Hold here** for a fixed starting point or **Follow with Bloodshot** to track a patch when available. A tight patch around a high-contrast detail may follow better than a large patch that includes the background. Keep clip audio here if you might use it later.
+
+You can also open a saved version in **Playable details** and choose **Reframe this clip**. That loads the entire saved path, including corrections outside the playable interval. The original choice and its endings stay unchanged.
+
+1. Choose a vertical short, square post, portrait, wide, classic or cinema frame. The pale box on the original shows the exact crop. The clean preview shows what the audience will see. Move the subject toward a third of the frame to leave room for a look or a run.
+2. Choose **Smooth follow** to soften small movements, **Follow each frame** for direct response or **Lock on marked frame** to hold one composition. Gaps between known positions use straight travel. The camera holds the nearest position at the start and end. Check the edge warnings for lost subjects. The camera cannot create missing picture.
+3. For an intentional pan, choose **Ease between my pins**. Pause, tap a starting position, scrub to a second frame and place another pin. Blue marks identify pins. Use **Previous pin** and **Next pin** to review or remove one. This mode follows your pins only. **Correct or draw a path** has sliders and Undo. Changing back to smooth follow uses the observations with your corrections.
+4. Choose sound and **Render MP4**. Review the rendered movie before downloading or pinning to this project. A change to framing or sound requires a new render. Studio verifies the same composition again at pin time. The H.264 file has square pixels, the original excerpt rate, an optional AAC track and no controls or motion overlay. Only the finished movie is pinned. Save any camera changes you want to keep as a movie before leaving this page.
+
+The exact aspect ratio and even dimensions can trim a few pixels at the edges. A zoom crops further and reduces output resolution. For example, 1,280 × 720 can give a 396 × 704 vertical crop. Start with the resolution you need. Confirm the picture and sound rights before releasing a new cut.
+
 ##### Start with a pinned video
 
 Open **Content Studio → Playable details → Start with a pinned video**. Choose an MP4 or WebM pinned to this project in the Library. A finished cut is optional. Enable local FFmpeg on the Studio host for this step.
