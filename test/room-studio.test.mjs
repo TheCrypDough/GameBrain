@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { randomUUID,createHash } from 'node:crypto';
 import { createFilmPrinter } from '../src/film-print/printer.mjs';
+import { motionTools } from '../src/bloodshot/direct.mjs';
+import { previewSettings } from './fixtures/bloodshot.mjs';
 import { mkdtemp,readFile,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,7 +27,9 @@ async function host(t,render=false){
   const accessKey=randomUUID(),store=openStudio(join(home,'studio.sqlite'));
   const libraryFiles=createLibraryFiles({storageDirectory:join(home,'library')});
   const filmPrinter=render?createFilmPrinter({enabled:true,browser:chrome,scratchRoot:join(dir,'renders')}):null;
-  const server=createStudioServer({accessKey,store,libraryFiles,filmPrinter,missionDispatch:false,runner:{validateTask(){}}}).listen(0,'127.0.0.1');
+  const {cameraFit,bloodshotPreview}=render&&previewSettings.executable?
+    motionTools({libraryFiles,scratchRoot:join(dir,'scratch'),...previewSettings}):{};
+  const server=createStudioServer({accessKey,store,libraryFiles,filmPrinter,cameraFit,bloodshotPreview,missionDispatch:false,runner:{validateTask(){}}}).listen(0,'127.0.0.1');
   async function stop(){
     if(!server.listening)return;
     const done=once(server,'close');server.close();server.closeAllConnections();
@@ -862,6 +866,27 @@ for(const light of ['sunset','measured'])test('render a private location movie i
       assert.equal((await request(edit,{at:'7'})).headers.get('location'),
         path.slice(origin.length)+'?rate=24#shot-0-292-'+selected.stamp);
       assert.equal(store.content.shelf(p).cuts.length,1);
+      if(previewSettings.executable){
+        const pair=k=>cut.locator('[data-pair-'+k+']');
+        await cut.locator('[data-pair] > summary').tap();
+        await pair('run').tap();
+        await pair('title').waitFor({timeout:21000});
+        assert.doesNotMatch(await cut.content(),/Hidden address|Confidential direction/);
+        await pair('room-tools').locator('summary').tap();
+        await cut.locator('[data-pair-open-room]:enabled').waitFor();
+        assert.equal(await pair('camera').getAttribute('href'),url+'#film-'+item.id+'-17');
+        assert.equal(await pair('location').textContent(),'Layout v1 · Film 1 · Frame 18 · 24 fps');
+        assert.equal(await pair('room').inputValue(),'design');
+        assert.equal(await pair('room').locator('option').first().textContent(),'Design · Hidden address · v1');
+        assert.doesNotMatch(await cut.content(),/Confidential direction/);
+        const [copy]=await Promise.all([cut.context().waitForEvent('page'),pair('open-room').tap()]);
+        await copy.locator('[data-camera-target]').waitFor();
+        assert.equal(await copy.locator('[data-camera-caption]').textContent(),'Shot 1 · f17 · 24 fps · Original B');
+        await copy.close();
+        await cut.locator('[data-pair] > summary').tap();
+        await pair('room').locator('option').first().waitFor({state:'detached'});
+        assert.doesNotMatch(await cut.content(),/Hidden address/);
+      }
       await bs('frame').press('End');
       assert.equal(await bs('room').getAttribute('href'),url+'#film-'+item.id+'-17');
       const [room]=await Promise.all([page.context().waitForEvent('page'),bs('room').tap()]);
