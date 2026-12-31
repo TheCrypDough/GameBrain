@@ -17,11 +17,17 @@ export function cameraEditor(root,endpoint){
   const track=k=>panel.querySelector('[data-dt-'+k+']');
   const make=get('make'),cancel=get('cancel'),output=get('output'),movie=get('movie'),status=get('status');
   const picture=get('picture'),receipt=get('receipt'),link=get('link'),save=get('save'),name=get('name');
-  const video=track('video');
+  const video=track('video'),keep=get('keep'),saved=get('saved'),version=get('version');
+  const initial=get('custody').textContent;
+  let takeUrl;
+  function showVersion(){
+    keep.textContent=takeUrl?'Save new version':'Save editable take';
+    get('custody').textContent=takeUrl?'Each change shares the same clip. Open an earlier take to try another direction.':initial;
+  }
   let source,result,data,request,plan,path,job,lastPoints,keyPoints,keyFrames,before,after;
 
   function controls(){
-    make.disabled=!plan||!!job;
+    keep.disabled=make.disabled=!plan||!!job;
     cancel.hidden=!job;
     save.disabled=!result||!!job;
     name.disabled=!!job;
@@ -115,7 +121,9 @@ export function cameraEditor(root,endpoint){
     discard();
     path?.dispose();
     if(source)URL.revokeObjectURL(source);
-    source=path=lastPoints=plan=data=request=null;
+    source=path=lastPoints=plan=data=request=takeUrl=null;
+    saved.hidden=true;
+    version.removeAttribute('href');
     track('status').textContent='';
   }
   function fromClip(clip,fields){
@@ -123,9 +131,12 @@ export function cameraEditor(root,endpoint){
     data=clip;
     request=fields;
     source=movieUrl(data.movie);
-    get('sound').value=fields.get('sound')??'silent';
+    takeUrl=root.hasAttribute('data-camera-take')?endpoint:null;
+    showVersion();
+    const options=clip.settings??{ratio:'vertical',camera:'steady',anchor:4,zoom:100,sound:fields.get('sound')??'silent'};
+    for(const k of ['ratio','camera','zoom','anchor','sound'])get(k).value=String(options[k]);
     get('sound').disabled=fields.get('sound')==='silent';
-    name.value='Reframed shot';
+    name.value=clip.settings?clip.title:'Reframed shot';
     video.muted=get('sound').value==='silent';
     // A film uses the entire motion, including corrections before a playable reveal.
     path=adjustTrack(track,{...data,span:undefined},source,discard,draw);
@@ -150,36 +161,51 @@ export function cameraEditor(root,endpoint){
   movie.onplay=()=>path?.stop();
   video.onplay=()=>movie.pause();
   cancel.onclick=()=>{
-    const saving=!!result;
+    const saving=job?.kind;
     job?.abort();
     job=null;
-    const target=saving?receipt:status;
-    target.textContent=saving?'Stopped waiting. Check the Library before retrying.':'Render canceled.';
+    const target=saving==='pin'?receipt:status;
+    target.textContent=saving==='take'?'Stopped waiting. Check saved camera takes before retrying.':
+      saving==='pin'?'Stopped waiting. Check the Library before retrying.':'Render canceled.';
     controls();
-    (saving?save:make).focus();
+    (saving==='take'?keep:saving==='pin'?save:make).focus();
   };
-  async function submit(pin){
+  async function submit(kind){
+    const pin=kind==='pin',take=kind==='take';
     if(!plan||!path||job||pin&&!result)return;
     quiet();
-    if(pin&&!name.value.trim()){
-      receipt.textContent='Give the shot a title first.';
+    if((pin||take)&&!name.value.trim()){
+      (pin?receipt:status).textContent='Give the shot a title first.';
       name.focus();
       return;
     }
     if(!pin)discard();
     const task=job=new AbortController();
+    task.kind=kind;
     controls();
     const message=pin?receipt:status;
-    message.textContent=pin?'Checking the reviewed MP4 and pinning a copy…':'Rendering a clean MP4 on this Studio host…';
+    message.textContent=take?'Saving a private camera take…':pin?'Checking the reviewed MP4 and pinning a copy…':'Rendering a clean MP4 on this Studio host…';
     const spec={...settings(get),proof:data.proof,path:path.positions().map(p=>!p?null:p.source?[p.x,p.y,p.source]:false)};
     if(pin){spec.pin=result.proof;spec.title=name.value.trim();}
-    const body=new URLSearchParams(request);
-    body.set('render',JSON.stringify(spec));
+    if(take)spec.title=name.value.trim();
+    const body=new URLSearchParams(takeUrl?undefined:request);
+    body.set(take?'take':'render',JSON.stringify(spec));
     try{
-      const response=await fetch(endpoint,{method:'POST',headers:{Accept:'application/json'},body,signal:task.signal,redirect:'error'});
+      const response=await fetch(takeUrl??endpoint,{method:'POST',headers:{Accept:'application/json'},body,signal:task.signal,redirect:'error'});
       const out=await response.json();
       if(task!==job)return;
       if(!response.ok)throw Error(out.error||'Check your camera and try again.');
+      if(take){
+        if(!out.link)throw Error('Check your saved takes.');
+        takeUrl=out.link;
+        showVersion();
+        version.href=takeUrl;
+        version.textContent='Open v'+out.version+' and its history';
+        saved.hidden=false;
+        status.textContent='Saved “'+spec.title+'” · v'+out.version;
+        version.focus();
+        return;
+      }
       if(pin){
         if(!out.link)throw Error('Check the Library for this shot.');
         link.href=out.link;
@@ -206,15 +232,16 @@ export function cameraEditor(root,endpoint){
       if(task===job){job=null;controls();}
     }
   }
-  make.onclick=()=>submit(false);
-  save.onclick=()=>submit(true);
+  make.onclick=()=>submit('render');
+  keep.onclick=()=>submit('take');
+  save.onclick=()=>submit('pin');
   return {fromClip,reset,quiet};
 }
 
 const resume=document.querySelector('[data-rf-resume]');
 if(resume){
   const endpoint=resume.dataset.rfResume;
-  const editor=cameraEditor(resume,endpoint+'/reframe');
+  const editor=cameraEditor(resume,resume.hasAttribute('data-camera-take')?endpoint:endpoint+'/reframe');
   const status=resume.querySelector('[data-rf-loading]');
   async function start(){
     try{

@@ -9,6 +9,7 @@ import {voiceExcerpts} from './sound-edit/voice-excerpt.mjs';
 import { recordingEdits } from './edits/store.mjs';
 import { movieStills } from './frame-notes/stills.mjs';
 import {levelScenery} from './levels/scenery-store.mjs';
+import {cameraTakes} from './bloodshot/take-store.mjs';
 import {playableDetails} from './bloodshot/detail-store.mjs';
 import { frameSheets } from './frames/store.mjs';
 import { isBrowserAsset } from './browser-assets.mjs';
@@ -425,6 +426,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     street:streetLibrary(db,write,saveVersion,pinVersion),
     moves: cameraLibrary(db,write,project,saveVersion,pinVersion),
     playable:playableDetails(db,write,project,saveVersion,pinVersion,version),
+    reframes:cameraTakes(db,write,project,saveVersion,pinVersion,version),
     saveReframe(p,info,file,check){
       return write(()=>{
         project(p);

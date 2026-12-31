@@ -1,16 +1,16 @@
 import {detailPanel} from './detail-panel.mjs';
 import {cameraPanel} from './camera-page.mjs';
 
-export function clipStart(content,clips,tracking,e,film=false){
+export function clipStart(content,clips,tracking,e,film=false,shelf=''){
   const base=content+'/details';
   const top=film?`<a class="back" href="${content}">← Content Studio</a><h1>Reframe a shot</h1>`:`<a class="back" href="${base}">← Playable details</a>
     <h1>Make a playable shot</h1>`;
-  if(!clips.length)return `<article class="dt-desk">${top}
+  if(!clips.length)return `<article class="dt-desk">${top}${shelf}
     <p>Start with a video that belongs to this project. Pin a version of an MP4 or WebM in your Library, then return here to pick the moment.</p>
     <a class="action" href="/studio/library">Open Library</a></article>`;
   const menu=clips.map(c=>`<option value="${e(c.version_id)}" data-src="/studio/library/assets/${e(c.asset_id)}/versions/${e(c.version_id)}/preview">${e(c.title)}${c.label?' · '+e(c.label):''}</option>`).join('');
   return `<article class="dt-desk qs" data-clip-start>
-    ${top}
+    ${top}${shelf}
     <form method="post" action="${film?content+'/reframe':base+'/new'}" data-qs-form>
       <p>${film?'Pick the moment and tap what matters. Keep that subject in frame for a vertical short, square post or wide cut.':'Tap a detail in the picture. Give the viewer a different ending if they catch it.'}</p>
       <label>Pinned video<select name="source" data-qs-source>${menu}</select></label>

@@ -1,7 +1,7 @@
 import {pathPanel} from './detail-panel.mjs';
 import {formats,magnifications} from './reframe.mjs';
 
-export function cameraPanel(){
+export function cameraPanel(canRender=true){
   return `<section data-rf class="rf dt-follow">
     <div class="dt-top"><h2 tabindex="-1" data-dt-title>Compose the shot</h2></div>
     <div class="rf-setup">
@@ -44,19 +44,26 @@ export function cameraPanel(){
             <option value="silent">Silent</option>
             <option value="source">Use excerpt audio if present</option>
           </select></label>
-          <button type="button" class="action" data-rf-make disabled>Render MP4</button>
+          <button type="button" class="action" data-rf-make disabled${canRender?'':' hidden'}>Render MP4</button>
+          ${canRender?'':'<p>Enable local FFmpeg for MP4 output. You can still edit and save the camera.</p>'}
           <button type="button" class="quiet" data-rf-cancel hidden>Cancel</button>
         </div>
       </section>
     </div>
+    <div class="rf-archive">
+      <label>Shot title<input type="text" data-rf-name maxlength="80"></label>
+      <button type="button" class="quiet" data-rf-keep disabled>Save editable take</button>
+    </div>
+    <small data-rf-custody>Keep the full excerpt with its prepared sound and your camera moves in this project. You can reopen it and change the framing.</small>
     <p data-rf-status role="status"></p>
+    <p data-rf-saved hidden><a data-rf-version></a></p>
     <section data-rf-output hidden>
       <h3 tabindex="-1" data-rf-ready>Review the MP4</h3>
       <p data-rf-spec></p>
       <video data-rf-movie aria-label="Rendered clean clip" playsinline controls preload="auto"></video>
       <div class="rf-save">
         <a class="quiet" data-rf-file>Download MP4</a>
-        <label>Shot title<input type="text" data-rf-name maxlength="80"></label>
+        <small>Use the shot title above for this finished clip.</small>
         <button type="button" class="action" data-rf-save>Pin to this project</button>
       </div>
       <p data-rf-receipt role="status"></p>
@@ -75,5 +82,40 @@ export function cameraPage(base,row,e){
     <p role="status" data-rf-loading>Opening the saved clip…</p>
     <div data-rf-session hidden>${cameraPanel()}</div>
     <script type="module" src="/bloodshot/camera-editor.mjs"></script>
+  </article>`;
+}
+
+function versions(base,takes,e,active){
+  if(!takes.length)return '';
+  return `<details class="rf-shelf" data-rf-shelf>
+    <summary>${active?'Other takes and history':'Open a saved camera take'} · ${takes.length}</summary>
+    <p>${active?'Open a version and change it to branch from that framing. Each take shares one source clip.':'The latest version of each shot is listed here. Open one to see its history.'}</p>
+    <ol class="dt-saved">
+      ${takes.map(row=>`<li><div>
+        ${row.id===active?.id?`<strong aria-current="page">${e(row.title)} · Open</strong>`:`<a data-rf-card href="${base}/${e(row.id)}">${e(row.title)}</a>`}
+        <span>v${row.version}${row.from_version?' · from v'+row.from_version:''} · ${e(row.saved.slice(0,10))}</span>
+        </div><small>${e(formats[row.ratio][2])} · ${e({steady:'Smooth follow',exact:'Follow each frame',locked:'Locked camera',keys:'Camera pins'}[row.camera])}${row.pinned?'':' · Source unpinned'}</small></li>`).join('')}
+    </ol>
+  </details>`;
+}
+
+export function takePage(content,shot,takes,start,tracking,canStart,e,begin){
+  const base=content+'/reframe',shelf=versions(base,takes,e,shot);
+  if(!shot){
+    if(start)return begin(content,start,tracking,e,true,shelf);
+    return `<article class="dt-desk"><a class="back" href="${content}">← Content Studio</a>
+      <h1>Reframe a shot</h1>${shelf}
+      <p>Enable local FFmpeg on the Studio host to start a new shot or render an MP4.</p></article>`;
+  }
+  const asset='/studio/library/assets/'+e(shot.asset_id)+'#version-'+e(shot.version_id);
+  return `<article class="dt-desk qs" data-rf-resume="${base}/${e(shot.id)}" data-camera-take>
+    <a class="back" href="${base}">← Reframe a shot</a>
+    <h1>${e(shot.title)}</h1>
+    <p>Camera take · v${shot.version}${shot.from_version?' from v'+shot.from_version:''} · <a href="${asset}">Source clip</a></p>
+    ${shelf}
+    ${shot.pinned?`<p role="status" data-rf-loading>Opening the saved take…</p>
+      <div data-rf-session hidden>${cameraPanel(canStart)}</div>
+      <script type="module" src="/bloodshot/camera-editor.mjs"></script>`:
+      `<p>Pin this <a href="${asset}">exact version of the camera source</a> to the project to open the take again.</p>`}
   </article>`;
 }
