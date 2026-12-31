@@ -445,6 +445,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./assembly/recut.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./assembly/desk.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./content-shelf.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./bloodshot/lettering.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./bloodshot/desk.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./bloodshot/surface.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./bloodshot/pose.css',import.meta.url),'utf8') + '\n' +
@@ -591,6 +592,8 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'bloodshot/foreground.mjs','bloodshot/foreground-editor.mjs',
   'bloodshot/surface-editor.mjs','bloodshot/surface-ink.mjs','bloodshot/artwork.mjs',
   'bloodshot/surface-movie.mjs','bloodshot/print-host.mjs','bloodshot/native-print.mjs','bloodshot/surface-writer.mjs',
+  'bloodshot/film-frames.mjs','bloodshot/lettering.mjs','bloodshot/lettering-writer.mjs',
+  'bloodshot/lettering-editor.mjs','bloodshot/lettering-output.mjs',
   'bloodshot/print-playtest.mjs','bloodshot/print-practice.mjs',
   'bloodshot/print-window.mjs','bloodshot/surface-player.mjs','bloodshot/surface-choice.mjs','bloodshot/surface-endings.mjs',
   'bloodshot/surface-package.mjs','bloodshot/local-archive.mjs','bloodshot/surface-save.mjs','bloodshot/surface-data.mjs',

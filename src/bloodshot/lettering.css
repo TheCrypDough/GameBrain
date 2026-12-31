@@ -1,0 +1,27 @@
+.bs-watch .bs-type{width:min(72rem,96vw);max-width:96vw;max-height:94svh;padding:clamp(.85rem,2vw,1.55rem);color:#f6f2e9;background:#141a18;border:1px solid #587365;border-radius:.7rem;text-align:left}
+.bs-watch .bs-type::backdrop{background:#020805d9}
+.bs-type .bt-head,.bs-type .bt-row{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .65rem}
+.bs-type .bt-head{justify-content:space-between;padding-bottom:.85rem}
+.bs-type .bt-head h2{font-size:clamp(1.25rem,3vw,1.65rem);margin:0}
+.bs-type .bt-grid{display:grid;gap:1rem;grid-template-columns:minmax(0,1fr)}
+.bs-type .bt-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
+.bs-watch .bs-type canvas{display:block;width:100%;height:auto;object-fit:contain;background:#070a09;max-height:53svh}
+.bs-watch .bs-type [data-bt-track]{height:12px;background:#344640;margin-top:.55rem}
+.bs-type :is(.bt-stage,.bt-edit,fieldset){min-width:0;margin:0;padding:0;border:0}
+.bs-watch .bs-type :is(input,select,textarea){display:block;width:100%;min-width:0;max-width:100%;font:inherit;line-height:1.4;font-size:1rem;min-height:44px;margin:.3rem 0 0}
+.bs-watch .bs-type label{display:block;margin:0 0 .75rem;min-width:0;color:#dfe5db;font-size:.95rem}
+.bs-watch .bs-type :is(button,a){margin:0;font-size:.95rem;padding:.6rem .8rem;min-height:44px;white-space:normal}
+.bs-watch .bs-type :is(a,[role=status]){color:#a7ecd2}
+.bs-watch .bs-type input[type=range]{height:44px;accent-color:#a7ecd2;padding:0;cursor:pointer;margin:0}
+.bs-watch .bs-type .bt-row span{font-size:.92rem;font-variant-numeric:tabular-nums}
+.bs-type .bt-pair+.bt-row{justify-content:space-between;margin:.7rem 0}
+.bs-watch .bs-type :is(.bt-note,p,small){display:block;margin:.75rem 0;line-height:1.5;color:#c6cec8;font-size:.94rem;overflow-wrap:anywhere}
+.bs-watch .bs-type [data-bt-fit]{color:#f1d396}
+.bs-type .bt-edit :is(select,textarea,button):focus-visible,.bs-type .bt-stage :focus-visible{outline:3px solid #f4cc83;outline-offset:2px}
+.bs-watch .bs-type p:empty{display:none}
+.bs-type .bt-row+.bt-row,.bs-type .bt-row+p:empty+.bt-row,.bs-type [data-bt-report]+.bt-row{margin-top:.85rem}
+.bs-type progress{display:block;width:100%;margin:.6rem 0;accent-color:#a7ecd2}
+@media(min-width:895px){
+  .bs-type .bt-grid{grid-template-columns:minmax(0,1.62fr) minmax(21rem,1fr);gap:1.65rem}
+  .bs-type .bt-stage{position:sticky;top:0;align-self:start}
+}

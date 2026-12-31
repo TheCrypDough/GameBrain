@@ -169,7 +169,7 @@ export function compileEdit(input){
   const edit={plan,clips,length,removed:to-from-length};
   return {...edit,...projectSpeech(edit)};
 }
-export function captionRows(edit) {
+export function captionGroups(edit) {
   const {fps}=edit.plan;
   const groups=[];
   for(const word of edit.kept){
@@ -180,7 +180,11 @@ export function captionRows(edit) {
       previous.text+=(/^[,.!?;:。！？]/u.test(word.text)?'':' ')+word.text;
     }else groups.push({start:word.dest,end:word.end,text:word.text});
   }
-  return groups.map(({start,end,text})=>({start:frameTime(start,fps),end:frameTime(end,fps),text}));
+  return groups;
+}
+export function captionRows(edit) {
+  const {fps}=edit.plan;
+  return captionGroups(edit).map(({start,end,text})=>({start:frameTime(start,fps),end:frameTime(end,fps),text}));
 }
 export function suggestWindows(edit){
   const {length,plan:{fps}}=edit;

@@ -3,13 +3,21 @@ import { StudioError } from '../studio-fields.mjs';
 import { downloadRecording } from './bloodshot.mjs';
 import { downloadEdit } from './exchange.mjs';
 import { parseCue } from './store.mjs';
-import { changedRanges } from './timeline.mjs';
+import { captionGroups, changedRanges } from './timeline.mjs';
 
 export async function serveRecordingEdit([,projectId,words,id,action],tools){
   const {store,libraryFiles,request,response,query,formData,redirect,page,render,recordingEditor,bloodshotPreview,check}=tools;
   const project=store.project(projectId),edits=store.library.edits;
   const base='/studio/projects/'+projectId+'/content/recordings';
   const json=(status,value)=>response.writeHead(status,{'Content-Type':'application/json'}).end(JSON.stringify(value));
+  if(action==='bloodshot'&&id&&!words&&request.method==='POST'&&query.size===1&&query.get('lettering')==='1'){
+    const {stamp}=await formData(request,256,['stamp']);
+    check();
+    const saved=edits.ready(projectId,id,stamp);
+    if(!saved.output?.pinned||!saved.receipt)throw new StudioError('Render and pin this version first.',409);
+    response.setHeader('Cache-Control','private, no-store');
+    return json(200,{frames:true,cues:captionGroups(saved.edit)});
+  }
   if(query.size&&(action||words||request.method!=='GET'||query.size!==1||!query.get(id?'cue':'source')))
     throw new StudioError('Open a pinned video or a single review cue.');
   if(!action&&!words&&request.method==='GET'){

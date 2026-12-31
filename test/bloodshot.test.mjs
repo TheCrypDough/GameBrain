@@ -17,6 +17,7 @@ import {unzipSync} from 'three/addons/libs/fflate.module.js';
 import {previewHost} from '../src/bloodshot/host.mjs';
 import {motionTools} from '../src/bloodshot/direct.mjs';
 import {createBloodshotPreview,previewFrames} from '../src/bloodshot/preview.mjs';
+import {captionRange,checkCards,sidecar} from '../src/bloodshot/lettering.mjs';
 import {actionWindow,timingTrial} from '../src/bloodshot/print-window.mjs';
 import {tryNative} from './fixtures/native-print.mjs';
 import {portablePrint} from './fixtures/saved-print.mjs';
@@ -409,6 +410,93 @@ test('local Bloodshot rendering is optional and limited to a valid half-open ran
   assert.equal((await send(route,{...fields,command:'file'})).status,400);
   assert.equal((await send(route+'?return=preview',fields)).status,400);
 });
+
+test('captions keep the sampled frames at every Studio rate even at a shared edge',()=>{
+  for(const fps of [24,25,30,48,50,60]){
+    const clocks={start:0,end:fps*3,fps};
+    assert.deepEqual(captionRange([{start:1,end:3,text:'Two'}],clocks,true).map(v=>[v.first,v.until]),[[1,3]]);
+    const words=Array.from({length:fps*3},(_,i)=>({first:i,until:i+1,text:'A & B',style:'clear',place:'low'}));
+    assert.deepEqual(captionRange(sidecar(words,fps).cues,clocks),words);
+    const clipped=captionRange([{start:0,end:900,text:'First'},{start:900,end:1000,text:'Last'}],
+      {start:Math.ceil(fps/2),end:fps-1,fps});
+    assert.equal(clipped[0].first,0);
+    assert.equal(clipped[0].until,clipped[1].first);
+    assert.equal(clipped.at(-1).until,Math.floor(fps/2)-1);
+    assert.throws(()=>checkCards([words[0],words[0]],fps),/separate time/u);
+    assert.throws(()=>checkCards([{...words[0],text:'A\nB\nC'}],fps),/one or two/u);
+  }
+});
+
+test('write on a real Bloodshot preview without changing the cut, the AAC soundtrack or its saved captions',
+  {skip:!ff||!previewSettings.executable||!chrome,timeout:90000},async t=>{
+    const {origin,p,id,accessKey,content,route,send,offer}=await cut(t,previewSettings.executable);
+    const before=content.details(p,id);
+    const target=route+'?lettering=1';
+    const {stamp}=await offer();
+    assert.equal((await send(target,{stamp:'another-version'})).status,409);
+    assert.equal((await send(target,{stamp},false)).status,401);
+    assert.equal((await send(target,{stamp,words:'new'})).status,400);
+    assert.deepEqual(await (await send(target,{stamp})).json(),{cues:[{start:5000,end:6200,text:'Answer twice.'}]});
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:320,height:768},hasTouch:true,isMobile:true});
+    const errors=[],requests=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{if(r.method()==='POST')requests.push(r.postData());});
+    page.setDefaultTimeout(13000);
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(origin+route+'?rate=24');
+    const ui=k=>page.locator('[data-watch-'+k+']');
+    const get=k=>page.locator('[data-bt-'+k+']');
+    const download=async element=>{
+      const [d]=await Promise.all([page.waitForEvent('download'),element.tap()]);
+      return d.path();
+    };
+    await page.locator('[data-watch]>summary').tap();
+    await ui('first').fill('90');
+    await ui('render').tap();
+    const movie=await download(ui('download'));
+    await ui('type').tap();
+    await get('bring').tap();
+    await page.waitForFunction(()=>!document.querySelector('[data-bt-bring]').disabled);
+    assert.equal(await get('words').inputValue(),'Answer twice.');
+    assert.match(await get('length').textContent(),/^f120–148 /u);
+    await get('frame').fill('0');
+    await get('new').tap();
+    await get('words').fill('Blackbird <&> gold');
+    await get('place').selectOption('high');
+    await get('style').selectOption('bold');
+    await get('frame').fill('14');
+    await get('out').tap();
+    await get('play').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-bt-video]').currentTime>.72);
+    await get('play').tap();
+    assert.ok(await ui('letters').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await get('render').tap();
+    await page.waitForFunction(()=>!document.querySelector('[data-bt-render]').disabled);
+    assert.ok(await get('ready').isVisible(),await get('report').textContent());
+    const result=await download(get('ready'));
+    const {streams}=await inspectMedia(result);
+    assert.deepEqual(streams.map(s=>s.codec),['h264','aac']);
+    assert.equal(streams[0].frameCount,66);
+    const audio=async path=>(await run('ffmpeg',['-v','error','-i',path,'-map','0:a','-c','copy','-f','hash','-'],{windowsHide:true})).stdout;
+    assert.equal(await audio(movie),await audio(result));
+    const srt=await readFile(await download(get('srt')),'utf8');
+    const vtt=await readFile(await download(get('vtt')),'utf8');
+    assert.match(srt,/00:00:00,000 --> 00:00:00,625/u);
+    assert.match(vtt,/00:00:01\.250 --> 00:00:02\.458\nAnswer twice\./u);
+    assert.ok(vtt.includes('Blackbird &lt;&amp;&gt; gold'));
+    assert.ok(!requests.some(body=>body?.includes('Blackbird')));
+    await get('words').fill('A new heading');
+    assert.ok(await get('ready').isHidden());
+    await page.keyboard.press('Escape');
+    await ui('type').tap();
+    await get('pick').selectOption('0');
+    assert.equal(await get('words').inputValue(),'A new heading');
+    await get('close').tap();
+    assert.deepEqual(content.details(p,id),before);
+    assert.deepEqual(errors,[]);
+  });
 
 test('native preview validates an exact MP4 and plays only the selected cut range in the browser',
   {skip:!previewSettings.executable||!ff||!chrome,timeout:60000},async t=>{
