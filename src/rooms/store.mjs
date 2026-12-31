@@ -50,6 +50,20 @@ export function layoutBook(db,write,project,open,pictures,reconstruction){
     return db.prepare(`SELECT id,revision,created,json_extract(record,'$.name') AS name
       FROM place_layout WHERE project_id=? AND space=? ORDER BY revision DESC LIMIT 100`).all(p,key);
   }
+  // Only the current layout opens in Walk. Pin its id in the picker so
+  // a different revision cannot receive an old comparison by mistake.
+  function cameraRooms(p){
+    project(p);
+    const layouts=db.prepare(`SELECT l.space,l.id,l.revision,json_extract(l.record,'$.name') AS name,
+        CASE WHEN l.space='design' THEN 'Design' ELSE json_extract(s.record,'$.name') END AS place
+      FROM place_layout l LEFT JOIN studio_place s ON s.id=l.space AND s.project_id=l.project_id
+      WHERE l.project_id=? AND (l.space='design' OR s.id IS NOT NULL)
+        AND NOT EXISTS(SELECT 1 FROM place_layout newer WHERE newer.project_id=l.project_id
+          AND newer.space=l.space AND newer.revision>l.revision)
+      ORDER BY (l.space='design') DESC,l.rowid DESC LIMIT 100`).all(p);
+    if(!layouts.some(l=>l.space==='design'))layouts.push({space:'design',name:'The Tide Room',place:'Practice'});
+    return layouts;
+  }
   function partners(p){
     project(p);
     return db.prepare(`SELECT l.id,l.revision,json_extract(l.record,'$.name') AS name,
@@ -100,5 +114,5 @@ export function layoutBook(db,write,project,open,pictures,reconstruction){
     return write(()=>commit(p,key,parent,plan));
   }
   const changes=changeBook(db,write,{latest,scope,commit});
-  return {latest,history,sources,save,scope,partners,shapes,forCrew,pair,changes,marks:markBook(db,write,changes)};
+  return {latest,history,sources,save,scope,cameraRooms,partners,shapes,forCrew,pair,changes,marks:markBook(db,write,changes)};
 }

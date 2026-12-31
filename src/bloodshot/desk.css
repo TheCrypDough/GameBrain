@@ -130,6 +130,10 @@
 .bp-inputs>div{align-items:flex-end}
 .bp :is(.bp-inputs,.bp-reading) label{font-size:.9rem;margin:0;min-width:0}
 .bp .bp-inputs input{width:6.8rem}
+.bp .bp-room{margin-top:.8rem}
+.bp .bp-room label{flex:1 1 14rem}
+.bp .bp-room select{width:100%;min-width:0}
+.bp .bp-room [data-pair-room-note]:empty{display:none}
 .bp .bp-inputs :is(input,select),.bp .bp-reading select{margin:.25rem 0 0}
 .bp button,.bp a{min-height:44px;max-width:100%;white-space:normal}
 .bp button:not(.action){padding:.52rem .85rem}

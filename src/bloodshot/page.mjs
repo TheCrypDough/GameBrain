@@ -43,7 +43,7 @@ function bringBack(cut,path,stamp,e){
   </details>`;
 }
 
-export function exportPage(p,saved,plan,stamp,e,preview){
+export function exportPage(p,saved,plan,stamp,e,preview,rooms){
   const {cut,clips,narration,audioCues,captions}=saved;
   const {size,frames,rate,timeline,exact}=plan;
   const path='/studio/projects/'+p+'/content/cuts/'+cut.id;
@@ -95,7 +95,7 @@ export function exportPage(p,saved,plan,stamp,e,preview){
       <svg class="bs-map" viewBox="0 0 ${frames} 7" preserveAspectRatio="none" aria-hidden="true">${track}</svg>
       <div class="bs-rail">${rail}</div>
     </section>
-    ${preview?picturePanel('/studio/projects/'+p,frames,rate,timeline,e):''}
+    ${preview?picturePanel('/studio/projects/'+p,frames,rate,timeline,e,rooms):''}
     ${preview?previewPanel(frames,rate,sound,!!captions,true):''}
     ${studyPicker('/studio/projects/'+p,e,false)}
     ${bringBack(cut,path,stamp,e)}

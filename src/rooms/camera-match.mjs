@@ -85,7 +85,7 @@ export function cameraDesk($,{path,start,valid,canWalk,canShoot,walk,keep}){
   if(!dialog)return;
   const scene=el('scene'),target=el('target'),wipe=el('wipe');
   let session,from,photo,review,size,pending,cursor,loading,job,dragging,pairs=[],editing=-1;
-  let practiceAnswer;
+  let practiceAnswer,borrowed,retry;
   const team=cameraTeam(el,{redraw,correct:reset});
   const busy=()=>!!job||!!loading;
   function tip(message,trouble=false){
@@ -115,6 +115,9 @@ export function cameraDesk($,{path,start,valid,canWalk,canShoot,walk,keep}){
     el('images').hidden=!!review;
     el('sources').hidden=!!review;
     el('practice').hidden=!!photo;
+    el('borrowed').hidden=!borrowed||!!review;
+    el('caption').textContent=borrowed??'';
+    el('move').disabled=busy();
     for(const name of ['open-file','demo','overlay','practice'])el(name).disabled=busy();
     el('run').hidden=!!job;
     el('stop').hidden=!job;
@@ -198,7 +201,7 @@ export function cameraDesk($,{path,start,valid,canWalk,canShoot,walk,keep}){
     };
   }
 
-  function acceptImage(image,demo=false){
+  function acceptImage(image,demo=false,label=null){
     if(!valid(session))throw Error('This layout changed. Close the comparison and reopen it.');
     const w=image.naturalWidth||image.width,h=image.naturalHeight||image.height;
     if(!w||!h||w/h<.5||w/h>3)throw Error('Choose one ordinary frame between 1:2 and 3:1. Crop out any borders.');
@@ -216,6 +219,7 @@ export function cameraDesk($,{path,start,valid,canWalk,canShoot,walk,keep}){
       practiceAnswer=last.slice();
       last[3]=small(last[3]+(last[3]<nextSize[0]/2?1:-1)*nextSize[0]*.32);
     }
+    borrowed=label;
     editing=-1;dragging=null;pairs=marks;size=nextSize;from=still;photo=next;pending=cursor=review=null;
     el('lock').checked=false;
     setStep();
@@ -374,14 +378,34 @@ export function cameraDesk($,{path,start,valid,canWalk,canShoot,walk,keep}){
     team.reset();
     job?.abort();
     practiceAnswer=null;
+    borrowed=null;
+    el('caption').textContent='';
     photo=pending=review=session=from=loading=cursor=dragging=job=null;pairs=[];editing=-1;
     for(const canvas of [scene,target,wipe])canvas.width=canvas.height=1;
   }
   dialog.onclose=()=>{if(!dialog.open)release();};
   el('close').onclick=()=>dialog.close();
-  window.addEventListener('pagehide',()=>{if(dialog.open)dialog.close();release();});
+  el('open').onclick=openDialog;
+  function hold(frame){
+    retry=frame;
+    el('open').textContent=frame?'Retry frame B':'Match a photo';
+  }
+  el('move').onclick=()=>{
+    if(!borrowed||busy()||review)return;
+    hold({image:photo,label:borrowed});
+    dialog.close();
+    el('open').focus();
+  };
+  window.addEventListener('pagehide',()=>{hold(null);if(dialog.open)dialog.close();release();});
   window.addEventListener('resize',redraw);
-  el('open').onclick=()=>{
+  return {useFrame(image,label){
+    if(dialog.open||retry)throw Error();
+    openDialog();
+    if(!dialog.open)throw Error();
+    acceptImage(image,false,label);
+  }};
+
+  function openDialog(){
     if(dialog.open)return;
     release();session=start();
     if(!session)return;
@@ -390,5 +414,10 @@ export function cameraDesk($,{path,start,valid,canWalk,canShoot,walk,keep}){
     try{from=session.capture(session.pose,size);}
     catch{release();return;}
     dialog.showModal();setStep();dialog.scrollTop=0;
+    if(retry){
+      const {image,label}=retry;
+      hold(null);
+      try{acceptImage(image,false,label);}catch(error){tip(error.message,true);}
+    }
   };
 }

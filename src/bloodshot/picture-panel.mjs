@@ -1,7 +1,22 @@
 import {movieRoles} from './movie-note.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 
-export function picturePanel(base,frames,rate,timeline,e){
+function matchRoom(base,rooms,e){
+  if(!rooms?.length)return '';
+  return `<details class="bp-adjust bp-room" data-pair-room-tools>
+    <summary>Match B in a room</summary>
+    <p>Pick a set that shows the same place. Mark seven details to find the camera angle for Walk or Film.</p>
+    <div class="bp-inputs">
+      <label>Room<select data-pair-room>${rooms.map(({space,id,place,name,revision})=>
+        `<option value="${e(space)}" data-version="${e(id??'')}">${e(place)} · ${e(name)}${revision?' · v'+revision:''}</option>`).join('')}</select></label>
+      <button type="button" class="quiet" data-pair-open-room="${base}/places">Open original B ↗</button>
+    </div>
+    <p>Only the unadjusted frame opens in the new tab. Your layout stays unchanged.</p>
+    <p role="status" data-pair-room-note></p>
+  </details>`;
+}
+
+export function picturePanel(base,frames,rate,timeline,e,rooms){
   if(frames<2)return '';
   const join=timeline[1]?.at;
   const point=(letter,n)=>`<div>
@@ -42,6 +57,7 @@ export function picturePanel(base,frames,rate,timeline,e){
             <button class="quiet" type="button" data-pair-map aria-pressed="false">Change map</button>
             <button class="quiet" type="button" data-pair-max>Largest change</button>
           </div>
+          ${matchRoom(base,rooms,e)}
           <p data-pair-legend hidden>Brighter gold marks larger color differences. Movement also changes color at a fixed spot.</p>
         </div>
         <div class="bp-reading">

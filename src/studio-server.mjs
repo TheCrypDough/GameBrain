@@ -561,7 +561,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'multiplane/client.mjs','multiplane/model.mjs','multiplane/plates.mjs','multiplane/frame.mjs','multiplane/files.mjs','multiplane/session.mjs',
   'cels/compare.mjs','cels/duet.mjs','cels/inbetweens.mjs','cels/acting.mjs','cels/blocking.mjs','cels/cast-drawing.mjs',
   'cels/client.mjs','cels/study.mjs','cels/movie.mjs','cels/target.mjs','cels/model.mjs','cels/paint.mjs','cels/draw.mjs','cels/project.mjs','cels/timeline.mjs','cels/export.mjs',
-  'workspace/setting-client.mjs','workspace/guide-settings.mjs','workspace/play-coach.mjs','look/ask.mjs','look/client.mjs','look/palette-roles.mjs','look/try.mjs','look/profiles.mjs','look/grade.mjs','look/monitor.mjs','look/light-channel.mjs','look/reference-lines.mjs','look/light-meters.mjs','look/light-repair.mjs','look/light-review.mjs','look/still-direction.mjs','look/clip-player.mjs','look/clip-export.mjs','look/clip-writer.mjs','look/sample-colors.mjs','look/frame-colors.mjs','look/study.mjs','look/artwork.mjs','look/passes.mjs','look/ensemble.mjs','look/direct.mjs',
+  'workspace/setting-client.mjs','workspace/guide-settings.mjs','workspace/play-coach.mjs','look/ask.mjs','look/client.mjs','look/palette-roles.mjs','look/try.mjs','look/profiles.mjs','look/grade.mjs','look/monitor.mjs','look/light-channel.mjs','still-channel.mjs','look/reference-lines.mjs','look/light-meters.mjs','look/light-repair.mjs','look/light-review.mjs','look/still-direction.mjs','look/clip-player.mjs','look/clip-export.mjs','look/clip-writer.mjs','look/sample-colors.mjs','look/frame-colors.mjs','look/study.mjs','look/artwork.mjs','look/passes.mjs','look/ensemble.mjs','look/direct.mjs',
   'covers/client.mjs','covers/model.mjs','covers/picture.mjs','covers/feedback.mjs','covers/feedback-client.mjs','covers/compose-feedback.mjs',
   'frame-notes/client.mjs','frame-notes/notes.mjs','frame-notes/draw.mjs','frame-notes/transport.mjs','frame-notes/exchange.mjs','frame-notes/cover-still.mjs','frame-notes/match.mjs',
   'edits/editor.js','edits/timeline.mjs','edits/labels.mjs','edits/lettering.mjs','edits/label-editor.mjs','edits/monitor.js','edits/pauses.mjs',
@@ -574,7 +574,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'steam-review/client.mjs','steam-review/files.mjs','steam-review/form.mjs',
   ...['client','draft','frame','photo','plate','plot','passage','retakes','angle-client','span','span-client','target-client','entry-client','object-client','cards','print'].map(file=>'survey/'+file+'.mjs'),
   ...['client','compare','difference','inspection','upload','guide','practice'].map(file=>'reconstruction/'+file+'.mjs'),
-  ...['client','plan','practice','daylight','sky-client','camera-fit','camera-match','camera-inspection','camera-team','geometry','navigation','map','controls','world','surface','furnish','shell','mesh','correction','compare-client','closeup','kit-client','prop-client','prop-file','shot-edit','film-client','mark','mark-client','ink','join','join-map','join-client'].map(file=>'rooms/'+file+'.mjs'),
+  ...['client','plan','practice','daylight','sky-client','camera-fit','camera-match','match-frame','camera-inspection','camera-team','geometry','navigation','map','controls','world','surface','furnish','shell','mesh','correction','compare-client','closeup','kit-client','prop-client','prop-file','shot-edit','film-client','mark','mark-client','ink','join','join-map','join-client'].map(file=>'rooms/'+file+'.mjs'),
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
   'story-lab/place-client.mjs','story-lab/place-rules.mjs',
   'story-lab/paths-client.mjs','story-lab/path-player.mjs','story-lab/transition-client.mjs',
@@ -7761,7 +7761,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             back=projectPath+'/content/cuts/'+cutId;
             response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
               "; media-src 'self'"+(bloodshotPreview?" blob:":"")+"; script-src 'self'; connect-src 'self'");
-            return await serveBloodshot(projectId,cutId,{store,request,response,formData,libraryFiles,playableClip,
+            return await serveBloodshot(projectId,cutId,{store,request,response,formData,libraryFiles,playableClip,cameraFit,
               query:url.searchParams,page,render:bloodshotPage,printer:bloodshotPreview,reply:canvasReply,check(){
                 if(sessions.find(origin,request.headers.cookie)?.id!==session.id)
                   throw new StudioError('Sign in again before exporting the cut.',401);
@@ -7865,7 +7865,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Cache-Control','private, no-store');
             response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; media-src 'self'; script-src 'self'");
             return page(response,contentPage(store.project(projectId),shelf,{
-              canRecord:Boolean(libraryFiles?.retainRecording),library:!!libraryFiles,preview:!!bloodshotPreview,
+              canRecord:Boolean(libraryFiles?.retainRecording),library:!!libraryFiles,preview:!!bloodshotPreview,cameraFit:!!cameraFit,
               assembly:!!libraryFiles?.checkFootage
             }));
           }
