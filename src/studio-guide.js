@@ -945,6 +945,7 @@
     ...(find('[data-pauses]')?[['Hear a shorter pause', 'Load a pause on a saved edit. Listen to A, then B. Did a breath, a beat or a game cue disappear? Try leaving more time or keep the original.', '[data-pauses]']]:[]),
     ['Bring in a second picture', 'Align a screen recording to the same clap or click. Choose a range and try Screen + presenter. The original voice stays in time.', '[data-stems]'],
     ['Compare versions', 'Render two saved versions. Switch between them at a familiar action and listen again. Start a film cut when the timing works.', '.ed-save, #print'],
+    ...(find('[data-ed-bloodshot]')?[['Edit the layers', 'Choose the Bloodshot ZIP to move a screen or presenter independently. Use the Studio mix to keep a microphone side. Original recordings include muted and unused material.', '[data-ed-bloodshot] summary']]:[]),
     ...(find('#preference [name=cue]')?[['Keep one moment', 'Use Mark this frame while watching A or B. Check the range and keep your own preference. Clear the frame to replay from the start of that range.', '#preference']]:[]),
     ...(find('[data-teach]')?[['Teach the crew', 'The review stays with this pair. To keep a lesson, write your own rule for this project. You can also reject a suggestion.', '[data-teach]']]:[])]);
   if (find('[data-edit-decision] form')) add('Decide what to keep', [

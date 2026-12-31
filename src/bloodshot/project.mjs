@@ -77,7 +77,7 @@ export function captionFiles(captions){
   return captions?.cues?.length?{'captions.srt':subRip(captions),'captions.vtt':webVtt(captions)}:{};
 }
 
-export function guide({rate,frames},marks,{captions=false,sound=false,extra=[]}={}){
+export function guide({rate,frames},marks,{captions=false,sound=false,extra=[],recording=false}={}){
   return [
     '# Edit the cut in Bloodshot','',
     'This private folder includes the full original files, unused portions, embedded sound and any embedded metadata. Check permission and credits before sending any material to someone else.',
@@ -99,7 +99,7 @@ export function guide({rate,frames},marks,{captions=false,sound=false,extra=[]}=
     ...marks.map(m=>'* Frame '+m.at+' · '+m.id+' · '+m.src+' from frame '+m.in+' for '+m.duration+' frames'),
     '',
     '## Compare with Studio','',
-    'To return timing, preserve the studio_ marker, source assignments and shot IDs. In the original Studio cut open Edit in Bloodshot, then Compare an edited Bloodshot project. Select the edited JSON only. The review supports picture order, slips and trims on one continuous video track. Studio can keep its sound and captions at their original times. Render any effects or changed mix in Bloodshot.',
+    ...(recording?[]:['To return timing, preserve the studio_ marker, source assignments and shot IDs. In the original Studio cut open Edit in Bloodshot, then Compare an edited Bloodshot project. Select the edited JSON only. The review supports picture order, slips and trims on one continuous video track. Studio can keep its sound and captions at their original times. Render any effects or changed mix in Bloodshot.']),
     'Compare the view, first and last picture and total length against your Studio cut. A different decoder, rotation or variable frame rate can affect the result.',
     ...(sound?['Check levels and fades by ear. The editable tracks use frame timing. Fade shapes and final limiting can differ from the Studio mix.']:[]),
     ...(captions?['Captions are separate SRT and WebVTT files. They retain Studio times. Check them again after moving a clip.']:[]),

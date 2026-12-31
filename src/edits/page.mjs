@@ -34,6 +34,25 @@ function preference(view,base,e) {
   </div>`;
 }
 
+function recordingExport(s,path,count){
+  const routed=!!s.edit.plan.micChannel;
+  const {fps}=s.edit.plan;
+  return `<details data-ed-bloodshot><summary>Edit this recording in Bloodshot</summary>
+    <p>${s.edit.length} frames at ${fps} fps. Take the camera cuts, screen switches and presenter inset to another editor.
+      The original recordings stay editable. Finish the new version in Bloodshot.</p>
+    ${count?'<p>Recreate on-screen labels there. The Studio movie keeps your lettering.</p>':''}
+    <form action="${path}/bloodshot" method="post">${stamp(s)}
+      ${routed?`<input type="hidden" name="sound" value="mix">
+        <p>The Studio mix keeps the ${s.edit.plan.micChannel} input on both sides. The complete rendered movie travels with this mix.</p>`:
+        `<label>Sound<select name="sound"><option value="separate">Separate voice and background tracks</option>
+          <option value="mix">Studio mix from the rendered movie</option></select></label>
+        <small>Separate tracks keep the original mutes and levels. The Studio mix includes the full rendered movie.</small>`}
+      ${captionRows(s.edit).length?'<label><input type="checkbox" name="captions" value="include"> Include spoken captions as SRT and WebVTT</label>':''}
+      <p>Keep this ZIP private. It contains complete source files, including unused takes, muted audio and metadata.</p>
+      <button class="quiet">Download Bloodshot ZIP</button>
+    </form></details>`;
+}
+
 function printReview(view,base,e) {
   const {saved:s,previous,canRender,copies}=view;
   if(!s)return '';
@@ -90,7 +109,8 @@ function printReview(view,base,e) {
         <p>${long?'The transcript exceeds the film cut limit. Import captions from the ZIP separately.':
         'Film cuts start with the rendered picture and mix. Check the caption language before release.'}</p>
         <small>Private ZIP includes full original recordings, credits, all transcript text including discarded lines, edit decisions, captions when available and an XML assembly.
-          Check levels, framing and relinking in your editor.</small>`}
+          Check levels, framing and relinking in your editor.</small>
+        ${recordingExport(s,path,count)}`}
   </section>`;
 }
 

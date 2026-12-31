@@ -22,6 +22,9 @@
 .ed summary{cursor:pointer;color:var(--ed-mint);padding:.35rem 0;font-weight:650}
 .ed .ed-card,.ed form{margin:0;box-shadow:none;background:none;padding:0;border:0;display:block}
 .ed .ed-card{display:grid;gap:1rem;background:var(--ed-panel);border-radius:16px;border:1px solid var(--ed-line);padding:clamp(.85rem,1.7vw,1.4rem)}
+.ed [data-ed-bloodshot] form{display:grid;justify-items:start;gap:.75rem;min-width:0}
+.ed [data-ed-bloodshot] label,.ed [data-ed-bloodshot] select{max-width:100%;min-width:0}
+.ed [data-ed-bloodshot] select{display:block;margin-top:.3rem}
 .ed .ed-card>details{padding-top:.5rem;border-top:1px solid var(--ed-line)}
 .ed [data-stems] .ed-track{grid-template-columns:minmax(0,1fr) minmax(6rem,31%)}
 .ed .ed-head,.ed .ed-grid,.ed .ed-extent,.ed .ed-track,.ed .ed-select,.ed .ed-operation,.ed .ed-players{

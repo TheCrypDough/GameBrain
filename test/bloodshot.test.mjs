@@ -3,11 +3,10 @@ import assert from 'node:assert/strict';
 import {createHash,randomUUID as uuid} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {buffer} from 'node:stream/consumers';
+import {openZip} from './fixtures/bloodshot.mjs';
 import {mkdtemp,realpath,readFile,rm,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import yauzl from 'yauzl';
 import {chromium} from 'playwright-core';
 import {studio,extract} from './fixtures/scene-studio.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
@@ -77,23 +76,6 @@ async function cut(t){
   return {...host,content,id,dir,a,b,sound,path,route,offer,libraryFiles};
 }
 
-async function openZip(res){
-  if(res.status!==200)assert.fail((await res.text()).slice(-680));
-  assert.equal(res.headers.get('content-type'),'application/zip');
-  assert.match(res.headers.get('cache-control'),/no-store/);
-  const bytes=Buffer.from(await res.arrayBuffer());
-  const zip=await yauzl.fromBufferPromise(bytes,{strictFileNames:true});
-  const files={};
-  try{
-    for await(const entry of zip.eachEntry()){
-      const path=entry.fileName;
-      assert.match(path,/^(?:media\/source\d{2}\.(?:mp4|webm|mp3|wav)|cut\.json|Read me\.md|captions\.(?:vtt|srt))$/u);
-      assert.ok(!Object.hasOwn(files,path));
-      files[path]=await buffer(await zip.openReadStreamPromise(entry));
-    }
-  }finally{zip.close();}
-  return {files,project:JSON.parse(files['cut.json'].toString()),bytes};
-}
 
 test('a private cut repeats A at frame 120 with a different trim, separate audio and opt-in captions',{skip:!ff},async t=>{
   const {id,p,other,content,send,route,dir,a,b,sound,offer,libraryFiles}=await cut(t);
