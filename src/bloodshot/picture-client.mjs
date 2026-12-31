@@ -1,3 +1,5 @@
+import {lightDesk} from './light-desk.mjs';
+import {readTrial} from './shot-color.mjs';
 import {reportedStudy} from './study.mjs';
 
 const rounded=number=>String(Math.round(number));
@@ -17,12 +19,20 @@ export function pictureDesk(desk,shots,playhead){
   const canvas=get('canvas'),wipe=get('wipe'),grid=get('grid'),ask=get('ask');
   const shot=n=>shots.findLastIndex(button=>Number(button.dataset.start)<=n)+1;
   const views=panel.querySelectorAll('[data-pair-view]');
-  let job,result,images=[],selected,mapped=false;
+  let job,result,images=[],selected,mapped=false,graded;
+  const trial=lightDesk(get,()=>{
+    if(!result)return;
+    mapped=false;
+    graded=trial.state();
+    if(graded&&wipe.value==='0')wipe.value='50';
+    draw();choose(selected);
+  });
   const pair=()=>[a.valueAsNumber,b.valueAsNumber];
   function reset(){
     job?.abort();job=null;
     for(const image of images)image.close();
-    images=[];result=null;
+    images=[];result=graded=null;
+    trial.clear();
     for(const item of [canvas,...panel.querySelectorAll('[data-pair-detail]')])item.width=1;
     get('results').hidden=true;
     grid.replaceChildren();
@@ -51,7 +61,7 @@ export function pictureDesk(desk,shots,playhead){
     const pen=canvas.getContext('2d');
     const edge=Math.round(w*(100-wipe.valueAsNumber)/100);
     pen.drawImage(images[0],0,0);
-    if(edge<w)pen.drawImage(images[1],edge,0,w-edge,h,edge,0,w-edge,h);
+    if(edge<w)pen.drawImage(graded||images[1],edge,0,w-edge,h,edge,0,w-edge,h);
     if(mapped){
       const peak=Math.max(1,...regions.map(r=>r.delta));
       regions.forEach(({delta},i)=>{
@@ -66,7 +76,7 @@ export function pictureDesk(desk,shots,playhead){
     }
     const ratio=(100-wipe.valueAsNumber)+'% A and '+wipe.value+'% B';
     wipe.setAttribute('aria-valuetext',ratio);
-    canvas.setAttribute('aria-label',(mapped?'Change map over ':'Split at ')+ratio);
+    canvas.setAttribute('aria-label',(mapped?'Change map over ':'Split at ')+ratio+(graded?' with a trial correction on B':''));
     for(const view of views)view.setAttribute('aria-pressed',String(view.dataset.pairView===wipe.value));
     get('map').setAttribute('aria-pressed',String(mapped));
     get('legend').hidden=!mapped;
@@ -75,22 +85,29 @@ export function pictureDesk(desk,shots,playhead){
     selected=index;
     const {width,height,cols,rows,regions,whole,frames}=result;
     const r=regions[index],x=index%cols,y=Math.floor(index/cols);
+    trial.select(r);
     for(const [i,tile] of [...grid.children].entries()){
       tile.setAttribute('aria-pressed',String(i===index));
       tile.tabIndex=i===index?0:-1;
     }
     get('place').textContent='Row '+(y+1)+' · Column '+(x+1);
     const w=width/cols,h=height/rows;
-    images.forEach((image,i)=>{
+    let current=r;
+    [images[0],graded||images[1]].forEach((image,i)=>{
       const chip=panel.querySelectorAll('[data-pair-detail]')[i];
       chip.width=w;chip.height=h;
-      chip.getContext('2d').drawImage(image,x*w,y*h,w,h,0,0,w,h);
-      chip.setAttribute('aria-label','Selected area at cut frame '+frames[i]);
+      const context=chip.getContext('2d',{willReadFrequently:true});
+      context.drawImage(image,x*w,y*h,w,h,0,0,w,h);
+      if(i&&graded)current={...r,...readTrial(context.getImageData(0,0,w,h).data)};
+      chip.setAttribute('aria-label','Selected area at cut frame '+frames[i]+(i&&graded?' with a trial correction':''));
       const tint=panel.querySelectorAll('[data-pair-tint]')[i];
-      tint.style.backgroundColor=color(i?r.colorB:r.colorA);
-      panel.querySelectorAll('[data-pair-value]')[i].textContent=(i?'B':'A')+' · '+rounded(i?r.b:r.a);
+      tint.style.backgroundColor=color(i?current.colorB:r.colorA);
+      panel.querySelectorAll('[data-pair-value]')[i].textContent=(i?'B':'A')+' · '+rounded(i?current.b:r.a);
     });
-    get('now').textContent=change(r)+' here · Mean change '+rounded(r.delta);
+    get('now').textContent=graded?'B · '+rounded(r.b)+' → '+rounded(current.b)+' here. '+change(current)+' vs A.':
+      change(r)+' here · Mean change '+rounded(r.delta);
+    get('rest').hidden=Boolean(graded);
+    get('active').textContent=graded?'The map shows the original change. Your specialist gets only the original readings.':'';
     get('rest').textContent='Whole frame · '+change(whole).toLowerCase()+' · Mean change '+rounded(whole.delta);
     question();
   }
@@ -102,6 +119,8 @@ export function pictureDesk(desk,shots,playhead){
     const {width,height,cols,rows,regions,frames:[x,y]}=result;
     const title=get('title');
     title.textContent='A · Shot '+shot(x)+' f'+x+' / B · Shot '+shot(y)+' f'+y;
+    trial.prepare(images[1],shot(y),shot(x)===shot(y));
+    graded=trial.state();
     canvas.width=width;canvas.height=height;
     grid.classList.toggle('bp-tall',width<height);
     const active=regions.some(r=>r.delta>0);
@@ -175,7 +194,11 @@ export function pictureDesk(desk,shots,playhead){
   };
   for(const button of views)button.onclick=()=>{wipe.value=button.dataset.pairView;draw();};
   wipe.oninput=draw;
-  get('map').onclick=()=>{mapped=!mapped;draw();};
+  get('map').onclick=()=>{
+    mapped=!mapped;
+    if(mapped&&graded){trial.showOriginal();graded=trial.state();choose(selected);}
+    draw();
+  };
   get('max').onclick=largest;
   get('role').onchange=question;
   run.onclick=compare;
