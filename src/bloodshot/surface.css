@@ -1,0 +1,29 @@
+.dt-desk.qs[data-artwork] h1{font-size:clamp(2rem,4vw,3rem);letter-spacing:-.045em;margin:.8rem 0 1rem}
+.su{--mint:#9de5cc;min-width:0;margin:1.25rem auto 1rem;text-align:left;color:#f3f1eb}
+.su [hidden],.su[hidden]{display:none!important}
+.su .su-top,.su .su-tools{display:flex;align-items:center;gap:.65rem 1rem;flex-wrap:wrap}
+.su .su-top{justify-content:space-between;margin-bottom:1rem}
+.su .su-top h2{margin:0}
+.su .su-work{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(17rem,1fr);gap:clamp(1rem,2.5vw,2rem)}
+.su .su-view,.su .su-print{display:flex;flex-direction:column;align-self:start;gap:.75rem;min-width:0}
+.su .su-print{border-top:1px solid #414641;padding-top:.65rem}
+.su .su-view canvas{display:block;width:100%;height:auto;max-width:100%;margin:0}
+.su .su-view [data-su-picture]{background:#080b0b;max-height:55svh;object-fit:contain;border-radius:.4rem}
+.su .su-view [data-su-strip]{height:11px;min-height:11px;border-radius:3px}
+.su .su-view p{margin:0;font-size:.94rem;max-width:64ch;overflow-wrap:anywhere;line-height:1.55}
+.su .su-view [data-su-status]:empty{display:none}
+.su .su-view [data-su-status]{color:#f6c577}
+.su .su-slides{display:grid;grid-template-columns:1fr 1fr;gap:.45rem 1rem}
+.su .su-print label,.su .su-tools label{display:block;min-width:0;margin:0;font-size:.94rem;color:inherit}
+.su .su-tools label{display:inline-flex;gap:.45rem;align-items:center;min-height:44px}
+.su .su-print output{color:var(--mint);float:right;font:500 .85rem/1.6 var(--mono)}
+.su .su-view output{font:500 .88rem/1.5 var(--mono);color:var(--mint)}
+.su .su-print :is(input,select),.su .su-view [type=range]{box-sizing:border-box;display:block;width:100%;min-width:0;margin-top:.3rem;accent-color:var(--mint)}
+.su .su-work input[type=range]{min-height:32px;margin:0;padding:0}
+.su .su-work input[type=checkbox]{width:1.2rem;height:1.2rem;accent-color:var(--mint)}
+.su .su-work input[type=file]{font-size:.9rem}
+.su .su-work [type=file]::file-selector-button{padding:.45rem .6rem;color:var(--mint);background:#1a2824;border:1px solid #466055;border-radius:4px}
+.su .su-work details{border-top:1px solid #414641;padding:.8rem 0}
+.su .su-print small{line-height:1.5;color:#c9c8c0}
+@media(max-width:880px){.su .su-work{grid-template-columns:minmax(0,1fr)}.su .su-print{width:100%}.su .su-view{width:100%}}
+@media(max-width:360px){.su .su-slides{grid-template-columns:1fr}}

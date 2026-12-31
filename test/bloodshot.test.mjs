@@ -2141,3 +2141,105 @@ test('a rounded MP4 duration preserves the last frame only with matching picture
   assert.equal(sourceFrames(picture,4.707,24),112);
   assert.equal(sourceFrames(picture,4.708008,30),141);
 });
+
+test('pin artwork on a clip and an edited placement, try a private PNG and hide lost frames',
+  {skip:!ff||!previewSettings.executable||!chrome,timeout:100000},async t=>{
+    const {p,content,origin,a,id,route,send,offer,accessKey,scratchRoot}=await cut(t,previewSettings.executable);
+    const url='/studio/projects/'+p+'/content/details/new',artwork=url+'?artwork=1';
+    assert.equal((await send(artwork+'&artwork=1')).status,409);
+    const fields={source:a,frame:'11',length:'2',rate:'24',area:'500,500,48',sound:'source',method:'surface'};
+    assert.equal((await send(url,{...fields,keep:'{}'})).status,400);
+    assert.equal((await send(route,{...await offer(),mark:'11',follow:'500,500,48,surface',keep:'{}'})).status,400);
+    const before=content.details(p,id).clips;
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+    page.setDefaultTimeout(16000);
+    const errors=[],requests=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{
+      if(!/^https?:/u.test(r.url()))return;
+      if(new URL(r.url()).origin!==origin)errors.push('outside Studio');
+      if(r.method()==='POST')requests.push(r.url());
+    });
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(origin+artwork);
+    const el=k=>page.locator('[data-qs-'+k+']');
+    const get=k=>page.locator('[data-su-'+k+']');
+    await el('source').selectOption(a);
+    await el('length').selectOption('2');
+    await el('sound').selectOption('source');
+    await el('time').fill('11');
+    await el('run').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-su-clock]').textContent.includes('Reference'),null,{timeout:42000});
+    const picture=()=>get('picture').evaluate(c=>c.toDataURL());
+    const original=await picture();
+    await get('original').check();assert.notEqual(await picture(),original);
+    await get('original').uncheck();
+    const count=requests.length;
+    const png=await page.evaluate(()=>{
+      const c=document.createElement('canvas'),ctx=c.getContext('2d');
+      c.width=128;c.height=80;
+      ctx.fillStyle='#f767ae';ctx.fillRect(0,10,80,60);
+      return c.toDataURL().split(',')[1];
+    });
+    const file={name:'local-name.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')};
+    await get('file').setInputFiles(file);
+    await page.waitForFunction(()=>document.querySelector('[data-su-preset]').value==='local');
+    assert.notEqual(await picture(),original);
+    await get('file').setInputFiles({...file,buffer:Buffer.from('Not a PNG')});
+    assert.match(await get('status').textContent(),/Choose a PNG/);
+    await get('scale').fill('55');
+    await get('grid').check();
+    const [image]=await Promise.all([page.waitForEvent('download'),get('still').tap()]);
+    assert.equal(image.suggestedFilename(),'print-f11.png');
+    assert.equal((await readFile(await image.path())).toString('ascii',1,4),'PNG');
+    await page.getByText('Take the track to Bloodshot').tap();
+    const [download]=await Promise.all([page.waitForEvent('download'),get('mesh').tap()]);
+    const mesh=JSON.parse(await readFile(await download.path(),'utf8'));
+    assert.deepEqual([mesh.version,mesh.model,mesh.reference_frame,mesh.frames.length],[1,'surface',11,48]);
+    assert.equal(JSON.stringify(mesh).includes('local-name'),false);
+    const loss=mesh.frames.find(f=>f.status==='lost');
+    if(loss){
+      await get('grid').uncheck();
+      await get('gap').tap();
+      await page.waitForFunction(()=>document.querySelector('[data-su-clock]').textContent.includes('Hidden'));
+      const blank=await picture();
+      await get('original').check();
+      assert.equal(await picture(),blank);
+    }
+    await get('ref').tap();
+    await get('play').tap();
+    await page.waitForFunction(()=>Number(document.querySelector('[data-su-time]').value)>12);
+    assert.equal(requests.length,count);
+    for(const width of [320,375,1250]){
+      await page.setViewportSize({width,height:857});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    }
+    await get('again').tap();
+    assert.ok(await el('run').isVisible());
+    await page.goto(origin+route+'?rate=24');
+    await page.locator('[data-bs-shot]').nth(2).tap();
+    await page.waitForFunction(()=>document.querySelector('[data-bs-play]').disabled===false);
+    await page.locator('[data-bs-frame]').evaluate(el=>{el.value=127;el.dispatchEvent(new Event('input'));});
+    await page.locator('[data-study-picker] > summary').tap();
+    await page.locator('[data-bq-render]').tap();
+    await page.locator('[data-dt] > summary').tap();
+    await page.locator('[data-dt-method]').selectOption('surface');
+    await page.locator('[data-dt-size]').selectOption('12');
+    assert.match(await page.locator('[data-dt-box]').getAttribute('aria-label'),/128 × 128 pixels/u);
+    await page.locator('[data-dt-track]').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-dt-status]').textContent.includes('Too little texture'));
+    assert.equal(await page.locator('[data-dt-method]').inputValue(),'surface');
+    await page.locator('[data-dt-size]').selectOption('20');
+    assert.match(await page.locator('[data-dt-box]').getAttribute('aria-label'),/144 × 144 pixels/u);
+    await page.locator('[data-dt-track]').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-su-clock]').textContent.includes('Reference'),null,{timeout:42000});
+    assert.match(await get('clock').textContent(),/f127 /u);
+    assert.match(await get('report').textContent(),/f120–155/u);
+    await get('again').tap();
+    assert.ok(await page.locator('[data-dt-track]').isVisible());
+    assert.deepEqual(content.details(p,id).clips,before);
+    assert.deepEqual(await readdir(scratchRoot),[]);
+    assert.deepEqual(errors,[]);
+  });

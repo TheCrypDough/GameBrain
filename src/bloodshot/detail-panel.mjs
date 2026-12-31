@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {surfacePanel} from './surface-panel.mjs';
 import {trackOptions,comparisonPanel} from './track-review.mjs';
 import {playerBody,playerProgram,offlineStyle} from './detail-player.mjs';
 
@@ -6,14 +7,14 @@ const hash=value=>createHash('sha256').update(value.replaceAll('\r\n','\n')).dig
 
 // Hash the shipped player on the host. The download remains available on
 // devices where local Web Crypto is unavailable. No inline Studio scripts.
-export function detailPanel(saved=false,compare=!saved){
+export function detailPanel(saved=false,compare=!saved,artwork=false){
   return `<details class="dt-follow" data-dt data-code="${hash(playerProgram())}" data-style="${hash(offlineStyle)}" hidden>
     <summary>${saved?'Edit and play this version':'Follow a detail · Make this shot playable'}</summary>
     <div data-dt-setup>
     <p>Pick a textured part of the marked picture. Tap the subject or move the square with the arrow keys. Try a larger square if the detail disappears.</p>
     <canvas data-dt-box tabindex="0" role="img" aria-label="Detail selection. Use arrow keys to move. Hold Shift to take larger steps."></canvas>
     <div class="dt-options">
-      <label>Motion<select data-dt-method>${trackOptions}</select></label>
+      <label>Motion<select data-dt-method>${trackOptions}${artwork?'<option value="surface">Pin artwork to fabric or scenery</option>':''}</select></label>
       <label>Area<select data-dt-size>
         <option value="12">Small</option><option value="20" selected>Medium</option>
         <option value="32">Large</option><option value="48">Wide</option><option value="64">Widest</option>
@@ -26,6 +27,7 @@ export function detailPanel(saved=false,compare=!saved){
     </div>
     <p data-dt-status role="status"></p>
     ${compare?comparisonPanel:''}
+    ${artwork?surfacePanel():''}
     <div data-dt-result hidden>
       <div class="dt-top"><h3 tabindex="-1" data-dt-title>Check the path</h3>
         <button data-dt-reselect${saved?' hidden':''} type="button" class="quiet">Discard track and choose again</button></div>

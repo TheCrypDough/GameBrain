@@ -7424,7 +7424,7 @@ function listenToCut(path, render, trials, scopeId, automatic, canCompare) {
 }
 
 export function playableDetailPage(view){
-  return layout(view.film?'Reframe a shot':'Playable details',playablePage(view,e),'studio');
+  return layout(view.artwork?'Pin artwork':view.film?'Reframe a shot':'Playable details',playablePage(view,e),'studio');
 }
 
 export function bloodshotPage(p,saved,plan,stamp,preview){

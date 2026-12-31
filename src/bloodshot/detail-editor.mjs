@@ -1,4 +1,5 @@
-import {trackBox} from './follow-window.mjs';
+import {trackBox,surfaceBox} from './follow-window.mjs';
+import {surfaceEditor} from './surface-editor.mjs';
 import {comparePaths,movementTips} from './track-review.mjs';
 import {playDetail} from './detail-player.mjs';
 import {detailMovie,portableScene} from './detail-export.mjs';
@@ -20,11 +21,14 @@ export function followEditor(panel,form){
   let pending,selected,render,path,rehearsal,url,fields,saved,writing,changes=0;
   const hint=get('hint').textContent,method=get('method');
   let trials;
+  const art=box.querySelector('[data-surface]')?surfaceEditor(box,()=>{discard();canvas.focus();}):null;
   function explain(){
-    get('motion').textContent=movementTips[method.value];
-    track.textContent=method.value==='compare'?'Compare paths':'Track this detail';
+    const surface=method.value==='surface';
+    if(surface&&Number(get('size').value)<32)get('size').value='48';
+    get('motion').textContent=surface?'Pick fabric grain, print or seams. Check the surface before trying your artwork.':movementTips[method.value];
+    track.textContent=surface?'Track the surface':method.value==='compare'?'Compare paths':'Track this detail';
   }
-  method.onchange=explain;
+  method.onchange=()=>{explain();paint();};
   explain();
   let x=500,y=500;
   function paint(){
@@ -32,7 +36,10 @@ export function followEditor(panel,form){
     const {width,height}=canvas;
     const pen=canvas.getContext('2d');
     pen.drawImage(selected.image,0,0,width,height);
-    const [left,top,w,h]=trackBox(width,height,x,y,Number(get('size').value));
+    const [pw,ph]=selected.picture;
+    const boxFor=method.value==='surface'?surfaceBox:trackBox;
+    const [px,py,size]=boxFor(pw,ph,x,y,Number(get('size').value));
+    const left=px*width/pw,top=py*height/ph,w=size*width/pw,h=size*height/ph;
     pen.beginPath();
     pen.rect(0,0,width,height);
     pen.rect(left,top,w,h);
@@ -41,7 +48,7 @@ export function followEditor(panel,form){
     pen.strokeStyle='#ffcb83';pen.lineWidth=2;pen.strokeRect(left,top,w,h);
     pen.fillStyle='#ffd391';pen.fillRect(left+w/2-2,top+h/2-2,4,4);
     canvas.setAttribute('aria-label','Selected detail at '+Math.round((left+w/2)*100/width)+'% across and '+
-      Math.round((top+h/2)*100/height)+'% down. Use arrow keys to move. Hold Shift for larger steps.');
+      Math.round((top+h/2)*100/height)+'% down. '+size+' × '+size+' pixels. Use arrow keys to move. Hold Shift for larger steps.');
   }
   function selection(){
     cancel.hidden=true;
@@ -55,6 +62,7 @@ export function followEditor(panel,form){
     notice.textContent='';
   }
   function discard(){
+    art?.reset();
     trials?.close();
     trials=null;
     writing?.abort();
@@ -87,7 +95,7 @@ export function followEditor(panel,form){
   function start(data,image){
     reset();
     if(!image)return;
-    selected={image,mark:data.mark,fps:data.fps};
+    selected={image,mark:data.mark,fps:data.fps,picture:data.picture};
     canvas.width=image.width;
     canvas.height=image.height;
     x=y=500;
@@ -132,6 +140,12 @@ export function followEditor(panel,form){
       const data=await response.json();
       if(job!==pending)return;
       if(!response.ok)throw Error(data.error||'Check this shot and try a different part of the picture.');
+      if(art&&data.method==='surface'){
+        status.textContent='';
+        get('setup').hidden=true;
+        art.start(data,body);
+        return;
+      }
       if(data.paths){
         status.textContent='';
         get('setup').hidden=true;
@@ -257,6 +271,7 @@ export function followEditor(panel,form){
     save(new Blob([JSON.stringify(file,null,2)+'\n'],{type:'application/json'}),'motion-f'+file.first+'-f'+(file.endExclusive-1)+'.json');
   };
   function quiet(){
+    art?.quiet();
     trials?.pause();
     path?.stop();
     get('test').querySelector('video').pause();

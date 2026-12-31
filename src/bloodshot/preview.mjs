@@ -43,7 +43,7 @@ export function previewFrames(project,fields){
     check(number(mark)&&first===undefined&&until===undefined&&captions===undefined,invalid);
     if(follow!==undefined){
       const track=trackingWindow(project,Number(mark),follow);
-      if(!track)throw new StudioError('Select a valid detail within at least two consecutive frames of one shot.');
+      if(!track||track.method==='surface'&&keep!==undefined)throw new StudioError('Select a valid detail within at least two consecutive frames of one shot.');
       return track;
     }
     const range=inspectionRange(frames,fps,Number(mark));
@@ -91,7 +91,7 @@ function execute(host,cwd,args,signal,limit,report=false){
     signal.addEventListener('abort',stop,{once:true});
     (report?child.stderr:child.stdout).on('data',chunk=>{
       size+=chunk.length;
-      if(size>(args[0]==='track'||args[1]==='audio-keys'?262144:65536))stop();
+      if(size>(args[0]==='track'&&args.includes('surface')?524288:args[0]==='track'||args[1]==='audio-keys'?262144:65536))stop();
       else data.push(chunk);
     });
     child.on('error',()=>{stopped=true;});
@@ -99,6 +99,11 @@ function execute(host,cwd,args,signal,limit,report=false){
       clearTimeout(timeout);
       clearTimeout(grace);
       signal.removeEventListener('abort',stop);
+      if(!stopped&&code===2&&args[0]==='track'&&
+        /^\{\s*"error"\s*:\s*"insufficient_reference_texture"\s*\}$/u.test(Buffer.concat(data).toString('utf8').trim())){
+        reject(new StudioError('Too little texture in this patch. Choose a larger area, a seam or a clearer frame.',409));
+        return;
+      }
       // qa --json returns 1 for completed measurements with findings.
       if(stopped||code!==0&&!(args[0]==='qa'&&code===1))reject(unavailable());
       else resolve(Buffer.concat(data).toString('utf8').trim());

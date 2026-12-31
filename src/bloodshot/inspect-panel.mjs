@@ -26,7 +26,7 @@ export function inspectionPanel(){
       </div>
       <p data-bq-report></p>
       <label data-bq-opt hidden><input data-bq-attach type="checkbox"> Include this timing observation in the question</label>
-      ${detailPanel()}
+      ${detailPanel(false,true,true)}
       <details><summary>What did Studio measure?</summary>
         <p>Bloodshot decodes a short render of the saved timeline. The strip shows adjacent frames. The gold line marks the selected frame. A white tick marks a candidate sound onset when one is paired with a picture change. The waveform scales to the loudest sample in the excerpt. Each bar shows the louder peak across both channels.</p>
         <p>The check looks for a change in brightness and a sound beginning within 150 ms of the mark. It ignores very small changes in brightness. An unrelated movement or sound can produce either peak. Check the intended action by eye and ear.</p>

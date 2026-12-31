@@ -442,6 +442,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./assembly/desk.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./content-shelf.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./bloodshot/desk.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./bloodshot/surface.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./bloodshot/pose.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./joins/desk.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./screenplay/sequence.css', import.meta.url), 'utf8') + '\n' +
@@ -581,6 +582,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'bloodshot/word-lock.mjs','bloodshot/detail-team.mjs','bloodshot/detail-desk.mjs','bloodshot/detail-editor.mjs','bloodshot/detail-path.mjs','bloodshot/detail-window.mjs','bloodshot/detail-export.mjs','bloodshot/detail-player.mjs','bloodshot/follow-window.mjs',
   'bloodshot/inspect-client.mjs','bloodshot/observation.mjs','bloodshot/clip-start.mjs','bloodshot/crop-start.mjs','bloodshot/track-review.mjs',
   'bloodshot/reframe.mjs','bloodshot/camera-editor.mjs',
+  'bloodshot/surface-editor.mjs','bloodshot/surface-ink.mjs','bloodshot/artwork.mjs',
   'bloodshot/pose-take.mjs','bloodshot/pose-sides.mjs','bloodshot/pose-stage.mjs','bloodshot/pose-reader.mjs','bloodshot/pose-client.mjs','bloodshot/pose-adjust.mjs',
   'bloodshot/study.mjs','bloodshot/picture-client.mjs','bloodshot/light-desk.mjs','bloodshot/saved-colors.mjs','bloodshot/shot-color.mjs','bloodshot/reel.mjs','bloodshot/reel-choices.mjs','bloodshot/movie-note.mjs','bloodshot/reel-readings.mjs','bloodshot/monitor.mjs','bloodshot/compare.mjs','bloodshot/watch.mjs','bloodshot/balance-desk.mjs',
   'assembly/plan.mjs','assembly/desk.mjs','assembly/recut.mjs','assembly/picture-pass.mjs',
@@ -2296,7 +2298,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return response.end(jumpScript);
         }
         const openProject=method==='GET'&&path.match(openProjectRoute);
-        if(openProject)scopeJump(response,()=>store.project(openProject[1]),Boolean(libraryFiles));
+        if(openProject)scopeJump(response,()=>store.project(openProject[1]),Boolean(libraryFiles),!!bloodshotPreview&&!!playableClip);
         const tourExample = firstVisit && firstVisit.match(path);
         if (tourExample) {
           if (method !== 'POST') throw new StudioError('Choose an example from Studio.', 405);

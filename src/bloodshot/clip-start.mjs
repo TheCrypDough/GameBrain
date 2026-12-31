@@ -2,14 +2,17 @@ import {followEditor} from './detail-editor.mjs';
 import {cameraEditor} from './camera-editor.mjs';
 import {position} from './detail-path.mjs';
 import {comparePaths,movementTips} from './track-review.mjs';
-import {clipRange,trackBox,pictureFrame} from './follow-window.mjs';
+import {clipRange,trackBox,surfaceBox,pictureFrame} from './follow-window.mjs';
+import {surfaceEditor} from './surface-editor.mjs';
 
 const root=document.querySelector('[data-clip-start]');
 const get=key=>root.querySelector('[data-qs-'+key+']');
 const [form,source,video,aim,play,time,clock,rate,length,sound,method,size,notice,run,stop,edit]=
   ['form','source','video','aim','play','time','clock','rate','length','sound','method','size','notice','run','stop','edit'].map(get);
 const film=!!root.querySelector('[data-rf]');
-const editor=film?cameraEditor(root,form.action):followEditor(root,form);
+const artwork=root.hasAttribute('data-artwork');
+const editor=artwork?surfaceEditor(root,()=>{form.hidden=false;refresh();aim.focus();}):
+  film?cameraEditor(root,form.action):followEditor(root,form);
 let busy,trials,ready=false,x=500,y=500,cue,tick;
 const fixed=()=>method.value==='hold';
 const clamp=n=>Math.min(999,Math.max(0,n));
@@ -22,7 +25,7 @@ function paint(){
   const {width:w,height:h}=aim;
   const brush=aim.getContext('2d');
   brush.clearRect(0,0,w,h);
-  const [l,t,edge]=trackBox(w,h,x,y,Number(size.value));
+  const [l,t,edge]=(artwork?surfaceBox:trackBox)(w,h,x,y,Number(size.value));
   const cx=fixed()?x*w/1000:l+edge/2,cy=fixed()?y*h/1000:t+edge/2;
   const radius=Math.max(5,w/Math.max(1,aim.clientWidth)*14);
   for(const dark of [true,false]){
@@ -36,7 +39,7 @@ function paint(){
     brush.lineWidth=radius*.08;
     brush.strokeRect(l,t,edge,edge);
   }
-  aim.setAttribute('aria-label','Ring at '+Math.round(cx/w*100)+'% across, '+Math.round(cy/h*100)+'% down. Move with arrow keys.');
+  aim.setAttribute('aria-label',(artwork?'Artwork patch at ':'Ring at ')+Math.round(cx/w*100)+'% across, '+Math.round(cy/h*100)+'% down. Move with arrow keys.');
 }
 function show(frame){
   time.value=String(frame);
@@ -50,7 +53,7 @@ function controls(){
   for(const el of form.elements)if(el!==stop)el.disabled=locked;
   play.disabled=time.disabled=locked||!ready;
   run.disabled=locked||!ready||!cue||video.seeking;
-  run.textContent=method.value==='compare'?'Compare paths':fixed()?(film?'Choose framing':'Place the ring'):'Track this detail';
+  run.textContent=artwork?'Track the surface':method.value==='compare'?'Compare paths':fixed()?(film?'Choose framing':'Place the ring'):'Track this detail';
   stop.hidden=!locked;
 }
 function stopPlaying(){
@@ -60,7 +63,7 @@ function stopPlaying(){
 }
 function refresh(){
   get('box').hidden=fixed();
-  get('help').textContent=fixed()?'Keep the ring in one spot. You can move it between frames in the next step.':
+  get('help').textContent=artwork?'Use fabric grain, seams or printed details. Plain areas can be hard to follow.':fixed()?'Keep the ring in one spot. You can move it between frames in the next step.':
     movementTips[method.value];
   if(ready){
     time.max=String(pictureFrame(video.duration,fps())-1);
@@ -97,8 +100,8 @@ video.onloadeddata=()=>{
   ready=true;
   aim.hidden=false;
   const fit=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight));
-  aim.width=Math.round(video.videoWidth*fit);
-  aim.height=Math.round(video.videoHeight*fit);
+  aim.width=Math.max(2,2*Math.floor(video.videoWidth*fit/2));
+  aim.height=Math.max(2,2*Math.floor(video.videoHeight*fit/2));
   const {at,rate:clockRate}=source.selectedOptions[0].dataset;
   if(at!==undefined)rate.value=clockRate;
   notice.textContent='';
@@ -278,6 +281,12 @@ form.onsubmit=async event=>{
     const data=await response.json();
     if(busy!==task)return;
     if(!response.ok)throw Error(data.error||'Check the pinned video and try again.');
+    if(artwork){
+      editor.start(data,fields);
+      form.hidden=true;
+      notice.textContent='';
+      return;
+    }
     if(data.paths){
       form.hidden=true;
       notice.textContent='';

@@ -2660,6 +2660,14 @@ Select a path to see the ring at the same moment. The bar shows stretches with m
 
 Check the fastest motion, any obstacles and the first frame after each gap. The longest track may have followed the background. **Use path** opens your choice in the editor. Saving rechecks just that method. Pin corrections by hand if the solve drifts. These are center points. Perspective changes do not warp the film or the ring. See [Bloodshot’s footage guide](https://github.com/anomalyco/bloodshot/blob/ff7732d4d40683674059ffa9d87e336167136947/skills/bloodshot/references/footage.md).
 
+##### Pin artwork to a moving surface
+
+With local Bloodshot enabled, open **Content Studio → Edit and release → Pin artwork** on a pinned clip. For a cut, choose **Edit in Bloodshot → Ask about this frame → Inspect picture and sound → Follow a detail**. Under Motion, choose **Pin artwork to fabric or scenery**.
+
+Pick a frame where the fabric, sign or wall is clear. Select a patch with visible seams, grain or printed marks and choose **Track the surface**. On a cut, the track stops at picture edits and presenter switches. Use **Show grid** to check how the 25 points move, then compare **Original** as you adjust the print and its response to the light. You can try a transparent PNG locally in the browser. Red marks show where tracking failed and the print disappears. Inspect folds and occlusions by eye. Objects passing in front may need a separate mask.
+
+**Save frame PNG** captures the current picture without the grid. Under **Take the track to Bloodshot**, keep the clean MP4 excerpt together with its [surface JSON](https://github.com/anomalyco/bloodshot/blob/v0.1.1/docs/cloth.md). The track starts at excerpt frame zero. Neither file includes your artwork.
+
 ##### Follow a detail and make the shot playable
 
 Inspect a frame where the object is easy to see. In **Follow a detail**, tap a textured patch on the marked picture or focus it and use the arrow keys. Choose the size of the search area and **Track this detail**. The Linux renderer can run directly or through the Windows bridge. It tracks the selected mix and picture, including the presenter if visible. The range stays inside one picture edit and one presenter layout, up to six seconds or 180 frames. A result needs at least two frames and a movie up to 24 MiB.
