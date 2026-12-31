@@ -313,3 +313,15 @@
   .rm .rm-camera-tools .rm-inline {flex-basis:100%;min-height:2.3rem;}
   .rm .rm-camera-tools>summary,.rm .rm-camera-team>summary {padding-block:.77rem;}
 }
+
+.rm dialog.rm-matching {scroll-padding-top:5.4rem;}
+.rm .rm-pair-intro {position:sticky;top:0;z-index:2;}
+.rm .rm-camera-fix {border-left:3px solid var(--gold);padding:.42rem .72rem;background:#352f27;}
+.rm .rm-camera-fix p {flex:1 1 18rem;color:var(--text);}
+.rm .rm-pair-intro [data-camera-guide] {color:var(--mint);}
+@media(max-width:400px){
+  .rm .rm-pair-intro {gap:.42rem;}
+  .rm .rm-pair-intro button {padding:.47rem;}
+  .rm .rm-pair-intro h2 {font-size:1.04rem;}
+  .rm .rm-pair-intro small {letter-spacing:0;font-size:.72rem;}
+}
