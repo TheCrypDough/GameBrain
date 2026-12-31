@@ -227,6 +227,19 @@ export function world(canvas,plan,{cards=[],quality='full',time='afternoon',coas
     camera.updateProjectionMatrix();
     renderer.render(scene,camera);
   }
+  function still(pose,[width,height]){
+    draw(pose,width,height);
+    const image=document.createElement('canvas');
+    image.width=width;
+    image.height=height;
+    image.getContext('2d').drawImage(canvas,0,0);
+    const lens=camera.clone(),surfaces=[...lookup.keys()].filter(m=>!m.material.transparent);
+    return {image,point(x,y){
+      const ray=new T.Raycaster();
+      ray.setFromCamera({x:2*x/width-1,y:1-2*y/height},lens);
+      return ray.intersectObjects(surfaces,false)[0]?.point.toArray();
+    }};
+  }
   function pick(u,v,throughGlass=false){
     const ray=new T.Raycaster();
     ray.setFromCamera({x:u*2-1,y:1-v*2},camera);
@@ -266,6 +279,6 @@ export function world(canvas,plan,{cards=[],quality='full',time='afternoon',coas
     });
     return [...arrays].reduce((n,v)=>n+v.byteLength,0);
   }
-  return {draw,pick,dispose,payloadBytes,edge:coast?bounds.maxN+1.7:Infinity,
+  return {draw,still,pick,dispose,payloadBytes,edge:coast?bounds.maxN+1.7:Infinity,
     triangles:()=>triangles};
 }

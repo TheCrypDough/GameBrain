@@ -3419,6 +3419,18 @@ If the **Photo model** film jumps ahead, pause it and open the information butto
 - During playback the header reads **Film preview**. Pause, seek or choose **Walk here** to return to full detail at that camera. Movement still depends on the device's 3D performance.
 - The tab holds up to 24 MiB of preview pixels in a small window or 48 MiB in a large one. A long film can look softer. The live renderer and the held still use extra memory. **Prepared film** has its own row in the measurements. The page saves no frames to disk and makes no network requests.
 
+#### Match a photo to a room camera
+
+Use **Find in project → Match a photo** on a [Bloodshot host](#check-a-preview-without-a-project). In another room, open **Walk** or **Film** and choose **Match a photo** under the view. The camera needs a three-dimensional layout with details you can recognize in the picture. If you only have photographs, start with [Bring in photos](#reconstruct-from-photos) or draw the room first.
+
+1. **Learn the controls.** In The Tide Room choose **Try a practice angle → Find camera**. Slide across the door and check the distant sculpture. The practice angle uses another view of the current geometry.
+2. **Use a reference.** Walk near the location of the original camera and face the same way. Choose your own JPEG, PNG or WebP up to 12 MiB, or use the room’s selected comparison photo. Pick a level frame with the original crop. The fit assumes a centered lens with no roll or lens distortion.
+3. **Match seven details or more.** Mark one corner on the set, then the same spot in the photo. Hold and drag to magnify. Spread pairs across the frame at different depths. A nearby doorway and the far side of a room work better than a single wall. Leave an independent detail for the last pair. If you know the horizontal lens angle, enter it under Eye & lens first and select **Keep lens**.
+4. **Find camera.** The first 6 to 11 pairs estimate position, direction and lens. The final pair stays in the browser for a separate check. Fit error is the root mean square distance from the chosen marks in the working picture. A large miss blocks the result. Choose **Fix pair** to replace both taps or **Edit pairs** to adjust another. A small error describes this view only. Verify scale with a measured length.
+5. **Compare, then decide.** Slide over a foreground edge and a background detail. If the picture has another shape, **See film frame** shows how the same horizontal angle looks at 16:9. **Use in Walk** tries the position with standing clearance. **Use in Film** adds a draft mark, or replaces the one you select and keeps its duration. Review the route, undo or save the plan.
+
+The photo stays on this device. The Studio host receives only room coordinates, picture positions, working dimensions and lens settings. A saved camera travels with the layout. Closing the panel clears its temporary picture and pairs.
+
 #### Light a room from a sky
 
 Search **Light a room** in the workspace, or open a layout in **Walk** or **Film**. In **Light the room from a sky**, choose **Sample · Low sun → Try sample**. Face a window. Turn the sun until the shadow reaches the place your actor stops. Compare with **Cloud cover** for a soft scene with no direct beam. The samples work without a renderer installation.

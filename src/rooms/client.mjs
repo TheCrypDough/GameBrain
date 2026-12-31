@@ -1,3 +1,4 @@
+import { cameraDesk } from './camera-match.mjs';
 import { lightingDesk } from './sky-client.mjs';
 import { photoStart } from '../survey/entry-client.mjs';
 import { connectSpaces } from './join-client.mjs';
@@ -70,6 +71,44 @@ const angles=photoCheck($,{
     frame=at;index=frames[at].leg;$('backdrop').value='photo';
     clearOverlay();
     switchMode('film');
+  }
+});
+cameraDesk($,{
+  path,
+  start(){
+    if(saving||mode==='plan')return;
+    pause();keys.clear();
+    if(!engine)draw();
+    if(!engine||!plan.walls.length&&!plan.floors.length&&!plan.props.length){
+      note('Draw a room or place a prop before matching a photo.');return;
+    }
+    const stage=engine;
+    return {plan,stage,overlay:lens,pose:{...current()},marks:plan.stops.length,
+      capture(pose,size){
+        try{return stage.still(pose,size);}finally{refresh();}
+      }};
+  },
+  valid:s=>!!s&&s.plan===plan&&s.stage===engine&&!saving,
+  canWalk:c=>clear(model,c.east,c.north)&&!cameraHit(model,c)&&c.north<=engine.edge,
+  canShoot:c=>!cameraHit(model,c),
+  walk(camera){
+    if(cameraHit(model,camera)||!clear(model,camera.east,camera.north)||camera.north>engine.edge)return false;
+    actor=mark({...camera,seconds:2});
+    clearOverlay();entrance?.reset();$('backdrop').value='room';
+    switchMode('walk');
+    note('Trying the matched camera. Add a camera mark to keep it or Reset walk to return to the start.');
+    return true;
+  },
+  keep(camera,selection){
+    if(cameraHit(model,camera)||!selection)return false;
+    const add=selection==='new',j=add?plan.stops.length:Number(selection);
+    if(!add&&(!Number.isInteger(j)||!plan.stops[j]))return false;
+    if(!change(n=>{n.stops[j]={...camera,seconds:add?2:n.stops[j].seconds};}))return false;
+    clearOverlay();entrance?.reset();$('backdrop').value='room';$('eye').checked=false;
+    switchMode('film');selectMark(j);
+    note('Matched camera at mark '+(j+1)+'. '+(report.issues.length||report.walkHit?'Review the route. ':'')+
+      'Undo restores your previous plan. Save plan to keep the shot.');
+    return true;
   }
 });
 const direct=shotEdit($,{
@@ -697,6 +736,8 @@ window.addEventListener('pagehide',e=>{
 window.addEventListener('pageshow',e=>{if(e.persisted)entrance?.sync();});
 revisions(history);
 const firstShot=practice&&!version&&location.hash==='#tide-room';
+const cameraLink=location.hash==='#match-camera'&&$('camera-open');
+if(cameraLink)mode='walk';
 if(location.hash==='#sky'){
   mode='walk';
   $('sky-panel').open=true;
@@ -709,5 +750,6 @@ if(firstShot){
 }
 update();
 entrance?.start();
+if(cameraLink)requestAnimationFrame(()=>cameraLink.click());
 if(firstShot)note('Tap the bench in the left window to try a turn. Or press Play, then Walk from here.');
 kit.reopen?.();

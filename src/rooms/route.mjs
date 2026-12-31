@@ -3,14 +3,30 @@ import { serveFilm } from './film-route.mjs';
 import { StudioError } from '../studio-fields.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(kit|joins|pair|film|angles|change|reference|sky|${uid})(?:/(${uid})(?:/(keep|reject|revert|mark|ask|progress))?)?)?$`);
+export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(kit|joins|pair|film|angles|change|reference|sky|camera|${uid})(?:/(${uid})(?:/(keep|reject|revert|mark|ask|progress))?)?)?$`);
 
-export async function serveRoom([,p,key,id,changeId,action],{store,formData,request,response,check,page,redirect,render,renderComparison,layoutExporter,daylightMeter,filmPrinter,libraryFiles,query=new URLSearchParams()}){
+export async function serveRoom([,p,key,id,changeId,action],{store,formData,request,response,check,page,redirect,render,renderComparison,layoutExporter,daylightMeter,cameraFit,filmPrinter,libraryFiles,query=new URLSearchParams()}){
   const project=store.project(p),rooms=store.library.places.rooms;
   const base='/studio/projects/'+p+'/places';
   const site=rooms.scope(p,key),path=base+'/'+key+'/layout';
   function data(value,status=200){
     response.writeHead(status,{'Content-Type':'application/json; charset=utf-8'}).end(JSON.stringify(value));
+  }
+  if(id==='camera'){
+    response.setHeader('Cache-Control','private, no-store');
+    try{
+      if(request.method!=='POST'||changeId||query.size)throw new StudioError('Match a camera from the room editor.',405);
+      if(!cameraFit)throw new StudioError('Enable Bloodshot on the Studio host to match a photo.',409);
+      const {alignment}=await formData(request,6144,['alignment']);
+      check();
+      const camera=await cameraFit({alignment,response,check});
+      if(response.destroyed)return;
+      check();
+      return data({camera});
+    }catch(e){
+      if(!(e instanceof StudioError)||response.headersSent||response.destroyed)throw e;
+      return data({error:e.message},e.status);
+    }
   }
   if(id==='sky'){
     response.setHeader('Cache-Control','private, no-store');
@@ -157,5 +173,5 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
     url:'/studio/library/assets/'+v.asset_id+'/versions/'+v.version+'/preview'}));
   secure();
   return page(response,render({site,project,path,canExport:!!layoutExporter,canBlend:!!layoutExporter?.canBlend,canFilm:!!filmPrinter?.ready,films:store.roomMovies.list(p,key),back:site?base+'/'+key:base,changes:rooms.changes.history(p,key),blocks:store.blocks.history(p,key),
-    state:{pictures,skies,version,entries,history:rooms.history(p,key),practice:!site}}));
+    state:{pictures,skies,canMatch:!!cameraFit,version,entries,history:rooms.history(p,key),practice:!site}}));
 }

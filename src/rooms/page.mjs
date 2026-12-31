@@ -111,7 +111,70 @@ function cameraEntry(){
   </details>`;
 }
 
-function workspace(entries){
+function matchDialog(){
+  return `<button type="button" data-camera-open>Match a photo</button>
+    <dialog class="rm-matching" data-camera-dialog aria-labelledby="camera-title">
+      <div class="rm-pair-intro">
+        <div><small>Camera department</small><h2 id="camera-title">Match a photo</h2></div>
+        <button type="button" data-camera-close>Close</button>
+      </div>
+      <div class="rm-pair-body">
+        <div class="rm-row" data-camera-sources>
+          <input hidden type="file" accept="image/png,image/jpeg,image/webp" data-camera-file>
+          <button type="button" data-camera-open-file>Choose photo</button>
+          <button type="button" hidden data-camera-overlay>Use comparison photo</button>
+          <button type="button" data-camera-demo>Try a practice angle</button>
+        </div>
+        <p data-camera-step role="status"></p>
+        <div class="rm-pair-images" data-camera-images>
+          <div><p>01 / Your set</p>
+            <canvas data-camera-scene tabindex="0" role="button" aria-label="Mark a detail on the set" aria-describedby="camera-help"></canvas>
+          </div>
+          <div data-camera-ref><p>02 / Reference</p>
+            <canvas data-camera-target tabindex="0" role="button" aria-label="Mark the same detail in the photo" aria-describedby="camera-help"></canvas>
+            <div class="rm-pair-drop" data-camera-start>
+              <strong>Find this angle in your set</strong>
+              <p>Choose a level photo of the same place. Include details at different distances.</p>
+              <small>JPEG, PNG or WebP up to 12 MiB</small>
+            </div>
+          </div>
+        </div>
+        <div class="rm-pair-controls" data-camera-controls hidden>
+          <div class="rm-row">
+            <strong data-camera-count></strong>
+            <select data-camera-edit hidden aria-label="Pair to correct"></select>
+            <button type="button" data-camera-undo>Undo point</button>
+            <button type="button" data-camera-clear>Clear pairs</button>
+            <label class="rm-inline"><input type="checkbox" data-camera-lock> Keep lens</label>
+            <button class="rm-main" type="button" data-camera-run>Find camera</button>
+            <button type="button" data-camera-stop hidden>Stop</button>
+          </div>
+          <p id="camera-help">Hold and drag to magnify. Release on the same corner in each picture. Include foreground and background. The last pair tests the result. Use arrows, Shift for fine steps and Enter to mark.</p>
+        </div>
+        <div data-camera-review hidden>
+          <div class="rm-pair-result"><canvas data-camera-wipe aria-label="Reference photo on the left, set from the new camera on the right"></canvas></div>
+          <label class="rm-pair-slide" data-camera-slide-box><span>Photo</span><input type="range" data-camera-slide aria-label="Photo coverage" min="0" max="100" value="50"><span>Set</span></label>
+          <div class="rm-pair-numbers"><div><small>Lens</small><strong data-camera-angle></strong></div>
+            <div><small>Fit error</small><strong data-camera-error></strong></div>
+            <div><small>Last pair</small><strong data-camera-check></strong></div>
+          </div>
+          <p data-camera-position></p>
+          <button type="button" data-camera-gate hidden>See film frame</button>
+          <div class="rm-row">
+            <button type="button" data-camera-adjust>Edit pairs</button>
+            <button type="button" data-camera-worst></button>
+            <button type="button" data-camera-walk>Use in Walk</button>
+            <select data-camera-mark aria-label="Film camera mark"></select>
+            <button type="button" class="rm-main" data-camera-film>Use in Film</button>
+          </div>
+          <p data-camera-instruction></p>
+        </div>
+        <p class="rm-camera-private">The picture stays in this browser. Find camera sends point coordinates and lens settings to your Studio host. Save the plan to keep a film mark.</p>
+      </div>
+    </dialog>`;
+}
+
+function workspace(entries,canMatch){
   return `<div class="rm-scene">
     <div class="rm-tools rm-row" data-only="plan" aria-label="Drawing tools">
       ${planTools}
@@ -192,6 +255,7 @@ function workspace(entries){
         ${select('Light','sun',{afternoon:'Afternoon',sunset:'Sunset',blue:'Blue hour'})}
         ${select('Surroundings','coast',{flat:'Neutral ground',sea:'Coastal set'})}
       </div>
+      ${canMatch?matchDialog():''}
       <details class="rm-sky" data-sky-panel>
         <summary>Light the room from a sky</summary>
         <p>Use a practice sky or measure a panorama with Bloodshot. Save the plan to carry this light into a shot or walkthrough.</p>
@@ -369,7 +433,7 @@ export function roomContent({site,project,path,back,state,changes,blocks=[],film
       </div>
     </header>
     <div class="rm-columns">
-      ${workspace(state.entries)}
+      ${workspace(state.entries,state.canMatch)}
       <div class="rm-side">
         <div class="rm-proof">
           <div class="rm-row"><strong data-check>Walk check</strong><span data-revision></span></div>
