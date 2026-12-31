@@ -2525,7 +2525,8 @@ Choose **Play the movie** to try it in place. Tap the ring while it is visible, 
 
 - **Download offline movie** puts up to 96 MiB of media in one HTML file. Open it in a browser that supports your video formats. The player needs no Studio connection. On a device that restricts local files, use the ZIP on your own web server.
 - **Browser and Three.js ZIP** includes `index.html` for the movie, `scenes.html` for the separate clips and `GameBrainFilm/choice.js` for a game. Pause your game, call `await window.GameBrainChoice.play()` and apply the returned `choice` only for `ended` or `skipped`. Restore input on every exit. The included instructions show both paths.
-- The desktop engine kits package separate `Choice`, `Found` and `Passed` events. Wire the decision into your game.
+- **Playable Godot project** includes an editable scene with two paths. Run it and press **Play movie**. Tap the ring or press **F**. Use **P** to pause and **S** to pass or skip the ending. Escape cancels. Take a step, then replay and try the other path. Copy the complete `GameBrainFilm` folder to your game. Use `await films.play_choice()` with the included `Choice.gd`. Keep gameplay pausable and commit only an `ended` or `skipped` result.
+- Unity and Unreal package separate `Choice`, `Found` and `Passed` events. Wire the decision into your game.
 
 Both browser downloads include the opening and both endings, any sound and captions, your three audience lines and the motion path. Anyone with the file can inspect both outcomes and media metadata. Check permissions before sharing. The private title, version history, team discussion and review anchors stay in Studio.
 

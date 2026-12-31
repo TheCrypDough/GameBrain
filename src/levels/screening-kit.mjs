@@ -150,7 +150,7 @@ async function buildGame(store,p,build,id,webBuilds,libraryFiles,recheck){
 
 async function buildPlayer(films,recheck,factory){
   const {events,assets,timestamp,chunks}=films;
-  const {documents,prefix,filename}=await factory(events);
+  const {documents,prefix,filename}=await factory(events,films.decision);
   return {
     prefix,
     clips:[...assets.values()].filter(asset=>!asset.path.endsWith('.vtt')),chunks,

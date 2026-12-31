@@ -3,7 +3,7 @@ import {storyWave} from '../story-wave.mjs';
 
 // An editable smoke scene at the root, one reusable folder for the game.
 // The clips are converted copies, so never identify them by a source hash.
-export async function godotScenes(events){
+export async function godotScenes(events,choice){
   const prefix='GameBrainFilm/';
   const documents={};
   const source=async file=>(await readFile(new URL(file,import.meta.url),'utf8')).replace(/\r\n?/gu,'\n');
@@ -21,6 +21,11 @@ export async function godotScenes(events){
     if(returnCue?.kind==='sound')documents[prefix+returnCue.file]=storyWave(returnCue.sound);
     return row;
   });
-  documents[prefix+'events.json']=JSON.stringify({version:1,events:rows},null,2)+'\n';
+  if(choice){
+    documents[prefix+'Choice.gd']=await source('./godot/Choice.gd');
+    documents['Demo.gd']=await source('./godot/ChoiceDemo.gd');
+    documents['README.md']=await source('./godot/choice.md')+'\n\n'+documents['README.md'].slice(documents['README.md'].indexOf('## Bring'));
+  }
+  documents[prefix+'events.json']=JSON.stringify({version:1,events:rows,choice},null,2)+'\n';
   return {documents,prefix,filename:'GameBrain-Godot-scenes.zip'};
 }

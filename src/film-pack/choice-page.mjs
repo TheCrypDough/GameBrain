@@ -60,9 +60,10 @@ export function choicePage({project,base,current,edit},row,items,first,history,n
       <form method="post" action="${path}/download">
         <div class="gbc-actions"><button class="action" name="format" value="choice-html">Download offline movie</button>
           <button class="quiet" name="format" value="film-pack">Browser and Three.js ZIP</button></div>
-        ${native?`<details><summary>Three separate film events for desktop engines</summary>
+        ${native?`<div class="gbc-actions"><button class="quiet" name="format" value="godot-scenes">Playable Godot project</button></div>
+          <details><summary>Individual film events for Unity and Unreal</summary>
           <p>These players package Choice, Found and Passed separately. Wire up the action in your game.</p>
-          <div class="gbc-actions"><button class="quiet" name="format" value="godot-scenes">Godot</button>
+          <div class="gbc-actions">
           <button class="quiet" name="format" value="unity-scenes">Unity</button>
           <button class="quiet" name="format" value="unreal-scenes">Unreal</button></div></details>`:''}
       </form>
