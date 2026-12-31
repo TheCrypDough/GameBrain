@@ -702,3 +702,106 @@ test('frame pick and pass lead to different films in Studio and the extracted of
   await select(offline,'missed',false);
   assert.deepEqual(errors,[]);
 });
+
+const godot=process.env.GAMEBRAIN_TEST_GODOT;
+
+test('Godot follows the saved motion, commits only the chosen film and returns control on both paths',
+  {skip:!video||!godot,timeout:75000},async t=>{
+  const {root,send,post,edit,fields,p,store,render,id,copy}=await filmedChoice(t,true);
+  const {take}=await render();
+  const found=store.sceneSets.options(p).find(c=>c.id===take.id).source;
+  const location=await post(edit,{...fields,found});
+  const files=await unpack(await send(location+'/download',{format:'godot-scenes'}));
+  const dir=join(root,'One movie');
+  await mkdir(join(dir,'GameBrainFilm'),{recursive:true});
+  for(const [path,bytes] of files){
+    assert.ok(/^(GameBrainFilm\/)?[a-z\d-]+\.\w+$/iu.test(path));
+    for(const key of [p,id,'Unsent label','Private film title','private-harbor'])
+      assert.ok(!bytes.includes(Buffer.from(key)),path+' · '+key);
+    await writeFile(join(dir,path),bytes);
+  }
+  const book=JSON.parse(files.get('GameBrainFilm/events.json'));
+  assert.deepEqual(book.choice.copy,copy);
+  assert.deepEqual(book.choice.points[0],{x:95,y:70});
+  assert.equal(book.choice.points[32],null);
+  assert.deepEqual(book.events.map(r=>r.file),['clip-1.ogv','clip-2.ogv','clip-3.ogv']);
+  const invoke=async args=>{
+    const {stdout,stderr}=await run(godot,['--headless','--path',dir,...args],{windowsHide:true,timeout:23000});
+    assert.doesNotMatch(stdout+stderr,/SCRIPT ERROR|Parse Error|ERROR:/u);
+    return stdout;
+  };
+  await invoke(['--import']);
+  await writeFile(join(dir,'check.gd'),`extends SceneTree
+
+func _initialize() -> void:
+    test_choice.call_deferred()
+
+func press(key: int) -> void:
+    var input := InputEventKey.new()
+    input.pressed = true
+    input.keycode = key
+    root.push_input(input)
+    input.pressed = false
+    root.push_input(input)
+
+func test_choice() -> void:
+    var demo = load("res://Demo.tscn").instantiate()
+    root.add_child(demo)
+    var player = demo.film
+    await process_frame
+    var route = {"seen": 0}
+    player.resolved.connect(func(_reason): route.seen += 1)
+    create_timer(0.25).timeout.connect(func():
+        assert(paused and player.ring.visible and player.current.event == "Choice")
+        assert((await player.play_choice()).reason == "busy")
+        press(KEY_P)
+        var frame := floori(player.film.stream_position * 24.0 + 0.00001)
+        var pos = player.decision.points[frame]
+        var expect := Vector2(pos.x / 320.0, pos.y / 180.0)
+        assert((player.ring.position + player.ring.size / 2.0).distance_to(player.film.size * expect) < 8.0)
+        press(KEY_F)
+        assert(paused and player.current.event == "Found" and not player.ring.visible)
+        assert(not player.film.paused and route.seen == 0)
+        press(KEY_S)
+    )
+    await demo.start()
+    assert(not paused and demo.path == "found" and route.seen == 1)
+    assert(demo.step.has_focus() and not demo.step.disabled)
+    demo.step.pressed.emit()
+    assert(demo.distance == 1)
+    create_timer(1.62).timeout.connect(func():
+        assert(paused and not player.ring.visible and player.current.event == "Choice")
+        press(KEY_F)
+        assert(player.current.event == "Choice")
+    )
+    await demo.start()
+    assert(not paused and demo.path == "missed" and route.seen == 2 and player.current.event == "Passed")
+    demo.step.pressed.emit()
+    assert(demo.visited.size() == 2 and demo.distance == 1)
+    create_timer(0.28).timeout.connect(func():
+        press(KEY_ESCAPE)
+    )
+    await demo.start()
+    assert(not paused and demo.distance == 1 and demo.path == "missed" and route.seen == 3)
+    create_timer(0.2).timeout.connect(func():
+        player.ring.pressed.emit()
+        assert(player.current.event == "Found")
+        player.leave.pressed.emit()
+    )
+    var cancel: Dictionary = await player.play_choice()
+    assert(not paused and cancel.reason == "cancelled" and cancel.choice == "found")
+    create_timer(0.18).timeout.connect(func():
+        player.skip.pressed.emit()
+        assert(player.current.event == "Passed")
+        player.skip.pressed.emit()
+    )
+    var passed: Dictionary = await player.play_choice()
+    assert(not paused and passed == {"choice": "missed", "event": "Passed", "reason": "skipped"})
+    assert(await player.play("Passed") == "ended")
+    player.bindings["Found"].file = "clip-12.ogv"
+    assert((await player.play_choice()).reason == "error" and not paused)
+    print("choice-paths-ok")
+    quit()
+`);
+  assert.match(await invoke(['--max-fps','60','--script','check.gd','--quit-after','850']),/choice-paths-ok/);
+});
