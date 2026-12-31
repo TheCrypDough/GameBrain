@@ -2681,6 +2681,18 @@ Choose **Prepare offline movie → Download playable HTML**. The file includes t
 
 This render runs on your device and needs WebCodecs with H.264 encoding on localhost or HTTPS. The printed MP4 limit is 64 MiB. Each extra shot must be under 24 MiB. You can cancel the render and adjust the same print.
 
+##### Save and reopen an editable print
+
+Choose **Save editable project → Prepare project ZIP → Download editable ZIP** in the print editor or its finished movie. The ZIP is a private working copy. It includes the clean excerpt, artwork pixels, tracking grid, print settings, current words and any attached endings with sound. It leaves out the rest of the source video, original filenames, project paths and private crew notes. Use the playable HTML for a viewer.
+
+To resume, open **Content Studio → Edit and release → Open print ZIP** in a project. Select the original ZIP on your device. The browser checks it locally. It restores the reference frame, artwork and decisions, even without access to the old project or its Bloodshot renderer. Changing the artwork and making a new movie needs the same browser video support as the original render. Adding another ending still needs a pinned video and local FFmpeg. Save again before closing. A new file preserves your earlier version.
+
+For Bloodshot 0.1.1, extract a separate copy. Keep the ZIP intact for GameBrain. External edits stay separate.
+
+- **layers.json** places art.png on surface.json above the clean plate. Inspect the reference frame and adjust the native layers. GameBrain’s shading is separate. Native layer rendering can require macOS with Metal.
+- Save from the finished movie to include **printed.mp4** and **cut.json**. The latter is a Linux-compatible Bloodshot timeline with the finished look. For each attached ending, **answer.json** or **pass.json** plays a linear edit after the full opening. Use **Read me.txt** in the ZIP for the commands.
+- The playable HTML responds immediately when you act. The linear cuts are for editing or screening.
+
 **Save frame PNG** captures the current picture without the grid. Under **Take the track to Bloodshot**, keep the clean MP4 excerpt together with its [surface JSON](https://github.com/anomalyco/bloodshot/blob/v0.1.1/docs/cloth.md). The track starts at excerpt frame zero. Neither file includes your artwork.
 
 ##### Follow a detail and make the shot playable

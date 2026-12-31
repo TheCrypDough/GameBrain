@@ -49,11 +49,11 @@ function shotPicker(){
   </section>`;
 }
 
-export function surfacePanel(){
+export function surfacePanel(reopen=false){
   return `<section class="su" aria-label="Artwork on a moving surface" data-surface hidden>
     <div class="su-top">
       <h2 tabindex="-1" data-su-title>Check the print</h2>
-      <button type="button" class="quiet" data-su-again>Choose another area</button>
+      <button type="button" class="quiet" data-su-again>${reopen?'Close project':'Choose another area'}</button>
     </div>
     <div class="su-work">
       <div class="su-view">
@@ -95,6 +95,18 @@ export function surfacePanel(){
         </div>
         <button type="button" class="action" data-su-movie disabled>Make printed MP4</button>
         <small>The movie includes your print and the excerpt’s sound. The grid and Original switch only affect the preview.</small>
+        <div data-su-keep>
+          <details data-su-package>
+            <summary>Save editable project</summary>
+            <p>This private ZIP includes the clean clip, artwork pixels, track, words and any endings with their sound. Keep the original to reopen in Studio.</p>
+            <small data-su-includes></small>
+            <div class="su-tools">
+              <button type="button" class="quiet" data-su-pack>Prepare project ZIP</button>
+              <a data-su-project class="action" hidden>Download editable ZIP</a>
+            </div>
+            <p data-su-package-note role="status"></p>
+          </details>
+        </div>
         <details>
           <summary>Take the track to Bloodshot</summary>
           <p>Keep the movie and surface JSON together. Frame 0 starts this excerpt. The track uses the picture dimensions of this MP4. The grid describes a surface in the image. Folds and foreground objects may still need a mask.</p>
@@ -112,6 +124,7 @@ export function surfacePanel(){
         <div class="su-tools"><a data-su-download class="action" hidden>Download MP4</a>
           <button type="button" class="quiet" data-su-choice hidden>Make the print playable</button>
           <button type="button" data-su-close class="quiet">Back to print</button></div>
+        <div data-su-after></div>
       </section>
       <section data-su-writing hidden>
         <h2>What happens next?</h2>
@@ -130,6 +143,7 @@ export function surfacePanel(){
         <p role="status" data-su-hint></p>
         <a class="action" data-su-ready hidden>Download playable HTML</a>
         <small>Download before leaving. The file includes your words, touch areas, printed movie, attached endings and any sound you kept. Check rights before sharing.</small>
+        <div data-su-choice-save></div>
       </section>
       ${shotPicker()}
       <section data-su-test tabindex="-1" aria-label="Rehearse your choice" hidden>

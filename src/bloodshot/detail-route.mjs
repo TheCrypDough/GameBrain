@@ -1,5 +1,6 @@
 import {StudioError} from '../studio-fields.mjs';
 import {teamReplies,writingRoom,writingTeam} from './detail-team-page.mjs';
+import {surfacePanel} from './surface-panel.mjs';
 import {detailPanel} from './detail-panel.mjs';
 import {reviewMoment,sourceChoices} from './review-moment.mjs';
 import {shotOrder,crewLink} from './shot-brief.mjs';
@@ -11,6 +12,13 @@ import {cropPage} from './crop-page.mjs';
 export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,bloodshotPreview,playableClip,request,response,query,check,formData,reply,render,page}){
   const project=store.project(p),details=store.library.playable;
   response.setHeader('Cache-Control','private, no-store');
+  if(id==='print'){
+    if(edit||query.size)throw new StudioError('Open a print project from this device.');
+    if(request.method!=='GET')throw new StudioError('The print file opens on your device.',405);
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+      "; script-src 'self'; connect-src 'self'; media-src 'self' blob:");
+    return page(response,render({project,artwork:true,reopen:true}));
+  }
   if(id==='endings'){
     if(edit||query.size)throw new StudioError('Open endings from the choice editor.');
     if(!libraryFiles||!playableClip)throw new StudioError('Enable local FFmpeg to make an ending.',409);
@@ -99,8 +107,21 @@ export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,bloo
   return reply(response,{...track,title:row.title,copy:row.copy,path:positions,span,movie:Buffer.concat(chunks).toString('base64')});
 }
 
-export function playablePage({project,active,list,room,cuts,start,tracking,artwork,canStart,film,framing,shot,takes,cameraTeam,crop,choices,order},e){
+export function playablePage({project,active,list,room,cuts,start,tracking,artwork,reopen,canStart,film,framing,shot,takes,cameraTeam,crop,choices,order},e){
   const content='/studio/projects/'+e(project.id)+'/content',base=content+'/details';
+  if(reopen)return `<article class="dt-desk qs" data-print-open data-artwork>
+    <a class="back" href="${content}">← Content Studio</a>
+    <section data-print-picker>
+      <h1>Open a print project</h1>
+      <p>Use an original GameBrain print ZIP. The shot opens on this device. You can change the print or the endings without tracking again.</p>
+      <label>Editable print ZIP<input type="file" accept=".zip,application/zip"></label>
+      <button type="button" class="quiet" hidden>Cancel</button>
+      <p role="status"></p>
+      <p>Save a new ZIP before closing to keep your changes. The original file stays as it was.</p>
+    </section>
+    ${surfacePanel(true)}
+    <script type="module" src="/bloodshot/surface-resume.mjs"></script>
+  </article>`;
   if(crop)return cropPage(content,crop,e);
   if(framing)return cameraPage(base,framing,e);
   if(film)return takePage(content,shot,takes,start,tracking,canStart,e,clipStart,cameraTeam?writingTeam(cameraTeam,e):'',choices,order);

@@ -1,6 +1,7 @@
 import {pictureFrame} from './follow-window.mjs';
 import {paintPrint} from './surface-ink.mjs';
 import {surfaceMovie} from './surface-movie.mjs';
+import {printSave} from './surface-save.mjs';
 import {newArtwork} from './artwork.mjs';
 
 function download(blob,name){
@@ -27,7 +28,12 @@ function drawGrid(pen,points){
 export function surfaceEditor(parent,back){
   const root=parent.querySelector('[data-surface]');
   const get=key=>root.querySelector('[data-su-'+key+']');
-  const ink=newArtwork(),movie=surfaceMovie(get);
+  const ink=newArtwork();
+  const edit=printSave(get,()=>!current||!clip||!texture||get('movie').disabled?null:{
+    track:current,clip,art:art.value,texture,settings:settings(),...movie.draft()
+  });
+  const movie=surfaceMovie(get,edit);
+  root.addEventListener('input',()=>edit.clear());
   let clip;
   const video=get('video'),canvas=get('picture'),status=get('status'),time=get('time');
   const brush=canvas.getContext('2d',{willReadFrequently:true}),strip=get('strip').getContext('2d');
@@ -105,6 +111,7 @@ export function surfaceEditor(parent,back){
     status.textContent='';
   }
   function defaults(){
+    edit.clear();
     for(const key of keys){
       const input=get(key);
       input.value=input.defaultValue;
@@ -113,7 +120,7 @@ export function surfaceEditor(parent,back){
     grid.checked=original.checked=false;
     paint();
   }
-  function start(data,fields,{copy,settings:proposal,notes}={}){
+  function start(data,fields,{copy,settings:proposal,notes,saved}={}){
     if(data.mark!==Number(fields.get('mark')??fields.get('frame'))||data.fps!==Number(fields.get('rate')))throw Error('Reopen the selected frame.');
     reset();
     if(data.method!=='surface'||data.mesh?.frames?.length!==data.frames||
@@ -124,7 +131,12 @@ export function surfaceEditor(parent,back){
     time.max=String(frames-1);
     index=mesh.reference_frame;
     time.value=String(index);
-    art.value=proposal?.motif??'star';texture=ink.preset(art.value);
+    if(saved?.local){
+      art.add(new Option('My PNG','local'));
+      local=saved.local;
+    }
+    art.value=saved?.artwork??proposal?.motif??'star';
+    texture=local??ink.preset(art.value);
     const team=get('team');
     team.replaceChildren();team.hidden=!notes;
     if(notes){
@@ -138,6 +150,13 @@ export function surfaceEditor(parent,back){
       get(key).value=proposal[field];
       get(key+'-text').textContent=get(key).value+'%';
     }
+    if(saved){
+      for(const key of keys){
+        get(key).value=String(saved.settings[key]);
+        get(key+'-text').textContent=get(key).value+'%';
+      }
+      movie.restore(saved.shots);
+    }
     get('still').disabled=get('play').disabled=true;
     get('gap').hidden=!missed.length;
     get('gap').onclick=()=>seek(missed[0].frame);
@@ -146,7 +165,7 @@ export function surfaceEditor(parent,back){
         'Check a corner of the print as the surface moves. Watch for objects crossing in front.');
     canvas.width=width;canvas.height=height;
     current=data;
-    clip=new Blob([Uint8Array.from(atob(data.movie),c=>c.charCodeAt(0))],{type:'video/mp4'});
+    clip=saved?.clip??new Blob([Uint8Array.from(atob(data.movie),c=>c.charCodeAt(0))],{type:'video/mp4'});
     url=URL.createObjectURL(clip);
     get('source').href=url;
     get('source').download='plate-f'+first+'.mp4';
@@ -196,6 +215,7 @@ export function surfaceEditor(parent,back){
   grid.onchange=original.onchange=()=>paint();
   let local;
   art.onchange=()=>{
+    edit.clear();
     ticket++;
     texture=art.value==='local'?local:ink.preset(art.value);
     get('movie').disabled=false;
@@ -219,5 +239,9 @@ export function surfaceEditor(parent,back){
     }catch(error){if(active())status.textContent=error.message;}
     finally{if(active()){file.value='';get('movie').disabled=false;}}
   };
-  return {start,reset,quiet};
+  function resume(saved){
+    const {mark,fps}=saved.data;
+    start(saved.data,new URLSearchParams({mark,rate:fps}),{copy:saved.words,saved});
+  }
+  return {start,resume,reset,quiet};
 }

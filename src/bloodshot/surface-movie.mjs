@@ -1,10 +1,10 @@
 import {printChoice} from './surface-choice.mjs';
 
 // Keep both the private texture and rendered movie on the creator's device.
-export function surfaceMovie(get){
+export function surfaceMovie(get,edit){
   const dialog=get('film'),status=get('progress-note'),bar=get('progress');
   const link=get('download'),result=get('result'),close=get('close');
-  const choice=printChoice(get);
+  const choice=printChoice(get,edit);
   let worker,timer,url;
 
   function stop(){
@@ -17,6 +17,7 @@ export function surfaceMovie(get){
   function reset(clear=false){
     stop();
     choice.reset(clear);
+    edit.place(get('keep'));
     if(dialog.open)dialog.close();
     result.pause();result.removeAttribute('src');result.load();
     link.removeAttribute('href');
@@ -84,5 +85,5 @@ export function surfaceMovie(get){
   close.onclick=()=>reset();
   dialog.oncancel=e=>{e.preventDefault();reset();};
   window.addEventListener('pagehide',()=>reset(true));
-  return {exportMovie,reset};
+  return {exportMovie,reset,draft:choice.draft,restore:choice.restore};
 }

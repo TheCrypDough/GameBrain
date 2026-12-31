@@ -1,35 +1,8 @@
 import {timingFiles} from './timing-files.mjs';
+import {localArchive} from './local-archive.mjs';
 
-// Stream the MP4 in bounded chunks without decoding it or building a second
-// full movie array. Only user-selected markers can enter the text files.
-export async function timingProject(movie,sheet,size,signal,progress){
-  const {Zip,ZipPassThrough,strToU8}=await import('../cast/fflate.module.js');
-  signal.throwIfAborted();
-  const parts=[];
-  let complete=false;
-  const archive=new Zip((err,data,last)=>{
-    if(err)throw err;
-    if(data.length)parts.push(data);
-    if(last)complete=true;
-  });
-  function create(name){
-    const stream=new ZipPassThrough(name);
-    stream.mtime=new Date(2000,0,1);
-    archive.add(stream);
-    return stream;
-  }
-  for(const [name,text] of Object.entries(timingFiles(sheet,size)))
-    create(name).push(strToU8(text),true);
-  const stream=create('preview.mp4'),stride=1024*1024;
-  for(let at=0;at<movie.size;at+=stride){
-    const bytes=await movie.slice(at,at+stride).arrayBuffer();
-    signal.throwIfAborted();
-    stream.push(new Uint8Array(bytes),at+stride>=movie.size);
-    progress(Math.min(100,Math.round(100*(at+stride)/movie.size)));
-  }
-  archive.end();
-  if(!complete)throw Error('Incomplete ZIP');
-  return new Blob(parts,{type:'application/zip'});
+export function timingProject(movie,sheet,size,signal,progress){
+  return localArchive({...timingFiles(sheet,size),'preview.mp4':movie},signal,progress);
 }
 
 export function timingDownload(get,video,readSheet){

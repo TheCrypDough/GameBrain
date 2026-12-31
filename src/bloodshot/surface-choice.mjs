@@ -2,12 +2,13 @@ import {shotEndings} from './surface-endings.mjs';
 import {playPrint} from './surface-player.mjs';
 import {portableScene} from './detail-export.mjs';
 
-export function printChoice(get){
+export function printChoice(get,archive){
   const review=get('review'),edit=get('writing'),test=get('test');
   const body=get('playable'),hint=get('hint'),dialog=get('film');
-  const inputs=['prompt','action','found','missed'].map(get);
+  const keys=['prompt','action','found','missed'];
+  const inputs=keys.map(get);
   let scene,reader,rehearsal,file,url,finished;
-  const endings=shotEndings(get,go,()=>scene.fps,stop);
+  const endings=shotEndings(get,go,()=>scene.fps,()=>{stop();archive.clear();});
   function stop(){
     reader?.abort();
     reader=null;
@@ -21,6 +22,7 @@ export function printChoice(get){
   function go(view,focus){
     stop();
     for(const panel of [review,edit,test,get('picker')])panel.hidden=panel!==view;
+    if(file)archive.place(get(view===review?'after':'choice-save'),file);
     dialog.scrollTop=0;
     hint.textContent='';
     focus?.focus({preventScroll:true});
@@ -82,8 +84,13 @@ export function printChoice(get){
   };
   for(const input of inputs)input.oninput=()=>{stop();hint.textContent='';};
   return {
+    draft(){
+      return {words:Object.fromEntries(keys.map(k=>[k,get(k).value])),shots:endings.shots()};
+    },
+    restore:endings.restore,
     start(shot,source,href){
       scene=shot;file=source;url=href;
+      archive.place(get('after'),file);
       get('choice').hidden=!shot.hits.some(Boolean);
     },
     reset(clear){
