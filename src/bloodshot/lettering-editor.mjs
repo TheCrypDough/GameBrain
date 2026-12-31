@@ -3,6 +3,7 @@ import {readSubtitleFile} from '../workspace/subtitle-file.mjs';
 import {subtitleCards,captionRange,atFrame,checkCards,layoutLine,paintWords} from './lettering.mjs';
 import {titleTeam} from './lettering-team.mjs';
 import {protectDetail} from './lettering-mark.mjs';
+import {subtitleCut} from './lettering-cut.mjs';
 import {titleOutput} from './lettering-output.mjs';
 import {pictureFrame} from './follow-window.mjs';
 
@@ -12,6 +13,7 @@ export function lettering(dialog,form){
   const track=get('track'),pick=get('pick'),words=get('words'),bring=get('bring');
   const status=get('status'),note=get('fit'),ctx=canvas.getContext('2d',{alpha:false});
   const output=titleOutput(get,snapshot);
+  const cut=subtitleCut(get,form,snapshot);
   const drafts=new Map();
   let take,cards,selected,head,previous,playing,job;
   function current(){
@@ -136,6 +138,7 @@ export function lettering(dialog,form){
   }
   function change(){
     if(job)finishReading();
+    cut.clear();
     output.clear();
     status.textContent='';
     drafts.set(take.key,cards);
@@ -321,6 +324,8 @@ export function lettering(dialog,form){
     pause();
     finishReading();
     output.clear();
+    cut.clear();
+    if(get('cut'))get('cut').open=false;
     guard.reset();
     team.reset();
     take=previous=null;

@@ -29,7 +29,29 @@ export function titlePicker(content){
   </article>`;
 }
 
-export function letteringPanel(saved,standalone=false){
+function cutPanel(){
+  return `<details class="bt-team" data-bt-cut>
+    <summary>Subtitle the full cut</summary>
+    <p>Keep a separate edit. Replace captions inside this preview and keep every other moment. The picture and saved sound stay the same, even if you tried a different mix.</p>
+    <button class="quiet" type="button" data-bt-compare>Review subtitle changes</button>
+    <div data-bt-track-edit hidden>
+      <p data-bt-range></p>
+      <label>Original in this section<textarea data-bt-original dir="auto" rows="4" readonly></textarea></label>
+      <label>Proposed on the cut clock<textarea data-bt-proposal dir="auto" rows="5" readonly></textarea></label>
+      <label>New cut title<input data-bt-version type="text" maxlength="100" required></label>
+      <div class="bt-pair">
+        <label>Track label<input data-bt-label type="text" maxlength="80" required></label>
+        <label>Language tag<input data-bt-language type="text" maxlength="35" required></label>
+      </div>
+      <p>Send the words, times and labels to this Studio. Movement, styling and marked areas stay on this device. Keep a title ZIP to edit those.</p>
+      <button class="action" type="button" data-bt-create>Create subtitled cut</button>
+    </div>
+    <p role="status" data-bt-created></p>
+    <a data-bt-copy href="#" target="_blank" rel="noopener" hidden>Open subtitled cut ↗</a>
+  </details>`;
+}
+
+export function letteringPanel(saved,standalone=false,cut=false){
   return `${standalone?'':'<button class="quiet" type="button" data-watch-type>Titles and captions</button>'}
     <dialog class="bs-type" data-watch-letters aria-labelledby="bs-type-heading">
       <div class="bt-head">
@@ -134,6 +156,7 @@ export function letteringPanel(saved,standalone=false){
             <button type="button" class="quiet" data-bt-vtt>Save VTT</button>
           </div>
           <small>Subtitle files start at the first preview frame.</small>
+          ${cut?cutPanel():''}
           <div class="bt-row">
             <button type="button" class="quiet" data-bt-pack>Prepare title ZIP</button>
             <button type="button" class="quiet" data-bt-stop hidden>Cancel ZIP</button>

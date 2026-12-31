@@ -478,6 +478,47 @@ test('a moving title holds still for reading and shares its keyed pose with both
   assert.deepEqual(Object.keys(movement({...text,motion:'fade'},24,box,240)),['opacity']);
 });
 
+test('a subtitle copy stays with the right cut and rejects stale or conflicting requests',{skip:!ff},async t=>{
+  const {p,content,id,send,route,offer,a}=await cut(t);
+  const review=route+'?subtitles=source',save=route+'?subtitles=copy';
+  const frame=await offer();
+  const body={...frame,first:'97',until:'145',request:uuid(),title:'On the beach',label:'French',
+    language:'fr',lines:JSON.stringify([[2,12,'Ici.'],[27,48,'Il répond.']])};
+  assert.equal((await send(save,body,false)).status,401);
+  assert.equal((await send(save,body,true,'https://example.invalid')).status,403);
+  assert.equal((await send(save+'&extra=yes',body)).status,400);
+  assert.equal((await send(review,{...frame,lines:'private'})).status,400);
+  for(const extra of [{first:'097'},{until:'157'},{rate:'25'},{lines:'[]'},{lines:'{}'},{lines:'[[0,1,"X",1]]'},
+    {lines:'[[0,49,"Long"]]'}, {lines:'[[0,6,"Overlap"],[5,9,"A"]]'}, {lines:'[[0,3,"A --> B"]]'}])
+    assert.equal((await send(save,{...body,...extra})).status,400);
+  const page=await (await send(review,frame)).json();
+  assert.deepEqual([page.frames,page.duration,page.cues.length],[156,6500,1]);
+  const response=await send(save,body);
+  assert.equal(response.status,200);
+  const {id:child}=await response.json();
+  assert.deepEqual(await (await send(save,body)).json(),{id:child});
+  assert.equal((await send(save,{...body,title:'Another'})).status,409);
+  const result=content.details(p,child);
+  assert.deepEqual(result.captions.cues,[
+    {start:4125,end:4541,text:'Ici.'},{start:5166,end:6041,text:'Il répond.'},{start:6041,end:6200,text:'Answer twice.'}]);
+  assert.equal(result.captions.language,'fr');
+  assert.equal(result.trims.parent.id,id);
+  assert.equal(result.sourceFrameRate,24);
+  assert.equal(content.details(p,id).trims.children.length,1);
+  content.setCaptions(p,id,{language:'en',label:'Later',cues:'00:00.000 --> 00:01.000\nLater.'});
+  assert.equal((await send(save,{...body,request:uuid()})).status,409);
+  assert.equal((await send(review,frame)).status,409);
+  const one=content.create(p,{title:'Only one',format:'landscape'});
+  content.addClip(p,one,{versionId:a,start:'0',end:'2'});
+  const single=route.replace(id,one);
+  const html=await (await send(single+'?rate=30')).text();
+  const stamp=/name="stamp" value="([0-9a-f]{64})"/u.exec(html)[1];
+  const saved=await send(single+'?subtitles=copy',{...body,stamp,request:uuid(),first:'0',until:'60',rate:'30'});
+  assert.equal(saved.status,200);
+  assert.equal(content.details(p,(await saved.json()).id).captions.cues.length,2);
+  assert.equal(content.details(p,one).captions,null);
+});
+
 test('write on a real Bloodshot preview without changing the cut, the AAC soundtrack or its saved captions',
   {skip:!ff||!previewSettings.executable||!chrome,timeout:90000},async t=>{
     const {origin,p,id,accessKey,content,route,send,offer,store,dir}=await cut(t,previewSettings.executable);
@@ -564,11 +605,38 @@ test('write on a real Bloodshot preview without changing the cut, the AAC soundt
     await ui('type').tap();
     await get('pick').selectOption('0');
     assert.equal(await get('words').inputValue(),'A new heading');
+    await get('cut').locator('summary').tap();
+    await get('compare').tap();
+    await get('proposal').waitFor();
+    assert.match(await get('proposal').inputValue(),/00:00:03\.750 --> 00:00:04\.375\nA new heading/u);
+    assert.match(await get('original').inputValue(),/Answer twice/u);
+    assert.ok(requests.every(x=>!x?.includes('heading')));
+    assert.equal(content.details(p,id).trims,undefined);
+    await get('words').fill('The harbour');
+    assert.ok(await get('create').isHidden());
+    await get('compare').tap();
+    await get('version').fill('The harbour in English');
+    assert.ok(await ui('letters').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await get('create').tap();
+    await get('copy').waitFor();
+    const link=new URL(await get('copy').getAttribute('href'),origin);
+    assert.equal(link.hash,'#captions');
+    const child=content.details(p,link.pathname.split('/').at(-1));
+    assert.equal(child.cut.title,'The harbour in English');
+    assert.deepEqual(child.captions.cues,[
+      {start:3750,end:4375,text:'The harbour'},{start:5000,end:6200,text:'Answer twice.'}]);
+    const tracks=edit=>[edit.narration,edit.audioCues.map(({id,...cue})=>cue),edit.clips.map(({id,...shot})=>shot)];
+    assert.deepEqual(tracks(child),tracks(before));
+    const copied=await send(link.pathname);
+    assert.equal(copied.status,200);
+    assert.match(await copied.text(),/Subtitle edit from A signal from shore/u);
     await get('close').tap();
     const after=content.details(p,id);
     const added=after.sources.filter(s=>s.id===pinned);
     assert.deepEqual(added.map(s=>({...s})),[{id:pinned,title:'Captioned Blackbird',label:'66 frames · 24 fps · sound'}]);
-    assert.deepEqual({...after,sources:after.sources.filter(s=>s.id!==pinned)},before);
+    const {trims,...rest}=after;
+    assert.deepEqual(trims.children.map(c=>c.id),[child.cut.id]);
+    assert.deepEqual({...rest,sources:rest.sources.filter(s=>s.id!==pinned)},before);
     assert.deepEqual(errors,[]);
   });
 

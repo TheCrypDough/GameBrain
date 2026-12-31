@@ -8,6 +8,21 @@ import {tmpdir} from 'node:os';
 import {chromium} from 'playwright-core';
 import {unzipSync} from 'three/addons/libs/fflate.module.js';
 import {studio} from './fixtures/scene-studio.mjs';
+import {replaceSubtitles} from '../src/bloodshot/caption-copy.mjs';
+
+test('a subtitle window on the source clock keeps both sides of a crossing cue and exact speech times',()=>{
+  const source={duration:8000,frames:192,cues:[
+    {start:0,end:516,text:'A'},{start:900,end:7055,text:'Wide'},{start:7290,end:8000,text:'Later'}]};
+  const replace=lines=>replaceSubtitles(source,{fps:24,first:25,until:145,lines}).next;
+  assert.deepEqual(replace([[0,120,'Wide']]),source.cues);
+  assert.deepEqual(replace([[1,119,'Closer']]),[
+    source.cues[0],{start:900,end:1041,text:'Wide'},
+    {start:1083,end:6000,text:'Closer'},{start:6041,end:7055,text:'Wide'},source.cues[2]]);
+  source.cues=[{start:2011,end:5113,text:'When?'}];
+  assert.deepEqual(replace([[0,24,'Tell me.'],[24,98,'How?']]),
+    [{start:1041,end:2011,text:'Tell me.'},{start:2011,end:5113,text:'How?'}]);
+});
+
 import {readSubtitleFile,subtitleCues} from '../src/workspace/subtitle-file.mjs';
 import {subRip,webVtt} from '../src/workspace/caption-text.mjs';
 import {sidecar,subtitleCards} from '../src/bloodshot/lettering.mjs';

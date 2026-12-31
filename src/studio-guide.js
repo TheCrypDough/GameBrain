@@ -580,6 +580,7 @@
     ['Compare a second look','Ask the title team shows the reading measurements. Reserve space for the action. Save and review the assignment before running a connected handoff. Replay each option and keep a change only if it works.', '[data-bt-team] > summary'],
     ['Share a copy','Make captioned MP4 prints the letters on a new movie. Save SRT or VTT to let a viewer turn them off on the clean preview.', '[data-bt-render]'],
     ['Use the shot in Studio','After making the MP4, open Keep the captioned shot in Studio. Give the shot a title, then Pin to Library. The finished picture goes to your project. Open the pinned version to try a cut or follow a detail.', '[data-bt-library] > summary'],
+    ...(find('[data-bt-cut]')?[['Return to your film','Open Subtitle the full cut. Compare the old and new words. Create subtitled cut keeps a separate copy with the saved mix. Timing is already on the cut clock.', '[data-bt-cut] > summary']]:[]),
     ['Keep editing','Prepare and download the title ZIP. It includes the unlettered movie and text. Reopen it in Content Studio under Edit and release.', '[data-bt-pack]']
   ]);
   if (find('[data-title-picker]')) printLesson('[data-title-picker]', 'Start or reopen titles', [

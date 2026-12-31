@@ -18,6 +18,12 @@ export function joinLinks(project,id,count,links,e){
         <p>${copyTracks?'Studio sound and captions kept at their original times':'Clip sound only'}</p>
         <a href="${base}${parent.id}#timeline">Open source cut</a> · <a href="/studio/projects/${project}${e(recutPath(subject,discussion))}">Review shot order</a></details>`;
     }
+    if(parent.settings.subtitles){
+      const {first,until,count}=parent.settings.subtitles;
+      return `<details data-bt-history><summary>Subtitle edit from ${e(parent.title)}</summary>
+        <p>At creation · ${count} ${count===1?'cue':'cues'} in f${first}–${until-1} at ${rate} fps. Picture and saved sound kept.</p>
+        <a href="${base}${parent.id}#captions">Open original captions</a></details>`;
+    }
     if(parent.settings.bloodshot){
       const changed=parent.settings.bloodshot;
       return `<details data-bs-history><summary>Bloodshot edit from ${e(parent.title)}</summary>
@@ -35,7 +41,7 @@ export function joinLinks(project,id,count,links,e){
       <a class="quiet" href="${base}${id}/recut">Try another order</a>`:''}
     ${back()}
     ${priorList(base+id+'/joins',links?.rehearsals,e)}
-    ${children.length?`<details><summary>Saved trims · ${children.length}</summary>
+    ${children.length?`<details><summary>Related edits · ${children.length}</summary>
       <ul>${children.map(c=>`<li><a href="${base}${c.id}#timeline">${e(c.title)}</a></li>`).join('')}</ul></details>`:''}
   </div>`;
 }
