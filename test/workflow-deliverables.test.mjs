@@ -8704,3 +8704,47 @@ test('the conversation team rehearses nine reactions, keeps creator decisions an
     assert.ok(!JSON.stringify(pack(kept.data)).includes(hidden));
   }
 });
+
+for(const key of ['reframe','clue'])test('Bloodshot crew hands a '+key+' proposal to the right editor',{timeout:540000},async t=>{
+  const {suggestConnections,suggestedPasses}=await import('../src/workspace/connections/suggest.mjs');
+  const {shotProposals}=await import('../src/bloodshot/shot-brief.mjs');
+  const live=!!process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
+  const film=key==='reframe',plan=workflows.get(key);
+  const brief=film?'Cut a square teaser. Keep the runner and the flashing lamp on the pier visible as she turns toward the ferry.':
+    'Tap the flashing lamp on the pier to stop the ferry. If the light passes, the ferry leaves without the runner.';
+  const subject=film?'film-director':'gameplay-designer';
+  const keep=film?[subject,'subject','The runner’s red sleeve.']:[subject,'clue','The flashing lamp.'];
+  const passes=suggestedPasses(suggestConnections(plan));
+  const ctx=await exercise(t,{key,live,ordered:true,limit:5,passes,brief,locks:[keep],
+    prepare(data){
+      const words={method:'Compare three paths',patch:'Large patch',duration:'3 seconds',ratio:'Square 1:1',camera:'Locked camera',
+        anchor:'Right third',zoom:'130%',prompt:'Flash the lamp?',found:'They lower the ramp.',missed:'The ferry pulls away.',
+        aim:'Choose the <lamp> with a dark edge.'};
+      for(const field of Object.keys(data))if(Object.hasOwn(words,field))data[field]=words[field];
+    }});
+  const {s,p,packets,saved}=ctx;
+  const details=s.workflows.details(p,saved.id);
+  const proposals=shotProposals(details,key);
+  assert.equal(proposals.length,1);
+  const [{settings,crew,copy}]=proposals;
+  assert.equal(crew.length,5);
+  assert.equal(crew[0].notes[0].fixed,true);
+  assert.equal(crew[0].notes[0].value,keep[2]);
+  const run=details.threads[0];
+  assert.ok(!shotProposals({...details,threads:[{...run,state:'running'},
+    {...run,tasks:run.tasks.slice(0,-1)},{...run,tasks:run.tasks.slice(-1)}]},key).length);
+  assert.throws(()=>shotProposals(details,film?'clue':'reframe'),{status:409});
+  if(!live){
+    assert.equal(packets.length,6);
+    assert.ok(packets[2].handoff.read.some(row=>row.fixed&&row.proposal===keep[2]));
+    assert.equal(settings.duration,'3');
+    assert.equal(settings.patch,'32');
+    assert.equal(settings.method,'compare');
+    if(film){assert.equal(settings.ratio,'square');assert.equal(copy,undefined);}
+    else assert.equal(copy.prompt,'Flash the lamp?');
+    if(process.env.GAMEBRAIN_TEST_FFMPEG==='1'&&process.env.GAMEBRAIN_TEST_CHROMIUM){
+      const {tryShot}=await import('./fixtures/shot-crew.mjs');
+      await tryShot(t,ctx,key);
+    }
+  }
+});

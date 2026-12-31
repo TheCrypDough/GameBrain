@@ -29,7 +29,7 @@ export const detailSchema=`
 `;
 
 export const detailWindowSchema=`
-  CREATE TABLE detail_window (
+  CREATE TABLE IF NOT EXISTS detail_window (
     edit_id TEXT PRIMARY KEY REFERENCES detail_edit(id),
     first INTEGER NOT NULL CHECK(first>=0),
     last INTEGER NOT NULL CHECK(last>=first AND last<180)

@@ -56,6 +56,7 @@ const tools={
     ['content/storyboards','Storyboards','shots animatic board imported director rough cut sequence'],
     ['content','Content Studio','edit film timeline movie footage clips render export captions'],
     ['content/references','Shot references','camera lens framing visual reference board'],
+    ['content/reframe','Reframe a shot','bloodshot tracking motion camera pins vertical square portrait crop footage follow subject video','library'],
     ['content/moves','Camera moves','lens path keyframes framing blocking'],
     ['content/shots','Blender shots','camera render scene 3d'],
     ['content/frame-notes','Frame notes','draw markup compare annotate'],
@@ -65,6 +66,7 @@ const tools={
   ],
   Play:[
     ['story-lab','Story lab','game playable movie branch interactive choices scene edit gameplay build test'],
+    ['content/details','Playable details','bloodshot playable clue moving ring target interaction choice branches filmed endings tap video','library'],
     ['content/playable-film','Playable film','movie decisions branching interactive editor'],
     ['content/project-genie','Project Genie','google world ai playthrough'],
     ['systems','Systems lab','gameplay crafting resources progression economy inventory recipes unlocks xp costs rules mechanics playtest'],

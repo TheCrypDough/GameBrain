@@ -13,6 +13,7 @@ import {replyShapes,replyForms,replyDirections} from '../quest/reply-roles.mjs';
 import {questShapes,questForms} from '../quest/roles.mjs';
 import {partyShapes,partyForms} from '../quest/party-roles.mjs';
 import {moveForms,moveShapes} from '../landscape/move-roles.mjs';
+import {shotForms,shotShapes,validShotRole} from '../bloodshot/shot-roles.mjs';
 import {paletteForms,paletteShapes,ramps} from '../look/palette-roles.mjs';
 import {landForms,landShapes} from '../landscape/roles.mjs';
 import {voxelShapes,voxelForms} from '../voxel/roles.mjs';
@@ -80,6 +81,7 @@ const templates={
   ...paletteForms,
   ...landForms,
   ...moveForms,
+  ...shotForms,
   ...voxelForms,
   ...lifeForms,
   ...rangeForms,
@@ -180,6 +182,7 @@ const forms={
   lookdev:paletteShapes,
   habitat:landShapes,
   flyover:moveShapes,
+  ...shotShapes,
   trailer:trailerShapes,
   companion:visitShapes,
   duet:duetShapes,
@@ -288,6 +291,7 @@ export function readContribution(row){
     if(Object.hasOwn(patrolForms,saved.shape)&&patrolShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(platformForms,saved.shape)&&platformShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(encounterForms,saved.shape)&&encounterShapes[row.role]!==saved.shape)return null;
+    if(Object.hasOwn(shotForms,saved.shape)&&!validShotRole(row.role,saved.shape))return null;
     if(Object.hasOwn(moveForms,saved.shape)&&moveShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(landForms,saved.shape)&&landShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(trailerForms,saved.shape)&&trailerShapes[row.role]!==saved.shape)return null;
@@ -550,6 +554,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   const timingMode=closeup?'words':scene?timingPolicy({brief:source}):
     finishing?timingPolicy(packet):'explicit';
   const cueOnly=timingMode!=='explicit';
+  const shotBrief=Object.hasOwn(shotForms,shape);
   const eventHints=cueOnly&&Object.hasOwn(eventFields,shape)?eventFields[shape]:null;
   if(scene)packet.stage=scene.method+' The creator’s own request comes first. Ignore conflicting proposals. Every answer should be usable on its own.';
   else if(approach&&!packet.stage)packet.stage='Use the people, places, goals and cause and effect in the creator’s request. Ground each field in that situation. A teammate’s idea is a proposal. Leave out unrelated examples and extra backstory.';
@@ -595,6 +600,15 @@ export async function produceContribution({approved,role,skill,work,guides,model
   }
   if(intercut)packet.stage='A and B trigger the identical film. Compare the player actions. Name the chosen action from the event label in your reason or explain why neither fits. Skip is a button that ends video playback. Neither means preserve control. Treat event labels as game actions, never as footage. Only the scene description tells you what is on screen. Stay with the stated action and scene. Never supply an unseen destination, character, object, objective or story explanation. When a detail is missing propose a check phrased as a question.'+
     (/^Creator compared /mu.test(shared)?' Answer the creator’s follow-up through your field. Treat their reported experience as evidence from one playthrough. Do not claim you saw the film or ran the game. You may disagree. Neither means no new scene.':'');
+  if(shotBrief){
+    packet.stage='You have a written brief. Use its action and visible landmarks. No footage, sound or timing was observed. Only the duration menu can set a length. In other fields name visual events instead of giving times or frame numbers. Never invent shortcuts, audio cues or unseen objects. Copy every menu choice exactly. Give one short sentence per other field.';
+    if(shape==='shotMatch')packet.stage+=' Hold a fixed detail in place. Move across follows translation. Turn or zoom handles scale or rotation. Flat surface follows perspective on a single plane. Compare three paths when uncertain.';
+    if(shape==='reframeLens')packet.stage+=' A locked camera holds the marked frame. Follow each frame needs a reliable track. Use my pins requires the creator to mark at least two frames.';
+    if(shape.startsWith('clue'))packet.stage+=' The target is an on-screen ring. The player may pause or scrub, focus the ring and press Enter. The only other button is Let it pass. The outcome appears as text. No feedback effects or sound are provided.';
+    if(packet.fields.check)packet.fields.check='A short practical visual check based on the brief. Use events, no clock or frame numbers.';
+    if(packet.fields.handoff)packet.fields.handoff='One specific request for the receiver. No names or field labels. Refer to the action, never to a time.';
+    if(shape==='clueWords')packet.stage+=' Read creatorBrief first. In found the player DOES act and gets the intended result. In missed the player does nothing and the other result happens. Preserve the difference exactly. Describe what changed to the player.';
+  }
   if(draping)packet.stage='One animated actor, front view, 24 fps. A mantle hangs from the shoulders, a scarf trails from the neck and a split coat is fixed at the waist. Wind turns with the actor. Suggest a visible check. The silhouette has no automatic collision response. Use exact labels and leave the actor’s identity alone.';
   if(fitting)packet.stage='Choose settings for the same stylized actor in a film and a game. Use the exact menu labels. Keep their face, complexion and hair unchanged. Do not infer physical identity. Focus on a visible choice the creator can check in the moving pose.';
   if(fitting&&shared.includes('Author guidance · ')){
@@ -700,13 +714,13 @@ ${shape==='lines'||shape==='insideExchange'?'Speak as the NPC for greeting, fall
   const rejected=new Error('A draft used an excluded phrase. It was withheld. Review the correction or ask the specialist again.');
   for(let attempt=0;attempt<(connected?1:2);attempt++){
     const repair=keep?{...packet,fields:Object.fromEntries(slots.map(([key])=>[key,packet.fields[key]])),
-      preserved:keep,request:cueOnly?'Write only the requested fields. Keep each under ten words. Use the action itself as the cue. No numbered frames or clock values.':wording?'Rewrite these fields without the excluded phrases. Use only the positive facts and actions. Do not mention a rejected detail.':'Rewrite just the requested fields. Use one complete thought under ten words in each. No labels, markup or repetitions of preserved fields.'}:packet;
+      preserved:keep,request:cueOnly||shotBrief?'Write only the requested fields. Keep each under ten words. Use the action itself as the cue. No numbered frames or clock values.':wording?'Rewrite these fields without the excluded phrases. Use only the positive facts and actions. Do not mention a rejected detail.':'Rewrite just the requested fields. Use one complete thought under ten words in each. No labels, markup or repetitions of preserved fields.'}:packet;
     const format=poses?poses.format(contract(slots),!connected):contract(slots);
     if(eventHints)for(const [key,hint] of Object.entries(eventHints)){
       if(Object.hasOwn(format.properties,key))format.properties[key].description=hint;
     }
     route?.limit(format);
-    if((relative||timingMode==='words')&&!connected)for(const field of Object.values(format.properties))if(!field.enum)
+    if((relative||timingMode==='words'||shotBrief&&!/\p{N}/u.test(shared))&&!connected)for(const field of Object.values(format.properties))if(!field.enum)
       field.pattern=`^[^"\\\\0-9\\r\\n{}]{1,${field.maxLength}}$`;
     frame?.constrain(format,!connected);
     const poseHints=poses&&slots.some(([key])=>key==='timing')?
@@ -726,7 +740,7 @@ ${shape==='lines'||shape==='insideExchange'?'Speak as the NPC for greeting, fall
       if(focus==='compare'&&Object.hasOwn(raw,'pick'))raw.pick=namedOption(approved.fixed,raw.pick);
       if(focus==='review'&&typeof raw.handoff==='string'&&raw.handoff.trim().toLowerCase().startsWith(role.name.toLowerCase()))
         throw invalid();
-      const clipped=slots.filter(([key,,max,description])=>!((edits||focus==='compare')&&key==='pick')&&(cueOnly&&usesClock(raw[key])||mixedFields(raw[key],fields)||shape==='lesson'&&mixedLessonField(raw[key])||
+      const clipped=slots.filter(([key,,max,description])=>!((edits||focus==='compare')&&key==='pick')&&((cueOnly||shotBrief&&!choicesFor(shape,key))&&usesClock(raw[key])||mixedFields(raw[key],fields)||shape==='lesson'&&mixedLessonField(raw[key])||
         !choicesFor(shape,key)&&(copiesPrompt(raw[key],description,packet.fields?.[key],shared)||
           modelDebris(raw[key],fields,shared+' '+ask))||
         !(poses&&key==='timing')&&key!=='title'&&key!=='name'&&

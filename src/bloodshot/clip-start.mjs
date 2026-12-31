@@ -153,9 +153,86 @@ aim.onkeydown=event=>{
   y=clamp(y+step*dy);
   mark();
 };
-function showPath(data,fields){
+// Staging is reversible. These controls have no form names. The server
+// sees only the same allowlisted choices as a manual submission.
+let undo,staged;
+const offers=[...form.querySelectorAll('[data-qs-offer]')];
+function restore(){
+  if(!undo)return;
+  [method.value,size.value,length.value]=undo;
+  const toggle=staged.offer.querySelector('[data-qs-words]');
+  if(toggle){
+    toggle.checked=false;
+    staged.offer.querySelector('[data-qs-word-status]').textContent='';
+  }
+  undo=staged=null;
+  get('undo').hidden=true;
+  get('staged').textContent='Restored your settings.';
+  refresh();
+}
+function stagedNotice(){
+  const wording=staged.offer.querySelector('[data-qs-words]')?.checked?' Your lines are included.':'';
+  get('staged').textContent=(film?'Framing will open in the camera editor.':'Check the action window in the editor.')+wording+' You can still change everything.';
+}
+for(const offer of offers){
+  const settings=JSON.parse(offer.dataset.qsOffer);
+  const words=offer.querySelector('[data-qs-words]');
+  if(words){
+    const lines=[...offer.querySelectorAll('[data-qs-line]')];
+    const status=offer.querySelector('[data-qs-word-status]');
+    words.onchange=()=>{
+      status.textContent=words.checked?'Your lines will open in the editor.':'The editor will open with starter text.';
+      if(staged)stagedNotice();
+    };
+    offer.querySelector('[data-qs-swap]').onclick=()=>{
+      const [,tap,pass]=lines;
+      [tap.value,pass.value]=[pass.value,tap.value];
+      status.textContent='Swapped the two outcomes.';
+    };
+    offer.querySelector('[data-qs-original]').onclick=()=>{
+      for(const line of lines)line.value=line.defaultValue;
+      status.textContent='Restored the writer’s proposal.';
+    };
+  }
+  offer.querySelector('[data-qs-try]').onclick=()=>{
+    undo??=[method.value,size.value,length.value];
+    const {method:move,patch,duration,ratio,camera,anchor,zoom}=settings;
+    method.value=[...method.options].some(o=>o.value===move)?move:'hold';
+    size.value=patch;
+    length.value=duration;
+    staged={framing:{ratio,camera,anchor,zoom},offer};
+    get('undo').hidden=false;
+    stagedNotice();
+    refresh();
+  };
+}
+if(offers.length){
+  get('undo').onclick=()=>{
+    const current=staged.offer;
+    restore();
+    current.querySelector('[data-qs-try]').focus();
+  };
+  const order=get('order');
+  if(order)order.onchange=()=>{
+    if(staged)restore();
+    offers.forEach((offer,index)=>{offer.hidden=index!==Number(order.value);});
+  };
+}
+function stagedLines(){
+  const offer=offers.find(o=>!o.hidden);
+  if(!offer?.querySelector('[data-qs-words]')?.checked)return;
+  const lines=[...offer.querySelectorAll('[data-qs-line]')];
+  return Object.fromEntries(lines.map(line=>[line.dataset.qsLine,line.value.trim().replace(/\s*[\r\n\u2028\u2029]\s*/gu,' ')]));
+}
+function showPath(data,fields,copy){
   edit.hidden=false;
-  editor.fromClip(data,fields);
+  const notes=get('notes');
+  const from=staged?.offer??(copy?offers.find(o=>!o.hidden):null);
+  const advice=from?.querySelector('details').cloneNode(true);
+  if(advice)advice.open=false;
+  notes.replaceChildren(...(advice?[advice]:[]));
+  if(film)editor.fromClip(data,fields,staged?.framing);
+  else editor.fromClip(copy?{...data,copy}:data,fields);
   form.hidden=true;
   notice.textContent='';
   edit.querySelector('[data-dt-title]').focus();
@@ -164,6 +241,14 @@ form.onsubmit=async event=>{
   event.preventDefault();
   if(!ready||busy||video.seeking||!cue)return;
   mark();
+  const copy=stagedLines();
+  if(copy&&(!copy.prompt||!copy.found||!copy.missed||copy.found===copy.missed)){
+    const key=!copy.prompt?'prompt':!copy.found?'found':'missed';
+    const offer=offers.find(o=>!o.hidden);
+    offer.querySelector('[data-qs-word-status]').textContent='Give the player a prompt and two different outcomes.';
+    offer.querySelector('[data-qs-line="'+key+'"]').focus();
+    return;
+  }
   const fields=new URLSearchParams(new FormData(form));
   fields.set('frame',String(cue.mark));
   fields.set('area',[x,y,size.value].join(','));
@@ -181,7 +266,7 @@ form.onsubmit=async event=>{
       trials=comparePaths(root,data,(choice,mode)=>{
         fields.set('method',mode);
         trials=null;
-        showPath(choice,fields);
+        showPath(choice,fields,copy);
       },()=>{
         trials=null;
         form.hidden=false;
@@ -193,7 +278,7 @@ form.onsubmit=async event=>{
     if(data.mark!==cue.mark||data.fps!==cue.fps||data.points?.length!==data.frames||
       data.frames<2||data.frames>Number(length.value)*cue.fps||data.first>data.mark||data.first+data.frames<=data.mark)
       throw Error('Check the frame rate and length of the pinned clip.');
-    showPath(data,fields);
+    showPath(data,fields,copy);
   }catch(error){
     if(task===busy)notice.textContent=error.message;
   }finally{

@@ -1,3 +1,4 @@
+import {crewLink} from './shot-brief.mjs';
 import {pathPanel} from './detail-panel.mjs';
 import {formats,magnifications} from './reframe.mjs';
 
@@ -118,12 +119,12 @@ function versions(base,takes,e,active){
   </details>`;
 }
 
-export function takePage(content,shot,takes,start,tracking,canStart,e,begin,crew,choices=[]){
+export function takePage(content,shot,takes,start,tracking,canStart,e,begin,crew,choices=[],order){
   const base=content+'/reframe',shelf=versions(base,takes,e,shot);
   if(!shot){
-    if(start)return begin(content,start,tracking,e,true,shelf);
+    if(start)return begin(content,start,tracking,e,true,shelf,order);
     return `<article class="dt-desk"><a class="back" href="${content}">← Content Studio</a>
-      <h1>Reframe a shot</h1>${shelf}
+      <h1>Reframe a shot</h1>${shelf}${order?crewLink(content,order,true,e):''}
       <p>Enable local FFmpeg on the Studio host to start a new shot or render an MP4.</p></article>`;
   }
   const asset='/studio/library/assets/'+e(shot.asset_id)+'#version-'+e(shot.version_id);

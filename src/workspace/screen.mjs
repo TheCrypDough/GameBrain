@@ -19,3 +19,18 @@ export function formatHints(pitch){
   return pitch.replace(new RegExp(rates,'giu'),' ')
     .replace(/(\b(?:film|movie|documentary|animation|(?:animated|anime|cartoon|stop[- ]?motion|live[- ]action) (?:short|scene|film)|anime|cartoon)(?:\s+at)?\s+(?:about|of)\s+)[^.!?;\n]*?(?=\s+(?:and|plus|also)\s+(?:(?:make|build|create)\s+)?(?:a |an )?(?:game|platformer|shooter|mmorpg|rpg|book)\b|[.!?;\n]|$)/giu,'$1');
 }
+
+// This also runs in the offline project picker. Avoid matching story clues,
+// square buildings, camera rigs and requests for motion capture.
+export function shotIntent(brief){
+  const words=brief.toLowerCase().replace(/[^a-z0-9]+/gu,' ').trim();
+  const tool=/\bbloodshot\b/u.test(words);
+  const footage=tool||/\b(?:videos?|films?|filmed|movie|clip|footage|shot|shorts?|reel|teaser)\b/u.test(words);
+  if(/\b(?:playable (?:detail|clue)s?|filmed (?:detail|clue)|(?:tap|catch|spot|click) (?:a |the |on the )?(?:moving |hidden )?(?:detail|clue|target)s?)\b/u.test(words)||
+    footage&&/\b(?:tappable|clickable|playable choice|interactive (?:video|clip|detail|clue)|(?:video|clip) interactive|tap (?:on )?(?:the |a )?\w+|moving target)\b/u.test(words)||
+    tool&&/\b(?:clue|choice|playable|endings?|interactive|tap)\b/u.test(words))return 'clue';
+  if(/^(?:reframe|reframing)$/u.test(words)||/\b(?:(?:vertical|portrait|square) (?:crop|cut|frame|video|clip|teaser|shorts?|reel|format)|motion tracking|track (?:the |a )?subject)\b/u.test(words)||
+    footage&&/\b(?:crop|cropping|reframe|reframing|tracked|tracking|follow (?:the |a )?subject|(?:to|it|for) (?:a )?(?:vertical|square|portrait)(?! (?:slice|plaza|painting|building|portrait)))\b/u.test(words))return 'reframe';
+  if(tool)return /\b(?:edit|timeline|cut|montage|transition|resolve|export)\b/u.test(words)?'cut':'reframe';
+  return '';
+}
