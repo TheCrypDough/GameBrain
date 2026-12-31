@@ -1042,3 +1042,148 @@ test('a phone writer follows a long arc, keeps unshared chapters in order and sa
   assert.equal(packets.length,5);
   assert.deepEqual(errors,[]);
 });
+
+function traceArc(ctx,source=null,medium='game'){
+  const {input,steps,ref}=longArc(ctx);
+  const {book,p,base}=ctx;
+  const row={id:uuid(),actor:'Mara',fact:'The keeper deliberately sank a boat.',decision:steps[11].key,
+    character:steps[5].key,audience:steps[5].key,skip:'hidden',goal:'both',
+    cue:'The keeper’s confession plays on the radio.',source};
+  const hidden={...row,id:uuid(),actor:'Private author',fact:secret,source:null};
+  const id=book.outlines.save(p,{...input,id:uuid(),parent:input.id,medium,knowledge:[hidden,row]});
+  return {row,hidden,steps,id,path:base+'/manuscript/'+id+'/writers?with=order',
+    ref:{...ref,first:id,knowledge:{id:row.id,cue:false}}};
+}
+
+test('a private fact goes only by invitation with its exact reveals and optional cue',async t=>{
+  const ctx=await setup(t);
+  const {book,p,first,approved,json,send,step,packets}=ctx;
+  const {row,path,ref}=traceArc(ctx);
+  const select=data=>({selection:JSON.stringify(data)});
+  const selection=select(ref);
+  const {receipt,requestId,source}=await json(path,selection);
+  const {actor,fact,timing,decision,outcomes}=source.outline.knowledge;
+  assert.deepEqual([actor,fact,decision],[row.actor,row.fact,'C']);
+  assert.deepEqual(timing,{character:'After B',audience:'After B',skip:'Stays hidden'});
+  assert.deepEqual(outcomes,{ABCD:'At beat 12 · Watch · Both know · Skip · Only the character knows',
+    ACBD:'At beat 11 · Watch · Neither knows · Skip · Neither knows'});
+  const cue={...ref,knowledge:{id:row.id,cue:true}};
+  assert.equal((await json(path,select(cue))).source.outline.knowledge.cue,row.cue);
+  assert.equal((await send(path,{...select(cue),requestId,receipt})).status,409);
+  for(const edit of [{knowledge:null},{knowledge:{id:row.id}},{knowledge:{...ref.knowledge,extra:1}},
+    {knowledge:{id:uuid(),cue:false}},{positions:[0,1,11,15]},{positions:[0,5,10,15]},{positions:undefined}])
+    assert.equal((await send(path,select({...ref,...edit}))).status,400);
+  const film=traceArc(ctx,null,'film');
+  const note=(await json(film.path,select(film.ref))).source.outline.knowledge;
+  assert.ok(!JSON.stringify(note).toLowerCase().includes('skip'));
+  assert.equal((await send(film.path,select({...film.ref,knowledge:{...film.ref.knowledge,cue:true}}))).status,400);
+  const {id,reviewed}=await json(path,{...selection,requestId,receipt});
+  const read=path+'&mission='+id;
+  await json(read,{intent:'approve',reviewed});
+  for(let i=0;i<4;i++)await step();
+  const result=await json(read);
+  assert.equal(result.complete,true);
+  assert.equal(packets.at(-1).readings.length,3);
+  for(const answer of packets){
+    assert.deepEqual(answer.outline.knowledge,source.outline.knowledge);
+    for(const text of [row.cue,row.id,secret,'Private'])assert.ok(!JSON.stringify(answer).includes(text));
+  }
+  assert.equal(book.open(p,first.id).accepted.id,approved);
+});
+
+test('retiring the source stops further readings without losing the exact fact or exposing the source',async t=>{
+  const ctx=await setup(t),{book,p,json,send,step,packets}=ctx;
+  const ct=book.continuity;
+  const reference=ct.save(p,{id:uuid(),kind:'setup',name:'Private reference',medium:'game',guidance:secret,
+    parent:null,follows:null,note:secret,anchor:null});
+  function decide(action){
+    const {review,prior}=ct.desk(p,reference);
+    const id=uuid();
+    ct.decide(p,{id,reference,review,prior,action});
+    return id;
+  }
+  const pick=decide('use');
+  const {row,path,ref}=traceArc(ctx,pick);
+  const selection=JSON.stringify(ref);
+  const {requestId,receipt}=await json(path,{selection});
+  const {id,reviewed}=await json(path,{selection,requestId,receipt});
+  const link=path+'&mission='+id;
+  await json(link,{intent:'approve',reviewed});
+  await step();
+  decide('withdraw');
+  assert.equal((await send(path,{selection})).status,409);
+  const before=await json(link);
+  assert.ok(before.stale);
+  assert.equal(before.source.outline.knowledge.fact,row.fact);
+  assert.ok(before.replies[0].words);
+  for(const text of [reference,pick,secret,'Private reference'])assert.ok(!JSON.stringify(packets).includes(text));
+  assert.equal(packets.length,1);
+});
+
+test('choose a single fact, compare each proposal after Skip and try it on a phone without losing a draft',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:49000},async t=>{
+  const ctx=await setup(t),{origin,book,p,base,key,step,packets}=ctx;
+  const {id,row}=traceArc(ctx);
+  const app=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(9000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key}});
+  await page.goto(origin+base+'/manuscript/outlines?plan='+id);
+  const ui=key=>page.locator('[data-wr-'+key+']'),kn=key=>page.locator('[data-kn-'+key+']');
+  const anchor=value=>ui('anchors').locator('[value="'+value+'"]');
+  await kn('desk').locator('summary').tap();
+  await kn('pick').selectOption('1');
+  await kn('ask').tap();
+  assert.equal(await ui('span').inputValue(),'arc');
+  assert.equal(await ui('fact').inputValue(),row.id);
+  assert.ok(await anchor(5).isDisabled()&&await anchor(11).isDisabled());
+  assert.match(await ui('meaning').innerText(),/Skip · Only the character knows/);
+  assert.equal(await ui('cue').isChecked(),false);
+  await ui('cue').check();
+  await ui('preview').tap();
+  await ui('go').waitFor();
+  assert.ok((await ui('sources').innerText()).includes(row.cue));
+  await ui('adjust').tap();
+  await ui('fact').selectOption('');
+  assert.equal(await ui('cue').isChecked(),false);
+  assert.equal(await ui('cue-label').isVisible(),false);
+  await ui('fact').selectOption(row.id);
+  assert.equal(await ui('cue').isChecked(),false);
+  await ui('aim').fill('Should the player learn the truth before choosing? What if they skip the scene?');
+  await ui('preview').tap();
+  await ui('go').waitFor();
+  assert.doesNotMatch(await ui('sources').innerText(),/confession|Private/);
+  assert.match(await ui('sources').innerText(),/Before B · Both should know/);
+  assert.equal(packets.length,0);
+  await ui('go').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-wr-go]').textContent==='Approve and ask the team');
+  await ui('go').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-wr-go]').textContent==='Pause');
+  for(let i=0;i<5;i++)await step();
+  await ui('refresh').tap();
+  const chair=page.locator('[data-part=chair]');
+  const trial=chair.locator('[data-wr-order=BA]');
+  await trial.waitFor();
+  const compare=chair.locator('.ol-reveal-check');
+  assert.match(await compare.innerText(),/Saved · At beat 12 · Watch · Both know/);
+  assert.match(await compare.innerText(),/This order · At beat 11 · Watch · Neither knows/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await kn('fact').fill('Try a different reason.');
+  await trial.tap();
+  assert.match(await chair.innerText(),/fact has changed/);
+  assert.equal(await kn('fact').inputValue(),'Try a different reason.');
+  await kn('fact').fill(row.fact);
+  await trial.tap();
+  assert.equal(await kn('pick').inputValue(),'1');
+  assert.match(await kn('result').innerText(),/Watch · Neither knows/);
+  assert.ok(await kn('ask').isHidden());
+  await page.locator('[data-ol-undo]').tap();
+  assert.match(await kn('result').innerText(),/Watch · Both know/);
+  assert.ok(await kn('ask').isVisible());
+  assert.deepEqual(book.outlines.open(p,id).knowledge[1],row);
+  assert.equal(packets.length,5);
+  assert.deepEqual(errors,[]);
+});

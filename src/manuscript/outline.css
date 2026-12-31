@@ -112,6 +112,18 @@
 .ms.ol .ol-journey .ol-anchors { max-height:20rem }
 .ms.ol .ol-journey [data-wr-path] { margin-top:.6rem }
 .ms.ol .ol-arc>label { margin-bottom:.75rem }
+.ms.ol .ol-reveal, .ms.ol .ol-reveal-check { border-left:3px solid var(--source); padding:.4rem .9rem .75rem; background:var(--paper); margin:.65rem 0 1rem; overflow-wrap:anywhere }
+.ms.ol .ol-reveal label { margin-bottom:.6rem; min-width:0 }
+.ms.ol .ol-reveal select { display:block; width:100%; text-overflow:ellipsis; min-width:0 }
+.ms.ol .ol-reveal [data-wr-meaning] { margin:.8rem 0; line-height:1.5 }
+.ms.ol .ol-reveal [data-wr-meaning]:empty { display:none }
+.ms.ol .ol-reveal [data-wr-meaning] :is(span,small) { display:block }
+.ms.ol .ol-reveal [data-wr-meaning] small { margin-top:.4rem }
+.ms.ol .ol-reveal [hidden], .ms.ol .kn-rehearsal [hidden] { display:none }
+.ms.ol .ol-reveal-check { display:flow-root }
+.ms.ol .ol-reveal-check small { display:block; color:var(--muted); line-height:1.45 }
+.ms.ol .ol-reveal-check p { margin:.45rem 0 }
+.ms.ol .kn-rehearsal [data-kn-advice] { margin:.4rem 0 }
 @media(max-width:820px){
   .ms.ol .ol-journey { grid-template-columns:minmax(0,1fr) }
   .ms.ol .ol-journey .ol-anchors { max-height:14rem }

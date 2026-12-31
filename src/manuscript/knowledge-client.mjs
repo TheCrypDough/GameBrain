@@ -35,6 +35,7 @@ export function knowledgeDesk(panel,{current,compare,guidance,edit,base,rows,med
   const saved=structuredClone(current);
   const history=[saved,compare].filter(Boolean);
   const inputs=['actor','fact','goal','cue','source',...knowledgeSlots];
+  let ask;
   let index=0;
   const item=()=>facts[index];
   const notices=new Map(guidance.map(r=>[r.pick,r]));
@@ -120,6 +121,13 @@ export function knowledgeDesk(panel,{current,compare,guidance,edit,base,rows,med
     if(uncertain)output.append(text('p','Set when the fact becomes available or leave it undecided.'));
     ui('difference').replaceChildren();
     for(const old of history)compareWith(old,now);
+    const stale=row.source&&!valid(notices.get(row.source));
+    const ready=ask&&!stale&&matches(row.id)&&saved.latest===saved.id&&steps.length===saved.steps.length&&
+      saved.steps.every((step,i)=>step.key===steps[i].key&&step.title===steps[i].title&&
+        step.detail===steps[i].detail&&step.needs===steps[i].needs);
+    ui('ask').hidden=!ready;
+    ui('advice').textContent=ready?'Review a private invitation. You choose what to share.':
+      stale?'Review the earlier continuity link before inviting readers.':steps.length>1?'Save this order and fact to invite readers.':'';
     walk();
   }
   function controls(){
@@ -218,5 +226,22 @@ export function knowledgeDesk(panel,{current,compare,guidance,edit,base,rows,med
   function uses(key){
     return facts.some(row=>knowledgeSlots.some(k=>row[k]===key));
   }
-  return {refresh,check,facts,uses};
+  function matches(id){
+    const fact=facts.find(row=>row.id===id);
+    return !!fact&&saved?.medium===medium()&&JSON.stringify(fact)===JSON.stringify(saved.knowledge.find(row=>row.id===id));
+  }
+  function follow(id){
+    const next=facts.findIndex(row=>row.id===id);
+    if(next<0)return;
+    index=next;
+    desk.open=true;
+    refresh();
+    ui('headline').scrollIntoView({block:'center'});
+    ui('headline').focus({preventScroll:true});
+  }
+  ui('ask').onclick=()=>{
+    const error=ask(item().id);
+    if(error)ui('advice').textContent=error;
+  };
+  return {refresh,check,facts,uses,matches,follow,onFact:callback=>{ask=callback;}};
 }

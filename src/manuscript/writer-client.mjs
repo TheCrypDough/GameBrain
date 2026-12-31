@@ -1,3 +1,4 @@
+import {revealSummary} from './knowledge.mjs';
 import {editorialLines,echo} from './writer-lines.mjs';
 
 function element(type,text,css){
@@ -161,6 +162,7 @@ export function writingDesk(desk,sources,append,replace,sequence){
       for(const [i,b] of source.outline.beats.entries())
         piece('Beat '+(b.number??labels.start+i+1)+' · '+b.key+(source.outline.move===b.key?' · Only this beat can move':'')+(b.after?' after '+b.after:''),[b.title,b.detail].filter(Boolean).join('\n'));
     }
+    if(source.outline?.knowledge)piece('Who knows what?',revealSummary(source.outline.knowledge));
     if(source.beat){
       piece(labels.beat+' · '+source.beat.medium,source.beat.focus);
       for(const item of source.beat.context??[])piece(item.relation,item.text);
@@ -352,6 +354,13 @@ export function writingDesk(desk,sources,append,replace,sequence){
       if(ok)arm();
     }
   }
+  if(sequence)sequence.onFact(id=>{
+    if(busy)return 'Wait for the invitation to finish loading.';
+    setup();
+    room.open=true;
+    range.choose(id);
+    return '';
+  });
   history.onchange=()=>history.value?request(history.value):setup();
   ui('preview').onclick=()=>request('',{selection:read()});
   ui('adjust').onclick=setup;

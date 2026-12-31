@@ -3,7 +3,7 @@ import {expectations} from './knowledge.mjs';
 export function knowledgePanel(){
   return `<details class="ol-knowledge" data-kn-desk>
     <summary>Who knows what? <span data-kn-total></span></summary>
-    <p>Check what a character and the audience know as a beat begins. A reveal counts after its beat. This private plan travels with your outline.</p>
+    <p>Check what a character and the audience know as a beat begins. A reveal counts after its beat. Facts stay with your outline unless you choose one for a writing invitation.</p>
     <div class="kn-tools">
       <label data-kn-index>Fact to follow<select data-kn-pick></select></label>
       <button type="button" class="quiet" data-kn-add>+ Trace a fact</button>
@@ -34,6 +34,8 @@ export function knowledgePanel(){
           <button class="quiet kn-mobile" data-kn-edit type="button">↑ Edit timing</button></div>
         <div role="status" data-kn-result></div>
         <div data-kn-difference></div>
+        <button type="button" data-kn-ask class="quiet" hidden>Ask the writing team about this fact</button>
+        <small data-kn-advice role="status"></small>
         <section class="kn-walk">
           <h3>Step through the story</h3>
           <label>Knowledge on entry <b data-kn-beat></b>

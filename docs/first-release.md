@@ -6219,6 +6219,14 @@ In **Manuscript → Outlines**, open **Who knows what?** Choose **Trace a fact**
 
 These are your planning choices. Check the finished shot, control handoff and fallback cue in the actual game. A reading copy and the standard writing invitation omit these private observations. Schema 258 adds them to the Studio database. Before upgrading, stop Studio and back up the database and managed assets together. For rollback use the earlier build with its matching backup in a separate directory.
 
+##### Ask about one fact
+
+Save the outline, then choose **Ask the writing team about this fact**. Studio selects the reveal and decision beats in **A story arc across the outline**. You can also choose **Follow a saved fact** there. Add a second beat if everything happens at one moment. Try moving a different beat or include context from farther away. The decision and reveal beats remain selected while you share the fact.
+
+Before sending, check the character, fact, timing, intent and outcomes for each permitted move. Sharing a game’s fallback cue takes a separate check. Other facts, link identities and the associated guidance stay private unless you add guidance separately. If the source retires, new readings stop and the earlier discussion remains available.
+
+Compare the team’s advice with the calculated result on each proposal. An agent can give a weak explanation or misread the cost of skipping. **Try this order** returns to the same fact in your draft. Check the timeline and undo or save an alternative. If you changed the fact in the meantime, your draft takes precedence.
+
 ### Ask the writing team about the order
 
 Open a saved outline with at least two beats. Choose **Ask the writing team about the order**. Start with two to eight consecutive beats. Their titles and setup links inside this range are included. To test when a reveal should land, choose **Which beat can move?** The rest keep their relative order. Add descriptions only when the readers need them. You may include one project rule and up to four current references in the same medium or Shared. Chapter text stays out unless you explicitly include a reference passage. Check the invitation before preparing a mission.
