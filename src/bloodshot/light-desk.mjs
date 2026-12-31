@@ -85,5 +85,5 @@ export function lightDesk(get,refresh,setReel){
     link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),30000);
   };
-  return {clear,prepare,select,state,showOriginal(){bypass=Boolean(look);}};
+  return {clear,prepare,select,state,pick:colors.use,showOriginal(){bypass=Boolean(look);}};
 }

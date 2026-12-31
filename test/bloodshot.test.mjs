@@ -1216,6 +1216,109 @@ test('review the light in motion, switch at B, save the trial and release both m
   assert.deepEqual(errors,[]);
 });
 
+test('compare four looks with the same playhead, pin only one and carry a different look back to B',
+  {skip:!previewSettings.executable||!ff||!chrome,timeout:150000},async t=>{
+  const {origin,route,accessKey,p,store:{looks,library},scratchRoot}=await cut(t,previewSettings.executable);
+  const versions=['pixel','anime','ink'].map(primary=>
+    looks.save(p,{action:'save',source:null,base:null,look:{...startingLook(primary),name:primary}}).selected);
+  const app=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:320,height:812},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(29000);
+  const errors=[],sent=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+route+'?rate=24');
+  await page.evaluate(()=>{
+    const revoke=URL.revokeObjectURL.bind(URL);
+    window.discarded=[];
+    URL.revokeObjectURL=url=>{window.discarded.push(url);revoke(url);};
+  });
+  page.on('request',r=>{
+    if(r.method()==='POST')sent.push(Object.fromEntries(new URLSearchParams(r.postData())));
+    if(!r.url().startsWith(origin+'/')&&!r.url().startsWith('blob:'))errors.push('offsite');
+  });
+  const desk=page.locator('[data-pair]'),q=k=>desk.locator('[data-pair-'+k+']');
+  const at=async heading=>{
+    await page.waitForFunction(label=>{
+      const v=document.querySelector('[data-pair-movie]');
+      return document.querySelector('[data-pair-settings]').textContent.includes(label)&&!v.seeking&&
+        v.readyState>=2&&v.paused&&Math.abs(v.currentTime-13/24)<.002;
+    },heading);
+    assert.ok(await q('reel').evaluate(e=>e.scrollWidth<=e.clientWidth));
+    return q('movie').getAttribute('src');
+  };
+  await desk.locator('summary').first().tap();
+  await q('b').fill('133');
+  await q('run').tap();
+  await q('subject').tap();
+  await q('light').fill('-5');
+  await q('motion').tap();
+  await q('length').selectOption('shot');
+  await q('render').tap();
+  await q('jump').tap();
+  const originalTrial=await at('Light -5');
+  await q('reserve').locator('summary').tap();
+  await q('name').fill('Hand adjusted');
+  await q('alternatives').locator('summary').tap();
+  const add=async(i,full)=>{
+    await q('choices').selectOption(versions[i].id);
+    await q('complete').setChecked(full);
+    await q('another').tap();
+    return at((full?'Full look v':'Look v')+(i+1));
+  };
+  const pixels=await add(0,true);
+  assert.notEqual(pixels,originalTrial);
+  assert.match(await q('download').getAttribute('download'),/_full-look-v1\.mp4/);
+  assert.equal(await q('download').getAttribute('href'),pixels);
+  await q('name').fill('Pixel coast');
+  await q('pin').tap();
+  await q('asset').waitFor();
+  const pin=await q('asset').getAttribute('href');
+  const [kept]=library.projectAssets(p);
+  assert.equal(kept.title,'Pixel coast');
+  assert.ok(pin.endsWith(kept.version_id));
+  const variations=q('variations').locator('button');
+  const flip=async(index,caption)=>{
+    await variations.nth(index).tap();
+    return at(caption);
+  };
+  assert.equal(await flip(0,'Light -5'),originalTrial);
+  assert.equal(await q('name').inputValue(),'Hand adjusted');
+  assert.ok(await q('result').isHidden());
+  const paint=await add(0,false);
+  assert.notEqual(paint,pixels);
+  const ink=await add(2,false);
+  assert.equal(await variations.count(),4);
+  const count=sent.length;
+  assert.equal(await add(0,true),pixels);
+  assert.equal(await q('asset').getAttribute('href'),pin);
+  await q('choices').selectOption(versions[1].id);
+  await q('another').tap();
+  assert.match(await q('message').textContent(),/Four looks/);
+  assert.equal(sent.length,count);
+  await q('unchanged').tap();
+  await q('flip').waitFor();
+  const original=await at('Comparing with');
+  await q('flip').tap();
+  assert.equal(await at('Full look v1'),pixels);
+  assert.equal(await q('asset').getAttribute('href'),pin);
+  await q('drop').tap();
+  assert.equal(await at('Light -5'),originalTrial);
+  assert.ok(await page.evaluate(url=>window.discarded.includes(url),pixels));
+  assert.equal(await variations.count(),3);
+  const anime=await add(1,true);
+  await q('bring').tap();
+  await q('reel').waitFor({state:'hidden'});
+  assert.equal(await q('grades').inputValue(),versions[1].id);
+  assert.equal(await q('full').isChecked(),true);
+  assert.equal(looks.current(p),null);
+  assert.equal(library.projectAssets(p).length,4);
+  await page.waitForFunction(urls=>urls.every(url=>window.discarded.includes(url)),[originalTrial,paint,ink,original,anime]);
+  assert.deepEqual(await readdir(scratchRoot),[]);
+  assert.deepEqual(errors,[]);
+});
+
 test('the host measures both sides of a saved cut without sending filenames or a clip',
   {skip:!previewSettings.executable||!ff,timeout:60000},async t=>{
   const {send,route,offer,scratchRoot}=await cut(t,previewSettings.executable);

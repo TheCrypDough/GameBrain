@@ -1,3 +1,5 @@
+import {lookChoices,description,identity,movieFile,fits,nameOf} from './reel-choices.mjs';
+
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 
 export function reelRange({fps,total,at,length,frame},choice){
@@ -9,39 +11,76 @@ export function reelRange({fps,total,at,length,frame},choice){
   return {first,until,start:Math.max(first,at),end:Math.min(until,at+length)};
 }
 
-export function lightReel(get,form,stop){
+export function lightReel(get,form,stop,apply){
   const modal=get('reel'),duration=get('length'),mix=get('mix'),open=get('motion');
   const render=get('render'),compare=get('unchanged'),flip=get('flip'),cancel=get('cancel');
   const status=get('message'),save=get('download'),video=get('movie');
-  const urls=new Map();
-  const title=get('name');
-  let job,scene,range,active,proof,saved,pinning;
-  function showProject(){
-    const adjusted=active==='trial'&&!!proof;
-    get('reserve').hidden=!adjusted||!!saved||!!job||video.readyState<2;
-    get('result').hidden=!adjusted||!saved;
-    const writing=!!job&&pinning;
+  const movies=new Map(),title=get('name');
+  let job,scene,range,active,adjusted,pinning,seekTarget=0;
+  const position=()=>video.readyState>=1?video.currentTime:seekTarget;
+  const choices=lookChoices(get,movies,{
+    view:key=>view(key,position()),
+    render:other=>build(other),
+    forget(key,first){
+      const old=movies.get(key);
+      movies.delete(key);
+      choices.buttons();
+      view(first,position());
+      URL.revokeObjectURL(old.url);
+      status.textContent=old.saved?'Removed this preview. The project pin is safe.':'Removed this preview.';
+      video.focus({preventScroll:true});
+    },
+    apply(other){
+      modal.close();
+      apply(other.version,other.full);
+      get('motion').focus();
+    }
+  });
+  function controls(){
+    const take=movies.get(active),writing=!!job&&pinning;
+    choices.sync(active,!!job);
+    get('reserve').hidden=!take?.proof||!!take.saved||!!job||video.readyState<2;
+    get('result').hidden=!take?.saved;
     duration.disabled=mix.disabled=writing;
     get('back').disabled=writing;
-    flip.disabled=writing||video.readyState<2;
+    flip.disabled=!!job||video.readyState<2;
+    flip.hidden=!movies.has('base');
+    get('jump').disabled=!!job||video.readyState<2;
+    compare.hidden=!!job||!active||!flip.hidden;
     cancel.textContent=writing?'Stop waiting':'Cancel';
+    cancel.hidden=!job;
+    render.hidden=!!job||!!active;
   }
+  function pinInfo(take){
+    const {saved}=take;
+    for(const key of ['film','play','asset']){
+      const link=key==='asset'?saved?.link:saved?.[key];
+      const anchor=get(key);
+      anchor.hidden=!link;
+      if(link)anchor.href=link;else anchor.removeAttribute('href');
+    }
+    get('named').textContent=saved?take.title:'';
+  }
+  title.oninput=()=>{
+    const take=movies.get(active);
+    if(take?.scene&&!take.saved&&!job)take.title=title.value;
+  };
   async function reserve(){
-    if(job||!modal.open||get('reserve').hidden||active!=='trial'||!proof||saved)return;
+    const take=movies.get(active);
+    if(job||!modal.open||get('reserve').hidden||!take?.proof||take.saved)return;
     if(!title.value.trim()){
       status.textContent='Give this shot a title first.';
       title.focus();
       return;
     }
     const controller=job=new AbortController();
-    const body=new URLSearchParams(proof.body);
-    body.set('trialTitle',title.value.trim());
-    body.set('pinTrial',proof.key);
+    take.title=title.value.trim();
+    const body=new URLSearchParams(take.proof.body);
+    body.set('trialTitle',take.title);
+    body.set('pinTrial',take.proof.key);
     pinning=true;
     video.pause();
-    cancel.hidden=false;
-    compare.hidden=true;
-    showProject();
+    controls();
     cancel.focus({preventScroll:true});
     status.textContent='Checking the picture, sound and timing against your preview before pinning…';
     try{
@@ -49,13 +88,8 @@ export function lightReel(get,form,stop){
       const value=await response.json();
       if(job!==controller)return;
       if(!response.ok||!value.link)throw Error(value.error||'Check the Library before trying again.');
-      saved=true;
-      get('asset').href=value.link;
-      for(const key of ['film','play']){
-        get(key).hidden=!value[key];
-        if(value[key])get(key).href=value[key];
-      }
-      get('named').textContent=title.value.trim();
+      take.saved=value;
+      pinInfo(take);
       status.textContent='Pinned to this project. Your cut is unchanged.';
     }catch(error){
       if(job!==controller)return;
@@ -63,10 +97,8 @@ export function lightReel(get,form,stop){
     }finally{
       if(job===controller){
         job=null;pinning=false;
-        cancel.hidden=true;
-        compare.hidden=urls.has('base');
-        showProject();
-        (saved?get('asset'):get('pin')).focus({preventScroll:true});
+        controls();
+        (take.saved?get('asset'):get('pin')).focus({preventScroll:true});
       }
     }
   }
@@ -75,16 +107,15 @@ export function lightReel(get,form,stop){
     video.pause();
     video.onloadedmetadata=video.onloadeddata=video.onerror=null;
     video.removeAttribute('src');video.load();
-    for(const url of urls.values())URL.revokeObjectURL(url);
-    urls.clear();active=null;proof=null;saved=pinning=false;
+    for(const take of movies.values())URL.revokeObjectURL(take.url);
+    movies.clear();active=adjusted=null;pinning=false;seekTarget=0;
+    choices.reset();
     get('reserve').open=false;
-    for(const key of ['asset','film','play'])get(key).removeAttribute('href');
-    showProject();
+    pinInfo({});
     save.removeAttribute('href');
     get('player').hidden=true;
-    render.hidden=false;cancel.hidden=true;
-    compare.hidden=flip.hidden=true;
     status.textContent='';
+    controls();
   }
   function reset(){
     if(modal.open)modal.close();
@@ -95,79 +126,92 @@ export function lightReel(get,form,stop){
     unload();
     range=reelRange(scene,duration.value);
     const {first,until,start,end}=range;
-    title.value='Shot '+scene.number+' · f'+first+'–'+(until-1);
+    get('settings').textContent='Shot '+scene.number+' · '+description(scene);
     get('timing').textContent='Watch f'+first+'–'+(until-1)+' · '+((until-first)/scene.fps).toFixed(2)+' s. '+
       'Adjust only shot '+scene.number+' at f'+start+'–'+(end-1)+'.';
   }
-  function view(which,seconds){
-    const corrected=which==='trial';
-    active=which;
+  function view(key,seconds){
+    const take=movies.get(key);
+    active=key;
     status.textContent='';
     video.pause();
-    video.onloadedmetadata=()=>{
-      video.currentTime=clamp(seconds,0,(range.until-range.first-1)/scene.fps);
+    seekTarget=clamp(seconds,0,(range.until-range.first-1)/scene.fps);
+    video.onloadedmetadata=()=>{video.currentTime=seekTarget;};
+    video.onerror=()=>{
+      if(!active)return;
+      status.textContent='This browser cannot play the clip. Save the adjusted MP4 to review it.';
+      if(!job)flip.disabled=false;
     };
-    video.onerror=()=>{flip.disabled=false;if(active)status.textContent='This browser cannot play the clip. Save the adjusted MP4 to review it.';};
-    video.src=urls.get(which);
+    video.src=take.url;
+    const corrected=!!take.scene;
+    if(corrected){
+      adjusted=key;
+      title.value=take.title;
+      save.href=take.url;
+      save.download=movieFile(take.scene,range);
+    }
+    const other=movies.get(adjusted).scene;
+    pinInfo(take);
+    get('settings').textContent='Shot '+scene.number+' · '+(corrected?'':'Comparing with ')+description(other);
     get('edition').textContent=corrected?'Adjusted':'Original';
     get('player').hidden=false;
     flip.textContent=corrected?'See original':'See adjusted';
-    compare.hidden=urls.has('base');
-    flip.hidden=!compare.hidden;
-    flip.disabled=get('jump').disabled=true;
-    showProject();
-    video.onloadeddata=()=>{get('jump').disabled=false;showProject();};
+    controls();
+    video.onloadeddata=controls;
   }
-  async function build(which){
+  async function build(option){
     if(job||!modal.open)return;
+    if(option&&!fits(movies,0)){
+      status.textContent='Four looks are ready. Remove an alternative to make room for another.';
+      return;
+    }
     const controller=job=new AbortController();
-    const corrected=which==='trial';
     const {first,until}=range;
-    const {frame,light,warmth,fps,number,version}=scene;
+    const {frame,fps,number}=scene;
     const body=new URLSearchParams({stamp:form.elements.stamp.value,rate:String(fps),first:String(first),until:String(until)});
-    if(corrected){
+    const key=option?identity(option):'base';
+    if(option){
       body.set('gradeFrame',String(frame));
-      if(version){
-        body.set('gradeVersion',version.id);
-        if(scene.full)body.set('treatment','full');
-      }
-      else{
-        body.set('light',String(light));
-        body.set('warmth',String(warmth));
+      if(option.version){
+        body.set('gradeVersion',option.version.id);
+        if(option.full)body.set('treatment','full');
+      }else{
+        body.set('light',String(option.light));
+        body.set('warmth',String(option.warmth));
       }
     }
     if(mix.checked)body.set('audio','include');
     stop();video.pause();
-    render.hidden=compare.hidden=true;
-    showProject();
-    cancel.hidden=false;
+    const time=active?position():0;
+    controls();
     cancel.focus({preventScroll:true});
-    status.textContent=corrected?(scene.full?'Applying the full look frame by frame…':'Rendering your correction on the Studio host…'):'Rendering the same range without the correction…';
+    status.textContent=option?(option.full?'Applying the full look frame by frame…':'Rendering your correction on the Studio host…'):'Rendering the same range without the correction…';
     try{
       const response=await fetch(form.action,{method:'POST',headers:{Accept:'application/json'},redirect:'error',body,signal:controller.signal});
       if(!response.ok)throw Error((await response.json()).error||'Check the saved cut and try again.');
       if(response.headers.get('content-type')!=='video/mp4')throw Error('The Studio host did not return an MP4.');
       const movie=await response.blob();
       if(job!==controller)return;
-      urls.set(which,URL.createObjectURL(movie));
-      if(corrected){
-        const key=response.headers.get('X-GameBrain-Review');
-        if(key)proof={key,body:body.toString()};
-        save.href=urls.get('trial');
-        save.download='shot-'+number+'_f'+first+'-f'+(until-1)+
-          (version?(scene.full?'_full-look-v':'_look-v')+version.version:'_light'+light+'_warmth'+warmth)+'.mp4';
+      if(option&&!fits(movies,movie.size))throw Error('These adjusted clips would exceed 96 MiB. Remove an alternative or try a shorter range.');
+      const take={scene:option,bytes:movie.size,url:URL.createObjectURL(movie)};
+      if(option){
+        const receipt=response.headers.get('X-GameBrain-Review');
+        if(receipt)take.proof={key:receipt,body:body.toString()};
+        take.title='Shot '+number+' · f'+first+'–'+(until-1)+(option.version?' · '+nameOf(option):'');
       }
-      status.textContent='';
-      view(which,corrected?0:video.currentTime);
+      if(!active)choices.begin(key);
+      movies.set(key,take);
+      choices.buttons();
+      view(key,time);
       video.focus({preventScroll:true});
     }catch(error){
       if(job!==controller)return;
       status.textContent=error.message;
-      const retry=corrected?render:compare;
-      retry.hidden=false;
-      retry.focus({preventScroll:true});
     }finally{
-      if(job===controller){job=null;cancel.hidden=true;showProject();}
+      if(job===controller){
+        job=null;controls();
+        if(status.textContent)(active?video:render).focus({preventScroll:true});
+      }
     }
   }
   open.onclick=()=>{
@@ -176,35 +220,23 @@ export function lightReel(get,form,stop){
     const audio=form.elements.audio;
     get('sound').hidden=!audio;
     mix.checked=!!audio?.checked;
-    get('settings').textContent='Shot '+scene.number+
-      (scene.version?(scene.full?' · Full look v':' · Look v')+scene.version.version+' · '+scene.version.name:' · Light '+scene.light+' · Warmth '+scene.warmth);
     setup();
     modal.showModal();
   };
   duration.onchange=mix.onchange=setup;
   get('pin').onclick=reserve;
   title.onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();reserve();}};
-  render.onclick=()=>build('trial');
-  compare.onclick=()=>build('base');
-  flip.onclick=()=>view(active==='trial'?'base':'trial',video.currentTime);
+  render.onclick=()=>build(scene);
+  compare.onclick=()=>build(null);
+  flip.onclick=()=>{if(!job)view(active==='base'?adjusted:'base',position());};
   get('jump').onclick=()=>{video.pause();video.currentTime=(scene.frame-range.first)/scene.fps;};
   cancel.onclick=()=>{
-    if(pinning){
-      job.abort();job=null;pinning=false;
-      cancel.hidden=true;
-      compare.hidden=urls.has('base');
-      showProject();
-      get('pin').focus();
-      status.textContent='Stopped waiting. Check the Library before retrying.';
-      return;
-    }
-    const retry=active?compare:render;
-    job?.abort();job=null;
-    cancel.hidden=true;
-    retry.hidden=false;
-    retry.focus();
-    showProject();
-    status.textContent='Render canceled.';
+    if(!job)return;
+    const writing=pinning;
+    job.abort();job=null;pinning=false;
+    controls();
+    (writing?get('pin'):active?video:render).focus();
+    status.textContent=writing?'Stopped waiting. Check the Library before retrying.':'Render canceled.';
   };
   get('back').onclick=()=>modal.close();
   modal.oncancel=event=>{if(pinning){event.preventDefault();cancel.click();}};

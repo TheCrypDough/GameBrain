@@ -165,8 +165,8 @@
 .bp details{margin-top:.5rem}
 .bp .bp-adjust{border-block:1px solid var(--bs-line);margin:.65rem 0}
 .bp .bp-adjust summary{color:var(--bs-cool)}
-.bp .bp-reading .bp-full{display:flex;align-items:center;gap:.6rem;min-height:44px;font-weight:620;color:var(--bs-cool)}
-.bp .bp-reading .bp-full input{width:1.1rem;flex:0 0 auto;margin:0}
+.bp .bp-reading .bp-full,.bp .bp-reel .bp-full{display:flex;align-items:center;gap:.6rem;min-height:44px;font-weight:620;color:var(--bs-cool)}
+.bp .bp-reading .bp-full input,.bp .bp-reel .bp-full input{width:1.1rem;flex:0 0 auto;margin:0}
 .bp [data-pair-versions] select{width:100%;max-width:100%}
 .bp [data-pair-versions] p,.bp [data-pair-settings]{overflow-wrap:anywhere}
 .bp [data-pair-versions] canvas{margin-top:.6rem;border-radius:3px}
@@ -202,6 +202,15 @@
 .bp-reel p{font-size:.94rem}
 .bp-reel [data-pair-download]{display:inline-flex;align-items:center;color:var(--bs-cool);font-weight:620}
 .bp-reel [data-pair-download]:not([href]){display:none}
+.bp-reel [data-pair-choices]{max-width:100%;width:100%;box-sizing:border-box}
+.bp-reel .bp-actions[hidden],.bp-reel button[hidden],.bp-reel [data-pair-loading]:empty{display:none}
+.bp-reel [data-pair-variations]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:.45rem}
+.bp-reel [data-pair-variations][hidden]{display:none}
+.bp .bp-reel [data-pair-variations] button{display:grid;align-content:start;padding:.38rem .56rem;min-width:0;min-height:58px;gap:.15rem;text-align:left}
+.bp-reel [data-pair-variations] :is(strong,span){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.bp-reel [data-pair-variations] span{font-size:.8rem;line-height:1.25;font-weight:500}
+.bp-reel [data-pair-variations] canvas{height:4px;max-width:100%;margin:.1rem 0 0;border-radius:1px}
+.bp-reel [data-pair-using]{max-width:56ch;overflow-wrap:anywhere}
 .bp-reel .bp-actions{gap:.6rem 1.05rem}
 .bp-reel [data-pair-timing]{font-variant-numeric:tabular-nums;color:var(--bs-warm)}
 .bp-reel p:last-child{margin-bottom:0}

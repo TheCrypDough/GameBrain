@@ -124,6 +124,7 @@ export function picturePanel(base,frames,rate,timeline,e){
           </div>
           <video data-pair-movie aria-label="Color comparison" controls playsinline preload="auto" tabindex="0"></video>
         </div>
+        <div class="bp-actions" data-pair-variations role="group" aria-label="Rendered looks" hidden></div>
         <p role="status" data-pair-message></p>
         <div class="bp-actions">
           <button class="action" type="button" data-pair-render>Render preview</button>
@@ -132,6 +133,27 @@ export function picturePanel(base,frames,rate,timeline,e){
           <button class="quiet" type="button" data-pair-flip hidden>See original</button>
           <a data-pair-download>Save adjusted MP4</a>
         </div>
+        <details class="bp-adjust" data-pair-alternatives hidden>
+          <summary>Compare more looks</summary>
+          <p>Try up to four looks on the same range. Switch at the same moment without rendering twice.</p>
+          <div data-pair-more hidden>
+            <label>Saved look<select data-pair-choices></select></label>
+            <label class="bp-full"><input type="checkbox" data-pair-complete checked>Full look</label>
+            <div class="bp-actions">
+              <button type="button" class="action" data-pair-another>Render this look</button>
+            </div>
+            <p data-pair-using hidden></p>
+            <div class="bp-actions">
+              <button type="button" class="quiet" data-pair-bring hidden>Use on B</button>
+              <button type="button" class="quiet" data-pair-drop hidden>Remove preview</button>
+            </div>
+          </div>
+          <p data-pair-loading role="status"></p>
+          <div class="bp-actions">
+            <button type="button" class="quiet" data-pair-reload>Refresh looks</button>
+            <button type="button" class="quiet" data-pair-prior hidden>Earlier versions</button>
+          </div>
+        </details>
         <details class="bp-adjust" data-pair-reserve hidden>
           <summary>Keep this shot in the project</summary>
           <p>Keep this range and its sound as a private Library clip. The Studio host will render it again to verify the exact movie.</p>
