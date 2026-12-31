@@ -284,3 +284,32 @@
   .rm-pair-numbers small {font-size:.7rem;letter-spacing:0;}
   .rm-pair-numbers>div {padding-left:.37rem;}
 }
+
+.rm [data-camera-wipe] {--brightness:1;--mono:0;filter:brightness(var(--brightness)) grayscale(var(--mono));}
+.rm [data-camera-wipe][data-light="Lift dark areas"] {--brightness:1.55;}
+.rm [data-camera-wipe][data-light="Dim bright areas"] {--brightness:.74;}
+.rm [data-camera-wipe][data-mono="true"] {--mono:1;}
+.rm [data-camera-viewbar] {justify-content:space-between;}
+.rm .rm-camera-tools,.rm .rm-camera-team {border-block-start:1px solid var(--line);}
+.rm .rm-camera-tools summary,.rm .rm-camera-team summary {padding-block:.6rem;}
+.rm .rm-camera-tools>summary,.rm .rm-camera-team>summary {font-size:.94rem;}
+.rm .rm-camera-tools[open] {padding-bottom:.55rem;border-bottom:1px solid var(--line);}
+.rm .rm-inspection {display:grid;grid-template-columns:1.2fr .8fr 1fr 1.35fr 1.35fr;gap:.6rem;margin-bottom:.64rem;}
+.rm .rm-camera-tools .rm-inline {margin-right:auto;}
+.rm .rm-camera-team>*+*,.rm [data-camera-decision]>*+* {margin-top:.54rem;}
+.rm .rm-camera-team blockquote {max-width:72ch;margin:.35rem 0 0;padding:.26rem .8rem;border-left:2px solid var(--mint);
+  color:var(--text);font-size:.92rem;line-height:1.48;}
+.rm .rm-camera-team p {max-width:76ch;}
+.rm .rm-camera-team select {max-width:22rem;}
+.rm .rm-camera-team strong {display:block;font-size:.91rem;}
+.rm .rm-camera-team [data-camera-advice] strong {display:inline;color:var(--text);}
+.rm .rm-camera-team [data-camera-advice] p {margin-bottom:.36rem;}
+.rm [data-camera-feedback]:empty {display:none;}
+.rm [data-camera-feedback],.rm [data-camera-observation] {font-variant-numeric:tabular-nums;color:var(--gold);}
+.rm .rm-camera-team [data-camera-assignment] {padding-block:.66rem;margin-inline:.32rem;}
+@media(max-width:880px){
+  .rm .rm-inspection {grid-template-columns:repeat(2,minmax(0,1fr));gap:.42rem;}
+  .rm .rm-inspection label:first-child {grid-column:1/-1;}
+  .rm .rm-camera-tools .rm-inline {flex-basis:100%;min-height:2.3rem;}
+  .rm .rm-camera-tools>summary,.rm .rm-camera-team>summary {padding-block:.77rem;}
+}

@@ -3429,7 +3429,13 @@ Use **Find in project → Match a photo** on a [Bloodshot host](#check-a-preview
 4. **Find camera.** The first 6 to 11 pairs estimate position, direction and lens. The final pair stays in the browser for a separate check. Fit error is the root mean square distance from the chosen marks in the working picture. A large miss blocks the result. Choose **Fix pair** to replace both taps or **Edit pairs** to adjust another. A small error describes this view only. Verify scale with a measured length.
 5. **Compare, then decide.** Slide over a foreground edge and a background detail. If the picture has another shape, **See film frame** shows how the same horizontal angle looks at 16:9. **Use in Walk** tries the position with standing clearance. **Use in Film** adds a draft mark, or replaces the one you select and keeps its duration. Review the route, undo or save the plan.
 
-The photo stays on this device. The Studio host receives only room coordinates, picture positions, working dimensions and lens settings. A saved camera travels with the layout. Closing the panel clears its temporary picture and pairs.
+**Inspect a detail** opens a close view of the last pair, the largest miss, a near or far detail or a numbered pair. The circle shows where you tapped the picture. The cross shows where the matched camera puts that point on the set. Zoom pulls back to keep both visible. If the projection falls outside the frame, only the circle appears. Try the dissolve and move the slider back and forth over a doorframe. A double edge is easier to see with color turned off. **Correct pair** takes you back to those two taps.
+
+**Ask the camera crew** lets the Technical Art Lead coordinate five specialists. Choose a purpose. If deep shadows, bright surfaces or distracting colors make it hard to see, tell the team. Read the brief before **Save assignment**. The team receives those choices along with counts, picture dimensions, error sizes, lens mode and clearance results. The assignment contains no picture, landmarks or camera position. Keep the comparison open, choose **Open assignment** and review the connected handoff in Workspace. Saving alone starts no agents.
+
+After the run, choose **Check for advice**. The supervisor picks a landmark, the Blender camera specialist chooses zoom, the lighting artist sets brightness, the compositor chooses a wipe or dissolve and the colorist chooses color or monochrome. Read their checks or choose **Try their view**. **My view** restores your comparison. Neither changes the camera, overrides a failed check or writes to the layout. Corrections start a fresh comparison.
+
+The photo stays on this device. **Find camera** sends the Studio host only room coordinates, picture positions, working dimensions and lens settings. A saved camera travels with the layout. Closing the panel clears its temporary picture and pairs.
 
 #### Light a room from a sky
 

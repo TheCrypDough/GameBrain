@@ -1,3 +1,4 @@
+import {cameraTeam} from './camera-team.mjs';
 import {screenPoint,matchingArgs,matchInput,cameraReading} from './camera-fit.mjs';
 
 const clamp=(x,min,max)=>Math.min(max,Math.max(min,x));
@@ -84,27 +85,14 @@ export function cameraDesk($,{path,start,valid,canWalk,canShoot,walk,keep}){
   if(!dialog)return;
   const scene=el('scene'),target=el('target'),wipe=el('wipe');
   let session,from,photo,review,size,pending,cursor,loading,job,dragging,pairs=[],editing=-1;
+  const team=cameraTeam(el,{redraw,correct:reset});
   const busy=()=>!!job||!!loading;
   function tip(message,trouble=false){
     el('step').classList.toggle('rm-trouble',trouble);
     el('step').textContent=message;
   }
   function wipeImage(){
-    if(!review)return;
-    const [w,h]=size;
-    if(review.wide){
-      wipe.width=review.movie.width;wipe.height=review.movie.height;
-      wipe.getContext('2d').drawImage(review.movie,0,0);
-      return;
-    }
-    wipe.width=w;wipe.height=h;
-    const c=wipe.getContext('2d'),split=Math.round(w*Number(el('slide').value)/100);
-    c.drawImage(review.still,0,0);
-    if(split>0)c.drawImage(photo,0,0,split,h,0,0,split,h);
-    if(split>0&&split<w){
-      c.fillStyle='#12272d';c.fillRect(split-3,0,6,h);
-      c.fillStyle='#ffe4ad';c.fillRect(split-1,0,2,h);
-    }
+    if(review)team.draw(photo);
   }
   function redraw(){
     if(!session||!dialog.open||!from)return;
@@ -255,6 +243,7 @@ export function cameraDesk($,{path,start,valid,canWalk,canShoot,walk,keep}){
     }finally{picture?.close();}
   };
   function reset(index=-1){
+    team.reset();
     editing=index;dragging=pending=cursor=review=null;
     wipe.width=1;wipe.height=1;
     setStep();
@@ -284,6 +273,8 @@ export function cameraDesk($,{path,start,valid,canWalk,canShoot,walk,keep}){
     const reading=cameraReading(camera,pairs,size);
     const still=session.capture(camera,size).image;
     review={...reading,camera,still};
+    const standing=canWalk(camera),clear=canShoot(camera);
+    team.open({review,pairs,size,locked:el('lock').checked,walk:standing,film:clear});
     el('slide').value='50';
     el('slide-box').hidden=false;
     const otherShape=Math.abs(size[0]/size[1]-16/9)>.01;
@@ -298,12 +289,12 @@ export function cameraDesk($,{path,start,valid,canWalk,canShoot,walk,keep}){
     const pitch=Math.abs(camera.pitch)<.05?'Level':Math.abs(camera.pitch).toFixed(1)+'° '+(camera.pitch<0?'down':'up');
     el('position').textContent='Camera height '+camera.height.toFixed(2)+' m · '+pitch+
       ' · measured at '+size.join(' × ')+'.'+(otherShape?' Film keeps the width at 16:9. Check the top and bottom.':'');
-    const marks=el('mark'),blocked=!review.usable||!canShoot(camera);
+    const marks=el('mark'),blocked=!review.usable||!clear;
     marks.replaceChildren();
     if(session.marks<8)marks.add(new Option('New mark','new'));
     else marks.add(new Option('Choose a mark',''));
     for(let i=0;i<session.marks;i++)marks.add(new Option('Replace mark '+(i+1),String(i)));
-    el('walk').disabled=!review.usable||!canWalk(camera);
+    el('walk').disabled=!review.usable||!standing;
     marks.disabled=blocked;
     marks.onchange=()=>{el('film').disabled=blocked||!marks.value;};
     marks.onchange();
@@ -348,6 +339,7 @@ export function cameraDesk($,{path,start,valid,canWalk,canShoot,walk,keep}){
   el('walk').onclick=()=>apply(false);
   el('film').onclick=()=>apply(true);
   function release(){
+    team.reset();
     job?.abort();
     photo=pending=review=session=from=loading=cursor=dragging=job=null;pairs=[];editing=-1;
     for(const canvas of [scene,target,wipe])canvas.width=canvas.height=1;

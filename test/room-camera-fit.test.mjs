@@ -4,6 +4,7 @@ import {EventEmitter} from 'node:events';
 import {mkdtemp,readdir,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {landmark,closeView} from '../src/rooms/camera-inspection.mjs';
 import {screenPoint,matchInput,matchingArgs,matchedCamera,cameraReading} from '../src/rooms/camera-fit.mjs';
 import {motionTools} from '../src/bloodshot/direct.mjs';
 import {studio} from './fixtures/scene-studio.mjs';
@@ -32,6 +33,24 @@ test('fit a room lens with numeric landmarks and reserve a genuinely separate ch
   assert.deepEqual(matchInput(prior,size,off,false),input);
   const second=cameraReading(fit,off,size);
   assert.ok(!second.usable&&second.check>99&&second.worst===7&&second.rms===reading.rms);
+});
+
+test('choose details and widen a close view enough to include both sides of a bad pair',()=>{
+  const reading={...cameraReading(goal,pairs,size),camera:goal};
+  const lengths=pairs.map(([x,y,z])=>Math.hypot(x-goal.east,y-goal.height,z+goal.north));
+  assert.equal(landmark(reading,pairs,'Farthest detail'),lengths.indexOf(Math.max(...lengths)));
+  assert.equal(landmark(reading,pairs,'Nearest detail'),lengths.indexOf(Math.min(...lengths)));
+  assert.equal(landmark(reading,pairs,'Last pair'),pairs.length-1);
+  assert.equal(landmark(reading,pairs,'4'),4);
+  const item=closeView(goal,pairs[0],size,'4×');
+  assert.equal(item.scale,4);
+  assert.deepEqual(item.hit,item.tap);
+  const side=closeView(goal,[...xyz[0],size[0]-3,30],size,'4×');
+  assert.ok(side.scale<2&&side.scale>=1);
+  for(const p of [side.tap,side.hit])assert.ok(p.every((x,i)=>x>=0&&x<=size[i]));
+  const back=closeView(goal,[0,0,10,300,20],size,'4×');
+  assert.equal(back.hit,null);
+  assert.ok(back.tap.every((x,i)=>x>=0&&x<=size[i]));
 });
 
 test('refuse degenerate, malformed or offscreen correspondences before invoking Bloodshot',()=>{
@@ -136,7 +155,16 @@ test('a local photo remains in the browser through a failed check, correction, w
     assert.equal(await q('film').isDisabled(),true);
     assert.equal(await q('walk').isDisabled(),true);
     assert.equal(await q('worst').textContent(),'Fix pair 9');
-    await q('worst').tap();
+    await q('tools').locator('summary').tap();
+    await q('zoom').selectOption('4×');
+    await q('light').selectOption('Lift dark areas');
+    await q('color').selectOption('Black and white');
+    assert.equal(await q('detail').inputValue(),'Largest miss');
+    assert.match(await q('observation').textContent(),/Pair 9 \(check\).*to fit both marks/);
+    assert.equal(await q('film').isDisabled(),true);
+    assert.equal(await q('walk').isDisabled(),true);
+    await q('correct').tap();
+    assert.match(await q('step').textContent(),/Fix pair 9/);
     await point('scene',.27,.49);
     await point('target',.27,.49);
     await q('run').tap();
