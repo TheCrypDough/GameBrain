@@ -408,11 +408,12 @@ import {designSheets,designSchema} from './sheets/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
+import {framingSchema} from './bloodshot/take-store.mjs';
 import {detailSchema,detailWindowSchema} from './bloodshot/detail-store.mjs';
 import {knowledgeSchema} from './manuscript/knowledge-store.mjs';
 import {inheritSceneLinks,sceneGameSchema} from './film-pack/transfers.mjs';
 import {sceneSetSchema,sceneSets} from './film-pack/store.mjs';
-export const studioSchemaVersion = 260;
+export const studioSchemaVersion = 261;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -720,6 +721,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 257) db.exec(knowledgeSchema);
       if (version <= 258) db.exec(detailSchema);
       if (version <= 259) db.exec(detailWindowSchema);
+      if (version <= 260) db.exec(framingSchema);
     });
   } catch (error) {
     db.close();

@@ -511,6 +511,9 @@
   if (find('[data-start-detail]')) add('Turn a video into a choice', [
     ['Choose a clue','Pin a video in the Library. Start with one shot where you can see the point of the choice. What changes if someone misses it?','[data-start-detail]']
   ]);
+  if (find('[data-rf-shelf]')) add('Revisit camera takes', [
+    ['Pick a take','Open a saved take to see its source and framing. You can return to any earlier version and try a different crop from there.','[data-rf-shelf] > summary']
+  ]);
   if (find('[data-rf]')) add('Reframe a shot', [
     ...(find('[data-qs-aim]')?[
       ['Find the subject','Start with a pinned clip. Play it and tap the detail you want to follow. Include sound here if you might want it in the final movie.','[data-qs-aim]'],
@@ -518,7 +521,8 @@
     ]:[]),
     ['Choose the shape','Compare the box on the source with the clean picture. Place a runner on the left to leave more room in front of them.','[data-rf-ratio]'],
     ['Direct a pan','If the tracking breaks up, choose Ease between my pins. Pause and tap the original on two different frames. Play to check the move.','[data-rf-camera]'],
-    ['Keep the result','Render a clean movie, watch it, then download the MP4 or give it a name and pin it to the Library for another cut.','[data-rf-make], [data-rf-save]']
+    ['Keep the camera','Name the take and save it. Open its history to try a change from any earlier version. All those options share the same clip.','[data-rf-keep]'],
+    ['Keep the result','Render a clean movie, watch it, then download the MP4 or pin it to the Library for another cut.','[data-rf-make], [data-rf-save]']
   ]);
   if (find('[data-clip-start]') && !find('[data-rf]')) add('Make a playable shot', [
     ['Find your moment','Pick the exact take you want. Move the playhead until the clue is clear.','[data-qs-source]'],

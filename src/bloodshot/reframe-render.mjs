@@ -2,30 +2,15 @@ import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {regularFile} from '../studio-files.mjs';
 import {inspectMedia} from '../inspect-media.mjs';
-import {StudioError,required} from '../studio-fields.mjs';
+import {StudioError} from '../studio-fields.mjs';
 import {runPreviewCommand} from './preview.mjs';
-import {editPositions} from './detail-store.mjs';
-import {compose,formats} from './reframe.mjs';
-
-const invalid=()=>new StudioError('Check the camera path, format and zoom. The shot needs at least one position.');
+import {formats} from './reframe.mjs';
+import {readFraming} from './framing-spec.mjs';
 const changed=()=>new StudioError('The composition changed. Render and review it again before pinning.',409);
 const failed=()=>new StudioError('Could not render this composition. Check FFmpeg, the shot and available disk space.',409);
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const limit=24*1024*1024;
 
-function requested(value,track){
-  let data;
-  try{data=JSON.parse(value)}catch{throw invalid()}
-  if(!data||typeof data!=='object'||typeof data.ratio!=='string'||!['silent','source'].includes(data.sound))throw invalid();
-  const {ratio,zoom,camera,anchor,sound,pin}=data;
-  const path=editPositions(data,track);
-  const points=path.map((p,i)=>p===false?track.points[i]:p&&{x:p[0],y:p[1],source:p[2]});
-  const plan=compose(track,points,{ratio,zoom,camera,anchor});
-  if(!plan)throw invalid();
-  const title=pin===undefined?'':required(data.title,'Shot title',80);
-  if(!title.isWellFormed()||/[\u0000-\u001f\u007f]/u.test(title))throw invalid();
-  return {settings:{ratio,zoom,camera,anchor,sound,path},plan,pin,title};
-}
 
 // Only bounded even pixel offsets reach FFmpeg. Use frame numbers, not
 // rounded times. A balanced sum keeps the parser shallow on longer moves.
@@ -70,7 +55,7 @@ async function render(dir,ffmpeg,signal,{frames,fps},plan,keepSound){
 }
 
 export async function reframe({dir,ffmpeg,signal,reading,source,value,p,library,libraryFiles,current}){
-  const {settings,plan,pin,title}=requested(value,reading);
+  const {settings,plan,pin,title}=readFraming(value,reading);
   const {width,height}=plan;
   const {bytes,sound}=await render(dir,ffmpeg,signal,reading,plan,settings.sound==='source');
   current();

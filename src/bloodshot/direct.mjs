@@ -6,6 +6,7 @@ import {regularFile} from '../studio-files.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {createBloodshotPreview,runPreviewCommand} from './preview.mjs';
 import {previewHost} from './host.mjs';
+import {savedTake} from './take-route.mjs';
 import {reframe} from './reframe-render.mjs';
 import {followDetail,readMotion} from './follow.mjs';
 import {trackBox,clipRange} from './follow-window.mjs';
@@ -96,11 +97,11 @@ export function motionTools(options){
       try{return await fn(...args);}finally{active=false;}
     };
   }
-  async function prepare({store,p,response,fields,check,detail}){
-    if(detail&&fields.render===undefined)throw invalid();
-    const spec=detail?null:selection(fields,!!host);
+  async function prepare({store,p,response,fields,check,detail,take}){
+    if((detail||take)&&fields.render===undefined)throw invalid();
+    const spec=detail||take?null:selection(fields,!!host);
     const {library}=store;
-    const savedClip=detail?library.playable.source(p,detail):null;
+    const savedClip=detail?library.playable.source(p,detail):take?library.reframes.source(p,take):null;
     const id=savedClip?savedClip.media.id:spec.id;
     const base=library.videoSource(p,id);
     const version=library.version(base.asset_id,id);
@@ -133,6 +134,12 @@ export function motionTools(options){
       // Two pinned takes can have identical frames. Keep the creator's chosen
       // source, timing, sound and placement attached to that particular preview.
       data.proof=hash([version.sha256,spec,data.proof]);
+      if(fields.take!==undefined){
+        const origin={kind:'library',id:spec.id,sound:spec.sound,method:spec.method};
+        const saved=await library.reframes.start(libraryFiles,p,origin,data,fields.take,current);
+        current();
+        return savedTake(p,saved);
+      }
       if(fields.render!==undefined)return await crop(data);
       if(fields.keep===undefined)return data;
       const origin={kind:'library',id:spec.id,sound:spec.sound,method:spec.method,stamp:hash([version.sha256,spec])};

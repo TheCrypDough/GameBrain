@@ -330,6 +330,7 @@ import { crewPlanner } from './crew-planner.mjs';
 import { observationQuestion } from './team-check.mjs';
 import {playerStyle} from './bloodshot/detail-player.mjs';
 import {motionTools} from './bloodshot/direct.mjs';
+import {serveCamera} from './bloodshot/take-route.mjs';
 import {servePlayable} from './bloodshot/detail-route.mjs';
 import { serveBloodshot } from './bloodshot/route.mjs';
 import { checkFilmTime, editorialQuestion, filmComparisonTime, timelineKey } from './film-feedback.mjs';
@@ -662,7 +663,7 @@ const shotReferenceRoute = new RegExp(`^/studio/projects/(${uuid})/content/refer
 const coverTrialRoute = new RegExp(`^/studio/projects/(${uuid})/content/covers(?:/(${uuid})(?:/(feedback)(?:/(${uuid}))?)?)?$`);
 const frameNoteRoute = new RegExp(`^/studio/projects/(${uuid})/content/frame-notes(?:/(${uuid})(?:/(${uuid}|still))?)?$`);
 const playableDetailRoute=new RegExp(`^/studio/projects/(${uuid})/content/details(?:/(new|${uuid})(?:/(edit|crew|reframe))?)?$`);
-const reframeShotRoute=new RegExp(`^/studio/projects/(${uuid})/content/reframe$`);
+const reframeShotRoute=new RegExp(`^/studio/projects/(${uuid})/content/reframe(?:/(${uuid})(?:/(edit))?)?$`);
 const editRecordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/recordings(?:/(?:(words)|(${uuid})(?:/(render|listen|channels|package|bloodshot|cut|candidates|decide))?))?$`);
 const lightTableRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames/animate(?:/(?:(save)|(${uuid})(?:/(source|print|pin|cut|sprite|brief))?))?$`);
 const frameSheetRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames(?:/(?:(sample|inspect|example[.]png)|(${uuid})(?:/(build|review|download|cut))?))?$`);
@@ -1752,6 +1753,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const environmentTarget = path.match(environmentRoute);
       const iconTarget = path.match(iconRoute);
       const privateMedia = path.match(roomRoute)?.[3] === 'reference' || motif || scoreTarget?.[4] || shotDirection?.[4] === 'preview' || iconTarget?.[2] || preview?.[3] || studioPlay?.[3] || materialsTarget?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
+        || (method==='GET'&&path.match(reframeShotRoute)?.[3]==='edit')
         || environmentTarget?.[3] === 'course-map' || ['blend', 'bvh'].includes(motionGenerationTarget?.[4])
         || ['blend', 'cache'].includes(nedoTarget?.[4])
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview' || geniePreviewTarget?.[3] === 'video' || generation?.[3] === 'preview'
@@ -2721,10 +2723,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }});
         }
         const framing=path.match(reframeShotRoute);
-        const playableMatch=framing?[path,framing[1],'reframe']:path.match(playableDetailRoute);
+        const playableMatch=framing??path.match(playableDetailRoute);
         if(playableMatch){
-          back='/studio/projects/'+playableMatch[1]+'/content/details';
-          return await servePlayable(playableMatch,{store,runner,libraryFiles,bloodshotPreview,playableClip,request,response,query:url.searchParams,formData,page,
+          back='/studio/projects/'+playableMatch[1]+'/content/'+(framing?'reframe':'details');
+          return await (framing?serveCamera:servePlayable)(playableMatch,{store,runner,libraryFiles,bloodshotPreview,playableClip,request,response,query:url.searchParams,formData,page,
             reply:canvasReply,render:playableDetailPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});

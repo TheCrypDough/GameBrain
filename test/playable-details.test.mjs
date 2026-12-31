@@ -111,6 +111,20 @@ test('a populated schema 258 upgrades and a relocated backup reopens both edits 
     assert.equal(timed.version,3);
     assert.equal(details.revise(p,timed.id,keep({span:[1,1]})).id,timed.id);
   }finally{again.close()}
+  const studio260=new DatabaseSync(path);
+  try{studio260.exec('DROP TABLE reframe_take; DROP TABLE reframe_source; PRAGMA user_version=260;')}
+  finally{studio260.close()}
+  const current=openStudio(path);
+  let camera;
+  try{
+    const files=createLibraryFiles({storageDirectory:join(root,'library')});
+    const {media,track}=current.library.playable.source(p,timed.id);
+    const {reframes}=current.library;
+    const base=await reframes.start(files,p,{kind:'detail',id:timed.id},track,take(),()=>{},media);
+    camera=reframes.revise(p,base.id,take({zoom:130}),()=>{});
+    assert.equal(base.versionId,v1.versionId);
+    assert.deepEqual(await readdir(join(root,'library')),[v1.versionId]);
+  }finally{current.close()}
   await backupStudio(root,archive);
   await restoreStudioBackup(archive,backup);
   const moved=openStudio(join(backup,'studio.sqlite'));
@@ -124,6 +138,11 @@ test('a populated schema 258 upgrades and a relocated backup reopens both edits 
     assert.deepEqual(track.points,fields.points);
     assert.deepEqual(restored,JSON.parse(keep()).path);
     const later=details.source(p,timed.id);
+    const shot=moved.library.reframes.source(p,camera.id);
+    assert.equal(shot.media.id,media.id);
+    assert.equal(shot.settings.zoom,130);
+    assert.equal(shot.row.from_version,1);
+    assert.deepEqual(shot.settings.path,restored);
     assert.deepEqual(later.span,[1,1]);
     assert.deepEqual(later.path,[null,false,null]);
     assert.deepEqual(later.positions,restored);
@@ -134,4 +153,57 @@ test('a populated schema 258 upgrades and a relocated backup reopens both edits 
     assert.deepEqual(await readFile(join(backup,'library',media.id)),bytes);
     await createLibraryFiles({storageDirectory:join(backup,'library')}).verify(media);
   }finally{moved.close()}
+});
+
+const take=changes=>JSON.stringify({proof:fields.proof,title:'Over the rail',path:[[10,15,'pin'],false,null],
+  ratio:'square',camera:'keys',zoom:115,sound:'silent',anchor:2,...changes});
+
+test('saved camera takes share a verified clip, respect the project pin and reopen without render tools',async t=>{
+  const dir=await temporary(t),files=createLibraryFiles({storageDirectory:dir});
+  const {send,p,other,store:{library}}=await studio(t,{libraryFiles:files});
+  const saved=library.reframes;
+  const start=(value,check=()=>{})=>saved.start(files,p,origin,fields,value,check);
+  await assert.rejects(start(take({proof:'earlier'})),/changed/);
+  await assert.rejects(start(take({anchor:14})),/camera/);
+  await assert.rejects(start(take(),()=>{throw Error('expired')}),/expired/);
+  assert.deepEqual(await readdir(dir),[]);
+  const a=await start(take());
+  assert.deepEqual(await start(take()),a);
+  assert.deepEqual(await readdir(dir),[a.versionId]);
+  const desk='/studio/projects/'+p+'/content/reframe',url=desk+'/'+a.id;
+  assert.equal((await send(url+'/edit',undefined,false)).status,401);
+  assert.equal((await send(url.replace(p,other))).status,404);
+  assert.equal((await send(url.replace(p,other),{take:take()})).status,404);
+  assert.doesNotMatch(await (await send(desk.replace(p,other))).text(),/Over the rail/);
+  assert.match(await (await send(desk)).text(),/Over the rail/);
+  const editor=await (await send(url)).text();
+  assert.match(editor,/can still edit/);
+  assert.match(editor,/data-rf-make disabled hidden/);
+  const data=await (await send(url+'/edit')).json();
+  assert.deepEqual(data.path,[[10,15,'pin'],false,null]);
+  assert.equal(data.settings.zoom,115);
+  assert.equal(data.movie,fields.movie);
+  assert.equal((await send(url,{render:take()})).status,409);
+  assert.equal((await send(url,{take:take(),render:take()})).status,400);
+  assert.equal((await send(url,{take:take({pin:'surprise'})})).status,400);
+  const save=value=>send(url,{take:value});
+  assert.equal((await (await save(take())).json()).link,url);
+  const update=take({zoom:150,title:'Low sun'});
+  const b=await (await save(update)).json();
+  assert.equal(b.version,2);
+  assert.deepEqual(await (await save(update)).json(),b);
+  const c=await (await save(take({ratio:'wide'}))).json();
+  assert.equal(c.version,3);
+  assert.equal(saved.source(p,c.link.split('/').at(-1)).row.parent,a.id);
+  assert.deepEqual(await readdir(dir),[a.versionId]);
+  const {media}=saved.source(p,a.id);
+  library.unpin(p,media.id);
+  assert.equal((await send(url+'/edit')).status,409);
+  assert.equal((await save(take())).status,409);
+  assert.match(await (await send(url)).text(),/exact version of the camera source/);
+  library.pin(p,media.asset_id,media.id);
+  await writeFile(join(dir,media.id),Buffer.alloc(bytes.length));
+  assert.equal((await save(take())).status,409);
+  assert.equal((await send(url+'/edit')).status,409);
+  assert.equal(saved.list(p,saved.open(p,a.id).source_id).length,3);
 });

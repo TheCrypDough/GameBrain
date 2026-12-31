@@ -2,13 +2,14 @@ import {StudioError} from '../studio-fields.mjs';
 import {teamReplies,writingRoom,writingTeam} from './detail-team-page.mjs';
 import {detailPanel} from './detail-panel.mjs';
 import {clipStart} from './clip-page.mjs';
-import {cameraPage} from './camera-page.mjs';
+import {cameraPage,takePage} from './camera-page.mjs';
+import {savedTake} from './take-route.mjs';
 
 export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,bloodshotPreview,playableClip,request,response,query,check,formData,reply,render,page}){
   const project=store.project(p),details=store.library.playable;
   response.setHeader('Cache-Control','private, no-store');
   if(edit==='reframe'&&id==='new')throw new StudioError('Open a saved version.',404);
-  const film=id==='reframe'||edit==='reframe';
+  const film=edit==='reframe';
   if(id==='new'||film){
     if((edit&&!film)||query.size||!libraryFiles||!playableClip)throw new StudioError('Enable local FFmpeg on the Studio host to prepare a shot.',409);
     const detail=edit==='reframe'?id:null;
@@ -19,8 +20,16 @@ export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,bloo
       return page(response,render({project,start:store.library.videoSources(p),film,tracking:!!bloodshotPreview}));
     }
     if(request.method!=='POST')throw new StudioError('Open a pinned clip first.',405);
-    const fields=detail?await formData(request,32*1024,['render']):
-      await formData(request,32*1024,['source','frame','rate','length','area','sound','method'],[film?'render':'keep']);
+    const fields=detail?await formData(request,32*1024,[],['render','take']):
+      await formData(request,32*1024,['source','frame','rate','length','area','sound','method'],['keep']);
+    if(detail&&fields.take!==undefined){
+      if(fields.render!==undefined)throw new StudioError('Choose one camera action.');
+      const {track,media}=details.source(p,detail);
+      const current=()=>{check();details.source(p,detail);};
+      const saved=await store.library.reframes.start(libraryFiles,p,{kind:'detail',id:detail},track,fields.take,current,media);
+      current();
+      return reply(response,savedTake(p,saved));
+    }
     const result=await playableClip({store,p,response,fields,check,detail});
     if(result&&!response.destroyed){check();return reply(response,result);}
     return;
@@ -63,10 +72,11 @@ export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,bloo
   return reply(response,{...track,title:row.title,copy:row.copy,path:positions,span,movie:Buffer.concat(chunks).toString('base64')});
 }
 
-export function playablePage({project,active,list,room,cuts,start,tracking,canStart,film,framing},e){
+export function playablePage({project,active,list,room,cuts,start,tracking,canStart,film,framing,shot,takes},e){
   const content='/studio/projects/'+e(project.id)+'/content',base=content+'/details';
   if(framing)return cameraPage(base,framing,e);
-  if(start)return clipStart(content,start,tracking,e,film);
+  if(film)return takePage(content,shot,takes,start,tracking,canStart,e,clipStart);
+  if(start)return clipStart(content,start,tracking,e);
   function title(row){
     const inherited=row.from_version?' · from v'+row.from_version:'';
     const kind=row.origin.kind==='library'?'Pinned video':row.origin.kind==='recording'?'Recording':'Film cut';
