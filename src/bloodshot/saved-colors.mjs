@@ -12,9 +12,12 @@ export function savedColors(get,choose){
     selected=item;
     menu.value=item?.id??'';
     panel.hidden=!item;
+    get('full').checked=false;
     get('manual').hidden=get('match').hidden=get('limit').hidden=!!item;
     if(!item)return;
     const g=item.grade;
+    get('effects').textContent='Add ink '+g.ink+'%, glow '+g.glow+'%, grain '+g.grain+'% and '+
+      g.grid+' px sampling. Movies take longer. The .cube file contains color only.';
     const {width,height}=ramp,paint=ramp.getContext('2d');
     ramp.setAttribute('aria-label','Dark to light · '+item.palette.join(' '));
     item.palette.forEach((color,i)=>{

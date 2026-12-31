@@ -2503,14 +2503,14 @@ Choose an area that shows the same surface in both shots and open **Adjust B**. 
 
 The right picture and B sample show the trial. The new brightness is a local estimate. **Original B** switches back and forth. Closing the controls shows the original. **Reset** clears the settings, as does comparing a new pair. **Change map** returns to the original pair and the specialist draft always quotes its original readings.
 
-**Save .cube** downloads a 33-point RGB color table for the active trial. Apply it to the intended shot in a compatible editor using display RGB. It uses Look Studio's transform. The saved cut, its other uses of that take, media and editable project package stay unchanged.
+**Save color .cube** downloads a 33-point RGB color table for the active trial. Apply it to the intended shot in a compatible editor using display RGB. It uses Look Studio's transform. The saved cut, its other uses of that take, media and editable project package stay unchanged.
 
 ##### Try a saved look on a shot
 
 1. In **Adjust B**, choose **Try saved colors**. The project selection appears first. A version that you saved as an alternative works too. Choose **Earlier versions** for older work.
-2. Pick a version in **Color on B**. Inspect the palette and try **Original B**. The color preview uses exposure, warmth, contrast, saturation, palette influence and cel shading. Ink, glow, pixel size and grain stay in Look Studio.
+2. Pick a version in **Color on B**. Inspect the palette and try **Original B**. The color preview uses exposure, warmth, contrast, saturation, palette influence and cel shading. Choose **Full look** to add contour ink, glow, pixel size and grain. The same settings apply to B in the viewer and to each frame of its shot during **Review in motion**.
 3. **Open B in Look Studio** opens that exact version with the original picture. Try a change, then **Save version**. Return to your cut, choose **Refresh colors** and pick the new version. Refreshing keeps the preview you were comparing. **Manual light and warmth** returns to your earlier slider values.
-4. Use **Review in motion** to see this placement in the cut. A private pin records the chosen look version. Changing the project selection later leaves that movie alone.
+4. Use **Review in motion** to see this placement in the cut. The full treatment takes longer, especially on a large range. Start with a short section or use color only. **Save color .cube** always exports just the RGB table. A private pin records the chosen look version. Changing the project selection later leaves that movie alone.
 
 ##### Review the light in motion
 
