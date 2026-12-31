@@ -349,7 +349,8 @@
   if (find('[data-actor-game]')) add('Play your character', [
     ...(find('[data-gesture-menu]') ? [
       ['Choose a signature move', 'Try a pinned performance on this actor. The torso, head and arms follow the capture. Choose Original wave to switch back.', '[data-gesture-menu]'],
-      ['Perform it in play', 'Press E or tap Gesture to start the captured move. Press again to stop. The kit will include the move you see here.', '[data-gesture] [data-game-act="greet"]']
+      ['Perform it in play', 'Press E or tap Gesture to start the captured move. Press again to stop. The kit will include the move you see here.', '[data-gesture] [data-game-act="greet"]'],
+      ['Direct this actor', 'Pin the current look and move together. Film Stage holds the whole gesture in one shot. Keep the hand in frame before cutting closer.', '[data-film-gesture]']
     ] : []),
     ['Choose a view', 'Try Side view for a platformer. Switch to Overhead to see more of the course. Each view starts a fresh run.', '[data-game-modes]'],
     ['Feel the stride', 'Hold a direction. Turn on Run and check how long it takes to reach the gold marker. To slow down without shortening a step, edit Tempo on the take.', '[data-game-pad]'],

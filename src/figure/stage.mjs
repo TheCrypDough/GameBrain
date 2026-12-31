@@ -68,7 +68,7 @@ export function actorSettings({delay,finish,avatar}){
 export const marks={inward:'Face each other',open:'Open to camera',forward:'Face forward',away:'Back to back'};
 export const finishes={hold:'Play once, then hold',loop:'Repeat motion',enter:'Enter on foot, then hold'};
 export const views={stage:'Full stage',a:'Follow A',b:'Follow B'};
-export const sizes={full:'Full body',medium:'Waist up',close:'Close-up'};
+export const sizes={full:'Full body',medium:'Waist up',close:'Close-up',room:'Room to move'};
 export const focusModes={deep:'Deep focus',soft:'Soft background',shallow:'Shallow focus'};
 export const moves={fixed:'Locked',in:'Push in',out:'Pull back',left:'Arc left',right:'Arc right'};
 export const heights={eye:'Eye level',low:'Low angle',high:'High angle'};

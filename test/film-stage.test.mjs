@@ -16,11 +16,28 @@ import {stageProfile,stageStyles,exposure} from '../src/figure/stage-style.mjs';
 import {startingLook} from '../src/look/profiles.mjs';
 import {defaultFigure} from '../src/figure/recipe.mjs';
 import {encodePng} from '../src/png.mjs';
+import * as T from 'three';
+import {frameCamera} from '../src/figure/stage-blocking.mjs';
 import {stageModel} from '../src/figure/stage-glb.mjs';
 import {renderGlb} from '../src/cast/glb-worker.mjs';
 import {encodeGlbDocument,readGlbDocument} from '../src/glb-model.mjs';
 import {avatarFor,pieceFor,coverage,frameAt,plateFor,poseFrame,readStage,shot,shotList,stageTime} from '../src/figure/stage.mjs';
 import {inspectMedia} from '../src/inspect-media.mjs';
+
+test('Room to move frames outstretched hands, the floor and a high wave on landscape and phone screens',()=>{
+  const plan=coverage();
+  plan.shots=[{...shot('stage',72),size:'room'}];
+  const actor={top:1.75,headRadius:.17,face:new T.Vector3(0,1.55,0)};
+  const camera=new T.PerspectiveCamera();
+  for(const [w,h] of [[1280,720],[720,1280],[1080,1080]]){
+    frameCamera(T,camera,[actor],readStage(plan,false),32,w,h);
+    camera.updateMatrixWorld();
+    for(const [x,y] of [[-.91,1.41],[.91,1.41],[.45,2.09],[.18,0]]){
+      const pos=new T.Vector3(x,y,.12).project(camera);
+      assert.ok(Math.abs(pos.x)<.96&&Math.abs(pos.y)<.96);
+    }
+  }
+});
 
 test('a look changes color and pose holds without changing the scene clock or leaking project notes',()=>{
   const plan=coverage(true);

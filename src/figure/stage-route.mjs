@@ -22,7 +22,7 @@ import {artwork} from '../motion/artwork.mjs';
 import {voiceProviders} from '../voice-runner.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {finishCameraMovie} from './shot-route.mjs';
-import {avatarFor,pieceFor,plateFor,coverage} from './stage.mjs';
+import {avatarFor,pieceFor,plateFor,coverage,shot} from './stage.mjs';
 
 async function speech(p,board,{request,response,store,query,formData,check,reply,libraryFiles,pinRender,reviewMedia}){
   const read=job=>{
@@ -209,10 +209,16 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       plan.set='studio';
       for(const shot of plan.shots){shot.focus='deep';shot.lens=28;shot.move='fixed';}
       panel='model';
-    }else if(!take&&query.size===1&&query.has('performance')){
-      const item=store.library.performanceModel(p,query.get('performance'));
-      const asset=shots.model(p,item.version_id);
-      plan.a.avatar={...avatarFor(asset.id),motion:1};
+    }else if(!take&&query.size===1&&(query.has('performance')||query.has('gesture'))){
+      const item=query.has('performance')?store.library.performanceModel(p,query.get('performance')):
+        store.library.gestureModel(p,query.get('gesture'));
+      const model=await loadStageModel(shots,p,libraryFiles,item.version_id);
+      check();
+      const frames=Math.round(model.firstSeconds*24);
+      if(model.count!==1||frames<48||frames>192)throw new StudioError('Choose a two to eight second performance.',409);
+      plan.a.avatar={...avatarFor(item.version_id),motion:1};
+      plan.a.finish='hold';
+      plan.shots=[{...shot('stage',frames),size:'room'}];
       panel='cast';
     }else if(!take&&query.size===1&&(query.has('character')||query.has('piece'))){
       const asset=shots.model(p,query.get('character')??query.get('piece'));

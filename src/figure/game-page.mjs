@@ -3,7 +3,7 @@ import {moves} from './recipe.mjs';
 import {tests,movement,gestures} from './game-motion.mjs';
 
 export function actorGameContent(view,e){
-  const {project,take,portable=false,visitor,gesture,practice,actors=[],options=[],selected}=view;
+  const {project,take,portable=false,visitor,gesture,practice,canFilm,actors=[],options=[],selected}=view;
   const suffix=selected?'?performance='+e(selected.version_id):'';
   const choice=selected&&!options.some(v=>v.version_id===selected.version_id)?[selected,...options]:options;
   const capture=portable||visitor?'':'/studio/projects/'+project.id+'/content/motion/perform';
@@ -80,6 +80,11 @@ export function actorGameContent(view,e){
               ${actors.filter(a=>a.id!==take.id).map(a=>`<a href="${actorsPath}/${e(a.id)}/game${suffix}">${e(a.name)} · v${a.version}</a>`).join('')}
               <a href="${actorsPath}">All performances</a>
             </div></details>
+            ${canFilm?`<form method="post" action="${back}/game/film">
+              <input type="hidden" name="performance" value="${e(selected.version_id)}">
+              <button class="action" data-film-gesture>Pin &amp; film this actor</button>
+              <small>Save this actor and the active move as one animated model. Film Stage opens a new shot.</small>
+            </form>`:''}
             <p>The GLB and kit include this gesture as <code>greet</code>. Your saved actor and full-body take stay unchanged.</p>`:''}
           <a href="${capture}">Capture a new move</a>
         </section>`:''}

@@ -70,10 +70,12 @@ export function frameCamera(T,camera,actors,plan,n,w,h){
   const stage=shot.view==='stage',pair=actors.length===2;
   const main=actors[shot.view==='b'?1:0];
   const height=stage?Math.max(...actors.map(a=>a.top)):main.top;
-  const close=shot.size==='close',full=shot.size==='full';
+  const room=shot.size==='room',close=shot.size==='close',full=room||shot.size==='full';
   const aspect=w/h;
   const face=main.face;
-  const centre=new T.Vector3(0,height*.48,0);
+  // Extra headroom for raised hands, and enough width to extend an
+  // arm on a portrait frame. Existing shot sizes keep their exact aim.
+  const centre=new T.Vector3(0,height*(room ? .59 : .48),0);
   if(!full){
     centre.copy(face);
     centre.y-=close ? .022 :height*.141;
@@ -81,11 +83,12 @@ export function frameCamera(T,camera,actors,plan,n,w,h){
   }
   if(!stage&&full){centre.x=face.x;centre.z=face.z;}
   if(!stage&&pair&&!full)centre.x+=shot.view==='a' ? .087 :-.087;
-  const margin=full?1.14:close ? .435 :.7;
+  const margin=room?1.45:full?1.14:close ? .435 :.7;
   let span=height*margin;
   if(close)span=Math.max(span,main.headRadius*2.96+.087);
   if(stage&&pair)span=Math.max(span,(plan.gap/100+(full?1.52:1.12))/aspect);
   else span=Math.max(span,(full?1.34:close ? .61 :1.05)/aspect);
+  if(room)span=Math.max(span,(height*1.2+(stage&&pair?plan.gap/100:0))/aspect);
   // Lens changes perspective while the selected size sets the framing.
   camera.aspect=aspect;
   camera.fov=2*Math.atan(10.125/shot.lens)*180/Math.PI;
