@@ -2662,6 +2662,8 @@ Check the fastest motion, any obstacles and the first frame after each gap. The 
 
 ##### Pin artwork to a moving surface
 
+To try it without importing footage, start the [media tour](agent-quickstart.md#run-the-tour-yourself) with Bloodshot. Choose **The pass at dawn → Pin artwork to a cloak**. GameBrain makes a silent 60-frame shot with its cloth simulator and opens frame 18. The wind moves the stitches. Start with **Track the surface** and try the Swift design. Return to the tour to reopen the same clip.
+
 With local Bloodshot enabled, open **Content Studio → Edit and release → Pin artwork** on a pinned clip. For a cut, choose **Edit in Bloodshot → Ask about this frame → Inspect picture and sound → Follow a detail**. Under Motion, choose **Pin artwork to fabric or scenery**.
 
 Pick a frame where the fabric, sign or wall is clear. Select a patch with visible seams, grain or printed marks and choose **Track the surface**. On a cut, the track stops at picture edits and presenter switches. Use **Show grid** to check how the 25 points move, then compare **Original** as you adjust the print and its response to the light. You can try a transparent PNG locally in the browser. Red marks show where tracking failed and the print disappears. Inspect folds and occlusions by eye. Objects passing in front may need a separate mask.

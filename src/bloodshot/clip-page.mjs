@@ -11,16 +11,20 @@ export function clipStart(content,clips,tracking,e,film=false,shelf='',order,art
   if(!clips.length)return `<article class="dt-desk">${top}${shelf}${artwork?'':'<p>'+crewLink(content,order,film,e)+'</p>'}
     <p>Start with a video that belongs to this project. Pin a version of an MP4 or WebM in your Library, then return here to pick the moment.</p>
     <a class="action" href="/studio/library">Open Library</a></article>`;
+  const action=`<p class="qs-window" data-qs-window></p>
+    <button class="action" type="submit" data-qs-run disabled>Prepare shot</button>
+    <button class="quiet" type="button" data-qs-stop hidden>Cancel</button>`;
+  const notice='<p role="status" data-qs-notice></p>';
   const menu=clips.map(c=>`<option${c.cue?' selected data-at="'+e(c.cue.at)+'" data-rate="'+e(c.cue.fps)+'"':''} value="${e(c.version_id)}" data-src="/studio/library/assets/${e(c.asset_id)}/versions/${e(c.version_id)}/preview">${e(c.title)}${c.label?' · '+e(c.label):''}</option>`).join('');
   return `<article class="dt-desk qs" data-clip-start${artwork?' data-artwork':''}>
     ${top}${shelf}
     <form method="post" action="${film?content+'/reframe':base+'/new'}" data-qs-form>
-      <p>${artwork?'Pause on a clean view of the fabric or sign. Place the square over a textured area. You can try a design after tracking.':film?'Pick the moment and tap what matters. Keep that subject in frame for a vertical short, square post or wide cut.':'Tap a detail in the picture. Give the viewer a different ending if they catch it.'}</p>
+      <p>${artwork?'Place the square over a seam or pattern. Track it, then choose a print.':film?'Pick the moment and tap what matters. Keep that subject in frame for a vertical short, square post or wide cut.':'Tap a detail in the picture. Give the viewer a different ending if they catch it.'}</p>
       ${artwork?'':shotOffer(content,order,film,tracking,e)}
       <label>Pinned video<select name="source" data-qs-source>${menu}</select></label>
       <p data-qs-landmark hidden>
-        <button type="button" class="quiet" data-qs-return>Return to B</button>
-        <span data-qs-moment></span> · Choose whether to keep clip audio in Sound.
+        <button type="button" class="quiet" data-qs-return>${artwork?'Return to mark':'Return to B'}</button>
+        <span data-qs-moment></span>${artwork?'':' · Choose whether to keep clip audio in Sound.'}
       </p>
       <div class="qs-work">
         <section>
@@ -33,7 +37,8 @@ export function clipStart(content,clips,tracking,e,film=false,shelf='',order,art
             <input type="range" min="0" step="1" value="0" data-qs-time aria-label="Choose the moment" disabled>
             <output data-qs-clock></output>
           </div>
-          <small>Tap to pause and place the ${artwork?'patch':'ring'}. Use the arrow keys to move it or Shift + arrows for larger steps.</small>
+          ${artwork?`<div class="qs-patch">${action}${notice}</div>`:
+            '<small>Tap to pause and place the ring. Use the arrow keys to move it or Shift + arrows for larger steps.</small>'}
         </section>
         <section class="qs-set">
           <label${artwork?' hidden':''}>${film?'Subject movement':'Ring movement'}<select name="method" data-qs-method>
@@ -57,12 +62,10 @@ export function clipStart(content,clips,tracking,e,film=false,shelf='',order,art
             <option value="silent">Silent</option>
             <option value="source">Keep clip audio if present</option>
           </select></label>
-          <p class="qs-window" data-qs-window></p>
-          <button class="action" type="submit" data-qs-run disabled>Prepare shot</button>
-          <button class="quiet" type="button" data-qs-stop hidden>Cancel</button>
+          ${artwork?'':action}
         </section>
       </div>
-      <p role="status" data-qs-notice></p>
+      ${artwork?'':notice}
       <small>Only your selected excerpt is prepared on this Studio host. ${artwork?'A grid of 25 points follows the patch forward and backward from your reference frame.':film?'Choose the crop and adjust the path next.':'You can correct individual frames and write both outcomes before saving.'}</small>
       ${tracking?'':'<p><small>To follow a moving subject automatically, enable Bloodshot on the Studio host. You can also move the ring by hand in the next step.</small></p>'}
     </form>

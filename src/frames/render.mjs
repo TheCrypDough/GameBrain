@@ -133,33 +133,40 @@ export function createSheetWorker({libraryFiles,scratchRoot,encode,executable=pr
         ([staged])=>{check();return [sheets.sample(projectId,staged)]});
       return file.versionId;
     },
-    async movie(sheets,projectId,check){
+    async movie(sheets,projectId,check,kind='wick'){
       if(!encode)fail('Enable FFmpeg to make the example recording.');
       if(busy)fail('A sheet is already processing. Try again shortly.');
       let dir;
       busy=true;
       try{
         check();
-        const cached=sheets.exampleMovie(projectId);
+        const cape=kind==='cape';
+        const cached=cape?sheets.capeMovie(projectId):sheets.exampleMovie(projectId);
         if(cached){
           for(const file of cached){await libraryFiles.verify(file);check()}
           return cached[0].id;
         }
         await mkdir(scratchRoot,{recursive:true,mode:0o700});
-        dir=await mkdtemp(join(scratchRoot,'wick-'));
-        for(let i=0;i<72;i++){
+        dir=await mkdtemp(join(scratchRoot,cape?'dawn-':'wick-'));
+        const plate=cape?await import('./cape.mjs'):null;
+        const cloth=plate?.capeFrames();
+        const count=cape?plate.capePlate.frames:72;
+        for(let i=0;i<count;i++){
           check();
-          await writeFile(join(dir,i+'.png'),shortFrame(i),{flag:'wx',mode:0o600});
+          const frame=cape?png(plate.capePlate,Buffer.from(cloth.next().value.buffer)):shortFrame(i);
+          await writeFile(join(dir,i+'.png'),frame,{flag:'wx',mode:0o600});
         }
-        const path=join(dir,'wick.mp4');
+        const filename=cape?sheets.capeName(projectId):'wick.mp4';
+        const path=join(dir,filename);
         check();
         await execute(executable,['-nostdin','-v','error','-protocol_whitelist','file','-threads','2','-framerate','24',
-          '-i','%d.png','-c:v','libx264','-threads','2','-pix_fmt','yuv420p','-movflags','+faststart','-crf','15',path],
+          '-i','%d.png','-c:v','libx264','-threads','2','-pix_fmt','yuv420p','-movflags','+faststart','-crf','15',...cape?['-movie_timescale','24000']:[],path],
           {cwd:dir,timeout:45000,windowsHide:true,killSignal:'SIGKILL'});
         const {streams}=await inspectMedia(path,{formatWhitelist:'mov'});
-        if(streams.length!==1||streams[0].frameCount!==72||streams[0].frameRate!=='24/1')fail('The example recording was incomplete.');
-        const files=[{path,filename:'wick.mp4'}];
-        for(const [filename,sound] of [['mail-by-moonlight.wav',courierScore],['wind-and-chimes.wav',courierEffects]]){
+        if(streams.length!==1||streams[0].frameCount!==count||streams[0].frameRate!=='24/1'||
+          cape&&(streams[0].width!==plate.capePlate.width||streams[0].height!==plate.capePlate.height))fail('The example recording was incomplete.');
+        const files=[{path,filename}];
+        if(!cape)for(const [filename,sound] of [['mail-by-moonlight.wav',courierScore],['wind-and-chimes.wav',courierEffects]]){
           check();
           const target=join(dir,filename);
           await writeFile(target,sound(),{flag:'wx',mode:0o600});
@@ -167,7 +174,7 @@ export function createSheetWorker({libraryFiles,scratchRoot,encode,executable=pr
         }
         const [file]=await libraryFiles.retainGeneratedFiles(files,snapshots=>{
           check();
-          return sheets.movie(projectId,snapshots);
+          return cape?sheets.saveCape(projectId,snapshots[0]):sheets.movie(projectId,snapshots);
         });
         return file.versionId;
       }catch(e){

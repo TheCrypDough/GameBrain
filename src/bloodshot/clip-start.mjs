@@ -46,7 +46,9 @@ function show(frame){
   clock.textContent=seconds(frame/fps());
   time.setAttribute('aria-valuetext',clock.textContent+', frame '+frame);
   cue=clipRange(video.duration,frame,fps(),Number(length.value));
-  get('window').textContent=cue?'Use '+seconds(cue.first/cue.fps)+' to '+seconds(cue.until/cue.fps)+' · '+cue.frames+' frames':'';
+  get('window').textContent=cue?(artwork?(cue.first/cue.fps).toFixed(2)+'–'+seconds(cue.until/cue.fps)+' · '+cue.frames+' frames · '+
+    (sound.value==='silent'?'Silent':'Clip sound if present'):
+    'Use '+seconds(cue.first/cue.fps)+' to '+seconds(cue.until/cue.fps)+' · '+cue.frames+' frames'):'';
 }
 function controls(){
   const locked=!!busy;
@@ -63,7 +65,7 @@ function stopPlaying(){
 }
 function refresh(){
   get('box').hidden=fixed();
-  get('help').textContent=artwork?'Use fabric grain, seams or printed details. Plain areas can be hard to follow.':fixed()?'Keep the ring in one spot. You can move it between frames in the next step.':
+  get('help').textContent=artwork?'Tap to pause and place the patch. Arrow keys move it. Hold Shift for bigger steps.':fixed()?'Keep the ring in one spot. You can move it between frames in the next step.':
     movementTips[method.value];
   if(ready){
     time.max=String(pictureFrame(video.duration,fps())-1);
@@ -109,11 +111,11 @@ video.onloadeddata=()=>{
   // The cue uses the trimmed movie clock, including the lead-in before B.
   if(at!==undefined){
     if(Number(at)>Number(time.max)){
-      notice.textContent='B is outside the available picture. Choose another frame.';
+      notice.textContent=(artwork?'This mark is':'B is')+' outside the available picture. Choose another frame.';
       return;
     }
     get('landmark').hidden=false;
-    get('moment').textContent='B · frame '+at+' at '+clockRate+' fps';
+    get('moment').textContent=(artwork?'Patch':'B')+' · frame '+at+' at '+clockRate+' fps';
     const goBack=()=>{
       rate.value=clockRate;refresh();
       seek(Number(at));
@@ -153,7 +155,7 @@ function seek(frame){
 }
 time.oninput=()=>seek(Number(time.value));
 source.onchange=load;
-sound.onchange=()=>{video.muted=sound.value==='silent';};
+sound.onchange=()=>{video.muted=sound.value==='silent';refresh();};
 for(const el of [rate,length,method,size])el.onchange=refresh;
 function mark(){
   if(!video.paused||video.ended)show(current());
