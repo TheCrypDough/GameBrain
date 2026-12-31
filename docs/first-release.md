@@ -2511,7 +2511,11 @@ With a correction visible, choose **Review in motion**. Check just the shot cont
 
 Choose whether to include separate sound tracks. Source sound travels with the picture. Captions stay separate. **Render preview** runs Bloodshot locally. Studio applies the display RGB preset through FFmpeg, recompresses the picture and copies the rendered audio packets. Check the result in motion. A decoded MP4 can differ slightly from the still.
 
-**Jump to B** pauses at the chosen moment. **Render original** requests the same range and sound once more. Switch between versions at the paused time without rendering again. **Save adjusted MP4** downloads the correction even while viewing the original. Changing the range or mix, closing the review or leaving the page discards the movies. **Back to frames** keeps the light settings for more adjustments.
+**Jump to B** pauses at the chosen moment. **Render original** requests the same range and sound once more. Switch between versions at the paused time without rendering again. **Save adjusted MP4** downloads the correction even while viewing the original. Changing the range or mix, closing the review or leaving the page discards the temporary previews. **Back to frames** keeps the light settings for more adjustments.
+
+With **Adjusted** on screen, open **Keep this shot in the project**. Give it a name and choose **Pin adjusted clip**. Studio renders the same range on the host and matches the saved cut, exact shot, color settings, sound choice and MP4 bytes. A different result requires a fresh review. Repeating the same request under the same name returns the existing project pin. If you stop waiting during the save, check the Library before trying again.
+
+The private clip includes the entire displayed range. To isolate one shot, choose **Only this shot** before rendering. Open the exact Library version or choose it as footage for another edit. On a host with local clip preparation and at least two picture frames, **Reframe at B** and **Make B playable** open that version with B already selected. In a preview starting at frame 49, a B at frame 85 is frame 36 in the new clip. **Return to B** restores that moment and its frame rate. Sound starts silent. Choose **Keep clip audio if present** to include it. Pinning leaves the original cut, captions and sources in place. Check picture and sound rights before sharing.
 
 ##### Keep the correction in Look Studio
 

@@ -45,7 +45,7 @@ async function measure(libraryFiles,sources,recipe,fps,check){
   }
 }
 
-export async function serveBloodshot(p,id,{store,request,response,query,page,render,reply,printer,libraryFiles,check,formData}){
+export async function serveBloodshot(p,id,{store,request,response,query,page,render,reply,printer,libraryFiles,playableClip,check,formData}){
   if(!libraryFiles)throw new StudioError('Open this cut on the Studio host with the Library connected.',409);
   response.setHeader('Cache-Control','private, no-store');
   const read=()=>store.content.details(p,id);
@@ -63,7 +63,7 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
   const saving=mode==='save';
   const fields=crew?await formData(request,1024,['stamp','rate','rehearsal','discussion','choice']):
     mode?await formData(request,224*1024,['stamp','project',...(saving?['request','review','title','tracks']:[])]):
-    await formData(request,32*1024,['stamp','rate'],['audio','captions','first','until','mark','follow','keep','frameA','frameB','gradeFrame','light','warmth']);
+    await formData(request,32*1024,['stamp','rate'],['audio','captions','first','until','mark','follow','keep','frameA','frameB','gradeFrame','light','warmth','pinTrial','trialTitle']);
   const assertCurrent=()=>{
     check();
     const state=read();
@@ -99,7 +99,7 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
     }
   }
   if(!mode)return deliver(response,libraryFiles,kit,fields,recheck,printer,store.library.playable,p,
-    {kind:'cut',id,stamp:fields.stamp,sound:audio?'mix':'silent'});
+    {kind:'cut',id,stamp:fields.stamp,sound:audio?'mix':'silent'},{library:store.library,canDirect:!!playableClip});
   recheck();
   const proposal=compareReturn(incoming.doc,kit.project,whole,sources);
   const {frames,rate:returnedRate,review,changes,time}=proposal;

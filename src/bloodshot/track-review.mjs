@@ -1,3 +1,4 @@
+import {pictureFrame} from './follow-window.mjs';
 import {availability} from './detail-window.mjs';
 
 const styles={
@@ -149,7 +150,7 @@ export function comparePaths(root,{paths,movie},accept,cancel){
   }
   function advance(){
     if(video.paused)return;
-    index=Math.min(frames-1,Math.floor(video.currentTime*fps+.00001));
+    index=Math.min(frames-1,pictureFrame(video.currentTime,fps));
     draw();
     tick=requestAnimationFrame(advance);
   }

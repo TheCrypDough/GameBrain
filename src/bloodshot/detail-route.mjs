@@ -1,6 +1,7 @@
 import {StudioError} from '../studio-fields.mjs';
 import {teamReplies,writingRoom,writingTeam} from './detail-team-page.mjs';
 import {detailPanel} from './detail-panel.mjs';
+import {reviewMoment,sourceChoices} from './review-moment.mjs';
 import {shotOrder,crewLink} from './shot-brief.mjs';
 import {clipStart} from './clip-page.mjs';
 import {cameraPage,takePage} from './camera-page.mjs';
@@ -14,13 +15,14 @@ export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,bloo
   const film=edit==='reframe';
   if(id==='new'||film){
     const order=shotOrder(store,p,query,'clue',libraryFiles&&id==='new'&&!edit&&request.method==='GET');
-    if((edit&&!film)||query.size&&!order||!libraryFiles||!playableClip&&!order)throw new StudioError('Enable local FFmpeg on the Studio host to prepare a shot.',409);
+    const moment=reviewMoment(store,p,query,libraryFiles&&playableClip&&id==='new'&&!edit&&request.method==='GET');
+    if((edit&&!film)||query.size&&!order&&!moment||!libraryFiles||!playableClip&&!order)throw new StudioError('Enable local FFmpeg on the Studio host to prepare a shot.',409);
     const detail=edit==='reframe'?id:null;
     if(request.method==='GET'){
       response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
         "; script-src 'self'; connect-src 'self'; media-src 'self' blob:");
       if(detail)return page(response,render({project,film,framing:details.source(p,detail).row}));
-      return page(response,render({project,order,start:playableClip?store.library.videoSources(p):null,film,tracking:!!bloodshotPreview}));
+      return page(response,render({project,order,start:playableClip?sourceChoices(store.library,p,moment):null,film,tracking:!!bloodshotPreview}));
     }
     if(request.method!=='POST')throw new StudioError('Open a pinned clip first.',405);
     const fields=detail?await formData(request,32*1024,[],['render','take']):

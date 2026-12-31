@@ -427,7 +427,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     moves: cameraLibrary(db,write,project,saveVersion,pinVersion),
     playable:playableDetails(db,write,project,saveVersion,pinVersion,version),
     reframes:cameraTakes(db,write,project,saveVersion,pinVersion,version),
-    saveReframe(p,info,file,check){
+    pinReviewedMovie(p,info,file,check){
       return write(()=>{
         project(p);
         check();

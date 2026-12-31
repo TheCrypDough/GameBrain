@@ -2,7 +2,7 @@ import {followEditor} from './detail-editor.mjs';
 import {cameraEditor} from './camera-editor.mjs';
 import {position} from './detail-path.mjs';
 import {comparePaths,movementTips} from './track-review.mjs';
-import {clipRange,trackBox} from './follow-window.mjs';
+import {clipRange,trackBox,pictureFrame} from './follow-window.mjs';
 
 const root=document.querySelector('[data-clip-start]');
 const get=key=>root.querySelector('[data-qs-'+key+']');
@@ -15,7 +15,7 @@ const fixed=()=>method.value==='hold';
 const clamp=n=>Math.min(999,Math.max(0,n));
 const fps=()=>Number(rate.value);
 const seconds=n=>Math.max(0,n).toFixed(2)+' s';
-const current=()=>Math.min(Number(time.max),Math.max(0,Math.floor(video.currentTime*fps()+.00001)));
+const current=()=>Math.min(Number(time.max),Math.max(0,pictureFrame(video.currentTime,fps())));
 
 function paint(){
   if(!ready)return;
@@ -63,7 +63,7 @@ function refresh(){
   get('help').textContent=fixed()?'Keep the ring in one spot. You can move it between frames in the next step.':
     movementTips[method.value];
   if(ready){
-    time.max=String(Math.floor(video.duration*fps()+.00001)-1);
+    time.max=String(pictureFrame(video.duration,fps())-1);
     show(video.seeking?Number(time.value):current());
     paint();
   }
@@ -73,6 +73,7 @@ function load(){
   stopPlaying();
   ready=false;
   x=y=500;
+  get('landmark').hidden=true;
   notice.textContent='Opening the pinned clip…';
   clock.textContent='';
   get('window').textContent='';
@@ -98,8 +99,25 @@ video.onloadeddata=()=>{
   const fit=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight));
   aim.width=Math.round(video.videoWidth*fit);
   aim.height=Math.round(video.videoHeight*fit);
+  const {at,rate:clockRate}=source.selectedOptions[0].dataset;
+  if(at!==undefined)rate.value=clockRate;
   notice.textContent='';
   refresh();
+  // The cue uses the trimmed movie clock, including the lead-in before B.
+  if(at!==undefined){
+    if(Number(at)>Number(time.max)){
+      notice.textContent='B is outside the available picture. Choose another frame.';
+      return;
+    }
+    get('landmark').hidden=false;
+    get('moment').textContent='B · frame '+at+' at '+clockRate+' fps';
+    const goBack=()=>{
+      rate.value=clockRate;refresh();
+      seek(Number(at));
+    };
+    get('return').onclick=goBack;
+    goBack();
+  }
 };
 video.onerror=()=>{
   ready=false;
@@ -124,13 +142,13 @@ play.onclick=async()=>{
     advance();
   }catch{notice.textContent='Try playing that clip again.';}
 };
-time.oninput=()=>{
+function seek(frame){
   stopPlaying();
-  const frame=Number(time.value);
   video.currentTime=frame/fps();
   show(frame);
   controls();
-};
+}
+time.oninput=()=>seek(Number(time.value));
 source.onchange=load;
 sound.onchange=()=>{video.muted=sound.value==='silent';};
 for(const el of [rate,length,method,size])el.onchange=refresh;

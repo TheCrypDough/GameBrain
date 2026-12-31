@@ -1,3 +1,4 @@
+import {pictureFrame} from './follow-window.mjs';
 import {availability,within} from './detail-window.mjs';
 
 // Undo belongs to one editing session. Original matches stay immutable.
@@ -167,7 +168,7 @@ export function adjustTrack(get,track,source,changed,onDraw){
   }
   function tick(){
     if(!playing)return;
-    frame=Math.min(last,Math.floor(scene.currentTime*fps+.00001));
+    frame=Math.min(last,pictureFrame(scene.currentTime,fps));
     draw();
     timer=requestAnimationFrame(tick);
   }

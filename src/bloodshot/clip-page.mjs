@@ -10,13 +10,17 @@ export function clipStart(content,clips,tracking,e,film=false,shelf='',order){
   if(!clips.length)return `<article class="dt-desk">${top}${shelf}<p>${crewLink(content,order,film,e)}</p>
     <p>Start with a video that belongs to this project. Pin a version of an MP4 or WebM in your Library, then return here to pick the moment.</p>
     <a class="action" href="/studio/library">Open Library</a></article>`;
-  const menu=clips.map(c=>`<option value="${e(c.version_id)}" data-src="/studio/library/assets/${e(c.asset_id)}/versions/${e(c.version_id)}/preview">${e(c.title)}${c.label?' · '+e(c.label):''}</option>`).join('');
+  const menu=clips.map(c=>`<option${c.cue?' selected data-at="'+e(c.cue.at)+'" data-rate="'+e(c.cue.fps)+'"':''} value="${e(c.version_id)}" data-src="/studio/library/assets/${e(c.asset_id)}/versions/${e(c.version_id)}/preview">${e(c.title)}${c.label?' · '+e(c.label):''}</option>`).join('');
   return `<article class="dt-desk qs" data-clip-start>
     ${top}${shelf}
     <form method="post" action="${film?content+'/reframe':base+'/new'}" data-qs-form>
       <p>${film?'Pick the moment and tap what matters. Keep that subject in frame for a vertical short, square post or wide cut.':'Tap a detail in the picture. Give the viewer a different ending if they catch it.'}</p>
       ${shotOffer(content,order,film,tracking,e)}
       <label>Pinned video<select name="source" data-qs-source>${menu}</select></label>
+      <p data-qs-landmark hidden>
+        <button type="button" class="quiet" data-qs-return>Return to B</button>
+        <span data-qs-moment></span> · Choose whether to keep clip audio in Sound.
+      </p>
       <div class="qs-work">
         <section>
           <div class="qs-screen">
