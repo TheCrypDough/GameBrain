@@ -2681,6 +2681,8 @@ Choose **Prepare offline movie → Download playable HTML**. The file includes t
 
 This render runs on your device and needs WebCodecs with H.264 encoding on localhost or HTTPS. The printed MP4 limit is 64 MiB. Each extra shot must be under 24 MiB. You can cancel the render and adjust the same print.
 
+Open **Guide** at any point in the print editor. The lesson follows the current step from a fresh shot or ZIP through the render, ending picker and playtest. In the movie window, **Guide** pauses playback. **Show me where** focuses a control without operating it. Escape closes the lesson and leaves your work open.
+
 ##### Save and reopen an editable print
 
 Choose **Save editable project → Prepare project ZIP → Download editable ZIP** in the print editor or its finished movie. The ZIP is a private working copy. It includes the clean excerpt, artwork pixels, tracking grid, print settings, current words and any attached endings with sound. It leaves out the rest of the source video, original filenames, project paths and private crew notes. Use the playable HTML for a viewer.

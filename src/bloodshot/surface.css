@@ -8,6 +8,8 @@
 .su .su-film{background:#151a18;color:#f3f1eb;max-width:min(48rem,94vw);width:100%;max-height:93svh;padding:clamp(1rem,3vw,1.45rem);border:1px solid #58645e;border-radius:.65rem}
 .su .su-film::backdrop{background:#030806c9}
 .su .su-film h2{margin:0 0 1rem}
+.su .su-film [data-su-guide]{float:inline-end;margin:0 0 .5rem .75rem;min-height:44px}
+.su .su-film :is([data-su-result],[data-su-test],fieldset){clear:both}
 .su .su-film [data-su-result]{display:block;width:100%;height:auto;max-width:100%;max-height:58svh;background:#070909;object-fit:contain}
 .su .su-film progress{accent-color:var(--mint);width:100%}
 .su .su-film p{font-variant-numeric:tabular-nums;line-height:1.55}

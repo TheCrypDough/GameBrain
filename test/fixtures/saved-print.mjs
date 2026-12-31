@@ -65,6 +65,17 @@ export async function portablePrint(t,browser,page,custom){
   view.on('request',r=>{
     if(r.method()!=='GET'||/^https?:/u.test(r.url())&&new URL(r.url()).origin!==origin)errors.push(r.url());
   });
+  const guide=view.locator('.gb-tutor');
+  const teach=async(button,lesson,target)=>{
+    await button.tap();
+    assert.equal(await guide.locator('option:checked').textContent(),lesson);
+    assert.ok(await guide.evaluate(el=>el.open&&el.scrollWidth<=el.clientWidth));
+    if(target){
+      await guide.getByText('Show me where').tap();
+      assert.ok(await target.evaluate(el=>document.activeElement===el));
+    }else await view.keyboard.press('Escape');
+  };
+  if(!custom)await teach(view.locator('.gb-coach'),'Open a print project',picker);
   const load=buffer=>picker.setInputFiles({name:'private.zip',mimeType:'application/zip',buffer});
   const bad=Buffer.from(zip);
   bad[bad.indexOf('gamebrain-print/1')+3]^=1;
@@ -86,13 +97,23 @@ export async function portablePrint(t,browser,page,custom){
     await get('shade').fill('30');
     assert.ok(await get('project').isHidden());
   }else{
+    await teach(view.locator('.gb-coach'),'Check the print',get('grid'));
+    assert.equal(await get('grid').isChecked(),false);
     assert.match(await get('found-note').textContent(),/With sound/);
     await get('preset').selectOption('tide');
     await get('movie').tap();
+    await get('choice').waitFor();
+    await teach(get('guide'),'Keep a finished shot',get('result'));
     await get('choice').tap();
+    await get('prompt').fill('How far does this sound carry?');
+    await teach(get('guide'),'Make the print playable',get('prompt'));
+    assert.equal(await get('prompt').inputValue(),'How far does this sound carry?');
     await get('try').tap();
     await view.locator('[data-press-pass]').tap();
     await view.waitForFunction(()=>document.querySelector('[data-press-ending]').currentTime>0);
+    await teach(get('guide'),'Play both outcomes');
+    assert.ok(await get('film').isVisible());
+    assert.ok(await view.locator('[data-press-ending]').evaluate(v=>v.paused&&v.currentTime>0));
     assert.equal(await view.locator('[data-press-notice]').textContent(),state.words.missed);
     await view.keyboard.press('Escape');
   }

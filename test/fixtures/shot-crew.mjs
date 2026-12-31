@@ -237,6 +237,13 @@ export async function tryPrint(t,ctx){
   await qs('try').waitFor();
   assert.equal(await qs('source').inputValue(),versionId);
   assert.equal(await qs('method').inputValue(),'surface');
+  await page.locator('.gb-coach').tap();
+  const guide=page.locator('.gb-tutor');
+  assert.equal(await guide.locator('option:checked').innerText(),'Plan a moving print');
+  assert.equal(await guide.locator('option').filter({hasText:'Make a playable shot'}).count(),0);
+  await guide.locator('[data-next]').tap();
+  await guide.getByText('Show me where').tap();
+  assert.ok(await qs('try').evaluate(el=>el===document.activeElement));
   assert.match(await qs('kept').innerText(),/Emblem · When answered · When passed/);
   await qs('offer').locator('summary').tap();
   assert.equal(await qs('offer').locator('details h3').count(),6);
