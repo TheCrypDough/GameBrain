@@ -79,6 +79,7 @@ const tools={
     ['casting','Cast a character','casting voices auditions performance actor draft'],
     ['characters','Live characters','npc ai dialogue behavior character studio lip sync'],
     ['auditions','Character test','audition animated pair scene rehearsal'],
+    ['content/motion/perform','Capture a performance','mocap video to animation movement mediapipe pose bones skeleton GLB bvh bloodshot gesture actor character game'],
     ['content/motion','Motion capture','mocap skeleton animation rig retarget kimodo motionbricks soma'],
     ['content/deformation','Cloth and deformation','animation physics nedo costume garment fashion simulation']
   ],

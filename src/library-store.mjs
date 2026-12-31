@@ -924,6 +924,26 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         return saved;
       });
     },
+    keepPerformance(projectId,{title,frames,fps,style,sample},snapshot){
+      return write(()=>{
+        project(projectId);
+        const tool='Bloodshot 0.1.1 · Performance';
+        const label=style+' · '+frames+' poses at '+fps+' fps';
+        const credit=sample?'GameBrain · Practice wave':'Local movement study';
+        const previous=db.prepare(`${pinnedAssets} AND v.tool=? AND v.sha256=? AND v.filename='performance.glb'
+          AND v.label=? AND a.title=? AND v.credit=? LIMIT 1`).get(projectId,tool,snapshot.sha256,label,title,credit);
+        if(previous)return {assetId:previous.asset_id,versionId:previous.version_id};
+        const saved=saveVersion(null,{title,label,tool,credit},snapshot);
+        pinVersion(projectId,saved.versionId);
+        return saved;
+      });
+    },
+    performanceModel(projectId,id){
+      const item=db.prepare(`${pinnedAssets} AND v.tool='Bloodshot 0.1.1 · Performance'
+        AND v.filename='performance.glb' AND v.id=?`).get(projectId,id);
+      if(!item)throw new StudioError('Open a performance pinned to this project.',409);
+      return item;
+    },
     saveScore(projectId, {title,label}, snapshot) {
       return write(()=>{
         project(projectId);

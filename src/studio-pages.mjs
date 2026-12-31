@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import {poseDesk} from './bloodshot/pose-page.mjs';
 import { finishedCrew } from './crew-clarification.mjs';
 import { proposedEdit } from './release-experiment.mjs';
 import { openingId } from './creator-choice.mjs';
@@ -5302,6 +5303,7 @@ export function contentPage(project, cuts, canRecord) {
         <a class="quiet" href="${path}/content/models">Blender models</a>
         <a class="quiet" href="${path}/content/launch-clips">Launch clips</a>
         <a class="quiet" href="${path}/content/motion">Motion capture</a>
+        <a class="quiet" href="${path}/content/motion/perform">Capture a performance</a>
         <a class="quiet" href="${path}/content/voice/auditions">Voice auditions</a>
         <a class="quiet" href="${path}/characters">Live characters and 3D designs</a>
         <a class="quiet" href="${path}/casting">Casting room</a>
@@ -6898,13 +6900,18 @@ export function geniePlaythroughPage(project, ready, playthroughs, { ready: prev
       </li>`).join('')}</ul>` : '<p class="empty">No generated previews yet.</p>'}</section></div>`, 'studio');
 }
 
+export function capturePerformancePage(project,detector,host,library){
+  return layout('Capture a performance',poseDesk(e,project,detector,host,library),'studio');
+}
+
 export function somaMotionPage(project, ready, motions) {
   const base = projectPath(project.id);
   const path = base + '/content/motion';
   const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
   return layout('Motion capture', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
     <h1>Motion capture</h1><p>Bring Kimodo and MotionBricks clips into Blender for ${e(project.title)}.</p>
-    <div class="row"><a class="quiet" href="${path}/generate">Generate motion with Kimodo</a>
+    <div class="row"><a class="action" href="${path}/perform">Capture a performance</a>
+      <a class="quiet" href="${path}/generate">Generate motion with Kimodo</a>
       <a class="quiet" href="${path}/transition">Generate a MotionBricks transition</a>
       <a class="quiet" href="https://research.nvidia.com/labs/sil/projects/kimodo/docs/user_guide/output_formats.html" rel="noreferrer" target="_blank">Kimodo BVH export ↗</a>
       <a class="quiet" href="https://github.com/NVlabs/motionbricks" rel="noreferrer" target="_blank">MotionBricks ↗</a></div></div>
