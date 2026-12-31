@@ -154,7 +154,7 @@ export function studioShelf(path,project,shelf,access,create,e){
     </header>
     ${active?featured(path,shelf,access,e):''}
     <div class="cs-work">
-      <section class="cs-cuts"><h2>Project cuts</h2>
+      <section class="cs-cuts" id="project-cuts"><h2>Project cuts</h2>
         ${cuts.length?`<ul>${cuts.map(c=>`<li>
           <a href="${path}/content?cut=${c.id}#current-cut"${c.id===active.id?' aria-current="true"':''}>
             <strong>${e(c.title)}</strong>

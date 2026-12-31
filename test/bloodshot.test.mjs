@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import {createHash,randomUUID as uuid} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
+import {studioWorkReview} from '../src/creative-review.mjs';
 import {specialistConsultant} from '../src/specialist-roster.mjs';
 import {startingLook} from '../src/look/profiles.mjs';
 import {gradePixels,colorCube} from '../src/look/grade.mjs';
@@ -2023,5 +2024,68 @@ test('a Bloodshot order pair plays two real sound edits on a phone and clears th
     assert.equal(content.list(p).length,1);
     assert.deepEqual(content.details(p,id).clips.map(c=>c.start_ms),[0,500,2000]);
     assert.deepEqual(await readdir(scratchRoot),[]);
+    assert.deepEqual(errors,[]);
+  });
+
+
+test('a crew request opens the selected cut at the right placement without sending the cut to Canvas',
+  {skip:!previewSettings.executable||!ff||!chrome,timeout:70000},async t=>{
+    const {origin,accessKey,p,content,id,store}=await cut(t,previewSettings.executable);
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+    page.setDefaultTimeout(10000);
+    const root=origin+'/studio/projects/'+p;
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    const el=k=>page.locator('[data-ws-'+k+']');
+    const field=page.locator('#ws-intent');
+    const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.goto(root+'/workspace');
+    await page.waitForFunction(()=>!!document.querySelector('[data-ws-request]').onsubmit);
+    async function ask(text,job){
+      await field.fill(text);
+      assert.ok(await el('footage').isHidden());
+      await el('suggest').tap();
+      await el('footage').waitFor();
+      assert.equal(await page.locator('[data-workspace]').getAttribute('data-ws-job'),job);
+      await fit();
+      return el('screen').evaluate(a=>a.href);
+    }
+    assert.equal(await ask('Make a rough cut from my clips','cut'),root+'/content/assembly');
+    assert.equal(await ask('Grade shot 92 in Bloodshot','grade'),root+'/content#project-cuts');
+    assert.match(await el('prompt').textContent(),/Check the shot number/);
+    const order=await ask('Try another shot order in Bloodshot for player control','cut');
+    assert.match(order,/recut\?trial=recut\..*\.control\.1$/u);
+    const stamp=content.shelf(p,id).stamp;
+    const path=root+'/content/cuts/'+id+'/bloodshot';
+    const sound=await ask('Balance the sound on shot 03 in Bloodshot','soundpost');
+    assert.equal(sound,path+'#sound-2-0-'+stamp);
+    const [tab]=await Promise.all([page.waitForEvent('popup'),el('screen').tap()]);
+    tab.setDefaultTimeout(9000);
+    try{
+      await tab.waitForURL(sound);
+      await tab.locator('[data-watch-cues]').waitFor();
+      assert.ok(await tab.locator('[data-watch-cues]').isChecked());
+      assert.equal(await tab.locator('[data-bs-shot]').last().getAttribute('aria-pressed'),'true');
+    }finally{await tab.close();}
+    const color=await ask('Compare the color on shot 2 in Bloodshot','grade');
+    assert.equal(color,path+'#color-1-0-'+stamp);
+    const [visit]=await Promise.all([page.waitForEvent('popup'),el('screen').tap()]);
+    await visit.locator('[data-pair-run]').waitFor();
+    assert.equal(await visit.locator('[data-bs-shot]').nth(1).getAttribute('aria-pressed'),'true');
+    await visit.close();
+    assert.match(await field.inputValue(),/color on shot 2/);
+    await page.setViewportSize({width:320,height:820});
+    await fit();
+    const [pushed]=await Promise.all([page.waitForRequest(r=>r.url().endsWith('/workspace/save')),el('save').tap()]);
+    const body=pushed.postDataJSON().data;
+    for(const value of [id,stamp,'A signal from shore','Signal-private','Answer twice.'])assert.ok(!body.includes(value));
+    await page.waitForURL(u=>/\/workspace\/[a-f0-9-]{36}$/u.test(u.pathname));
+    assert.equal(await el('screen').evaluate(a=>a.href),color);
+    const review=studioWorkReview(store,p,'workflow.'+page.url().split('/').at(-1));
+    for(const value of [id,stamp,'A signal from shore','Signal-private','Answer twice.'])
+      assert.ok(!JSON.stringify(review).includes(value));
     assert.deepEqual(errors,[]);
   });

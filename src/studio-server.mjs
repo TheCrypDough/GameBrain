@@ -2511,6 +2511,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const council=local&&canConveneCouncil(active)?{id:active.id,mode:active.mode}:null;
           return await serveWorkspace(projectWorkspace,{request,response,store,libraryFiles,query:url.searchParams,formData,page,council,runner,dispatch:missionDispatch,
             capabilities:{library:Boolean(libraryFiles),web:Boolean(webBuilds),video:Boolean(reviewMedia),
+              bloodshot:!!bloodshotPreview,assembly:!!libraryFiles?.checkFootage,
               chat:canConsultSpecialists(active)&&
                 (runner.specialistTextConfigured??runner.localTextConfigured)!==false&&typeof runner.validateTask==='function'},
             redirect,webBuilds,render:workspacePage,renderGame:actorGamePage,reply:canvasReply,check(){

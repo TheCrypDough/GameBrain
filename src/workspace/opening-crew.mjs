@@ -1,4 +1,4 @@
-import {formatHints,positivePitch} from './screen.mjs';
+import {formatHints,positivePitch,shotIntent} from './screen.mjs';
 export {positivePitch} from './screen.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {StudioError} from '../studio-fields.mjs';
@@ -73,7 +73,8 @@ export function openingCrew(brief,media){
       pair?'adaptation':['interactive','adaptation','ad','trailer','book','stopmotion'].includes(format)?projectTypes[format]:
       genre??(screen?animated:null)??projectTypes[format]??(/^\s*(?:a |an |my )?(?:story|tale|novel)\b/iu.test(positive)?'fiction':null);
     const ranked=formats!==brief?pitchSuggestion(formats,media,null):inferred;
-    const preferred=intent??ranked.key;
+    const editing=shotIntent(formats);
+    const preferred=(!pair&&['cut','soundpost','grade'].includes(editing)?editing:intent)??ranked.key;
     const gameTeam=play.some(([,key])=>key===preferred)||['quest','systems','design'].includes(preferred);
     const key=format==='film'&&gameTeam?'board':preferred;
     const chosen=key&&key!==inferred.key?pitchSuggestion(brief,media,key):inferred;
@@ -87,7 +88,8 @@ export function openingCrew(brief,media){
     const extras=[...new Set([...linked,...ranked.requested,...promotion])].filter(key=>key!==primary.key&&
       workflows.has(key)&&!primary.omitted.includes(key)).slice(0,3);
     const tool=destinations(media,false).find(v=>v.path===work.tool);
-    const [open,path]=Object.hasOwn(starts,primary.key)?starts[primary.key]:
+    const [open,path]=editing===primary.key&&['grade','soundpost','cut'].includes(editing)?
+      ['Open Content Studio','content']:Object.hasOwn(starts,primary.key)?starts[primary.key]:
       tool?['Open '+tool.name,tool.path]:['Open workspace','workspace'];
     const level=levels.has(primary.key);
     const stage=path==='film-stage'||(!level&&(format==='film'||(screen&&['board','cel','animate','miniature','realism','draw'].includes(primary.key))||primary.key==='campaign'));

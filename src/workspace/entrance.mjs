@@ -71,7 +71,7 @@ export function rankDirectory({people,workflows,styleRoutes=[]},text,solo,group,
     if(phrase&&headline.includes(phrase))points+=26;
     if(usePitch&&headline&&(' '+phrase+' ').includes(' '+headline+' '))points+=48;
     const direct=priorities.find(([pattern,job,person])=>id===(solo?person:job)&&pattern.test(phrase));
-    if(preferred===id)points+=68;
+    if(preferred===id)points+=usePitch?112:68;
     if(direct)points+=direct[3]??30;
     points+=styles.get(id)??0;
     if(!query.length||direct||preferred===id&&usePitch||styles.has(id)||(usePitch?hits>0:hits===query.length))result.push({item,points,hits});
