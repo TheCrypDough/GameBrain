@@ -2454,6 +2454,27 @@ Try [Last Train](../fixtures/film/last-train/README.md) or open your own film cu
 **Download offline A/B comparison** embeds both verified MP4s with their sound in an HTML file when each is at most 16 MiB. Anyone with that file can watch the full recordings. Separate caption tracks, project details and team messages stay in Studio. A viewer can download a plain-text listening note. Nothing is submitted from the offline page.
 
 
+#### Edit in Bloodshot
+
+Open **Content Studio → a cut → Edit in Bloodshot**. Choose 24 or 30 fps, select a shot number and use **Play trim** or the one-frame controls. The two counters show the cut and source on the chosen project clock. The browser previews the original media. Check the precise decoded picture in Bloodshot, especially with mixed rates or variable frame rate footage. The colored strip above the shot numbers shows relative duration.
+
+**Download editable cut** creates a private ZIP. Each shot has a separate trim and start marker, even where two shots use the same file. Studio uses the same frame boundaries as its cut editor. Include separate sound to bring narration and individually timed effects or music with their levels and fades. Choose captions separately for SRT and WebVTT. A narration ends when its complete frames run out or the cut ends. A requested cue or video trim must have enough complete source frames. The Studio host needs ffprobe to check the pinned versions.
+
+The folder contains **complete original media**, including unused footage, embedded audio and metadata. Keep the folder private. Check rights and credits before sharing. The timeline uses numbered file names. It excludes project IDs, author notes and review threads. Keep Director notes on the original snapshot and placement.
+
+Extract the ZIP. Keep `media/` beside `cut.json`. Use a trusted installation of the [Bloodshot 0.1.1 CLI](https://github.com/anomalyco/bloodshot/releases/tag/v0.1.1) with FFmpeg 8 or newer on the rendering PATH. This release has standalone packages for Linux x86-64 and Apple Silicon. Check [upstream setup](https://github.com/anomalyco/bloodshot/blob/v0.1.1/docs/setup.md) for Arch Linux, system libraries and toolchain differences. The export itself works on Windows. Native Windows rendering and physical Omarchy remain separate checks.
+
+```sh
+ffmpeg -version
+bloodshot project validate cut.json
+bloodshot project inspect cut.json --at f0
+bloodshot project render cut.json -o review.mp4
+```
+
+To review another picture, replace `f0` with a frame from `Read me.md`. Compare a repeated take, a join and any dialogue at playback speed. Check framing, gain and fades by ear and eye. Bloodshot uses frame timing and a different mix. If you see a missing `reset_sar` option, check which FFmpeg the terminal finds. Use a fresh output name for another render.
+
+[Verification](../test/bloodshot.test.mjs) includes duplicate sources, frame 127 on the second use, overlapping sound, privacy and a changed source during preparation. With `GAMEBRAIN_TEST_FFMPEG=1` and `GAMEBRAIN_TEST_BLOODSHOT` pointing to a configured executable, the native case validates, inspects and renders a relocated export, then checks the decoded movie. It uses synthetic media. The original cut and approvals stay unchanged.
+
 #### Shape the cuts
 
 Open a private cut with at least two pinned videos or shots. In **Timeline**, choose **Shape the cuts**. Pick a pair, such as clips 3 and 4. Check the last image on the left against the first on the right. Try ending the gesture three frames earlier, then play the edit and switch to the original. The two images show the neighboring frames around the cut. The Out time marks the boundary after the last visible frame.

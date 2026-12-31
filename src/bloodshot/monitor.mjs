@@ -1,0 +1,84 @@
+const desk=document.querySelector('[data-bloodshot]');
+const ui=key=>desk.querySelector('[data-bs-'+key+']');
+const rate=Number(ui('deck').dataset.rate);
+const video=ui('screen'),seek=ui('frame'),play=ui('play');
+const buttons=Array.from(desk.querySelectorAll('[data-bs-shot]'));
+const rows=Array.from(desk.querySelectorAll('[data-bs-row]'));
+let start,first,end,tick=0,run=0;
+const seconds=n=>(first+n-start)/rate;
+function head(frame){
+  seek.value=String(Math.min(end,Math.max(start,frame)));
+  const n=Number(seek.value);
+  ui('clock').textContent='Cut f'+n+' · Source f'+(first+n-start);
+  ui('back').disabled=n<=start;
+  ui('next').disabled=n>=end;
+}
+function stop(){
+  run++;
+  cancelAnimationFrame(tick);
+  video.pause();
+  play.textContent='Play trim';
+}
+function move(frame){
+  stop();
+  head(frame);
+  if(video.readyState>=1)video.currentTime=seconds(Number(seek.value));
+}
+function select(i){
+  stop();
+  const {bsPath,start:at,in:source,length}=buttons[i].dataset;
+  start=Number(at);
+  first=Number(source);
+  end=start+Number(length)-1;
+  for(const [n,button] of buttons.entries()){
+    button.setAttribute('aria-pressed',String(n===i));
+    rows[n].classList.toggle('bs-current',n===i);
+  }
+  ui('heading').textContent='Shot '+(i+1)+' of '+buttons.length;
+  ui('title').textContent=rows[i].querySelector('strong').textContent;
+  ui('error').textContent='';
+  seek.min=String(start);
+  seek.max=String(end);
+  if(video.getAttribute('src')!==bsPath||video.error){
+    play.disabled=true;
+    video.src=bsPath;
+    video.load();
+  }
+  move(start);
+}
+function update(){
+  const frame=Math.floor(video.currentTime*rate+0.00001)-first+start;
+  if(video.ended||frame>end){move(end);return;}
+  if(video.paused){stop();return;}
+  head(frame);
+  tick=requestAnimationFrame(update);
+}
+play.onclick=async()=>{
+  if(!video.paused){stop();return;}
+  if(Number(seek.value)===end)move(start);
+  const current=++run;
+  try{
+    await video.play();
+    if(current!==run)return;
+    play.textContent='Pause';
+    update();
+  }catch{
+    if(current===run)ui('error').textContent='Preview stopped. Check this clip in the Library.';
+  }
+};
+video.onloadedmetadata=()=>{
+  play.disabled=false;
+  move(Number(seek.value));
+};
+video.onended=()=>move(end);
+video.onerror=()=>{
+  stop();play.disabled=true;
+  ui('error').textContent='This browser could not preview the source. Check it in the Library.';
+};
+seek.oninput=()=>move(Number(seek.value));
+ui('back').onclick=()=>move(Number(seek.value)-1);
+ui('next').onclick=()=>move(Number(seek.value)+1);
+for(const [i,b] of buttons.entries())b.onclick=()=>select(i);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+window.addEventListener('pagehide',stop);
+select(0);
