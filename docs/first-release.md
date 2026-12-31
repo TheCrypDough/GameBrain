@@ -2789,6 +2789,10 @@ After **Render preview**, choose **Titles and captions**. This works for a saved
 
 One preview can hold 90 non-overlapping entries of up to 180 characters each, with two lines per entry. The draft stays in this tab when you go back and reopen the same frames. It leaves the saved cut, captions and full editable export untouched.
 
+**Keep a detail visible** checks the whole title against a rectangle on the picture. Select the line and choose **Mark area**. Drag a box or tap two opposite corners. With a keyboard, use the arrow keys to move, Shift with an arrow for one pixel, Enter for each corner and Escape to cancel. Include the whole path of a moving subject. The box stays fixed for the selected line. It is a guide for the editor, so check the picture in motion too.
+
+If the backing or movement crosses this area, try the suggested position. **Undo** returns to the previous placement. When every position overlaps, the editor explains why and leaves the decision to you. The guide stays in the editable title ZIP. It never appears in the finished movie, subtitle files or team brief. Marking or changing the box checks existing team suggestions locally without running the team again.
+
 **Ask the title team** opens a brief for the selected line. Choose the purpose and an area of the picture to keep clear. Read the brief. It includes dimensions, timing, line length and treatment. It leaves the words and footage on your device. Save the assignment to Workspace and open it to review a connected handoff. Saving alone starts no agents. Keep the line open while the team works.
 
 The Cinematics and Editorial Lead coordinates five decisions. Motion Graphics suggests a pace, UI/UX selects a position, Color Direction chooses a style, the Compositor chooses a movement and Film Delivery suggests a viewing copy. They work from measurements. Check faces, contrast and line breaks on the actual shot yourself.

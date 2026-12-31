@@ -107,10 +107,33 @@ export async function portableTitles(t,browser,page,{movie,result,srt,vtt}){
   assert.equal((await send(target,{})).status,400);
   // The separate connected-run check covers the real five-agent report.
   await view.route(origin+target,r=>r.fulfill({json:{ready:true,mission:id,master:'Clean MP4 with VTT',
-    look:{style:'Cinema',place:'Bottom',motion:'Rise',pace:'Quick'},notes:[]}}));
+    look:{style:'Cinema',place:'Middle',motion:'Rise',pace:'Quick'},notes:[]}}));
   await get('replies').tap();
   await get('theirs').waitFor();
-  assert.match(await get('comparison').textContent(),/protect the bottom third/u);
+  assert.match(await get('comparison').textContent(),/Middle/u);
+  await get('protect').locator('summary').tap();
+  await get('mark').tap();
+  await view.keyboard.press('Escape');
+  assert.ok(await get('mark').isVisible());
+  await get('mark').tap();
+  const pic=get('picture');
+  await pic.press('Enter');
+  await pic.press('ArrowLeft');
+  await pic.press('Shift+ArrowDown');
+  await pic.press('Enter');
+  assert.match(await get('comparison').textContent(),/protect your marked detail/u);
+  await get('unmark').tap();
+  assert.match(await get('comparison').textContent(),/Middle/u);
+  await get('mark').tap();
+  const plane=await pic.boundingBox();
+  for(const [x,y] of [[.35,.38],[.64,.62]]){
+    await view.touchscreen.tap(plane.x+plane.width*x,plane.y+plane.height*y);
+  }
+  assert.match(await get('protected').textContent(),/clears this area/u);
+  assert.match(await get('comparison').textContent(),/protect your marked detail/u);
+  assert.equal(saved.entry.plan.brief,await get('brief').textContent());
+  assert.equal(await get('assignment').getAttribute('href'),'/studio/projects/'+p+'/workspace/'+id);
+  assert.equal(sends.length,1);
   await get('theirs').tap();
   assert.equal(await get('style').inputValue(),'bold');
   await get('accept').tap();
@@ -143,6 +166,18 @@ export async function portableTitles(t,browser,page,{movie,result,srt,vtt}){
   assert.match(await picker.locator('[role=status]').textContent(),/intact title ZIP/u);
   await view.locator('[data-title-resume]').tap();
   assert.equal(await get('words').inputValue(),'Look up');
+  const marked=await save(view);
+  assert.equal(marked.state.format,'gamebrain-titles/3');
+  assert.equal(marked.state.cards[0].zone.length,4);
+  assert.ok(!Buffer.from(marked.files['layers.json']).includes('"zone"'));
+  await get('close').tap();
+  await open(marked.zip);
+  await get('protect').locator('summary').tap();
+  await get('place').selectOption('center');
+  assert.match(await get('protected').textContent(),/crosses/u);
+  await get('avoid').tap();
+  assert.equal(await get('place').inputValue(),'high');
+  await get('unmark').tap();
   const next=await save(view);
   assert.equal(next.state.printed,false);
   assert.equal(next.state.format,'gamebrain-titles/2');

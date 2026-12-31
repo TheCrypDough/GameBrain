@@ -1,3 +1,4 @@
+import {validZone} from './lettering-zone.mjs';
 import {readParts,checkMovie} from './local-open.mjs';
 import {hasMotion,timing} from './lettering-motion.mjs';
 import {checkCards} from './lettering.mjs';
@@ -20,7 +21,8 @@ export async function readTitles(file,signal){
   const info=JSON.parse(decode.decode(await parts.get('lettering.json').arrayBuffer()));
   check(exact(info,['format','width','height','fps','start','frames','printed','cards']));
   const {format,width,height,fps,start,frames,printed,cards}=info;
-  const moving=format==='gamebrain-titles/2';
+  const marked=format==='gamebrain-titles/3';
+  const moving=marked||format==='gamebrain-titles/2';
   check((moving||format==='gamebrain-titles/1')&&[24,25,30,48,50,60].includes(fps)&&
     int(start,0,99999999)&&int(frames,1,fps*30)&&typeof printed==='boolean');
   check(int(width,64,4096)&&int(height,64,4096)&&!(width%2||height%2)&&width*height<=4096*2160);
@@ -28,7 +30,11 @@ export async function readTitles(file,signal){
   if(printed)expected.push('captioned.mp4','cut.json');
   check(parts.size===expected.length&&expected.every(k=>parts.has(k)));
   const keys=['first','until','text','style','place'];
-  check(checkCards(cards,frames).length&&cards.every(c=>exact(c,moving&&hasMotion(c)?[...keys,'motion','pace']:keys)));
+  check(checkCards(cards,frames).length&&cards.every(c=>{
+    const fields=moving&&hasMotion(c)?[...keys,'motion','pace']:keys;
+    if(marked&&Object.hasOwn(c,'zone'))return validZone(c.zone,width,height)&&exact(c,[...fields,'zone']);
+    return exact(c,fields);
+  }));
   signal.throwIfAborted();
   const clip=parts.get('clean.mp4');
   await checkMovie(clip,info);

@@ -40,7 +40,8 @@ function guide(state){
     'GameBrain reads lettering.json and clean.mp4. The source edit stays on its original host.','',
     'Bloodshot 0.1.1 · Extract a copy in a new folder. Keep the movies beside the JSON files.',
     'layers.json contains separate text and background clips. Change the text and keep the size and words inside the box.',
-    ...(state.format==='gamebrain-titles/2'?['Keep the transform keys on each text clip and its backing together. Subtitle files contain timing and words only.']:[]),
+    ...(state.format==='gamebrain-titles/3'?['Protected areas are local guides in lettering.json. Select a line and open Keep a detail visible to inspect its box.']:[]),
+    ...(state.cards.some(hasMotion)?['Keep the transform keys on each text clip and its backing together. Subtitle files contain timing and words only.']:[]),
     'Native rendering of text layers may need Metal on macOS. The native system font can differ from the browser.',
     '    bloodshot project validate layers.json',
     '    bloodshot project inspect layers.json --at f'+state.cards[0].first,
@@ -53,7 +54,7 @@ function guide(state){
 export async function titlePackage(model,printed,signal,onProgress){
   const {width,height,fps,start,frames,clip,cards}=model;
   checkCards(cards,frames);
-  const format=cards.some(hasMotion)?'gamebrain-titles/2':'gamebrain-titles/1';
+  const format=cards.some(row=>row.zone)?'gamebrain-titles/3':cards.some(hasMotion)?'gamebrain-titles/2':'gamebrain-titles/1';
   const state={format,width,height,fps,start,frames,printed:!!printed,cards};
   const track=sidecar(cards,fps);
   const files={'clean.mp4':clip,'lettering.json':json(state),'layers.json':json(titleProject(model)),

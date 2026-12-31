@@ -21,15 +21,23 @@ export function titleTeam(get,{current,replay,accept,pause}){
   const decision=get('decision'),advice=get('advice'),mine=get('mine'),theirs=get('theirs'),keep=get('accept');
   const base=location.pathname.match(/^\/studio\/projects\/[a-f0-9-]{36}\//u)?.[0]+'workspace/';
   const template=JSON.parse(decodeURIComponent(panel.dataset.plan));
-  let saved,job,request,identity,proposal;
+  let saved,job,request,identity,proposal,treatment;
   function clear(){
     job?.abort();
-    job=identity=request=saved=proposal=null;
+    job=identity=request=saved=proposal=treatment=null;
     save.disabled=save.hidden=check.disabled=false;
     link.hidden=check.hidden=decision.hidden=true;
     link.removeAttribute('href');
     status.textContent=preview.textContent='';
     advice.replaceChildren();
+  }
+  function compare(){
+    if(!treatment)return;
+    const {row,scene,ctx}=current();
+    const look=tryTitle(ctx,row,scene,reserve.value,treatment);
+    proposal=look.proposal;
+    mine.hidden=theirs.hidden=keep.hidden=!proposal;
+    get('comparison').textContent=look.message;
   }
   function refresh(){
     const data=current();
@@ -37,8 +45,9 @@ export function titleTeam(get,{current,replay,accept,pause}){
     const {scene,row,ctx}=data;
     // The private identity stays in this closure. Even a wording change
     // that has the same length cannot reuse an earlier approval.
-    const key=JSON.stringify([row,scene,purpose.value,reserve.value]);
-    if(identity===key)return;
+    // The marked area stays local. Refit the stored advice without asking again.
+    const key=JSON.stringify([row.text,row.first,row.until,row.style,row.place,row.motion,row.pace,scene,purpose.value,reserve.value]);
+    if(identity===key){compare();return;}
     clear();
     if(!panel.open)return;
     try{
@@ -91,11 +100,8 @@ export function titleTeam(get,{current,replay,accept,pause}){
         status.textContent='No complete connected handoff yet. Check the assignment in Workspace.';
         return;
       }
-      const {row,scene,ctx}=current();
-      const look=tryTitle(ctx,row,scene,reserve.value,result.look);
-      proposal=look.proposal;
-      mine.hidden=theirs.hidden=keep.hidden=!proposal;
-      get('comparison').textContent=look.message;
+      treatment=result.look;
+      compare();
       const sidecar=result.master!=='Captioned MP4';
       get('delivery').textContent='Delivery suggestion · '+result.master+
         (sidecar?'. The viewer controls subtitle styling.':'. The words stay on the picture.');

@@ -33,26 +33,32 @@ export function letteringPanel(saved,standalone=false){
             <span class="bt-trial" data-bt-trial hidden></span>
             <canvas data-bt-picture aria-label="Lettering preview"></canvas>
             <canvas data-bt-track height="12" aria-hidden="true"></canvas>
-            <div class="bt-step">
+            <div class="bt-step" data-bt-step>
               <button type="button" class="quiet" data-bt-before aria-label="Previous frame">−1</button>
               <input type="range" min="0" step="1" data-bt-frame aria-label="Preview frame">
               <button type="button" class="quiet" data-bt-after aria-label="Next frame">+1</button>
             </div>
           </div>
-          <div class="bt-row">
-            <button type="button" class="action" data-bt-play>Play</button>
-            <button type="button" class="quiet" data-bt-sound>Mute</button>
-            <span data-bt-clock></span>
+          <div data-bt-drawing hidden>
+            <p id="bt-mark-help" role="status" data-bt-corners></p>
+            <button type="button" class="quiet" data-bt-stop-mark>Cancel marking</button>
           </div>
-          <p class="bt-note" data-bt-scope></p>
-          <div class="bt-row">
-            <button class="quiet" type="button" data-bt-new>Add at playhead</button>
-            ${saved?'<button class="quiet" type="button" data-bt-bring>Use saved captions</button>':''}
-            <button class="quiet" type="button" data-bt-undo hidden>Undo</button>
+          <div data-bt-keys>
+            <div class="bt-row">
+              <button type="button" class="action" data-bt-play>Play</button>
+              <button type="button" class="quiet" data-bt-sound>Mute</button>
+              <span data-bt-clock></span>
+            </div>
+            <p class="bt-note" data-bt-scope></p>
+            <div class="bt-row">
+              <button class="quiet" type="button" data-bt-new>Add at playhead</button>
+              ${saved?'<button class="quiet" type="button" data-bt-bring>Use saved captions</button>':''}
+              <button class="quiet" type="button" data-bt-undo hidden>Undo</button>
+            </div>
           </div>
           <p data-bt-status role="status"></p>
         </div>
-        <div class="bt-edit">
+        <div class="bt-edit" data-bt-edit>
           <label>Line to edit<select data-bt-pick></select></label>
           <fieldset data-bt-fields>
             <label>On-screen text<textarea data-bt-words rows="2" maxlength="180" placeholder="Type a title or two short lines"></textarea></label>
@@ -74,6 +80,16 @@ export function letteringPanel(saved,standalone=false){
               <button type="button" class="quiet" data-bt-drop>Remove</button>
             </div>
             <p class="bt-note" data-bt-fit></p>
+            <details class="bt-team bt-protect" data-bt-protect>
+              <summary>Keep a detail visible</summary>
+              <p>Mark the area a face, clue or moving character needs during this line. The box stays in your editable ZIP. It never goes to the team or onto the finished movie.</p>
+              <div class="bt-row">
+                <button type="button" class="quiet" data-bt-mark>Mark area</button>
+                <button type="button" class="quiet" data-bt-unmark hidden>Clear box</button>
+              </div>
+              <p role="status" data-bt-protected></p>
+              <button type="button" class="quiet" data-bt-avoid hidden></button>
+            </details>
             ${titleTeamPanel()}
           </fieldset>
           <div class="bt-row">
