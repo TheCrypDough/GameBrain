@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {createHash,randomUUID as uuid} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
+import {createBloodshotPreview,previewFrames} from '../src/bloodshot/preview.mjs';
 import {openZip} from './fixtures/bloodshot.mjs';
-import {mkdtemp,realpath,readFile,rm,writeFile} from 'node:fs/promises';
+import {readdir,mkdtemp,realpath,readFile,rm,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {chromium} from 'playwright-core';
@@ -38,11 +39,13 @@ test('project v1 keeps the complete edit clock and refuses an overrun instead of
   assert.throws(()=>sourceList([{...a,preview:'text/html'}]));
 });
 
-async function cut(t){
+async function cut(t,executable){
   const dir=await realpath(await mkdtemp(join(tmpdir(),'gb-bloodshot-')));
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:4}));
   const libraryFiles=createLibraryFiles({storageDirectory:dir});
-  const host=await studio(t,{libraryFiles});
+  const scratchRoot=join(dir,'previews');
+  const bloodshotPreview=createBloodshotPreview({libraryFiles,scratchRoot,executable});
+  const host=await studio(t,{libraryFiles,bloodshotPreview});
   const {store:{library,content},p,send}=host;
   async function source(name,inputs,output,seconds,type='video'){
     const file=join(dir,name);
@@ -73,7 +76,7 @@ async function cut(t){
     const value=/name="stamp" value="([0-9a-f]{64})"/u.exec(await response.text());
     return {stamp:value[1],rate:'24'};
   }
-  return {...host,content,id,dir,a,b,sound,path,route,offer,libraryFiles};
+  return {...host,content,id,dir,a,b,sound,path,route,offer,libraryFiles,scratchRoot};
 }
 
 
@@ -337,4 +340,91 @@ test('a phone compares both sides of an edited join and keeps a new cut with the
     await page.getByRole('link',{name:'Open source cut'}).tap();
     await page.waitForURL(u=>u.pathname.endsWith(id));
     assert.deepEqual(errors,[]);
+  });
+
+test('local Bloodshot rendering is optional and limited to a valid half-open range on the picture clock',async t=>{
+  const project={rate:'24',clips:[{track:0,at:0,duration:2400},{track:1,at:0,duration:3000}]};
+  assert.deepEqual(previewFrames(project,{first:'12',until:'732'}),{first:12,until:732,frames:720,fps:24});
+  for(const [first,until] of [['0','721'],['1','1'],['-1','7'],['012','99'],['3.0','80'],['2400','2401'],['0',undefined]])
+    assert.throws(()=>previewFrames(project,{first,until}),/inside/);
+  assert.equal(createBloodshotPreview({executable:'bloodshot'}),undefined);
+  if(!ff)return;
+  const {send,route,offer}=await cut(t);
+  assert.doesNotMatch(await (await send(route)).text(),/data-watch-render/);
+  const fields={...await offer(),first:'0',until:'20'};
+  assert.equal((await send(route,fields)).status,409);
+  assert.equal((await send(route,{...fields,command:'file'})).status,400);
+  assert.equal((await send(route+'?return=preview',fields)).status,400);
+});
+
+test('native preview validates an exact MP4 and plays only the selected cut range in the browser',
+  {skip:!bin||!ff||!chrome,timeout:60000},async t=>{
+    const {send,route,offer,origin,accessKey,scratchRoot,content,id,p}=await cut(t,bin);
+    const fields={...await offer(),first:'33',until:'68',audio:'include'};
+    assert.equal((await send(route,fields,false)).status,401);
+    assert.equal((await send(route,{...fields,until:'157'})).status,400);
+    assert.equal((await send(route,{...fields,stamp:'old'})).status,409);
+    const app=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>app.close());
+    const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+    page.setDefaultTimeout(13500);
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(origin+route+'?rate=24');
+    const ui=k=>page.locator('[data-watch-'+k+']');
+    await page.locator('[data-bs-shot]').nth(1).tap();
+    await page.locator('[data-watch] summary').tap();
+    await ui('length').selectOption('3');
+    await ui('center').tap();
+    assert.equal(await ui('first').inputValue(),'12');
+    assert.match(await ui('window').innerText(),/12–83/);
+    await ui('render').tap();
+    await page.waitForFunction(()=>!document.querySelector('[data-watch-render]').disabled);
+    assert.match(await ui('status').innerText(),/Preview ready/);
+    await page.waitForFunction(()=>document.querySelector('[data-watch-video]').readyState>=2);
+    const v=await ui('video').evaluate(v=>[v.videoWidth,v.videoHeight,v.duration,v.src.startsWith('blob:')]);
+    assert.deepEqual(v.slice(0,2),[1280,720]);
+    assert.ok(Math.abs(v[2]-3)<.05&&v[3]);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const [download]=await Promise.all([page.waitForEvent('download'),ui('download').tap()]);
+    assert.equal(download.suggestedFilename(),'bloodshot-f12-f83.mp4');
+    assert.equal(await download.failure(),null);
+    await ui('first').fill('20');
+    assert.equal(await ui('video').getAttribute('src'),null);
+    assert.ok(await ui('download').isHidden());
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(await readdir(scratchRoot),[]);
+    assert.equal(content.details(p,id).clips[0].end_ms,2000);
+  });
+
+test('leaving a live preview stops its native process and releases the studio scratch space',
+  {skip:!ff||process.platform==='win32',timeout:25000},async t=>{
+    const host=await mkdtemp(join(tmpdir(),'gb-render-cancel-'));
+    t.after(()=>rm(host,{force:true,recursive:true,maxRetries:3}));
+    const tool=join(host,'example');
+    await writeFile(tool,'#!/bin/sh\nif [ "$1" = "--version" ]; then echo "bloodshot 0.1.1"; exit 0; fi\n'+
+      'echo $$ > running\nexec sleep 15\n',{mode:0o700});
+    const {offer,send,route,scratchRoot,origin,accessKey}=await cut(t,tool);
+    const fields={...await offer(),first:'0',until:'24'};
+    const cookie=(await fetch(origin+'/studio/sign-in',{method:'POST',headers:{origin},redirect:'manual',
+      body:new URLSearchParams({key:accessKey})})).headers.get('set-cookie').split(';')[0];
+    const abort=new AbortController();
+    const rendering=fetch(origin+route,{signal:abort.signal,method:'POST',headers:{origin,cookie},
+      body:new URLSearchParams(fields)}).catch(e=>e.name);
+    let pid;
+    try{
+      for(let tries=0;tries<180&&!pid;tries++){
+        const [folder]=await readdir(scratchRoot).catch(()=>[]);
+        if(folder)pid=Number(await readFile(join(scratchRoot,folder,'running'),'utf8').catch(()=>''));
+        if(!pid)await new Promise(resolve=>setTimeout(resolve,25));
+      }
+      assert.ok(pid>1);
+      assert.equal((await send(route,fields)).status,409);
+    }finally{abort.abort();}
+    assert.equal(await rendering,'AbortError');
+    for(let tries=0;tries<140&&(await readdir(scratchRoot)).length;tries++)
+      await new Promise(resolve=>setTimeout(resolve,25));
+    assert.deepEqual(await readdir(scratchRoot),[]);
+    assert.throws(()=>process.kill(pid,0),e=>e.code==='ESRCH');
   });

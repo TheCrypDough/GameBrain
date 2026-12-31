@@ -328,6 +328,7 @@ import { cinematicPage, gameScenePage, returnSetupPage } from './cinematic-page.
 import { creativeGuides, transitionTeam } from './creative-guide.mjs';
 import { crewPlanner } from './crew-planner.mjs';
 import { observationQuestion } from './team-check.mjs';
+import { createBloodshotPreview } from './bloodshot/preview.mjs';
 import { serveBloodshot } from './bloodshot/route.mjs';
 import { checkFilmTime, editorialQuestion, filmComparisonTime, timelineKey } from './film-feedback.mjs';
 import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
@@ -565,7 +566,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'story-lab/what-if.mjs','story-lab/draft-file.mjs','story-lab/compare.mjs','story-lab/movie-client.mjs','story-lab/join-client.mjs','story-lab/cut-client.mjs','story-lab/cut-choice.mjs','story-lab/cut-check.mjs',
   'rooms/story-path.mjs','rooms/story-stage.mjs','rooms/tide-action.mjs','rooms/tide-time.mjs','rooms/tide-vessel.mjs','rooms/visit-input.mjs','rooms/visit-plan.mjs',
   'screenplay/sequence-client.mjs','screenplay/sequence-plan.mjs',
-  'bloodshot/monitor.mjs','bloodshot/compare.mjs',
+  'bloodshot/monitor.mjs','bloodshot/compare.mjs','bloodshot/watch.mjs',
   'joins/client.mjs','joins/timing.mjs','joins/screening.mjs','joins/crew-client.mjs',
   'screenplay/client.mjs','screenplay/format.mjs','screenplay/selection-client.mjs','screenplay/rewrite.mjs','screenplay/review-client.mjs',
   'manuscript/beat-client.mjs','manuscript/outline-client.mjs','manuscript/knowledge.mjs','manuscript/knowledge-client.mjs',
@@ -1277,7 +1278,7 @@ function canConveneDesktopStartup(runner, scope) {
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot, blenderSequence,
   githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, controlRequest, deliveryRequest, issueRequest, polyHaven = createPolyHaven(), placeSearch = createPlaceSearch(),
-  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor, sheetWorker, filmPrinter, trailerPrinter, photoWorker, reconstructionWorker, tour = false,
+  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor, bloodshotPreview, sheetWorker, filmPrinter, trailerPrinter, photoWorker, reconstructionWorker, tour = false,
   layoutExporter = libraryFiles && createLayoutExporter({libraryFiles}),
   performanceExporter,landscapeExporter,
   streetExporter = libraryFiles && createStreetExporter({libraryFiles}) }) {
@@ -2714,7 +2715,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (recordingEditMatch) {
           back='/studio/projects/'+recordingEditMatch[1]+'/content/recordings';
           return await serveRecordingEdit(recordingEditMatch,{store,libraryFiles,request,response,query:url.searchParams,formData,redirect,page,
-            recordingEditor,render:editRecordingsPage,check(){
+            recordingEditor,bloodshotPreview,render:editRecordingsPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again.',401);
             }});
         }
@@ -7651,9 +7652,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if(cutId&&operation==='bloodshot'){
             if(clipId)throw new StudioError('Choose an entire cut for Bloodshot.');
             back=projectPath+'/content/cuts/'+cutId;
-            response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; media-src 'self'; script-src 'self'; connect-src 'self'");
+            response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+              "; media-src 'self'"+(bloodshotPreview?" blob:":"")+"; script-src 'self'; connect-src 'self'");
             return await serveBloodshot(projectId,cutId,{store,request,response,formData,libraryFiles,
-              query:url.searchParams,page,render:bloodshotPage,reply:canvasReply,check(){
+              query:url.searchParams,page,render:bloodshotPage,printer:bloodshotPreview,reply:canvasReply,check(){
                 if(sessions.find(origin,request.headers.cookie)?.id!==session.id)
                   throw new StudioError('Sign in again before exporting the cut.',401);
               }});
@@ -10281,6 +10283,7 @@ export async function startStudio({ tour = false, tourBlender, tourRenderBrowser
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles, tour, photoWorker:createPhotoWorker(),
     reconstructionWorker:createReconstructionWorker(),
     trailerPrinter: ffmpeg && createTrailerPrinter({ libraryFiles, scratchRoot: join(directory, 'render-work') }),
+    bloodshotPreview:ffmpeg&&createBloodshotPreview({executable:process.env.GAMEBRAIN_BLOODSHOT,libraryFiles,scratchRoot:join(directory,'render-work')}),
     recordingEditor:createRecordingEditor({libraryFiles,encode:!!ffmpeg,speech:localSpeechModel(),labelPrinter:filmPrinter.labels,scratchRoot:join(directory,'render-work')}),
     filmPrinter,
     sheetWorker:createSheetWorker({libraryFiles,encode:!!ffmpeg,scratchRoot:join(directory,'render-work')}),

@@ -1,4 +1,5 @@
 import { compileEdit,readTimedText,clipAt,suggestWindows,modes } from './timeline.mjs';
+import {watchPreview} from '../bloodshot/watch.mjs';
 import { createMonitor,compare } from './monitor.js';
 import {labelEditor} from './label-editor.mjs';
 import {channelReview} from './channel-review.mjs';
@@ -362,6 +363,17 @@ function start(form){
       }
     };
     compare(print,config.previous,compileEdit(plan),monitor.stop);
+    const watch=print.querySelector('[data-watch]');
+    const resetWatch=watchPreview(watch,{
+      stop(){stopVideo();pauses?.stop();channels.stop();},
+      playhead:()=>Math.floor((print.querySelector('.ed-players figure:last-child video')?.currentTime??0)*plan.fps)
+    });
+    if(watch){
+      form.addEventListener('input',resetWatch);
+      watch.closest('[data-ed-bloodshot]').addEventListener('toggle',event=>{
+        if(event.target===watch.closest('[data-ed-bloodshot]')&&!event.target.open)watch.querySelector('video').pause();
+      });
+    }
   }
   window.addEventListener('beforeunload',event=>{
     if(dirty||labelDraft){event.preventDefault();event.returnValue=''}

@@ -291,7 +291,7 @@ import { createStudioServer } from '../src/studio-server.mjs';
 
 async function serverFor(t,context,recordingEditor=context.editor){
   const {store,film,game,libraryFiles}=context,accessKey=randomUUID();
-  const server=createStudioServer({store,accessKey,libraryFiles,recordingEditor,
+  const server=createStudioServer({store,accessKey,libraryFiles,recordingEditor,bloodshotPreview:context.bloodshotPreview,
     runner:{validateTask(){},async listAgents(){return [specialistConsultant]}}}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(()=>{server.closeAllConnections();server.close()});
@@ -373,7 +373,7 @@ async function openBrowser(t,{origin,cookie},hasTouch=false){
   const [name,value]=cookie.split('=');
   await ui.context().addCookies([{name,value,url:origin}]);
   const errors=[];
-  ui.on('request',r=>{if(!r.url().startsWith(origin))errors.push(r.url())});
+  ui.on('request',r=>{if(new URL(r.url()).origin!==origin)errors.push(r.url())});
   ui.on('pageerror',e=>errors.push(e.message));
   return {ui,errors,by:s=>ui.locator(s),fit:async()=>{
     await ui.waitForLoadState('load');
@@ -1615,6 +1615,7 @@ test('the review shows the frame question only while the accepted interval can r
 import {openZip} from './fixtures/bloodshot.mjs';
 import {extract} from './fixtures/scene-studio.mjs';
 import {recordingProject} from '../src/edits/bloodshot.mjs';
+import {createBloodshotPreview} from '../src/bloodshot/preview.mjs';
 
 test('a recording keeps its full edit clock, silent camera and lower right inset at every project rate',()=>{
   for(const fps of [24,25,30,48,50,60]){
@@ -1676,7 +1677,7 @@ test('a private Bloodshot recording keeps a camera switch, detached speech, mute
     if(browserPath){
       const {ui,by,fit,errors}=await openBrowser(t,ctx,true);
       await ui.goto(ctx.origin+path+'#print');
-      await by('[data-ed-bloodshot] summary').tap();
+      await by('[data-ed-bloodshot] > summary').tap();
       await fit();
       await by('[data-ed-bloodshot] [name=captions]').check();
       const [download]=await Promise.all([ui.waitForEvent('download'),by('[data-ed-bloodshot] button').tap()]);
@@ -1717,4 +1718,31 @@ test('a left-only speech edit exports the rendered mix and never reopens both in
     assert.deepEqual(files[project.media[audio.src]],await readFile(join(root,edits.open(film,id).output.id)));
     assert.equal(Object.keys(project.media).length,2);
     assert.ok(project.clips.find(c=>c.track===0).audio===false);
+  });
+
+test('native recording preview uses the saved screen change and current sound choice on a phone',
+  {skip:!process.env.GAMEBRAIN_TEST_BLOODSHOT||!ffmpeg||!browserPath,timeout:50000},async t=>{
+    const input=await sources(t);
+    const bloodshotPreview=createBloodshotPreview({...input,executable:process.env.GAMEBRAIN_TEST_BLOODSHOT});
+    const ctx=await serverFor(t,{...input,bloodshotPreview});
+    const {main,screen,film,edits,send,home,scratchRoot}=ctx;
+    const {id,stamp}=edits.save(film,request({id:randomUUID(),main,screen,to:90,ranges:[change('pip',12,36)]}));
+    const path=home+'/'+id;
+    assert.equal((await send(path+'/render',{stamp,review:'yes'})).status,303);
+    const {ui,by,fit,errors}=await openBrowser(t,ctx,true);
+    ui.setDefaultTimeout(12000);
+    await ui.goto(ctx.origin+path+'#print');
+    await by('[data-ed-bloodshot] > summary').tap();
+    await by('[data-watch] summary').tap();
+    await by('[data-ed-bloodshot] [name=sound]').selectOption('mix');
+    await by('[data-watch-first]').fill('16');
+    await by('[data-watch-render]').tap();
+    await ui.waitForFunction(()=>!document.querySelector('[data-watch-render]').disabled);
+    assert.match(await by('[data-watch-status]').innerText(),/Preview ready/);
+    await ui.waitForFunction(()=>document.querySelector('[data-watch-video]').readyState>=2);
+    await fit();
+    await by('[data-ed-bloodshot] [name=sound]').selectOption('separate');
+    assert.ok(await by('[data-watch-video]').isHidden());
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(await readdir(scratchRoot),[]);
   });

@@ -80,3 +80,13 @@
 .bs-round [data-br-options]:not([hidden]) {display:flex;gap:.75rem;align-items:center}
 .bs-round input[type=checkbox] {width:1.25rem;height:1.25rem;min-height:0;accent-color:var(--bs-cool);flex:none}
 .bs-round button {min-height:44px;white-space:normal}
+
+.bs-watch [hidden]{display:none}
+.bs-watch .bs-window{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;max-width:26rem}
+.bs-watch .bs-window label{margin:.3rem 0;display:grid;gap:.3rem;font-size:.9rem;min-width:0}
+.bs-watch .bs-window :is(input,select){width:100%;padding:.5rem;min-width:0;min-height:44px;margin:0;font-size:1rem}
+.bs-watch button{min-height:44px;margin:.35rem 0;white-space:normal}
+.bs-watch [data-watch-window]{font:500 .94rem/1.4 var(--mono);color:#95e4ca}
+.bs-watch video{display:block;max-height:48vh;width:100%;max-width:44rem;background:#080a0a}
+.bs-watch [data-watch-status]:empty{display:none}
+.bs-watch [data-watch-download]{display:inline-flex;align-items:center;min-height:44px}

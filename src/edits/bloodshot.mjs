@@ -1,5 +1,5 @@
 import {StudioError} from '../studio-fields.mjs';
-import {streamLibraryZip} from '../library-zip.mjs';
+import {deliver} from '../bloodshot/delivery.mjs';
 import {presenterBox} from './labels.mjs';
 import {lanes} from './exchange.mjs';
 import {captionRows} from './timeline.mjs';
@@ -52,10 +52,11 @@ export function recordingProject(saved,sound,include){
   const documents={'cut.json':JSON.stringify(project,null,2)+'\n',...captionFiles(captions),
     'Read me.md':guide({rate,frames},marks,{sound:tracks[2].length+tracks[3].length>0,captions,extra,recording:true})};
   const files=[...sources.values()].map(({path,version})=>({path,version}));
-  return {files,documents,filename:'gamebrain-recording-v'+saved.version+'-bloodshot.zip',timestamp:saved.saved};
+  return {project,files,documents,filename:'gamebrain-recording-v'+saved.version+'-bloodshot.zip',timestamp:saved.saved};
 }
 
-export async function downloadRecording(response,libraryFiles,edits,p,id,{stamp,sound,captions},check){
+export async function downloadRecording(response,libraryFiles,edits,p,id,fields,check,printer){
+  const {stamp,sound,captions}=fields;
   if(!libraryFiles)throw new StudioError('Open the Studio host with its Library.',409);
   if(captions!==undefined&&captions!=='include')throw new StudioError('Check the caption choice.');
   check();
@@ -65,10 +66,10 @@ export async function downloadRecording(response,libraryFiles,edits,p,id,{stamp,
     check();
     await libraryFiles.verify(version);
   }
-  return streamLibraryZip(response,libraryFiles,{...kit,recheck(){
+  return deliver(response,libraryFiles,kit,fields,()=>{
     check();
     const current=edits.ready(p,id,stamp);
     if(!current.output?.pinned||current.output.id!==saved.output.id)
       throw new StudioError('Reopen the saved recording and check the render.',409);
-  }});
+  },printer);
 }

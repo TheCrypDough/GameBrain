@@ -6,7 +6,7 @@ import { parseCue } from './store.mjs';
 import { changedRanges } from './timeline.mjs';
 
 export async function serveRecordingEdit([,projectId,words,id,action],tools){
-  const {store,libraryFiles,request,response,query,formData,redirect,page,render,recordingEditor,check}=tools;
+  const {store,libraryFiles,request,response,query,formData,redirect,page,render,recordingEditor,bloodshotPreview,check}=tools;
   const project=store.project(projectId),edits=store.library.edits;
   const base='/studio/projects/'+projectId+'/content/recordings';
   const json=(status,value)=>response.writeHead(status,{'Content-Type':'application/json'}).end(JSON.stringify(value));
@@ -26,9 +26,9 @@ export async function serveRecordingEdit([,projectId,words,id,action],tools){
     const shotCopy=id?edits.shots.origin(projectId,saved):null;
     const decisions=id?edits.decisions(projectId,id):[];
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
-      "; script-src 'self'; media-src 'self'; connect-src 'self'; font-src 'self'");
+      "; script-src 'self'; media-src 'self'"+(bloodshotPreview?" blob:":"")+"; connect-src 'self'; font-src 'self'");
     return page(response,render({project,pins,source,saved,previous,history,copies,decisions,cue,shotCopy,latest:edits.list(projectId),
-      canRender:!!recordingEditor,canLabel:!!recordingEditor?.canLabel,canListen:!!recordingEditor?.listen,canCheck:!!recordingEditor?.channels,canSpeak:!!recordingEditor?.transcribe,next:randomUUID()}));
+      canPreview:!!bloodshotPreview,canRender:!!recordingEditor,canLabel:!!recordingEditor?.canLabel,canListen:!!recordingEditor?.listen,canCheck:!!recordingEditor?.channels,canSpeak:!!recordingEditor?.transcribe,next:randomUUID()}));
   }
   if(request.method==='POST'){
     if(words){
@@ -89,8 +89,8 @@ export async function serveRecordingEdit([,projectId,words,id,action],tools){
       return redirect(response,base+'/'+id+(fields.cue?'#review-'+fields.id:'#preference'));
     }
     if(action==='bloodshot'){
-      const fields=await formData(request,256,['stamp','sound'],['captions']);
-      return downloadRecording(response,libraryFiles,edits,projectId,id,fields,check);
+      const fields=await formData(request,256,['stamp','sound'],['captions','first','until']);
+      return downloadRecording(response,libraryFiles,edits,projectId,id,fields,check,bloodshotPreview);
     }
     if(action==='package'||action==='cut'){
       const {stamp}=await formData(request,256,['stamp']);

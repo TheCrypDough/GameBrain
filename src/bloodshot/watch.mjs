@@ -1,0 +1,98 @@
+// The preview belongs to the saved version and track choice shown next to
+// it. No URL outlives a changed range, a different mix or the current tab.
+export function watchPreview(panel,{stop,playhead}){
+  if(!panel)return;
+  const form=panel.previousElementSibling;
+  const get=k=>panel.querySelector('[data-watch-'+k+']');
+  const first=get('first'),length=get('length'),video=get('video'),download=get('download');
+  const fps=Number(panel.dataset.fps),total=Number(panel.dataset.total);
+  let job,url;
+  function range(){
+    const start=first.valueAsNumber;
+    const end=Math.min(total,start+Number(length.value)*fps);
+    if(!Number.isInteger(start)||start<0||start>=total)return;
+    return {start,end};
+  }
+  function reset(){
+    job?.abort();
+    job=null;
+    video.pause();
+    if(url){
+      video.removeAttribute('src');
+      video.load();
+      URL.revokeObjectURL(url);
+      download.removeAttribute('href');
+      url=null;
+    }
+    get('player').hidden=true;
+    get('status').textContent='';
+    const window=range();
+    get('window').textContent=window?
+      'Frames '+window.start+'–'+(window.end-1)+' · '+((window.end-window.start)/fps).toFixed(2)+' s · '+fps+' fps':
+      'Choose a frame between 0 and '+(total-1)+'.';
+    get('render').disabled=!window;
+    get('cancel').hidden=true;
+  }
+  first.oninput=length.onchange=reset;
+  form.addEventListener('change',reset);
+  get('cancel').onclick=()=>{
+    reset();
+    get('status').textContent='Preview canceled.';
+    get('render').focus();
+  };
+  get('center').onclick=()=>{
+    const span=Number(length.value)*fps;
+    first.value=String(Math.max(0,Math.min(total-span,Math.floor(playhead()-span/2))));
+    reset();
+  };
+  get('render').onclick=async()=>{
+    const window=range();
+    if(job||!window)return;
+    if(form.querySelector('button').disabled){
+      get('status').textContent='Save your changes first.';
+      return;
+    }
+    stop();
+    reset();
+    const request=job=new AbortController();
+    get('status').textContent='Rendering on the Studio host…';
+    get('render').disabled=true;
+    get('cancel').hidden=false;
+    const body=new URLSearchParams(new FormData(form));
+    body.delete('captions');
+    body.set('first',String(window.start));
+    body.set('until',String(window.end));
+    try{
+      const response=await fetch(form.action,{method:'POST',headers:{Accept:'application/json'},
+        signal:request.signal,redirect:'error',body});
+      if(!response.ok){
+        const result=await response.json();
+        throw Error(result.error||'Check your sources and local renderer.');
+      }
+      if(response.headers.get('content-type')!=='video/mp4')throw Error('The preview is unavailable.');
+      const movie=await response.blob();
+      if(job!==request)return;
+      video.src=download.href=url=URL.createObjectURL(movie);
+      download.download='bloodshot-f'+window.start+'-f'+(window.end-1)+'.mp4';
+      get('player').hidden=false;
+      get('status').textContent='Preview ready. Check the join and sound.';
+      video.focus({preventScroll:true});
+      video.scrollIntoView({block:'nearest'});
+    }catch(error){
+      if(job===request)get('status').textContent=error.message;
+    }finally{
+      if(job===request){
+        job=null;
+        get('render').disabled=false;
+        get('cancel').hidden=true;
+      }
+    }
+  };
+  video.onerror=()=>{if(url)get('status').textContent='This browser cannot play the preview. Save the MP4 to review it.';};
+  video.onplay=stop;
+  panel.ontoggle=()=>{if(!panel.open)video.pause();};
+  document.addEventListener('play',event=>{if(event.target!==video)video.pause();},true);
+  window.addEventListener('pagehide',reset);
+  reset();
+  return reset;
+}
