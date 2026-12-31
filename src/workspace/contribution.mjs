@@ -14,6 +14,7 @@ import {questShapes,questForms} from '../quest/roles.mjs';
 import {partyShapes,partyForms} from '../quest/party-roles.mjs';
 import {moveForms,moveShapes} from '../landscape/move-roles.mjs';
 import {shotForms,shotShapes,validShotRole,leadingJoint} from '../bloodshot/shot-roles.mjs';
+import {guideLook} from '../look/guide-look.mjs';
 import {paletteForms,paletteShapes,ramps} from '../look/palette-roles.mjs';
 import {landForms,landShapes} from '../landscape/roles.mjs';
 import {voxelShapes,voxelForms} from '../voxel/roles.mjs';
@@ -648,8 +649,9 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(platform)packet.stage='Plan a playable 64 by 14 tile platform level at 60 Hz. Choose exact labels and decimal strings without units. The full jump covers run speed times twice time to peak divided by 60 on flat ground. Releasing early gives a shorter jump. Terrain and collision checks happen in the editor. Do not claim a playtest.';
   if(shape==='rivalSound')packet.stage='An optional cue at the first valid guard frame. Metal strike rings, Wood knock is hollow, Air snap is a brief rush of air. Players also see the words Guard now. An early guard spends the one attempt, so the cue stays silent. Propose a listening test. Never claim you heard the game.';
   else if(battle)packet.stage='Propose an original fantasy encounter in a three-lane game. Wait for the warning, dodge or guard, then counter after contact. Use exact listed labels. Frame counts are decimal strings without units. Keep explanatory text distinct.';
+  let study;
   if(palette){
-    packet.stage='Design a visual treatment for the same movie or game frame. Use exact setting labels. You have no image or measurements. Propose a check the creator can try and avoid claiming that a frame passes. The five colors run from shadow to highlight.';
+    study=guideLook(packet,shape,revision);
     if(['paintPalette','paintRamp','paintLight'].includes(shape))packet.ramps=ramps;
   }
   if(flyover)packet.stage='Plan one camera shot in a 512 metre landscape. Arrival is the start. Low stop, High stop and Far stop are three ordered route targets. The camera aims above one target. Direction is where the lens looks. Open view scores terrain, trees and sky. A wider lens has a smaller number. Movement and zoom are independent. Choose exact menu labels. You have no footage or measurements. Describe a check to try. Never claim to have watched or rendered it.';
@@ -737,6 +739,7 @@ ${shape==='lines'||shape==='insideExchange'?'Speak as the NPC for greeting, fall
       if(Object.hasOwn(format.properties,key))format.properties[key].description=hint;
     }
     route?.limit(format);
+    study?.constrain(format);
     if((relative||timingMode==='words'||shotBrief&&!/\p{N}/u.test(shared))&&!connected)for(const field of Object.values(format.properties))if(!field.enum)
       field.pattern=`^[^"\\\\0-9\\r\\n{}]{1,${field.maxLength}}$`;
     frame?.constrain(format,!connected);
@@ -754,6 +757,7 @@ ${shape==='lines'||shape==='insideExchange'?'Speak as the NPC for greeting, fall
       if(!sent||Object.keys(sent).length!==format.required.length||!format.required.every(key=>Object.hasOwn(sent,key)))throw invalid();
       const raw=poses&&slots.some(([id])=>id==='timing')?poses.read(sent):route?route.read(sent):sent;
       frame?.read(raw);
+      if(study&&!study.check(raw))throw invalid();
       if(focus==='compare'&&Object.hasOwn(raw,'pick'))raw.pick=namedOption(approved.fixed,raw.pick);
       if(focus==='review'&&typeof raw.handoff==='string'&&raw.handoff.trim().toLowerCase().startsWith(role.name.toLowerCase()))
         throw invalid();

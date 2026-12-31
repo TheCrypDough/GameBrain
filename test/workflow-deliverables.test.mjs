@@ -7117,6 +7117,47 @@ test('a creator compares a look crew, keeps exact artist credits and takes the g
     assert.deepEqual(errors,[]);
   });
 
+test('a lighting reference alone gives each artist an inspection choice without inventing the scene',
+  {timeout:360000},async t=>{
+  const {lightLine,colorLine}=await import('../src/look/reference-lines.mjs');
+  const {guideLook}=await import('../src/look/guide-look.mjs');
+  const {paletteForms}=await import('../src/look/palette-roles.mjs');
+  const colors=['#070819','#353147','#6b2b22','#745770','#c0806e'];
+  const light=lightLine({light:-10,warmth:5});
+  const ramp=colorLine({palette:colors,grade:{tint:0}});
+  const brief=light+'\n'+ramp;
+  for(const [shape,choices] of Object.entries(paletteForms)){
+    const packet={creatorBrief:brief},guard=guideLook(packet,shape);
+    assert.deepEqual(packet.reference,{trial:{light:-10,warmth:5},colors:{palette:colors,grade:{tint:0}}});
+    assert.equal(guideLook({creatorBrief:'Keep the red coat.\n'+brief},shape),undefined);
+    assert.equal(guideLook({creatorBrief:brief+' revised'},shape),undefined);
+    assert.equal(guideLook({creatorBrief:light,creatorCorrection:'Adjust the rim light.'},shape),undefined);
+    assert.equal(guideLook({creatorBrief:ramp},shape,true),undefined);
+    const free=choices.find(row=>!row[4]);
+    const properties=Object.fromEntries([free[0],'check','handoff'].map(key=>[key,{}]));
+    guard.constrain({properties});
+    for(const [key,field] of Object.entries(properties)){
+      assert.ok(field.enum.length>=2);
+      for(const phrase of field.enum){
+        assert.ok(guard.check({[key]:phrase}));
+        assert.ok(phrase.length<=(key==='check'?185:key==='handoff'?165:free[2]));
+      }
+      assert.equal(guard.check({[key]:'An invented suit of armor fills the frame.'}),false);
+    }
+  }
+  const live=!!process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
+  const passes=suggestedPasses(suggestConnections(workflows.get('lookdev')));
+  const {results,packets}=await exercise(t,{key:'lookdev',ordered:true,limit:5,passes,brief,live});
+  assert.equal(results.length,6);
+  assert.equal(results[1].contribution.fields.world,'Your own world');
+  for(const row of results.slice(1)){
+    const {fields,shape}=row.contribution;
+    const guard=guideLook({creatorBrief:brief},shape);
+    assert.ok(guard.check(fields));
+  }
+  if(!live)for(const packet of packets.slice(-5))assert.equal(packet.creatorBrief,brief);
+});
+
 test('a visual direction crew hands palette and lighting choices between independent artists',async t=>{
   const passes=suggestedPasses(suggestConnections(workflows.get('lookdev')));
   const locks=[['styling-specialist','primary','Anime'],['color-direction-specialist','ramp','Garden shade']];
