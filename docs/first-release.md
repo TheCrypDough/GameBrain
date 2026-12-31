@@ -2497,6 +2497,14 @@ The area previews show the same location in both images. The chips show mean col
 
 Choose a specialist such as **Colorist** or **Continuity Editor**. **Review the question** brings the two shot positions, area and rounded readings to a draft in a new tab. The pictures and filenames stay behind. These numbers describe a comparison on the selected cut clock. No review note is moved or assigned to another revision. You can edit the draft before asking the specialist.
 
+##### Adjust the light on B
+
+Choose an area that shows the same surface in both shots and open **Adjust B**. Try **Match light here** for a starting point. This uses the brightness ratio of the selected area, even if the subject has moved. It avoids extremes and limits the adjustment to half a stop in display RGB. Tune **Light** and **Warmth** by eye. Check the sky, a shadow and a second fixed surface before keeping the result. A clipping warning means at least one channel has newly reached 0 or 255 in a visible share of the picture.
+
+The right picture and B sample show the trial. The new brightness is a local estimate. **Original B** switches back and forth. Closing the controls shows the original. **Reset** clears the settings, as does comparing a new pair. **Change map** returns to the original pair and the specialist draft always quotes its original readings.
+
+**Save .cube** downloads a 33-point RGB color table for the active trial. Apply it to the intended shot in a compatible editor using display RGB. It uses Look Studio's transform. The saved cut, its other uses of that take, media and editable project package stay unchanged.
+
 ##### Inspect picture and sound
 
 With the preview renderer enabled, open **Ask about this frame** and choose **Inspect picture and sound**. A local one-second render uses the saved edit and the Bloodshot mix you selected. At either end of a short movie, the window shifts or shortens to fit. Captions and Studio-only overlays stay separate. Enlarge any picture, listen to the clip or save a PNG of up to five consecutive frames on the project clock. Changing the mix or choosing **Use current frame** clears the result.

@@ -48,6 +48,28 @@ export function picturePanel(base,frames,rate,timeline,e){
           <div class="bp-chips">${detail('a')}${detail('b')}</div>
           <p data-pair-now role="status"></p>
           <p data-pair-rest></p>
+          <details class="bp-adjust" data-pair-adjust>
+            <summary data-pair-subject>Adjust B</summary>
+            <p data-pair-advice></p>
+            <div class="bp-actions">
+              <button class="quiet" type="button" data-pair-match>Match light here</button>
+              <button class="quiet" type="button" data-pair-original aria-pressed="false">Original B</button>
+            </div>
+            <p data-pair-limit></p>
+            <label>Light <output data-pair-level></output>
+              <input type="range" min="-25" max="25" step="1" value="0" data-pair-light>
+            </label>
+            <label>Warmth <output data-pair-heat></output>
+              <input type="range" min="-20" max="20" step="1" value="0" data-pair-warmth>
+            </label>
+            <p data-pair-caution role="status"></p>
+            <div class="bp-actions">
+              <button class="quiet" type="button" data-pair-neutral>Reset</button>
+              <button class="action" type="button" data-pair-lut>Save .cube</button>
+            </div>
+            <p>Save a color preset for your editor. Closing this panel shows the original. A new comparison clears the trial.</p>
+          </details>
+          <p data-pair-active></p>
           <label>Ask a specialist<select data-pair-role>
             ${['colorist','continuity-editor','lighting-artist','cinematographer','editor','look-development-artist'].map(id=>
               `<option value="${id}">${e(findSpecialist(id).name)}</option>`).join('')}
