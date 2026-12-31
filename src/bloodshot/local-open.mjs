@@ -52,20 +52,52 @@ export async function readParts(file,signal,limits,maximum=161){
   return results;
 }
 
-export async function checkMovie(blob,info){
-  const {Input,MP4,BlobSource}=await import('../look/mediabunny.min.mjs');
+// Metadata is bounded by the short title editor, even for a malformed
+// file. Samples come in decode order, so B frames can arrive out of order.
+async function titleClock(video,EncodedPacketSink,signal){
+  const stamps=[];
+  for await(const packet of new EncodedPacketSink(video).packets(undefined,undefined,{metadataOnly:true})){
+    signal.throwIfAborted();
+    check(stamps.length<1800);
+    stamps.push(packet.timestamp);
+  }
+  const frames=stamps.length;
+  const duration=await video.computeDuration();
+  const fps=Math.round(frames/duration);
+  check(frames&&[24,25,30,48,50,60].includes(fps)&&frames<=fps*30);
+  // A short 29.97 clip can come within a millisecond of 30 fps. Allow
+  // only rounding to the track's own clock and to microseconds.
+  const tolerance=Math.min(.049/fps,.999/await video.getTimeResolution()+1e-6);
+  check(Math.abs(duration-frames/fps)<=tolerance);
+  stamps.sort((a,b)=>a-b);
+  check(stamps.every((t,i)=>Math.abs(t-i/fps)<=tolerance));
+  return {frames,fps};
+}
+
+export async function checkMovie(blob,info,signal){
+  const {Input,MP4,BlobSource,EncodedPacketSink}=await import('../look/mediabunny.min.mjs');
   const input=new Input({source:new BlobSource(blob),formats:[MP4]});
   try{
     const tracks=await input.getTracks();
     const video=await input.getPrimaryVideoTrack(),audio=await input.getPrimaryAudioTrack();
     check(video&&tracks.length===(audio?2:1)&&await video.getCodec()==='avc'&&(!audio||await audio.getCodec()==='aac'));
-    if(info.sound!==undefined)check(!!audio===info.sound);
+    if(info?.sound!==undefined)check(!!audio===info.sound);
     const width=await video.getDisplayWidth(),height=await video.getDisplayHeight();
     const codedW=await video.getCodedWidth(),codedH=await video.getCodedHeight();
     check(int(codedW,2,4096)&&int(codedH,2,4096)&&codedW*codedH<=4096*2160);
-    if(info.format?.startsWith('gamebrain-titles/'))check(codedW===width&&codedH===height&&await video.getRotation()===0);
+    check(Math.abs(await video.getFirstTimestamp())<.002);
+    if(!info||info.format?.startsWith('gamebrain-titles/'))check(codedW===width&&codedH===height&&await video.getRotation()===0);
+    if(!info){
+      check(width>=64&&height>=64&&!(width%2||height%2));
+      const clock=await titleClock(video,EncodedPacketSink,signal);
+      if(audio){
+        const start=await audio.getFirstTimestamp(),end=await audio.computeDuration();
+        check(int(await audio.getNumberOfChannels(),1,8)&&start>=-.1&&end>Math.max(0,start)&&end<=clock.frames/clock.fps+.1);
+      }
+      return clock;
+    }
     check(info.width?width===info.width&&height===info.height:int(width,2,1280)&&int(height,2,1280));
-    check(Math.abs(await video.getFirstTimestamp())<.002&&Math.abs(await video.computeDuration()-info.frames/info.fps)<.002&&
+    check(Math.abs(await video.computeDuration()-info.frames/info.fps)<.002&&
       (await video.computePacketStats()).packetCount===info.frames);
   }finally{input.dispose();}
 }

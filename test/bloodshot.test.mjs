@@ -2807,7 +2807,8 @@ test('captioned Library shots keep the full Studio clock and reject a different 
   for(const fps of [24,25,30,48,50,60]){
     const path=join(dir,'titles-'+fps+'.mp4');
     const count=fps===60?1800:fps*7;
-    await run('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','color=size=160x90:color=blue:rate='+fps,
+    const partial=fps===24?['-f','lavfi','-i','anullsrc=sample_rate=48000:cl=stereo:d=2','-c:a','aac']:[];
+    await run('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','color=size=160x90:color=blue:rate='+fps,...partial,
       '-frames:v',String(count),'-c:v','libx264','-threads','2',path]);
     const bytes=await readFile(path);
     const clock=fps+'/'+count+'/'+(count-1);

@@ -13,6 +13,15 @@ const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&
   Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 function check(ok){if(!ok)throw new TypeError('Invalid title project');}
 
+export async function readMovie(file,signal){
+  check(file.size>0&&file.size<=limits.get('clean.mp4'));
+  // Strip the filename and type supplied by the device. The editable ZIP
+  // retains the original bytes, including any embedded camera metadata.
+  const clip=file.slice(0,file.size,'video/mp4');
+  const {frames,fps}=await checkMovie(clip,null,signal);
+  return {clip,start:0,end:frames,fps,cards:[],mark:0};
+}
+
 // Treat all supplied exports as inert. Only the clean preview, timing
 // and validated plain text enter the next edit. Rebuild everything else.
 export async function readTitles(file,signal){
