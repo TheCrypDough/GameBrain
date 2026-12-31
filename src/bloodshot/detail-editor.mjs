@@ -52,6 +52,7 @@ export function followEditor(panel,form){
     get('keep').removeAttribute('aria-busy');
     get('saved').hidden=true;
     get('link').removeAttribute('href');
+    get('film').removeAttribute('href');
     get('hint').textContent=hint;
     get('keep').textContent='Save in Studio';
     pending?.abort();
@@ -184,6 +185,7 @@ export function followEditor(panel,form){
       button.textContent='Save a new version';
       get('hint').textContent='New versions reuse the saved clip and keep earlier work available.';
       get('link').href=saved;
+      get('film').href=saved.replace(/\/details\/([a-f0-9-]+)$/u,'/scenes?detail=$1');
       get('link').textContent='Open v'+result.version+' and its history';
       get('saved').hidden=false;
       notice.textContent='Saved in Studio · v'+result.version+(stamp===changes?'':' · Your newer edits are still on this page.');
@@ -241,5 +243,12 @@ export function followEditor(panel,form){
     quiet();
     return playDetail(root,detailMovie(render,path.points(),copy),url);
   }
-  return {reset,start,quiet,resume,tryWords};
+  function fromClip(data,request){
+    reset();
+    fields=request;
+    box.open=true;
+    setup(data);
+    get('reselect').hidden=true;
+  }
+  return {reset,start,quiet,resume,tryWords,fromClip};
 }

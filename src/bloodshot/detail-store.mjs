@@ -130,7 +130,7 @@ export function playableDetails(db,write,project,saveVersion,pinVersion,version)
         const current=signature();
         if(current)return [replay(current)];
         const {versionId}=saveVersion(null,{title:'Playable · '+data.title,label:'f'+track.first+'–'+(track.first+track.frames-1)+' · '+track.fps+' fps',
-          tool:'GameBrain · Bloodshot',rights:'Private playable excerpt. Check the original picture and sound rights before sharing.'},item);
+          tool:origin.kind==='library'&&origin.method==='hold'?'GameBrain · Fixed detail':'GameBrain · Bloodshot',rights:'Private playable excerpt. Check the original picture and sound rights before sharing.'},item);
         pinVersion(p,versionId);
         const detail=randomUUID();
         db.prepare('INSERT INTO playable_detail VALUES (?,?,?,?,?,?)')

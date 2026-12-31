@@ -508,6 +508,17 @@
     ['Try a Bloodshot study','Open the exercise. Test the advice on your own picture. Prepare a question to add your observation and review the destination before sending.','[data-study] > summary'],
     ['Change perspective','Open the next specialist in a new tab with the same frame numbers. Each person brings a different check. Your question and their answer stay here.','[data-study-next]']
   ]);
+  if (find('[data-start-detail]')) add('Turn a video into a choice', [
+    ['Choose a clue','Pin a video in the Library. Start with one shot where you can see the point of the choice. What changes if someone misses it?','[data-start-detail]']
+  ]);
+  if (find('[data-clip-start]')) add('Make a playable shot', [
+    ['Find your moment','Pick the exact take you want. Move the playhead until the clue is clear.','[data-qs-source]'],
+    ['Place the ring','Tap the picture or use the arrows. A clear edge is easier to track than a flat patch of sky.','[data-qs-aim]'],
+    ['Decide how it moves','Hold here starts with a stationary ring. You can pin a path by hand later. With Bloodshot enabled, try following the patch automatically.','[data-qs-method]'],
+    ['Set the pace','Keep enough time to notice the detail and act. Choose whether to keep the sound. Check that the excerpt stays in one shot.','[data-qs-window]'],
+    ['Look for drift','Prepare the shot, then scrub the path. Pause and tap where the ring belongs to correct one frame.','[data-qs-run], [data-dt-frame]'],
+    ['Give the choice a consequence','Write both outcomes and try catching the ring. Play again and let it pass. After saving you can film both endings.','[data-dt-prompt]']
+  ]);
   if (find('[data-detail-load]')) add('Revisit a playable detail', [
     ['Try different consequences','Open Writing room. Ask for a playtest check, or include the three saved lines for alternate endings. Try a reply on your path before you borrow a line. The choice is yours.','[data-line-team] > summary'],
     ['Watch the path','Check the target at slow points and quick changes in direction. Reset frame returns to the original estimate at that moment.','[data-dt] > summary'],

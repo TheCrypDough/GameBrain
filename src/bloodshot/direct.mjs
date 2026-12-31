@@ -1,0 +1,138 @@
+import {createHash} from 'node:crypto';
+import {mkdir,mkdtemp,rm,statfs,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {inspectMedia} from '../inspect-media.mjs';
+import {regularFile} from '../studio-files.mjs';
+import {StudioError} from '../studio-fields.mjs';
+import {createBloodshotPreview,runPreviewCommand} from './preview.mjs';
+import {previewHost} from './host.mjs';
+import {followDetail,readMotion} from './follow.mjs';
+import {trackBox,clipRange} from './follow-window.mjs';
+
+const MiB=1024*1024;
+const invalid=()=>new StudioError('Pick a moment and a place in a pinned video.');
+const failed=()=>new StudioError('Could not make this excerpt. Check the video, FFmpeg and ffprobe, or try a shorter range.',409);
+const stale=()=>new StudioError('This video is no longer pinned. Reopen the project and choose a pinned version.',409);
+const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+function selection(fields,enabled){
+  const {source,frame,rate,length,area,sound,method}=fields;
+  if(!/^[a-f0-9-]{36}$/u.test(source)||!/^(0|[1-9]\d{0,7})$/u.test(frame)||!['24','30'].includes(rate)||
+    !['1','2','3','4','5','6'].includes(length)||!['silent','source'].includes(sound)||
+    !['hold','follow'].includes(method))throw invalid();
+  if(method==='follow'&&!enabled)throw new StudioError('Use Hold here or configure Bloodshot on the Studio host.',409);
+  const box=/^(0|[1-9]\d{0,2}|1000),(0|[1-9]\d{0,2}|1000),(12|20|32|48|64)$/u.exec(area);
+  if(!box)throw invalid();
+  const [x,y,size]=box.slice(1).map(Number);
+  return {id:source,mark:Number(frame),fps:Number(rate),seconds:Number(length),sound,method,x,y,size};
+}
+
+
+async function excerpt(dir,input,range,sound,ffmpeg,signal){
+  const {fps,frames,first}=range;
+  const scale="scale=w='max(2,2*trunc(min(min(1280,iw*sar),1280*dar)/2))':h='max(2,2*trunc(min(min(1280,ih),1280/dar)/2))',setsar=1";
+  const file=join(dir,'review.mp4');
+  const audio=sound?['-map','0:a:0','-af','aresample=async=1:first_pts=0,apad','-c:a','aac','-ar','48000','-ac','2']:['-an'];
+  const args=['-nostdin','-v','error','-xerror','-n','-filter_threads','1','-protocol_whitelist','file',
+    '-format_whitelist',input.endsWith('.mp4')?'mov':'webm,matroska','-threads','2',
+    '-ss',String(first/fps),'-i',input,'-map','0:v:0',...audio,'-sn','-dn','-map_metadata','-1','-map_chapters','-1',
+    '-vf','fps='+fps+','+scale,'-c:v','libx264','-preset','veryfast','-threads','2','-pix_fmt','yuv420p',
+    '-crf','18','-t',String(frames/fps),'-fs',String(24*MiB),'-movflags','+faststart',file];
+  try{
+    await runPreviewCommand({executable:ffmpeg},dir,args,signal,60000);
+    const {streams}=await inspectMedia(file,{formatWhitelist:'mov'});
+    const [v,a]=streams;
+    const [n,d]=(v?.frameRate??'').split('/').map(Number);
+    if(streams.length!==(sound?2:1)||v?.type!=='video'||v.codec!=='h264'||v.frameCount!==frames||n/d!==fps||
+      v.width<2||v.height<2||v.width>1280||v.height>1280||(sound&&a?.codec!=='aac'))throw failed();
+    return {file,width:v.width,height:v.height};
+  }catch{throw failed();}
+}
+
+async function derive(dir,version,report,spec,options,host,current,signal){
+  const pictures=report.streams.filter(t=>t.type==='video');
+  const [picture]=pictures;
+  if(pictures.length!==1||picture.width<16||picture.height<16||picture.width*picture.height>4096*2160||
+    (picture.rotation??0)%90!==0)throw failed();
+  const range=clipRange(picture.durationSeconds??report.durationSeconds,spec.mark,spec.fps,spec.seconds);
+  if(!range)throw invalid();
+  const input=version.preview==='video/mp4'?'source.mp4':'source.webm';
+  await writeFile(join(dir,input),options.libraryFiles.archiveChunks(version),{flag:'wx',mode:0o600,signal});
+  current();
+  const sound=spec.sound==='source'&&report.streams.some(t=>t.type==='audio');
+  const ffmpeg=options.ffmpeg??process.env.GAMEBRAIN_FFMPEG??'ffmpeg';
+  const {file,width,height}=await excerpt(dir,input,range,sound,ffmpeg,signal);
+  current();
+  const {handle,info}=await regularFile(file);
+  try{
+    if(info.size<=0||info.size>=24*MiB)throw failed();
+    const size=[width,height],receipt={bytes:info.size};
+    const {x,y}=spec;
+    range.roi=trackBox(width,height,x,y,spec.size);
+    if(spec.method==='hold'){
+      const point={x:Math.min(width-1,Math.round(x*width/1000)),y:Math.min(height-1,Math.round(y*height/1000)),fixed:true};
+      return await readMotion(range,size,Array(range.frames).fill(point),handle,receipt);
+    }
+    if(await runPreviewCommand(host,dir,['--version'],signal,10000)!=='bloodshot 0.1.1')throw failed();
+    const command=async args=>{
+      current();
+      return JSON.parse(await runPreviewCommand(host,dir,args,signal,30000));
+    };
+    return await followDetail({command,project:{size},range,handle,receipt});
+  }finally{await handle.close();}
+}
+
+export function motionTools(options){
+  const {libraryFiles,scratchRoot,executable,distro,user}=options;
+  const host=previewHost(executable,distro,user);
+  const preview=createBloodshotPreview(options);
+  let active=false;
+  // Playback and tracking draw on the same workstation and scratch budget.
+  function exclusive(fn){
+    return async(...args)=>{
+      if(active)throw new StudioError('A clip is already being prepared. Try again in a moment.',409);
+      active=true;
+      try{return await fn(...args);}finally{active=false;}
+    };
+  }
+  async function prepare({store,p,response,fields,check}){
+    const spec=selection(fields,!!host);
+    const {library}=store;
+    const base=library.videoSource(p,spec.id);
+    const version=library.version(base.asset_id,spec.id);
+    if(version.size>2048*MiB)throw new StudioError('Choose a pinned video of at most 2 GiB.',409);
+    const controller=new AbortController();
+    const stop=()=>controller.abort();
+    const current=()=>{
+      check();
+      if(controller.signal.aborted||response.destroyed||library.videoSource(p,spec.id).sha256!==version.sha256)throw stale();
+    };
+    let dir;
+    response.once('close',stop);
+    try{
+      current();
+      const report=await libraryFiles.checkFootage(version,0,true);
+      current();
+      await mkdir(scratchRoot,{recursive:true,mode:0o700});
+      const {bsize,bavail}=await statfs(scratchRoot);
+      if(bsize*bavail<version.size+512*MiB)throw new StudioError('Make room for this video and 512 MiB of working space.',409);
+      dir=await mkdtemp(join(scratchRoot,'bloodshot-'));
+      const data=await derive(dir,version,report,spec,options,host,current,controller.signal);
+      current();
+      // Two pinned takes can have identical frames. Keep the creator's chosen
+      // source, timing, sound and placement attached to that particular preview.
+      data.proof=hash([version.sha256,spec,data.proof]);
+      if(fields.keep===undefined)return data;
+      const origin={kind:'library',id:spec.id,sound:spec.sound,method:spec.method,stamp:hash([version.sha256,spec])};
+      const saved=await library.playable.start(libraryFiles,p,origin,data,fields.keep,current);
+      current();
+      return {...saved,link:'/studio/projects/'+p+'/content/details/'+saved.id};
+    }catch(error){
+      if(!response.destroyed)throw error instanceof StudioError?error:failed();
+    }finally{
+      response.off('close',stop);
+      if(dir)await rm(dir,{recursive:true,force:true,maxRetries:3});
+    }
+  }
+  return {bloodshotPreview:preview&&exclusive(preview),playableClip:exclusive(prepare)};
+}

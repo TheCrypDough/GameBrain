@@ -33,7 +33,7 @@ export function framePicker(picker,sample){
   const select=picker.querySelector('select');
   const link=picker.querySelector('[data-study-link]');
   const position=picker.querySelector('[data-study-position]');
-  let fragment;
+  let fragment,markedOnOpen=false;
   const inspector=inspection(picker,show);
   function show(){
     const choice=select.selectedOptions[0];
@@ -42,6 +42,7 @@ export function framePicker(picker,sample){
     if(fragment)link.href=link.dataset.team+choice.value+fragment+(inspector?.suffix()??'');
   }
   function take(){
+    markedOnOpen=picker.open;
     const values=sample();
     fragment='#bloodshot-'+values.join('-');
     const description=studyFrame(fragment);
@@ -57,7 +58,12 @@ export function framePicker(picker,sample){
     show();
   }
   picker.hidden=false;
-  picker.addEventListener('toggle',()=>{if(picker.open&&!inspector?.active())take();});
+  // A choice can capture the frame before the asynchronous open event.
+  // Keep that mark even if the playhead has already moved.
+  picker.addEventListener('toggle',()=>{
+    if(!picker.open)markedOnOpen=false;
+    else if(!markedOnOpen&&!inspector?.active())take();
+  });
   picker.querySelector('[data-study-take]').onclick=take;
   select.onchange=()=>fragment?show():take();
   if(picker.open)take();
