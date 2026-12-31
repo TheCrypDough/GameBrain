@@ -2435,6 +2435,12 @@ On December 6, 2026, Windows Chrome at 390 CSS pixels uploaded a distinct PNG, d
 
 ### Content Studio cuts
 
+Choose **Assemble clips** in **Content Studio** to work directly with pinned MP4 or WebM footage. Open the clip, pause on a moment and use **Start here** or **End here**. Or type times in seconds. The default selection takes up to three seconds. **Play trim** checks the sound and picture together. Use **Whole clip** for the full picture up to the first hour of the source.
+
+Add shots in order, including different parts of the same take. Choose **Edit** to refine a trim. **Update shot** keeps it in the same position. **Watch sequence** shows a silent picture pass before saving. Undo restores a removed shot or the previous order. These draft changes stay on this page. Save before leaving.
+
+Give the cut a title and choose the output shape. **Create cut** checks the pinned versions and their lengths with local ffprobe. The cut can contain 32 shots, 20 minutes and 512 MiB of distinct sources. Trim each shot to at least 100 milliseconds. A second use of a source counts once toward the size limit. The saved cut opens in Content Studio. You can still create an empty cut and add clips later.
+
 Open **Content Studio** in a project. Choose a cut title for a silent picture pass, or **Open** to change the edit. The picture pass plays the original trims without effects, captions or the final crop. It starts on the newest cut with pinned footage. Tap a shot number or drag to a moment. A missing shot needs its original version pinned again in the Library.
 
 **Edit in Bloodshot** opens on that placement, even if another shot uses the same file. With local preview enabled, **Balance the sound**, **Compare light and color** and **Make a playable choice** take you to the corresponding controls. Check the two frames or render the proposed three-second excerpt. The position follows the cut’s frame rate. A changed timeline asks you to choose again.

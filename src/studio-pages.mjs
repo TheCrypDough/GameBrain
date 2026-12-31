@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import {assemblyPage} from './assembly/page.mjs';
 import {studioShelf} from './content-shelf-page.mjs';
 import {poseDesk} from './bloodshot/pose-page.mjs';
 import { finishedCrew } from './crew-clarification.mjs';
@@ -5282,6 +5283,10 @@ export function projectPage({ project, idea, productionOrigin, productionPlan, w
 const cutPath = (projectId, cutId) => `${projectPath(projectId)}/content/cuts/${encodeURIComponent(cutId)}`;
 const storyboardPath = (projectId, id, version) => `${projectPath(projectId)}/content/storyboards${id ? `/${e(id)}` : ''}${version ? `/${e(version)}` : ''}`;
 const clipSeconds = milliseconds => milliseconds / 1000;
+
+export function roughCutPage(project,model){
+  return layout('Make a rough cut',assemblyPage(projectPath(project.id),model,e,options(cutFormats)),'studio');
+}
 
 export function contentPage(project,shelf,access) {
   const path=projectPath(project.id);

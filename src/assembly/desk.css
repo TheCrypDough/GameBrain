@@ -1,0 +1,36 @@
+.as-desk{border:0;margin:0;padding:1rem 0;min-width:0}
+.as-desk>legend{padding:0;color:var(--cs-note);font-weight:570}
+.as-grid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(20rem,1fr);align-items:start;gap:clamp(1.25rem,3vw,2.55rem)}
+.as-grid :is(video,select,input){width:100%;display:block}
+.as-grid video{background:#090b0a;aspect-ratio:16/9;max-height:48vh;border-radius:.5rem;margin:1rem 0 .5rem;object-fit:contain}
+.as-grid label{display:grid;gap:.35rem;overflow-wrap:anywhere;margin:0;font-size:1rem}
+.as-grid select,.as-grid input{font-size:1rem}
+.as-grid .as-clock,.as-heading{display:flex;flex-wrap:wrap;gap:.6rem;align-items:baseline;justify-content:space-between}
+.as-heading output,.as-clock output{font:500 .95rem/1.5 var(--mono);color:var(--cs-note)}
+.as-clock span{font:500 .9rem/1.5 var(--mono)}
+.as-marks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem 1rem;margin:1rem 0}
+.as-grid .cs-actions{padding-top:.25rem;gap:.55rem}
+.as-grid button:disabled,.as-desk:disabled button{opacity:.58;cursor:default}
+.as-grid button{min-width:44px}
+.as-grid [data-as-back]{margin-bottom:.45rem}
+.as-grid .cs-strip{margin-bottom:.5rem}
+.as-edit ol{list-style:none;display:grid;margin:0 0 1rem;padding:0;max-height:49vh;overflow:auto}
+.as-edit li{border-bottom:1px solid var(--rule);padding:.8rem 0}
+.as-edit li[aria-current]{border-left:3px solid var(--cs-note);padding-left:.7rem;background:var(--cs-wash)}
+.as-edit li strong{display:block;overflow-wrap:anywhere}
+.as-edit li span{font:.9rem/1.65 var(--mono);color:var(--muted)}
+.as-edit li>div{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;margin-top:.4rem}
+.as-edit li button{padding:.4rem .6rem}
+.as-edit li button:focus-visible{outline-offset:-3px}
+.as-edit li button:last-child{margin-left:auto}
+.as-save{display:grid;gap:.8rem;padding-top:1.3rem;border-top:1px solid var(--rule);margin-top:1.3rem}
+.as-save p{font-size:.9rem}
+.cs-home [data-as-status]:not(:empty){padding:.8rem .95rem;background:#1d2c25;border-radius:.4rem;position:sticky;bottom:.5rem;color:#caffec;margin-right:6.2rem}
+.cs-home [data-as-tip]{color:#f8d498;margin-top:.9rem}
+.cs-home .as-marks input[aria-invalid=true]{border-color:#fcac94}
+@media(max-width:840px){
+  .as-grid{grid-template-columns:minmax(0,1fr)}
+  .as-edit li button:last-child{margin-left:0}
+  .as-edit ol{max-height:54vh}
+  .cs-home [data-as-status]:not(:empty){margin-right:3.5rem}
+}

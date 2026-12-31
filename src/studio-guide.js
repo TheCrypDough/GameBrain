@@ -506,12 +506,18 @@
     ['Follow a clue', 'Open Who knows what? Name the decision. Choose when a character and the audience learn the fact. Look for intentional surprises and clues the player could miss after Skip.', '[data-kn-desk] summary'],
     ['Test a reveal', 'Choose what needs to happen first. Move the reveal earlier and check what the audience can know.', '[data-ol-needs]'],
     ['Keep both paths', 'Save this order. From a saved outline, save an alternative and compare the two. This leaves all chapter approvals where they are.', '.ol-save button']]);
+  if (find('[data-as-room]')) add('Make a rough cut', [
+    ['Find a take','Choose a pinned video. Play it, pause where the action begins and use Start here. End here sets the first moment you want to leave out.','[data-as-file]'],
+    ['Check the trim','Use Play trim to check the original sound. Add shot puts this piece at the end of your sequence. You can reuse a video with different times.','[data-as-add]'],
+    ['See the order','Use the arrows beside a shot to change its place. Choose Edit, then Update shot or Cancel edit before watching the sequence.','[data-as-order]'],
+    ['Keep your cut','Check the silent picture pass. Name your cut and choose a frame format before leaving the page. The source videos stay intact.','[data-as-title]']
+  ]);
   if (find('[data-cs-home]')) add('Find your next shot', [
     ...(find('[data-cs-screen]')?[
       ['Watch the picture','Play the source trims silently or jump to a shot number. Use the slider to choose a moment. Open cut to change the actual edit.','[data-cs-seek]'],
       ...(find('[data-cs-job]')?[['Hear it or make it playable','Balance the sound and Make a playable choice take the selected moment into Bloodshot. Check the range, then render a short preview.','[data-cs-job="sound"]']]:[])
     ]:[]),
-    ['Start a cut','Name the cut and choose a frame format. You can add MP4 or WebM footage pinned in the Library.','#new-cut input'],
+    ['Start a cut','If Assemble clips is available, use it to trim and arrange pinned videos. For an empty cut, name the cut and choose a frame format. You can add MP4 or WebM footage pinned in the Library.','#new-cut input'],
     ['Find a specialist','Search for a tool or department. Open the team link to review the lead, their specialists and the handoffs before starting work.','[data-cs-filter]']
   ]);
   if (find('[data-bs-open]')) add('Edit outside Studio', [
