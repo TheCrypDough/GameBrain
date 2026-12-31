@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
+import {references} from './reference-lines.mjs';
 import {paletteContract,flatLook} from './palette-roles.mjs';
 import {proposals,validSelection,verifyChoices} from '../figure/proposals.mjs';
 import {menuHints} from '../workspace/menu-hints.mjs';
@@ -58,7 +59,8 @@ export function projectLooks(db,write,project,workflows){
     check(plan.key==='lookdev','Choose a Build a project look workflow.');
     const {threads}=workflows.details(p,id);
     const runs=proposals(threads,paletteContract,menuHints(plan.brief,choiceFields(plan)));
-    return {id,runs};
+    const {readings}=references(plan.brief);
+    return {id,runs,...(readings&&{readings})};
   }
   function assignment(p,source,offer,look){
     fields(offer,['workflow','sources']);

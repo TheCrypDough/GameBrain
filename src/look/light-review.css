@@ -43,3 +43,18 @@ body:has(.lk-scope[open]){overflow:hidden}
   .lk-scope .proof-actions button,.lk-scope .proof-wipe button{font-size:.88rem;padding:.44rem .54rem}
   .lk-scope .proof-readings{max-width:30rem}
 }
+
+.lk-scope .proof-trial{border-top:1px solid var(--lk-line);margin-top:.72rem;padding-top:.7rem}
+.lk-scope .proof-faders{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.lk-scope .proof-faders label,.lk-scope .proof-faders input{margin:0}
+.lk-scope .proof-faders input{height:40px;min-height:40px;cursor:ew-resize}
+.lk-scope .proof-faders output{float:right;color:var(--lk-light);font:500 .94rem var(--mono)}
+.lk-scope .proof-trial .proof-actions{margin:.2rem 0 .42rem}
+.lk-scope [data-proof-status]:empty{display:none}
+.lk-scope .proof-reference{display:flex;align-items:center;gap:.4rem 1.2rem;flex-wrap:wrap;margin-bottom:.65rem;border-bottom:1px solid var(--lk-line)}
+.lk-scope .proof-reference label{margin:0;display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.lk-scope .proof-reference select{max-width:14rem;width:auto}
+.lk-scope .proof-reference p{flex:1 1 22rem}
+.lk-scope [data-proof-status]{color:var(--lk-light)}
+.lk-scope .proof-actions .lk-use{line-height:1.15}
+.lk-scope .proof-actions button:disabled{opacity:.55;cursor:default}

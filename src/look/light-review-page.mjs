@@ -5,6 +5,11 @@ export function lightReview(){
       <button type="button" data-proof-close>Back to color</button>
     </div>
     <p data-proof-task hidden></p>
+    <div class="proof-reference" data-proof-reference hidden>
+      <label>Team reading <select data-proof-area></select></label>
+      <button type="button" data-proof-locate>Show area</button>
+      <p data-proof-prior></p>
+    </div>
     <div class="proof-layout">
       <div>
         <div class="proof-actions" role="group" aria-label="Ways to compare">
@@ -24,6 +29,22 @@ export function lightReview(){
           <button type="button" data-proof-after>Adjusted</button>
         </div>
         <p data-proof-key></p>
+        <div class="proof-trial">
+          <div class="proof-faders">
+            <label>Exposure <output data-proof-lamp></output>
+              <input type="range" data-proof-light min="-50" max="50" value="0" step="1">
+            </label>
+            <label>Warmth <output data-proof-heat></output>
+              <input type="range" data-proof-warmth min="-60" max="60" value="0" step="1">
+            </label>
+          </div>
+          <div class="proof-actions">
+            <button type="button" data-proof-fix>Reduce clipping</button>
+            <button type="button" data-proof-reset>Reset</button>
+            <button type="button" data-proof-keep class="lk-use">Keep in draft</button>
+          </div>
+          <p data-proof-status role="status"></p>
+        </div>
       </div>
       <div class="proof-readings">
         <div class="proof-actions">

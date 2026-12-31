@@ -31,7 +31,7 @@ function askArtists(path,e,id){
 
 function artTeam(path,crew,from,e){
   const offers=crew?.runs.flatMap(run=>run.people.flatMap(p=>p.settings))??[];
-  const context={workflow:crew?.id,offers,from};
+  const context={workflow:crew?.id,offers,from,readings:crew?.readings};
   const inspection=person=>{
     const mode=inspectionMode(person.check);
     if(!mode)return '';

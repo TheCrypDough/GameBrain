@@ -1,3 +1,4 @@
+import {regionAt,proposeExposure,improves} from './light-repair.mjs';
 import {lightMeters,lightValues,proofView} from './light-meters.mjs';
 import {gradePixels} from './grade.mjs';
 import {meterLine} from './reference-lines.mjs';
@@ -20,12 +21,84 @@ function plot(canvas,reading){
   }
 }
 
-export function reviewLight({root,get,frame,look,message,add}){
+export function reviewLight({root,get,frame,look,message,add,keep}){
   const box=get('proof'),el=k=>get('proof-'+k);
   const canvas=el('picture'),grid=el('grid'),wipe=el('wipe'),stage=el('stage');
   const left=document.createElement('canvas'),right=document.createElement('canvas');
   const buttons=box.querySelectorAll('[data-proof-mode]');
   let image,treated,meters,mode,small,line;
+  const light=el('light'),warmth=el('warmth');
+  let selected=-1,source,proposed,ticket=0,readings;
+  const region=table=>selected<0?table.all:table.areas[selected];
+  const different=()=>proposed.light!==look.grade.light||proposed.warmth!==look.grade.warmth;
+  function settings(){
+    const changed=different();
+    el('lamp').textContent=light.value=String(proposed.light);
+    el('heat').textContent=warmth.value=String(proposed.warmth);
+    el('keep').disabled=el('reset').disabled=!changed;
+    el('share').hidden=changed;
+    el('fix').disabled=!region(meters).clipped;
+    el('close').textContent=changed?'Discard trial':'Back to color';
+    const what=lightValues(region(meters));
+    el('status').textContent=!changed?'':what?
+      'New clipping here · '+lightValues(region(source)).clipped+'% → '+what.clipped+'%. Check the whole frame before keeping.':
+      'No visible pixels here. Try the whole frame.';
+  }
+  function applyTrial(values,guard){
+    cancelAnimationFrame(ticket);ticket=0;
+    const {data,width,height}=image;
+    const output=gradePixels(data,width,height,{...look,grade:{...look.grade,...values}});
+    const next=lightMeters(image,output);
+    if(guard&&!improves(meters,next,selected))return false;
+    meters=next;treated=output;proposed=values;
+    const split=wipe.value;
+    display(mode);
+    wipe.value=Number(split)===0?'100':split;draw();
+    select(selected);
+    return true;
+  }
+  function reduce(){
+    const candidate=proposeExposure(image,{...look,grade:{...look.grade,...proposed}},meters,selected);
+    if(!candidate||!applyTrial(candidate,true))
+      el('status').textContent='No safer step found nearby. Try a smaller warmth change or check contrast and glow.';
+  }
+  function starting(){return {light:look.grade.light,warmth:look.grade.warmth};}
+  light.oninput=warmth.oninput=()=>{
+    if(ticket)return;
+    el('fix').disabled=el('keep').disabled=true;
+    el('share').hidden=true;
+    ticket=requestAnimationFrame(()=>{
+      ticket=0;
+      if(box.open)applyTrial({light:light.valueAsNumber,warmth:warmth.valueAsNumber},false);
+    });
+  };
+  el('fix').onclick=reduce;
+  el('reset').onclick=()=>applyTrial(starting(),false);
+  el('keep').onclick=()=>{
+    if(!ticket&&different()){keep(proposed);box.close();}
+  };
+  function reference(){
+    const reading=readings[el('area').value];
+    const index=regionAt(meters,reading);
+    const {before,after,high,low,light,warmth}=reading;
+    el('prior').textContent='Brief · '+before+' → '+after+' · New lows '+low+'% · Highs '+high+'% · Exposure '+light+' · Warmth '+warmth+'. '+
+      (index===null?'Different grid. Showing the whole frame.':'Check this position on the current picture.');
+    select(index??-1);
+  }
+  el('area').onchange=reference;
+  el('locate').onclick=reference;
+  function recall(history){
+    readings=history??[];
+    el('reference').hidden=!readings.length;
+    el('area').replaceChildren();
+    if(!readings.length)return select(-1);
+    for(const [i,r] of readings.entries()){
+      const label=r.row?'R'+r.row+' · C'+r.col:'Whole frame';
+      el('area').add(new Option((i+1)+' · '+label,String(i)));
+    }
+    el('area').value=String(readings.length-1);
+    reference();
+  }
   function draw(){
     const {width:w,height:h}=image;
     const pen=canvas.getContext('2d');
@@ -59,6 +132,10 @@ export function reviewLight({root,get,frame,look,message,add}){
     stage.classList.toggle('proof-small',small);
   }
   function select(index){
+    selected=index;
+    settings();
+    el('peak').disabled=meters.peak<0||!meters.areas[meters.peak].change;
+    el('peak').textContent=meters.all.clipped?'Find clipping':'Find change';
     const {cols,rows,areas,all}=meters;
     const r=index<0?all:areas[index],reading=lightValues(r);
     const row=index<0?0:1+Math.floor(index/cols),col=index<0?0:1+index%cols;
@@ -80,7 +157,7 @@ export function reviewLight({root,get,frame,look,message,add}){
     el('chart').setAttribute('aria-label','Original and adjusted brightness distributions. Average '+before+' to '+after+' of 255.');
     el('impact').textContent='New lows '+low+'% · New highs '+high+'%';
     el('total').textContent=clipped+'% reached a new color limit. Average channel change '+change+' of 255.';
-    const {light,warmth}=look.grade;
+    const {light,warmth}=proposed;
     line=meterLine({row,col,cols,rows,before,after,high,low,light,warmth});
     el('line').textContent=line;
   }
@@ -104,15 +181,16 @@ export function reviewLight({root,get,frame,look,message,add}){
       };
       grid.append(btn);
     });
-    el('peak').disabled=meters.peak<0||!areas[meters.peak].change;
-    el('peak').textContent=meters.all.clipped?'Find clipping':'Find change';
+
+
   }
-  function open(view,check){
+  function open(view,check,readings){
+    cancelAnimationFrame(ticket);ticket=0;
     image=frame();
     if(!image){message('Pause on a visible frame, then check the light.');return;}
     const {data,width,height}=image;
     treated=gradePixels(data,width,height,look);
-    meters=lightMeters(image,treated);
+    source=meters=lightMeters(image,treated);proposed=starting();
     for(const surface of [canvas,left,right]){surface.width=width;surface.height=height;}
     stage.style.setProperty('--proof-width',Math.max(1,width*63/height)+'dvh');
     el('task').textContent=check||'';
@@ -121,7 +199,7 @@ export function reviewLight({root,get,frame,look,message,add}){
     makeGrid();
     phone(view==='phone');
     display(Object.hasOwn(modes,view)?view:'color');
-    select(-1);
+    recall(readings);
     box.showModal();
     box.scrollTop=0;
   }
@@ -134,18 +212,21 @@ export function reviewLight({root,get,frame,look,message,add}){
   el('peak').onclick=()=>select(meters.peak);
   el('close').onclick=()=>box.close();
   el('add').onclick=()=>{
-    if(!line)return;
+    if(!line||ticket||different())return;
     box.close();
     get('lk-ask').open=true;
     add(line,'These readings are already in the brief.','Only the displayed readings were added. Review the brief before preparing it.');
   };
   root.addEventListener('click',event=>{
     const button=event.target.closest('[data-light-review]');
-    if(button)open(button.dataset.lightReview,button.dataset.lightCue);
+    if(!button)return;
+    const info=button.closest('[data-art]');
+    open(button.dataset.lightReview,button.dataset.lightCue,info?JSON.parse(info.dataset.art).readings:null);
   });
   function release(){
     if(box.open)return;
-    image=treated=meters=line=null;
+    cancelAnimationFrame(ticket);ticket=0;
+    image=treated=meters=source=readings=proposed=line=null;
     grid.replaceChildren();
     for(const surface of [canvas,left,right,el('chart')])surface.getContext('2d').clearRect(0,0,surface.width,surface.height);
     for(const surface of [canvas,left,right])surface.width=surface.height=1;
