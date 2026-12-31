@@ -4,6 +4,12 @@ export function cutFrameCount(milliseconds, rate, end = true) {
   return end ? Math.ceil((milliseconds - 0.5) * rate / 1000) : Math.round(milliseconds * rate / 1000);
 }
 
+// A suggested edit rate for untagged clips, never a camera measurement.
+// Retain the standard 30 fps when both grids fit or neither does.
+export function defaultEditRate(clips,savedRate){
+  return savedRate??(editClock(clips,24).exact&&!editClock(clips,30).exact?24:30);
+}
+
 // A cut can use several disjoint pieces of the same shot. Seven frames
 // at 24 fps can be written as either 291 or 292 ms. If every endpoint
 // came from the frame grid, recover those integers before adding them.

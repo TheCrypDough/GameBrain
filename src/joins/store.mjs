@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {timelineKey} from '../film-feedback.mjs';
 import {verifyCaptions} from '../captions.mjs';
 import {StudioError,required} from '../studio-fields.mjs';
-import {trimmed,trackWarning} from './timing.mjs';
+import {defaultEditRate,trimmed,trackWarning} from './timing.mjs';
 
 export const joinSchema=`
   CREATE TABLE IF NOT EXISTS cut_trim (
@@ -33,7 +33,7 @@ export function trimLinks(db,p,id){
 
 export function joinStore(db,write,{cut,clips,captions,audioCues,narration,copyTimeline,sourceFrameRate,footage,maxSourceBytes,maxDuration}){
   function read(p,id){
-    const {title,format}=cut(p,id),savedRate=sourceFrameRate(p,id),rate=savedRate??30;
+    const {title,format}=cut(p,id);
     const data={format,clips:clips(id),captions:captions(id),audioCues:audioCues(id),narration:narration(id)};
     check(data.clips.length>=2,'Add at least two clips to this cut.',409);
     const pinned=db.prepare(footage);
@@ -44,7 +44,13 @@ export function joinStore(db,write,{cut,clips,captions,audioCues,narration,copyT
       cueEnd:Math.max(0,...data.audioCues.map(s=>s.at_ms+s.end_ms-s.start_ms)),
       captionEnd:data.captions?.cues.reduce((end,c)=>Math.max(end,c.end),0)??0
     };
-    return {title,rate,savedRate,data,stamp:timelineKey(data),tracks};
+    const stamp=timelineKey(data);
+    // A rehearsal on this exact timeline can predate grid detection.
+    // Keep its clock and its crew's frame numbers until the edit changes.
+    const prior=db.prepare(`SELECT settings->>'$.rate' AS rate FROM cut_rehearsal
+      WHERE source=? AND stamp=? ORDER BY number DESC LIMIT 1`).get(id,stamp);
+    const rate=prior?.rate??defaultEditRate(data.clips,sourceFrameRate(p,id));
+    return {title,rate,data,stamp,tracks};
   }
   function open(p,id,practice=null,token=null){
     const review=practice===null?null:editorialDiscussion(db,p,id,practice,token);

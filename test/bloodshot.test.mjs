@@ -26,7 +26,7 @@ import {studio,extract} from './fixtures/scene-studio.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 import {orderProjects,orderWindow} from '../src/bloodshot/order.mjs';
 import {compareReturn} from '../src/bloodshot/return.mjs';
-import {assembleCut,cutPlan,sourceList} from '../src/bloodshot/project.mjs';
+import {assembleCut,cutPlan,sourceFrames,sourceList} from '../src/bloodshot/project.mjs';
 
 const ff=process.env.GAMEBRAIN_TEST_FFMPEG==='1';
 const bin=process.env.GAMEBRAIN_TEST_BLOODSHOT;
@@ -54,7 +54,7 @@ test('project v1 keeps the complete edit clock and refuses an overrun instead of
   assert.throws(()=>sourceList([{...a,preview:'text/html'}]));
 });
 
-async function cut(t,executable,moving=false){
+async function cut(t,executable,moving=false,signalDuration=5){
   const dir=await realpath(await mkdtemp(join(tmpdir(),'gb-bloodshot-')));
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:4}));
   const libraryFiles=createLibraryFiles({storageDirectory:dir});
@@ -79,7 +79,7 @@ async function cut(t,executable,moving=false){
       '-f','lavfi','-i','smptebars=size=150x122:rate=24',...tone,
       '-filter_complex','[1:v]drawgrid=w=17:h=21:t=2:c=white@.72[labels];[0:v][labels]overlay=80+t*96:100+t*24']:
     ['-f','lavfi','-i','testsrc2=size=320x180:rate=24',...tone];
-  const a=await source('Signal-private.mp4',pictureInput,[...picture,'-c:a','aac'],5);
+  const a=await source('Signal-private.mp4',pictureInput,[...picture,'-c:a','aac'],signalDuration);
   const b=await source('Shore-private.mp4',['-f','lavfi','-i','color=c=0x24629c:size=320x180:rate=24'],picture,4);
   const sound=await source('Pulse-private.wav',tone,['-c:a','pcm_s16le'],1.55,'audio');
   const id=content.create(p,{title:'A signal from shore',format:'landscape'});
@@ -2089,3 +2089,55 @@ test('a crew request opens the selected cut at the right placement without sendi
       assert.ok(!JSON.stringify(review).includes(value));
     assert.deepEqual(errors,[]);
   });
+
+test('a whole 113 frame import keeps the 24 fps edit grid from the cut to Bloodshot and a trimmed copy',
+  {skip:!ff},async t=>{
+    const {content,id,p,path,route,send,dir}=await cut(t,previewSettings.executable,false,113/24);
+    const row=content.details(p,id).clips[2];
+    content.trimClip(p,id,row.id,{start:'0',end:'4.708'});
+    assert.equal(content.sourceFrameRate(p,id),undefined);
+    const home=await(await send(path)).text();
+    assert.ok(home.includes('data-bs-open href="'+route+'?rate=24"'));
+    const html=await(await send(route)).text();
+    assert.match(html,/233 frames/u);
+    assert.match(html,/data-bs-deck data-rate="24"/u);
+    assert.match(await(await send(route+'?rate=30')).text(),/data-bs-deck data-rate="30"/u);
+    const {request,stamp,rate}=content.joins.open(p,id);
+    assert.equal(rate,24);
+    const order=content.joins.recut.open(p,id);
+    assert.equal(order.rate,24);
+    assert.equal(content.joins.recut.open(p,id,{fps:'30'}).rate,30);
+    const {project,files}=await openZip(await send(route,{stamp,rate:String(rate)}));
+    const original=join(dir,row.version_id);
+    const bytes=await readFile(original);
+    assert.ok(bytes.equals(files['media/source01.mp4']));
+    const info=(await inspectMedia(original)).streams.find(s=>s.type==='video');
+    if((info.durationSeconds+.00000051)*24<113)
+      assert.match(files['Read me.md'].toString(),/-movie_timescale 24000 media\/source01-precise\.mp4/u);
+    assert.deepEqual(project.clips.map(c=>[c.at,c.duration]),[[0,48],[48,72],[120,113]]);
+    assert.equal((await send(route,{stamp,rate:'30'})).status,409);
+    if(previewSettings.executable){
+      const res=await send(route,{stamp,rate:'24',first:'0',until:'233'});
+      if(res.status!==200)assert.fail((await res.text()).slice(-512));
+      const file=join(dir,'all-frames.mp4');
+      await writeFile(file,Buffer.from(await res.arrayBuffer()));
+      const {stdout}=await run('ffprobe',['-v','error','-select_streams','v:0','-count_frames',
+        '-show_entries','stream=nb_read_frames,avg_frame_rate','-of','json',file]);
+      assert.deepEqual(JSON.parse(stdout).streams,[{avg_frame_rate:'24/1',nb_read_frames:'233'}]);
+      assert.ok(bytes.equals(await readFile(original)));
+    }
+    const child=content.joins.save(p,id,{request,stamp,rate,copyTracks:false,title:'Keep this clock',trims:[[0,0],[0,1]]});
+    assert.equal(content.details(p,child).sourceFrameRate,24);
+    const last=content.details(p,child).clips[2];
+    content.trimClip(p,child,last.id,{start:'0',end:'4.5'});
+    assert.equal(content.joins.open(p,child).rate,24);
+  });
+
+test('a rounded MP4 duration preserves the last frame only with matching picture evidence',()=>{
+  const picture={type:'video',frameCount:113,frameRate:'24/1'};
+  assert.equal(sourceFrames(picture,4.708008,24),113);
+  for(const patch of [{type:'audio'},{frameRate:'24000/1001'},{frameCount:null},{frameCount:114}])
+    assert.equal(sourceFrames({...picture,...patch},4.708008,24),112);
+  assert.equal(sourceFrames(picture,4.707,24),112);
+  assert.equal(sourceFrames(picture,4.708008,30),141);
+});

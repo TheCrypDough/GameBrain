@@ -1,12 +1,12 @@
 import {orderRequest,orderProjects} from './order.mjs';
 import {crewPair,crewProjects} from './crew.mjs';
 import {readReturn,originMarker,compareReturn} from './return.mjs';
-import {trackWarning} from '../joins/timing.mjs';
+import {defaultEditRate,trackWarning} from '../joins/timing.mjs';
 import { StudioError } from '../studio-fields.mjs';
 import {verifyCaptions} from '../captions.mjs';
 import { timelineKey } from '../film-feedback.mjs';
 import {deliver} from './delivery.mjs';
-import { assembleCut, cutPlan, sourceList } from './project.mjs';
+import { assembleCut, cutPlan, sourceFrames, sourceList } from './project.mjs';
 
 const stale=()=>new StudioError('The cut or source selection changed. Reopen the cut to review the current version.',409);
 const invalid=()=>new StudioError('Choose a frame rate and tracks from the Bloodshot review.');
@@ -40,9 +40,9 @@ async function measure(libraryFiles,sources,recipe,fps,check){
     const seconds=stream?.durationSeconds??info.durationSeconds;
     if(!stream||!Number.isFinite(seconds)||seconds<=0)throw new StudioError('Check the length of '+entry.key+' with local ffprobe.',409);
     entry.hasAudio=info.streams.some(t=>t.type==='audio');
-    // ffprobe reports seconds to six decimal places. Recover an exact
-    // boundary, then count only complete source frames.
-    entry.frames=Math.floor((seconds+0.00000051)*fps);
+    const full=Math.floor((seconds+.00000051)*fps);
+    entry.frames=version.preview==='video/mp4'?sourceFrames(stream,seconds,fps):full;
+    if(entry.frames>full)entry.clock={streams:info.streams,rate:fps};
   }
 }
 
@@ -54,7 +54,7 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
     if(query.size&&!(query.size===1&&query.has('rate')))throw invalid();
     const saved=read();
     if(!saved.clips.length)throw new StudioError('Add a shot to the cut first.',409);
-    const fps=query.has('rate')?rate(query.get('rate')):saved.sourceFrameRate??30;
+    const fps=query.has('rate')?rate(query.get('rate')):defaultEditRate(saved.clips,saved.sourceFrameRate);
     const plan=cutPlan({...saved,format:saved.cut.format},fps);
     return page(response,render(p,saved,plan,stamp(saved),!!printer));
   }

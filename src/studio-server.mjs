@@ -334,6 +334,7 @@ import {motionTools} from './bloodshot/direct.mjs';
 import {serveCamera} from './bloodshot/take-route.mjs';
 import {servePlayable} from './bloodshot/detail-route.mjs';
 import { serveBloodshot } from './bloodshot/route.mjs';
+import { defaultEditRate } from './joins/timing.mjs';
 import { checkFilmTime, editorialQuestion, filmComparisonTime, timelineKey } from './film-feedback.mjs';
 import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
@@ -8048,7 +8049,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const fields = await formData(request, 128);
             const recipe = content.recipe(projectId, cutId);
-            recipe.frameRate = Number(choice(fields.frameRate ?? String(content.sourceFrameRate(projectId, cutId) ?? 30),
+            recipe.frameRate = Number(choice(fields.frameRate ?? String(defaultEditRate(recipe.clips, content.sourceFrameRate(projectId, cutId))),
               cutFrameRates, 'output frame rate'));
             runner.validateTask?.({ agentId: ffmpegSpecialist.id, action: 'render' }, recipe);
             const missionId = store.missions.draftRender(projectId, recipe);

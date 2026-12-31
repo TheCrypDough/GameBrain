@@ -15,6 +15,7 @@ import {soundEnvelope} from './sound-envelope.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {previewHost,wslJob} from './host.mjs';
 import {inspectMedia} from '../inspect-media.mjs';
+import {copyClock} from './clock-copy.mjs';
 
 const MiB=1024*1024;
 const invalid=()=>new StudioError('Choose a preview of up to 30 seconds inside the edit.');
@@ -160,14 +161,19 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
       dir=await mkdtemp(join(scratchRoot,'bloodshot-'));
       const {bsize,bavail}=await statfs(dir);
       const bytes=files.reduce((total,item)=>total+item.version.size,0);
-      if(bytes+512*MiB>bsize*bavail||bytes>2048*MiB)
+      const temporary=Math.max(0,...files.filter(f=>f.clock).map(f=>f.version.size));
+      if(bytes+temporary+512*MiB>bsize*bavail||bytes>2048*MiB)
         throw new StudioError('Use the editable ZIP for large projects. A local preview needs space for up to 2 GiB of sources and 512 MiB free.',409);
       check(await execute(host,dir,['--version'],signal,10000)==='bloodshot 0.1.1',unavailable);
       await mkdir(join(dir,'media'),{mode:0o700});
-      for(const {path,version} of files){
+      for(const {path,version,clock} of files){
         current();
         check(/^media\/source\d{2}\.(mp4|webm|wav|mp3)$/u.test(path),unavailable);
         await writeFile(join(dir,path),libraryFiles.archiveChunks(version),{flag:'wx',mode:0o600,signal});
+        if(clock){
+          current();
+          await copyClock(dir,path,clock,args=>execute({executable:ffmpeg},dir,args,signal,60000));
+        }
       }
       current();
       await writeFile(join(dir,'cut.json'),JSON.stringify(project),{flag:'wx',mode:0o600,signal});

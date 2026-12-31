@@ -163,6 +163,7 @@ import { frameFinding } from './cast/import-study.mjs';
 import { repeatFinding } from './cast/import-result.mjs';
 import { canScreenFilm, filmChoiceLimit, filmPlayerBody, filmSceneLimit, filmScreeningIdentity, filmWaitLimit } from './playable-film.mjs';
 import { canRenderCut, editClock, cutFrameRates } from './film-runner.mjs';
+import { defaultEditRate } from './joins/timing.mjs';
 import { stageOptions, stageSummary, timingExperiment } from './animatic.mjs';
 import { teaserFormats } from './playable-film-teaser.mjs';
 import { momentPath } from './scene-teaser.mjs';
@@ -7447,6 +7448,7 @@ export function cutPage(project, { cut, feedback, script, trims, scene, landscap
     <a class="quiet" href="${projectPath(project.id)}/content/scenes?render=${e(render.id)}">Add to a scene set</a>`;
   const base = projectPath(project.id);
   const [latest, ...earlier] = renders;
+  const editRate = latest?.frameRate ?? defaultEditRate(clips,sourceFrameRate);
   const speechForm = render => `${canTranscribe ? `<form method="post" action="${path}/transcribe">
     <input type="hidden" name="requestId" value="${randomUUID()}">
     <input type="hidden" name="scopeId" value="${e(scopeId)}">
@@ -7501,14 +7503,15 @@ export function cutPage(project, { cut, feedback, script, trims, scene, landscap
       <a class="quiet" href="${base}/workbench/${e(feedback.finding_id)}#film-review">${latest?.revision_id ? 'Compare the new cut' : 'Return to the note and team'}</a></section>` : ''}
     <div class="detail-grid studio-grid"><section id="timeline"><h2>Timeline</h2>
       ${joinLinks(project.id,cut.id,clips.length,trims,e)}
-      ${bloodshot&&clips.length?`<p><a data-bs-open href="${path}/bloodshot?rate=${latest?.frameRate===24||!latest?.frameRate&&sourceFrameRate===24?24:30}">Edit in Bloodshot →</a> · Check the shots and take an editable copy</p>`:''}
+      ${bloodshot&&clips.length?`<p><a data-bs-open href="${path}/bloodshot?rate=${editRate}">Edit in Bloodshot →</a> · Check the shots and take an editable copy</p>`:''}
       ${clips.length ? `<ol class="mission-steps">${clips.map((clip, index) => cutClip(clip, index, clips.length, path)).join('')}</ol>
         ${renderAccess ? `<section id="render-copy">${renderAccess.configured
           ? productionPermissions(base, path + '/render?access=1', renderAccess.setup)
           : '<p>Enable the local FFmpeg worker and Studio media storage to render a private preview.</p>'}</section>` :
           `<form method="post" id="render-copy" action="${path}/render">
-            <label>Output frame rate<select name="frameRate">${options(cutFrameRates, String(latest?.frameRate ?? sourceFrameRate ?? 30))}</select></label>
-            ${sourceFrameRate ? `<p>Source timing · ${e(sourceFrameRate)} fps</p>` : ''}
+            <label>Output frame rate<select name="frameRate">${options(cutFrameRates, String(editRate))}</select></label>
+            ${sourceFrameRate ? `<p>Source timing · ${e(sourceFrameRate)} fps</p>` :
+              !latest?.frameRate&&editRate===24?'<p>The trims line up at 24 fps. Change the output rate if needed.</p>':''}
             <p class="muted">Match your source for a frame-by-frame review. Cuts land on the nearest picture frame. Sound cues keep their times.</p>
             <button class="action">Draft render mission</button></form>`}`
         : '<p class="empty">Add your first video clip.</p>'}

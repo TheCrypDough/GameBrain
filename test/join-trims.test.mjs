@@ -9,7 +9,7 @@ import {tmpdir} from 'node:os';
 import {createFilmRunner} from '../src/film-runner.mjs';
 import {createReviewMedia} from '../src/review-media.mjs';
 import {studio} from './fixtures/scene-studio.mjs';
-import {blankTrims,limits,trimmed,trackWarning} from '../src/joins/timing.mjs';
+import {blankTrims,defaultEditRate,limits,trimmed,trackWarning} from '../src/joins/timing.mjs';
 
 test('two joins share a middle clip and honor its real remaining frames',()=>{
   const clips=[{start_ms:0,end_ms:333},{start_ms:333,end_ms:667},{start_ms:667,end_ms:1000}];
@@ -141,4 +141,17 @@ test('the rendered picture contains the selected frames, including a rounded-up 
   const {stdout}=await run(ffmpeg,['-loglevel','error','-i',join(prints,result.data.preview.id),'-vf','extractplanes=y,crop=1:1:8:8',
     '-an','-f','rawvideo','-threads','1','pipe:1'],{encoding:'buffer'});
   assert.deepEqual([...stdout].map(v=>Math.round((v-20)/8)),frames);
+});
+
+test('the default rate keeps known rates and only suggests 24 for unambiguous frame trims',()=>{
+  const clips=[{start_ms:0,end_ms:4708},{start_ms:292,end_ms:625}];
+  assert.equal(defaultEditRate(clips),24);
+  assert.equal(defaultEditRate(clips,30),30);
+  for(const end_ms of [1000,333,434,1033,1055]){
+    const shots=[{start_ms:0,end_ms}];
+    assert.equal(defaultEditRate(shots),30);
+    assert.equal(defaultEditRate(shots,24),24);
+  }
+  assert.equal(defaultEditRate([...clips,{start_ms:1,end_ms:500}]),30);
+  assert.equal(defaultEditRate([]),30);
 });
