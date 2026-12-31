@@ -7669,13 +7669,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if(method==='GET'){
               const model=content.joins.open(projectId,cutId,practice,token);
               if(model.review&&!model.historical){
+                model.bloodshot=!!libraryFiles;
+                model.nativePreview=!!bloodshotPreview;
                 model.draft=studioWorkReview(store,projectId,model.review.subject);
                 const scope=store.missions.scope(projectId);
                 if(canConsultSpecialists(scope)&&typeof runner.validateTask==='function'&&
                   (runner.specialistTextConfigured??runner.localTextConfigured)!==false)
                   model.access={scope:scope.id,auto:scope.mode==='yolo',request:randomUUID()};
               }
-              response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; media-src 'self'; script-src 'self'; connect-src 'self'");
+              response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+                "; media-src 'self'"+(model.nativePreview?" blob:":"")+"; script-src 'self'; connect-src 'self'");
               return page(response,joinPage(projectId,cutId,model));
             }
             if(method!=='POST')throw new StudioError('Use the trim controls.',405);

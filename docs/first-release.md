@@ -2522,6 +2522,14 @@ Check for replies on the rehearsal. Each specialist can choose a permitted trim,
 
 **Save a new cut** keeps the link back to the rehearsal. Changing the source timeline or unpinning its footage preserves earlier discussions in read-only form. Saving a rehearsal never approves story events, changes gameplay or publishes a film.
 
+##### Compare a team suggestion in Bloodshot
+
+When a shared specialist reply proposes a different timing, **Compare a team suggestion in Bloodshot** groups matching replies. Select one and check the other departments’ listening or viewing tests. Compare the gesture before and after the change. Can you still hear the first word? Can a player tell when to act? The answers are yours. The specialists have received timing and intent, with no media.
+
+**Download both timings** creates a private ZIP with one copy of each original movie, the original timeline in `cut.json`, A in `rehearsal.json` and B in `proposal.json`. A uses all trims saved with that rehearsal. B changes the reviewed pair alone, including any protected sides exactly as saved. Both carry only the clips’ own sound. Full movies include unused footage, metadata and embedded audio. The package includes a fixed craft check. Conversation, private observations and generated reasons remain in Studio.
+
+Follow `Compare.md` or select **Render A and B** on a [configured host](#watch-a-bloodshot-preview). Both previews reach the incoming image at the same relative frame. **Try B on the timeline** applies that pair to the current desk. Use **Undo** or **Save a new cut**. Check any unsaved trims elsewhere and review narration, cues or captions separately. To bring back further work, [compare the edited project](#compare-a-bloodshot-edit) on the same source cut.
+
 #### Direct two cuts
 
 Open a saved timeline in **Content Studio** with one or more pinned MP4 or WebM clips. This includes a camera take opened as an editable cut. Configure a local text model and FFmpeg, then enable **Plan** for **Local specialist conversations** and **Render** for the **Local FFmpeg worker** in the project’s mission scope.

@@ -515,6 +515,7 @@
     ['Change one side first', 'Try ending one frame earlier, then three. Find the last moment when the action is still clear.', '[data-jt-step]'],
     ['Hear and see the difference', 'Play the edit, then switch to the original. This quick check uses clip sound only. Render the new cut to check the final mix.', '[data-jt-after]'],
     ['Bring in the crew', 'Save a rehearsal to keep the entire edit. Choose a single change of shot for the crew, protect either side and share only the observation they need.', '[data-jt-invite] > summary'],
+    ...(find('[data-jt-ab]')?[['Watch two timings', 'Choose a team reply. A uses the saved rehearsal and B changes that join. Play or export both, then try B on the timeline. Undo keeps the choice reversible.', '[data-jt-ab] > summary']]:[]),
     ...(find('[data-jt-try]')?[['Compare the suggestions', 'Each timing is a hypothesis. Try it, play the rehearsal for comparison and undo if the reaction feels rushed.', '[data-jt-try]']]:[]),
     ['Keep both versions', 'Give the edit a name. A new cut leaves the first one intact. Check the caption and sound timing after shortening it.', '[data-jt-title]']
   ]);
