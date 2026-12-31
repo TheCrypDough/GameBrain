@@ -205,6 +205,7 @@ get('detail').oninput=()=>{
   active().detail=get('detail').value;
   edit();
   if(compare)draw();
+  else knowledge.refresh();
 };
 needs.onchange=()=>{active().needs=needs.value||null;edit();draw();};
 if(revision)revision.onchange=()=>{
@@ -348,6 +349,8 @@ if(current&&current.steps.length>1){
   const reference=structuredClone(current.steps);
   function apply(start,indices,pin){
     if(sending)return 'Wait for this save to finish.';
+    if(pin.fact&&!knowledge.matches(pin.fact))
+      return 'This fact has changed in your draft. Save it separately or reopen the original outline before trying this order.';
     const original=reference.slice(start,start+indices.length);
     const shown=steps.slice(start,start+indices.length);
     const byKey=new Map(shown.map(row=>[row.key,row]));
@@ -365,10 +368,12 @@ if(current&&current.steps.length>1){
     get('link').checked=true;
     steps.splice(start,selected.length,...selected);
     focusStep(pin.inspect-1,true);
-    get('list').scrollIntoView({block:'center'});
+    if(pin.fact)knowledge.follow(pin.fact);
+    else get('list').scrollIntoView({block:'center'});
     status.textContent=unchanged?'This order already matches. You can keep a private link to this reader on save.':'Trying a team proposal. Check the setups, undo the move or save an alternative.';
     return 'Tried in your draft. No changes saved.';
   }
-  writingDesk(panel,[],null,null,{selectRange:(room,ui)=>selectRange(room,ui,reference),orderCard,apply});
+  writingDesk(panel,[],null,null,{selectRange:(room,ui)=>selectRange(room,ui,reference,current),
+    orderCard,apply,onFact:knowledge.onFact});
 }
 get('edit').disabled=false;

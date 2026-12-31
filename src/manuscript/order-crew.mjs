@@ -1,6 +1,7 @@
 import {StudioError} from '../studio-fields.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
-import {arcAction,firstBrokenSetup,proposalSequence} from './outline-order.mjs';
+import {expectations,gameMedium,knowledgeAt,describeState} from './knowledge.mjs';
+import {arcAction,firstBrokenSetup,proposalSequence,proposedPosition} from './outline-order.mjs';
 import {media} from './continuity.mjs';
 
 function reader(id,job,aim,part='reader'){
@@ -22,10 +23,42 @@ export const readers=[
 ];
 const chair=reader('narrative-worlds-lead','Weigh the independent readings and recommend one sequence.',
   'Name a useful objection from another reader and explain your tradeoff. Keep the original unless a proposed order better serves the stated direction.','chair');
+// The decision and every reveal relevant to this format must be visible
+// to the readers. Replaying a move in this subset preserves their ordering.
+function includeReveal(book,p,{knowledge},plan,rows,outline){
+  const found=plan.knowledge.find(r=>r.id===knowledge?.id);
+  const play=gameMedium(plan.medium);
+  if(!found||Object.keys(knowledge).length!==2||typeof knowledge.cue!=='boolean'||
+      knowledge.cue&&(!play||!found.cue))
+    throw new StudioError('Choose a saved fact on this outline and check whether to share the cue.');
+  const codes=new Map(rows.map((row,i)=>[row.key,outline.beats[i].key]));
+  const letter=key=>{
+    if(!codes.has(key))throw new StudioError('Include the decision and every reveal for the fact you picked.');
+    return codes.get(key);
+  };
+  const when=key=>key==='opening'?'From the start':key==='hidden'?'Stays hidden':
+    key==='unknown'?'Undecided':key==='same'?'Same as watching':'After '+letter(key);
+  const decision=letter(found.decision);
+  const timing={character:when(found.character),audience:when(found.audience),...(play&&{skip:when(found.skip)})};
+  const outcomes={};
+  for(const code of outline.choices){
+    const order=new Map(rows.map(row=>[row.key,code.indexOf(letter(row.key))]));
+    const {full,skip}=knowledgeAt(found,order,plan.medium);
+    const number=proposedPosition(outline,code,decision,outline.beats[0].number-1);
+    outcomes[code]='At beat '+number+' · '+(skip?'Watch · ':'')+describeState(full,plan.medium)+
+      (skip?' · Skip · '+describeState(skip,'game'):'');
+  }
+  outline.knowledge={actor:found.actor,fact:found.fact,decision,timing,intent:expectations[found.goal],
+    ...(knowledge.cue&&{cue:found.cue}),outcomes};
+  return Boolean(found.source&&!book.continuity.eligible(p,plan.medium).some(x=>x.pick===found.source));
+}
+
 export function reviewOrder(book,p,ref){
   const keys=['version','first','second','start','count','details','move','rule','direction','writers','references'];
   const arc=Object.hasOwn(ref,'positions');
   if(arc)keys.push('positions');
+  const reveal=arc&&Object.hasOwn(ref,'knowledge');
+  if(reveal)keys.push('knowledge');
   const valid=keys.length===Object.keys(ref).length&&keys.every(k=>Object.hasOwn(ref,k))&&ref.second==='order'&&
     Number.isSafeInteger(ref.start)&&ref.start>=0&&Number.isSafeInteger(ref.count)&&ref.count>=2&&ref.count<=8&&
     (ref.move===null||Number.isSafeInteger(ref.move)&&ref.move>=0&&ref.move<ref.count)&&
@@ -49,8 +82,9 @@ export function reviewOrder(book,p,ref){
   const outline={medium:media[plan.medium],beats,...(ref.move!==null&&{move:letters[ref.move]})};
   if(arc)outline.choices=allowedOrders({outline}).filter(order=>
     !firstBrokenSetup(plan.steps,ref.start,proposalSequence(outline,order)));
+  const withdrawn=reveal&&includeReveal(book,p,ref,plan,rows,outline);
   return {crew:[...crew,chair],outline,medium:plan.medium,
-    changed:plan.id!==plan.latest,labels:{start:ref.start,version:plan.version}};
+    changed:withdrawn||plan.id!==plan.latest,labels:{start:ref.start,version:plan.version,...(reveal&&{fact:ref.knowledge.id})}};
 }
 
 // A reader can leave the sequence alone or move one beat. A proposal must
@@ -111,8 +145,9 @@ export async function proposeOrder({id,packet,role,craftAdvice,model,connected,d
   const seat=packet.readings?chair:readers.find(r=>r.id===id);
   if(!seat||seat.id!==id||role.id!==id)throw invalid();
   const codes=allowedOrders(packet);
-  const {beats,move}=packet.outline;
-  const orders=codes.map(code=>beats[0].number?arcAction(packet.outline,code)+' · '+code:nameOrder(code,codes[0],move));
+  const {beats,move,knowledge}=packet.outline;
+  const orders=codes.map(code=>beats[0].number?arcAction(packet.outline,code)+
+    (knowledge?' · '+knowledge.outcomes[code]:'')+' · '+code:nameOrder(code,codes[0],move));
   const cited=beats.filter(row=>!move||move===row.key);
   const choices=cited.map(row=>row.key+' · '+row.title);
   const properties=Object.fromEntries(Object.entries(limits).map(([key,maxLength])=>
@@ -128,12 +163,23 @@ export async function proposeOrder({id,packet,role,craftAdvice,model,connected,d
       ...(!packet.readings?[]:['Check that each reader’s reason supports their selected action. In risk identify a disagreement or contradiction by role. Do not count votes as evidence.']),
       'Consider how far the audience must carry the setup. Name one specific later consequence or an uncertainty the author should check. A move places the focus directly before or after the named beat.'
     ]:[]),
+    ...(packet.outline.knowledge?[
+      'The author selected ONE knowledge check. The outcomes are calculated on entry to the decision for each order. A fact becomes known only AFTER the named beat. Undecided is not hidden. Respect the stated intent, including deliberate secrets.',
+      'Use the outcome for YOUR chosen order. Name who actually knows the selected fact at the decision in your reason. Explain one specific consequence of that knowledge. Do not promise a fix that requires changing the writing.',
+      ...(packet.outline.knowledge.timing.skip?['Distinguish Watch from Skip. If the two paths differ, give the player’s actual risk after Skip. A proposed cue is an idea awaiting a playtest.']:[])
+    ]:[]),
     move?'The author wants to test the timing of beat '+move+' only. Keep every other beat in its relative position.':
     'Choose the focus beat that directly contains what the author asks about. Treat its title and supplied detail as the only evidence of what it reveals. Nothing else is implied.',
     'Decide what the audience needs to learn from that beat and when. Prefer a move involving that beat if the timing would improve. Say why the original works if you keep it.',
     'Select the exact action from orders that best delivers that experience. The letters after the action are the RESULT in reading order. Explain why you prefer that result.',
     seat===chair?'Compare actions listed by each reader. If no reader shares your choice, explain what they missed. In risk name one reader’s objection, in your own words.':'Answer independently from your assigned perspective.',
     'Use the author’s language. In reason name the focus beat and its relation to one other beat. In risk name one sacrifice. In question ask for one concrete decision. One short sentence each.',
+    ...(knowledge?[
+      'The focus and the consequence appear together in each choice. Both means the named character AND the audience, never two characters. Only the fact is given. Do not invent a motive, relationship, or replacement cue.',
+      knowledge.timing.skip?
+        'In reason explain the specific choice for someone who WATCHES. In risk explain the SAME choice for someone who SKIPS. If a cue is suggested, ask how a player would notice it. Otherwise ask about a possible cue.':
+        'Use the named decision and fact to contrast the current and alternative timing. Where would each build suspense?'
+    ]:[]),
     'Return only JSON. Write at most 20 words for each sentence. Finish each thought. Avoid order codes in the prose.'
   ].join('\n');
   for(let i=0;i<(connected?1:2);i++){

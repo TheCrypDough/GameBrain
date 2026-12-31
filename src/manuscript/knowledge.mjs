@@ -32,6 +32,17 @@ export function knowledgeAt(row,order,medium,position=order.get(row.decision)){
   return {position,full,skip,mismatch,uncertain};
 }
 
+// Exactly the selected fact. No internal key, source, or off-screen
+// note needs to travel with the invitation.
+export function revealSummary(note){
+  const {actor,fact,decision,timing,intent,cue,outcomes}=note;
+  return [actor+' · '+fact,'Before '+decision+' · '+intent,
+    'Character · '+timing.character,'Audience · '+timing.audience,
+    timing.skip&&'Skip · '+timing.skip,cue&&'Check in play · '+cue,
+    ...Object.entries(outcomes).map(([code,line])=>code+' · '+line)
+  ].filter(Boolean).join('\n');
+}
+
 export function describeState({state},medium){
   return ({unknown:'Timing undecided',both:'Both know',neither:'Neither knows',
     character:'Only the character knows',audience:'Only the '+audienceName(medium).toLowerCase()+' knows'})[state];

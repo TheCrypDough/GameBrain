@@ -1,3 +1,4 @@
+import {revealSummary} from './knowledge.mjs';
 import {proposalSequence} from './outline-order.mjs';
 import {reviewOrder,orderContribution,orderPacket} from './order-crew.mjs';
 import {beatSource,outlineBeat} from './outline-beat.mjs';
@@ -18,6 +19,7 @@ const shape=(item,keys)=>item&&typeof item==='object'&&!Array.isArray(item)&&
 const relevant=f=>!f.replacedBy&&f.medium==='both'&&f.place.kind==='project';
 const summary=source=>[source.outline&&'Reading order · '+source.outline.medium+'\n'+source.outline.beats.map(b=>
   (b.number?'Beat '+b.number+' · ':'')+b.key+(source.outline.move===b.key?' (only this beat can move)':'')+(b.after?' after '+b.after:'')+' · '+b.title+(b.detail?'\n'+b.detail:'')).join('\n'),source.beat&&'Beat · '+source.beat.medium+'\n'+source.beat.focus,
+  source.outline?.knowledge&&'Who knows what?\n'+revealSummary(source.outline.knowledge),
   ...(source.beat?.context??[]).map(x=>x.relation+'\n'+x.text),source.A&&'Draft A\n'+source.A,source.B&&'Draft B\n'+source.B,
   source.rule&&'Story rule · '+source.rule.title+'\n'+source.rule.direction,
   ...(source.references??[]).map(x=>x.topic+' · '+x.name+'\n'+x.guide+(x.passage?'\n'+x.passage:''))].filter(Boolean).join('\n\n');

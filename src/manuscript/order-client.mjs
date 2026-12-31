@@ -1,8 +1,9 @@
+import {describeState,expectations,gameMedium,knowledgeAt,orderOf} from './knowledge.mjs';
 import {arcAction,firstBrokenSetup,proposalSequence,proposedPosition} from './outline-order.mjs';
 
 // Suggest milestones locally, starting with direct causes and consequences.
 // A recommendation only fills checkboxes. The author reviews the invitation.
-function arcSelection(ui,saved,refresh){
+function arcSelection(ui,saved,plan,refresh){
   const boxes=[],focus=ui('focus'),find=ui('search');
   const byId=new Map(saved.map((s,i)=>[s.key,i]));
   const parents=saved.map(s=>byId.get(s.needs));
@@ -32,30 +33,70 @@ function arcSelection(ui,saved,refresh){
     if(!visible)hint.textContent='No matching beats. Clear the search to see all.';
     else if(hint.textContent.startsWith('No matching'))hint.textContent='';
   }
+  const field=ui('fact'),cue=ui('cue');
+  const fact=()=>plan.knowledge.find(row=>row.id===field.value);
+  const play=gameMedium(plan.medium);
+  const slots=row=>[row.audience,row.character,...(play?[row.skip]:[]),row.decision];
+  const required=()=>new Set(fact()?slots(fact()).map(id=>byId.get(id)).filter(Number.isInteger):[]);
+  if(plan.knowledge.length){
+    ui('reveal').hidden=false;
+    for(const r of plan.knowledge)field.add(new Option(r.actor+' · '+r.fact,r.id));
+  }
+  function useFact(){
+    cue.checked=false;
+    const row=fact();
+    ui('cue-label').hidden=!(play&&row?.cue);
+    const meaning=ui('meaning');
+    meaning.replaceChildren();
+    if(row){
+      const selected=required();
+      previous=[...selected][0];
+      focus.value=String(previous);
+      for(const [i,box] of boxes.entries())box.checked=selected.has(i);
+      find.value='';filter();
+      const view=knowledgeAt(row,orderOf(saved),plan.medium);
+      meaning.append(text('strong',row.actor+' · '+row.fact),text('span','Before '+(view.position+1)+' · '+saved[view.position].title),
+        text('span',expectations[row.goal]),text('span',(play?'Watch · ':'')+describeState(view.full,plan.medium)));
+      if(play)meaning.append(text('span','Skip · '+describeState(view.skip,'game')));
+      if(play&&row.cue)meaning.append(text('small','Optional cue · '+row.cue));
+      initialized=true;
+    }
+    fresh();
+  }
+  field.onchange=useFact;
+  function choose(id){
+    ui('span').value='arc';
+    field.value=id;
+    useFact();
+    field.focus({preventScroll:true});
+    field.scrollIntoView({block:'center'});
+  }
   function follow(){
     const linked=new Set([number()]);
     for(const i of linked){
       if(parents[i]!==undefined)linked.add(parents[i]);
       for(const child of children[i])linked.add(child);
     }
-    const include=new Set([...linked].slice(0,8));
+    const include=new Set([...new Set([number(),...required(),...linked])].slice(0,8));
     for(const [i,box] of boxes.entries())box.checked=include.has(i);
     find.value='';
     filter();
-    hint.textContent=linked.size===1?'No links yet. Choose another beat to compare.':
+    hint.textContent=fact()?'Kept the decision and reveals. Review the other beats selected from setup links.':
+      linked.size===1?'No links yet. Choose another beat to compare.':
       linked.size>8?'Suggested the nearest eight of '+linked.size+' connected beats. Change any selection before inviting.':
       'Suggested '+linked.size+' beats connected by your setups. Adjust the selection below.';
     refresh();
   }
   ui('connect').onclick=follow;
   ui('clear-arc').onclick=()=>{
-    for(const [i,box] of boxes.entries())box.checked=i===number();
+    for(const [i,box] of boxes.entries())box.checked=i===number()||required().has(i);
     find.value='';filter();fresh();
   };
   find.oninput=filter;
   focus.onchange=()=>{
     for(const [i,box] of boxes.entries())if(i===number()&&!box.checked){
-      if(pick().length>=8)boxes[previous].checked=false;
+      const fixed=required();
+      if(pick().length>=8)boxes[fixed.has(previous)?pick().findLast(n=>!fixed.has(n)):previous].checked=false;
       box.checked=true;
     }
     previous=number();
@@ -68,15 +109,18 @@ function arcSelection(ui,saved,refresh){
   let initialized=false;
   function update(){
     if(!initialized){initialized=true;follow();return;}
+    const locked=required();
+    ui('clear-arc').textContent=locked.size?'Keep the fact and focus':'Keep only the focus';
     const positions=pick();
     for(const [i,box] of boxes.entries()){
-      box.disabled=i===number()||positions.length===8&&!box.checked;
+      box.disabled=i===number()||locked.has(i)||positions.length===8&&!box.checked;
       box.parentNode.classList.toggle('ol-selected',box.checked);
     }
     const path=ui('path');
     path.replaceChildren();
     for(const i of positions){
       const item=text('span',(i+1)+' · '+saved[i].title);
+      if(locked.has(i))item.append(text('b',saved[i].key===fact().decision?' · Decision':' · Reveal'));
       if(i===number())item.append(text('b',' · Can move'));
       path.append(item);
     }
@@ -105,18 +149,19 @@ function arcSelection(ui,saved,refresh){
   }
   function selection(){
     const positions=pick();
-    return {positions,start:positions[0],count:positions.length,move:positions.indexOf(number()),details:ui('details').checked};
+    return {positions,start:positions[0],count:positions.length,move:positions.indexOf(number()),details:ui('details').checked,
+      ...(fact()&&{knowledge:{id:field.value,cue:cue.checked}})};
   }
-  return {update,selection};
+  return {update,selection,choose};
 }
 
 // The invitation and every returned order refer to the saved sequence.
 // Never derive a proposal from the author's changing in-memory text.
-export function selectRange(room,ui,saved){
+export function selectRange(room,ui,saved,plan){
   const start=ui('start'),count=ui('count'),move=ui('move');
   const total=start.options.length+1;
   const isArc=()=>ui('span').value==='arc';
-  const arc=arcSelection(ui,saved,refresh);
+  const arc=arcSelection(ui,saved,plan,refresh);
   function refresh(){
     ui('adjacent').hidden=isArc();
     ui('arc').hidden=!isArc();
@@ -134,8 +179,9 @@ export function selectRange(room,ui,saved){
   }
   ui('span').onchange=start.onchange=count.onchange=ui('details').onchange=refresh;
   refresh();
-  return ()=>isArc()?arc.selection():({start:Number(start.value),count:Number(count.value),details:ui('details').checked,
+  const range=()=>isArc()?arc.selection():({start:Number(start.value),count:Number(count.value),details:ui('details').checked,
     move:move.value===''?null:Number(move.value)-Number(start.value)});
+  return Object.assign(range,{choose:arc.choose});
 }
 
 const text=(tag,body)=>{
@@ -171,7 +217,7 @@ function compareReaders(card,{replies,source,labels},order){
 }
 
 export function orderCard(card,{order,focus},review,apply,seat){
-  const {beats}=review.source.outline;
+  const {beats,knowledge}=review.source.outline;
   const original=beats.map(b=>b.key).join('');
   const start=review.labels.start;
   if(card.dataset.part==='chair')compareReaders(card,review,order);
@@ -181,6 +227,16 @@ export function orderCard(card,{order,focus},review,apply,seat){
   source.append(text('small','From your outline · '+focus),text('strong',cited.title));
   if(cited.detail)source.append(text('span',cited.detail));
   card.append(source);
+  if(knowledge){
+    const notice=text('div','');
+    notice.className='ol-reveal-check';
+    const decision=beats.find(b=>b.key===knowledge.decision);
+    notice.append(text('strong','Before “'+decision.title+'”'),text('p',knowledge.actor+' · '+knowledge.fact));
+    const before=knowledge.outcomes[original],after=knowledge.outcomes[order];
+    if(before!==after)notice.append(text('small','Saved · '+before));
+    notice.append(text('p','This order · '+after),text('small','Your intent · '+knowledge.intent));
+    card.append(notice);
+  }
   const list=document.createElement('ol');
   list.className='ol-proposal';
   list.start=start+1;
@@ -210,7 +266,7 @@ export function orderCard(card,{order,focus},review,apply,seat){
   status.setAttribute('role','status');
   button.onclick=()=>{
     status.textContent=apply(start,proposalSequence(review.source.outline,order),{
-      mission:review.id,seat,reader:review.replies[seat].name,
+      mission:review.id,seat,reader:review.replies[seat].name,fact:review.labels.fact,
       inspect:beats[0].number?proposedPosition(review.source.outline,order,focus,start):start+1
     });
   };

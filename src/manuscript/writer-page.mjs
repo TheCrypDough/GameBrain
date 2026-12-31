@@ -17,6 +17,14 @@ function orderSelection(plan,e){
         <option value="arc">A story arc across the outline</option></select>
     </label>
     <div class="ol-arc" data-wr-arc hidden>
+      <div data-wr-reveal hidden class="ol-reveal">
+        <label>Follow a saved fact
+          <select data-wr-fact><option value="">Keep facts private</option></select>
+        </label>
+        <p data-wr-meaning></p>
+        <label class="ol-include" data-wr-cue-label hidden><input type="checkbox" data-wr-cue> Include my fallback cue</label>
+        <small>Choosing a fact selects its decision and reveal beats. Review the exact words before sending. Continuity guidance stays here unless you add it separately.</small>
+      </div>
       <label>Which beat can move?<select data-wr-focus>
         ${plan.steps.map((step,i)=>`<option value="${i}">${i+1} · ${e(step.title)}</option>`).join('')}
       </select></label>
