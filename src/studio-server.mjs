@@ -1792,6 +1792,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const iconTarget = path.match(iconRoute);
       const privateMedia = path.match(roomRoute)?.[3] === 'reference' || motif || scoreTarget?.[4] || shotDirection?.[4] === 'preview' || iconTarget?.[2] || preview?.[3] || studioPlay?.[3] || materialsTarget?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
         || (method==='GET'&&path.match(reframeShotRoute)?.[3]==='edit')
+        || (method==='GET'&&url.searchParams.has('movie')&&path.match(playableDetailRoute)?.[2]==='titles')
         || environmentTarget?.[3] === 'course-map' || ['blend', 'bvh'].includes(motionGenerationTarget?.[4])
         || ['blend', 'cache'].includes(nedoTarget?.[4])
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview' || geniePreviewTarget?.[3] === 'video' || generation?.[3] === 'preview'

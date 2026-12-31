@@ -5194,6 +5194,8 @@ export function projectPage({ project, idea, productionOrigin, productionPlan, w
           <a href="${path}/content/frame-notes/${e(item.version_id)}">Frame notes</a>`:''}
         ${['video','image'].includes(item.kind)&&/\.(?:png|jpe?g|mp4|webm)$/iu.test(item.filename)?
           `<a href="${path}/content/frames?source=${e(item.version_id)}">Panels and sprites</a>`:''}
+        ${item.kind==='video'&&/\.mp4$/iu.test(item.filename)&&item.size<=96*1024*1024?
+          `<a href="${path}/content/details/titles?clip=${e(item.version_id)}">Titles and captions</a>`:''}
         ${stageUse(path,item.filename,item.version_id,null,item.size,item.tool)}
         ${referenceUseLinks(path,referenceUses,item.version_id)}</div>
         <form method="post" action="${path}/assets"><input type="hidden" name="versionId" value="${e(item.version_id)}">

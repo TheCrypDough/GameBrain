@@ -2835,6 +2835,8 @@ This action is available on a preview from a saved cut. A local movie, a title Z
 
 In a project, choose **Content Studio → Edit and release → Titles and captions → Start with an MP4**. Choose a short shot on this device. Write on the first frame, or move the playhead and press **Start here**. Use **Replay line** to check it.
 
+Already pinned a shot? Select the MP4 under **From this project** and choose **Open pinned shot**. Or follow **Titles and captions** on a version in **Project assets**. Opening a shot brings that exact version to this device. Avoid adding a second set of letters to footage that has them printed on it. The original title ZIP keeps a clean picture.
+
 This path works without a Bloodshot installation. Use an H.264 MP4 up to 96 MiB and 30 seconds at a steady 24, 25, 30, 48, 50 or 60 fps, with optional AAC audio. Start at time zero with square pixels and no rotation. Use even dimensions from 64 to 4,096 px per side, at most 4,096 × 2,160 pixels in total. For a longer take, make a [short Studio preview](#watch-a-bloodshot-preview).
 
 The clip stays on this device while you edit. The private ZIP keeps the source bytes, including any embedded location or camera metadata. **Pin to Library** sends the finished movie to your project. Save the ZIP before switching files.

@@ -33,11 +33,13 @@
 .bs-watch .bt-source p{margin:.45rem 0;color:#c4d3cd}
 .bs-watch .bt-source section{border-top:1px solid #445951;padding-block:1rem;margin-top:1rem}
 .bs-watch .bt-source label{display:block;font-weight:600;font-size:1.15rem}
+.bs-watch .bt-source select{display:block;width:100%;max-width:100%;min-width:0;margin:.6rem 0;font:inherit;font-size:1rem;min-height:44px}
+.bs-watch .bt-source [data-title-fetch]{min-height:44px;margin:.25rem 0}
 .bs-watch .bt-source input{display:block;width:100%;min-width:0;max-width:100%;color:#c4d3cd;padding:.2rem;margin:.5rem 0 0;font-size:.96rem}
 .bs-watch .bt-source input::file-selector-button{font:inherit;font-weight:600;min-height:44px;cursor:pointer;border:1px solid #7ba593;border-radius:.42rem;background:#18332b;color:#c8f7e3;padding:.5rem .85rem;margin-right:.75rem}
 .bs-watch .bt-source [data-title-source] input::file-selector-button{background:#a7ecd2;color:#10291f}
 .bs-watch .bt-source summary{cursor:pointer;min-height:44px;padding:.6rem 0;color:#a7ecd2}
-.bs-watch .bt-source :is(input,summary):focus-visible{outline:3px solid #f4cc83;outline-offset:2px}
+.bs-watch .bt-source :is(input,summary,select,button):focus-visible{outline:3px solid #f4cc83;outline-offset:2px}
 .bs-watch [data-title-picker] [role=status]{color:#ffd285}
 .bs-type .bt-step{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.6rem;margin:.35rem 0}
 .bs-watch .bs-type .bt-step button{min-width:44px;padding:.45rem;font-variant-numeric:tabular-nums}

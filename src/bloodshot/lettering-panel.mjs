@@ -2,12 +2,19 @@ import {titleTeamPanel} from './lettering-review.mjs';
 import {motions,paces} from './lettering-motion.mjs';
 import {faces} from './lettering.mjs';
 
-export function titlePicker(content){
+export function titlePicker(content,pins,selected,e){
   return `<article class="dt-desk bs-watch" data-title-open>
     <a class="back" href="${content}">← Content Studio</a>
     <div class="bt-source">
       <h1>Titles and captions</h1>
       <p>Time the words to your picture. Edit here on this device, then save a movie or an editable ZIP.</p>
+      ${pins.length?`<section data-title-project>
+        <label>From this project<select data-title-versions aria-describedby="bt-pinned">
+          ${pins.map(pin=>`<option value="${e(pin.version_id)}"${selected===pin.version_id?' selected':''}>${e(pin.title)} · ${e(pin.label)} · ${(pin.size/1048576).toFixed(1)} MiB · ${e(pin.version_id.slice(0,8))}</option>`).join('')}
+        </select></label>
+        <p id="bt-pinned">Choose a pinned MP4 up to 30 seconds. Any words already printed on the picture will stay.</p>
+        <button type="button" class="quiet" data-title-fetch>Open pinned shot</button>
+      </section>`:''}
       <section data-title-source>
         <label>Start with an MP4<input type="file" accept=".mp4,video/mp4" aria-describedby="bt-source-limit"></label>
         <p id="bt-source-limit">Up to 30 seconds and 96 MiB · H.264 with optional AAC sound</p>
