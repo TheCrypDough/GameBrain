@@ -85,6 +85,7 @@ export function cameraDesk($,{path,start,valid,canWalk,canShoot,walk,keep}){
   if(!dialog)return;
   const scene=el('scene'),target=el('target'),wipe=el('wipe');
   let session,from,photo,review,size,pending,cursor,loading,job,dragging,pairs=[],editing=-1;
+  let practiceAnswer;
   const team=cameraTeam(el,{redraw,correct:reset});
   const busy=()=>!!job||!!loading;
   function tip(message,trouble=false){
@@ -113,7 +114,8 @@ export function cameraDesk($,{path,start,valid,canWalk,canShoot,walk,keep}){
     el('review').hidden=!review;
     el('images').hidden=!!review;
     el('sources').hidden=!!review;
-    for(const name of ['open-file','demo','overlay'])el(name).disabled=busy();
+    el('practice').hidden=!!photo;
+    for(const name of ['open-file','demo','overlay','practice'])el(name).disabled=busy();
     el('run').hidden=!!job;
     el('stop').hidden=!job;
     el('lock').disabled=busy();
@@ -143,6 +145,7 @@ export function cameraDesk($,{path,start,valid,canWalk,canShoot,walk,keep}){
       pending={source:position,point};
     }else{
       if(pairs.some((p,i)=>i!==editing&&distance(position,p.slice(3))<4))return tip(duplicate,true);
+      practiceAnswer=null;
       pairs[editing<0?pairs.length:editing]=[...pending.point,...position].map(small);
       editing=-1;
       pending=null;
@@ -205,21 +208,32 @@ export function cameraDesk($,{path,start,valid,canWalk,canShoot,walk,keep}){
     next.getContext('2d').drawImage(image,0,0,...nextSize);
     const still=session.capture(session.pose,nextSize);
     const marks=demo?practicePairs(still,demo.reference,demo.goal,nextSize):[];
+    practiceAnswer=null;
+    if(demo.repair&&marks.length>=7){
+      // Change only the check in this synthetic picture. Never offer an
+      // answer for a creator's own photo or a manually edited set of pairs.
+      const last=marks.at(-1);
+      practiceAnswer=last.slice();
+      last[3]=small(last[3]+(last[3]<nextSize[0]/2?1:-1)*nextSize[0]*.32);
+    }
     editing=-1;dragging=null;pairs=marks;size=nextSize;from=still;photo=next;pending=cursor=review=null;
     el('lock').checked=false;
     setStep();
-    if(demo)tip(marks.length>=7?'These numbers mark the same details. Choose Find camera to recover the practice angle.':
+    if(practiceAnswer)tip('Practice · One point has slipped. Choose Find camera, then compare Fit error with Last pair.');
+    else if(demo)tip(marks.length>=7?'These numbers mark the same details. Choose Find camera to recover the practice angle.':
       'This view has few solid details. Add more pairs or try a view into the room.',marks.length<7);
   }
-  el('demo').onclick=()=>{
+  function practice(repair){
     const base=session.pose;
     const goal={...base,east:base.east+.22,height:clamp(base.height-.09,.5,4.9),north:base.north-.19,
       heading:base.heading-2.5,pitch:clamp(base.pitch+1.6,-80,80),fov:clamp(base.fov*.94,26,103)};
     try{
       const reference=session.capture(goal,[1080,608]);
-      acceptImage(reference.image,{goal,reference});
+      acceptImage(reference.image,{goal,reference,repair});
     }catch{tip('Walk to a view of solid objects and try again.',true);}
-  };
+  }
+  el('demo').onclick=()=>practice(false);
+  el('practice').onclick=()=>practice(true);
   el('open-file').onclick=()=>el('file').click();
   el('overlay').onclick=()=>{try{acceptImage(session.overlay);}catch(e){tip(e.message,true);}};
   el('file').onchange=async()=>{
@@ -249,8 +263,19 @@ export function cameraDesk($,{path,start,valid,canWalk,canShoot,walk,keep}){
     setStep();
   }
   el('edit').onchange=()=>reset(Number(el('edit').value));
-  el('clear').onclick=()=>{pairs=[];reset();};
-  el('undo').onclick=()=>{if(!pending&&editing<0)pairs.pop();reset();};
+  el('clear').onclick=()=>{pairs=[];practiceAnswer=null;reset();};
+  el('undo').onclick=()=>{
+    if(!pending&&editing<0){pairs.pop();practiceAnswer=null;}
+    reset();
+  };
+  el('answer').onclick=()=>{
+    if(!practiceAnswer||!review||!valid(session))return;
+    const {camera,still}=review;
+    pairs[pairs.length-1]=practiceAnswer;
+    practiceAnswer=null;
+    display(camera,still);
+    if(review.usable)tip('The last pair is back. The camera stayed still because that pair only checks the result.');
+  };
   el('gate').onclick=()=>{
     if(!review)return;
     review.wide=!review.wide;
@@ -269,12 +294,19 @@ export function cameraDesk($,{path,start,valid,canWalk,canShoot,walk,keep}){
   el('stop').onclick=()=>{
     job?.abort();job=null;setStep();tip('Stopped. Your pairs are still here.');
   };
-  function display(camera){
+  function display(camera,existing){
     const reading=cameraReading(camera,pairs,size);
-    const still=session.capture(camera,size).image;
+    const still=existing??session.capture(camera,size).image;
     review={...reading,camera,still};
     const standing=canWalk(camera),clear=canShoot(camera);
     team.open({review,pairs,size,locked:el('lock').checked,walk:standing,film:clear});
+    el('drill').hidden=!practiceAnswer;
+    el('team').hidden=!!practiceAnswer;
+    if(practiceAnswer){
+      el('lesson').textContent='Pair '+pairs.length+' moved on the practice photo. Try putting it back without moving the camera.';
+      el('tools').open=true;
+      el('detail').value='Last pair';
+    }
     el('slide').value='50';
     el('slide-box').hidden=false;
     const otherShape=Math.abs(size[0]/size[1]-16/9)>.01;
@@ -341,6 +373,7 @@ export function cameraDesk($,{path,start,valid,canWalk,canShoot,walk,keep}){
   function release(){
     team.reset();
     job?.abort();
+    practiceAnswer=null;
     photo=pending=review=session=from=loading=cursor=dragging=job=null;pairs=[];editing=-1;
     for(const canvas of [scene,target,wipe])canvas.width=canvas.height=1;
   }

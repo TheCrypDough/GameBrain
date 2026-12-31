@@ -117,7 +117,7 @@ function matchDialog(){
     <dialog class="rm-matching" data-camera-dialog aria-labelledby="camera-title">
       <div class="rm-pair-intro">
         <div><small>Camera department</small><h2 id="camera-title">Match a photo</h2></div>
-        <button type="button" data-camera-close>Close</button>
+        <div class="rm-row"><button type="button" data-camera-close>Close</button></div>
       </div>
       <div class="rm-pair-body">
         <div class="rm-row" data-camera-sources>
@@ -125,6 +125,7 @@ function matchDialog(){
           <button type="button" data-camera-open-file>Choose photo</button>
           <button type="button" hidden data-camera-overlay>Use comparison photo</button>
           <button type="button" data-camera-demo>Try a practice angle</button>
+          <button type="button" data-camera-practice>Practice a repair</button>
         </div>
         <p data-camera-step role="status"></p>
         <div class="rm-pair-images" data-camera-images>
@@ -158,6 +159,10 @@ function matchDialog(){
           <div class="rm-row" data-camera-viewbar hidden>
             <p data-camera-observation aria-live="polite" hidden></p>
             <button type="button" data-camera-mine hidden>My view</button>
+          </div>
+          <div class="rm-row rm-camera-fix" data-camera-drill hidden>
+            <p data-camera-lesson></p>
+            <button type="button" data-camera-answer>Put pair back</button>
           </div>
           ${inspectionTools()}
           <div class="rm-pair-numbers"><div><small>Lens</small><strong data-camera-angle></strong></div>

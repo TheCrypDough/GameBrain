@@ -43,7 +43,8 @@ function guideTeam({people,jobs,checks},base,study){
     if(at('[data-fs-panel="cast"]:not([hidden])'))return ['@casting-director','@animator','animate'];
     if(at('[data-fs-panel="model"]:not([hidden])'))return ['@asset-import-and-performance-specialist','@3d-modeler','model'];
     if(at('[data-fs-panel="set"]:not([hidden])'))return ['@lighting-artist','@world-model-and-backdrop-specialist','staging'];
-    if(at('[data-film-stage],[data-camera-review]'))return ['@cinematographer','@film-director','coverage'];
+    if(at('dialog[data-camera-dialog][open]'))return ['@photoreal-integration-supervisor','@blender-camera-and-shots-specialist','platefit'];
+    if(at('[data-film-stage],section[data-camera-review]'))return ['@cinematographer','@film-director','coverage'];
     if(at('[data-q-map-view]'))return ['@rpg-specialist','@quest-writer','quest'];
     if(at('[data-life-hour]'))return ['@3d-life-simulation-specialist','@npc-behavior-engineer','life'];
     if(at('[data-vx]'))return ['@voxel-specialist','@world-streaming-engineer','voxel'];

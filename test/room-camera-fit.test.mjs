@@ -155,6 +155,7 @@ test('a local photo remains in the browser through a failed check, correction, w
     assert.equal(await q('film').isDisabled(),true);
     assert.equal(await q('walk').isDisabled(),true);
     assert.equal(await q('worst').textContent(),'Fix pair 9');
+    assert.ok(await q('answer').isHidden()&&await q('practice').isHidden());
     await q('tools').locator('summary').tap();
     await q('zoom').selectOption('4×');
     await q('light').selectOption('Lift dark areas');
@@ -200,5 +201,61 @@ test('a local photo remains in the browser through a failed check, correction, w
     assert.ok(Math.abs(plan.stops[1].fov-67.68)<.6);
     assert.equal(plan.stops[0].fov,70);
     assert.doesNotMatch(JSON.stringify(plan),/base64|private still|alignment|\\.png/);
+    assert.deepEqual(errors,[]);
+  });
+
+test('camera lessons follow the open dialog, repair just the independent point and return keyboard focus',
+  {skip:!chrome||!previewSettings.executable,timeout:90000},async t=>{
+    const {path,p,store,accessKey,origin}=await roomHost(t,true);
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:320,height:812},isMobile:true,hasTouch:true});
+    page.setDefaultTimeout(16000);
+    const errors=[],requests=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(origin+path+'#match-camera');
+    const q=k=>page.locator('[data-rooms] [data-camera-'+k+']');
+    page.on('request',r=>{if(r.method()==='POST')requests.push(r.url());});
+    const help=page.locator('dialog.gb-tutor[open]');
+    const open=async label=>{
+      await q('guide').tap();
+      await help.waitFor();
+      assert.equal(await help.locator('select').first().locator('option:checked').textContent(),label);
+      assert.doesNotMatch(await help.locator('select').first().textContent(),/Review a camera proposal/);
+    };
+    await open('Match a photo');
+    await help.locator('.gb-actions button').tap();
+    assert.ok(await q('practice').evaluate(el=>el===document.activeElement));
+    await q('practice').tap();
+    await q('run').tap();
+    await q('answer').waitFor();
+    assert.ok(await q('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    const angle=await q('angle').textContent(),error=await q('error').textContent();
+    assert.ok(parseFloat(await q('check').textContent())>300);
+    assert.ok(await q('film').isDisabled()&&await q('walk').isDisabled()&&await q('team').isHidden());
+    await open('Check the camera');
+    await help.locator('[data-next]').tap();
+    await help.locator('[data-next]').tap();
+    await help.locator('.gb-actions button').tap();
+    assert.ok(await q('answer').evaluate(el=>el===document.activeElement));
+    await q('answer').tap();
+    assert.ok(parseFloat(await q('check').textContent())<.1);
+    assert.equal(await q('angle').textContent(),angle);
+    assert.equal(await q('error').textContent(),error);
+    assert.ok(await q('answer').isHidden()&&await q('film').isEnabled());
+    await q('team').locator('summary').tap();
+    await open('Ask the camera crew');
+    await help.locator('.gb-specialist summary').tap();
+    // The menu is created by the native details toggle event.
+    await help.locator('.gb-specialist select[name=recipient]').waitFor();
+    const picks=await help.locator('.gb-specialist select[name=recipient] optgroup').first()
+      .locator('option').evaluateAll(options=>options.map(option=>option.value));
+    assert.ok(picks.includes('platefit')&&picks.includes('@photoreal-integration-supervisor'));
+    await page.keyboard.press('Escape');
+    assert.ok(await q('dialog').isVisible()&&await q('guide').evaluate(el=>el===document.activeElement));
+    assert.equal(store.library.places.rooms.latest(p,'design'),null);
+    assert.deepEqual(requests,[origin+path+'/camera']);
     assert.deepEqual(errors,[]);
   });

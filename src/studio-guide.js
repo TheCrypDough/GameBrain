@@ -365,7 +365,7 @@
     ['Listen to a cue', 'Tap a specialist’s listening point to hear one second. An entrance, peak or end is an estimate from signal levels. Silence or a missing line makes that point unavailable.', '[data-sc-point]'],
     ['Keep the changes you prefer', 'Turn off a suggestion to retain that part of the original performance. Save the remaining choices in a new scene. The source stays available.', '[data-sc-save]']
   ]);
-  else if (find('[data-camera-review]')) add('Review a camera proposal', [
+  else if (find('section[data-camera-review]')) add('Review a camera proposal', [
     ['Look at the original', 'Start with the timing and camera that prompted the brief. Each specialist can suggest one or more changes.', '[data-sc-original]'],
     ['Try the handoff', 'Use the crew choices or select individual settings. A suggestion that needs another actor or more time stays unavailable.', '[data-sc-all]'],
     ['Compare the timing', 'Switch on the same frame. Replay cut starts just before this shot. Watch what happens to the next shot if the duration changes.', '[data-sc-replay]'],
@@ -565,12 +565,12 @@
     ['Check the shadows','Switch to a familiar light at the same frame. On a cloudy day, use exposure to judge the room without a direct beam.','[data-sky-compare], [data-sun]'],
     ['Take the light with you','Use Measured sky and save the plan. In the offline walk, hold a still and tap the sun to compare both looks.','[data-sky-controls]']
   ]);
-  const printStages = new Map();
-  function printLesson(where, label, steps) {
-    printStages.set(where, label);
+  const lessonStages = new Map();
+  function stageLesson(where, label, steps) {
+    lessonStages.set(where, label);
     add(label, steps);
   }
-  if (find('[data-watch-letters]')) printLesson('[data-watch-letters][open]', 'Time a title', [
+  if (find('[data-watch-letters]')) stageLesson('[data-watch-letters][open]', 'Time a title', [
     ['Bring your words','Import a plain SRT or VTT timed from the first frame of this preview. Matching times keep your design. If the lines land on the wrong moment, choose Undo.', '[data-bt-import] > summary'],
     ['Try it on the picture','Pick a line and change its words. Try Cinema at the top if the actor’s hands are carrying the scene. The picture updates as you type.', '[data-bt-words]'],
     ['Leave a breath','Scrub to where the audience needs the words. Use −1 or +1 to move a single frame. Start here and End here include the frame you see. For a new title, stop in a gap and choose Add at playhead.', '[data-bt-frame]'],
@@ -583,20 +583,20 @@
     ...(find('[data-bt-cut]')?[['Return to your film','Open Subtitle the full cut. Compare the old and new words. Create subtitled cut keeps a separate copy with the saved mix. Timing is already on the cut clock.', '[data-bt-cut] > summary']]:[]),
     ['Keep editing','Prepare and download the title ZIP. It includes the unlettered movie and text. Reopen it in Content Studio under Edit and release.', '[data-bt-pack]']
   ]);
-  if (find('[data-title-picker]')) printLesson('[data-title-picker]', 'Start or reopen titles', [
+  if (find('[data-title-picker]')) stageLesson('[data-title-picker]', 'Start or reopen titles', [
     ...(find('[data-title-project]')?[['Use a project shot','Select a pinned MP4, then Open pinned shot. Check the version before adding more words. If the first titles are already visible, use the clean clip or the editable ZIP to replace them.', '[data-title-versions]']]:[]),
     ['Write on a shot','Choose a short MP4. Pause where the words should appear. Set the start and end, then play the line back.', '[data-title-source] input'],
     ['Bring the whole edit','Choose the private title ZIP. The clean picture lets you replace the words. If you already have a project open, save it first.', '[data-title-picker] input']
   ]);
-  if (find('[data-print-empty]')) printLesson('[data-print-empty]', 'Start a moving print', [
+  if (find('[data-print-empty]')) stageLesson('[data-print-empty]', 'Start a moving print', [
     ['Bring in a shot', 'Pin a version of your MP4 or WebM to this project in the Library. Return to Pin artwork and look for a seam that stays in view.', '[data-print-empty] a.action'],
     ['Plan with the crew', 'A costume on a moving character needs a mark the audience can read. Give the team the motif and what it means if someone answers.', '[data-qs-plan], [data-qs-back]']
   ]);
-  if (find('[data-print-open]')) printLesson('[data-print-picker]:not([hidden])', 'Open a print project', [
+  if (find('[data-print-open]')) stageLesson('[data-print-picker]:not([hidden])', 'Open a print project', [
     ['Choose the editable ZIP', 'Pick the intact project you saved in GameBrain. The clean shot, track, print and endings open in this browser. You can change the art without tracking again.', '[data-print-picker] input'],
     ['Keep the original', 'Save a new project ZIP before you leave. An MP4 is a finished movie. For another edit you need the original ZIP.', '[data-su-package] summary']
   ]);
-  if (find('[data-clip-start][data-artwork]')) printLesson('[data-qs-form]:not([hidden])', 'Plan a moving print', [
+  if (find('[data-clip-start][data-artwork]')) stageLesson('[data-qs-form]:not([hidden])', 'Plan a moving print', [
     ['Choose your shot', 'Play a pinned clip and pause when a seam, crease or pattern is clear. A patch of one flat color gives the tracker little to follow.', '[data-qs-source]'],
     ...(find('[data-qs-plan]') ? [['Bring in the crew', 'Ask six specialists to plan the print and its consequences. Return here from the assignment to try their proposal.', '[data-qs-plan]']] : []),
     ...(find('[data-qs-try]') ? [
@@ -610,7 +610,7 @@
   ]);
   if (find('[data-surface]')) {
     const keepPrint = ['Keep an editable copy', 'Prepare and download a project ZIP before leaving. Keep it private. It includes the clean shot, your artwork, words and any endings with sound.', '[data-su-package] summary'];
-    printLesson('[data-su-film][open] [data-su-review]:not([hidden])', 'Keep a finished shot', [
+    stageLesson('[data-su-film][open] [data-su-review]:not([hidden])', 'Keep a finished shot', [
       ['Review the printed movie', 'When the render finishes, play it here. Watch one corner of the artwork as the fabric turns. Listen for any sound that should stay private.', '[data-su-result]'],
       ['Take the film', 'Download MP4 keeps the printed shot as a linear movie. You can stop here for a film.', '[data-su-download]'],
       ['Keep editing the film', 'Give the shot a title and pin it to your project Library. Start a cut opens this whole clip in a new tab. You can trim it before adding it.', '[data-su-library] summary'],
@@ -618,13 +618,13 @@
       keepPrint,
       ['Return to the fabric', 'Back to print lets you adjust the design. During a render this button cancels the render.', '[data-su-close]']
     ]);
-    printLesson('[data-su-film][open] [data-su-game]:not([hidden])', 'Return control to the player', [
+    stageLesson('[data-su-film][open] [data-su-game]:not([hidden])', 'Return control to the player', [
       ['Play the scene', 'The traveler waits while the movie is open. Try answering on the first visit, then let the moment pass on a second visit.', '[data-crossing-open], [data-su-game-scene] [data-press-start]'],
       ['Keep the decision', 'Skip an ending or continue after watching it. An answer leads to the lantern bridge. Passing opens a route by the river.', '[data-choice-skip], [data-choice-continue]'],
       ['Take control', 'Hold the right arrow or D to walk toward the tower and light three lanterns. A or the left arrow walks back. Try a different path with Play again.', '[data-crossing-right]'],
       ['Use your own game', 'Return to choices and prepare the game ZIP. The GameBrainFilm folder and the instructions in README.md show how to open the scene in another browser game.', '[data-su-game-back]']
     ]);
-    printLesson('[data-su-film][open] [data-su-writing]:not([hidden])', 'Make the print playable', [
+    stageLesson('[data-su-film][open] [data-su-writing]:not([hidden])', 'Make the print playable', [
       ['Ask one question', 'Give the audience a reason to touch the print. Try “Will you risk a signal?”', '[data-su-prompt]'],
       ['Name the action', 'Use a short verb on the button. Someone using a keyboard can answer while the button is active.', '[data-su-action]'],
       ['Time the choice', 'Drag to a frame and set the start or end there. Use longest stretch gives the player one continuous chance. Entire shot restores every chance without changing the movie.', '[data-su-opportunity] summary'],
@@ -637,7 +637,7 @@
       ['Save the playable movie', 'Prepare offline movie, then download the HTML. It includes the printed picture, words and any chosen endings and sound. Check rights before sharing.', '[data-su-save]'],
       keepPrint
     ]);
-    printLesson('[data-su-film][open] [data-su-picker]:not([hidden])', 'Choose an ending shot', [
+    stageLesson('[data-su-film][open] [data-su-picker]:not([hidden])', 'Choose an ending shot', [
       ['Find a reaction', 'Pick a pinned video for this outcome. If the list is empty, cancel and save your project before visiting the Library.', '[data-su-pin]'],
       ['Set the first frame', 'Pause the video and choose Start here, or enter a frame number. The first frame is zero.', '[data-su-from]'],
       ['Give the reaction time', 'End here includes the frame you see. Keep at least two frames and up to six seconds.', '[data-su-until]'],
@@ -645,21 +645,21 @@
       ['Check the cut', 'Preview ending prepares just this excerpt. Watch for a stray frame from the following shot.', '[data-su-cut]'],
       ['Keep or adjust', 'Use this ending attaches it to the outcome. Change frames lets you try again. Cancel leaves the earlier version in place.', '[data-su-use]']
     ]);
-    printLesson('[data-su-film][open] [data-su-test]:not([hidden])', 'Play both outcomes', [
+    stageLesson('[data-su-film][open] [data-su-test]:not([hidden])', 'Play both outcomes', [
       ['Try the other path', 'Play the shot. After either choice, Play again takes you to the beginning. Opening this guide pauses playback.', '[data-press-start]'],
       ['Look for the ink', 'Pause or drag to a frame with visible ink. Tap the mark or use the action button. Transparent parts let a touch pass through.', '[data-press-time]'],
       ['Let it pass', 'Choose Let it pass or wait for the end of the shot. You should get the same result.', '[data-press-pass]'],
       ['Keep the consequence', 'With an ending attached, try Skip ending. Check that the words still describe what happened.', '[data-press-skip]'],
       ['Make a change', 'Return to edit the question, wording or endings. Save the playable file when both decisions feel clear.', '[data-su-revise]']
     ]);
-    printLesson('[data-su-sketch]:not([hidden]), [data-su-cover][open]:not([hidden])', 'Keep an object in front', [
+    stageLesson('[data-su-sketch]:not([hidden]), [data-su-cover][open]:not([hidden])', 'Keep an object in front', [
       ['Catch the first crossing', 'Pause on the first frame where the object crosses the print. Draw an outline or hide the whole print. A single key protects just one frame.', '[data-su-draw], [data-su-time]'],
       ['Trace the edge', 'Tap around the object in order and finish the outline. Use three to 24 corners. Avoid crossing lines. With a keyboard, use the arrows and Enter for each point.', '[data-su-picture]'],
       ['Follow the motion', 'Move to the last frame you need. Drag inside the dashed guide to move it. Drag a corner to reshape it. Set key here holds the same shape. The outline changes smoothly between keys.', '[data-su-pin-cover], [data-su-time]'],
       ['Check the middle', 'Play the shot with this panel closed. Add a key wherever the outline slips. Undo change reverses your last adjustment.', '[data-su-cover] summary'],
       ['Protect the choice', 'A covered part of the print ignores taps. Check the playable shot on a covered frame. Save an editable ZIP to keep the foreground for later.', '[data-su-package] summary']
     ]);
-    printLesson('[data-surface]:not([hidden])', 'Check the print', [
+    stageLesson('[data-surface]:not([hidden])', 'Check the print', [
       ['Follow a seam', 'Show the grid and play the shot. Watch one crossing against a seam or stone. If it slides, try a different patch or reference frame.', '[data-su-grid]'],
       ['Check the gaps', 'Red on the strip means the track broke. The print hides there. First gap jumps to the first missing frame when there is one.', '[data-su-gap]'],
       ['Compare with the original', 'Switch Original on and off at a fold. Look for hands or objects that should pass in front of the artwork.', '[data-su-original]'],
@@ -1072,6 +1072,28 @@
     ['Share the set', 'Select Linked set for Blender. Ask the crew to plan one change. Open Inspect.html to find the part, edit its file and reopen Stage.blend at the same frame.', '[data-rooms] [data-engine] summary'],
     ['Bring a prop back', 'In the linked set, select one furnishing in Props.blend and move it in Object Mode. Export a GLB with Selected Objects and Custom Properties on. Bring back a prop compares the placement. Try a frame from Inspect.html.', '[data-prop-open], [data-rooms] [data-engine] summary'],
     ['Try another screen', 'Choose Playable page for one offline file, Engine kit for Godot or GLB, or OpenUSD for Unreal and film tools. Compare a doorway at the same camera mark. Review any scan before sharing.', '[data-rooms] [data-engine] summary']]);
+  if (find('[data-camera-dialog]')) {
+    stageLesson('[data-camera-dialog][open] [data-camera-team][open]', 'Ask the camera crew', [
+      ['Give them a purpose','Choose Set up a shot to judge the composition. For a return to play, think about where the player will stand and what they see first.', '[data-camera-purpose]'],
+      ['Show the problem','Choose Deep shadows if you lose a corner in the dark. Read what the crew receives. It includes the fit errors and your choices. The picture and the positions of your marks stay out of the assignment.', '[data-camera-concern]'],
+      ['Invite the specialists','Save the assignment and keep this window open. Open the assignment to review the five jobs and authorize the handoff. Saving alone starts no agents.', '[data-camera-ask], [data-camera-assignment]'],
+      ['Compare their view','After the handoff, check for advice. Try their view, then choose My view to compare. The camera stays where it was. You decide whether to use it.', '[data-camera-theirs], [data-camera-replies]']
+    ]);
+    stageLesson('[data-camera-dialog][open] [data-camera-review]:not([hidden])', 'Check the camera', [
+      ['Read both errors','Fit error measures the pairs that placed the camera. Last pair measures one point the camera never used. A big miss there can catch a false match even when the first number is tiny.', '[data-camera-check]'],
+      ['Find the drift','Open Inspect a detail. The circle is your tap on the photo. The cross is where that part of the set lands. Move the slider over the corner, then try the dissolve.', '[data-camera-tools] > summary, [data-camera-gate]'],
+      ['Repair a pair','Use Correct pair to place both marks again. In Practice a repair, try Put pair back. The camera stays still as the last error falls because only the check changed.', '[data-camera-answer]:not([hidden]), [data-camera-worst]:not([hidden]), [data-camera-adjust]'],
+      ['Get another opinion','Ask the camera crew for a way to judge this angle. Tell them if harsh light or color makes it harder to see. Their suggestions change how you compare the pictures.', '[data-camera-team] > summary'],
+      ['Keep the position','Use in Walk tests the view with room to stand. Use in Film changes a draft camera mark. Compare the film frame first if your photo has a different shape. Check the route before saving.', '[data-camera-gate]:not([hidden]), [data-camera-walk]:not(:disabled), [data-camera-film]']
+    ]);
+    stageLesson('[data-camera-dialog][open]', 'Match a photo', [
+      ['Learn with this room','Try a practice angle to see nine pairs in The Tide Room. For a challenge, choose Practice a repair. One point will slip. Choose Find camera and compare the two errors.', '[data-camera-practice]:not([hidden]), [data-camera-run]'],
+      ['Start near the camera','For your own photo, walk near where it was taken first. Face the same way. Choose a level photo that still has its original edges. Avoid a panorama or a tilted phone.', '[data-camera-open-file]'],
+      ['Choose a solid corner','Pick one corner in your set, then the same corner in the photo. A door frame works well. Shadows, plants and reflections can move between pictures. Hold and drag to magnify.', '[data-camera-target][aria-disabled=false], [data-camera-scene][aria-disabled=false]'],
+      ['Give the camera depth','Mark at least seven details. Spread them high and low and from side to side. Include something near you and something behind it. A single flat wall leaves too many possible angles.', '[data-camera-count]'],
+      ['Reserve one check','End with a detail you can identify independently. Choose Find camera. The picture stays on your device. Only the fitting points and view settings go to the Studio host.', '[data-camera-run]']
+    ]);
+  }
   if (find('[data-rooms] [data-origin]')) add('From a photo to a player', [
     ['Choose a camera', 'In Walk, open Start at a photo. Choose a view and go to the camera. Preview scale means your distances still need a real measurement.', '[data-origin] > summary, [data-mode="walk"][aria-pressed="false"]'],
     ['Check the edges', 'Choose Compare. Slide past a doorway or a column. Which details disappear? Try Eye level, then Keep photo lens and tilt at eye level. Which view shows less missing scenery?', '[data-origin-compare]'],
@@ -1453,7 +1475,7 @@
     get('.gb-part').textContent = 'Step ' + (step + 1) + ' of ' + lesson.steps.length;
     get('h2').textContent = title;
     get('.gb-tip').textContent = tip;
-    const front = find('dialog[data-su-film][open]');
+    const front = find('dialog[data-su-film][open], dialog[data-camera-dialog][open]');
     target = selector && [...main.querySelectorAll(selector)].find(node =>
       (!front || front.contains(node)) && !node.closest('dialog:not([open])') &&
       !node.closest('[hidden], [inert]') && !node.disabled && (node.getClientRects().length || node.closest('details:not([open])')));
@@ -1539,7 +1561,7 @@
   get('[data-hide]').onclick = () => {
     panel.close();
     save(floating() ? 'off' : 'right');
-    (find('dialog[data-su-film][open] [data-su-guide]') || launch).focus();
+    (find('dialog[data-su-film][open] [data-su-guide], dialog[data-camera-dialog][open] [data-camera-guide]') || launch).focus();
   };
   if (find('[data-three-films]')) main.addEventListener('gamebrain:guide', () => {
     find('#screen video')?.pause();
@@ -1573,21 +1595,21 @@
         if (lesson !== lessons[i]) {lesson = lessons[i];step = 0;}
       }
     }
-    const print = [...printStages].find(([where]) => {
+    const topic = [...lessonStages].find(([where]) => {
       const part = find(where);
       return part && !part.closest('[hidden], details:not([open])');
     })?.[1];
-    if (print) {
+    if (topic) {
       for (const video of main.querySelectorAll('[data-surface] video, [data-artwork] [data-qs-video]'))
         if (!video.paused) video.pause();
-      if (lastPanel !== print) {
-        lastPanel = print;
-        const i = lessons.findIndex(item => item.label === print);
+      if (lastPanel !== topic) {
+        lastPanel = topic;
+        const i = lessons.findIndex(item => item.label === topic);
         select.value = String(i);
         lesson = lessons[i];
         step = 0;
       }
-    } else if (printStages.size && lastPanel) {
+    } else if (lessonStages.size && lastPanel) {
       lastPanel = undefined;
       select.value = '0';
       lesson = lessons[0];
@@ -1613,19 +1635,21 @@
     select.focus();
   };
 
-  // A modal movie makes the floating launcher inert. Keep the same lessons
-  // available from inside the movie, with native focus return on Escape.
-  for (const box of main.querySelectorAll('dialog[data-su-film], dialog[data-watch-letters]')) {
+  // A modal makes the floating launcher inert. Keep the same lessons
+  // available inside the editor, with native focus return on Escape.
+  for (const box of main.querySelectorAll('dialog[data-su-film], dialog[data-watch-letters], dialog[data-camera-dialog]')) {
     const titles = box.hasAttribute('data-watch-letters');
+    const camera = box.hasAttribute('data-camera-dialog');
     const help = document.createElement('button');
     help.type = 'button';
     help.className = 'quiet';
-    help.setAttribute('aria-label', titles ? 'Open title guide' : 'Open print guide');
+    help.setAttribute('aria-label', camera ? 'Open camera guide' : titles ? 'Open title guide' : 'Open print guide');
     help.setAttribute('aria-haspopup', 'dialog');
-    help.dataset[titles ? 'btGuide' : 'suGuide'] = '';
+    help.dataset[camera ? 'cameraGuide' : titles ? 'btGuide' : 'suGuide'] = '';
     help.textContent = 'Guide';
     help.onclick = launch.onclick;
-    if (titles) box.querySelector('[data-bt-close]').before(help);
+    if (camera) box.querySelector('[data-camera-close]').before(help);
+    else if (titles) box.querySelector('[data-bt-close]').before(help);
     else box.prepend(help);
   }
   const printAreas = '.su-view, [data-su-package][open], [data-artwork] .qs-screen, [data-artwork] .qs-story, [data-qs-window], [data-qs-notice], [data-print-picker], [data-title-picker]';
@@ -1655,7 +1679,7 @@
         .map(node => node.getBoundingClientRect());
       for (const part of main.querySelectorAll('[data-three-films] :is(video, #decision, .check, #picture-text), .ms video, .match-voice, .ms-aloud :is(li, .na-play, .na-top, .na-send, [data-na-export], [data-na-missing], [data-na-combine]), [data-handoff][open], [data-film-mark], [data-desk] [data-lesson], [data-desk] .fm-frame, [data-desk] [data-crew][open], [data-lines] .fm-block, [data-continuity][open], [data-story-run], [data-lessons], [data-path-form] .sp-quote, [data-transition-screen], .st-paper, .st [data-scene-notes], [data-route-film], [data-route-review] video, [data-chapter-map] .mp-list, .ms-adapt:has([data-rework]), .mi-offer, [data-impact-review] :is(.mi-quotes,.mi-work,.mi-selections)'))
         reserved.push(part.getBoundingClientRect());
-      if (printStages.size) for (const part of main.querySelectorAll(printAreas))
+      if (lessonStages.size) for (const part of main.querySelectorAll(printAreas))
         reserved.push(part.getBoundingClientRect());
       // At phone widths the corner of a wrapped link can fall between
       // sample points. Reserve its entire hit target, including the edge.
@@ -1720,7 +1744,7 @@
   // Switching a scene from Watch to Play can reveal an iframe without
   // scrolling the page, resizing the viewport or moving keyboard focus.
   const games = new ResizeObserver(avoidControls);
-  if (printStages.size) for (const part of main.querySelectorAll(printAreas + ', [data-su-package]'))
+  if (lessonStages.size) for (const part of main.querySelectorAll(printAreas + ', [data-su-package]'))
     games.observe(part);
   for (const node of main.querySelectorAll('.stage-monitor, [data-story-run], [data-path-form], [data-transition], .ms-aloud .na-desk, .ms-aloud .na-play, .ms-aloud [data-na-missing], .match-voice')) games.observe(node);
   for (const player of main.querySelectorAll('[data-three-films] :is(video, #decision, #picture-text), .ms video, [data-held-frame], [data-chapter-cut] .ms-screening')) games.observe(player);
