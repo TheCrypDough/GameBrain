@@ -501,6 +501,9 @@
   if (find('[data-bs-open]')) add('Edit outside Studio', [
     ['Open an editable copy', 'Check the shot order and frame rate first. The ZIP includes the complete source files. Your original cut stays here.', '[data-bs-open]']
   ]);
+  if (find('[data-watch]')) add('Hear a short edit', [
+    ['Listen across the join', 'Pause near a picture change. Choose three seconds, center on the playhead and render a preview. Check the sound just before and after the change. The MP4 stays private.', '[data-watch] > summary']
+  ]);
   if (find('[data-bloodshot]')) add('Edit in Bloodshot', [
     ['Find the cut', 'Select a shot number and check its opening and final frame. The monitor uses the original clip. Added voices and cues play in the exported edit.', '[data-bs-deck]'],
     ['Compare two edits', 'Choose the edited JSON under Compare an edited Bloodshot project. Look at both versions on the same frame. Keep the change in a separate cut only if it helps.', '[data-br-desk] summary'],
@@ -945,7 +948,7 @@
     ...(find('[data-pauses]')?[['Hear a shorter pause', 'Load a pause on a saved edit. Listen to A, then B. Did a breath, a beat or a game cue disappear? Try leaving more time or keep the original.', '[data-pauses]']]:[]),
     ['Bring in a second picture', 'Align a screen recording to the same clap or click. Choose a range and try Screen + presenter. The original voice stays in time.', '[data-stems]'],
     ['Compare versions', 'Render two saved versions. Switch between them at a familiar action and listen again. Start a film cut when the timing works.', '.ed-save, #print'],
-    ...(find('[data-ed-bloodshot]')?[['Edit the layers', 'Choose the Bloodshot ZIP to move a screen or presenter independently. Use the Studio mix to keep a microphone side. Original recordings include muted and unused material.', '[data-ed-bloodshot] summary']]:[]),
+    ...(find('[data-ed-bloodshot]')?[['Edit the layers', 'Choose the Bloodshot ZIP to move a screen or presenter independently. Use the Studio mix to keep a microphone side. Original recordings include muted and unused material.', '[data-ed-bloodshot] > summary']]:[]),
     ...(find('#preference [name=cue]')?[['Keep one moment', 'Use Mark this frame while watching A or B. Check the range and keep your own preference. Clear the frame to replay from the start of that range.', '#preference']]:[]),
     ...(find('[data-teach]')?[['Teach the crew', 'The review stays with this pair. To keep a lesson, write your own rule for this project. You can also reject a suggestion.', '[data-teach]']]:[])]);
   if (find('[data-edit-decision] form')) add('Decide what to keep', [

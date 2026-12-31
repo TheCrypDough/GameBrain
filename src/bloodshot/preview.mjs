@@ -1,0 +1,135 @@
+import {spawn} from 'node:child_process';
+import {mkdir,mkdtemp,rm,statfs,writeFile} from 'node:fs/promises';
+import {delimiter,isAbsolute,join} from 'node:path';
+import {pipeline} from 'node:stream/promises';
+import {regularFile} from '../studio-files.mjs';
+import {StudioError} from '../studio-fields.mjs';
+import {inspectMedia} from '../inspect-media.mjs';
+
+const MiB=1024*1024;
+const invalid=()=>new StudioError('Choose a preview of up to 30 seconds inside the edit.');
+const unavailable=()=>new StudioError('Check Bloodshot 0.1.1, FFmpeg 8 and the source files on the Studio host.',409);
+const checkMovie=()=>new StudioError('The rendered movie did not match this edit. Check the frame rate and source tracks.',409);
+const check=(value,error)=>{if(!value)throw error();};
+
+export function previewFrames(project,{first,until}){
+  const fps=Number(project.rate);
+  const frames=Math.max(...project.clips.filter(c=>c.track===0).map(c=>c.at+c.duration));
+  const number=n=>typeof n==='string'&&/^(0|[1-9]\d{0,5})$/u.test(n);
+  check(number(first)&&number(until)&&+first<+until&&+until<=frames&&+until-+first<=30*fps,invalid);
+  return {first:+first,until:+until,frames:+until-+first,fps};
+}
+
+function environment(dir){
+  // Only the trusted host configuration locates the CLI and its libraries.
+  // Do not pass Studio sessions or provider keys into the render process.
+  const paths=s=>(s??'').split(delimiter).filter(p=>isAbsolute(p)).join(delimiter);
+  const env={PATH:paths(process.env.PATH),HOME:dir,TMPDIR:dir,XDG_RUNTIME_DIR:dir,XDG_CACHE_HOME:dir,LC_ALL:'C'};
+  if(process.env.LD_LIBRARY_PATH)env.LD_LIBRARY_PATH=paths(process.env.LD_LIBRARY_PATH);
+  return env;
+}
+
+function execute(executable,cwd,args,signal,limit){
+  signal.throwIfAborted();
+  return new Promise((resolve,reject)=>{
+    const child=spawn(executable,args,{cwd,env:environment(cwd),detached:true,stdio:['ignore','pipe','ignore']});
+    const data=[];
+    let size=0,stopped=false;
+    const stop=()=>{
+      if(stopped)return;
+      stopped=true;
+      // Bloodshot starts FFmpeg. Stop this new POSIX group together.
+      if(child.pid)try{process.kill(-child.pid,'SIGKILL');}catch{child.kill('SIGKILL');}
+    };
+    const timeout=setTimeout(stop,limit);
+    signal.addEventListener('abort',stop,{once:true});
+    child.stdout.on('data',chunk=>{
+      size+=chunk.length;
+      if(size>65536)stop();
+      else data.push(chunk);
+    });
+    child.on('error',()=>{stopped=true;});
+    child.on('close',code=>{
+      clearTimeout(timeout);
+      signal.removeEventListener('abort',stop);
+      if(stopped||code!==0)reject(unavailable());
+      else resolve(Buffer.concat(data).toString('utf8').trim());
+    });
+  });
+}
+
+async function verifyMovie(movie,receipt,project,range){
+  const [w,h]=project.size;
+  const {frames,fps,first,until}=range;
+  check(receipt?.ok&&receipt.frames===frames&&receipt.rate===project.rate&&
+    receipt.range?.[0]===first&&receipt.range?.[1]===until&&receipt.codec==='h264',checkMovie);
+  const {handle,info}=await regularFile(movie);
+  try{
+    if(info.size>96*MiB)throw new StudioError('The preview exceeds 96 MiB. Choose a shorter range.',409);
+    check(info.size>0&&receipt.bytes===info.size,checkMovie);
+    const {streams}=await inspectMedia(movie,{formatWhitelist:'mov'});
+    const v=streams.find(c=>c.type==='video'),a=streams.find(c=>c.type==='audio');
+    const [n,d]=(v?.frameRate??'').split('/').map(Number);
+    check(v?.codec==='h264'&&v.width===w&&v.height===h&&v.frameCount===frames&&n/d===fps,checkMovie);
+    check(!!a===receipt.audio&&(!a||a.codec==='aac')&&streams.length===(a?2:1),checkMovie);
+    return {handle,size:info.size};
+  }catch(error){
+    await handle.close();
+    throw error;
+  }
+}
+
+// Never pass an uploaded JSON or a Library filename to a native process.
+// Both callers rebuild the project from an exact saved Studio timeline.
+export function createBloodshotPreview({executable,libraryFiles,scratchRoot}){
+  if(!executable||!isAbsolute(executable)||process.platform==='win32')return;
+  let busy=false;
+  return async function preview(response,kit,fields,recheck){
+    if(busy)throw new StudioError('A Bloodshot preview is already running. Try again when it finishes.',409);
+    const {project,files}=kit;
+    const range=previewFrames(project,fields);
+    const controller=new AbortController(),signal=controller.signal;
+    const cancel=()=>controller.abort();
+    const current=()=>{
+      if(response.destroyed)cancel();
+      signal.throwIfAborted();
+      recheck();
+    };
+    response.once('close',cancel);
+    let dir;
+    busy=true;
+    try{
+      current();
+      await mkdir(scratchRoot,{recursive:true,mode:0o700});
+      dir=await mkdtemp(join(scratchRoot,'bloodshot-'));
+      const {bsize,bavail}=await statfs(dir);
+      const bytes=files.reduce((total,item)=>total+item.version.size,0);
+      if(bytes+512*MiB>bsize*bavail||bytes>2048*MiB)
+        throw new StudioError('Use the editable ZIP for large projects. A local preview needs space for up to 2 GiB of sources and 512 MiB free.',409);
+      check(await execute(executable,dir,['--version'],signal,10000)==='bloodshot 0.1.1',unavailable);
+      await mkdir(join(dir,'media'),{mode:0o700});
+      for(const {path,version} of files){
+        current();
+        check(/^media\/source\d{2}\.(mp4|webm|wav|mp3)$/u.test(path),unavailable);
+        await writeFile(join(dir,path),libraryFiles.archiveChunks(version),{flag:'wx',mode:0o600,signal});
+      }
+      current();
+      await writeFile(join(dir,'cut.json'),JSON.stringify(project),{flag:'wx',mode:0o600,signal});
+      const args=['project','render','cut.json','--from','f'+range.first,'--to','f'+range.until,'-o','review.mp4'];
+      const receipt=JSON.parse(await execute(executable,dir,args,signal,120000));
+      const {handle,size}=await verifyMovie(join(dir,'review.mp4'),receipt,project,range);
+      try{
+        current();
+        response.writeHead(200,{'Cache-Control':'private, no-store','Content-Type':'video/mp4','Content-Length':size,
+          'Content-Disposition':'inline; filename="bloodshot-preview.mp4"'});
+        await pipeline(handle.createReadStream({autoClose:false}),response);
+      }finally{await handle.close();}
+    }catch(error){
+      if(!response.destroyed)throw error instanceof StudioError?error:unavailable();
+    }finally{
+      response.removeListener('close',cancel);
+      try{if(dir)await rm(dir,{recursive:true,force:true,maxRetries:3});}
+      finally{busy=false;}
+    }
+  };
+}

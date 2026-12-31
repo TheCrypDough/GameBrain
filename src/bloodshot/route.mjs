@@ -3,7 +3,7 @@ import {trackWarning} from '../joins/timing.mjs';
 import { StudioError } from '../studio-fields.mjs';
 import {verifyCaptions} from '../captions.mjs';
 import { timelineKey } from '../film-feedback.mjs';
-import { streamLibraryZip } from '../library-zip.mjs';
+import {deliver} from './delivery.mjs';
 import { assembleCut, cutPlan, sourceList } from './project.mjs';
 
 const stale=()=>new StudioError('The cut or source selection changed. Reopen the cut to review the current version.',409);
@@ -44,7 +44,7 @@ async function measure(libraryFiles,sources,recipe,fps,check){
   }
 }
 
-export async function serveBloodshot(p,id,{store,request,response,query,page,render,reply,libraryFiles,check,formData}){
+export async function serveBloodshot(p,id,{store,request,response,query,page,render,reply,printer,libraryFiles,check,formData}){
   if(!libraryFiles)throw new StudioError('Open this cut on the Studio host with the Library connected.',409);
   response.setHeader('Cache-Control','private, no-store');
   const read=()=>store.content.details(p,id);
@@ -54,14 +54,14 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
     if(!saved.clips.length)throw new StudioError('Add a shot to the cut first.',409);
     const fps=query.has('rate')?rate(query.get('rate')):saved.sourceFrameRate??30;
     const plan=cutPlan({...saved,format:saved.cut.format},fps);
-    return page(response,render(p,saved,plan,stamp(saved)));
+    return page(response,render(p,saved,plan,stamp(saved),!!printer));
   }
   if(request.method!=='POST')throw new StudioError('Open the Bloodshot review to export.',405);
   const mode=query.get('return');
   if(query.size&&(query.size!==1||!['preview','save'].includes(mode)))throw invalid();
   const saving=mode==='save';
   const fields=mode?await formData(request,224*1024,['stamp','project',...(saving?['request','review','title','tracks']:[])]):
-    await formData(request,512,['stamp','rate'],['audio','captions']);
+    await formData(request,512,['stamp','rate'],['audio','captions','first','until']);
   const assertCurrent=()=>{
     check();
     const state=read();
@@ -87,7 +87,7 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
     assertCurrent();
     sourcesFor(store,p,whole);
   };
-  if(!mode)return streamLibraryZip(response,libraryFiles,{...kit,recheck});
+  if(!mode)return deliver(response,libraryFiles,kit,fields,recheck,printer);
   recheck();
   const proposal=compareReturn(incoming.doc,kit.project,whole,sources);
   const {frames,rate:returnedRate,review,changes,time}=proposal;

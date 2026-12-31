@@ -7439,8 +7439,8 @@ function listenToCut(path, render, trials, scopeId, automatic, canCompare) {
   </section>`;
 }
 
-export function bloodshotPage(p,saved,plan,stamp){
-  return layout('Edit in Bloodshot',bloodshotContent(p,saved,plan,stamp,e),'studio');
+export function bloodshotPage(p,saved,plan,stamp,preview){
+  return layout('Edit in Bloodshot',bloodshotContent(p,saved,plan,stamp,e,preview),'studio');
 }
 
 export function joinPage(p,id,model){

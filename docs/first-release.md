@@ -2479,6 +2479,14 @@ To review another picture, replace `f0` with a frame from `Read me.md`. Compare 
 
 [Verification](../test/bloodshot.test.mjs) includes duplicate sources, frame 127 on the second use, overlapping sound, privacy and a changed source during preparation. With `GAMEBRAIN_TEST_FFMPEG=1` and `GAMEBRAIN_TEST_BLOODSHOT` pointing to a configured executable, the native case validates, inspects and renders a relocated export, then checks the decoded movie. It uses synthetic media. The original cut and approvals stay unchanged.
 
+##### Watch a Bloodshot preview
+
+In **Edit in Bloodshot** on a cut or **Edit this recording in Bloodshot** on a rendered recording, choose the sound you want to hear. Pause near a change, open **Watch a Bloodshot preview**, choose three seconds and select **Center on playhead**. The first frame and the final included frame appear before you start. Use **Render preview** and play the result. Check the voice just before and after the change. **Save preview MP4** saves this range to your device. Changing the range or mix clears the player.
+
+The optional host renderer requires a trusted Bloodshot 0.1.1 executable on Linux or macOS, FFmpeg 8 or newer on its PATH and local ffprobe. Set `GAMEBRAIN_LOCAL_FFMPEG=1` and `GAMEBRAIN_BLOODSHOT` to the absolute executable path. On Omarchy put these in the service's `studio.env` under the GameBrain config directory, then restart the user service when ready. The Windows host can still exchange ZIPs and compare returned timing. A phone can request a preview from a configured private host. Native rendering on physical Omarchy hardware and mobile device checks remain open.
+
+This is a private audition of a saved version. It runs one preview at a time for up to 30 seconds of footage, with up to 2 GiB of pinned sources, 512 MiB of additional free space and a 96 MiB output limit. Studio regenerates the project from the saved edit, stages verified files, checks the MP4 against the expected frame count, rate and dimensions and removes the temporary workspace. Canceling the in-flight preview stops its process group. Captions remain separate. No mission runs, project changes, publication or approval result from the preview. Use the editable ZIP for longer renders.
+
 ##### Compare a Bloodshot edit
 
 Download a fresh project from the cut. Check for a marker that begins with `studio_` in `cut.json`. It identifies this version and the export options without including a private project name. Keep it and the shot markers even when a boundary moves.

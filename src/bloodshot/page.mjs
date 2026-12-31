@@ -1,3 +1,4 @@
+import {previewPanel} from './preview-panel.mjs';
 import {numbered} from './project.mjs';
 import {timestamp} from '../workspace/caption-text.mjs';
 
@@ -40,7 +41,7 @@ function bringBack(cut,path,stamp,e){
   </details>`;
 }
 
-export function exportPage(p,saved,plan,stamp,e){
+export function exportPage(p,saved,plan,stamp,e,preview){
   const {cut,clips,narration,audioCues,captions}=saved;
   const {size,frames,rate,timeline,exact}=plan;
   const path='/studio/projects/'+p+'/content/cuts/'+cut.id;
@@ -114,11 +115,13 @@ export function exportPage(p,saved,plan,stamp,e){
           <button class="action" data-bs-get>Download editable cut ↓</button>
           <small>Project v1 · Bloodshot 0.1.1 · Files verified on download</small>
         </form>
+        ${preview?previewPanel(frames,rate):''}
         <details><summary>How to open the cut</summary>
           <p>Extract the folder. With the <a href="https://github.com/anomalyco/bloodshot/releases/tag/v0.1.1" rel="noopener noreferrer" target="_blank">Linux or Apple Silicon CLI</a> and FFmpeg 8 or newer, open a terminal there and run</p>
           <code>bloodshot project validate cut.json</code>
           <code>bloodshot project render cut.json -o review.mp4</code>
           <p>Keep the media folder next to the project. Read me.md lists the shot markers and frames to check. Windows users can use a configured Linux workstation.</p>
+          ${preview?'':'<p>For previews in Studio, the Linux or Mac host can set GAMEBRAIN_LOCAL_FFMPEG to 1 and GAMEBRAIN_BLOODSHOT to the full path of a trusted 0.1.1 executable.</p>'}
         </details>
       </section>
     </div>
