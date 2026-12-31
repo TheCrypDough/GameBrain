@@ -7,7 +7,7 @@ import {cueNote} from './observation.mjs';
 function check(ok){
   if(!ok)throw new StudioError('The picture or sound check could not be verified. Try a different frame or play the preview.',409);
 }
-async function output(file,limit){
+export async function inspectionOutput(file,limit){
   const {handle,info}=await regularFile(file);
   try{
     check(info.size>0&&info.size<=limit);
@@ -89,7 +89,7 @@ export async function inspectMoment({dir,range,project,sound,command,decode}){
   check(receipt?.out==='strip.png'&&receipt.rows===1&&receipt.cols===tiles.length&&receipt.tiles===tiles.length&&
     receipt.width===width*tiles.length&&receipt.height===height&&receipt.gap===0&&receipt.label_h===0&&
     receipt.tile_w===width&&receipt.tile_h===height&&list.every((n,i)=>receipt.labels?.[i]?.startsWith('f'+n+' ')));
-  const strip=await output(join(dir,'strip.png'),2*1024*1024);
+  const strip=await inspectionOutput(join(dir,'strip.png'),2*1024*1024);
   check(strip.length>=24&&strip.subarray(0,8).toString('hex')==='89504e470d0a1a0a'&&
     strip.readUInt32BE(16)===receipt.width&&strip.readUInt32BE(20)===height);
 
@@ -106,7 +106,7 @@ export async function inspectMoment({dir,range,project,sound,command,decode}){
   const signal=readSignals(report,range,width,height,sound);
   let audio;
   if(sound){
-    const wave=await output(join(dir,'mix.wav'),256*1024);
+    const wave=await inspectionOutput(join(dir,'mix.wav'),256*1024);
     audio={...signal,bars:levels(wave,samples),wave:wave.toString('base64')};
   }
   return {first,frames,fps,mark,width,height,tiles,strip:strip.toString('base64'),audio};

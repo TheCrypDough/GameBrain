@@ -85,19 +85,21 @@ test('a private study runs through the regular specialist and provider without a
     t.after(()=>runner.stop());
     const {missions}=store,worker=createMissionWorker({missions,runner,interval:0});
     const scopeId=missions.saveScope(p,{workspace:dir,mode:'yolo',actions:['plan'],agentIds:[specialistConsultant.id]});
-    for(const role of ['editor','sound-effects-designer','playable-film-assembly-specialist']){
-      const message=question(role);
+    for(const role of ['editor','sound-effects-designer','playable-film-assembly-specialist','colorist']){
+      const pair=role==='colorist'?reportedStudy('#bloodshot-p-24-2-41-2-121-4-2-3-49-50-32'):null;
+      const message=pair?'Video edit study. '+pair+' '+studies.get(role).question:question(role);
       missions.consultations.ask(p,role,{id:uuid(),message,scopeId});
       assert.ok(await worker.tick());await runner.stop();
       assert.ok(await worker.tick());
       const result=missions.consultations.thread(p,role,1).messages.at(-1);
       assert.equal(result.run_state,'completed',result.last_error??result.answer);
       assert.equal(result.shared_at,null);
-      assert.match(result.answer,/Opening join f119 → f120 · Last frame f155/);
+      if(pair)assert.ok(result.answer.includes(pair));
+      else assert.match(result.answer,/Opening join f119 → f120 · Last frame f155/);
       assert.ok(result.answer.includes(studies.get(role).method));
       const [system,user]=packets.at(-1);
       assert.ok(system.content.includes(studies.get(role).method),role);
-      assert.ok(user.content.includes('frame 127 (source frame 55'));
+      assert.ok(user.content.includes(pair??'frame 127 (source frame 55'));
       assert.doesNotMatch(system.content+user.content,/anomalyco|skills\/bloodshot|\/tmp\/gb-frame-study/);
       if(live)t.diagnostic(findSpecialist(role).name+' · '+result.answer);
     }
@@ -135,4 +137,20 @@ test('a local cue is an optional observation and a small brightness change or a 
     assert.ok(offer.read(JSON.stringify({start:offer.format.properties.start.enum[0]})).answer.includes('Reported observation'));
     assert.equal(firstCheck('editor',q+' I saw something else.'),undefined);
   }
+});
+
+test('picture comparisons carry only canonical measurements into a fresh specialist conversation',()=>{
+  const fragment='#bloodshot-p-24-1-47-2-48-4-3-2-14-178-89';
+  const line=reportedStudy(fragment);
+  assert.match(line,/row 3, column 2, brightness 14 → 178, mean channel change 89/);
+  for(const id of ['colorist','lighting-artist','continuity-editor','cinematographer','editor','look-development-artist']){
+    const question='Video edit study. '+line+' '+studies.get(id).question;
+    assert.ok(firstCheck(id,question),id);
+    assert.equal(firstCheck(id,question+' Additional detail.'),undefined);
+    assert.equal(firstCheck(id,question.replace('178','5000')),undefined);
+  }
+  assert.match(reportedStudy('#bloodshot-p-30-3-151-1-0-3-4-3-0-255-255'),/row 4, column 3/);
+  for(const bad of [fragment+'-q-48-p20',fragment+'-0',fragment.replace('178','256'),fragment.replace('-3-2-14','-4-2-14'),
+    fragment.replace('-2-48','-5-48'),fragment.replace('-2-48','-2-47'),fragment.replace('14-','1.5-'),fragment+'-private.png'])
+    assert.equal(reportedStudy(bad),undefined,bad);
 });

@@ -1,5 +1,6 @@
 import {framePicker} from './study.mjs';
 import {watchPreview} from './watch.mjs';
+import {pictureDesk} from './picture-client.mjs';
 import {compareCut} from './compare.mjs';
 
 const desk=document.querySelector('[data-bloodshot]');
@@ -87,6 +88,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
 window.addEventListener('pagehide',stop);
 select(0);
 compareCut(desk,buttons,rows,stop);
+pictureDesk(desk,buttons,()=>{stop();return Number(seek.value);});
 framePicker(desk.querySelector('[data-study-picker]'),()=>{
   stop();
   const shot=buttons.findIndex(b=>b.getAttribute('aria-pressed')==='true')+1;

@@ -68,6 +68,14 @@ function timing(role,question){
   if(!item||!checks.has(role))return;
   const prefix='Video edit study. ';
   if(question===prefix+item.question)return {note:'',item};
+  if(question.startsWith(prefix+'At ')&&question.includes('-column grid,')){
+    const values=question.slice(prefix.length).split(' mean channel change ')[0].match(/\d+/gu);
+    const last=/ mean channel change (\d+)\./u.exec(question)?.[1];
+    if(values?.length!==10||!last)return;
+    const line=reportedStudy('#bloodshot-p-'+[...values,last].join('-'));
+    if(!line||question!==prefix+line+' '+item.question)return;
+    return {note:'Reported comparison · '+line+' Both measurements use a scale from 0 to 255. A difference alone does not identify the cause.\n\n',item};
+  }
   const cue=/ The preview check found a brightness change at frame (\d+) and a sound onset (?:in the same millisecond|(\d+) ms (later|earlier))\. These could be different events\./u.exec(question);
   const data=(cue?question.replace(cue[0],''):question).match(/\d+/gu)?.map(Number);
   if(!data||![3,6].includes(data.length))return;

@@ -2,6 +2,7 @@ import {spawn} from 'node:child_process';
 import {inspectionRange} from './observation.mjs';
 import {followDetail} from './follow.mjs';
 import {trackingWindow} from './follow-window.mjs';
+import {comparePictures} from './picture-pair.mjs';
 import {inspectMoment} from './inspect.mjs';
 import {mkdir,mkdtemp,rm,statfs,writeFile} from 'node:fs/promises';
 import {delimiter,isAbsolute,join} from 'node:path';
@@ -17,10 +18,16 @@ const unavailable=()=>new StudioError('Check Bloodshot 0.1.1, FFmpeg 8 and the s
 const checkMovie=()=>new StudioError('The rendered movie did not match this edit. Check the frame rate and source tracks.',409);
 const check=(value,error)=>{if(!value)throw error();};
 
-export function previewFrames(project,{first,until,mark,captions,follow}){
+export function previewFrames(project,{first,until,mark,captions,follow,frameA,frameB,audio,keep}){
   const fps=Number(project.rate);
   const frames=Math.max(...project.clips.filter(c=>c.track===0).map(c=>c.at+c.duration));
   const number=n=>typeof n==='string'&&/^(0|[1-9]\d{0,5})$/u.test(n);
+  if(frameA!==undefined||frameB!==undefined){
+    if(!number(frameA)||!number(frameB)||frameA===frameB||+frameA>=frames||+frameB>=frames||
+        [first,until,mark,captions,follow,audio,keep].some(n=>n!==undefined))
+      throw new StudioError('Choose two different frames inside this cut.');
+    return {pair:[+frameA,+frameB],fps};
+  }
   if(mark!==undefined||follow!==undefined){
     check(number(mark)&&first===undefined&&until===undefined&&captions===undefined,invalid);
     if(follow!==undefined){
@@ -145,35 +152,39 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
       }
       current();
       await writeFile(join(dir,'cut.json'),JSON.stringify(project),{flag:'wx',mode:0o600,signal});
-      const args=['project','render','cut.json','--from','f'+range.first,'--to','f'+range.until,'-o','review.mp4'];
-      const receipt=JSON.parse(await execute(host,dir,args,signal,120000));
-      const handle=await verifyMovie(join(dir,'review.mp4'),receipt,project,range);
-      try{
+      const command=async args=>{
         current();
-        if(range.mark!==undefined){
-          const command=async args=>{
-            current();
-            return JSON.parse(await execute(host,dir,args,signal,30000));
-          };
-          if(range.roi){
-            reading=await followDetail({range,project,command,handle,receipt});
-            current();
-            if(keep)reading=await keep(reading,current);
-          }
-          else reading=await inspectMoment({dir,range,project,sound:receipt.audio,command,
-            decode:args=>{
-              current();
-              return execute({executable:ffmpeg},dir,args,signal,20000);
-            }});
+        return JSON.parse(await execute(host,dir,args,signal,30000));
+      };
+      if(range.pair){
+        reading=await comparePictures({dir,range,project,command});
+      }else{
+        const args=['project','render','cut.json','--from','f'+range.first,'--to','f'+range.until,'-o','review.mp4'];
+        const receipt=JSON.parse(await execute(host,dir,args,signal,120000));
+        const handle=await verifyMovie(join(dir,'review.mp4'),receipt,project,range);
+        try{
           current();
-        }else{
-          response.writeHead(200,{'Cache-Control':'private, no-store','Content-Type':'video/mp4',
-            'Content-Disposition':'inline; filename="bloodshot-preview.mp4"'});
-          // Send the final HTTP chunk only after cleanup. A browser can
-          // immediately request B as soon as the body for A is complete.
-          await pipeline(handle.createReadStream({autoClose:false}),response,{end:false});
-        }
-      }finally{await handle.close();}
+          if(range.mark!==undefined){
+            if(range.roi){
+              reading=await followDetail({range,project,command,handle,receipt});
+              current();
+              if(keep)reading=await keep(reading,current);
+            }
+            else reading=await inspectMoment({dir,range,project,sound:receipt.audio,command,
+              decode:args=>{
+                current();
+                return execute({executable:ffmpeg},dir,args,signal,20000);
+              }});
+            current();
+          }else{
+            response.writeHead(200,{'Cache-Control':'private, no-store','Content-Type':'video/mp4',
+              'Content-Disposition':'inline; filename="bloodshot-preview.mp4"'});
+            // Send the final HTTP chunk only after cleanup. A browser can
+            // immediately request B as soon as the body for A is complete.
+            await pipeline(handle.createReadStream({autoClose:false}),response,{end:false});
+          }
+        }finally{await handle.close();}
+      }
     }catch(error){
       if(!response.destroyed)throw error instanceof StudioError?error:unavailable();
     }finally{
