@@ -805,3 +805,26 @@ func test_choice() -> void:
 `);
   assert.match(await invoke(['--max-fps','60','--script','check.gd','--quit-after','850']),/choice-paths-ok/);
 });
+
+test('the Unreal choice carries distinct public outcomes and preserves every missing position',
+  {skip:!video,timeout:65000},async t=>{
+  const {edit,fields,p,id,post,send,render,store,copy}=await filmedChoice(t,true);
+  const {take}=await render();
+  const found=store.sceneSets.options(p).find(v=>v.id===take.id).source;
+  const location=await post(edit,{...fields,found});
+  const files=await unpack(await send(location+'/download',{format:'unreal-scenes'}));
+  const path='project/Plugins/GameBrainFilm/';
+  const folder=path+'Resources/Scenes/';
+  const doc=JSON.parse(files.get(folder+'events.json'));
+  assert.deepEqual(doc.events.map(v=>[v.name,v.clip]),[['Choice',1],['Found',2],['Passed',3]]);
+  assert.equal(doc.events[1].lines[0].text,'Turn <east> & wait.');
+  assert.deepEqual(doc.choice.copy,copy);
+  assert.deepEqual([doc.choice.width,doc.choice.height,doc.choice.fps,doc.choice.points.length],[320,180,24,48]);
+  assert.deepEqual(doc.choice.points[0],{x:95,y:70});
+  assert.deepEqual(doc.choice.points[32],{x:-1,y:-1});
+  for(const n of [1,2,3])assert.ok(files.get(folder+'clip-'+n+'.webm').includes('V_VP8'));
+  assert.ok(files.get(path+'Source/GameBrainFilm/Public/GameBrainCinema.h').includes('OnChoiceReturned'));
+  assert.ok(files.get('project/Config/DefaultInput.ini').includes('EnhancedPlayerInput'));
+  for(const bytes of files.values())for(const value of [p,id,'private-harbor','Unsent label','Private film title'])
+    assert.ok(!bytes.includes(Buffer.from(value)));
+});

@@ -42,19 +42,49 @@ struct FGBFilmEvent
 };
 
 USTRUCT()
+struct FGBFilmPoint
+{
+    GENERATED_BODY()
+    UPROPERTY() float X = -1;
+    UPROPERTY() float Y = -1;
+};
+
+USTRUCT()
+struct FGBFilmWords
+{
+    GENERATED_BODY()
+    UPROPERTY() FString Prompt;
+    UPROPERTY() FString Found;
+    UPROPERTY() FString Missed;
+};
+
+USTRUCT()
+struct FGBFilmChoice
+{
+    GENERATED_BODY()
+    UPROPERTY() int32 Width = 0;
+    UPROPERTY() int32 Height = 0;
+    UPROPERTY() int32 Fps = 0;
+    UPROPERTY() FGBFilmWords Copy;
+    UPROPERTY() TArray<FGBFilmPoint> Points;
+};
+
+USTRUCT()
 struct FGBFilmCatalog
 {
     GENERATED_BODY()
     UPROPERTY() int32 Version = 0;
     UPROPERTY() TArray<FGBFilmEvent> Events;
+    UPROPERTY() FGBFilmChoice Choice;
 };
 
 UENUM(BlueprintType)
 enum class EGBFilmStart : uint8 { Accepted, Busy, Unbound, Unavailable };
 
 UENUM(BlueprintType)
-enum class EGBFilmExit : uint8 { Ended, Skipped, Error };
+enum class EGBFilmExit : uint8 { Ended, Skipped, Error, Cancelled };
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FGBChoiceReturn, FString, Choice, FString, EventName, EGBFilmExit, Result);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FGBFilmReturn, FString, EventName, EGBFilmExit, Result);
 
 UCLASS(ClassGroup=(Media), meta=(BlueprintSpawnableComponent))
@@ -66,6 +96,18 @@ public:
 
     UPROPERTY(BlueprintAssignable, Category="GameBrain Film")
     FGBFilmReturn OnFilmReturned;
+    UPROPERTY(BlueprintAssignable, Category="GameBrain Film")
+    FGBChoiceReturn OnChoiceReturned;
+    UFUNCTION(BlueprintPure, Category="GameBrain Film")
+    bool HasChoice() const;
+    UFUNCTION(BlueprintPure, Category="GameBrain Film")
+    bool TargetVisible() const;
+    UFUNCTION(BlueprintCallable, Category="GameBrain Film")
+    EGBFilmStart TryPlayChoice();
+    UFUNCTION(BlueprintCallable, Category="GameBrain Film")
+    bool CatchDetail();
+    UFUNCTION(BlueprintCallable, Category="GameBrain Film")
+    void CancelChoice();
     UFUNCTION(BlueprintPure, Category="GameBrain Film")
     TArray<FString> FilmNames() const;
     UFUNCTION(BlueprintPure, Category="GameBrain Film")
@@ -106,6 +148,9 @@ private:
     UPROPERTY(Transient) TObjectPtr<UAudioComponent> Effect;
     UFUNCTION() void Ended();
     UFUNCTION() void Failed(FString Url);
+    const FGBFilmPoint* TargetPoint() const;
+    void PlayCurrent();
+    void CloseCurrent();
     void Resolve(EGBFilmExit Result);
     void ShowHint(const FGBFilmHint& Cue);
 };

@@ -54,6 +54,57 @@ TArray<FString> UGameBrainCinema::FilmNames() const
 bool UGameBrainCinema::BlocksInput() const { return Session.Blocks(GFrameCounter); }
 bool UGameBrainCinema::IsFilmPlaying() const { return Session.Playing(); }
 
+bool UGameBrainCinema::HasChoice() const
+{
+    const FGBFilmChoice& Data = Catalog.Choice;
+    if (Catalog.Events.Num() != 3 || Data.Fps <= 0 || Data.Width <= 0 || Data.Height <= 0 ||
+        Data.Copy.Prompt.IsEmpty() || Data.Copy.Found.IsEmpty() || Data.Copy.Missed.IsEmpty()) return false;
+    const TCHAR* Names[] = { TEXT("Choice"), TEXT("Found"), TEXT("Passed") };
+    for (int32 N = 0; N < 3; ++N)
+    {
+        const FGBFilmEvent& Item = Catalog.Events[N];
+        if (!Item.Name.Equals(Names[N], ESearchCase::CaseSensitive) || Item.Clip < 1 || Item.Clip > 12) return false;
+    }
+    return Data.Points.ContainsByPredicate([&](const FGBFilmPoint& P) {
+        return P.X >= 0 && P.Y >= 0 && P.X < Data.Width && P.Y < Data.Height;
+    });
+}
+
+EGBFilmStart UGameBrainCinema::TryPlayChoice()
+{
+    if (bEnding || !HasBegunPlay() || !IsComponentTickEnabled() || !HasChoice() ||
+        GetWorld()->GetNetMode() == NM_DedicatedServer) return EGBFilmStart::Unavailable;
+    if (!Session.BeginChoice(GFrameCounter, FPlatformTime::Seconds())) return EGBFilmStart::Busy;
+    PlayCurrent();
+    return EGBFilmStart::Accepted;
+}
+
+const FGBFilmPoint* UGameBrainCinema::TargetPoint() const
+{
+    if (!Session.Opening() || !Player || !Player->IsReady() || !Picture ||
+        Picture->GetSurfaceWidth() <= 0 || Picture->GetSurfaceHeight() <= 0) return nullptr;
+    const FGBFilmChoice& Data = Catalog.Choice;
+    const int32 Index = GameBrainFilm::Session::MotionFrame(Player->GetTime().GetTotalSeconds(), Data.Fps, Data.Points.Num());
+    if (!Data.Points.IsValidIndex(Index)) return nullptr;
+    const FGBFilmPoint& P = Data.Points[Index];
+    return P.X >= 0 && P.Y >= 0 && P.X < Data.Width && P.Y < Data.Height ? &P : nullptr;
+}
+
+bool UGameBrainCinema::TargetVisible() const { return TargetPoint() != nullptr; }
+
+bool UGameBrainCinema::CatchDetail()
+{
+    if (!TargetVisible() || !Session.Select(true, FPlatformTime::Seconds())) return false;
+    CloseCurrent();
+    PlayCurrent();
+    return true;
+}
+
+void UGameBrainCinema::CancelChoice()
+{
+    if (Session.Interactive()) Resolve(EGBFilmExit::Cancelled);
+}
+
 EGBFilmStart UGameBrainCinema::TryPlay(const FString& EventName)
 {
     if (bEnding || !HasBegunPlay() || !IsComponentTickEnabled() || Catalog.Events.IsEmpty() ||
@@ -66,6 +117,13 @@ EGBFilmStart UGameBrainCinema::TryPlay(const FString& EventName)
     const int32 Clip = Catalog.Events[Index].Clip;
     if (Clip < 1 || Clip > 12) return EGBFilmStart::Unavailable;
     if (!Session.Begin(Index, GFrameCounter, FPlatformTime::Seconds())) return EGBFilmStart::Busy;
+    PlayCurrent();
+    return EGBFilmStart::Accepted;
+}
+
+void UGameBrainCinema::PlayCurrent()
+{
+    const int32 Clip = Catalog.Events[Session.Current()].Clip;
     ClearCue();
     bPaused = false;
     Player = NewObject<UMediaPlayer>(this);
@@ -85,7 +143,6 @@ EGBFilmStart UGameBrainCinema::TryPlay(const FString& EventName)
     Soundtrack->Start();
     if (!Player->OpenFile(FilmFile(FString::Printf(TEXT("clip-%d.webm"), Clip))))
         Resolve(EGBFilmExit::Error);
-    return EGBFilmStart::Accepted;
 }
 
 void UGameBrainCinema::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction)
@@ -121,10 +178,8 @@ void UGameBrainCinema::Skip() { Resolve(EGBFilmExit::Skipped); }
 void UGameBrainCinema::Ended() { Resolve(EGBFilmExit::Ended); }
 void UGameBrainCinema::Failed(FString Url) { Resolve(EGBFilmExit::Error); }
 
-void UGameBrainCinema::Resolve(EGBFilmExit Result)
+void UGameBrainCinema::CloseCurrent()
 {
-    const int32 Index = Session.Finish(GFrameCounter);
-    if (Index < 0) return;
     if (Soundtrack)
     {
         Soundtrack->Stop();
@@ -144,7 +199,28 @@ void UGameBrainCinema::Resolve(EGBFilmExit Result)
         Player->Close();
         Player = nullptr;
     }
+}
+
+void UGameBrainCinema::Resolve(EGBFilmExit Result)
+{
+    if (Session.Opening() && (Result == EGBFilmExit::Ended || Result == EGBFilmExit::Skipped))
+    {
+        Session.Select(false, FPlatformTime::Seconds());
+        CloseCurrent();
+        PlayCurrent();
+        return;
+    }
+    const bool bChoice = Session.Interactive();
+    const int32 Index = Session.Finish(GFrameCounter);
+    if (Index < 0) return;
+    CloseCurrent();
     const FGBFilmEvent& Event = Catalog.Events[Index];
+    if (bChoice)
+    {
+        const FString Key = Index == 1 ? TEXT("found") : Index == 2 ? TEXT("missed") : TEXT("");
+        OnChoiceReturned.Broadcast(Key, Index == 0 ? FString() : Event.Name, Result);
+        return;
+    }
     if (Result != EGBFilmExit::Error && !Event.Cue.Label.IsEmpty()) ShowHint(Event.Cue);
     OnFilmReturned.Broadcast(Event.Name, Result);
 }

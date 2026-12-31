@@ -11,6 +11,8 @@ const FName PauseBox(TEXT("GBFilmPause"));
 const FName SoundBox(TEXT("GBFilmSound"));
 const FName CaptionBox(TEXT("GBFilmCC"));
 const FName SkipBox(TEXT("GBFilmSkip"));
+const FName CatchBox(TEXT("GBFilmCatch"));
+const FName ExitBox(TEXT("GBFilmExit"));
 }
 
 bool UGameBrainCinema::FilmClick(FName BoxName)
@@ -20,6 +22,8 @@ bool UGameBrainCinema::FilmClick(FName BoxName)
     else if (BoxName == SoundBox) SetMuted(!bMuted);
     else if (BoxName == CaptionBox) ShowCaptions(!bCaptions);
     else if (BoxName == SkipBox) Skip();
+    else if (BoxName == CatchBox) CatchDetail();
+    else if (BoxName == ExitBox) CancelChoice();
     else return false;
     return true;
 }
@@ -46,26 +50,55 @@ void UGameBrainCinema::DrawFilm(AHUD* Surface, float Width, float Height)
     if (Player)
     {
         Surface->DrawRect(FLinearColor::Black, 0, 0, Width, Height);
+        const bool bMovie = Session.Interactive();
+        const FGBFilmChoice& Movie = Catalog.Choice;
+        if (bMovie) Lines.Add(Session.Opening() ? Movie.Copy.Prompt :
+            Session.Current() == 1 ? Movie.Copy.Found : Movie.Copy.Missed);
+        const float Top = bMovie ? 65 * Unit : 0;
+        const float Bottom = bMovie ? FMath::Min(Height * .30f, 135 * Unit) : 0;
+        const float Area = FMath::Max(1.f, Height - Top - Bottom);
         const float W = Picture->GetSurfaceWidth(), H = Picture->GetSurfaceHeight();
         if (W > 0 && H > 0)
         {
-            const float Fit = FMath::Min(Width / W, Height / H);
-            Surface->DrawTexture(Picture, (Width - W * Fit) / 2, (Height - H * Fit) / 2,
+            const float Fit = FMath::Min(Width / W, Area / H);
+            const float Left = (Width - W * Fit) / 2, Y = Top + (Area - H * Fit) / 2;
+            Surface->DrawTexture(Picture, Left, Y,
                 W * Fit, H * Fit, 0, 0, 1, 1, FLinearColor::White, BLEND_Opaque, 1, false, 0, FVector2D::ZeroVector);
+            if (const FGBFilmPoint* Point = TargetPoint())
+            {
+                const float CX = Left + Point->X / Movie.Width * W * Fit;
+                const float CY = Y + Point->Y / Movie.Height * H * Fit;
+                const float Size = FMath::Max(22.f, 25.f * Unit);
+                const float Radius = Size * .68f;
+                for (int32 Pass = 0; Pass < 2; ++Pass)
+                {
+                    const FLinearColor Color = Pass == 0 ? FLinearColor::Black : FLinearColor(1.f, .66f, .21f);
+                    for (int32 I = 0; I < 40; ++I)
+                    {
+                        const float A = UE_TWO_PI * I / 40, B = UE_TWO_PI * (I + 1) / 40;
+                        Surface->DrawLine(CX + Radius * FMath::Cos(A), CY + Radius * FMath::Sin(A),
+                            CX + Radius * FMath::Cos(B), CY + Radius * FMath::Sin(B), Color, (Pass == 0 ? 7.f : 4.f) * Unit);
+                    }
+                }
+                Surface->AddHitBox(FVector2D(CX - Size, CY - Size), FVector2D(Size * 2, Size * 2), CatchBox, true, 90);
+            }
         }
         else Line(TEXT("Opening scene..."), Width * .2f, Height * .44f, Width * .6f, 44 * Unit);
         const FGBFilmEvent& Event = Catalog.Events[Session.Current()];
-        const float Cell = FMath::Min(116 * Unit, (Width - Edge * 2) / 4);
+        const bool bShowCC = !Event.Lines.IsEmpty();
+        const int32 Count = 3 + (bMovie ? 1 : 0) + (bShowCC ? 1 : 0);
+        const float Cell = FMath::Min(116 * Unit, (Width - Edge * 2) / Count);
         auto Button = [&](FName Box, int32 Slot, const FString& Text)
         {
-            const float X = Width - Edge - Cell * (4 - Slot);
+            const float X = Width - Edge - Cell * (Count - Slot);
             Line(Text, X, Edge, Cell - 2, 44 * Unit);
             Surface->AddHitBox(FVector2D(X, Edge), FVector2D(Cell - 2, 44 * Unit), Box, true, 100);
         };
         Button(PauseBox, 0, bPaused ? TEXT("Resume") : TEXT("Pause"));
         Button(SoundBox, 1, bMuted ? TEXT("Unmute") : TEXT("Mute"));
-        if (!Event.Lines.IsEmpty()) Button(CaptionBox, 2, bCaptions ? TEXT("CC on") : TEXT("CC off"));
-        Button(SkipBox, 3, TEXT("Skip"));
+        if (bShowCC) Button(CaptionBox, 2, bCaptions ? TEXT("CC on") : TEXT("CC off"));
+        Button(SkipBox, bShowCC ? 3 : 2, !bMovie ? TEXT("Skip") : Session.Opening() ? TEXT("Let it pass") : TEXT("Skip ending"));
+        if (bMovie) Button(ExitBox, Count - 1, TEXT("Exit movie"));
         if (bCaptions && Player->IsReady())
         {
             const double Time = Player->GetTime().GetTotalSeconds();
@@ -91,7 +124,7 @@ void UGameBrainCinema::DrawFilm(AHUD* Surface, float Width, float Height)
     for (const FString& Text : Lines)
     {
         FString Rest = Text;
-        const int32 Limit = Player ? 62 : 30;
+        const int32 Limit = Player ? 78 : 30;
         while (Rest.Len() > Limit && Wrapped.Num() < 20)
         {
             const int32 Space = Rest.Left(Limit).Find(TEXT(" "), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
@@ -101,7 +134,7 @@ void UGameBrainCinema::DrawFilm(AHUD* Surface, float Width, float Height)
         }
         Wrapped.Add(Rest);
     }
-    const float Row = FMath::Min(38 * Unit, Height * .7f / Wrapped.Num());
+    const float Row = FMath::Min(34 * Unit, Height * .7f / Wrapped.Num());
     const float Total = Row * Wrapped.Num();
     float Y = Anchor.StartsWith(TEXT("top-")) ? Edge :
         Anchor.StartsWith(TEXT("middle-")) ? (Height - Total) / 2 : Height - Edge - Total;
