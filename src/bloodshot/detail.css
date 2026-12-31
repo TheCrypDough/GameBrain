@@ -20,3 +20,17 @@
 .dt-follow button{min-height:44px;white-space:normal}
 .dt-follow .dt-options a{padding-right:.9rem}
 .dt-follow [data-dt-result]{margin-bottom:1rem}
+.dt-follow .dt-keep{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.75rem;margin:1rem 0 .45rem}
+.dt-follow .dt-keep label{flex:1 1 15rem;min-width:0;margin:0}
+.dt-follow .dt-keep input{margin-bottom:0}
+.dt-desk{width:min(58rem,100%);margin-inline:auto;min-width:0;overflow-wrap:anywhere}
+.dt-desk h1{margin-bottom:.25em}
+.dt-desk .dt-follow>summary{padding:.75rem 0;color:#94e7d0;font-weight:600}
+.dt-saved{padding:0;list-style:none}
+.dt-saved li{border-top:1px solid #43514d;padding:1.25rem 0}
+.dt-saved li>div{display:flex;gap:.35rem 1rem;justify-content:space-between;align-items:baseline;flex-wrap:wrap}
+.dt-saved li>div a,.dt-saved li>div strong{font-size:1.2rem}
+.dt-saved li>div span{color:#aec4bd;font-size:.92rem}
+.dt-saved dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.4rem .9rem;margin:0}
+.dt-saved dd{margin:0}
+.dt-saved dt{color:#a8e9d8}

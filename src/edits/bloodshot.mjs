@@ -55,7 +55,7 @@ export function recordingProject(saved,sound,include){
   return {project,files,documents,filename:'gamebrain-recording-v'+saved.version+'-bloodshot.zip',timestamp:saved.saved};
 }
 
-export async function downloadRecording(response,libraryFiles,edits,p,id,fields,check,printer){
+export async function downloadRecording(response,libraryFiles,edits,p,id,fields,check,printer,details){
   const {stamp,sound,captions}=fields;
   if(!libraryFiles)throw new StudioError('Open the Studio host with its Library.',409);
   if(captions!==undefined&&captions!=='include')throw new StudioError('Check the caption choice.');
@@ -71,5 +71,5 @@ export async function downloadRecording(response,libraryFiles,edits,p,id,fields,
     const current=edits.ready(p,id,stamp);
     if(!current.output?.pinned||current.output.id!==saved.output.id)
       throw new StudioError('Reopen the saved recording and check the render.',409);
-  },printer);
+  },printer,details,p,{kind:'recording',id,stamp,sound});
 }

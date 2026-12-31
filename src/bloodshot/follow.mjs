@@ -35,6 +35,7 @@ export async function followDetail({command,project,range,handle,receipt}){
   const bytes=await handle.readFile();
   valid(receipt.bytes===bytes.length);
   const [width,height]=project.size;
-  return {first,mark,frames,fps,width,height,roi,points,
-    digest:createHash('sha256').update(bytes).digest('hex'),movie:bytes.toString('base64')};
+  const track={first,mark,frames,fps,width,height,roi,points,
+    digest:createHash('sha256').update(bytes).digest('hex')};
+  return {...track,proof:createHash('sha256').update(JSON.stringify(track)).digest('hex'),movie:bytes.toString('base64')};
 }

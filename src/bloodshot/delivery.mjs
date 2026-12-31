@@ -1,10 +1,15 @@
 import {streamLibraryZip} from '../library-zip.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
-export function deliver(response,libraryFiles,kit,fields,recheck,printer){
+export function deliver(response,libraryFiles,kit,fields,recheck,printer,details,project,origin){
+  if(fields.keep!==undefined&&(!fields.follow||!details))throw new StudioError('Track a detail before saving.');
+  const keep=fields.keep===undefined?undefined:async(reading,check)=>{
+    const {id,version}=await details.start(libraryFiles,project,origin,reading,fields.keep,check);
+    return {id,version,link:'/studio/projects/'+project+'/content/details/'+id};
+  };
   if(fields.first!==undefined||fields.until!==undefined||fields.mark!==undefined||fields.follow!==undefined){
     if(!printer)throw new StudioError('Enable local Bloodshot previews on the Studio host first.',409);
-    return printer(response,kit,fields,recheck);
+    return printer(response,kit,fields,recheck,keep);
   }
   return streamLibraryZip(response,libraryFiles,{...kit,recheck});
 }

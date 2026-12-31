@@ -9,6 +9,7 @@ import {voiceExcerpts} from './sound-edit/voice-excerpt.mjs';
 import { recordingEdits } from './edits/store.mjs';
 import { movieStills } from './frame-notes/stills.mjs';
 import {levelScenery} from './levels/scenery-store.mjs';
+import {playableDetails} from './bloodshot/detail-store.mjs';
 import { frameSheets } from './frames/store.mjs';
 import { isBrowserAsset } from './browser-assets.mjs';
 import { assetKinds, maxReferenceBytes } from './library-files.mjs';
@@ -423,6 +424,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     rehearsals: rehearsalLibrary(db, write, saveVersion, pinVersion),
     street:streetLibrary(db,write,saveVersion,pinVersion),
     moves: cameraLibrary(db,write,project,saveVersion,pinVersion),
+    playable:playableDetails(db,write,project,saveVersion,pinVersion,version),
     edits: recordingEdits(db,write,project,saveVersion,pinVersion),
     voiceExcerpts:voiceExcerpts(db,write,saveVersion,pinVersion),
     stills: movieStills(db,write,saveVersion,pinVersion),

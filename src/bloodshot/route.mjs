@@ -63,7 +63,7 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
   const saving=mode==='save';
   const fields=crew?await formData(request,1024,['stamp','rate','rehearsal','discussion','choice']):
     mode?await formData(request,224*1024,['stamp','project',...(saving?['request','review','title','tracks']:[])]):
-    await formData(request,512,['stamp','rate'],['audio','captions','first','until','mark','follow']);
+    await formData(request,32*1024,['stamp','rate'],['audio','captions','first','until','mark','follow','keep']);
   const assertCurrent=()=>{
     check();
     const state=read();
@@ -98,7 +98,8 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
       return deliver(response,libraryFiles,variant.kit,variant.fields,recheck,printer);
     }
   }
-  if(!mode)return deliver(response,libraryFiles,kit,fields,recheck,printer);
+  if(!mode)return deliver(response,libraryFiles,kit,fields,recheck,printer,store.library.playable,p,
+    {kind:'cut',id,stamp:fields.stamp,sound:audio?'mix':'silent'});
   recheck();
   const proposal=compareReturn(incoming.doc,kit.project,whole,sources);
   const {frames,rate:returnedRate,review,changes,time}=proposal;

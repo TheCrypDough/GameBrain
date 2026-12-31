@@ -5,9 +5,9 @@ const hash=value=>createHash('sha256').update(value.replaceAll('\r\n','\n')).dig
 
 // Hash the shipped player on the host. The download remains available on
 // devices where local Web Crypto is unavailable. No inline Studio scripts.
-export function detailPanel(){
+export function detailPanel(saved=false){
   return `<details class="dt-follow" data-dt data-code="${hash(playerProgram())}" data-style="${hash(offlineStyle)}" hidden>
-    <summary>Follow a detail · Make this shot playable</summary>
+    <summary>${saved?'Edit and play this version':'Follow a detail · Make this shot playable'}</summary>
     <div data-dt-setup>
     <p>Pick a textured part of the marked picture. Tap the subject or move the square with the arrow keys. Try a larger square if the detail disappears.</p>
     <canvas data-dt-box tabindex="0" role="img" aria-label="Detail selection. Use arrow keys to move. Hold Shift to take larger steps."></canvas>
@@ -24,7 +24,7 @@ export function detailPanel(){
     <p data-dt-status role="status"></p>
     <div data-dt-result hidden>
       <div class="dt-top"><h3 tabindex="-1" data-dt-title>Check the path</h3>
-        <button data-dt-reselect type="button" class="quiet">Discard track and choose again</button></div>
+        <button data-dt-reselect${saved?' hidden':''} type="button" class="quiet">Discard track and choose again</button></div>
       <p data-dt-count></p>
       <div class="dt-film">
         <video data-dt-video playsinline preload="auto" aria-label="Review the motion track"></video>
@@ -59,7 +59,13 @@ export function detailPanel(){
         <button type="button" data-dt-try class="action">Try the scene</button>
         <button type="button" data-dt-export class="quiet">Save playable HTML</button>
       </div>
+      <div class="dt-keep">
+        <label>Scene title<input data-dt-name maxlength="80" placeholder="Give this moment a name"></label>
+        <button class="action" type="button" data-dt-keep>${saved?'Save a new version':'Save in Studio'}</button>
+      </div>
+      <small data-dt-hint>${saved?'Your earlier versions will stay available.':'Studio checks the render again and pins a private clip to your project. Nothing is published.'}</small>
       <p data-dt-notice role="status"></p>
+      <p data-dt-saved hidden><a data-dt-link></a></p>
       <div data-dt-test hidden>${playerBody}</div>
       <details><summary>Take the motion into another editor</summary>
         <p>Keep the rendered excerpt and the matching JSON together. The first project frame and frame rate align the path. Centers are pixels from the upper left. Missing positions are null.</p>

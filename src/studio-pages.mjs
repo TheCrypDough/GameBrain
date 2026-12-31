@@ -66,6 +66,7 @@ import {actingReturn} from './figure/stage-acting-review.mjs';
 import {joinReturn} from './joins/review.mjs';
 import {challengePath} from './manuscript/challenge.mjs';
 import {opinionPath} from './manuscript/opinion.mjs';
+import {playablePage} from './bloodshot/detail-route.mjs';
 import {exportPage as bloodshotContent} from './bloodshot/page.mjs';
 import {joinContent,joinLinks} from './joins/page.mjs';
 import {scriptReturn} from './screenplay/review.mjs';
@@ -5284,6 +5285,7 @@ export function contentPage(project, cuts, canRecord) {
         <a class="quiet" href="${path}/content/moves">Camera moves</a>
         <a class="quiet" href="${path}/content/references">Shot references</a>
         <a class="quiet" href="${path}/content/recordings">Edit recordings</a>
+        <a class="quiet" href="${path}/content/details">Playable details</a>
         <a class="quiet" href="${path}/content/frame-notes">Frame notes</a>
         <a class="quiet" href="${path}/content/covers">Compare covers</a>
         <a class="quiet" href="${path}/cels">Cel Studio</a>
@@ -7438,6 +7440,10 @@ function listenToCut(path, render, trials, scopeId, automatic, canCompare) {
         <button class="quiet">${automatic ? 'Render take B now' : 'Draft take B'}</button>
       </form></details>` : '<p>Render the current timeline with a sound cue to try another timing.</p>'}
   </section>`;
+}
+
+export function playableDetailPage(view){
+  return layout('Playable details',playablePage(view,e),'studio');
 }
 
 export function bloodshotPage(p,saved,plan,stamp,preview){
