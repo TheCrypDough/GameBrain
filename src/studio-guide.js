@@ -454,6 +454,7 @@
   if (find('[data-look-studio]')) add('Set the visual direction', [
     ['Choose a technique', 'Start with shape and movement. Mix in a second style at a smaller weight. A future city can use ink, physical miniatures or realistic materials.', '[data-primary]'],
     ['Check a real frame', 'Open an image or clip on this device. Play the look, slow a movement or loop a section. Move the comparison line across the face or player target to see what vanishes in shadow. Pause for a detailed frame.', '[data-wipe]'],
+    ['Check the light', 'Choose Check light. Try Grayscale at phone size, then Clipping. Select the edge of the subject to compare its brightness before and after. You can add the readings to an art brief.', '[data-light-review="color"]'],
     ['Pick a reference', 'Match a palette samples this frame or another image. Choose the swatch to change, then tap the reference. Try the palette on your own frame before saving.', '[data-find-colors]'],
     ['Explain what matters', 'Open Brief. Describe one detail the audience should notice and one thing to avoid. Only the written direction describes changes to acting and shapes.', '[data-pane="brief"]'],
     ['Keep an alternative', 'Save a version for comparison. Use for project chooses the direction for future work. Earlier versions remain available.', '[data-use]'],

@@ -7117,6 +7117,59 @@ test('a creator compares a look crew, keeps exact artist credits and takes the g
     assert.deepEqual(errors,[]);
   });
 
+test('the art crew can open a light check on the current frame without applying a setting or sending the picture',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:360000},async t=>{
+  const live=!!process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
+  const passes=suggestedPasses(suggestConnections(workflows.get('lookdev')));
+  const brief='Light review · row 1 of 3, column 3 of 4. Brightness 115 to 139 of 255. Newly at a low limit 0%, high 58.3%. Exposure 14, warmth 5.';
+  const {s,p,saved,results}=await exercise(t,{key:'lookdev',ordered:true,limit:5,passes,brief,live});
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  await page.locator('a[href$="/look?from='+saved.id+'"]').first().tap();
+  await page.waitForURL('**/look?from='+saved.id);
+  const q=k=>page.locator('[data-proof-'+k+']');
+  const box=page.locator('[data-proof]'),buttons=page.locator('[data-light-cue]');
+  await buttons.first().waitFor();
+  assert.equal(await buttons.count(),5);
+  let posts=0;
+  page.on('request',req=>{if(req.method()==='POST')posts++;});
+  await page.locator('[data-pane=grade]').tap();
+  await page.locator('[data-grade=light]').fill('45');
+  for(const [i,button] of (await buttons.all()).entries()){
+    await button.tap();
+    const mode=await button.getAttribute('data-light-review');
+    assert.ok((await q('task').innerText()).includes(results[i+1].contribution.fields.check));
+    assert.equal(await q(mode==='phone'?'phone':'mode="'+mode+'"').getAttribute('aria-pressed'),'true');
+    await q('close').tap();
+  }
+  await page.locator('[data-light-review]:not([data-light-cue])').tap();
+  assert.ok(await q('task').isHidden());
+  const first=q('grid').getByRole('button').first();
+  await first.tap();await first.press('ArrowRight');await page.keyboard.press('ArrowDown');
+  assert.match(await q('position').textContent(),/Row 2 .* Column 2/u);
+  const reading=await q('reading').innerText();
+  await q('mode="mono"').tap();await q('before').tap();await q('phone').tap();
+  await q('mode="change"').tap();await q('wipe').fill('37');
+  assert.equal(await q('reading').innerText(),reading);
+  await q('mode="clip"').tap();await q('peak').tap();
+  assert.notEqual(await q('position').innerText(),'Whole frame');
+  for(const width of [1440,375,320]){
+    await page.setViewportSize({width,height:812});
+    assert.ok(await box.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  }
+  await q('share').locator('summary').tap();
+  const row=await q('line').innerText();
+  await q('add').tap();
+  const text=page.locator('[data-lk-brief] [name=brief]');
+  assert.equal(await text.inputValue(),row);
+  assert.match(row,/^Light review · row [1-4]/);
+  assert.doesNotMatch(row,/blob:|private|http|png|data:/iu);
+  assert.equal(await page.locator('[data-grade=light]').inputValue(),'45');
+  assert.equal(await page.locator('[data-ac-chosen] a').count(),0);
+  assert.equal(s.looks.current(p),null);
+  assert.equal(posts,0);
+  assert.deepEqual(errors,[]);
+});
+
 test('a lighting reference alone gives each artist an inspection choice without inventing the scene',
   {timeout:360000},async t=>{
   const {lightLine,colorLine}=await import('../src/look/reference-lines.mjs');

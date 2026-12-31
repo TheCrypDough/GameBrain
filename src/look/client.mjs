@@ -1,4 +1,5 @@
 import {colorLine,lightLine} from './reference-lines.mjs';
+import {reviewLight} from './light-review.mjs';
 import {acceptLight} from './light-channel.mjs';
 import {stillDirection} from './still-direction.mjs';
 import {offerSettings} from '../workspace/guide-settings.mjs';
@@ -272,6 +273,7 @@ function addToBrief(line,duplicate,success){
   }
 }
 get('save-crew').onclick=()=>save('save');
+reviewLight({root,get,frame,look,message,add:addToBrief});
 show(selected);
 const pendingFrame=acceptLight(endpoint,trial=>{
   const draft=stillDirection(still(trial.image,trial.number).data,trial);

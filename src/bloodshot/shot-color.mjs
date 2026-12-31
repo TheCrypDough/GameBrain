@@ -1,3 +1,4 @@
+import {limits} from '../look/light-meters.mjs';
 import {transform} from '../look/grade.mjs';
 
 // Studio grades display RGB. Keep the same controls and curve for the still,
@@ -21,9 +22,7 @@ export function paintTrial(source,target,look){
   for(let i=0;i<source.length;i+=4){
     paint(source[i],source[i+1],source[i+2],target,i);
     target[i+3]=source[i+3];
-    for(let c=i;c<i+3;c++){
-      if(target[c]===0&&source[c]>0||target[c]===255&&source[c]<255){clipped++;break;}
-    }
+    if(limits(source,target,i))clipped++;
   }
   return 4*clipped/source.length;
 }
