@@ -566,7 +566,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'story-lab/what-if.mjs','story-lab/draft-file.mjs','story-lab/compare.mjs','story-lab/movie-client.mjs','story-lab/join-client.mjs','story-lab/cut-client.mjs','story-lab/cut-choice.mjs','story-lab/cut-check.mjs',
   'rooms/story-path.mjs','rooms/story-stage.mjs','rooms/tide-action.mjs','rooms/tide-time.mjs','rooms/tide-vessel.mjs','rooms/visit-input.mjs','rooms/visit-plan.mjs',
   'screenplay/sequence-client.mjs','screenplay/sequence-plan.mjs',
-  'bloodshot/monitor.mjs','bloodshot/compare.mjs','bloodshot/watch.mjs',
+  'bloodshot/study.mjs','bloodshot/monitor.mjs','bloodshot/compare.mjs','bloodshot/watch.mjs',
   'joins/client.mjs','joins/timing.mjs','joins/screening.mjs','joins/crew-client.mjs',
   'screenplay/client.mjs','screenplay/format.mjs','screenplay/selection-client.mjs','screenplay/rewrite.mjs','screenplay/review-client.mjs',
   'manuscript/beat-client.mjs','manuscript/outline-client.mjs','manuscript/knowledge.mjs','manuscript/knowledge-client.mjs',

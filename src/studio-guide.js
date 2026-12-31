@@ -504,8 +504,13 @@
   if (find('[data-watch]')) add('Hear a short edit', [
     ['Listen across the join', 'Pause near a picture change. Choose three seconds, center on the playhead and render a preview. Check the sound just before and after the change. The MP4 stays private.', '[data-watch] > summary']
   ]);
+  if (find('[data-study]#bloodshot')) add('Learn from this specialist', [
+    ['Try a Bloodshot study','Open the exercise. Test the advice on your own picture. Prepare a question to add your observation and review the destination before sending.','[data-study] > summary'],
+    ['Change perspective','Open the next specialist in a new tab with the same frame numbers. Each person brings a different check. Your question and their answer stay here.','[data-study-next]']
+  ]);
   if (find('[data-bloodshot]')) add('Edit in Bloodshot', [
     ['Find the cut', 'Select a shot number and check its opening and final frame. The monitor uses the original clip. Added voices and cues play in the exported edit.', '[data-bs-deck]'],
+    ['Ask about this frame', 'Choose a craft question. Use current frame refreshes the numbers. Open a specialist to read the check and prepare a question with just the shot and timing.', '[data-study-picker] summary'],
     ['Compare two edits', 'Choose the edited JSON under Compare an edited Bloodshot project. Look at both versions on the same frame. Keep the change in a separate cut only if it helps.', '[data-br-desk] summary'],
     ['Check the tracks', 'Choose whether separate sound files and captions should travel. Check rights and any private material outside the trims.', '.bs-package form'],
     ['Open the project', 'Extract the ZIP and keep cut.json next to the media folder. Run the validate command in the included guide before rendering.', '[data-bs-get]']

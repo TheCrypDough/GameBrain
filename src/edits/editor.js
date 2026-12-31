@@ -1,4 +1,5 @@
 import { compileEdit,readTimedText,clipAt,suggestWindows,modes } from './timeline.mjs';
+import {framePicker} from '../bloodshot/study.mjs';
 import {watchPreview} from '../bloodshot/watch.mjs';
 import { createMonitor,compare } from './monitor.js';
 import {labelEditor} from './label-editor.mjs';
@@ -362,7 +363,15 @@ function start(form){
         busy=true;form.inert=true;lockActions();
       }
     };
-    compare(print,config.previous,compileEdit(plan),monitor.stop);
+    const savedEdit=compileEdit(plan);
+    compare(print,config.previous,savedEdit,monitor.stop);
+    framePicker(print.querySelector('[data-study-picker]'),()=>{
+      const player=print.querySelector('.ed-players figure:last-child video');
+      const {length,plan:{fps}}=savedEdit;
+      const frame=Math.floor((player?.currentTime??0)*fps);
+      player?.pause();
+      return ['r',fps,Math.min(frame,length-1),length];
+    });
     const watch=print.querySelector('[data-watch]');
     const resetWatch=watchPreview(watch,{
       stop(){stopVideo();pauses?.stop();channels.stop();},

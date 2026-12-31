@@ -1,3 +1,5 @@
+import {studyAdvice} from './bloodshot/craft.mjs';
+
 // A particular deliverable or evidence restriction can change the whole
 // assignment. Keep the method in a free answer consistent with the test menu.
 const image=/\b(?:photo\w*|images?|pictures?|stills?|video|recordings?|filming|likeness)\b/iu;
@@ -25,6 +27,8 @@ export function controlTask(question) {
 
 export function assignmentAdvice(role, question) {
   if(!question)return;
+  const study=studyAdvice(role,question);
+  if(study)return study;
   if(role==='makeup-designer' && question.split(/[.!?;\n]/u).some(line=>image.test(line) && unavailable.test(line)))
     return 'For a photo-free record, agree with the performer on access and retention. Use a private blank chart with a scene and story day. Record materials, placement on the performer’s own left or right, two landmarks, measurements and changes. Check the chart with the performer. Do not ask for a capture or an upload.';
   if((role==='audience-researcher'||role==='player-researcher') &&

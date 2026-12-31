@@ -1,3 +1,5 @@
+import {studyPreview} from './bloodshot/craft-page.mjs';
+import {studyTerms} from './bloodshot/craft.mjs';
 import { crewMenu } from './team-jobs.mjs';
 import { randomUUID } from 'node:crypto';
 import { teamModelPanel } from './subscriptions/page.mjs';
@@ -19,6 +21,7 @@ export const lineups = [
   ['Living character','narrative-worlds-lead','npc-writer','dialogue-specialist','voice-specialist','npc-behavior-engineer','animator'],
   ['Engine problem','engineering-lead','documentation-researcher','forum-researcher','reddit-researcher','open-source-scout','custom-engine-specialist','workarounds-and-fixes-specialist'],
   ['Platform or film delivery','release-distribution-lead','documentation-researcher','forum-researcher','reddit-researcher','open-source-scout','steam-release-specialist','workarounds-and-fixes-specialist'],
+  ['Bloodshot frame review','cinematics-editorial-lead','editor','continuity-editor','sound-effects-designer','playable-film-assembly-specialist','film-delivery-specialist'],
   ['Launch plan','marketing-audience-lead','audience-researcher','trailer-and-shorts-producer','store-copywriter','launch-producer']
 ];
 
@@ -29,12 +32,13 @@ const examples = {
   'Living character': 'A dock worker recognizes the missing passenger. What will they hide? Give me a short line, how to perform it and one gesture that changes if I ask again.',
   'Engine problem': 'A single button press opens a door twice after a scene change. Which two events should I log? Suggest a minimal reproduction and one reversible change.',
   'Platform or film delivery': 'The bell lands late on the target device. How can we separate an export issue from playback? Give me one comparison and one check for side effects.',
+  'Bloodshot frame review': 'At 24 fps the third shot starts at cut frame 120 and the player takes control after frame 155. What should we check in the picture, sound and first input? Include a skip test. Work from these timings alone.',
   'Launch plan': 'Our hook is a rescue where you must slow down to save someone. Who would care, which five seconds prove it and how should we measure interest?'
 };
 
 const size = studioLeadership.length + specialistTeams.reduce((n,t)=>n+1+t.specialists.length,0);
 const councils = 'Council of Judges Improvement Council independent review';
-const hints = ['NPCs','Blender','Game engine','Voice','Research','Marketing'];
+const hints = ['NPCs','Blender','Bloodshot','Game engine','Voice','Research','Marketing'];
 
 function lineupControls(portable) {
   return `<details class="tr-files" id="team-files"${portable?' open':''}>
@@ -53,7 +57,7 @@ function lineupControls(portable) {
 
 // These are the installed methods, independent of any private guide or team
 // history. Only show examples in the interface, never in a model request.
-function methodPreview(id, e, seat = '') {
+function methodPreview(id, e, seat = '', base = '') {
   const { title, when, steps, fixedCues, example, check, firstChecks, relatedChecks, handoff } = roleSkill(id);
   const label = seat || 'Skill';
   return `<details class="tr-method"${seat?` data-seat="${id}"`:''}><summary>${e(label)} · ${e(title)}</summary>
@@ -68,6 +72,7 @@ function methodPreview(id, e, seat = '') {
         <dd>${e(method.scope)}${method.steps?`<p>${e(method.steps.join(' '))}</p>`:''}<ul>${method.options.map(({title,test})=>
             `<li><b>${e(title)}</b> · ${e(test)}</li>`).join('')}</ul></dd>`).join('')}
       <dt>Handoff</dt><dd>${e(handoff)}</dd></dl>
+    ${studyPreview(id,e,base)}
   </details>`;
 }
 
@@ -86,20 +91,20 @@ function renderTeam(project, query, { scope, enabled, latest, history, clients, 
   const searching=Boolean(query);
   const matches=roleSearch(query);
   const keywords=role=>[roleTerms(role),role.team].join(' ');
-  const terms=role=>[keywords(role),role.focus,roleSkill(role.id).title,roleSkill(role.id).practiceTitle].join(' ');
+  const terms=role=>[keywords(role),role.focus,roleSkill(role.id).title,roleSkill(role.id).practiceTitle,studyTerms(role.id)].join(' ');
   const visible=role=>matches(terms(role));
   const auto=scope?.mode==='yolo';
   const activity=history.activity;
   function member(role) {
     const {id,name,focus}=role;
     const info=activity.get(id);
-    const aliases=roleAliases(role);
+    const aliases=[roleAliases(role),studyTerms(id)].filter(Boolean).join(' ');
     const signals=[info?.questions && info.questions+(info.questions===1?' question':' questions'),
       info?.guides && info.guides+(info.guides===1?' guide':' guides')].filter(Boolean);
     return `<li data-person="${id}"${engineReference(role)?' data-research="engine"':deliveryReference(role)?' data-research="delivery"':''}${aliases?` data-terms="${e(aliases)}"`:''}>
       <div>${portable?`<b>${e(name)}</b>`:`<a data-name href="${path}/${id}">${e(name)}</a>`}
         ${portable?'':`<small data-service-for="${id}"${clients?.[id]?'':' hidden'}>${e(clients?.[id]?.service??'')}</small>`}${signals.length?`<small>${e(signals.join(' · '))}</small>`:''}
-        ${info?.assignments?`<a href="${path}/${id}#crew-work" class="tr-project-jobs">${info.completed} of ${info.assignments} assignment${info.assignments===1?'':'s'} complete →</a>`:''}<p>${e(focus)}</p>${methodPreview(id,e)}</div></li>`;
+        ${info?.assignments?`<a href="${path}/${id}#crew-work" class="tr-project-jobs">${info.completed} of ${info.assignments} assignment${info.assignments===1?'':'s'} complete →</a>`:''}<p>${e(focus)}</p>${methodPreview(id,e,'',base)}</div></li>`;
   }
   const assigned=portable?[]:[...activity].filter(([id,row])=>row.assignments&&findSpecialist(id))
     .sort(([,a],[,b])=>b.recent-a.recent);

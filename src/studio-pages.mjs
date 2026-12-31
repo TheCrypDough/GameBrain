@@ -135,6 +135,7 @@ import { spareSeat } from './cast/spare.mjs';
 import { roleSkill } from './role-skills.mjs';
 import { opinionContext, opinionLink, opinionPreview, skillExercises } from './opinion-page.mjs';
 import { practicePage, relatedPractice } from './skill-practice.mjs';
+import {studyPanel} from './bloodshot/craft-page.mjs';
 import { skillReference } from './skill-references.mjs';
 import { roundView } from './review-rounds/page.mjs';
 import { crewReviewView } from './crew-review/page.mjs';
@@ -8917,6 +8918,7 @@ export function specialistConversationPage(project, role, history, scope, guides
       <dl>${specialty(role.id).map(([,label,,guide])=>`<dt><strong>${e(label)}</strong></dt><dd>${e(guide)}</dd>`).join('')}</dl>
     </details>`:''}
     ${specialistSkillPanel(base, role)}
+    ${studyPanel(base,role.id,e,canConsultSpecialists(scope))}
     ${skillWorksheet(role)}
     ${screenPractice(role.id)}
     ${spareSeat(role.id)?`<div class="panel" data-spare-role="${e(role.id)}">

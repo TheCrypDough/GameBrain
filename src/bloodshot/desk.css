@@ -90,3 +90,13 @@
 .bs-watch video{display:block;max-height:48vh;width:100%;max-width:44rem;background:#080a0a}
 .bs-watch [data-watch-status]:empty{display:none}
 .bs-watch [data-watch-download]{display:inline-flex;align-items:center;min-height:44px}
+
+.bs-study {max-width:48rem;min-width:0}
+.bs-study[hidden]{display:none}
+.bs-study select{max-width:100%;width:100%;text-overflow:ellipsis}
+.bs-snapshot {display:flex;align-items:center;gap:.7rem;justify-content:space-between;flex-wrap:wrap;background:#102a25;border-left:3px solid #95e4ca;margin:.85rem 0;padding:.8rem 1rem}
+.bs-snapshot strong{flex:1 0 min(100%,22rem);font-size:.98rem;line-height:1.55;color:#d2f8e9;font-weight:500;font-variant-numeric:tabular-nums}
+.bs-study a{display:inline-flex;min-height:44px;align-items:center;text-underline-offset:.2em}
+#bloodshot [data-study-question]{line-height:1.6;max-width:64ch}
+#bloodshot h3{margin-top:.45rem}
+#bloodshot [data-study-next]{display:inline-flex;min-height:44px;align-items:center}
