@@ -37,6 +37,9 @@ const handbacks=[
 // A held rigging choice or an explicitly requested revision always wins.
 export function leadingJoint(read){
   const held=read?.find(row=>row.label==='Gesture'&&row.fixed===true)?.proposal;
+  return gestureJoint(held);
+}
+export function gestureJoint(held){
   if(!held||/\b(?:not|never|avoid|both|without|instead|either|switch|other|no|don.t|except)\b/iu.test(held))return;
   const names=[...held.matchAll(/\b(left|right)[ -](hand|wrist|elbow|foot|ankle|toe|knee)\b/giu)];
   if(names.length!==1||(held.match(/\b(?:right|left)\b/giu)||[]).length!==1)return;

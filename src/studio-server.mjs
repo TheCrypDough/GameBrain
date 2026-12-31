@@ -576,7 +576,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'bloodshot/word-lock.mjs','bloodshot/detail-team.mjs','bloodshot/detail-desk.mjs','bloodshot/detail-editor.mjs','bloodshot/detail-path.mjs','bloodshot/detail-window.mjs','bloodshot/detail-export.mjs','bloodshot/detail-player.mjs','bloodshot/follow-window.mjs',
   'bloodshot/inspect-client.mjs','bloodshot/observation.mjs','bloodshot/clip-start.mjs','bloodshot/crop-start.mjs','bloodshot/track-review.mjs',
   'bloodshot/reframe.mjs','bloodshot/camera-editor.mjs',
-  'bloodshot/pose-take.mjs','bloodshot/pose-stage.mjs','bloodshot/pose-reader.mjs','bloodshot/pose-client.mjs','bloodshot/pose-adjust.mjs',
+  'bloodshot/pose-take.mjs','bloodshot/pose-sides.mjs','bloodshot/pose-stage.mjs','bloodshot/pose-reader.mjs','bloodshot/pose-client.mjs','bloodshot/pose-adjust.mjs',
   'bloodshot/study.mjs','bloodshot/monitor.mjs','bloodshot/compare.mjs','bloodshot/watch.mjs',
   'joins/client.mjs','joins/timing.mjs','joins/screening.mjs','joins/crew-client.mjs',
   'screenplay/client.mjs','screenplay/format.mjs','screenplay/selection-client.mjs','screenplay/rewrite.mjs','screenplay/review-client.mjs',

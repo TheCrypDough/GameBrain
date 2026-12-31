@@ -30,6 +30,12 @@
 .gmp .gmp-track output,.gmp output{font:500 .9rem/1.3 var(--mono);white-space:nowrap;color:var(--ink)}
 .gmp .gmp-sequence{gap:.42rem}
 .gmp .gmp-sequence button{font-size:.91rem;min-width:44px;padding-inline:.65rem}
+.gmp video[data-reflected]{transform:scaleX(-1)}
+.gmp-side{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:.8rem 0 0;gap:.7rem}
+.gmp-side>div:first-child{flex:1 1 16rem}
+.gmp [data-side-note]{margin:0}
+.gmp [data-side-note][data-diff]{color:#ffda99}
+.gmp [data-side-limit]{font-size:.87rem;margin:.25rem 0 0}
 .gmp .gmp-note{margin-top:.88rem;border-top:1px solid var(--line)}
 .gmp .gmp-note p:first-child{color:var(--ink)}
 .gmp aside section,.gmp aside details,.gmp fieldset{padding:1rem 0 0;margin:.95rem 0 0;border:none;border-top:1px solid var(--line)}

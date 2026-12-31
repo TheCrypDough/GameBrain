@@ -1,3 +1,5 @@
+import {opposite} from './pose-sides.mjs';
+
 export const joints={5:'Left wrist',6:'Right wrist',3:'Left elbow',4:'Right elbow',11:'Left ankle',12:'Right ankle',
   9:'Left knee',10:'Right knee',15:'Left toe',16:'Right toe'};
 export const editable=[5,6,3,4,11,12,9,10,15,16];
@@ -37,7 +39,7 @@ export function correction(take,i,k,x,y){
   return {...take,frames};
 }
 
-export function correctionDesk(el,{current,index,move,review,repaint,note,locked}){
+export function correctionDesk(el,{current,original,mirrored,index,move,review,repaint,note,locked}){
   const desk=el('edit'),joint=el('joint'),canvas=el('source'),undo=[];
   for(const id of editable)joint.add(new Option(joints[id],String(id)));
   function chosen(){return Number(joint.value);}
@@ -53,7 +55,8 @@ export function correctionDesk(el,{current,index,move,review,repaint,note,locked
   }
   function replace(x,y){
     if(!desk.open||locked())return;
-    const take=current(),i=index(),k=chosen();
+    const take=original(),i=index(),k=mirrored()?opposite(chosen()):chosen();
+    if(mirrored())x=take.width-1-x;
     const next=correction(take,i,k,x,y);
     if(!next)return;
     if(undo.length===80)undo.shift();
@@ -81,7 +84,7 @@ export function correctionDesk(el,{current,index,move,review,repaint,note,locked
   joint.onchange=review;
   el('undo').onclick=()=>{
     if(locked()||!undo.length)return;
-    const {take,i,k}=undo.pop();joint.value=String(k);
+    const {take,i,k}=undo.pop();joint.value=String(mirrored()?opposite(k):k);
     move(take,i);
   };
   el('gap').onclick=()=>inspect(peak);
@@ -89,7 +92,7 @@ export function correctionDesk(el,{current,index,move,review,repaint,note,locked
     if(!peak)return;
     joint.value=String(peak.k);
     review(peak.i);
-    note(joints[peak.k]+' · '+Math.round(peak.gap)+' pixels between the trace and the 3D fit. Check the picture before adjusting.');
+    note(joints[peak.k]+' · '+Math.round(peak.gap)+' pixels between the trace and the 3D fit at pose '+(peak.i+1)+'. Check the picture before adjusting.');
   };
   let peak;
   return {

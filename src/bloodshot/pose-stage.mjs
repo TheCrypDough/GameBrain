@@ -4,7 +4,7 @@ const baseColor='#95ebd4',highlight='#ffd487';
 const left=[1,3,5,7,9,11,13,15];
 import {fitMap} from './pose-adjust.mjs';
 
-export function drawPose(canvas,row,{practice=false,projected,trail,active}={}){
+export function drawPose(canvas,row,{practice=false,projected,trail,active,mirrored=false}={}){
   const {width:w,height:h}=canvas,ctx=canvas.getContext('2d');
   const unit=Math.max(w,h)/800;
   ctx.clearRect(0,0,w,h);
@@ -32,9 +32,10 @@ export function drawPose(canvas,row,{practice=false,projected,trail,active}={}){
   if(row){
     const visible=p=>p[5]>=.65;
     const weight=practice?12:4;
+    const accent=k=>k>0&&(left.includes(k)!==mirrored)?highlight:baseColor;
     for(const [a,b] of bones){
       const strong=visible(row[a])&&visible(row[b]);
-      const color=strong?(left.includes(b)?highlight:baseColor):'#f5856c';
+      const color=strong?accent(b):'#f5856c';
       if(!practice)line(row[a],row[b],'#050c10cc',weight+3);
       if(!strong)ctx.setLineDash([6*unit,6*unit]);
       line(row[a],row[b],color,weight);
@@ -43,7 +44,7 @@ export function drawPose(canvas,row,{practice=false,projected,trail,active}={}){
     row.forEach(([x,y,,,,confidence],i)=>{
       const r=practice?(i===0?35:i<13?13:7):5.5;
       dot(x,y,r+2.5,'#12201f');
-      dot(x,y,r,confidence<.65?'#ff8565':left.includes(i)?highlight:baseColor);
+      dot(x,y,r,confidence<.65?'#ff8565':accent(i));
       if(practice&&i<13)dot(x,y,i===0?24:5,'#18312e');
     });
   }

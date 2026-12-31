@@ -1,5 +1,5 @@
 import {crewNotes} from './shot-brief.mjs';
-import {trackingMenus} from './shot-roles.mjs';
+import {trackingMenus,gestureJoint} from './shot-roles.mjs';
 import {joints} from './pose-adjust.mjs';
 
 function capturePlan(base,order,e){
@@ -13,9 +13,9 @@ function capturePlan(base,order,e){
       `<option value="${i}">Proposal ${i+1} · ${e(mission.slice(0,8))}</option>`).join('')}</select></label>`:''}
     ${proposals.map(({crew,settings},i)=>{
       const first=crew[0].notes[0],{takeLength,sampleRate,footwork,inspect}=settings;
-      return `<div data-move-offer="${e(JSON.stringify(settings))}"${i?' hidden':''}>
+      return `<div data-lead="${first.fixed?e(gestureJoint(first.value)??''):''}" data-move-offer="${e(JSON.stringify(settings))}"${i?' hidden':''}>
         <p><strong>${first.fixed?'Your gesture':'Gesture'}</strong> ${e(first.value)}</p>
-        <p class="gmp-proposal">${takeLength} s · ${sampleRate} fps · ${e(trackingMenus.footwork[1][footwork])} · ${e(joints[inspect])}</p>
+        <p class="gmp-proposal">Suggested · ${takeLength} s · ${sampleRate} fps · ${e(trackingMenus.footwork[1][footwork])} · ${e(joints[inspect])}</p>
         <p data-move-cue="stage">${e(crew[1].notes[0].value)}. ${e(crew[1].notes[1].value)}</p>
         <p data-move-cue="start" hidden><strong>Start</strong> ${e(crew[2].notes[2].value)}</p>
         <p data-move-cue="fit" hidden><strong>Check</strong> ${e(crew[3].notes[2].value)}</p>
@@ -62,6 +62,13 @@ export function poseDesk(e,project,detector,host,library,performances,order){
             <button type="button" data-turn hidden>Side view</button>
             <button type="button" data-overlay aria-pressed="true" hidden>Body points</button>
             <button type="button" data-only aria-pressed="false" hidden>Solo 3D</button>
+          </div>
+        </div>
+        <div class="gmp-side" data-side hidden>
+          <div><p data-side-note></p><p data-side-limit hidden>Switching sides clears the 3D preview. Fit again to compare. Your pins stay unchanged.</p></div>
+          <div class="gmp-row">
+            <button type="button" data-reach hidden>See the pose</button>
+            <button type="button" data-reflect aria-pressed="false">Mirror take</button>
           </div>
         </div>
         <details data-edit>
