@@ -2522,6 +2522,10 @@ Choose whether to include separate sound tracks. Source sound travels with the p
 
 Open **Compare more looks** after the first render. Select another saved version and choose **Full look** for spatial effects or clear it for color alone. Render once and switch between the ready buttons at the same paused moment. Compare up to four treatments and the original. Adjusted movies share a 96 MiB allowance. **Remove preview** frees a slot. Any Library pin stays safe.
 
+After **Render original**, open **Check B across looks**. Studio decodes B locally from the original MP4 and each adjusted movie. Compare the whole picture or one of twelve matching areas. Select a thumbnail to see the same frame at playback size. Brightness and mean channel change use a 0–255 scale. A pixel counts once for new clipping if any color channel first reaches an endpoint. The separate low and high percentages can overlap. Compression can contribute to the change.
+
+Choose a specialist and review the question. Only frame, area and measurements enter the draft. Movies, look names and private direction stay out. You choose whether to ask. A reading helps a reviewer suggest where to look. The creative decision remains yours.
+
 **Use on B** brings the displayed alternative back to the comparison frame. This closes the review and releases the temporary movies. The saved cut and project look stay unchanged. Download or pin any movies you want to keep first. **Back to frames** returns to your starting settings.
 
 With **Adjusted** on screen, open **Keep this shot in the project**. Give it a name and choose **Pin adjusted clip**. Studio renders the same range on the host and matches the saved cut, exact shot, color settings, sound choice and MP4 bytes. A different result requires a fresh review. Repeating the same request under the same name returns the existing project pin. If you stop waiting during the save, check the Library before trying again.

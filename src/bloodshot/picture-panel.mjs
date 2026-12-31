@@ -1,3 +1,4 @@
+import {movieRoles} from './movie-note.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 
 export function picturePanel(base,frames,rate,timeline,e){
@@ -133,6 +134,23 @@ export function picturePanel(base,frames,rate,timeline,e){
           <button class="quiet" type="button" data-pair-flip hidden>See original</button>
           <a data-pair-download>Save adjusted MP4</a>
         </div>
+        <details class="bp-adjust" data-pair-meter hidden>
+          <summary>Check B across looks</summary>
+          <p role="status" data-pair-meter-status></p>
+          <div data-pair-meter-tools hidden>
+            <label>Compare the same area<select data-pair-area></select></label>
+            <div class="bp-takes" data-pair-readings role="group" aria-label="B in each movie"></div>
+            <p>New clipping counts pixels where a color channel first reaches 0 or 255. Compression can move a channel to the limit. Look for lost detail before changing anything.</p>
+            <p class="eyebrow" data-pair-examining></p>
+            <p data-pair-finding></p>
+            <label>Specialist<select data-pair-expert>
+              ${movieRoles.map(id=>
+                `<option value="${id}">${e(findSpecialist(id).name)}</option>`).join('')}
+            </select></label>
+            <p>Only the readings go into the question. Images and look names stay here.</p>
+            <p><a data-pair-consult target="_blank" rel="noopener">Review the question ↗</a></p>
+          </div>
+        </details>
         <details class="bp-adjust" data-pair-alternatives hidden>
           <summary>Compare more looks</summary>
           <p>Try up to four looks on the same range. Switch at the same moment without rendering twice.</p>

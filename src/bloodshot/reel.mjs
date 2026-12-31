@@ -1,3 +1,4 @@
+import {movieStudy} from './reel-readings.mjs';
 import {lookChoices,description,identity,movieFile,fits,nameOf} from './reel-choices.mjs';
 
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
@@ -18,12 +19,14 @@ export function lightReel(get,form,stop,apply){
   const movies=new Map(),title=get('name');
   let job,scene,range,active,adjusted,pinning,seekTarget=0;
   const position=()=>video.readyState>=1?video.currentTime:seekTarget;
+  const meter=movieStudy(get,movies,view);
   const choices=lookChoices(get,movies,{
     view:key=>view(key,position()),
     render:other=>build(other),
     forget(key,first){
       const old=movies.get(key);
       movies.delete(key);
+      meter.update(scene,range);
       choices.buttons();
       view(first,position());
       URL.revokeObjectURL(old.url);
@@ -39,6 +42,7 @@ export function lightReel(get,form,stop,apply){
   function controls(){
     const take=movies.get(active),writing=!!job&&pinning;
     choices.sync(active,!!job);
+    meter.sync(active,!!job,adjusted);
     get('reserve').hidden=!take?.proof||!!take.saved||!!job||video.readyState<2;
     get('result').hidden=!take?.saved;
     duration.disabled=mix.disabled=writing;
@@ -110,6 +114,7 @@ export function lightReel(get,form,stop,apply){
     for(const take of movies.values())URL.revokeObjectURL(take.url);
     movies.clear();active=adjusted=null;pinning=false;seekTarget=0;
     choices.reset();
+    meter.reset();
     get('reserve').open=false;
     pinInfo({});
     save.removeAttribute('href');
@@ -201,6 +206,7 @@ export function lightReel(get,form,stop,apply){
       }
       if(!active)choices.begin(key);
       movies.set(key,take);
+      meter.update(scene,range);
       choices.buttons();
       view(key,time);
       video.focus({preventScroll:true});

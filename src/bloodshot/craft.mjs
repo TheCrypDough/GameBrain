@@ -1,3 +1,5 @@
+import {movieReview} from './movie-note.mjs';
+
 // Original, role-specific exercises inspired by the pinned Bloodshot reference
 // shelf. Only the short, local method for the addressed role enters a study.
 // The reference itself is a reading link, never executable input.
@@ -211,7 +213,8 @@ export function isEditStudy(role,question){
 
 export function studyAdvice(role,question){
   const item=studies.get(role);
+  const treatment=question?.startsWith('Video edit study. Rendered B ')?movieReview(role):null;
   if(isEditStudy(role,question))
     return 'You are advising on a video edit from text alone. Give one practical test the creator can try. You have no picture, sound or tool access. '+
-      'Frame numbers locate the playhead only. Do not assume an event, sound, input or subject there. Avoid inventing results or software commands. '+item.method;
+      'Frame numbers locate the playhead only. Do not assume an event, sound, input or subject there. Avoid inventing results or software commands. '+(treatment??item).method;
 }

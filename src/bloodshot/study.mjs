@@ -1,9 +1,11 @@
 import {inspection} from './inspect-client.mjs';
+import {movieNote,movieReview} from './movie-note.mjs';
 import {cueNote} from './observation.mjs';
 
 // Only numeric observations can cross tabs. Treat them as a reading from
 // the creator, never a project binding, an approval or an executable edit.
 export function studyFrame(fragment){
+  if(fragment.startsWith('#bloodshot-g-'))return movieNote(fragment);
   const pair=/^#bloodshot-p-(24|30)-([1-9]\d{0,4})-(0|[1-9]\d{0,5})-([1-9]\d{0,4})-(0|[1-9]\d{0,5})-([34])-([1-4])-([1-4])-(0|[1-9]\d{0,2})-(0|[1-9]\d{0,2})-(0|[1-9]\d{0,2})$/u.exec(fragment);
   if(pair){
     const [,rate,s,a,t,b,cols,y,x,before,after,change]=pair.map(Number);
@@ -29,7 +31,7 @@ export function reportedStudy(fragment){
   const text=studyFrame(key);
   if(!text||extra.length)return;
   if(values===undefined)return text;
-  if(key.startsWith('#bloodshot-p-'))return;
+  if(key.startsWith('#bloodshot-p-')||key.startsWith('#bloodshot-g-'))return;
   const fields=key.split('-');
   const frame=Number(fields[1]==='c'?fields[6]:fields[3]),rate=Number(fields[2]);
   const observation=cueNote(values,frame,rate);
@@ -84,11 +86,19 @@ export function openStudy(panel){
   const label='Video edit study. ';
   const original=question.textContent.slice(label.length);
   const next=panel.querySelector('[data-study-next]');
+  const filmNext=panel.querySelector('[data-film-next]');
+  const heading=panel.querySelector('summary'),method=panel.querySelector('[data-study-method]');
+  const oldTitle=heading.textContent,oldMethod=method.textContent;
   const alert=panel.querySelector('[data-study-alert]');
   function receive(){
     const hash=location.hash;
     const description=reportedStudy(hash);
-    question.textContent=label+(description?description+' ':'')+original;
+    const check=description&&hash.startsWith('#bloodshot-g-')?movieReview(panel.dataset.studyRole):null;
+    question.textContent=label+(description?description+' ':'')+(check?.question??original);
+    heading.textContent=check?'Bloodshot · '+check.title:oldTitle;
+    method.textContent=check?.method??oldMethod;
+    next.hidden=!!check;
+    if(filmNext){filmNext.hidden=!check;filmNext.hash=check?hash:'#bloodshot';}
     next.hash=description?hash:'#bloodshot';
     alert.hidden=!hash.startsWith('#bloodshot-')||!!description;
     alert.textContent=alert.hidden?'':'Check the frame in the editor. These numbers could not be read.';

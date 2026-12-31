@@ -1,3 +1,4 @@
+import {movieReview} from './movie-note.mjs';
 import {inspectionPanel} from './inspect-panel.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {studies} from './craft.mjs';
@@ -14,9 +15,10 @@ export function studyPreview(id,e,base){
 export function studyPanel(base,id,e,canAsk){
   const item=studies.get(id);
   if(!item)return '';
-  return `<details class="panel" id="bloodshot" data-study>
+  const check=movieReview(id);
+  return `<details class="panel" id="bloodshot" data-study data-study-role="${id}">
     <summary>Bloodshot · ${e(item.title)}</summary>
-    <p>${e(item.method)}</p>
+    <p data-study-method>${e(item.method)}</p>
     <div class="review">
       <h3 tabindex="-1" data-study-heading>Ask about this technique</h3>
       <p class="muted" data-study-alert hidden></p>
@@ -25,7 +27,7 @@ export function studyPanel(base,id,e,canAsk){
       ${canAsk?`<div id="study-draft" hidden><button type="button" class="quiet">Prepare question</button>
         <p class="muted" role="status"></p></div>`:`<a href="${base}/missions?agents=1#scope">Allow Plan to ask a question</a>`}
     </div>
-    <p><a data-study-next href="${base}/team/${item.next}#bloodshot" target="_blank" rel="noopener">Try the next check with ${e(findSpecialist(item.next).name)} ↗</a></p>
+    <p>${check?`<a data-film-next hidden href="${base}/team/${check.next}#bloodshot" target="_blank" rel="noopener">Check the same readings with ${e(findSpecialist(check.next).name)} ↗</a>`:''}<a data-study-next href="${base}/team/${item.next}#bloodshot" target="_blank" rel="noopener">Try the next check with ${e(findSpecialist(item.next).name)} ↗</a></p>
     <p class="muted">For further reading, see the <a href="${e(item.reference)}" target="_blank" rel="noreferrer">Bloodshot craft notes ↗</a>.
       Some examples need the source tools. Studio uses the standalone editor for local previews.</p>
   </details>`;
