@@ -50,7 +50,9 @@ export function guideLook(packet,shape,revision){
   packet.stage+=' The reference gives values for comparison. A menu choice is an alternative, never a measurement. Compare the reference against the original before trying any proposed style.';
   if(hasSubjectBrief||revision||packet.creatorCorrection)return;
   packet.stage+=' The creator supplied no subject. Use the provided inspection choices for descriptions, checks and handoffs. Preserve the existing world unless the creator fixed a world.';
-  const options=checks[shape];
+  const options={...checks[shape]};
+  if(shape==='paintLight'&&readings?.some(({high,low})=>high||low))
+    options.check=options.check.filter(choice=>inspectionMode(choice)==='clip');
   return {
     constrain({properties}){
       for(const [key,choices] of Object.entries(options)){

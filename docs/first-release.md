@@ -2535,6 +2535,12 @@ In **Look Studio**, pause on a frame and choose **Check light**. This works on a
 
 **Ask the art team** shows the exact text you can add to your brief. Edit it before preparing the assignment. When a reference-only team returns, **Check for replies → Team directions → Try the check** opens the artist's suggested viewing mode on the current monitor frame. You can try the check without taking their proposed settings. The artists have no view of your screen. If you have moved to a different picture, return to the intended moment first.
 
+When an artist opens a check with a reading in the brief, **Team reading** selects the corresponding area on the current frame. **Show area** returns there after you explore. The previous numbers stay labeled separately. A different grid opens the whole picture. The reading contains no media identifier and cannot establish that the same image is loaded.
+
+Try changing **Exposure** and **Warmth** inside the light check. **Reduce clipping** estimates nearby settings from sample pixels, then checks the entire rendered picture. A proposed step must reduce the number of newly clipped pixels in the selected area without increasing the total across the frame. Review the color as well as the counts. Clipping may be intentional.
+
+**Reset** restores the settings you started with. Closing discards an unkept trial. **Keep in draft** changes only the unsaved look. Open the viewer again to send the revised readings. Saving a version and choosing it for the project remain separate decisions.
+
 ##### Inspect picture and sound
 
 With the preview renderer enabled, open **Ask about this frame** and choose **Inspect picture and sound**. A local one-second render uses the saved edit and the Bloodshot mix you selected. At either end of a short movie, the window shifts or shortens to fit. Captions and Studio-only overlays stay separate. Enlarge any picture, listen to the clip or save a PNG of up to five consecutive frames on the project clock. Changing the mix or choosing **Use current frame** clears the result.

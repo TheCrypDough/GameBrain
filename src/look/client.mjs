@@ -273,7 +273,11 @@ function addToBrief(line,duplicate,success){
   }
 }
 get('save-crew').onclick=()=>save('save');
-reviewLight({root,get,frame,look,message,add:addToBrief});
+reviewLight({root,get,frame,look,message,add:addToBrief,keep(values){
+  Object.assign(look.grade,values);
+  changed();populate();revise(null);
+  message('Light updated in this draft. Save a version to keep the change.');
+}});
 show(selected);
 const pendingFrame=acceptLight(endpoint,trial=>{
   const draft=stillDirection(still(trial.image,trial.number).data,trial);

@@ -7138,6 +7138,12 @@ test('the art crew can open a light check on the current frame without applying 
     await button.tap();
     const mode=await button.getAttribute('data-light-review');
     assert.ok((await q('task').innerText()).includes(results[i+1].contribution.fields.check));
+    assert.ok(await q('reference').isVisible());
+    assert.match(await q('prior').innerText(),/115 → 139 .*58\.3%/u);
+    assert.match(await q('position').textContent(),/Row 1 .* Column 3/u);
+    await q('full').tap();await q('locate').tap();
+    assert.match(await q('position').textContent(),/Row 1 .* Column 3/u);
+    if(i===3)assert.equal(mode,'clip');
     assert.equal(await q(mode==='phone'?'phone':'mode="'+mode+'"').getAttribute('aria-pressed'),'true');
     await q('close').tap();
   }
@@ -7164,6 +7170,27 @@ test('the art crew can open a light check on the current frame without applying 
   assert.match(row,/^Light review · row [1-4]/);
   assert.doesNotMatch(row,/blob:|private|http|png|data:/iu);
   assert.equal(await page.locator('[data-grade=light]').inputValue(),'45');
+  await page.locator('[data-light-review]:not([data-light-cue])').tap();
+  await q('peak').tap();
+  assert.ok(await q('fix').isEnabled());
+  await q('fix').tap();
+  await q('reset').waitFor();
+  assert.ok(await q('keep').isEnabled());
+  assert.ok(await q('share').isHidden());
+  assert.match(await q('status').innerText(),/New clipping here/);
+  await q('reset').tap();
+  assert.equal(await q('light').inputValue(),'45');
+  await q('light').fill('8');
+  await q('warmth').fill('16');
+  await q('close').tap();
+  assert.equal(await page.locator('[data-grade=light]').inputValue(),'45');
+  await page.locator('[data-light-review]:not([data-light-cue])').tap();
+  await q('light').fill('12');await q('warmth').fill('-2');
+  await q('keep').tap();
+  assert.equal(await page.locator('[data-grade=light]').inputValue(),'12');
+  assert.equal(await page.locator('[data-grade=warmth]').inputValue(),'-2');
+  assert.equal(await page.locator('[data-ac-chosen] a').count(),0);
+  assert.equal(s.looks.current(p),null);
   assert.equal(await page.locator('[data-ac-chosen] a').count(),0);
   assert.equal(s.looks.current(p),null);
   assert.equal(posts,0);
@@ -7182,6 +7209,9 @@ test('a lighting reference alone gives each artist an inspection choice without 
   for(const [shape,choices] of Object.entries(paletteForms)){
     const packet={creatorBrief:brief},guard=guideLook(packet,shape);
     assert.deepEqual(packet.reference,{trial:{light:-10,warmth:5},colors:{palette:colors,grade:{tint:0}}});
+    const revised={creatorBrief:[brief,lightLine({light:-7,warmth:8}),colorLine({palette:colors,grade:{tint:9}})].join('\n')};
+    assert.ok(guideLook(revised,shape));
+    assert.deepEqual(revised.reference,{trial:{light:-7,warmth:8},colors:{palette:colors,grade:{tint:9}}});
     assert.equal(guideLook({creatorBrief:'Keep the red coat.\n'+brief},shape),undefined);
     assert.equal(guideLook({creatorBrief:brief+' revised'},shape),undefined);
     assert.equal(guideLook({creatorBrief:light,creatorCorrection:'Adjust the rim light.'},shape),undefined);

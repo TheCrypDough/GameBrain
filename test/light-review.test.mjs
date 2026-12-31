@@ -1,5 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {gradePixels} from '../src/look/grade.mjs';
+import {startingLook} from '../src/look/profiles.mjs';
+import {regionAt,proposeExposure,improves} from '../src/look/light-repair.mjs';
 import {lightMeters,lightValues,limits,proofView} from '../src/look/light-meters.mjs';
 import {meterLine,meterRecord,references} from '../src/look/reference-lines.mjs';
 import {guideLook,inspectionMode} from '../src/look/guide-look.mjs';
@@ -24,6 +27,36 @@ test('the meters count new limits once per pixel, ignoring preexisting limits an
   assert.equal(proofView(a,b,'change')[15],0);
   assert.strictEqual(proofView(a,b,'color'),b);
   assert.throws(()=>lightMeters(raw,b.slice(1)));
+});
+
+test('a clipping repair is a nearby trial and cannot trade a local improvement for more clipping elsewhere',()=>{
+  const image={width:4,height:1,data:new Uint8ClampedArray([255,255,255,255,236,214,188,255,48,26,24,255,81,92,125,255])};
+  const look=startingLook('custom');
+  look.grade.light=14;look.grade.warmth=5;
+  const read=grade=>lightMeters(image,gradePixels(image.data,image.width,image.height,{...look,grade}));
+  const original=read(look.grade);
+  assert.equal(original.areas[1].clipped,1);
+  const proposed=proposeExposure(image,look,original,1);
+  assert.ok(proposed.light<14&&proposed.light>=-1);
+  const after=read({...look.grade,...proposed});
+  assert.equal(after.areas[1].clipped,0);
+  assert.ok(improves(original,after,1));
+  assert.equal(look.grade.light,14);
+  assert.equal(proposeExposure(image,look,after,1),null);
+  assert.ok(!improves(original,original,1));
+  assert.ok(!improves(original,{...after,all:{clipped:2}},1));
+  assert.equal(regionAt(original,{row:1,rows:1,col:2,cols:4}),1);
+  assert.equal(regionAt(original,{row:1,rows:3,col:2,cols:4}),null);
+  assert.equal(regionAt(original,{row:0}),-1);
+});
+
+test('a colorist receiving a limit warning routes the creator to the clipping view',()=>{
+  const packet={creatorBrief:meterLine({row:0,before:100,after:120,low:.4,high:42,light:12,warmth:2})};
+  const guide=guideLook(packet,'paintLight');
+  const properties={check:{}};
+  guide.constrain({properties});
+  assert.ok(properties.check.enum.length>=2);
+  assert.ok(properties.check.enum.every(check=>inspectionMode(check)==='clip'));
 });
 
 test('odd, tiny and tall displays account for each shared position exactly once',()=>{

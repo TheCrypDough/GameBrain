@@ -24,12 +24,13 @@ export function meterRecord(line){
 }
 
 export function references(brief){
+  // A changed setting appends another measurement. Only prose supplies a subject.
   const notes=[],result={};
   for(const line of (brief??'').split(/\r?\n/u)){
     const values=/^Compare the original light with exposure (-?\d+) and warmth (-?\d+) /u.exec(line);
     if(values){
       const grade={light:Number(values[1]),warmth:Number(values[2])};
-      if(Math.abs(grade.light)<=50&&Math.abs(grade.warmth)<=60&&lightLine(grade)===line&&!result.trial){
+      if(Math.abs(grade.light)<=50&&Math.abs(grade.warmth)<=60&&lightLine(grade)===line){
         result.trial=grade;
         continue;
       }
@@ -37,7 +38,7 @@ export function references(brief){
     const ramp=/^Reference from dark to light · ((?:#[0-9a-f]{6} ){4}#[0-9a-f]{6}) · (\d+)% influence\.$/u.exec(line);
     if(ramp){
       const ref={palette:ramp[1].split(' '),grade:{tint:Number(ramp[2])}};
-      if(ref.grade.tint<=100&&colorLine(ref)===line&&!result.colors){
+      if(ref.grade.tint<=100&&colorLine(ref)===line){
         result.colors=ref;
         continue;
       }
