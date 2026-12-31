@@ -50,7 +50,7 @@ for(const capture of [false,true])test(capture?'a pinned performance replaces th
   const headers={cookie:login.headers.get('set-cookie').split(';')[0]};
   assert.equal((await fetch(url.replace(p,q),{headers})).status,404);
   assert.equal((await fetch(url+'?name=Secret',{headers})).status,400);
-  let gesture,version;
+  let gesture,version,film,cast;
   if(capture){
     const post=async fields=>{
       const res=await fetch(origin+'/studio/projects/'+p+'/content/motion/perform',{method:'POST',headers:{...headers,origin},
@@ -74,6 +74,31 @@ for(const capture of [false,true])test(capture?'a pinned performance replaces th
     const original=await(await fetch(range,{headers})).text();
     assert.match(original,/Private gesture/u);
     assert.doesNotMatch(original,/data-gesture="/u);
+    assert.match(page,/data-film-gesture/u);
+    const path=range+'/film';
+    cast=(at=path,fields={performance:version})=>fetch(at,{method:'POST',headers:{...headers,origin},
+      body:new URLSearchParams(fields),redirect:'manual'});
+    assert.equal((await fetch(path,{headers})).status,405);
+    assert.equal((await cast(path.replace(p,q).replace(take.id,'practice'))).status,409);
+    assert.equal((await cast(path,{performance:version,from:'other'})).status,400);
+    const pin=await cast();
+    assert.equal(pin.status,303);
+    film=origin+pin.headers.get('location');
+    assert.ok(film.startsWith(origin+'/studio/projects/'+p+'/film-stage?gesture='));
+    const filmId=new URL(film).searchParams.get('gesture');
+    assert.notEqual(filmId,version);
+    assert.equal(s.library.gestureModel(p,filmId).filename,'gesture.glb');
+    assert.equal((await cast()).headers.get('location'),pin.headers.get('location'));
+    assert.equal(s.library.projectAssets(p).length,2);
+    assert.equal((await fetch(film.replace(p,q),{headers})).status,409);
+    assert.equal((await fetch(film.replace(filmId,version),{headers})).status,409);
+    const open=await fetch(film,{headers});
+    assert.equal(open.status,200);
+    assert.match(await open.text(),/Room to move/u);
+    assert.equal(s.actors.open(p,take.id).data.motion,'run');
+    const home=await(await fetch(origin+'/studio/projects/'+p,{headers})).text();
+    assert.ok(home.includes(pin.headers.get('location')));
+    assert.ok(home.includes(practice.slice(origin.length)));
   }
   const response=await fetch(url,{headers});
   assert.equal(response.headers.get('content-type'),'application/zip');
@@ -103,6 +128,8 @@ for(const capture of [false,true])test(capture?'a pinned performance replaces th
     assert.equal(profile.clips.greet.captured,true);
     assert.equal(profile.clips.greet.seconds,3);
     s.library.unpin(p,version);
+    assert.equal((await cast()).status,409);
+    assert.equal((await fetch(film,{headers})).status,200);
     assert.equal((await fetch(url,{headers})).status,409);
     assert.equal((await fetch(url.replace('moves.zip','moves.glb'),{headers})).status,409);
   }

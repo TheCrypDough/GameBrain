@@ -3891,6 +3891,14 @@ The controller keeps the character planted. The captured torso, head and arms re
 
 **Six moves · GLB** and **Web & Godot kit** carry the selected action under the existing animation name `greet`. The kit keeps the motion and the character’s appearance. It omits the source recording, capture mannequin, trace, private titles and project IDs. Share only performances you have permission to distribute.
 
+#### Film your game character
+
+From **Play the gesture**, choose **Pin & film this actor** to save the visible character and gesture together as a separate one-action GLB. It opens in Film Stage. Use **Film this gesture** in the project Library to cast it again. You can unpin the original motion study and still use this self-contained character. Keep the filmed model pinned for scenes that use it.
+
+**Film the performance** takes the full-body capture instead. Both actions start with one locked shot, rounded once to the nearest frame at 24 fps. The performer plays once and holds. Use **Camera → Frame → Room to move** to leave space above an extended hand and around the sides. Scrub the full move before cutting in. A step out of frame or a large prop can still need a wider shot.
+
+Choose **Save scene**. Render a movie or choose **Make it playable** to direct the next decision. The saved run in your game still uses its own controls.
+
 #### Set up motion capture on the host
 
 - For the 3D fit, [enable local Bloodshot 0.1.1 and FFmpeg](#watch-a-bloodshot-preview). Without them the practice trace still opens.

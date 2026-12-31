@@ -1609,10 +1609,17 @@ function rehearsalPath(projectId, cameraId, scoreId) {
   return scoreId ? path + '?score=' + e(scoreId) : path;
 }
 
-function stageUse(base,filename,id,project,size){
+function stageUse(base,filename,id,project,size,tool){
   const prefix=project?e(project)+' · ':'';
-  if(size<=32*1024*1024&&/\.glb$/iu.test(filename))return `<p>${prefix}<a href="${base}/film-stage?character=${e(id)}">Cast in a scene</a>
-    · <a href="${base}/film-stage?piece=${e(id)}">Use as set piece</a></p>`;
+  if(size<=32*1024*1024&&/\.glb$/iu.test(filename)){
+    const extra=filename==='performance.glb'&&tool==='Bloodshot 0.1.1 · Performance'?
+      `<a href="${base}/film-stage?performance=${e(id)}">Film the performance</a>
+       · <a href="${base}/actors/practice/game?performance=${e(id)}">Play the gesture</a> · `:
+      filename==='gesture.glb'&&tool==='GameBrain · Gesture transfer'?
+        `<a href="${base}/film-stage?gesture=${e(id)}">Film this gesture</a> · `:'';
+    return `<p>${prefix}${extra}<a href="${base}/film-stage?character=${e(id)}">Cast in a scene</a>
+      · <a href="${base}/film-stage?piece=${e(id)}">Use as set piece</a></p>`;
+  }
   if(size<=4*1024*1024&&/\.(?:png|jpe?g)$/iu.test(filename))return `<p>${prefix}<a href="${base}/film-stage?background=${e(id)}">Use as film background</a></p>`;
   return '';
 }
@@ -1666,7 +1673,7 @@ function assetVersion(asset, version, projects, pins) {
       <dt>SHA-256</dt><dd><code>${e(version.sha256)}</code></dd>
     </dl>
     ${linked.length ? `<p>Used in ${linked.map(pin => `<a href="${projectPath(pin.id)}#project-assets">${e(pin.title)}</a>`).join(', ')}</p>` : ''}
-    ${linked.map(pin=>stageUse(projectPath(pin.id),version.filename,version.id,pin.title,version.size)).join('')}
+    ${linked.map(pin=>stageUse(projectPath(pin.id),version.filename,version.id,pin.title,version.size,version.tool)).join('')}
     ${version.source_kind === 'earshot' ? linked.map(pin => {
       const base = projectPath(pin.id);
       const game = projects.find(project => project.id === pin.id)?.media === 'game';
@@ -5154,7 +5161,7 @@ export function projectPage({ project, idea, productionOrigin, productionPlan, w
           <a href="${path}/content/frame-notes/${e(item.version_id)}">Frame notes</a>`:''}
         ${['video','image'].includes(item.kind)&&/\.(?:png|jpe?g|mp4|webm)$/iu.test(item.filename)?
           `<a href="${path}/content/frames?source=${e(item.version_id)}">Panels and sprites</a>`:''}
-        ${stageUse(path,item.filename,item.version_id,null,item.size)}
+        ${stageUse(path,item.filename,item.version_id,null,item.size,item.tool)}
         ${referenceUseLinks(path,referenceUses,item.version_id)}</div>
         <form method="post" action="${path}/assets"><input type="hidden" name="versionId" value="${e(item.version_id)}">
           <button class="quiet" aria-label="Unpin ${e(item.title)} ${e(item.label)}">Unpin</button></form></li>`).join('')}</ul>` : ''}

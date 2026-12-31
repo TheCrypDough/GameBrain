@@ -938,6 +938,28 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         return saved;
       });
     },
+    keepGesture(projectId,take,source,frames,snapshot){
+      return write(()=>{
+        project(projectId);
+        const tool='GameBrain · Gesture transfer';
+        const title=take.name+' · Gesture';
+        const label=(take.id==='practice'?'':'v'+take.version+' · ')+frames+'f · 24 fps';
+        const credit='Motion from '+source.title+' · '+(source.credit==='GameBrain · Practice wave'?'Practice wave':'Local study');
+        const previous=db.prepare(`${pinnedAssets} AND v.tool=? AND v.filename='gesture.glb'
+          AND v.sha256=? AND v.label=? AND a.title=? AND v.credit=? LIMIT 1`).get(projectId,tool,snapshot.sha256,label,title,credit);
+        if(previous)return {assetId:previous.asset_id,versionId:previous.version_id};
+        const saved=saveVersion(null,{title,label,tool,credit,
+          rights:'Review consent for the performance and the character design before distributing.'},snapshot);
+        pinVersion(projectId,saved.versionId);
+        return saved;
+      });
+    },
+    gestureModel(projectId,id){
+      const item=db.prepare(`${pinnedAssets} AND v.tool='GameBrain · Gesture transfer'
+        AND v.filename='gesture.glb' AND v.id=?`).get(projectId,id);
+      if(!item)throw new StudioError('Open a game gesture pinned to this project.',409);
+      return item;
+    },
     performances(projectId){
       return db.prepare(`${pinnedAssets} AND v.tool='Bloodshot 0.1.1 · Performance' AND v.filename='performance.glb'
         ORDER BY p.created_at DESC,p.rowid DESC LIMIT 40`).all(projectId);
@@ -1372,7 +1394,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     },
     projectAssets(projectId) {
       return db.prepare(`
-        SELECT a.id, a.title, a.kind, v.id AS version_id, v.label, v.filename, v.size FROM project_library_version p
+        SELECT a.id, a.title, a.kind, v.id AS version_id, v.label, v.filename, v.size, v.tool FROM project_library_version p
         JOIN library_version v ON v.id = p.version_id JOIN library_asset a ON a.id = v.asset_id WHERE p.project_id = ?
         ORDER BY p.created_at DESC, p.rowid DESC
       `).all(projectId);

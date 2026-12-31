@@ -15,7 +15,18 @@ const map=get('map').getContext('2d');
 const keys=new Set(),pointers=new Map();
 let tapDirection='',tapRemaining=0;
 const picker=root.querySelector('[data-gesture-menu] select');
-if(picker)picker.onchange=()=>{get('fit').textContent=picker.selectedOptions[0]?.dataset.fit||'Built-in move';};
+if(picker){
+  const film=root.querySelector('[data-film-gesture]');
+  const showSelection=()=>{
+    const option=picker.selectedOptions[0];
+    const pending=picker.value!==(picker.querySelector('option[selected]')?.value??'');
+    get('fit').textContent=(option?.dataset.fit||'Built-in move')+
+      (pending?' · Use this action to update play and exports.':'');
+    if(film)film.disabled=pending;
+  };
+  picker.onchange=showSelection;
+  window.addEventListener('pageshow',showSelection);
+}
 let state=start(),stage,paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let sprint=figure.motion==='run',frame,last,dirty=true,failed=false;
 const codes={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowRight:'right',

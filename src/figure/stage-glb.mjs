@@ -138,7 +138,7 @@ function readScene(m,accessors){
 }
 
 function readClips(m,{accessors,slices},seen){
-  let keys=0,tracks=0;
+  let keys=0,tracks=0,firstSeconds=0;
   const clips=list(m.animations??[],64);
   for(const [i,clip] of clips.entries()){
     clip.name='Action '+(i+1);
@@ -161,10 +161,11 @@ function readClips(m,{accessors,slices},seen){
         const t=data.readFloatLE((input.byteOffset??0)+j*step);
         check(t>=0&&t>last&&t<=3600);
         last=t;
+        if(!i&&t>firstSeconds)firstSeconds=t;
       }
     }
   }
-  return clips.length;
+  return {count:clips.length,firstSeconds};
 }
 
 export async function stageModel(bytes){
@@ -183,8 +184,8 @@ export async function stageModel(bytes){
     const buffers=readBuffers(m,bin);
     const seen=readScene(m,buffers.accessors);
     if(seen.has(head))m.nodes[head].name='AimPoint';
-    const count=readClips(m,buffers,seen);
-    return {bytes:encodeGlbDocument(m,bin),count};
+    const clips=readClips(m,buffers,seen);
+    return {bytes:encodeGlbDocument(m,bin),...clips};
   }catch{throw problem();}
 }
 

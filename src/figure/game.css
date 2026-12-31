@@ -108,3 +108,5 @@
 .ag .ag-gesture :is(button,select,summary){font-size:1rem;min-height:44px}
 .ag .ag-gesture :is(a,summary){color:#a4ebcc;cursor:pointer}
 .ag .ag-gesture a{display:flex;align-items:center;min-height:38px}
+.ag .ag-gesture form + p,.ag .ag-gesture form[method=post] {margin-top:.8rem}
+.ag .ag-gesture [data-film-gesture]{margin:0}

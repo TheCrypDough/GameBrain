@@ -19,7 +19,7 @@ async function figure(){
     if(workerData.facialRig)rig.expressionKeys();
     return {scene:rig.base,clips};
   }
-  return {scene:rig.base,clip:action(T,rig,workerData.figure)};
+  return {scene:rig.base,clip:action(T,rig,workerData.figure,workerData.gesture)};
 }
 const { scene, clip, clips } = workerData.figure ? await figure() : workerData.shots
   ? (await import('./blocking-take.mjs')).blockingTake(workerData.shots)

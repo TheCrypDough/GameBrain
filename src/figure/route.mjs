@@ -6,16 +6,21 @@ import {StudioError} from '../studio-fields.mjs';
 import {downloadActorKit} from './game-kit.mjs';
 import {defaultFigure} from './recipe.mjs';
 import {capturedGesture} from './retarget.mjs';
+import {stageModel} from './stage-glb.mjs';
 import {renderGlb} from '../cast/glb-worker.mjs';
 
 // Serialize the relatively expensive binary export on a personal Studio
 // host. Viewing, saving, and retrieving settings never need the worker.
 let exporting=false;
-async function download(response,take,check,format,gesture){
-  const {data}=take,game=!!format;
+async function exclusive(create){
   if(exporting)throw new StudioError('Another actor is exporting. Try again shortly.',409);
   exporting=true;
-  try{
+  try{return await create();}finally{exporting=false;}
+}
+
+async function download(response,take,check,format,gesture){
+  const {data}=take,game=!!format;
+  return exclusive(async()=>{
     const bytes=await renderGlb({figure:data,game,gesture});
     check();
     if(format==='moves.zip')return await downloadActorKit(response,take,bytes,check,gesture);
@@ -23,26 +28,49 @@ async function download(response,take,check,format,gesture){
     response.setHeader('Content-Disposition','attachment; filename="gamebrain-'+(game?'moves':data.motion)+'.glb"');
     response.setHeader('Content-Length',bytes.length);
     return response.end(bytes);
-  }finally{exporting=false;}
+  });
 }
 
-export async function serveGame([,p,id,model],{request,response,store,query,page,render,check,libraryFiles}){
-  if(request.method!=='GET')throw new StudioError('Open a saved game performance.',405);
-  if(query.size&&!(query.size===1&&query.has('performance')))throw new StudioError('Choose a saved actor.');
+async function filmGesture(store,p,take,{model,gesture},libraryFiles,current){
+  return exclusive(async()=>{
+    const figure={...take.data,motion:'greet',travel:false,name:'Performer'};
+    const bytes=await renderGlb({figure,gesture});
+    current();
+    // Verify the same import path the Film Stage monitor will use.
+    const {count,firstSeconds}=await stageModel(bytes);
+    if(count!==1||Math.round(firstSeconds*24)!==gesture.frames)
+      throw new StudioError('Could not match this gesture to the Film Stage clock.',409);
+    const [pin]=await libraryFiles.retainGeneratedSet([{filename:'gesture.glb',bytes}],([file])=>{
+      current();
+      return [store.library.keepGesture(p,take,model,gesture.frames,file)];
+    });
+    return pin;
+  });
+}
+
+export async function serveGame([,p,id,model],{request,response,store,query,page,render,check,libraryFiles,redirect,formData}){
+  const film=model==='film';
+  if(request.method!==(film?'POST':'GET'))throw new StudioError('Open this action from Play your gesture.',405);
+  if(query.size&&(film||query.size!==1||!query.has('performance')))throw new StudioError('Choose a saved actor.');
   const project=store.project(p),practice=id==='practice';
   const take=practice?{id,name:'Practice actor',created_at:'2000-01-01T00:00:00Z',data:{...defaultFigure,body:'study',motion:'still'}}:
     store.actors.open(p,id);
-  const version=query.get('performance');
+  const version=film?(await formData(request,256,['performance'])).performance:query.get('performance');
   const current=()=>{
     check();
     if(version)store.library.performanceModel(p,version);
   };
   const capture=version?await capturedGesture(store,p,version,libraryFiles,current):null;
+  if(film){
+    if(!capture||!libraryFiles.retainGeneratedSet)throw new StudioError('Pin a performance to this project first.',409);
+    const pin=await filmGesture(store,p,take,capture,libraryFiles,current);
+    return redirect(response,'/studio/projects/'+p+'/film-stage?gesture='+pin.versionId);
+  }
   if(model)return download(response,take,current,model,capture?.gesture);
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
     "; script-src 'self'; connect-src 'self'");
   const options=libraryFiles?store.library.performances(p):[];
-  return page(response,render({project,take,practice,gesture:capture?.gesture,
+  return page(response,render({project,take,practice,gesture:capture?.gesture,canFilm:!!libraryFiles?.retainGeneratedSet,
     selected:capture?.model,options,actors:version?store.actors.page(p).rows:[]}));
 }
 
