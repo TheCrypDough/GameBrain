@@ -9,6 +9,23 @@ This editable desktop project targets Unity EDITOR_VERSION. It carries the event
 3. Press Play. Pick a scene, watch the ending and press **Take a step**. Try again with **Skip**. The marker should advance after either exit. Listen for the cue, try mute and check the text alone.
 4. Use the controls on screen or press P to pause, M to mute, C for captions and Escape to skip. Check the actual desktop build as well as the Editor. The demo scene is in `Assets/Demo`.
 
+## If your movie has a moving choice
+
+The demo shows **Play movie** with two paths. Tap the visible ring or press F to catch it. Use P to pause. Wait or choose **Let it pass** for the other path. S passes or skips the selected ending. X exits without committing. Invoke **Take a step** after returning. The active row shows where your input went.
+
+When `cinema.Catalog.HasChoice` is true use one call for the entire sequence. Gate input and your simulation while `cinema.BlocksInput` is true. A selected ending never releases control in between the two clips.
+
+```csharp
+var status = cinema.TryPlayChoice(result => {
+    if (result.Committed) FollowPath(result.Choice);  // Supply your game action.
+});
+if (status != GameBrain.Film.FilmStart.Accepted) Debug.Log(status);
+```
+
+- Read `Choice` for `found` or `missed` and `EventName` for `Found` or `Passed`. Only commit on `Ended` or `Skipped`. Keep your previous story state on `Cancelled` or `Error`, even if the return includes a selection. An exit before the choice leaves both strings null.
+- Bind your own inputs to `CatchDetail()`, `Skip()` or `CancelChoice()`. `TargetVisible` allows a controller prompt. Retain the clip order and original timing. Negative coordinates in the path mark frames with no ring.
+- The following calls play individual films. Use just one presentation at a time. Follow the same pause, input and error rules.
+
 ## Hook up your own game
 
 Copy just `project/Assets/GameBrainFilm` into the game's Assets directory. Keep one copy of its Resources folder and one active `GameBrainCinema` component. The demo, editor commands and project settings are separate. Keep the built-in video, audio, IMGUI and JSON serialization modules enabled. Use a camera with a single active AudioListener.

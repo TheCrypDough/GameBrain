@@ -758,7 +758,7 @@ func test_choice() -> void:
         var frame := floori(player.film.stream_position * 24.0 + 0.00001)
         var pos = player.decision.points[frame]
         var expect := Vector2(pos.x / 320.0, pos.y / 180.0)
-        assert((player.ring.position + player.ring.size / 2.0).distance_to(player.film.size * expect) < 8.0)
+        assert((player.ring.position + player.ring.size / 2.0).distance_to(player.film.size * expect) < 0.1)
         press(KEY_F)
         assert(paused and player.current.event == "Found" and not player.ring.visible)
         assert(not player.film.paused and route.seen == 0)
@@ -800,6 +800,12 @@ func test_choice() -> void:
     assert(await player.play("Passed") == "ended")
     player.bindings["Found"].file = "clip-12.ogv"
     assert((await player.play_choice()).reason == "error" and not paused)
+    player.bindings["Found"].file = "clip-2.ogv"
+    demo.start()
+    assert(paused and player.interactive)
+    root.remove_child(demo)
+    assert(not paused and not player.playing)
+    demo.free()
     print("choice-paths-ok")
     quit()
 `);
@@ -827,4 +833,58 @@ test('the Unreal choice carries distinct public outcomes and preserves every mis
   assert.ok(files.get('project/Config/DefaultInput.ini').includes('EnhancedPlayerInput'));
   for(const bytes of files.values())for(const value of [p,id,'private-harbor','Unsent label','Private film title'])
     assert.ok(!bytes.includes(Buffer.from(value)));
+});
+
+test('Unity C# keeps one session through both clips and releases a choice exactly once',
+  {skip:!video||!process.env.GAMEBRAIN_TEST_PWSH,timeout:60000},async t=>{
+  const {root,edit,fields,p,id,store,render,send,post}=await filmedChoice(t,true);
+  const {take}=await render();
+  const found=store.sceneSets.options(p).find(c=>c.id===take.id).source;
+  const location=await post(edit,{...fields,found});
+  const files=await unpack(await send(location+'/download',{format:'unity-scenes'}));
+  const prefix='project/Assets/GameBrainFilm/';
+  const objects=prefix+'Resources/GameBrainFilm/';
+  for(const n of [1,2,3])assert.ok(files.get(objects+'clip-'+n+'.webm').includes('V_VP8'));
+  for(const bytes of files.values())for(const value of [p,id,'Unsent label','private-harbor','Private film title'])
+    assert.ok(!bytes.includes(Buffer.from(value)));
+  for(const [name,bytes] of files){
+    if(name.endsWith('.cs')||name.endsWith('/events.json'))await writeFile(join(root,name.split('/').at(-1)),bytes);
+  }
+  const script=`
+$ErrorActionPreference='Stop'
+Add-Type -Path ./FilmSession.cs
+Get-ChildItem -LiteralPath . -Filter '*.cs' | ForEach-Object {
+  $tree=[Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText([IO.File]::ReadAllText($_.FullName))
+  foreach($problem in $tree.GetDiagnostics()){if($problem.Severity -eq 'Error'){throw "$($_.Name) $problem"}}
+}
+[GameBrain.Film.FilmCatalog]$data=Get-Content -LiteralPath ./events.json -Raw|ConvertFrom-Json
+if(!$data.HasChoice -or $data.choice.fps -ne 24){throw 'catalog'}
+$s=[GameBrain.Film.FilmSession]::new($data)
+$replies=[Collections.Generic.List[GameBrain.Film.FilmChoiceResult]]::new()
+$cb=[Action[GameBrain.Film.FilmChoiceResult]]{param($r) $replies.Add($r)}
+if($s.TryBeginChoice($cb,0) -ne 'Accepted' -or !$s.Opening -or $s.Line -cne 'Flash for the ferry?'){throw 'opening'}
+if($s.TryBeginChoice($cb,0) -ne 'Busy' -or $s.TryBegin('Found',$null,0) -ne 'Busy'){throw 'interrupt'}
+if($s.Target(0).x -ne 95 -or $null -ne $s.Target(-1) -or $null -ne $s.Target(2)){throw 'bounds'}
+if($s.Choose($true,(32/24),3) -or !$s.Opening){throw 'hidden'}
+if(!$s.Choose($true,(31/24),14) -or $s.Current.name -cne 'Found' -or $s.Line -cne $data.choice.copy.found){throw 'pick'}
+if($s.Choose($false,0,14) -or $s.Stalled(15,0,$false) -or $replies.Count -ne 0){throw 'premature return'}
+$s.Finish('Skipped')
+$s.Finish('Ended')
+if($replies.Count -ne 1 -or !$replies[0].Committed -or $replies[0].Choice -cne 'found' -or $replies[0].Reason -ne 'Skipped'){throw 'skip'}
+if($s.TryBeginChoice($cb,16) -ne 'Accepted' -or !$s.Choose($false,0,18)){throw 'replay'}
+$s.Finish('Ended')
+if(!$replies[1].Committed -or $replies[1].EventName -cne 'Passed' -or $replies[1].Choice -cne 'missed'){throw 'pass'}
+if($s.TryBeginChoice($cb,20) -ne 'Accepted'){throw 'cancel start'}
+$s.Finish('Cancelled')
+if($replies[2].Committed -or $null -ne $replies[2].Choice){throw 'exit'}
+if($s.TryBeginChoice($cb,24) -ne 'Accepted' -or !$s.Choose($true,0,25)){throw 'again'}
+$s.Finish('Error')
+if($replies.Count -ne 4 -or $replies[3].Committed -or $s.Interactive -or $null -ne $s.Current){throw 'error'}
+$data.events[1].name='Unknown'
+if($s.TryBeginChoice($cb,30) -ne 'Unavailable'){throw 'binding'}
+'unity-choice-ok'
+`;
+  const {stdout}=await run(process.env.GAMEBRAIN_TEST_PWSH,['-NoLogo','-NoProfile','-NonInteractive','-Command',script],
+    {cwd:root,windowsHide:true,timeout:16000});
+  assert.ok(stdout.includes('unity-choice-ok'));
 });

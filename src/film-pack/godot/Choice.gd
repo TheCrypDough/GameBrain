@@ -86,6 +86,13 @@ func position_ring() -> void:
     ring.position = film.size * uv - ring.size * 0.5
     ring.show()
 
+# A decoder can publish another frame between the draw and a pause.
+# Re-sample the clock synchronously so a tap on the frozen shot is exact.
+func pause_movie() -> void:
+    super()
+    if interactive:
+        position_ring()
+
 func _process(delta: float) -> void:
     super(delta)
     if interactive:
@@ -111,7 +118,10 @@ func _input(event: InputEvent) -> void:
     super(event)
 
 func catch_ring() -> void:
-    if interactive and selected == "" and ring.visible:
+    if not interactive or selected != "":
+        return
+    position_ring()
+    if ring.visible:
         choose("found")
 
 func choose(key: String) -> void:
