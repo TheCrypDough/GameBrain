@@ -10,6 +10,7 @@ import { shotReview } from './shot-review/review.mjs';
 import { auditionReview } from './auditions/review.mjs';
 import {finishReview,finishTrial} from './figure/stage-finish-review.mjs';
 import {actingReview,actingTrial} from './figure/stage-acting-review.mjs';
+import {detailReview} from './bloodshot/detail-review.mjs';
 import {joinReview,joinReturn} from './joins/review.mjs';
 import {challengeReview} from './manuscript/challenge.mjs';
 import {opinionKey,opinionReview} from './manuscript/opinion.mjs';
@@ -49,6 +50,7 @@ export const creativeReviewSchema=`
 
 const types={
   ...lookReviews,
+  detail:detailReview,
   connection:challengeReview,
   workflow:workflowReview,redraft:revisionRequest,
   covers:coverReview,

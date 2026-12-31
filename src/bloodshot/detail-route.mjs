@@ -1,16 +1,25 @@
 import {StudioError} from '../studio-fields.mjs';
+import {teamReplies,writingRoom,writingTeam} from './detail-team-page.mjs';
 import {detailPanel} from './detail-panel.mjs';
 
-export async function servePlayable([,p,id,edit],{store,libraryFiles,request,response,query,check,formData,reply,render,page}){
+export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,request,response,query,check,formData,reply,render,page}){
   const project=store.project(p),details=store.library.playable;
   response.setHeader('Cache-Control','private, no-store');
-  if(query.size)throw new StudioError('Open a saved playable detail.');
+  const token=query.get('discussion');
+  if(query.size&&(query.size!==1||!id||request.method!=='GET'||edit==='edit'||!token))
+    throw new StudioError('Open a saved playable detail.');
+  if(edit==='crew'){
+    if(request.method!=='GET')throw new StudioError('Open the writing room to check replies.',405);
+    return reply(response,teamReplies(details,p,id,token));
+  }
   if(!edit&&request.method==='GET'){
     const active=id?details.open(p,id):null;
     const list=details.list(p,active?.detail_id);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'; media-src blob:");
-    return page(response,render({project,active,list}));
+    if(token)details.discussion(p,id,token);
+    const room=active?.pinned?writingRoom(store,runner,p,id,token):null;
+    return page(response,render({project,active,list,room}));
   }
   if(!edit||!['GET','POST'].includes(request.method))throw new StudioError('Open the saved detail to edit it.',405);
   if(!libraryFiles)throw new StudioError('Open the Studio host with its Library.',409);
@@ -34,7 +43,7 @@ export async function servePlayable([,p,id,edit],{store,libraryFiles,request,res
   return reply(response,{...track,title:row.title,copy:row.copy,path,movie:Buffer.concat(chunks).toString('base64')});
 }
 
-export function playablePage({project,active,list},e){
+export function playablePage({project,active,list,room},e){
   const content='/studio/projects/'+e(project.id)+'/content',base=content+'/details';
   function title(row){
     const inherited=row.from_version?' · from v'+row.from_version:'';
@@ -64,6 +73,7 @@ export function playablePage({project,active,list},e){
     <h1>${e(active.title)}</h1>
     <p>${title(active)} · <a href="${asset}">Original clip</a></p>
     ${active.pinned?`<p data-detail-load role="status">Opening the saved clip…</p>
+      ${writingTeam(room,e)}
       ${detailPanel(true)}
       <script type="module" src="/bloodshot/detail-desk.mjs"></script>`:
       `<p>Open the <a href="${asset}">exact Library version</a> and pin it to this project to edit the scene again.</p>`}

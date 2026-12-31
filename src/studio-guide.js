@@ -509,6 +509,7 @@
     ['Change perspective','Open the next specialist in a new tab with the same frame numbers. Each person brings a different check. Your question and their answer stay here.','[data-study-next]']
   ]);
   if (find('[data-detail-load]')) add('Revisit a playable detail', [
+    ['Try different consequences','Open Writing room. Ask for a playtest check, or include the three saved lines for alternate endings. Try a reply on your path before you borrow a line. The choice is yours.','[data-line-team] > summary'],
     ['Watch the path','Check the target at slow points and quick changes in direction. Reset frame returns to the original estimate at that moment.','[data-dt] > summary'],
     ['Try each ending','Tap the ring once. Replay and let it pass. What should change for the viewer who spotted the detail?','[data-dt-try]'],
     ['Keep the alternative','Save a new version and open its history. You can go back and change the first version in a different way.','[data-dt-keep]']
