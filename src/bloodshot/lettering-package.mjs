@@ -1,3 +1,4 @@
+import {hasMotion} from './lettering-motion.mjs';
 import {faces,checkCards,sidecar} from './lettering.mjs';
 import {subRip,webVtt} from '../workspace/caption-text.mjs';
 import {localArchive} from './local-archive.mjs';
@@ -21,6 +22,7 @@ export function titleProject({fps,width,height,frames,cards,boxes},printed=false
     project.media[name+'Words']={type:'text',text:lines.join('\n').replaceAll('\t',' '),color:ink,
       size,line_height:lineHeight,align:'center',valign:'center',weight:style.weight==='bold'?'bold':'regular'};
     const clip={at:first,in:0,duration:until-first,audio:false,rect:[x,y,w,h]};
+    if(box.transform)clip.transform=box.transform;
     project.clips.push({...clip,id:name+'Background',src:name+'Plate',track:1},
       {...clip,id:name+'Text',src:name+'Words',track:2});
   }
@@ -29,7 +31,7 @@ export function titleProject({fps,width,height,frames,cards,boxes},printed=false
 
 function guide(state){
   return [
-    'GameBrain · Titles and captions · Version 1','',
+    'GameBrain · Titles and captions · Version '+state.format.split('/')[1],'',
     'Keep this ZIP private. The unlettered preview with its sound and the full text of every line are included.',
     'Reopen the intact ZIP in Content Studio → Edit and release → Open title ZIP.',
     'To share the result, send just the captioned MP4, or send the clean MP4 and a subtitle file.','',
@@ -38,6 +40,7 @@ function guide(state){
     'GameBrain reads lettering.json and clean.mp4. The source edit stays on its original host.','',
     'Bloodshot 0.1.1 · Extract a copy in a new folder. Keep the movies beside the JSON files.',
     'layers.json contains separate text and background clips. Change the text and keep the size and words inside the box.',
+    ...(state.format==='gamebrain-titles/2'?['Keep the transform keys on each text clip and its backing together. Subtitle files contain timing and words only.']:[]),
     'Native rendering of text layers may need Metal on macOS. The native system font can differ from the browser.',
     '    bloodshot project validate layers.json',
     '    bloodshot project inspect layers.json --at f'+state.cards[0].first,
@@ -50,7 +53,8 @@ function guide(state){
 export async function titlePackage(model,printed,signal,onProgress){
   const {width,height,fps,start,frames,clip,cards}=model;
   checkCards(cards,frames);
-  const state={format:'gamebrain-titles/1',width,height,fps,start,frames,printed:!!printed,cards};
+  const format=cards.some(hasMotion)?'gamebrain-titles/2':'gamebrain-titles/1';
+  const state={format,width,height,fps,start,frames,printed:!!printed,cards};
   const track=sidecar(cards,fps);
   const files={'clean.mp4':clip,'lettering.json':json(state),'layers.json':json(titleProject(model)),
     'captions.srt':subRip(track),'captions.vtt':webVtt(track),'Read me.txt':guide(state)};

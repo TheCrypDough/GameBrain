@@ -63,7 +63,7 @@ export async function checkMovie(blob,info){
     const width=await video.getDisplayWidth(),height=await video.getDisplayHeight();
     const codedW=await video.getCodedWidth(),codedH=await video.getCodedHeight();
     check(int(codedW,2,4096)&&int(codedH,2,4096)&&codedW*codedH<=4096*2160);
-    if(info.format==='gamebrain-titles/1')check(codedW===width&&codedH===height&&await video.getRotation()===0);
+    if(info.format?.startsWith('gamebrain-titles/'))check(codedW===width&&codedH===height&&await video.getRotation()===0);
     check(info.width?width===info.width&&height===info.height:int(width,2,1280)&&int(height,2,1280));
     check(Math.abs(await video.getFirstTimestamp())<.002&&Math.abs(await video.computeDuration()-info.frames/info.fps)<.002&&
       (await video.computePacketStats()).packetCount===info.frames);

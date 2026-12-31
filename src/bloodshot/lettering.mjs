@@ -1,3 +1,5 @@
+import {hasMotion,motions,paces,moveWords,movement} from './lettering-motion.mjs';
+
 // Times in this editor are frames of the rendered preview. Both formats
 // use half-open intervals. Studio's absolute millisecond cues enter once.
 export function captionRange(cues,{start,end,fps},frames=false){
@@ -32,6 +34,9 @@ export function checkCards(list,frames){
       throw Error(label+'Use one or two lines of plain text, up to 180 characters.');
     if(typeof style!=='string'||!Object.hasOwn(faces,style)||!['high','center','low'].includes(place))
       throw Error(label+'Choose a style and position.');
+    if(hasMotion(card)&&(typeof card.motion!=='string'||!Object.hasOwn(motions,card.motion)||
+      typeof card.pace!=='string'||!Object.hasOwn(paces,card.pace)))
+      throw Error(label+'Choose a movement and a pace.');
   }
   return list;
 }
@@ -78,10 +83,17 @@ export function letterBox(ctx,{style,place,text},width,height){
   throw Error('Shorten the text to make it legible on this picture.');
 }
 
-export function paintWords(ctx,box){
+export function layoutLine(ctx,card,width,height,fps){
+  const box=letterBox(ctx,card,width,height);
+  const transform=movement(card,fps,box,height);
+  return {first:card.first,until:card.until,...box,...(transform?{transform}:{})};
+}
+
+export function paintWords(ctx,box,frame){
   if(!box)return;
   const {font,size,w,h,lines,x,y,ink,plate,lineHeight}=box;
   ctx.save();
+  moveWords(ctx,box,frame);
   ctx.fillStyle=plate;
   ctx.fillRect(x,y,w,h);
   ctx.font=font;

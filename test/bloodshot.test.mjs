@@ -17,6 +17,8 @@ import {unzipSync} from 'three/addons/libs/fflate.module.js';
 import {previewHost} from '../src/bloodshot/host.mjs';
 import {motionTools} from '../src/bloodshot/direct.mjs';
 import {createBloodshotPreview,previewFrames} from '../src/bloodshot/preview.mjs';
+import {timing,movement,moveWords} from '../src/bloodshot/lettering-motion.mjs';
+import {titleProject} from '../src/bloodshot/lettering-package.mjs';
 import {captionRange,checkCards,sidecar} from '../src/bloodshot/lettering.mjs';
 import {actionWindow,timingTrial} from '../src/bloodshot/print-window.mjs';
 import {tryNative} from './fixtures/native-print.mjs';
@@ -426,6 +428,38 @@ test('captions keep the sampled frames at every Studio rate even at a shared edg
     assert.throws(()=>checkCards([words[0],words[0]],fps),/separate time/u);
     assert.throws(()=>checkCards([{...words[0],text:'A\nB\nC'}],fps),/one or two/u);
   }
+});
+
+test('a moving title holds still for reading and shares its keyed pose with both native layers',()=>{
+  const text={text:'Look up',place:'low',style:'bold',first:6,until:54,motion:'rise',pace:'slow'};
+  const box={w:210,h:40,x:80,y:150,font:'bold 12px sans-serif',lineHeight:18,lines:['Look up'],ink:'#ffffff',plate:'#333333'};
+  for(const fps of [24,25,30,48,50,60])for(const pace of ['slow','even','quick'])for(let length=1;length<100;length++){
+    const c={...text,pace,until:text.first+length};
+    const {hold,enter,leave}=timing(c,fps);
+    assert.equal(hold+enter+leave,length);
+    assert.ok(2*hold>=length);
+    const transform=movement(c,fps,box,240);
+    if(length<5){assert.equal(transform,undefined);continue;}
+    assert.deepEqual(transform.opacity.map(k=>k.at),[0,enter,length-1-leave,length-1]);
+    assert.ok(transform.opacity.every((key,i,list)=>!i||list[i-1].at<key.at));
+  }
+  assert.throws(()=>checkCards([{...text,motion:'slide'}],120),/movement/);
+  assert.throws(()=>checkCards([{...text,pace:'__proto__'}],120),/pace/);
+  const {first,until}=text,transform=movement(text,24,box,240);
+  const measured={...box,first,until,transform,size:12};
+  const project=titleProject({width:400,height:240,fps:24,frames:60,cards:[text],boxes:[measured]});
+  for(const c of project.clips.slice(1))assert.deepEqual(c.transform,transform);
+  const ctx={translate(x,y){this.position=[x,y];}};
+  moveWords(ctx,measured,first+6);
+  assert.deepEqual(ctx.position,[0,7]);
+  assert.ok(Math.abs(ctx.globalAlpha-.6)<1e-6);
+  moveWords(ctx,measured,first+12);
+  assert.deepEqual(ctx.position,[0,0]);
+  assert.equal(ctx.globalAlpha,1);
+  const zoom=movement({...text,motion:'push'},24,box,240);
+  assert.equal(zoom.scale_x[0].value,.84);
+  assert.deepEqual(zoom.scale_y,zoom.scale_x);
+  assert.deepEqual(Object.keys(movement({...text,motion:'fade'},24,box,240)),['opacity']);
 });
 
 test('write on a real Bloodshot preview without changing the cut, the AAC soundtrack or its saved captions',

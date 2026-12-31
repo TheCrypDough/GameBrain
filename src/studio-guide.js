@@ -572,7 +572,8 @@
   }
   if (find('[data-watch-letters]')) printLesson('[data-watch-letters][open]', 'Time a title', [
     ['Try it on the picture','Pick a line and change its words. Try Cinema at the top if the actor’s hands are carrying the scene. The picture updates as you type.', '[data-bt-words]'],
-    ['Leave a breath','Scrub to where the audience needs the words. Start here and End here include the frame you see. For a new title, stop in a gap and choose Add at playhead.', '[data-bt-frame]'],
+    ['Leave a breath','Scrub to where the audience needs the words. Use −1 or +1 to move a single frame. Start here and End here include the frame you see. For a new title, stop in a gap and choose Add at playhead.', '[data-bt-frame]'],
+    ['Let the words settle','Try Rise or Move closer on a title. Replay line shows the entrance. Jump to the still frame, then check how long the words hold. Still keeps the whole cue for reading.', '[data-bt-motion]'],
     ['Check at normal speed','Play through the whole line. If your eyes stay on the words through the next action, shorten them or give the line more time.', '[data-bt-play]'],
     ['Share a copy','Make captioned MP4 prints the letters on a new movie. Save SRT or VTT to let a viewer turn them off on the clean preview.', '[data-bt-render]'],
     ['Keep editing','Prepare and download the title ZIP. It includes the unlettered movie and text. Reopen it in Content Studio under Edit and release.', '[data-bt-pack]']
