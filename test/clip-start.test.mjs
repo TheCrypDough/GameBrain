@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {motionTools} from '../src/bloodshot/direct.mjs';
 import {compose} from '../src/bloodshot/reframe.mjs';
+import {inCrop} from '../src/bloodshot/crop-choice.mjs';
 import {clipRange} from '../src/bloodshot/follow-window.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 import {studio} from './fixtures/scene-studio.mjs';
@@ -384,5 +385,136 @@ test('a filmmaker can direct the full shot on a phone, preview, change and pin a
   assert.equal(store.library.videoSources(p).length,3);
   await tab.goto(origin+cleanLink);
   await tab.getByRole('heading',{name:'Follow the ferry'}).first().waitFor();
+  assert.deepEqual(errors,[]);
+});
+
+test('a camera move never invents a target or clamps an absent clue to the edge',()=>{
+  const track={mark:82,first:80,frames:6,roi:[2,3,20,10],points:[
+    {x:10.034,y:2.126,confidence:.9},null,{x:25,y:44,fixed:true},null,{x:110,y:60,confidence:.88},{x:9,y:20,confidence:1}
+  ]};
+  const path=[false,false,[61,19,'pin'],[20,30,'bridge'],false,null];
+  const plan={width:100,height:80,moves:[[10,2],[16,10],[12,4],[10,10],[10,20],[0,0]]};
+  const cropped=inCrop(track,path,plan);
+  assert.deepEqual(cropped.points,[{x:.034,y:.126,confidence:.9},null,{x:13,y:40,fixed:true},null,null,{x:9,y:20,confidence:1}]);
+  assert.deepEqual(cropped.path,[false,false,[49,15,'pin'],[10,20,'bridge'],false,null]);
+  assert.deepEqual(cropped.roi,[0,0,10,9]);
+  const shifted=inCrop(track,path,{...plan,moves:Array(track.frames).fill([90,0])});
+  assert.equal(shifted.roi,undefined);
+  assert.equal(shifted.path[2],null);
+  assert.equal(shifted.path[3],null);
+  assert.deepEqual(path[2],[61,19,'pin']);
+});
+
+async function playSetup(t){
+  const ctx=await fixture(t);
+  const {path,fields,send}=ctx,input={...fields,sound:'source'};
+  const preview=await read(await send(path,input));
+  const copy={prompt:'Signal the ferry?',found:'A light turns in reply.',missed:'Nothing stirs.'};
+  const edits=preview.points.map((_,i)=>i===7||i===56?[30,13,'pin']:i===8?null:i===9?[92,120,'pin']:false);
+  const keep=JSON.stringify({proof:preview.proof,title:'The bell',span:[6,28],path:edits,copy});
+  const saved=await read(await send(path,{...input,keep}));
+  const options={proof:preview.proof,title:'Upper deck',ratio:'square',zoom:100,anchor:4,camera:'locked',
+    sound:'source',path:preview.points.map(()=>false)};
+  const take=await read(await send(saved.link+'/reframe',{take:JSON.stringify(options)}));
+  return {...ctx,copy,edits,saved,take,route:take.link+'/play',options};
+}
+
+test('a saved film crop carries an earlier choice or its own camera marks into an independent scene',
+  {skip:!video,timeout:52000},async t=>{
+  const {store,p,other,copy,edits,saved,take,route,options,send,scratchRoot}=await playSetup(t);
+  const {library}=store,{playable}=library;
+  assert.equal((await send(route,{start:'original'},false)).status,401);
+  assert.equal((await send(route.replace(p,other),{start:'original'})).status,404);
+  assert.equal((await send(route,{start:'guess'})).status,400);
+  assert.equal((await send(route,{start:'original',render:JSON.stringify(options)})).status,400);
+  async function make(start){return read(await send(route,{start}))}
+  const original=await make('original'),camera=await make('camera'),blank=await make('empty');
+  assert.equal(original.first,60);
+  assert.deepEqual(original.copy,copy);
+  assert.deepEqual(original.span,[6,28]);
+  assert.deepEqual(original.stats,{kind:'original',count:21,longest:20,lost:1});
+  assert.deepEqual([original.width,original.height,original.mark,original.sound],[198,198,96,true]);
+  assert.deepEqual(original.path.slice(7,10),[null,null,[92,42,'pin']]);
+  assert.deepEqual(original.points[6],{x:59,y:98,fixed:true});
+  assert.equal(original.path[56],null);
+  assert.equal(camera.copy,undefined);
+  assert.equal(camera.span,undefined);
+  assert.ok(camera.path.every(point=>point===false));
+  assert.equal(camera.stats.count,72);
+  assert.equal(blank.copy,undefined);
+  assert.ok(blank.points.every(point=>!point));
+  assert.equal(blank.digest,original.digest);
+  assert.equal(playable.list(p).length,1);
+  const keep=JSON.stringify({title:'Ferry',path:original.path,proof:original.proof,copy,span:original.span});
+  const save=()=>send(route,{start:'original',keep});
+  assert.equal((await send(route,{start:'camera',keep})).status,409);
+  const sibling=await read(await send(take.link,{take:JSON.stringify({...options,title:'Alternate'})}));
+  assert.equal((await send(sibling.link+'/play',{start:'original',keep})).status,409);
+  const child=await read(await save());
+  assert.equal((await read(await save())).id,child.id);
+  assert.notEqual(child.id,saved.id);
+  const record=playable.source(p,child.id),source=playable.source(p,saved.id);
+  assert.deepEqual(source.positions,edits);
+  assert.deepEqual(record.span,[6,28]);
+  assert.equal(record.track.digest,original.digest);
+  assert.equal(record.media.sha256,original.digest);
+  assert.deepEqual(record.positions,original.path);
+  assert.equal(record.path[29],null);
+  assert.equal(record.row.origin.id,take.link.split('/').at(-1));
+  assert.equal(playable.fromTake(p,record.row.origin.id)[0].id,child.id);
+  assert.equal(playable.fromTake(other,record.row.origin.id).length,0);
+  library.unpin(p,source.media.id);
+  assert.equal((await save()).status,409);
+  assert.equal((await send(child.link+'/edit')).status,200);
+  assert.deepEqual(await readdir(scratchRoot),[]);
+});
+
+test('a phone user can keep a choice inside a film framing, play it and find the saved take again',
+  {skip:!video||!chrome,timeout:46000},async t=>{
+  const {take,copy,origin,accessKey,p,store}=await playSetup(t);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+  const errors=[];
+  page.setDefaultTimeout(9500);
+  page.on('pageerror',error=>errors.push(error.message));
+  const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const dt=k=>page.locator('[data-dt-'+k+']');
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+take.link);
+  await page.locator('[data-rf-play]').tap();
+  assert.equal(await page.locator('[name=start]:checked').inputValue(),'original');
+  assert.match(await page.locator('.rf-start').textContent(),/21 of 72/);
+  await fit();
+  await page.locator('.rf-start button[type=submit]').tap();
+  await dt('name').waitFor();
+  assert.equal(await dt('prompt').inputValue(),copy.prompt);
+  assert.match(await dt('duration').textContent(),/f66–88/);
+  await fit();
+  await dt('try').tap();
+  await dt('test').locator('[data-dot-pass]').tap();
+  assert.equal(await dt('test').locator('[data-dot-notice]').innerText(),copy.missed);
+  await dt('name').fill('Deck choice');
+  await dt('keep').tap();
+  await dt('link').waitFor();
+  const link=await dt('link').getAttribute('href');
+  assert.equal(store.library.playable.list(p)[0].title,'Deck choice');
+  await dt('link').tap();
+  await dt('take').tap();
+  await page.locator('[data-rf-choices] summary').tap();
+  assert.equal(await page.locator('[data-rf-choices] a').getAttribute('href'),link);
+  await page.locator('[data-rf-play]').tap();
+  await page.setViewportSize({width:320,height:704});
+  await page.locator('[value=empty]').check();
+  await fit();
+  await page.locator('.rf-start button[type=submit]').tap();
+  await dt('name').waitFor();
+  assert.ok(await dt('try').isDisabled());
+  await page.waitForFunction(()=>document.querySelector('[data-dt-video]').readyState>=2&&!document.querySelector('[data-dt-video]').seeking);
+  await dt('overlay').tap();
+  assert.ok(await dt('keep').isEnabled());
+  assert.notEqual(await dt('prompt').inputValue(),copy.prompt);
+  await fit();
   assert.deepEqual(errors,[]);
 });

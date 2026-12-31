@@ -2518,6 +2518,18 @@ Choose a reply and **Compare on my shot** to play your framing beside the propos
 
 The exact aspect ratio and even dimensions can trim a few pixels at the edges. A zoom crops further and reduces output resolution. For example, 1,280 × 720 can give a 396 × 704 vertical crop. Start with the resolution you need. Confirm the picture and sound rights before releasing a new cut.
 
+##### Make a framing playable
+
+In **Reframe a shot**, save a take and choose **Make v1 playable**. You can also open a saved version and choose **Make this framing playable**. Unsaved camera changes stay on the editing page. Save the framing you want to use first.
+
+- **Keep the original choice** is available when you started from a playable detail. It takes the earlier words, timing and target positions through the saved camera move. This is useful when the camera follows a character and the clue stays on a wall behind them.
+- **Use the camera marks** gives you a target from the saved positions and corrections. Start fresh with the prompt and endings.
+- **Place a new target** starts with an empty path. Pin the detail where you see it.
+
+Look at the longest uninterrupted chance before choosing. **Prepare the scene** uses local FFmpeg to make the crop with the sound saved in the take. It needs no new tracking run. Positions outside the picture become gaps. The camera between two pins can glide through a gap. The ring needs its own position. Play at normal speed, check the timing and try both outcomes.
+
+**Save in Studio** keeps a private clip in Playable details. Open **Playable choices** on the camera take to return to what you made. You can revise and film both endings even if the source of the earlier framing is later unpinned.
+
 ##### Start with a pinned video
 
 Open **Content Studio → Playable details → Start with a pinned video**. Choose an MP4 or WebM pinned to this project in the Library. A finished cut is optional. Enable local FFmpeg on the Studio host for this step.

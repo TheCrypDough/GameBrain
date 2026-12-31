@@ -517,6 +517,12 @@
     ['See what would change','Compare the two crops and watch them together. Apply the framing on this page or close the comparison.','[data-line-apply], [data-rf-apply]'],
     ['Keep your choice','Save a version when the movement works. Earlier versions keep their own framing and discussions.','[data-rf-keep]']
   ]);
+  if (find('[data-crop-setup]')) add('Make the framing playable', [
+    ['Choose the clue','Use the original story when available, work from the camera marks or place your own ring. Look at the longest stretch to see how long a player can act.','.rf-start fieldset'],
+    ['Check the crop','Use Next gap to see what happens when the subject leaves the picture. Place a new pin only if the clue is visible.','[data-dt-gap]'],
+    ['Time the choice','Keep the start and end on frames when a player has time to react. Full shot restores the positions beyond that range.','[data-dt-start]'],
+    ['Watch both outcomes','Tap the clue once, then try again and let the shot pass. Save to keep a separate version in Playable details.','[data-dt-try]']
+  ]);
   if (find('[data-rf-shelf]')) add('Revisit camera takes', [
     ['Pick a take','Open a saved take to see its source and framing. You can return to any earlier version and try a different crop from there.','[data-rf-shelf] > summary']
   ]);
@@ -528,7 +534,8 @@
     ['Choose the shape','Compare the box on the source with the clean picture. Place a runner on the left to leave more room in front of them.','[data-rf-ratio]'],
     ['Direct a pan','If the tracking breaks up, choose Ease between my pins. Pause and tap the original on two different frames. Play to check the move.','[data-rf-camera]'],
     ['Keep the camera','Name the take and save it. Open its history to try a change from any earlier version. All those options share the same clip.','[data-rf-keep]'],
-    ['Keep the result','Render a clean movie, watch it, then download the MP4 or pin it to the Library for another cut.','[data-rf-make], [data-rf-save]']
+    ['Keep the result','Render a clean movie, watch it, then download the MP4 or pin it to the Library for another cut.','[data-rf-make], [data-rf-save]'],
+    ['Turn it into a game','Start a playable detail from the saved version. The camera can move through a gap. The clue needs a position of its own.','[data-rf-scene], [data-rf-play]']
   ]);
   if (find('[data-clip-start]') && !find('[data-rf]')) add('Make a playable shot', [
     ['Find your moment','Pick the exact take you want. Move the playhead until the clue is clear.','[data-qs-source]'],

@@ -8,6 +8,7 @@ import {createBloodshotPreview,runPreviewCommand} from './preview.mjs';
 import {previewHost} from './host.mjs';
 import {savedTake} from './take-route.mjs';
 import {reframe} from './reframe-render.mjs';
+import {playableCrop} from './crop-choice.mjs';
 import {followDetail,readMotion} from './follow.mjs';
 import {trackBox,clipRange} from './follow-window.mjs';
 
@@ -97,8 +98,8 @@ export function motionTools(options){
       try{return await fn(...args);}finally{active=false;}
     };
   }
-  async function prepare({store,p,response,fields,check,detail,take}){
-    if((detail||take)&&fields.render===undefined)throw invalid();
+  async function prepare({store,p,response,fields,check,detail,take,play}){
+    if((detail||take&&!play)&&fields.render===undefined)throw invalid();
     const spec=detail||take?null:selection(fields,!!host);
     const {library}=store;
     const savedClip=detail?library.playable.source(p,detail):take?library.reframes.source(p,take):null;
@@ -127,6 +128,8 @@ export function motionTools(options){
       if(savedClip){
         await writeFile(join(dir,'review.mp4'),libraryFiles.archiveChunks(version),{flag:'wx',mode:0o600,signal:controller.signal});
         current();
+        if(take&&play)return await playableCrop({dir,p,library,libraryFiles,current,
+          ffmpeg:options.ffmpeg??process.env.GAMEBRAIN_FFMPEG??'ffmpeg',signal:controller.signal},savedClip,fields);
         return await crop(savedClip.track);
       }
       const data=await derive(dir,version,report,spec,options,host,current,controller.signal);

@@ -1,5 +1,6 @@
 import {cameraRoom,teamReplies} from './detail-team-page.mjs';
 import {StudioError} from '../studio-fields.mjs';
+import {playOptions} from './crop-choice.mjs';
 
 // The camera editor can reopen and save a correction without FFmpeg or
 // Bloodshot. Rendering and creating a new excerpt still need the host.
@@ -11,8 +12,22 @@ export async function serveCamera([,p,id,operation],{store,runner,request,respon
   const project=store.project(p);
   response.setHeader('Cache-Control','private, no-store');
   const token=query.get('discussion');
-  if(!libraryFiles||query.size&&(query.size!==1||!token||!id||request.method!=='GET'||operation==='edit'))
+  if(!libraryFiles||query.size&&(query.size!==1||!token||!id||request.method!=='GET'||(operation==='edit'||operation==='play')))
     throw new StudioError('Open Reframe a shot from Content Studio.');
+  if(operation==='play'){
+    if(!playableClip)throw new StudioError('Enable local FFmpeg on the Studio host to use a camera take.',409);
+    if(request.method==='GET'){
+      response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+        "; script-src 'self'; connect-src 'self'; media-src blob:");
+      return page(response,render({project,crop:playOptions(reframes.source(p,id),store.library,p)}));
+    }
+    if(request.method!=='POST')throw new StudioError('Open a saved take first.',405);
+    const fields=await formData(request,32*1024,['start'],['keep']);
+    if(!['camera','original','empty'].includes(fields.start))throw new StudioError('Choose a starting path.');
+    const result=await playableClip({store,p,response,fields,check,take:id,play:true});
+    if(result&&!response.destroyed){check();return reply(response,result);}
+    return;
+  }
   if(operation==='crew'){
     if(request.method!=='GET')throw new StudioError('Open the camera crew to check replies.',405);
     return reply(response,teamReplies(reframes,p,id,token,reframes.source(p,id)));
@@ -24,6 +39,7 @@ export async function serveCamera([,p,id,operation],{store,runner,request,respon
     if(token)reframes.discussion(p,id,token);
     const cameraTeam=shot?.pinned?cameraRoom(store,runner,p,id,token):null;
     return page(response,render({project,film:true,shot,cameraTeam,takes:reframes.list(p,shot?.source_id),
+      choices:shot?store.library.playable.fromTake(p,id):[],
       start:!shot&&playableClip?store.library.videoSources(p):null,tracking:!!bloodshotPreview,canStart:!!playableClip}));
   }
   if(id&&operation==='edit'&&request.method==='GET'){
