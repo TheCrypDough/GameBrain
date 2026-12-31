@@ -2758,6 +2758,14 @@ Use **Save a separate cut** to accept the timing. Each original shot appears onc
 
 This return handles reordering, rolling, slipping and trimming contiguous shots at the exported rate and size. Keep the same files, IDs, markers, sound settings and layers. Studio rejects gaps, overlaps, stale sources and shots shorter than 100 ms. It reads timing from the JSON and looks up the original media locally. It never executes the file or follows paths from it. Finish changes to effects, tracks or mix in Bloodshot and bring the rendered movie into the Library.
 
+#### Try another order
+
+In **Content Studio**, choose a cut with two or more shots and select **Try another order**. Pick one shot, choose an intent and update the options. For **Return to player control**, keep the last shot in place. With two shots that can leave only the original order. Try a longer scene or a different intent.
+
+Watch A and B at the same time in the sequence or select **Stay on the same shot**. The numbered buttons follow the original placements, even when a video appears more than once. The picture pass is silent. Use **Editing team** to review a brief based on positions and lengths and select individual specialists. Their suggestions remain hypotheses. Try a proposed order and check it against the original yourself. An older discussion stays with the timeline it came from.
+
+**Save B as a new cut** keeps the original trims and clip sound. Extra tracks are optional and hold their absolute times. Check captions, voice and sound again before release. The source cut, existing Director notes and approvals stay where they were.
+
 #### Shape the cuts
 
 Open a private cut with at least two pinned videos or shots. In **Timeline**, choose **Shape the cuts**. Pick a pair, such as clips 3 and 4. Check the last image on the left against the first on the right. Try ending the gesture three frames earlier, then play the edit and switch to the original. The two images show the neighboring frames around the cut. The Out time marks the boundary after the last visible frame.

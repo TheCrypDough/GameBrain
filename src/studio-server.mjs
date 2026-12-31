@@ -111,7 +111,7 @@ import { studioOptions, openLocalStudio } from './open-local-studio.mjs';
 import { supportsLimits } from './subscriptions/limits.mjs';
 import { confirmedModel, reviewAssignment, clientAssignments, reviewedTeam, TeamModelsChanged, verifyTeamModels } from './subscriptions/routing.mjs';
 import { providerPage } from './studio-pages.mjs';
-import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, joinPage, bloodshotPage, roughCutPage, playableDetailPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, specialistOpinionPage, spotlightPage, spotlightRoundPage, steamKitPage, steamReviewPage, studioHome, floorPage, responsibilityPage, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, joinPage, recutPage, bloodshotPage, roughCutPage, playableDetailPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, specialistOpinionPage, spotlightPage, spotlightRoundPage, steamKitPage, steamReviewPage, studioHome, floorPage, responsibilityPage, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { shotPageStyle } from './shot-page.mjs';
 import { directShot } from './shot-route.mjs';
 import { moveRoute } from './moves/route.mjs';
@@ -437,6 +437,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./manuscript/outline.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/progress.css', import.meta.url), 'utf8') + '\n' +
   playerStyle+'\n'+await readFile(new URL('./bloodshot/detail.css',import.meta.url),'utf8')+'\n'+
+  await readFile(new URL('./assembly/recut.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./assembly/desk.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./content-shelf.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./bloodshot/desk.css',import.meta.url),'utf8') + '\n' +
@@ -581,7 +582,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'bloodshot/reframe.mjs','bloodshot/camera-editor.mjs',
   'bloodshot/pose-take.mjs','bloodshot/pose-sides.mjs','bloodshot/pose-stage.mjs','bloodshot/pose-reader.mjs','bloodshot/pose-client.mjs','bloodshot/pose-adjust.mjs',
   'bloodshot/study.mjs','bloodshot/picture-client.mjs','bloodshot/light-desk.mjs','bloodshot/saved-colors.mjs','bloodshot/shot-color.mjs','bloodshot/reel.mjs','bloodshot/reel-choices.mjs','bloodshot/movie-note.mjs','bloodshot/reel-readings.mjs','bloodshot/monitor.mjs','bloodshot/compare.mjs','bloodshot/watch.mjs','bloodshot/balance-desk.mjs',
-  'assembly/plan.mjs','assembly/desk.mjs','assembly/picture-pass.mjs',
+  'assembly/plan.mjs','assembly/desk.mjs','assembly/recut.mjs','assembly/picture-pass.mjs',
   'content-shelf.mjs','content-clock.mjs','bloodshot/pulse.mjs','bloodshot/cue-desk.mjs','bloodshot/cue-track.mjs','bloodshot/cue-choice.mjs',
   'bloodshot/timing-files.mjs','bloodshot/timing-download.mjs','bloodshot/timing-engines.mjs',
   'joins/client.mjs','joins/timing.mjs','joins/screening.mjs','joins/crew-client.mjs',
@@ -754,7 +755,7 @@ const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid}
 const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcripts/(${uuid})(?:/(download|save))?$`);
 const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})/frames/([1-9][0-9]?)$`);
 const assemblyRoute = new RegExp(`^/studio/projects/(${uuid})/content/assembly$`);
-const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|transcribe|narrated-render|narration|captions|audio-cues|cue-review|listen|cinematic|radio|trailer|joins|bloodshot)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
+const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|transcribe|narrated-render|narration|captions|audio-cues|cue-review|listen|cinematic|radio|trailer|joins|recut|bloodshot)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review|rehearse|stage-team|takes))?)?)?$`);
 const auditionRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice/auditions(?:/(${uuid})(?:/(reuse|direction|download|quest))?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
@@ -7722,6 +7723,35 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 if(sessions.find(origin,request.headers.cookie)?.id!==session.id)
                   throw new StudioError('Sign in again before exporting the cut.',401);
               }});
+          }
+          if(cutId&&operation==='recut'){
+            if(clipId)throw new StudioError('Open the whole sequence.');
+            back=projectPath+'/content/cuts/'+cutId;
+            response.setHeader('Cache-Control','private, no-store');
+            const edits=content.joins.recut;
+            if(method==='GET'){
+              const q=url.searchParams;
+              const subject=q.get('trial'),token=q.get('discussion');
+              const fields=subject?['trial','discussion']:['aim','shot','from'];
+              if([...q.keys()].some(k=>!fields.includes(k)||q.getAll(k).length!==1||!q.get(k)))
+                throw new StudioError('Open the options from the source cut.');
+              const model=edits.open(projectId,cutId,subject?{subject,token}:Object.fromEntries(q));
+              if(!model.historical){
+                model.draft=studioWorkReview(store,projectId,model.subject);
+                const scope=store.missions.scope(projectId);
+                if(canConsultSpecialists(scope)&&typeof runner.validateTask==='function'&&
+                  (runner.specialistTextConfigured??runner.localTextConfigured)!==false)
+                  model.access={scope:scope.id,auto:scope.mode==='yolo',request:randomUUID()};
+              }
+              response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+                "; media-src 'self'; script-src 'self'; connect-src 'self'");
+              return page(response,recutPage(projectId,cutId,model));
+            }
+            if(method!=='POST'||url.search)throw new StudioError('Choose an order to save.',405);
+            const fields=await formData(request,4096,['subject','choice','title','request','tracks','discussion']);
+            if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again to save the alternate.',401);
+            const path=projectPath+'/content?cut='+edits.save(projectId,cutId,fields)+'#current-cut';
+            return request.headers.accept==='application/json'?canvasReply(response,{path},201):redirect(response,path);
           }
           if(cutId&&operation==='joins'&&!clipId){
             back=projectPath+'/content/cuts/'+cutId;

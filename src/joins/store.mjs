@@ -1,3 +1,4 @@
+import {recutStore} from '../assembly/recut-store.mjs';
 import {prepare,editorialDiscussion,priorTimings} from './review.mjs';
 import {randomUUID} from 'node:crypto';
 import {timelineKey} from '../film-feedback.mjs';
@@ -149,6 +150,6 @@ export function joinStore(db,write,{cut,clips,captions,audioCues,narration,copyT
       return next;
     });
   }
-  return {open,save:toCut,saveReturn,prepare:(p,id,body)=>prepare(db,write,read,p,id,body),
+  return {open,save:toCut,saveReturn,recut:recutStore(db,write,{read,copyTimeline,maxDuration,maxSourceBytes}),prepare:(p,id,body)=>prepare(db,write,read,p,id,body),
     discussion:(p,id,practice,token)=>editorialDiscussion(db,p,id,practice,token)};
 }

@@ -4197,7 +4197,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         attachCamera(db, projectId, camera, { mission:id });
         attachReference(db, projectId, referenceSet, { mission:id });
         attachEdit(db, projectId, recordingEdit, { mission:id });
-        attachStudioWork(db,projectId,studioWork,{mission:id,storyLab,firstReaders,chapterReels});
+        attachStudioWork(db,projectId,studioWork,{mission:id,storyLab,firstReaders,chapterReels,content});
         if (moment || review) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, review?.findingId ?? moment.id);
         const taskIds = [];
         for (const [index, role] of roles.entries()) {
@@ -4298,6 +4298,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               input.canvasQuestion.part?.kind === 'framing' ? 'Pick one proposed framing and a visible check. Use the measurements only.' :
               input.canvasQuestion.part?.kind === 'detail' ?
                 (input.canvasQuestion.part.playable.words?'Propose one short prompt and two distinct endings for the viewer. The creator decides what to use.':'Suggest one way to test this choice. No media is available.') :
+              input.canvasQuestion.part?.kind === 'recut' ? 'Choose a shot order and a way to test it. Only the creator can save a new cut.' :
               input.canvasQuestion.part?.kind === 'join' ? 'Pick a permitted trim and a check for the creator. The creator alone chooses the cut.' :
               input.canvasQuestion.part?.kind === 'transition' ? 'Choose one transition check from the available options. Studio supplies the exact cues and controls.' :
               input.canvasQuestion.part && role.id === 'audience-researcher' ? 'Return one open question the creator can ask a viewer verbatim. No setup, choices or research plan.' :

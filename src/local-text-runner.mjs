@@ -23,6 +23,7 @@ import {improvementExercise} from './production/exercise.mjs';
 import {actingExercise} from './figure/stage-acting-exercise.mjs';
 import {frameExercise} from './bloodshot/framing-review.mjs';
 import {detailExercise} from './bloodshot/detail-review.mjs';
+import {recutExercise} from './assembly/recut-exercise.mjs';
 import {joinExercise} from './joins/exercise.mjs';
 import {challengeExercise} from './manuscript/challenge-exercise.mjs';
 import {focusChoices,scriptExercise,replacementReview} from './screenplay/tests.mjs';
@@ -395,6 +396,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
           ?? finishExercise(role.id,input.finishTrial)
           ?? frameExercise(role.id,input.framingTrial)
           ?? detailExercise(role.id,input.playableDetail)
+          ?? recutExercise(role.id,input.orderChoices)
           ?? joinExercise(role.id,input.joinTiming)
           ?? mixExercise(role.id,input.mixCheck) ?? cutExercise(input) ?? transitionCheck(role.id,input.transition) ?? readerCheck(role.id,input.reading)
           ?? exactCueReview(role.id, input.context.goal)
@@ -999,6 +1001,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         ...(part?.kind==='finish'&&{finishTrial:part.differences}),
         ...(part?.kind==='framing'&&part.framing&&{framingTrial:part.framing}),
         ...(part?.kind==='detail'&&part.playable&&{playableDetail:part.playable}),
+        ...(part?.kind==='recut'&&{orderChoices:part.choices}),
         ...(part?.kind==='join'&&part.join&&{joinTiming:part.join}),
         ...(part?.transition && { transition: part.transition }),
         ...(part?.reading && { reading: part.reading }),

@@ -1,4 +1,6 @@
 import {priorList,invite,panel} from './crew-page.mjs';
+import {recutPath} from '../assembly/recut-store.mjs';
+import {orderText} from '../assembly/recut-options.mjs';
 import {rehearsalPath} from './review.mjs';
 
 const directory=p=>'/studio/projects/'+p+'/content/cuts/';
@@ -9,6 +11,13 @@ export function joinLinks(project,id,count,links,e){
   function back(){
     if(!parent)return '';
     const {rate,trims,copyTracks,rehearsal}=parent.settings;
+    if(parent.settings.sequence){
+      const {subject,order,discussion}=parent.settings.sequence;
+      return `<details data-rc-history><summary>New order from ${e(parent.title)}</summary>
+        <p>Original shot numbers · ${orderText(order)}</p>
+        <p>${copyTracks?'Studio sound and captions kept at their original times':'Clip sound only'}</p>
+        <a href="${base}${parent.id}#timeline">Open source cut</a> · <a href="/studio/projects/${project}${e(recutPath(subject,discussion))}">Review shot order</a></details>`;
+    }
     if(parent.settings.bloodshot){
       const changed=parent.settings.bloodshot;
       return `<details data-bs-history><summary>Bloodshot edit from ${e(parent.title)}</summary>
@@ -22,7 +31,8 @@ export function joinLinks(project,id,count,links,e){
       <ul>${changes.join('')}</ul>${rehearsal?`<a href="${base}${parent.id}/joins${e(rehearsalPath(rehearsal))}">Reopen rehearsal</a> · `:''}<a href="${base}${parent.id}#timeline">Open source cut</a></details>`;
   }
   return `<div class="jt-links">
-    ${count>=2?`<a class="quiet" data-jt-open href="${base}${id}/joins">Shape the cuts</a>`:''}
+    ${count>=2?`<a class="quiet" data-jt-open href="${base}${id}/joins">Shape the cuts</a>
+      <a class="quiet" href="${base}${id}/recut">Try another order</a>`:''}
     ${back()}
     ${priorList(base+id+'/joins',links?.rehearsals,e)}
     ${children.length?`<details><summary>Saved trims · ${children.length}</summary>

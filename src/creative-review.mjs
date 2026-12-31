@@ -12,6 +12,7 @@ import {finishReview,finishTrial} from './figure/stage-finish-review.mjs';
 import {actingReview,actingTrial} from './figure/stage-acting-review.mjs';
 import {framingReview} from './bloodshot/framing-review.mjs';
 import {detailReview} from './bloodshot/detail-review.mjs';
+import {recutReview} from './assembly/recut-store.mjs';
 import {joinReview,joinReturn} from './joins/review.mjs';
 import {challengeReview} from './manuscript/challenge.mjs';
 import {opinionKey,opinionReview} from './manuscript/opinion.mjs';
@@ -212,6 +213,7 @@ function find(subject){
     finishTrial(subject);
     return {type:finishReview,id:subject};
   }
+  if(typeof subject==='string'&&subject.startsWith('recut.'))return {type:recutReview,id:subject};
   if(typeof subject==='string'&&subject.startsWith('join.')){
     joinReturn(subject);
     const [,cut,key]=subject.split('.');
@@ -230,7 +232,7 @@ export function studioWorkReview(store,projectId,subject){
   const {type,id}=find(subject);
   return {...type.view(store,projectId,id),subject,heading:type.label};
 }
-export function attachStudioWork(db,projectId,subject,{brief=null,mission=null,storyLab,firstReaders,chapterReels},created=true){
+export function attachStudioWork(db,projectId,subject,{brief=null,mission=null,storyLab,firstReaders,chapterReels,content},created=true){
   if(!created){
     const prior=db.prepare('SELECT subject FROM creative_discussion WHERE brief_id=? AND project_id=?').get(brief,projectId);
     if(prior?.subject!==subject)throw new StudioError('Use a new post for a different Studio item.',409);
@@ -238,7 +240,8 @@ export function attachStudioWork(db,projectId,subject,{brief=null,mission=null,s
   }
   if(subject===undefined)return;
   const {type,id}=find(subject);
-  const item=type===mixReview||type===cutReview?type.reference(chapterReels,projectId,id,storyLab):
+  const item=type===recutReview?type.reference(content,projectId,id):
+    type===mixReview||type===cutReview?type.reference(chapterReels,projectId,id,storyLab):
     typeof type.reference==='function'?type.reference(db,projectId,id,storyLab,firstReaders):db.prepare(type.reference).get(projectId,id);
   if(!item)throw new StudioError('Choose a saved version in this project.',404);
   db.prepare('INSERT INTO creative_discussion VALUES (?,?,?,?,?,?)').run(brief,mission,projectId,subject,type.label,item.version);

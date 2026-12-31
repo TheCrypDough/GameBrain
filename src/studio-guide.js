@@ -506,6 +506,12 @@
     ['Follow a clue', 'Open Who knows what? Name the decision. Choose when a character and the audience learn the fact. Look for intentional surprises and clues the player could miss after Skip.', '[data-kn-desk] summary'],
     ['Test a reveal', 'Choose what needs to happen first. Move the reveal earlier and check what the audience can know.', '[data-ol-needs]'],
     ['Keep both paths', 'Save this order. From a saved outline, save an alternative and compare the two. This leaves all chapter approvals where they are.', '.ol-save button']]);
+  if (find('[data-rc-desk]')) add('Try another order', [
+    ['Choose one shot', 'Select the image that carries the scene and an intent. For a playable film, the return to control keeps the last shot in place.', '[data-rc-setup]'],
+    ['Watch the difference', 'Try a new order, then switch between A and B. Turn on Stay on the same shot to compare what leads into it.', '[data-rc-orders]'],
+    ['Invite the crew', 'Preview the brief. Pick the specialists you want to hear from. Try any of their orders without changing the original cut.', '#sequence-team'],
+    ['Keep both versions', 'With B selected, give it a name. Keep extra tracks only if they still line up. Save the alternate as its own editable cut.', '[data-rc-save]']
+  ]);
   if (find('[data-as-room]')) add('Make a rough cut', [
     ['Find a take','Choose a pinned video. Play it, pause where the action begins and use Start here. End here sets the first moment you want to leave out.','[data-as-file]'],
     ['Check the trim','Use Play trim to check the original sound. Add shot puts this piece at the end of your sequence. You can reuse a video with different times.','[data-as-add]'],

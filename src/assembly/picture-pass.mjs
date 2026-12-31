@@ -2,7 +2,7 @@ import {locateTrim,screenTime} from '../content-clock.mjs';
 
 // An approximate silent assembly on the stored millisecond edit clock.
 // The picture pass never crosses a project pin or changes a trim.
-export function picturePass(root){
+export function picturePass(root,initial=0){
   const get=name=>root.querySelector('[data-cs-'+name+']');
   const listeners=new AbortController();
   const config={signal:listeners.signal};
@@ -22,13 +22,13 @@ export function picturePass(root){
     const shot=shots[index];
     if(previous!==index){
       for(const [i,item] of shots.entries())item.el.setAttribute('aria-pressed',String(i===index));
-      get('at').textContent='Shot '+(index+1)+' / '+shots.length;
-      get('name').textContent=shot.el.dataset.name;
+      get('at').textContent=(shot.el.dataset.placement?'Place ':'Shot ')+(index+1)+' / '+shots.length;
+      get('name').textContent=(shot.el.dataset.placement?'Shot '+shot.el.dataset.placement+' · ':'')+shot.el.dataset.name;
     }
     seek.value=String(ms);
     const label=screenTime(ms)+' / '+screenTime(total);
     get('time').textContent=label;
-    seek.setAttribute('aria-valuetext','Shot '+(index+1)+', '+label);
+    seek.setAttribute('aria-valuetext','Shot '+(shot.el.dataset.placement??index+1)+', '+label);
     for(const {el,url,job} of actions)el.href=url+'#'+job+'-'+index+'-'+offset+'-'+root.dataset.timeline;
     if(actions.length)get('jump').href=get('edit').href;
   }
@@ -98,7 +98,7 @@ export function picturePass(root){
   }
   window.addEventListener('pagehide',pause,config);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();},config);
-  position(0);
+  position(initial);
   return ()=>{
     listeners.abort();
     pause();
