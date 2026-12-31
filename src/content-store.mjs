@@ -1,3 +1,4 @@
+import {assemblyStore} from './assembly/store.mjs';
 import {readShots,fps as landscapeFps} from './landscape/shots.mjs';
 import {joinStore,trimLinks} from './joins/store.mjs';
 import {screenplaySequence,cutScript} from './screenplay/sequence.mjs';
@@ -609,6 +610,8 @@ export function createContentStore(db, write, project, storyboards, library, can
       project(projectId);
       return db.prepare('SELECT * FROM content_cut WHERE project_id = ? ORDER BY created_at DESC, rowid DESC').all(projectId);
     },
+    assembly:assemblyStore(db,write,{project,library,create,clips,insertClip,formats:cutFormats,
+      limits:{maxClips,maxDuration,maxSourceBytes}}),
     shelf(projectId,selection=null){
       project(projectId);
       const cuts=db.prepare(`SELECT c.id,c.title,c.format,COUNT(s.id) AS total,COALESCE(SUM(s.end_ms-s.start_ms),0) AS duration,

@@ -1,0 +1,75 @@
+import {required,choice,StudioError} from '../studio-fields.mjs';
+import {inspectAssembly} from './plan.mjs';
+
+const expired=()=>new StudioError('These shots changed. Check the saved cut before starting another.',409);
+const requestId=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
+
+export function assemblyStore(db,write,{project,library,limits,formats,create,clips,insertClip}){
+  function view(projectId){
+    project(projectId);
+    const files=db.prepare(`SELECT v.id,v.asset_id,v.label,v.size,a.title
+      FROM project_library_version p JOIN library_version v ON v.id=p.version_id
+      JOIN library_asset a ON a.id=v.asset_id WHERE p.project_id=? AND v.preview IN ('video/mp4','video/webm')
+      ORDER BY p.created_at DESC,p.rowid DESC`).all(projectId);
+    return {limits,files};
+  }
+
+  async function assemble(projectId,input,checkFootage,current){
+    const {request}=input;
+    if(typeof request!=='string'||!requestId.test(request))throw expired();
+    const title=required(input.title,'Cut title',100),format=choice(input.format,formats,'cut format');
+    if(!title.isWellFormed()||/[\p{Cc}\u2028\u2029]/u.test(title))throw new StudioError('Give this cut a one-line title.');
+    let shots;
+    try{shots=JSON.parse(input.shots);}catch{throw new StudioError('Review the shots before saving.');}
+    const index=()=>new Map(view(projectId).files.map(file=>[file.id,file]));
+    const files=index(),plan=inspectAssembly(shots,files,limits);
+    if(plan.error)throw new StudioError(plan.error);
+    const verified=[];
+    for(const [id,end] of plan.ends){
+      current();
+      const file=library.version(files.get(id).asset_id,id);
+      await checkFootage(file,end,true);
+      verified.push(file);
+    }
+    return write(()=>{
+      current();
+      const pinned=index();
+      for(const file of verified){
+        if(pinned.get(file.id)?.asset_id!==file.asset_id||library.version(file.asset_id,file.id).sha256!==file.sha256)
+          throw new StudioError('A source is no longer pinned. Review your shots before saving.',409);
+      }
+      // A retried response cannot create a second cut or silently replace
+      // footage that the creator has since changed in the timeline.
+      const saved=db.prepare('SELECT project_id,title,format FROM content_cut WHERE id=?').get(request);
+      if(saved){
+        if(saved.project_id!==projectId||saved.title!==title||saved.format!==format)throw expired();
+        const stored=clips(request).map(c=>[c.version_id,c.start_ms,c.end_ms]);
+        if(JSON.stringify(shots)!==JSON.stringify(stored))throw expired();
+        return request;
+      }
+      create(projectId,{title,format},request);
+      for(const [i,[versionId,start,end]] of shots.entries())insertClip(request,versionId,i+1,start,end);
+      return request;
+    });
+  }
+  // Container duration may include a few extra samples of AAC. Measure
+  // the picture independently so Whole clip never extends the out point.
+  async function measure(projectId,id,checkFootage,current){
+    const pinned=db.prepare(`SELECT v.asset_id FROM project_library_version p JOIN library_version v ON v.id=p.version_id
+      WHERE p.project_id=? AND v.id=? AND v.preview IN ('video/mp4','video/webm')`);
+    const asset=pinned.get(projectId,id);
+    if(!asset)throw new StudioError('Pin this video in the project to use it.',409);
+    const file=library.version(asset.asset_id,id);
+    if(file.size>limits.maxSourceBytes)throw new StudioError('Choose a pinned source up to 512 MiB.',409);
+    const report=await checkFootage(file,0,true);
+    current();
+    if(!pinned.get(projectId,id))throw new StudioError('Pin the original video again.',409);
+    const video=report?.streams.find(v=>v.type==='video');
+    const duration=Math.min(3600000,Math.round((video?.durationSeconds??report?.durationSeconds)*1000));
+    if(!video||!Number.isInteger(duration)||duration<100)throw new StudioError('Choose a picture at least 0.1 seconds long.',409);
+    const [n,d]=(video.frameRate??'').split('/').map(Number);
+    const fps=n/d;
+    return {duration,...(fps>0&&fps<=240&&{fps:+fps.toFixed(3)})};
+  }
+  return {view,assemble,measure};
+}

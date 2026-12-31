@@ -1812,3 +1812,93 @@ test('the Content Studio picture pass opens the second use of a shot and keeps d
     assert.ok(!missing.includes('data-cs-film'));
     assert.deepEqual(errors,[]);
   });
+
+test('assemble pinned trims with a phone and review one silent pass before saving the new cut once',
+  {skip:!chrome||!ff,timeout:50000},async t=>{
+    const {origin,route,accessKey,send,a,b,p,other,store,content}=await cut(t);
+    const home=route.split('/cuts/')[0],path=home+'/assembly';
+    const measured=await send(path+'?measure',{id:a});
+    assert.deepEqual(await measured.json(),{duration:5000,fps:24});
+    assert.equal((await send(path.replace(p,other)+'?measure',{id:a})).status,409);
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+    page.setDefaultTimeout(9500);
+    const errors=[],posts=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{if(r.method()==='POST'&&r.url()===origin+path)posts.push(Object.fromEntries(new URLSearchParams(r.postData())))});
+    const ui=k=>page.locator('[data-as-'+k+']');
+    const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(origin+home);
+    await page.getByRole('link',{name:'Assemble clips',exact:true}).tap();
+    await ui('file').waitFor();
+    const ready=()=>page.waitForFunction(()=>!document.querySelector('[data-as-start]').disabled);
+    const shot=async(id,from,to)=>{
+      await ui('file').selectOption(id);
+      await ready();
+      await ui('start').fill(from);
+      await ui('end').fill(to);
+      assert.ok(await ui('add').isEnabled());
+      await ui('add').tap();
+    };
+    await ready();
+    assert.equal(await ui('file').locator('option').count(),2);
+    assert.equal(await ui('end').inputValue(),'3.000');
+    assert.equal(await ui('save').isDisabled(),true);
+    await fit();
+    await shot(a,'0','1.5');
+    await shot(a,'2','3.5');
+    await shot(b,'0.5','3');
+    await page.getByRole('button',{name:'Move up shot 3'}).tap();
+    await page.getByRole('button',{name:'Remove shot 1'}).tap();
+    assert.equal(await ui('order').locator('li').count(),2);
+    await ui('undo').tap();
+    await page.getByRole('button',{name:'Edit shot 2'}).tap();
+    await ready();
+    assert.equal(await ui('file').inputValue(),b);
+    await ui('end').fill('0.599');
+    assert.ok(await ui('add').isDisabled());
+    await ui('end').fill('3.5');
+    await ui('add').tap();
+    assert.equal(await ui('order').locator('li').count(),3);
+    await ui('title').fill('Ferry pass');
+    await ui('review').tap();
+    await page.locator('[data-cs-shot]').last().tap();
+    await page.waitForFunction(()=>{
+      const v=document.querySelector('[data-cs-film]');
+      return v.readyState>=2&&!v.seeking&&Math.abs(v.currentTime-2)<.04&&v.muted;
+    });
+    assert.equal(await page.locator('[data-cs-seek]').inputValue(),'4500');
+    assert.equal(posts.length,0);
+    for(const width of [1280,320]){
+      await page.setViewportSize({width,height:875});
+      await fit();
+    }
+    await ui('back').tap();
+    assert.equal(await page.locator('[data-cs-film]').getAttribute('src'),null);
+    const before=content.list(p).length;
+    const pinned=store.library.projectAssets(p).find(row=>row.version_id===b);
+    store.library.unpin(p,b);
+    await ui('save').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-as-status]').textContent.includes('Pin'));
+    assert.equal(content.list(p).length,before);
+    assert.equal(await ui('order').locator('li').count(),3);
+    store.library.pin(p,pinned.id,b);
+    await ui('save').tap();
+    await page.waitForURL(u=>u.hash==='#current-cut');
+    assert.equal(posts.length,2);
+    assert.equal(posts[0].request,posts[1].request);
+    const {request}=posts[1];
+    assert.deepEqual(content.details(p,request).clips.map(c=>[c.version_id,c.start_ms,c.end_ms]),
+      [[a,0,1500],[b,500,3500],[a,2000,3500]]);
+    assert.equal((await send(path,posts[1])).status,200);
+    assert.equal((await send(path,{...posts[1],title:'Replace'})).status,409);
+    const problem=(shots,id=uuid())=>send(path,{...posts[1],request:id,shots:JSON.stringify(shots)});
+    assert.equal((await problem([[b,0,4100]])).status,409);
+    assert.equal((await problem([[b,20,25]])).status,400);
+    assert.equal((await problem(Array(33).fill([a,0,500]))).status,400);
+    assert.equal((await send(path.replace(p,other),{...posts[1],request:uuid()})).status,400);
+    assert.equal(content.list(p).length,before+1);
+    assert.deepEqual(errors,[]);
+  });

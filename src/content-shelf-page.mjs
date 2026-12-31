@@ -85,11 +85,11 @@ function department(path,[title,job,tags,items],e,canRecord){
   </details>`;
 }
 
-function quickPass(shots,total,e){
+export function quickPass(shots,total,e){
   return `<section class="cs-screen" aria-label="Picture pass" data-cs-screen>
     <video muted playsinline preload="metadata" data-cs-film aria-label="Selected source trim" disablepictureinpicture></video>
     <div class="cs-strip">
-      <div class="cs-head"><span data-cs-at>Shot 1 / ${shots.length}</span><b data-cs-name>${e(shots[0].title)}</b></div>
+      <div class="cs-head"><span data-cs-at>Shot 1 / ${shots.length}</span><b data-cs-name>${e(shots[0]?.title??'')}</b></div>
       <div class="cs-transport">
         <button class="quiet" type="button" data-cs-play>Play</button>
         <input type="range" min="0" step="1" value="0" max="${total-1}" data-cs-seek aria-label="Position in cut">
@@ -147,6 +147,7 @@ export function studioShelf(path,project,shelf,access,create,e){
       <nav aria-label="Content Studio">
         <a href="#departments">Find a tool</a>
         <a href="${path}/canvas">Team chat</a>
+        ${access.assembly?`<a class="action" href="${path}/content/assembly">Assemble clips</a>`:''}
         ${cuts.length?'<a class="quiet" href="#new-cut">New cut</a>':''}
       </nav>
     </header>
@@ -164,7 +165,9 @@ export function studioShelf(path,project,shelf,access,create,e){
          <div class="cs-actions"><a class="quiet" href="${path}/content/storyboards">Storyboard a scene</a>
          <a href="/studio/library">Browse Library →</a></div>`}
       </section>
-      <section id="new-cut"><h2>Create a cut</h2>${create}</section>
+      <section id="new-cut"><h2>${access.assembly?'Start an empty cut':'Create a cut'}</h2>
+        ${access.assembly?`<a class="cs-link" href="${path}/content/assembly">Already have footage? Assemble clips →</a>`:''}
+        ${create}</section>
     </div>
     <section id="departments" class="cs-directory">
       <div class="cs-query">
