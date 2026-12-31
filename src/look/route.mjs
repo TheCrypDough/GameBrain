@@ -14,12 +14,14 @@ export async function serveLook([,p,version,entry,before],tools){
     return reply(response,{id},201);
   }
   const from=query.get('from');
-  if(query.size&&(!from||query.size!==1||entry||before||request.method!=='GET'))
+  const fresh=query.get('draft')==='1'&&!version;
+  if(query.size&&(!from&&!fresh||query.size!==1||entry||before||request.method!=='GET'))
     throw new StudioError('Open a look from the project.');
   if(request.method==='GET'){
     if(entry)return reply(response,book.inspect(p,entry));
     if(before)return reply(response,book.page(p,Number(before)));
     const view=book.view(p,version);
+    if(fresh)view.selected=null;
     const id=from??view.selected?.team?.workflow;
     const crew=id?book.crew(p,id):null;
     const images=libraryFiles?store.coverTrials.options(p):[];

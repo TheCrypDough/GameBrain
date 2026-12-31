@@ -1,3 +1,5 @@
+import {acceptLight} from './light-channel.mjs';
+import {stillDirection} from './still-direction.mjs';
 import {offerSettings} from '../workspace/guide-settings.mjs';
 import {techniques,startingLook,readLook,mixGrade,visualPlan,lookBrief,worlds} from './profiles.mjs';
 import {colorCube} from './grade.mjs';
@@ -23,7 +25,7 @@ offerSettings(root,()=>{
     ['Surface','Cel shading '+g.bands+'%, ink '+g.ink+'%, grain '+g.grain+'%, pixel size '+g.grid]
   ];
 });
-const {render,frame}=monitor(root,get,look,download);
+const {render,frame,still}=monitor(root,get,look,download);
 const message=text=>{get('notice').textContent=text;};
 const names=['name','direction','avoid','primary','accent','world'];
 let dirty=false,waiting=false;
@@ -185,6 +187,10 @@ for(const node of buttons('pane')){
   node.onclick=()=>{
     for(const button of buttons('pane'))button.setAttribute('aria-pressed',button===node);
     for(const panel of buttons('panel'))panel.hidden=panel.dataset.panel!==node.dataset.pane;
+    // Move the same five inputs so Style and Color always edit one palette.
+    const swatches=root.querySelector('.lk-stops');
+    if(node.dataset.pane==='grade')root.querySelector('.lk-controls').before(swatches);
+    else get('shape').before(swatches);
   };
 }
 for(const node of buttons('preset')){
@@ -244,18 +250,39 @@ sampleColors({get,look,frame,notify:message,apply(palette,tint){
   changed();populate();revise(null);
   message('Palette applied to this draft. Save a version to keep it.');
 }});
-get('lk-colors').onclick=()=>{
+get('lk-light').onclick=()=>{
+  const {light,warmth}=look.grade;
+  addToBrief('Compare the original light with exposure '+light+' and warmth '+warmth+
+    ' on the Studio display RGB controls. Check a fixed surface and the subject at two moments. What detail could we lose?',
+    'This light check is already in the brief.','Only the light check and two settings were added. Review before preparing the brief.');
+};
+get('lk-colors').onclick=()=>addToBrief(
+  'Reference from dark to light · '+look.palette.join(' ')+' · '+look.grade.tint+'% influence.',
+  'These colors are already in the brief.',
+  'Only the five colors and their influence were added. Check the brief before preparing it.');
+function addToBrief(line,duplicate,success){
   const text=get('lk-brief').elements.namedItem('brief');
-  const line='Reference from dark to light · '+look.palette.join(' ')+' · '+look.grade.tint+'% influence.';
   const proposal=[text.value,line].filter(Boolean).join('\n');
   const note=get('lk-request');
-  if(text.value.includes(line))note.textContent='These colors are already in the brief.';
-  else if(proposal.length>text.maxLength)note.textContent='Shorten the brief by '+(proposal.length-text.maxLength)+' characters to include these colors.';
+  if(text.value.includes(line))note.textContent=duplicate;
+  else if(proposal.length>text.maxLength)note.textContent='Shorten the brief by '+(proposal.length-text.maxLength)+' characters to add this.';
   else{
     text.value=proposal;text.dispatchEvent(new Event('input',{bubbles:true}));
     text.focus();text.selectionStart=text.selectionEnd=text.value.length;
-    note.textContent='Only the five colors and their influence were added. Check the brief before preparing it.';
+    note.textContent=success;
   }
-};
+}
 get('save-crew').onclick=()=>save('save');
 show(selected);
+const pendingFrame=acceptLight(endpoint,trial=>{
+  const draft=stillDirection(still(trial.image,trial.number).data,trial);
+  get('wipe').value='50';
+  show(null,draft);
+  root.querySelector('[data-pane="grade"]').click();
+  message('Original B on the left. Choose Save version to keep the trial settings and five colors. The picture stays in this tab.');
+});
+if(pendingFrame){
+  root.inert=true;
+  message('Opening the frame from your other tab…');
+  pendingFrame.catch(error=>message(error.message)).finally(()=>{root.inert=false;});
+}

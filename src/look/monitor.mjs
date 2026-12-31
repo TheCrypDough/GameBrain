@@ -145,5 +145,16 @@ export function monitor(root,get,look,download){
     }
   }
   capture('Light study');
-  return {render:request,frame(){player.pause();return loading||clipURL&&(video.seeking||video.readyState<2)?null:pixels;}};
+  return {
+    render:request,
+    still(image,number){
+      stop();
+      const label='Shot '+number+' · Original B';
+      const option=new Option(label,'local',true,true);
+      option.dataset.local='';source.add(option);
+      capture(label,image,image.width,image.height);
+      return pixels;
+    },
+    frame(){player.pause();return loading||clipURL&&(video.seeking||video.readyState<2)?null:pixels;}
+  };
 }

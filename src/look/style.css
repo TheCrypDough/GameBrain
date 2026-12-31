@@ -73,6 +73,7 @@
 .lk-stops input::-webkit-color-swatch-wrapper { padding:0 }
 .lk-stops input::-webkit-color-swatch { border:0 }
 .look .lk-guide { color:var(--ink); margin-top:18px }
+.lk-stops+.lk-controls { margin-top:16px }
 .lk-controls { display:grid; grid-template-columns:1fr 1fr; gap:12px 20px }
 .lk-controls label { margin:0 }
 .lk-controls+button { margin:15px 0 6px }

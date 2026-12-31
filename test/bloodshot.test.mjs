@@ -8,6 +8,7 @@ import {createHash,randomUUID as uuid} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {specialistConsultant} from '../src/specialist-roster.mjs';
+import {startingLook} from '../src/look/profiles.mjs';
 import {colorCube} from '../src/look/grade.mjs';
 import {shotLook} from '../src/bloodshot/shot-color.mjs';
 import {inspectMedia} from '../src/inspect-media.mjs';
@@ -780,6 +781,85 @@ test('a color trial affects only the returning placement and preserves the Blood
     assert.ok(n<120?difference<5:difference>12,'f'+n+' mean change '+difference);
   }
   assert.deepEqual(await readdir(scratchRoot),[]);
+});
+
+test('open B in Look Studio, keep a separate direction and prepare a private five-person light check',
+  {skip:!previewSettings.executable||!ff||!chrome,timeout:70000},async t=>{
+  const {route,store,origin,accessKey,p}=await cut(t,previewSettings.executable);
+  const chosen=store.looks.save(p,{action:'adopt',source:null,base:null,
+    look:{...startingLook('anime'),name:'Original intent',direction:'Private author note'}});
+  const app=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+  const context=page.context();
+  context.setDefaultTimeout(15500);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+route+'?rate=24');
+  const posts=[],errors=[];
+  context.on('page',tab=>tab.on('pageerror',e=>errors.push(e.message)));
+  context.on('request',req=>{
+    if(req.method()==='POST')posts.push(req.postData());
+    if(!req.url().startsWith(origin+'/')&&!req.url().startsWith('blob:'))errors.push('offsite');
+  });
+  const comparison=page.locator('[data-pair]'),item=k=>comparison.locator('[data-pair-'+k+']');
+  await comparison.locator('summary').first().tap();
+  await item('run').tap();
+  await item('subject').tap();
+  assert.ok(await item('look').isDisabled());
+  await item('light').fill('-10');await item('warmth').fill('5');
+  await comparison.locator('[data-pair-view="100"]').tap();
+  const pixel=el=>Array.from(el.getContext('2d').getImageData(945,431,1,1).data);
+  const b=await item('canvas').evaluate(pixel);
+  const [studioTab]=await Promise.all([context.waitForEvent('page'),item('look').tap()]);
+  const el=key=>studioTab.locator('[data-'+key+']');
+  await studioTab.getByText(/Original B on the left/).waitFor();
+  assert.equal(studioTab.url(),origin+'/studio/projects/'+p+'/look');
+  assert.equal(await studioTab.evaluate(()=>window.opener),null);
+  assert.equal(await el('versions').inputValue(),'');
+  assert.equal(await el('grade=light').inputValue(),'-10');
+  assert.equal(await el('grade=warmth').inputValue(),'5');
+  assert.equal(await el('direction').inputValue(),'');
+  assert.equal(await el('name').inputValue(),'Shot 2 · Light study');
+  assert.equal(await el('wipe').inputValue(),'50');
+  assert.deepEqual(await el('display').evaluate(pixel),b);
+  assert.equal(await el('panel=grade').locator('[data-swatch]').count(),5);
+  const palette=await el('swatch').evaluateAll(a=>a.map(i=>i.value));
+  await el('pane=technique').tap();
+  assert.equal(await el('panel=technique').locator('[data-swatch]').count(),5);
+  assert.deepEqual(await el('swatch').evaluateAll(a=>a.map(i=>i.value)),palette);
+  assert.equal(posts.length,1);
+  await item('b').fill('85');
+  assert.deepEqual(await el('display').evaluate(pixel),b);
+  await el('name').fill('Blue reflected in glass');
+  await el('save').tap();
+  await studioTab.waitForURL(origin+'/studio/projects/'+p+'/look/*');
+  const id=studioTab.url().split('/').at(-1);
+  const version=store.looks.open(p,id);
+  assert.equal(version.source,null);
+  assert.equal(version.look.grade.light,-10);
+  assert.equal(version.look.grade.warmth,5);
+  assert.deepEqual(version.look.palette,palette);
+  assert.equal(store.looks.current(p).id,chosen.active.id);
+  assert.equal(posts.length,2);
+  assert.ok(posts[1].length<4096);
+  await el('lk-ask').locator('summary').first().tap();
+  const brief=studioTab.locator('[data-lk-brief] [name=brief]');
+  await brief.fill('Keep the background cool.');
+  await el('lk-light').tap();await el('lk-light').tap();
+  const body=await brief.inputValue();
+  assert.ok(body.startsWith('Keep the background cool.'));
+  assert.equal(body.split('exposure -10 and warmth 5').length,2);
+  assert.doesNotMatch(body,/#[a-f0-9]{6}|glass|private|Shore|Signal|data:|http:/iu);
+  assert.equal(posts.length,2);
+  await el('lk-colors').tap();
+  assert.ok((await brief.inputValue()).includes(palette.join(' ')));
+  await studioTab.locator('[data-lk-brief] [type=submit]').tap();
+  await el('lk-open').waitFor();
+  const plan=store.workflows.open(p,(await el('lk-open').getAttribute('href')).split('/').at(-1)).plan;
+  assert.equal(plan.jobs.length,5);
+  assert.equal(plan.brief,await brief.inputValue());
+  assert.equal(store.looks.current(p).id,chosen.active.id);
+  assert.deepEqual(errors,[]);
 });
 
 test('review the light in motion, switch at B, save the trial and release both movies',

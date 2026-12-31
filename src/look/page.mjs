@@ -13,6 +13,7 @@ function askArtists(path,e,id){
     <form method="post" action="${path}/look?brief=1" data-lk-brief="${e(JSON.stringify(menus))}" data-limit="${lockLimit}">
       ${settingFields(menus,e,{prefix:'lk-',placeholder:'A little red buoy stays readable in blue fog. Try Anime with Garden shade.',
         steps:'Style → Palette → Shading → Light → Readability'})}
+      <button type="button" data-lk-light>Add a light check</button>
       <button type="button" data-lk-colors>Add five colors to brief</button>
       <p>Only your words and fixed settings go into this brief. You can review the team before anyone starts.</p>
       <button type="submit" class="lk-use">Prepare art brief</button>

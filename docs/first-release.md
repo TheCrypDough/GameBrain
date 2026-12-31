@@ -2513,6 +2513,16 @@ Choose whether to include separate sound tracks. Source sound travels with the p
 
 **Jump to B** pauses at the chosen moment. **Render original** requests the same range and sound once more. Switch between versions at the paused time without rendering again. **Save adjusted MP4** downloads the correction even while viewing the original. Changing the range or mix, closing the review or leaving the page discards the movies. **Back to frames** keeps the light settings for more adjustments.
 
+##### Keep the correction in Look Studio
+
+With a trial visible, choose **Open B in Look Studio**. Keep both tabs open until the frame appears. The browser hands the original B picture, shot number and two settings to a fresh draft for this project. The original appears on the left. The trial on the right uses the same exposure and warmth as the shot. Its five colors are sampled from the result with palette influence at zero, so they do not apply another tint. Edit them in **Color** or **Style**.
+
+Name the draft and choose **Save version** to keep the settings and palette as a separate alternative. Your project selection stays in place. Only **Use for project** changes the selection. The preview frame stays on this device while the tab is open. Saving a look does not store the picture or grade every shot in the cut. To export the picture with the treatment, choose **Export or import → Graded PNG**.
+
+In **Brief the art team**, choose **Add a light check** to ask how the change affects detail, or **Add five colors to brief** to include the palette. Review the text and assignments before sending. Neither shortcut adds an image, filename, look name or private direction.
+
+The handoff needs a new tab on the same Studio origin and device. If the connection expires or the browser blocks the new tab, reopen the trial from the comparison or save a .cube file.
+
 ##### Inspect picture and sound
 
 With the preview renderer enabled, open **Ask about this frame** and choose **Inspect picture and sound**. A local one-second render uses the saved edit and the Bloodshot mix you selected. At either end of a short movie, the window shifts or shortens to fit. Captions and Studio-only overlays stay separate. Enlarge any picture, listen to the clip or save a PNG of up to five consecutive frames on the project clock. Changing the mix or choosing **Use current frame** clears the result.

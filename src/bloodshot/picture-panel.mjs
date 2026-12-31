@@ -68,7 +68,9 @@ export function picturePanel(base,frames,rate,timeline,e){
               <button class="quiet" type="button" data-pair-lut>Save .cube</button>
               <button class="action" type="button" data-pair-motion disabled>Review in motion</button>
             </div>
-            <p>Save a color preset for your editor. Closing this panel shows the original. A new comparison clears the trial.</p>
+            <button class="quiet" type="button" data-pair-look="${base}/look" disabled>Open B in Look Studio ↗</button>
+            <p data-pair-offer role="status"></p>
+            <p>Save a preset for your editor or open this frame and adjustment in another Studio tab. A new comparison clears the trial.</p>
           </details>
           <p data-pair-active></p>
           <label>Ask a specialist<select data-pair-role>
