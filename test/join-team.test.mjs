@@ -8,6 +8,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {chromium} from 'playwright-core';
 import {studio} from './fixtures/scene-studio.mjs';
+import {openZip} from './fixtures/bloodshot.mjs';
+import {createBloodshotPreview} from '../src/bloodshot/preview.mjs';
 import {studioWorkReview} from '../src/creative-review.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 import {createLocalTextRunner} from '../src/local-text-runner.mjs';
@@ -27,7 +29,9 @@ async function rehearsal(t,{movie=false,live}={}){
   const dir=await mkdtemp(join(tmpdir(),'gb-join-review-'));
   const libraryFiles=createLibraryFiles({sourceDirectory:dir,storageDirectory:join(dir,'library')});
   const host={},packets=[];
-  const ctx=await studio(t,{runner:host,libraryFiles});
+  const bloodshotPreview=createBloodshotPreview({executable:process.env.GAMEBRAIN_TEST_BLOODSHOT,
+    libraryFiles,scratchRoot:join(dir,'render')});
+  const ctx=await studio(t,{runner:host,libraryFiles,bloodshotPreview});
   const {p,store,base}=ctx,{content,missions,library}=store;
   const roleBackend=live?createOllamaBackend({model:live}):{provider:'ollama',model:'fixture',
     async installedDigest(){return '3'.repeat(64)},
@@ -160,7 +164,7 @@ test('on a phone, save the rehearsal, ask six people, try one reply and undo',
   page.setDefaultTimeout(10500);
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
-  page.on('request',r=>{if(!r.url().startsWith(origin+'/'))errors.push('Unexpected request');});
+  page.on('request',r=>{if(new URL(r.url()).origin!==origin)errors.push('Unexpected request');});
   const j=k=>page.locator('[data-jt-'+k+']');
   const fitting=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
@@ -195,6 +199,31 @@ test('on a phone, save the rehearsal, ask six people, try one reply and undo',
   await fitting();
   const trial=j('try').filter({hasText:'Try this timing'});
   const altered=await trial.count()>0;
+  if(altered){
+    await j('ab').locator('summary').first().tap();
+    await fitting();
+    const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download both timings'}).tap()]);
+    assert.equal(download.suggestedFilename(),'gamebrain-team-timing-30fps.zip');
+    assert.equal(await download.failure(),null);
+    if(process.env.GAMEBRAIN_TEST_BLOODSHOT){
+      await j('compare').tap();
+      await page.waitForFunction(()=>!document.querySelector('[data-jt-compare]').disabled);
+      assert.match(await j('ab-state').innerText(),/ready/);
+      await j('a').tap();
+      await page.waitForFunction(()=>document.querySelector('[data-jt-take]').readyState>=2);
+      const a=await j('take').evaluate(v=>[v.src,v.duration]);
+      await j('b').tap();
+      await page.waitForFunction(src=>{const m=document.querySelector('[data-jt-take]');return m.src!==src&&m.readyState>=2;},a[0]);
+      assert.equal(await j('take').evaluate(v=>v.duration),a[1]);
+      assert.match(await j('ab-state').innerText(),/B · Team proposal/);
+      await fitting();
+    }
+    await j('use').tap();
+    await j('close').tap();
+    await j('undo').tap();
+    assert.equal(await j('step').last().inputValue(),'1');
+    await j('ab').locator('summary').first().tap();
+  }
   await (altered?trial:j('try')).first().tap();
   assert.equal(await j('choose').inputValue(),'1');
   assert.equal(await j('step').first().inputValue(),'2');
@@ -222,4 +251,45 @@ test('on a phone, save the rehearsal, ask six people, try one reply and undo',
   assert.deepEqual(info.trims.parent.settings.trims,[[1,0],[2,1]]);
   assert.equal(await page.getByText('Reopen rehearsal',{exact:true}).count(),1);
   assert.deepEqual(errors,[]);
+});
+
+test('Bloodshot projects carry only the selected shared timing, pinned footage and a fixed screening check',
+  {skip:process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:65000},async t=>{
+  const {p,other,url,id,store,send,prepare,request,draft,runner,scope,accept}=await rehearsal(t,{movie:true});
+  const key=prepare(request),work=draft(key),c=store.content;
+  const selected=prepare({...request,request:uuid(),aim:'gesture'});
+  const turn=store.missions.draftCanvasQuestion(p,{kind:'direct',scopeId:scope,requestId:uuid(),roleIds:work.crew,
+    studioWork:work.subject,reviewDraft:work,question:work.direction},(task,input)=>runner.validateTask(task,input));
+  const path=url.slice(0,-6)+'/bloodshot',pack=path+'?crew=pack';
+  const fields={rehearsal:key,discussion:'mission.'+turn,stamp:request.stamp,rate:'30',choice:'editor.later'};
+  assert.equal((await send(pack,fields,false)).status,401);
+  assert.equal((await send(pack,fields)).status,409);
+  await accept(turn,6);
+  const replies=c.joins.discussion(p,id,key,fields.discussion).post.replies;
+  fields.choice=replies[0].testRole+'.'+replies[0].pick.key;
+  assert.match(fields.choice,/\.later$/);
+  assert.equal((await send(pack.replace(p,other),fields)).status,404);
+  assert.equal((await send(pack,{...fields,rehearsal:selected})).status,404);
+  assert.equal((await send(pack,{...fields,choice:'editor.both'})).status,409);
+  assert.equal((await send(pack,{...fields,rate:'24'})).status,409);
+  assert.equal((await send(pack,{...fields,first:'3'})).status,400);
+  assert.equal((await send(pack,{...fields,option:'earlier'})).status,400);
+  const {files}=await openZip(await send(pack,fields),true);
+  assert.deepEqual(Object.keys(files).sort(),['Compare.md','Read me.md','cut.json','media/source01.mp4','proposal.json','rehearsal.json']);
+  const project=name=>JSON.parse(files[name+'.json']);
+  const placements=name=>project(name).clips.map(c=>[c.at,c.in,c.duration]);
+  assert.deepEqual(placements('cut'),[[0,0,30],[30,30,30],[60,0,30]]);
+  assert.deepEqual(placements('rehearsal'),[[0,0,29],[29,30,28],[57,1,29]]);
+  assert.deepEqual(placements('proposal'),[[0,0,29],[29,30,28],[57,4,26]]);
+  assert.deepEqual(project('cut').markers,project('proposal').markers);
+  const text=Object.entries(files).filter(([k])=>!k.startsWith('media/')).map(([,v])=>v.toString()).join('\n');
+  assert.doesNotMatch(text,privateText);
+  for(const value of [id,key,p,turn,fields.choice,observation,replies[0].pick.reason])assert.ok(!text.includes(value));
+  assert.ok(text.includes(replies[0].pick.check));
+  const response=await send(path+'?return=preview',{stamp:fields.stamp,project:files['proposal.json'].toString()});
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).frames,83);
+  assert.equal(c.list(p).length,1);
+  c.moveClip(p,id,c.details(p,id).clips[1].id,'up');
+  assert.equal((await send(pack,fields)).status,409);
 });

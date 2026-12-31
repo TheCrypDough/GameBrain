@@ -10,6 +10,7 @@ export function askEditors({room,find,model,preview}){
   const {review,draft,access}=model,form=find('ask-form');
   if(!review)return;
   const {item,post}=review;
+  compareTeam(find('ab'),i=>room.querySelector('[data-jt-try="'+i+'"]')?.click());
   for(const button of room.querySelectorAll('[data-jt-try]')){
     const {pick}=post.replies[Number(button.dataset.jtTry)];
     const author=post.replies.filter(row=>row.pick?.key===pick.key).map(r=>r.author).join(', ');
@@ -60,4 +61,95 @@ export function compareTiming({clips,rate,edits,item,pick}){
   const trial=trimmed(clips,edits.with(i,choice),rate);
   if(!trial)return;
   return {choice,trial,baseline:trimmed(clips,edits.with(i,saved[i]),rate)};
+}
+
+function compareTeam(panel,tryTiming){
+  if(!panel)return;
+  const select=panel.querySelector('select');
+  const briefs=panel.querySelectorAll('[data-jt-briefing]');
+  const get=k=>panel.querySelector('[data-jt-'+k+']');
+  const form=select.form;
+  let job,urls=[];
+  function update(){
+    for(const [i,node] of briefs.entries())node.hidden=i!==select.selectedIndex;
+    if(get('compare'))clear();
+  }
+  select.onchange=update;
+  get('use').onclick=()=>{
+    get('take')?.pause();
+    tryTiming(select.selectedOptions[0].dataset.reply);
+  };
+  if(!get('compare'))return;
+  const video=get('take'),status=get('ab-state');
+  function clear(){
+    job?.abort();
+    job=null;
+    get('pair').hidden=true;
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    for(const src of urls)URL.revokeObjectURL(src);
+    urls=[];
+    status.textContent='';
+    get('compare').disabled=false;
+    get('cancel').hidden=true;
+  }
+  async function play(index){
+    if(!urls.length)return;
+    const url=urls[index];
+    video.pause();
+    if(video.src!==url)video.src=url;
+    else video.currentTime=0;
+    status.textContent=index?'B · Team proposal':'A · Saved rehearsal';
+    try{await video.play();}catch{
+      if(video.src===url&&urls.includes(url))status.textContent='Press Play or check this file in the editable ZIP.';
+    }
+  }
+  function show(first){
+    video.src=first;
+    get('pair').hidden=false;
+    status.textContent='A · Saved rehearsal ready. Play both versions to judge the timing.';
+    get('a').focus({preventScroll:true});
+    video.scrollIntoView({block:'nearest'});
+  }
+  get('compare').onclick=async()=>{
+    if(job)return;
+    clear();
+    const request=job=new AbortController();
+    get('compare').disabled=true;
+    get('cancel').hidden=false;
+    const fields=new URLSearchParams(new FormData(form));
+    try{
+      for(const key of ['a','b']){
+        status.textContent=key==='a'?'Rendering the saved rehearsal…':'Rendering the team proposal…';
+        const url=new URL(form.action);
+        url.searchParams.set('crew',key);
+        const response=await fetch(url,{method:'POST',body:fields,headers:{Accept:'application/json'},
+          signal:request.signal,redirect:'error'});
+        if(!response.ok)throw Error((await response.json()).error||'Check the saved timing.');
+        if(response.headers.get('content-type')!=='video/mp4')throw Error('No movie returned.');
+        const bytes=await response.blob();
+        if(job!==request)return;
+        urls.push(URL.createObjectURL(bytes));
+      }
+      show(urls[0]);
+    }catch(error){
+      if(job===request){
+        clear();
+        status.textContent=error.message;
+      }
+    }finally{
+      if(job===request){
+        job=null;
+        get('compare').disabled=false;
+        get('cancel').hidden=true;
+      }
+    }
+  };
+  get('a').onclick=()=>play(0);
+  get('b').onclick=()=>play(1);
+  get('cancel').onclick=()=>{clear();get('compare').focus();status.textContent='Comparison canceled.';};
+  document.addEventListener('play',event=>{if(event.target!==video)video.pause();},true);
+  panel.ontoggle=()=>{if(!panel.open)video.pause();};
+  window.addEventListener('pagehide',clear);
 }

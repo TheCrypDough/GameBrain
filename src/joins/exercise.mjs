@@ -69,7 +69,8 @@ export function joinExercise(role,request){
     'Choose one permitted pair of trims and one check that best serves the stated intent. '+
     'Use saved to keep the existing choice. Frame counts are amounts to remove from the original clips. '+
     'You have no picture or audio. You may rely on an explicitly supplied observation as a report only. '+
-    'In reason, say what viewers might gain or miss. Use may, might or could. No invented objects or people. '+
+    'In reason, describe a tradeoff in your own craft. Use may, might or could. A desired outcome is not a reported event. '+
+    'Talk about a possibility. Do not guarantee a result or claim to have observed a delay, image, sound or input. No invented objects or people. '+
     'Use one sentence up to 180 characters long, no numbers, no markup. Do not claim to have seen or heard anything.\n'+
     menu.map(m=>m.key+' · '+describePick(m)).join('\n')+'\n'+Object.entries(checks).map(([k,v])=>k+' · '+v).join('\n'),
     ({timing,check,reason})=>{

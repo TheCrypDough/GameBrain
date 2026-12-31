@@ -72,7 +72,7 @@ async function verifyMovie(movie,receipt,project,range){
     const [n,d]=(v?.frameRate??'').split('/').map(Number);
     check(v?.codec==='h264'&&v.width===w&&v.height===h&&v.frameCount===frames&&n/d===fps,checkMovie);
     check(!!a===receipt.audio&&(!a||a.codec==='aac')&&streams.length===(a?2:1),checkMovie);
-    return {handle,size:info.size};
+    return handle;
   }catch(error){
     await handle.close();
     throw error;
@@ -117,12 +117,14 @@ export function createBloodshotPreview({executable,libraryFiles,scratchRoot}){
       await writeFile(join(dir,'cut.json'),JSON.stringify(project),{flag:'wx',mode:0o600,signal});
       const args=['project','render','cut.json','--from','f'+range.first,'--to','f'+range.until,'-o','review.mp4'];
       const receipt=JSON.parse(await execute(executable,dir,args,signal,120000));
-      const {handle,size}=await verifyMovie(join(dir,'review.mp4'),receipt,project,range);
+      const handle=await verifyMovie(join(dir,'review.mp4'),receipt,project,range);
       try{
         current();
-        response.writeHead(200,{'Cache-Control':'private, no-store','Content-Type':'video/mp4','Content-Length':size,
+        response.writeHead(200,{'Cache-Control':'private, no-store','Content-Type':'video/mp4',
           'Content-Disposition':'inline; filename="bloodshot-preview.mp4"'});
-        await pipeline(handle.createReadStream({autoClose:false}),response);
+        // Send the final HTTP chunk only after cleanup. A browser can
+        // immediately request B as soon as the body for A is complete.
+        await pipeline(handle.createReadStream({autoClose:false}),response,{end:false});
       }finally{await handle.close();}
     }catch(error){
       if(!response.destroyed)throw error instanceof StudioError?error:unavailable();
@@ -131,5 +133,6 @@ export function createBloodshotPreview({executable,libraryFiles,scratchRoot}){
       try{if(dir)await rm(dir,{recursive:true,force:true,maxRetries:3});}
       finally{busy=false;}
     }
+    if(!response.destroyed)response.end();
   };
 }

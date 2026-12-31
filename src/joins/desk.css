@@ -124,3 +124,12 @@
 @media(min-width:881px) and (min-height:670px){
   .jt-copy {position:sticky;top:16px;max-height:calc(100dvh - 32px);overflow:auto;padding-right:8px;}
 }
+
+.jt-ab {margin-block:1rem;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.jt-ab summary {font-weight:660;color:var(--jt-warm)}
+.jt-ab form {display:block;max-width:100%;margin:0;background:none;box-shadow:none;border:0;padding:0 0 .75rem}
+.jt-ab [hidden] {display:none}
+.jt-ab [role=status]:empty {display:none}
+.jt-ab video {display:block;background:#050505;width:100%;max-height:44vh}
+.jt-ab .jt-try {margin:.8rem 0;gap:.6rem}
+.jt-ab button {white-space:normal;min-height:44px;max-width:100%}

@@ -1,3 +1,4 @@
+import {crewPair,crewProjects} from './crew.mjs';
 import {readReturn,originMarker,compareReturn} from './return.mjs';
 import {trackWarning} from '../joins/timing.mjs';
 import { StudioError } from '../studio-fields.mjs';
@@ -57,10 +58,11 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
     return page(response,render(p,saved,plan,stamp(saved),!!printer));
   }
   if(request.method!=='POST')throw new StudioError('Open the Bloodshot review to export.',405);
-  const mode=query.get('return');
-  if(query.size&&(query.size!==1||!['preview','save'].includes(mode)))throw invalid();
+  const mode=query.get('return'),crew=query.get('crew');
+  if(query.size&&(query.size!==1||!['preview','save'].includes(mode)&&!['pack','a','b'].includes(crew)))throw invalid();
   const saving=mode==='save';
-  const fields=mode?await formData(request,224*1024,['stamp','project',...(saving?['request','review','title','tracks']:[])]):
+  const fields=crew?await formData(request,1024,['stamp','rate','rehearsal','discussion','choice']):
+    mode?await formData(request,224*1024,['stamp','project',...(saving?['request','review','title','tracks']:[])]):
     await formData(request,512,['stamp','rate'],['audio','captions','first','until']);
   const assertCurrent=()=>{
     check();
@@ -69,6 +71,7 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
     return state;
   };
   const state=assertCurrent();
+  const choice=crew?crewPair(store,p,id,fields):null;
   const incoming=mode?readReturn(fields.project,fields.stamp):null;
   const fps=incoming?.rate??rate(fields.rate);
   const audio=incoming?.audio??(fields.audio==='include');
@@ -85,8 +88,16 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
   const kit=assembleCut(whole,fps,sources,captions?state.captions:null,marker);
   const recheck=()=>{
     assertCurrent();
+    if(crew)crewPair(store,p,id,fields);
     sourcesFor(store,p,whole);
   };
+  if(crew){
+    const variants=crewProjects(kit,whole,sources,choice,marker);
+    if(crew!=='pack'){
+      const variant=variants[crew==='a'?0:1];
+      return deliver(response,libraryFiles,variant.kit,variant.fields,recheck,printer);
+    }
+  }
   if(!mode)return deliver(response,libraryFiles,kit,fields,recheck,printer);
   recheck();
   const proposal=compareReturn(incoming.doc,kit.project,whole,sources);

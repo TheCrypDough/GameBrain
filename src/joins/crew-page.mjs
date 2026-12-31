@@ -64,6 +64,52 @@ function ask(project,{draft,access},e){
   </details>`;
 }
 
+function comparePanel(project,model,groups,e){
+  const {review:{item,post}}=model;
+  if(model.historical||!model.bloodshot||!post?.mission)return '';
+  const choices=[...groups.values()].filter(({pick})=>pick&&(pick.end!==item.pair[0]||pick.start!==item.pair[1]));
+  if(!choices.length)return '';
+  const path=project+'/content/cuts/'+item.source+'/bloodshot';
+  return `<details class="jt-ab" data-jt-ab>
+    <summary>Compare a team suggestion in Bloodshot</summary>
+    <p>A is your saved rehearsal. B starts with that version and changes only this pair. Both use the clips’ own sound.
+      Unsaved trims, narration, cues and captions stay here.</p>
+    <form action="${path}?crew=pack" method="post">
+      <input type="hidden" name="stamp" value="${model.stamp}">
+      <input type="hidden" name="rate" value="${item.rate}">
+      <input type="hidden" name="rehearsal" value="${item.id}">
+      <input type="hidden" name="discussion" value="${e(post.token)}">
+      <label>Timing to compare<select name="choice" data-jt-alternate>
+        ${choices.map(({people,pick,index})=>`<option data-reply="${index}" value="${e(people[0].testRole+'.'+pick.key)}">${e(people[0].author)}${people.length>1?' + '+(people.length-1):''} · ${e(trims(pick))}</option>`).join('')}
+      </select></label>
+      ${choices.map(({people,pick},i)=>`<div data-jt-briefing ${i?'hidden':''}>
+        <strong>${e(people.map(r=>r.author).join(', '))}</strong>
+        <p>${e(trims(pick))}<br>${e(effect(pick,item))}</p>
+        <p>${e(pick.check)}</p>
+        ${people.length>1?`<details><summary>More checks from this group</summary>
+          ${people.slice(1).map(r=>`<p><b>${e(r.author)}</b> · ${e(r.pick.check)}</p>`).join('')}</details>`:''}
+      </div>`).join('')}
+      ${model.nativePreview?`<div class="jt-try">
+        <button type="button" class="action" data-jt-compare>Render A and B</button>
+        <button type="button" class="quiet" data-jt-cancel hidden>Cancel</button></div>
+        <p role="status" data-jt-ab-state></p>
+        <div data-jt-pair hidden>
+          <video controls playsinline preload="metadata" data-jt-take aria-label="Timing comparison"></video>
+          <div class="jt-try">
+            <button type="button" class="quiet" data-jt-a>Play A · Rehearsal</button>
+            <button type="button" class="quiet" data-jt-b>Play B · Proposal</button>
+          </div>
+          <p>Both clips reach the incoming shot at the same moment. Listen for a missing sound or a jump in the action.</p>
+        </div>`:''}
+      <button type="button" data-jt-use>Try B on the timeline</button>
+      <p>Private ZIP with the original project, both editable timelines and complete original movies.
+        Check for unused sound, footage and metadata. Conversation and notes stay in Studio.</p>
+      <button type="submit" class="quiet">Download both timings</button>
+      <p>Open Compare.md after extracting. <a href="${path}?rate=${item.rate}#compare">Compare a returned edit</a></p>
+    </form>
+  </details>`;
+}
+
 export function panel(p,model,e){
   const project='/studio/projects/'+p;
   const {review:{item,post},historical}=model;
@@ -105,6 +151,7 @@ export function panel(p,model,e){
     ${total?`<p>${total===1?'One timing choice':total+' timing choices'} from ${replies.length} ${replies.length===1?'reply':'replies'}.
       No picture or sound was shared. ${historical?'':'Play a choice against the rehearsal. Undo brings back your version.'}</p>`:
       post?.mission&&!replies.length?'<p>No shared replies yet.</p>':''}
+    ${comparePanel(project,model,groups,e)}
     ${[...groups.values()].map(option).join('')}
     ${historical?`<a href="${project}/canvas">Project conversation</a>`:'<p data-jt-result role="status"></p>'}
   </section>`;
