@@ -1,3 +1,8 @@
+import {createHash} from 'node:crypto';
+import {offlineStyle} from './detail-player.mjs';
+import {printProgram,printStyle,printBody} from './surface-player.mjs';
+
+const hash=text=>createHash('sha256').update(text.replaceAll('\r\n','\n')).digest('base64');
 const slide=(key,name,value,min=0,max=100)=>`<label>${name} <output data-su-${key}-text>${value}%</output>
   <input type="range" min="${min}" max="${max}" value="${value}" data-su-${key}></label>`;
 
@@ -55,12 +60,35 @@ export function surfacePanel(){
       </div>
     </div>
     <dialog data-su-film class="su-film" aria-label="Finished movie">
-      <h2>Printed shot</h2>
-      <video controls playsinline data-su-result hidden></video>
-      <progress data-su-progress aria-label="Rendering the shot"></progress>
-      <p data-su-progress-note role="status"></p>
-      <div class="su-tools"><a data-su-download class="action" hidden>Download MP4</a>
-        <button type="button" data-su-close class="quiet">Back to print</button></div>
+      <section data-su-review>
+        <h2>Printed shot</h2>
+        <video controls playsinline data-su-result hidden></video>
+        <progress data-su-progress aria-label="Rendering the shot"></progress>
+        <p data-su-progress-note role="status"></p>
+        <div class="su-tools"><a data-su-download class="action" hidden>Download MP4</a>
+          <button type="button" class="quiet" data-su-choice hidden>Make the print playable</button>
+          <button type="button" data-su-close class="quiet">Back to print</button></div>
+      </section>
+      <section data-su-writing hidden>
+        <h2>Give the print a consequence</h2>
+        <p>Players can touch the moving artwork or use a button. The action is available only when the print is visible.</p>
+        <label>Question<textarea data-su-prompt maxlength="150" rows="2">Someone has left you a signal. Will you answer?</textarea></label>
+        <label>Action button<input data-su-action maxlength="44" value="Answer the signal"></label>
+        <label>When the player answers<textarea data-su-found maxlength="320" rows="2">A light answers from the far ridge. The path opens.</textarea></label>
+        <label>When they pass or the movie ends<textarea data-su-missed maxlength="320" rows="2">The last light goes out. You take the long way home.</textarea></label>
+        <div class="su-tools">
+          <button type="button" class="action" data-su-try>Try both choices</button>
+          <button type="button" class="quiet" data-su-save>Prepare offline movie</button>
+          <button type="button" class="quiet" data-su-back>Back to MP4</button>
+        </div>
+        <p role="status" data-su-hint></p>
+        <a class="action" data-su-ready hidden>Download playable HTML</a>
+        <small>This file includes the printed movie with its sound, touch areas and your words. Check rights before sharing. Download before leaving the editor.</small>
+      </section>
+      <section data-su-test tabindex="-1" aria-label="Rehearse your choice" hidden>
+        <div data-su-playable data-code="${hash(printProgram())}" data-style="${hash(offlineStyle+printStyle)}">${printBody}</div>
+        <button type="button" data-su-revise class="quiet">Edit the choice</button>
+      </section>
     </dialog>
   </section>`;
 }

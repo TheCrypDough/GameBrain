@@ -91,6 +91,7 @@ export function surfaceEditor(parent,back){
     ticket++;
     current=null;
     movie.reset();clip=null;get('movie').disabled=true;
+    for(const field of get('writing').querySelectorAll('input,textarea'))field.value=field.defaultValue;
     root.hidden=true;
     video.removeAttribute('src');
     video.load();

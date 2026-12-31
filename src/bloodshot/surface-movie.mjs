@@ -1,7 +1,10 @@
+import {printChoice} from './surface-choice.mjs';
+
 // Keep both the private texture and rendered movie on the creator's device.
 export function surfaceMovie(get){
   const dialog=get('film'),status=get('progress-note'),bar=get('progress');
   const link=get('download'),result=get('result'),close=get('close');
+  const choice=printChoice(get);
   let worker,timer,url;
 
   function stop(){
@@ -13,6 +16,7 @@ export function surfaceMovie(get){
   }
   function reset(){
     stop();
+    choice.reset();
     if(dialog.open)dialog.close();
     result.pause();result.removeAttribute('src');result.load();
     link.removeAttribute('href');
@@ -59,13 +63,17 @@ export function surfaceMovie(get){
           return;
         }
         stop();
-        url=URL.createObjectURL(new Blob([data.buffer],{type:'video/mp4'}));
+        const file=new Blob([data.buffer],{type:'video/mp4'});
+        url=URL.createObjectURL(file);
+        choice.start({format:'gamebrain-printed-v1',first,fps,width:mesh.width,height:mesh.height,
+          sound:data.sound,hits:data.hits},file,url);
         result.src=link.href=url;
         link.download='printed-f'+first+'-f'+(first+total-1)+'.mp4';
         link.textContent='Download MP4 · '+(data.buffer.byteLength/1048576).toFixed(2)+' MiB';
         result.hidden=link.hidden=false;
         status.textContent=mesh.width+' × '+mesh.height+' · '+fps+' fps · '+
-          (data.sound?'With sound':'Silent')+' · '+data.printed+' of '+total+' frames printed.';
+          (data.sound?'With sound':'Silent')+' · '+data.printed+' of '+total+' frames printed.'+
+          (get('choice').hidden?' Raise the opacity to make this print playable.':'');
         link.focus({preventScroll:true});
       };
       job.postMessage({clip,mesh,texture,options,fps});

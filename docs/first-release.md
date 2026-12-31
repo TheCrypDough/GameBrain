@@ -2670,6 +2670,10 @@ Pick a frame where the fabric, sign or wall is clear. Select a patch with visibl
 
 Choose **Make printed MP4** for a finished shot. Preview it and select **Download MP4** before closing. The browser prints each decoded frame with the chosen design, placement and surface lighting. The preview grid and Original switch stay out of the movie. The export retains the excerpt’s audio, if present. The panel reports how many frames received ink. Check any gaps before using it in a cut.
 
+To let a player act on the print, choose **Make the print playable** in the finished shot. Write a question, an action label and two different outcomes. **Try both choices** lets you tap the moving design or use its button. Transparent holes and missing frames give no target. A pixel needs at least 4% effective opacity. Letting the film end and choosing **Let it pass** lead to the same outcome.
+
+Choose **Prepare offline movie → Download playable HTML**. The file includes the printed MP4, any retained sound, touch areas and your words. It omits the clean excerpt, source PNG, filenames and project paths. Check the wording and media before sharing. To edit the words again, return to the question before leaving this shot.
+
 This render runs on your device and needs WebCodecs with H.264 encoding on localhost or HTTPS. The output limit is 64 MiB. You can cancel the render and adjust the same print.
 
 **Save frame PNG** captures the current picture without the grid. Under **Take the track to Bloodshot**, keep the clean MP4 excerpt together with its [surface JSON](https://github.com/anomalyco/bloodshot/blob/v0.1.1/docs/cloth.md). The track starts at excerpt frame zero. Neither file includes your artwork.

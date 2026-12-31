@@ -33,6 +33,7 @@ async function write(input,{mesh,texture,options,fps}){
   target.onwrite=(_,end)=>need(end<=limit,'The movie grew past 64 MiB. Use a shorter shot.');
   const canvas=new OffscreenCanvas(width,height);
   const ctx=canvas.getContext('2d',{willReadFrequently:true,alpha:false});
+  const hits=Array(frames.length).fill(null);
   let count=0,printed=0;
   // The excerpt already contains the chosen AAC sound, if any. Allow
   // packet copy so a browser without an AAC encoder can keep that sound.
@@ -44,7 +45,7 @@ async function write(input,{mesh,texture,options,fps}){
         need(count<frames.length&&Math.abs(sample.timestamp*fps-count)<.05,
           'The picture no longer matches this track. Try a new selection.');
         sample.draw(ctx,0,0,width,height);
-        if(paintPrint(ctx,frames[count].vertices,texture,options))printed++;
+        if(paintPrint(ctx,frames[count].vertices,texture,options,hit=>{hits[count]=hit;}))printed++;
         count++;
         if(count===1||count%4===0||count===frames.length)postMessage({count});
         return canvas;
@@ -57,7 +58,7 @@ async function write(input,{mesh,texture,options,fps}){
   const buffer=target.buffer;
   need(count===frames.length&&buffer?.byteLength&&buffer.byteLength<=limit,'The movie is incomplete. Try a shorter section.');
   await verify(buffer,width,height,fps,count,audio?await audio.computeDuration():null);
-  postMessage({buffer,sound:!!audio,count,printed},[buffer]);
+  postMessage({buffer,sound:!!audio,count,printed,hits},[buffer]);
 }
 
 self.onmessage=async({data})=>{
