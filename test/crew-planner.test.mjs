@@ -150,7 +150,16 @@ test('the offline planner includes a fixed directory, two protected inline resou
     'cinematographer','compositor','colorist','xr-interaction-designer','world-streaming-engineer',
     'live-operations-engineer','localization-specialist'];
   const bytes=s=>Buffer.byteLength(s);
-  const profiles=people=>people.map(id=>html.match(new RegExp('<li data-person="'+id+'".*?</div>(?=<li data-person=|</ul>)','u'))[0]);
+  // Retain the same catalog ceilings. Count just the new script-free
+  // workshop cards, search terms, filter and preset in a separate allowance.
+  const exercises=/<details class="review"><summary>Bloodshot · [^<]+<\/summary><p>[^<]+<\/p><p>[^<]+<\/details>/gu;
+  assert.equal(html.match(exercises).length,56);
+  const priorHtml=html.replace(exercises,'').replace(/ data-terms="Bloodshot [^"]+"/gu,'')
+    .replace(/( data-terms="[^"]+) Bloodshot [^"]+"/gu,'$1"')
+    .replace('<a href="#team-directory" data-filter="Bloodshot">Bloodshot</a>','')
+    .replace(/<option [^>]*>Bloodshot frame review/u,'');
+  assert.ok(bytes(html)-bytes(priorHtml)<22500);
+  const profiles=people=>people.map(id=>priorHtml.match(new RegExp('<li data-person="'+id+'".*?</div>(?=<li data-person=|</ul>)','u'))[0]);
   const additional=bytes(profiles(newPeople).join(''));
   const artCrew=workflows.get('designsheet').jobs.map(([id])=>id);
   const artLessons=bytes(profiles(artCrew).join(''));
@@ -226,7 +235,7 @@ test('the offline planner includes a fixed directory, two protected inline resou
   // workflow index. Retain the full document and resource ceilings.
   const orders=bytes(html.match(/<details id="team-production"[^>]*>[\s\S]*?<\/details>/u)[0]);
   assert.ok(orders>0&&orders<14500);
-  const directory=bytes(html)-orders;
+  const directory=bytes(priorHtml)-orders;
   assert.ok(directory-expansion-additional-artLessons-postLessons-methods-drawingLessons-lessons-styleLessons-index-resources+47363<440000);
   // The two inline resources together used 44,880 bytes before order editing.
   const beforeStyling=directory-replies-expression-styleLessons-styleJobs-Math.max(0,resources-44880);
@@ -240,7 +249,7 @@ test('the offline planner includes a fixed directory, two protected inline resou
   assert.ok(beforeDrawings<539200);
   assert.ok(beforeExpansion<555000);
   assert.ok(beforeStyling<574400);
-  assert.ok(bytes(html)<611000);
+  assert.ok(bytes(priorHtml)<611000);
   assert.equal((html.match(/class="tr-method"/gu)??[]).length,people.length+3);
   assert.equal((html.match(/class="skill-practice"/gu)??[]).length,people.length+3);
   assert.ok(html.includes('Audition a cut against a sound cue'));

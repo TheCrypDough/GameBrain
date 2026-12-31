@@ -1,3 +1,4 @@
+import {studyOffer} from './bloodshot/experiments.mjs';
 import { options } from './skill-choices.mjs';
 import { roleSkill } from './role-skills.mjs';
 import { assignmentAdvice, matchesFirstCheck, matchesRelatedCheck } from './skill-first-check-topics.mjs';
@@ -54,6 +55,8 @@ function formatRequest(roleId,question) {
 }
 
 export function firstCheck(roleId,question,{limit,brief,guides,decisions,history}={}) {
+  const study=studyOffer(roleId,question,{limit,brief,guides,decisions,history});
+  if(study)return study;
   if(limit || brief || guides?.length || decisions?.length || history?.length ||
     question.length<52 || question.length>430 || custom.test(formatRequest(roleId,question)) ||
     assignmentAdvice(roleId,question))return;

@@ -29,6 +29,7 @@ import { cutExercise } from './story-lab/cut-review.mjs';
 import { transitionCheck } from './story-lab/transition-checks.mjs';
 import { readerCheck } from './story-lab/reader-checks.mjs';
 import { sourceReview } from './skill-sources.mjs';
+import {isEditStudy} from './bloodshot/craft.mjs';
 import { skillCalculation } from './skill-calculation.mjs';
 import { councilSkillIds, reviewSkillAdvice, skillAdvice } from './role-skills.mjs';
 import { sceneAssignment } from './scene-assignment.mjs';
@@ -349,7 +350,9 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const shortLimit = consultation?.maxWords;
     const context={limit:shortLimit,guides,decisions:input.projectDecisions,brief:consultation?.brief,
       history:input.context.specialistHistory};
-    if (method && consultation && !shortLimit && !board && !context.brief && !guides.length &&
+    // A reported cut range should not turn an explicit craft study into a cue calculation.
+    const study=method&&consultation&&!board&&isEditStudy(role.id,input.context.instructions);
+    if (method && consultation && !study && !shortLimit && !board && !context.brief && !guides.length &&
         !context.history?.length && !context.decisions?.length) {
       const cut = frameRequest(role.id, input.context.instructions);
       if (cut) return { status:'completed', answer:cut.answer, data:{ skillInputs:cut.values } };
@@ -730,7 +733,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const planningFromReply = canvasPlan && assignments && (!comparison || review?.compareAction);
     if (planningFromReply) request.messages[0].content += comparison?.cueGuidance ??
       ' Treat an excerpt as partial advice. Never fill in its missing ending. Write one complete sentence under 24 words each for rationale, goal, tradeoff and task instructions.';
-    const calculation = method && consultation && !shortLimit && !board &&
+    const calculation = method && consultation && !study && !shortLimit && !board &&
       (motifRequest(role.id,consultationContext.question,context) ??
         replayAdvice(role.id, consultationContext.question, {guides,decisions}) ??
         skillCalculation(role.id, consultationContext.question));

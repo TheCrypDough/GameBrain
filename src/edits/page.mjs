@@ -1,3 +1,4 @@
+import {studyPicker} from '../bloodshot/craft-page.mjs';
 import {previewPanel} from '../bloodshot/preview-panel.mjs';
 import { rates,formats,modes,captionRows,changedRanges,suggestWindows } from './timeline.mjs';
 import {looks,corners,entries,labelWindows} from './labels.mjs';
@@ -35,7 +36,7 @@ function preference(view,base,e) {
   </div>`;
 }
 
-function recordingExport(s,path,count,preview){
+function recordingExport(s,path,count,preview,base,e){
   const routed=!!s.edit.plan.micChannel;
   const {fps}=s.edit.plan;
   return `<details data-ed-bloodshot><summary>Edit this recording in Bloodshot</summary>
@@ -51,7 +52,8 @@ function recordingExport(s,path,count,preview){
       ${captionRows(s.edit).length?'<label><input type="checkbox" name="captions" value="include"> Include spoken captions as SRT and WebVTT</label>':''}
       <p>Keep this ZIP private. It contains complete source files, including unused takes, muted audio and metadata.</p>
       <button class="quiet">Download Bloodshot ZIP</button>
-    </form>${preview?previewPanel(s.edit.length,fps):''}</details>`;
+    </form>${preview?previewPanel(s.edit.length,fps):''}
+    ${studyPicker(base,e,true)}</details>`;
 }
 
 function printReview(view,base,e) {
@@ -111,7 +113,7 @@ function printReview(view,base,e) {
         'Film cuts start with the rendered picture and mix. Check the caption language before release.'}</p>
         <small>Private ZIP includes full original recordings, credits, all transcript text including discarded lines, edit decisions, captions when available and an XML assembly.
           Check levels, framing and relinking in your editor.</small>
-        ${recordingExport(s,path,count,view.canPreview)}`}
+        ${recordingExport(s,path,count,view.canPreview,'/studio/projects/'+view.project.id,e)}`}
   </section>`;
 }
 

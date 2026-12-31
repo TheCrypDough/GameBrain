@@ -1,3 +1,4 @@
+import {openStudy} from './bloodshot/study.mjs';
 import { frameStrip } from './skill-frame-strip.mjs';
 import { checkSheet, measureSkill } from './skill-checks.mjs';
 
@@ -111,7 +112,8 @@ if (sheet) {
 // A practice case becomes a question only at the creator's request. A draft,
 // restored form or storyboard selection belongs to them and is never replaced.
 const message = document.querySelector('.conversation-composer textarea[name="message"]');
-for (const practice of document.querySelectorAll('#practice-draft, #related-draft')) {
+openStudy(document.querySelector('[data-study]'));
+for (const practice of document.querySelectorAll('#practice-draft, #related-draft, #study-draft')) {
   if (!message) continue;
   practice.hidden = false;
   const panels = message.form.querySelector('[name="panel"]');
@@ -135,7 +137,9 @@ for (const practice of document.querySelectorAll('#practice-draft, #related-draf
       ? practice.closest('.skill-practice').querySelector('p').textContent +
         '\n\nWhat would you try first, and how could I tell if it worked?'
       : practice.querySelector('p').textContent;
-    message.value = 'Practice only. ' + setup;
+    message.value = practice.id==='study-draft'
+      ? practice.closest('[data-study]').querySelector('[data-study-question]').textContent
+      : 'Practice only. ' + setup;
     message.dispatchEvent(new Event('input', { bubbles: true }));
     focus(message);
   });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash,randomUUID as uuid} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
+import {specialistConsultant} from '../src/specialist-roster.mjs';
 import {previewHost} from '../src/bloodshot/host.mjs';
 import {createBloodshotPreview,previewFrames} from '../src/bloodshot/preview.mjs';
 import {openZip,previewSettings} from './fixtures/bloodshot.mjs';
@@ -163,7 +164,8 @@ test('native Bloodshot validates, scrubs and renders a relocated A/B/A export wi
 
 test('inspect a source and export the matching clock and chosen tracks on a phone',
   {skip:!ff||!chrome,timeout:40000},async t=>{
-    const {origin,path,route,accessKey}=await cut(t);
+    const {origin,path,route,accessKey,store,p,dir}=await cut(t);
+    store.missions.saveScope(p,{workspace:dir,mode:'mission',agentIds:[specialistConsultant.id],actions:['plan']});
     const app=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
     t.after(()=>app.close());
     const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
@@ -186,6 +188,33 @@ test('inspect a source and export the matching clock and chosen tracks on a phon
     await ui('next').tap();
     assert.match(await ui('clock').textContent(),/f121 · Source f49/);
     assert.ok(Math.abs(await ui('screen').evaluate(v=>v.currentTime)-49/24)<0.003);
+    await page.locator('[data-study-picker] summary').tap();
+    const study=page.locator('[data-study-link]');
+    await page.locator('[data-study-options]').selectOption('sound-effects-designer');
+    await page.locator('[data-study-position]').filter({hasText:'frame 121'}).waitFor();
+    await ui('frame').evaluate(el=>{el.value=127;el.dispatchEvent(new Event('input'));});
+    assert.match(await study.getAttribute('href'),/#bloodshot-c-24-3-120-155-121-49$/);
+    await page.locator('[data-study-take]').tap();
+    const url=await study.getAttribute('href');
+    assert.equal(url,'/studio/projects/'+p+'/team/sound-effects-designer#bloodshot-c-24-3-120-155-127-55');
+    assert.ok(await fits());
+    const [tab]=await Promise.all([page.waitForEvent('popup'),study.tap()]);
+    tab.setDefaultTimeout(7800);
+    await tab.locator('[data-study][open]').waitFor();
+    const draft=tab.locator('#ask-specialist textarea');
+    const prepare=tab.locator('#study-draft button');
+    assert.equal(await draft.inputValue(),'');
+    assert.match(await tab.locator('[data-study-next]').getAttribute('href'),/audio-mixer#bloodshot-c-24-3-120-155-127-55$/);
+    assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await draft.fill('Keep my unfinished question.');
+    await prepare.tap();
+    assert.equal(await draft.inputValue(),'Keep my unfinished question.');
+    await draft.fill('');
+    await prepare.tap();
+    assert.match(await draft.inputValue(),/^Video edit study\. At 24 fps, shot 3 spans cut frames 120–155\. I’m checking cut frame 127 \(source frame 55 on the same clock\)\. How can I align a hit/);
+    assert.equal(store.missions.consultations.thread(p,'sound-effects-designer',1).messages.length,0);
+    assert.ok(await tab.getByRole('button',{name:'Draft question for approval'}).isVisible());
+    await tab.close();
     await ui('play').tap();
     await page.waitForFunction(()=>document.querySelector('[data-bs-frame]').value==='155'&&document.querySelector('[data-bs-screen]').paused);
     await ui('shot').nth(1).tap();

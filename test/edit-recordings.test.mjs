@@ -1679,8 +1679,13 @@ test('a private Bloodshot recording keeps a camera switch, detached speech, mute
       await ui.goto(ctx.origin+path+'#print');
       await by('[data-ed-bloodshot] > summary').tap();
       await fit();
+      await by('[data-study-picker] summary').tap();
+      await by('[data-study-link][href]').waitFor();
+      await by('[data-study-options]').selectOption('audio-mixer');
+      assert.match(await by('[data-study-link]').getAttribute('href'),/\/team\/audio-mixer#bloodshot-r-24-0-66$/);
+      await fit();
       await by('[data-ed-bloodshot] [name=captions]').check();
-      const [download]=await Promise.all([ui.waitForEvent('download'),by('[data-ed-bloodshot] button').tap()]);
+      const [download]=await Promise.all([ui.waitForEvent('download'),by('[data-ed-bloodshot] form button').tap()]);
       assert.match(download.suggestedFilename(),/recording-v1-bloodshot\.zip/);
       assert.equal(await download.failure(),null);
       assert.deepEqual(errors,[]);

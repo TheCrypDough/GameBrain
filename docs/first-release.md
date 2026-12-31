@@ -2479,6 +2479,14 @@ To review another picture, replace `f0` with a frame from `Read me.md`. Compare 
 
 [Verification](../test/bloodshot.test.mjs) includes duplicate sources, frame 127 on the second use, overlapping sound, privacy and a changed source during preparation. With `GAMEBRAIN_TEST_FFMPEG=1` and `GAMEBRAIN_TEST_BLOODSHOT` pointing to a configured executable, the native case validates, inspects and renders a relocated export, then checks the decoded movie. It uses synthetic media. The original cut and approvals stay unchanged.
 
+##### Ask about this frame
+
+On **Edit in Bloodshot**, select a shot and stop on a frame. In a rendered recording, pause the current saved movie and open **Edit this recording in Bloodshot**. Choose **Ask about this frame**. Pick a question such as **Line up an impact** or **Hand back control**. The timing stays fixed while you explore other frames. **Use current frame** updates it.
+
+Open the specialist in a new tab. Try the check yourself or choose **Prepare question**, add what you observed and review the message. A film brings the shot number, cut range, rate and source position on the export clock. A recording brings the saved edit rate, length and playhead. These are zero-based observations. In a first question with the exact exercise and no other project instructions, the specialist chooses which of two checks to try first. Studio calculates the frame facts. Add an observation or ask a follow-up for an open answer. The link carries no media, notes, asset names or approvals. The specialist works from text. Sending still uses your normal conversation context, guides, provider and mission settings. Follow the link to another specialist to carry the timing alone.
+
+Find **Bloodshot** in **Studio team** or the offline planner for 56 role-specific exercises. Pick **Bloodshot frame review** for a crew. In a project, start an individual question with **Video edit study.** to use that specialist’s method. Your installed skills stay in place. The exercises are original GameBrain coaching informed by the [Bloodshot reference shelf](https://github.com/anomalyco/bloodshot/tree/ff7732d4d40683674059ffa9d87e336167136947/skills/bloodshot/references). The specialist page links to the relevant reading. Advanced rendering and simulation examples can require the upstream source tools. Only local guidance enters the method.
+
 ##### Watch a Bloodshot preview
 
 In **Edit in Bloodshot** on a cut or **Edit this recording in Bloodshot** on a rendered recording, choose the sound you want to hear. Pause near a change, open **Watch a Bloodshot preview**, choose three seconds and select **Center on playhead**. The first frame and the final included frame appear before you start. Use **Render preview** and play the result. Check the voice just before and after the change. **Save preview MP4** saves this range to your device. Changing the range or mix clears the player.

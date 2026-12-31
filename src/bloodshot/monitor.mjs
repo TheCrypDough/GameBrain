@@ -1,3 +1,4 @@
+import {framePicker} from './study.mjs';
 import {watchPreview} from './watch.mjs';
 import {compareCut} from './compare.mjs';
 
@@ -86,4 +87,10 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
 window.addEventListener('pagehide',stop);
 select(0);
 compareCut(desk,buttons,rows,stop);
+framePicker(desk.querySelector('[data-study-picker]'),()=>{
+  stop();
+  const shot=buttons.findIndex(b=>b.getAttribute('aria-pressed')==='true')+1;
+  const frame=Number(seek.value);
+  return ['c',rate,shot,start,end,frame,first+frame-start];
+});
 watchPreview(desk.querySelector('[data-watch]'),{stop,playhead:()=>Number(seek.value)});
