@@ -129,6 +129,18 @@ export const studio={
     'campaign-analyst':['Choose a comparison that can change the launch decision.',
       ['growth-strategist','experiment'],['launch-producer','gate'],['community-lead','loop']]
   },
+  printmark:{
+    'cloth-and-deformation-specialist':['Find a textured patch on the selected panel.',
+      ['fashion-and-costume-designer','mark','motif']],
+    'texture-and-materials-artist':['Keep the design legible across the grain as it folds.',
+      ['fashion-and-costume-designer','motif'],['cloth-and-deformation-specialist','seam','fold']],
+    'vfx-artist':['Look for a drifting edge where the surface changes shape.',
+      ['cloth-and-deformation-specialist','seam','patch'],['texture-and-materials-artist','grain']],
+    'gameplay-designer':['Make the decision available as the mark comes into view.',
+      ['fashion-and-costume-designer','intent'],['vfx-artist','edge','printSize']],
+    'game-writer':['Keep the meaning of the mark and the action button consistent in both outcomes.',
+      ['fashion-and-costume-designer','intent'],['gameplay-designer','action','chance']]
+  },
   capturemove:{
     cinematographer:['Protect the leading limb and the change of pose in one fixed view.',
       ['movement-director','signal','turn']],

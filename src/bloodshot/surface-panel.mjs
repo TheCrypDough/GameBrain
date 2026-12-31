@@ -32,6 +32,7 @@ export function surfacePanel(){
         <p data-su-status role="status"></p>
       </div>
       <div class="su-print">
+        <div data-su-team hidden></div>
         <label>Artwork<select data-su-preset>
           <option value="star">North star</option><option value="swift">Swift</option>
           <option value="tide">Rising tide</option>

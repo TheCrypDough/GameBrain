@@ -114,7 +114,7 @@ export function pitchSuggestion(value,media,key){
   const shot=shotIntent(positivePitch(text));
   const ranked=index.map(row=>{
     if(!key&&row.w.key===shot)return {key:shot,points:34};
-    if(['clue','reframe','capturemove'].includes(row.w.key))return {key:row.w.key,points:0};
+    if(['clue','reframe','capturemove','printmark'].includes(row.w.key))return {key:row.w.key,points:0};
     // Several matching menu items are a stronger clue than a single
     // generic term such as "gameplay" in a request about cloth movement.
     const matched=row.options.length&&!key?menuHints(text,row.options).length:0;

@@ -113,7 +113,7 @@ export function surfaceEditor(parent,back){
     grid.checked=original.checked=false;
     paint();
   }
-  function start(data,fields){
+  function start(data,fields,{copy,settings:proposal,notes}={}){
     if(data.mark!==Number(fields.get('mark')??fields.get('frame'))||data.fps!==Number(fields.get('rate')))throw Error('Reopen the selected frame.');
     reset();
     if(data.method!=='surface'||data.mesh?.frames?.length!==data.frames||
@@ -124,8 +124,20 @@ export function surfaceEditor(parent,back){
     time.max=String(frames-1);
     index=mesh.reference_frame;
     time.value=String(index);
-    art.value='star';texture=ink.preset(art.value);
+    art.value=proposal?.motif??'star';texture=ink.preset(art.value);
+    const team=get('team');
+    team.replaceChildren();team.hidden=!notes;
+    if(notes){
+      const details=notes.cloneNode(true);
+      details.open=false;
+      team.append(details);
+    }
+    if(copy)for(const key of ['prompt','action','found','missed'])get(key).value=copy[key];
     defaults();
+    if(proposal)for(const [key,field] of [['scale','printSize'],['opacity','printAlpha'],['shade','printLight']]){
+      get(key).value=proposal[field];
+      get(key+'-text').textContent=get(key).value+'%';
+    }
     get('still').disabled=get('play').disabled=true;
     get('gap').hidden=!missed.length;
     get('gap').onclick=()=>seek(missed[0].frame);

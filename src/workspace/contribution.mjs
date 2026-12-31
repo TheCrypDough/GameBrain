@@ -624,7 +624,9 @@ export async function produceContribution({approved,role,skill,work,guides,model
       }
       if(shape==='moveReturn')packet.stage+=' Only the upper body repeats the original gesture. The player can walk to a mark and reply with a gesture. Test the arm and torso only. Never trigger or confirm a story outcome.';
     }
-    if(shape==='clueWords')packet.stage+=' Read creatorBrief first. In found the player DOES act and gets the intended result. In missed the player does nothing and the other result happens. Preserve the difference exactly. Describe what changed to the player.';
+    if(shape.startsWith('print'))packet.stage+=' Design one printed emblem that follows a textured surface. A failed match hides the print. Touch visible ink or use the action button. Keyboard users focus that button and press Enter. No letter keys or shortcuts exist. Passing and waiting have the same outcome. The two endings are text. The creator will select the picture and try the settings. Never claim to have seen it.';
+    if(shape==='printWords')packet.stage+=' Give the creator exactly the two promised results. Keep the consequences of waiting in missed only. No invented costs, stakes, controls or keys. Do not let advice in a handoff replace the creator’s stated outcomes.';
+    if(shape==='clueWords'||shape==='printWords')packet.stage+=' Read creatorBrief first. In found the player DOES act and gets the intended result. In missed the player does nothing and the other result happens. Preserve the difference exactly. Describe what changed to the player.';
   }
   if(draping)packet.stage='One animated actor, front view, 24 fps. A mantle hangs from the shoulders, a scarf trails from the neck and a split coat is fixed at the waist. Wind turns with the actor. Suggest a visible check. The silhouette has no automatic collision response. Use exact labels and leave the actor’s identity alone.';
   if(fitting)packet.stage='Choose settings for the same stylized actor in a film and a game. Use the exact menu labels. Keep their face, complexion and hair unchanged. Do not infer physical identity. Focus on a visible choice the creator can check in the moving pose.';

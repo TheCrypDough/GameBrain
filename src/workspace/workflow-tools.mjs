@@ -7,8 +7,8 @@ export function workLinks(view,base,e,attachedOnly=false){
   const {project,capabilities,details:{entry:{plan,id}}}=view;
   const {key,jobs}=plan,single=key==='solo'||key==='edit-round';
   const stage=rehearsal(plan);
-  const tool=destinations(project.media,capabilities.library).find(item=>item.path===workflows.get(key)?.tool);
-  const source=key==='clue'?'/new?from='+id:['reframe','capturemove'].includes(key)?'?from='+id:['finishcel','multiplane','framecamera'].includes(key)?'?notes='+id:['cel','duet','miniature','systems','sprites','scroll','stealth','shooter','life','voxel','quest','npcreply','habitat','flyover','lookdev','designsheet','soundpost','creaturemotion','posecrew','facekey'].includes(key)?'?from='+id:'';
+  const tool=destinations(project.media,capabilities.library,capabilities.bloodshot).find(item=>item.path===workflows.get(key)?.tool);
+  const source=key==='printmark'?'&from='+id:key==='clue'?'/new?from='+id:['reframe','capturemove'].includes(key)?'?from='+id:['finishcel','multiplane','framecamera'].includes(key)?'?notes='+id:['cel','duet','miniature','systems','sprites','scroll','stealth','shooter','life','voxel','quest','npcreply','habitat','flyover','lookdev','designsheet','soundpost','creaturemotion','posecrew','facekey'].includes(key)?'?from='+id:'';
   return `${makeLink(view,base)}
       ${key==='combat'||stage==='creaturemotion'&&!tool?`<a class="ws-run" href="${base}/encounters?from=${id}">Encounter Studio →</a>`:''}
       ${key==='online'?`<a class="ws-run" href="${base}/parties/work/${id}">Set up party play →</a>`:''}

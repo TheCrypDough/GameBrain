@@ -735,6 +735,12 @@ job('grade','Visuals','look','color gradients palette grading look art direction
     ['input-and-readability-specialist','Verify that the contrast protects text and interactive cues.']
   ]);
 
+job('printmark','Film','content/details/new?artwork=1','bloodshot surface tracking pin artwork logo print cloth costume fabric clothing crest moving patch decal emblem interactive',
+  'Pin artwork to moving fabric','technical-art-lead',
+  'Design a mark that moves with a surface and doubles as a player choice.',
+  'Compare the grid to the stitches. Watch the clean shot, then try the action and let it pass.',
+  shotAssignments('printmark'));
+
 job('capturemove','Film','content/motion/perform','bloodshot motion capture mocap performance video pose gesture animation trace full body actor',
   'Capture a performance from video','technical-art-lead',
   'Coach one physical gesture from a private video through a body fit and into a playable scene.',

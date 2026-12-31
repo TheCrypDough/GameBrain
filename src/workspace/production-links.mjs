@@ -25,6 +25,7 @@ function offer(row){
 // earlier decision even when the step directly above it belongs elsewhere.
 // Lists run in priority order. A group name refers to its most recent crew.
 const sources={
+  printmark:'wardrobe drape @fashion-and-costume-designer @film-director',
   capturemove:'acting @rigging-specialist @gameplay-animator',
   reframe:'@film-director cut board',
   clue:'reframe @gameplay-designer narrative',

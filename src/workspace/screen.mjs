@@ -30,6 +30,12 @@ export function shotIntent(brief){
     /\b(?:video|recording|footage|clip)\b/u.test(words)&&
     /\b(?:mocap|motion capture|body tracking|(?:trace|capture|extract|retarget) (?:a |the |my |her |his |their )?(?:body|pose|gesture|movement|motion|wave))\b/u.test(words))return 'capturemove';
   const footage=tool||/\b(?:videos?|films?|filmed|movie|clip|footage|shot|shorts?|reel|teaser)\b/u.test(words);
+  const print=/\b(?:artwork|print|emblem|crest|badge|logo|decal|motif|patch|insignia)\b/u.test(words);
+  const cloth=/\b(?:cloak|jacket|coat|shirt|fabric|cloth|clothing|flag|cape|costume|curtain|scarf|banner|sleeve|uniform|garment|dress|mantle)\b/u.test(words);
+  if(/^(?:pin artwork|playable print|surface tracking)$/u.test(words)||
+    tool&&/\b(?:surface tracking|track (?:a |the )?surface|cloth tracking|pin artwork)\b/u.test(words)||
+    print&&(footage||cloth)&&/\b(?:pin|track|stick|apply|place|printing|tappable|tap|clickable|click|follow|interactive|playable)\b/u.test(words)||
+    cloth&&footage&&/\b(?:surface tracking|pin a design|stamp)\b/u.test(words))return 'printmark';
   if(/\b(?:playable (?:detail|clue)s?|filmed (?:detail|clue)|(?:tap|catch|spot|click) (?:a |the |on the )?(?:moving |hidden )?(?:detail|clue|target)s?)\b/u.test(words)||
     footage&&/\b(?:tappable|clickable|playable choice|interactive (?:video|clip|detail|clue)|(?:video|clip) interactive|tap (?:on )?(?:the |a )?\w+|moving target)\b/u.test(words)||
     tool&&/\b(?:clue|choice|playable|endings?|interactive|tap)\b/u.test(words))return 'clue';
