@@ -31,6 +31,10 @@ def check_stage(path, kind, camera, validators, kit):
             assert UsdPhysics.CollisionAPI(prim).GetCollisionEnabledAttr().Get()
             assert UsdPhysics.MeshCollisionAPI(prim).GetApproximationAttr().Get() == "none"
     cam = UsdGeom.Camera.Get(stage, camera)
+    if kit["light"]["time"] == "measured":
+        stops = math.log2(kit["light"]["exposure"])
+        assert math.isclose(cam.GetExposureAttr().Get(), stops, abs_tol=1e-6)
+        print("Checked measured exposure", stops)
     frames = kit["film"]["frames"] or [kit["film"]["start"]]
     for i, frame in enumerate(frames):
         view = cam.GetCamera(i)

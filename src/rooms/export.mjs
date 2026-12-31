@@ -152,7 +152,7 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
   async function download({store,p,key,response,fields,check,filmPrinter}){
     if(busy)throw new StudioError('One layout is exporting. Wait for it to finish and try again.',409);
     const {quality,time,source,digest,editor}=fields;
-    if(!['blockout','fast','full'].includes(quality)||!['sunset','afternoon','blue'].includes(time)||
+    if(!['blockout','fast','full'].includes(quality)||!['sunset','afternoon','blue','measured'].includes(time)||
       !['kit','blender','linked','page','usd','film'].includes(editor))throw new StudioError('Choose the scene, view and lighting again.');
     if(editor==='film'&&fields.confirm!=='yes')throw new StudioError('Confirm a private render to the Library first.');
     if((editor==='page'||editor==='film'?!['sea','flat'].includes(fields.coast):fields.coast!==undefined)||
@@ -166,6 +166,7 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
       return saved;
     }
     const saved=current(),plan=exportPlan(saved.plan);
+    if(time==='measured'&&!plan.daylight)throw new StudioError('Measure and save a sky on this layout first.',409);
     if(!plan.walls.length&&!plan.floors.length&&!plan.props.length)
       throw new StudioError('Add a wall, floor or furnishing first.');
     const sourceData=capture(places,p,key,saved.plan,fields);

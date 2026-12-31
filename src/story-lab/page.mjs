@@ -415,10 +415,10 @@ function setControls(view,e){
     <p>The camera starts at mark 1. Give the player control where the choice becomes clear. Each action takes a different route through the room.</p>
     <form class="sl-set" action="${url}" method="post" data-stage-form>
       <input type="hidden" name="id" value="${next}">
-      <label>Location<select name="source">${locations.map(row=>`<option data-marks="${row.marks}" value="${row.id}"${location?.source===row.id?' selected':''}>${e(row.name)}${row.revision?' · v'+row.revision:''} · ${row.marks} marks</option>`).join('')}</select></label>
+      <label>Location<select name="source">${locations.map(row=>`<option data-marks="${row.marks}"${row.measured?' data-sky':''} value="${row.id}"${location?.source===row.id?' selected':''}>${e(row.name)}${row.revision?' · v'+row.revision:''} · ${row.marks} marks</option>`).join('')}</select></label>
       <div class="sl-set-grid">
         ${mark('control','Hand over control',2,3)}
-        <label>Light<select name="light">${options({afternoon:'Afternoon',sunset:'Sunset',blue:'Blue hour'},set?.light??'sunset',e)}</select></label>
+        <label>Light<select name="light">${options({afternoon:'Afternoon',sunset:'Sunset',blue:'Blue hour',...(locations.some(row=>row.measured)&&{measured:'Measured sky'})},set?.light??'sunset',e)}</select></label>
         ${mark('left','A · '+t.scene.left,1,4)}
         ${mark('right','B · '+t.scene.right,1,2)}
       </div>

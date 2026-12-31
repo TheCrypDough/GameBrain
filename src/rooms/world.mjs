@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.js';
 import { degree,range,bearing } from './geometry.mjs';
+import { roomLight } from './daylight.mjs';
 import { finishes,tile,profiles } from './surface.mjs';
 import { meshes } from './mesh.mjs';
 
@@ -111,17 +112,18 @@ function roomBounds(plan){
 }
 function lighting(scene,plan,bounds,profile,quality){
   const b=bounds,distance=Math.max(12,Math.hypot(b.maxE-b.minE,b.maxN-b.minN)*.72);
-  scene.add(new T.HemisphereLight(profile.air,profile.bounce,profile===profiles.blue?.73:1.67));
+  scene.add(new T.HemisphereLight(profile.air,profile.bounce,profile.ambient??(profile===profiles.blue?.73:1.67)));
   const sun=new T.DirectionalLight(profile.sky,profile.intensity);
   const target=sun.target;
   target.position.set(b.east,1.3,-b.north);
   sun.position.set(...profile.sun).normalize().multiplyScalar(distance*2).add(target.position);
-  sun.castShadow=true;
+  sun.castShadow=profile.intensity>0;
+  if(Math.abs(profile.sun[1])>.9999&&profile.diameter!==undefined)sun.shadow.camera.up.set(0,0,-1);
   const size=quality==='full'?2048:1024;
   sun.shadow.mapSize.set(size,size);
   Object.assign(sun.shadow.camera,{near:.3,far:distance*4,left:-distance,right:distance,top:distance,bottom:-distance});
   sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.normalBias=.011;sun.shadow.bias=-.000075;sun.shadow.radius=2;
+  sun.shadow.normalBias=.011;sun.shadow.bias=-.000075;sun.shadow.radius=profile.diameter===undefined?2:Math.max(1,Math.min(5,profile.diameter*3));
   scene.add(target,sun);
   if(quality!=='blockout'){
     const hits=plan.props.filter(v=>v.kind==='lamp'||v.kind==='model');
@@ -194,7 +196,7 @@ function surveyCards(scene,cards){
 export function world(canvas,plan,{cards=[],quality='full',time='afternoon',coast=false,highlight=null,action=null}={}){
   const renderer=new T.WebGLRenderer({canvas,antialias:quality==='full',preserveDrawingBuffer:true,alpha:false});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(62,1,.04,2100);
-  const profile=profiles[time]||profiles.afternoon;
+  const profile=roomLight(plan,time,profiles);
   const bounds=roomBounds(plan);
   bounds.maxN=Math.max(bounds.maxN,...plan.stops.map(v=>v.north));
   const maps=new Map();

@@ -5,6 +5,7 @@ import {inspectMedia} from '../inspect-media.mjs';
 import {regularFile} from '../studio-files.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {createBloodshotPreview,runPreviewCommand} from './preview.mjs';
+import {daylightJob} from './daylight-job.mjs';
 import {previewHost} from './host.mjs';
 import {savedTake} from './take-route.mjs';
 import {reframe} from './reframe-render.mjs';
@@ -165,5 +166,6 @@ export function motionTools(options){
       if(dir)await rm(dir,{recursive:true,force:true,maxRetries:3});
     }
   }
-  return {bloodshotPreview:preview&&exclusive(preview),playableClip:exclusive(prepare)};
+  return {bloodshotPreview:preview&&exclusive(preview),playableClip:exclusive(prepare),
+    daylightMeter:host&&exclusive(daylightJob(host,options))};
 }

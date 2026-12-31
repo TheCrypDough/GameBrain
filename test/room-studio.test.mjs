@@ -768,7 +768,7 @@ test('preview two private layouts on a phone, correct an invalid side, walk and 
     assert.deepEqual(faults,[]);
   });
 
-test('render a private location movie, review an exact frame and take control from a prior layout on a phone',
+for(const light of ['sunset','measured'])test('render a private location movie in '+light+' light, review an exact frame and take control from a prior layout on a phone',
   {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:150000},async t=>{
     const {p,base,path,origin,page,store,q,fit,faults,request,send,cookie,home,dir,stop}=await browser(t,true,true);
     const rooms=store.library.places.rooms,url=base+'/design/layout';
@@ -776,8 +776,10 @@ test('render a private location movie, review an exact frame and take control fr
     study.name='Hidden address';study.source='Confidential direction';
     study.stops=study.stops.slice(0,2);
     study.stops[0].seconds=.75;
+    if(light==='measured')study.daylight={sun:{toward:[0,.6,-.8],beam:[5,5,5],radius_deg:.3},
+      fill:[1,1,1],exposure:Math.PI/4,turn:45,stops:-.25};
     const first=rooms.save(p,'design','',JSON.stringify(study));
-    const fields={source:first.id,digest:first.sha256,scan:'omit',editor:'film',sound:'steps',coast:'sea',time:'sunset',quality:'fast'};
+    const fields={source:first.id,digest:first.sha256,scan:'omit',editor:'film',sound:'steps',coast:'sea',time:light,quality:'fast'};
     const render=opts=>request(url+'/kit',{...fields,...opts});
     assert.equal((await render({})).status,400);
     assert.equal((await render({confirm:'yes',sound:'noise'})).status,400);
@@ -785,7 +787,7 @@ test('render a private location movie, review an exact frame and take control fr
     assert.equal(store.roomMovies.list(p,'design').length,0);
     await page.goto(origin+url);
     await q('mode="film"').tap();
-    await q('sun').selectOption('sunset');
+    await q('sun').selectOption(light);
     await q('quality').selectOption('fast');
     await q('coast').selectOption('sea');
     await q('print-film').tap();
@@ -805,7 +807,7 @@ test('render a private location movie, review an exact frame and take control fr
     const movie=store.roomMovies.open(p,item.id,'design');
     assert.equal(movie.source,first.id);assert.equal(movie.report.frames,18);
     assert.equal(movie.report.branch,'walk');assert.equal(movie.style.sound,'steps');
-    assert.equal(movie.style.time,'sunset');assert.equal(movie.style.coast,true);
+    assert.equal(movie.style.time,light);assert.equal(movie.style.coast,true);
     assert.equal((await request(url+'/film/'+first.id+'/progress')).status,200);
     const endpoint=url+'/film/'+item.id,ask=endpoint+'/ask';
     const other=project(store,'game');
@@ -873,7 +875,7 @@ test('render a private location movie, review an exact frame and take control fr
     await page.waitForFunction(()=>document.querySelector('[data-message]').textContent.includes('older draft'));
     assert.equal(await q('seek').inputValue(),'1');
     assert.equal(await q('quality').inputValue(),'fast');
-    assert.equal(await q('sun').inputValue(),'sunset');
+    assert.equal(await q('sun').inputValue(),light);
     await q('take').tap();assert.match(await q('message').innerText(),/Walking from frame 2/);
     await q('to-frame').tap();assert.match(await q('screen-note').innerText(),/Save your changes/);
     await q('undo').tap();

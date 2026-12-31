@@ -559,7 +559,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'steam-review/client.mjs','steam-review/files.mjs','steam-review/form.mjs',
   ...['client','draft','frame','photo','plate','plot','passage','retakes','angle-client','span','span-client','target-client','entry-client','object-client','cards','print'].map(file=>'survey/'+file+'.mjs'),
   ...['client','compare','difference','inspection','upload','guide','practice'].map(file=>'reconstruction/'+file+'.mjs'),
-  ...['client','plan','practice','geometry','navigation','map','controls','world','surface','furnish','shell','mesh','correction','compare-client','closeup','kit-client','prop-client','prop-file','shot-edit','film-client','mark','mark-client','ink','join','join-map','join-client'].map(file=>'rooms/'+file+'.mjs'),
+  ...['client','plan','practice','daylight','sky-client','geometry','navigation','map','controls','world','surface','furnish','shell','mesh','correction','compare-client','closeup','kit-client','prop-client','prop-file','shot-edit','film-client','mark','mark-client','ink','join','join-map','join-client'].map(file=>'rooms/'+file+'.mjs'),
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
   'story-lab/place-client.mjs','story-lab/place-rules.mjs',
   'story-lab/paths-client.mjs','story-lab/path-player.mjs','story-lab/transition-client.mjs',
@@ -1288,7 +1288,7 @@ function canConveneDesktopStartup(runner, scope) {
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot, blenderSequence,
   githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, controlRequest, deliveryRequest, issueRequest, polyHaven = createPolyHaven(), placeSearch = createPlaceSearch(),
-  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor, bloodshotPreview, playableClip, sheetWorker, filmPrinter, trailerPrinter, photoWorker, reconstructionWorker, tour = false,
+  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor, bloodshotPreview, daylightMeter, playableClip, sheetWorker, filmPrinter, trailerPrinter, photoWorker, reconstructionWorker, tour = false,
   layoutExporter = libraryFiles && createLayoutExporter({libraryFiles}),
   performanceExporter,landscapeExporter,
   streetExporter = libraryFiles && createStreetExporter({libraryFiles}) }) {
@@ -2390,7 +2390,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(roomMatch){
           back='/studio/projects/'+roomMatch[1]+'/places';
           const serve=blockMatch?serveBlocks:serveRoom;
-          return await serve(roomMatch,{store,request,response,formData,page,query:url.searchParams,redirect,layoutExporter,filmPrinter,libraryFiles,render:roomPage,renderComparison:roomComparisonPage,check(){
+          return await serve(roomMatch,{store,daylightMeter,request,response,formData,page,query:url.searchParams,redirect,layoutExporter,filmPrinter,libraryFiles,render:roomPage,renderComparison:roomComparisonPage,check(){
             if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
           }});
         }

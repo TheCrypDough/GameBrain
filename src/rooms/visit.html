@@ -27,6 +27,9 @@
           <option value="photo">Photo model</option><option value="room">Set</option>
           <option value="lite">Light</option><option value="plan">Plan</option>
         </select>
+        <button id="sky" hidden aria-pressed="false" aria-label="Use measured lighting" title="Use measured lighting">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>
+        </button>
         <button id="sound" aria-pressed="false" aria-label="Film music" title="Film music">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/>
             <path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg>
@@ -66,6 +69,7 @@
     <dialog id="notes" aria-labelledby="about">
       <div class="row"><h2 id="about">Explore the set</h2><button id="close">Close</button></div>
       <p id="directions"></p>
+      <p id="compare-light" hidden>On the 3D set, choose Hold still and tap the sun. Slide the divider to compare the saved sky with a studio light. Release the still to continue walking or playing.</p>
       <section id="smoother" hidden>
         <h3>Smoother playback</h3>
         <p>If motion skips, prepare the frames in this tab. This can take a few minutes. Pause or walk for full detail. Resizing the view clears the preview.</p>

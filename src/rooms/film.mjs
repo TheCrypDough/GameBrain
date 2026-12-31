@@ -13,7 +13,7 @@ const authorised=new WeakMap();
 
 export function exposure(settings,{scan,credit},sound,plan){
   const {quality,time,coast}=settings;
-  if(!['full','fast','blockout'].includes(quality)||!['afternoon','sunset','blue'].includes(time)||
+  if(!['full','fast','blockout'].includes(quality)||!['afternoon','sunset','blue'].includes(time)&&!(time==='measured'&&plan.daylight)||
       typeof coast!=='boolean'||!['silent','score','steps'].includes(sound))throw new StudioError('Choose the picture and soundtrack.');
   if(plan.stops.length<2)throw new StudioError('In Walk, add a camera mark at each end of the move.');
   if(!scan)return {mode:'set',quality,time,coast,sound};

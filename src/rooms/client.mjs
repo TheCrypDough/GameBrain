@@ -1,3 +1,4 @@
+import { lightingDesk } from './sky-client.mjs';
 import { photoStart } from '../survey/entry-client.mjs';
 import { connectSpaces } from './join-client.mjs';
 import { photoCheck } from '../survey/angle-client.mjs';
@@ -17,7 +18,7 @@ import { button,node,numeric,inspector,cameraControls,proposal } from './control
 const root=document.querySelector('[data-rooms]');
 const $=s=>root.querySelector('[data-'+s+']');
 const all=s=>[...root.querySelectorAll('[data-'+s+']')];
-const {pictures,version,history,practice,entries}=JSON.parse($('state').value);
+const {pictures,version,history,practice,entries,skies=null}=JSON.parse($('state').value);
 const path=root.dataset.path;
 const map=mapView($('map')),board=$('world');
 const keys=new Set(),requested=new Map();
@@ -31,6 +32,7 @@ const past=[],future=[];
 const photoLayer=plate($,path,refresh);
 const showMovie=screenings($,path,enterTake,pause);
 const kit=delivery($,path,savePlan,()=>({plan,frames,saved,dirty,saving}),showMovie,v=>replace(v,'Opened an earlier plan. Undo to return to the latest layout.'),propose);
+const syncLight=lightingDesk($,{skies,path,current:()=>plan,change,reset:resetLight});
 const note=s=>{$('message').textContent=s;};
 function clearOverlay(){
   $('overlay').value='';lens=null;requested.delete('overlay');
@@ -172,6 +174,7 @@ function remember(stack){
   stack.push(plan);
 }
 function status(){
+  syncLight();
   dirty=JSON.stringify(plan)!==(saved?JSON.stringify(saved.plan):initial);
   $('revision').textContent=(saved?'v'+saved.revision:'Draft')+(dirty?' · Changed':'');
   $('undo').disabled=!past.length;$('redo').disabled=!future.length;
@@ -224,7 +227,7 @@ function change(fn,msg='',options={}){
   }catch(e){fail(e);return false;}
 }
 function replace(value,msg){
-  return change(next=>{delete next.anchor;Object.assign(next,value);},msg,{reset:true,select:true});
+  return change(next=>{delete next.anchor;delete next.daylight;Object.assign(next,value);},msg,{reset:true,select:true});
 }
 function undo(from,to){
   if(!from.length)return;
@@ -365,7 +368,9 @@ $('take').onclick=()=>{
   actor=mark({...p,seconds:2});switchMode('walk');
   note('Walking from frame '+(frame+1)+'. Your film is unchanged.');
 };
-for(const name of ['quality','sun','coast'])$(name).onchange=()=>{
+for(const name of ['quality','sun','coast'])$(name).onchange=resetLight;
+function resetLight(){
+  syncLight();
   kit();resetWorld();refresh();
 };
 
@@ -384,7 +389,7 @@ async function enterTake(clip,at,active){
   $('backdrop').value=clip.mode==='set'?'room':'photo';
   if(clip.mode==='set'){
     $('quality').value=clip.quality;$('sun').value=clip.time;$('coast').value=clip.coast?'sea':'flat';
-    kit();resetWorld();
+    syncLight();kit();resetWorld();
   }
   frame=at;index=frames[at]?.leg??0;
   switchMode('film');
@@ -692,6 +697,11 @@ window.addEventListener('pagehide',e=>{
 window.addEventListener('pageshow',e=>{if(e.persisted)entrance?.sync();});
 revisions(history);
 const firstShot=practice&&!version&&location.hash==='#tide-room';
+if(location.hash==='#sky'){
+  mode='walk';
+  $('sky-panel').open=true;
+  $('backdrop').value='room';
+}
 if(firstShot){
   mode='film';frame=37;index=frames[frame].leg;
   $('sun').value='sunset';
