@@ -21,6 +21,7 @@ import {variantExercise} from './production/choice-exercise.mjs';
 import {pitchExercise} from './production/audience-choices.mjs';
 import {improvementExercise} from './production/exercise.mjs';
 import {actingExercise} from './figure/stage-acting-exercise.mjs';
+import {frameExercise} from './bloodshot/framing-review.mjs';
 import {detailExercise} from './bloodshot/detail-review.mjs';
 import {joinExercise} from './joins/exercise.mjs';
 import {challengeExercise} from './manuscript/challenge-exercise.mjs';
@@ -392,6 +393,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
           ?? improvementExercise(input.improvement?.duty,canvasSource.body,input.improvement?.playback)
           ?? actingExercise(role.id,input.actingTrial)
           ?? finishExercise(role.id,input.finishTrial)
+          ?? frameExercise(role.id,input.framingTrial)
           ?? detailExercise(role.id,input.playableDetail)
           ?? joinExercise(role.id,input.joinTiming)
           ?? mixExercise(role.id,input.mixCheck) ?? cutExercise(input) ?? transitionCheck(role.id,input.transition) ?? readerCheck(role.id,input.reading)
@@ -995,6 +997,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         ...(part?.kind==='improve'&&{improvement:part.improvement}),
         ...(part?.kind==='acting'&&{actingTrial:part.direction}),
         ...(part?.kind==='finish'&&{finishTrial:part.differences}),
+        ...(part?.kind==='framing'&&part.framing&&{framingTrial:part.framing}),
         ...(part?.kind==='detail'&&part.playable&&{playableDetail:part.playable}),
         ...(part?.kind==='join'&&part.join&&{joinTiming:part.join}),
         ...(part?.transition && { transition: part.transition }),

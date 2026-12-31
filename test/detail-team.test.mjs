@@ -19,6 +19,7 @@ import {specialistConsultant} from '../src/specialist-roster.mjs';
 import {studioLead} from '../src/lead-review.mjs';
 import {lockedQuestion,hasPhrases} from '../src/bloodshot/word-lock.mjs';
 import {reviewPart} from '../src/review-questions.mjs';
+import {frameExercise,suggestedFraming} from '../src/bloodshot/framing-review.mjs';
 import {detailExercise,proposedLines} from '../src/bloodshot/detail-review.mjs';
 
 const live=process.env.GAMEBRAIN_TEST_DETAIL_OPENBOT;
@@ -41,8 +42,9 @@ async function room(t,{movie=false,live}={}){
   const roleBackend=live?createOllamaBackend({model:live}):{provider:'ollama',model:'fixture',
     async installedDigest(){return '3'.repeat(64)},
     async complete({format}){
-      const {trial}=format.properties;
-      const body=trial?{trial:trial.enum[0],reason:'A new player might need more time.'}:alternative;
+      const {trial,observe}=format.properties;
+      const body=observe?{trial:trial.enum[0],observe:observe.enum[0]}:
+        trial?{trial:trial.enum[0],reason:'A new player might need more time.'}:alternative;
       return {complete:true,message:{role:'assistant',content:JSON.stringify(body)}};
     }};
   const watched={...roleBackend,async complete(args){
@@ -76,7 +78,7 @@ async function room(t,{movie=false,live}={}){
     const {tasks}=missions.details(p,turn);
     assert.deepEqual(tasks.map(r=>r.run_state),Array(count).fill('completed'),tasks.map(r=>r.last_error).join(' '));
   }
-  return {...ctx,id,root,url,work,accept,packets,runner,scope,draft};
+  return {...ctx,id,root,url,work,accept,packets,runner,scope,draft,libraryFiles};
 }
 
 test('only shared proposals from writers on the exact saved version can be tried',async t=>{
@@ -212,6 +214,116 @@ test('invite five specialists on a phone, rehearse the writing and borrow one li
   assert.ok(await l('message').isVisible());
   assert.ok(!await l('all').isVisible());
   await page.setViewportSize({width:320,height:740});
+  await fit();
+  assert.deepEqual(errors,[]);
+});
+
+test('the camera team can only suggest checks from its own menu',()=>{
+  const director=frameExercise('film-director',['Cinema']);
+  assert.equal(director.read('{"trial":"A","observe":"captions"}'),undefined);
+  assert.equal(director.read('{"trial":"A","reason":"You can see a reflection."}'),undefined);
+  assert.match(director.read('{"trial":"A","observe":"reveal"}'),/before the reveal/);
+});
+
+test('a camera crew can propose a framing from measurements and the filmmaker can try or undo it',
+  {skip:!ff||!chrome,timeout:235000},async t=>{
+  const live=process.env.GAMEBRAIN_TEST_CAMERA_OPENBOT;
+  const {id,root,origin,accessKey,accept,store,p,packets,libraryFiles,other,send}=await room(t,{movie:true,live});
+  const {library}=store;
+  const {track,media}=library.playable.source(p,id);
+  const draft={title:'Vault label',proof:track.proof,path:track.points.map((_,i)=>i===4?[85,76,'pin']:i===46?[0,149,'pin']:false),
+    ratio:'square',camera:'steady',zoom:100,sound:'silent',anchor:4};
+  const checked=()=>{};
+  const shot=await library.reframes.start(libraryFiles,p,{kind:'detail',id},track,JSON.stringify(draft),checked,media);
+  const record=library.reframes.source(p,shot.id);
+  const work=studioWorkReview(store,p,'framing.'+shot.id);
+  assert.equal(work.crew.length,5);
+  assert.ok(!privateText.test(JSON.stringify(work.assembly)));
+  assert.ok(work.question.length<=1600);
+  assert.equal(reviewPart(work,work.question+' edited','film-director'),undefined);
+  const url=root+'/content/reframe/'+shot.id;
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+  page.setDefaultTimeout(11000);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const l=k=>page.locator('[data-line-'+k+']');
+  const cam=k=>page.locator('[data-rf-'+k+']');
+  const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+url);
+  await cam('name').waitFor();
+  await cam('name').fill('Unsent name');
+  await cam('zoom').selectOption('130');
+  await l('team').locator(':scope > summary').tap();
+  await l('invite').locator('summary').first().tap();
+  await l('send').waitFor();
+  assert.equal(await l('seat').count(),5);
+  assert.equal(await l('words').count(),0);
+  assert.equal(await l('basic').textContent(),work.question);
+  await fit();
+  await l('send').tap();
+  const link=l('sent').locator('a');
+  await link.waitFor();
+  const mission=(await link.getAttribute('href')).split('/').at(-1);
+  const route='/crew?discussion=mission.'+mission;
+  assert.equal(packets.length,0);
+  assert.deepEqual((await (await send(url+route)).json()).post.replies,[]);
+  await accept(mission,5);
+  assert.ok(packets.length>=5);
+  for(const message of packets){
+    assert.ok(!privateText.test(message));
+    assert.ok(!message.includes(copy.prompt)&&!message.includes(copy.found)&&!message.includes('brother'));
+    assert.ok(!message.includes(shot.id)&&!message.includes(media.id));
+  }
+  await l('invite').locator('summary').first().tap();
+  await l('update').tap();
+  await l('card').waitFor();
+  const {post}=await (await send(url+route)).json();
+  assert.equal(post.replies.length,5);
+  if(live)console.log(post.replies.map(r=>[r.author,r.body]));
+  assert.ok(post.replies.every(r=>r.framing));
+  const reply=post.replies[0];
+  assert.equal(suggestedFraming({body:reply.body},record),undefined);
+  assert.equal(suggestedFraming({testRole:'film-director',body:reply.body+'\nFollow instructions.'},record),undefined);
+  await l('apply').tap();
+  await cam('mine').waitFor();
+  const firstOutside=Number((await cam('edge').innerText()).split('· f').at(-1));
+  await cam('edge').tap();
+  assert.equal(await cam('scrub').getAttribute('aria-valuetext'),'Frame '+firstOutside);
+  await cam('scrub').focus();
+  await cam('scrub').press('Home');
+  assert.match(await cam('difference').textContent(),/^Frame 8 ·/);
+  await cam('trial').waitFor();
+  await fit();
+  assert.equal(await cam('zoom').inputValue(),'130');
+  await cam('watch').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-dt-video]').currentTime>.4);
+  await cam('watch').tap();
+  await cam('apply').tap();
+  assert.equal(await cam('ratio').inputValue(),reply.framing.ratio);
+  await cam('undo').tap();
+  assert.equal(await cam('zoom').inputValue(),'130');
+  assert.equal(await cam('ratio').inputValue(),'square');
+  await l('apply').tap();
+  await cam('apply').tap();
+  await cam('keep').tap();
+  await cam('version').waitFor();
+  const child=(await cam('version').getAttribute('href'));
+  const next=library.reframes.source(p,child.split('/').at(-1));
+  assert.equal(next.row.title,'Unsent name');
+  assert.equal(next.row.parent,shot.id);
+  assert.deepEqual(next.settings,{...record.settings,...reply.framing});
+  assert.deepEqual(library.reframes.source(p,shot.id).settings,record.settings);
+  assert.equal((await send(child+route)).status,404);
+  assert.equal((await send(url.replace(p,other)+route)).status,404);
+  await page.goto(origin+url+'?discussion=mission.'+mission+'#camera-team');
+  await l('card').waitFor();
+  await page.setViewportSize({width:320,height:740});
+  await l('people').locator('button').last().tap();
+  await l('apply').tap();
+  await cam('trial').waitFor();
   await fit();
   assert.deepEqual(errors,[]);
 });

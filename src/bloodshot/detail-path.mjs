@@ -225,7 +225,15 @@ export function adjustTrack(get,track,source,changed,onDraw){
     if(p?.source==='pin'){change(()=>path.reset(frame));return;}
     change(()=>path.pin(frame,Math.min(width-1,Math.round(p?.x??width/2)),Math.min(height-1,Math.round(p?.y??height/2))));
   }
-  return {points:path.points,positions:path.positions,span:path.span,stop,draw,select,pinHere,dispose(){
+  function edits(){
+    // Keep the saved distinction between an absent observation and a
+    // deliberate hide, even if a framing change never touched that frame.
+    return path.positions().map((p,i)=>{
+      if(!p)return track.path?.[i]===false&&!track.points[i]?false:null;
+      return p.source?[p.x,p.y,p.source]:false;
+    });
+  }
+  return {points:path.points,edits,span:path.span,stop,draw,select,pinHere,dispose(){
     stop();
     controller.abort();
     scene.removeAttribute('src');

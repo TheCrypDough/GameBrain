@@ -275,6 +275,9 @@ test('the camera eases between pins only, keeps edges even and reports a lost su
   const options={ratio:'square',zoom:100,anchor:4,camera:'keys'};
   const plan=compose(data,points,options);
   assert.deepEqual(plan.moves,[[0,0],[56,0],[180,0],[304,0],[360,0]]);
+  assert.equal(plan.firstOutside,1);
+  assert.equal(plan.outside,2);
+  assert.equal(plan.missing,1);
   assert.equal(compose(data,points.map(()=>null),options),undefined);
   const lock=compose(data,points,{...options,camera:'locked'});
   assert.deepEqual(lock.moves,Array(5).fill([360,0]));

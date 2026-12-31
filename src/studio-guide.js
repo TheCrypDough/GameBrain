@@ -511,6 +511,12 @@
   if (find('[data-start-detail]')) add('Turn a video into a choice', [
     ['Choose a clue','Pin a video in the Library. Start with one shot where you can see the point of the choice. What changes if someone misses it?','[data-start-detail]']
   ]);
+  if (find('#camera-team')) add('Try the camera crew’s ideas', [
+    ['Ask a specialist','Pick the crew and review their question. They can judge measurements and propose a check. Only you see the footage.','#camera-team > summary'],
+    ['Hear the answers','Review the mission. After it finishes, check for replies and choose one specialist.','[data-line-update]'],
+    ['See what would change','Compare the two crops and watch them together. Apply the framing on this page or close the comparison.','[data-line-apply], [data-rf-apply]'],
+    ['Keep your choice','Save a version when the movement works. Earlier versions keep their own framing and discussions.','[data-rf-keep]']
+  ]);
   if (find('[data-rf-shelf]')) add('Revisit camera takes', [
     ['Pick a take','Open a saved take to see its source and framing. You can return to any earlier version and try a different crop from there.','[data-rf-shelf] > summary']
   ]);

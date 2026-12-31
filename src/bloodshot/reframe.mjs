@@ -50,22 +50,24 @@ export function compose(track,points,{ratio,zoom,camera,anchor}){
   if(!size||!['steady','exact','locked','keys'].includes(camera)||!Number.isInteger(anchor)||anchor<0||anchor>8||
     !Array.isArray(points)||points.length!==frames)return;
   const keys=camera==='keys';
-  if(keys)points=points.map(p=>p?.source==='pin'?p:null);
-  const centers=travel(points,keys);
+  // Pins alone drive the camera in this mode. Check the resulting crop
+  // against all available positions, including matches between two pins.
+  const drivers=keys?points.map(p=>p?.source==='pin'?p:null):points;
+  const centers=travel(drivers,keys);
   if(!centers)return;
   const {width,height}=size;
   const ax=(2+anchor%3)/6,ay=(2+Math.floor(anchor/3))/6;
   const offset=(position,margin)=>Math.max(0,Math.min(margin-margin%2,2*Math.round(position/2)));
   const radius=camera==='steady'?Math.max(1,Math.round(fps*.3)):0;
-  let missing=0,outside=0,edges=0;
+  let missing=0,outside=0,edges=0,firstOutside;
   const moves=points.map((p,i)=>{
     const center=camera==='locked'?centers[mark-first]:weighted(centers,i,radius);
     const a=center.x-width*ax,b=center.y-height*ay;
     const x=offset(a,w-width),y=offset(b,h-height);
     if(w>width&&(a<0||a>w-width)||h>height&&(b<0||b>h-height))edges++;
     if(!p)missing++;
-    else if(p.x<x||p.x>=x+width||p.y<y||p.y>=y+height)outside++;
+    else if(p.x<x||p.x>=x+width||p.y<y||p.y>=y+height){outside++;firstOutside??=i;}
     return [x,y];
   });
-  return {width,height,moves,missing,outside,edges};
+  return {width,height,moves,missing,outside,edges,firstOutside};
 }
