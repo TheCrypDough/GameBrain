@@ -35,7 +35,9 @@ void AFilmDemoHUD::BeginPlay()
     }
     Report = Cinema->FilmNames().IsEmpty() ? TEXT("Check the film plugin and events.json.") :
         TEXT("Pick a scene, then take a step. Repeat with Skip.");
-    if (Cinema->HasChoice()) Report = TEXT("Play the movie. Catch the moving ring, or let it pass.");
+    if (Cinema->HasChoice()) Report = Cinema->HasPrint() ?
+        TEXT("Play the movie. Touch the visible ink, or let it pass.") :
+        TEXT("Play the movie. Catch the moving ring, or let it pass.");
 }
 
 void AFilmDemoHUD::Returned(FString EventName, EGBFilmExit Result)
@@ -105,8 +107,15 @@ void AFilmDemoHUD::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
     const APlayerController* PC = GetOwningPlayerController();
     if (!PC || !Cinema || !Cinema->HasChoice()) return;
+    bool bTouch = false;
+    float X = 0, Y = 0;
+    PC->GetInputTouchState(ETouchIndex::Touch1, X, Y, bTouch);
+    const bool bTap = bTouch && !bWasTouching;
+    bWasTouching = bTouch;
     if (Cinema->IsFilmPlaying())
     {
+        if (Cinema->HasPrint() && (bTap || (!bTouch && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton) &&
+            PC->GetMousePosition(X, Y))) && Cinema->CatchPrintAt(FVector2D(X, Y))) return;
         if (PC->WasInputKeyJustPressed(EKeys::X)) Cinema->CancelChoice();
         else if (PC->WasInputKeyJustPressed(EKeys::P)) Cinema->TogglePause();
         else if (PC->WasInputKeyJustPressed(EKeys::F)) Cinema->CatchDetail();

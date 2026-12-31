@@ -11,7 +11,7 @@ This source kit targets desktop Unreal Engine EDITOR_VERSION and the WebM Media 
 
 ## If the opening comes from a moving detail
 
-The demo shows **Play movie** above two paths. Click the moving ring, watch the result and take a step. Pause the opening to give yourself more time. Try **Let it pass** or wait until the opening finishes. **Skip ending** takes you back with the same choice. **Exit movie** leaves your earlier position alone.
+The demo shows **Play movie** above two paths. Click the moving ring or the visible ink, watch the result and take a step. Pause the opening to give yourself more time. Try **Let it pass** or wait until the opening finishes. **Skip ending** takes you back with the same choice. **Exit movie** leaves your earlier position alone.
 
 Keyboard controls in this example are Space to play, F to catch, P to pause, S to pass or skip, X to exit and the Right arrow to take a step. The sample uses Enhanced Input. Your game retains its own input settings.
 
@@ -20,6 +20,7 @@ When **Has Choice** is true, wire **Try Play Choice** and **On Choice Returned**
 - Update the story only for **Ended** or **Skipped**. A hit gives `found` and the `Found` event. Waiting or passing gives `missed` and `Passed`.
 - On **Cancelled** or **Error**, retain the prior story state even if the result contains the selected path. An exit before choosing has empty choice and event strings. Allow input again when **Blocks Input** is false.
 - Keep the three bindings in order. Negative coordinates in the opening track hide the ring. After changing the timing or framing of the opening, rebuild its path in Studio.
+- For **Has Print**, **Draw Film** fits the picture and puts the action button above it. Use **Catch Print At** on a primary pointer press with the point in the same HUD coordinates. The demo uses mouse and first-touch positions in a single local viewport. Convert to the correct player viewport first for split screen. Transparent pixels and hidden paint stay inactive. The button and F work only on painted frames. A text-only result uses five seconds of silent background.
 
 ## Add it to an existing game
 

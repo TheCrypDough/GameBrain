@@ -208,7 +208,7 @@ export function surfacePanel(reopen=false){
             <h3>Open in a game engine</h3>
             <p>Convert the finished clips with any sound on your Studio host. Your words and touch areas join the ZIP here. A text-only outcome plays over a silent background.</p>
             <div class="su-tools">
-              <label>Engine<select data-su-engine><option value="godot">Godot</option><option value="unity">Unity</option></select></label>
+              <label>Engine<select data-su-engine><option value="godot">Godot</option><option value="unity">Unity</option><option value="unreal">Unreal</option></select></label>
               <button type="button" class="quiet" data-su-native>Prepare engine ZIP</button>
             </div>
           </section>
