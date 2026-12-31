@@ -17,6 +17,7 @@ import {unzipSync} from 'three/addons/libs/fflate.module.js';
 import {previewHost} from '../src/bloodshot/host.mjs';
 import {motionTools} from '../src/bloodshot/direct.mjs';
 import {createBloodshotPreview,previewFrames} from '../src/bloodshot/preview.mjs';
+import {portablePrint} from './fixtures/saved-print.mjs';
 import {openZip,previewSettings} from './fixtures/bloodshot.mjs';
 import {readdir,mkdtemp,realpath,readFile,rm,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -1741,7 +1742,12 @@ test('the Content Studio picture pass opens the second use of a shot and keeps d
     await ui('filter').waitFor();
     assert.equal(await ui('shot').count(),3);
     assert.equal(await ui('group').count(),8);
-    assert.equal(await page.locator('.cs-tools a:not([data-cs-jump])').count(),48);
+    assert.equal(await page.locator('.cs-tools a:not([data-cs-jump])').count(),previewSettings.executable?50:49);
+    const openPrint=page.locator('.cs-tools a[href="'+home+'/details/print"]');
+    assert.equal(await openPrint.textContent(),'Open print ZIP');
+    assert.equal(await page.locator('.cs-tools a[href="'+home+'/details/new?artwork=1"]').count(),previewSettings.executable?1:0);
+    await ui('filter').fill('print ZIP');
+    assert.ok(await openPrint.isVisible());
     await ui('filter').fill('Bloodshot');
     assert.ok(await ui('jump').isVisible());
     await ui('filter').clear();
@@ -2289,6 +2295,7 @@ test('pin artwork on a clip and an edited placement, try a private PNG and hide 
     assert.equal(await pick('notice').textContent(),'You walk on.');
     assert.ok(await player.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await player.close();
+    await portablePrint(t,browser,page,true);
     await get('prompt').fill('A changed idea');
     assert.ok(await get('ready').isHidden());
     await get('back').tap();
@@ -2475,6 +2482,7 @@ test('the print cuts to either film offline and skipping preserves the chosen co
     assert.equal(await btn('notice').textContent(),'The boats keep sailing.');
     assert.ok(await player.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await player.close();
+    await portablePrint(t,browser,page,false);
     await get('missed-remove').tap();
     assert.ok(await get('ready').isHidden());
     assert.equal(await get('missed-note').textContent(),'Text only');

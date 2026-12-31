@@ -11,6 +11,7 @@ export function shotEndings(get,go,rate,invalidate){
   const kept={};
   let active,task,options,candidate,source,limit;
 
+  const labelFor=({first,frames,fps,sound})=>'f'+first+'–'+(first+frames-1)+' · '+(frames/fps).toFixed(2)+' s · '+(sound?'With sound':'Silent');
   function cancel(){
     task?.abort();task=null;
     settings.disabled=false;
@@ -158,9 +159,9 @@ export function shotEndings(get,go,rate,invalidate){
       const {movie,sound:audio,first,frames,fps}=data;
       if(first!==+a.value||frames!==+b.value-first+1||fps!==rate()||audio&&sound.value!=='source'||
         typeof movie!=='string'||!/^[a-zA-Z0-9+/]+={0,2}$/u.test(movie))throw Error();
-      const label='f'+first+'–'+b.value+' · '+(frames/fps).toFixed(2)+' s · '+(audio?'With sound':'Silent');
+      const info={first,frames,fps,sound:audio},label=labelFor(info);
       const blob=new Blob([Uint8Array.from(atob(movie),ch=>ch.charCodeAt(0))],{type:'video/mp4'});
-      candidate={movie,label,url:URL.createObjectURL(blob)};
+      candidate={movie,label,blob,info,url:URL.createObjectURL(blob)};
       status.textContent='';
       settings.hidden=true;
       get('proof').hidden=false;
@@ -186,7 +187,15 @@ export function shotEndings(get,go,rate,invalidate){
     update(active);
     back();
   };
-  return {stop,content(offline){
+  function restore(items){
+    for(const key of choices){
+      if(!items[key])continue;
+      const {blob,info,movie}=items[key];
+      kept[key]={blob,info,movie,url:URL.createObjectURL(blob),label:labelFor(info)};
+      update(key);
+    }
+  }
+  return {stop,shots:()=>({...kept}),restore,content(offline){
     const entries=choices.filter(key=>kept[key]).map(key=>[key,offline?{movie:kept[key].movie}:{url:kept[key].url}]);
     return entries.length?{endings:Object.fromEntries(entries)}:{};
   }};
