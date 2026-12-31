@@ -1,4 +1,5 @@
 import {balanceDesk} from './balance-desk.mjs';
+import {lettering} from './lettering-editor.mjs';
 import {cueDesk} from './cue-desk.mjs';
 
 // The preview belongs to the saved version and track choice shown next to
@@ -11,7 +12,16 @@ export function watchPreview(panel,{stop,playhead,goToFrame}){
   const fps=Number(panel.dataset.fps),total=Number(panel.dataset.total);
   const cues=cueDesk(get,video,fps,goToFrame,form);
   const balance=balanceDesk(get,form,video,cues,stop);
-  let job,url,focus;
+  const titles=lettering(get('letters'),form);
+  let job,url,focus,shown;
+  get('type').onclick=()=>{
+    if(!shown)return;
+    const item=balance.selection()??shown;
+    if(item.url!==video.src)return;
+    stop();video.pause();cues.quiet();
+    const mark=Math.floor((video.currentTime+.000001)*fps);
+    titles.open({clip:item.movie,url:item.url,...item.window,fps,mark,mix:item.url!==shown.url});
+  };
   function range(){
     const start=first.valueAsNumber;
     const end=Math.min(total,start+Number(length.value)*fps);
@@ -19,6 +29,8 @@ export function watchPreview(panel,{stop,playhead,goToFrame}){
     return {start,end};
   }
   function reset(){
+    if(shown)titles.close();
+    shown=null;
     if(mix)mix.checked=form.elements.audio.checked;
     balance.clear();
     download.textContent='Save preview MP4';
@@ -99,6 +111,7 @@ export function watchPreview(panel,{stop,playhead,goToFrame}){
       const movie=await response.blob();
       if(job!==request)return;
       video.src=download.href=url=URL.createObjectURL(movie);
+      shown={movie,url,window};
       download.download='bloodshot-f'+window.start+'-f'+(window.end-1)+'.mp4';
       get('player').hidden=false;
       if(body.has('cues')){

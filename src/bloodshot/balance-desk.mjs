@@ -174,5 +174,5 @@ export function balanceDesk(get,form,video,cues,stop){
     save.submit();
     save.remove();
   };
-  return {load,clear};
+  return {load,clear,selection:()=>active};
 }

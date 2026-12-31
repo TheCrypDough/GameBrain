@@ -52,7 +52,7 @@ function recordingExport(s,path,count,preview,base,e){
       ${captionRows(s.edit).length?'<label><input type="checkbox" name="captions" value="include"> Include spoken captions as SRT and WebVTT</label>':''}
       <p>Keep this ZIP private. It contains complete source files, including unused takes, muted audio and metadata.</p>
       <button class="quiet">Download Bloodshot ZIP</button>
-    </form>${preview?previewPanel(s.edit.length,fps):''}
+    </form>${preview?previewPanel(s.edit.length,fps,false,captionRows(s.edit).length>0):''}
     ${studyPicker(base,e,true)}</details>`;
 }
 

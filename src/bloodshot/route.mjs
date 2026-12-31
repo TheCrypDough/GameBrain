@@ -59,6 +59,14 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
     return page(response,render(p,saved,plan,stamp(saved),!!printer));
   }
   if(request.method!=='POST')throw new StudioError('Open the Bloodshot review to export.',405);
+  if(query.size===1&&query.get('lettering')==='1'){
+    const fields=await formData(request,256,['stamp']);
+    check();
+    const saved=read();
+    if(stamp(saved)!==fields.stamp)throw stale();
+    if(!saved.captions)throw new StudioError('Save a caption track on this cut first.',409);
+    return reply(response,{cues:saved.captions.cues.map(({start,end,text})=>({start,end,text}))});
+  }
   const mode=query.get('return'),crew=query.get('crew'),order=query.get('order');
   if(query.size&&(query.size!==1||!['preview','save'].includes(mode)&&!['pack','a','b'].includes(crew??order)))throw invalid();
   const saving=mode==='save';

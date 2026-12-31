@@ -96,7 +96,7 @@ export function exportPage(p,saved,plan,stamp,e,preview){
       <div class="bs-rail">${rail}</div>
     </section>
     ${preview?picturePanel('/studio/projects/'+p,frames,rate,timeline,e):''}
-    ${preview?previewPanel(frames,rate,sound):''}
+    ${preview?previewPanel(frames,rate,sound,!!captions):''}
     ${studyPicker('/studio/projects/'+p,e,false)}
     ${bringBack(cut,path,stamp,e)}
     <div class="bs-columns">

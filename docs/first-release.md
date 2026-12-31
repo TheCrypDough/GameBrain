@@ -2777,6 +2777,17 @@ Choose **Play the movie** to try it in place. Tap the ring while it is visible, 
 
 Both browser downloads include the opening and both endings, any sound and captions, your three audience lines and the motion path. Anyone with the file can inspect both outcomes and media metadata. Check permissions before sharing. The private title, version history, team discussion and review anchors stay in Studio.
 
+##### Write on the picture
+
+After **Render preview**, choose **Titles and captions**. This works for a saved cut or a recording. Write a title on the current frame or choose **Use saved captions** on a captioned cut. The saved track replaces this preview’s text. **Undo** brings the earlier lines back. The editor reads only the current version, clips captions at the preview boundaries and leaves gaps alone. A caption shorter than one sampled frame may have no picture to show on.
+
+- Set the style to **Subtitles**, **Cinema** or **Headline**. Choose the top, middle or bottom. Keep the text clear of faces and the action. Long lines wrap to fit. Shorten a line that cannot fit at a readable size.
+- Drag the playhead or use the arrow keys. Choose **Start here** and **End here**. Both displayed frames count. Move to a gap to add another line. The selected line appears in gold on the strip.
+- **Make captioned MP4** prints the text on a copy of the selected preview and its mix on your device. Check the picture with sound off. Download before leaving. You need a browser with WebCodecs and H.264 encoding on localhost or HTTPS. The rendered copy is limited to 96 MiB.
+- **Save SRT** or **Save VTT** keeps subtitles separate. Use these with the clean preview. The files count time from the first frame of this preview, including when you started in the middle of a cut.
+
+One preview can hold 90 non-overlapping entries of up to 180 characters each, with two lines per entry. The draft stays in this tab when you go back and reopen the same frames. It leaves the saved cut, captions and full editable export untouched.
+
 ##### Watch a Bloodshot preview
 
 In **Edit in Bloodshot** on a cut or **Edit this recording in Bloodshot** on a rendered recording, choose the sound you want to hear. Pause near a change, open **Watch a Bloodshot preview**, choose three seconds and select **Center on playhead**. The first frame and the final included frame appear before you start. Use **Render preview** and play the result. Check the voice just before and after the change. **Save preview MP4** saves this range to your device. Changing the range or mix clears the player.

@@ -1653,6 +1653,12 @@ test('a private Bloodshot recording keeps a camera switch, detached speech, mute
     assert.equal((await send(path+'/render',{stamp,review:'yes'})).status,303);
     assert.equal((await send(route,{...form,stamp:'old'})).status,409);
     assert.equal((await send(route,{...form,sound:'other'})).status,400);
+    const track=route+'?lettering=1';
+    assert.equal((await send(track,{stamp:'old'})).status,409);
+    assert.equal((await send(track,{stamp},false)).status,401);
+    const result=await send(track,{stamp});
+    assert.match(result.headers.get('cache-control'),/no-store/u);
+    assert.deepEqual(await result.json(),{frames:true,cues:[{start:0,end:24,text:'I can'}]});
     const {project,files}=await openZip(await send(route,{...form,captions:'include'}));
     assert.deepEqual(project.clips.map(c=>[c.track,c.at,c.in,c.duration]),[
       [0,0,0,24],[0,24,36,24],[0,48,72,18],[1,24,48,24],

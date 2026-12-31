@@ -1,10 +1,11 @@
 import {detailPanel} from './detail-panel.mjs';
+import {letteringPanel} from './lettering-panel.mjs';
 import {cueKinds} from './pulse.mjs';
 
-export function previewPanel(frames,fps,sound=false){
+export function previewPanel(frames,fps,sound=false,captions=false){
   return `<details class="bs-watch" data-watch data-total="${frames}" data-fps="${fps}">
     <summary>Watch a Bloodshot preview</summary>
-    <p>Hear the selected mix at speed. Studio renders a short MP4 on this host using the saved edit. Captions stay separate.</p>
+    <p>Hear the selected mix at speed. Studio renders a short MP4 on this host using the saved edit. Add titles or captions to a copy after rendering.</p>
     ${sound?'<label class="bs-listen"><input type="checkbox" data-watch-mix>Include separate sound tracks</label>':''}
     <div class="bs-window">
       <label>First frame<input type="number" min="0" step="1" max="${frames-1}" value="0" data-watch-first></label>
@@ -24,6 +25,7 @@ export function previewPanel(frames,fps,sound=false){
       <div data-watch-movie>
         <video data-watch-video controls playsinline preload="auto" aria-label="Bloodshot review movie"></video>
         <a data-watch-download>Save preview MP4</a>
+        ${letteringPanel(captions)}
         <p data-watch-analysis></p>
         <section data-watch-levels hidden aria-label="Compare the sound">
           <div class="bs-sound-row" data-watch-ab hidden>
