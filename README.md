@@ -298,6 +298,8 @@ For **Content Studio**, install native FFmpeg and ffprobe with H.264 (`libx264`)
 
 [Capture a performance](docs/first-release.md#capture-a-performance). Plan a gesture with a five-person crew, trace one person’s movement in your browser, fit a 3D actor on the Studio host, adjust a joint and bring the reviewed action to Film Stage. Try the built-in wave first or [give your game character a gesture](docs/first-release.md#play-a-captured-gesture) in the browser and Godot. [Film the same character](docs/first-release.md#film-your-game-character) and hand control back to the player in a browser or Godot. [Enable video tracing](docs/first-release.md#set-up-motion-capture-on-the-host) with `npm run setup:motion`.
 
+[Match a camera to a photo](docs/first-release.md#match-a-photo-to-a-room-camera). Pair details in an existing room and a reference. Keep the photo local, test the position in Walk or place the camera in Film.
+
 [Light a walkable set from a sky](docs/first-release.md#light-a-room-from-a-sky). Try two practice skies or measure a pinned HDR panorama locally with Bloodshot. Compare the shadows at one camera frame, film the walk or export a room you can explore offline.
 
 In [Content Studio](docs/first-release.md#content-studio-cuts), scrub a silent assembly and open that moment in sound, color or playable choices. Search the eight departments by tool or lead, then choose a specialist workflow.
