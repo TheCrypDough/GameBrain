@@ -2668,6 +2668,10 @@ With local Bloodshot enabled, open **Content Studio → Edit and release → Pin
 
 Pick a frame where the fabric, sign or wall is clear. Select a patch with visible seams, grain or printed marks and choose **Track the surface**. On a cut, the track stops at picture edits and presenter switches. Use **Show grid** to check how the 25 points move, then compare **Original** as you adjust the print and its response to the light. You can try a transparent PNG locally in the browser. Red marks show where tracking failed and the print disappears. Inspect folds and occlusions by eye. Objects passing in front may need a separate mask.
 
+Choose **Make printed MP4** for a finished shot. Preview it and select **Download MP4** before closing. The browser prints each decoded frame with the chosen design, placement and surface lighting. The preview grid and Original switch stay out of the movie. The export retains the excerpt’s audio, if present. The panel reports how many frames received ink. Check any gaps before using it in a cut.
+
+This render runs on your device and needs WebCodecs with H.264 encoding on localhost or HTTPS. The output limit is 64 MiB. You can cancel the render and adjust the same print.
+
 **Save frame PNG** captures the current picture without the grid. Under **Take the track to Bloodshot**, keep the clean MP4 excerpt together with its [surface JSON](https://github.com/anomalyco/bloodshot/blob/v0.1.1/docs/cloth.md). The track starts at excerpt frame zero. Neither file includes your artwork.
 
 ##### Follow a detail and make the shot playable

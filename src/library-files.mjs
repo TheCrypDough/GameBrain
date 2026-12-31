@@ -354,13 +354,13 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
         throw new StudioError('Could not read this sound. Check the original recording and local ffprobe.',409);
       }
     },
-    async checkFootage(version, end, probe) {
+    async checkFootage(version, end, probe, colorTags = false) {
       if (!snapshotId.test(version.id)) throw new StudioError('This footage version is unavailable.', 404);
       const input = { path: join(storageDirectory, version.id), size: version.size, digest: version.sha256 };
       await stream.verify(input);
       if (!probe) return;
       let report;
-      try { report = await inspectMedia(input.path, { formatWhitelist: 'mov,matroska,webm' }); }
+      try { report = await inspectMedia(input.path, { formatWhitelist: 'mov,matroska,webm', colorTags }); }
       catch { throw new StudioError('Could not read the selected video. Check the source and local ffprobe.', 409); }
       const video = report.streams.find(track => track.type === 'video');
       const duration = video?.durationSeconds ?? report.durationSeconds;

@@ -1738,6 +1738,12 @@ test('follow a cloak from the private tour and reuse its simulated clip without 
     await get('original').check();
     const clean=await picture();
     assert.ok(mesh!==print&&print!==clean);
+    await get('movie').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-su-progress]').hidden,null,{timeout:30000});
+    assert.match(await get('progress-note').textContent(),/24 fps · Silent · 60 of 60 frames printed/u);
+    await get('result').evaluate(v=>v.play());
+    await page.waitForFunction(()=>document.querySelector('[data-su-result]').currentTime>.15);
+    await get('close').tap();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     const again=await send(route,{});
     assert.equal(again.headers.get('location'),first);

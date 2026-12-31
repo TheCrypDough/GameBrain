@@ -2199,7 +2199,41 @@ test('pin artwork on a clip and an edited placement, try a private PNG and hide 
     const mesh=JSON.parse(await readFile(await download.path(),'utf8'));
     assert.deepEqual([mesh.version,mesh.model,mesh.reference_frame,mesh.frames.length],[1,'surface',11,48]);
     assert.equal(JSON.stringify(mesh).includes('local-name'),false);
+    const printable=async()=>{
+      await get('movie').tap();
+      await page.waitForFunction(()=>document.querySelector('[data-su-progress]').hidden,null,{timeout:40000});
+      const report=await get('progress-note').textContent();
+      assert.ok(await get('download').isVisible(),report);
+      const [ready]=await Promise.all([page.waitForEvent('download'),get('download').tap()]);
+      return {file:await ready.path(),name:ready.suggestedFilename(),report};
+    };
+    await get('movie').tap();await page.keyboard.press('Escape');
+    assert.equal(await get('film').isVisible(),false);
+    const print=await printable();
+    assert.equal(print.name,'printed-f0-f47.mp4');
+    const printed=await inspectMedia(print.file);
+    assert.deepEqual(printed.streams.map(s=>s.codec),['h264','aac']);
+    assert.deepEqual([printed.streams[0].frameCount,printed.streams[0].frameRate],[48,'24/1']);
+    const [cleanPlate]=await Promise.all([page.waitForEvent('download'),get('source').evaluate(a=>a.click())]);
+    const source=await cleanPlate.path();
+    const audio=async file=>{
+      const {stdout}=await run('ffprobe',['-v','error','-show_packets','-select_streams','a:0','-show_data_hash','sha256','-of','json',file]);
+      return JSON.parse(stdout).packets.map(({pts,data_hash})=>[pts,data_hash]);
+    };
+    const originalPackets=await audio(source);
+    assert.ok(originalPackets.length>80);
+    assert.deepEqual(await audio(print.file),originalPackets);
+    const region=async(file,frame)=>(await run('ffmpeg',['-v','error','-nostdin','-ss',String(frame/24),'-i',file,'-an',
+      '-vf','crop=4:4:146:86,scale=1:1,format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    const patch=await region(print.file,11);
+    assert.ok(patch[0]>220&&patch[1]<150&&patch[2]>150);
+    assert.ok((await region(source,11))[0]<30);
+    assert.ok(!(await readFile(print.file)).includes('local-name'));
+    await get('close').tap();
     const loss=mesh.frames.find(f=>f.status==='lost');
+    assert.ok(loss);
+    const beforeGap=await region(source,loss.frame),afterGap=await region(print.file,loss.frame);
+    assert.ok(afterGap.every((v,i)=>Math.abs(v-beforeGap[i])<=12));
     if(loss){
       await get('grid').uncheck();
       await get('gap').tap();
@@ -2237,6 +2271,10 @@ test('pin artwork on a clip and an edited placement, try a private PNG and hide 
     await page.waitForFunction(()=>document.querySelector('[data-su-clock]').textContent.includes('Reference'),null,{timeout:42000});
     assert.match(await get('clock').textContent(),/f127 /u);
     assert.match(await get('report').textContent(),/f120–155/u);
+    const reprint=await printable();
+    assert.equal(reprint.name,'printed-f120-f155.mp4');
+    assert.equal((await inspectMedia(reprint.file)).streams[0].frameCount,36);
+    await get('close').tap();
     await get('again').tap();
     assert.ok(await page.locator('[data-dt-track]').isVisible());
     assert.deepEqual(content.details(p,id).clips,before);

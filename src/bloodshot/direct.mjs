@@ -35,7 +35,22 @@ function selection(fields,enabled){
 }
 
 
-async function excerpt(dir,input,range,sound,ffmpeg,signal){
+// The preview decoder defaults untagged SD to BT.601, while the
+// browser encoder's decoder assumes BT.709. Declare missing SDR hints
+// on this private excerpt so the two paths see the same colors.
+export function printColor(picture){
+  const {matrix,transfer,primaries}=picture.colorTags??{};
+  const lines=picture.rotation%180?picture.width:picture.height;
+  const missing=tag=>!tag||tag==='unknown'||tag==='unspecified';
+  if(!missing(transfer)&&!['bt709','smpte170m','iec61966-2-1'].includes(transfer))return [];
+  return [
+    ...missing(matrix)?['-colorspace',lines<=576?'smpte170m':'bt709']:[],
+    ...missing(transfer)?['-color_trc','bt709']:[],
+    ...missing(primaries)?['-color_primaries','bt709']:[]
+  ];
+}
+
+async function excerpt(dir,input,range,sound,ffmpeg,signal,color){
   const {fps,frames,first}=range;
   const scale="scale=w='max(2,2*trunc(min(min(1280,iw*sar),1280*dar)/2))':h='max(2,2*trunc(min(min(1280,ih),1280/dar)/2))',setsar=1";
   const file=join(dir,'review.mp4');
@@ -44,7 +59,7 @@ async function excerpt(dir,input,range,sound,ffmpeg,signal){
     '-format_whitelist',input.endsWith('.mp4')?'mov':'webm,matroska','-threads','2',
     '-ss',String(first/fps),'-i',input,'-map','0:v:0',...audio,'-sn','-dn','-map_metadata','-1','-map_metadata:s','-1','-map_chapters','-1',
     '-vf','fps='+fps+','+scale,'-c:v','libx264','-preset','veryfast','-threads','2','-pix_fmt','yuv420p',
-    '-crf','18','-t',String(frames/fps),'-fs',String(24*MiB),'-movflags','+faststart',file];
+    ...color,'-crf','18','-t',String(frames/fps),'-fs',String(24*MiB),'-movflags','+faststart',file];
   try{
     await runPreviewCommand({executable:ffmpeg},dir,args,signal,60000);
     const {streams}=await inspectMedia(file,{formatWhitelist:'mov'});
@@ -68,7 +83,8 @@ async function derive(dir,version,report,spec,options,host,current,signal){
   current();
   const sound=spec.sound==='source'&&report.streams.some(t=>t.type==='audio');
   const ffmpeg=options.ffmpeg??process.env.GAMEBRAIN_FFMPEG??'ffmpeg';
-  const {file,width,height}=await excerpt(dir,input,range,sound,ffmpeg,signal);
+  const color=spec.method==='surface'?printColor(picture):[];
+  const {file,width,height}=await excerpt(dir,input,range,sound,ffmpeg,signal,color);
   current();
   const {handle,info}=await regularFile(file);
   try{
@@ -121,7 +137,7 @@ export function motionTools(options){
     response.once('close',stop);
     try{
       current();
-      const report=await libraryFiles.checkFootage(version,0,true);
+      const report=await libraryFiles.checkFootage(version,0,true,spec?.method==='surface');
       current();
       await mkdir(scratchRoot,{recursive:true,mode:0o700});
       const {bsize,bavail}=await statfs(scratchRoot);

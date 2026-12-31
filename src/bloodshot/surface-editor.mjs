@@ -1,5 +1,6 @@
 import {pictureFrame} from './follow-window.mjs';
-import {surfaceBounds,printInk} from './surface-ink.mjs';
+import {paintPrint} from './surface-ink.mjs';
+import {surfaceMovie} from './surface-movie.mjs';
 import {newArtwork} from './artwork.mjs';
 
 function download(blob,name){
@@ -26,7 +27,8 @@ function drawGrid(pen,points){
 export function surfaceEditor(parent,back){
   const root=parent.querySelector('[data-surface]');
   const get=key=>root.querySelector('[data-su-'+key+']');
-  const ink=newArtwork();
+  const ink=newArtwork(),movie=surfaceMovie(get);
+  let clip;
   const video=get('video'),canvas=get('picture'),status=get('status'),time=get('time');
   const brush=canvas.getContext('2d',{willReadFrequently:true}),strip=get('strip').getContext('2d');
   const art=get('preset'),file=get('file'),grid=get('grid'),original=get('original');
@@ -39,12 +41,7 @@ export function surfaceEditor(parent,back){
     const {width,height}=mesh;
     const row=mesh.frames[index],points=row.vertices;
     brush.drawImage(video,0,0,width,height);
-    const patch=surfaceBounds(points,width,height);
-    if(patch&&!original.checked){
-      const pixels=brush.getImageData(patch.x,patch.y,patch.w,patch.h);
-      printInk(pixels.data,patch,points,texture,settings());
-      brush.putImageData(pixels,patch.x,patch.y);
-    }
+    if(!original.checked)paintPrint(brush,points,texture,settings());
     if(showGrid&&points)drawGrid(brush,points);
     time.value=String(index);
     const name=first+index;
@@ -93,6 +90,7 @@ export function surfaceEditor(parent,back){
     quiet();
     ticket++;
     current=null;
+    movie.reset();clip=null;get('movie').disabled=true;
     root.hidden=true;
     video.removeAttribute('src');
     video.load();
@@ -135,14 +133,15 @@ export function surfaceEditor(parent,back){
         'Check a corner of the print as the surface moves. Watch for objects crossing in front.');
     canvas.width=width;canvas.height=height;
     current=data;
-    url=URL.createObjectURL(new Blob([Uint8Array.from(atob(data.movie),c=>c.charCodeAt(0))],{type:'video/mp4'}));
+    clip=new Blob([Uint8Array.from(atob(data.movie),c=>c.charCodeAt(0))],{type:'video/mp4'});
+    url=URL.createObjectURL(clip);
     get('source').href=url;
     get('source').download='plate-f'+first+'.mp4';
     video.onloadedmetadata=()=>{
       if(current!==data)return;
       if(video.videoWidth!==width||video.videoHeight!==height){status.textContent='These picture dimensions changed. Reopen the shot.';return;}
       seek(mark-first);
-      get('play').disabled=false;
+      get('play').disabled=get('movie').disabled=false;
     };
     video.src=url;
     root.hidden=false;
@@ -165,6 +164,11 @@ export function surfaceEditor(parent,back){
   get('again').onclick=()=>{reset();back();};
   get('reset').onclick=defaults;
   get('mesh').onclick=()=>download(new Blob([JSON.stringify(current.mesh)],{type:'application/json'}),'surface-f'+current.first+'.json');
+  get('movie').onclick=()=>{
+    if(!current||!clip||!texture)return;
+    quiet();
+    movie.exportMovie(current,clip,texture,settings());
+  };
   get('still').onclick=()=>{
     if(!current||video.seeking||video.readyState<2)return;
     quiet();paint(false);
@@ -181,6 +185,7 @@ export function surfaceEditor(parent,back){
   art.onchange=()=>{
     ticket++;
     texture=art.value==='local'?local:ink.preset(art.value);
+    get('movie').disabled=false;
     status.textContent='';original.checked=false;
     paint();
   };
@@ -188,6 +193,7 @@ export function surfaceEditor(parent,back){
     const input=file.files[0];
     if(!input)return;
     const req=++ticket;
+    get('movie').disabled=true;
     const active=()=>ticket===req&&!!current;
     try{
       const result=await ink.png(input,active);
@@ -198,7 +204,7 @@ export function surfaceEditor(parent,back){
       original.checked=false;status.textContent='Using your PNG in this browser.';
       paint();
     }catch(error){if(active())status.textContent=error.message;}
-    finally{if(active())file.value='';}
+    finally{if(active()){file.value='';get('movie').disabled=false;}}
   };
   return {start,reset,quiet};
 }
