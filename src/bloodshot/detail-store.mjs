@@ -1,4 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
+import {discussionFor} from '../story-lab/scene-discussion.mjs';
 import {StudioError,required} from '../studio-fields.mjs';
 
 export const detailSchema=`
@@ -95,6 +96,10 @@ export function playableDetails(db,write,project,saveVersion,pinVersion,version)
   }
   return {
     open,source,
+    discussion(p,id,token){
+      const {row}=source(p,id);
+      return discussionFor(db,p,'detail.'+id,row.version,token);
+    },
     list(p,detail){
       project(p);
       const filter=detail?' AND d.id=?':' AND e.version=(SELECT max(version) FROM detail_edit WHERE detail_id=d.id)';

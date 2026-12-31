@@ -34,3 +34,31 @@
 .dt-saved dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.4rem .9rem;margin:0}
 .dt-saved dd{margin:0}
 .dt-saved dt{color:#a8e9d8}
+.dt-team{border-block:1px solid #3b504b;margin:1rem 0;overflow-wrap:anywhere}
+.dt-team>summary{font-size:1.05rem;color:#92e4cd;padding:1rem 0;font-weight:650}
+.dt-team summary:focus-visible{outline:2px solid #98e2ce;outline-offset:3px}
+.dt-team [data-line-invite]{margin:1rem 0;background:#19211f;padding:1rem;border-radius:.6rem}
+.dt-team [data-line-invite] summary{font-weight:600}
+.dt-team fieldset{min-width:0;padding:.4rem 0;border:0;margin:1rem 0}
+.dt-team label{display:flex;align-items:baseline;gap:.8rem;margin:.5rem 0;cursor:pointer}
+.dt-team label b{display:block;color:#f9eee3}
+.dt-team input[type=checkbox]{flex:0 0 auto;width:18px;height:18px;accent-color:#99e8cf;margin:0}
+.dt-team [data-line-lock] label{display:block}
+.dt-team [data-line-problem]{color:#ffcca3}
+.dt-team [data-line-problem]:empty{display:none}
+.dt-team .dt-consent{padding-top:.85rem;border-top:1px solid #435850}
+.dt-team form details{margin:1rem 0}
+.dt-team button{min-height:44px;white-space:normal}
+.dt-team [data-line-status]:empty,.dt-team [data-line-sent]:empty{display:none}
+.dt-team [data-line-message],.dt-team [data-line-original],.dt-team form details p{white-space:pre-line}
+.dt-thread{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:1rem 0}
+.dt-letters{display:grid;grid-template-columns:minmax(8rem,1fr) minmax(0,3fr);gap:1.2rem;padding:1.2rem 0;margin-top:1rem;border-top:1px solid #465951}
+.dt-letters [data-line-people]{display:flex;flex-direction:column;gap:.25rem}
+.dt-letters [data-line-people] button{text-align:left}
+.dt-letters button[aria-pressed=true]{background:#203b34;color:#9cedd6;border-color:#6ccdb0}
+.dt-letters h3{margin:0}
+.dt-suggestion{display:flex;align-items:center;justify-content:space-between;gap:.8rem;border-bottom:1px solid #43544f;padding:.8rem 0}
+.dt-suggestion button{flex:none}
+.dt-suggestion b{display:block;font-size:.87rem;color:#99e8cf;margin-bottom:.3rem}
+@media(max-width:680px){.dt-letters{display:block}.dt-letters [data-line-people]{flex-wrap:wrap;flex-direction:row;margin-bottom:1rem}.dt-suggestion{flex-wrap:wrap}}
+.dt-team [hidden]{display:none}

@@ -236,5 +236,10 @@ export function followEditor(panel,form){
     get('test').querySelector('video').pause();
   }
   box.addEventListener('toggle',()=>{if(!box.open)quiet()});
-  return {reset,start,quiet,resume};
+  function tryWords(root,copy){
+    if(!path)return;
+    quiet();
+    return playDetail(root,detailMovie(render,path.points(),copy),url);
+  }
+  return {reset,start,quiet,resume,tryWords};
 }

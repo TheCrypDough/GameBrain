@@ -1,3 +1,5 @@
+import {selectedPhrases} from './bloodshot/word-lock.mjs';
+
 // Keep the complete draft visible in Canvas. A separate reply to an
 // unchanged draft gets just the shared facts and one person's question.
 export function reviewQuestions(lines,asks){
@@ -9,7 +11,7 @@ export function reviewPart(draft,goal,roleId){
   if(!draft?.parts)return;
   const message=goal.replaceAll('\r\n','\n');
   const parts=draft.question===message?draft.parts:draft.direction===message?draft.selectedParts:
-    draft.alternative===message?draft.alternativeParts:null;
+    draft.alternative===message?draft.alternativeParts:selectedPhrases(draft,message);
   if(!parts)return;
   const {shared,asks}=parts;
   if(!Object.hasOwn(asks,roleId))return;
@@ -24,6 +26,11 @@ export function reviewPart(draft,goal,roleId){
   if(parts.improvement&&draft.subject?.startsWith('improve.'))return {kind:'improve',shared,ask:asks[roleId],improvement:parts.improvement[roleId]};
   if(parts.acting&&draft.subject?.startsWith('acting.'))return {kind:'acting',shared,ask:asks[roleId],direction:parts.acting};
   if(parts.finish&&draft.subject?.startsWith('finish.'))return {kind:'finish',shared,ask:asks[roleId],differences:parts.finish};
+  if(parts.playable&&draft.subject?.startsWith('detail.')){
+    const words=!!parts.playable.writers?.includes(roleId);
+    return {kind:'detail',shared:draft.parts.shared,ask:asks[roleId],
+      playable:{words,...(words&&{original:parts.playable.original,terms:parts.playable.terms??[]})}};
+  }
   if(parts.join&&draft.subject?.startsWith('join.'))return {kind:'join',shared,ask:asks[roleId],join:parts.join};
   const cut=draft.subject?.startsWith('cut.');
   return {shared,ask:asks[roleId],...(cut&&{kind:'cut'}),

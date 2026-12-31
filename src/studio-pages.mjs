@@ -1962,6 +1962,10 @@ export function questionContext(base, post) {
     const path=finishReturn(post.studio_work,token);
     return `<a class="lc-reference" href="${e(base+path)}">Compare finishes · Scene ${post.work_version}</a>`+discussionContext(base,post);
   }
+  if(post.studio_work?.startsWith('detail.')){
+    const token=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
+    return `<a class="lc-reference" href="${base}/content/details/${e(post.studio_work.slice(7))}?discussion=${e(token)}#writing-team">Review playable choice · v${post.work_version}</a>`+discussionContext(base,post);
+  }
   if(post.studio_work?.startsWith('join.')){
     const token=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
     const path=joinReturn(post.studio_work,token);
