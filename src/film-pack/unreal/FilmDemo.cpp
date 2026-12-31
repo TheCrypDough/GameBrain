@@ -3,6 +3,7 @@
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
 #include "Modules/ModuleManager.h"
 
 IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, FilmDemo, "FilmDemo");
@@ -15,6 +16,7 @@ AFilmDemoMode::AFilmDemoMode()
 
 AFilmDemoHUD::AFilmDemoHUD()
 {
+    PrimaryActorTick.bCanEverTick = true;
     Cinema = CreateDefaultSubobject<UGameBrainCinema>(TEXT("Cinema"));
 }
 
@@ -22,6 +24,7 @@ void AFilmDemoHUD::BeginPlay()
 {
     Super::BeginPlay();
     Cinema->OnFilmReturned.AddDynamic(this, &AFilmDemoHUD::Returned);
+    Cinema->OnChoiceReturned.AddDynamic(this, &AFilmDemoHUD::ChoiceReturned);
     if (APlayerController* OwnerPC = GetOwningPlayerController())
     {
         OwnerPC->SetShowMouseCursor(true);
@@ -32,6 +35,7 @@ void AFilmDemoHUD::BeginPlay()
     }
     Report = Cinema->FilmNames().IsEmpty() ? TEXT("Check the film plugin and events.json.") :
         TEXT("Pick a scene, then take a step. Repeat with Skip.");
+    if (Cinema->HasChoice()) Report = TEXT("Play the movie. Catch the moving ring, or let it pass.");
 }
 
 void AFilmDemoHUD::Returned(FString EventName, EGBFilmExit Result)
@@ -40,6 +44,23 @@ void AFilmDemoHUD::Returned(FString EventName, EGBFilmExit Result)
         Result == EGBFilmExit::Skipped ? TEXT("Skipped") : TEXT("Playback error");
     Report = EventName + TEXT("   /   ") + ExitText + TEXT("   /   Control returned");
     bCanStep = true;
+}
+
+void AFilmDemoHUD::ChoiceReturned(FString Choice, FString EventName, EGBFilmExit Result)
+{
+    if (Result == EGBFilmExit::Ended || Result == EGBFilmExit::Skipped)
+    {
+        Path = Choice;
+        Steps = 0;
+        bCanStep = true;
+        Report = EventName + (Result == EGBFilmExit::Ended ? TEXT("   /   Watched") : TEXT("   /   Skipped ending")) +
+            TEXT("   /   Take a step on this path.");
+    }
+    else
+    {
+        Report = Result == EGBFilmExit::Cancelled ? TEXT("Exited. Your position is unchanged.") :
+            TEXT("Check the three movie files and WebM playback.");
+    }
 }
 
 static FName FilmButton(int32 Index)
@@ -51,11 +72,17 @@ void AFilmDemoHUD::NotifyHitBoxClick(FName BoxName)
 {
     Super::NotifyHitBoxClick(BoxName);
     if (Cinema->FilmClick(BoxName) || Cinema->BlocksInput()) return;
+    if (BoxName == TEXT("StartChoice"))
+    {
+        if (Cinema->TryPlayChoice() != EGBFilmStart::Accepted) Report = TEXT("Check the movie clips and the plugin.");
+        return;
+    }
     if (BoxName == TEXT("TakeStep") && bCanStep)
     {
         Cinema->ClearCue();
         ++Steps;
-        Report = FString::Printf(TEXT("Step %d accepted. Compare a full watch with Skip."), Steps);
+        Report = Path.IsEmpty() ? FString::Printf(TEXT("Step %d accepted. Compare a full watch with Skip."), Steps) :
+            FString::Printf(TEXT("Step %d on the %s path. Try the other choice."), Steps, *Path);
         return;
     }
     const TArray<FString> Names = Cinema->FilmNames();
@@ -70,6 +97,25 @@ void AFilmDemoHUD::NotifyHitBoxClick(FName BoxName)
             bCanStep = bPrior;
         }
         break;
+    }
+}
+
+void AFilmDemoHUD::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    const APlayerController* PC = GetOwningPlayerController();
+    if (!PC || !Cinema || !Cinema->HasChoice()) return;
+    if (Cinema->IsFilmPlaying())
+    {
+        if (PC->WasInputKeyJustPressed(EKeys::X)) Cinema->CancelChoice();
+        else if (PC->WasInputKeyJustPressed(EKeys::P)) Cinema->TogglePause();
+        else if (PC->WasInputKeyJustPressed(EKeys::F)) Cinema->CatchDetail();
+        else if (PC->WasInputKeyJustPressed(EKeys::S)) Cinema->Skip();
+    }
+    else if (!Cinema->BlocksInput())
+    {
+        if (PC->WasInputKeyJustPressed(EKeys::SpaceBar)) NotifyHitBoxClick(TEXT("StartChoice"));
+        else if (PC->WasInputKeyJustPressed(EKeys::Right)) NotifyHitBoxClick(TEXT("TakeStep"));
     }
 }
 
@@ -97,6 +143,32 @@ void AFilmDemoHUD::DrawHUD()
         };
         DrawText(TEXT("GameBrain   /   Return to play"), Paper, Left, Top, Font, Unit * 1.3f);
         Row(NAME_None, Report, Left, Top + 42 * Unit, 760 * Unit, false);
+        if (Cinema->HasChoice())
+        {
+            Row(NAME_None, TEXT("Space   Play    /    F   Catch    /    S   Pass or skip    /    P   Pause    /    X   Exit    /    Right   Step"),
+                Left, Top + 506 * Unit, 760 * Unit, false);
+            Row(TEXT("StartChoice"), TEXT("Play movie"), Left, Top + 110 * Unit, 366 * Unit, true);
+            Row(TEXT("TakeStep"), FString::Printf(TEXT("Take a step   /   %d"), Steps),
+                Left + 394 * Unit, Top + 110 * Unit, 366 * Unit, bCanStep);
+            const FLinearColor Gold(1.f, .66f, .21f);
+            for (int32 I = 0; I < 2; ++I)
+            {
+                const float Direction = I == 0 ? -1.f : 1.f;
+                const bool bActive = Path == (I == 0 ? TEXT("found") : TEXT("missed"));
+                const FLinearColor Color = I == 0 ? Mint : Gold;
+                const float Y = Top + 355 * Unit;
+                DrawLine(Left, Y, Left + 563 * Unit, Y + Direction * 99 * Unit, bActive ? Color : Panel, 4 * Unit);
+                Row(NAME_None, I == 0 ? TEXT("Found") : TEXT("Passed by"), Left + 586 * Unit,
+                    Y + (Direction * 99 - 23) * Unit, 174 * Unit, false);
+                if (bActive || Path.IsEmpty())
+                {
+                    const float Position = (Steps % 8) / 7.f;
+                    DrawRect(Path.IsEmpty() ? Paper : Color, Left + (563 * Position - 11) * Unit,
+                        Y + (Direction * 99 * Position - 11) * Unit, 22 * Unit, 22 * Unit);
+                }
+            }
+            return;
+        }
         DrawRect(Panel, Left, Top + 99 * Unit, 760 * Unit, 18 * Unit);
         DrawRect(Mint, Left + (Steps % 9) * 92 * Unit, Top + 99 * Unit, 24 * Unit, 18 * Unit);
         Row(TEXT("TakeStep"), FString::Printf(TEXT("Take a step   /   %d"), Steps),

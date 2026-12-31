@@ -348,6 +348,14 @@ int main()
     assert(!S.Stalled(38, 0, true) && !S.Stalled(39, 0, false));
     assert(!S.Stalled(43, 0.5, false) && S.Finish(9) == 0);
     assert(S.Begin(11, 10, 45) && S.Finish(11) == 11 && !S.Playing());
+    assert(!S.BeginChoice(11, 45) && S.BeginChoice(12, 46) && S.Opening());
+    assert(!S.BeginChoice(13, 46) && S.MotionFrame(-1, 24, 48) == -1);
+    assert(S.MotionFrame(1.0 / 24.0, 24, 48) == 1 && S.MotionFrame(2, 24, 48) == -1);
+    assert(S.Select(true, 48) && S.Blocks(14) && S.Interactive() && !S.Opening());
+    assert(!S.Select(false, 48) && !S.Stalled(49, 0, false));
+    assert(S.Finish(15) == 1 && !S.Interactive() && S.Finish(15) == -1 && S.Blocks(15));
+    assert(S.BeginChoice(16, 50) && S.Select(false, 52) && S.Finish(17) == 2);
+    assert(S.BeginChoice(18, 53) && S.Finish(18) == 0 && !S.Select(true, 56));
 }
 `);
   const cxx=process.env.GAMEBRAIN_TEST_CXX;

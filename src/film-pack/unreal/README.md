@@ -9,6 +9,18 @@ This source kit targets desktop Unreal Engine EDITOR_VERSION and the WebM Media 
 3. Pick an event. Check the picture, sound and caption timing. Watch through the last frame, then click **Take a step**. Try it again using **Skip**. Compare the marker and step count. Try mute, pause and captions.
 4. Repeat in a packaged game. Confirm the plugin's `Resources/Scenes` files are staged loose. Check **Ended** or **Skipped** in the report. **Playback error** returns control too, and indicates a failed media check.
 
+## If the opening comes from a moving detail
+
+The demo shows **Play movie** above two paths. Click the moving ring, watch the result and take a step. Pause the opening to give yourself more time. Try **Let it pass** or wait until the opening finishes. **Skip ending** takes you back with the same choice. **Exit movie** leaves your earlier position alone.
+
+Keyboard controls in this example are Space to play, F to catch, P to pause, S to pass or skip, X to exit and the Right arrow to take a step. The sample uses Enhanced Input. Your game retains its own input settings.
+
+When **Has Choice** is true, wire **Try Play Choice** and **On Choice Returned** instead of the individual event calls in step 3 below. The host receives a single result for the complete movie. During the opening, **Target Visible** tells you when to enable a gamepad or keyboard action bound to **Catch Detail**. Bind **Skip** to pass during the first shot or skip during an ending. Use **Cancel Choice** for an exit that abandons the run.
+
+- Update the story only for **Ended** or **Skipped**. A hit gives `found` and the `Found` event. Waiting or passing gives `missed` and `Passed`.
+- On **Cancelled** or **Error**, retain the prior story state even if the result contains the selected path. An exit before choosing has empty choice and event strings. Allow input again when **Blocks Input** is false.
+- Keep the three bindings in order. Negative coordinates in the opening track hide the ring. After changing the timing or framing of the opening, rebuild its path in Studio.
+
 ## Add it to an existing game
 
 Copy just `project/Plugins/GameBrainFilm` to `Plugins/GameBrainFilm` directly inside your project root. Keep the folder name. Enable both plugins and rebuild with your C++ toolchain. No global game mode, map or input bindings are supplied by the plugin.

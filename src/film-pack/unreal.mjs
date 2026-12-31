@@ -1,5 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {editorTarget} from '../engine-releases.mjs';
+import {nativePath} from './native-path.mjs';
 import {storyWave} from '../story-wave.mjs';
 
 const source=async file=>(await readFile(new URL('./unreal/'+file,import.meta.url),'utf8')).replace(/\r\n?/gu,'\n');
@@ -8,7 +9,7 @@ const moduleEntry=Name=>({Name,Type:'Runtime',LoadingPhase:'Default'});
 
 // Keep the example outside the plugin. Number resource files inside the
 // export so neither user-authored event names nor captions become paths.
-export async function unrealScenes(events){
+export async function unrealScenes(events,choice){
   const {version}=editorTarget('unreal');
   const plugin='project/Plugins/GameBrainFilm/';
   const prefix=plugin+'Resources/Scenes/';
@@ -20,6 +21,7 @@ export async function unrealScenes(events){
     }),
     'project/Config/DefaultEngine.ini':await source('DefaultEngine.ini'),
     'project/Config/DefaultGame.ini':await source('DefaultGame.ini'),
+    'project/Config/DefaultInput.ini':await source('DefaultInput.ini'),
     [plugin+'GameBrainFilm.uplugin']:json({
       FileVersion:3,Version:1,VersionName:'1.0',FriendlyName:'GameBrain Film',Category:'Media',
       CanContainContent:false,Modules:[moduleEntry('GameBrainFilm')],Plugins:[{Name:'WebMMedia',Enabled:true}]
@@ -56,6 +58,6 @@ export async function unrealScenes(events){
     }
     return row;
   });
-  documents[prefix+'events.json']=json({version:1,events:rows});
+  documents[prefix+'events.json']=json({version:1,events:rows,choice:nativePath(choice)});
   return {documents,prefix,filename:'GameBrain-Unreal-scenes.zip'};
 }
