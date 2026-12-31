@@ -156,6 +156,33 @@ export function joinStore(db,write,{cut,clips,captions,audioCues,narration,copyT
       return next;
     });
   }
-  return {open,save:toCut,saveReturn,recut:recutStore(db,write,{read,copyTimeline,maxDuration,maxSourceBytes}),prepare:(p,id,body)=>prepare(db,write,read,p,id,body),
+  // A caption edit has the same picture and saved mix as its source.
+  // Re-read both under the same lock as the new cut and history link.
+  function saveSubtitles(p,id,{stamp,rate,first,until,request,title:label,captions:track,count}){
+    check(typeof request==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(request));
+    const title=required(label,'Edit title',100);
+    check(title.isWellFormed()&&!/[\p{Cc}\u2028\u2029]/u.test(title));
+    const subtitles={first,until,count,track:track.sha256,label:track.label,language:track.language};
+    const settings=JSON.stringify({rate,title,copyTracks:true,subtitles});
+    return write(()=>{
+      const source=cut(p,id);
+      const prior=db.prepare('SELECT source,cut,stamp,settings FROM cut_trim WHERE request=?').get(request);
+      if(prior){
+        check(prior.source===id&&prior.stamp===stamp&&prior.settings===settings,
+          'This request already created a different edit. Review the subtitles again.',409);
+        return prior.cut;
+      }
+      const data={format:source.format,clips:clips(id),narration:narration(id),audioCues:audioCues(id),captions:captions(id)};
+      check(timelineKey(data)===stamp,'The original has changed. Review the new timeline first.',409);
+      const duration=data.clips.reduce((n,c)=>n+c.end_ms-c.start_ms,0);
+      check(duration>0&&duration<=maxDuration);
+      verifyCaptions(track,duration);
+      const next=copyTimeline(p,data,JSON.stringify(track),undefined,title);
+      const original=data.clips.map(({id,version_id,start_ms,end_ms})=>({id,version_id,start_ms,end_ms}));
+      db.prepare('INSERT INTO cut_trim VALUES (?,?,?,?,?,?)').run(request,id,next,stamp,settings,JSON.stringify(original));
+      return next;
+    });
+  }
+  return {open,save:toCut,saveReturn,saveSubtitles,recut:recutStore(db,write,{read,copyTimeline,maxDuration,maxSourceBytes}),prepare:(p,id,body)=>prepare(db,write,read,p,id,body),
     discussion:(p,id,practice,token)=>editorialDiscussion(db,p,id,practice,token)};
 }

@@ -2821,6 +2821,14 @@ On another device open **Content Studio → Edit and release → Titles and capt
 
 To keep working in native Bloodshot, extract a copy and follow **Read me.txt**. The editable text in `layers.json` uses the system font. Its appearance can vary, and rendering text layers may require macOS with Metal. Rise and Move closer use the same transform keys for the text and its backing. Keep both together if you retime them. Use `cut.json` for the finished browser typography. Changes to extracted files stay separate from the Studio ZIP.
 
+##### Keep preview changes on a separate film cut
+
+On a cut, render a section and open **Titles and captions**. If you want the existing words, choose **Use saved captions** first. Edit the lines, then open **Subtitle the full cut → Review subtitle changes**. Compare the previous and proposed words on the full timeline. No manual offset is needed.
+
+**Create subtitled cut** sends those words and times, the cut title, track label and language to your Studio. This replaces the entire selected interval in a new version, including any gaps. The original stays intact. A line crossing an edge keeps its part outside the preview. The new cut uses the original shots, narration, music and effects, even after a preview of another mix. Open the new cut to check its captions. The history link leads back to the source.
+
+This action is available on a preview from a saved cut. A local movie, a title ZIP and a recording have no source cut to update here. Use the MP4 for visible typography or keep an editable ZIP for styles, motion and private layout guides.
+
 ##### Start with a local MP4
 
 In a project, choose **Content Studio → Edit and release → Titles and captions → Start with an MP4**. Choose a short shot on this device. Write on the first frame, or move the playhead and press **Start here**. Use **Replay line** to check it.

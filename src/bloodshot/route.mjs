@@ -1,9 +1,10 @@
 import {orderRequest,orderProjects} from './order.mjs';
 import {crewPair,crewProjects} from './crew.mjs';
 import {readReturn,originMarker,compareReturn} from './return.mjs';
-import {defaultEditRate,trackWarning} from '../joins/timing.mjs';
+import {defaultEditRate,editClock,trackWarning} from '../joins/timing.mjs';
 import { StudioError } from '../studio-fields.mjs';
-import {verifyCaptions} from '../captions.mjs';
+import {replaceSubtitles} from './caption-copy.mjs';
+import {captionText,parseCaptions,verifyCaptions} from '../captions.mjs';
 import { timelineKey } from '../film-feedback.mjs';
 import {deliver} from './delivery.mjs';
 import { assembleCut, cutPlan, sourceFrames, sourceList } from './project.mjs';
@@ -59,6 +60,40 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
     return page(response,render(p,saved,plan,stamp(saved),!!printer));
   }
   if(request.method!=='POST')throw new StudioError('Open the Bloodshot review to export.',405);
+  if(query.size===1&&['source','copy'].includes(query.get('subtitles'))){
+    const save=query.get('subtitles')==='copy';
+    const fields=await formData(request,save?224*1024:256,
+      ['stamp','rate',...(save?['first','until','lines','title','label','language','request']:[])]);
+    check();
+    const fps=rate(fields.rate),source=read();
+    if(stamp(source)!==fields.stamp)throw stale();
+    const recipe=store.content.recipe(p,id);
+    const {frames,time:duration}=editClock(recipe.clips,fps);
+    const track=recipe.captions;
+    const view={frames,duration,cues:track?.cues??[]};
+    if(!save)return reply(response,{...view,label:track?.label??'Subtitles',language:track?.language??'und',
+      title:('Subtitles · '+recipe.title).slice(0,100).toWellFormed()});
+    const valid=/^(0|[1-9]\d{0,5})$/u;
+    if(!valid.test(fields.first)||!valid.test(fields.until))throw invalid();
+    const first=Number(fields.first),until=Number(fields.until);
+    let lines;
+    try{lines=JSON.parse(fields.lines);}catch{throw invalid();}
+    let updated;
+    try{updated=replaceSubtitles(view,{first,until,fps,lines});}
+    catch(error){throw new StudioError(error.message);}
+    const captions=parseCaptions({label:fields.label,language:fields.language,cues:captionText(updated.next)});
+    verifyCaptions(captions,duration);
+    const all={...recipe,audioCues:recipe.audioCues??[]};
+    const sources=sourcesFor(store,p,all);
+    for(const {version} of sources.values()){
+      await libraryFiles.verify(version);
+      check();
+    }
+    sourcesFor(store,p,all);
+    const next=store.content.joins.saveSubtitles(p,id,{stamp:fields.stamp,request:fields.request,title:fields.title,
+      rate:fps,first,until,captions,count:lines.length});
+    return reply(response,{id:next});
+  }
   if(query.size===1&&query.get('lettering')==='1'){
     const fields=await formData(request,256,['stamp']);
     check();
