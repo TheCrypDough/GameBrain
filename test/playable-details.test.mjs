@@ -50,6 +50,7 @@ test('stored details require exact media, a session, an active project pin and h
   assert.deepEqual(read.path,JSON.parse(keep()).path);
   assert.deepEqual(read.copy,copy);
   for(const overrides of [
+    {span:[-1,0]},{span:[2,2]},{span:[0,3]},{span:[2,1]},{span:[.5,1]},{span:null},{span:'1'},{span:[1,2,3]},
     {title:''},{title:'a\u0000b'},{copy:{...copy,missed:' '}},{path:[false]},{path:[null,null,null]},
     {path:[[2,58,'match'],false,null]},{path:[{x:0,y:0,confidence:1},null,null]},
     {path:[[100,3,'pin'],false,null]},{path:[null,[5,-1,'bridge'],false]}
@@ -84,7 +85,7 @@ test('a populated schema 258 upgrades and a relocated backup reopens both edits 
   const p=db.createProject({title:'Night harbor',creator:'A creator',media:'content',description:'Private rehearsal.'});
   db.close();
   const before=new DatabaseSync(path);
-  try{before.exec('DROP TABLE detail_edit; DROP TABLE playable_detail; PRAGMA user_version=258;')}
+  try{before.exec('DROP TABLE detail_window; DROP TABLE detail_edit; DROP TABLE playable_detail; PRAGMA user_version=258;')}
   finally{before.close()}
   const upgraded=openStudio(path);
   let v1,v2;
@@ -95,6 +96,21 @@ test('a populated schema 258 upgrades and a relocated backup reopens both edits 
     v1=await details.start(files,p,origin,fields,keep(),()=>{});
     v2=details.revise(p,v1.id,keep({copy:{...copy,missed:'You wake the pilot.'}}));
   }finally{upgraded.close()}
+  // Simulate a populated 259, including a hand correction on the first frame.
+  const prior=new DatabaseSync(path);
+  try{prior.exec('DROP TABLE detail_window; PRAGMA user_version=259;')}
+  finally{prior.close()}
+  const again=openStudio(path);
+  let timed;
+  try{
+    const details=again.library.playable;
+    assert.equal(details.source(p,v1.id).span,undefined);
+    const narrow=()=>details.revise(p,v1.id,keep({span:[1,1]}));
+    timed=narrow();
+    assert.equal(narrow().id,timed.id);
+    assert.equal(timed.version,3);
+    assert.equal(details.revise(p,timed.id,keep({span:[1,1]})).id,timed.id);
+  }finally{again.close()}
   await backupStudio(root,archive);
   await restoreStudioBackup(archive,backup);
   const moved=openStudio(join(backup,'studio.sqlite'));
@@ -107,6 +123,14 @@ test('a populated schema 258 upgrades and a relocated backup reopens both edits 
     assert.equal(details.open(p,v1.id).copy.missed,copy.missed);
     assert.deepEqual(track.points,fields.points);
     assert.deepEqual(restored,JSON.parse(keep()).path);
+    const later=details.source(p,timed.id);
+    assert.deepEqual(later.span,[1,1]);
+    assert.deepEqual(later.path,[null,false,null]);
+    assert.deepEqual(later.positions,restored);
+    const full=details.revise(p,timed.id,keep({span:[0,2]}));
+    assert.equal(full.version,4);
+    assert.deepEqual(details.source(p,full.id).path,restored);
+    assert.deepEqual(details.source(p,timed.id).path,[null,false,null]);
     assert.deepEqual(await readFile(join(backup,'library',media.id)),bytes);
     await createLibraryFiles({storageDirectory:join(backup,'library')}).verify(media);
   }finally{moved.close()}

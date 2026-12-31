@@ -36,8 +36,19 @@ export function detailPanel(saved=false){
         <button type="button" data-dt-next aria-label="Next tracked frame" class="quiet">+1</button>
         <span data-dt-here></span>
       </div>
+      <canvas data-dt-map width="1440" height="28" role="img" aria-label="Choice timing"></canvas>
       <input type="range" data-dt-frame aria-label="Frame to adjust" min="0" step="1">
-      <p>Gold shows the starting path. Blue shows your corrections. Gaps stay empty. Pause and tap the picture or move the two sliders to correct one frame.</p>
+      <div class="dt-limits">
+        <strong>When can the viewer act?</strong>
+        <span data-dt-duration role="status"></span>
+      </div>
+      <div class="dt-options">
+        <button type="button" class="quiet" data-dt-start>Start here</button>
+        <button type="button" class="quiet" data-dt-end>End here</button>
+        <button type="button" class="quiet" data-dt-whole>Full shot</button>
+        <button type="button" class="quiet" data-dt-undo disabled>Undo</button>
+      </div>
+      <small>Both ends count. Full shot brings back hidden positions. Gold shows the starting path, blue shows your corrections and red marks gaps. Pause and tap the picture or use the sliders to correct one frame.</small>
       <div class="dt-xy">
         <label>Across<input data-dt-x type="range" min="0" step="1"></label>
         <label>Down<input data-dt-y type="range" min="0" step="1"></label>
@@ -47,7 +58,6 @@ export function detailPanel(saved=false){
         <button type="button" class="quiet" data-dt-hide>Hide point</button>
         <button type="button" class="quiet" data-dt-restore>Reset frame</button>
         <button type="button" class="quiet" data-dt-fill>Join two pins</button>
-        <button type="button" class="quiet" data-dt-undo disabled>Undo</button>
       </div>
       <small data-dt-between>Place a point at each end of a gap to draw a straight path between them.</small>
       <h3>Give the viewer a choice</h3>

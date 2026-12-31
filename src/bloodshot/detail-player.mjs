@@ -48,7 +48,7 @@ export function playDetail(root,clip,source,jump){
   movie.onended=()=>choose('missed');
   movie.onpause=()=>{if(!movie.ended&&playing)halt()};
   movie.onerror=()=>{halt();target.hidden=true;play.disabled=true;if(jump)return jump(null);notice.textContent='Open this clip in a browser that can play H.264 video.'};
-  target.onclick=()=>{if(!target.hidden&&!movie.seeking)choose('found')};
+  target.onclick=()=>{if(!target.hidden&&!movie.seeking&&points[timing()])choose('found')};
   pass.onclick=()=>choose('missed');
   scrub.max=String(last);
   scrub.oninput=()=>{

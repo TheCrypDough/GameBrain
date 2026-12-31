@@ -1,3 +1,4 @@
+import {availability} from './detail-window.mjs';
 import {hasPhrases} from './word-lock.mjs';
 import {options} from '../skill-choices.mjs';
 import {reviewQuestions} from '../review-questions.mjs';
@@ -28,10 +29,11 @@ const tests={
 
 export function detailTeam({track,path,row}){
   const visible=path.map((p,i)=>!!(p===false?track.points[i]:p));
-  const count=visible.filter(Boolean).length;
+  const {count,longest,opportunities}=availability(visible);
   const assembly=[
     'A player can tap a moving ring or let the shot pass. Each path ends in one line of text.',
-    'At '+track.fps+' fps the target appears on '+count+' of '+track.frames+' frames. Players can pause and scrub.'
+    'At '+track.fps+' fps the target appears on '+count+' of '+track.frames+' frames. Players can pause and scrub.'+
+      (opportunities>1?' The longest uninterrupted chance is '+longest+' frames.':'')
   ];
   const asks=Object.fromEntries(Object.entries(jobs).map(([role,[focus]])=>[role,findSpecialist(role).name+' · '+focus]));
   const facts=[...assembly,'No video or sound is attached. Suggest a possible test.'];

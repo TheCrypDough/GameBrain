@@ -522,6 +522,7 @@
   if (find('[data-detail-load]')) add('Revisit a playable detail', [
     ['Try different consequences','Open Writing room. Ask for a playtest check, or include the three saved lines for alternate endings. Try a reply on your path before you borrow a line. The choice is yours.','[data-line-team] > summary'],
     ['Watch the path','Check the target at slow points and quick changes in direction. Reset frame returns to the original estimate at that moment.','[data-dt] > summary'],
+    ['Time the reveal','Move to the first moment that should count, then use Start here. Set End here at the last. Full shot restores the path outside those frames.','[data-dt-start]'],
     ['Try each ending','Tap the ring once. Replay and let it pass. What should change for the viewer who spotted the detail?','[data-dt-try]'],
     ['Keep the alternative','Save a new version and open its history. You can go back and change the first version in a different way.','[data-dt-keep]'],
     ['Film both endings','Open the saved version. Pick two finished clips to show what changes when the viewer spots the detail.','[data-film-both]']

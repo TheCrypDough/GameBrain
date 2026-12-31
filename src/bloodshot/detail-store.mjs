@@ -1,5 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {discussionFor} from '../story-lab/scene-discussion.mjs';
+import {within} from './detail-window.mjs';
 import {StudioError,required} from '../studio-fields.mjs';
 
 export const detailSchema=`
@@ -25,6 +26,15 @@ export const detailSchema=`
     UNIQUE(detail_id,version), UNIQUE(detail_id,signature)
   ) STRICT;
   PRAGMA user_version=259;
+`;
+
+export const detailWindowSchema=`
+  CREATE TABLE detail_window (
+    edit_id TEXT PRIMARY KEY REFERENCES detail_edit(id),
+    first INTEGER NOT NULL CHECK(first>=0),
+    last INTEGER NOT NULL CHECK(last>=first AND last<180)
+  ) STRICT;
+  PRAGMA user_version=260;
 `;
 
 const hash=data=>createHash('sha256').update(JSON.stringify(data)).digest('hex');
@@ -55,8 +65,14 @@ function draft(body,track){
       !['pin','bridge'].includes(source))throw invalid();
     return [x,y,source];
   });
-  if(!path.some((p,i)=>p===false?track.points[i]:p))throw invalid();
-  return {title:line(input.title,80),copy:{prompt:line(prompt,140),found:line(found,220),missed:line(missed,220)},path};
+  let span=input.span;
+  if(span!==undefined){
+    if(!Array.isArray(span)||span.length!==2||!span.every(Number.isInteger)||
+      span[0]<0||span[1]<span[0]||span[1]>=track.frames)throw invalid();
+    if(span[0]===0&&span[1]===track.frames-1)span=undefined;
+  }
+  if(!within(path,span).some((p,i)=>p===false?track.points[i]:p))throw invalid();
+  return {title:line(input.title,80),copy:{prompt:line(prompt,140),found:line(found,220),missed:line(missed,220)},path,...span&&{span}};
 }
 
 const select=`SELECT e.id,e.detail_id,e.title,e.version,e.parent,e.saved,e.lines,
@@ -81,7 +97,10 @@ export function playableDetails(db,write,project,saveVersion,pinVersion,version)
     const media=version(row.asset_id,row.version_id);
     const original=parse(track);
     if(media.sha256!==original.digest||media.preview!=='video/mp4'||media.size>24*1024*1024)throw stale();
-    return {row,media,track:original,path:parse(path)};
+    const bounds=db.prepare('SELECT first,last FROM detail_window WHERE edit_id=?').get(id);
+    const span=bounds&&[bounds.first,bounds.last];
+    const positions=parse(path);
+    return {row,media,track:original,path:within(positions,span),positions,span};
   }
   function record(detail,parent,data){
     const {title,copy,path}=data;
@@ -92,6 +111,7 @@ export function playableDetails(db,write,project,saveVersion,pinVersion,version)
     const {next}=db.prepare('SELECT coalesce(max(version),0)+1 AS next FROM detail_edit WHERE detail_id=?').get(detail);
     db.prepare('INSERT INTO detail_edit VALUES (?,?,?,?,?,?,?,?,?)').run(id,detail,parent,next,title,
       JSON.stringify(copy),JSON.stringify(path),signature,new Date().toISOString());
+    if(data.span)db.prepare('INSERT INTO detail_window VALUES (?,?,?)').run(id,...data.span);
     return {id,version:next};
   }
   return {
@@ -141,9 +161,10 @@ export function playableDetails(db,write,project,saveVersion,pinVersion,version)
     },
     revise(p,id,body){
       return write(()=>{
-        const {row,track,path}=source(p,id);
+        const {row,track,positions,span}=source(p,id);
         const data=draft(body,track);
-        if(data.title===row.title&&JSON.stringify(data.copy)===row.lines&&JSON.stringify(data.path)===JSON.stringify(path))
+        if(data.title===row.title&&JSON.stringify(data.copy)===row.lines&&
+          JSON.stringify([data.path,data.span])===JSON.stringify([positions,span]))
           return {id,version:row.version};
         return record(row.detail_id,id,data);
       });

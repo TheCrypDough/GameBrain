@@ -552,7 +552,7 @@ test('named exports and numbered moves use their own event types and reject a pi
   }finally{webBuilds.assemble=assemble;}
 });
 
-async function filmedChoice(t,real=false){
+async function filmedChoice(t,real=false,span){
   const host=await project(t,real);
   const {libraryFiles,store,p,root,path,base,pin}=host;
   const source={kind:'cut',id:randomUUID(),sound:'silent',stamp:randomUUID()};
@@ -563,12 +563,29 @@ async function filmedChoice(t,real=false){
   const reading={movie:bytes.toString('base64'),digest:createHash('sha256').update(bytes).digest('hex'),proof:randomUUID(),
     width:320,height:180,frames:48,fps:24,first:12,mark:31,roi:[52,24,25,25],points};
   const copy={prompt:'Flash for the ferry?',found:'The gate opens. </script><script>window.stolen=true</script>',missed:'A light flashes back.'};
-  const body=JSON.stringify({proof:reading.proof,path:points.map((_,i)=>i===0?[95,70,'pin']:false),title:'Unsent label',copy});
+  const body=JSON.stringify({proof:reading.proof,span,path:points.map((_,i)=>i===0?[95,70,'pin']:false),title:'Unsent label',copy});
   const {id}=await store.library.playable.start(libraryFiles,p,source,reading,body,()=>{});
   const open=base+'/content/details/'+id,edit=path+'?detail='+id;
   const fields={action:'save',title:'Private film title',found:pin,missed:pin};
   return {...host,id,open,edit,fields,copy};
 }
+
+test('a filmed choice exports only the playable frames and keeps the hidden correction in Studio',async t=>{
+  const {send,post,edit,fields,p,store,id}=await filmedChoice(t,false,[3,15]);
+  const location=await post(edit,fields);
+  const files=await unpack(await send(location+'/download',{format:'film-pack'}));
+  const {points}=JSON.parse(files.get('GameBrainFilm/choice.json'));
+  assert.equal(points.length,48);
+  assert.equal(points.filter(Boolean).length,13);
+  assert.equal(points[0],null);
+  assert.equal(points[2],null);
+  assert.deepEqual(points[3],{x:42,y:90});
+  assert.deepEqual(points[15],{x:90,y:90});
+  assert.equal(points[16],null);
+  const read=store.library.playable.source(p,id);
+  assert.deepEqual(read.positions[0],[95,70,'pin']);
+  assert.equal(read.path[0],null);
+});
 
 test('a moving detail and two selected clips stay bound to the saved private revision and export only audience data',async t=>{
   const {store,p,other,send,post,id,fields,open,edit,assetId,versionId,save}=await filmedChoice(t);
