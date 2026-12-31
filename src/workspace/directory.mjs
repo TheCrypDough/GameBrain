@@ -57,6 +57,7 @@ const tools={
     ['content/assembly','Assemble clips','start rough cut pinned footage trims combine reorder sequence timeline montage bloodshot edit video','library'],
     ['content','Content Studio','edit film timeline movie footage clips render export captions bloodshot mix balance sound color light preview'],
     ['content/references','Shot references','camera lens framing visual reference board'],
+    ['content/details/titles','Open title ZIP','reopen subtitles captions editable timeline typography text lettering titles bloodshot srt vtt'],
     ['content/details/print','Open print ZIP','restore editable project bloodshot pin artwork moving print film reopen offline zip'],
     ['content/details/new?artwork=1','Pin artwork','bloodshot surface track tracking cloth clothing logo decal emblem fabric vfx moving patch poster crest','bloodshot'],
     ['content/reframe','Reframe a shot','bloodshot tracking motion camera pins vertical square portrait crop footage follow subject video','library'],

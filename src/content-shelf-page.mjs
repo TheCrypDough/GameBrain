@@ -61,6 +61,7 @@ const departments=[
     ['content/reframe','Reframe a shot'],
     ['content/details/new?artwork=1','Pin artwork'],
     ['content/details/print','Open print ZIP'],
+    ['content/details/titles','Open title ZIP'],
     ['content/covers','Compare covers'],
     ['content/launch-clips','Launch clips']
   ]],

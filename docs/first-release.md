@@ -2788,6 +2788,12 @@ After **Render preview**, choose **Titles and captions**. This works for a saved
 
 One preview can hold 90 non-overlapping entries of up to 180 characters each, with two lines per entry. The draft stays in this tab when you go back and reopen the same frames. It leaves the saved cut, captions and full editable export untouched.
 
+**Prepare title ZIP** and then **Download title ZIP** to keep editing. Save it before changing the text or leaving. This private file contains the original preview with your chosen mix, the lines with frame numbers, both subtitle files and a Bloodshot timeline with separate text and background clips. If you made the captioned MP4 first, the ZIP includes it and a second timeline with the exact finished picture.
+
+On another device open **Content Studio → Edit and release → Open title ZIP** in a project. Choose the intact file. You can change the timing, text and style without the original database or a local Bloodshot installation. The words start on the clean picture again. Save a new ZIP before switching projects. Share only the MP4 or subtitle file if someone just needs to watch.
+
+To keep working in native Bloodshot, extract a copy and follow **Read me.txt**. The editable text in `layers.json` uses the system font. Its appearance can vary, and rendering text layers may require macOS with Metal. Use `cut.json` for the finished browser typography. Changes to extracted files stay separate from the Studio ZIP.
+
 ##### Watch a Bloodshot preview
 
 In **Edit in Bloodshot** on a cut or **Edit this recording in Bloodshot** on a rendered recording, choose the sound you want to hear. Pause near a change, open **Watch a Bloodshot preview**, choose three seconds and select **Center on playhead**. The first frame and the final included frame appear before you start. Use **Render preview** and play the result. Check the voice just before and after the change. **Save preview MP4** saves this range to your device. Changing the range or mix clears the player.

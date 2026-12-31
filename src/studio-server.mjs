@@ -594,6 +594,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'bloodshot/surface-movie.mjs','bloodshot/print-host.mjs','bloodshot/native-print.mjs','bloodshot/surface-writer.mjs',
   'bloodshot/film-frames.mjs','bloodshot/lettering.mjs','bloodshot/lettering-writer.mjs',
   'bloodshot/lettering-editor.mjs','bloodshot/lettering-output.mjs',
+  'bloodshot/local-open.mjs','bloodshot/lettering-package.mjs','bloodshot/lettering-open.mjs','bloodshot/lettering-resume.mjs',
   'bloodshot/print-playtest.mjs','bloodshot/print-practice.mjs',
   'bloodshot/print-window.mjs','bloodshot/surface-player.mjs','bloodshot/surface-choice.mjs','bloodshot/surface-endings.mjs',
   'bloodshot/surface-package.mjs','bloodshot/local-archive.mjs','bloodshot/surface-save.mjs','bloodshot/surface-data.mjs',
@@ -691,7 +692,7 @@ const shotReferenceRoute = new RegExp(`^/studio/projects/(${uuid})/content/refer
 const coverTrialRoute = new RegExp(`^/studio/projects/(${uuid})/content/covers(?:/(${uuid})(?:/(feedback)(?:/(${uuid}))?)?)?$`);
 const frameNoteRoute = new RegExp(`^/studio/projects/(${uuid})/content/frame-notes(?:/(${uuid})(?:/(${uuid}|still))?)?$`);
 const printIntakeRoute=new RegExp(`^/studio/projects/(${uuid})/content/prints/(pin|godot|unity|unreal)$`);
-const playableDetailRoute=new RegExp(`^/studio/projects/(${uuid})/content/details(?:/(new|endings|print|${uuid})(?:/(edit|crew|reframe))?)?$`);
+const playableDetailRoute=new RegExp(`^/studio/projects/(${uuid})/content/details(?:/(new|endings|print|titles|${uuid})(?:/(edit|crew|reframe))?)?$`);
 const reframeShotRoute=new RegExp(`^/studio/projects/(${uuid})/content/reframe(?:/(${uuid})(?:/(edit|crew|play))?)?$`);
 const editRecordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/recordings(?:/(?:(words)|(${uuid})(?:/(render|listen|channels|package|bloodshot|cut|candidates|decide))?))?$`);
 const lightTableRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames/animate(?:/(?:(save)|(${uuid})(?:/(source|print|pin|cut|sprite|brief))?))?$`);

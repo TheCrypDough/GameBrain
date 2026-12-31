@@ -218,6 +218,7 @@ export function lettering(dialog,form){
     video.removeAttribute('src');video.load();
     if(dialog.open)dialog.close();
   }
+  document.querySelector('main')?.addEventListener('gamebrain:guide',()=>{if(dialog.open)pause();});
   get('close').onclick=close;
   dialog.oncancel=event=>{event.preventDefault();close();};
   video.onseeked=paint;
@@ -226,18 +227,19 @@ export function lettering(dialog,form){
     canvas.width=video.videoWidth;canvas.height=video.videoHeight;
     frame.disabled=play.disabled=false;
     seek(head);redraw();
-    get('render').disabled=false;
+    get('pack').disabled=get('render').disabled=false;
   };
   video.onended=()=>{pause();if(take)position(take.frames-1);};
   video.onerror=()=>{if(take)status.textContent='Reopen the preview to check this movie.';};
   return {
     close,
-    open({clip,url,start,end,fps,mark,mix}){
-      const key=[form.elements.stamp?.value,fps,start,end].join('.');
+    open({clip,url,start,end,fps,mark,mix},initial){
+      const key=[form?.elements.stamp?.value,fps,start,end].join('.');
       const name='titles-f'+start+'-f'+(end-1)+(mix?'-mix-b':'');
       take={start,end,frames:end-start,fps,clip,name,key};
+      if(initial){drafts.clear();drafts.set(key,initial);}
       cards=drafts.get(key)??[];
-      frame.disabled=play.disabled=get('render').disabled=true;
+      frame.disabled=play.disabled=get('pack').disabled=get('render').disabled=true;
       frame.max=String(take.frames-1);
       track.width=take.frames*4;
       get('scope').textContent='f'+start+'–'+(end-1)+' · '+fps+' fps'+(mix?' · Mix B':'')+' · Both end frames included';
