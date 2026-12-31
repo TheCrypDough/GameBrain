@@ -1,7 +1,7 @@
 import {pictureFrame} from './follow-window.mjs';
 import {framePicker} from './study.mjs';
 import {watchPreview} from './watch.mjs';
-import {pictureDesk} from './picture-client.mjs';
+import {pictureDesk,savedCamera} from './picture-client.mjs';
 import {compareCut} from './compare.mjs';
 
 const desk=document.querySelector('[data-bloodshot]');
@@ -10,12 +10,15 @@ const rate=Number(ui('deck').dataset.rate);
 const video=ui('screen'),seek=ui('frame'),play=ui('play');
 const buttons=Array.from(desk.querySelectorAll('[data-bs-shot]'));
 const rows=Array.from(desk.querySelectorAll('[data-bs-row]'));
-let start,first,end,tick=0,run=0;
+const camera=ui('camera'),room=ui('room'),where=ui('location');
+let start,first,end,selected,tick=0,run=0;
+if(room)room.onclick=stop;
 const seconds=n=>(first+n-start)/rate;
 function head(frame){
   seek.value=String(Math.min(end,Math.max(start,frame)));
   const n=Number(seek.value);
   ui('clock').textContent='Cut f'+n+' · Source f'+(first+n-start);
+  if(camera)savedCamera(camera,room,where,selected,n,rate);
   ui('back').disabled=n<=start;
   ui('next').disabled=n>=end;
 }
@@ -32,7 +35,8 @@ function move(frame){
 }
 function select(i){
   stop();
-  const {bsPath,start:at,in:source,length}=buttons[i].dataset;
+  selected=buttons[i].dataset;
+  const {bsPath,start:at,in:source,length}=selected;
   start=Number(at);
   first=Number(source);
   end=start+Number(length)-1;
@@ -117,7 +121,9 @@ if(focus&&focus[4]!==desk.querySelector('form[data-bs-export] [name=stamp]').val
   const frame=Math.min(end,start+Math.floor(Number(offset)*rate/1000));
   move(frame);
   let panel=ui('deck');
-  if(purpose==='color'||purpose==='room'){
+  if(purpose==='room'&&camera&&!camera.hidden){
+    panel=camera;
+  }else if(purpose==='color'||purpose==='room'){
     const pair=desk.querySelector('[data-pair]');
     if(pair&&!pair.hidden){
       panel=pair;

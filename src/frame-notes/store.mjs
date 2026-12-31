@@ -46,10 +46,9 @@ export function frameNotebook(db,write,library,roomMovies){
       const clock=reviewClock({width,height,fps,frames,duration:frames/fps});
       return {clock,edit:{id:edit.id,version:saved.version,clips:saved.edit.clips.map(({start,end,dest})=>({start,end,dest}))}};
     }
-    const walk=db.prepare(`SELECT m.id FROM room_movie m JOIN place_layout l ON l.id=m.source
-      WHERE l.project_id=? AND m.pin=?`).get(p,id);
+    const walk=roomMovies.byPin(p,id);
     if(walk){
-      const {frames,key}=roomMovies.open(p,walk.id);
+      const {frames,key}=walk;
       return {clock:reviewClock({fps:24,frames,width:1280,height:720,duration:frames/24}),walk:{key,id:walk.id}};
     }
     return {};

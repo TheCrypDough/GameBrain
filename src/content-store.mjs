@@ -200,7 +200,7 @@ function retargetMotion(projectId, input, library) {
     ...(travelScale ? { travel: { sourceRoot, targetRoot, scale: travelScale } } : {}) };
 }
 
-export function createContentStore(db, write, project, storyboards, library, canvas, screenplays) {
+export function createContentStore(db, write, project, storyboards, library, canvas, screenplays, roomMovies) {
   const blenderVersions = `
     SELECT v.id AS version_id, v.filename, v.size, v.sha256, v.asset_id, v.label, a.title, v.credit, v.rights, v.source
     FROM project_library_version p JOIN library_version v ON v.id = p.version_id
@@ -249,11 +249,12 @@ export function createContentStore(db, write, project, storyboards, library, can
     // mixed or unmeasured sources at the standard preview setting.
     const rates = db.prepare(`SELECT DISTINCT COALESCE(j.result ->> '$.frameRate', j.result ->> '$.blender.fps',
         j.result ->> '$.shotPreview.rate', p.receipt ->> '$.fps', s.settings ->> '$.plan.fps', m.report ->> '$.fps', g.report ->> '$.fps', a.report ->> '$.fps', h.report ->> '$.fps', fs.report ->> '$.fps', lm.report ->> '$.fps', mp.report ->> '$.fps',
-        cr.report ->> '$.fps', sr.report ->> '$.fps') AS rate
+        cr.report ->> '$.fps', sr.report ->> '$.fps', rm.report ->> '$.fps') AS rate
       FROM content_clip c LEFT JOIN library_render r ON r.version_id = c.version_id
       LEFT JOIN recording_print p ON p.version_id = c.version_id
       LEFT JOIN frame_output o ON o.version_id = c.version_id
       LEFT JOIN frame_sheet s ON s.id = o.sheet_id
+      LEFT JOIN room_movie rm ON rm.pin = c.version_id
       LEFT JOIN cel_movie m ON m.version_id = c.version_id
       LEFT JOIN plane_movie mp ON mp.version_id = c.version_id
       LEFT JOIN system_movie g ON g.version_id = c.version_id
@@ -341,7 +342,7 @@ export function createContentStore(db, write, project, storyboards, library, can
     return id;
   }
 
-  function singleRecording(projectId, versionId, sha256, title, seconds, format) {
+  function singleRecording(projectId, versionId, sha256, title, seconds, format, prefix='Gameplay') {
     const pinned = db.prepare(footage).get(projectId, versionId ?? '');
     if (!pinned || pinned.sha256 !== sha256) throw new StudioError('Pin this exact recording first.', 409);
     const end = Math.round(seconds * 1000);
@@ -350,7 +351,7 @@ export function createContentStore(db, write, project, storyboards, library, can
       AND (SELECT count(*) FROM content_clip WHERE cut_id = c.id) = 1 ORDER BY c.rowid DESC LIMIT 1`)
       .get(projectId, format, pinned.id, end);
     if (existing) return existing.id;
-    const id = create(projectId, { title: ('Gameplay · ' + title).slice(0, 100), format });
+    const id = create(projectId, { title: (prefix + ' · ' + title).slice(0, 100), format });
     insertClip(id, pinned.id, 1, 0, end);
     return id;
   }
@@ -797,6 +798,18 @@ export function createContentStore(db, write, project, storyboards, library, can
         }
         db.prepare('INSERT INTO frame_cut VALUES (?, ?, ?)').run(sheetId, cutKey(saved), id);
         return id;
+      });
+    },
+    fromRoomMovie(projectId, key, movieId, at) {
+      return write(() => {
+        const movie=roomMovies.open(projectId,movieId,key);
+        const {pin,frames,layout,version}=movie;
+        if(!Number.isInteger(at)||at<0||at>=frames)
+          throw new StudioError('Pick a frame in this saved movie.');
+        if(Math.round(frames*1000/24)<100)
+          throw new StudioError('Use a camera move at least a tenth of a second long.');
+        return singleRecording(projectId,pin.id,pin.sha256,'Layout '+layout+' · Film '+version,
+          frames/24,'landscape','Walkthrough');
       });
     },
     fromRecordingEdit(projectId, editId, stamp) {

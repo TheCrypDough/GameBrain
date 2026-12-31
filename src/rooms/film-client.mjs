@@ -14,6 +14,7 @@ export function screenings($,path,enter,pause){
     $('prev-frame').disabled=pending||at===0;
     $('next-frame').disabled=pending||at===movie.frames-1;
     $('to-frame').disabled=pending;
+    $('film-edit').disabled=pending;
     $('film-ask').disabled=pending||asking;
     const link=$('frame-notes-link');
     if(pending)link.removeAttribute('href');
@@ -89,6 +90,13 @@ export function screenings($,path,enter,pause){
   $('frame-notes-link').onclick=e=>{
     player.pause();read();
     if(!visible())e.preventDefault();
+  };
+  $('film-cut').onsubmit=e=>{
+    player.pause();read();
+    if(!visible())return e.preventDefault();
+    const form=e.currentTarget;
+    form.action=path+'/film/'+movie.id+'/cut';
+    form.elements.at.value=String(at);
   };
   $('to-frame').onclick=async()=>{
     player.pause();read();

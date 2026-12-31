@@ -62,9 +62,11 @@ export function exportPage(p,saved,plan,stamp,e,preview,rooms){
     </li>`;
   }).join('');
   const input=clip=>`/studio/library/assets/${clip.asset_id}/versions/${clip.version_id}/preview`;
+  const origin=room=>room?` data-room-url="/studio/projects/${p}/places/${e(room.key)}/layout#film-${e(room.id)}-"
+    data-room-frames="${room.frames}" data-room-take="Layout v${room.layout} · Film ${room.version}"`:'';
   const rail=timeline.map((shot,i)=>`<button type="button" class="bs-band quiet bs-tone-${index(clips[i])%6}" data-bs-shot="${i}"
       aria-label="Shot ${i+1} · ${e(clips[i].title)} · f${shot.at}" aria-pressed="${i===0}" data-bs-path="${input(clips[i])}"
-      data-in="${shot.in}" data-start="${shot.at}" data-length="${shot.duration}">
+      data-in="${shot.in}" data-start="${shot.at}" data-length="${shot.duration}"${origin(shot.room)}>
       <strong>${numbered('',i)}</strong><span>f${shot.at}</span></button>`).join('');
   const track=timeline.map((s,i)=>`<rect class="bs-tone-${index(clips[i])%6}" x="${s.at}" width="${s.duration}" height="7"/>`).join('');
   const cues=audioCues.map(c=>`<li>${e(c.title)} · ${timestamp(c.at_ms)} · ${c.level}%</li>`).join('');
@@ -88,6 +90,11 @@ export function exportPage(p,saved,plan,stamp,e,preview,rooms){
             <button type="button" class="action" data-bs-play>Play trim</button>
             <button type="button" class="quiet" aria-label="One frame forward" data-bs-next>+1</button>
           </div>
+          ${timeline.some(s=>s.room)?`<div data-bs-camera class="bs-camera" hidden>
+            <a data-bs-room target="_blank" rel="noopener noreferrer">Open saved camera ↗</a>
+            <span data-bs-location></span>
+            <small>In Saved movies, open this frame in Film to try the original camera or walk from there.</small>
+          </div>`:''}
           <p data-bs-error role="status"></p>
         </div>
       </div>

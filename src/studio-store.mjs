@@ -1028,7 +1028,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
 
   const screenplays=createScreenplays(db,write,manuscript);
-  const content = createContentStore(db, write, project, storyboards, library, canvas,screenplays);
+  const content = createContentStore(db, write, project, storyboards, library, canvas,screenplays,roomMovies);
   const linkedCues=directorCues(db,write,storyboards,storyLab);
   const directorMovies=createDirectorMovies(db,write,linkedCues,library,motion.images,insertRevision);
   const chapterReels=createChapterReels(db,write,storyboards,chapterFilms,library,motion.images,content.filmScores);

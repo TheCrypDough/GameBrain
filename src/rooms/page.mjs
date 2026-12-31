@@ -363,6 +363,11 @@ function screenings(films){
         <button type="button" data-next-frame aria-label="Next frame">+1</button>
       </div>
       <button type="button" data-to-frame>Open this frame in Film</button>
+      <form method="post" target="_blank" rel="noopener" data-film-cut>
+        <input type="hidden" name="at">
+        <button type="submit" data-film-edit disabled>Open as editable cut ↗</button>
+        <small>Starts or reopens a full-length cut at this frame. Your set stays open.</small>
+      </form>
       <div class="rm-row">
         <a data-save-movie>Download MP4</a>
         <a data-frame-notes-link>Draw a frame note</a>

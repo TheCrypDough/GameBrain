@@ -17,7 +17,11 @@
 .bs-transport {display:flex;gap:.5rem;flex-wrap:wrap}
 .bs-transport button {min-width:44px;min-height:44px;padding:.6rem .92rem}
 .bs-transport .action {min-width:7.5rem}
-.bs [data-bs-error]:empty {display:none}
+.bs [data-bs-error]:empty,.bs-camera[hidden]{display:none}
+.bs-camera{margin-top:1rem;display:grid;gap:.25rem}
+.bs-camera a,.bp [data-pair-camera]{color:var(--bs-cool);font-weight:600;display:inline-flex;align-items:center;min-height:44px}
+.bs-camera span,.bp [data-pair-location]{font:.87rem/1.45 var(--mono)}
+.bs-camera small{line-height:1.5}
 .bs-map {width:100%;height:9px;display:block;margin:.6rem 0}
 .bs-tone-0 {--paint:var(--bs-cool)} .bs-tone-1 {--paint:#ffcc93} .bs-tone-2 {--paint:#b5b4ff}
 .bs-tone-3 {--paint:#f4aaa7} .bs-tone-4 {--paint:#c7e688} .bs-tone-5 {--paint:#9ccde7}

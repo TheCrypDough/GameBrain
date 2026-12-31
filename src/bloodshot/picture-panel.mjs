@@ -1,10 +1,11 @@
 import {movieRoles} from './movie-note.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 
-function matchRoom(base,rooms,e){
+function matchRoom(base,rooms,e,native){
   if(!rooms?.length)return '';
   return `<details class="bp-adjust bp-room" data-pair-room-tools>
     <summary>Match B in a room</summary>
+    ${native?`<p data-pair-saved hidden><a data-pair-camera target="_blank" rel="noopener noreferrer">Open B’s saved camera ↗</a> <span data-pair-location></span></p>`:''}
     <p>Pick a set that shows the same place. Mark seven details to find the camera angle for Walk or Film.</p>
     <div class="bp-inputs">
       <label>Room<select data-pair-room>${rooms.map(({space,id,place,name,revision})=>
@@ -57,7 +58,7 @@ export function picturePanel(base,frames,rate,timeline,e,rooms){
             <button class="quiet" type="button" data-pair-map aria-pressed="false">Change map</button>
             <button class="quiet" type="button" data-pair-max>Largest change</button>
           </div>
-          ${matchRoom(base,rooms,e)}
+          ${matchRoom(base,rooms,e,timeline.some(s=>s.room))}
           <p data-pair-legend hidden>Brighter gold marks larger color differences. Movement also changes color at a fixed spot.</p>
         </div>
         <div class="bp-reading">
