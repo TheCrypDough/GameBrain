@@ -1,5 +1,7 @@
 import {spawn} from 'node:child_process';
 import {inspectionRange} from './observation.mjs';
+import {followDetail} from './follow.mjs';
+import {trackingWindow} from './follow-window.mjs';
 import {inspectMoment} from './inspect.mjs';
 import {mkdir,mkdtemp,rm,statfs,writeFile} from 'node:fs/promises';
 import {delimiter,isAbsolute,join} from 'node:path';
@@ -15,12 +17,17 @@ const unavailable=()=>new StudioError('Check Bloodshot 0.1.1, FFmpeg 8 and the s
 const checkMovie=()=>new StudioError('The rendered movie did not match this edit. Check the frame rate and source tracks.',409);
 const check=(value,error)=>{if(!value)throw error();};
 
-export function previewFrames(project,{first,until,mark,captions}){
+export function previewFrames(project,{first,until,mark,captions,follow}){
   const fps=Number(project.rate);
   const frames=Math.max(...project.clips.filter(c=>c.track===0).map(c=>c.at+c.duration));
   const number=n=>typeof n==='string'&&/^(0|[1-9]\d{0,5})$/u.test(n);
-  if(mark!==undefined){
+  if(mark!==undefined||follow!==undefined){
     check(number(mark)&&first===undefined&&until===undefined&&captions===undefined,invalid);
+    if(follow!==undefined){
+      const track=trackingWindow(project,Number(mark),follow);
+      if(!track)throw new StudioError('Select a valid detail within at least two consecutive frames of one shot.');
+      return track;
+    }
     const range=inspectionRange(frames,fps,Number(mark));
     check(range,invalid);
     return range;
@@ -63,7 +70,7 @@ function execute(host,cwd,args,signal,limit){
     signal.addEventListener('abort',stop,{once:true});
     child.stdout.on('data',chunk=>{
       size+=chunk.length;
-      if(size>65536)stop();
+      if(size>(args[0]==='track'?262144:65536))stop();
       else data.push(chunk);
     });
     child.on('error',()=>{stopped=true;});
@@ -142,11 +149,12 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
       try{
         current();
         if(range.mark!==undefined){
-          reading=await inspectMoment({dir,range,project,sound:receipt.audio,
-            command:async args=>{
-              current();
-              return JSON.parse(await execute(host,dir,args,signal,30000));
-            },
+          const command=async args=>{
+            current();
+            return JSON.parse(await execute(host,dir,args,signal,30000));
+          };
+          if(range.roi)reading=await followDetail({range,project,command,handle,receipt});
+          else reading=await inspectMoment({dir,range,project,sound:receipt.audio,command,
             decode:args=>{
               current();
               return execute({executable:ffmpeg},dir,args,signal,20000);

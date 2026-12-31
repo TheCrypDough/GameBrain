@@ -57,7 +57,7 @@ export function framePicker(picker,sample){
     show();
   }
   picker.hidden=false;
-  picker.addEventListener('toggle',()=>{if(picker.open)take();});
+  picker.addEventListener('toggle',()=>{if(picker.open&&!inspector?.active())take();});
   picker.querySelector('[data-study-take]').onclick=take;
   select.onchange=()=>fragment?show():take();
   if(picker.open)take();

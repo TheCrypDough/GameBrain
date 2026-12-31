@@ -1,4 +1,7 @@
 import {test} from 'node:test';
+import {pathToFileURL} from 'node:url';
+import {followPoints} from '../src/bloodshot/follow.mjs';
+import {correctPath} from '../src/bloodshot/detail-path.mjs';
 import assert from 'node:assert/strict';
 import {createHash,randomUUID as uuid} from 'node:crypto';
 import {execFile} from 'node:child_process';
@@ -41,7 +44,7 @@ test('project v1 keeps the complete edit clock and refuses an overrun instead of
   assert.throws(()=>sourceList([{...a,preview:'text/html'}]));
 });
 
-async function cut(t,executable){
+async function cut(t,executable,moving=false){
   const dir=await realpath(await mkdtemp(join(tmpdir(),'gb-bloodshot-')));
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:4}));
   const libraryFiles=createLibraryFiles({storageDirectory:dir});
@@ -61,7 +64,11 @@ async function cut(t,executable){
   }
   const picture=['-c:v','libx264','-pix_fmt','yuv420p','-g','12'];
   const tone=['-f','lavfi','-i','sine=frequency=650:sample_rate=48000'];
-  const a=await source('Signal-private.mp4',['-f','lavfi','-i','testsrc2=size=320x180:rate=24',...tone],[...picture,'-c:a','aac'],5);
+  const pictureInput=moving?['-f','lavfi','-i','color=size=640x360:color=0x142c2a:rate=24',
+      '-f','lavfi','-i','smptebars=size=150x122:rate=24',...tone,
+      '-filter_complex','[1:v]drawgrid=w=17:h=21:t=2:c=white@.72[labels];[0:v][labels]overlay=80+t*96:100+t*24']:
+    ['-f','lavfi','-i','testsrc2=size=320x180:rate=24',...tone];
+  const a=await source('Signal-private.mp4',pictureInput,[...picture,'-c:a','aac'],5);
   const b=await source('Shore-private.mp4',['-f','lavfi','-i','color=c=0x24629c:size=320x180:rate=24'],picture,4);
   const sound=await source('Pulse-private.wav',tone,['-c:a','pcm_s16le'],1.55,'audio');
   const id=content.create(p,{title:'A signal from shore',format:'landscape'});
@@ -521,3 +528,135 @@ test('only an explicit Linux user, distribution and absolute executable can enab
     assert.equal(command(file,'Ubuntu','lex'),undefined);
   assert.equal(previewHost('/usr/bin/bloodshot','Ubuntu','lex','linux'),undefined);
 });
+
+test('a moving clue stays on one visible shot and gaps require explicit hands or a verified match',()=>{
+  const project={size:[1280,720],rate:'60',clips:[
+    {track:0,at:0,duration:800},{track:0,at:800,duration:60},
+    {track:1,at:24,duration:60},{track:2,at:39,duration:3,video:false}]};
+  const query={mark:'36',follow:'500,500,20'};
+  const range=previewFrames(project,query);
+  assert.deepEqual(range,{first:24,until:84,mark:36,fps:60,frames:60,roi:[568,288,144,144]});
+  assert.equal(previewFrames(project,{...query,mark:'23'}).until,24);
+  assert.equal(previewFrames(project,{...query,mark:'84'}).first,84);
+  assert.equal(previewFrames(project,{...query,mark:'799'}).first,620);
+  assert.equal(previewFrames(project,{...query,mark:'800'}).until,860);
+  for(const follow of ['1,2,3','+1,2,12','1001,2,32','4,8,100','0,0,20 extra','file.mp4','1,2,20,-1'])
+    assert.throws(()=>previewFrames(project,{...query,follow}));
+  for(const fields of [{follow:query.follow},{...query,first:'0',until:'8'},{...query,mark:'860'}])
+    assert.throws(()=>previewFrames(project,fields));
+  const response={version:1,model:'translation',width:1280,height:720,from:0,to:60,reference:12,roi:{x:568,y:288,w:144,h:144},
+    frames:Array.from({length:60},(_,i)=>({frame:i,confidence:1,matches:12,inliers:10,status:'tracked',center:{x:640,y:360}}))};
+  const read=input=>followPoints(input,range,project.size);
+  assert.throws(()=>read({...response,reference:13}));
+  assert.throws(()=>read({...response,width:640}));
+  response.frames[0].status='lost';
+  response.frames[1].confidence=.05;
+  response.frames[2].inliers=1;
+  response.frames[3].center.x=1290;
+  const points=read(response);
+  assert.deepEqual(points.slice(0,4),[null,null,null,null]);
+  const correction=correctPath(points);
+  correction.pin(0,150,140);
+  correction.pin(3,180,200);
+  assert.equal(correction.points()[1],null);
+  correction.bridge(2);
+  assert.deepEqual(correction.points()[1],{source:'bridge',x:160,y:160});
+  assert.equal(correction.undo(),2);
+  assert.equal(correction.points()[1],null);
+  correction.clear(4);
+  assert.equal(correction.points()[4],null);
+  correction.reset(4);
+  assert.equal(correction.points()[4].confidence,1);
+  assert.equal(points[0],null);
+});
+
+test('a phone follows a moving detail, adjusts the path and plays either outcome offline',
+  {skip:!previewSettings.executable||!ff||!chrome,timeout:90000},async t=>{
+    const {send,route,offer,origin,accessKey,scratchRoot,dir}=await cut(t,previewSettings.executable,true);
+    const choice={...await offer(),mark:'48',follow:'500,500,32'};
+    assert.equal((await send(route,choice,false)).status,401);
+    assert.equal((await send(route,{...choice,follow:'0,2,fake'})).status,400);
+    assert.equal((await send(route,{...choice,stamp:'earlier'})).status,409);
+    const blank=await (await send(route,choice)).json();
+    assert.ok(blank.points.every(value=>value===null));
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+    page.setDefaultTimeout(18000);
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(origin+route+'?rate=24');
+    const view=key=>page.locator('[data-dt-'+key+']');
+    const frame=async n=>view('frame').evaluate((field,n)=>{field.value=n;field.dispatchEvent(new Event('input'));},n);
+    const fit=async p=>assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.locator('[data-bs-frame]').evaluate(el=>{el.value=24;el.dispatchEvent(new Event('input'));});
+    await page.locator('[data-study-picker] > summary').tap();
+    await page.locator('[data-bq-render]').tap();
+    await page.waitForFunction(()=>!document.querySelector('[data-bq-render]').disabled);
+    assert.equal(await page.locator('[data-bq-status]').textContent(),'');
+    await page.locator('[data-dt] > summary').tap();
+    const bounds=await view('box').boundingBox();
+    await view('box').tap({position:{x:bounds.width*.38,y:bounds.height*.48}});
+    await view('track').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-dt-cancel]').hidden);
+    assert.equal(await view('status').textContent(),'');
+    await view('title').waitFor();
+    await fit(page);
+    const download=async key=>{
+      const [file]=await Promise.all([page.waitForEvent('download'),view(key).tap()]);
+      assert.equal(await file.failure(),null);
+      return readFile(await file.path());
+    };
+    await page.getByText('Take the motion into another editor').tap();
+    const positions=JSON.parse(await download('data'));
+    assert.equal(positions.first,0);
+    assert.equal(positions.frames,48);
+    assert.ok(positions.points.every(Boolean));
+    assert.ok(Math.abs(positions.points[47].x-positions.points[0].x-376)<6);
+    assert.equal(positions.sha256,hash(await download('save')));
+    assert.ok(!Object.hasOwn(positions,'copy'));
+    await view('hide').tap();
+    assert.match(await view('here').textContent(),/Gap/);
+    await view('undo').tap();
+    assert.match(await view('here').textContent(),/Match/);
+    await frame(12);
+    await view('x').press('ArrowRight');
+    await frame(14);
+    await view('y').press('ArrowRight');
+    await view('fill').tap();
+    await frame(13);
+    assert.match(await view('here').textContent(),/Between pins/);
+    await view('undo').tap();
+    const line='Signal </script><script>throw Error(1)</script> & go';
+    await view('prompt').fill(line);
+    await view('found').fill('The gate is open.');
+    await view('missed').fill('The gate is closed.');
+    await view('try').tap();
+    const tryIt=view('test');
+    await tryIt.locator('[data-dot-pass]').tap();
+    assert.equal(await tryIt.locator('[data-dot-notice]').innerText(),'The gate is closed.');
+    await fit(page);
+    const html=await download('export');
+    assert.doesNotMatch(html.toString(),/Secret ending|Private book|Signal-private|data-study|localhost|session_id|<script>throw/);
+    const local=join(dir,'local-scene.html');
+    await writeFile(local,html);
+    const offline=await browser.newPage({offline:true,viewport:{width:320,height:740},hasTouch:true});
+    offline.on('pageerror',error=>errors.push(error.message));
+    offline.on('request',r=>{if(!/^(file|data):/u.test(r.url()))errors.push('network')});
+    const dot=k=>offline.locator('[data-dot-'+k+']');
+    await offline.goto(pathToFileURL(local).href);
+    await dot('target').waitFor({timeout:5000});
+    await fit(offline);
+    assert.equal(await dot('notice').textContent(),line);
+    await dot('target').tap();
+    assert.equal(await dot('notice').textContent(),'The gate is open.');
+    await dot('start').tap();
+    await offline.waitForFunction(()=>document.querySelector('[data-dot-result]').textContent==='Passed by',null,{timeout:5500});
+    assert.equal(await dot('notice').textContent(),'The gate is closed.');
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(await readdir(scratchRoot),[]);
+    await page.locator('input[name=audio]').uncheck();
+    assert.ok(await view('result').isHidden());
+    assert.equal(await view('video').getAttribute('src'),null);
+  });
