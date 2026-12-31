@@ -13,6 +13,7 @@ import {colorCube} from '../src/look/grade.mjs';
 import {shotLook} from '../src/bloodshot/shot-color.mjs';
 import {inspectMedia} from '../src/inspect-media.mjs';
 import {previewHost} from '../src/bloodshot/host.mjs';
+import {motionTools} from '../src/bloodshot/direct.mjs';
 import {createBloodshotPreview,previewFrames} from '../src/bloodshot/preview.mjs';
 import {openZip,previewSettings} from './fixtures/bloodshot.mjs';
 import {readdir,mkdtemp,realpath,readFile,rm,writeFile} from 'node:fs/promises';
@@ -55,7 +56,8 @@ async function cut(t,executable,moving=false){
   const libraryFiles=createLibraryFiles({storageDirectory:dir});
   const scratchRoot=join(dir,'previews');
   const bloodshotPreview=createBloodshotPreview({libraryFiles,scratchRoot,...previewSettings,executable});
-  const host=await studio(t,{libraryFiles,bloodshotPreview});
+  const {playableClip}=motionTools({libraryFiles,scratchRoot,...previewSettings,executable});
+  const host=await studio(t,{libraryFiles,bloodshotPreview,playableClip});
   const {store:{library,content},p,send}=host;
   async function source(name,inputs,output,seconds,type='video'){
     const file=join(dir,name);
@@ -783,6 +785,47 @@ test('a color trial affects only the returning placement and preserves the Blood
   assert.deepEqual(await readdir(scratchRoot),[]);
 });
 
+test('pinning a reviewed cut requires the same movie, timing, placement, project and mix',
+  {skip:!previewSettings.executable||!ff,timeout:120000},async t=>{
+  const {send,route,offer,dir,scratchRoot,store:{library},p}=await cut(t,previewSettings.executable);
+  const fields={...await offer(),first:'119',until:'151',gradeFrame:'124',light:'-10',warmth:'5',audio:'include'};
+  const initial=library.projectAssets(p);
+  const preview=await send(route,fields);
+  assert.equal(preview.status,200);
+  const pinTrial=preview.headers.get('x-gamebrain-review');
+  const bytes=Buffer.from(await preview.arrayBuffer());
+  assert.match(pinTrial,/^[a-f0-9]{64}$/u);
+  const reserve={...fields,pinTrial,trialTitle:'  Last light  '};
+  for(const invalid of [{...fields,pinTrial},{...fields,trialTitle:'No proof'},{...reserve,pinTrial:'bad'},
+    {...reserve,trialTitle:'Bad\nname'},{...await offer(),pinTrial,trialTitle:'No correction'}])
+    assert.equal((await send(route,invalid)).status,400);
+  assert.equal((await send(route,reserve,false)).status,401);
+  for(const patch of [{gradeFrame:'125'},{light:'-8'},{until:'150'},{pinTrial:'1'.repeat(64)}])
+    assert.equal((await send(route,{...reserve,...patch})).status,409);
+  const {audio,...noMix}=reserve;
+  assert.equal((await send(route,noMix)).status,409);
+  assert.deepEqual(library.projectAssets(p),initial);
+  const save=async()=>{
+    const res=await send(route,reserve);
+    const out=await res.json();
+    assert.equal(res.status,200,JSON.stringify(out));
+    return out;
+  };
+  const receipt=await save();
+  assert.deepEqual(await save(),receipt);
+  const [entry,...old]=library.projectAssets(p);
+  assert.deepEqual(old,initial);
+  assert.equal(entry.title,'Last light');
+  assert.equal(receipt.link,'/studio/library/assets/'+entry.id+'#version-'+entry.version_id);
+  const v=library.version(entry.id,entry.version_id);
+  assert.match(v.label,/f119–150 .*24 fps .*Light -10 .*Warmth 5 .*sound/);
+  assert.ok(v.credit.includes('Adjusted f120–150')&&v.credit.endsWith(pinTrial));
+  assert.doesNotMatch(JSON.stringify(v),/Shore-private|Pulse-private|Signal-private/);
+  assert.equal(hash(await readFile(join(dir,v.id))),hash(bytes));
+  assert.deepEqual(await readdir(scratchRoot),[]);
+  assert.deepEqual(await offer(),{stamp:fields.stamp,rate:'24'});
+});
+
 test('open B in Look Studio, keep a separate direction and prepare a private five-person light check',
   {skip:!previewSettings.executable||!ff||!chrome,timeout:70000},async t=>{
   const {route,store,origin,accessKey,p}=await cut(t,previewSettings.executable);
@@ -891,39 +934,90 @@ test('review the light in motion, switch at B, save the trial and release both m
   assert.match(await q('timing').innerText(),/Watch f48–119 .*shot 2 at f48–119/);
   await q('length').selectOption('3');
   assert.match(await q('timing').innerText(),/Watch f49–120 .*shot 2 at f49–119/);
+  await q('length').selectOption('shot');
   await q('mix').uncheck();
   await q('render').tap();
   await q('unchanged').waitFor();
-  assert.deepEqual(posts[1],{stamp:posts[0].stamp,rate:'24',first:'49',until:'121',gradeFrame:'85',light:'-15',warmth:'5'});
+  assert.deepEqual(posts[1],{stamp:posts[0].stamp,rate:'24',first:'48',until:'120',gradeFrame:'85',light:'-15',warmth:'5'});
   assert.ok(await q('reel').evaluate(el=>el.scrollWidth<=el.clientWidth));
   const trial=await q('download').getAttribute('href');
   assert.match(trial,/^blob:/);
   await q('jump').tap();
   const checkFrame=()=>page.waitForFunction(()=>{
     const v=document.querySelector('[data-pair-movie]');
-    return !v.seeking&&v.readyState>=2&&v.paused&&Math.abs(v.currentTime-1.5)<.01;
+    return !v.seeking&&v.readyState>=2&&v.paused&&Math.abs(v.currentTime-37/24)<.01;
   });
   await checkFrame();
   await q('unchanged').tap();
   await q('flip').waitFor();
   await checkFrame();
   assert.equal(await q('edition').innerText(),'Original');
-  assert.deepEqual(posts[2],{stamp:posts[0].stamp,rate:'24',first:'49',until:'121'});
+  assert.ok(await q('reserve').isHidden());
+  assert.deepEqual(posts[2],{stamp:posts[0].stamp,rate:'24',first:'48',until:'120'});
   const base=await q('movie').getAttribute('src');
   assert.ok(base&&trial!==base);
   assert.equal(await q('download').getAttribute('href'),trial);
   const [file]=await Promise.all([page.waitForEvent('download'),q('download').tap()]);
-  assert.equal(file.suggestedFilename(),'shot-2_f49-f120_light-15_warmth5.mp4');
+  assert.equal(file.suggestedFilename(),'shot-2_f48-f119_light-15_warmth5.mp4');
   assert.ok((await readFile(await file.path())).length>512);
   await file.delete();
   await q('flip').tap();
   await checkFrame();
   assert.equal(await q('movie').getAttribute('src'),trial);
+  await q('reserve').locator('summary').tap();
+  await q('name').fill('   ');
+  await q('pin').tap();
+  assert.match(await q('message').innerText(),/title first/);
   assert.equal(posts.length,3);
+  await q('name').fill('The long wait');
+  await q('pin').tap();
+  await q('asset').waitFor();
+  assert.equal(await q('named').textContent(),'The long wait');
+  assert.match(await q('asset').getAttribute('href'),/^\/studio\/library\/assets\/[\w-]+#version-[\w-]+$/u);
+  assert.ok(await q('reel').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  assert.deepEqual(posts[3],{...posts[1],trialTitle:'The long wait',pinTrial:posts[3].pinTrial});
+  assert.match(posts[3].pinTrial,/^[0-9a-f]{64}$/u);
+  await q('flip').tap();
+  assert.ok(await q('result').isHidden());
+  await q('flip').tap();
+  assert.ok(await q('reserve').isHidden());
+  assert.ok(await q('asset').isVisible());
+  const pin=(await q('asset').getAttribute('href')).split('#version-')[1];
+  const broken=(await q('film').getAttribute('href')).replace(pin,uuid());
+  assert.equal((await page.request.get(origin+broken)).status(),409);
+  for(const next of ['film','play']){
+    const [tab]=await Promise.all([page.waitForEvent('popup'),q(next).tap()]);
+    tab.setDefaultTimeout(10000);
+    tab.on('pageerror',e=>errors.push(e.message));
+    const step=key=>tab.locator('[data-qs-'+key+']');
+    await step('landmark').waitFor();
+    assert.equal(await step('source').inputValue(),pin);
+    assert.equal(await step('rate').inputValue(),'24');
+    assert.equal(await step('time').inputValue(),'37');
+    assert.equal(await step('sound').inputValue(),'silent');
+    await step('rate').selectOption('30');
+    await step('time').press('Home');
+    await step('return').tap();
+    await tab.waitForFunction(()=>{
+      const v=document.querySelector('[data-qs-video]');
+      return !v.seeking&&v.paused&&Math.abs(v.currentTime-37/24)<.01;
+    });
+    assert.equal(await step('time').inputValue(),'37');
+    assert.equal(await step('rate').inputValue(),'24');
+    assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await step('method').selectOption('hold');
+    assert.equal(await step('time').inputValue(),'37');
+    await step('run').tap();
+    await tab.locator(next==='film'?'[data-rf-make]':'[data-dt-name]').waitFor();
+    assert.match(await tab.locator('[data-dt-here]').innerText(),/f37\b/);
+    await tab.close();
+  }
+  assert.equal(posts.length,4);
   await q('mix').check();
   assert.ok(await q('player').isHidden());
   assert.equal(await q('movie').getAttribute('src'),null);
   assert.equal(await q('download').getAttribute('href'),null);
+  assert.ok(await q('result').isHidden()&&await q('reserve').isHidden());
   await page.keyboard.press('Escape');
   assert.ok(await q('reel').isHidden());
   assert.equal(await q('light').inputValue(),'-15');

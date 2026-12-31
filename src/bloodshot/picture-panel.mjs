@@ -116,6 +116,18 @@ export function picturePanel(base,frames,rate,timeline,e){
           <button class="quiet" type="button" data-pair-flip hidden>See original</button>
           <a data-pair-download>Save adjusted MP4</a>
         </div>
+        <details class="bp-adjust" data-pair-reserve hidden>
+          <summary>Keep this shot in the project</summary>
+          <p>Keep this range and its sound as a private Library clip. The Studio host will render it again to verify the exact movie.</p>
+          <label>Shot title<input type="text" data-pair-name autocomplete="off" maxlength="80"></label>
+          <button type="button" class="action" data-pair-pin>Pin adjusted clip</button>
+        </details>
+        <div class="bp-kept" data-pair-result hidden>
+          <strong data-pair-named></strong>
+          <a data-pair-film hidden target="_blank" rel="noopener">Reframe at B ↗</a>
+          <a data-pair-play hidden target="_blank" rel="noopener">Make B playable ↗</a>
+          <a data-pair-asset target="_blank" rel="noopener">View in Library ↗</a>
+        </div>
         <p>Embedded sound stays with the picture. Captions stay separate. This private preview is recompressed. Save it before changing the range or closing.</p>
       </dialog>
       <details><summary>How to read this</summary>

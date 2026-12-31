@@ -70,7 +70,7 @@ export async function reframe({dir,ffmpeg,signal,reading,source,value,p,library,
   const [entry]=await libraryFiles.retainGeneratedSet([{filename:'reframed.mp4',bytes}],([file])=>{
     current();
     if(file.sha256!==digest||file.preview!=='video/mp4')throw changed();
-    return [library.saveReframe(p,info,file,current)];
+    return [library.pinReviewedMovie(p,info,file,current)];
   });
   current();
   await libraryFiles.verify(library.version(entry.assetId,entry.versionId));

@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import {motionTools} from '../src/bloodshot/direct.mjs';
 import {compose} from '../src/bloodshot/reframe.mjs';
 import {inCrop} from '../src/bloodshot/crop-choice.mjs';
-import {clipRange} from '../src/bloodshot/follow-window.mjs';
+import {clipRange,pictureFrame} from '../src/bloodshot/follow-window.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 import {studio} from './fixtures/scene-studio.mjs';
 import {previewSettings} from './fixtures/bloodshot.mjs';
@@ -40,6 +40,12 @@ async function fixture(t,native=false){
 }
 
 test('a chosen moment stays inside the available picture',()=>{
+  for(const fps of [24,30])for(let frame=0;frame<900;frame++){
+    const seconds=Math.floor(frame*1000000/fps)/1000000;
+    assert.equal(pictureFrame(seconds,fps),frame);
+    assert.equal(pictureFrame(seconds-.000002,fps),frame-1);
+  }
+  assert.equal(clipRange(5.041666,120,24,1).until,121);
   assert.equal(clipRange(1,24,24,1),null);
   assert.equal(clipRange(.001,0,24,1),null);
   assert.deepEqual(clipRange(3.5,82,24,2),{first:36,until:84,frames:48,fps:24,mark:82});

@@ -1,3 +1,4 @@
+import {pictureFrame} from './follow-window.mjs';
 import {framePicker} from './study.mjs';
 import {watchPreview} from './watch.mjs';
 import {pictureDesk} from './picture-client.mjs';
@@ -52,7 +53,7 @@ function select(i){
   move(start);
 }
 function update(){
-  const frame=Math.floor(video.currentTime*rate+0.00001)-first+start;
+  const frame=pictureFrame(video.currentTime,rate)-first+start;
   if(video.ended||frame>end){move(end);return;}
   if(video.paused){stop();return;}
   head(frame);

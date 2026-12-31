@@ -134,7 +134,7 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
   const host=previewHost(executable,distro,user);
   if(!host)return;
   let busy=false;
-  return async function preview(response,kit,fields,recheck,keep){
+  return async function preview(response,kit,fields,recheck,keep,review){
     if(busy)throw new StudioError('A Bloodshot preview is already running. Try again when it finishes.',409);
     const {project,files}=kit;
     const range=previewFrames(project,fields);
@@ -192,19 +192,25 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
               }});
             current();
           }else{
+            let proof;
             if(range.correction){
               await applyMovieLight(dir,range.correction,args=>{
                 current();
                 return execute({executable:ffmpeg},dir,args,signal,120000);
               },signal);
-              trial=await verifyFile(join(dir,'trial.mp4'),project,range,receipt.audio);
+              const path=join(dir,'trial.mp4');
+              trial=await verifyFile(path,project,range,receipt.audio);
+              if(review)({proof,saved:reading}=await review({handle:trial,path,current,range,sound:receipt.audio}));
               current();
             }
-            response.writeHead(200,{'Cache-Control':'private, no-store','Content-Type':'video/mp4',
-              'Content-Disposition':trial?'inline; filename="light-preview.mp4"':'inline; filename="bloodshot-preview.mp4"'});
-            // Send the final HTTP chunk only after cleanup. A browser can
-            // immediately request B as soon as the body for A is complete.
-            await pipeline((trial||handle).createReadStream({autoClose:false}),response,{end:false});
+            if(!reading){
+              response.writeHead(200,{'Cache-Control':'private, no-store','Content-Type':'video/mp4',
+                ...(proof?{'X-GameBrain-Review':proof}:{}),
+                'Content-Disposition':trial?'inline; filename="light-preview.mp4"':'inline; filename="bloodshot-preview.mp4"'});
+              // Send the final HTTP chunk only after cleanup. A browser can
+              // immediately request B as soon as the body for A is complete.
+              await pipeline((trial||handle).createReadStream({start:0,autoClose:false}),response,{end:false});
+            }
           }
         }finally{await Promise.all([handle.close(),trial?.close()]);}
       }

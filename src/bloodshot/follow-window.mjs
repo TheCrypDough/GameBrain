@@ -29,8 +29,14 @@ export function trackingWindow(project,mark,selection){
   return {first,until:first+frames,frames,fps,mark,roi,...match[4]&&{method:match[4]}};
 }
 
+// A browser may truncate an exact frame boundary to whole microseconds.
+// Allow that fraction of a second on both 24 and 30 fps clocks.
+export function pictureFrame(seconds,fps){
+  return Math.floor((seconds+.000001)*fps);
+}
+
 export function clipRange(duration,mark,fps,seconds){
-  const total=Math.floor(duration*fps+.00001);
+  const total=pictureFrame(duration,fps);
   if(!Number.isSafeInteger(total)||total<2||mark<0||mark>=total)return null;
   const frames=Math.min(total,seconds*fps);
   const first=Math.max(0,Math.min(mark-Math.floor(frames/2),total-frames));

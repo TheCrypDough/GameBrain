@@ -7,7 +7,8 @@ export function playDetail(root,clip,source,jump){
   const {points,fps,width,height,copy}=clip;
   let decided=false,playing=false,step,run=0;
   const last=points.length-1;
-  const timing=()=>Math.max(0,Math.min(last,Math.floor(movie.currentTime*fps+.00001)));
+  // Match pictureFrame's one microsecond allowance in this standalone player.
+  const timing=()=>Math.max(0,Math.min(last,Math.floor((movie.currentTime+.000001)*fps)));
   function show(i){
     const point=points[i];
     target.hidden=decided||!point||movie.seeking||movie.readyState<2;

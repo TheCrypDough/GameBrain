@@ -7686,7 +7686,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             back=projectPath+'/content/cuts/'+cutId;
             response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
               "; media-src 'self'"+(bloodshotPreview?" blob:":"")+"; script-src 'self'; connect-src 'self'");
-            return await serveBloodshot(projectId,cutId,{store,request,response,formData,libraryFiles,
+            return await serveBloodshot(projectId,cutId,{store,request,response,formData,libraryFiles,playableClip,
               query:url.searchParams,page,render:bloodshotPage,printer:bloodshotPreview,reply:canvasReply,check(){
                 if(sessions.find(origin,request.headers.cookie)?.id!==session.id)
                   throw new StudioError('Sign in again before exporting the cut.',401);
