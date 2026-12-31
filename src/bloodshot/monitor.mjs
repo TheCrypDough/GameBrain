@@ -108,7 +108,7 @@ watchPreview(desk.querySelector('[data-watch]'),{stop,playhead:()=>Number(seek.v
 
 // A placement and an offset within it disambiguate two uses of the same
 // source. Each visit just positions the tools. Rendering is a separate act.
-const focus=/^#(shot|sound|play|color)-(\d{1,2})-(\d{1,7})-([0-9a-f]{64})$/u.exec(location.hash);
+const focus=/^#(shot|sound|play|color|titles)-(\d{1,2})-(\d{1,7})-([0-9a-f]{64})$/u.exec(location.hash);
 if(focus&&focus[4]!==desk.querySelector('form[data-bs-export] [name=stamp]').value){
   ui('error').textContent='The cut changed. Pick the moment again on this timeline.';
 }else if(focus&&+focus[2]<buttons.length){
@@ -130,7 +130,7 @@ if(focus&&focus[4]!==desk.querySelector('form[data-bs-export] [name=stamp]').val
       b.value=frame;
       b.dispatchEvent(new Event('input'));
     }
-  }else if(purpose==='sound'||purpose==='play'){
+  }else if(['sound','play','titles'].includes(purpose)){
     const watch=desk.querySelector('[data-watch]');
     if(watch){
       panel=watch;

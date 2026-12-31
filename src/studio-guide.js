@@ -522,7 +522,7 @@
   if (find('[data-cs-home]')) add('Find your next shot', [
     ...(find('[data-cs-screen]')?[
       ['Watch the picture','Play the source trims silently or jump to a shot number. Use the slider to choose a moment. Open cut to change the actual edit.','[data-cs-seek]'],
-      ...(find('[data-cs-job]')?[['Hear it or make it playable','Balance the sound and Make a playable choice take the selected moment into Bloodshot. Check the range, then render a short preview.','[data-cs-job="sound"]']]:[])
+      ...(find('[data-cs-job]')?[['Hear it or make it playable','Choose Title this moment, Balance the sound or Make a playable choice. Check the range in Bloodshot before rendering.','[data-cs-job="sound"]']]:[])
     ]:[]),
     ['Start a cut','If Assemble clips is available, use it to trim and arrange pinned videos. For an empty cut, name the cut and choose a frame format. You can add MP4 or WebM footage pinned in the Library.','#new-cut input'],
     ...(find('a[href$="/content/details/titles"]') ? [['Title a shot','Start with a short MP4 or open a title ZIP. Edit and download on this device. Pin a finished copy only when you want it in Studio.', 'a[href$="/content/details/titles"]']] : []),

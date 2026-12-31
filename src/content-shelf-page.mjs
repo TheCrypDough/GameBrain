@@ -130,6 +130,7 @@ function featured(path,{active:cut,shots},{library,preview},e){
         <p class="cs-kicker">At this moment</p>
         <a href="${target}#sound" data-cs-job="sound">Balance the sound</a>
         <a href="${target}#color" data-cs-job="color">Compare light and color</a>
+        <a href="${target}#titles" data-cs-job="titles">Title this moment</a>
         <a href="${target}#play" data-cs-job="play">Make a playable choice</a>
       </div>`:''}
       <a class="cs-link" href="${path}/workspace?job=cut">Plan with the editing team ↗</a>

@@ -59,13 +59,14 @@ const examples={
 };
 
 const bookVisits=new Set(['hour','opening','crossing','morning']);
-const known=name=>bookVisits.has(name)||name==='order'||name==='clip'||Object.hasOwn(examples,name);
+const choices={clip:'signal',order:'wick',titles:'wick'};
+const known=name=>bookVisits.has(name)||Object.hasOwn(choices,name)||Object.hasOwn(examples,name);
 
 export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEditor,filmPrinter,layoutExporter,scratchRoot,tracking=false}){
   const chime=!!(sheetWorker.canRender&&recordingEditor?.render);
   const moon=!!(filmPrinter?.ready&&typeof filmPrinter.chapter==='function'&&libraryFiles);
-  const cape=!!(tracking&&sheetWorker.canRender&&libraryFiles);
-  const available=name=>known(name)&&(name!=='cape'||cape)&&(name!=='order'||(sheetWorker.canRender&&!!libraryFiles))&&(name!=='chime'||chime)&&(!['moon','light'].includes(name)||moon);
+  const withPreview=!!(tracking&&sheetWorker.canRender&&libraryFiles);
+  const available=name=>known(name)&&(!['cape','titles'].includes(name)||withPreview)&&(name!=='order'||(sheetWorker.canRender&&!!libraryFiles))&&(name!=='chime'||chime)&&(!['moon','light'].includes(name)||moon);
   let active=false;
   async function rescue(projectId,check){
     const label='Three crews · First crossing';
@@ -90,7 +91,7 @@ export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEd
     });
   }
   return {
-    media:sheetWorker.canRender,chime,moon,cape,order:available('order'),orderCut,
+    media:sheetWorker.canRender,chime,moon,cape:withPreview,titles:withPreview,order:available('order'),orderCut,
     blender:!!layoutExporter?.canBlend,
     match(path){
       const name=/^\/studio\/tour\/([a-z]+)$/u.exec(path)?.[1];
@@ -103,7 +104,7 @@ export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEd
       try{
         check();
         if(bookVisits.has(name))return openHour(store,name);
-        const {projectId}=store.startIdea({...examples[name==='clip'?'signal':name==='order'?'wick':name],creator:'GameBrain demo crew',action:'rehearse'});
+        const {projectId}=store.startIdea({...examples[choices[name]??name],creator:'GameBrain demo crew',action:'rehearse'});
         const path='/studio/projects/'+projectId;
         if(name==='moon'||name==='light'){
           const open=name==='light'?openLight:openMoon;
@@ -113,7 +114,7 @@ export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEd
           const source=await sheetWorker.movie(store.library.sheets,projectId,check,'cape');
           return path+'/content/details/new?artwork=1&clip='+source+'&at=18&fps=24';
         }
-        if(name==='order')return await openOrder({store,projectId,sheetWorker,libraryFiles,check});
+        if(name==='order'||name==='titles')return await openOrder({store,projectId,sheetWorker,libraryFiles,check,titles:name==='titles'});
         if(name==='chime'){
           const review=await chimeReview({store,projectId,sheetWorker,recordingEditor,libraryFiles,check});
           return path+'/content/frame-notes/'+review;

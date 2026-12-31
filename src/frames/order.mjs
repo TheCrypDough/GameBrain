@@ -6,7 +6,7 @@ import {defaults} from './spec.mjs';
 const layout='0b8342fa-8692-482c-aaa2-70788e6c568a';
 export const orderCut='7a511882-46e9-4288-8e99-de7a06ba55a6';
 
-export async function openOrder({store,projectId:p,sheetWorker,libraryFiles,check}){
+export async function openOrder({store,projectId:p,sheetWorker,libraryFiles,check,titles=false}){
   const {content}=store;
   const {sheets}=store.library;
   const path='/studio/projects/'+p+'/content/cuts/'+orderCut;
@@ -38,7 +38,8 @@ export async function openOrder({store,projectId:p,sheetWorker,libraryFiles,chec
     });
   }
   // A return visit resumes manual changes, even an emptied or unpinned cut.
-  const {shots}=content.shelf(p,orderCut);
+  const {shots,stamp}=content.shelf(p,orderCut);
+  if(titles)return shots.length?path+'/bloodshot#titles-0-0-'+stamp:path+'#timeline';
   return shots.length<2?path+'#timeline':path+(shots.length===2?'/recut':'/recut?aim=control&shot=2');
 }
 

@@ -2785,7 +2785,9 @@ Check the proposed text and last time. If a cue runs past the picture, adjust th
 
 ##### Write on the picture
 
-You can [start with your own MP4](#start-with-a-local-mp4) or work on a preview.
+On a Studio with Bloodshot, play a cut in **Content Studio** and pause where the words should appear. Choose **Title this moment → Render and write**. GameBrain opens a short preview on that frame, even when a later shot reuses the same footage. If an edit changed on the way in, select the moment again.
+
+You can also [start with your own MP4](#start-with-a-local-mp4) or work on a preview.
 
 Already have subtitles? **Import SRT or VTT** reads a file on this device. Use UTF-8 plain text with millisecond times from the start of the preview, even if it starts at frame 90 of a longer cut. Use up to 90 non-overlapping cues, each up to 180 characters across one or two lines. Keep the file within 128 KiB and remove styling tags or placement instructions. A cue must cover at least one frame and fit entirely inside the preview.
 

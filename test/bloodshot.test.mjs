@@ -2020,7 +2020,7 @@ test('the Content Studio picture pass opens the second use of a shot and keeps d
     const target=await ui('edit').getAttribute('href');
     assert.equal(target,route+'#shot-2-250-'+content.shelf(p,id).stamp);
     if(previewSettings.executable){
-      for(const job of ['color','play','sound']){
+      for(const job of ['color','play','sound','titles']){
         await page.goto(origin+home);
         await ui('filter').waitFor();
         await seek(5250);
@@ -2030,7 +2030,16 @@ test('the Content Studio picture pass opens the second use of a shot and keeps d
         const frame=5*rate+Math.floor(rate/4);
         await page.waitForFunction(n=>+document.querySelector('[data-bs-frame]').value===n,frame);
         assert.equal(await page.locator('[data-bs-shot]').last().getAttribute('aria-pressed'),'true');
-        if(job==='color'){
+        if(job==='titles'){
+          const render=page.locator('[data-watch-render]');
+          assert.equal(await render.textContent(),'Render and write');
+          assert.ok(!await page.locator('[data-watch-cues]').isChecked());
+          await render.tap();
+          await page.locator('[data-watch-letters][open]').waitFor();
+          assert.match(await page.locator('[data-bt-clock]').textContent(),new RegExp('^f'+frame+' '));
+          assert.match(await page.locator('[data-bt-length]').textContent(),new RegExp('^f'+frame+'–'));
+          await page.locator('[data-bt-close]').tap();
+        }else if(job==='color'){
           assert.equal(await page.locator('[data-pair-b]').inputValue(),String(frame));
           assert.ok(await page.locator('[data-pair-run]').isVisible());
         }else{
