@@ -1,4 +1,5 @@
 import {correctionDesk,joints} from './pose-adjust.mjs';
+import {compareSides,reflectTake,opposite} from './pose-sides.mjs';
 import {wave,validateMotion,styles} from './pose-take.mjs';
 import {openVideo,traceVideo} from './pose-reader.mjs';
 import {drawPose,actorStage} from './pose-stage.mjs';
@@ -8,11 +9,11 @@ const el=name=>root.querySelector('[data-'+name+']');
 const video=el('video'),source=el('source'),slider=el('frame');
 const buttons=[...root.querySelectorAll('button,input,select')].filter(x=>x!==el('stop'));
 const status=el('status');
-let take,sourceFile,fit,stage,index=0,clock,work,overlay=true;
+let original,mirrored=false,take,sourceFile,fit,stage,index=0,clock,work,overlay=true;
 const editor=correctionDesk(el,{
-  current:()=>take,index:()=>index,locked:()=>!!work,note:tell,
+  current:()=>take,original:()=>original,mirrored:()=>mirrored,index:()=>index,locked:()=>!!work,note:tell,
   move(data,i){
-    release();take=data;
+    release();original=data;take=mirrored?reflectTake(original):original;
     reviewNotes();
     update();focusPose(i);
     tell('Trace updated. Fit in 3D to review it. A previously pinned take stays unchanged.');
@@ -39,7 +40,7 @@ function planControls(){
     inspect.textContent='Inspect '+joints[k].toLowerCase();
     inspect.onclick=()=>{if(fit&&!work)editor.inspect(fit,Number(k));};
     if(message)message.textContent='';
-    refresh();
+    refresh();sideCheck();
   }
   if(choose)choose.onchange=select;
   select();
@@ -125,6 +126,8 @@ function update(){
   for(const item of buttons)item.disabled=!!work;
   el('stop').hidden=!work||work.keeping;
   el('report').hidden=!fit;
+  el('side-limit').hidden=!fit;
+  el('side').hidden=!take;
   plan?.refresh();
   editor.mark();
 }
@@ -153,12 +156,55 @@ function paint(n,follow=true){
   if(follow)seek();
   const practice=!sourceFile;
   drawPose(source,practice||overlay?take.frames[index]:null,{
-    active:editor.mark(),practice,projected:overlay?fit?.projection[index]:null,
-    trail:practice?take.frames.slice(Math.max(0,index-14),index).map(row=>row[5]):null
+    active:editor.mark(),practice,mirrored,projected:overlay?fit?.projection[index]:null,
+    trail:practice?take.frames.slice(Math.max(0,index-14),index).map(row=>row[mirrored?6:5]):null
   });
   if(fit?.rig)stage.draw(index/take.fps);
 }
+// Measurement stays in the browser. The plan can name a side to check,
+// but only the creator can reflect or re-fit a performance.
+function sideCheck(){
+  const area=el('side'),button=el('reflect'),note=el('side-note'),reach=el('reach');
+  area.hidden=!take;
+  if(!take)return;
+  const goal=root.querySelector('[data-move-offer]:not([hidden])')?.dataset.lead;
+  const joint=Number(Object.keys(joints).find(k=>joints[k]===goal))||5;
+  const signal=compareSides(take,joint);
+  const differs=!!goal&&!!signal&&joint!==signal.k;
+  note.toggleAttribute('data-diff',differs);
+  const prefix=goal?'Your choice · '+goal+'. ':'';
+  note.textContent=prefix+(signal?'The actor’s '+joints[signal.k].toLowerCase()+' travels farther in the picture.':
+    'Compare both sides by eye. Mirroring swaps the whole performance.');
+  reach.hidden=!signal;
+  if(signal){
+    reach.textContent='See pose '+(signal.i+1);
+    reach.onclick=()=>{
+      el('joint').value=String(signal.k);
+      focusPose(signal.i);
+      source.scrollIntoView({block:'nearest'});
+    };
+  }
+  button.setAttribute('aria-pressed',String(mirrored));
+  button.textContent=mirrored?'Restore side':'Mirror take';
+  el('label').textContent=mirrored?'Mirrored':sourceFile?'Original':'Practice wave';
+}
+function originalSide(){
+  mirrored=false;
+  video.removeAttribute('data-reflected');
+}
+el('reflect').onclick=()=>{
+  if(work||!take)return;
+  release();
+  mirrored=!mirrored;
+  video.toggleAttribute('data-reflected',mirrored);
+  take=mirrored?reflectTake(original):original;
+  el('joint').value=String(opposite(Number(el('joint').value)));
+  reviewNotes();
+  focusPose(index);
+  tell((mirrored?'Sides swapped. ':'Original sides restored. ')+(el('solve')?'Fit in 3D to try this version. ':'')+'The source is unchanged.');
+};
 function reviewNotes(){
+  sideCheck();
   const {attention,worst}=validateMotion(take);
   el('check').hidden=el('warning').hidden=!worst;
   el('check').textContent='Check pose '+(attention+1);
@@ -170,13 +216,14 @@ function reviewNotes(){
 function setTake(data){
   plan?.clear();
   release();
-  take=data;
+  originalSide();
+  original=take=data;
   editor.reset();
   overlay=true;
   el('overlay').setAttribute('aria-pressed','true');
   source.width=take.width;source.height=take.height;
   slider.max=take.frames.length-1;
-  el('label').textContent=sourceFile?'Original':'Practice wave';
+  el('joint').value='5';
   reviewNotes();
   if(el('title'))el('title').value=sourceFile?'Movement study':'Practice wave';
   update();
@@ -187,7 +234,7 @@ function clearSource(){
   release();
   if(sourceFile)URL.revokeObjectURL(sourceFile.url);
   video.removeAttribute('src');video.load();video.hidden=true;
-  sourceFile=take=null;
+  originalSide();sourceFile=original=take=null;
   if(el('file'))el('file').value='';
 }
 function demo(){
@@ -224,7 +271,7 @@ async function busy(title,fn,keeping=false){
 }
 function resetSection(){
   paused();
-  release();take=null;
+  release();originalSide();original=take=null;
   editor.reset();
   el('warning').hidden=true;
   const length=Number(el('duration').value);
@@ -329,7 +376,7 @@ if(el('style')){
     }
     update();paint(index);
     root.querySelector('.gmp-view').scrollIntoView({block:'nearest'});
-    el('coach').textContent='The white rings show where the 3D actor lands over the original points. Check the wrists and feet, especially on turns.';
+    el('coach').textContent='The white rings show where the 3D actor lands over the trace. Check the wrists and feet, especially on turns.';
   });
 }
 if(el('save'))el('save').onclick=()=>{

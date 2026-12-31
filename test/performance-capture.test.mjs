@@ -8,6 +8,8 @@ import {studio} from './fixtures/scene-studio.mjs';
 import {previewSettings} from './fixtures/bloodshot.mjs';
 import {motionTools} from '../src/bloodshot/direct.mjs';
 import {bodyPoints,observations,validateMotion,wave} from '../src/bloodshot/pose-take.mjs';
+import {gestureJoint,leadingJoint} from '../src/bloodshot/shot-roles.mjs';
+import {compareSides,reflectTake,opposite} from '../src/bloodshot/pose-sides.mjs';
 import {imagePoint,correction,worstFit} from '../src/bloodshot/pose-adjust.mjs';
 import {installedPose,poseComponent,components} from '../src/bloodshot/pose-tools.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
@@ -24,6 +26,60 @@ async function rehearsal(t,worker=true){
   const h=await studio(t,{libraryFiles,...worker&&motionTools({libraryFiles,scratchRoot,...previewSettings})});
   return {...h,scratchRoot,storageDirectory,url:path(h.p)};
 }
+
+test('a conflicting lead is a local observation and a two-sided action stays open',()=>{
+  const left=wave(),right=reflectTake(left);
+  assert.deepEqual(compareSides(left),{k:5,i:35});
+  assert.deepEqual(compareSides(right),{k:6,i:35});
+  assert.deepEqual(compareSides(right,6),compareSides(right));
+  const both=structuredClone(left);
+  for(const [i,row] of both.frames.entries()){
+    row[6]=right.frames[i][6];row[2]=right.frames[i][2];
+  }
+  assert.equal(compareSides(both),undefined);
+  const pan=structuredClone(left);
+  pan.frames=pan.frames.map((_,i)=>left.frames[0].map(([x,y,...rest])=>[x+2*i,y,...rest]));
+  assert.equal(compareSides(pan),undefined);
+  pan.frames[17][5][1]-=180;
+  assert.equal(compareSides(pan),undefined);
+  const hidden=structuredClone(left);
+  for(const row of hidden.frames.slice(0,31))row[6][5]=.2;
+  assert.equal(compareSides(hidden),undefined);
+  assert.equal(compareSides({...left,frames:left.frames.map((row,i)=>i%2?row:null)}),undefined);
+  assert.equal(gestureJoint('Her right hand signals a stop.'),'Right wrist');
+  assert.equal(gestureJoint('Plant the left foot.'),'Left ankle');
+  for(const text of ['No right hand.','Swap the left wrist and right elbow.','Look left.','Both hands rise.'])
+    assert.equal(gestureJoint(text),undefined);
+  assert.equal(leadingJoint([{label:'Gesture',proposal:'Left hand'}]),undefined);
+  assert.equal(leadingJoint([{label:'Gesture',proposal:'Left hand',fixed:true}]),'Left wrist');
+});
+
+test('reflecting a trace swaps sides, depth axes and reconstructed ears without touching the source',()=>{
+  const src=wave();
+  src.frames[0]=null;
+  src.frames[1][0].splice(6,6,.75,.15,.5,.45,-.2,.8);
+  src.frames[2][0].splice(6);
+  const snapshot=structuredClone(src);
+  const right=reflectTake(src);
+  assert.deepEqual(src,snapshot);
+  assert.equal(right.frames[0],null);
+  assert.equal(right.frames[2][0].length,6);
+  assert.deepEqual(right.frames[1][0].slice(6),[.75,-.15,-.5,-.45,-.2,.8]);
+  const a=observations(src),b=observations(right);
+  const pairs=[[0,0],[7,8],[8,7],[15,16],[16,15],[25,26],[30,29],[32,31]];
+  for(const [i,j] of pairs){
+    const [x,y,X,Y,Z,confidence]=a.frames[1][i];
+    const [u,v,U,V,W,score]=b.frames[1][j];
+    assert.ok(Math.abs(x+u-(src.width-1))<.0001);
+    assert.equal(X+U,0);
+    assert.deepEqual([v,V,W,score],[y,Y,Z,confidence]);
+  }
+  assert.deepEqual(reflectTake(right),src);
+  assert.equal(opposite(opposite(5)),5);
+  const edge=structuredClone(src);
+  edge.frames[9][16][0]=src.width*2;
+  validateMotion(reflectTake(edge));
+});
 
 test('an observation keeps a centre and directions without individual facial or finger positions',()=>{
   const pixels=Array.from({length:33},(_,i)=>({x:i/40,y:i/80,visibility:.93}));
@@ -182,5 +238,63 @@ test('the phone can fit, step, correct, undo and direct a reviewed performance w
   assert.equal(await page.locator('[data-fs-avatar="a"]').inputValue(),pin.version_id);
   assert.ok((await motion.locator('option').count())>=2);
   await q('fs-time').fill('25');
+  assert.deepEqual(faults,[]);
+});
+
+test('side review preserves manual edits across a flip and only fits the chosen version',
+  {skip:!native||!chrome,timeout:90000},async t=>{
+  const {origin,url,accessKey,store,p}=await rehearsal(t);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:812},hasTouch:true,isMobile:true});
+  page.setDefaultTimeout(17500);
+  const faults=[],sent=[];
+  page.on('pageerror',e=>faults.push(e.message));
+  page.on('request',r=>{
+    if(!r.url().startsWith(origin+'/')&&!r.url().startsWith('blob:'))faults.push('offsite');
+    if(r.url()===origin+url&&r.method()==='POST')sent.push(new URLSearchParams(r.postData()));
+  });
+  await page.request.post(origin+'/studio/sign-in',{form:{key:accessKey},headers:{origin}});
+  await page.goto(origin+url);
+  const q=k=>page.locator('[data-'+k+']');
+  assert.match(await q('side-note').innerText(),/left wrist/);
+  await q('reach').tap();
+  assert.equal(await q('frame').inputValue(),'35');
+  await q('edit').locator('summary').tap();
+  const initial=await q('place').innerText();
+  await page.getByRole('button',{name:'Nudge right'}).tap();
+  await q('reflect').tap();
+  assert.equal(await q('joint').inputValue(),'6');
+  assert.match(await q('side-note').innerText(),/right wrist/);
+  await page.getByRole('button',{name:'Nudge up'}).tap();
+  await q('reflect').tap();
+  await q('undo').tap();
+  assert.notEqual(await q('place').innerText(),initial);
+  await q('reflect').tap();
+  await q('undo').tap();
+  await q('reflect').tap();
+  assert.equal(await q('place').innerText(),initial);
+  assert.equal(sent.length,0);
+  await q('solve').tap();await q('save').waitFor();
+  const first=JSON.parse(sent[0].get('take'));
+  assert.deepEqual(first,JSON.parse(JSON.stringify(wave())));
+  await q('save').tap();await q('film').waitFor();
+  const before=store.library.projectAssets(p)[0];
+  await q('reflect').tap();
+  assert.equal(sent.length,2);
+  assert.ok(await q('export').isHidden());
+  assert.equal(await q('glb').getAttribute('href'),null);
+  await q('solve').tap();await q('save').waitFor();
+  assert.deepEqual(JSON.parse(sent[2].get('take')),JSON.parse(JSON.stringify(reflectTake(first))));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await q('title').fill('Answer with the right hand');
+  await q('save').tap();await q('film').waitFor();
+  assert.notEqual(sent[1].get('keep'),sent[3].get('keep'));
+  assert.equal(store.library.projectAssets(p).length,2);
+  assert.equal(store.library.performanceModel(p,before.version_id).sha256,sent[1].get('keep'));
+  await q('demo').tap();
+  assert.equal(await q('reflect').getAttribute('aria-pressed'),'false');
+  assert.equal(await q('video').getAttribute('data-reflected'),null);
   assert.deepEqual(faults,[]);
 });

@@ -156,6 +156,11 @@ export async function tryCaptureCrew(t,ctx){
   await offer.locator('summary').tap();
   assert.equal(sent.length,0);
   if(previewSettings.executable){
+    assert.match(await q('side-note').innerText(),/Right wrist.*left wrist/);
+    assert.notEqual(await q('side-note').getAttribute('data-diff'),null);
+    await q('reflect').tap();
+    assert.match(await q('side-note').innerText(),/right wrist travels/);
+    assert.equal(await q('side-note').getAttribute('data-diff'),null);
     await q('solve').tap();
     await q('move-inspect').waitFor({timeout:26000});
     const glb=await q('glb').getAttribute('href');
@@ -163,6 +168,10 @@ export async function tryCaptureCrew(t,ctx){
     await q('move-inspect').tap();
     assert.equal(await q('joint').inputValue(),'6');
     assert.match(await q('status').innerText(),/Right wrist .* pixels/);
+    const pose=Number(await q('frame').inputValue())+1;
+    assert.ok((await q('status').innerText()).includes('at pose '+pose+'.'));
+    await q('prev').tap();
+    assert.ok((await q('status').innerText()).includes('at pose '+pose+'.'));
     assert.equal(await q('glb').getAttribute('href'),glb);
     assert.ok(await q('undo').isDisabled());
     assert.ok(await q('move-try').isHidden());
