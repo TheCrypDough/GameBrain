@@ -571,6 +571,7 @@
     add(label, steps);
   }
   if (find('[data-watch-letters]')) printLesson('[data-watch-letters][open]', 'Time a title', [
+    ['Bring your words','Import a plain SRT or VTT timed from the first frame of this preview. Matching times keep your design. If the lines land on the wrong moment, choose Undo.', '[data-bt-import] > summary'],
     ['Try it on the picture','Pick a line and change its words. Try Cinema at the top if the actor’s hands are carrying the scene. The picture updates as you type.', '[data-bt-words]'],
     ['Leave a breath','Scrub to where the audience needs the words. Use −1 or +1 to move a single frame. Start here and End here include the frame you see. For a new title, stop in a gap and choose Add at playhead.', '[data-bt-frame]'],
     ['Let the words settle','Try Rise or Move closer on a title. Replay line shows the entrance. Jump to the still frame, then check how long the words hold. Still keeps the whole cue for reading.', '[data-bt-motion]'],

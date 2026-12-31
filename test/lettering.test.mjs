@@ -8,6 +8,42 @@ import {tmpdir} from 'node:os';
 import {chromium} from 'playwright-core';
 import {unzipSync} from 'three/addons/libs/fflate.module.js';
 import {studio} from './fixtures/scene-studio.mjs';
+import {readSubtitleFile,subtitleCues} from '../src/workspace/subtitle-file.mjs';
+import {subRip,webVtt} from '../src/workspace/caption-text.mjs';
+import {sidecar,subtitleCards} from '../src/bloodshot/lettering.mjs';
+
+test('plain subtitle files recover exact frames and design, including marked details, at every Studio rate',async()=>{
+  const a={first:0,until:5,text:'Sea <&> sky\nÉtoile 鳥',style:'film',place:'high',zone:[2,4,38,76],motion:'rise',pace:'slow'};
+  const b={first:5,until:39,text:'&lt;stars&gt;  ',style:'clear',place:'low'};
+  for(const fps of [24,25,30,48,50,60]){
+    const take={frames:39,start:90,fps};
+    const track=sidecar([a,b],fps);
+    for(const file of [subRip(track),webVtt(track)]){
+      const cues=await readSubtitleFile(new Blob(['\uFEFF',file]));
+      const kept=subtitleCards(cues,take,[{...a,text:'Old line'},{...b,first:6,style:'film'}]);
+      assert.deepEqual(kept,[a,b]);
+      assert.deepEqual(subtitleCards(cues,take,[])[0],{first:0,until:5,text:a.text,place:'low',style:'clear'});
+    }
+  }
+  const cues=subtitleCues('WEBVTT English\n\nNOTE comment\n\nID one\n00:01.000 --> 00:02.542\nAnswer');
+  assert.deepEqual(cues,[{start:1000,end:2542,text:'Answer'}]);
+  assert.equal(subtitleCards(cues,{frames:61,fps:24},[])[0].until,61);
+});
+
+test('plain subtitle files fail as a unit on bad text, time, overlap, encoding or size',async()=>{
+  const intro='00:00.000 --> 00:01.000\nLook';
+  for(const part of ['00:00.500 --> 00:01.600\nOver','00:01.000 --> 00:01.500\n<b>Tag</b>',
+    '00:01.000 --> 00:01.500 line:0%\nLeft','00:02.600 --> 00:02.000\nReversed',
+    '00:01.000 --> 00:03.000\nNo\n\nNext line','00:01.000 --> 00:03.000\nA --&gt; B']){
+    assert.throws(()=>subtitleCues('WEBVTT\n\n'+intro+'\n\n'+part),/Cue/u);
+  }
+  for(const blob of [new Blob([]),new Blob([new Uint8Array([0xff])]),new Blob(['a'.repeat(128*1024+1)])])
+    await assert.rejects(readSubtitleFile(blob),/UTF-8|128 KiB/u);
+  const one={frames:24,fps:24};
+  for(const row of [{start:0,end:1001,text:'Past'},{start:3,end:17,text:'Gone'},{start:1,end:900,text:'a\nb\nc'}])
+    assert.throws(()=>subtitleCards([row],one,[]),/Cue 1|Line 1/u);
+  assert.throws(()=>subtitleCards(Array(91).fill({start:0,end:1000,text:'A'}),one,[]),/90 lines/u);
+});
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 const ff=process.env.GAMEBRAIN_TEST_FFMPEG==='1';

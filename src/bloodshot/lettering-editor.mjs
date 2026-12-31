@@ -1,5 +1,6 @@
 import {timing} from './lettering-motion.mjs';
-import {captionRange,atFrame,checkCards,layoutLine,paintWords} from './lettering.mjs';
+import {readSubtitleFile} from '../workspace/subtitle-file.mjs';
+import {subtitleCards,captionRange,atFrame,checkCards,layoutLine,paintWords} from './lettering.mjs';
 import {titleTeam} from './lettering-team.mjs';
 import {protectDetail} from './lettering-mark.mjs';
 import {titleOutput} from './lettering-output.mjs';
@@ -134,6 +135,7 @@ export function lettering(dialog,form){
     previous={items:structuredClone(cards),selected};
   }
   function change(){
+    if(job)finishReading();
     output.clear();
     status.textContent='';
     drafts.set(take.key,cards);
@@ -272,33 +274,52 @@ export function lettering(dialog,form){
       redraw();
     };
   }
-  if(bring)bring.onclick=async()=>{
-    if(job)return;
+  const subtitles=get('subtitles');
+  function finishReading(){
+    job?.abort();job=null;
+    subtitles.disabled=false;
+    if(bring)bring.disabled=false;
+  }
+  async function loadCaptions(file){
+    if(job||!take)return;
     pause();
     const task=job=new AbortController();
-    const key=JSON.stringify(cards);
-    bring.disabled=true;
-    status.textContent='Reading the saved caption track…';
+    if(bring)bring.disabled=true;
+    subtitles.disabled=true;
+    status.textContent=file?'Reading subtitles on this device…':'Reading the saved caption track…';
     try{
-      const res=await fetch(form.action+'?lettering=1',{method:'POST',redirect:'error',signal:task.signal,
-        headers:{Accept:'application/json'},body:new URLSearchParams({stamp:form.elements.stamp.value})});
-      const data=await res.json();
-      if(task!==job)return;
-      if(!res.ok)throw Error('Reopen this cut to load its latest captions.');
-      if(JSON.stringify(cards)!==key)throw Error('Your text changed. Check it before bringing in captions.');
-      const list=checkCards(captionRange(data.cues,take,data.frames),take.frames);
+      let list;
+      if(file){
+        const cues=await readSubtitleFile(file);
+        if(task!==job)return;
+        list=subtitleCards(cues,take,cards);
+      }else{
+        const res=await fetch(form.action+'?lettering=1',{method:'POST',redirect:'error',signal:task.signal,
+          headers:{Accept:'application/json'},body:new URLSearchParams({stamp:form.elements.stamp.value})});
+        const data=await res.json();
+        if(task!==job)return;
+        if(!res.ok)throw Error('Reopen this cut to load its latest captions.');
+        list=checkCards(captionRange(data.cues,take,data.frames),take.frames);
+      }
       if(!list.length)throw Error('No saved caption covers a frame in this preview.');
+      finishReading();
       remember();cards=list;change();select(0);
+      get('import').open=false;
       status.textContent=list.length+' loaded · Undo restores your previous lines.';
+      get('undo').focus();
     }catch(error){
       if(task===job)status.textContent=error.message;
-    }finally{
-      if(job===task){job=null;bring.disabled=false;}
-    }
+    }finally{if(job===task)finishReading();}
+  }
+  if(bring)bring.onclick=()=>loadCaptions();
+  subtitles.onchange=()=>{
+    const file=subtitles.files[0];
+    subtitles.value='';
+    if(file)loadCaptions(file);
   };
   function close(){
     pause();
-    job?.abort();job=null;
+    finishReading();
     output.clear();
     guard.reset();
     team.reset();
@@ -336,7 +357,7 @@ export function lettering(dialog,form){
       video.muted=false;
       get('sound').textContent='Mute';
       status.textContent='';
-      if(bring)bring.disabled=false;
+      get('import').open=false;
       ctx.clearRect(0,0,canvas.width,canvas.height);
       dialog.showModal();
       dialog.scrollTop=0;
