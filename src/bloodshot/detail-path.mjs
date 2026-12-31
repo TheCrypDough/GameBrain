@@ -1,7 +1,7 @@
-// A correction is local to a single viewing. Original matches are immutable.
+// Undo belongs to one editing session. Original matches stay immutable.
 // A missing position is intentional until the creator places or joins pins.
-export function correctPath(original){
-  let points=original.slice();
+export function correctPath(original,editsFromSave){
+  let points=editsFromSave?editsFromSave.map((p,i)=>p===false?original[i]:p?{x:p[0],y:p[1],source:p[2]}:null):original.slice();
   const edits=[];
   function change(index,updates){
     edits.push({index,points});
@@ -74,7 +74,7 @@ export function adjustTrack(get,track,source,changed){
   const {width,height,first,mark,fps,frames}=track;
   const scene=get('video'),overlay=get('overlay'),transport=get('frame');
   const controls=['prev','next','gap','hide','restore','fill','undo','x','y'];
-  const path=correctPath(track.points),last=frames-1;
+  const path=correctPath(track.points,track.path),last=frames-1;
   let frame=mark-first,playing=false,timer,run=0;
   const controller=new AbortController();
   function on(target,event,fn){target.addEventListener(event,fn,{signal:controller.signal});}
@@ -102,7 +102,7 @@ export function adjustTrack(get,track,source,changed){
     for(const key of controls)get(key).disabled=!!disabled[key];
     get('between').textContent=ends?'Join replaces positions between f'+(first+ends[0])+' and f'+(first+ends[1])+'. You can undo this.':
       'Pin each end of a gap, then choose either end or a frame between those pins.';
-    for(const key of ['try','export'])get(key).disabled=gaps===frames;
+    for(const key of ['try','export','keep'])get(key).disabled=gaps===frames;
   }
   function stop(){
     run++;

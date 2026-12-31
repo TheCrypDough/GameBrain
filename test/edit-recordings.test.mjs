@@ -1744,6 +1744,18 @@ test('native recording preview uses the saved screen change and current sound ch
     assert.equal(await by('[data-bq-status]').innerText(),'');
     assert.match(await by('[data-bq-title]').innerText(),/Around f0/);
     assert.ok(await by('[data-bq-play]').isVisible());
+    await by('[data-dt] > summary').tap();
+    await by('[data-dt-track]').tap();
+    await by('[data-dt-title]').waitFor();
+    await by('[data-dt-x]').press('ArrowRight');
+    await by('[data-dt-keep]').tap();
+    await ui.waitForFunction(()=>!document.querySelector('[data-dt-keep]').hasAttribute('aria-busy'));
+    assert.match(await by('[data-dt-notice]').textContent(),/Saved in Studio/);
+    const link=await by('[data-dt-link]').getAttribute('href');
+    const clip=await (await send(link+'/edit')).json();
+    assert.equal(clip.frames,12);
+    assert.equal(clip.path[0][2],'pin');
+    assert.equal(ctx.store.library.playable.list(film)[0].origin.id,id);
     await by('[data-watch] summary').tap();
     await by('[data-ed-bloodshot] [name=sound]').selectOption('mix');
     assert.ok(await by('[data-bq-review]').isHidden());

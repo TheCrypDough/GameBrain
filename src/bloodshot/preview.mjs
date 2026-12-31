@@ -112,7 +112,7 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
   const host=previewHost(executable,distro,user);
   if(!host)return;
   let busy=false;
-  return async function preview(response,kit,fields,recheck){
+  return async function preview(response,kit,fields,recheck,keep){
     if(busy)throw new StudioError('A Bloodshot preview is already running. Try again when it finishes.',409);
     const {project,files}=kit;
     const range=previewFrames(project,fields);
@@ -153,7 +153,11 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
             current();
             return JSON.parse(await execute(host,dir,args,signal,30000));
           };
-          if(range.roi)reading=await followDetail({range,project,command,handle,receipt});
+          if(range.roi){
+            reading=await followDetail({range,project,command,handle,receipt});
+            current();
+            if(keep)reading=await keep(reading,current);
+          }
           else reading=await inspectMoment({dir,range,project,sound:receipt.audio,command,
             decode:args=>{
               current();

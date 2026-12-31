@@ -1,0 +1,74 @@
+import {StudioError} from '../studio-fields.mjs';
+import {detailPanel} from './detail-panel.mjs';
+
+export async function servePlayable([,p,id,edit],{store,libraryFiles,request,response,query,check,formData,reply,render,page}){
+  const project=store.project(p),details=store.library.playable;
+  response.setHeader('Cache-Control','private, no-store');
+  if(query.size)throw new StudioError('Open a saved playable detail.');
+  if(!edit&&request.method==='GET'){
+    const active=id?details.open(p,id):null;
+    const list=details.list(p,active?.detail_id);
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+      "; script-src 'self'; connect-src 'self'; media-src blob:");
+    return page(response,render({project,active,list}));
+  }
+  if(!edit||!['GET','POST'].includes(request.method))throw new StudioError('Open the saved detail to edit it.',405);
+  if(!libraryFiles)throw new StudioError('Open the Studio host with its Library.',409);
+  if(request.method==='POST'){
+    const {keep}=await formData(request,32*1024,['keep']);
+    check();
+    const {media}=details.source(p,id);
+    await libraryFiles.verify(media);
+    check();
+    const result=details.revise(p,id,keep);
+    return reply(response,{...result,link:'/studio/projects/'+p+'/content/details/'+result.id});
+  }
+  const {row,media,track,path}=details.source(p,id);
+  const chunks=[];
+  for await(const chunk of libraryFiles.archiveChunks(media)){
+    check();
+    chunks.push(chunk);
+  }
+  check();
+  details.source(p,id);
+  return reply(response,{...track,title:row.title,copy:row.copy,path,movie:Buffer.concat(chunks).toString('base64')});
+}
+
+export function playablePage({project,active,list},e){
+  const content='/studio/projects/'+e(project.id)+'/content',base=content+'/details';
+  function title(row){
+    const inherited=row.from_version?' · from v'+row.from_version:'';
+    const kind=row.origin.kind==='recording'?'Recording':'Film cut';
+    return `<span>v${row.version}${inherited} · ${kind} · ${e(row.saved.slice(0,10))}</span>`;
+  }
+  function entry(row){
+    const selected=active?.id===row.id;
+    const link=selected?`<strong aria-current="page">${e(row.title)} · Open</strong>`:
+      `<a href="${base}/${e(row.id)}">${e(row.title)}</a>`;
+    return `<li><div>${link} ${title(row)}</div>
+      <p>${e(row.copy.prompt)}</p>
+      <dl><dt>Found</dt><dd>${e(row.copy.found)}</dd><dt>Passed by</dt><dd>${e(row.copy.missed)}</dd></dl>
+      ${!row.pinned?'<p>Clip unpinned</p>':''}</li>`;
+  }
+  const rows=`<ol class="dt-saved">${list.map(entry).join('')}</ol>`;
+  if(!active)return `<article class="dt-desk">
+    <a class="back" href="${content}">← Content Studio</a>
+    <h1>Playable details</h1><p>Let the audience spot a moving clue or miss it. Each scene keeps the clip and every version of the choice.</p>
+    <details${list.length?'':' open'}><summary>Make a scene from footage</summary>
+      <p>Open a <a href="${content}">film cut</a> or a <a href="${content}/recordings">rendered recording</a> in Bloodshot. Mark a frame, choose <b>Ask about this frame</b>, then <b>Inspect picture and sound</b>.</p>
+      <p>Choose <b>Follow a detail</b>, tap a subject and track it. Check the path, write the two outcomes and save in Studio. New tracks need local Bloodshot previews on the host.</p></details>
+    ${list.length?rows:'<p>No scenes saved here yet.</p>'}</article>`;
+  const asset='/studio/library/assets/'+e(active.asset_id)+'#version-'+e(active.version_id);
+  return `<article class="dt-desk" data-detail-desk data-link="${base}/${e(active.id)}">
+    <a class="back" href="${base}">← Playable details</a>
+    <h1>${e(active.title)}</h1>
+    <p>${title(active)} · <a href="${asset}">Original clip</a></p>
+    ${active.pinned?`<p data-detail-load role="status">Opening the saved clip…</p>
+      ${detailPanel(true)}
+      <script type="module" src="/bloodshot/detail-desk.mjs"></script>`:
+      `<p>Open the <a href="${asset}">exact Library version</a> and pin it to this project to edit the scene again.</p>`}
+    <h2>Version history</h2>
+    <p>Open any version to try a different path or ending. Saving keeps the version you started from.</p>
+    ${rows}
+  </article>`;
+}

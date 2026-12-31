@@ -16,7 +16,8 @@ export function followEditor(panel,form){
   const get=key=>box.querySelector('[data-dt-'+key+']');
   const canvas=get('box'),track=get('track'),cancel=get('cancel');
   const status=get('status'),notice=get('notice'),result=get('result');
-  let pending,selected,render,path,rehearsal,url;
+  let pending,selected,render,path,rehearsal,url,fields,saved,writing,changes=0;
+  const hint=get('hint').textContent;
   let x=500,y=500;
   function paint(){
     if(!selected)return;
@@ -46,6 +47,13 @@ export function followEditor(panel,form){
     notice.textContent='';
   }
   function discard(){
+    writing?.abort();
+    writing=saved=fields=null;
+    get('keep').removeAttribute('aria-busy');
+    get('saved').hidden=true;
+    get('link').removeAttribute('href');
+    get('hint').textContent=hint;
+    get('keep').textContent='Save in Studio';
     pending?.abort();
     pending=null;
     clearTest();
@@ -114,16 +122,8 @@ export function followEditor(panel,form){
       if(!response.ok)throw Error(data.error||'Check this shot and try a different part of the picture.');
       if(data.mark!==selected.mark||data.fps!==selected.fps||data.frames!==data.points?.length)
         throw Error('Check the selected shot and open the frame again.');
-      const bytes=Uint8Array.from(atob(data.movie),ch=>ch.charCodeAt(0));
-      url=URL.createObjectURL(new Blob([bytes],{type:'video/mp4'}));
-      render=data;
-      get('save').href=url;
-      get('save').download='clip-f'+data.first+'-f'+(data.first+data.frames-1)+'.mp4';
-      result.hidden=false;
-      get('setup').hidden=true;
-      selection();
-      path=adjustTrack(get,data,url,clearTest);
-      if(!data.points.some(Boolean))status.textContent='No reliable matches. Place a point yourself or choose an area with more detail.';
+      fields=body;
+      setup(data);
       get('title').focus({preventScroll:true});
       get('title').scrollIntoView({block:'nearest'});
     }catch(error){
@@ -131,7 +131,72 @@ export function followEditor(panel,form){
     }finally{if(job===pending)pending=null;}
   };
 
-  for(const key of ['prompt','found','missed'])get(key).oninput=clearTest;
+  function setup(data){
+    const bytes=Uint8Array.from(atob(data.movie),ch=>ch.charCodeAt(0));
+    url=URL.createObjectURL(new Blob([bytes],{type:'video/mp4'}));
+    render=data;
+    get('save').href=url;
+    get('save').download='clip-f'+data.first+'-f'+(data.first+data.frames-1)+'.mp4';
+    get('name').value=data.title??('Detail at f'+data.mark);
+    if(data.copy)for(const key of ['prompt','found','missed'])get(key).value=data.copy[key];
+    box.hidden=false;
+    result.hidden=false;
+    get('setup').hidden=true;
+    selection();
+    path=adjustTrack(get,data,url,changed);
+    if(!path.points().some(Boolean))status.textContent='No reliable matches. Place a point yourself or choose an area with more detail.';
+  }
+  function resume(data,link){
+    saved=link;
+    box.open=true;
+    setup(data);
+  }
+  function changed(){
+    changes++;
+    clearTest();
+    if(saved&&!writing)notice.textContent='Changes are on this page. Save a new version to keep them.';
+  }
+  get('keep').onclick=async()=>{
+    if(writing||!path)return;
+    const name=get('name'),title=name.value.trim();
+    if(!title){
+      name.focus();
+      notice.textContent='Name the scene before saving.';
+      return;
+    }
+    const scene=build();
+    if(!scene)return;
+    const payload={title,copy:scene.copy,proof:render.proof,path:scene.points.map(p=>!p?null:p.source?[p.x,p.y,p.source]:false)};
+    const body=saved?new URLSearchParams():new URLSearchParams(fields);
+    body.set('keep',JSON.stringify(payload));
+    const stamp=changes;
+    const job=writing=new AbortController();
+    const button=get('keep');
+    button.setAttribute('aria-busy','true');
+    notice.textContent=saved?'Saving this version…':'Checking the render and pinning a private copy…';
+    try{
+      const response=await fetch(saved?saved+'/edit':form.action,{method:'POST',headers:{Accept:'application/json'},
+        body,signal:job.signal,redirect:'error'});
+      const result=await response.json();
+      if(writing!==job)return;
+      if(!response.ok||!result.link)throw Error(result.error||'Could not save this version.');
+      saved=result.link;
+      button.textContent='Save a new version';
+      get('hint').textContent='New versions reuse the saved clip and keep earlier work available.';
+      get('link').href=saved;
+      get('link').textContent='Open v'+result.version+' and its history';
+      get('saved').hidden=false;
+      notice.textContent='Saved in Studio · v'+result.version+(stamp===changes?'':' · Your newer edits are still on this page.');
+    }catch(error){
+      if(job===writing)notice.textContent=error.message;
+    }finally{
+      if(job===writing){
+        writing=null;
+        button.removeAttribute('aria-busy');
+      }
+    }
+  };
+  for(const key of ['prompt','found','missed','name'])get(key).oninput=changed;
   function build(){
     if(!path)return;
     path.stop();
@@ -171,5 +236,5 @@ export function followEditor(panel,form){
     get('test').querySelector('video').pause();
   }
   box.addEventListener('toggle',()=>{if(!box.open)quiet()});
-  return {reset,start,quiet};
+  return {reset,start,quiet,resume};
 }

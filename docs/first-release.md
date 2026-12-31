@@ -2503,7 +2503,11 @@ Scrub through **Check the path** and look for drift. **Next gap** takes you to a
 
 Write a prompt, a discovery and an outcome if the viewer passes. Choose **Try the scene**, then tap the ring or focus it and press Enter. Let the excerpt finish or use **Let it pass** to see the other ending. The viewer can pause and scrub. Outcomes are text. This rehearsal is independent of the author’s canon, a Director frame or a saved game’s state.
 
-**Save playable HTML** creates one offline file. It includes the rendered excerpt and selected audio, the motion and the three lines of text. Share only with people allowed to receive that media. **Save clip MP4** and **Save motion JSON** give another editor the same movie and a separate path. Its first frame is zero-based on the edit clock. Coordinates are pixels from the top left. Null means missing. The SHA-256 in the JSON identifies the exact MP4. The track and corrections live on this page. Save them before refreshing the mark, changing the mix or leaving.
+**Save in Studio** names the scene, checks the exact movie and original track against a fresh render, then pins a private MP4 in the Library. A changed edit, missing source or different match stops the save. Your download is still available on this page. Nothing is published.
+
+Reopen **Content Studio → Playable details** to try another ending or change the path. Each new version keeps the previous one and shares the same clip. Opening an earlier version and saving a change gives you an alternative from that point. The history shows both outcomes and the version you started from. Resetting a frame still recalls the original match. This works with the local renderer turned off. Pin the exact Library version again if you unpinned it.
+
+**Save playable HTML** creates one offline file. It includes the rendered excerpt and selected audio, the motion and the three lines of text. Share only with people allowed to receive that media. **Save clip MP4** and **Save motion JSON** give another editor the same movie and a separate path. Its first frame is zero-based on the edit clock. Coordinates are pixels from the top left. Null means missing. The SHA-256 in the JSON identifies the exact MP4. Save your changes before refreshing the mark, changing the mix or leaving.
 
 ##### Watch a Bloodshot preview
 
