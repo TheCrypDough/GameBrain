@@ -62,6 +62,7 @@ test('the tour is optional and held regular studios do not gain starter projects
   await enter();
   assert.doesNotMatch(await(await send('/studio')).text(),/tour-intro/u);
   assert.equal((await send('/studio/tour/cape',{})).status,404);
+  assert.equal((await send('/studio/tour/titles',{})).status,404);
   assert.equal((await send('/studio/tour/rescue',{})).status,404);
   assert.equal((await send('/studio/tour/order',{})).status,404);
   assert.equal((await send('/studio/tour/tide',{})).status,404);
@@ -1618,6 +1619,55 @@ test('tour editing needs an explicit local Bloodshot path with media and a compl
     ['--media','--bloodshot='+path,wsl[0],'--bloodshot-user=root'],['--media','--bloodshot=',...flags]])
     assert.throws(()=>tourOptions(xs),/npm run tour/u);
 });
+
+test('the private opening lesson takes a line back to the full film without replacing the source',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1'||!previewSettings.executable,timeout:90000},async t=>{
+    const {store,origin,accessKey,send,enter}=await sample(t,{media:true,editing:true});
+    const route='/studio/tour/titles';
+    assert.equal((await send(route,{})).status,401);
+    await enter();
+    assert.equal((await send(route,{},'https://other.invalid')).status,403);
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({hasTouch:true,viewport:{width:375,height:812}});
+    const errors=[],calls=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{if(r.method()==='POST')calls.push(new URL(r.url()).pathname);});
+    page.setDefaultTimeout(16000);
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(origin+'/studio');
+    await page.getByRole('button',{name:'Title the opening'}).tap({timeout:50000});
+    const get=k=>page.locator('[data-bt-'+k+']');
+    const write=page.getByRole('button',{name:'Render and write'});
+    await write.waitFor({timeout:45000});
+    const path=page.url().slice(origin.length);
+    const [,p,id]=path.match(/^\/studio\/projects\/([\w-]+)\/content\/cuts\/([\w-]+)\/bloodshot#titles-0-0-[a-f0-9]{64}$/u);
+    assert.deepEqual(calls,[route]);
+    await write.tap();
+    await get('words').waitFor({timeout:35000});
+    assert.equal(await get('words').inputValue(),'');
+    await get('words').fill('Last light');
+    await get('motion').selectOption('rise');
+    await get('cut').locator('summary').tap();
+    await get('compare').tap();
+    await get('proposal').waitFor();
+    assert.equal(await get('proposal').inputValue(),'00:00:00.000 --> 00:00:02.000\nLast light');
+    await get('language').fill('en');
+    await get('create').tap();
+    await get('copy').waitFor();
+    const child=new URL(await get('copy').getAttribute('href')).pathname.split('/').at(-1);
+    const {content}=store;
+    const copy=content.details(p,child);
+    assert.equal(copy.clips.length,4);
+    assert.equal(copy.audioCues.length,2);
+    assert.equal(copy.captions.cues[0].text,'Last light');
+    assert.equal(content.details(p,id).captions,null);
+    assert.equal((await send(route,{})).headers.get('location'),path);
+    assert.equal(content.list(p).length,2);
+    assert.equal(store.projects().length,1);
+    assert.deepEqual(errors,[]);
+  });
 
 test('try another order prepares four shots with sound, leaves panel decisions alone and resumes the edited source',
   {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:150000},async t=>{

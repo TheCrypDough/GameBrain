@@ -32,7 +32,7 @@ if(media){
         process.env.GAMEBRAIN_BLOODSHOT_WSL=bloodshot.wsl.distro;
         process.env.GAMEBRAIN_BLOODSHOT_WSL_USER=bloodshot.wsl.user;
       }
-      console.log('Bloodshot selected for local previews. Try Special delivery → Try another order.');
+      console.log('Bloodshot selected for local previews. Try Special delivery → Title the opening → Render and write.');
     }
   }catch{
     console.log('FFmpeg or ffprobe is unavailable. Starting with the playable scene and sprite preview.');

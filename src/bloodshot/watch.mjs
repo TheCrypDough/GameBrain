@@ -14,14 +14,18 @@ export function watchPreview(panel,{stop,playhead,goToFrame}){
   const balance=balanceDesk(get,form,video,cues,stop);
   const titles=lettering(get('letters'),form);
   let job,url,focus,shown;
-  get('type').onclick=()=>{
+  get('type').onclick=()=>write();
+  function write(target){
     if(!shown)return;
     const item=balance.selection()??shown;
     if(item.url!==video.src)return;
     stop();video.pause();cues.quiet();
-    const mark=Math.floor((video.currentTime+.000001)*fps);
+    const mark=target??Math.floor((video.currentTime+.000001)*fps);
     titles.open({clip:item.movie,url:item.url,...item.window,fps,mark,mix:item.url!==shown.url});
   };
+  function writeHere(window){
+    return focus?.purpose==='titles'&&window&&focus.frame>=window.start&&focus.frame<window.end&&!get('cues').checked;
+  }
   function range(){
     const start=first.valueAsNumber;
     const end=Math.min(total,start+Number(length.value)*fps);
@@ -49,8 +53,11 @@ export function watchPreview(panel,{stop,playhead,goToFrame}){
     get('status').textContent='';
     const window=range();
     const note=get('focus');
-    note.hidden=!focus||!window||focus.frame<window.start||focus.frame>=window.end||!get('cues').checked;
-    if(!note.hidden)note.textContent='Render to open f'+focus.frame+' from Content Studio. '+
+    const writing=writeHere(window);
+    get('render').textContent=writing?'Render and write':'Render preview';
+    note.hidden=!writing&&(!focus||focus.purpose==='titles'||!window||focus.frame<window.start||focus.frame>=window.end||!get('cues').checked);
+    if(writing)note.textContent='Open Titles and captions on f'+focus.frame+'. Write a line and replay it. To keep it with the film, choose Subtitle the full cut.';
+    else if(!note.hidden)note.textContent='Render to open f'+focus.frame+' from Content Studio. '+
       (focus.purpose==='play'?'Choose Make this frame playable to place the ring.':'Open Balance the mix under the video to compare levels.');
     get('window').textContent=window?
       'Frames '+window.start+'–'+(window.end-1)+' · '+((window.end-window.start)/fps).toFixed(2)+' s · '+fps+' fps':
@@ -68,7 +75,7 @@ export function watchPreview(panel,{stop,playhead,goToFrame}){
   panel.addEventListener('position-preview',event=>{
     focus=event.detail;
     length.value='3';
-    get('cues').checked=true;
+    get('cues').checked=focus.purpose!=='titles';
     first.value=String(Math.max(0,Math.min(total-3*fps,focus.frame-fps)));
     reset();
   });
@@ -127,6 +134,12 @@ export function watchPreview(panel,{stop,playhead,goToFrame}){
         }
       }
       get('status').textContent='Preview ready. Check the join and sound.';
+      if(writeHere(window)&&panel.open){
+        const offset=focus.frame-window.start;
+        video.currentTime=offset/fps;
+        write(offset);
+        return;
+      }
       video.focus({preventScroll:true});
       video.scrollIntoView({block:'nearest'});
     }catch(error){
