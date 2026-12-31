@@ -1679,7 +1679,7 @@ test('a private Bloodshot recording keeps a camera switch, detached speech, mute
       await ui.goto(ctx.origin+path+'#print');
       await by('[data-ed-bloodshot] > summary').tap();
       await fit();
-      await by('[data-study-picker] summary').tap();
+      await by('[data-study-picker] > summary').tap();
       await by('[data-study-link][href]').waitFor();
       await by('[data-study-options]').selectOption('audio-mixer');
       assert.match(await by('[data-study-link]').getAttribute('href'),/\/team\/audio-mixer#bloodshot-r-24-0-66$/);
@@ -1738,8 +1738,15 @@ test('native recording preview uses the saved screen change and current sound ch
     ui.setDefaultTimeout(12000);
     await ui.goto(ctx.origin+path+'#print');
     await by('[data-ed-bloodshot] > summary').tap();
+    await by('[data-study-picker] > summary').tap();
+    await by('[data-bq-render]').tap();
+    await ui.waitForFunction(()=>!document.querySelector('[data-bq-render]').disabled);
+    assert.equal(await by('[data-bq-status]').innerText(),'');
+    assert.match(await by('[data-bq-title]').innerText(),/Around f0/);
+    assert.ok(await by('[data-bq-play]').isVisible());
     await by('[data-watch] summary').tap();
     await by('[data-ed-bloodshot] [name=sound]').selectOption('mix');
+    assert.ok(await by('[data-bq-review]').isHidden());
     await by('[data-watch-first]').fill('16');
     await by('[data-watch-render]').tap();
     await ui.waitForFunction(()=>!document.querySelector('[data-watch-render]').disabled);

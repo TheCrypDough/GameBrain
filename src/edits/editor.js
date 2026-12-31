@@ -365,7 +365,7 @@ function start(form){
     };
     const savedEdit=compileEdit(plan);
     compare(print,config.previous,savedEdit,monitor.stop);
-    framePicker(print.querySelector('[data-study-picker]'),()=>{
+    const clearInspection=framePicker(print.querySelector('[data-study-picker]'),()=>{
       const player=print.querySelector('.ed-players figure:last-child video');
       const {length,plan:{fps}}=savedEdit;
       const frame=Math.floor((player?.currentTime??0)*fps);
@@ -379,6 +379,7 @@ function start(form){
     });
     if(watch){
       form.addEventListener('input',resetWatch);
+      if(clearInspection)form.addEventListener('input',clearInspection);
       watch.closest('[data-ed-bloodshot]').addEventListener('toggle',event=>{
         if(event.target===watch.closest('[data-ed-bloodshot]')&&!event.target.open)watch.querySelector('video').pause();
       });

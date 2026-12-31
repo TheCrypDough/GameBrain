@@ -1,3 +1,4 @@
+import {inspectionPanel} from './inspect-panel.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {studies} from './craft.mjs';
 
@@ -44,6 +45,7 @@ export function studyPicker(base,e,recording){
       <strong data-study-position></strong>
       <button class="quiet" type="button" data-study-take>Use current frame</button>
     </div>
+    ${inspectionPanel()}
     <a data-study-link data-team="${base}/team/" rel="noopener" target="_blank"></a>
     <p>Opens a question in a new tab with timing from ${recording?'the current saved recording':'the selected shot'}.
       No media, names or notes travel with it. You can edit before sending.</p>

@@ -100,3 +100,27 @@
 #bloodshot [data-study-question]{line-height:1.6;max-width:64ch}
 #bloodshot h3{margin-top:.45rem}
 #bloodshot [data-study-next]{display:inline-flex;min-height:44px;align-items:center}
+
+.bs-study [data-bq]{border-top:1px solid #3c4843;margin:.85rem 0 .5rem;padding-top:.85rem;min-width:0}
+.bs-study .bq-tools,.bs-study .bq-head,.bs-study .bq-scale{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;justify-content:space-between}
+.bs-study .bq-tools small{color:#c7cec8;line-height:1.45;flex:1 0 min(100%,15rem)}
+.bs-study .bq-head h3{margin:.4rem 0}
+.bs-study [data-bq-status]:empty{display:none}
+.bs-study .bq-tiles{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:clamp(.18rem,.6vw,.45rem);margin:.6rem 0}
+.bs-study .bq-tiles figure{margin:0;display:block;min-width:0}
+.bs-study .bq-tiles button{display:block;width:100%;padding:0;border:none;background:#14201e;min-height:44px;cursor:zoom-in}
+.bs-study .bq-tiles button[aria-expanded=true]{cursor:zoom-out;outline:2px solid white;outline-offset:-2px}
+.bs-study .bq-tiles button:focus-visible{outline:3px solid white;outline-offset:2px}
+.bs-study [data-bq-view]:not([hidden]){margin-block:1rem;display:grid;justify-items:center;gap:.5rem;background:#0e1412;padding-bottom:.5rem}
+.bs-study [data-bq-large]{display:block;max-width:100%;max-height:50svh;height:auto;width:auto}
+.bs-study .bq-tiles canvas,.bs-study [data-bq-wave]{display:block;width:100%;height:auto}
+.bs-study .bq-tiles figcaption{background:#21362e;color:#c7f0de;text-align:center;font:500 clamp(.76rem,2vw,.9rem)/2.1 var(--mono);padding:0}
+.bs-study .bq-tiles .bq-mark figcaption{color:#201b13;background:#ffca8c}
+.bs-study .bq-tiles .bq-mark{outline:2px solid #ffca8c}
+.bs-study [data-bq-wave]{height:clamp(3.2rem,10vw,5.6rem);margin-top:1rem;border-bottom:1px solid #446155}
+.bs-study .bq-scale{font:.8rem/1.5 var(--mono);color:#a1d9bc;margin:.25rem 0 .6rem;gap:.25rem}
+.bs-study [data-bq-needle]{color:#ffca8c}
+.bs-study [data-bq-play]{display:block;width:100%}
+.bs-study [data-bq-opt]:not([hidden]){display:flex;gap:.65rem;align-items:center;min-height:44px;cursor:pointer;color:#c9f8e1}
+.bs-study [data-bq-opt] input{width:1.25rem;height:1.25rem;min-height:0;flex:none;margin:0;accent-color:#95e4ca}
+.bs-study [data-bq] summary{font-size:.95rem;color:#bdd7cb;font-weight:500}

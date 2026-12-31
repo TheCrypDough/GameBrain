@@ -5,7 +5,9 @@ import {mkdtemp,realpath,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {studies,studyAdvice} from '../src/bloodshot/craft.mjs';
-import {studyFrame} from '../src/bloodshot/study.mjs';
+import {readSignals} from '../src/bloodshot/inspect.mjs';
+import {cueNote,inspectionRange} from '../src/bloodshot/observation.mjs';
+import {reportedStudy,studyFrame} from '../src/bloodshot/study.mjs';
 import {findSpecialist,specialistConsultant} from '../src/specialist-roster.mjs';
 import {roleSkill,skillAdvice} from '../src/role-skills.mjs';
 import {firstCheck} from '../src/skill-first-check.mjs';
@@ -100,3 +102,37 @@ test('a private study runs through the regular specialist and provider without a
       if(live)t.diagnostic(findSpecialist(role).name+' · '+result.answer);
     }
   });
+
+test('a local cue is an optional observation and a small brightness change or a missing onset cannot imply sync',()=>{
+  const range=inspectionRange(156,24,48);
+  assert.deepEqual(range,{first:36,frames:24,until:60,fps:24,mark:48});
+  assert.deepEqual(inspectionRange(3,25,2),{first:0,frames:3,until:3,fps:25,mark:2});
+  assert.equal(inspectionRange(10,30,10),undefined);
+  const picture={frames:24,fps:24,width:320,height:180,passed:true};
+  const audio={finite:true,sample_rate:48000,frames:48000,peak_dbfs:-4.7,clipped_samples:0};
+  const cue={name:'mark',cue_ms:500,video_frame:12,video_ms:500,video_luma_delta:.3,audio_ms:488,audio_onset:.1,delta_ms:-12};
+  const read=(changes={},other={})=>readSignals({passed:false,picture,audio,cues:[{...cue,...changes}],...other},range,320,180,true);
+  assert.equal(read().observation,'48-m12');
+  for(const update of [{video_luma_delta:.003},{audio_onset:0},{delta_ms:null}]){
+    assert.equal(read(update).observation,undefined);
+  }
+  assert.deepEqual(readSignals({passed:true,picture,audio:null},range,320,180,false),{});
+  assert.throws(()=>read({video_frame:0}));
+  assert.throws(()=>read({audio_ms:560}));
+  assert.throws(()=>read({},{audio:{...audio,frames:100}}));
+  assert.throws(()=>read({},{picture:{...picture,frames:25}}));
+  const hint=cueNote('127-m12',127,24);
+  assert.match(hint,/12 ms earlier/);
+  assert.equal(cueNote('127-p154',127,24),undefined);
+  assert.equal(cueNote('138-p3',127,24),undefined);
+  assert.equal(reportedStudy(frame+'-q-127-m12'),studyFrame(frame)+' '+hint);
+  assert.equal(reportedStudy(frame+'-q-127-m12-q-127-p0'),undefined);
+  assert.equal(reportedStudy(frame+'-q-127-m12-private'),undefined);
+  for(const key of [frame+'-q-127-m12','#bloodshot-r-30-49-50-q-48-p20']){
+    const text=reportedStudy(key);
+    const q=question('editor').replace(studyFrame(frame),text);
+    const offer=firstCheck('editor',q);
+    assert.ok(offer.read(JSON.stringify({start:offer.format.properties.start.enum[0]})).answer.includes('Reported observation'));
+    assert.equal(firstCheck('editor',q+' I saw something else.'),undefined);
+  }
+});

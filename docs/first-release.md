@@ -2487,6 +2487,14 @@ Open the specialist in a new tab. Try the check yourself or choose **Prepare que
 
 Find **Bloodshot** in **Studio team** or the offline planner for 56 role-specific exercises. Pick **Bloodshot frame review** for a crew. In a project, start an individual question with **Video edit study.** to use that specialist’s method. Your installed skills stay in place. The exercises are original GameBrain coaching informed by the [Bloodshot reference shelf](https://github.com/anomalyco/bloodshot/tree/ff7732d4d40683674059ffa9d87e336167136947/skills/bloodshot/references). The specialist page links to the relevant reading. Advanced rendering and simulation examples can require the upstream source tools. Only local guidance enters the method.
 
+##### Inspect picture and sound
+
+With the preview renderer enabled, open **Ask about this frame** and choose **Inspect picture and sound**. A local one-second render uses the saved edit and the Bloodshot mix you selected. At either end of a short movie, the window shifts or shortens to fit. Captions and Studio-only overlays stay separate. Enlarge any picture, listen to the clip or save a PNG of up to five consecutive frames on the project clock. Changing the mix or choosing **Use current frame** clears the result.
+
+The gold line on the waveform marks the selected frame. A white tick can indicate a candidate sound onset. Bloodshot checks for a change in brightness and an onset within 150 ms of the mark. Studio suppresses pairs with very small picture changes. Silence or continuous movement can leave no usable pair. A cut, footfall or unrelated noise can also account for a peak. Judge the action by eye and ear before adjusting anything.
+
+The optional **Include this timing observation** checkbox carries only the candidate picture frame and the rounded time difference in the question link. The recipient sees the words before preparing the question. The stills, waveform and sound remain local. An inspection records no project or release decision.
+
 ##### Watch a Bloodshot preview
 
 In **Edit in Bloodshot** on a cut or **Edit this recording in Bloodshot** on a rendered recording, choose the sound you want to hear. Pause near a change, open **Watch a Bloodshot preview**, choose three seconds and select **Center on playhead**. The first frame and the final included frame appear before you start. Use **Render preview** and play the result. Check the voice just before and after the change. **Save preview MP4** saves this range to your device. Changing the range or mix clears the player.
