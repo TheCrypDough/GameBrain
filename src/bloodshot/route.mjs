@@ -73,13 +73,19 @@ export async function serveBloodshot(p,id,{store,request,response,query,page,ren
   response.setHeader('Cache-Control','private, no-store');
   const read=()=>store.content.details(p,id);
   if(request.method==='GET'){
-    if(query.size&&!(query.size===1&&query.has('rate')))throw invalid();
+    const picker=query.size===1&&query.get('rooms')==='1'&&request.headers.accept==='application/json';
+    if(query.size&&!picker&&!(query.size===1&&query.has('rate')))throw invalid();
     const saved=read();
     if(!saved.clips.length)throw new StudioError('Add a shot to the cut first.',409);
+    if(picker){
+      if(!printer||!cameraFit)throw invalid();
+      check();
+      return reply(response,{rooms:store.library.places.rooms.cameraRooms(p)});
+    }
     const fps=query.has('rate')?rate(query.get('rate')):defaultEditRate(saved.clips,saved.sourceFrameRate);
     const plan=cutPlan({...saved,format:saved.cut.format},fps);
     attachCameras(store,p,saved.clips,plan.timeline);
-    const rooms=printer&&cameraFit&&plan.frames>1?store.library.places.rooms.cameraRooms(p):null;
+    const rooms=!!(printer&&cameraFit&&plan.frames>1);
     return page(response,render(p,saved,plan,stamp(saved),!!printer,rooms));
   }
   if(request.method!=='POST')throw new StudioError('Open the Bloodshot review to export.',405);
