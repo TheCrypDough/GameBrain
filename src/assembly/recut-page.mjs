@@ -21,6 +21,7 @@ function comparePlayback(base,model,time,e){
     <p role="status" data-jt-ab-state></p>
     <div data-rc-print-start>
       <div class="cs-actions">
+        ${model.practice&&model.tracks.cues?'<button class="action" type="button" data-rc-score>Keep extras and hear both cuts</button>':''}
         <button class="quiet" type="button" data-jt-compare>Hear both cuts in Bloodshot</button>
         <button class="quiet" type="button" data-jt-cancel hidden>Cancel</button>
       </div>
@@ -80,7 +81,7 @@ export function recutPageBody(path,id,model,e){
   const time=clips.reduce((n,row)=>n+row.end_ms-row.start_ms,0);
   const extras=[tracks.voice?'voice':'',tracks.captions?'captions':'',tracks.cues?'sound cues':''].filter(Boolean);
   const original=menu[0],options=menu.slice(1);
-  const setup={auto:access?.auto,question:model.draft.question,subject};
+  const setup={auto:access?.auto,question:model.draft.question,subject,practice:model.practice};
   return `<article class="cs-home rc-desk" inert data-rc-desk data-config="${e(JSON.stringify(setup))}">
     <header>
       <div><a class="back" href="${path}/content?cut=${id}#current-cut">← Content Studio</a><h1>Try another order</h1></div>
@@ -92,7 +93,7 @@ export function recutPageBody(path,id,model,e){
         <div data-rc-pass>
         <div class="rc-switch" role="group" aria-label="Order to watch">
           <button class="quiet" type="button" aria-pressed="true" data-rc-a>A · Original</button>
-          <button class="quiet" type="button" aria-pressed="false" data-rc-b disabled>B · Alternate</button>
+          <button class="quiet" type="button" aria-pressed="false" data-rc-b disabled>B · ${model.practice&&options.length?e(options[0].name):'Alternate'}</button>
         </div>
         ${quickPass(clips,time,e)}
         <p class="cs-caption">Silent picture pass · Numbers follow the original shots. Compare at the same time or follow one shot.</p>
@@ -117,6 +118,7 @@ export function recutPageBody(path,id,model,e){
           <p data-rc-hold${aim==='control'?'':' hidden'}>Shot ${clips.length} stays last. Check the first input in the game.</p>
         </form>
         <div class="rc-orders" data-rc-orders>
+          ${model.practice&&options.length?`<p class="rc-practice">Try <strong>${e(options[0].name)}</strong>. What do you understand sooner?${tracks.cues?' Keep extras to hear the music and effects at their original times.':''}</p>`:''}
           <p class="cs-kicker">A · ${orderText(original.order)}</p>
           ${options.map(item=>`<button class="quiet" type="button" data-rc-option="${item.key}" data-order="${item.order.join(',')}" aria-pressed="false">
             <span>${e(item.name)}</span><b>${orderText(item.order)}</b></button>`).join('')||

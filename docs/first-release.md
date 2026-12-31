@@ -2435,6 +2435,8 @@ On December 6, 2026, Windows Chrome at 390 CSS pixels uploaded a distinct PNG, d
 
 ### Content Studio cuts
 
+Try the editor before importing your own media. Start the [private media tour](agent-quickstart.md#run-the-tour-yourself) and choose **Special delivery → Try another order**. The first visit prepares a four-shot cut with separate music and effects. This leaves your panel review decisions alone. Returning opens the same source, including your own changes. With fewer than two pinned shots or missing footage, check the source timeline first.
+
 Choose **Assemble clips** in **Content Studio** to work directly with pinned MP4 or WebM footage. Open the clip, pause on a moment and use **Start here** or **End here**. Or type times in seconds. The default selection takes up to three seconds. **Play trim** checks the sound and picture together. Use **Whole clip** for the full picture up to the first hour of the source.
 
 Add shots in order, including different parts of the same take. Choose **Edit** to refine a trim. **Update shot** keeps it in the same position. **Watch sequence** shows a silent picture pass before saving. Undo restores a removed shot or the previous order. These draft changes stay on this page. Save before leaving.

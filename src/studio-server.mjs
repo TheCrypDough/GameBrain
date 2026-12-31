@@ -7740,6 +7740,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if(!model.historical){
                 model.bloodshot=!!libraryFiles;
                 model.nativePreview=!!bloodshotPreview;
+                model.practice=firstVisit?.orderCut===cutId;
                 model.draft=studioWorkReview(store,projectId,model.subject);
                 const scope=store.missions.scope(projectId);
                 if(canConsultSpecialists(scope)&&typeof runner.validateTask==='function'&&

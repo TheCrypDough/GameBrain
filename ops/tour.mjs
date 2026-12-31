@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { checkBlender,tourOptions } from './tour-tools.mjs';
 
-const {media,blender,browser,open}=tourOptions(process.argv.slice(2));
+const {media,blender,browser,bloodshot,open}=tourOptions(process.argv.slice(2));
 const root=await realpath(fileURLToPath(new URL('..',import.meta.url)));
 const directory=join(root,'.gamebrain-tour');
 await mkdir(directory,{recursive:true,mode:0o700});
@@ -26,6 +26,14 @@ if(media){
       if(!stdout.startsWith(tool+' version '))throw new Error('Check '+tool);
     }
     process.env.GAMEBRAIN_LOCAL_FFMPEG='1';
+    if(bloodshot){
+      process.env.GAMEBRAIN_BLOODSHOT=bloodshot.executable;
+      if(bloodshot.wsl){
+        process.env.GAMEBRAIN_BLOODSHOT_WSL=bloodshot.wsl.distro;
+        process.env.GAMEBRAIN_BLOODSHOT_WSL_USER=bloodshot.wsl.user;
+      }
+      console.log('Bloodshot selected for local previews. Try Special delivery → Try another order.');
+    }
   }catch{
     console.log('FFmpeg or ffprobe is unavailable. Starting with the playable scene and sprite preview.');
   }
