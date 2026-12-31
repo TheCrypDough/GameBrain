@@ -2,41 +2,11 @@ import {createHash} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {embed,mediaURL,portableMediaLimit,sendMovie} from '../portable-film.mjs';
 import {readFile} from 'node:fs/promises';
-import {filmBody} from './choice-body.mjs';
-import {playChoice,screenChoice} from './choice-player.mjs';
+import {filmBody,choiceStyle} from './choice-body.mjs';
+import {choiceCode} from './choice-install.mjs';
 import {playerStyle,playDetail} from '../bloodshot/detail-player.mjs';
 
-function installChoice(script,data,body,style,open,player,detail,decode){
-  const folder=new URL('.',script.src||location.href);
-  const media=new Map();
-  if(decode)for(const el of document.querySelectorAll('script[data-media]')){
-    const path=el.dataset.media;
-    media.set(path,decode(el,path.endsWith('.webm')?'video/webm':'video/mp4'));
-  }
-  const css=document.createElement('style');
-  css.textContent=style;
-  if(style)document.head.append(css);
-  for(const key of ['opening','found','missed'])data[key].url=decode?media.get(data[key].file):new URL(data[key].file,folder).href;
-  let current;
-  function play(){
-    if(current)return current;
-    const dialog=document.createElement('dialog');
-    dialog.className='gbc-screen';
-    dialog.setAttribute('aria-label','Playable movie');
-    dialog.innerHTML=body;
-    document.body.append(dialog);
-    current=open(dialog,data,player,detail).finally(()=>{
-      dialog.remove();
-      current=null;
-    });
-    return current;
-  }
-  const sample=Math.max(0,data.points.findIndex((point,i)=>point&&i>=data.points.length/3));
-  window.GameBrainChoice=Object.freeze({play,prompt:data.copy.prompt,poster:data.opening.url+'#t='+sample/data.fps,get active(){return !!current}});
-}
-
 const source=async file=>(await readFile(new URL(file,import.meta.url),'utf8')).replaceAll('\r\n','\n');
-const literal=value=>JSON.stringify(value).replaceAll('<','\\u003c').replaceAll('>','\\u003e').replaceAll('&','\\u0026');
 
 // Keep all private project metadata out. A game needs a timebase, positions,
 // audience lines and the event bindings for the three delivered files.
@@ -46,13 +16,11 @@ export function publicChoice(decision,events){
 }
 
 function movieCode(card,css,inline=false){
-  const args=[literal(card),literal(filmBody),literal(css),screenChoice.toString(),playChoice.toString(),playDetail.toString()];
-  if(inline)args.push(mediaURL.toString());
-  return ('('+installChoice.toString()+')(document.currentScript,'+args.join(',')+');\n').replaceAll('\r\n','\n');
+  return choiceCode(card,filmBody,css,playDetail,inline?mediaURL:null);
 }
 
-async function screenStyle(){
-  return (playerStyle+'\n'+(await source('./choice.css')).split('.gbc-edit{')[0]).replaceAll('\r\n','\n');
+function screenStyle(){
+  return (playerStyle+'\n'+choiceStyle).replaceAll('\r\n','\n');
 }
 
 export async function sendChoice(response,{decision,events,assets,chunks},check){
@@ -62,7 +30,7 @@ export async function sendChoice(response,{decision,events,assets,chunks},check)
     throw new StudioError('Download the browser ZIP for movies with more than 96 MiB of clips.',409);
   const hash=text=>createHash('sha256').update(text).digest('base64');
   const code=movieCode(publicChoice(decision,events),'',true)+await source('./web/movie.js');
-  const css=await screenStyle()+'\n'+await source('./web/movie.css');
+  const css=screenStyle()+'\n'+await source('./web/movie.css');
   const policy=`default-src 'none'; media-src blob:; style-src 'sha256-${hash(css)}'; script-src 'sha256-${hash(code)}'; base-uri 'none'; form-action 'none'`;
   const html=await source('./web/movie.html');
   const main=html.slice(html.indexOf('<body>'),html.indexOf('<footer>'));
@@ -85,7 +53,7 @@ export async function sendChoice(response,{decision,events,assets,chunks},check)
 export async function addMovie(documents,decision,events){
   const card=publicChoice(decision,events);
   documents['GameBrainFilm/choice.json']=JSON.stringify(card,null,2)+'\n';
-  documents['GameBrainFilm/choice.js']=movieCode(card,await screenStyle());
+  documents['GameBrainFilm/choice.js']=movieCode(card,screenStyle());
   documents['scenes.html']=documents['index.html'];
   documents['index.html']=await source('./web/movie.html');
   documents['movie.js']=await source('./web/movie.js');

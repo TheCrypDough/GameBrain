@@ -182,12 +182,30 @@ export function surfacePanel(reopen=false){
         <p role="status" data-su-hint></p>
         <a class="action" data-su-ready hidden>Download playable HTML</a>
         <small>Download before leaving. The file includes your words, touch areas, printed movie, attached endings and any sound you kept. Check rights before sharing.</small>
+        <details data-su-browser>
+          <summary>Use the choice in a game</summary>
+          <p>Try a short crossing. Answer to open the bridge or pass to follow the river. After the scene, move the traveler with arrows or touch.</p>
+          <div class="su-tools">
+            <button type="button" class="action" data-su-walk>Try the game</button>
+            <button type="button" class="quiet" data-su-single>Prepare game HTML</button>
+            <button type="button" class="quiet" data-su-build>Prepare game ZIP</button>
+            <button type="button" class="quiet" data-su-cancel-build hidden>Cancel</button>
+          </div>
+          <p data-su-build-status role="status"></p>
+          <a class="action" data-su-game-ready hidden>Download game ZIP</a>
+          <small>The HTML plays on its own. For the ZIP, extract it and open index.html. Reuse GameBrainFilm in a browser or Three.js game. Includes the printed shot, both results, any clips and their sound. Check rights before sharing.</small>
+        </details>
         <div data-su-choice-save></div>
       </section>
       ${shotPicker()}
       <section data-su-test tabindex="-1" aria-label="Rehearse your choice" hidden>
         <div data-su-playable data-code="${hash(printProgram())}" data-style="${hash(offlineStyle+printStyle)}">${printBody}</div>
         <button type="button" data-su-revise class="quiet">Edit the choice</button>
+      </section>
+      <section data-su-game hidden>
+        <div data-su-game-play></div>
+        <div data-su-game-scene class="gbc-screen" aria-label="Choose your route" tabindex="-1" hidden></div>
+        <button type="button" class="quiet" data-su-game-back>Return to choices</button>
       </section>
     </dialog>
   </section>`;

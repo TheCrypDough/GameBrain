@@ -28,6 +28,8 @@ export function playChoice(host,data,detail){
     if(finished||chosen)return;
     if(!key){finish('error');return;}
     chosen=key;
+    const printed=open.querySelector('[data-press-movie]');
+    if(printed)movie.muted=printed.muted;
     release();
     release=null;
     open.hidden=true;
@@ -35,6 +37,14 @@ export function playChoice(host,data,detail){
     result.textContent=data.copy[key];
     find('label').textContent=key==='found'?'Found':'Passed by';
     const clip=data[key];
+    if(!clip.url){
+      movie.hidden=skip.hidden=true;
+      next.hidden=false;
+      next.onclick=()=>finish('ended');
+      next.focus({preventScroll:true});
+      return;
+    }
+    movie.hidden=false;
     movie.src=clip.url;
     const captions=clip.captions;
     if(captions?.lines?.length){
@@ -62,7 +72,7 @@ export function playChoice(host,data,detail){
   open.hidden=false;
   stage.hidden=true;
   // Each round owns its media events, including any queued by an earlier close.
-  const intro=open.querySelector('[data-dot-movie]');
+  const intro=open.querySelector('[data-dot-movie], [data-press-movie]');
   intro.replaceWith(intro.cloneNode(false));
   release=detail(open,data,data.opening.url,decide);
   return {done,cancel:()=>finish('cancelled')};
@@ -95,7 +105,7 @@ export function screenChoice(dialog,data,play,detail){
     dialog.addEventListener('keydown',key);
     dialog.addEventListener('cancel',cancel);
     dialog.addEventListener('close',close);
-    dialog.querySelector('[data-dot-time]').focus({preventScroll:true});
+    dialog.querySelector('[data-dot-time], [data-press-time]').focus({preventScroll:true});
     return current.done.finally(restore);
   }catch{
     current?.cancel();

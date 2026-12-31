@@ -7,6 +7,7 @@ import {runPreviewCommand} from '../../src/bloodshot/preview.mjs';
 import {previewHost} from '../../src/bloodshot/host.mjs';
 import {previewSettings} from './bloodshot.mjs';
 import {studio} from './scene-studio.mjs';
+import {tryGame} from './print-game.mjs';
 
 async function save(page){
   const get=k=>page.locator('[data-su-'+k+']');
@@ -19,7 +20,7 @@ async function save(page){
   return {zip,files:unzipSync(zip)};
 }
 
-async function tryCover(view,get,load){
+async function tryCover(t,browser,view,get,load){
   const panel=get('cover').locator('summary'),picture=get('picture');
   const sample=()=>picture.evaluate(c=>c.getContext('2d').getImageData(148,88,1,1).data[0]);
   const at=async n=>{
@@ -84,6 +85,7 @@ async function tryCover(view,get,load){
   const layer=JSON.parse(Buffer.from(files['layers.json']));
   assert.equal(layer.media.foreground.commands[1].at,6);
   assert.equal(layer.clips.at(-1).duration,7);
+  await tryGame(t,browser,view,get,false);
   await view.keyboard.press('Escape');
   await get('again').tap();
   await load(zip);
@@ -172,7 +174,7 @@ export async function portablePrint(t,browser,page,custom){
     assert.equal(again.files['printed.mp4'],undefined);
     await get('shade').fill('30');
     assert.ok(await get('project').isHidden());
-    await tryCover(view,get,load);
+    await tryCover(t,browser,view,get,load);
   }else{
     await teach(view.locator('.gb-coach'),'Check the print',get('grid'));
     assert.equal(await get('grid').isChecked(),false);
@@ -185,6 +187,7 @@ export async function portablePrint(t,browser,page,custom){
     await get('prompt').fill('How far does this sound carry?');
     await teach(get('guide'),'Make the print playable',get('prompt'));
     assert.equal(await get('prompt').inputValue(),'How far does this sound carry?');
+    await tryGame(t,browser,view,get,true);
     await get('try').tap();
     await view.locator('[data-press-pass]').tap();
     await view.waitForFunction(()=>document.querySelector('[data-press-ending]').currentTime>0);

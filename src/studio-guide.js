@@ -598,12 +598,19 @@
       keepPrint,
       ['Return to the fabric', 'Back to print lets you adjust the design. During a render this button cancels the render.', '[data-su-close]']
     ]);
+    printLesson('[data-su-film][open] [data-su-game]:not([hidden])', 'Return control to the player', [
+      ['Play the scene', 'The traveler waits while the movie is open. Try answering on the first visit, then let the moment pass on a second visit.', '[data-crossing-open], [data-su-game-scene] [data-press-start]'],
+      ['Keep the decision', 'Skip an ending or continue after watching it. An answer leads to the lantern bridge. Passing opens a route by the river.', '[data-choice-skip], [data-choice-continue]'],
+      ['Take control', 'Hold the right arrow or D to walk toward the tower and light three lanterns. A or the left arrow walks back. Try a different path with Play again.', '[data-crossing-right]'],
+      ['Use your own game', 'Return to choices and prepare the game ZIP. The GameBrainFilm folder and the instructions in README.md show how to open the scene in another browser game.', '[data-su-game-back]']
+    ]);
     printLesson('[data-su-film][open] [data-su-writing]:not([hidden])', 'Make the print playable', [
       ['Ask one question', 'Give the audience a reason to touch the print. Try “Will you risk a signal?”', '[data-su-prompt]'],
       ['Name the action', 'Use a short verb on the button. Someone using a keyboard can answer while the print is visible.', '[data-su-action]'],
       ['Make both decisions matter', 'Write what changes when someone answers, then what changes if they wait. Make each line work even if the ending is skipped.', '[data-su-found]'],
       ['Show the consequence', 'Each outcome can have its own shot. Add one or leave it as text. Check that the picture agrees with the words.', '[data-su-found-add]'],
       ['Rehearse both paths', 'Try answering first. Play again and let the moment pass. Check that the prompt makes sense on a small screen.', '[data-su-try]'],
+      ['Try a game', 'Use the choice in a game opens a playable example. Prepare game HTML makes one file to play. Prepare game ZIP gives you the player for your own browser game.', '[data-su-browser] summary'],
       ['Save the playable movie', 'Prepare offline movie, then download the HTML. It includes the printed picture, words and any chosen endings and sound. Check rights before sharing.', '[data-su-save]'],
       keepPrint
     ]);

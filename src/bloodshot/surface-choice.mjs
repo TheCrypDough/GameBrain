@@ -1,13 +1,14 @@
 import {shotEndings} from './surface-endings.mjs';
 import {playPrint} from './surface-player.mjs';
 import {portableScene} from './detail-export.mjs';
+import {gameArchive,rehearseGame} from './print-game.mjs';
 
 export function printChoice(get,archive){
   const review=get('review'),edit=get('writing'),test=get('test');
   const body=get('playable'),hint=get('hint'),dialog=get('film');
   const keys=['prompt','action','found','missed'];
   const inputs=keys.map(get);
-  let scene,reader,rehearsal,file,url,finished;
+  let scene,reader,rehearsal,file,url,finished,build;
   const endings=shotEndings(get,go,()=>scene.fps,()=>{stop();archive.clear();});
   function stop(){
     reader?.abort();
@@ -18,10 +19,16 @@ export function printChoice(get,archive){
     finished=null;
     get('ready').hidden=true;get('ready').removeAttribute('href');
     get('save').disabled=false;
+    build?.abort();build=null;
+    get('single').disabled=false;
+    get('game-ready').hidden=true;get('game-ready').removeAttribute('href');
+    get('build-status').textContent='';
+    get('build').disabled=false;
+    get('cancel-build').hidden=true;
   }
   function go(view,focus){
     stop();
-    for(const panel of [review,edit,test,get('picker')])panel.hidden=panel!==view;
+    for(const panel of [review,edit,test,get('picker'),get('game')])panel.hidden=panel!==view;
     if(file)archive.place(get(view===review?'after':'choice-save'),file);
     dialog.scrollTop=0;
     hint.textContent='';
@@ -39,7 +46,8 @@ export function printChoice(get,archive){
       hint.textContent='Give each decision a different outcome.';
       get('missed').focus();return;
     }
-    return {...scene,copy:{prompt,action,found,missed},...endings.content(offline)};
+    const sound=scene.sound||Object.values(endings.shots()).some(shot=>shot.info.sound);
+    return {...scene,sound,copy:{prompt,action,found,missed},...endings.content(offline)};
   }
   get('choice').onclick=()=>{
     get('result').pause();
@@ -53,6 +61,47 @@ export function printChoice(get,archive){
     go(test,test);
     rehearsal=playPrint(body,data,url);
   };
+  get('game-back').onclick=()=>go(edit,get('walk'));
+  get('walk').onclick=()=>{
+    const data=read();
+    if(!data)return;
+    go(get('game'));
+    rehearsal=rehearseGame(get,data,url);
+  };
+  get('cancel-build').onclick=()=>{stop();get('build').focus();};
+  get('build').onclick=()=>prepare(false);
+  get('single').onclick=()=>prepare(true);
+  async function prepare(single){
+    const data=read();
+    if(!data)return;
+    stop();
+    const task=build=new AbortController(),notice=get('build-status');
+    get('single').disabled=get('build').disabled=true;
+    get('cancel-build').hidden=false;
+    notice.textContent='Preparing the game on this device…';
+    try{
+      const output=await gameArchive(data,file,endings.shots(),task.signal,n=>{
+        if(build===task)notice.textContent='Preparing game · '+n+'%';
+      },single);
+      if(build!==task)return;
+      const link=get('game-ready');
+      finished=link.href=URL.createObjectURL(output);
+      link.download='game-print-f'+scene.first+(single?'.html':'.zip');
+      link.textContent=single?'Download game HTML':'Download game ZIP';
+      link.hidden=false;
+      notice.textContent='Game ready · '+(output.size/1048576).toFixed(2)+' MiB';
+      link.focus();
+    }catch{
+      if(build===task)notice.textContent=single?'Try the game ZIP for large shots or a browser without local hashing.':'The game could not be prepared. Try a shorter shot.';
+    }finally{
+      if(build===task){
+        build=null;
+        get('single').disabled=false;
+        get('build').disabled=false;
+        get('cancel-build').hidden=true;
+      }
+    }
+  }
   get('save').onclick=()=>{
     const data=read(true);
     if(!data)return;

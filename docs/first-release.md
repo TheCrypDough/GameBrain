@@ -2681,6 +2681,14 @@ Choose **Prepare offline movie → Download playable HTML**. The file includes t
 
 This render runs on your device and needs WebCodecs with H.264 encoding on localhost or HTTPS. The printed MP4 limit is 64 MiB. Each extra shot must be under 24 MiB. You can cancel the render and adjust the same print.
 
+##### Return control to a browser game
+
+From **Make the print playable**, open **Use the choice in a game → Try the game**. Play your scene. Answer to open the lantern bridge or pass to take the river path. When the ending finishes, choose **Continue**. Skipping an ending keeps the decision. Move with the arrow buttons, arrow keys or A and D. Light the three lanterns and reach the tower. Play again to compare routes. **Return to choices** keeps the draft.
+
+- **Prepare game HTML** makes a single offline file for movie and game. It supports up to 96 MiB of clips.
+- **Prepare game ZIP** makes a browser project. Extract it and open **index.html**. For your own browser or Three.js game, copy **GameBrainFilm** and follow **README.md**. It uses the same `GameBrainChoice.play()` interface as other filmed choices. The return value includes the decision, its event and the reason control returned.
+- Both downloads contain the finished opening, action pixels, text and any ending clips with their sound. The source plate, clean artwork, crew notes and editable mask stay behind. Check both paths before sharing.
+
 ##### Keep an object in front of the print
 
 Pause on the first frame where a hand, strap or prop passes in front of the artwork. Open **Keep an object in front**. Choose **Draw outline**, tap around the object in order and finish with 3–24 corners. For a full obstruction, choose **Hide whole print**. One key affects one frame.
