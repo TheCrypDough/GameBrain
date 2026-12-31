@@ -21,7 +21,7 @@ import { createTour } from '../src/first-session.mjs';
 import { openHour } from '../src/first-hour.mjs';
 import { backupStudio,restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { checkBlender,tourOptions } from '../ops/tour-tools.mjs';
-import { createBloodshotPreview } from '../src/bloodshot/preview.mjs';
+import { motionTools } from '../src/bloodshot/direct.mjs';
 import { previewSettings,openZip } from './fixtures/bloodshot.mjs';
 
 async function sample(t,{tour=true,media=false,layoutExporter,filmPrinter,editing=false}={}){
@@ -34,7 +34,7 @@ async function sample(t,{tour=true,media=false,layoutExporter,filmPrinter,editin
   if(filmPrinter===true)filmPrinter=createFilmPrinter({enabled:true,browser:chrome,scratchRoot});
   const accessKey=randomUUID();
   const server=createStudioServer({store,accessKey,runner:{},libraryFiles,webBuilds,sheetWorker,layoutExporter,filmPrinter,
-    bloodshotPreview:editing?createBloodshotPreview({libraryFiles,scratchRoot,...previewSettings}):undefined,
+    ...editing&&motionTools({libraryFiles,scratchRoot,...previewSettings}),
     recordingEditor:createRecordingEditor({libraryFiles,scratchRoot,encode:media}),
     gameplay:media && createGameplayIntake({libraryFiles,scratchRoot}),environmentScratchRoot:scratchRoot,missionDispatch:false,tour}).listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -61,6 +61,7 @@ test('the tour is optional and held regular studios do not gain starter projects
   const {enter,send,store}=await sample(t,{tour:false});
   await enter();
   assert.doesNotMatch(await(await send('/studio')).text(),/tour-intro/u);
+  assert.equal((await send('/studio/tour/cape',{})).status,404);
   assert.equal((await send('/studio/tour/rescue',{})).status,404);
   assert.equal((await send('/studio/tour/order',{})).status,404);
   assert.equal((await send('/studio/tour/tide',{})).status,404);
@@ -1687,5 +1688,63 @@ test('try another order prepares four shots with sound, leaves panel decisions a
     assert.equal(content.details(p,id).clips.length,1);
     assert.equal(content.list(p).length,2);
     assert.equal(sheets.list(p).length,1);
+    assert.deepEqual(errors,[]);
+  });
+
+test('follow a cloak from the private tour and reuse its simulated clip without a second pin',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1'||!previewSettings.executable,timeout:100000},async t=>{
+    const {store,origin,accessKey,send,enter,dir}=await sample(t,{media:true,editing:true});
+    const route='/studio/tour/cape';
+    assert.equal((await send(route,{})).status,401);
+    await enter();
+    assert.equal((await send(route,{},'https://other.invalid')).status,403);
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({hasTouch:true,viewport:{width:375,height:812}});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{if(/^https?:/u.test(r.url())&&new URL(r.url()).origin!==origin)errors.push('external request');});
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(origin+'/studio');
+    await page.getByRole('button',{name:'Pin artwork to a cloak'}).tap({timeout:50000});
+    const el=k=>page.locator('[data-qs-'+k+']'),get=k=>page.locator('[data-su-'+k+']');
+    await el('run').waitFor({timeout:25000});
+    const first=page.url().slice(origin.length);
+    const [,p,source]=first.match(/^\/studio\/projects\/([\w-]+)\/content\/details\/new\?artwork=1&clip=([\w-]+)&at=18&fps=24$/u);
+    assert.equal(await el('source').inputValue(),source);
+    await page.waitForFunction(()=>document.querySelector('[data-qs-time]').value==='18');
+    assert.equal(await el('rate').inputValue(),'24');
+    assert.equal(await el('size').inputValue(),'48');
+    const start=await el('run').boundingBox();
+    assert.ok(start.y+start.height<=805);
+    await el('sound').selectOption('source');
+    assert.equal(await el('video').evaluate(v=>v.muted),false);
+    assert.match(await el('window').textContent(),/Clip sound if present/u);
+    await el('sound').selectOption('silent');
+    assert.equal(await el('video').evaluate(v=>v.muted),true);
+    assert.match(await el('window').textContent(),/60 frames · Silent/u);
+    assert.equal(store.projects().length,1);
+    assert.equal((await send(first+'&artwork=1')).status,400);
+    await el('run').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-su-clock]').textContent.includes('Reference'),null,{timeout:40000});
+    assert.match(await get('report').textContent(),/60 of 60 pictures tracked · f0–59/u);
+    await get('preset').selectOption('swift');
+    await get('grid').check();
+    const picture=()=>get('picture').evaluate(c=>c.toDataURL());
+    const mesh=await picture();
+    await get('grid').uncheck();
+    const print=await picture();
+    await get('original').check();
+    const clean=await picture();
+    assert.ok(mesh!==print&&print!==clean);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const again=await send(route,{});
+    assert.equal(again.headers.get('location'),first);
+    assert.deepEqual(store.library.videoSources(p).map(s=>s.version_id),[source]);
+    assert.deepEqual(await readdir(join(dir,'work')),[]);
+    store.library.unpin(p,source);
+    assert.equal((await send(route,{})).status,409);
+    assert.deepEqual(store.library.videoSources(p),[]);
     assert.deepEqual(errors,[]);
   });

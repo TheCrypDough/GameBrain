@@ -1315,7 +1315,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   const cutExporter=layoutExporter??createLayoutExporter({});
   const nativeFilmExport = (libraryFiles || reviewMedia) && environmentScratchRoot &&
     createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot:environmentScratchRoot});
-  const firstVisit = tour && createTour({ store, libraryFiles, webBuilds, sheetWorker, recordingEditor, filmPrinter, layoutExporter, scratchRoot: environmentScratchRoot });
+  const firstVisit = tour && createTour({ tracking: !!(bloodshotPreview && playableClip), store, libraryFiles, webBuilds, sheetWorker, recordingEditor, filmPrinter, layoutExporter, scratchRoot: environmentScratchRoot });
   let packingIcons = false;
   const expectedKey = digest(accessKey);
   async function savedEdits(project, missionId, inline = true, scene, crewResult) {

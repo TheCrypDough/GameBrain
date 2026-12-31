@@ -930,7 +930,7 @@ function studioPageNav(overview, view, hasNext, label) {
     <span>Page ${page}</span>${hasNext ? `<a href="${e(studioHomeUrl(overview, view, page + 1))}">Next page</a>` : ''}</nav>` : '';
 }
 
-function tourIntro({media, blender, chime, moon, order}) {
+function tourIntro({media, blender, chime, moon, order, cape}) {
   return `<section class="tour-intro" aria-labelledby="tour-title">
     <div class="tour-lead">
       <div><p class="tour-kicker">GAMEBRAIN &nbsp; / &nbsp; FIRST SESSION</p>
@@ -984,6 +984,28 @@ function tourIntro({media, blender, chime, moon, order}) {
         <button class="action" formaction="/studio/tour/light">Try both endings</button>
         <button class="quiet">Mix the short film</button>
         <small role="status">Prepares a private copy here.</small>
+      </div>
+    </form>`:''}
+
+    ${cape?`<form class="tour-book" action="/studio/tour/cape" method="post">
+      <svg width="96" height="116" viewBox="0 0 96 116" aria-hidden="true">
+        <defs><linearGradient id="pass-sky" x2="0" y2="1"><stop stop-color="#766184"/><stop offset=".48" stop-color="#f38b53"/><stop offset="1" stop-color="#352338"/></linearGradient></defs>
+        <rect x="1" y="1" width="94" height="114" rx="4" fill="url(#pass-sky)"/>
+        <circle cx="70" cy="34" r="18" fill="#fff4bb"/>
+        <path d="M1 62 18 23 29 45 37 40 61 71 84 36 95 47V115H1Z" fill="#77374b"/>
+        <path d="M1 75 27 57 66 83 95 50V115H1Z" fill="#343453"/>
+        <path d="m21 113 7-63 12-7 1-13 9-6 10 6 3 13 10 8 13 62Z" fill="#161b34"/>
+        <path d="m26 49 42-3q-2 24 21 53l-74 5q13-36 11-55Z" stroke="#ffbe6f" stroke-width="2" fill="#174960"/>
+        <path d="m49 54 3 13 10-5-7 8 13 3-13 3 7 9-10-6-3 15-4-15-10 6 7-9-13-3 13-3-7-8 10 5Z" fill="#fff3c8"/>
+      </svg>
+      <div>
+        <span class="tour-kicker">COSTUME &nbsp; / &nbsp; VISUAL EFFECTS</span>
+        <h2>The pass at dawn</h2>
+        <p>Give a traveller a crest. Track the stitches on a windblown cloak and see how your design moves with the folds.</p>
+      </div>
+      <div class="tour-book-actions">
+        <button class="action">Pin artwork to a cloak</button>
+        <small role="status">Makes a private 2½-second shot.</small>
       </div>
     </form>`:''}
 

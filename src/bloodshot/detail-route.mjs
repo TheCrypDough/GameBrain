@@ -15,8 +15,12 @@ export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,bloo
   const film=edit==='reframe';
   if(id==='new'||film){
     const order=shotOrder(store,p,query,'clue',libraryFiles&&id==='new'&&!edit&&request.method==='GET');
-    const moment=reviewMoment(store,p,query,libraryFiles&&playableClip&&id==='new'&&!edit&&request.method==='GET');
-    const artwork=id==='new'&&!edit&&request.method==='GET'&&query.size===1&&query.get('artwork')==='1';
+    const select=libraryFiles&&playableClip&&id==='new'&&!edit&&request.method==='GET';
+    const artwork=!!select&&query.get('artwork')==='1'&&query.getAll('artwork').length===1;
+    const pick=new URLSearchParams(query);
+    if(artwork)pick.delete('artwork');
+    const moment=reviewMoment(store,p,pick,select);
+    if(artwork&&pick.size&&!moment)throw new StudioError('Choose one moment from a pinned clip.');
     if(artwork&&!bloodshotPreview)throw new StudioError('Enable the local Bloodshot renderer on this Studio host to pin artwork.',409);
     if((edit&&!film)||query.size&&!order&&!moment&&!artwork||!libraryFiles||!playableClip&&!order)throw new StudioError('Enable local FFmpeg on the Studio host to prepare a shot.',409);
     const detail=edit==='reframe'?id:null;

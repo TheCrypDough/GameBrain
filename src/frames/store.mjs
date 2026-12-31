@@ -99,6 +99,18 @@ function compile(plan,media){
 }
 
 export function frameSheets(db,write,project,saveVersion,pinVersion){
+  const capeName=id=>'the-pass-at-dawn-'+createHash('sha256').update(id).digest('hex').slice(0,16)+'.mp4';
+  const cloak={title:'The pass at dawn',label:'Cloak in the wind',tool:'GameBrain · Cloth simulation',
+    credit:'GameBrain',rights:'Original GameBrain example.'};
+  function capeMovie(projectId){
+    project(projectId);
+    const saved=db.prepare(`SELECT ${source} ${assets} WHERE v.filename=? AND v.tool=? AND v.credit=?
+      AND v.preview='video/mp4' AND a.title=? AND v.label=? ORDER BY pinned DESC,v.rowid LIMIT 1`)
+      .get(projectId,capeName(projectId),cloak.tool,cloak.credit,cloak.title,cloak.label);
+    if(!saved)return;
+    requireState(saved.pinned,'Pin The pass at dawn in the original project again to resume this example.');
+    return [saved];
+  }
   function file(projectId,id){
     const row=db.prepare(`SELECT ${source} ${assets} WHERE v.id=?`).get(projectId,id);
     requireState(row&&formats.includes(row.preview),'Use a PNG, JPEG, WebM or MP4 from this project.');
@@ -181,7 +193,16 @@ export function frameSheets(db,write,project,saveVersion,pinVersion){
     });
   }
   return {
-    open,pins,ready,spriteSource,keepSprites,
+    open,pins,ready,spriteSource,keepSprites,capeName,capeMovie,
+    saveCape(projectId,snapshot){
+      return write(()=>{
+        requireState(!capeMovie(projectId)&&snapshot.filename===capeName(projectId)&&snapshot.preview==='video/mp4',
+          'Open the existing cloak study again.');
+        const saved=saveVersion(null,cloak,snapshot);
+        pinVersion(projectId,saved.versionId);
+        return [saved];
+      });
+    },
     actorForSheet(projectId,family){
       return db.prepare(`SELECT a.take FROM figure_atlas a JOIN figure_take t ON t.id=a.take
         WHERE t.project_id=? AND a.sheet=?`).get(projectId,family)?.take??null;

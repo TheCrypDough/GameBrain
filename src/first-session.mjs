@@ -46,6 +46,11 @@ const examples={
     description:'A courier lands. A letter box answers with a flash and three glass notes.',
     brief:'Play the cue on the marked frame and another cut. Decide whether the chime should land on the flash or answer it a beat later.'
   },
+  cape:{
+    requestId:'78e46aaf-8872-453e-a0e8-09cdf8c7532b',media:'film',title:'The pass at dawn',
+    description:'A traveller pauses above a valley of watchtowers. The wind lifts a woven cloak.',
+    brief:'Pin a signal to the cloth. Follow a fold in the wind and see if the sign stays with the stitches.'
+  },
   wick:{
     requestId:'72537d8a-04cd-492f-924b-822b048bc233',media:'film',title:'Special delivery',
     description:'A night courier crosses the city before the lamps go out.',
@@ -56,10 +61,11 @@ const examples={
 const bookVisits=new Set(['hour','opening','crossing','morning']);
 const known=name=>bookVisits.has(name)||name==='order'||name==='clip'||Object.hasOwn(examples,name);
 
-export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEditor,filmPrinter,layoutExporter,scratchRoot}){
+export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEditor,filmPrinter,layoutExporter,scratchRoot,tracking=false}){
   const chime=!!(sheetWorker.canRender&&recordingEditor?.render);
   const moon=!!(filmPrinter?.ready&&typeof filmPrinter.chapter==='function'&&libraryFiles);
-  const available=name=>known(name)&&(name!=='order'||(sheetWorker.canRender&&!!libraryFiles))&&(name!=='chime'||chime)&&(!['moon','light'].includes(name)||moon);
+  const cape=!!(tracking&&sheetWorker.canRender&&libraryFiles);
+  const available=name=>known(name)&&(name!=='cape'||cape)&&(name!=='order'||(sheetWorker.canRender&&!!libraryFiles))&&(name!=='chime'||chime)&&(!['moon','light'].includes(name)||moon);
   let active=false;
   async function rescue(projectId,check){
     const label='Three crews · First crossing';
@@ -84,7 +90,7 @@ export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEd
     });
   }
   return {
-    media:sheetWorker.canRender,chime,moon,order:available('order'),orderCut,
+    media:sheetWorker.canRender,chime,moon,cape,order:available('order'),orderCut,
     blender:!!layoutExporter?.canBlend,
     match(path){
       const name=/^\/studio\/tour\/([a-z]+)$/u.exec(path)?.[1];
@@ -102,6 +108,10 @@ export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEd
         if(name==='moon'||name==='light'){
           const open=name==='light'?openLight:openMoon;
           return await open({store,p:projectId,libraryFiles,filmPrinter,check});
+        }
+        if(name==='cape'){
+          const source=await sheetWorker.movie(store.library.sheets,projectId,check,'cape');
+          return path+'/content/details/new?artwork=1&clip='+source+'&at=18&fps=24';
         }
         if(name==='order')return await openOrder({store,projectId,sheetWorker,libraryFiles,check});
         if(name==='chime'){
