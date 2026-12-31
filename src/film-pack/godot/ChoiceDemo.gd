@@ -66,7 +66,8 @@ func start() -> void:
     if film.playing:
         return
     var result: Dictionary = await film.play_choice()
-    if not is_inside_tree():
+    # During scene removal the parent can outlive its buttons for one signal.
+    if not is_inside_tree() or not play.is_inside_tree() or not step.is_inside_tree():
         return
     if result.reason in ["ended", "skipped"]:
         path = result.choice

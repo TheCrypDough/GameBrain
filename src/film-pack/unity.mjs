@@ -1,11 +1,12 @@
 import {readFile} from 'node:fs/promises';
 import {editorTarget} from '../engine-releases.mjs';
+import {nativePath} from './native-path.mjs';
 import {storyWave} from '../story-wave.mjs';
 
 const source=async name=>(await readFile(new URL('./unity/'+name,import.meta.url),'utf8')).replace(/\r\n?/gu,'\n');
 const json=value=>JSON.stringify(value,null,2)+'\n';
 
-export async function unityScenes(events){
+export async function unityScenes(events,choice){
   const {version}=editorTarget('unity');
   const assets='project/Assets/';
   const prefix=assets+'GameBrainFilm/Resources/GameBrainFilm/';
@@ -34,6 +35,6 @@ export async function unityScenes(events){
     }
     return row;
   });
-  documents[prefix+'events.json']=json({version:1,events:rows});
+  documents[prefix+'events.json']=json({version:1,events:rows,choice:nativePath(choice)});
   return {documents,prefix,filename:'GameBrain-Unity-scenes.zip'};
 }

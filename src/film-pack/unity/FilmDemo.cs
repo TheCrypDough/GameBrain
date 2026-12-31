@@ -8,6 +8,7 @@ namespace GameBrain.Film
     {
         GameBrainCinema cinema;
         string report = "Play a scene. Then try taking a step.";
+        string path;
         int steps;
         bool canStep;
         Vector2 scroll;
@@ -25,9 +26,73 @@ namespace GameBrain.Film
             if (result != FilmStart.Accepted) report = name + " · " + result;
         }
 
+        void PlayChoice()
+        {
+            FilmStart status = cinema.TryPlayChoice(result =>
+            {
+                if (!result.Committed)
+                {
+                    report = result.Reason + "   /   Kept your previous position.";
+                    return;
+                }
+                path = result.Choice;
+                report = result.EventName + "   /   " + result.Reason + "   /   Take a step on this path.";
+                steps = 0;
+                canStep = true;
+            });
+            if (status != FilmStart.Accepted) report = "Check the film resources. " + status;
+        }
+
+        void ShowChoice()
+        {
+            float width = Mathf.Min(680, Screen.width - 32);
+            float left = (Screen.width - width) / 2;
+            float top = Mathf.Max(12, (Screen.height - 370) / 2);
+            float half = width * .5f;
+            var label = new GUIStyle(GUI.skin.label) { wordWrap = true, richText = false, fontSize = 17 };
+            GUI.Label(new Rect(left, top, width, 26), "GameBrain    /    One movie, two paths", label);
+            GUI.Label(new Rect(left, top + 37, width, 58), report, label);
+            if (GUI.Button(new Rect(left, top + 96, half - 5, 50), "Play movie"))
+            {
+                PlayChoice();
+                return;
+            }
+            bool prior = GUI.enabled;
+            GUI.enabled = prior && canStep;
+            if (GUI.Button(new Rect(left + half + 5, top + 96, half - 5, 50), "Take a step   /   " + steps))
+            {
+                steps = steps % 6 + 1;
+                report = "Step " + steps + " on the " + path + " path. Replay to take the other one.";
+            }
+            GUI.enabled = prior;
+            Color tint = GUI.color;
+            for (int row = 0; row < 2; row++)
+            {
+                bool selected = path == (row == 0 ? "found" : "missed");
+                Color color = row == 0 ? new Color(.59f, .91f, .8f) : new Color(1f, .8f, .51f);
+                GUI.color = selected ? color : tint;
+                float y = top + 180 + row * 54;
+                GUI.Label(new Rect(left, y, 106, 36), row == 0 ? "Found" : "Passed by", label);
+                for (int j = 0; j < 7; j++)
+                {
+                    float size = selected && j == steps ? 20 : 6;
+                    GUI.DrawTexture(new Rect(left + 118 + j * (width - 136) / 6f - size / 2,
+                        y + 14 - size / 2, size, size), Texture2D.whiteTexture);
+                }
+            }
+            GUI.color = tint;
+            GUI.Label(new Rect(left, top + 300, width, 82),
+                "Tap the ring or press F. Wait for the other ending. P pauses, S passes or skips, X exits.", label);
+        }
+
         void OnGUI()
         {
             if (cinema.BlocksInput) return;
+            if (cinema.Catalog != null && cinema.Catalog.HasChoice)
+            {
+                ShowChoice();
+                return;
+            }
             float width = Mathf.Min(520, Screen.width - 32);
             float left = (Screen.width - width) / 2;
             float top = Mathf.Max(16, (Screen.height - 476) / 2);

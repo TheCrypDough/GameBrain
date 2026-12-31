@@ -16,6 +16,7 @@ namespace GameBrain.Film
         FilmSession session;
         VideoPlayer video;
         AudioSource soundtrack, effect;
+        Texture2D ring;
         int releasedFrame = -1;
         bool paused;
         CursorLockMode priorLock;
@@ -48,8 +49,28 @@ namespace GameBrain.Film
             if (BlocksInput) return FilmStart.Busy;
             FilmStart status = session.TryBegin(eventName, onReturn, Now);
             if (status != FilmStart.Accepted) return status;
+            StartMovie();
+            return status;
+        }
+
+        public FilmStart TryPlayChoice(Action<FilmChoiceResult> onReturn)
+        {
+            if (!isActiveAndEnabled || session == null) return FilmStart.Unavailable;
+            if (BlocksInput) return FilmStart.Busy;
+            FilmStart status = session.TryBeginChoice(onReturn, Now);
+            if (status == FilmStart.Accepted) StartMovie();
+            return status;
+        }
+
+        void StartMovie()
+        {
             priorLock = Cursor.lockState;
             priorVisible = Cursor.visible;
+            PlayCurrent();
+        }
+
+        void PlayCurrent()
+        {
             try
             {
                 ClearCue();
@@ -58,7 +79,7 @@ namespace GameBrain.Film
                 Cursor.visible = true;
                 VideoClip clip = Resources.Load<VideoClip>(Folder + "clip-" + session.Current.clip);
                 if (clip == null) throw new InvalidOperationException("Check the film import in Resources.");
-                GameObject player = new GameObject("Playing " + eventName);
+                GameObject player = new GameObject("Playing " + session.Current.name);
                 player.transform.SetParent(transform, false);
                 video = player.AddComponent<VideoPlayer>();
                 video.playOnAwake = false;
@@ -87,7 +108,6 @@ namespace GameBrain.Film
                 Debug.LogWarning(error.Message, this);
                 Resolve(FilmExit.Error);
             }
-            return status;
         }
 
         void Ready(VideoPlayer source)
@@ -125,6 +145,24 @@ namespace GameBrain.Film
         }
 
         public void Skip() { Resolve(FilmExit.Skipped); }
+        public void CancelChoice()
+        {
+            if (Playing && session.Interactive) Resolve(FilmExit.Cancelled);
+        }
+
+        public bool TargetVisible
+        {
+            get { return Playing && video != null && video.isPrepared && video.texture != null && session.Target(video.time) != null; }
+        }
+
+        public bool CatchDetail()
+        {
+            if (!TargetVisible || !session.Choose(true, video.time, Now)) return false;
+            CloseCurrent();
+            PlayCurrent();
+            return true;
+        }
+
         public void ClearCue()
         {
             marker = null;
@@ -137,10 +175,28 @@ namespace GameBrain.Film
             Resolve(FilmExit.Error);
         }
 
+        void OnDestroy()
+        {
+            if (ring != null) Destroy(ring);
+        }
+
         void Resolve(FilmExit result)
         {
             if (!Playing) return;
+            if (session.Opening && (result == FilmExit.Ended || result == FilmExit.Skipped))
+            {
+                session.Choose(false, 0, Now);
+                CloseCurrent();
+                PlayCurrent();
+                return;
+            }
             releasedFrame = Time.frameCount;
+            CloseCurrent();
+            ReturnControl(result);
+        }
+
+        void CloseCurrent()
+        {
             if (video != null)
             {
                 video.prepareCompleted -= Ready;
@@ -151,10 +207,14 @@ namespace GameBrain.Film
                 video = null;
                 soundtrack = null;
             }
+        }
+
+        void ReturnControl(FilmExit result)
+        {
             Cursor.lockState = priorLock;
             Cursor.visible = priorVisible;
             ReturnCue cue = session.Current.cue;
-            if (result != FilmExit.Error && cue != null && !String.IsNullOrEmpty(cue.label))
+            if (!session.Interactive && result != FilmExit.Error && cue != null && !String.IsNullOrEmpty(cue.label))
             {
                 marker = cue;
                 markerEnd = Now + 4;
@@ -172,7 +232,13 @@ namespace GameBrain.Film
             if (key.type != EventType.KeyDown) return;
             switch (key.keyCode)
             {
-                case KeyCode.Escape: Skip(); break;
+                case KeyCode.Escape:
+                    if (session.Interactive) CancelChoice();
+                    else Skip();
+                    break;
+                case KeyCode.X: if (!session.Interactive) return; CancelChoice(); break;
+                case KeyCode.F: if (!session.Interactive) return; CatchDetail(); break;
+                case KeyCode.S: if (!session.Interactive) return; Skip(); break;
                 case KeyCode.P: TogglePause(); break;
                 case KeyCode.M: SetMute(!Muted); break;
                 case KeyCode.C: ShowCaptions = !ShowCaptions; break;
@@ -205,6 +271,39 @@ namespace GameBrain.Film
             GUI.Label(new Rect(x + 8, y, fit - 16, height), line, style);
         }
 
+        bool DrawTarget(Rect screen, Texture picture)
+        {
+            if (!TargetVisible || picture.width < 1 || picture.height < 1) return false;
+            MotionPoint point = session.Target(video.time);
+            if (point == null) return false;
+            FilmChoice data = Catalog.choice;
+            float scale = Mathf.Min(screen.width / picture.width, screen.height / picture.height);
+            float x = screen.center.x + (point.x / data.width - .5f) * picture.width * scale;
+            float y = screen.center.y + (point.y / data.height - .5f) * picture.height * scale;
+            float size = Mathf.Clamp(Screen.height / 13f, 46f, 84f);
+            Rect area = new Rect(x - size * .5f, y - size * .5f, size, size);
+            if (ring == null)
+            {
+                ring = new Texture2D(64, 64, TextureFormat.RGBA32, false);
+                ring.hideFlags = HideFlags.HideAndDontSave;
+                for (int row = 0; row < 64; row++)
+                    for (int col = 0; col < 64; col++)
+                    {
+                        float dx = row - 31.5f, dy = col - 31.5f;
+                        float distance = Mathf.Abs(Mathf.Sqrt(dx * dx + dy * dy) - 21f);
+                        ring.SetPixel(col, row, distance <= 2 ? new Color(1f, .8f, .48f) :
+                            distance <= 5 ? Color.black : Color.clear);
+                    }
+                ring.Apply(false, true);
+            }
+            GUI.DrawTexture(area, ring);
+            Event input = Event.current;
+            if (input.type != EventType.MouseDown || input.button != 0 || !area.Contains(input.mousePosition))
+                return false;
+            input.Use();
+            return CatchDetail();
+        }
+
         void OnGUI()
         {
             int prior = GUI.depth;
@@ -220,19 +319,36 @@ namespace GameBrain.Film
                 if (!Playing || video == null) return;
                 Rect screen = new Rect(0, 0, Screen.width, Screen.height);
                 GUI.DrawTexture(screen, Texture2D.blackTexture);
+                bool movie = session.Interactive;
+                if (movie)
+                {
+                    float reserved = Mathf.Min(Screen.height * .32f, 180);
+                    screen = new Rect(0, 58, Screen.width, Mathf.Max(1, Screen.height - 58 - reserved));
+                }
                 if (video.texture != null)
+                {
                     GUI.DrawTexture(screen, video.texture, ScaleMode.ScaleToFit, false);
+                    if (movie && DrawTarget(screen, video.texture)) return;
+                }
                 else Label("Opening scene…", "middle-center");
                 bool ready = video.isPrepared;
-                float cell = Mathf.Min(132, (Screen.width - 16) / 4f);
-                float left = Screen.width - 8 - 4 * cell;
+                bool captions = session.Current.lines != null && session.Current.lines.Length > 0;
+                int count = 3 + (movie ? 1 : 0) + (captions ? 1 : 0);
+                float cell = Mathf.Min(132, (Screen.width - 16) / (float)count);
+                float left = Screen.width - 8 - count * cell;
                 if (ready && GUI.Button(new Rect(left, 8, cell - 4, 42), paused ? "Resume" : "Pause")) TogglePause();
                 if (GUI.Button(new Rect(left + cell, 8, cell - 4, 42), Muted ? "Unmute" : "Mute")) SetMute(!Muted);
-                if (session.Current.lines != null && session.Current.lines.Length > 0 &&
+                if (captions &&
                     GUI.Button(new Rect(left + 2 * cell, 8, cell - 4, 42), ShowCaptions ? "CC on" : "CC off"))
                     ShowCaptions = !ShowCaptions;
-                if (GUI.Button(new Rect(left + 3 * cell, 8, cell - 4, 42), "Skip")) { Skip(); return; }
-                if (ready && ShowCaptions) Label(session.Current.CaptionAt(video.time), "bottom-center");
+                string skip = !movie ? "Skip" : session.Opening ? "Let it pass" : "Skip ending";
+                float skipLeft = left + (captions ? 3 : 2) * cell;
+                if (GUI.Button(new Rect(skipLeft, 8, cell - 4, 42), skip)) { Skip(); return; }
+                if (movie && GUI.Button(new Rect(skipLeft + cell, 8, cell - 4, 42), "Exit movie"))
+                { CancelChoice(); return; }
+                string caption = ready && ShowCaptions ? session.Current.CaptionAt(video.time) : "";
+                if (movie) caption = session.Line + (String.IsNullOrEmpty(caption) ? "" : "\n" + caption);
+                Label(caption, "bottom-center");
             }
             finally { GUI.depth = prior; }
         }
