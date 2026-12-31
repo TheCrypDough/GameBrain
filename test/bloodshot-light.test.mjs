@@ -3,7 +3,27 @@ import assert from 'node:assert/strict';
 import {matchLight,paintTrial,readTrial,shotLook} from '../src/bloodshot/shot-color.mjs';
 import {reelRange} from '../src/bloodshot/reel.mjs';
 import {previewFrames} from '../src/bloodshot/preview.mjs';
-import {colorCube} from '../src/look/grade.mjs';
+import {colorCube,gradePixels} from '../src/look/grade.mjs';
+import {frameColors} from '../src/look/frame-colors.mjs';
+import {stillDirection} from '../src/look/still-direction.mjs';
+
+test('a fresh look samples the adjusted palette and exactly reproduces one light pass on the untouched B',()=>{
+  const source=new Uint8ClampedArray([20,15,10,255,200,190,33,255,124,52,91,255,30,70,90,255,33,168,21,255]);
+  const trial={light:-11,warmth:7,number:2};
+  const look=stillDirection(source,trial);
+  assert.equal(look.name,'Shot 2 · Light study');
+  assert.equal(look.primary,'custom');
+  assert.equal(look.grade.tint,0);
+  assert.equal(look.direction,'');
+  const expected=new Uint8ClampedArray(source.length);
+  paintTrial(source,expected,shotLook(-11,7));
+  assert.deepEqual(look.palette,frameColors({data:expected}).scene);
+  assert.deepEqual(gradePixels(source,5,1,look),expected);
+  assert.equal(colorCube(look),colorCube(shotLook(-11,7)));
+  for(const patch of [{number:0},{number:1.5},{light:27},{warmth:-21},{light:0,warmth:0}]){
+    assert.throws(()=>stillDirection(source,{...trial,...patch}));
+  }
+});
 
 test('an in-motion review shows both sides when possible and caps long shots at thirty seconds',()=>{
   const around=(frame,choice)=>reelRange({fps:24,total:1400,at:15,length:900,frame},choice);

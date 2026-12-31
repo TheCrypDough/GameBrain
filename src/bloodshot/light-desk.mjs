@@ -1,3 +1,4 @@
+import {offerLight} from '../look/light-channel.mjs';
 import {colorCube} from '../look/grade.mjs';
 import {matchLight,paintTrial,shotLook} from './shot-color.mjs';
 
@@ -5,6 +6,7 @@ const signed=n=>n>0?'+'+n:String(n);
 export function lightDesk(get,refresh,setReel){
   const box=get('adjust'),light=get('light'),warmth=get('warmth');
   const original=get('original'),match=get('match'),save=get('lut'),reset=get('neutral');
+  const send=offerLight(get('look'),get('offer'));
   const canvas=document.createElement('canvas');
   const pen=canvas.getContext('2d',{willReadFrequently:true});
   let source,target,image,look,patch,number,bypass=false,clipped=0;
@@ -14,6 +16,7 @@ export function lightDesk(get,refresh,setReel){
     light.value=warmth.value='0';
     bypass=false;clipped=0;
     box.open=false;
+    send.clear();
   }
   function prepare(bitmap,id,sameShot){
     image=bitmap;number=id;
@@ -29,6 +32,7 @@ export function lightDesk(get,refresh,setReel){
     original.setAttribute('aria-pressed',String(bypass));
     save.disabled=!visible;
     setReel(visible?look.grade:null);
+    send.offer(image,number,visible?look.grade:null);
     get('caution').textContent=!visible?'':clipped>=.005?
       Math.round(clipped*100)+'% of pixels hit a new color limit. Check shadows and highlights.':'';
     get('subject').textContent=(visible?'Preview on B':'Adjust B')+' · Shot '+number;
@@ -65,7 +69,7 @@ export function lightDesk(get,refresh,setReel){
   reset.onclick=()=>{light.value=warmth.value='0';repaint();light.focus({preventScroll:true});};
   box.ontoggle=()=>{if(image)refresh();};
   save.onclick=()=>{
-    if(!state())return;
+    if(save.disabled||!box.open||bypass||!look)return;
     const bytes=new Blob([colorCube(look)],{type:'application/octet-stream'});
     const link=document.createElement('a');
     link.href=URL.createObjectURL(bytes);
