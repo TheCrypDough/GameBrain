@@ -20,6 +20,7 @@ import {createBloodshotPreview,previewFrames} from '../src/bloodshot/preview.mjs
 import {captionRange,checkCards,sidecar} from '../src/bloodshot/lettering.mjs';
 import {actionWindow,timingTrial} from '../src/bloodshot/print-window.mjs';
 import {tryNative} from './fixtures/native-print.mjs';
+import {portableTitles} from './fixtures/saved-titles.mjs';
 import {portablePrint} from './fixtures/saved-print.mjs';
 import {openZip,previewSettings} from './fixtures/bloodshot.mjs';
 import {readdir,mkdtemp,realpath,readFile,rm,writeFile} from 'node:fs/promises';
@@ -487,7 +488,9 @@ test('write on a real Bloodshot preview without changing the cut, the AAC soundt
     assert.match(vtt,/00:00:01\.250 --> 00:00:02\.458\nAnswer twice\./u);
     assert.ok(vtt.includes('Blackbird &lt;&amp;&gt; gold'));
     assert.ok(!requests.some(body=>body?.includes('Blackbird')));
+    await portableTitles(t,browser,page,{movie,result,srt,vtt});
     await get('words').fill('A new heading');
+    assert.ok(await get('archive').isHidden());
     assert.ok(await get('ready').isHidden());
     await page.keyboard.press('Escape');
     await ui('type').tap();
@@ -1832,10 +1835,12 @@ test('the Content Studio picture pass opens the second use of a shot and keeps d
     await ui('filter').waitFor();
     assert.equal(await ui('shot').count(),3);
     assert.equal(await ui('group').count(),8);
-    assert.equal(await page.locator('.cs-tools a:not([data-cs-jump])').count(),previewSettings.executable?50:49);
+    assert.equal(await page.locator('.cs-tools a:not([data-cs-jump])').count(),previewSettings.executable?51:50);
     const openPrint=page.locator('.cs-tools a[href="'+home+'/details/print"]');
     assert.equal(await openPrint.textContent(),'Open print ZIP');
     assert.equal(await page.locator('.cs-tools a[href="'+home+'/details/new?artwork=1"]').count(),previewSettings.executable?1:0);
+    await ui('filter').fill('title ZIP');
+    assert.ok(await page.locator('.cs-tools a[href="'+home+'/details/titles"]').isVisible());
     await ui('filter').fill('print ZIP');
     assert.ok(await openPrint.isVisible());
     await ui('filter').fill('Bloodshot');

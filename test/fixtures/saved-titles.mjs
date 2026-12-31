@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import {mkdtemp,readFile,realpath,rm,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {unzipSync} from 'three/addons/libs/fflate.module.js';
+import {runPreviewCommand} from '../../src/bloodshot/preview.mjs';
+import {previewHost} from '../../src/bloodshot/host.mjs';
+import {previewSettings} from './bloodshot.mjs';
+import {studio} from './scene-studio.mjs';
+
+async function nativeProject(t,files){
+  const cwd=await realpath(await mkdtemp(join(tmpdir(),'bloodshot-')));
+  t.after(()=>rm(cwd,{recursive:true,force:true,maxRetries:4}));
+  for(const name of ['clean.mp4','captioned.mp4','layers.json','cut.json'])
+    await writeFile(join(cwd,name),files[name],{flag:'wx'});
+  const {executable,distro,user}=previewSettings;
+  const host=previewHost(executable,distro,user);
+  const run=async(...args)=>JSON.parse(await runPreviewCommand(host,cwd,['project',...args],new AbortController().signal,20000));
+  const layers=await run('validate','layers.json');
+  assert.equal(layers.frames,66);
+  assert.deepEqual(layers.markers,{line01:0,line02:30});
+  for(const [at,list] of [[14,['film','line01Background','line01Text']],[15,['film']],[30,['film','line02Background','line02Text']]]){
+    const shot=await run('inspect','layers.json','--at','f'+at);
+    assert.deepEqual(shot.active.map(c=>c.id),list);
+  }
+  const cut=await run('render','cut.json','-o','review.mp4');
+  assert.equal(cut.frames,66);
+  assert.equal(cut.audio,true);
+}
+
+async function save(page){
+  const get=k=>page.locator('[data-bt-'+k+']');
+  await get('pack').tap();
+  const [download]=await Promise.all([page.waitForEvent('download'),get('archive').tap()]);
+  assert.equal(download.suggestedFilename(),'titles-f90-f155.zip');
+  const zip=await readFile(await download.path());
+  const files=unzipSync(zip);
+  const state=JSON.parse(Buffer.from(files['lettering.json']));
+  return {zip,files,state};
+}
+
+export async function portableTitles(t,browser,page,{movie,result,srt,vtt}){
+  const {zip,files,state}=await save(page);
+  assert.equal(Object.keys(files).length,8);
+  assert.ok(!zip.includes('blob:http')&&!zip.includes('/studio/projects'));
+  assert.deepEqual(Buffer.from(files['clean.mp4']),await readFile(movie));
+  assert.deepEqual(Buffer.from(files['captioned.mp4']),await readFile(result));
+  assert.equal(Buffer.from(files['captions.srt']).toString(),srt);
+  assert.equal(Buffer.from(files['captions.vtt']).toString(),vtt);
+  assert.deepEqual([state.start,state.fps,state.frames,state.printed],[90,24,66,true]);
+  assert.deepEqual(state.cards,[
+    {first:0,until:15,text:'Blackbird <&> gold',place:'high',style:'bold'},
+    {first:30,until:59,text:'Answer twice.',place:'low',style:'clear'}
+  ]);
+  await nativeProject(t,files);
+
+  const {p,origin,accessKey,store,send}=await studio(t);
+  const route='/studio/projects/'+p+'/content/details/titles';
+  assert.equal((await send(route+'?from=elsewhere')).status,400);
+  assert.equal((await send(route,{})).status,405);
+  const view=await browser.newPage({hasTouch:true,viewport:{width:320,height:760}});
+  view.setDefaultTimeout(13000);
+  const get=k=>view.locator('[data-bt-'+k+']');
+  const picker=view.locator('[data-title-picker]'),errors=[];
+  view.on('pageerror',e=>errors.push(e.message));
+  await view.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await view.goto(origin+route);
+  view.on('request',r=>{
+    if(r.method()!=='GET'||/^https?:/u.test(r.url())&&new URL(r.url()).origin!==origin)errors.push(r.url());
+  });
+  const open=async buffer=>{
+    await picker.locator('input').setInputFiles({name:'titles.zip',mimeType:'application/zip',buffer});
+    await view.waitForFunction(()=>!document.querySelector('[data-title-picker] input').disabled);
+  };
+  assert.ok(await view.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await open(zip);
+  await view.waitForFunction(()=>!document.querySelector('[data-bt-pack]').disabled&&document.querySelector('[data-watch-letters]').open);
+  assert.equal(await get('bring').count(),0);
+  assert.equal(await get('words').inputValue(),'Blackbird <&> gold');
+  assert.equal(await get('place').inputValue(),'high');
+  assert.equal(await get('style').inputValue(),'bold');
+  assert.match(await get('length').textContent(),/^f90–104 /u);
+  await get('guide').tap();
+  assert.equal(await view.locator('.gb-tutor option:checked').textContent(),'Time a title');
+  await view.keyboard.press('Escape');
+  assert.ok(await get('archive').isHidden()&&await get('ready').isHidden());
+  await get('words').fill('Look up');
+  await get('close').tap();
+  const bad=Buffer.from(zip);
+  bad[bad.indexOf('Blackbird')]^=1;
+  await open(bad);
+  assert.match(await picker.locator('[role=status]').textContent(),/intact title ZIP/u);
+  await view.locator('[data-title-resume]').tap();
+  assert.equal(await get('words').inputValue(),'Look up');
+  const next=await save(view);
+  assert.equal(next.state.printed,false);
+  assert.equal(next.state.cards[0].text,'Look up');
+  assert.deepEqual(next.files['clean.mp4'],files['clean.mp4']);
+  assert.equal(next.files['captioned.mp4'],undefined);
+  assert.equal(next.files['cut.json'],undefined);
+  await get('drop').tap();
+  assert.ok(await get('archive').isHidden());
+  await get('undo').tap();
+  await get('close').tap();
+  for(const [buffer,text] of [[zip,'Blackbird <&> gold'],[next.zip,'Look up']]){
+    await open(buffer);
+    assert.equal(await get('words').inputValue(),text);
+    await get('close').tap();
+  }
+  assert.deepEqual(store.library.videoSources(p),[]);
+  assert.deepEqual(errors,[]);
+  await view.close();
+}

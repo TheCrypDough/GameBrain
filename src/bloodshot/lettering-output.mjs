@@ -9,18 +9,65 @@ function download(blob,name){
   setTimeout(()=>URL.revokeObjectURL(link.href),4000);
 }
 
+function titleArchive(get,snapshot,printed){
+  const pack=get('pack'),note=get('kit-note'),archive=get('archive'),stop=get('stop');
+  let job,url;
+  function finish(){
+    job?.abort();job=null;
+    stop.hidden=true;
+    pack.disabled=false;
+    get('render').disabled=false;
+  }
+  function clear(){
+    finish();
+    if(url)URL.revokeObjectURL(url);
+    url=null;
+    archive.hidden=true;archive.removeAttribute('href');
+    note.textContent='';
+  }
+  stop.onclick=()=>{clear();note.textContent='ZIP canceled.';pack.focus();};
+  pack.onclick=async()=>{
+    clear();
+    const model=snapshot();
+    if(!model)return;
+    const task=job=new AbortController();
+    const copy=printed();
+    pack.disabled=get('render').disabled=true;
+    stop.hidden=false;
+    note.textContent='Preparing your edit…';
+    try{
+      const {titlePackage}=await import('./lettering-package.mjs');
+      if(job!==task)return;
+      const zip=await titlePackage(model,copy,task.signal,n=>{
+        if(job===task)note.textContent='Preparing title ZIP · '+n+'%';
+      });
+      if(job!==task)return;
+      archive.href=url=URL.createObjectURL(zip);
+      archive.download=model.name+'.zip';
+      archive.hidden=false;
+      note.textContent=(zip.size/1048576).toFixed(2)+' MiB · '+(copy?'Includes the captioned MP4.':'Clean movie and editable titles.');
+      archive.focus();
+    }catch{
+      if(job===task)note.textContent='This ZIP could not be made. Try a shorter preview.';
+    }finally{if(job===task)finish();}
+  };
+  return {clear};
+}
+
 export function titleOutput(get,snapshot){
   const status=get('report'),button=get('render'),cancel=get('cancel'),ready=get('ready'),bar=get('progress');
-  let job,url,timer;
+  let job,url,timer,printed;
+  const kit=titleArchive(get,snapshot,()=>printed);
   function finish(){
     clearTimeout(timer);
     job?.terminate();
     job=null;
-    button.disabled=false;
+    get('pack').disabled=button.disabled=false;
     cancel.hidden=bar.hidden=true;
   }
   function clear(){
     finish();
+    kit.clear();printed=null;
     if(url)URL.revokeObjectURL(url);
     url=null;
     ready.hidden=true;
@@ -42,7 +89,7 @@ export function titleOutput(get,snapshot){
       clearTimeout(timer);
       timer=setTimeout(()=>fail('The browser stopped rendering. Try a shorter preview.'),60000);
     };
-    button.disabled=true;
+    get('pack').disabled=button.disabled=true;
     cancel.hidden=bar.hidden=false;
     bar.max=frames;bar.value=0;
     status.textContent='Printing text on this device…';
@@ -59,7 +106,8 @@ export function titleOutput(get,snapshot){
           return;
         }
         finish();
-        ready.href=url=URL.createObjectURL(new Blob([data.buffer],{type:'video/mp4'}));
+        printed=new Blob([data.buffer],{type:'video/mp4'});
+        ready.href=url=URL.createObjectURL(printed);
         ready.download=name+'.mp4';
         ready.hidden=false;
         status.textContent=frames+' frames · '+(data.sound?'With sound':'Silent')+' · '+(data.buffer.byteLength/1048576).toFixed(2)+' MiB';

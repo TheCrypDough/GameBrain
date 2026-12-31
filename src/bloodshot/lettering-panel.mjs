@@ -1,11 +1,28 @@
 import {faces} from './lettering.mjs';
 
-export function letteringPanel(saved){
-  return `<button class="quiet" type="button" data-watch-type>Titles and captions</button>
+export function titlePicker(content){
+  return `<article class="dt-desk bs-watch" data-title-open>
+    <a class="back" href="${content}">← Content Studio</a>
+    <section data-title-picker>
+      <h1>Open a title project</h1>
+      <p>Choose the original GameBrain ZIP. Your preview opens here with its sound, text and timing. The file stays on this device.</p>
+      <label>Editable title ZIP<input type="file" accept=".zip,application/zip"></label>
+      <button type="button" class="quiet" hidden data-title-cancel>Cancel</button>
+      <p role="status"></p>
+      <button type="button" class="action" data-title-resume hidden>Resume titles</button>
+      <p>To start one, render a preview in Bloodshot and open <strong>Titles and captions</strong>. Write your first line and choose <strong>Prepare title ZIP</strong>.</p>
+    </section>
+    ${letteringPanel(false,true)}
+    <script type="module" src="/bloodshot/lettering-resume.mjs"></script>
+  </article>`;
+}
+
+export function letteringPanel(saved,standalone=false){
+  return `${standalone?'':'<button class="quiet" type="button" data-watch-type>Titles and captions</button>'}
     <dialog class="bs-type" data-watch-letters aria-labelledby="bs-type-heading">
       <div class="bt-head">
         <h2 id="bs-type-heading">Titles and captions</h2>
-        <button class="quiet" type="button" data-bt-close>Back to preview</button>
+        <button class="quiet" type="button" data-bt-close>${standalone?'Back to project':'Back to preview'}</button>
       </div>
       <div class="bt-grid">
         <div class="bt-stage">
@@ -54,7 +71,14 @@ export function letteringPanel(saved){
             <button type="button" class="quiet" data-bt-srt>Save SRT</button>
             <button type="button" class="quiet" data-bt-vtt>Save VTT</button>
           </div>
-          <small>Changes stay in this tab. Files start at the first preview frame. The cut and its saved captions stay intact.</small>
+          <small>Subtitles start at the first preview frame. Your changes stay in this tab.</small>
+          <div class="bt-row">
+            <button type="button" class="quiet" data-bt-pack>Prepare title ZIP</button>
+            <button type="button" class="quiet" data-bt-stop hidden>Cancel ZIP</button>
+            <a data-bt-archive hidden>Download title ZIP</a>
+          </div>
+          <p data-bt-kit-note role="status"></p>
+          <small>Keep editing on another device. The private ZIP includes the clean picture, sound and every line. Make the MP4 first to include it too.</small>
         </div>
       </div>
     </dialog>`;

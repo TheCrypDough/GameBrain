@@ -525,6 +525,7 @@
       ...(find('[data-cs-job]')?[['Hear it or make it playable','Balance the sound and Make a playable choice take the selected moment into Bloodshot. Check the range, then render a short preview.','[data-cs-job="sound"]']]:[])
     ]:[]),
     ['Start a cut','If Assemble clips is available, use it to trim and arrange pinned videos. For an empty cut, name the cut and choose a frame format. You can add MP4 or WebM footage pinned in the Library.','#new-cut input'],
+    ...(find('a[href$="/content/details/titles"]') ? [['Reopen a title edit','Use the editable ZIP to change the words on your preview or download subtitles. Both the movie and your edits stay local.', 'a[href$="/content/details/titles"]']] : []),
     ...(find('a[href$="/content/details/print"]') ? [['Reopen a moving print','In Edit and release, Open print ZIP loads a project with the original clip and track. Use Pin artwork on a tracking host to start from footage.', 'a[href$="/content/details/print"]']] : []),
     ['Find a specialist','Search for a tool or department. Open the team link to review the lead, their specialists and the handoffs before starting work.','[data-cs-filter]']
   ]);
@@ -569,6 +570,16 @@
     printStages.set(where, label);
     add(label, steps);
   }
+  if (find('[data-watch-letters]')) printLesson('[data-watch-letters][open]', 'Time a title', [
+    ['Try it on the picture','Pick a line and change its words. Try Cinema at the top if the actor’s hands are carrying the scene. The picture updates as you type.', '[data-bt-words]'],
+    ['Leave a breath','Scrub to where the audience needs the words. Start here and End here include the frame you see. For a new title, stop in a gap and choose Add at playhead.', '[data-bt-frame]'],
+    ['Check at normal speed','Play through the whole line. If your eyes stay on the words through the next action, shorten them or give the line more time.', '[data-bt-play]'],
+    ['Share a copy','Make captioned MP4 prints the letters on a new movie. Save SRT or VTT to let a viewer turn them off on the clean preview.', '[data-bt-render]'],
+    ['Keep editing','Prepare and download the title ZIP. It includes the unlettered movie and text. Reopen it in Content Studio under Edit and release.', '[data-bt-pack]']
+  ]);
+  if (find('[data-title-picker]')) printLesson('[data-title-picker]', 'Reopen titles', [
+    ['Bring the whole edit','Choose the private title ZIP. The clean picture lets you replace the words. If you already have a project open, save it first.', '[data-title-picker] input']
+  ]);
   if (find('[data-print-empty]')) printLesson('[data-print-empty]', 'Start a moving print', [
     ['Bring in a shot', 'Pin a version of your MP4 or WebM to this project in the Library. Return to Pin artwork and look for a seam that stays in view.', '[data-print-empty] a.action'],
     ['Plan with the crew', 'A costume on a moving character needs a mark the audience can read. Give the team the motif and what it means if someone answers.', '[data-qs-plan], [data-qs-back]']
@@ -1591,18 +1602,20 @@
 
   // A modal movie makes the floating launcher inert. Keep the same lessons
   // available from inside the movie, with native focus return on Escape.
-  for (const box of main.querySelectorAll('dialog[data-su-film]')) {
+  for (const box of main.querySelectorAll('dialog[data-su-film], dialog[data-watch-letters]')) {
+    const titles = box.hasAttribute('data-watch-letters');
     const help = document.createElement('button');
     help.type = 'button';
     help.className = 'quiet';
-    help.setAttribute('aria-label', 'Open print guide');
+    help.setAttribute('aria-label', titles ? 'Open title guide' : 'Open print guide');
     help.setAttribute('aria-haspopup', 'dialog');
-    help.dataset.suGuide = '';
+    help.dataset[titles ? 'btGuide' : 'suGuide'] = '';
     help.textContent = 'Guide';
     help.onclick = launch.onclick;
-    box.prepend(help);
+    if (titles) box.querySelector('[data-bt-close]').before(help);
+    else box.prepend(help);
   }
-  const printAreas = '.su-view, [data-su-package][open], [data-artwork] .qs-screen, [data-artwork] .qs-story, [data-qs-window], [data-qs-notice], [data-print-picker]';
+  const printAreas = '.su-view, [data-su-package][open], [data-artwork] .qs-screen, [data-artwork] .qs-story, [data-qs-window], [data-qs-notice], [data-print-picker], [data-title-picker]';
   // Keep the launcher out of the way of editors, playback and focused controls.
   let frame, resized = false;
   function avoidControls(event) {
