@@ -49,6 +49,34 @@ function shotPicker(){
   </section>`;
 }
 
+function foregroundPanel(){
+  return `<details class="su-cover" data-su-cover>
+    <summary>Keep an object in front <span data-su-count></span></summary>
+    <div data-su-first>
+      <p>Pause where a hand or prop covers the design. Trace its edge or hide the whole print for this frame.</p>
+      <div class="su-tools">
+        <button type="button" class="action" data-su-draw>Draw outline</button>
+        <button type="button" class="quiet" data-su-all>Hide whole print</button>
+      </div>
+    </div>
+    <div data-su-change-cover hidden>
+      <p>Move to another frame. Drag inside the outline to move it, or drag a corner. Each change sets a key. Close this panel to watch without guides.</p>
+      <div class="su-tools">
+        <button type="button" class="action" data-su-pin-cover>Set key here</button>
+        <button type="button" class="quiet" data-su-drop>Remove key</button>
+        <select data-su-jump aria-label="Go to a foreground key"></select>
+      </div>
+      <div class="su-tools">
+        <button type="button" class="quiet" data-su-nudge>Move with keys</button>
+        <button type="button" class="quiet" data-su-clear>Clear outline</button>
+      </div>
+    </div>
+    <p data-su-cover-state></p>
+    <button type="button" class="quiet" data-su-undo hidden>Undo change</button>
+    <p role="status" data-su-cover-note></p>
+  </details>`;
+}
+
 export function surfacePanel(reopen=false){
   return `<section class="su" aria-label="Artwork on a moving surface" data-surface hidden>
     <div class="su-top">
@@ -59,18 +87,29 @@ export function surfacePanel(reopen=false){
       <div class="su-view">
         <video playsinline preload="auto" data-su-video hidden></video>
         <canvas data-su-picture role="img" aria-label="Tracked artwork preview"></canvas>
-        <canvas width="720" height="14" data-su-strip aria-hidden="true"></canvas>
-        <input type="range" min="0" value="0" step="1" data-su-time aria-label="Inspect a tracked frame">
-        <div class="su-tools">
-          <button type="button" class="action" data-su-play>Play</button>
-          <button type="button" class="quiet" data-su-ref>Reference</button>
-          <output data-su-clock></output>
+        <div data-su-sketch class="su-cover" hidden>
+          <p data-su-count-points role="status"></p>
+          <div class="su-tools">
+            <button type="button" class="action" data-su-finish>Finish outline</button>
+            <button type="button" class="quiet" data-su-remove-point>Undo point</button>
+            <button type="button" class="quiet" data-su-cancel-draw>Cancel</button>
+          </div>
         </div>
-        <div class="su-tools">
-          <label><input type="checkbox" data-su-grid> Show grid</label>
-          <label><input type="checkbox" data-su-original> Original</label>
-          <button type="button" class="quiet" data-su-gap hidden>First gap</button>
+        <div data-su-playback>
+          <canvas width="720" height="14" data-su-strip aria-hidden="true"></canvas>
+          <input type="range" min="0" value="0" step="1" data-su-time aria-label="Inspect a tracked frame">
+          <div class="su-tools">
+            <button type="button" class="action" data-su-play>Play</button>
+            <button type="button" class="quiet" data-su-ref>Reference</button>
+            <output data-su-clock></output>
+          </div>
+          <div class="su-tools">
+            <label><input type="checkbox" data-su-grid> Show grid</label>
+            <label><input type="checkbox" data-su-original> Original</label>
+            <button type="button" class="quiet" data-su-gap hidden>First gap</button>
+          </div>
         </div>
+        ${foregroundPanel()}
         <p data-su-report></p>
         <p data-su-status role="status"></p>
       </div>
@@ -109,7 +148,7 @@ export function surfacePanel(reopen=false){
         </div>
         <details>
           <summary>Take the track to Bloodshot</summary>
-          <p>Keep the movie and surface JSON together. Frame 0 starts this excerpt. The track uses the picture dimensions of this MP4. The grid describes a surface in the image. Folds and foreground objects may still need a mask.</p>
+          <p>Keep the movie and surface JSON together. Frame 0 starts this excerpt. The track uses the picture dimensions of this MP4. The grid describes a surface in the image. The grid contains no foreground outline. Save the editable ZIP to keep the outline with the artwork.</p>
           <div class="su-tools"><a data-su-source>Source MP4 ↓</a>
             <button class="quiet" type="button" data-su-mesh>Surface JSON ↓</button></div>
         </details>

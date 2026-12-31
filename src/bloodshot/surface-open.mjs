@@ -1,13 +1,14 @@
 import {checkGrid} from './surface-data.mjs';
+import {validForeground} from './foreground.mjs';
 
 // Only open our flat, uncompressed export. Never follow a filename, run a
 // project command or unpack a file to disk. Check the size and CRC of every
 // stored part before handing anything to a decoder.
 const MiB=1024*1024;
 const limits=new Map(Object.entries({
-  'gamebrain.json':16384,'Read me.txt':8192,'surface.json':MiB,'plate.mp4':24*MiB,
+  'gamebrain.json':32768,'Read me.txt':8192,'surface.json':MiB,'plate.mp4':24*MiB,
   'art.png':5*MiB,'ink.rgba':16*MiB,'printed.mp4':64*MiB,'answer.mp4':24*MiB,'pass.mp4':24*MiB,
-  'layers.json':8192,'cut.json':8192,'answer.json':8192,'pass.json':8192
+  'layers.json':65536,'cut.json':8192,'answer.json':8192,'pass.json':8192
 }));
 function check(ok){if(!ok)throw new TypeError('Invalid print project');}
 const int=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
@@ -66,9 +67,13 @@ function shot(v){
 function validate(v){
   const keys=['format','first','fps','frames','mark','roi','width','height','settings','artwork','words','printed','endings'];
   const local=v?.artwork==='local';
-  check(exact(v,local?[...keys,'ink']:keys)&&v.format==='gamebrain-print/1'&&typeof v.printed==='boolean'&&shot(v));
+  const covered=v?.format==='gamebrain-print/2';
+  if(covered)keys.push('foreground');
+  if(local)keys.push('ink');
+  check(exact(v,keys)&&(covered||v.format==='gamebrain-print/1')&&typeof v.printed==='boolean'&&shot(v));
   check(int(v.mark,v.first,v.first+v.frames-1)&&int(v.width,129,4096)&&int(v.height,129,4096)&&
     !(v.width%2||v.height%2)&&v.width*v.height<=4096*2160);
+  if(covered)check(validForeground(v.foreground,v));
   check(Array.isArray(v.roi)&&v.roi.length===4);
   const [x,y,w,h]=v.roi;
   check(int(w,128,v.width-1)&&w===h&&int(x,0,v.width-w-1)&&int(y,0,v.height-h-1));
@@ -143,5 +148,5 @@ export async function openPrint(file,signal){
     local=new ImageData(new Uint8ClampedArray(await pixels.arrayBuffer()),w,h);
   }
   signal.throwIfAborted();
-  return {data:{method:'surface',fps,frames,first,mark,roi,mesh},clip,artwork,local,settings,words,shots};
+  return {data:{method:'surface',fps,frames,first,mark,roi,mesh},clip,artwork,local,settings,words,shots,foreground:state.foreground};
 }

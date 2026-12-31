@@ -19,6 +19,82 @@ async function save(page){
   return {zip,files:unzipSync(zip)};
 }
 
+async function tryCover(view,get,load){
+  const panel=get('cover').locator('summary'),picture=get('picture');
+  const sample=()=>picture.evaluate(c=>c.getContext('2d').getImageData(148,88,1,1).data[0]);
+  const at=async n=>{
+    await get('time').fill(String(n));
+    await view.waitForFunction(i=>!document.querySelector('[data-su-video]').seeking&&
+      document.querySelector('[data-su-clock]').textContent.startsWith('f'+i+' '),n);
+  };
+  await get('package').locator('summary').tap();
+  assert.ok(await sample()>220);
+  await panel.tap();
+  await get('all').tap();
+  await panel.tap();
+  assert.ok(await sample()<30);
+  await panel.tap();
+  await get('undo').tap();
+  await get('draw').tap();
+  await picture.press('Enter');
+  await picture.press('Escape');
+  assert.ok(await get('draw').isVisible());
+  await at(8);
+  await get('draw').tap();
+  await view.locator('.gb-coach').tap();
+  assert.equal(await view.locator('.gb-tutor option:checked').textContent(),'Keep an object in front');
+  await view.keyboard.press('Escape');
+  await picture.scrollIntoViewIfNeeded();
+  const box=await picture.boundingBox();
+  const hit=(x,y)=>view.touchscreen.tap(box.x+box.width*x/320,box.y+box.height*y/180);
+  for(const p of [[130,50],[151,50],[151,130],[130,130]])await hit(...p);
+  await get('remove-point').tap();
+  await hit(130,130);
+  await get('finish').tap();
+  await at(14);
+  await get('nudge').tap();
+  await picture.press('Shift+ArrowRight');
+  await get('drop').tap();
+  await get('undo').tap();
+  await at(11);
+  assert.match(await get('cover-state').textContent(),/f8–f14.*Between keys/);
+  await panel.tap();
+  assert.ok(await sample()<30);
+  assert.ok(await view.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await get('movie').tap();
+  await get('choice').tap();
+  await get('try').tap();
+  const btn=k=>view.locator('[data-press-'+k+']');
+  await view.waitForFunction(()=>!document.querySelector('[data-press-start]').disabled);
+  await btn('time').fill('11');
+  await view.waitForFunction(()=>!document.querySelector('[data-press-act]').disabled);
+  await btn('movie').scrollIntoViewIfNeeded();
+  const r=await btn('movie').boundingBox();
+  const tap=x=>view.touchscreen.tap(r.x+r.width*x/320,r.y+r.height*88/180);
+  await tap(148);
+  assert.equal(await btn('outcome').textContent(),'Your choice');
+  await tap(161);
+  assert.equal(await btn('outcome').textContent(),'Answered');
+  await get('revise').tap();
+  const {zip,files}=await save(view);
+  const state=JSON.parse(Buffer.from(files['gamebrain.json']));
+  assert.equal(state.format,'gamebrain-print/2');
+  const [a,b]=state.foreground;
+  assert.equal(b.points[0][0]-a.points[0][0],10);
+  const layer=JSON.parse(Buffer.from(files['layers.json']));
+  assert.equal(layer.media.foreground.commands[1].at,6);
+  assert.equal(layer.clips.at(-1).duration,7);
+  await view.keyboard.press('Escape');
+  await get('again').tap();
+  await load(zip);
+  await view.waitForFunction(()=>document.querySelector('[data-su-clock]').textContent.includes('Reference'));
+  assert.ok(await sample()<30);
+  assert.equal(await get('count').textContent(),'2 keys');
+  await panel.tap();
+  await get('clear').tap();
+  assert.ok(await sample()>220);
+}
+
 // Reopen on a second host with no media, renderer or shared database.
 export async function portablePrint(t,browser,page,custom){
   const {zip,files}=await save(page);
@@ -96,6 +172,7 @@ export async function portablePrint(t,browser,page,custom){
     assert.equal(again.files['printed.mp4'],undefined);
     await get('shade').fill('30');
     assert.ok(await get('project').isHidden());
+    await tryCover(view,get,load);
   }else{
     await teach(view.locator('.gb-coach'),'Check the print',get('grid'));
     assert.equal(await get('grid').isChecked(),false);

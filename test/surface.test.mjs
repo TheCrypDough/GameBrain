@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {surfaceTrack} from '../src/bloodshot/surface.mjs';
 import {printColor} from '../src/bloodshot/direct.mjs';
 import {surfaceBox,trackingWindow} from '../src/bloodshot/follow-window.mjs';
+import {validForeground,foregroundAt} from '../src/bloodshot/foreground.mjs';
+import {cutFile} from '../src/bloodshot/surface-package.mjs';
 import {surfaceBounds,printInk} from '../src/bloodshot/surface-ink.mjs';
 
 function example(){
@@ -62,4 +64,62 @@ test('surface movies fill missing SD and HD color tags without overwriting the c
   assert.equal(printColor({...small,rotation:90})[1],'bt709');
   assert.deepEqual(printColor({...small,colorTags:{matrix:'bt709',transfer:'smpte170m',primaries:'bt709'}}),[]);
   assert.deepEqual(printColor({...small,colorTags:{transfer:'smpte2084'}}),[]);
+});
+
+test('an animated foreground blocks the film and the same action pixels, only inside the chosen frames',()=>{
+  const rect=x=>[[x,30],[x+32,30],[x+32,112],[x,112]];
+  const keys=[{at:2,points:rect(57)},{at:6,points:rect(73)}];
+  const size={width:240,height:168,frames:8};
+  assert.ok(validForeground(keys,size));
+  assert.deepEqual(foregroundAt(keys,4),rect(65));
+  assert.equal(foregroundAt(keys,1),null);
+  assert.equal(foregroundAt(keys,7),null);
+  assert.deepEqual(foregroundAt(keys,7,true),rect(73));
+  const vertices=example().grid.reference;
+  const patch=surfaceBounds(vertices,240,168);
+  const {x,y,w,h}=patch;
+  const mask=new Uint8Array(Math.ceil(w*h/8)),frame=new Uint8ClampedArray(w*h*4);
+  const art={width:1,height:1,data:new Uint8Array([255,100,30,255])};
+  const options={across:50,down:50,scale:100,opacity:100,shade:0};
+  const pixel=(a,b)=>{
+    const i=(b-y)*w+a-x;
+    return [frame[i*4],(mask[i>>3]>>(i&7))&1];
+  };
+  for(let i=1;i<=7;i++){
+    frame.fill(0);mask.fill(0);
+    assert.ok(printInk(frame,patch,vertices,art,options,mask,foregroundAt(keys,i)));
+    for(let a=49;a<192;a++){
+      const hide=i>=2&&i<=6&&a>=57+(i-2)*4&&a<89+(i-2)*4;
+      assert.deepEqual(pixel(a,77),hide?[0,0]:[255,1]);
+    }
+    assert.deepEqual(pixel(82,112),[255,1]);
+  }
+  frame.fill(0);mask.fill(0);
+  assert.equal(printInk(frame,patch,vertices,art,options,mask,[[0,0],[240,0],[240,168],[0,168]]),false);
+  assert.ok(!mask.some(Boolean)&&!frame.some(Boolean));
+  const state={...size,foreground:keys,first:140,mark:143,fps:24,settings:options};
+  const layers=cutFile(state,true);
+  assert.deepEqual(layers.clips.at(-1),{id:'cover',src:'foreground',track:2,at:2,in:0,duration:5,fit:'stretch',audio:false});
+  assert.deepEqual(layers.clips[1].matte,{clip:'cover',mode:'alpha',invert:true});
+  assert.deepEqual(layers.media.foreground.commands.map(c=>c.at),[0,4]);
+  assert.deepEqual(layers.media.foreground.commands[1].value[0],['M',73,30]);
+  state.foreground=keys.slice(0,1);
+  assert.equal(cutFile(state,true).clips.at(-1).duration,1);
+  assert.equal(cutFile(state,true).media.foreground.commands[0][0],'M');
+  assert.equal(cutFile(state,false).media.foreground,undefined);
+});
+
+test('only bounded, ordered foreground outlines that stay simple can be restored',()=>{
+  const size={width:240,height:168,frames:24};
+  const a={at:0,points:[[7,8],[130,8],[130,40],[7,40]]};
+  const b={...a,at:6};
+  for(const v of [null,[],[null],[{}],[a,b,a],[a,{...b,at:24}],[b,a],[a,a],
+      [{...a,extra:1}],[{...a,at:0.5}],Array.from({length:17},(_,at)=>({...a,at})),
+      [a,{...b,points:b.points.slice(0,3)}],
+      ...[[[1,1],[2,2]],[[0,0],[1,-1],[3,10]],[[0,0],[1,1],[3,241]],[[0,0],[1,1],[1,1]],
+        [[0,0],[1,1],[2,2]],[[1,1],[150,160],[1,150],[150,1]]].map(points=>[{at:0,points}]),
+      // Same rectangle and winding, but the interpolated shape collapses at f3.
+      [a,{...b,points:[...b.points.slice(2),...b.points.slice(0,2)]}]
+    ])assert.equal(validForeground(v,size),false);
+  assert.equal(validForeground([a,b],size),true);
 });
