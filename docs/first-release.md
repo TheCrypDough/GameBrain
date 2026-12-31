@@ -2677,6 +2677,10 @@ To edit the shot into a film, choose **Keep this shot in the project**, give it 
 
 To let a player act on the print, choose **Make the print playable** in the finished shot. Write a question, an action label and two different outcomes. **Try both choices** lets you tap the moving design or use its button. Transparent holes, covered ink and missing frames give no target. A pixel needs at least 4% effective opacity. Letting the film end and choosing **Let it pass** lead to the same outcome.
 
+Open **Time the choice** if the audience should see the design before they can act. Drag or use arrow keys to inspect the printed movie. Use **Set start here** and **Set end here** to include both boundary frames. The counter starts at 1 in the printed excerpt. Mint bars mark the frames where players can act. Short gold bars show visible ink outside that interval. Gaps remain unplayable. **Use longest stretch** takes the earliest uninterrupted stretch of maximum length. **Entire shot** restores every available frame.
+
+Rehearsal, offline movie, browser game and engine ZIPs use this timing. The MP4, sound and linear Bloodshot edits stay intact. The editable ZIP remembers a custom interval, even when you revise the artwork. If you later cover the entire interval, set the timing again before playing your choice.
+
 Under either answer, **Add shot** opens the project’s pinned videos. Play to a moment and choose **Start here** or **End here**, or enter the first and last frames. Both count. Each ending can use two frames through six seconds at the printed shot’s frame rate. Sound starts off for each selection. **Preview ending** prepares only that range on the Studio host. **Use this ending** attaches it. Canceling a replacement keeps the prior ending. Use **Remove** to go back to words only.
 
 In **Try both choices**, act and watch the first clip. Replay and let the shot finish. Each outcome takes effect before the cut, so **Skip ending** keeps the result. The words stay visible if a browser blocks playback. Endings stay with the current print while you adjust it. Leaving the page or choosing another area clears them.

@@ -36,7 +36,7 @@ void AFilmDemoHUD::BeginPlay()
     Report = Cinema->FilmNames().IsEmpty() ? TEXT("Check the film plugin and events.json.") :
         TEXT("Pick a scene, then take a step. Repeat with Skip.");
     if (Cinema->HasChoice()) Report = Cinema->HasPrint() ?
-        TEXT("Play the movie. Touch the visible ink, or let it pass.") :
+        TEXT("Play the movie. Touch the ink when the action appears, or let it pass.") :
         TEXT("Play the movie. Catch the moving ring, or let it pass.");
 }
 

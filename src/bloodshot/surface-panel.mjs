@@ -17,6 +17,29 @@ function branch(id,label,text){
   </div>`;
 }
 
+function actionTiming(){
+  return `<details data-su-opportunity>
+    <summary>Time the choice <span data-su-chance-label></span></summary>
+    <video data-su-moment playsinline muted preload="auto" aria-label="Selected frame with the print"></video>
+    <div class="su-moment">
+      <span data-su-at-frame></span>
+      <span>Drag or use arrow keys</span>
+    </div>
+    <canvas data-su-chances height="16" aria-hidden="true"></canvas>
+    <input data-su-frame type="range" value="0" min="0" step="1" aria-label="Inspect the timing of the choice">
+    <div class="su-points">
+      <button type="button" class="quiet" data-su-set-first>Set start here</button>
+      <button type="button" class="quiet" data-su-set-last>Set end here</button>
+    </div>
+    <p data-su-range-note role="status"></p>
+    <div class="su-tools">
+      <button type="button" class="quiet" data-su-longest>Use longest stretch</button>
+      <button type="button" class="quiet" data-su-entire>Entire shot</button>
+    </div>
+    <small>Mint bars let players act. Gold bars show the print for viewing only. A gap has no target. The picture and sound stay the same.</small>
+  </details>`;
+}
+
 function shotPicker(){
   return `<section data-su-picker hidden>
     <h2 data-su-target tabindex="-1"></h2>
@@ -183,6 +206,7 @@ export function surfacePanel(reopen=false){
         <p class="su-guide">Tap the print or use the button. Waiting counts as a pass.</p>
         <label>Question<textarea data-su-prompt maxlength="150" rows="2">Someone has left you a signal. Will you answer?</textarea></label>
         <label>Action button<input data-su-action maxlength="44" value="Answer the signal"></label>
+        ${actionTiming()}
         <div class="su-pair">
           ${branch('found','If they answer','A light answers from the far ridge. The path opens.')}
           ${branch('missed','If they pass','The last light goes out. You take the long way home.')}

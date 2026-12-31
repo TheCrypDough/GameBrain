@@ -607,7 +607,8 @@
     ]);
     printLesson('[data-su-film][open] [data-su-writing]:not([hidden])', 'Make the print playable', [
       ['Ask one question', 'Give the audience a reason to touch the print. Try “Will you risk a signal?”', '[data-su-prompt]'],
-      ['Name the action', 'Use a short verb on the button. Someone using a keyboard can answer while the print is visible.', '[data-su-action]'],
+      ['Name the action', 'Use a short verb on the button. Someone using a keyboard can answer while the button is active.', '[data-su-action]'],
+      ['Time the choice', 'Drag to a frame and set the start or end there. Use longest stretch gives the player one continuous chance. Entire shot restores every chance without changing the movie.', '[data-su-opportunity] summary'],
       ['Make both decisions matter', 'Write what changes when someone answers, then what changes if they wait. Make each line work even if the ending is skipped.', '[data-su-found]'],
       ['Show the consequence', 'Each outcome can have its own shot. Add one or leave it as text. Check that the picture agrees with the words.', '[data-su-found-add]'],
       ['Rehearse both paths', 'Try answering first. Play again and let the moment pass. Check that the prompt makes sense on a small screen.', '[data-su-try]'],

@@ -63,6 +63,12 @@ function runUnreal(files,prefix){
 }
 
 export async function tryNative(page,get,root,privateItems){
+  await get('opportunity').locator('summary').tap();
+  await get('frame').fill('2');
+  await get('set-first').tap();
+  await get('frame').fill('21');
+  await get('set-last').tap();
+  await get('opportunity').locator('summary').tap();
   const native=get('native'),link=get('game-ready');
   await get('browser').locator('summary').tap();
   assert.equal(await get('engine').inputValue(),'godot');
@@ -100,6 +106,7 @@ export async function tryNative(page,get,root,privateItems){
     assert.equal(book.choice.copy.found,'The bay lights up.');
     assert.equal(book.choice.copy.missed,'The boats keep sailing.');
     assert.ok(book.choice.ink[11].bits.length);
+    for(const i of [0,1,22,23])assert.deepEqual(book.choice.ink[i],{x:-1,y:-1,w:0,h:0,bits:''});
     const logs=await page.evaluate(()=>window.conversions);
     assert.deepEqual(logs.map(r=>r.clock),['24/24/0','24/48/0','24/24/0']);
     for(const row of logs){

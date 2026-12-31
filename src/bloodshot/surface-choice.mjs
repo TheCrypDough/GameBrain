@@ -1,4 +1,5 @@
 import {NativeIssue,nativePrint} from './native-print.mjs';
+import {printWindow} from './print-window.mjs';
 import {shotEndings} from './surface-endings.mjs';
 import {playPrint} from './surface-player.mjs';
 import {portableScene} from './detail-export.mjs';
@@ -11,6 +12,7 @@ export function printChoice(get,archive){
   const inputs=keys.map(get);
   let scene,reader,rehearsal,file,url,finished,build;
   const endings=shotEndings(get,go,()=>scene.fps,()=>{stop();archive.clear();});
+  const timing=printWindow(get,()=>{stop();archive.clear();hint.textContent='';});
   function stop(){
     reader?.abort();
     reader=null;
@@ -45,8 +47,13 @@ export function printChoice(get,archive){
       hint.textContent='Give each decision a different outcome.';
       get('missed').focus();return;
     }
+    const hits=timing.read();
+    if(!hits){
+      hint.textContent='Include a playable frame in your choice.';
+      return;
+    }
     const sound=scene.sound||Object.values(endings.shots()).some(shot=>shot.info.sound);
-    return {...scene,sound,copy:{prompt,action,found,missed},...endings.content(offline)};
+    return {...scene,hits,sound,copy:{prompt,action,found,missed},...endings.content(offline)};
   }
   get('choice').onclick=()=>{
     get('result').pause();
@@ -141,16 +148,18 @@ export function printChoice(get,archive){
   for(const input of inputs)input.oninput=()=>{stop();hint.textContent='';};
   return {
     draft(){
-      return {words:Object.fromEntries(keys.map(k=>[k,get(k).value])),shots:endings.shots()};
+      return {words:Object.fromEntries(keys.map(k=>[k,get(k).value])),shots:endings.shots(),span:timing.draft()};
     },
-    restore:endings.restore,
+    restore(shots,span){endings.restore(shots);timing.restore(span);},
     start(shot,source,href){
       scene=shot;file=source;url=href;
+      timing.start(shot,href);
       archive.place(get('after'),file);
       get('choice').hidden=!shot.hits.some(Boolean);
     },
     reset(clear){
       endings.stop(clear);
+      timing.reset(clear);
       go(review);
       get('choice').hidden=true;
       scene=file=url=null;

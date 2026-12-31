@@ -83,7 +83,7 @@ namespace GameBrain.Film
             GUI.color = tint;
             GUI.Label(new Rect(left, top + 300, width, 82),
                 cinema.Catalog.choice.Printed ?
-                    "Tap the ink or press F while it is visible. P pauses, S passes or skips, X exits." :
+                    "When the action is available, tap the ink or press F. P pauses, S passes or skips, X exits." :
                     "Tap the ring or press F. Wait for the other ending. P pauses, S passes or skips, X exits.", label);
         }
 

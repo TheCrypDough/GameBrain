@@ -35,7 +35,7 @@ export function surfaceEditor(parent,back){
   });
   const movie=surfaceMovie(get,edit);
   const front=foregroundEditor(get,{paint,seek,quiet,clear:edit.clear});
-  root.addEventListener('input',()=>edit.clear());
+  root.addEventListener('input',event=>{if(event.target!==get('frame'))edit.clear();});
   let clip;
   const video=get('video'),canvas=get('picture'),status=get('status'),time=get('time');
   const brush=canvas.getContext('2d',{willReadFrequently:true}),strip=get('strip').getContext('2d');
@@ -163,7 +163,7 @@ export function surfaceEditor(parent,back){
         get(key).value=String(saved.settings[key]);
         get(key+'-text').textContent=get(key).value+'%';
       }
-      movie.restore(saved.shots);
+      movie.restore(saved.shots,saved.span);
     }
     get('still').disabled=get('play').disabled=true;
     get('gap').hidden=!missed.length;
