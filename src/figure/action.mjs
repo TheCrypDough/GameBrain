@@ -139,8 +139,25 @@ function steppedJoints(rig,keys){
 
 // Bake rotations and translations into one glTF-compatible clip. Blender,
 // the game kit and the editor can play this without the procedural solver.
-export function action(T,rig,data){
-  const {frames,seconds,stride}=timing(data);
+// Keep the performer's legs and facial controls live. A captured greeting
+// supplies upper-body rotations only and never moves the player root.
+function signalPose(T,rig,rows,frame){
+  const a=rows[Math.floor(frame)],b=rows[Math.ceil(frame)],t=frame%1;
+  const tmp=new T.Quaternion();
+  function joint(node,offset){
+    node.quaternion.fromArray(a,offset).slerp(tmp.fromArray(b,offset),t).normalize();
+  }
+  joint(rig.spine,0);joint(rig.chest,4);joint(rig.head,8);
+  rig.neck.quaternion.identity();
+  for(const {s,arm,elbow,hand} of rig.sides){
+    const n=s>0?12:24;
+    joint(arm,n);joint(elbow,n+4);joint(hand,n+8);
+  }
+}
+
+export function action(T,rig,data,gesture=null){
+  const signal=data.motion==='greet'?gesture:null;
+  const {frames,seconds,stride}=signal?{frames:signal.frames,seconds:signal.seconds,stride:0}:timing(data);
   const keys=keysAt(data.poses?.[data.motion],frames);
   const rest=neutral();
   const offsets=t=>keys.length?poseAt(keys,frames,t*frames):rest;
@@ -162,6 +179,14 @@ export function action(T,rig,data){
   // Quaternion interpolation alone lets the foot drift during contact.
   const samples=stride?frames*Math.ceil(140/frames):frames;
   const held=steppedJoints(rig,keys);
+  if(signal){
+    for(const joint of [rig.spine,rig.chest,rig.neck,rig.head])held.delete(joint);
+    for(const {arm,elbow,hand} of rig.sides){held.delete(arm);held.delete(elbow);held.delete(hand);}
+  }
+  const poseAtTime=t=>{
+    pose(T,rig,data,t,stride,offsets(t));
+    if(signal)signalPose(T,rig,signal.rows,t*frames);
+  };
   const straight=channels.filter(c=>!held.has(c.node));
   function record({node,property,values}){
     const value=node[property];
@@ -169,7 +194,7 @@ export function action(T,rig,data){
   }
   for(let sample=0;sample<=samples;sample++){
     const t=sample/samples;
-    pose(T,rig,data,t,stride,offsets(t));
+    poseAtTime(t);
     if(rig.panels.length)motion.push({x:rig.hips.position.x,y:rig.hips.position.y,
       turn:rig.spine.rotation.y+rig.chest.rotation.y,lean:rig.spine.rotation.x+rig.chest.rotation.x});
     times.push(t*seconds);
@@ -184,7 +209,7 @@ export function action(T,rig,data){
     const time=new Float32Array(1),bits=new Uint32Array(time.buffer);
     for(let i=0;i<=frames*10;i++){
       const t=i/(frames*10);
-      pose(T,rig,data,t,stride,offsets(t));
+      poseAtTime(t);
       // Round down one ULP only if necessary. A key at the exact
       // display frame must already be active when the mixer samples it.
       const seconds=i/240;
@@ -194,7 +219,7 @@ export function action(T,rig,data){
       for(const channel of stepped)record(channel);
     }
   }
-  pose(T,rig,data,0,stride,offsets(0));
+  poseAtTime(0);
   const tracks=channels.map(({node,property,values})=>{
     const Track=property==='morphTargetInfluences'?T.NumberKeyframeTrack:
       property==='quaternion'?T.QuaternionKeyframeTrack:T.VectorKeyframeTrack;

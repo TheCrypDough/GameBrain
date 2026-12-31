@@ -938,6 +938,10 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         return saved;
       });
     },
+    performances(projectId){
+      return db.prepare(`${pinnedAssets} AND v.tool='Bloodshot 0.1.1 · Performance' AND v.filename='performance.glb'
+        ORDER BY p.created_at DESC,p.rowid DESC LIMIT 40`).all(projectId);
+    },
     performanceModel(projectId,id){
       const item=db.prepare(`${pinnedAssets} AND v.tool='Bloodshot 0.1.1 · Performance'
         AND v.filename='performance.glb' AND v.id=?`).get(projectId,id);

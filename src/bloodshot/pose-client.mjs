@@ -71,7 +71,7 @@ function release(){
   editor.compare(null);
   el('only').setAttribute('aria-pressed','false');
   for(const url of urls.splice(0))URL.revokeObjectURL(url);
-  for(const key of ['glb','bvh','film','asset'])el(key)?.removeAttribute('href');
+  for(const key of ['glb','bvh','film','game','asset'])el(key)?.removeAttribute('href');
 }
 function seek(){
   if(!sourceFile)return;
@@ -270,9 +270,10 @@ if(el('save'))el('save').onclick=()=>{
   busy('Checking the reviewed motion before pinning…',async signal=>{
     const item=await request(signal,{keep:fit.digest,title});
     fit.saved=true;
+    el('game').href=location.pathname.split('/content/')[0]+'/actors/practice/game?performance='+item.versionId;
     el('film').href=location.pathname.split('/content/')[0]+'/film-stage?performance='+item.versionId;
     el('asset').href='/studio/library/assets/'+item.assetId;
-    tell('Pinned to this project. Open the actor on Film Stage to direct the shot.');
+    tell('Pinned to this project. Open on Film Stage or try the gesture on a game actor.');
   },true);
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden)paused();});

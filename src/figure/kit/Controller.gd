@@ -25,6 +25,11 @@ func reset() -> void:
     show_pose()
 
 func gesture(key: String) -> bool:
+    if key == "greet" and motion == key and clips.greet.get("captured", false):
+        motion = "still"
+        phase = 0.0
+        show_pose()
+        return true
     if not key in GESTURES or motion in GESTURES:
         return false
     motion = key

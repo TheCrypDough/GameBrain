@@ -99,3 +99,12 @@
   .ag[data-visitor] .ag-field [data-game-map] { top:7px; right:7px; width:72px }
   .ag .ag-replies button { flex:1 1 auto; padding:7px 10px; font-size:.88rem }
 }
+
+.ag .ag-gesture{border-block:1px solid var(--line);margin:.8rem 0;padding:.85rem 0;line-height:1.45;font-size:.93rem;overflow-wrap:anywhere}
+.ag .ag-gesture h2{font-size:1.03rem;margin:0 0 .55rem}
+.ag .ag-gesture :is(form,label,select){display:block;width:100%;min-width:0;max-width:100%}
+.ag .ag-gesture small{display:block;margin-top:.4rem;color:var(--quiet);line-height:1.45;font-size:.87rem}
+.ag .ag-gesture button{margin-block:.55rem .7rem}
+.ag .ag-gesture :is(button,select,summary){font-size:1rem;min-height:44px}
+.ag .ag-gesture :is(a,summary){color:#a4ebcc;cursor:pointer}
+.ag .ag-gesture a{display:flex;align-items:center;min-height:38px}

@@ -11,8 +11,9 @@ export const radius=.96;
 export const targets=[[-1.68,.68],[-5.2,-2.8],[1.4,-3.8],[5.3,.2],[2.4,3.55]];
 export const lane=[[-2,0],[-5,0],[2.4,0],[5.5,0],[0,0]];
 export const gestures=['jump','greet','guard'];
-export function movement(figure){
+export function movement(figure,gesture=null){
   return Object.fromEntries(Object.keys(moves).map(motion=>{
+    if(gesture&&motion==='greet')return [motion,{stride:0,seconds:gesture.seconds,frames:gesture.frames,speed:0,loop:false,captured:true}];
     const {stride,seconds,frames}=timing({...figure,motion,travel:false});
     return [motion,{stride,seconds,frames,speed:stride/seconds,loop:!gestures.includes(motion)}];
   }));

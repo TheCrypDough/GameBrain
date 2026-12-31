@@ -4,19 +4,21 @@ import {workflows} from '../workspace/workflows.mjs';
 import {poseBaseline,poseBrief,poseTarget,canDirect} from './pose-focus.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {downloadActorKit} from './game-kit.mjs';
+import {defaultFigure} from './recipe.mjs';
+import {capturedGesture} from './retarget.mjs';
 import {renderGlb} from '../cast/glb-worker.mjs';
 
 // Serialize the relatively expensive binary export on a personal Studio
 // host. Viewing, saving, and retrieving settings never need the worker.
 let exporting=false;
-async function download(response,take,check,format){
+async function download(response,take,check,format,gesture){
   const {data}=take,game=!!format;
   if(exporting)throw new StudioError('Another actor is exporting. Try again shortly.',409);
   exporting=true;
   try{
-    const bytes=await renderGlb({figure:data,game});
+    const bytes=await renderGlb({figure:data,game,gesture});
     check();
-    if(format==='moves.zip')return await downloadActorKit(response,take,bytes,check);
+    if(format==='moves.zip')return await downloadActorKit(response,take,bytes,check,gesture);
     response.setHeader('Content-Type','model/gltf-binary');
     response.setHeader('Content-Disposition','attachment; filename="gamebrain-'+(game?'moves':data.motion)+'.glb"');
     response.setHeader('Content-Length',bytes.length);
@@ -24,14 +26,24 @@ async function download(response,take,check,format){
   }finally{exporting=false;}
 }
 
-export async function serveGame([,p,id,model],{request,response,store,query,page,render,check}){
+export async function serveGame([,p,id,model],{request,response,store,query,page,render,check,libraryFiles}){
   if(request.method!=='GET')throw new StudioError('Open a saved game performance.',405);
-  if(query.size)throw new StudioError('Choose a saved actor.');
-  const project=store.project(p),take=store.actors.open(p,id);
-  if(model)return download(response,take,check,model);
+  if(query.size&&!(query.size===1&&query.has('performance')))throw new StudioError('Choose a saved actor.');
+  const project=store.project(p),practice=id==='practice';
+  const take=practice?{id,name:'Practice actor',created_at:'2000-01-01T00:00:00Z',data:{...defaultFigure,body:'study',motion:'still'}}:
+    store.actors.open(p,id);
+  const version=query.get('performance');
+  const current=()=>{
+    check();
+    if(version)store.library.performanceModel(p,version);
+  };
+  const capture=version?await capturedGesture(store,p,version,libraryFiles,current):null;
+  if(model)return download(response,take,current,model,capture?.gesture);
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
     "; script-src 'self'; connect-src 'self'");
-  return page(response,render({project,take}));
+  const options=libraryFiles?store.library.performances(p):[];
+  return page(response,render({project,take,practice,gesture:capture?.gesture,
+    selected:capture?.model,options,actors:version?store.actors.page(p).rows:[]}));
 }
 
 export async function serveFigure([,p,id,model,before],tools){

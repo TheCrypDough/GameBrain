@@ -720,7 +720,7 @@ const landscapeRoute = new RegExp(`^/studio/projects/(${uuid})/landscape(?:/(${u
 const levelRoute = new RegExp(`^/studio/projects/(${uuid})/levels(?:/(${uuid})(?:/(crew|build|play\\.html|scenery\\.glb|course\\.zip|set))?|/history/([1-9][0-9]{0,15}))?$`);
 const encounterRoute = new RegExp(`^/studio/projects/(${uuid})/encounters(?:/(${uuid})(?:/(build|play\\.html))?|/history/([1-9][0-9]{0,15}))?$`);
 const actorAtlasRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/sprites$`);
-const actorGameRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/game(?:/(moves\\.(?:glb|zip)))?$`);
+const actorGameRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid}|practice)/game(?:/(moves\\.(?:glb|zip)))?$`);
 const stageCrewRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/stage/(${uuid})/crew(?:/(${uuid}))?$`);
 const branchFilmRoute=new RegExp(`^/studio/projects/(${uuid})/branching-film$`);
 const filmStageRoute = new RegExp(`^/studio/projects/(${uuid})/(?:film-stage|actors/(${uuid})/stage(?:/(${uuid})(/inside)?)?)$`);
@@ -2613,8 +2613,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const actorGame=path.match(actorGameRoute);
         if(actorGame){
-          back='/studio/projects/'+actorGame[1]+'/actors/'+actorGame[2];
-          return await serveGame(actorGame,{request,response,store,query:url.searchParams,page,
+          back='/studio/projects/'+actorGame[1]+(actorGame[2]==='practice'?'/content/motion/perform':'/actors/'+actorGame[2]);
+          return await serveGame(actorGame,{request,response,store,libraryFiles,query:url.searchParams,page,
             render:actorGamePage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});

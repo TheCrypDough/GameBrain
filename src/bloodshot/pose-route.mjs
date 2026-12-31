@@ -24,7 +24,7 @@ export async function servePose([,p,file],{store,request,response,query,formData
     }
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; worker-src 'self'; connect-src 'self'; media-src blob:");
-    return page(response,render(project,!!dir,!!performanceFit,!!libraryFiles));
+    return page(response,render(project,!!dir,!!performanceFit,!!libraryFiles,libraryFiles?store.library.performances(p):[]));
   }
   if(request.method!=='POST'||file)throw new StudioError('Open the capture page first.',405);
   if(!performanceFit)throw new StudioError('Enable Bloodshot 0.1.1 and local FFmpeg on the host.',409);
