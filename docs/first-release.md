@@ -2495,6 +2495,16 @@ The gold line on the waveform marks the selected frame. A white tick can indicat
 
 The optional **Include this timing observation** checkbox carries only the candidate picture frame and the rounded time difference in the question link. The recipient sees the words before preparing the question. The stills, waveform and sound remain local. An inspection records no project or release decision.
 
+##### Follow a detail and make the shot playable
+
+Inspect a frame where the object is easy to see. In **Follow a detail**, tap a textured patch on the marked picture or focus it and use the arrow keys. Choose the size of the search area and **Track this detail**. The Linux renderer can run directly or through the Windows bridge. It uses a translation track over the selected mix and picture, including the presenter if visible. The range stays inside one picture edit and one presenter layout, up to six seconds or 180 frames. A result needs at least two frames and a movie up to 24 MiB.
+
+Scrub through **Check the path** and look for drift. **Next gap** takes you to a missing position. A flat area, an obstruction, rotation, a scale change or a cut inside the original recording can confuse a tracker. A high match score is still an estimate. A missing point temporarily removes the interaction. Tap the paused image or move the sliders to pin a correction. **Hide point** removes a match and **Reset frame** returns to the original estimate. **Join two pins** replaces every position between two manual anchors with a straight path. Use **Undo** to reverse the latest correction.
+
+Write a prompt, a discovery and an outcome if the viewer passes. Choose **Try the scene**, then tap the ring or focus it and press Enter. Let the excerpt finish or use **Let it pass** to see the other ending. The viewer can pause and scrub. Outcomes are text. This rehearsal is independent of the author’s canon, a Director frame or a saved game’s state.
+
+**Save playable HTML** creates one offline file. It includes the rendered excerpt and selected audio, the motion and the three lines of text. Share only with people allowed to receive that media. **Save clip MP4** and **Save motion JSON** give another editor the same movie and a separate path. Its first frame is zero-based on the edit clock. Coordinates are pixels from the top left. Null means missing. The SHA-256 in the JSON identifies the exact MP4. The track and corrections live on this page. Save them before refreshing the mark, changing the mix or leaving.
+
 ##### Watch a Bloodshot preview
 
 In **Edit in Bloodshot** on a cut or **Edit this recording in Bloodshot** on a rendered recording, choose the sound you want to hear. Pause near a change, open **Watch a Bloodshot preview**, choose three seconds and select **Center on playhead**. The first frame and the final included frame appear before you start. Use **Render preview** and play the result. Check the voice just before and after the change. **Save preview MP4** saves this range to your device. Changing the range or mix clears the player.

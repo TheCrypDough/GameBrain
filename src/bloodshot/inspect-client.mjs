@@ -1,3 +1,4 @@
+import {followEditor} from './detail-editor.mjs';
 import {cueNote} from './observation.mjs';
 
 function blob(encoded,type){
@@ -72,6 +73,7 @@ export function inspection(picker,refresh){
   const panel=picker.querySelector('[data-bq]');
   const exportForm=document.querySelector('[data-watch]')?.previousElementSibling;
   if(!panel||!exportForm)return;
+  const follow=followEditor(panel,exportForm);
   const get=key=>panel.querySelector('[data-bq-'+key+']');
   const status=get('status'),run=get('render'),stop=get('stop'),play=get('play');
   const attach=get('attach'),save=get('save');
@@ -83,6 +85,7 @@ export function inspection(picker,refresh){
     return url;
   };
   function reset(){
+    follow.reset();
     pending?.abort();
     pending=null;
     run.disabled=false;
@@ -132,6 +135,7 @@ export function inspection(picker,refresh){
       const last=first+frames-1;
       const title=get('title');
       get('tiles').replaceChildren(...nodes);
+      follow.start(result,nodes[tiles.indexOf(mark)].querySelector('canvas'));
       const buttons=nodes.map(node=>node.querySelector('button'));
       function enlarge(chosen){
         const view=get('view'),canvas=get('large'),close=get('close');
@@ -189,8 +193,8 @@ export function inspection(picker,refresh){
   stop.onclick=()=>{reset();status.textContent='Inspection canceled.';run.focus();};
   attach.onchange=refresh;
   exportForm.addEventListener('change',reset);
-  document.querySelector('[data-ed-bloodshot]')?.addEventListener('toggle',event=>{if(!event.target.open)reset()});
-  picker.addEventListener('toggle',()=>{if(!picker.open)reset();});
+  document.querySelector('[data-ed-bloodshot]')?.addEventListener('toggle',event=>{if(!event.target.open){play.pause();follow.quiet();}});
+  picker.addEventListener('toggle',()=>{if(!picker.open){play.pause();follow.quiet();}});
   document.addEventListener('play',event=>{
     if(event.target!==play)play.pause();
     else for(const other of document.querySelectorAll('video,audio'))if(other!==play)other.pause();
@@ -204,6 +208,7 @@ export function inspection(picker,refresh){
       reset();
     },
     reset,
+    active:()=>!!pending||!get('review').hidden,
     suffix:()=>attach.checked&&observation?'-q-'+observation:''
   };
 }

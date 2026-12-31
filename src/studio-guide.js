@@ -511,6 +511,7 @@
   if (find('[data-bloodshot]')) add('Edit in Bloodshot', [
     ['Find the cut', 'Select a shot number and check its opening and final frame. The monitor uses the original clip. Added voices and cues play in the exported edit.', '[data-bs-deck]'],
     ...(find('[data-watch]')?[['Check the picture and sound', 'Open Ask about this frame. Inspect five frames and listen to the short mix. Include the measured gap only if it matches the action you care about.', '[data-study-picker] > summary']]:[]),
+    ...(find('[data-watch]')?[['Make a moving clue', 'Inspect a frame, then open Follow a detail. Pick a textured patch and check where the ring goes. It disappears at gaps. Pin corrections and try the scene before saving your private file.', '[data-study-picker] > summary']]:[]),
     ['Ask about this frame', 'Choose a craft question. Use current frame refreshes the numbers. Open a specialist to read the check and prepare a question with just the shot and timing.', '[data-study-picker] > summary'],
     ['Compare two edits', 'Choose the edited JSON under Compare an edited Bloodshot project. Look at both versions on the same frame. Keep the change in a separate cut only if it helps.', '[data-br-desk] summary'],
     ['Check the tracks', 'Choose whether separate sound files and captions should travel. Check rights and any private material outside the trims.', '.bs-package form'],
