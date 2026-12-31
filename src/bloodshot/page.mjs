@@ -3,6 +3,43 @@ import {timestamp} from '../workspace/caption-text.mjs';
 
 const tally=(count,singular,plural=singular+'s')=>count+' '+(count===1?singular:plural);
 
+function bringBack(cut,path,stamp,e){
+  const title=('Bloodshot · '+cut.title).slice(0,100).toWellFormed();
+  return `<details class="bs-round" id="compare" data-br-desk data-url="${path}/bloodshot" data-stamp="${stamp}">
+    <summary>Compare an edited Bloodshot project</summary>
+    <p>Bring back a change to shot order, in points or duration. Keep all original shots, the Studio marker and a continuous picture track. Finish changes to sound, effects and layers in Bloodshot.</p>
+    <p>Choose only the edited project JSON from a fresh export of this cut. Studio checks it against the pinned media. No video files are uploaded.</p>
+    <label>Edited project<input type="file" accept=".json,application/json" data-br-file></label>
+    <p data-br-status role="status"></p>
+    <div data-br-review hidden>
+      <div class="br-heading"><h2 tabindex="-1" data-br-heading>Compare at the same frame</h2><strong data-br-stats></strong></div>
+      <label>Change to inspect<select data-br-change></select></label>
+      <p data-br-difference></p>
+      <div class="br-pair">
+        ${['Original','Bloodshot'].map((name,i)=>`<section>
+          <h3>${name}</h3><video playsinline preload="metadata" muted aria-label="${name} frame" data-br-screen="${i}"></video>
+          <p data-br-info="${i}"></p>
+        </section>`).join('')}
+      </div>
+      <div class="br-slider">
+        <button class="quiet" type="button" data-br-earlier aria-label="Compare one frame earlier">−1</button>
+        <label><output data-br-frame></output>
+          <input type="range" step="1" min="0" aria-label="Compare cut frame" data-br-seek></label>
+        <button type="button" class="quiet" data-br-later aria-label="Compare one frame later">+1</button>
+      </div>
+      <p class="muted">The stills use Studio’s source movies. Different source rates or a browser seek can affect the picture. Check the rendered cut at speed.</p>
+      <form data-br-form>
+        <label>Name the new cut<input type="text" maxlength="100" required value="${e(title)}" data-br-title></label>
+        <label data-br-options><input type="checkbox" data-br-tracks> Keep Studio’s narration, cues and captions at their original times</label>
+        <p data-br-warning></p>
+        <p>The original clip sound travels with each shot. Your source cut, Director notes and approvals remain in place.</p>
+        <button type="submit" class="action" data-br-save>Save a separate cut</button>
+        <p data-br-failure role="status"></p>
+      </form>
+    </div>
+  </details>`;
+}
+
 export function exportPage(p,saved,plan,stamp,e){
   const {cut,clips,narration,audioCues,captions}=saved;
   const {size,frames,rate,timeline,exact}=plan;
@@ -55,6 +92,7 @@ export function exportPage(p,saved,plan,stamp,e){
       <svg class="bs-map" viewBox="0 0 ${frames} 7" preserveAspectRatio="none" aria-hidden="true">${track}</svg>
       <div class="bs-rail">${rail}</div>
     </section>
+    ${bringBack(cut,path,stamp,e)}
     <div class="bs-columns">
       <section><h2>Check the cut</h2>
         <p>Frame numbers start at zero. The last frame shown belongs to that shot.</p>

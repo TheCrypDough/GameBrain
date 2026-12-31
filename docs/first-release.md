@@ -2475,6 +2475,23 @@ To review another picture, replace `f0` with a frame from `Read me.md`. Compare 
 
 [Verification](../test/bloodshot.test.mjs) includes duplicate sources, frame 127 on the second use, overlapping sound, privacy and a changed source during preparation. With `GAMEBRAIN_TEST_FFMPEG=1` and `GAMEBRAIN_TEST_BLOODSHOT` pointing to a configured executable, the native case validates, inspects and renders a relocated export, then checks the decoded movie. It uses synthetic media. The original cut and approvals stay unchanged.
 
+##### Compare a Bloodshot edit
+
+Download a fresh project from the cut. Check for a marker that begins with `studio_` in `cut.json`. It identifies this version and the export options without including a private project name. Keep it and the shot markers even when a boundary moves.
+
+For example, suppose shot 1 has three more frames of footage available and shot 2 can lose three frames at its start. Try a roll in a Linux terminal inside the extracted folder. This holds the first shot a little longer while keeping the film the same length.
+
+```sh
+bloodshot project apply cut.json --ops '[{"op":"roll","left":"shot01","right":"shot02","delta":3}]' -o edit.json
+bloodshot project validate edit.json
+```
+
+On the original cut, open **Edit in Bloodshot → Compare an edited Bloodshot project**. Choose `edit.json` alone (64 KiB maximum). Select a changed shot and step across its boundary. If the first shot used to end at frame 48, the original now shows shot 2 at frame 48 while the edit still shows shot 1. Both monitors seek the pinned Studio footage. Check the rendered version for exact playback.
+
+Use **Save a separate cut** to accept the timing. Each original shot appears once and takes its original sound along. Optional Studio narration, cues and captions can stay at their existing times. If a cue or caption runs past the new ending, adjust the edit or save only the shots. Check every line for sync on the new version. Follow **Open source cut** to find the earlier review, approvals and Director notes.
+
+This return handles reordering, rolling, slipping and trimming contiguous shots at the exported rate and size. Keep the same files, IDs, markers, sound settings and layers. Studio rejects gaps, overlaps, stale sources and shots shorter than 100 ms. It reads timing from the JSON and looks up the original media locally. It never executes the file or follows paths from it. Finish changes to effects, tracks or mix in Bloodshot and bring the rendered movie into the Library.
+
 #### Shape the cuts
 
 Open a private cut with at least two pinned videos or shots. In **Timeline**, choose **Shape the cuts**. Pick a pair, such as clips 3 and 4. Check the last image on the left against the first on the right. Try ending the gesture three frames earlier, then play the edit and switch to the original. The two images show the neighboring frames around the cut. The Out time marks the boundary after the last visible frame.

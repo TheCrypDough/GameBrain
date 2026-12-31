@@ -54,3 +54,29 @@
   .bs-list .bs-take {grid-template-columns:auto minmax(0,1fr);gap:.45rem .75rem}
   .bs-time {grid-column:2;display:flex;gap:.65rem;align-items:baseline;text-align:left;flex-wrap:wrap}
 }
+
+.bs-round {margin-top:1rem;border-block:1px solid var(--edge,#484a44);padding:.3rem 0}
+.bs-round summary {display:list-item;padding:.7rem 0;color:var(--bs-warm);font-weight:600;cursor:pointer}
+.bs-round [hidden] {display:none}
+.bs-round label {display:block;margin:.85rem 0}
+.bs-round :is(select,input) {width:100%;max-width:100%;min-width:0;display:block;font-size:1rem;margin:.4rem 0;min-height:44px}
+.bs-round :is(input[type=file],select){text-overflow:ellipsis}
+.bs-round input[type=file]{border:0;padding:0;background:transparent}
+.bs-round input::file-selector-button {min-height:44px;background:var(--bs-cool);color:#141713;border:0;padding:0 1rem;margin-right:1rem;font:inherit;cursor:pointer}
+.bs-round p[role=status]:empty,.bs-round [data-br-warning]:empty {display:none}
+.bs-round :is([role=status],[data-br-warning]) {color:var(--bs-warm)}
+.bs-round [data-br-review] {margin:1.3rem 0 1.6rem}
+.br-heading {display:flex;justify-content:space-between;gap:.3rem .8rem;align-items:baseline;flex-wrap:wrap}
+.br-heading strong,.br-slider output {font:500 .96rem/1.45 var(--mono);color:var(--bs-cool)}
+.br-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(.55rem,2vw,1.5rem)}
+.br-pair h3 {margin:.6rem 0;font-size:1rem}
+.br-pair video {width:100%;max-height:42vh;aspect-ratio:16/9;background:black;display:block;object-fit:contain}
+.br-pair p {font:.9rem/1.4 var(--mono)}
+.br-slider {display:flex;align-items:center;gap:1.1rem}
+.br-slider button {min-height:44px;min-width:44px;padding:.7rem}
+.br-slider label {flex:1;min-width:0;text-align:center}
+.br-slider input {margin:0;min-height:32px;padding:0;accent-color:var(--bs-cool);background:none}
+.bs-round form {max-width:40rem}
+.bs-round [data-br-options]:not([hidden]) {display:flex;gap:.75rem;align-items:center}
+.bs-round input[type=checkbox] {width:1.25rem;height:1.25rem;min-height:0;accent-color:var(--bs-cool);flex:none}
+.bs-round button {min-height:44px;white-space:normal}

@@ -1,3 +1,5 @@
+import {compareCut} from './compare.mjs';
+
 const desk=document.querySelector('[data-bloodshot]');
 const ui=key=>desk.querySelector('[data-bs-'+key+']');
 const rate=Number(ui('deck').dataset.rate);
@@ -82,3 +84,4 @@ for(const [i,b] of buttons.entries())b.onclick=()=>select(i);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
 window.addEventListener('pagehide',stop);
 select(0);
+compareCut(desk,buttons,rows,stop);

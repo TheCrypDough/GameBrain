@@ -107,6 +107,48 @@ export function joinStore(db,write,{cut,clips,captions,audioCues,narration,copyT
     check(item.rate===choice.rate&&item.stamp===choice.stamp,'Use the rehearsal with the timeline it came from.',409);
     return save(p,id,choice,rehearsal);
   }
-  return {open,save:toCut,prepare:(p,id,body)=>prepare(db,write,read,p,id,body),
+  // Bloodshot proposals share the trim history and copy transaction.
+  // No external filename, title or object is passed to copyTimeline.
+  function saveReturn(p,id,{stamp,rate,request,review,title:label,copyTracks,changes,shots}){
+    check(typeof request==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(request));
+    const title=required(label,'Edit title',100);
+    check(title.isWellFormed()&&!/[\p{Cc}\u2028\u2029]/u.test(title));
+    const settings=JSON.stringify({rate,title,copyTracks,bloodshot:changes,review});
+    return write(()=>{
+      const prior=db.prepare('SELECT source,cut,stamp,settings FROM cut_trim WHERE request=?').get(request);
+      if(prior){
+        cut(p,id);
+        check(prior.source===id&&prior.stamp===stamp&&prior.settings===settings,
+          'This return already created a different edit. Open the source cut again.',409);
+        return prior.cut;
+      }
+      const source=cut(p,id);
+      const data={format:source.format,clips:clips(id),narration:narration(id),audioCues:audioCues(id),captions:captions(id)};
+      check(timelineKey(data)===stamp,'The original has changed. Check the new timeline first.',409);
+      const lookup=new Map(data.clips.map(s=>[s.id,s]));
+      const nextClips=shots.map(({id,start_ms,end_ms})=>{
+        const shot=lookup.get(id);
+        check(shot&&Number.isSafeInteger(start_ms)&&Number.isSafeInteger(end_ms)&&start_ms>=0&&
+          end_ms<=3600000&&end_ms-start_ms>=100);
+        lookup.delete(id);
+        return {...shot,start_ms,end_ms};
+      });
+      const time=nextClips.reduce((n,s)=>n+s.end_ms-s.start_ms,0);
+      check(!lookup.size&&nextClips.length&&time<=maxDuration);
+      const recipe={format:source.format,clips:nextClips};
+      if(copyTracks){
+        check(data.audioCues.every(c=>c.at_ms+c.end_ms-c.start_ms<=time),'A sound cue runs beyond the new cut.',409);
+        if(data.captions)verifyCaptions(data.captions,time);
+        recipe.audioCues=data.audioCues;
+        recipe.narration=data.narration;
+      }
+      const track=copyTracks&&data.captions?JSON.stringify(data.captions):null;
+      const next=copyTimeline(p,recipe,track,undefined,title);
+      const original=data.clips.map(({id,version_id,start_ms,end_ms})=>({id,version_id,start_ms,end_ms}));
+      db.prepare('INSERT INTO cut_trim VALUES (?,?,?,?,?,?)').run(request,id,next,stamp,settings,JSON.stringify(original));
+      return next;
+    });
+  }
+  return {open,save:toCut,saveReturn,prepare:(p,id,body)=>prepare(db,write,read,p,id,body),
     discussion:(p,id,practice,token)=>editorialDiscussion(db,p,id,practice,token)};
 }
