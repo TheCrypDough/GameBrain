@@ -28,3 +28,11 @@ export function trackingWindow(project,mark,selection){
   const roi=trackBox(...project.size,...match.slice(1).map(Number));
   return {first,until:first+frames,frames,fps,mark,roi};
 }
+
+export function clipRange(duration,mark,fps,seconds){
+  const total=Math.floor(duration*fps+.00001);
+  if(!Number.isSafeInteger(total)||total<2||mark<0||mark>=total)return null;
+  const frames=Math.min(total,seconds*fps);
+  const first=Math.max(0,Math.min(mark-Math.floor(frames/2),total-frames));
+  return {first,until:first+frames,frames,fps,mark};
+}

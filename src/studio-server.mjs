@@ -329,7 +329,7 @@ import { creativeGuides, transitionTeam } from './creative-guide.mjs';
 import { crewPlanner } from './crew-planner.mjs';
 import { observationQuestion } from './team-check.mjs';
 import {playerStyle} from './bloodshot/detail-player.mjs';
-import { createBloodshotPreview } from './bloodshot/preview.mjs';
+import {motionTools} from './bloodshot/direct.mjs';
 import {servePlayable} from './bloodshot/detail-route.mjs';
 import { serveBloodshot } from './bloodshot/route.mjs';
 import { checkFilmTime, editorialQuestion, filmComparisonTime, timelineKey } from './film-feedback.mjs';
@@ -571,7 +571,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'rooms/story-path.mjs','rooms/story-stage.mjs','rooms/tide-action.mjs','rooms/tide-time.mjs','rooms/tide-vessel.mjs','rooms/visit-input.mjs','rooms/visit-plan.mjs',
   'screenplay/sequence-client.mjs','screenplay/sequence-plan.mjs',
   'bloodshot/word-lock.mjs','bloodshot/detail-team.mjs','bloodshot/detail-desk.mjs','bloodshot/detail-editor.mjs','bloodshot/detail-path.mjs','bloodshot/detail-export.mjs','bloodshot/detail-player.mjs','bloodshot/follow-window.mjs',
-  'bloodshot/inspect-client.mjs','bloodshot/observation.mjs',
+  'bloodshot/inspect-client.mjs','bloodshot/observation.mjs','bloodshot/clip-start.mjs',
   'bloodshot/study.mjs','bloodshot/monitor.mjs','bloodshot/compare.mjs','bloodshot/watch.mjs',
   'joins/client.mjs','joins/timing.mjs','joins/screening.mjs','joins/crew-client.mjs',
   'screenplay/client.mjs','screenplay/format.mjs','screenplay/selection-client.mjs','screenplay/rewrite.mjs','screenplay/review-client.mjs',
@@ -660,7 +660,7 @@ const cameraMoveRoute = new RegExp(`^/studio/projects/(${uuid})/content/moves(?:
 const shotReferenceRoute = new RegExp(`^/studio/projects/(${uuid})/content/references(?:/(${uuid})(?:/(review|withdraw|download))?)?$`);
 const coverTrialRoute = new RegExp(`^/studio/projects/(${uuid})/content/covers(?:/(${uuid})(?:/(feedback)(?:/(${uuid}))?)?)?$`);
 const frameNoteRoute = new RegExp(`^/studio/projects/(${uuid})/content/frame-notes(?:/(${uuid})(?:/(${uuid}|still))?)?$`);
-const playableDetailRoute=new RegExp(`^/studio/projects/(${uuid})/content/details(?:/(${uuid})(?:/(edit|crew))?)?$`);
+const playableDetailRoute=new RegExp(`^/studio/projects/(${uuid})/content/details(?:/(new|${uuid})(?:/(edit|crew))?)?$`);
 const editRecordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/recordings(?:/(?:(words)|(${uuid})(?:/(render|listen|channels|package|bloodshot|cut|candidates|decide))?))?$`);
 const lightTableRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames/animate(?:/(?:(save)|(${uuid})(?:/(source|print|pin|cut|sprite|brief))?))?$`);
 const frameSheetRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames(?:/(?:(sample|inspect|example[.]png)|(${uuid})(?:/(build|review|download|cut))?))?$`);
@@ -1285,7 +1285,7 @@ function canConveneDesktopStartup(runner, scope) {
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot, blenderSequence,
   githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, controlRequest, deliveryRequest, issueRequest, polyHaven = createPolyHaven(), placeSearch = createPlaceSearch(),
-  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor, bloodshotPreview, sheetWorker, filmPrinter, trailerPrinter, photoWorker, reconstructionWorker, tour = false,
+  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor, bloodshotPreview, playableClip, sheetWorker, filmPrinter, trailerPrinter, photoWorker, reconstructionWorker, tour = false,
   layoutExporter = libraryFiles && createLayoutExporter({libraryFiles}),
   performanceExporter,landscapeExporter,
   streetExporter = libraryFiles && createStreetExporter({libraryFiles}) }) {
@@ -2721,7 +2721,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const playableMatch=path.match(playableDetailRoute);
         if(playableMatch){
           back='/studio/projects/'+playableMatch[1]+'/content/details';
-          return await servePlayable(playableMatch,{store,runner,libraryFiles,request,response,query:url.searchParams,formData,page,
+          return await servePlayable(playableMatch,{store,runner,libraryFiles,bloodshotPreview,playableClip,request,response,query:url.searchParams,formData,page,
             reply:canvasReply,render:playableDetailPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
@@ -10301,7 +10301,7 @@ export async function startStudio({ tour = false, tourBlender, tourRenderBrowser
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles, tour, photoWorker:createPhotoWorker(),
     reconstructionWorker:createReconstructionWorker(),
     trailerPrinter: ffmpeg && createTrailerPrinter({ libraryFiles, scratchRoot: join(directory, 'render-work') }),
-    bloodshotPreview:ffmpeg&&createBloodshotPreview({executable:process.env.GAMEBRAIN_BLOODSHOT,
+    ...ffmpeg&&motionTools({executable:process.env.GAMEBRAIN_BLOODSHOT,
       distro:process.env.GAMEBRAIN_BLOODSHOT_WSL,user:process.env.GAMEBRAIN_BLOODSHOT_WSL_USER,
       libraryFiles,scratchRoot:join(directory,'render-work')}),
     recordingEditor:createRecordingEditor({libraryFiles,encode:!!ffmpeg,speech:localSpeechModel(),labelPrinter:filmPrinter.labels,scratchRoot:join(directory,'render-work')}),

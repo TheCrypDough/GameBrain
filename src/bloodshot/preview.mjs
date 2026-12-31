@@ -45,6 +45,7 @@ function environment(dir){
   return env;
 }
 
+export {execute as runPreviewCommand};
 function execute(host,cwd,args,signal,limit){
   signal.throwIfAborted();
   return new Promise((resolve,reject)=>{

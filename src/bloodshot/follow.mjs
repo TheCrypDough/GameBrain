@@ -32,9 +32,13 @@ export async function followDetail({command,project,range,handle,receipt}){
   const result=await command(['track','--input','review.mp4','--from','0','--to',String(frames),
     '--reference',String(mark-first),'--roi',roi.join(','),'--model','translation']);
   const points=followPoints(result,range,project.size);
+  return readMotion(range,project.size,points,handle,receipt);
+}
+
+export async function readMotion({first,mark,frames,fps,roi},[width,height],points,handle,receipt){
   const bytes=await handle.readFile();
   valid(receipt.bytes===bytes.length);
-  const [width,height]=project.size;
+
   const track={first,mark,frames,fps,width,height,roi,points,
     digest:createHash('sha256').update(bytes).digest('hex')};
   return {...track,proof:createHash('sha256').update(JSON.stringify(track)).digest('hex'),movie:bytes.toString('base64')};

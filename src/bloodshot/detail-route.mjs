@@ -1,10 +1,24 @@
 import {StudioError} from '../studio-fields.mjs';
 import {teamReplies,writingRoom,writingTeam} from './detail-team-page.mjs';
 import {detailPanel} from './detail-panel.mjs';
+import {clipStart} from './clip-page.mjs';
 
-export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,request,response,query,check,formData,reply,render,page}){
+export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,bloodshotPreview,playableClip,request,response,query,check,formData,reply,render,page}){
   const project=store.project(p),details=store.library.playable;
   response.setHeader('Cache-Control','private, no-store');
+  if(id==='new'){
+    if(edit||query.size||!libraryFiles||!playableClip)throw new StudioError('Open Playable details with local FFmpeg enabled.',409);
+    if(request.method==='GET'){
+      response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+        "; script-src 'self'; connect-src 'self'; media-src 'self' blob:");
+      return page(response,render({project,start:store.library.videoSources(p),tracking:!!bloodshotPreview}));
+    }
+    if(request.method!=='POST')throw new StudioError('Open a pinned clip first.',405);
+    const fields=await formData(request,32*1024,['source','frame','rate','length','area','sound','method'],['keep']);
+    const result=await playableClip({store,p,response,fields,check});
+    if(result&&!response.destroyed){check();return reply(response,result);}
+    return;
+  }
   const token=query.get('discussion');
   if(query.size&&(query.size!==1||!id||request.method!=='GET'||edit==='edit'||!token))
     throw new StudioError('Open a saved playable detail.');
@@ -19,7 +33,7 @@ export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,requ
       "; script-src 'self'; connect-src 'self'; media-src blob:");
     if(token)details.discussion(p,id,token);
     const room=active?.pinned?writingRoom(store,runner,p,id,token):null;
-    return page(response,render({project,active,list,room,cuts:id?store.sceneSets.cuts(p,id):[]}));
+    return page(response,render({project,active,list,room,canStart:!!(libraryFiles&&playableClip),cuts:id?store.sceneSets.cuts(p,id):[]}));
   }
   if(!edit||!['GET','POST'].includes(request.method))throw new StudioError('Open the saved detail to edit it.',405);
   if(!libraryFiles)throw new StudioError('Open the Studio host with its Library.',409);
@@ -43,11 +57,12 @@ export async function servePlayable([,p,id,edit],{store,runner,libraryFiles,requ
   return reply(response,{...track,title:row.title,copy:row.copy,path,movie:Buffer.concat(chunks).toString('base64')});
 }
 
-export function playablePage({project,active,list,room,cuts},e){
+export function playablePage({project,active,list,room,cuts,start,tracking,canStart},e){
   const content='/studio/projects/'+e(project.id)+'/content',base=content+'/details';
+  if(start)return clipStart(content,start,tracking,e);
   function title(row){
     const inherited=row.from_version?' · from v'+row.from_version:'';
-    const kind=row.origin.kind==='recording'?'Recording':'Film cut';
+    const kind=row.origin.kind==='library'?'Pinned video':row.origin.kind==='recording'?'Recording':'Film cut';
     return `<span>v${row.version}${inherited} · ${kind} · ${e(row.saved.slice(0,10))}</span>`;
   }
   function entry(row){
@@ -63,7 +78,9 @@ export function playablePage({project,active,list,room,cuts},e){
   if(!active)return `<article class="dt-desk">
     <a class="back" href="${content}">← Content Studio</a>
     <h1>Playable details</h1><p>Let the audience spot a moving clue or miss it. Each scene keeps the clip and every version of the choice.</p>
-    <details${list.length?'':' open'}><summary>Make a scene from footage</summary>
+    ${canStart?`<p><a class="action" data-start-detail href="${base}/new">Start with a pinned video</a></p>`:
+      '<p>Enable local FFmpeg on the Studio host to start with a pinned video.</p>'}
+    <details${list.length||canStart?'':' open'}><summary>Make a scene from footage</summary>
       <p>Open a <a href="${content}">film cut</a> or a <a href="${content}/recordings">rendered recording</a> in Bloodshot. Mark a frame, choose <b>Ask about this frame</b>, then <b>Inspect picture and sound</b>.</p>
       <p>Choose <b>Follow a detail</b>, tap a subject and track it. Check the path, write the two outcomes and save in Studio. New tracks need local Bloodshot previews on the host.</p></details>
     ${list.length?rows:'<p>No scenes saved here yet.</p>'}</article>`;

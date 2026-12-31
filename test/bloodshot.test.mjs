@@ -200,6 +200,8 @@ test('inspect a source and export the matching clock and chosen tracks on a phon
     await page.locator('[data-study-options]').selectOption('sound-effects-designer');
     await page.locator('[data-study-position]').filter({hasText:'frame 121'}).waitFor();
     await ui('frame').evaluate(el=>{el.value=127;el.dispatchEvent(new Event('input'));});
+    // A delayed open notification must not quietly sample a different frame.
+    await page.locator('[data-study-picker]').dispatchEvent('toggle');
     assert.match(await study.getAttribute('href'),/#bloodshot-c-24-3-120-155-121-49$/);
     await page.locator('[data-study-take]').tap();
     const url=await study.getAttribute('href');

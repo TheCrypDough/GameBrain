@@ -37,7 +37,7 @@ export function detailPanel(saved=false){
         <span data-dt-here></span>
       </div>
       <input type="range" data-dt-frame aria-label="Frame to adjust" min="0" step="1">
-      <p>Gold marks a match, blue marks your corrections. Gaps stay empty. Pause and tap the picture or move the two sliders to correct one frame.</p>
+      <p>Gold shows the starting path. Blue shows your corrections. Gaps stay empty. Pause and tap the picture or move the two sliders to correct one frame.</p>
       <div class="dt-xy">
         <label>Across<input data-dt-x type="range" min="0" step="1"></label>
         <label>Down<input data-dt-y type="range" min="0" step="1"></label>
@@ -65,7 +65,7 @@ export function detailPanel(saved=false){
       </div>
       <small data-dt-hint>${saved?'Your earlier versions will stay available.':'Studio checks the render again and pins a private clip to your project. Nothing is published.'}</small>
       <p data-dt-notice role="status"></p>
-      <p data-dt-saved hidden><a data-dt-link></a></p>
+      <p data-dt-saved hidden><a data-dt-link></a> · <a data-dt-film>Film both endings</a></p>
       <div data-dt-test hidden>${playerBody}</div>
       <details><summary>Take the motion into another editor</summary>
         <p>Keep the rendered excerpt and the matching JSON together. The first project frame and frame rate align the path. Centers are pixels from the upper left. Missing positions are null.</p>

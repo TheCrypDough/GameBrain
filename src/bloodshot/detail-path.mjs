@@ -86,7 +86,7 @@ export function adjustTrack(get,track,source,changed){
   function draw(){
     const points=path.points(),p=points[frame];
     plot(overlay.getContext('2d'),points,frame);
-    const state=!p?'Gap':p.source==='pin'?'Pinned':p.source==='bridge'?'Between pins':'Match '+Math.round(p.confidence*100)+'%';
+    const state=!p?'Gap':p.fixed?'Held here':p.source==='pin'?'Pinned':p.source==='bridge'?'Between pins':'Match '+Math.round(p.confidence*100)+'%';
     const caption='f'+(first+frame)+' · '+state;
     get('here').textContent=caption;
     transport.value=String(frame);

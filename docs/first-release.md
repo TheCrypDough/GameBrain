@@ -2495,6 +2495,17 @@ The gold line on the waveform marks the selected frame. A white tick can indicat
 
 The optional **Include this timing observation** checkbox carries only the candidate picture frame and the rounded time difference in the question link. The recipient sees the words before preparing the question. The stills, waveform and sound remain local. An inspection records no project or release decision.
 
+##### Start with a pinned video
+
+Open **Content Studio → Playable details → Start with a pinned video**. Choose an MP4 or WebM pinned to this project in the Library. A finished cut is optional. Enable local FFmpeg on the Studio host for this step.
+
+Play or scrub to the moment, then tap the picture. On a keyboard, tab to the picture and use the arrows to move the ring. Choose one to six seconds at 24 or 30 fps. Studio centers the excerpt around that moment where possible. Shorter takes use the available picture. Sound starts off. **Keep clip audio if present** includes the first audio track.
+
+- For a door handle or another stationary clue, choose **Hold here**. You can move it by hand between any two frames afterward.
+- For a moving subject, choose **Follow with Bloodshot** when the host offers it. Pick a patch with clear edges and keep the excerpt within one shot. The tracker cannot see where a cut inside your source belongs.
+
+Studio checks the pinned version on the host, then prepares a private MP4 with square pixels and a long edge up to 1,280 pixels. Use one picture stream, at most 2 GiB of source media and a result under 24 MiB. The frame numbers refer to the chosen rate. A long sound tail can make the actual picture shorter than the estimate. Check the path and both outcomes before saving. **Film both endings** opens the editor for that saved version.
+
 ##### Follow a detail and make the shot playable
 
 Inspect a frame where the object is easy to see. In **Follow a detail**, tap a textured patch on the marked picture or focus it and use the arrow keys. Choose the size of the search area and **Track this detail**. The Linux renderer can run directly or through the Windows bridge. It uses a translation track over the selected mix and picture, including the presenter if visible. The range stays inside one picture edit and one presenter layout, up to six seconds or 180 frames. A result needs at least two frames and a movie up to 24 MiB.
