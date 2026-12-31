@@ -3587,7 +3587,7 @@ async function exercise(t,{makeSource,prepare,key='characters',ordered=false,liv
   const plan={key,lead,goal,test,...(timing&&{timing}),brief:brief??'A station clerk promised to hold a parcel until midnight. A stranger wants it.',
     jobs:structuredClone(jobs.slice(0,limit))};
   if(replace)plan.jobs[0][1]='Propose an alternate cost for this promise.';
-  const original=makeSource?makeSource(s,p):s.workflows.save(p,{plan,request:randomUUID(),parent:null});
+  const original=makeSource?await makeSource(s,p):s.workflows.save(p,{plan,request:randomUUID(),parent:null});
   const linked=passes?s.workflows.save(p,{plan:{key:'sequence',passes},request:randomUUID(),parent:original.id}):original;
   const saved=locks?s.workflows.save(p,{plan:{key:'decisions',values:locks},request:randomUUID(),parent:linked.id}):linked;
   const subject='workflow.'+saved.id;
@@ -9035,3 +9035,47 @@ test('a connected title team returns one look without receiving private lines or
   }
   assert.doesNotMatch(JSON.stringify(report),/Private evidence|Private title|Hidden context/u);
 });
+
+test('the connected camera crew proposes one private comparison using five specialists and eleven handoffs',{timeout:540000},async t=>{
+  const {matchPlan,matchReport}=await import('../src/rooms/camera-review.mjs');
+  const {cameraBrief,cameraOptions}=await import('../src/rooms/camera-inspection.mjs');
+  const live=!!process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
+  const plan=matchPlan();
+  const brief=cameraBrief('Return to play',{rms:3.4,check:91,misses:[1,3,2,4,5,3,1,91],usable:false},[1080,608],false,true,true,'Distracting colors');
+  assert.ok(brief.length<=420);
+  assert.equal(plan.passes.length,11);
+  assert.match(brief,/Blocked by mismatch/);
+  const {s,p,saved,mission}=await exercise(t,{live,key:plan.key,ordered:true,brief,limit:5,
+    makeSource:(s,p)=>s.workflows.save(p,{plan:{...plan,brief},request:randomUUID(),parent:null})});
+  const details=s.workflows.details(p,saved.id);
+  const report=matchReport(details);
+  assert.ok(['Last pair','Largest miss'].includes(report.view.detail));
+  assert.equal(report.view.color,'Black and white');
+  assert.equal(report.mission,mission);
+  assert.deepEqual(report.notes.map(n=>n.role),plan.jobs.map(([id])=>id));
+  assert.ok(report.notes.every(n=>n.notes.length===5&&n.notes.every(([label,value])=>label&&value)));
+  for(const [name,options] of Object.entries(cameraOptions))assert.ok(options.includes(report.view[name]),name);
+  const [row]=details.threads;
+  assert.equal(row.tasks.length,6);
+  assert.equal(row.tasks.flatMap(t=>t.sources??[]).length,11);
+  const partial={...row,tasks:row.tasks.slice(0,-1)};
+  const unlinked={...row,tasks:row.tasks.map((task,i)=>i===4?{...task,sources:[]}:task)};
+  for(const threads of [[partial,unlinked],[{...row,state:'running'}],[{...row,connected:null}]]){
+    assert.deepEqual(matchReport({...details,threads}),{ready:false});
+  }
+  assert.throws(()=>matchReport({...details,entry:{plan:workflows.get('platefit')}}),/original team/);
+  assert.doesNotMatch(JSON.stringify(report),/Private evidence|Private title|Hidden context/u);
+});
+
+test('the connected camera crew returns to an unchanged room after a private comparison',
+  {timeout:540000,skip:!process.env.GAMEBRAIN_TEST_CHROMIUM||!(process.env.GAMEBRAIN_TEST_BLOODSHOT_HOST||process.env.GAMEBRAIN_TEST_BLOODSHOT)},async t=>{
+    const {cameraAssignment}=await import('./fixtures/camera-crew.mjs');
+    const {matchReport}=await import('../src/rooms/camera-review.mjs');
+    let trial;
+    const {s,p,saved}=await exercise(t,{key:'platefit',ordered:true,limit:5,live:!!process.env.GAMEBRAIN_TEST_IDEA_OPENBOT,
+      async makeSource(s,p){
+        trial=await cameraAssignment(t,s,p);
+        return {id:trial.id};
+      }});
+    await trial.review(matchReport(s.workflows.details(p,saved.id)));
+  });

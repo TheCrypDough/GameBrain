@@ -2,6 +2,7 @@ import {preciseShape} from './precise.mjs';
 import {meetingJobs,tableJobs} from './meeting-roles.mjs';
 import {lessonJob} from './teaching.mjs';
 import {roleSkill} from '../role-skills.mjs';
+import {matchShape} from '../bloodshot/camera-checks.mjs';
 import {letterShape} from '../bloodshot/lettering-jobs.mjs';
 import {practiceShape} from '../bloodshot/print-checks.mjs';
 import {trialShape} from '../encounter/qa-roles.mjs';
@@ -30,6 +31,7 @@ export function expectedShape(key,id,job){
   // Earlier untouched assignments keep their original editor formats.
   const stock=workflows.get(key)?.jobs.find(([role])=>role===id)?.[1];
   if(key==='takeover'&&encounterJobs.some(([role,task])=>id===role&&task===job))return workShape(key,id,true);
+  if(key==='platefit'&&matchShape(id,job))return matchShape(id,job);
   if(key==='titlemove'&&letterShape(id,job))return letterShape(id,job);
   if(key==='teach'&&practiceShape(id,job))return practiceShape(id,job);
   if(key==='debug'&&trialShape(id,job))return trialShape(id,job);

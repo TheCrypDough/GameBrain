@@ -1,3 +1,4 @@
+import {cameraTeamPanel,inspectionTools} from './camera-review.mjs';
 import { furniture } from './plan.mjs';
 
 const buttons=(key,labels)=>Object.entries(labels).map(([value,title])=>
@@ -153,7 +154,12 @@ function matchDialog(){
         </div>
         <div data-camera-review hidden>
           <div class="rm-pair-result"><canvas data-camera-wipe aria-label="Reference photo on the left, set from the new camera on the right"></canvas></div>
-          <label class="rm-pair-slide" data-camera-slide-box><span>Photo</span><input type="range" data-camera-slide aria-label="Photo coverage" min="0" max="100" value="50"><span>Set</span></label>
+          <label class="rm-pair-slide" data-camera-slide-box><span>Set</span><input type="range" data-camera-slide aria-label="Photo coverage" min="0" max="100" value="50"><span>Photo</span></label>
+          <div class="rm-row" data-camera-viewbar hidden>
+            <p data-camera-observation aria-live="polite" hidden></p>
+            <button type="button" data-camera-mine hidden>My view</button>
+          </div>
+          ${inspectionTools()}
           <div class="rm-pair-numbers"><div><small>Lens</small><strong data-camera-angle></strong></div>
             <div><small>Fit error</small><strong data-camera-error></strong></div>
             <div><small>Last pair</small><strong data-camera-check></strong></div>
@@ -168,6 +174,7 @@ function matchDialog(){
             <button type="button" class="rm-main" data-camera-film>Use in Film</button>
           </div>
           <p data-camera-instruction></p>
+          ${cameraTeamPanel()}
         </div>
         <p class="rm-camera-private">The picture stays in this browser. Find camera sends point coordinates and lens settings to your Studio host. Save the plan to keep a film mark.</p>
       </div>
