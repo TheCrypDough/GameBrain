@@ -14,9 +14,9 @@ export function surfaceMovie(get){
     bar.hidden=true;
     close.textContent='Back to print';
   }
-  function reset(){
+  function reset(clear=false){
     stop();
-    choice.reset();
+    choice.reset(clear);
     if(dialog.open)dialog.close();
     result.pause();result.removeAttribute('src');result.load();
     link.removeAttribute('href');
@@ -81,8 +81,8 @@ export function surfaceMovie(get){
       fail('This browser could not start the local renderer.');
     }
   }
-  close.onclick=reset;
+  close.onclick=()=>reset();
   dialog.oncancel=e=>{e.preventDefault();reset();};
-  window.addEventListener('pagehide',reset);
+  window.addEventListener('pagehide',()=>reset(true));
   return {exportMovie,reset};
 }

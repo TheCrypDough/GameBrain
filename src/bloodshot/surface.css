@@ -11,7 +11,33 @@
 .su .su-film [data-su-writing] label{display:block;margin:0 0 1rem;font-size:.95rem}
 .su .su-film [data-su-writing] :is(input,textarea){width:100%;min-width:0;font-size:1rem;line-height:1.45;margin:.25rem 0 0;display:block}
 .su .su-film [data-su-writing] small{display:block;margin-top:.8rem;line-height:1.55;color:#caccc5}
-.su .su-film [data-su-hint]:empty{display:none}
+.su .su-film [data-su-hint]:empty,.su .su-film [data-su-error]:empty{display:none}
+.su .su-film [data-su-writing] .su-guide{margin:.3rem 0 .8rem;color:#cfddd6;line-height:1.4}
+.su .su-film [data-su-writing] h2{margin-bottom:.35rem}
+.su .su-film [data-su-writing] button{min-height:44px}
+.su .su-film .su-pair{display:grid;gap:.85rem;margin-bottom:1rem}
+.su .su-film .su-outcome{min-width:0;border-top:2px solid #e7b978;padding-top:.6rem}
+.su .su-film .su-outcome+.su-outcome{border-color:#8ecbbf}
+.su .su-film .su-outcome button{min-width:0;font-size:.94rem;padding:.45rem .6rem}
+.su .su-film .su-outcome [data-su-found-remove],.su .su-film .su-outcome [data-su-missed-remove]{order:1}
+.su .su-film .su-outcome span{order:2}
+@media(min-width:690px){
+  .su .su-film .su-pair{grid-template-columns:1fr 1fr;gap:1.25rem}
+  .su .su-film .su-outcome textarea{min-height:5.8rem}
+}
+.su .su-film .su-outcome label{margin:0}
+.su .su-film .su-outcome span{font-size:.88rem;color:#c3d4ca;font-variant-numeric:tabular-nums}
+.su .su-film .su-outcome .su-tools{margin-top:.35rem;gap:.32rem .65rem}
+.su .su-film [data-su-picker] video{display:block;margin:.7rem auto;background:#070909;width:100%;height:auto;max-height:32svh;object-fit:contain}
+.su .su-film [data-su-picker] fieldset{min-width:0;margin:0;border:0;padding:0}
+.su .su-film [data-su-picker] legend{font-size:1rem;color:#a8dfcd;padding:0}
+.su .su-film [data-su-picker] label{display:block;font-size:.96rem;margin:.7rem 0}
+.su .su-film [data-su-picker] :is(input,select){display:block;width:100%;max-width:100%;margin-top:.25rem;font:inherit}
+.su .su-film [data-su-picker] button{min-height:44px}
+.su .su-film .su-points{display:grid;gap:.6rem;grid-template-columns:repeat(2,minmax(0,1fr))}
+.su .su-film [data-su-cancel]{margin-top:.7rem}
+.su .su-film [data-su-caption]{overflow-wrap:anywhere}
+.su .su-film [data-su-at]{color:#c3d4ca;line-height:1.5;font-variant-numeric:tabular-nums}
 .su .su-film [data-su-playable] video{max-height:45svh;max-width:100%;width:auto}
 .su .su-film [data-su-revise]{margin:.7rem 0 0}
 .su .su-film [data-su-writing] a.action{display:inline-block;text-decoration:none;margin-bottom:.3rem}

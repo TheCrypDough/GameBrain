@@ -5,6 +5,8 @@ export function playPrint(root,data,url){
   const movie=get('movie'),play=get('start'),act=get('act'),pass=get('pass');
   const scrub=get('time'),notice=get('notice'),state=get('outcome');
   const {copy,hits,fps,width,height}=data;
+  const tail=get('ending'),skip=get('skip'),tip=get('tip');
+  const hint=tip.textContent;
   const last=hits.length-1;
   let finished=false,stopped=false,frame=0,step,run=0;
   const clock=t=>Math.min(last,Math.max(0,Math.floor((t+.000001)*fps)));
@@ -37,6 +39,35 @@ export function playPrint(root,data,url){
     movie.pause();
     play.textContent=finished?'Play again':'Play';
   }
+  function closeShot(){
+    tail.onended=tail.onplay=tail.onerror=null;
+    if(!tail.hidden){
+      tail.pause();
+      tail.removeAttribute('src');
+      tail.load();
+    }
+    tail.hidden=skip.hidden=true;
+    movie.hidden=false;
+  }
+  function finishShot(reason){
+    closeShot();
+    tip.textContent=reason;
+    play.focus({preventScroll:true});
+  }
+  function ending(shot){
+    const id=run;
+    tail.onended=()=>{skip.hidden=true;tip.textContent='Play again to try the other choice.';};
+    tail.onplay=()=>{skip.hidden=false;tip.textContent='';};
+    tail.onerror=()=>finishShot('This ending could not play. The choice still counts.');
+    tail.muted=movie.muted;
+    tail.src=shot.url??'data:video/mp4;base64,'+shot.movie;
+    tail.hidden=skip.hidden=false;
+    movie.hidden=true;
+    tail.play().catch(()=>{
+      if(id===run&&!tail.hidden)tip.textContent='Press Play on the video to watch this ending.';
+    });
+  }
+  skip.onclick=()=>finishShot('Ending skipped. Your choice still counts.');
   function choose(found){
     if(stopped||finished||found&&(act.disabled||movie.seeking||!hits[frame]))return;
     finished=true;
@@ -44,9 +75,17 @@ export function playPrint(root,data,url){
     act.hidden=pass.hidden=scrub.disabled=true;
     state.textContent=found?'Answered':'Passed by';
     notice.textContent=found?copy.found:copy.missed;
+    get('rail').hidden=get('sound').hidden=true;
+    tip.textContent='Play again to try the other choice.';
+    const shot=data.endings?.[found?'found':'missed'];
+    if(shot)ending(shot);
     play.focus({preventScroll:true});
   }
   function begin(){
+    closeShot();
+    tip.textContent=hint;
+    get('rail').hidden=false;
+    get('sound').hidden=!data.sound;
     finished=false;
     act.hidden=pass.hidden=scrub.disabled=false;
     notice.textContent=copy.prompt;
@@ -114,6 +153,9 @@ export function playPrint(root,data,url){
   movie.src=url;
   return ()=>{
     stopped=true;
+    closeShot();
+    skip.onclick=null;
+    tip.textContent=hint;
     halt();
     for(const name of ['click','loadeddata','seeking','seeked','ended','pause','error'])movie['on'+name]=null;
     play.onclick=act.onclick=pass.onclick=scrub.oninput=get('sound').onclick=null;
@@ -125,11 +167,12 @@ export function playPrint(root,data,url){
 export const printBody=`<section class="dot-player print-player" aria-label="Playable print">
   <div class="dot-stage">
     <video data-press-movie playsinline preload="auto" aria-label="Movie with a selectable print"></video>
+    <video data-press-ending playsinline controls hidden aria-label="Ending"></video>
   </div>
   <div class="dot-words" aria-live="polite">
     <span data-press-outcome></span><p data-press-notice></p>
   </div>
-  <div class="dot-time">
+  <div class="dot-time" data-press-rail>
     <input type="range" min="0" value="0" step="1" data-press-time aria-label="Choose a frame">
     <small data-press-count></small>
   </div>
@@ -138,12 +181,15 @@ export const printBody=`<section class="dot-player print-player" aria-label="Pla
     <button type="button" data-press-act></button>
     <button type="button" data-press-pass>Let it pass</button>
     <button type="button" data-press-sound>Mute</button>
+    <button type="button" data-press-skip hidden>Skip ending</button>
   </div>
-  <small>Tap the print or use the action button while it’s visible. Pause or drag the timeline for more time.</small>
+  <small data-press-tip>Tap the print or use the action button while it’s visible. Pause or drag the timeline for more time.</small>
 </section>`;
 
 export const printStyle=`
 .print-player .dot-stage [data-press-movie]{pointer-events:auto;cursor:crosshair;touch-action:manipulation}
+.print-player .dot-stage [data-press-ending]{pointer-events:auto}
+.print-player [data-press-tip]:empty{display:none}
 .print-player .dot-actions button{overflow-wrap:anywhere;min-width:44px;max-width:100%}
 .print-player [data-press-act]{background:var(--lamp);border-color:transparent;color:#17130c}
 .print-player [data-press-act]:disabled{cursor:default}

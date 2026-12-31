@@ -1,3 +1,4 @@
+import {shotEndings} from './surface-endings.mjs';
 import {playPrint} from './surface-player.mjs';
 import {portableScene} from './detail-export.mjs';
 
@@ -6,6 +7,7 @@ export function printChoice(get){
   const body=get('playable'),hint=get('hint'),dialog=get('film');
   const inputs=['prompt','action','found','missed'].map(get);
   let scene,reader,rehearsal,file,url,finished;
+  const endings=shotEndings(get,go,()=>scene.fps,stop);
   function stop(){
     reader?.abort();
     reader=null;
@@ -18,12 +20,12 @@ export function printChoice(get){
   }
   function go(view,focus){
     stop();
-    for(const panel of [review,edit,test])panel.hidden=panel!==view;
+    for(const panel of [review,edit,test,get('picker')])panel.hidden=panel!==view;
     dialog.scrollTop=0;
     hint.textContent='';
     focus?.focus({preventScroll:true});
   }
-  function read(){
+  function read(offline=false){
     for(const field of inputs){
       if(!field.value.trim()){
         hint.textContent='Give the player a question, an action and two outcomes.';
@@ -35,7 +37,7 @@ export function printChoice(get){
       hint.textContent='Give each decision a different outcome.';
       get('missed').focus();return;
     }
-    return {...scene,copy:{prompt,action,found,missed}};
+    return {...scene,copy:{prompt,action,found,missed},...endings.content(offline)};
   }
   get('choice').onclick=()=>{
     get('result').pause();
@@ -50,7 +52,7 @@ export function printChoice(get){
     rehearsal=playPrint(body,data,url);
   };
   get('save').onclick=()=>{
-    const data=read();
+    const data=read(true);
     if(!data)return;
     stop();
     hint.textContent='Preparing the offline movie on this device…';
@@ -84,7 +86,8 @@ export function printChoice(get){
       scene=shot;file=source;url=href;
       get('choice').hidden=!shot.hits.some(Boolean);
     },
-    reset(){
+    reset(clear){
+      endings.stop(clear);
       go(review);
       get('choice').hidden=true;
       scene=file=url=null;

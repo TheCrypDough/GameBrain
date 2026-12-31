@@ -2673,9 +2673,13 @@ Choose **Make printed MP4** for a finished shot. Preview it and select **Downloa
 
 To let a player act on the print, choose **Make the print playable** in the finished shot. Write a question, an action label and two different outcomes. **Try both choices** lets you tap the moving design or use its button. Transparent holes and missing frames give no target. A pixel needs at least 4% effective opacity. Letting the film end and choosing **Let it pass** lead to the same outcome.
 
-Choose **Prepare offline movie → Download playable HTML**. The file includes the printed MP4, any retained sound, touch areas and your words. It omits the clean excerpt, source PNG, filenames and project paths. Check the wording and media before sharing. To edit the words again, return to the question before leaving this shot.
+Under either answer, **Add shot** opens the project’s pinned videos. Play to a moment and choose **Start here** or **End here**, or enter the first and last frames. Both count. Each ending can use two frames through six seconds at the printed shot’s frame rate. Sound starts off for each selection. **Preview ending** prepares only that range on the Studio host. **Use this ending** attaches it. Canceling a replacement keeps the prior ending. Use **Remove** to go back to words only.
 
-This render runs on your device and needs WebCodecs with H.264 encoding on localhost or HTTPS. The output limit is 64 MiB. You can cancel the render and adjust the same print.
+In **Try both choices**, act and watch the first clip. Replay and let the shot finish. Each outcome takes effect before the cut, so **Skip ending** keeps the result. The words stay visible if a browser blocks playback. Endings stay with the current print while you adjust it. Leaving the page or choosing another area clears them.
+
+Choose **Prepare offline movie → Download playable HTML**. The file includes the printed MP4, attached endings, any retained sound, touch areas and your words. It omits the clean excerpt, source PNG, filenames and project paths. Check the wording and media before sharing. To edit the words again, return to the question before leaving this shot.
+
+This render runs on your device and needs WebCodecs with H.264 encoding on localhost or HTTPS. The printed MP4 limit is 64 MiB. Each extra shot must be under 24 MiB. You can cancel the render and adjust the same print.
 
 **Save frame PNG** captures the current picture without the grid. Under **Take the track to Bloodshot**, keep the clean MP4 excerpt together with its [surface JSON](https://github.com/anomalyco/bloodshot/blob/v0.1.1/docs/cloth.md). The track starts at excerpt frame zero. Neither file includes your artwork.
 
