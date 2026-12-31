@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {offlineStyle} from './detail-player.mjs';
+import {drillPanel} from './print-review.mjs';
 import {printProgram,printStyle,printBody} from './surface-player.mjs';
 
 const hash=text=>createHash('sha256').update(text.replaceAll('\r\n','\n')).digest('base64');
@@ -35,6 +36,7 @@ function actionTiming(){
     <div class="su-tools">
       <button type="button" class="quiet" data-su-longest>Use longest stretch</button>
       <button type="button" class="quiet" data-su-entire>Entire shot</button>
+      <button type="button" class="quiet" data-su-undo-time hidden>Undo crew timing</button>
     </div>
     <small>Mint bars let players act. Gold bars show the print for viewing only. A gap has no target. The picture and sound stay the same.</small>
   </details>`;
@@ -219,6 +221,7 @@ export function surfacePanel(reopen=false){
         <p role="status" data-su-hint></p>
         <a class="action" data-su-ready hidden>Download playable HTML</a>
         <small>Download before leaving. The file includes your words, touch areas, printed movie, attached endings and any sound you kept. Check rights before sharing.</small>
+        ${drillPanel()}
         <details data-su-browser>
           <summary>Use the choice in a game</summary>
           <p>Try a short crossing. Answer to open the bridge or pass to follow the river. After the scene, move the traveler with arrows or touch.</p>
@@ -247,8 +250,12 @@ export function surfacePanel(reopen=false){
       </section>
       ${shotPicker()}
       <section data-su-test tabindex="-1" aria-label="Rehearse your choice" hidden>
+        <p data-su-trial-note hidden></p>
         <div data-su-playable data-code="${hash(printProgram())}" data-style="${hash(offlineStyle+printStyle)}">${printBody}</div>
-        <button type="button" data-su-revise class="quiet">Edit the choice</button>
+        <div class="su-tools">
+          <button type="button" class="action" data-su-apply-trial hidden>Keep this timing</button>
+          <button type="button" data-su-revise class="quiet">Edit the choice</button>
+        </div>
       </section>
       <section data-su-game hidden>
         <div data-su-game-play></div>

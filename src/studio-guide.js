@@ -612,6 +612,7 @@
       ['Make both decisions matter', 'Write what changes when someone answers, then what changes if they wait. Make each line work even if the ending is skipped.', '[data-su-found]'],
       ['Show the consequence', 'Each outcome can have its own shot. Add one or leave it as text. Check that the picture agrees with the words.', '[data-su-found-add]'],
       ['Rehearse both paths', 'Try answering first. Play again and let the moment pass. Check that the prompt makes sense on a small screen.', '[data-su-try]'],
+      ['Check playability', 'Compare your attempts and inspect the frame with the least ink. You can save the counts for your QA team. Review and start the assignment in Workspace, then return here for advice.', '[data-su-drill] summary'],
       ['Try a game', 'Use the choice in a game opens a playable example. Prepare game HTML makes one file to play. Prepare game ZIP gives you the player for your own browser game.', '[data-su-browser] summary'],
       ['Take the scene to a game engine', 'Choose an engine, then Prepare engine ZIP. Your Studio host converts only the finished footage. Download and extract the folder. Open README.md to try the scene in your engine.', '[data-su-native]'],
       ['Save the playable movie', 'Prepare offline movie, then download the HTML. It includes the printed picture, words and any chosen endings and sound. Check rights before sharing.', '[data-su-save]'],

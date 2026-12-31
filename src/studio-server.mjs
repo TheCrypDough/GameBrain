@@ -591,6 +591,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'bloodshot/foreground.mjs','bloodshot/foreground-editor.mjs',
   'bloodshot/surface-editor.mjs','bloodshot/surface-ink.mjs','bloodshot/artwork.mjs',
   'bloodshot/surface-movie.mjs','bloodshot/print-host.mjs','bloodshot/native-print.mjs','bloodshot/surface-writer.mjs',
+  'bloodshot/print-playtest.mjs','bloodshot/print-practice.mjs',
   'bloodshot/print-window.mjs','bloodshot/surface-player.mjs','bloodshot/surface-choice.mjs','bloodshot/surface-endings.mjs',
   'bloodshot/surface-package.mjs','bloodshot/local-archive.mjs','bloodshot/surface-save.mjs','bloodshot/surface-data.mjs',
   'bloodshot/surface-open.mjs','bloodshot/surface-resume.mjs',

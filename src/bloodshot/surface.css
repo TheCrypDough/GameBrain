@@ -49,6 +49,17 @@
 .su .su-film [data-su-writing] input[data-su-frame]{accent-color:var(--mint);cursor:pointer;height:44px;padding:0;margin:0;border:0;background:none}
 .su [data-su-range-note]{margin:.65rem 0;font-size:.93rem;color:var(--mint)}
 .su [data-su-opportunity] button{min-width:0;white-space:normal;font-size:.93rem;padding:.45rem .7rem}
+.su .su-film [data-su-drill]{margin-top:1rem;border-top:1px solid #48594f}
+.su .su-film [data-su-drill] summary{cursor:pointer;color:var(--mint);font-weight:600;padding-top:.8rem;min-height:44px}
+.su [data-su-drill] [data-su-rounds]{margin-left:.4rem;color:#f7d294;font-weight:500}
+.su [data-su-drill] blockquote{margin:.85rem 0;padding:.4rem .9rem;border-left:3px solid var(--mint);font-size:.97rem;line-height:1.5;font-variant-numeric:tabular-nums}
+.su [data-su-drill] h3{font-size:1.1rem;margin:1.2rem 0 .5rem}
+.su [data-su-drill] p{margin:.45rem 0 .75rem;overflow-wrap:anywhere;color:#e6eae4}
+.su [data-su-drill] .su-tools{margin-top:.85rem}
+.su [data-su-drill] a{padding:.7rem 0;color:var(--mint)}
+.su [data-su-drill] [data-su-advice] strong{display:block;color:#f7d294}
+.su [data-su-drill] [data-su-advice] details{border-top:1px solid #48594f}
+.su [data-su-drill] :is(p,blockquote):empty{display:none}
 .su .su-film [data-su-browser]{border-top:1px solid #48594f;padding-top:.8rem;margin-top:1rem}
 .su .su-film [data-su-browser] summary{color:var(--mint);font-weight:600;cursor:pointer;min-height:36px}
 .su .su-film .su-native{border-top:1px solid #48594f;padding:.3rem 0 .7rem;margin-top:1rem}

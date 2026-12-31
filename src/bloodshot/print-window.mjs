@@ -14,6 +14,20 @@ export function actionWindow(hits,span){
   return {playable,best,...stats};
 }
 
+// A trial filters the original hit map without replacing it or changing
+// the creator's chosen interval. Last stretch may follow a gap.
+export function timingTrial(hits,info,mode){
+  const last=hits.findLastIndex(Boolean);
+  if(last<0)return;
+  let first=last;
+  while(first>0&&hits[first-1])first--;
+  const proposed=[[0,hits.length-1],info.best,[first,last]][mode];
+  if(!proposed)return;
+  const playable=within(hits,proposed);
+  if(playable.every((p,i)=>p===info.playable[i]))return;
+  return {span:proposed,playable,count:availability(playable).count};
+}
+
 export function printWindow(get,onChange){
   const panel=get('opportunity'),video=get('moment'),slider=get('frame');
   const strip=get('chances'),summary=get('chance-label'),note=get('range-note');
@@ -52,11 +66,14 @@ export function printWindow(get,onChange){
     get('entire').disabled=!span;
     seek(current);
   }
-  function select([a,b],frame=current){
+  let undo;
+  function select([a,b],frame=current,remember=false){
+    undo=remember?limits():undefined;
+    get('undo-time').hidden=!undo;
     span=a===0&&b===hits.length-1?undefined:[a,b];
     current=frame;
-    onChange();
     draw();
+    onChange();
   }
   function show(){
     if(panel.open&&url&&!video.hasAttribute('src'))video.src=url;
@@ -68,6 +85,7 @@ export function printWindow(get,onChange){
   get('set-last').onclick=()=>select([limits()[0],current]);
   get('longest').onclick=()=>select(info.best,info.best[0]);
   get('entire').onclick=()=>select([0,hits.length-1]);
+  get('undo-time').onclick=()=>{select(undo,undo[0]);slider.focus();};
   return {
     start(shot,href){
       hits=shot.hits;
@@ -83,12 +101,23 @@ export function printWindow(get,onChange){
       panel.open=true;
       get('longest').focus();
     },
+    info:()=>info,
+    inspect(frame){
+      panel.open=true;
+      show();
+      seek(frame);
+      panel.scrollIntoView({block:'start'});
+      slider.focus({preventScroll:true});
+    },
+    trial:mode=>timingTrial(hits,info,mode),
+    apply(data){select(data.span,data.span[0],true);},
     draft:()=>span,
     restore(saved){span=saved;},
     reset(clear){
       panel.open=false;
       hits=info=url=null;
-      if(clear)span=undefined;
+      if(clear)span=undo=undefined;
+      get('undo-time').hidden=!undo;
       if(video.hasAttribute('src')){
         video.removeAttribute('src');
         video.load();

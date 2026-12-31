@@ -183,6 +183,7 @@ export function shotEndings(get,go,rate,invalidate){
     if(!candidate)return;
     release(active);
     kept[active]=candidate;
+    invalidate();
     candidate=null;
     update(active);
     back();

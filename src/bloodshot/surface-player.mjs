@@ -1,6 +1,6 @@
 // Used unchanged in the rehearsal and its offline movie. Only the pixels
 // that received visible ink can respond. The original PNG stays behind.
-export function playPrint(root,data,url,jump){
+export function playPrint(root,data,url,jump,practice){
   const get=k=>root.querySelector('[data-press-'+k+']');
   const movie=get('movie'),play=get('start'),act=get('act'),pass=get('pass');
   const scrub=get('time'),notice=get('notice'),state=get('outcome');
@@ -68,8 +68,9 @@ export function playPrint(root,data,url,jump){
     });
   }
   skip.onclick=()=>finishShot('Ending skipped. Your choice still counts.');
-  function choose(found){
+  function choose(found,method){
     if(stopped||finished||found&&(act.disabled||movie.seeking||!hits[frame]))return;
+    practice?.(method);
     finished=true;
     halt();
     if(jump)return jump(found?'found':'missed');
@@ -95,15 +96,17 @@ export function playPrint(root,data,url,jump){
   }
   movie.onclick=event=>{
     const patch=hits[frame];
-    if(!patch||act.disabled||movie.seeking||finished)return;
+    if(stopped||finished||movie.seeking||movie.readyState<2)return;
+    if(!patch||act.disabled)return practice?.('closed');
     const rect=movie.getBoundingClientRect();
     const scale=Math.min(rect.width/width,rect.height/height);
     if(!scale)return;
     const x=Math.floor((event.clientX-rect.left-rect.width/2)/scale+width/2)-patch.x;
     const y=Math.floor((event.clientY-rect.top-rect.height/2)/scale+height/2)-patch.y;
-    if(x<0||x>=patch.w||y<0||y>=patch.h)return;
+    if(x<0||x>=patch.w||y<0||y>=patch.h)return practice?.('miss');
     const i=y*patch.w+x;
-    if(atob(patch.bits).charCodeAt(i>>3)&(1<<(i&7)))choose(true);
+    if(atob(patch.bits).charCodeAt(i>>3)&(1<<(i&7)))choose(true,'ink');
+    else practice?.('miss');
   };
   movie.onloadeddata=()=>{
     play.disabled=false;
@@ -111,7 +114,7 @@ export function playPrint(root,data,url,jump){
   };
   movie.onseeking=()=>{act.disabled=true;};
   movie.onseeked=()=>show(clock(movie.currentTime));
-  movie.onended=()=>choose(false);
+  movie.onended=()=>choose(false,'wait');
   movie.onpause=()=>{if(movie.paused&&!movie.ended&&!finished)halt();};
   movie.onerror=()=>{
     halt();
@@ -119,8 +122,8 @@ export function playPrint(root,data,url,jump){
     if(jump)return jump(null);
     notice.textContent='Open this shot in a browser that plays H.264 movies.';
   };
-  act.onclick=()=>choose(true);
-  pass.onclick=()=>choose(false);
+  act.onclick=()=>choose(true,'button');
+  pass.onclick=()=>choose(false,'pass');
   play.onclick=async()=>{
     if(!movie.paused){halt();return;}
     if(finished){movie.currentTime=0;begin();}
