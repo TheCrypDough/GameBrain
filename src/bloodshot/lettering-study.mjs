@@ -1,3 +1,4 @@
+import {clearSpot} from './lettering-zone.mjs';
 import {checkCards,faces,layoutLine} from './lettering.mjs';
 import {motions,paces,timing} from './lettering-motion.mjs';
 
@@ -54,27 +55,22 @@ export function tryTitle(ctx,row,scene,reserve,look){
     checkCards([next],frames);
     return layoutLine(ctx,next,width,height,fps);
   };
-  let box;
-  try{box=boxes();}
+  try{boxes();}
   catch{
     next.style=row.style;
-    box=boxes();
+    boxes();
     notes.push('Kept your style so the line fits.');
   }
-  if(reserve){
+  if(reserve||row.zone){
     const y=Object.keys(positions).indexOf(reserve)*height/3;
-    const clear=b=>b.y>=y+height/3||b.y+b.h+(b.transform?.ty?.[0].value??0)<=y;
-    if(!clear(box)){
-      const original=next.place;
-      const choices=[row.place,'high','low','center'].filter(p=>p!==original);
-      let ok=false;
-      for(const place of choices){
-        next.place=place;
-        if(clear(boxes())){ok=true;break;}
-      }
-      if(!ok)return {message:'The team’s look crosses the area you reserved. Shorten the line or change the area.'};
-      notes.push('Moved the words to protect the '+positions[reserve].toLowerCase()+' third.');
+    const band=reserve?[0,y,width,y+height/3]:null;
+    const place=clearSpot(next.place,row.place,p=>layoutLine(ctx,{...next,place:p},width,height,fps),row.zone,band);
+    if(!place)return {message:'The team’s look crosses the area you reserved. Shorten the line or change the area.'};
+    if(place!==next.place){
+      next.place=place;
+      notes.push('Moved the words to protect '+(row.zone?'your marked detail':'the '+positions[reserve].toLowerCase()+' third')+'.');
     }
+    if(row.zone)next.zone=row.zone;
   }
   const {hold}=timing(next,fps);
   const seconds=(hold/fps).toFixed(2);

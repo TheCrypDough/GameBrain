@@ -17,6 +17,7 @@ import {unzipSync} from 'three/addons/libs/fflate.module.js';
 import {previewHost} from '../src/bloodshot/host.mjs';
 import {motionTools} from '../src/bloodshot/direct.mjs';
 import {createBloodshotPreview,previewFrames} from '../src/bloodshot/preview.mjs';
+import {validZone,coversZone,clearSpot,imagePoint} from '../src/bloodshot/lettering-zone.mjs';
 import {timing,movement,moveWords} from '../src/bloodshot/lettering-motion.mjs';
 import {titleProject} from '../src/bloodshot/lettering-package.mjs';
 import {captionRange,checkCards,sidecar} from '../src/bloodshot/lettering.mjs';
@@ -428,6 +429,21 @@ test('captions keep the sampled frames at every Studio rate even at a shared edg
     assert.throws(()=>checkCards([words[0],words[0]],fps),/separate time/u);
     assert.throws(()=>checkCards([{...words[0],text:'A\nB\nC'}],fps),/one or two/u);
   }
+});
+
+test('a protected detail uses movie pixels across letterboxing and the entire rise into position',()=>{
+  const screen={left:40,top:10,width:600,height:600};
+  assert.deepEqual(imagePoint(screen,1600,900,340,310),[800,450]);
+  assert.equal(imagePoint(screen,1600,900,340,50),undefined);
+  assert.deepEqual(imagePoint(screen,1600,900,3000,-100,true),[1600,0]);
+  assert.deepEqual(imagePoint(screen,900,1600,340,310),[450,800]);
+  assert.equal(imagePoint(screen,900,1600,65,310),undefined);
+  for(const v of [[0,0,20,25.1],[1,1,1,3],[1,2,6,410],[-1,0,1,3],null,'x'])assert.equal(validZone(v,210,180),false);
+  const at=place=>({x:20,y:{high:10,center:80,low:150}[place],w:120,h:20,transform:{ty:[{value:10}]}});
+  assert.ok(coversZone(at('high'),[50,34,60,40]));
+  assert.equal(coversZone(at('high'),[50,40,60,41]),false);
+  assert.equal(clearSpot('high','center',at,[50,34,60,40],[0,60,210,120]),'low');
+  assert.equal(clearSpot('high','center',at,[0,0,210,180]),undefined);
 });
 
 test('a moving title holds still for reading and shares its keyed pose with both native layers',()=>{

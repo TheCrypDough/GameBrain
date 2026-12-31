@@ -64,3 +64,9 @@
 .bs-type .bt-monitor .bt-trial{position:absolute;right:.2rem;top:.25rem;z-index:1;font-size:.85rem;padding:.1rem .5rem;color:#fce3b1;background:#080b0bde;border-radius:.25rem}
 .bs-type .bt-monitor .bt-trial[data-place=high]{top:auto;bottom:5.5rem}
 @media(max-width:894px) and (min-height:580px){.bs-type .bt-stage .bt-monitor{position:sticky}}
+
+.bs-watch .bt-protect{border-bottom:0;margin-bottom:-.6rem}
+.bs-watch .bt-protect [data-bt-avoid]{margin:0 0 .75rem}
+.bs-watch .bs-type canvas.bt-mark{cursor:crosshair;touch-action:none;outline:2px solid #ffcc78;outline-offset:2px}
+.bs-watch .bs-type [data-bt-corners]{color:#ffcc78}
+.bs-watch .bs-type [inert]{opacity:.56}

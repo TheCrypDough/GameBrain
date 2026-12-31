@@ -1,6 +1,7 @@
 import {timing} from './lettering-motion.mjs';
 import {captionRange,atFrame,checkCards,layoutLine,paintWords} from './lettering.mjs';
 import {titleTeam} from './lettering-team.mjs';
+import {protectDetail} from './lettering-mark.mjs';
 import {titleOutput} from './lettering-output.mjs';
 import {pictureFrame} from './follow-window.mjs';
 
@@ -12,13 +13,21 @@ export function lettering(dialog,form){
   const output=titleOutput(get,snapshot);
   const drafts=new Map();
   let take,cards,selected,head,previous,playing,job;
+  function current(){
+    if(!take||!cards[selected]||frame.disabled)return;
+    const {width,height}=canvas;
+    return {row:cards[selected],scene:{width,height,frames:take.frames,fps:take.fps},ctx};
+  }
+  const guard=protectDetail(get,{
+    current,paint,seek,pause,
+    commit(line){
+      pause();remember();change();
+      cards[selected]=line;
+      select(selected,false);
+    }
+  });
   const team=titleTeam(get,{
-    pause,replay,
-    current(){
-      if(!take||!cards[selected]||frame.disabled)return;
-      const {width,height}=canvas;
-      return {row:cards[selected],scene:{width,height,frames:take.frames,fps:take.fps},ctx};
-    },
+    pause,replay,current,
     accept(line){
       pause();remember();change();
       cards[selected]=line;
@@ -36,6 +45,7 @@ export function lettering(dialog,form){
     const marked=atFrame(cards,head);
     const active=playing?.proposal&&marked===cards[selected]?playing.proposal:marked;
     canvas.setAttribute('aria-label',active?.text.trim()||'Preview without text');
+    if(guard.draw(ctx))return;
     if(active?.text.trim()){
       try{
         checkCards([active],take.frames);
@@ -105,6 +115,7 @@ export function lettering(dialog,form){
       }
     }else pick.add(new Option('Add a line at the playhead',''));
     get('undo').hidden=!previous;
+    guard.refresh();
     team.refresh();
     paint();
   }
@@ -289,6 +300,7 @@ export function lettering(dialog,form){
     pause();
     job?.abort();job=null;
     output.clear();
+    guard.reset();
     team.reset();
     take=previous=null;
     canvas.width=300;
@@ -298,7 +310,7 @@ export function lettering(dialog,form){
   }
   document.querySelector('main')?.addEventListener('gamebrain:guide',()=>{if(dialog.open)pause();});
   get('close').onclick=close;
-  dialog.oncancel=event=>{event.preventDefault();close();};
+  dialog.oncancel=event=>{event.preventDefault();if(!guard.cancel())close();};
   video.onseeked=paint;
   video.onloadeddata=()=>{
     if(!take)return;
