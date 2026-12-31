@@ -29,14 +29,52 @@ namespace GameBrain.Film
 
     [Serializable] public sealed class FilmWords
     {
-        public string prompt, found, missed;
+        public string prompt, action, found, missed;
+    }
+
+    [Serializable] public sealed class InkFrame
+    {
+        public int x, y, w, h;
+        public string bits;
+        [NonSerialized] string decoded;
+        [NonSerialized] byte[] bytes;
+
+        public bool Painted(int width, int height)
+        {
+            if (x < 0 || y < 0 || w < 1 || h < 1 || w > width || h > height || x > width - w ||
+                y > height - h || width > 4096 || height > 4096 || String.IsNullOrEmpty(bits)) return false;
+            int count = (w * h + 7) / 8;
+            if (bits.Length != 4 * ((count + 2) / 3)) return false;
+            if (decoded != bits)
+            {
+                decoded = bits;
+                bytes = null;
+                byte[] copy;
+                try { copy = Convert.FromBase64String(bits); }
+                catch (FormatException) { return false; }
+                if (copy.Length != count || !Array.Exists(copy, b => b != 0)) return false;
+                bytes = copy;
+            }
+            return bytes != null && bytes.Length == count;
+        }
+
+        public bool Contains(int width, int height, double u, double v)
+        {
+            if (!(u >= 0 && v >= 0 && u < 1 && v < 1) || !Painted(width, height)) return false;
+            int col = (int)(u * width) - x, row = (int)(v * height) - y;
+            if (col < 0 || row < 0 || col >= w || row >= h) return false;
+            int bit = row * w + col;
+            return (bytes[bit >> 3] & (1 << (bit & 7))) != 0;
+        }
     }
 
     [Serializable] public sealed class FilmChoice
     {
         public int width, height, fps;
         public MotionPoint[] points;
+        public InkFrame[] ink;
         public FilmWords copy;
+        public bool Printed { get { return ink != null && ink.Length > 0; } }
 
         bool Visible(MotionPoint p)
         {
@@ -47,19 +85,51 @@ namespace GameBrain.Film
         {
             get
             {
-                return fps > 0 && width > 0 && height > 0 && copy != null &&
-                    !String.IsNullOrEmpty(copy.prompt) && !String.IsNullOrEmpty(copy.found) &&
-                    !String.IsNullOrEmpty(copy.missed) && points != null && Array.Exists(points, Visible);
+                if (fps < 1 || width < 1 || height < 1 || copy == null ||
+                    String.IsNullOrEmpty(copy.prompt) || String.IsNullOrEmpty(copy.found) ||
+                    String.IsNullOrEmpty(copy.missed)) return false;
+                if (!Printed) return points != null && Array.Exists(points, Visible);
+                if ((fps != 24 && fps != 30) || ink.Length > fps * 6 || String.IsNullOrEmpty(copy.action)) return false;
+                bool live = false;
+                foreach (InkFrame box in ink)
+                {
+                    if (box == null) return false;
+                    if (box.w == 0 && box.h == 0 && String.IsNullOrEmpty(box.bits)) continue;
+                    if (!box.Painted(width, height)) return false;
+                    live = true;
+                }
+                return live;
             }
         }
 
         public MotionPoint PointAt(double seconds)
         {
-            if (points == null || fps <= 0 || !(seconds >= 0)) return null;
+            if (Printed || points == null || fps <= 0 || !(seconds >= 0)) return null;
             double frame = seconds * fps + .00001;
             if (!(frame < points.Length)) return null;
             MotionPoint p = points[(int)frame];
             return Visible(p) ? p : null;
+        }
+
+        InkFrame FrameAt(double seconds)
+        {
+            if (!Printed || fps <= 0 || !(seconds >= 0)) return null;
+            double frame = seconds * fps + .00001;
+            return frame < ink.Length ? ink[(int)frame] : null;
+        }
+
+        public bool VisibleAt(double seconds)
+        {
+            if (!Printed) return PointAt(seconds) != null;
+            var box = FrameAt(seconds);
+            return box != null && box.Painted(width, height);
+        }
+
+        // Normalize to the displayed picture, excluding letterbox bars.
+        public bool OnInk(double seconds, double u, double v)
+        {
+            var box = FrameAt(seconds);
+            return box != null && box.Contains(width, height, u, v);
         }
     }
 
@@ -178,7 +248,7 @@ namespace GameBrain.Film
 
         public bool Choose(bool found, double seconds, double now)
         {
-            if (!Opening || (found && Target(seconds) == null)) return false;
+            if (!Opening || (found && !catalog.choice.VisibleAt(seconds))) return false;
             selected = found ? "found" : "missed";
             Current = catalog.events[found ? 1 : 2];
             lastProgress = now;

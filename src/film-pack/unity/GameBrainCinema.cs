@@ -152,12 +152,17 @@ namespace GameBrain.Film
 
         public bool TargetVisible
         {
-            get { return Playing && video != null && video.isPrepared && video.texture != null && session.Target(video.time) != null; }
+            get { return Playing && video != null && video.isPrepared && video.texture != null && session.Opening && Catalog.choice.VisibleAt(video.time); }
         }
 
         public bool CatchDetail()
         {
-            if (!TargetVisible || !session.Choose(true, video.time, Now)) return false;
+            return TargetVisible && Answer(video.time);
+        }
+
+        bool Answer(double time)
+        {
+            if (!session.Choose(true, time, Now)) return false;
             CloseCurrent();
             PlayCurrent();
             return true;
@@ -271,9 +276,24 @@ namespace GameBrain.Film
             GUI.Label(new Rect(x + 8, y, fit - 16, height), line, style);
         }
 
+        bool DrawInk(Rect screen, Texture picture)
+        {
+            Event input = Event.current;
+            if (input.type != EventType.MouseDown || input.button != 0) return false;
+            float scale = Mathf.Min(screen.width / picture.width, screen.height / picture.height);
+            Vector2 offset = input.mousePosition - screen.center;
+            double u = .5 + offset.x / (picture.width * scale);
+            double v = .5 + offset.y / (picture.height * scale);
+            double time = video.time;
+            if (!Catalog.choice.OnInk(time, u, v)) return false;
+            input.Use();
+            return Answer(time);
+        }
+
         bool DrawTarget(Rect screen, Texture picture)
         {
             if (!TargetVisible || picture.width < 1 || picture.height < 1) return false;
+            if (Catalog.choice.Printed) return DrawInk(screen, picture);
             MotionPoint point = session.Target(video.time);
             if (point == null) return false;
             FilmChoice data = Catalog.choice;
@@ -320,10 +340,22 @@ namespace GameBrain.Film
                 Rect screen = new Rect(0, 0, Screen.width, Screen.height);
                 GUI.DrawTexture(screen, Texture2D.blackTexture);
                 bool movie = session.Interactive;
+                bool printed = session.Opening && Catalog.choice.Printed;
+                if (printed)
+                {
+                    bool priorEnabled = GUI.enabled;
+                    GUI.enabled = priorEnabled && TargetVisible;
+                    var style = new GUIStyle(GUI.skin.button) { wordWrap = true, richText = false };
+                    float width = Mathf.Min(424f, Screen.width - 16f);
+                    bool answer = GUI.Button(new Rect((Screen.width - width) / 2, 56, width, 46), Catalog.choice.copy.action, style);
+                    GUI.enabled = priorEnabled;
+                    if (answer && CatchDetail()) return;
+                }
                 if (movie)
                 {
                     float reserved = Mathf.Min(Screen.height * .32f, 180);
-                    screen = new Rect(0, 58, Screen.width, Mathf.Max(1, Screen.height - 58 - reserved));
+                    float top = printed ? 108 : 58;
+                    screen = new Rect(0, top, Screen.width, Mathf.Max(1, Screen.height - top - reserved));
                 }
                 if (video.texture != null)
                 {

@@ -2693,11 +2693,13 @@ From **Make the print playable**, open **Use the choice in a game → Try the ga
 - **Prepare game ZIP** makes a browser project. Extract it and open **index.html**. For your own browser or Three.js game, copy **GameBrainFilm** and follow **README.md**. It uses the same `GameBrainChoice.play()` interface as other filmed choices. The return value includes the decision, its event and the reason control returned.
 - Both downloads contain the finished opening, action pixels, text and any ending clips with their sound. The source plate, clean artwork, crew notes and editable mask stay behind. Check both paths before sharing.
 
-##### Play the printed choice in Godot
+##### Play the printed choice in Godot or Unity
 
-In **Make the print playable → Use the choice in a game**, choose **Godot → Prepare engine ZIP** and download the folder. The signed-in Studio host uses FFmpeg to convert only finished MP4 clips to Theora and Vorbis. It removes working copies after each conversion. The browser adds your question, outcomes and visible touch areas to the project locally. An ending without footage gets a five-second silent background. Keep the editable print ZIP for your own revisions.
+In **Make the print playable → Use the choice in a game**, select the engine and choose **Prepare engine ZIP** and download the folder. The signed-in Studio host uses FFmpeg to convert only finished MP4 clips to Theora and Vorbis for Godot or VP8 and Vorbis for Unity. It removes working copies after each conversion. The browser adds your question, outcomes and visible touch areas to the project locally. An ending without footage gets a five-second silent background. Keep the editable print ZIP for your own revisions.
 
 Extract the folder and import **project.godot**. Run the scene and choose **Play movie**. Pause with **P**. Tap a painted pixel, use your action button, or press **F** while ink is visible. Hidden frames disable the action. **S** lets the opening pass or skips the ending after a decision. Take a step after either result. **Exit movie** cancels the attempt. For your own game, copy **GameBrainFilm** and follow **README.md**.
+
+For **Unity**, add the extracted **project** folder in Unity Hub. After video import, choose **GameBrain → Open Film Player** and press Play. Try a click through a transparent hole before you click the ink. The action above the movie or F also works while ink is present. S passes or skips and X cancels. See the included README for the one-time callback and custom pointer support. Verify media and inputs in your Editor and target build.
 
 ##### Keep an object in front of the print
 
