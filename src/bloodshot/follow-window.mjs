@@ -8,7 +8,7 @@ export function trackBox(width,height,x,y,size){
 }
 
 export function trackingWindow(project,mark,selection){
-  const match=typeof selection==='string'&&/^(0|[1-9]\d{0,2}|1000),(0|[1-9]\d{0,2}|1000),(12|20|32|48|64)$/u.exec(selection);
+  const match=typeof selection==='string'&&/^(0|[1-9]\d{0,2}|1000),(0|[1-9]\d{0,2}|1000),(12|20|32|48|64)(?:,(turn|plane|compare))?$/u.exec(selection);
   const fps=Number(project.rate);
   if(!match||!Number.isInteger(mark)||mark<0||!Number.isInteger(fps)||fps<1)return;
   let from=0,to=Infinity,main=false;
@@ -25,8 +25,8 @@ export function trackingWindow(project,mark,selection){
   if(!main||to-from<2)return;
   const frames=Math.min(180,fps*6,to-from);
   const first=Math.max(from,Math.min(mark-Math.floor(frames/2),to-frames));
-  const roi=trackBox(...project.size,...match.slice(1).map(Number));
-  return {first,until:first+frames,frames,fps,mark,roi};
+  const roi=trackBox(...project.size,...match.slice(1,4).map(Number));
+  return {first,until:first+frames,frames,fps,mark,roi,...match[4]&&{method:match[4]}};
 }
 
 export function clipRange(duration,mark,fps,seconds){

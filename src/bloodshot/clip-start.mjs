@@ -1,6 +1,7 @@
 import {followEditor} from './detail-editor.mjs';
 import {cameraEditor} from './camera-editor.mjs';
 import {position} from './detail-path.mjs';
+import {comparePaths,movementTips} from './track-review.mjs';
 import {clipRange,trackBox} from './follow-window.mjs';
 
 const root=document.querySelector('[data-clip-start]');
@@ -9,7 +10,7 @@ const [form,source,video,aim,play,time,clock,rate,length,sound,method,size,notic
   ['form','source','video','aim','play','time','clock','rate','length','sound','method','size','notice','run','stop','edit'].map(get);
 const film=!!root.querySelector('[data-rf]');
 const editor=film?cameraEditor(root,form.action):followEditor(root,form);
-let busy,ready=false,x=500,y=500,cue,tick;
+let busy,trials,ready=false,x=500,y=500,cue,tick;
 const fixed=()=>method.value==='hold';
 const clamp=n=>Math.min(999,Math.max(0,n));
 const fps=()=>Number(rate.value);
@@ -49,7 +50,7 @@ function controls(){
   for(const el of form.elements)if(el!==stop)el.disabled=locked;
   play.disabled=time.disabled=locked||!ready;
   run.disabled=locked||!ready||!cue||video.seeking;
-  run.textContent=fixed()?(film?'Choose framing':'Place the ring'):'Track this detail';
+  run.textContent=method.value==='compare'?'Compare paths':fixed()?(film?'Choose framing':'Place the ring'):'Track this detail';
   stop.hidden=!locked;
 }
 function stopPlaying(){
@@ -60,7 +61,7 @@ function stopPlaying(){
 function refresh(){
   get('box').hidden=fixed();
   get('help').textContent=fixed()?'Keep the ring in one spot. You can move it between frames in the next step.':
-    'Choose a small area with clear edges. Bloodshot will look for it on both sides of this frame.';
+    movementTips[method.value];
   if(ready){
     time.max=String(Math.floor(video.duration*fps()+.00001)-1);
     show(video.seeking?Number(time.value):current());
@@ -152,6 +153,13 @@ aim.onkeydown=event=>{
   y=clamp(y+step*dy);
   mark();
 };
+function showPath(data,fields){
+  edit.hidden=false;
+  editor.fromClip(data,fields);
+  form.hidden=true;
+  notice.textContent='';
+  edit.querySelector('[data-dt-title]').focus();
+}
 form.onsubmit=async event=>{
   event.preventDefault();
   if(!ready||busy||video.seeking||!cue)return;
@@ -161,21 +169,31 @@ form.onsubmit=async event=>{
   fields.set('area',[x,y,size.value].join(','));
   const task=busy=new AbortController();
   controls();
-  notice.textContent=fixed()?'Preparing the short clip…':'Following the detail through the shot…';
+  notice.textContent=method.value==='compare'?'Checking three paths on this shot…':fixed()?'Preparing the short clip…':'Following the detail through the shot…';
   try{
     const response=await fetch(form.action,{method:'POST',body:fields,signal:task.signal,headers:{Accept:'application/json'},redirect:'error'});
     const data=await response.json();
     if(busy!==task)return;
     if(!response.ok)throw Error(data.error||'Check the pinned video and try again.');
+    if(data.paths){
+      form.hidden=true;
+      notice.textContent='';
+      trials=comparePaths(root,data,(choice,mode)=>{
+        fields.set('method',mode);
+        trials=null;
+        showPath(choice,fields);
+      },()=>{
+        trials=null;
+        form.hidden=false;
+        aim.focus();
+      });
+      return;
+    }
     // Browsers may include an audio tail. The host uses the picture duration.
     if(data.mark!==cue.mark||data.fps!==cue.fps||data.points?.length!==data.frames||
       data.frames<2||data.frames>Number(length.value)*cue.fps||data.first>data.mark||data.first+data.frames<=data.mark)
       throw Error('Check the frame rate and length of the pinned clip.');
-    edit.hidden=false;
-    editor.fromClip(data,fields);
-    form.hidden=true;
-    notice.textContent='';
-    root.querySelector('[data-dt-title]').focus();
+    showPath(data,fields);
   }catch(error){
     if(task===busy)notice.textContent=error.message;
   }finally{
@@ -198,6 +216,6 @@ get('again').onclick=()=>{
   aim.focus();
 };
 new ResizeObserver(paint).observe(aim);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPlaying()});
-window.addEventListener('pagehide',()=>{busy?.abort();stopPlaying();editor.quiet();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopPlaying();trials?.pause();editor.quiet()}});
+window.addEventListener('pagehide',()=>{busy?.abort();stopPlaying();trials?.pause();editor.quiet();});
 load();

@@ -1,17 +1,19 @@
 import {createHash} from 'node:crypto';
+import {trackOptions,comparisonPanel} from './track-review.mjs';
 import {playerBody,playerProgram,offlineStyle} from './detail-player.mjs';
 
 const hash=value=>createHash('sha256').update(value.replaceAll('\r\n','\n')).digest('base64');
 
 // Hash the shipped player on the host. The download remains available on
 // devices where local Web Crypto is unavailable. No inline Studio scripts.
-export function detailPanel(saved=false){
+export function detailPanel(saved=false,compare=!saved){
   return `<details class="dt-follow" data-dt data-code="${hash(playerProgram())}" data-style="${hash(offlineStyle)}" hidden>
     <summary>${saved?'Edit and play this version':'Follow a detail · Make this shot playable'}</summary>
     <div data-dt-setup>
     <p>Pick a textured part of the marked picture. Tap the subject or move the square with the arrow keys. Try a larger square if the detail disappears.</p>
     <canvas data-dt-box tabindex="0" role="img" aria-label="Detail selection. Use arrow keys to move. Hold Shift to take larger steps."></canvas>
     <div class="dt-options">
+      <label>Motion<select data-dt-method>${trackOptions}</select></label>
       <label>Area<select data-dt-size>
         <option value="12">Small</option><option value="20" selected>Medium</option>
         <option value="32">Large</option><option value="48">Wide</option><option value="64">Widest</option>
@@ -19,9 +21,11 @@ export function detailPanel(saved=false){
       <button type="button" class="action" data-dt-track>Track this detail</button>
       <button type="button" class="quiet" data-dt-cancel hidden>Cancel tracking</button>
     </div>
-    <small>Bloodshot follows a flat patch through at most six seconds or 180 frames. It stops at a picture edit or a presenter switch. A rotation, reflection or obstruction can break the match.</small>
+    <small data-dt-motion></small>
+    <small>Up to six seconds or 180 frames. Tracking stops at a picture edit or a presenter switch. A reflection or obstruction can break the match.</small>
     </div>
     <p data-dt-status role="status"></p>
+    ${compare?comparisonPanel:''}
     <div data-dt-result hidden>
       <div class="dt-top"><h3 tabindex="-1" data-dt-title>Check the path</h3>
         <button data-dt-reselect${saved?' hidden':''} type="button" class="quiet">Discard track and choose again</button></div>

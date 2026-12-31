@@ -1,4 +1,5 @@
 import {trackBox} from './follow-window.mjs';
+import {comparePaths,movementTips} from './track-review.mjs';
 import {playDetail} from './detail-player.mjs';
 import {detailMovie,portableScene} from './detail-export.mjs';
 import {adjustTrack,position} from './detail-path.mjs';
@@ -17,7 +18,14 @@ export function followEditor(panel,form){
   const canvas=get('box'),track=get('track'),cancel=get('cancel');
   const status=get('status'),notice=get('notice'),result=get('result');
   let pending,selected,render,path,rehearsal,url,fields,saved,writing,changes=0;
-  const hint=get('hint').textContent;
+  const hint=get('hint').textContent,method=get('method');
+  let trials;
+  function explain(){
+    get('motion').textContent=movementTips[method.value];
+    track.textContent=method.value==='compare'?'Compare paths':'Track this detail';
+  }
+  method.onchange=explain;
+  explain();
   let x=500,y=500;
   function paint(){
     if(!selected)return;
@@ -37,7 +45,7 @@ export function followEditor(panel,form){
   }
   function selection(){
     cancel.hidden=true;
-    track.disabled=get('size').disabled=false;
+    track.disabled=method.disabled=get('size').disabled=false;
     status.textContent='';
   }
   function clearTest(){
@@ -47,6 +55,8 @@ export function followEditor(panel,form){
     notice.textContent='';
   }
   function discard(){
+    trials?.close();
+    trials=null;
     writing?.abort();
     writing=saved=fields=null;
     get('keep').removeAttribute('aria-busy');
@@ -108,19 +118,32 @@ export function followEditor(panel,form){
       return;
     }
     const job=pending=new AbortController();
-    track.disabled=get('size').disabled=true;
+    track.disabled=method.disabled=get('size').disabled=true;
     cancel.hidden=false;
-    status.textContent='Following the selected area forward and backward from f'+selected.mark+'…';
+    status.textContent=method.value==='compare'?'Comparing three paths on the same frames…':'Following the selected area forward and backward from f'+selected.mark+'…';
     const body=new URLSearchParams(new FormData(form));
     body.delete('captions');
     body.set('mark',String(selected.mark));
-    body.set('follow',[x,y,get('size').value].join(','));
+    const pick=mode=>body.set('follow',[x,y,get('size').value,...mode==='follow'?[]:[mode]].join(','));
+    pick(method.value);
     try{
       const response=await fetch(form.action,{method:'POST',headers:{Accept:'application/json'},body,
         signal:job.signal,redirect:'error'});
       const data=await response.json();
       if(job!==pending)return;
       if(!response.ok)throw Error(data.error||'Check this shot and try a different part of the picture.');
+      if(data.paths){
+        status.textContent='';
+        get('setup').hidden=true;
+        trials=comparePaths(box,data,(choice,mode)=>{
+          trials=null;
+          pick(mode);
+          fields=body;
+          setup(choice);
+          get('title').focus();
+        },()=>{discard();canvas.focus();});
+        return;
+      }
       if(data.mark!==selected.mark||data.fps!==selected.fps||data.frames!==data.points?.length)
         throw Error('Check the selected shot and open the frame again.');
       fields=body;
@@ -234,6 +257,7 @@ export function followEditor(panel,form){
     save(new Blob([JSON.stringify(file,null,2)+'\n'],{type:'application/json'}),'motion-f'+file.first+'-f'+(file.endExclusive-1)+'.json');
   };
   function quiet(){
+    trials?.pause();
     path?.stop();
     get('test').querySelector('video').pause();
   }

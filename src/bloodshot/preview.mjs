@@ -117,6 +117,7 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
     if(busy)throw new StudioError('A Bloodshot preview is already running. Try again when it finishes.',409);
     const {project,files}=kit;
     const range=previewFrames(project,fields);
+    if(range.method==='compare'&&keep)throw new StudioError('Choose a path to keep first.');
     const controller=new AbortController(),signal=controller.signal;
     const cancel=()=>controller.abort();
     const current=()=>{

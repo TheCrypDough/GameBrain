@@ -1,10 +1,10 @@
 import {detailPanel} from './detail-panel.mjs';
 
-export function cropPage(content,{row,fps,frames,choices},e){
+export function cropPage(content,{row,fps,frames,choices,pins},e){
   const route=content+'/reframe/'+e(row.id);
   const labels={
     original:['Keep the original choice','Copy the earlier target, timing and three lines from the playable detail that started this take.'],
-    camera:['Use the camera marks','Start from the saved positions and your corrections. Write new outcomes.'],
+    camera:pins?['Use my camera pins','Only frames you pinned have a target. Check the movement before joining two pins.']:['Use the camera marks','Start from the saved positions and your corrections. Write new outcomes.'],
     empty:['Place a new target','Pick any visible detail. Pause and tap to place your first pin.']
   };
   function card({kind,count,longest,lost},i){

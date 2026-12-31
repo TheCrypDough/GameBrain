@@ -2523,7 +2523,7 @@ The exact aspect ratio and even dimensions can trim a few pixels at the edges. A
 In **Reframe a shot**, save a take and choose **Make v1 playable**. You can also open a saved version and choose **Make this framing playable**. Unsaved camera changes stay on the editing page. Save the framing you want to use first.
 
 - **Keep the original choice** is available when you started from a playable detail. It takes the earlier words, timing and target positions through the saved camera move. This is useful when the camera follows a character and the clue stays on a wall behind them.
-- **Use the camera marks** gives you a target from the saved positions and corrections. Start fresh with the prompt and endings.
+- **Use the camera marks** gives you a target from the saved positions and corrections. If you directed the camera with your own pins, **Use my camera pins** takes just those frames. Start fresh with the prompt and endings.
 - **Place a new target** starts with an empty path. Pin the detail where you see it.
 
 Look at the longest uninterrupted chance before choosing. **Prepare the scene** uses local FFmpeg to make the crop with the sound saved in the take. It needs no new tracking run. Positions outside the picture become gaps. The camera between two pins can glide through a gap. The ring needs its own position. Play at normal speed, check the timing and try both outcomes.
@@ -2537,15 +2537,29 @@ Open **Content Studio → Playable details → Start with a pinned video**. Choo
 Play or scrub to the moment, then tap the picture. On a keyboard, tab to the picture and use the arrows to move the ring. Choose one to six seconds at 24 or 30 fps. Studio centers the excerpt around that moment where possible. Shorter takes use the available picture. Sound starts off. **Keep clip audio if present** includes the first audio track.
 
 - For a door handle or another stationary clue, choose **Hold here**. You can move it by hand between any two frames afterward.
-- For a moving subject, choose **Follow with Bloodshot** when the host offers it. Pick a patch with clear edges and keep the excerpt within one shot. The tracker cannot see where a cut inside your source belongs.
+- For a moving subject, try **Follow with Bloodshot** or **Compare three paths** when the host offers tracking. Pick a patch with clear edges and keep the excerpt within one shot. The tracker cannot see where a cut inside your source belongs.
 
 Studio checks the pinned version on the host, then prepares a private MP4 with square pixels and a long edge up to 1,280 pixels. Use one picture stream, at most 2 GiB of source media and a result under 24 MiB. The frame numbers refer to the chosen rate. A long sound tail can make the actual picture shorter than the estimate. Check the path and both outcomes before saving. **Film both endings** opens the editor for that saved version.
 
+##### Compare three paths
+
+When the subject turns, changes size or passes behind something, use **Compare three paths**. Start from a pinned video in **Playable details** or **Reframe a shot**. You can also choose it under **Motion** while following a detail in a cut or recording. Tap a textured patch at a frame where you can see the subject clearly.
+
+Bloodshot makes three passes over the same short clip, one at a time.
+
+- **A** looks for a patch moving across the picture. Use **Follow with Bloodshot** for this pass alone.
+- **B** also handles rotation and scale. Use **Follow a turn or zoom** for this pass alone.
+- **C** follows a flat surface as the viewing angle changes. Use **Follow a flat surface** and include several distinct features on the same plane, such as the corners of a sign.
+
+Select a path to see the ring at the same moment. The bar shows stretches with matches. Each card counts the available frames and the longest uninterrupted stretch. **Next difference** jumps to the start of a disagreement. This means at least one path lost a match while another kept it, or their centers differ by at least 1% of the shorter side with a three-pixel minimum. A gap shared by every path is still a gap.
+
+Check the fastest motion, any obstacles and the first frame after each gap. The longest track may have followed the background. **Use path** opens your choice in the editor. Saving rechecks just that method. Pin corrections by hand if the solve drifts. These are center points. Perspective changes do not warp the film or the ring. See [Bloodshot’s footage guide](https://github.com/anomalyco/bloodshot/blob/ff7732d4d40683674059ffa9d87e336167136947/skills/bloodshot/references/footage.md).
+
 ##### Follow a detail and make the shot playable
 
-Inspect a frame where the object is easy to see. In **Follow a detail**, tap a textured patch on the marked picture or focus it and use the arrow keys. Choose the size of the search area and **Track this detail**. The Linux renderer can run directly or through the Windows bridge. It uses a translation track over the selected mix and picture, including the presenter if visible. The range stays inside one picture edit and one presenter layout, up to six seconds or 180 frames. A result needs at least two frames and a movie up to 24 MiB.
+Inspect a frame where the object is easy to see. In **Follow a detail**, tap a textured patch on the marked picture or focus it and use the arrow keys. Choose the size of the search area and **Track this detail**. The Linux renderer can run directly or through the Windows bridge. It tracks the selected mix and picture, including the presenter if visible. The range stays inside one picture edit and one presenter layout, up to six seconds or 180 frames. A result needs at least two frames and a movie up to 24 MiB.
 
-Scrub through **Check the path** and look for drift. **Next gap** takes you to a missing position. A flat area, an obstruction, rotation, a scale change or a cut inside the original recording can confuse a tracker. A high match score is still an estimate. A missing point temporarily removes the interaction. Tap the paused image or move the sliders to pin a correction. **Hide point** removes a match and **Reset frame** returns to the original estimate. **Join two pins** replaces every position between two manual anchors with a straight path. Use **Undo** to reverse the latest correction.
+Scrub through **Check the path** and look for drift. **Next gap** takes you to a missing position. A flat area, an obstruction or a cut inside the original recording can confuse a tracker. For a turn or a change in scale, compare the other methods on that shot. A high match score is still an estimate. A missing point temporarily removes the interaction. Tap the paused image or move the sliders to pin a correction. **Hide point** removes a match and **Reset frame** returns to the original estimate. **Join two pins** replaces every position between two manual anchors with a straight path. Use **Undo** to reverse the latest correction.
 
 **When can the viewer act?** Stop on the first frame that should count and choose **Start here**. Move to the last and choose **End here**. Both frames count. The picture and sound run for the whole shot. The timing strip shows where the ring can appear. Gold marks the starting positions, blue your corrections, red a gap and gray the part outside the choice. Tap the strip or use the frame slider. When the ring disappears and returns, compare total time with the longest uninterrupted chance. Two short flashes can be harder to catch than one long look.
 
