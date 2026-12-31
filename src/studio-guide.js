@@ -525,7 +525,7 @@
       ...(find('[data-cs-job]')?[['Hear it or make it playable','Balance the sound and Make a playable choice take the selected moment into Bloodshot. Check the range, then render a short preview.','[data-cs-job="sound"]']]:[])
     ]:[]),
     ['Start a cut','If Assemble clips is available, use it to trim and arrange pinned videos. For an empty cut, name the cut and choose a frame format. You can add MP4 or WebM footage pinned in the Library.','#new-cut input'],
-    ...(find('a[href$="/content/details/titles"]') ? [['Reopen a title edit','Use the editable ZIP to change the words on your preview or download subtitles. Both the movie and your edits stay local.', 'a[href$="/content/details/titles"]']] : []),
+    ...(find('a[href$="/content/details/titles"]') ? [['Title a shot','Start with a short MP4 or open a title ZIP. Edit and download on this device. Pin a finished copy only when you want it in Studio.', 'a[href$="/content/details/titles"]']] : []),
     ...(find('a[href$="/content/details/print"]') ? [['Reopen a moving print','In Edit and release, Open print ZIP loads a project with the original clip and track. Use Pin artwork on a tracking host to start from footage.', 'a[href$="/content/details/print"]']] : []),
     ['Find a specialist','Search for a tool or department. Open the team link to review the lead, their specialists and the handoffs before starting work.','[data-cs-filter]']
   ]);
@@ -581,7 +581,8 @@
     ['Use the shot in Studio','After making the MP4, open Keep the captioned shot in Studio. Give the shot a title, then Pin to Library. The finished picture goes to your project. Open the pinned version to try a cut or follow a detail.', '[data-bt-library] > summary'],
     ['Keep editing','Prepare and download the title ZIP. It includes the unlettered movie and text. Reopen it in Content Studio under Edit and release.', '[data-bt-pack]']
   ]);
-  if (find('[data-title-picker]')) printLesson('[data-title-picker]', 'Reopen titles', [
+  if (find('[data-title-picker]')) printLesson('[data-title-picker]', 'Start or reopen titles', [
+    ['Write on a shot','Choose a short MP4. Pause where the words should appear. Set the start and end, then play the line back.', '[data-title-source] input'],
     ['Bring the whole edit','Choose the private title ZIP. The clean picture lets you replace the words. If you already have a project open, save it first.', '[data-title-picker] input']
   ]);
   if (find('[data-print-empty]')) printLesson('[data-print-empty]', 'Start a moving print', [

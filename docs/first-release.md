@@ -2779,6 +2779,8 @@ Both browser downloads include the opening and both endings, any sound and capti
 
 ##### Write on the picture
 
+You can [start with your own MP4](#start-with-a-local-mp4) or work on a preview.
+
 After **Render preview**, choose **Titles and captions**. This works for a saved cut or a recording. Write a title on the current frame or choose **Use saved captions** on a captioned cut. The saved track replaces this preview’s text. **Undo** brings the earlier lines back. The editor reads only the current version, clips captions at the preview boundaries and leaves gaps alone. A caption shorter than one sampled frame may have no picture to show on.
 
 - Set the style to **Subtitles**, **Cinema** or **Headline**. Choose the top, middle or bottom. Keep the text clear of faces and the action. Long lines wrap to fit. Shorten a line that cannot fit at a readable size.
@@ -2805,9 +2807,17 @@ Select **Check for advice**. **Replay mine** and **Replay theirs** use the same 
 
 **Prepare title ZIP** and then **Download title ZIP** to keep editing. Save it before changing the text or leaving. This private file contains the original preview with your chosen mix, the lines with frame numbers, both subtitle files and a Bloodshot timeline with separate text and background clips. If you made the captioned MP4 first, the ZIP includes it and a second timeline with the exact finished picture.
 
-On another device open **Content Studio → Edit and release → Open title ZIP** in a project. Choose the intact file. You can change the timing, text and style without the original database or a local Bloodshot installation. The words start on the clean picture again. Save a new ZIP before switching projects. Share only the MP4 or subtitle file if someone just needs to watch.
+On another device open **Content Studio → Edit and release → Titles and captions → Open title ZIP** in a project. Choose the intact file. You can change the timing, text and style without the original database or a local Bloodshot installation. The words start on the clean picture again. Save a new ZIP before switching projects. Share only the MP4 or subtitle file if someone just needs to watch.
 
 To keep working in native Bloodshot, extract a copy and follow **Read me.txt**. The editable text in `layers.json` uses the system font. Its appearance can vary, and rendering text layers may require macOS with Metal. Rise and Move closer use the same transform keys for the text and its backing. Keep both together if you retime them. Use `cut.json` for the finished browser typography. Changes to extracted files stay separate from the Studio ZIP.
+
+##### Start with a local MP4
+
+In a project, choose **Content Studio → Edit and release → Titles and captions → Start with an MP4**. Choose a short shot on this device. Write on the first frame, or move the playhead and press **Start here**. Use **Replay line** to check it.
+
+This path works without a Bloodshot installation. Use an H.264 MP4 up to 96 MiB and 30 seconds at a steady 24, 25, 30, 48, 50 or 60 fps, with optional AAC audio. Start at time zero with square pixels and no rotation. Use even dimensions from 64 to 4,096 px per side, at most 4,096 × 2,160 pixels in total. For a longer take, make a [short Studio preview](#watch-a-bloodshot-preview).
+
+The clip stays on this device while you edit. The private ZIP keeps the source bytes, including any embedded location or camera metadata. **Pin to Library** sends the finished movie to your project. Save the ZIP before switching files.
 
 ##### Watch a Bloodshot preview
 

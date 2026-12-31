@@ -300,6 +300,8 @@ For **Content Studio**, install native FFmpeg and ffprobe with H.264 (`libx264`)
 
 In [Content Studio](docs/first-release.md#content-studio-cuts), scrub a silent assembly and open that moment in sound, color or playable choices. Search the eight departments by tool or lead, then choose a specialist workflow.
 
+[Put titles on a local MP4](docs/first-release.md#start-with-a-local-mp4), make a captioned movie or take an editable title ZIP to a second device.
+
 For [Bloodshot editing](docs/first-release.md#edit-in-bloodshot), open a saved cut or a rendered recording. Download an editable project or [render a short private preview](docs/first-release.md#watch-a-bloodshot-preview) on Linux, macOS or [Windows with Ubuntu under WSL](docs/first-release.md#use-bloodshot-from-windows-with-ubuntu). On a saved cut, [compare light and movement between frames](docs/first-release.md#compare-two-frames), [try a correction](docs/first-release.md#adjust-the-light-on-b), [review it in motion and save an MP4](docs/first-release.md#review-the-light-in-motion), [keep an alternative](docs/first-release.md#keep-the-correction-in-look-studio), [check the light with the artists](docs/first-release.md#check-the-light-with-the-artists) or [compare an edited project at the same frame](docs/first-release.md#compare-a-bloodshot-edit) and save the timing as a new version.
 
 For [a sound timing comparison](docs/first-release.md#compare-sound-timing), open **Listening room** on a rendered cut. Move one cue in a private alternative, switch at the same frame, ask Sound and Editing what to test and keep the version you prefer. [Try the three-second Last Train exercise](fixtures/film/last-train/README.md).

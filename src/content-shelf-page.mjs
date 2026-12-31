@@ -61,7 +61,7 @@ const departments=[
     ['content/reframe','Reframe a shot'],
     ['content/details/new?artwork=1','Pin artwork'],
     ['content/details/print','Open print ZIP'],
-    ['content/details/titles','Open title ZIP'],
+    ['content/details/titles','Titles and captions','open title ZIP subtitles MP4 SRT VTT text'],
     ['content/covers','Compare covers'],
     ['content/launch-clips','Launch clips']
   ]],
@@ -80,7 +80,7 @@ function department(path,[title,job,tags,items],e,{canRecord,preview}){
     <summary>${title}<span aria-hidden="true">${tools.length+(job==='cut'?1:0)}</span></summary>
     <div class="cs-tools">
       ${job==='cut'?'<a href="#new-cut" data-cs-jump>Bloodshot · Start a cut</a>':''}
-      ${tools.map(([key,label])=>`<a href="${path}/${key}">${label}</a>`).join('')}
+      ${tools.map(([key,label,search])=>`<a href="${path}/${key}"${search?' data-search="'+search+'"':''}>${label}</a>`).join('')}
     </div>
     <a class="cs-lead" href="${path}/workspace?job=${job}" data-cs-team>
       <span>${e(findSpecialist(plan.lead).name)} · Plan with the team</span>

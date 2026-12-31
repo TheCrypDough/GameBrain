@@ -19,6 +19,15 @@ const captioned={...profile,name:'captioned shot',selection:'Choose one finished
 const invalid=()=>new StudioError('Check the finished MP4 and its timing. Make the shot again before retrying.');
 const changed=()=>new StudioError('The copy differs from the finished MP4. Make the shot again before retrying.',409);
 
+// A local movie can have a voice or effect during only part of the
+// picture. Keep that interval intact. A print still uses its full mix.
+function fitsAudio(a,seconds,titles){
+  if(a.codec!=='aac'||!(a.channels>=1&&a.channels<=8)||!(a.durationSeconds>0))return false;
+  if(!titles)return Math.abs(a.durationSeconds-seconds)<=.1;
+  const end=a.startSeconds+a.durationSeconds;
+  return Number.isFinite(a.startSeconds)&&a.startSeconds>=-.1&&end>0&&end<=seconds+.1;
+}
+
 // Treat the browser render as uploaded footage. A matching digest checks
 // the copy. It cannot establish provenance or grant permission to share.
 async function inspect(path,input,signal,titles=false){
@@ -34,7 +43,7 @@ async function inspect(path,input,signal,titles=false){
       v.rotation||v.startSeconds!==0||!v.durationSeconds||Math.abs(v.durationSeconds-frames/fps)>.002||
       !(v.width>0&&v.height>0&&v.width<=4096&&v.height<=4096&&v.width*v.height<=4096*2160)||
       !durationSeconds||Math.abs(durationSeconds-frames/fps)>.1||
-      a&&(a.codec!=='aac'||!(a.channels>=1&&a.channels<=8)||!a.durationSeconds||Math.abs(a.durationSeconds-frames/fps)>.1))
+      a&&!fitsAudio(a,frames/fps,titles))
       throw invalid();
     const {stdout}=await execute(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',
       ['-nostdin','-v','error','-xerror','-abort_on','empty_output','-protocol_whitelist','file',

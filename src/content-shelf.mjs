@@ -19,7 +19,7 @@ function directory(){
       const tags=section.dataset.topics+' '+section.querySelector('summary').firstChild.textContent;
       const list=[...section.querySelectorAll('a')];
       for(const link of list){
-        const keywords=clean(tags+' '+link.textContent+' '+link.getAttribute('href').split('/').slice(4).join(' '));
+        const keywords=clean(tags+' '+(link.dataset.search??'')+' '+link.textContent+' '+link.getAttribute('href').split('/').slice(4).join(' '));
         link.hidden=!!query&&!query.split(' ').every(q=>keywords.includes(q));
       }
       section.hidden=!list.some(link=>!link.hidden);

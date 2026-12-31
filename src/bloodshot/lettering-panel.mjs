@@ -5,15 +5,25 @@ import {faces} from './lettering.mjs';
 export function titlePicker(content){
   return `<article class="dt-desk bs-watch" data-title-open>
     <a class="back" href="${content}">← Content Studio</a>
-    <section data-title-picker>
-      <h1>Open a title project</h1>
-      <p>Choose the original GameBrain ZIP. Your preview opens here with its sound, text and timing. The ZIP stays on this device. You can choose to pin a finished movie to the project.</p>
-      <label>Editable title ZIP<input type="file" accept=".zip,application/zip"></label>
-      <button type="button" class="quiet" hidden data-title-cancel>Cancel</button>
-      <p role="status"></p>
-      <button type="button" class="action" data-title-resume hidden>Resume titles</button>
-      <p>To start one, render a preview in Bloodshot and open <strong>Titles and captions</strong>. Write your first line and choose <strong>Prepare title ZIP</strong>.</p>
-    </section>
+    <div class="bt-source">
+      <h1>Titles and captions</h1>
+      <p>Time the words to your picture. Edit here on this device, then save a movie or an editable ZIP.</p>
+      <section data-title-source>
+        <label>Start with an MP4<input type="file" accept=".mp4,video/mp4" aria-describedby="bt-source-limit"></label>
+        <p id="bt-source-limit">Up to 30 seconds and 96 MiB · H.264 with optional AAC sound</p>
+        <details><summary>Which movies fit?</summary>
+          <p>Choose a clip at a steady 24, 25, 30, 48, 50 or 60 fps. Use even dimensions from 64 px up to 4K with the picture already upright.</p>
+          <p>For longer footage, try a short section in <strong>Edit in Bloodshot → Render preview → Titles and captions</strong> on a Studio cut.</p>
+        </details>
+      </section>
+      <section data-title-picker>
+        <label>Open title ZIP<input type="file" accept=".zip,application/zip" aria-describedby="bt-source-zip"></label>
+        <p id="bt-source-zip">Continue with the original picture, sound, words and timing.</p>
+        <button type="button" class="quiet" hidden data-title-cancel>Cancel</button>
+        <p role="status"></p>
+        <button type="button" class="action" data-title-resume hidden>Resume titles</button>
+      </section>
+    </div>
     ${letteringPanel(false,true)}
     <script type="module" src="/bloodshot/lettering-resume.mjs"></script>
   </article>`;

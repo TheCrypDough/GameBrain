@@ -32,10 +32,10 @@ export function titleProject({fps,width,height,frames,cards,boxes},printed=false
 function guide(state){
   return [
     'GameBrain · Titles and captions · Version '+state.format.split('/')[1],'',
-    'Keep this ZIP private. The unlettered preview with its sound and the full text of every line are included.',
-    'Reopen the intact ZIP in Content Studio → Edit and release → Open title ZIP.',
+    'Keep this ZIP private. It contains the original clip, its metadata, any sound and every line of text.',
+    'Reopen the intact ZIP in Content Studio → Edit and release → Titles and captions → Open title ZIP.',
     'To share the result, send just the captioned MP4, or send the clean MP4 and a subtitle file.','',
-    'The first frame here is f'+state.start+' of the Studio edit. The preview runs for '+state.frames+' frames at '+state.fps+' fps.',
+    'The first frame here is f'+state.start+' on the source clock. The preview runs for '+state.frames+' frames at '+state.fps+' fps.',
     'The captions and Bloodshot timelines start at zero here. Check the join and each gap at playback speed.',
     'GameBrain reads lettering.json and clean.mp4. The source edit stays on its original host.','',
     'Bloodshot 0.1.1 · Extract a copy in a new folder. Keep the movies beside the JSON files.',
