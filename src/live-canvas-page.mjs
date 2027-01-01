@@ -117,7 +117,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
     ${planningEvidence(base, post)}
     ${releaseHandoff(base, post, open)}
     ${post.suggested_crew ? crewRecommendation(post) :
-      `<p class="prose">${e(post.note_revision ? noteText(post.body) : post.body)}</p>`}
+      `<p class="prose"${brief?' data-brief-body':''}>${e(post.note_revision ? noteText(post.body) : post.body)}</p>`}
     ${handoff && !post.suggested_crew ? frameAdvice(post.body) : ''}
     ${post.lead_proposal && !post.handoff_hold
       ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true,
@@ -147,9 +147,10 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
       ${brief && prototypes && post.canRevise ?
         `<a ${open} href="${base}/prototype/${id}">Revise this game</a>` : ''}
       ${brief ? `<a ${open} href="${base}/missions?brief=${id}#new-mission">Draft mission</a>` : ''}
-      ${brief && leads ? `<form data-leads method="post" action="${base}/missions/lead-review">
+      ${brief && leads ? `<form data-leads data-mode="${e(mode)}" method="post" action="${base}/missions/lead-review">
         <input type="hidden" name="briefId" value="${id}"><input type="hidden" name="expectedScopeId" value="${e(scopeId)}">
-        <details data-option="inspect-leads"><summary>Who will see this?</summary><p>The Producer, Creative Director and Main Studio Agent review this brief, project context, design and recent decisions. ${roundtable?'A full roundtable adds the Project Lead and '+(roundtableTeam.length-4)+' department heads and includes up to three earlier briefs.':''} <a ${open} href="${base}/providers">Review models ↗</a></p></details>
+        <button type="button" data-frame-review>Focus the review</button>
+        <details data-option="inspect-leads"><summary>Who will see this?</summary><p>The Producer, Creative Director and Main Studio Agent review this brief, project context, design, recent decisions and any linked version details and browser checks. ${roundtable?'A full roundtable adds the Project Lead and '+(roundtableTeam.length-4)+' department heads and includes up to three earlier briefs.':''} <a ${open} href="${base}/providers">Review models ↗</a></p></details>
         <button>${mode === 'yolo' ? 'Run studio leads · Scoped YOLO' : 'Ask studio leads'}</button>
         ${roundtable ? `<button name="group" value="roundtable">${mode === 'yolo' ? 'Run roundtable · Scoped YOLO' : 'Convene roundtable'}</button>` : ''}
       </form>` : ''}
@@ -275,6 +276,30 @@ function meetingInfo(base,all){
     ${all?`<p>The roundtable adds the Project Lead and ${roundtableTeam.length-4} department heads. They can nominate specialists. Allow for ${roundtableTeam.length} assignments and their model usage.</p>
       <details><summary>Who takes part?</summary><ol>${roundtableTeam.map(r=>`<li>${e(r.name)}</li>`).join('')}</ol></details>`:''}
     <p>Reviews include project context, design and recent decisions.${all?' The roundtable also uses up to three earlier briefs.':''} <a ${open} href="${base}/providers">Review models ↗</a></p>`;
+}
+
+function focusReview(base){
+  return `<dialog class="lc-setup lc-focus" aria-labelledby="lc-focus-title" data-focus-review>
+    <header><h2 id="lc-focus-title">Focus the review</h2>
+      <button type="button" data-leave-review>Close</button></header>
+    <details data-read-brief><summary>Read this brief</summary><p class="prose"></p></details>
+    <form method="post" action="${base}/missions/lead-review" data-focus-form autocomplete="off">
+      <input type="hidden" name="briefId"><input type="hidden" name="expectedScopeId">
+      <label for="review-goal">What should the audience notice, feel or do?</label>
+      <textarea id="review-goal" name="reviewGoal" maxlength="240" required rows="2" placeholder="Spot the clue before the character reacts."></textarea>
+      <label for="review-guard">What must stay true? <small>Optional</small></label>
+      <textarea id="review-guard" name="reviewGuard" maxlength="180" rows="2" placeholder="Keep the reveal silent."></textarea>
+      <fieldset><legend>Who should weigh in?</legend>
+        <label><input type="radio" name="group" value="" checked><span><strong>Studio leads · ${leadReviewTeam.length}</strong>Producer, Creative Director and Main Studio Agent</span></label>
+        <label data-full-review><input type="radio" name="group" value="roundtable"><span><strong>Full roundtable · ${roundtableTeam.length}</strong>Add the Project Lead and ${roundtableTeam.length-4} department heads</span></label>
+        <label data-with-history hidden><input type="checkbox" name="reviewHistory" value="earlier">Include up to three earlier briefs</label>
+      </fieldset>
+      <p>This brief and your focus go to the selected team. They can also receive project context, design, recent decisions and any linked version details and browser checks. <a ${open} href="${base}/providers">Review models ↗</a></p>
+      <p data-review-mode></p>
+      <button class="action" data-submit-review>Draft focused review</button>
+      <p role="status"></p>
+    </form>
+  </dialog>`;
 }
 
 function expandPlanning(base,chat){
@@ -1186,6 +1211,7 @@ export function liveCanvasPage(project, settings) {
         <section class="lc-queue"><header><h2>Recent missions</h2><span data-state>Connecting…</span>
           <a ${open} href="${base}/missions">All missions</a></header><ul data-queue>${feed.queue}</ul></section>
       </div>
+      ${focusReview(base)}
       ${setup||settings.addLeads?expandPlanning(base,feed.chat??{scopeId:'',mode:'mission'}):''}
       ${setup?`${setupPlanning(base,setup)}<template data-canvas-team>${teamTools}</template>`:teamTools}
     </section><script type="module" src="/live-canvas.js"></script>`, 'studio', undefined, true);

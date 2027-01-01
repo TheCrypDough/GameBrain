@@ -9465,6 +9465,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const roundtable = group !== undefined;
             const automatic = group === 'production-roundtable';
+            const focus = ['reviewGoal','reviewGuard','reviewHistory'].some(key => Object.hasOwn(fields,key))
+              ? { goal: fields.reviewGoal, guard: fields.reviewGuard, history: fields.reviewHistory } : undefined;
+            if (focus && (!expectedScopeId || automatic || group === 'release-candidate-roundtable')) {
+              throw new StudioError('Open the current Canvas and focus a planning review on a posted brief.');
+            }
             store.projectBrief(projectId, briefId ?? '');
             const scope = missions.scope(projectId);
             if (!canConveneLeads(scope, roundtable)) {
@@ -9592,7 +9597,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 question: 'Fix the recorded playtest failure while preserving the rest of the experience.' });
               roundtableRepair = { settings: repairSettings, scopeId: scope.id, review };
             }
-            const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments, roundtable, recipes, requestId, playtest,
+            const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments, roundtable, focus, recipes, requestId, playtest,
               roundtableRepair, startupMarker, desktopPreset, androidCheck, filmCut });
             if (!automatic && request.headers.accept === 'application/json') return canvasReply(response, { id, mode: scope.mode }, 201);
             return redirect(response, `${index}/${id}`);

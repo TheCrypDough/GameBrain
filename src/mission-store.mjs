@@ -62,7 +62,7 @@ import { canCheckDesktopRecipe, desktopRecipeStartupAssignment, desktopStartupMa
   portableStartupProfile, prepareDesktopStartup, runtimeStartupIdentity } from './desktop-startup.mjs';
 import { androidStartupSpecialist, androidStartupTarget, canRunAndroidStartup } from './android-startup.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
-import { canConveneLeads, canPlanCanvasReply, leadReviewTeam, leadScopeMessage, nominatedAssignments, requestedPlanner, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
+import { canConveneLeads, canPlanCanvasReply, leadReviewTeam, leadScopeMessage, nominatedAssignments, requestedPlanner, projectLeadId, readReviewFocus, reviewTeam, studioLead } from './lead-review.mjs';
 import { councilSkillIds, roleSkill, skillPlanningWork } from './role-skills.mjs';
 import { isSubscription, ProviderError } from './subscriptions/host.mjs';
 import { assertSubscriptionScope, canvasTextSource } from './subscriptions/registry.mjs';
@@ -6851,12 +6851,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     productionRoundtable,
     debriefSource,
     draftLeadReview(projectId, { briefId, scopeId, assignments, roundtable = false, recipes, requestId, playtest, roundtableRepair, startupMarker,
-      desktopPreset, androidCheck, filmCut, debrief }) {
+      desktopPreset, androidCheck, filmCut, debrief, focus }) {
       return write(() => {
         const current = scope(projectId);
         if (current?.id !== scopeId || !canConveneLeads(current, roundtable)) {
           throw new StudioError(leadScopeMessage(roundtable), 409);
         }
+        if (focus !== undefined && (recipes || debrief)) throw new StudioError('Focus a planning review on a single brief.');
+        const reviewFocus = readReviewFocus(focus, roundtable);
         const priorWork = debrief && reviewedDebrief(projectId, debrief, scopeId);
         if (priorWork?.existing) return priorWork.existing;
         if (priorWork) briefId = priorWork.briefId;
@@ -6907,7 +6909,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const design = gameDesign.latest(projectId);
         const decisions = projectDecisions.context(projectId);
         const canvasReference = !priorWork && !recipes ? planningReference(projectId, briefId) : undefined;
-        const ownerContext = roundtable ? db.prepare(`
+        const ownerContext = roundtable && reviewFocus?.history !== 'current' ? db.prepare(`
           SELECT body FROM project_brief WHERE project_id = ? AND rowid < (SELECT rowid FROM project_brief WHERE id = ?)
           ORDER BY rowid DESC LIMIT 3`
         ).all(projectId, briefId).reverse().map(post => post.body.slice(0, 380)) : [];
@@ -6935,6 +6937,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
                 roundtableStartup: startupMarker, roundtableDesktopPreset: desktopPreset, roundtableAndroid: androidCheck, roundtableFilmCut: filmCut }),
               ...(priorWork && { productionDebrief: priorWork.snapshot, ...(index === 0 && { debriefRequest: priorWork.request }) }),
               leadReview: { project: { title, media, description }, brief: priorWork?.snapshot.question ?? brief.body, canvasReference,
+              ...(!priorWork && !recipes && { intentReview: true }), ...(reviewFocus && { reviewFocus }),
               ...(priorWork && brief && { originalBrief: brief.body }), ...(design && { gameDesign: design }),
               ...(roundtable && { roundtable: true, ownerContext, priorReports: readsReports ? index : 0 }),
               ...(matrix && { releaseCandidate: { engine: matrix.plans[0].portable.engine, version: matrix.plans[0].portable.version,
