@@ -141,6 +141,14 @@ Pick another moment in this session, then choose [**Compare covers**](#compare-c
 
 Use a video up to one hour, 16 megapixels and 8,192 pixels per edge. Studio preserves orientation, fits the longer edge within 1,280 pixels and limits the picture to 921,600 pixels. Smaller pictures stay at source size. If the host cannot confirm the picture size, timing or original file, check the source or render a shorter clip first.
 
+### Match shots
+
+In a storyboard, open **Match shots**. Try a dry coat in the first shot, a cutaway with no coat, then the wet variant in a reverse angle. The strip follows the coat past the cutaway. Check changes in variants, register versions and direction. Select the reference sets if the studio cannot tell which one you used. A recorded take placement is useful while the same file and trim stay on the board. Otherwise the studio can suggest a single current set made for that shot on that version.
+
+Watch the footage to judge the actual result. Record **Intentional change**, **Needs repair** or **Still checking** and give a reason. Open a previous comparison to revisit the original sets. A decision belongs to those two sets, asset and board version. It leaves your shot, take and release decisions alone.
+
+For a single pinned reference, **Try the earlier reference** starts a separate draft with the earlier file, credit, usage and cue. It keeps the later camera, timing and other rows. Check the old cue and adjust the draft. After saving, use **Match shots** in that set to compare the result. Check the new set separately before export.
+
 ### Take log
 
 From **Content Studio → Take log**, choose a storyboard shot. You can also log a take from a saved shot reference set. Choose a pinned MP4 or WebM, a trim and the exact reference set if you used one. Use **Whole clip** to read the picture length with local ffprobe. Give the change a private note, such as “Wait for the light before turning.” Save a motion test before spending time on a finished performance.

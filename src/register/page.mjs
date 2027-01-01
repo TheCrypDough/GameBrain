@@ -112,7 +112,7 @@ export function registerPage(view,e){
   }).join('');
   return `<section class="ar-book" data-asset-book>
     <div class="ar-options"><a href="${root}/content">← ${e(project.title)} · Content Studio</a>
-      <a href="${root}/content/storyboards">Storyboards</a><a href="${root}/content/references">Shot references</a>
+      <a href="${root}/content/storyboards">Storyboards</a><a href="${root}/content/references">Shot references</a><a href="${root}/content/matches">Match shots</a>
       <a href="/studio/library">Library</a></div>
     <header><div><h1>Asset register</h1><p>Plan what has to match. Reuse a character, costume or location in every shot.</p></div>
       ${rows.length?`<a class="action" href="${base}#selected">Plan an asset</a>`:''}</header>

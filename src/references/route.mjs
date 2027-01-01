@@ -7,6 +7,7 @@ function origin(params) {
   const selections=params.has('board')?['board','version','shot']:[];
   if(params.has('move'))selections.push('move');
   if(params.has('copy'))selections.push('copy');
+  if(params.has('restore')&&params.has('copy')&&params.has('board')&&!params.has('move'))selections.push('restore','family');
   if(params.size!==selections.length||selections.some(key=>!params.get(key)))
     throw new StudioError('Start with one shot, move or reference set.');
   if(params.has('version')&&!/^[1-9]\d{0,14}$/u.test(params.get('version')))
@@ -34,9 +35,10 @@ export async function referenceRoute([,projectId,id,operation],tools) {
     if(operation==='download')return downloadReferences(response,libraryFiles,refs,projectId,id,check);
     if(!operation){
       const saved=id?refs.open(projectId,id):null,copy=query.get('copy');
-      const starter=copy?refs.open(projectId,copy):null;
+      let starter=copy?refs.open(projectId,copy):null;
       const anchor=saved?.anchor??origin(query);
       const shot=refs.resolve(projectId,anchor);
+      if(query.has('restore'))starter=store.matches.repair(projectId,anchor,starter,query.get('restore'),query.get('family'));
       const move=saved?.move||query.get('move')||starter?.move||null;
       const motion=movement(moves,projectId,move);
       const history=saved?refs.history(projectId,id):[];

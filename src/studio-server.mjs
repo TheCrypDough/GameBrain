@@ -119,6 +119,7 @@ import { moveRoute } from './moves/route.mjs';
 import { referenceRoute } from './references/route.mjs';
 import {registerRoute} from './register/route.mjs';
 import {takeRoute} from './register/takes-route.mjs';
+import {matchRoute} from './register/matches-route.mjs';
 import { serveShotReview,shotRoute as sourceShotRoute } from './shot-review/route.mjs';
 import { sourceShotPage } from './studio-pages.mjs';
 import {serveLook} from './look/route.mjs';
@@ -218,7 +219,7 @@ import { createRecordingEditor } from './edits/render.mjs';
 import { referenceReview } from './references/review.mjs';
 import { cameraReview, checkedFrame } from './moves/review.mjs';
 import { createMoveExporter } from './moves/export.mjs';
-import { cameraMovesPage,shotReferencesPage,assetRegisterPage,takeLogPage,editRecordingsPage,frameNotesPage,coverTrialsPage,coverFeedbackPage,homeArtPage,openingTitlePage } from './studio-pages.mjs';
+import { cameraMovesPage,shotReferencesPage,assetRegisterPage,takeLogPage,matchShotsPage,editRecordingsPage,frameNotesPage,coverTrialsPage,coverFeedbackPage,homeArtPage,openingTitlePage } from './studio-pages.mjs';
 import { radioPage } from './radio-film/page.mjs';
 import { radioScene } from './radio-film/scene.mjs';
 import { castModule, openCasting, openPortrait } from './cast/route.mjs';
@@ -509,7 +510,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'film-pack/choice-install.mjs','film-pack/choice-body.mjs','film-pack/play-crossing.mjs',
   'film-pack/crossing.mjs','bloodshot/print-game.mjs','film-pack/portable-player.mjs',
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
-  'references/editor.js','references/plan.mjs','register/page.js','register/takes.js','register/takes.css',
+  'references/editor.js','references/plan.mjs','register/page.js','register/takes.js','register/takes.css','register/matches.js','register/matches.css',
   'environment-plants.mjs','landscape/camera.mjs','landscape/grid.mjs','landscape/heightmap.mjs','landscape/plan.mjs',
   'landscape/trip.mjs','landscape/trip-controls.mjs','landscape/meeting.mjs','landscape/partner.mjs','landscape/escort.mjs','landscape/stride.mjs','landscape/traveller.mjs','landscape/shots.mjs','landscape/shot-desk.mjs','landscape/move-design.mjs','landscape/camera-proposals.mjs','landscape/traversal.mjs','landscape/compass.mjs',
   'landscape/versions.mjs','landscape/movie-client.mjs','landscape/brief.mjs','landscape/mesh.mjs','landscape/ground-color.mjs','landscape/kit.mjs','landscape/model.mjs','landscape/surfaces.mjs','landscape/canopy.mjs','landscape/light.mjs','landscape/scene.mjs','landscape/direction.mjs','landscape/finish-client.mjs','landscape/client.mjs',
@@ -712,6 +713,7 @@ const studioModules = new Map([
 ]);
 const uuid = '[a-f0-9-]{36}';
 const cameraMoveRoute = new RegExp(`^/studio/projects/(${uuid})/content/moves(?:/(${uuid})(?:/(share|remove|reuse|pin|path[.]json))?)?$`);
+const matchShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/matches(?:/(${uuid})/([1-9][0-9]{0,14}))?$`);
 const shotTakeRoute = new RegExp(`^/studio/projects/(${uuid})/content/takes(?:/(${uuid})/([1-9][0-9]{0,14})/(${uuid})|/(${uuid})/(review|place))?$`);
 const assetRegisterRoute = new RegExp(`^/studio/projects/(${uuid})/content/register(?:/(${uuid})(?:/(update|variant))?)?$`);
 const shotReferenceRoute = new RegExp(`^/studio/projects/(${uuid})/content/references(?:/(${uuid})(?:/(review|withdraw|download))?)?$`);
@@ -2828,6 +2830,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return await serveRecordingEdit(recordingEditMatch,{store,libraryFiles,request,response,query:url.searchParams,formData,redirect,page,
             recordingEditor,bloodshotPreview,render:editRecordingsPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again.',401);
+            }});
+        }
+        const matchShots=path.match(matchShotsRoute);
+        if(matchShots){
+          back='/studio/projects/'+matchShots[1]+'/content/matches';
+          return await matchRoute(matchShots,{store,libraryFiles,query:url.searchParams,request,response,formData,redirect,page,
+            render:matchShotsPage,check(){
+              if(response.destroyed||sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }
         const takeLog=path.match(shotTakeRoute);

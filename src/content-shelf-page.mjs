@@ -12,6 +12,7 @@ const departments=[
     ['content/references','Shot references'],
     ['content/register','Asset register'],
     ['content/takes','Take log'],
+    ['content/matches','Match shots'],
     ['content/frame-notes','Frame notes']
   ]],
   ['Direct a shot','coverage','shoot cinematography movement video',[

@@ -420,7 +420,8 @@ import {sceneSetSchema,sceneSets} from './film-pack/store.mjs';
 import {workflowRetrySchema} from './workspace/retries.mjs';
 import {assetRegister,registerSchema} from './register/store.mjs';
 import {takeSchema,takeStore} from './register/takes.mjs';
-export const studioSchemaVersion = 267;
+import {matchSchema,matchStore} from './register/matches.mjs';
+export const studioSchemaVersion = 268;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -735,6 +736,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 264) db.exec(workflowRetrySchema);
       if (version <= 265) db.exec(registerSchema);
       if (version <= 266) db.exec(takeSchema);
+      if (version <= 267) db.exec(matchSchema);
     });
   } catch (error) {
     db.close();
@@ -1024,6 +1026,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const storyboards = createStoryboardStore(db, write, project, projectBrief, rehearsalSaves);
   const library = createLibraryStore(db, write, project, revision, artDirection);
   const references=createReferences(db,write,project,storyboards,library.moves);
+  const register=assetRegister(db,write,project,references);
   const projectDecisions = createProjectDecisions(db, write, project,
     (projectId, taskId) => missions.canvasQuestionSource(projectId, 'handoff', taskId), library.edits.review,
     (p, id) => roomForMission(db, p, id));
@@ -1439,7 +1442,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     directorMovies,
     directorTiming:(projectId,board)=>directorTiming(db,projectId,board),
     references,
-    assetRegister:assetRegister(db,write,project,references),
+    assetRegister:register,
+    matches:matchStore(db,write,{storyboards,register,refs:references}),
     takes:takeStore(db,write,{storyboards,library,refs:references}),
     marketing,
     project,
