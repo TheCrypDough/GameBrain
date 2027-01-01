@@ -152,7 +152,9 @@ test('the landscape editor keeps an orbit and a weather beat from phone through 
     const [name,value]=login.headers.get('set-cookie').split(';')[0].split('=');
     await page.context().addCookies([{url:origin,name,value}]);
     await page.goto(base+'/content');
-    await page.locator('a[href$="/landscape"]').first().click();
+    const worlds=page.locator('[data-cs-group]').filter({hasText:'Build a world'});
+    await worlds.locator('summary').click();
+    await worlds.getByRole('link',{name:'Landscape',exact:true}).click();
     const el=k=>page.locator('[data-ls-'+k+']');
     const download=async key=>{
       const waiting=page.waitForEvent('download');

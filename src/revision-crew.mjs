@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { creativeGuides } from './creative-guide.mjs';
+import { gamePlaytest, scanControls } from './game-playtest.mjs';
 import { outcomeLabel, outcomeTiming } from './film-outcomes.mjs';
 import { findSpecialist } from './specialist-roster.mjs';
 import { StudioError } from './studio-fields.mjs';
@@ -60,11 +61,20 @@ export function createRevisionCrew(db, canvas, playableFilms, canvasOption) {
     }
     if (move) crew.check = [move.move, move.response, move.check].join(' · ');
     if (board) crew.check = `Storyboard v${board.version} · ${board.intent}`;
-    const members = crew.delegate ? [guide.lead, ...crew.roles] : crew.roles;
-    if (crew.roles.length < 2 || new Set(members).size !== members.length || members.some(id => !findSpecialist(id))) return;
-    crew.members = members.map(id => findSpecialist(id).name);
-    crew.key = createHash('sha256').update(JSON.stringify(crew)).digest('hex');
-    return crew;
+    function identify(team) {
+      const members = team.delegate ? [guide.lead, ...team.roles] : team.roles;
+      if (team.roles.length < 2 || new Set(members).size !== members.length || members.some(id => !findSpecialist(id))) return;
+      team.members = members.map(id => findSpecialist(id).name);
+      team.key = createHash('sha256').update(JSON.stringify(team)).digest('hex');
+      return team;
+    }
+    const exercise = !crew.original && format === 'game' && web && gamePlaytest(db, projectId, revisionId, web);
+    if (!exercise) return identify(crew);
+    // A saved discussion owns its original team and key, including retests.
+    // Only offer a different team when no generic review was ever started.
+    const generic = identify({ ...crew });
+    if (latest(projectId, revisionId, generic.key)) return generic;
+    return identify({ ...crew, ...exercise, playtest: web.provenance?.source === 'scan-game' && !web.cinematic && !web.storyPaths ? 'scan' : 'game' });
   }
 
   function latest(projectId, revisionId, key, resultId) {
@@ -97,8 +107,8 @@ export function revisionReviewSource(crew, reference, outcome) {
   }
   const mark = outcome ? outcomeLabel(outcome) + ' · ' + outcomeTiming(outcome)
     : time !== null ? (time / 1000).toFixed(3) + ' s' : 'Whole revision';
-  const body = [crew.label, mark, crew.title, crew.goal, crew.check].filter(Boolean).join('\n');
+  const body = [crew.label, mark, crew.title, crew.goal, crew.check, crew.playtest === 'scan' && scanControls].filter(Boolean).join('\n');
   return { kind: 'direct', author: crew.original ? 'Chosen plan' : 'Saved revision', body,
-    revisionReview: { key: crew.key, planId: crew.planId, mark },
+    revisionReview: { key: crew.key, planId: crew.planId, mark, ...(crew.playtest && { playtest: crew.playtest }) },
     canvasReference: { ...reference, ...(outcome && { filmOutcome: outcome }) } };
 }

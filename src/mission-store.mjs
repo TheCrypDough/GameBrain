@@ -4184,11 +4184,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           reviewed = comparisonPlanSource(pair, snapshot, comparison.revisionId);
         }
         const take=firstLook?openingTake(db,projectId,firstLook):null;
-        const reviewOnly = Boolean(take || selections || studioWork || recordingEdit || referenceSet || camera ||
+        const reviewOnly = Boolean(reviewed?.revisionReview?.playtest || take || selections || studioWork || recordingEdit || referenceSet || camera ||
           isReviewPost(db, projectId, kind, postId));
         // A project pitch could give away a title or bias a first impression.
         const source = selections ? selectedReplies(db,projectId,selections) :
-          reviewOnly && direct && !postId ? { kind: 'direct', author: 'You', body: goal } :
+          reviewOnly && direct && !postId && !reviewed ? { kind: 'direct', author: 'You', body: goal } :
           continuity ? { kind:'direct', author:'Scene for continuity', body:continuity.scene } :
           controlPractice ? { kind:'direct', author:'Private browser rehearsal', body:practice.brief } :
           reviewed ?? (observation ? { kind: 'direct', author: 'Chosen check', body: observation.goal + '\n' + observation.reference.evidence,

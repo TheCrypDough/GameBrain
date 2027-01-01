@@ -230,6 +230,21 @@ function playVersion(s,p,topic,patch={}){
   return w.rules.save(p,parent,packet(topic,patch)).id;
 }
 
+test('the Canvas playtest follows all six saved rule games, including a solo designer, without sharing a solution',t=>{
+  const s=openStudio(':memory:'),p=project(s,'game');
+  t.after(()=>s.close());
+  for(const {key,role} of genreTeams){
+    const parent=s.workflows.save(p,save(plan(key,key==='puzzle'))).id;
+    const id=s.workflows.rules.save(p,parent,packet(key,{},false)).id;
+    const rid=s.workflows.ruleGames.build(p,id,key,{files:[]});
+    const crew=s.missions.revisionCrew.resolve(p,rid,'web');
+    assert.ok(crew?.playtest,key);
+    assert.equal(crew.roles[0],role);
+    assert.ok(!JSON.stringify(crew).includes('A private beat'));
+    assert.ok(!JSON.stringify(crew).includes('A C'));
+  }
+});
+
 test('two attempts keep the same step where possible and never carry solution consent across a switch',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
   const {s,p,path,origin,cookie}=await host(t);
