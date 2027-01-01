@@ -143,6 +143,65 @@ test('changed sources stop a quote at selection, approval and dispatch',async t=
   assert.equal(packets.length,3);
 });
 
+test('try one line privately and pass only that suggestion and edited observations to the chosen reader',{skip:!chrome},async t=>{
+  const {chromium}=await import('playwright-core');
+  const {seed,origin,accessKey,path,missions,packets,p,ask,run}=await start(t);
+  const [first,second]=await seed();
+  for(const keys of [{trial:first,extra:second},{trial:[first]},[first],{trial:[first[0],0,second[2]]}]){
+    assert.equal((await ask({selectedLines:JSON.stringify(keys)})).status,409);
+  }
+  const browser=await chromium.launch({executablePath:chrome});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:360,height:780},hasTouch:true});
+  page.setDefaultTimeout(6800);
+  const errors=[],writes=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.request.post(origin+'/studio/sign-in',{form:{key:accessKey},headers:{Origin:origin}});
+  page.on('request',r=>{if(r.method()!=='GET'||new URL(r.url()).origin!==origin)writes.push(r);});
+  await page.goto(origin+path);
+  const text=page.locator('#lc-text'),panel=page.locator('.lc-try'),dialog=page.locator('.lc-advice');
+  const checks=page.locator('[data-check-advice]');
+  await text.fill('Unsent direction.');
+  await checks.first().tap();
+  await dialog.getByLabel('Recommendation').selectOption('2');
+  await dialog.getByText('Try it here').tap();
+  assert.equal(await panel.locator('[data-try-line]').textContent(),'Unchosen camera note.');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),360);
+  const observed=panel.locator('textarea[name=observed]');
+  await observed.fill('Private first impression.');
+  await panel.getByText('Prepare reply').tap();
+  assert.match(await panel.locator('[role=status]').innerText(),/Finish or clear/);
+  assert.equal(await text.inputValue(),'Unsent direction.');
+  await checks.last().tap();
+  await dialog.getByText('Try it here').tap();
+  await dialog.getByText('Return to my notes').tap();
+  assert.equal(await observed.inputValue(),'Private first impression.');
+  await text.fill('');
+  await observed.fill('The light drew my eye beyond the arch.');
+  await panel.getByText('Prepare reply').tap();
+  assert.equal(await panel.isHidden(),true);
+  assert.match(await text.inputValue(),/The light drew my eye/);
+  assert.equal(writes.length,0);
+  await text.fill('The light hid the exit. How can I test a different cue?');
+  await page.locator('[data-send]').tap();
+  await page.getByText('Selected suggestion',{exact:true}).first().waitFor();
+  const [latest]=missions.list(p);
+  const draft=missions.details(p,latest.id);
+  assert.equal(draft.title,'Try a suggestion');
+  assert.equal(draft.canvasQuestion.source.selection.trial,true);
+  assert.deepEqual(draft.canvasQuestion.recipients,['Animator']);
+  assert.equal(draft.state,'draft');
+  assert.equal(writes.length,1);
+  assert.doesNotMatch(writes[0].postData(),/Unsent|impression|beyond/);
+  await run(latest.id);
+  assert.equal(packets.length,4);
+  const last=packets.at(-1);
+  assert.equal(last.sourcePost.text,'Animator · Unchosen camera note.');
+  assert.equal(last.missionGoal,'The light hid the exit. How can I test a different cue?');
+  assert.doesNotMatch(JSON.stringify(last),/Private|Secret|Unchosen play|Unchosen editing|Let the runner|impression|beyond/);
+  assert.deepEqual(errors,[]);
+});
+
 test('combine on a phone, preserve the draft and confirm the new scope', {skip:!chrome},async t=>{
   const {chromium}=await import('playwright-core');
   const {seed,origin,accessKey,path,missions,scope,p}=await start(t);

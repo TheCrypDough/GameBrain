@@ -15,7 +15,7 @@ import { secondOpinion } from './skill-opinion.mjs';
 import { choiceReview } from './skill-choices.mjs';
 import { draftReview } from './skill-drafts.mjs';
 import { releaseGuard } from './skill-release.mjs';
-import { contributionReview, exactCueReview } from './skill-contributions.mjs';
+import { canvasAdviceReview, contributionReview, exactCueReview } from './skill-contributions.mjs';
 import {finishExercise} from './figure/stage-finish-exercise.mjs';
 import {variantExercise} from './production/choice-exercise.mjs';
 import {pitchExercise} from './production/audience-choices.mjs';
@@ -312,7 +312,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const practice = work?.creatorHandoff?.practice;
     const cut=cutLead(work);
     const encounter=encounterLead(work);
-    const creator = canvasSource?.selection ? combineDirection(role)
+    const creator = canvasSource?.selection ? combineDirection(role,canvasSource.selection.trial)
       : work?.continuity ? continuityDirection(work)
       : practice?.kind === 'control' ? inputDirection(work)
       : work?.scoreBrief ? composeScore(work.scoreBrief)
@@ -401,6 +401,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
           ?? joinExercise(role.id,input.joinTiming)
           ?? mixExercise(role.id,input.mixCheck) ?? cutExercise(input) ?? transitionCheck(role.id,input.transition) ?? readerCheck(role.id,input.reading)
           ?? exactCueReview(role.id, input.context.goal)
+          ?? (input.sharedAdvice ? canvasAdviceReview(role,input.context.goal) : undefined)
         : baseReview;
     // Recent replies can quote an earlier edition, even for the same question.
     // Keep them as context and put this task's frozen sources next to its ask.
@@ -982,6 +983,9 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         ...(modelRef ?? { provider: backend.provider, model: backend.model, digest: await backend.installedDigest() }),
         context: part ? { ...context, goal: part.ask } : context,
         leadReview: request.input?.leadReview, consultation: request.input?.consultation, council: request.input?.council,
+        ...(request.input?.canvasQuestion && !request.input.reviewOnly && work?.canvasSource &&
+          Object.keys(work).every(key=>['roleId','project','brief','gameDesign','canvasSource'].includes(key)) &&
+          {sharedAdvice:true}),
         specialistWork: part ? { ...work, canvasSource: { ...work.canvasSource, body: part.shared } } : work,
         specialistGuides: request.input?.specialistGuides,
         specialistSkill: request.input?.specialistSkill,

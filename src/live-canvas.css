@@ -301,6 +301,13 @@ details.lc-crew { padding-block: 0 4px; }
   .lc-picker:not(.is-ordering) .lc-compare { grid-column: 1; }
   .lc-picker:not(.is-ordering) .row:last-child { grid-column: 2; grid-row: 6; }
 }
+.lc-try { scroll-margin-top: 16px; }
+.lc-try h2 { margin: 0; font-size: 1.15rem; }
+.lc-try blockquote { background: var(--bg); margin-block: 12px; }
+.lc-try textarea { width: 100%; min-width: 0; font-size: 1rem; }
+.lc-try output { font-variant-numeric: tabular-nums; }
+.lc-try [role="status"]:empty { display: none; }
+.lc-advice [data-try-here]:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .9rem; }
 .lc-advice { height: auto; max-height: calc(100dvh - 24px); }
 .lc-advice form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .lc-advice label, .lc-advice select { min-width: 0; text-overflow: ellipsis; }

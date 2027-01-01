@@ -14,7 +14,7 @@ import { outcomeLabel, outcomeTiming } from './film-outcomes.mjs';
 import { screeningPath } from './saved-scenes.mjs';
 import { momentPath } from './scene-teaser.mjs';
 import { advicePassages, adviceQuestion } from './advice-check.mjs';
-import { replyOffers } from './selected-replies.mjs';
+import { replyOffers, trialKey } from './selected-replies.mjs';
 import { briefLimit } from './studio-store.mjs';
 import { maxMissionTasks } from './mission-store.mjs';
 import { leadReviewTeam } from './lead-review.mjs';
@@ -133,6 +133,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
       ${combination ? `<button type="button" aria-haspopup="dialog" data-combine="${e(combination)}">Combine replies</button>` : ''}
       ${role && post.reply_goal && !post.lead_proposal && role.id !== 'independent-evidence-reviewer' ?
         `<button type="button" aria-haspopup="dialog" data-check-advice="${canvasQuestionLink(base, 'handoff', post.id)}"
+          data-trial-key="${e(trialKey(post)??'')}"
           data-passages="${e(JSON.stringify(advicePassages(post.body.slice(0, specialistMessageLimit))))}"
           data-scope="${e(scopeId)}" data-mode="${e(mode)}">Check advice</button>` : ''}
       ${mission ? `<a ${open} href="${mission}${handoff ? '#task-' + id : ''}">${post.lead_proposal ? 'Compare proposals' : e(post.mission_title)}</a>` : ''}
@@ -305,6 +306,11 @@ function adviceDialog() {
       <p>Ask the Independent Evidence Reviewer to check <strong data-advice-author></strong> against the original question and its saved evidence.</p>
       <div data-advice-quote></div>
       <label>Recommendation<select name="designChoice" required></select></label>
+      <div data-try-here hidden>
+        <button type="button" class="quiet" data-try-advice>Try it here</button>
+        <span>Keep private notes beside the preview.</span>
+        <button type="button" class="quiet" data-resume-advice hidden>Return to my notes</button>
+      </div>
       <label>Proposed test<select name="testChoice" required></select></label>
       <input type="hidden" name="requestId" value="${randomUUID()}">
       <input type="hidden" name="scopeId">
@@ -316,6 +322,30 @@ function adviceDialog() {
       <div class="row"><button type="button" class="quiet" data-dismiss>Cancel</button><button class="action" data-review-send></button></div>
     </form>
   </dialog>`;
+}
+
+function suggestionTrial(timed,playing) {
+  return `<section class="lc-check lc-try" hidden aria-labelledby="lc-try-title">
+    <h2 id="lc-try-title" tabindex="-1">Try one suggestion</h2>
+    <p>${timed?'Replay a second either side of the held time in the open cut.':playing?'Test the version open above. It may differ from the one discussed.':'Compare the suggestion with the work you have open.'}</p>
+    <blockquote><small data-try-author></small><span data-try-line></span></blockquote>
+    ${timed?`<div class="row">
+      <button type="button" class="quiet" data-hold>Hold this moment</button>
+      <output data-held></output>
+      <button type="button" class="quiet" data-rehearse="muted">Replay muted</button>
+      <button type="button" class="quiet" data-rehearse="mix">Replay with sound</button>
+    </div>`:playing?'<button type="button" class="quiet" data-try-game>Try the game</button>':''}
+    <form autocomplete="off">
+      <label>What did you expect? (optional)<textarea name="prediction" rows="2" maxlength="240"
+        placeholder="${timed?'Which beat should land without sound?':playing?'What should happen on the first input?':'What should a reader notice first?'}"></textarea></label>
+      <label>What did you notice?<textarea name="observed" rows="2" maxlength="360" required
+        placeholder="${timed?'Compare the same moment with and without sound.':playing?'Repeat the move. What happened instead?':'Read it twice. What changed on the second pass?'}"></textarea></label>
+      <p>Notes stay in this tab. Review the selected line and your words in chat before sending. You can change the team there.</p>
+      <div class="row"><button type="submit" class="action">Prepare reply</button>
+        <button type="button" class="quiet" data-end-trial>Close</button></div>
+    </form>
+    <p role="status"></p>
+  </section>`;
 }
 
 function retestFields(ms) {
@@ -942,6 +972,7 @@ export function liveCanvasPage(project, settings) {
           </div>
           <div class="lc-screen">${preview(base, settings)}${trial?.crewTest && timed ?
             '<button type="button" data-restore-picture hidden>Sound only · Show picture</button>' : ''}</div>
+          ${feed.chat && !trial && !settings.cameraFrame && !settings.referenceFrame ? suggestionTrial(timed,Boolean(settings.screening)) : ''}
           ${settings.kept ? `<p class="lc-kept"><a ${open} href="${target}/story#crew">${e(settings.kept.review.point.label)} · Replay the saved change ↗</a>
             <br>Kept from ${e(settings.kept.name)} · ${e(settings.kept.review.steps[2].advice.check)}
             ${settings.kept.review.production ? `<br><a ${open} href="${base}/workbench/browser-qa?revision=${selected.id}#story-checks">Retest both endings and compare ↗</a>` : ''}</p>` : ''}
