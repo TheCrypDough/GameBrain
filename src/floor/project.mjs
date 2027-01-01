@@ -28,7 +28,7 @@ function next({project,idea,productionPlan,activity,workingRevision,pinned,listi
     'Review revision','#revision-'+workingRevision.id];
   if(productionPlan&&recent[0]?.desk==='production_plan')return ['Choose where to work',
     'Start with one piece. Open its editor, plan the crew or see what to try first.','See your production','#pieces'];
-  if(recent.length)return ['Continue in '+recent[0].label,'Return to your last save in this tool.','Resume work',recent[0].path];
+  if(recent.length)return [recent[0].desk==='shot_match_note'?'Revisit the continuity check':'Continue in '+recent[0].label,'Return to your last save in this tool.','Resume work',recent[0].path];
   const unfinished=tasks.find(t=>t.active||['Paused','Draft','Waiting'].includes(t.status));
   if(unfinished)return [unfinished.specialist,unfinished.title+' · '+unfinished.status+ends(unfinished),'Open task',taskPath(unfinished)];
   if(idea)return ['Explore your idea','Review your pitch and the team picked for it.','Idea and team','/idea'];
@@ -63,6 +63,10 @@ export function projectEntrance(data,e){
   // Only extend the current save. A hold, review or task keeps the full spotlight.
   function tryNext(){
     if(!recent||recent.path!==href)return;
+    if(recent.follow){
+      const needsPlayback=recent.follow[0].includes('#watch-')||recent.follow[0].endsWith('#log');
+      if(!needsPlayback||data.homeArt?.connected)return recent.follow;
+    }
     if(recent.desk==='cover_trial')return [href+'/feedback','Review viewer notes'];
     if(recent.desk==='splat_walk')return [href+'/edit','Try another camera move'];
     if(!data.homeArt?.connected)return;
@@ -79,6 +83,8 @@ export function projectEntrance(data,e){
       ['/actors','Performance Studio'],['/encounters','Encounter Studio'],['/systems','Systems lab']],
     Writing:[['/manuscript','Manuscript'],['/manuscript/outlines','Outlines'],['/manuscript/screenplays','Screenplays'],
       ['/manuscript/continuity','Continuity'],['/manuscript/find','Find in this story'],['/story-lab','Story lab']],
+    Shots:[['/content/storyboards','Storyboards'],['/content/register','Asset register'],['/content/references','Shot references'],
+      ['/content/takes','Take log'],['/content/matches','Match shots'],['/decisions','Project decisions']],
     Direction:[['/branching-film','Branching film'],['/scout','Location scout'],['/splats','Splat camera'],['/landscape','Landscape'],['/look','Look Studio'],
       ['/street','Street set'],...(project.media==='game'?[['/harbor','Shared world']]:[])],
     Production:[['/production','Production plan'],['/workspace/lineups','Team lineups'],['/workspace/lineups?crews=1','Saved crews'],['/responsibilities','Crew responsibilities'],

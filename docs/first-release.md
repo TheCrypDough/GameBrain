@@ -8053,6 +8053,12 @@ Schema 124 adds versioned launch boards, reusable shots and finished render rece
 
 Choose **Studio floor** in a signed-in Studio or next to the creator on a project. Work in the list and the floor is the same. There are six rooms per floor in the order projects started. Use the project count to search the whole list. A room shows its current work and your marker. Its name opens the room. The specialist below it opens that exact task. The heading in the room opens the project.
 
+### Pick up a shoot
+
+On the floor or the project home, **Return to** opens the most recent storyboard, asset, reference set, take or take decision, continuity check and directing rule. Names of private files and the notes themselves stay inside the editors. A continuity check opens the sets compared at the time. A take decision can reopen its marked moment.
+
+When a shoot is **Up next**, follow the suggested action to use a pinned asset, log a take or ask your crew. **Work with** offers two relevant specialists. Review and change the question before sending. Work waiting for your attention keeps priority.
+
 ### Walk me through a project
 
 Open **Walk me through a project** on the project home or inside the optional **Guide**. Choose a game, a short film, a playable movie, a drawing to animate, a chapter to adapt, a scan to explore or a launch clip. Each step gives you something to try and a question for a specialist. **Point it out** brings the control into view. **Lessons for this tool** switches to the shorter instructions in the same Guide.

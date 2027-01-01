@@ -186,6 +186,13 @@ test('a phone compares real trims, marks a moment and places the keeper without 
     await el('[data-side="1"]').waitFor();
     const [second]=log.index(p).rows;
     assert.equal(second.slate,'S01-C01-T02');
+    await page.goto(origin+'/studio/projects/'+p);
+    await el('.pj-action a[href$="#watch-'+second.id+'"]').tap();
+    await el('[data-play]').waitFor();
+    assert.equal(await el('[data-side="0"] select').inputValue(),second.id);
+    assert.equal(await el('[data-side="1"] select').inputValue(),'');
+    await fits();
+    await page.goto(origin+url);
     await fits();
     await el('[data-play]').tap();
     await page.waitForFunction(()=>Number(document.querySelector('[data-scrub]').value)>180);
@@ -284,6 +291,10 @@ test('a phone compares real trims, marks a moment and places the keeper without 
     await fits();
     await place.tap();
     await page.waitForURL(origin+base+'/storyboards/'+board+'/4#shot-'+shot);
+    assert.equal(b.get(p,board).shots[0].video.start,500);
+    await page.goto(origin+url+'#watch-'+first.id);
+    assert.equal(await el('[data-side="0"] select').inputValue(),first.id);
+    assert.equal(await el('[data-side="1"] select').inputValue(),'');
     assert.equal(b.get(p,board).shots[0].video.start,500);
     await page.goto(origin+home);
     await el('[data-tk-filter]').selectOption('board');

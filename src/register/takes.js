@@ -55,7 +55,9 @@ for(const note of page.querySelectorAll('[data-note] form')){
 }
 const player=pick('[data-play]');
 if(player)startPlayer();
-else if(pick('[data-pair-status]')&&location.hash.startsWith('#pair/'))pick('[data-pair-status]').textContent='Comparison unavailable. Check the original files and this project’s pins.';
+else if(pick('[data-pair-status]')&&/^#(?:watch-|pair\/)/u.test(location.hash)){
+  pick('[data-pair-status]').textContent='Preview unavailable. Check the original files and this project’s pins.';
+}
 
 function startPlayer(){
   const scrub=pick('[data-scrub]'),clock=pick('[data-clock]'),status=pick('[data-monitor-status]');
@@ -203,6 +205,13 @@ function startPlayer(){
   refresh();
   pairLinks(page,cards,sides,{stop,position,refresh,align,look});
   function showDecision(){
+    if(location.hash.startsWith('#watch-')){
+      const id=location.hash.slice(7);
+      if(cards.get(id)?.dataset.file)chooseCard(id,0);
+      else status.textContent='This take is unavailable. Check the original project pin.';
+      pick('#compare').scrollIntoView({block:'start'});
+      return;
+    }
     if(!location.hash.startsWith('#decision-'))return;
     const note=document.getElementById(location.hash.slice(1));
     if(!note?.classList.contains('tk-saved'))return;
