@@ -1078,6 +1078,9 @@
   if (find('[data-splats] [data-trail]')) add('Make a scan playable', [
     ['Walk every leg', 'Make a pass at player height, draw any walls and check each turn. A wall crossing or a path beyond the walking area needs an edit. Approve the picture after watching it.', '[data-verdict]'],
     ['Clue the next angle', 'Under Find the shot, write a clue for each camera mark after the first. Play in a new tab. Face mark aims you toward the spot. Match angle helps with the last turn.', '[data-trail]'],
+    ...(find('[data-scan-build]') ? [[
+      'Ask for a playtest', 'Name a private revision and choose Save game to Canvas. Have someone try your first clue without help. A game gets its own review before release.', '[data-scan-build]'
+    ]] : []),
     ['Take it offline', 'Review the credit and rights. The portable game includes the display points and your route. Open the HTML in a WebGL 2 browser and try walking from a film frame.', '[data-trail]']]);
   if (find('[data-splats] [data-mix]')) add('Check the sound', [
     ['Compare the mix', 'Listen with picture. Try the dry room, then compare the gallery. Make sure the foot rhythm and echoes fit the camera.', '[data-mix] [data-audition]'],

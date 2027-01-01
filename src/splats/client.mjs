@@ -13,6 +13,7 @@ import { mapView } from './map.mjs';
 const root=document.querySelector('[data-splats]');
 const by=k=>root.querySelector('[data-'+k+']');
 const info=JSON.parse(root.dataset.info);
+if(location.hash==='#scan-game'&&by('trail'))by('trail').open=true;
 const {base,key,stamp,edit}=info;
 const clock=n=>String(Math.floor(n/fps)).padStart(2,'0')+':'+String(n%fps).padStart(2,'0');
 const whole=n=>new Intl.NumberFormat('en-US').format(n);

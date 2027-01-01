@@ -203,13 +203,15 @@ import { tmpdir } from 'node:os';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 
-async function host(t,executable) {
+import {createWebBuilds} from '../src/web-build.mjs';
+async function host(t,executable,builds=false) {
   const dir=await mkdtemp(join(tmpdir(),'gb-splat-'));
   const store=openStudio(join(dir,'studio.sqlite'));
   const libraryFiles=createLibraryFiles({storageDirectory:join(dir,'library')});
   const accessKey=randomUUID();
   const layoutExporter=createLayoutExporter({libraryFiles,executable,scratchRoot:join(dir,'export')});
-  const server=createStudioServer({store,libraryFiles,layoutExporter,accessKey,runner:{},missionDispatch:false}).listen(0,'127.0.0.1');
+  const webBuilds=builds?createWebBuilds({storageDirectory:join(dir,'web')}):undefined;
+  const server=createStudioServer({store,libraryFiles,webBuilds,layoutExporter,accessKey,runner:{},missionDispatch:false}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{
     const done=once(server,'close');
@@ -300,8 +302,8 @@ test(extension+' · only a verified private pin opens, writes or exports. Missin
 });
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
-async function cameraDisplay(t,viewport,executable) {
-  const setup=await host(t,executable);
+async function cameraDisplay(t,viewport,executable,builds=false) {
+  const setup=await host(t,executable,builds);
   const {origin,accessKey}=setup;
   const {chromium}=await import('playwright-core');
   const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
@@ -597,7 +599,7 @@ for _ in range(2):
   });
 
 test('a portable SPZ game takes one reviewed pin, excludes private words and stops on a later hold',async t=>{
-  const {p,base,send,cookie,store}=await host(t);
+  const {p,base,send,cookie,store}=await host(t,undefined,true);
   const data=spzFixture({degree:3});
   const form=new FormData();
   for(const [k,v] of Object.entries({title:'Private master',clear:'yes',credit:'Local camera',rights:'Owner study'}))form.set(k,v);
@@ -626,6 +628,19 @@ test('a portable SPZ game takes one reviewed pin, excludes private words and sto
   assert.equal(output.headers.get('cache-control'),'no-store');
   const html=await output.text();
   assert.ok(!html.includes(game.clue1));
+  const keep={...game,mode:'revision',label:'First private scan'};
+  assert.equal((await send(url,{...keep,permission:''},cookie)).status,400);
+  const result=await send(url,keep,cookie);
+  assert.equal(result.status,303);
+  const reopen=await send(url,keep,cookie);
+  assert.equal(reopen.headers.get('location'),result.headers.get('location'));
+  assert.equal((await send(url,{...keep,clue2:'Turn right'},cookie)).status,409);
+  assert.equal(store.captures.games(p,take.id).length,1);
+  const revision=store.captures.games(p,take.id)[0].id;
+  const path='/studio/projects/'+p+'/revisions/'+revision+'/play/export?format=html';
+  const exported=await send(path,undefined,cookie);
+  assert.equal(exported.status,200);
+  assert.ok(await exported.text()===html);
   const get=id=>Buffer.from(html.split('id="file:'+id+'">')[1].split('</script>')[0],'base64');
   const settings=JSON.parse(get('settings'));
   assert.equal(settings.degree,3);
@@ -639,11 +654,77 @@ test('a portable SPZ game takes one reviewed pin, excludes private words and sto
   const other=project(store,'film');
   assert.equal((await send(url.replace(p,other),game,cookie)).status,404);
   store.library.unpin(p,src);
+  assert.equal((await send(url,keep,cookie)).status,409);
   assert.equal((await send(url,game,cookie)).status,409);
   store.library.pin(p,pin.asset_id,src);
   store.captures.review(p,take.id,{...check,decision:'hold',id:randomUUID(),previous:check.id});
   assert.equal((await send(url,game,cookie)).status,409);
 });
+
+test('a private scan game goes straight from a phone into Canvas, back to the source and into offline HTML',
+  {skip:!chrome,timeout:65000},async t=>{
+    const {origin,base,p,dir,store,page,errors,by,send,cookie}=await cameraDisplay(t,{width:375,height:812},undefined,true);
+    const capture=store.captures,src=capture.source(p,'orrery');
+    const plan={...firstWalk([14,7,14],true),name:'Private camera direction'};
+    const take=capture.save(p,{id:randomUUID(),latest:'',from:'',key:src.key,stamp:src.stamp,
+      plan:JSON.stringify(plan)},decode(orrery(),'scene.splat'));
+    capture.review(p,take.id,{id:randomUUID(),previous:'',digest:take.digest,note:'Private review note',frame:'127',decision:'approve',checked:'yes'});
+    const url=origin+base+'/'+take.id;
+    await page.goto(url);
+    const form=by('trail');
+    await form.locator('summary').tap();
+    const label='Private walk cut two';
+    await form.locator('[name=title]').fill('Keep the sun in sight');
+    await form.locator('[name=clue1]').fill('Watch the rings.');
+    await form.locator('[name=label]').fill(label);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+    await form.locator('[value=revision]').tap();
+    await page.waitForURL('**/canvas?revision=*');
+    const revision=new URL(page.url()).searchParams.get('revision');
+    assert.equal(capture.games(p,take.id)[0].id,revision);
+    assert.throws(()=>store.publish(p,revision),/acceptance/);
+    const player=page.frameLocator('iframe.web-player');
+    await player.locator('#hint').filter({hasText:/ m/}).waitFor();
+    assert.equal(await player.locator('#clue').textContent(),'Watch the rings.');
+    await player.locator('#aim').tap();
+    await player.locator('#hint').filter({hasText:/Straight ahead/}).waitFor();
+    const revisionPath=origin+'/studio/projects/'+p+'/revisions/'+revision;
+    const exported=await page.request.get(revisionPath+'/play/export?format=html');
+    assert.equal(exported.status(),200);
+    const html=await exported.text();
+    const {build}=store.revisionWebBuild(p,revision);
+    assert.ok(html.endsWith('</html>'));
+    assert.ok(html===await readFile(join(dir,'web',build.id,'index.html'),'utf8'));
+    for(const word of [p,revision,take.id,take.digest,'Private camera direction','Private review note',label])
+      assert.ok(!html.includes(word));
+    await page.goto(origin+'/studio/projects/'+p);
+    await page.getByRole('link',{name:'Open the source in Splat camera'}).tap();
+    await page.waitForURL(url+'#scan-game');
+    await form.locator('summary').waitFor();
+    assert.ok(await form.getByText(label,{exact:false}).isVisible());
+    assert.deepEqual(errors,[]);
+    // The loopback rehearsal uses a temporary catalog. Saving a camera or
+    // approving its picture did not approve the game or enable a download.
+    assert.equal(store.catalog().length,0);
+    const path=new URL(revisionPath).pathname;
+    const review={decision:'accepted',reviewer:'QA',evidence:'Played the private walk in Canvas.'};
+    assert.equal((await send(path+'/review',review,cookie)).status,303);
+    assert.equal((await send(path+'/publish',{},cookie)).status,303);
+    const id=store.catalog()[0].id;
+    const download='/releases/'+id+'/download?format=html';
+    assert.equal((await send(download)).status,404);
+    const playerPage=await (await send('/releases/'+id+'/play')).text();
+    assert.ok(playerPage.includes('/play-assets/'+id+'/')&&!playerPage.includes(take.id));
+    const played=await send('/play-assets/'+id+'/index.html');
+    assert.equal(played.status,200);
+    assert.ok(await played.text()===html);
+    assert.equal((await send(path+'/web-download',{visibility:'public'},cookie)).status,303);
+    const file=await send(download);
+    assert.equal(file.status,200);
+    assert.ok(await file.text()===html);
+    assert.equal((await send(path+'/web-download',{visibility:'private'},cookie)).status,303);
+    assert.equal((await send(download)).status,404);
+  });
 
 test('a phone follows the clues, captures each view and walks out of the exported film with no network',
   {skip:!chrome,timeout:65000},async t=>{

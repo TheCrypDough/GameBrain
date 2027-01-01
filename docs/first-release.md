@@ -3770,6 +3770,10 @@ Turn one camera pass into a small game. Use the built-in **The Orrery** for a fi
 3. At the finish choose **Compare**. Swap **My take** and **Director** at the same instant. **Next shot** visits each mark. Press Play to see how your off-centre choices change the move. If that path crosses a wall or leaves the walking area, your angles play on the director’s original path. Either film can return to walking at the held frame. Starting over or closing the page clears the player's take.
 4. **Download playable HTML** keeps the title and clues in a single silent game. Open the file in a browser with WebGL 2. No network or Studio account is needed. The game does not change the saved pass. A hold or new review blocks an older form, but cannot recall a copy already downloaded.
 
+5. **Save game to Canvas** keeps the same HTML as a private browser revision when browser builds are configured. Give the revision a separate name. The game title appears to players and the revision name stays in Studio. Try the first clue, compare a take and ask the team for a playtest. Use the project revision’s **Open the source in Splat camera** link to return. A changed clue needs a new revision name. Saving an unchanged copy under the same name reopens it.
+
+The camera approval, game review and publication are separate. Approving a picture alone cannot publish a game. If you eventually offer an accepted version on Discover, the ZIP and offline HTML downloads still need their own visibility choice. A later hold on a camera cannot recall saved games. Review existing revisions and take down a release separately if needed.
+
 The file includes the visible point sample, its directional color when present, camera route, walls, climbs, credit, rights, title and clues. A recipient can extract these. Confirm permission before exporting an imported scene. Check that the credit is appropriate to share. The source file, project IDs, library paths and private review stay in Studio. Keep the game private unless cleared for release. A camera path crossing a wall or leaving the 500 m walking area needs a new pass before it can become a game.
 
 #### Open a scan camera in Blender
