@@ -2323,7 +2323,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return response.end(jumpScript);
         }
         const openProject=method==='GET'&&path.match(openProjectRoute);
-        if(openProject)scopeJump(response,()=>store.project(openProject[1]),Boolean(libraryFiles),!!bloodshotPreview&&!!playableClip);
+        if(openProject)scopeJump(response,()=>store.project(openProject[1]),libraryFiles,!!bloodshotPreview&&!!playableClip);
         const tourExample = firstVisit && firstVisit.match(path);
         if (tourExample) {
           if (method !== 'POST') throw new StudioError('Choose an example from Studio.', 405);
@@ -2539,7 +2539,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const council=local&&canConveneCouncil(active)?{id:active.id,mode:active.mode}:null;
           return await serveWorkspace(projectWorkspace,{request,response,store,libraryFiles,query:url.searchParams,formData,page,council,runner,dispatch:missionDispatch,
             capabilities:{library:Boolean(libraryFiles),web:Boolean(webBuilds),video:Boolean(reviewMedia),
-              bloodshot:!!bloodshotPreview,assembly:!!libraryFiles?.checkFootage,
+              bloodshot:!!bloodshotPreview,assembly:!!libraryFiles?.checkFootage,record:!!libraryFiles?.retainRecording,
               chat:canConsultSpecialists(active)&&
                 (runner.specialistTextConfigured??runner.localTextConfigured)!==false&&typeof runner.validateTask==='function'},
             redirect,webBuilds,render:workspacePage,renderGame:actorGamePage,reply:canvasReply,check(){

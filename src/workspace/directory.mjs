@@ -90,8 +90,9 @@ const tools={
   Worlds:[
     ['places/design/layout#match-camera','Match a photo','bloodshot camera match angle lens fit photo reference shot position set film walk game landmarks room 3d','bloodshot'],
     ['places/design/layout#sky','Light a room','bloodshot panorama daylight hdr hdri sky room sun shadows walkthrough film gameplay 3d lighting'],
+    ['places','Build a place','reconstruct from photos interior house capture floor plan room city real place walk around'],
     ['scout','Location scout','maps location reference interiors site exterior photos real place'],
-    ['splats','Splat camera','gaussian splatting location 3d walk photos reconstruction'],
+    ['splats','Splat camera','gaussian splats splatting spz ply location 3d walk photos reconstruction walkthrough'],
     ['content/earth-camera','Google Earth cameras','earth studio location import flight'],
     ['content/city','City districts','streets blocks buildings generation urban map'],
     ['landscape','Landscape','terrain sculpt generator live weather forest plants coast mountains rain wind water daylight elevation heightmap 3d scenery landform'],
@@ -101,6 +102,7 @@ const tools={
     ['harbor','Shared world','game multiplayer shared set online','game']
   ],
   Sound:[
+    ['content/record-voice','Record voice','microphone my own voice narration voiceover voice over','record'],
     ['content/voice','Voice takes','elevenlabs eleven labs dialogue speech narration'],
     ['content/voice/auditions','Voice auditions','compare actor recording elevenlabs'],
     ['content/score','Score composer','compose score soundtrack music midi'],
@@ -123,9 +125,16 @@ const tools={
 };
 
 export const sections=Object.keys(tools);
-export function destinations(media,library,bloodshot=false){
+// Also embedded in the keyboard finder. Keep the same tool visibility in both views.
+export function toolAvailable(need,media,library,bloodshot,record){
+  if(!need)return true;
+  if(need==='game')return media==='game';
+  return library&&(need==='library'||need==='bloodshot'&&bloodshot||need==='record'&&record);
+}
+
+export function destinations(media,library,bloodshot=false,record=false){
   return sections.flatMap(group=>tools[group].filter(([,,,need])=>
-    !need||need==='game'&&media==='game'||need==='library'&&library||need==='bloodshot'&&library&&bloodshot
+    toolAvailable(need,media,library,bloodshot,record)
   ).map(([path,name,terms])=>({group,path,name,terms})));
 }
 

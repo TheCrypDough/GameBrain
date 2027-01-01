@@ -28,6 +28,21 @@
 .gb-project-finder a span {text-align:right}
 .gb-project-finder a:hover,.gb-project-finder a:focus-visible {background:#2a3530; color:var(--aqua,#ade1d5)}
 .gb-project-finder a:focus-visible {outline-offset:-2px}
+.gb-project-finder .gb-find-examples {display:flex; gap:6px; flex-wrap:wrap}
+.gb-project-finder .gb-find-examples[hidden] {display:none}
+.gb-project-finder .gb-find-examples button {font-size:.86rem; border:0; color:var(--aqua,#ade1d5)}
+.gb-project-finder .gb-find-step {color:var(--ink); font-size:.95rem; line-height:1.5; border-inline-start:2px solid var(--accent); padding-inline-start:12px; margin-block:6px}
+.gb-project-finder .gb-start-link span {color:var(--aqua,#ade1d5); flex-shrink:0}
+.gb-project-finder .gb-start-link:first-child {border-top:0; background:#24332d; border-radius:6px}
+.gb-project-finder .gb-start-link:first-child:hover {background:#28453d}
+.gb-project-finder .gb-start-link:focus-visible {outline:2px solid var(--accent)}
+.gb-tutor .gb-ask-route {border-inline-start:2px solid var(--accent); padding-inline-start:12px; margin:12px 0}
+.gb-tutor .gb-ask-route p {font-size:.95rem; margin:0; line-height:1.42}
+.gb-tutor .gb-ask-route a {display:flex; align-items:center; color:var(--aqua,#ade1d5); min-height:44px; font-weight:600; font-size:.95rem; line-height:1.3; text-underline-offset:3px}
+.gb-tutor .gb-ask-route a:hover {color:var(--accent)}
+.gb-tutor .gb-ask-route small {display:block; color:var(--muted); line-height:1.45}
+@media(max-width:520px){.gb-project-finder .gb-find-examples {display:grid; grid-template-columns:1fr 1fr}}
+@media(max-height:560px){.gb-project-finder .gb-find-examples,.gb-project-finder .gb-find-hint {display:none}}
 @media(max-width:760px) {
   body .site-header .header-inner:has(.gb-jump) {
     display:grid; min-height:0; grid-template-columns:1fr auto; gap:0 8px; padding:4px 0 0;

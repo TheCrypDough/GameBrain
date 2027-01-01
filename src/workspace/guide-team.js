@@ -1,6 +1,6 @@
 // Shared shell. Recommendations use public craft terms, the visible tool
 // and the creator's own draft. Editors can offer specific settings on request.
-function guideTeam({people,jobs,checks},base,study){
+function guideTeam({people,jobs,checks},base,study,routeFor){
   const main=document.querySelector('main#content');
   if(!main)return;
   const node=(tag,text)=>{
@@ -69,6 +69,7 @@ function guideTeam({people,jobs,checks},base,study){
     const words=terms(question),name=plain(question),hints=terms(title+' '+topic),related=context(topic);
     const timing=/\b(?:lip ?sync|viseme|phoneme)s?\b/u.test(name)||
       (/\b(?:mouth|lips?)\b/u.test(name)&&/\b(?:moves?|timing|early|late|before|after|sound|voice|speech|match|line|audio)\b/u.test(name));
+    const goal=question&&!timing?routeFor(question)?.start:null;
     const score=(row,word)=>row.name.split(' ').includes(word)?10:row.bag.includes(' '+word+' ')?4:
       word.length>3&&row.bag.includes(' '+word)?2:0;
     const sorted=cards.map(row=>{
@@ -77,7 +78,8 @@ function guideTeam({people,jobs,checks},base,study){
       const lesson=hints.reduce((sum,w)=>sum+score(row,w),0);
       const direct=name.includes(row.name)&&row.name.length>3?340:0;
       const sync=timing&&['@lip-sync-timing-specialist','dubbing'].includes(row.key)?295:0;
-      return {row,score:direct+sync+words.reduce((sum,w)=>sum+score(row,w)*17,0)+nearby+Math.min(lesson,28)};
+      const requested=goal&&(row.key==='@'+goal.person||row.key===goal.job)?255:0;
+      return {row,score:direct+requested+sync+words.reduce((sum,w)=>sum+score(row,w)*17,0)+nearby+Math.min(lesson,28)};
     }).sort((a,b)=>b.score-a.score);
     const picks=crew=>sorted.filter(r=>!!r.row.crew===crew&&r.score>0).map(r=>r.row.key);
     return [...new Set([...picks(false).slice(0,2),...picks(true).slice(0,2),'@main-studio-agent','@producer-coordinator','spark'])].slice(0,4);
@@ -187,7 +189,29 @@ function guideTeam({people,jobs,checks},base,study){
     const open=node('button','Find people for this question');
     open.type='button';open.hidden=!search.value.trim();
     panel.querySelector('.gb-ask').append(open);
-    search.addEventListener('input',()=>{open.hidden=!search.value.trim();});
+    const route=node('div');
+    route.className='gb-ask-route';
+    route.setAttribute('aria-live','polite');
+    panel.querySelector('[data-matches]').before(route);
+    function showRoute(){
+      const query=search.value.trim();
+      open.hidden=!query;
+      const result=query&&routeFor(query);
+      route.hidden=!result;
+      route.replaceChildren();
+      if(!result)return;
+      const {tool,plan,tip}=result;
+      route.append(node('p',tip));
+      for(const item of [tool,plan]){
+        if(!item)continue;
+        const link=node('a',item.name+' ↗');
+        link.href=item.href;link.target='_blank';link.rel='noopener';
+        route.append(link);
+      }
+      route.append(node('small','Opens in a new tab. Your question stays here.'));
+    }
+    search.addEventListener('input',showRoute);
+    showRoute();
     function advice(){
       const target=index.get(select.value);
       purpose.hidden=purpose.disabled=!!target.crew;
