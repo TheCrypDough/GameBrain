@@ -98,7 +98,10 @@ export function alternatives(graph,target,settingsFor){
   }
   return options;
 }
-const rewrites=[['question',100],['left',144],['right',144]];
+export function changesResult(settings,rule){
+  return exits.some(side=>rule?.[side]&&rule[side]!==settings[side].reply);
+}
+const rewrites=[['question',100],['left',200],['right',200]];
 export function sceneMemory(graph,drafts,allowPending=false,settingsFor){
   const {rows}=graph;
   check(Array.isArray(drafts)&&drafts.length<rows.length,'Choose one earlier action per later scene.');

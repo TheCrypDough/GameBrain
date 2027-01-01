@@ -410,6 +410,12 @@
     ['Correct the mouth', 'For a Studio actor, press Closed, Round or Open to set a shape. Hear one second to check it. Auto returns this frame to the loudness estimate.', '[data-fs-window]'],
     ['Ask for direction', 'Save the scene. Choose Ask the sound crew for timing and mix suggestions. The brief uses measurements and your note. Compare choices before saving a new version.', '[data-fs-ask-sound]']
   ]);
+  if (find('[data-bf-layout]')) add('Direct a branching film', [
+    ['Link two scenes', 'Add a playable revision and choose which action leads there. Leave an action on End film to finish that path.', '[data-bf-library]'],
+    ['Keep a clue alive', 'Open a scene under Story captions. Read the reminder after Skip and both payoffs. Check the tracks to include in this movie.', '[data-bf-tracks] summary'],
+    ['Trace a decision', 'Choose an action and compare what happens later with the next clue. Go back and try the same moment another way.', '[data-bf-rehearse]'],
+    ['Change what they remember', 'Use Remember a choice in a later scene. A different answer needs a new payoff. Leave out that track or give the changed result a scene of its own.', '[data-bf-memory] summary']
+  ]);
   if (find('[data-actor-shot]')) add('Film a performance', [
     ['Frame the action', 'Use a wide view for a running start or vertical for a close gesture. Choose a backdrop that separates the outline from the scene.', '[data-shot-option="frame"]'],
     ['Direct the camera', 'Set the first angle. Choose End camera and ease closer to a reaction. Play it once. To keep the composition still, stop on a favorite frame and choose Hold this angle.', '[data-shot-point="end"]'],

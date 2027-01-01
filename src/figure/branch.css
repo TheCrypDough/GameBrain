@@ -44,6 +44,11 @@
 .bf .bf-check form{border-top:1px solid var(--edge);padding-top:20px}
 .bf .bf-check form button{width:100%}
 .bf .bf-permit{display:flex;align-items:flex-start;gap:10px;font-size:.95rem}
+.bf [data-bf-tracks][hidden],.bf [data-bf-tracks] [hidden]{display:none}
+.bf [data-bf-tracks] summary{cursor:pointer;color:var(--sea);padding:10px 0;overflow-wrap:anywhere}
+.bf [data-bf-tracks] dd{overflow-wrap:anywhere}
+.bf [data-bf-tracks] label{padding:10px 0;cursor:pointer}
+.bf [data-bf-caption-status]{color:var(--gold)}
 .bf .bf-permit input{width:20px;height:20px;min-height:0;flex:none;accent-color:var(--gold)}
 .bf .bf-empty{max-width:620px}
 .bf .bf-empty p{color:var(--dim);font-size:1.1rem}

@@ -249,7 +249,8 @@ export function filmStage(db,write,actors,library,looks,images,voiceArticulation
       WHERE r.project_id=? AND b.build->>'$.provenance.source'='branching-film'
       ORDER BY r.rowid DESC LIMIT 12`).all(p);
     const sources=db.prepare(`SELECT r.id,r.label,s.id scene,s.take,s.settings plan,
-        b.build->'$.inside.settings' settings,json_type(b.build,'$.inside.lines')='object' hasLines
+        b.build->'$.inside.settings' settings,json_type(b.build,'$.inside.lines')='object' hasLines,
+        json_type(b.build,'$.inside.decision')='text' hasStory
       FROM revision r JOIN revision_web_build b ON b.revision_id=r.id
       JOIN performance_scene s ON s.id=b.build->>'$.inside.scene' AND s.take=b.build->>'$.inside.take'
       JOIN figure_take t ON t.id=s.take AND t.project_id=r.project_id

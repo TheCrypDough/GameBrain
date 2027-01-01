@@ -1,9 +1,12 @@
+import {stageStory,audienceCues} from './stage-story.mjs';
+import {followsStory} from './inside-story.mjs';
+import {stageTime} from './stage.mjs';
 import {downloadFilm} from './film-download.mjs';
 import {verifyLines} from './inside-line-audio.mjs';
 import {required,StudioError} from '../studio-fields.mjs';
 import {playRecord,sceneMaterials,branchMovie,scenePins,packScene} from './inside-save.mjs';
 import {preparePayoff,payoffTeam,payoffCredits,directionNotes} from './payoff-crew.mjs';
-import {connectScenes,revisionId,sceneMemory} from './branch-rules.mjs';
+import {changesResult,connectScenes,revisionId,sceneMemory} from './branch-rules.mjs';
 
 function check(ok,message='Open a saved branching film or a playable scene from this project.',status=404){
   if(!ok)throw new StudioError(message,status);
@@ -12,8 +15,8 @@ function inspect(store,p,id){
   check(revisionId(id));
   const {build,label}=store.revisionWebBuild(p,id);
   if(!build.branchFilm||build.provenance?.source!=='branching-film')throw new StudioError('Choose a branching film.',404);
-  const {rows,title,memories=[],credits=[],directions=[]}=build.branchFilm;
-  return {id,rows,title,label,memories,credits,directions};
+  const {rows,title,memories=[],credits=[],directions=[],captionScenes=[]}=build.branchFilm;
+  return {id,rows,title,label,memories,credits,directions,captionScenes};
 }
 
 function playable(store,p,id){
@@ -21,8 +24,33 @@ function playable(store,p,id){
   const {build}=store.revisionWebBuild(p,id);
   check(build.inside&&build.provenance?.source==='interactive-scene');
   const record=store.filmStage.open(p,build.inside.take,build.inside.scene);
-  const {settings,lines}=playRecord(store,p,record,id);
-  return {record,settings,lines};
+  const {settings,lines,decision}=playRecord(store,p,record,id);
+  return {record,settings,lines,decision};
+}
+
+function selectedCaptions(rows,keys){
+  if(keys===undefined)return [];
+  check(Array.isArray(keys)&&keys.length<=rows.length&&new Set(keys).size===keys.length,
+    'Choose each caption track once.',400);
+  const chosen=rows.filter(({id})=>keys.includes(id)).map(({id})=>id);
+  check(keys.length===chosen.length,'Use captions from this film only.',400);
+  return chosen;
+}
+
+function track(store,p,{record,decision,settings}){
+  check(decision,'This revision has no story captions.',409);
+  const {cues}=stageStory(store.storyLab,p,decision);
+  check(followsStory(cues,stageTime(record.plan),settings),'Restore the original story timing before including captions.',409);
+  return audienceCues(cues);
+}
+
+function activeTracks(store,p,sources,rows,compiled,chosen){
+  for(const [i,row] of rows.entries()){
+    if(!chosen.includes(row.id))continue;
+    check(!changesResult(sources[i].settings,compiled[i]),
+      'Scene '+(i+1)+' has alternate results. Remove its captions or use the original results.',409);
+    sources[i].cues=track(store,p,sources[i]);
+  }
 }
 
 function view(store,p,query){
@@ -48,6 +76,8 @@ export async function serveBranchFilm(p,tools){
   const {request,query,response,store,formData,webBuilds,libraryFiles,reply}=tools;
   store.project(p);
   if(request.method==='GET'){
+    if(query.size===1&&query.has('captions'))
+      return reply(response,track(store,p,playable(store,p,query.get('captions'))));
     if(query.size===1&&query.has('godot'))return downloadFilm(tools,p,key=>inspect(store,p,key),true);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'");
@@ -70,6 +100,7 @@ export async function serveBranchFilm(p,tools){
   }
   const {rows,targets,count}=graph;
   const {memories,compiled}=memory;
+  const captionScenes=selectedCaptions(rows,body.captionScenes);
   const credits=payoffCredits(store,p,memories,body.credits);
   const directions=directionNotes(memories,body.directions);
   check(revisionId(body.request)&&[body.title,body.label].every(v=>typeof v==='string'&&v.isWellFormed()&&!/\p{Cc}/u.test(v)),
@@ -84,6 +115,7 @@ export async function serveBranchFilm(p,tools){
   if(prior){
     const saved=inspect(store,p,prior);
     check(saved.title===title&&saved.label===label&&JSON.stringify(saved.rows)===JSON.stringify(rows)&&
+      JSON.stringify(saved.captionScenes)===JSON.stringify(captionScenes)&&
       JSON.stringify(saved.memories)===JSON.stringify(memories)&&
       JSON.stringify(saved.credits)===JSON.stringify(credits)&&
       JSON.stringify(saved.directions)===JSON.stringify(directions),
@@ -95,17 +127,19 @@ export async function serveBranchFilm(p,tools){
     const scenes=rows.map(({id})=>resolve(id));
     check(body.include===true||!scenes.some(({record,lines})=>sceneMaterials(record,lines).length),
       'Review every scene and confirm the media to include.',400);
+    activeTracks(store,p,scenes,rows,compiled,captionScenes);
     const content=await branchMovie(store,p,scenes,title,targets,libraryFiles,active,compiled);
     active();
     const id=await webBuilds.assemble([{path:'index.html',content}],build=>{
       active();
+      activeTracks(store,p,scenes,rows,compiled,captionScenes);
       for(const {record,settings,lines} of scenes){
         scenePins(store,p,record);
         verifyLines(store,p,settings,lines);
       }
       return store.addRevision(p,{label,destination:'browser',
         notes:`Branching film with ${rows.length} scenes and ${count} possible routes. Check both watch and skip at each decision.`},
-        null,null,{...build,branchFilm:{request:body.request,title,rows,memories,credits,directions},
+        null,null,{...build,branchFilm:{request:body.request,title,rows,memories,credits,directions,...(captionScenes.length&&{captionScenes})},
           provenance:{source:'branching-film',engine:'three',version:1,offlineHtml:true}});
     });
     return reply(response,{id},201);

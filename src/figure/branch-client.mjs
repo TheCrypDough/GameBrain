@@ -1,3 +1,4 @@
+import {trackDesk} from './branch-captions.mjs';
 import {writers} from './payoff-client.mjs';
 import {callbacks} from './branch-memory.mjs';
 import {connectScenes,exits,maxScenes,sceneMemory,recall,visitWords,memoryLabel} from './branch-rules.mjs';
@@ -18,6 +19,9 @@ function edit({base,sources,first,rows,memories,team,credits,directions}){
   function edited(){
     dirty=true;status.textContent='';inspect(true);
   }
+  const tracks=trackDesk({el,node,rows,file,number,name,edited(){
+    dirty=true;status.textContent='';inspect(true);
+  }});
   const entry=k=>save.elements.namedItem(k).value;
   const source=()=>({title:entry('title'),label:entry('label'),rows,memories,directions:writing.notes()});
   const writing=writers({base,file,memories,team,credits,save,source,edited,directions,
@@ -76,7 +80,7 @@ function edit({base,sources,first,rows,memories,team,credits,directions}){
     link.href=base+'/actors/'+row.take+'/stage/'+row.scene+'/inside?revision='+id;
     link.target='_blank';link.rel='noopener';
     const meta=node('div',undefined,'bf-meta');
-    meta.append(node('span',row.label),link);
+    meta.append(node('span',row.label+(row.hasStory?' · Captions available':'')),link);
     const question=node('p',row.settings.question,'bf-question');
     const actions=node('div',undefined,'bf-actions');
     for(const side of exits)actions.append(attach(row,side,i,id));
@@ -165,6 +169,8 @@ function edit({base,sources,first,rows,memories,team,credits,directions}){
     if(last){
       trace.append(node('p',labels.join(' → '),'bf-trail'));
       trace.append(node('p',lines(last.scene)[last.choice].reply,'bf-reply'));
+      const ending=tracks.at(last.scene);
+      if(ending)trace.append(node('p','Later · '+ending[last.choice+'Later'],'bf-later'));
     }
     const heading=node('h3',index<0?'End of this path':number(index)+' · '+name(rows[index].id));
     heading.tabIndex=-1;trace.append(heading);
@@ -174,6 +180,8 @@ function edit({base,sources,first,rows,memories,team,credits,directions}){
         const rule=compiled[index];
         trace.append(node('small','Remembers “'+memoryLabel(file.get(rows[rule.from].id).settings,rule.side)+'”','bf-trail'));
       }
+      const cues=tracks.at(index);
+      if(cues)trace.append(node('p','Clue · '+cues.clue,'bf-trail'),node('p','After skip · '+cues.reminder,'bf-reminder'));
       trace.append(node('p',settings.question));
       let visit=0;
       let refreshGate;
@@ -226,7 +234,8 @@ function edit({base,sources,first,rows,memories,team,credits,directions}){
     }catch(e){message.textContent=e.message;}
     if(!keepLines){history.refresh(graph);writing.reset();}
     if(team)el('jump').hidden=!document.getElementById('story-replies');
-    save.querySelector('button').disabled=!ready;
+    const compatible=tracks.sync(ready?compiled:[]);
+    save.querySelector('button').disabled=!ready||!compatible;
     trace.hidden=!ready;if(!keepLines)trail=[];
     if(ready)rehearse();else{trace.replaceChildren();map(0);}
     el('summary').textContent=message.textContent;
@@ -260,7 +269,7 @@ function edit({base,sources,first,rows,memories,team,credits,directions}){
   save.onsubmit=async event=>{
     event.preventDefault();
     if(busy)return;
-    const body={...source(),include:include.checked,credits:writing.receipt()};
+    const body={...source(),include:include.checked,captionScenes:tracks.ids(),credits:writing.receipt()};
     const stamp=JSON.stringify(body);
     if(signature!==stamp){signature=stamp;token=crypto.randomUUID();}
     busy=true;el('layout').inert=true;

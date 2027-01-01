@@ -104,8 +104,9 @@ async function movie(store,p,record,settings,files,check,lines,story){
 export async function branchMovie(store,p,rows,title,targets,files,check,compiled){
   const scenes=[],collection=[];
   let room=packMedia().remaining();
-  for(const {record,settings,lines} of rows){
+  for(const {record,settings,lines,cues} of rows){
     const spec=publicPicture(record,settings);
+    if(cues)spec.cues=cues;
     const pack=await mediaFor(store,p,record,spec,files,check,lines);
     room-=pack.size();
     if(room<0)throw new StudioError('Keep the film under 48 MiB of media. Shorten the branch or use smaller models and pictures.',413);

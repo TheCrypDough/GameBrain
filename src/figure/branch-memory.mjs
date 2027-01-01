@@ -43,7 +43,7 @@ export function callbacks({list,rows,file,memories,writing,edited}){
         const ask=prop==='question';
         const control=line('label',ask?'Ask instead':'After “'+settings[prop].label+'”');
         const input=document.createElement('input');
-        input.dir='auto';input.maxLength=ask?100:144;
+        input.dir='auto';input.maxLength=ask?100:200;
         input.dataset.bfLine=prop;
         input.placeholder=ask?settings.question:settings[prop].reply;
         input.value=draft[prop];
