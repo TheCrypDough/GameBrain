@@ -116,8 +116,8 @@ export function openingStarts(brief,media){
       const stage=path==='film-stage'||(!level&&(format==='film'||(screen&&['board','cel','animate','miniature','realism','draw'].includes(primary.key))||primary.key==='campaign'));
       const stagePath='film-stage?idea='+(crews.length?primary.key:'1');
       crews.push({
-        key:primary.key,label:labels[primary.key]??'First step',title:work.title,goal:work.goal,lead:findSpecialist(primary.lead).name,
-        members:primary.jobs.map(([id,job])=>({name:findSpecialist(id).name,job})),extras,
+        key:primary.key,label:labels[primary.key]??'First step',title:work.title,goal:work.goal,lead:findSpecialist(primary.lead).name,leadId:primary.lead,
+        members:primary.jobs.map(([id,job])=>({id,name:findSpecialist(id).name,job})),extras,
         check:level?path:work.test,open,path:level?'levels?idea=1':path==='film-stage'?stagePath:['cel','duet'].includes(primary.key)?path+'?idea=1':path,
         level,stage,stagePath,keepTeam:primary===inferred,excerpt
       });

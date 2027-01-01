@@ -1276,6 +1276,10 @@
     ['Set a key', 'Pause at frame 72. A key saves camera and subject positions at one instant. On other frames you can add a key. Use Overhead to see how the camera follows the subject.', '[data-frame]'],
     ['Try another lens', 'A longer lens crops closer from the same spot. Try 48 mm, then Compare. Can you still see enough of the ring to understand the action?', '[data-key=lens]'],
     ['Reuse the move', 'Save your version. In Move library, give this path a reusable name. Other projects get its camera and subject movement. They choose their own stand-in.', '#shelf summary']]);
+  else if (canvas && !canvas.dataset.revision && find('[data-pitch-draft]')) add('Bring your idea to a crew', [
+    ['Choose a starting point', 'Choose Draft for a crew. When a pitch spans formats, switch between them to see which lead would start and what each specialist could contribute.', '[data-pitch-draft]'],
+    ['Edit your request', 'Keep just the details you want the team to see. Ask for one thing you can try. Each option keeps its own edit while this page is open.', '[data-pitch-draft]'],
+    permissions], 'Which team should go first? Suggest a change I can see or hear and a way to compare it with my original idea.');
   else if (canvas && !canvas.dataset.revision) add(film ? 'Plan the first cut' : 'Plan the first playable',
     [film ? movie : game, team, permissions], film
       ? 'Help me plan two shots and a sound cue. What should each shot tell the viewer? Anchor the sound to a visible action. How can I test the timing before filming without assuming frame numbers?'
