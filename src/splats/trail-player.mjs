@@ -2,7 +2,7 @@ import {unpack} from '../portable-data.mjs';
 import {viewer} from './renderer.mjs';
 import {course,guidance,playerTake} from './trail.mjs';
 import {movement} from '../rooms/visit-input.mjs';
-import {walk} from '../rooms/navigation.mjs';
+import {trek} from './foot.mjs';
 import {compass} from './map.mjs';
 import {fps} from '../scout/plan.mjs';
 
@@ -112,7 +112,7 @@ function begin({title,plan,clues,renderer,degree,axes,credit,rights}){
   function move(forward,right){
     if(!forward&&!right)return;
     const prior=state.pose;
-    state.pose=walk(world,prior,forward,right);
+    state.pose=trek(world,plan.climbs,prior,forward,right);
     const distance=Math.hypot(prior.east-state.pose.east,prior.north-state.pose.north);
     say(distance<.01*Math.hypot(forward,right)?'Blocked. Check the map and try another direction.':'');
   }

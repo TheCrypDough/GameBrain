@@ -65,8 +65,34 @@ function walkControls(edit) {
   </dialog>`;
 }
 
+function climbControls(edit,plan) {
+  if(!edit)return plan.climbs?.length?
+    `<p>Violet arrows point uphill. Eye height follows the floor. ${plan.climbs.map((c,i)=>`Climb ${i+1} rises ${c.rise} m${c.steps?' in '+c.steps+' steps':' on a slope'}.`).join(' ')}</p>`:'';
+  const input=(k,t,v,min,max,step='any')=>`<label>${t}<input data-climb-${k} type="number" value="${v}" min="${min}" max="${max}" step="${step}"></label>`;
+  return `<details data-climbs name="draw-on-scan">
+    <summary>Stairs & slopes <span data-climb-total></span></summary>
+    <p>Set the rise, then tap the bottom and top on the map. Or climb from this stop to the next.</p>
+    <div class="gs-grid">
+      ${input('rise','Rise · m',.6,.05,30)}${input('steps','Steps · 0 for slope',0,0,160,1)}
+      ${input('width','Width · m',2,.6,500)}${input('landing','Top landing · m',3,0,500)}
+    </div>
+    <div class="gs-row gs-small">
+      <button type="button" data-climb-leg>Use this leg</button>
+      <button type="button" data-climb-cancel hidden>Cancel start</button>
+    </div>
+    <p data-climb-instruction role="status"></p>
+    <details><summary>Enter a point in metres</summary>
+      <div class="gs-grid">${input('east','East',0,-500,500)}${input('north','North',0,-500,500)}</div>
+      <button type="button" data-climb-point>Mark bottom</button>
+    </details>
+    <div data-climb-list></div>
+    <p>Violet arrows point uphill. The dotted edges slope back down. Use walls along ledges. Overlaps add height. These marks move the camera and player. The capture stays as it is.</p>
+    <p>Eye height is measured above the floor. Changing scale or up direction clears climbs. Undo brings them back.</p>
+  </details>`;
+}
+
 function wallControls(edit) {
-  return `${edit?`<details data-walls>
+  return `${edit?`<details data-walls name="draw-on-scan">
     <summary>Draw player walls <span data-wall-total></span></summary>
     <p>Tap two points on the map or enter both ends in metres. Leave a gap for a door. Close this panel to move camera stops.</p>
     <div class="gs-grid">
@@ -94,6 +120,7 @@ function controls({edit,base,take}){
     <canvas width="720" height="418" data-map role="img" aria-label="Floor plan from above. North is up. Numbered stops trace the route. Use position fields to move with the keyboard."></canvas>
     <p data-help>${edit?'Tap the map to place a stop. Drag the picture to aim.':'Select a numbered stop to check the picture.'}</p>
     ${wallControls(edit)}
+    ${climbControls(edit,take?.plan)}
     <div class="gs-row gs-steps" data-stops></div>
     ${edit?`<div class="gs-row gs-small"><button type="button" data-add>Add stop</button><button type="button" data-remove>Remove</button>
       <button type="button" data-undo disabled>Undo</button></div>`:`<a href="${base}/${take.id}/edit">Edit a copy</a>`}
@@ -141,7 +168,7 @@ function review({base,project,take,notes,next,movie:viewMovie},e) {
       <span>${n.decision==='approve'?'Approved':'Hold'} · ${e(n.note)}</span></li>`).join('')}</ol>`:''}
     <div class="gs-row">${viewMovie?'<a href="#film">Watch camera film</a>':''}
       <a href="${path}/edit">Edit a copy</a>
-      <a href="/studio/projects/${project.id}/canvas?studioWork=splat.${take.id}">${take.plan.walls?.length?'Ask camera and gameplay':'Ask the camera team'}</a>
+      <a href="/studio/projects/${project.id}/canvas?studioWork=splat.${take.id}">${take.plan.walls?.length||take.plan.climbs?.length?'Ask camera and gameplay':'Ask the camera team'}</a>
       <a href="${path}/path.json">Download camera path</a></div>
     <p>Private JSON includes positions, timing, credit and terms. The source file, path name and frame notes stay here.</p>
   </section>`;
@@ -243,7 +270,7 @@ export function splatContent(view,e) {
     <details class="gs-more"><summary>How the picture is made</summary>
       <p>${pin?`${e(pin.title)} · ${e(pin.credit||'No credit supplied')} · ${e(pin.rights||'Check rights before using this file')}`:'The Orrery is an original practice scene. Each brass step rises 20 cm. The star in the middle is 92 cm across.'}</p>
       <p>The camera draws soft, oriented ellipses from the capture’s color and opacity. Complete SPZ and PLY color sets of degree 1–3 respond to the viewing angle. A fixed sample of up to 120,000 points stands in for larger files. Draft uses a smaller picture with the same points. Large footprints are capped. Gaps or softness can change with resolution. Use the map as a guide and check clearance by eye.</p>
-      <p>In the map, the origin is the middle of the capture after trimming the outer 1% on each side. Heading 0° looks north. During a walk, the amber line shows the camera path. Only the walls drawn in teal stop the player. A capture provides no collision mesh.</p>
+      <p>In the map, the origin is the middle of the capture after trimming the outer 1% on each side. Heading 0° looks north. During a walk, the amber line shows the camera path. Violet arrows mark climbs. Only the walls drawn in teal stop the player. A capture provides no collision mesh.</p>
     </details>
     ${versions.length?`<section id="passes" class="gs-more"><h2>Saved passes</h2>
       ${versions.map(v=>`<p><a href="${base}/${v.id}">v${v.version} · ${e(v.name)}</a> · ${e(v.created.slice(0,10))}</p>`).join('')}</section>`:''}

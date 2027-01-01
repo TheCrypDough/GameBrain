@@ -1,3 +1,33 @@
+import {profile,ground} from './grade.mjs';
+
+function slopes(ctx,project,climbs=[]){
+  if(!climbs.length)return;
+  ctx.save();
+  for(const c of climbs){
+    const {run,half,end,edge,u,v}=profile(c);
+    const point=(along,side)=>project({east:c.east+u*along+v*side,north:c.north+v*along-u*side});
+    const box=(width,length)=>{
+      ctx.beginPath();
+      ctx.moveTo(...point(0,-width));ctx.lineTo(...point(0,width));
+      ctx.lineTo(...point(length,width));ctx.lineTo(...point(length,-width));ctx.closePath();
+    };
+    ctx.strokeStyle='#bea3ff';ctx.lineWidth=2;ctx.setLineDash([6,7]);
+    box(half+edge,end+edge);ctx.stroke();
+    ctx.setLineDash([]);ctx.fillStyle='#b687ff42';
+    box(half,end);ctx.fill();ctx.stroke();
+    ctx.beginPath();
+    for(let i=1;i<=c.steps;i+=Math.ceil(c.steps/24)){
+      ctx.moveTo(...point(run*i/c.steps,-half));ctx.lineTo(...point(run*i/c.steps,half));
+    }
+    ctx.stroke();
+    const tip=Math.min(half*.65,run*.24);
+    ctx.strokeStyle='#ebdaff';ctx.lineWidth=5;
+    ctx.beginPath();ctx.moveTo(...point(0,0));ctx.lineTo(...point(run,0));
+    ctx.moveTo(...point(run-tip,-tip));ctx.lineTo(...point(run,0));ctx.lineTo(...point(run-tip,tip));ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function segments(ctx,project,walls=[],anchor) {
   ctx.save();
   ctx.strokeStyle='#7ae8d9';ctx.lineWidth=7;ctx.lineCap='round';
@@ -17,7 +47,10 @@ function segments(ctx,project,walls=[],anchor) {
 // Follow the player even when they walk beyond the fixed capture bounds.
 export function compass(canvas) {
   const ctx=canvas.getContext('2d'),{width:w,height:h}=canvas,s=w/14;
+  const original=canvas.getAttribute('aria-label');
   return function show(plan,path,p,views) {
+    if(plan.climbs?.length)canvas.setAttribute('aria-label','North up. Ground +'+ground(plan.climbs,p.east,p.north).toFixed(2)+' m. Violet arrows point uphill.');
+    else if(original)canvas.setAttribute('aria-label',original);
     const xy=pt=>[w/2+(pt.east-p.east)*s,h/2-(pt.north-p.north)*s];
     ctx.fillStyle='#0b1221';ctx.fillRect(0,0,w,h);
     ctx.beginPath();ctx.lineWidth=1;ctx.strokeStyle='#2b4258';
@@ -29,6 +62,7 @@ export function compass(canvas) {
     ctx.beginPath();ctx.lineWidth=5;ctx.strokeStyle='#ffd18a';
     for(const image of path.images)ctx.lineTo(...xy(image));
     ctx.stroke();
+    slopes(ctx,xy,plan.climbs);
     segments(ctx,xy,plan.walls);
     ctx.fillStyle='#fff2cf';ctx.textAlign='center';ctx.font='bold 39px sans-serif';
     for(const v of views){ctx.beginPath();ctx.arc(...xy(v),10,0,Math.PI*2);ctx.fill();}
@@ -83,6 +117,7 @@ export function mapView(canvas) {
     ctx.beginPath();
     for(const p of path.images)ctx.lineTo(...project(p));
     ctx.stroke();
+    slopes(ctx,project,plan.climbs);
     segments(ctx,project,plan.walls,anchor);
     ctx.font='bold 24px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
     for(let j=1;j<=plan.stops.length;j++){

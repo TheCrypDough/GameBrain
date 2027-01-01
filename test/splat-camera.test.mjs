@@ -398,7 +398,8 @@ test('a phone follows the clues, captures each view and walks out of the exporte
   {skip:!chrome,timeout:65000},async t=>{
     const {origin,base,p,dir,store,page,errors,by}=await cameraDisplay(t,{width:375,height:812});
     const capture=store.captures,src=capture.source(p,'orrery');
-    const plan={...firstWalk([14,7,14],true),name:'Only for the owner'};
+    const plan={...firstWalk([14,7,14],true),name:'Only for the owner',
+      climbs:[{east:2.85,north:-5.28,x:.7,y:-5.31,rise:.32,steps:2,width:2,landing:3}]};
     const take=capture.save(p,{id:randomUUID(),latest:'',from:'',key:src.key,stamp:src.stamp,
       plan:JSON.stringify(plan)},decode(orrery(),'scene.splat'));
     capture.review(p,take.id,{id:randomUUID(),previous:'',digest:take.digest,note:'Private note',frame:'1',decision:'approve',checked:'yes'});
@@ -428,6 +429,7 @@ test('a phone follows the clues, captures each view and walks out of the exporte
     assert.equal(await out.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
     await at('plan').tap();
     assert.ok(await at('map').isVisible());
+    await out.locator('#map[aria-label*="Ground +0.00"]').waitFor();
     for(let i=1;i<=3;i++){
       await at('aim').tap();
       await at('hint').filter({hasText:/Straight ahead/}).waitFor();
@@ -435,6 +437,7 @@ test('a phone follows the clues, captures each view and walks out of the exporte
         await at('step').tap();
         await out.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
       }
+      if(i===1)assert.match(await at('map').getAttribute('aria-label'),/Ground \+0\.[23]/);
       await at('aim').tap();
       await at('hint').filter({hasText:'View matched'}).waitFor();
       assert.deepEqual(await at('screen').evaluate(c=>[c.width,c.height]),[960,540]);
@@ -582,6 +585,53 @@ test('a private SPZ opens from the phone form with directional color after a rel
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
   assert.deepEqual(errors,[]);
 });
+
+test('mark stairs, cross the landing, update a rise and keep survey details out of a crew brief',
+  {skip:!chrome,timeout:60000},async t=>{
+    const {origin,base,p,store,page,errors,by}=await cameraDisplay(t,{width:320,height:712});
+    await page.goto(origin+base);
+    await page.waitForFunction(()=>!document.querySelector('[data-splats] [data-explore]')?.disabled);
+    await by('climbs').locator('summary').first().tap();
+    await by('climb-steps').fill('2');
+    await by('climb-leg').tap();
+    assert.match(await by('climb-instruction').innerText(),/25 cm/);
+    await by('climb-steps').fill('4');
+    await by('climb-leg').tap();
+    assert.match(await by('climb-instruction').innerText(),/Climb 1 added/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+    await by('climb-rise').fill('0.821');
+    await by('climb-list').getByText('Update').tap();
+    assert.match(await by('climb-list').innerText(),/0\.821/);
+    await by('climb-list').getByText('Remove').tap();
+    assert.equal(await by('climb-list').innerText(),'');
+    await by('undo').tap();
+    await by('map').tap({position:{x:54,y:64}});
+    await by('climb-cancel').tap();
+    await by('climb-steps').fill('0');
+    await by('map').tap({position:{x:54,y:64}});
+    await by('map').tap({position:{x:128,y:74}});
+    assert.match(await by('climb-list').innerText(),/Climb 2/);
+    await by('undo').tap();
+    await by('align').locator('summary').tap();
+    await by('key=unit').fill('2');
+    await by('key=unit').press('Tab');
+    assert.equal(await by('climb-list').innerText(),'');
+    await by('undo').tap();
+    await by('frame').fill('96');
+    await by('explore').tap();
+    await by('room-readout').filter({hasText:'floor +0.82 m'}).waitFor();
+    await by('return').tap();
+    await by('submit').tap();
+    await by('note').waitFor();
+    const {id}=store.captures.list(p)[0],take=store.captures.open(p,id);
+    assert.equal(take.plan.climbs.length,1);
+    assert.equal(take.plan.climbs[0].rise,.821);
+    close(preview(take.plan).images[96].up,1.66+.821);
+    const topic=studioWorkReview(store,p,'splat.'+id);
+    assert.match(topic.question,/1 stair flight/);
+    assert.doesNotMatch(topic.question,/0\.821|-5\.31/);
+    assert.deepEqual(errors,[]);
+  });
 
 test('step out of a shot, draft a move, undo and rehearse a saved wall without moving the review note',
   {skip:!chrome,timeout:60000},async t=>{

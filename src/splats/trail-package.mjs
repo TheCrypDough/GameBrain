@@ -8,7 +8,7 @@ import {aligned} from './align.mjs';
 import {lighting} from './radiance.mjs';
 import {course} from './trail.mjs';
 
-const modules=['trail-player','trail','foot','plan','align','map','renderer'].map(name=>'splats/'+name+'.mjs')
+const modules=['trail-player','trail','foot','plan','grade','align','map','renderer'].map(name=>'splats/'+name+'.mjs')
   .concat('portable-data.mjs','scout/plan.mjs','rooms/navigation.mjs','rooms/geometry.mjs','rooms/visit-input.mjs');
 const hash=text=>"'sha256-"+createHash('sha256').update(text).digest('base64')+"'";
 const cleanCode=code=>code.replace(/\r\n?/gu,'\n');
@@ -61,9 +61,9 @@ export async function playableScan({take,tools,verified}){
   if(points.length/16!==take.report.visible||renderer===3&&!light)throw outdated();
   // The display sample can be extracted by the recipient. Keep the private
   // pass title, camera origin, pin, source file, team, IDs and review behind.
-  const {stops,motion,stride,exposure,walls}=plan;
+  const {stops,motion,stride,exposure,walls,climbs}=plan;
   const settings={
-    title,clues,renderer,plan:{stops,motion,stride,exposure,walls},
+    title,clues,renderer,plan:{stops,motion,stride,exposure,walls,climbs},
     credit:pin?pin.credit:'The Orrery · GameBrain',rights:pin?pin.rights:'Original practice scene.',
     ...(light&&{degree:light.degree,axes:light.axes})
   };

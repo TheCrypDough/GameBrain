@@ -41,9 +41,9 @@ test('different surfaces, rooms and scores leave distinct signals aligned to the
   }
 });
 
-function pass(store,p,n=3) {
+function pass(store,p,n=3,climbs) {
   const model=decode(orrery(),'test.splat'),raw=firstWalk([14,7,14],true);
-  const plan=cameraPlan({...raw,name:'Private title',stops:raw.stops.slice(0,n).map(stop=>({...stop,seconds:1}))});
+  const plan=cameraPlan({...raw,climbs,name:'Private title',stops:raw.stops.slice(0,n).map(stop=>({...stop,seconds:1}))});
   const source=store.captures.source(p,'orrery');
   const take=store.captures.save(p,{id:randomUUID(),key:source.key,stamp:source.stamp,
     latest:store.captures.list(p)[0]?.id??'',from:'',plan:JSON.stringify(plan)},model);
@@ -105,7 +105,8 @@ async function visit(t,printer){
     const ready=once(server,'close');server.close();server.closeAllConnections();await ready;
     store.close();await rm(dir,{recursive:true,force:true,maxRetries:3});
   });
-  const p=project(store,'film'),{take,fields,approve}=pass(store,p);
+  const p=project(store,'film'),{take,fields,approve}=pass(store,p,3,[
+    {east:2.85,north:-5.28,x:.7,y:-5.31,rise:.32,width:2,landing:3,steps:2}]);
   const base='/studio/projects/'+p+'/splats/'+take.id;
   const send=(path,form,cookie='',from=origin)=>fetch(origin+path,{redirect:'manual',
     headers:{origin:from,cookie},method:'POST',body:new URLSearchParams(form)});
