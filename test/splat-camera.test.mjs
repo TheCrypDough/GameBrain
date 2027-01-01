@@ -996,6 +996,47 @@ test('mark stairs, cross the landing, update a rise and keep survey details out 
     assert.deepEqual(errors,[]);
   });
 
+test('on a phone, inspect the scan, try a doorway and keep only the selected wall segments',
+  {skip:!chrome,timeout:45000},async t=>{
+    const {origin,base,p,store,page,errors,by}=await cameraDisplay(t,{width:375,height:812});
+    await page.goto(origin+base);
+    const el=k=>by('trace-'+k);
+    const survey=by('survey');
+    await by('trace').tap();
+    await survey.waitFor();
+    assert.equal(await el('pick').locator('option').count(),3);
+    assert.equal(await survey.evaluate(el=>el.scrollWidth===el.clientWidth),true);
+    assert.equal(await el('use').isDisabled(),true);
+    await el('gap').selectOption('0.9');await el('at').fill('32');
+    await el('keep').tap();
+    await el('zoom').tap();
+    assert.equal(await el('zoom').getAttribute('aria-pressed'),'true');
+    await el('close').tap();
+    assert.equal(await by('wall-total').textContent(),'');
+    await by('trace').tap();
+    assert.equal(await el('gap').inputValue(),'0');
+    await el('gap').selectOption('0.9');await el('at').fill('32');
+    await el('keep').tap();await el('next').tap();await el('back').tap();
+    assert.equal(await el('at').inputValue(),'32');
+    await el('use').tap();
+    assert.match(await by('wall-total').textContent(),/2/);
+    await by('undo').tap();
+    assert.equal(await by('wall-total').textContent(),'');
+    await by('trace').tap();
+    await el('gap').selectOption('1.1');
+    await el('keep').tap();await el('use').tap();
+    await by('trace').tap();
+    assert.equal(await el('pick').locator('option').count(),2);
+    await el('close').tap();
+    await by('submit').tap();await by('note').waitFor();
+    const saved=store.captures.open(p,store.captures.list(p)[0].id);
+    const [a,b]=saved.plan.walls;
+    assert.equal(saved.plan.walls.length,2);
+    assert.ok(Math.abs(Math.hypot(a[2]-b[0],a[3]-b[1])-1.1)<.002);
+    assert.doesNotMatch(JSON.stringify(saved.plan),/support|trace|sample|votes/);
+    assert.deepEqual(errors,[]);
+  });
+
 test('on a phone, link two floors at one mark and complete that lift in an offline copy',
   {skip:!chrome,timeout:65000},async t=>{
     const {origin,base,p,store,dir,page,errors,by}=await cameraDisplay(t,{width:375,height:812});
@@ -1032,6 +1073,7 @@ test('on a phone, link two floors at one mark and complete that lift in an offli
     assert.deepEqual(saved.plan.walls,[[0,-1,0,1,2.8]]);
     capture.review(p,id,{id:randomUUID(),previous:'',digest:saved.digest,note:'Private detail',frame:'1',decision:'approve',checked:'yes'});
     await page.goto(origin+base+'/'+id);
+    await page.waitForFunction(()=>!document.querySelector('[data-splats] [data-explore]')?.disabled);
     const form=by('trail');
     await form.locator('summary').tap();
     const [file]=await Promise.all([page.waitForEvent('download'),form.locator('[value=download]').tap()]);
