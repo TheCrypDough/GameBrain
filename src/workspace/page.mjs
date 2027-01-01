@@ -519,7 +519,7 @@ export function workspaceContent(view,e){
   return `<div class="ws" data-workspace="${base}" data-ws-id="${requestId}" data-ws-job="${e(key??'')}"
     ${previous&&!key&&!view.solo?`data-ws-copy="${e(JSON.stringify({...previous.plan,keep:view.confirmed}))}"`:''}>
     ${heading(view,base,e)}
-    ${view.coaching?.need?'<p class="ws-caption" role="status">Check the case and your question. Saving keeps the case fixed for this review. Nothing has been sent.</p>':view.coaching?'<p class="ws-caption" role="status">Private draft from Guide · Edit your request here. Save when ready. No one has received it.</p>':''}
+    ${view.coaching?.need?'<p class="ws-caption" role="status">Check the case and your question. Saving keeps the case fixed for this review. Nothing has been sent.</p>':view.coaching?`<p class="ws-caption" role="status">Private draft from ${view.coaching.via==='film-stage'?'Film stage':'Guide'} · Edit your request here. Save when ready. No one has received it.</p>`:''}
     ${view.confirmed?`<p class="ws-caption">This copy keeps ${view.confirmed.length} fixed choices. Review the exact wording below. Earlier replies and connections are separate.</p>`:''}
     ${stageBar(view,base,e)}
     ${view.sheets?sheetShelf(view,base,e):view.lineups?lineupsContent(view.lineups,base,e):view.editor||view.output?outputContent(view,base,e):details?detail(view,base,e):view.solo?soloBrief(view,base,e):composer(view,base,e)+

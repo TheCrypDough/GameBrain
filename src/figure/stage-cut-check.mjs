@@ -38,9 +38,11 @@ function createPanel(){
     <details>
       <summary>Ask the crew about this cut</summary>
       <form autocomplete="off" method="post" target="_blank" rel="noopener">
+        <input type="hidden" name="via" value="film-stage">
         <label>Team
           <select name="recipient">
             <option value="cut">Editor &amp; Continuity</option>
+            <option value="platefit">Compositing &amp; continuity</option>
             <option value="toonacting">Cartoon performance</option>
             <option value="animecut">Anime direction</option>
           </select>
@@ -68,10 +70,11 @@ function paintCard(figure,row,draw,plan,mouths){
   const clips=row.lines.map(key=>key[0].toUpperCase()+(key.slice(1)||'1'));
   figure.querySelector('p').textContent=`${row.camera} · ${row.frames}f`+(clips.length?' · Voice '+clips.join(' + '):'');
   overlay.replaceChildren();
-  for(const {label,x,y} of row.points){
+  for(const {label,x,y,coveredBy} of row.points){
     const pin=document.createElement('span');
     pin.className=(x>.74?'fc-left':'fc-right')+(y<.42?' fc-below':'');
-    pin.dataset.label=label;
+    pin.dataset.label=coveredBy?label+' ×':label;
+    if(coveredBy)pin.dataset.covered=coveredBy;
     pin.style.left=100*x+'%';
     pin.style.top=100*y+'%';
     overlay.append(pin);
@@ -80,7 +83,9 @@ function paintCard(figure,row,draw,plan,mouths){
 
 function proposal(pair,notes){
   const [a,b]=pair;
-  return `At 24 fps, cut from shot ${a.number} (${a.camera}, ${a.frames} frames) to shot ${b.number} (${b.camera}, ${b.frames} frames) between frames ${a.frame+1} and ${b.frame+1}. ${notes[0]} Suggest a different reaction timing. Keep the scene length and voice cues.`;
+  const obstruction=pair.some(row=>row.points.some(p=>p.coveredBy));
+  const ask=obstruction?'No picture attached. Check the foreground edge and suggest how to keep the action readable.':'Suggest a different reaction timing.';
+  return `At 24 fps, cut from shot ${a.number} (${a.camera}, ${a.frames} frames) to shot ${b.number} (${b.camera}, ${b.frames} frames) between frames ${a.frame+1} and ${b.frame+1}. ${notes[0]} ${ask} Keep the scene length and voice cues.`;
 }
 
 
@@ -125,7 +130,8 @@ export function checkCut({plan,selected,base,draw,sources,mouths,restore,commit,
     key.hidden=!marks.checked;
   };
   marks.onchange=showMarks;
-  key.textContent='Actor aim points'+(plan.piece?' and P for the prop center':'')+'. Check the picture for obstructions.';
+  key.textContent='Actor aim points'+(plan.piece?' and P for the prop center':'')+'. Check the picture for obstructions.'+
+    (plan.plate?.mode==='flat'&&plan.plate.front?' × is behind a traced shape.':'');
   function update(){
     const limits=rollLimits(plan,index);
     for(const b of shifts){

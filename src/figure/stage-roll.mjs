@@ -37,9 +37,20 @@ export function edges(plan,index,sources){
   });
 }
 
+export function foregroundNote(points){
+  const hits=points.filter(p=>p.coveredBy);
+  if(!hits.length)return '';
+  const name=p=>p.label==='P'?'Prop center':p.label+'’s face mark';
+  return hits.map(p=>name(p)+' under shape '+p.coveredBy).join(', ')+'.';
+}
+
 export function cutNotes(pair){
   const [a,b]=pair;
   const notes=[];
+  for(const row of pair){
+    const hit=foregroundNote(row.points);
+    if(hit)notes.push('Frame '+(row.frame+1)+' · '+hit);
+  }
   const order=row=>{
     const left=row.points.find(p=>p.label==='A'),right=row.points.find(p=>p.label==='B');
     return left&&right&&Math.abs(left.x-right.x)>.035?Math.sign(left.x-right.x):0;

@@ -452,6 +452,13 @@
   width:1.2rem; height:1.2rem; border:1px solid #fff9cd; background:#101512ec; color:#fff9cd;
   font:bold .73rem var(--mono); border-radius:.28rem;
 }
+.film-stage .fs-cover:not([hidden]) {display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;padding:.5rem .75rem;margin:.35rem 0;border-inline-start:3px solid #e9bc67;background:#312a1e;color:#ffe1a1;font-size:.92rem}
+.film-stage .fs-cover details {flex:1 1 100%;border:0;background:none;margin:0;padding:0}
+.film-stage .fs-cover summary {cursor:pointer;padding:.6rem 0;color:#ffe1a1}
+.film-stage .fs-cover button {min-height:44px}
+.film-stage .fs-cover [data-fs-frame-note] {font-size:1rem;color:#fff5de}
+.fs-cut-check .fc-marks [data-covered] {background:#fa824d}
+.fs-cut-check .fc-marks [data-covered]::before {width:1.65rem;color:#fff3dc;background:#753414;white-space:nowrap}
 .fs-cut-check .fc-marks .fc-below::before { top:.6rem }
 .fs-cut-check .fc-marks .fc-left::before { left:-1.65rem }
 .fs-cut-check p, .fs-cut-check small { font-size:.92rem; color:var(--muted); margin:.45rem 0 }

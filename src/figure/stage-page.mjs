@@ -209,6 +209,20 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
         <div class="ac-under"><output data-fs-clock></output><span data-fs-pose></span>
           <button type="button" data-fs-choice aria-haspopup="dialog">Try a choice</button>
         </div>
+        <section class="fs-cover" data-fs-cover aria-label="Foreground check" hidden>
+          <span data-fs-covered></span>
+          <button type="button" data-fs-adjust-cover aria-haspopup="dialog">Adjust outline</button>
+          <details><summary>Ask the compositing crew</summary>
+            <form method="post" action="${base}/workspace" autocomplete="off" target="_blank" rel="noopener">
+              <input type="hidden" name="recipient" value="platefit">
+              <input type="hidden" name="via" value="film-stage">
+              <input type="hidden" name="question">
+              <p data-fs-frame-note></p>
+              <p>Review and edit the words on Canvas before sending. No images go to the crew.</p>
+              <button type="submit">Open team draft ↗</button>
+            </form>
+          </details>
+        </section>
         ${controlRoom()}
         ${dialogueStrip}
         <div class="fs-strip" data-fs-strip role="group" aria-label="Cut to shot"></div>

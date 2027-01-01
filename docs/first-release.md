@@ -575,6 +575,8 @@ On a host with movie rendering enabled, render a private MP4. **Start rough cut*
 
 With **Framed still** selected, open **Trace foreground**. Tap around a rail or counter. Drag a corner to refine it. Use **See with cast** to check the current shot, then **Apply foreground**. Switch shapes by number, clear a shape or undo the whole edit. You can use up to six separate outlines of 3–32 points. The keyboard instructions are inside the tool.
 
+If the outline covers an actor’s face mark or the center of a prop, pause to see the frame and shape number. **Adjust outline** opens that shape. **Ask the compositing crew** opens a private draft with the words shown. Check or edit it on Canvas. No picture is attached. In **Check a cut**, turn on **Show marks** to see a × at covered points. The marks sample reference points. Look at the picture before deciding whether an obstruction matters.
+
 The outlines follow the full picture through a crop. They are hidden in 360° mode. They cover the cast in the movie, but disappear during player control so you can see your character and the choices. A closing shot restores them. A branch with no closing shot keeps the player view. This is a cutout from one still. Check the edges after changing the lens or framing. Moving objects and a camera travelling behind them need separate geometry.
 
 ### Change the lens or dolly zoom

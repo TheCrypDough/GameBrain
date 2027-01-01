@@ -3,7 +3,7 @@ import {decodePlate,photoSet} from './stage-photo.mjs';
 import {lensPass} from './stage-material.mjs';
 import * as T from '../cast/three.module.js';
 import {shotStyle} from './stage-style.mjs';
-import {stageTime,frameAt,fps} from './stage.mjs';
+import {stageTime,frameAt,fps,inspectForeground} from './stage.mjs';
 import {scenery,stageLight} from './stage-set.mjs';
 import {lighting} from './recipe.mjs';
 import {mark,performer,stageCamera,frameCamera,screenMarks} from './stage-blocking.mjs';
@@ -107,7 +107,10 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     const focus=control?control.frame(scene,camera,subjects,w,h):frameCamera(T,camera,subjects,plan,n,w,h);
     const {distance,strength}=focus;
     picture.focus=focus;
-    if(inspect)inspect(screenMarks(T,camera,subjects,plan.piece));
+    if(inspect){
+      const points=screenMarks(T,camera,subjects,plan.piece);
+      inspect(control||faces?points:inspectForeground(points,plan.plate,camera.aspect,image?.aspect));
+    }
     if(faces){
       closeUps(renderer,scene,camera,subjects,w,h);
       return canvas;

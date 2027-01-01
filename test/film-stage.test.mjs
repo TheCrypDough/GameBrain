@@ -24,7 +24,7 @@ import {cutNotes,edges,rollCut,rollLimits} from '../src/figure/stage-roll.mjs';
 import {stageModel} from '../src/figure/stage-glb.mjs';
 import {renderGlb} from '../src/cast/glb-worker.mjs';
 import {encodeGlbDocument,readGlbDocument} from '../src/glb-model.mjs';
-import {avatarFor,pieceFor,coverage,frameAt,plateFor,poseFrame,readStage,shot,shotList,stageTime} from '../src/figure/stage.mjs';
+import {avatarFor,pieceFor,coverage,frameAt,inspectForeground,plateFor,poseFrame,readStage,shot,shotList,stageTime} from '../src/figure/stage.mjs';
 import {inspectMedia} from '../src/inspect-media.mjs';
 
 test('a roll changes two shots while the performance, dialogue and following cuts keep their clock',()=>{
@@ -198,6 +198,25 @@ test('background framing and shadow survive shot exchange without a private vers
     {heading:180.1},{tilt:-46},{y:'10'},{shadow:91},{uri:'private.jpg'}]){
     assert.throws(()=>readStage({...set,plate:{...plate,...patch}},false));
   }
+});
+
+test('face and prop checks follow the same window as a cropped foreground',()=>{
+  const shape=[[0,0],[4700,0],[4700,4700],[0,4700]];
+  const plate={...plateFor(randomUUID()),zoom:100,front:[shape]};
+  const marks=[{label:'A',x:.1,y:.1},{label:'P',x:.89,y:.1}];
+  assert.deepEqual(inspectForeground(marks,plate,1,1),[{...marks[0],coveredBy:1},marks[1]]);
+  assert.deepEqual(inspectForeground(marks,{...plate,mode:'sphere'},1,1),marks);
+  assert.deepEqual(inspectForeground(marks,{...plate,zoom:200,x:100,y:-100},1,1),marks);
+  assert.ok(inspectForeground(marks,{...plate,x:-100},.5,2).every(p=>p.coveredBy===1));
+  assert.deepEqual(inspectForeground(marks,{...plate,x:100},.5,2),marks);
+  assert.equal(inspectForeground(marks,{...plate,y:100},2,.5)[0].coveredBy,1);
+  assert.deepEqual(inspectForeground(marks,{...plate,y:-100},2,.5),marks);
+  const pair=[{frame:8,lines:[],points:inspectForeground(marks,plate,1,1)},
+    {frame:9,lines:[],points:inspectForeground(marks,{...plate,x:-100},.5,2)}];
+  const notes=cutNotes(pair);
+  assert.match(notes[0],/Frame 9 .*A’s face mark under shape 1/);
+  assert.match(notes[1],/Frame 10 .*Prop center under shape 1/);
+  assert.equal(marks[0].coveredBy,undefined);
 });
 
 test('foreground paths belong to the still and reject crossed edges, excess points or hidden data',()=>{
@@ -605,7 +624,7 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
     assert.ok(r.width>=250);
     await page.touchscreen.tap(r.x+r.width*x,r.y+r.height*y);
   };
-  await touch(.08,.5);await touch(.91,.5);
+  await touch(.08,.02);await touch(.91,.02);
   assert.ok(await at('apply-front').isDisabled());
   await touch(.9,.98);await touch(.08,.98);
   await at('next-path').tap();
@@ -617,7 +636,36 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   await at('apply-front').tap();
   assert.match(await at('foreground').innerText(),/2/);
   assert.ok(await at('view').evaluate(c=>c.toDataURL())!==initialStill);
+  const note=at('cover');
+  assert.ok(await note.isVisible());
+  assert.match(await at('covered').innerText(),/Frame 1 .*A’s face mark under shape 1/);
+  await at('adjust-cover').tap();
+  assert.equal(await at('previous-path').inputValue(),'0');
+  await at('discard-front').tap();
+  await note.locator('summary').tap();
+  const question=await note.locator('[name=question]').inputValue();
+  assert.ok(question.includes(await at('frame-note').innerText()));
+  assert.doesNotMatch(question,/Private|\.png|\/studio|[a-f0-9]{8}/);
+  const [workspace]=await Promise.all([page.waitForEvent('popup'),note.locator('[type=submit]').tap()]);
+  await workspace.locator('[data-ws-job="platefit"]').waitFor();
+  assert.match(await workspace.locator('body').innerText(),/Private draft from Film stage/);
+  await workspace.waitForFunction(()=>document.body.innerText.includes('Ground a render in live footage'));
+  assert.equal(await workspace.locator('textarea').first().inputValue(),question);
+  await workspace.close();
+  await at('cut-check').tap();
+  const cutPanel=page.locator('.fs-cut-check');
+  assert.match(await cutPanel.locator('.fc-notes').textContent(),/under shape 1/);
+  await cutPanel.locator('[data-marks]').check();
+  assert.ok(await cutPanel.locator('[data-covered="1"]').count()>0);
+  await cutPanel.locator('summary').tap();
+  assert.match(await cutPanel.locator('textarea').inputValue(),/foreground edge/);
+  await cutPanel.locator('[name=recipient]').selectOption('platefit');
+  await cutPanel.locator('textarea').fill('Preserve my direction.');
+  await cutPanel.locator('[data-shift="1"]').tap();
+  assert.equal(await cutPanel.locator('textarea').inputValue(),'Preserve my direction.');
+  await cutPanel.locator('[data-cancel]').tap();
   await at('undo').tap();
+  assert.ok(await note.isHidden());
   assert.ok(await sameStagePicture(at('view'),initialStill));
   await at('redo').tap();
   await at('foreground').tap();
