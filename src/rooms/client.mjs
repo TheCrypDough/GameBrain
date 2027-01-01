@@ -20,14 +20,18 @@ import { button,node,numeric,inspector,cameraControls,proposal } from './control
 const root=document.querySelector('[data-rooms]');
 const $=s=>root.querySelector('[data-'+s+']');
 const all=s=>[...root.querySelectorAll('[data-'+s+']')];
-const {pictures,version,history,practice,entries,skies=null}=JSON.parse($('state').value);
+const {pictures,version,history,practice,entries,draft:scan,skies=null}=JSON.parse($('state').value);
 const path=root.dataset.path;
 const map=mapView($('map')),board=$('world');
 const keys=new Set(),requested=new Map();
 let saved=version,plan=layout(version?.plan??(practice?observatory():empty()));
 const initial=JSON.stringify(plan);
+// Follow edits of a converted plan through undo and redo. A return to the
+// previous design (or opening a different design) leaves the scan behind.
+const fromScan=new WeakSet();
+function converting(){return scan&&saved===version&&fromScan.has(plan);}
 let model=compile(plan),frames=follow(plan),report=inspection(plan);
-let mode=practice&&!version||plan.anchor&&location.hash==='#capture'?'walk':'plan',tool='select',id=null,hover=null,dots=[],sheetImage=null;
+let mode=!scan&&practice&&!version||plan.anchor&&location.hash==='#capture'?'walk':'plan',tool='select',id=null,hover=null,dots=[],sheetImage=null;
 let actor=start(),lens=null,engine=null,frame=0,index=0,playing=false,playFrom=0;
 let previous=0,scheduled=false,dirty=false,saving=false;
 const past=[],future=[];
@@ -127,7 +131,7 @@ const caption={select:'Select an object to edit it. Drag to pan.',room:'Pick opp
   start:'Tap an open spot for the start.',floor:'Tap each corner in order, then close the floor.',
   ruler:'Pick two points to measure between them.',scale:'Mark both ends of the known length on the image.',
   move:'Tap the new centre of the selected piece.'};
-$('coast').value=practice?'sea':'flat';
+$('coast').value=practice&&!scan?'sea':'flat';
 
 function start(){return {...plan.start,height:1.63,fov:72,seconds:2};}
 function resetWorld(){
@@ -216,6 +220,7 @@ function remember(stack){
 function status(){
   syncLight();
   dirty=JSON.stringify(plan)!==(saved?JSON.stringify(saved.plan):initial);
+  if(scan)$('from-scan').hidden=!converting();
   $('revision').textContent=(saved?'v'+saved.revision:'Draft')+(dirty?' · Changed':'');
   $('undo').disabled=!past.length;$('redo').disabled=!future.length;
   photoLayer.sync(plan.anchor,saved);
@@ -254,6 +259,7 @@ function change(fn,msg='',options={}){
     const selection=fn(next);
     const valid=layout(next);
     if(JSON.stringify(valid)!==JSON.stringify(plan)){
+      if(options.fromScan??converting())fromScan.add(valid);
       remember(past);future.length=0;plan=valid;
     }
     if(typeof selection==='string')id=selection;
@@ -267,7 +273,7 @@ function change(fn,msg='',options={}){
   }catch(e){fail(e);return false;}
 }
 function replace(value,msg){
-  return change(next=>{delete next.anchor;delete next.daylight;Object.assign(next,value);},msg,{reset:true,select:true});
+  return change(next=>{delete next.anchor;delete next.daylight;Object.assign(next,value);},msg,{reset:true,select:true,fromScan:scan?.plan===value});
 }
 function undo(from,to){
   if(!from.length)return;
@@ -660,11 +666,12 @@ async function savePlan(){
   saving=true;status();note('Saving the private plan…');
   try{
     const record=JSON.stringify(plan);
-    const res=await fetch(path,{method:'POST',body:new URLSearchParams({record,parent:saved?.id??''})});
+    const res=await fetch(path+(converting()?scan.search:''),{method:'POST',body:new URLSearchParams({record,parent:saved?.id??''})});
     if(!res.headers.get('content-type')?.includes('application/json'))throw new Error('Check your sign-in and try saving again.');
     const json=await res.json();
     if(!res.ok)throw new Error(json.error||'Plan could not be saved.');
     saved=json.version;revisions(json.history);
+    if(scan&&location.search)window.history.replaceState(null,'',path);
     // A visit belongs to the saved layout that opened it. Don't try to
     // replay the old arrival against a newly saved layout on reload.
     if(saved.id!==version?.id&&new URLSearchParams(location.search).has('at'))
@@ -753,8 +760,13 @@ if(firstShot){
   $('sun').value='sunset';
   $('view').after($('message'));
 }
-update();
-entrance?.start();
+if(scan){
+  replace(scan.plan,'Walk the route before saving.');
+  if(!converting())note('This layout already matches the scan.');
+}else{
+  update();
+  entrance?.start();
+}
 if(incoming){
   note('Opening your frame from the cut…');
   incoming.then(()=>note(''),error=>note(error.message));

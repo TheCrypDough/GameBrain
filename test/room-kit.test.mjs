@@ -210,6 +210,72 @@ func check_prop():
     assert.match(await start(['--quit-after','140','--script','res://check-prop.gd']),/Updated bench on real player route true/u);
   });
 
+import {cameraPlan,firstWalk} from '../src/splats/plan.mjs';
+import {insertLift} from '../src/splats/storeys.mjs';
+import {doorway} from '../src/splats/survey.mjs';
+import {roomFromScan,floorRuns} from '../src/splats/room.mjs';
+
+function upperRoom(){
+  const sample=firstWalk([8,4,8]);
+  const stops=[-2,2].map(north=>({...sample.stops[0],north,height:1.65,seconds:2}));
+  const walls=[[-3,0,3,0],...doorway([-3,0,3,0,3.2]),[-3,-3,-3,3,3.2],[3,3,3,-3,3.2]];
+  return cameraPlan(insertLift({...sample,stops,walls},0,3.2));
+}
+
+test('a scan floor becomes editable walls and marks, separate from the level underneath',()=>{
+  const source=upperRoom();
+  assert.deepEqual(floorRuns(source).map(r=>[r.start,r.end,r.m]),[[0,0,0],[1,2,3.2]]);
+  assert.throws(()=>roomFromScan(source,2),/continuous floor/);
+  const {plan,doors}=roomFromScan(source,1);
+  assert.equal(plan.walls.length,3);
+  assert.equal(doors,1);
+  assert.equal(plan.walls[0].openings[0].kind,'door');
+  assert.ok(Math.abs(plan.walls[0].openings[0].width-1.1)<.001);
+  assert.equal(plan.basis,'inferred');
+  assert.deepEqual(plan.stops.map(p=>[p.north,p.height,p.level]),[[-2,1.65,undefined],[2,1.65,undefined]]);
+  assert.equal(roomFromScan(source,0).plan.walls.length,1);
+  assert.equal(roomFromScan(source,0).plan.stops.length,1);
+  const mismatch=structuredClone(source);
+  mismatch.walls[2][3]=.5;
+  assert.equal(roomFromScan(mismatch,1).doors,0);
+  assert.deepEqual(source,upperRoom());
+});
+
+test('Godot can take over the converted walk, pass through the inferred door and strike the jamb',
+  {skip:!godot},async t=>{
+    const cwd=await prepare(t,roomFromScan(upperRoom(),1).plan),start=startGodot(cwd);
+    await start(['--import']);
+    await writeFile(join(cwd,'check.gd'),`extends SceneTree
+
+func _initialize():
+    check.call_deferred()
+
+func check():
+    var game = load("res://layout.tscn").instantiate()
+    root.add_child(game)
+    game.set_physics_process(false)
+    await physics_frame
+    await physics_frame
+    var valid = game.data.film.frames.size() == 48
+    game.show_film()
+    game.show_frame(18)
+    var pose = game.eye.position
+    game.take_over()
+    valid = valid and game.frame == -1 and game.eye.position == pose
+    game.restart()
+    var crossed = game.actor.move_and_collide(Vector3(0, 0, -4))
+    valid = valid and crossed == null and absf(game.actor.position.z + 2) < 0.0005
+    game.restart()
+    game.actor.position.x = 1.4
+    var blocked = game.actor.move_and_collide(Vector3(0, 0, -4))
+    valid = valid and blocked != null and game.actor.position.z > 0.20 and game.actor.position.z < 0.5
+    print("valid=", valid, " z=", game.actor.position.z)
+    game.free()
+    quit()
+`);
+    assert.match(await start(['--quit-after','60','--script','res://check.gd']),/valid=true/u);
+  });
+
 test('Godot plays 288 frames with lens changes, allows takeover, passes both doors and stops at the window', {skip:!godot},async t=>{
   const cwd=await prepare(t),start=startGodot(cwd);
   await start(['--import']);

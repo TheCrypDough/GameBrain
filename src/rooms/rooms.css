@@ -1,6 +1,9 @@
 .rm {--line:#385457;--rim:#496569;--deep:#0c181f;--panel:#172930;--mint:#a5e4c1;--gold:#ffd087;--mute:#b7c9cb;--text:#fff5e7;
   color:var(--text);max-width:1480px;margin:0 auto;overflow-wrap:anywhere;}
 .rm [hidden] {display:none!important;}
+.rm .rm-scan-draft {margin:.8rem 0;padding:.8rem 1rem;background:#192e37;border-left:3px solid var(--gold);}
+.rm .rm-scan-draft p {margin:.3rem 0;line-height:1.45;}
+.rm .rm-scan-draft a {color:var(--mint);}
 .rm *, .rm *::before,.rm *::after {box-sizing:border-box;min-width:0;}
 .rm h1 {font-size:clamp(1.32rem,2.8vw,2.12rem);line-height:1.12;letter-spacing:-.038em;flex:1 1 10rem;margin:0;}
 .rm h2,.rm h3 {font-size:1.12rem;letter-spacing:-.02em;line-height:1.22;margin:0;}

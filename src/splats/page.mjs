@@ -1,4 +1,5 @@
 import { trailForm } from './trail-form.mjs';
+import { floorRuns,roomFromScan } from './room.mjs';
 import { photoForm,photoPanel } from './photo-page.mjs';
 import { axes } from './align.mjs';
 import { surfaces } from './plan.mjs';
@@ -169,6 +170,25 @@ function returnDesk(view){
       </div>
     </div>
   </section>`;
+}
+
+function roomOffer({project,take,notes},e){
+  if(notes[0]?.decision!=='approve')return '';
+  const path='/studio/projects/'+project.id+'/places/design/layout?scan='+take.id+'&amp;review='+notes[0].id;
+  const rows=floorRuns(take.plan).map(row=>{
+    try{
+      const {plan,doors}=roomFromScan(take.plan,row.start);
+      return `<li><a href="${path}&amp;stop=${row.start}" target="_blank" rel="noopener noreferrer">${e(row.label)} ↗</a>
+        · ${plan.walls.length} wall${plan.walls.length===1?'':'s'} · ${doors} door${doors===1?'':'s'}</li>`;
+    }catch(error){return `<li>${e(row.label)} · ${e(error.message)}</li>`;}
+  });
+  if(!rows.length)return '';
+  return `<details class="gs-more sp-trail" data-to-room>
+    <summary>Build an editable room</summary>
+    <p>Open a private draft for one floor. Walk it, change the architecture or download a playable kit. Your existing layout stays in history.</p>
+    <ul>${rows.join('')}</ul>
+    <p>Brings the walls and camera stops on that visit. The floor outline, heights and doors are estimates. The scan itself, other levels, climbs, dense camera keys and notes stay here.</p>
+  </details>`;
 }
 
 function blenderDesk({base,take,source:{pin},canBlend,notes},e,hidden){
@@ -393,6 +413,7 @@ export function splatContent(view,e) {
     ${controls(view)}
     </div>
     ${edit?floorSurvey():trailForm(view,e)}
+    ${edit?'':roomOffer(view,e)}
     ${edit?'':blenderDesk(view,e,hidden)}
     ${edit?'':soundDesk(view,e)}
     <details class="gs-more"><summary>How the picture is made</summary>

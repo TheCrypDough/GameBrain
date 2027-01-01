@@ -3883,6 +3883,14 @@ Select a numbered suggestion and try **Closer look**. The blue line shows the ca
 
 A doorway makes a gap in the player barrier. The captured image stays intact. A tall cabinet can look like a partition. Glass, curves and missing areas can leave gaps. You can draw your own walls in place of any suggestion.
 
+#### Build an editable room from a scan
+
+Approve a saved camera pass with player walls. Open **Build an editable room** and choose a floor. Each uninterrupted visit has its own link, even if you come back to a floor. Rooms opens in a new tab with an unsaved layout. **Undo** restores the previous design. **Redo** brings the draft back.
+
+Walk between the marks. Try a door, move a wall and check the frame in Film. The conversion lays the selected visit flat, keeping local wall coordinates, stop positions, lenses, eye heights and timing. A rectangular stone slab, 2.4 m walls and 2.1 m door heights are estimates. Two successive wall segments aligned across a standard traced gap (0.9, 1.1 or 1.6 m) become one wall with a door you can edit. Check every gap. Short segments, stops or structures outside Rooms limits need adjustment in the scan.
+
+**Save plan** checks the scan approval and pinned source again, then creates a separate layout revision. Earlier plans stay in history. The point cloud, notes, other floors, lift, stairs and per-frame camera edits stay in the scan. Changes in Rooms stay there. Try the layout in a game kit or open it in Blender. A walk through the inferred set checks clearances in the model only.
+
 #### Connect floors in a scan
 
 Choose a capture with both rooms. Check the scale against a known length. Place a stop at a lift, open **Connect floors** and enter the destination elevation in metres relative to ground. Use 3.2 for an upper floor 3.2 m above ground, a negative value for a basement, or 0 to return. Leave 2 m between marked floors. Choose **Add lift ride**. It uses one stop and two seconds from the eight-stop, twenty-second pass. The two marks share a position. Move one and both move. The camera glides between them without footsteps.
