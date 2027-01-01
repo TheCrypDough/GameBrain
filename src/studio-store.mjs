@@ -1991,6 +1991,10 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
             (SELECT w.id FROM revision_web_build b JOIN splat_walk w
               ON w.id = json_extract(b.build, '$.scanGame.walk') AND w.project_id = v.project_id
               WHERE b.revision_id = v.id) AS scan_walk,
+            (SELECT o.id FROM revision_web_build b JOIN opening_title o
+              ON o.id=b.build->>'$.openingGame.id' AND o.proof=b.build->>'$.openingGame.proof'
+              WHERE o.project_id=v.project_id AND b.revision_id=v.id
+                AND b.build->>'$.provenance.source'='title-game') AS opening_id,
             (SELECT take FROM level_build WHERE revision_id = v.id) AS level_version,
             (SELECT o.workflow||'/output/'||o.id||'/meet?version='||c.id FROM character_visit c
              JOIN workflow_output o ON o.id=c.output AND o.project_id=c.project_id

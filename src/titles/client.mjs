@@ -1,4 +1,4 @@
-import {readDesign,first,width,height} from './model.mjs';
+import {readDesign,first,width,height,uuid} from './model.mjs';
 import {movieControls} from './movie-client.mjs';
 import {paint} from './paint.mjs';
 
@@ -90,6 +90,33 @@ reset.onclick=()=>{form.reset();refresh();};
 if(el('animate'))el('animate').onclick=()=>{
   tab(3);tabs[3].focus();
 };
+if(el('build')){
+  const input=el('label'),progress=el('message'),build=el('build');
+  input.addEventListener('input',e=>{e.stopPropagation();progress.textContent='';});
+  input.addEventListener('change',e=>e.stopPropagation());
+  input.onkeydown=e=>{
+    if(e.key==='Enter'&&!e.isComposing){e.preventDefault();build.click();}
+  };
+  build.onclick=async()=>{
+    if(changed||busy||motion.busy()||!setup.parent)return;
+    const label=input.value.trim();
+    if(!label){progress.textContent='Give the private revision a name.';input.focus();return;}
+    busy=true;form.inert=true;
+    progress.textContent='Checking the game and saving a private revision…';
+    try{
+      const response=await fetch(setup.base+'/'+setup.parent+'/canvas',{method:'POST',redirect:'error',
+        headers:{Accept:'application/json'},body:new URLSearchParams({label}),signal:AbortSignal.timeout(90000)});
+      const result=await response.json().catch(()=>null);
+      if(!response.ok||!uuid(result?.id))throw new Error(result?.error||'Check the opening and try again.');
+      leaving=true;
+      location.assign(setup.home+'/canvas?revision='+result.id);
+    }catch(error){
+      busy=false;form.inert=false;
+      progress.textContent=error.message||'Check your connection and try the same name again.';
+      input.focus();
+    }
+  };
+}
 form.oninput=form.onchange=refresh;
 for(const b of el('player').querySelectorAll('button')){
   b.onclick=()=>{

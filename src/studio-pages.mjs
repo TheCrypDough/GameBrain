@@ -3284,6 +3284,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
     <a class="quiet" href="${path}/workbench?revision=${e(revision.id)}">Findings</a>
     <a class="quiet" href="${target}/council">Review council</a></div>
     ${revision.buildEvidence ? buildEvidencePanel(revision.buildEvidence, revision) : ''}
+    ${revision.opening_id ? `<p>Title Studio · <a href="${path}/titles/${e(revision.opening_id)}">Open the source title</a></p>` : ''}
     ${revision.browserBuild?.source === 'scan-game' ? `<p>Find the shot · WebGL 2
       ${revision.scan_walk ? ` · <a href="${path}/splats/${e(revision.scan_walk)}#scan-game">Open the source in Splat camera</a>` : ''}</p>`
       : revision.browserBuild?.source === 'environment' ? `<details><summary>Three.js ${e(revision.browserBuild.version)} build evidence</summary>
