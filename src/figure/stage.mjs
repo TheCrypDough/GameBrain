@@ -1,3 +1,4 @@
+import {readDressing} from './stage-dressing.mjs';
 import {readOptics,isLens} from './stage-optics.mjs';
 export {lenses,lensCue,opticsAt} from './stage-optics.mjs';
 import {readPull,retimePull} from './stage-focus.mjs';
@@ -192,9 +193,10 @@ export function coverage(pair=false,light='amber'){
 export function readStage(plan,pair){
   const styled=plan&&Object.hasOwn(plan,'style');
   const named=plan&&Object.hasOwn(plan,'title');
+  const dressed=plan&&Object.hasOwn(plan,'dressing');
   if(named&&(typeof plan.title!=='string'||!plan.title.trim()||plan.title.length>80||
     !plan.title.isWellFormed()||/\p{Cc}/u.test(plan.title)))throw new Error('Name this scene in up to 80 characters.');
-  if(!keys(plan,['format','set','light','marks','gap','a','b','shots',...(named?['title']:[]),...(plan&&Object.hasOwn(plan,'cues')?['cues']:[]),...(plan&&Object.hasOwn(plan,'sound')?['sound']:[]),...(plan&&Object.hasOwn(plan,'balance')?['balance']:[]),...(styled?['style']:[]),...(plan&&Object.hasOwn(plan,'piece')?['piece']:[]),...(plan?.set==='photo'?['plate']:[]),...(plan?.set==='location'?['site']:[])])||
+  if(!keys(plan,['format','set','light','marks','gap','a','b','shots',...(named?['title']:[]),...(dressed?['dressing']:[]),...(plan&&Object.hasOwn(plan,'cues')?['cues']:[]),...(plan&&Object.hasOwn(plan,'sound')?['sound']:[]),...(plan&&Object.hasOwn(plan,'balance')?['balance']:[]),...(styled?['style']:[]),...(plan&&Object.hasOwn(plan,'piece')?['piece']:[]),...(plan?.set==='photo'?['plate']:[]),...(plan?.set==='location'?['site']:[])])||
       !valid(formats,plan.format)||!valid(sets,plan.set)||!valid(lights,plan.light)||!valid(marks,plan.marks)||
       !integer(plan.gap,110,300))throw new Error('Check the set, lighting and marks.');
   function player(d){
@@ -226,6 +228,7 @@ export function readStage(plan,pair){
   return {format,set,light,...(named&&{title:plan.title.trim()}),marks:plan.marks,gap,a:player(plan.a),b:player(plan.b),shots,...(styled&&{style:readStyle(plan.style)}),
     ...(Object.hasOwn(plan,'cues')&&{cues:readCues(plan.cues)}),
     ...(Object.hasOwn(plan,'sound')&&{sound:readVoices(plan.sound,pair)}),...(plan.balance&&{balance:plan.balance}),
+    ...(dressed&&{dressing:readDressing(plan.dressing)}),
     ...(set==='location'&&{site:readSite(plan.site)}),
     ...(set==='photo'&&{plate:readPlate(plan.plate)}),...(Object.hasOwn(plan,'piece')&&{piece:readPiece(plan.piece)})};
 }
@@ -263,6 +266,7 @@ export function shotList(plan,pair){
     ...(plan.sound&&{lines:Object.entries(plan.sound).map(([slot,{version,...timing}])=>({slot,...timing}))}),
     ...(plan.site&&{site:publicSite(plan.site)}),
     ...(plan.plate&&{background:plateSettings(plan.plate)}),
+    ...(plan.dressing&&{dressing:readDressing(plan.dressing)}),
     ...(plan.piece&&{model:pieceSettings(plan.piece)}),
     marks:marks[plan.marks],spacingCm:plan.gap,A:actorSettings(plan.a),...(pair&&{B:actorSettings(plan.b)}),
     shots:shots.map(({index,start,end,inMs,outMs})=>({

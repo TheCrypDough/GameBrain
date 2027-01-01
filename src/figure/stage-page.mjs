@@ -1,3 +1,4 @@
+import {dressingPanel} from './stage-props-panel.mjs';
 import {canvasDirection} from './canvas-direction.mjs';
 import {front} from './inside-markup.mjs';
 import {reactions} from './inside-rules.mjs';
@@ -422,6 +423,7 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
             ${select('plan','format','Screen',formats)}
             ${select('plan','set','Set',sets)}
             ${select('plan','light','Lighting',lights)}
+            ${dressingPanel(options)}
             ${sitePanel(base,sites,e,record?.plan.site)}
             <div class="fs-art">
               <label>Project background

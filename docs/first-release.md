@@ -589,6 +589,12 @@ A scene holds 1–12 shots at 24 fps, 3–240 frames each, up to 24 seconds tota
 
 On a host with movie rendering enabled, render a private MP4. **Start rough cut** creates one editable clip per camera shot using cumulative boundaries. Each clip includes the rendered dialogue. Add captions, music or effects there. **Source scene** returns to the saved cameras and exact takes. Save another version to keep the earlier edit. You can make a film without a game.
 
+#### Dress the set
+
+Open **Set & light → Dress the set**. Place a dining room, reading room, entry hall, command deck, freight bay or forest clearing. Use **Soundstage** for a plain floor behind the indoor pieces. You can mix any of the 20 objects with your own backdrop or imported model. Placing another arrangement replaces only the stage objects. **Undo** brings the previous arrangement back.
+
+Select a number in the overhead view or choose an object by name. Drag the marker, zoom to separate nearby pieces or use the sliders to position it in centimetres. Turn, lift, scale, change its finish, duplicate it or remove it. Save to keep an editable version. Props travel with the scene into the movie, playable handoff, Blender and Godot. They are visual scenery. Walking characters can pass through them.
+
 #### Put a performer behind a foreground object
 
 With **Framed still** selected, open **Trace foreground**. Tap around a rail or counter. Drag a corner to refine it. Use **See with cast** to check the current shot, then **Apply foreground**. Switch shapes by number, clear a shape or undo the whole edit. You can use up to six separate outlines of 3–32 points. The keyboard instructions are inside the tool.

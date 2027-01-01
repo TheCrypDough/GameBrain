@@ -30,6 +30,7 @@ export function sceneMaterials({plan},lines,full=false){
   if(lines)media.push('selected recordings of the playable conversation');
   if(plan.site)media.push('landscape settings, weather and position');
   if(plan.plate)media.push('background image');
+  if(plan.dressing)media.push('stage objects and their placement');
   if(plan.cues)media.push('mixed sound cues'+mix);
   if(plan.sound)media.push('mixed dialogue'+mix);
   if(sceneModels(plan).length)media.push('full 3D models with embedded textures and animation');
@@ -40,7 +41,7 @@ function publicPicture(record,settings){
   const {plan,cast}=record;
   const {format,set,light,marks,gap,shots,plate,style,piece}=plan;
   const picture={format,set,light,marks,gap,...publicActing(plan,cast.length===2),shots:shots.map(publicShot),a:actorSettings(plan.a),b:actorSettings(plan.b),
-    ...(plan.site&&{site:publicSite(plan.site)}),
+    ...(plan.dressing&&{dressing:plan.dressing}),...(plan.site&&{site:publicSite(plan.site)}),
     ...(plate&&{plate:plateSettings(plate)}),...(piece&&{piece:pieceSettings(piece)}),...(style&&{style:publicStyle(style)})};
   return {settings,figures:cast.map(({data})=>({...data,name:''})),plan:picture};
 }
