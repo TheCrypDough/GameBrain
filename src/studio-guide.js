@@ -1308,6 +1308,10 @@
   if (find('[data-edit-decision] form')) add('Decide what to keep', [
     ['Check the moment', 'Play A and B from the same source frame. Is this fix useful on other shots? For a one-time change, just go back.', '[data-compare-edits]'],
     ['Write the rule', 'New specialist questions can use the decision. Blind recording reviews stay independent. Include the situation, the choice and why it helps the audience. Leave out private details.', '[data-edit-decision] form']]);
+  if (find('[data-take-log]')) add('Compare performances', [
+    ['Start with a test', 'Open a storyboard shot. Pin a short MP4 or WebM to the project. Use Whole clip or give its in and out points in seconds. The shot keeps its code if you move it.', '[data-choose-shot], [data-tk-save], .tk-top'],
+    ['Listen for one detail', 'Choose A and B and press Play both. The trims start together. Listen to one side at a time. For a longer take, choose Solo A in B.', '[data-scrub], [data-tk-filter], #log'],
+    ['Keep the choice private', 'Mark a moment and save a decision. Placing a keeper creates a new board version. Old takes and reference sets stay available for comparison.', '[data-note], #log, .tk-index']]);
   if (find('[data-asset-book]')) add('Keep assets consistent', [
     ['Start with the detail', 'What should the next shot preserve? Plan a coat and describe one visible feature. You can add its file later.', '[data-ar-edit] [name=cue], .ar-focus'],
     ['Find it before making it', 'Search by code, name or detail. Check Needs a file before requesting another take.', '[data-ar-search], [data-ar-edit] [name=file]'],
@@ -1796,7 +1800,7 @@
         .map(node => node.getBoundingClientRect());
       for (const part of main.querySelectorAll('[data-flight-plan] :is(canvas, label, [data-flight-note], [data-flight-where], [data-flight-report]), [data-earth-preview] :is(canvas, label, [data-earth-distance], [data-earth-count], [data-earth-status]), [data-three-films] :is(video, #decision, .check, #picture-text), .ms video, .match-voice, .ms-aloud :is(li, .na-play, .na-top, .na-send, [data-na-export], [data-na-missing], [data-na-combine]), [data-handoff][open], [data-film-mark], [data-canvas-lines][open], [data-desk] [data-lesson], [data-desk] .fm-frame, [data-desk] [data-crew][open], [data-lines] .fm-block, [data-continuity][open], [data-fixed-turn][open], [data-story-run], [data-lessons], [data-path-form] .sp-quote, [data-transition-screen], .st-paper, .st [data-scene-notes], [data-route-film], [data-route-review] video, [data-chapter-map] .mp-list, .ms-adapt:has([data-rework]), .mi-offer, [data-impact-review] :is(.mi-quotes,.mi-work,.mi-selections)'))
         reserved.push(part.getBoundingClientRect());
-      for (const part of main.querySelectorAll('[data-fs-dressing][open], .film-stage .fs-screen, .oc-card, .oc-difference, .oc-cinema, .lc-opening-copy, [data-choice-stage], [data-choice-checks], .lc-first-help'))
+      for (const part of main.querySelectorAll('[data-fs-dressing][open], .tk [data-take]:target header, .tk .tk-transport, .film-stage .fs-screen, .oc-card, .oc-difference, .oc-cinema, .lc-opening-copy, [data-choice-stage], [data-choice-checks], .lc-first-help'))
         reserved.push(part.getBoundingClientRect());
       if (lessonStages.size) for (const part of main.querySelectorAll(printAreas))
         reserved.push(part.getBoundingClientRect());

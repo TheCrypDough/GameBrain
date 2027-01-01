@@ -170,6 +170,18 @@ export function createStoryboardStore(db, write, project, projectBrief, rehearsa
       if(shots.length!==4)throw new StudioError('Choose an approved four-shot scene.');
       return fromSource(projectId,randomUUID(),fields,shots);
     },
+    // Preserve the exact placement, still, cues and every other take.
+    placeTake(p,id,expected,shotId,versionId,start,end){
+      if(!db.isTransaction)throw new Error('Place the take with its review.');
+      const board=get(p,id);
+      const shot=board.shots.find(s=>s.id===shotId),source=mediaVersion(p,versionId,videos,'footage');
+      if(!source||!shot||board.version!==expected)throw new StudioError('Reopen the current storyboard first.',409);
+      if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end>3600000||end-start<100)
+        throw new StudioError('Check the trim on this take.');
+      if(shot.video?.id===source.id&&shot.video.start===start&&shot.video.end===end)return board.version;
+      shot.video={...source,start,end};
+      return save(id,expected+1,boardContent(board));
+    },
     placeStoryFilm(projectId,id,versionId,trims){return placeFilm(projectId,id,versionId,trims,4)},
     fromStoryRoute(projectId,fields,shots,versionId,trims){
       if(!db.isTransaction||![4,8].includes(shots.length))throw new StudioError('Choose one or two approved scenes.');

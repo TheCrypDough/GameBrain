@@ -141,6 +141,14 @@ Pick another moment in this session, then choose [**Compare covers**](#compare-c
 
 Use a video up to one hour, 16 megapixels and 8,192 pixels per edge. Studio preserves orientation, fits the longer edge within 1,280 pixels and limits the picture to 921,600 pixels. Smaller pictures stay at source size. If the host cannot confirm the picture size, timing or original file, check the source or render a shorter clip first.
 
+### Take log
+
+From **Content Studio → Take log**, choose a storyboard shot. You can also log a take from a saved shot reference set. Choose a pinned MP4 or WebM, a trim and the exact reference set if you used one. Use **Whole clip** to read the picture length with local ffprobe. Give the change a private note, such as “Wait for the light before turning.” Save a motion test before spending time on a finished performance.
+
+Use **Play both** to align two takes at their trim points. The preview stops at the shorter trim. Listen to one side or choose **Solo A** in the B selector. Pause and mark a moment in seconds from the start of the trim. Save a decision. A keeper can replace footage on the current shot after a separate click. Only the chosen shot changes. An altered shot direction or stale review needs a fresh check. **Matches board** identifies the same file and trim on the latest board, even if it was added outside this log. A match says nothing about the published edit or rights.
+
+Production codes follow creation order for sequences, first appearance for shots and logging order for takes. Each take keeps its own directions, reference version and review history. A new version or reorder leaves the codes in place. Schema 267 adds the private log, decisions and placement records. Use a pre-upgrade backup to return to a previous Studio.
+
 ### Asset register
 
 In any private project open **Content Studio → Asset register**. Search for a distinctive detail before planning a new asset. Try a wet and a dry coat. Choose Wardrobe, describe the cuff and add a dry coat, even if the file does not exist yet. Choose **Add variant** for the wet coat. Pin the matching Library versions to the project and choose each one in the register. A version describes a correction. A variant describes another state the production needs to keep.

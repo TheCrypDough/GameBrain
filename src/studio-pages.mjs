@@ -34,6 +34,7 @@ import { shotRoles } from './shot-direction.mjs';
 import { moveEditor, shelfLinks } from './moves/page.mjs';
 import { referencePage } from './references/page.mjs';
 import {registerPage} from './register/page.mjs';
+import {takePage} from './register/takes-page.mjs';
 import { shotContent } from './shot-review/page.mjs';
 import {coverFeedbackContent} from './covers/feedback-page.mjs';
 import {specialty} from './workspace/crafts/index.mjs';
@@ -1443,6 +1444,9 @@ export function editRecordingsPage(view) {
   return layout('Edit recordings',editPage(view,e),'studio');
 }
 
+export function takeLogPage(view){
+  return layout('Take log','<link rel="stylesheet" href="/register/takes.css">'+takePage(view,e),'studio');
+}
 export function assetRegisterPage(view){
   return layout('Asset register',registerPage(view,e),'studio');
 }
@@ -5634,6 +5638,7 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
             · ${clipSeconds(shot.video.start)}–${clipSeconds(shot.video.end)} s</p>` : '<p class="muted">Footage needed</p>'}
           <p><a href="${projectPath(project.id)}/content/moves">Rehearse a camera move</a> ·
             <a href="${projectPath(project.id)}/content/references?board=${selected.id}&amp;version=${selected.version}&amp;shot=${e(shot.id)}">Shot references</a> ·
+            <a href="${projectPath(project.id)}/content/takes/${selected.id}/${selected.version}/${e(shot.id)}">Take log</a> ·
             <a href="${projectPath(project.id)}/content/shots?${e(blenderQuery.toString())}">Render in Blender</a></p>
           ${editing ? `<details><summary>Edit ${e(shot.title)}</summary><form method="post" action="${shotPath}/save">${expected}
             ${storyboardShotFields(stills, footage, shot)}<button class="action">Save shot</button></form></details>

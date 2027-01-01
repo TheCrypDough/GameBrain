@@ -71,6 +71,7 @@ function review({base,root,saved:s,previous,canCheck},e) {
       <h3>Shot direction</h3><p class="sr-script" data-direction>${e(s.script)}</p>
       <div data-saved-actions>
         <a data-discuss href="${root}/canvas?referenceSet=${s.id}">Review with the crew →</a>
+        ${s.anchor?`<p><a href="${root}/content/takes/${s.anchor.board}/${s.anchor.version}/${s.anchor.shot}?reference=${s.id}#log">Log a take with this set →</a></p>`:''}
         ${s.issues.length?`<div class="sr-hold"><strong>Before review</strong><ul>${s.issues.map(issue=>'<li>'+e(issue)+'</li>').join('')}</ul>
           <a href="#ref-work" data-fix-set>Resolve in editor</a></div>`:
           `<button type="button" data-copy-direction class="quiet">Copy direction</button> <small role="status" data-copy-status></small>
