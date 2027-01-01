@@ -308,6 +308,7 @@ import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
 import { openingStarts } from './workspace/opening-crew.mjs';
 import { technicalStarts } from './workspace/technical-crews.mjs';
+import {compareRehearsals} from './option-comparison.mjs';
 import { canvasRehearsal } from './canvas-rehearsal.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel, crewUpdate, crewReports } from './live-canvas-page.mjs';
 import { filmScene, playableScenes, gameScenes, gameScreeningPath } from './saved-scenes.mjs';
@@ -499,7 +500,7 @@ const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', 
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'review-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-jobs.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'earth-preview.mjs','earth-tracking.mjs','terrain-framing.mjs','terrain-map.mjs',
-  'field-guide.mjs', 'field-guide-browser.mjs', 'pitch-crew-browser.mjs', 'canvas-rehearsal-browser.mjs', 'selected-replies-browser.mjs', 'reply-trial-browser.mjs',
+  'field-guide.mjs', 'field-guide-browser.mjs', 'pitch-crew-browser.mjs', 'canvas-rehearsal-browser.mjs', 'option-comparison-browser.mjs', 'selected-replies-browser.mjs', 'reply-trial-browser.mjs',
   'film-pack/editor.js','film-pack/choice-editor.mjs','film-pack/choice-player.mjs',
   'film-pack/choice-install.mjs','film-pack/choice-body.mjs','film-pack/play-crossing.mjs',
   'film-pack/crossing.mjs','bloodshot/print-game.mjs','film-pack/portable-player.mjs',
@@ -716,7 +717,7 @@ const editRecordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/recor
 const lightTableRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames/animate(?:/(?:(save)|(${uuid})(?:/(source|print|pin|cut|sprite|brief))?))?$`);
 const frameSheetRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames(?:/(?:(sample|inspect|example[.]png)|(${uuid})(?:/(build|review|download|cut))?))?$`);
 const studioId = new RegExp(`^${uuid}$`);
-const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working|planning|starters|rehearse|lead-models))?$`);
+const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working|planning|starters|rehearse|options|lead-models))?$`);
 const gameScreeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/scene-discussion$`);
 const prototypeRoute = new RegExp(`^/studio/projects/(${uuid})/prototype/(${uuid})$`);
 const ideaRoomRoute = new RegExp(`^/studio/projects/(${uuid})/idea(/rehearse|/cut/(${uuid})/([01]))?$`);
@@ -3584,6 +3585,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const project = store.project(projectId);
           const planningAvailable=Boolean(!tour && missionDispatch && prototypeWorkspace &&
             (runner.specialistTextConfigured ?? runner.localTextConfigured) && typeof runner.validateTask==='function');
+          if(operation==='options'){
+            if(method!=='GET')throw new StudioError('Compare the options from your team review.',405);
+            const body=compareRehearsals(store,project,url.searchParams);
+            response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; frame-src 'self'; script-src 'self'; connect-src 'self'");
+            return page(response,body);
+          }
           if(operation==='rehearse'){
             if(method!=='GET')throw new StudioError('Open a rehearsal from your brief.',405);
             return await canvasRehearsal({store,p:projectId,query:url.searchParams,response,reply:canvasReply,check(){

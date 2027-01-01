@@ -359,6 +359,82 @@ test('rehearse a completed proposal in four private editors without drafting ano
   assert.equal(s.missions.list(p).length,1);
 });
 
+test('compare the two proposals on a phone and take a chosen camera or playtest into the editor',
+  {skip:!chrome,timeout:40000},async t=>{
+  const {room,id}=await focusedReview(t);
+  const {base,p,other,s,cookie}=room;
+  const browser=await room.launch();
+  const c=await browser.newContext({viewport:{width:320,height:780},isMobile:true,hasTouch:true});
+  c.setDefaultTimeout(7500);
+  const [name,value]=cookie.split('=');
+  await c.addCookies([{name,value,url:new URL(base).origin}]);
+  const m=await c.newPage(),errors=[],posts=[];
+  c.on('weberror',error=>errors.push(error.error().message));
+  c.on('request',r=>{if(r.method()==='POST')posts.push(r.url())});
+  await m.goto(base+'/canvas');
+  const target=await m.locator('.compare-options').getAttribute('href');
+  const pair=new URL(target,base);
+  const [mission,task,first,second]=JSON.parse(pair.searchParams.get('pair'));
+  assert.equal(mission,id);
+  assert.equal((await room.send(pair.href.replace(p,other))).status,409);
+  const stale=new URL(pair);
+  stale.searchParams.set('pair',JSON.stringify([mission,task,second,first]));
+  assert.equal((await room.send(stale.href)).status,409);
+  const r=await m.goto(pair.href);
+  assert.equal(r.status(),200);
+  const fit=async()=>assert.equal(await m.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await m.locator('.oc-transport:not([inert])').waitFor();
+  await fit();
+  const caption=m.locator('[data-oc-shot]').first(),clock=m.locator('[data-oc-time]');
+  await m.locator('[data-oc-frame]').evaluate(el=>{el.value='36';el.dispatchEvent(new Event('input'));});
+  assert.equal(await caption.innerText(),'Shot 1');
+  await m.locator('[data-oc-next]').tap();
+  assert.equal(await caption.innerText(),'Shot 2');
+  await m.locator('[data-oc-prev]').tap();
+  assert.equal(await caption.innerText(),'Shot 1');
+  await m.locator('[data-oc-opening]').last().selectOption('dolly');
+  assert.equal(await clock.innerText(),'1 / 120');
+  await m.locator('[data-oc-play]').tap();
+  await m.waitForFunction(()=>Number(document.querySelector('[data-oc-frame]').value)>1);
+  await m.locator('[data-oc-play]').tap();
+  const open=async (link,attr)=>{
+    const [tab]=await Promise.all([c.waitForEvent('page'),m.locator(link).last().tap()]);
+    const el=tab.locator('['+attr+']:not([inert])');
+    const data=JSON.parse(await el.getAttribute(attr));
+    assert.equal(await tab.evaluate(()=>window.opener),null);
+    await tab.close();
+    return data;
+  };
+  const film=await open('[data-oc-edit-film]','data-film-stage');
+  assert.deepEqual(film.plan.shots.map(shot=>[shot.lens,shot.endLens]),[[35,85],[65,undefined],[65,undefined]]);
+  await m.locator('[data-oc-mode=game]').tap();
+  const diff=m.locator('[data-oc-diff]');
+  assert.match(await diff.textContent(),/Different genres/u);
+  await m.locator('[data-oc-genre]').last().selectOption('stealth');
+  await m.locator('[data-oc-test]').last().selectOption('first');
+  assert.match(await diff.textContent(),/1 → 1.5/u);
+  const swap=m.locator('[data-oc-try="1"]');
+  const pending=m.waitForResponse(r=>r.url().includes('/canvas/rehearse?type=player'));
+  await swap.tap();
+  const player=await pending;
+  assert.equal(player.status(),200);
+  assert.match(player.headers()['content-security-policy'],/sandbox allow-scripts/u);
+  assert.doesNotMatch(await player.text(),/Try stealth|85 mm lens|rainforest with|Recognize the open|hidden exit|room unlit/u);
+  await m.frameLocator('iframe').locator('[data-lv-game]:not([inert])').waitFor();
+  await fit();
+  await m.locator('[data-oc-test]').last().selectOption('second');
+  assert.equal(await m.locator('iframe').count(),0);
+  const game=await open('[data-oc-edit-game]','data-lv-game');
+  assert.equal(game.data.exposure,.5);
+  assert.equal(game.data.genre,'stealth');
+  await m.locator('[data-oc-mode=film]').tap();
+  assert.equal(await m.locator('[data-oc-opening]').last().inputValue(),'dolly');
+  assert.equal(s.missions.list(p).length,1);
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(posts,[]);
+  await c.close();
+});
+
 test('a phone keeps the focus separate by brief and scope and submits only the chosen team',
   {skip:!chrome,timeout:35000},async t=>{
     const room=await reviewSetup(t),{base,s,p,cookie}=room;

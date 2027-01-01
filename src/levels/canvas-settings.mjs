@@ -2,21 +2,18 @@ import {StudioError} from '../studio-fields.mjs';
 import {preferredLevel} from '../workspace/opening-crew.mjs';
 import {levelKind} from './kinds.mjs';
 import {optionContext} from '../option-rehearsal.mjs';
-import {levelSuggestions,levelSetup} from './pitch.mjs';
-
-const names={scroll:'Platformer',stealth:'Stealth',shooter:'First person',
-  quest:'RPG quest',voxel:'Voxel island',life:'Household'};
+import {levelSuggestions} from './pitch.mjs';
+import {gameSetup,rehearsalGames as names,optionGenre} from '../option-setups.mjs';
 
 // Read each suggestion on its own. Advice about one setting can disagree
 // across replies. Neither speaker order nor the last match wins the vote.
-export function playSuggestions(missions,p,raw,requested){
-  const {keys,lines,take,option}=missions.canvasLines(p,raw);
+export function playSuggestions(missions,p,raw,requested,test=null){
+  const source=missions.canvasLines(p,raw),{keys,lines,take,option}=source;
   let starter=take?.type==='game'?take:null;
-  const cues=option?[option.title,...lines]:lines;
-  const detected=cues.map(preferredLevel).find(key=>Object.hasOwn(names,key));
+  const detected=option?optionGenre(source):lines.map(preferredLevel).find(key=>Object.hasOwn(names,key));
   const genre=requested??starter?.genre??detected??'scroll';
   if(!Object.hasOwn(names,genre))throw new StudioError('Choose a game in Level Studio.');
-  if(option)starter=levelSetup(genre,cues.join('\n'));
+  if(option||test!==null)starter=gameSetup(source,genre,test??'cues');
   const kind=levelKind(genre);
   const rows=lines.map(line=>({line,options:Object.entries(levelSuggestions(genre,line)).map(([key,value])=>
     ({key,value,label:kind.options[key][0]}))}));
