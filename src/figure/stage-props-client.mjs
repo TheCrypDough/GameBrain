@@ -121,7 +121,7 @@ export function glanceDesk(panel,{change,seek,place}){
   };
 }
 
-export function dressingDesk(panel,change,finish){
+export function dressingDesk(panel,change,finish,timeline){
   const find=k=>panel.querySelector('[data-dress-'+k+']');
   const map=find('map'),select=find('choice'),place=find('place'),paint=find('paint');
   const zoom=find('zoom');
@@ -139,9 +139,19 @@ export function dressingDesk(panel,change,finish){
     replace(next,next.findIndex(o=>o.role==='left'));
     panel.querySelector('[data-fs-play-floor]').focus({preventScroll:true});
   };
-  const response=find('response');
+  const response=find('response'),duration=find('duration'),here=find('here'),replay=find('replay');
+  let frames=0;
+  const cue=(at,span)=>edit({cue:{at,span}});
+  duration.onchange=()=>cue(items[index].cue.at,Number(duration.value));
+  here.onclick=()=>cue(timeline.frame(),items[index].cue.span);
+  replay.onclick=()=>{
+    const {at,span}=items[index].cue;
+    timeline.play(at,at+span);
+  };
   response.onchange=()=>{
     const item={...items[index]};
+    if(response.value==='film')item.cue={at:timeline.frame(),span:24};
+    else delete item.cue;
     if(response.value==='none')delete item.response;
     else item.response=response.value;
     replace(items.with(index,item),index);
@@ -203,10 +213,11 @@ export function dressingDesk(panel,change,finish){
   function refresh(plan,pair){
     if(plan){
       items=plan.dressing??[];gap=pair?plan.gap:0;
+      frames=plan.shots.reduce((total,shot)=>total+shot.frames,0);
       marks=[plan.a.glance,plan.b.glance].flatMap((cue,i)=>cue?[{x:i?gap/2:-gap/2,point:cue.point}]:[]);
       find('transform').hidden=!items.length;
       floor=walkMap(items,pair,gap);
-      panel.querySelector('[data-fs-play-floor]').hidden=!floor&&!items.some(o=>o.response);
+      panel.querySelector('[data-fs-play-floor]').hidden=!floor&&!items.some(o=>o.response&&o.response!=='film');
       warning.hidden=true;
     }
     preview();
@@ -230,7 +241,15 @@ export function dressingDesk(panel,change,finish){
     find('action').hidden=!motion;
     response.querySelector('[value=detail]').disabled=!['left','right'].includes(item.role);
     response.value=item.response??'none';
-    find('cue').textContent=motion?motion.label+(item.response?' Watch or skip to test it.':' Choose a trigger to try it.'):'';
+    find('cue').textContent=motion?motion.label+(item.cue?'':item.response?' Watch or skip to test it.':' Choose when it moves.'):'';
+    find('timing').hidden=!item.cue;
+    if(item.cue){
+      const {at,span}=item.cue;
+      duration.value=String(span);
+      replay.disabled=at>=frames;
+      find('when').textContent='Frames '+(at+1)+'–'+(at+span)+' · '+(at>=frames?'Past the end of the cut. Move the start or extend the shot.':
+        at+span>frames?'This cut ends during the move.':'Pause on another frame and choose Start here to move it.');
+    }
     for(const node of axes){
       const key=node.dataset.dressValue,label=readout(key,item[key]);
       node.value=String(item[key]);
@@ -287,6 +306,7 @@ export function dressingDesk(panel,change,finish){
     const copy={...item,x:item.x>510?item.x-64:item.x+64};
     delete copy.role;
     delete copy.response;
+    delete copy.cue;
     replace([...items,copy],items.length);
   };
   find('remove').onclick=()=>{

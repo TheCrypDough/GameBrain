@@ -14,7 +14,8 @@ func run() -> void:
     app.set_process(false)
     var s = app.story
     var player = app.stage.company[0].player
-    assert(app.stage.details.size() == 4)
+    assert(app.stage.details.size() == 5)
+    var volume = app.stage.find_child("Cue_17", true, false)
     var lid = app.stage.find_child("Cue_14", true, false)
     var minute = app.stage.find_child("Cue_15", true, false)
     var latch = app.stage.find_child("Cue_16", true, false)
@@ -23,8 +24,10 @@ func run() -> void:
     assert(chair and chair.global_position.distance_to(Vector3(1.52, 0, -1.46)) < 0.001)
     tick(12)
     assert(s.mode == "opening" and player.assigned_animation == "Take5")
+    assert(absf(volume.position.z) < 0.001)
     tick(12)
     assert(s.mode == "opening" and s.frame == 24)
+    assert(absf(volume.position.z - 0.122) < 0.001)
     assert(absf(app.stage.camera.position.x - 1.52) < 0.001)
     tick(12)
     assert(s.mode == "opening" and s.frame == 36)

@@ -22,9 +22,10 @@ export const gameRoles={scenery:'Scenery only',block:'Walk around',left:'Left ch
 // floor footprint in place. Curves are normalized to the actor's reaction
 // or the first 1.5 seconds of control, including a skipped opening.
 export const responseTriggers={
-  none:'Still',detail:'Close-up on its choice',control:'When control begins',left:'After the left choice',
+  none:'Still',film:'At this film frame',detail:'Close-up on its choice',control:'When control begins',left:'After the left choice',
   right:'After the right choice',either:'After either choice'
 };
+export const cueLengths={12:'½ second',24:'1 second',36:'1½ seconds',48:'2 seconds',96:'4 seconds'};
 export const handoffSeconds=1.5;
 function response(label,pivot,axis,keys,channel='rotation'){
   // Equally spaced, eased keys keep the same pose on a render, a seek
@@ -82,7 +83,8 @@ export function cueValue(samples,progress){
   const lo=Math.min(samples.length-2,Math.floor(x));
   return samples[lo]+(samples[lo+1]-samples[lo])*(x-lo);
 }
-export function propProgress(event,walk){
+export function propProgress(event,walk,cue,frame=0){
+  if(event==='film')return (frame-cue.at)/(cue.span-1);
   if(!walk)return 0;
   if(event==='control')return walk.time/handoffSeconds;
   return walk.chosen&&(event==='either'||walk.chosen===event)?walk.phase:0;
@@ -107,14 +109,15 @@ export const discovery={
   tree:'A trail mark points back the way you came.',stone:'The ground beneath it was disturbed recently.',
   post:'A second light answers in the distance.',bench:'A message is carved under the seat.'
 };
-export function readDressing(items){
+export function readDressing(items,limit=24*24){
   const invalid=()=>{throw new Error('Choose up to '+maxDressing+' stage objects and check their placement.');};
   if(!Array.isArray(items)||!items.length||items.length>maxDressing)invalid();
   const occupied=new Set();
   return Array.from(items,item=>{
     const assigned=item&&Object.hasOwn(item,'role');
     const animated=item&&Object.hasOwn(item,'response');
-    if(!item||typeof item!=='object'||Array.isArray(item)||Object.keys(item).length!==7+Number(assigned)+Number(animated)||
+    const timed=animated&&item.response==='film';
+    if(!item||typeof item!=='object'||Array.isArray(item)||Object.keys(item).length!==7+Number(assigned)+Number(animated)+Number(timed)||
       typeof item.kind!=='string'||!Object.hasOwn(props,item.kind)||typeof item.paint!=='string'||!Object.hasOwn(paints,item.paint))invalid();
     for(const [key,[,min,max]] of Object.entries(distances)){
       if(!Number.isInteger(item[key])||item[key]<min||item[key]>max)invalid();
@@ -124,6 +127,14 @@ export function readDressing(items){
       if(!Object.hasOwn(responses,item.kind)||typeof item.response!=='string'||item.response==='none'||
           !Object.hasOwn(responseTriggers,item.response))invalid();
       if(item.response==='detail'&&(!assigned||!['left','right'].includes(item.role)))invalid();
+      if(timed){
+        const cue=item.cue;
+        if(!cue||typeof cue!=='object'||Array.isArray(cue)||Object.keys(cue).length!==2||
+          !Number.isInteger(cue.at)||cue.at<0||cue.at>=limit||
+          !Number.isInteger(cue.span)||!Object.hasOwn(cueLengths,cue.span))
+          throw Error('Choose a film frame and duration for this movement.');
+        placed.cue={at:cue.at,span:cue.span};
+      }
       placed.response=item.response;
     }
     if(assigned){

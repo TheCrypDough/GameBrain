@@ -412,7 +412,7 @@ export function dressingRig(T){
         if(item.response){
           const node=part.children.at(-1);
           node.name=motionName(i);
-          details.push({node,event:responseEvent(item),move:responses[item.kind]});
+          details.push({node,event:responseEvent(item),move:responses[item.kind],cue:item.cue});
         }
         // Draw after the floor, in placement order. A newly arranged set
         // and a reloaded one can allocate their materials in opposite order.
@@ -426,9 +426,9 @@ export function dressingRig(T){
     });
     trim(keep);
   }
-  function respond(walk){
-    for(const {node,event,move} of details){
-      node[move.channel][move.axis]=cueValue(move.samples,propProgress(event,walk));
+  function respond(walk,frame){
+    for(const {node,event,move,cue} of details){
+      node[move.channel][move.axis]=cueValue(move.samples,propProgress(event,walk,cue,frame));
     }
   }
   return {group,arrange,respond,close(){details.length=0;group.clear();trim();}};

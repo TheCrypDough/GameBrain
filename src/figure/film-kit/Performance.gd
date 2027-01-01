@@ -257,7 +257,9 @@ func respond(state) -> void:
     for part in details:
         var data: Dictionary = part.data
         var progress := 0.0
-        if data.event == "control":
+        if data.event == "film":
+            progress = (state.frame - int(data.cue.at)) / float(data.cue.span - 1)
+        elif data.event == "control":
             if state.interactive or state.chosen != "":
                 progress = state.time / float(data.seconds)
         elif state.chosen != "" and (data.event == "either" or data.event == state.chosen):

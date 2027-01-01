@@ -599,6 +599,12 @@ Starting from a pitch or comparing the team’s two proposals can also place the
 
 Select a number in the overhead view or choose an object by name. Drag the marker, zoom to separate nearby pieces or use the sliders to position it in centimetres. Turn, lift, scale, change its finish, duplicate it or remove it. Save to keep an editable version. Props travel with the scene into the movie, playable handoff, Blender and Godot. They start as scenery. Pick a gameplay role to give one a solid footprint.
 
+#### Time a moving detail
+
+Pause the monitor on the frame where something should move. In **Dress the set**, select a clock, bench, door or another object that offers **Move a detail**. Choose **At this film frame** and a length. **Play cue** plays just that movement with the scene audio. A quick knock can last half a second. Let a sealed letter emerge slowly over four seconds. Pair it with a glance or cut to the object.
+
+To retime the move, pause on a new frame and choose **Start here**. The cue stays on its scene frame when a shot changes. A shorter edit can hide some or all of it. Extend the cut or move the cue earlier. Pick **Still** to clear it. Each object has one trigger. Film cues follow the picture, including on export to Blender and Godot. To make something happen even when a player skips the opening, use **When control begins** instead.
+
 #### Give the player a destination
 
 In **Dress the set**, place a room and choose **Suggest two choices**. An entry hall offers the door and the arch. **Try a choice on this set** lets you watch the opening or skip it, walk to an object, then confirm. Edit the suggested question, actions, reactions and outcomes before saving. Existing story cues and your edits take precedence. A choice is a story event. The action can lead into shots of your own. Select the door and use **Move a detail** to animate the handle.

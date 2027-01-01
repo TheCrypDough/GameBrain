@@ -107,7 +107,8 @@ test('a captured player keeps movement through the cut in signed-in, offline and
   plan.dressing[10]={...plan.dressing[10],x:-165,z:-160,role:'left',response:'detail'};
   plan.dressing[12].role='right';
   plan.dressing.push({...prop('crate',-118,-14),role:'block',response:'left'},
-    {...prop('clock',238,-220),response:'control'},{...prop('door',-63,-322),response:'right'});
+    {...prop('clock',238,-220),response:'control'},{...prop('door',-63,-322),response:'right'},
+    {...prop('books',217,-340),response:'film',cue:{at:12,span:12}});
   const opening=firstPlay(plan);
   const insert={...shot('detail',12),size:'full',lens:32,target:[1520,486,-1460,524,972,528]};
   plan.shots=cutToObject(plan.shots,0,insert,24,12).shots;

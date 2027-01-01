@@ -124,13 +124,14 @@ async function blocking({scene,assets},save,model){
   const night=nightSet(plan.set);
   const light={sky:color(sky),ground:color(ground),ambient,key:color(key),power,rim:color(rim),edge};
   const floor=settings&&walkMap(plan.dressing,pair,plan.gap,settings.slot);
-  const details=settings?plan.dressing?.flatMap((item,i)=>{
+  const details=plan.dressing?.flatMap((item,i)=>{
     const {response,kind}=item;
-    if(!response)return [];
+    if(!response||!settings&&response!=='film')return [];
     const {channel,axis,samples}=responses[kind];
-    return [{name:motionName(i),event:responseEvent(item),channel,axis,samples,seconds:handoffSeconds,
+    return [{name:motionName(i),event:responseEvent(item),channel,axis,samples,
+      ...(item.cue?{cue:item.cue}:{seconds:handoffSeconds}),
       ...(response==='detail'?{insert:responseCamera(item,width/height)}:{})}];
-  }):null;
+  });
   return {settings,...(floor&&{floor}),...(details?.length&&{details}),...(scene.cues&&{cues:scene.cues}),files,width,height,frames,shots,plan,light,...(night&&{night}),step,camera:cameraFrames,cast,
     ...(propSet&&{prop:propSet.info}),...(exterior&&{weather:exterior.weather}),mouths:mouths??{},speaking:speaking??{}};
 }

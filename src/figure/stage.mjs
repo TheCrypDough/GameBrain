@@ -243,7 +243,7 @@ export function readStage(plan,pair){
       ...(aimed&&{pull:readPull(s.pull,frames,pair)}),...(colored&&{look:readFinish(s.look)})};
   });
   const {format,set,light,gap}=plan;
-  const dressing=dressed?readDressing(plan.dressing):null;
+  const dressing=dressed?readDressing(plan.dressing,maxDuration):null;
   if(dressing?.some(obj=>obj.role)){
     walkMap(dressing,pair,gap);
     if(pair)walkMap(dressing,true,gap,'b');
@@ -292,7 +292,7 @@ export function shotList(plan,pair){
     ...(plan.sound&&{lines:Object.entries(plan.sound).map(([slot,{version,...timing}])=>({slot,...timing}))}),
     ...(plan.site&&{site:publicSite(plan.site)}),
     ...(plan.plate&&{background:plateSettings(plan.plate)}),
-    ...(plan.dressing&&{dressing:readDressing(plan.dressing)}),
+    ...(plan.dressing&&{dressing:readDressing(plan.dressing,maxDuration)}),
     ...(plan.piece&&{model:pieceSettings(plan.piece)}),
     marks:marks[plan.marks],spacingCm:plan.gap,A:actorSettings(plan.a),...(pair&&{B:actorSettings(plan.b)}),
     shots:shots.map(({index,start,end,inMs,outMs})=>({

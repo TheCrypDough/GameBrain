@@ -77,7 +77,7 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     const w=faces?960:Math.round(width*factor),h=faces?480:Math.round(height*factor);
     if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false);
     dressing.arrange(plan.dressing);
-    dressing.respond(reaction);
+    dressing.respond(reaction,n);
     const site=plan.site;
     const keyForSet=site?JSON.stringify([site.land,site.surface,site.point]):plan.set;
     if(keyForSet!==set){

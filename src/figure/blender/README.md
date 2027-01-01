@@ -1,6 +1,6 @@
 # Open a Film stage performance in Blender
 
-The kit contains the saved performance, its GLB models, and any approved mix or background. Keep the contents together. Run the builder only from a kit you trust. It runs locally in a new Blender process. It refuses to replace an existing Performance.blend.
+The kit contains the saved performance, its GLB models, and any approved mix or background. Look in Scenery for objects named Cue_01, Cue_02 and so on. A set movement timed in Film stage has editable keys on the moving part, starting on the same numbered frame. A movement triggered only by a player stays still in a linear film. Keep the contents together. Run the builder only from a kit you trust. It runs locally in a new Blender process. It refuses to replace an existing Performance.blend.
 
 If you traced a foreground on a still, the **Foreground** compositor group overlays the packed cutout at the original output framing. Check that layer if you change resolution or reframe the source. Adjust the outlines in Film stage and build a new kit to replace it.
 
