@@ -7636,6 +7636,8 @@ The [desk tests](../test/first-moment.test.mjs) follow editing and preview throu
 
 ### Ask the scene crew before writing a chapter
 
+If you wrote the choice first, open **What must the crew keep?** on the rehearsal page. Select your actions, both world changes or both pairs. Choose **Edit world changes** to write the immediate result of each action. **Review crew brief** copies the opening, clue and selected pairs with a suggested direction. Check the copy and edit it before sending. Later payoffs, timing, skip reminder and private character notes stay on the desk. Subsequent edits to the rehearsal leave the brief intact.
+
 From **Rehearse your idea**, open **Ask the scene crew**. You can try a decision before picking a format or writing a chapter. For an adaptation tied to an approved passage, use **Manuscript**.
 
 1. Write a brief of up to 1,100 characters. Or open **Read alongside your scene**, highlight a few words and choose **Copy to → Scene crew brief → Use selection**. Copying sends nothing. The invitation uses the exact brief you submit. Later changes to a reference leave this copy alone.
