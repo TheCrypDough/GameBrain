@@ -4,6 +4,15 @@
 .ag .ag-bar { margin:0 0 8px; gap:6px }
 .ag .ag-bar button { font-size:.9rem; padding:7px 12px }
 .ag .ag-bar [data-game-reset] { margin-left:auto }
+.ag .ag-look{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:.89rem}
+.ag .ag-look label{min-width:0;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.ag .ag-look [data-game-look]{min-width:0;width:min(15rem,45vw)}
+.ag .ag-look button{flex:none;font-size:.84rem}
+@media(max-width:620px){
+  .ag .ag-look label{flex:1}
+  .ag .ag-look [data-game-look]{width:1px;flex:1;padding-inline:5px}
+  .ag .ag-look button{padding-inline:8px}
+}
 .ag .ag-field { overflow:hidden; position:relative; background:#111819; border:1px solid var(--line); border-radius:10px }
 .ag .ag-field:focus-within { outline:2px solid var(--accent); outline-offset:2px }
 .ag .ag-field [data-game-screen] { position:static; touch-action:pan-y; width:100%; aspect-ratio:16/9; height:auto; max-height:61dvh; display:block; cursor:crosshair }

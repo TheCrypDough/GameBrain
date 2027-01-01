@@ -22,8 +22,9 @@ export function tryFitting({root,$,data,project,team,apply,saved,screen}){
     use.disabled=!Object.keys(patch).some(k=>patch[k]!==data[k]);
     const reuse=use.disabled&&saved();
     $('screen-test').textContent=reuse?'Film this take →':use.disabled?'Save a new take & film →':'Fit, save a new take & film →';
+    $('play-test').textContent=reuse?'Play this take →':use.disabled?'Save a new take & play →':'Fit, save a new take & play →';
     $('screen-note').textContent=(reuse?'Uses the saved actor':use.disabled?'Saves your draft':'Includes the checked changes')+
-      ' and opens three editable shots in this style. The scene stays private and unsaved.';
+      '. Film opens three editable shots. Play opens the movement course. Both use this look and stay private.';
     if(after&&after!==current())before=after=null;
     undo.hidden=!before;
     message.textContent=use.disabled?Object.keys(patch).length?'Selected settings match the draft.':'Select a setting to try.':
@@ -36,10 +37,12 @@ export function tryFitting({root,$,data,project,team,apply,saved,screen}){
     select.onchange=show;
     $('treatment').onchange=show;
     for(const input of parts)input.onchange=show;
-    $('screen-test').onclick=()=>{
-      if(!use.disabled)use.click();
-      screen(select.value==='project'?project.id:select.value);
-    };
+    for(const [button,where] of [['screen-test','stage'],['play-test','game']]){
+      $(button).onclick=()=>{
+        if(!use.disabled)use.click();
+        screen(select.value==='project'?project.id:select.value,where);
+      };
+    }
     use.onclick=()=>{
       if(use.disabled)return;
       const original=Object.fromEntries(Object.keys(patch).map(k=>[k,data[k]]));

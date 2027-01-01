@@ -1,14 +1,32 @@
 import {visitHeader,speechPanel,visitControls} from './visit-page.mjs';
+import {stageStyles} from './stage-style.mjs';
 import {moves} from './recipe.mjs';
 import {tests,movement,gestures} from './game-motion.mjs';
 
 export function actorGameContent(view,e){
   const {project,take,portable=false,visitor,gesture,practice,canFilm,actors=[],options=[],selected}=view;
+  const back=portable||visitor?'':'/studio/projects/'+project.id+'/actors/'+take.id;
+  const {style,look}=view;
+  const key=style?.source==='project'?look?.key:style?.source;
+  const palette=look?.style??(style?.source==='project'?style:null);
+  const chooser=visitor?'':`<div class="ag-look">
+    <label>Game look<select data-game-look>
+      <option value="">Original light</option>
+      ${palette?`<option value="project" data-key="${e(look?.key??'')}" data-profile="${e(JSON.stringify(palette))}"${style?.source==='project'?' selected':''}>${look?'Project look · v'+look.version:'Saved palette'}</option>`:''}
+      ${Object.entries(stageStyles).map(([id,name])=>`<option value="${id}"${style?.source===id?' selected':''}>${e(name)}</option>`).join('')}
+    </select></label>
+    <button data-game-compare disabled title="Compare lighting · G">Original</button>
+  </div>`;
+  const direction=visitor?'':`<div class="ag-gesture">
+    <small data-game-rate></small>
+    ${portable?'':`<small>The web kit keeps the finish. Godot uses the colors and timing. The GLB keeps six ungraded clips.</small>
+      ${practice||gesture?'':`<a href="${back}/stage" data-game-stage>Film this look →</a>`}`}
+  </div>`;
   const suffix=selected?'?performance='+e(selected.version_id):'';
+  const styled=suffix+(key?(suffix?'&amp;':'?')+'fitting='+e(key):'');
   const choice=selected&&!options.some(v=>v.version_id===selected.version_id)?[selected,...options]:options;
   const capture=portable||visitor?'':'/studio/projects/'+project.id+'/content/motion/perform';
   const actorsPath=portable||visitor?'':'/studio/projects/'+project.id+'/actors';
-  const back=portable||visitor?'':'/studio/projects/'+project.id+'/actors/'+take.id;
   const clips=movement(take.data,gesture);
   const saved=take.data.motion;
   const list=Object.entries(moves).map(([key,[name]])=>{
@@ -31,7 +49,7 @@ export function actorGameContent(view,e){
       </div><h1>${gesture?'Play your gesture':'Play this actor'}</h1></div>
       <div class="ac-links">
         <a data-game-model href="${back}/game/moves.glb${suffix}" download>Six moves · GLB ↓</a>
-        <a data-game-kit href="${back}/game/moves.zip${suffix}" download>Web &amp; Godot kit ↓</a>
+        <a data-game-kit href="${back}/game/moves.zip${styled}" download>Web &amp; Godot kit ↓</a>
       </div>`}
     </header>
     <div class="ag-body">
@@ -39,6 +57,7 @@ export function actorGameContent(view,e){
         <div class="ag-bar" role="group" aria-label="Play space" data-game-modes>
           ${views}<button data-game-reset>Reset</button>
         </div>
+        ${chooser}
         <div class="ag-field">
           <canvas tabindex="0" data-game-screen width="960" height="576" aria-label="${visitor?'Meeting in the courtyard':'Movement test'}" aria-describedby="ag-keys"></canvas>
           <span class="ag-chip" data-game-count role="status">Loading the range…</span>
@@ -63,10 +82,12 @@ export function actorGameContent(view,e){
       <aside aria-label="Movement settings">
         <div class="ag-heading"><h2>${visitor?(portable?'Movement':'Cast &amp; response'):'Movement'}</h2><button data-game-pause>Pause</button></div>
         <div class="ag-readout"><span data-game-state></span><span data-game-metres>0.0 m</span></div>
+        ${direction}
         ${visitor?visitControls(view,e)+'<details><summary>Movement details</summary>':''}
         ${!visitor&&!portable&&(options.length||selected)?`<section class="ag-gesture" data-gesture-menu>
           <h2>Player gesture</h2>
           <form method="get" action="${back}/game">
+            <input type="hidden" data-game-keep-look name="fitting" disabled>
             <label>Action on E<select name="performance">
               <option value="">Original wave</option>
               ${choice.map((item,i)=>`<option value="${e(item.version_id)}" data-fit="${e(item.title+' · '+item.label)}"${item.version_id===selected?.version_id?' selected':''}>${i+1} · ${e(item.title)}</option>`).join('')}
@@ -76,8 +97,8 @@ export function actorGameContent(view,e){
           </form>
           ${gesture?`<p>Your character follows the upper body. Feet stay planted.</p>
             <details><summary>Switch game actor</summary><div class="ag-players">
-              ${practice?'':`<a href="${actorsPath}/practice/game${suffix}">Practice actor</a>`}
-              ${actors.filter(a=>a.id!==take.id).map(a=>`<a href="${actorsPath}/${e(a.id)}/game${suffix}">${e(a.name)} · v${a.version}</a>`).join('')}
+              ${practice?'':`<a href="${actorsPath}/practice/game${styled}" data-game-recast>Practice actor</a>`}
+              ${actors.filter(a=>a.id!==take.id).map(a=>`<a href="${actorsPath}/${e(a.id)}/game${styled}" data-game-recast>${e(a.name)} · v${a.version}</a>`).join('')}
               <a href="${actorsPath}">All performances</a>
             </div></details>
             ${canFilm?`<form method="post" action="${back}/game/film">

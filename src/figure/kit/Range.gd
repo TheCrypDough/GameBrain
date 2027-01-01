@@ -28,6 +28,8 @@ func box(parent: Node3D, center: Vector3, size: Vector3, color: String) -> MeshI
 
 func _ready() -> void:
     course = actor.profile.course
+    if actor.profile.has("levelColors"):
+        add_child(load("res://LevelColors.gd").new(actor.profile.levelColors))
     run = bool(actor.profile.startRunning)
     var sun := DirectionalLight3D.new()
     add_child(sun)

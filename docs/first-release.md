@@ -518,6 +518,12 @@ From a saved performance choose **Make sprites**. Use **All six moves** facing r
 
 Click a cell or use **Preview row** and the slider to inspect a loop. **Sheet PNG** downloads a transparent atlas from the local WebGL 2 preview. The grid, pivot and backdrop are preview guides. **Keep in Panels and sprites** uses the configured [Studio browser renderer](#render-the-film) to draw the selected setup again on your host, pin the image and save editable rows. The browser and host may shade edges slightly differently. Repeating a setup returns to the original sheet. Use its version history to open later edits, then [review and export](#panels-and-sprites).
 
+### Play the fitting
+
+Choose **Fit, save a new take & play** in **Performance Studio → Style**. An unchanged saved actor can go straight to the movement course. Try **Game look** while walking, running or jumping. Use **Original** and **Reapply** or press G with the game focused. The control changes the displayed look, the next kit download and the Film stage link. It keeps your position on the course. A hold on twos changes the pose every two frames of the clip without slowing controls or collision.
+
+**Film this look** opens that actor under the selected treatment in three editable shots. Captured gestures have their own pin-and-film action. The Web & Godot kit carries the selected finish into the offline browser game and its color controls and pose timing into Godot. Press G in Godot to compare the colors. The browser adds Film stage textures, outlines and glow. Lighting and materials can differ between renderers. A GLB carries the rig and clips independently of those display effects. Project palette identifiers and notes stay private.
+
 ### Play this actor
 
 From any saved take choose **Play this actor**. Move with WASD, arrow keys or a held direction button. The gold markers appear in the world and on the small map. Turn on **Run** or hold Shift. Space jumps, E waves and Q takes a guard stance. You can [replace the wave with a captured gesture](#play-a-captured-gesture). Hold a direction during a jump to travel while airborne. Pause to stop the action. Pick **Side view** for left and right movement or **Overhead** to see more of the course. Each view starts a new run.

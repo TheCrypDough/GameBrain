@@ -107,12 +107,12 @@ const team=directTeam({root,data,saved:credits,offers,usable,describe,...(focus&
 const modified=()=>team.dirty()||JSON.stringify(data)!==JSON.stringify(original);
 const fitting=tryFitting({root,$,data,project:fitLook,team,apply:applySettings,
   saved:()=>previous&&!modified(),
-  screen(key){
-    const path='/stage?fitting='+encodeURIComponent(key);
+  screen(key,where){
+    const path='/'+where+'?fitting='+encodeURIComponent(key);
     if(previous&&!modified()){
       if(ask.hasDraft?.())window.open(studio+'/'+previous+path,'_blank','noopener');
       else location.assign(studio+'/'+previous+path);
-    }else save(true,key);
+    }else save(true,key,where);
   }
 });
 fitting.connect(compare);
@@ -351,7 +351,7 @@ async function request(url,body){
   if(!response.ok)throw new Error(result.error||'Review this take and try again.');
   return result;
 }
-async function save(fork,fittingKey){
+async function save(fork,fittingKey,where){
   if(saving||!control('name').reportValidity())return;
   saving=true;
   root.inert=true;
@@ -365,8 +365,8 @@ async function save(fork,fittingKey){
     if(result?.id!==pending.id)throw new Error('No matching take receipt. Try saving again.');
     dirty=false;
     // Preserve unsent intent on this tab. A save never sends the question.
-    const returnToQuestion=ask.carry?.(result.id,fittingKey);
-    const next=fittingKey&&!returnToQuestion?'/stage?fitting='+encodeURIComponent(fittingKey):'';
+    const returnToQuestion=ask.carry?.(result.id,fittingKey,where);
+    const next=fittingKey&&!returnToQuestion?'/'+where+'?fitting='+encodeURIComponent(fittingKey):'';
     location.assign(studio+'/'+result.id+next);
   }catch(error){
     saving=false;root.inert=false;

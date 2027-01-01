@@ -1,5 +1,6 @@
 import {playEvents,move,screening} from '../levels/film.mjs';
 import {visitState} from './game-visit.mjs';
+import {stageProfile} from './stage-style.mjs';
 import {moves} from './recipe.mjs';
 import {advance,start,markers,gesture,movement,islands,radius} from './game-motion.mjs';
 
@@ -117,7 +118,7 @@ function readout(){
   radar();
 }
 function held(key){
-  return (key===tapDirection&&tapRemaining>0)||[...keys].some(k=>codes[k]===key)||[...pointers.values()].includes(key);
+  return (key===tapDirection&&tapRemaining>0)||[...keys].some(k=>codes[k]===key)||[...pointers.values()].some(press=>press.key===key);
 }
 function pad(){
   for(const button of all('dir'))button.toggleAttribute('data-on',held(button.dataset.gameDir));
@@ -135,6 +136,37 @@ function problem(){
   get('problem').hidden=false;count.textContent='Preview unavailable';
   for(const el of root.querySelectorAll('button:not([type=submit])'))el.disabled=true;
 }
+let look=null,reapply='';
+const palette=get('look');
+function selectLook(){
+  const option=palette.selectedOptions[0];
+  look=option.dataset.profile?JSON.parse(option.dataset.profile):stageProfile(option.value);
+  if(option.value)reapply=option.value;
+  get('compare').disabled=!reapply;
+  get('compare').textContent=option.value||!reapply?'Original':'Reapply';
+  const key=option.dataset.key??option.value;
+  get('rate').textContent=look?.step>1?'Poses at '+24/look.step+' fps · full-speed controls':
+    look?'Continuous motion · film finish':'Continuous motion · original lighting';
+  for(const link of [get('kit'),get('stage'),...all('recast')]){
+    if(!link)continue;
+    const url=new URL(link.href);
+    if(key)url.searchParams.set('fitting',key);else url.searchParams.delete('fitting');
+    link.href=url.pathname+url.search;
+  }
+  if(get('stage'))get('stage').textContent=look?'Film this look →':'Open Film stage →';
+  const preserved=get('keep-look');
+  if(preserved){preserved.value=key;preserved.disabled=!key;}
+  redraw();
+}
+if(palette){
+  get('compare').onclick=()=>{
+    palette.value=palette.value?'':reapply;
+    selectLook();
+  };
+  palette.onchange=selectLook;
+  selectLook();
+  window.addEventListener('pageshow',selectLook);
+}
 function draw(now){
   frame=null;
   if(document.hidden||failed||!stage||screening())return;
@@ -143,6 +175,7 @@ function draw(now){
   if(!paused){
     const dx=Number(held('right'))-Number(held('left')),dz=Number(held('down'))-Number(held('up'));
     const run=sprint||held('run');
+    for(const press of pointers.values())press.elapsed+=dt;
     if(visit){
       const prior=state.distance;
       visit.update(dx,dz,run,dt,clips);
@@ -154,7 +187,7 @@ function draw(now){
     if(tapRemaining<=0)pad();
   }
   if(!paused||dirty){
-    try{stage.draw(state,paused?0:dt,visit?.guest);readout();dirty=false;}
+    try{stage.draw(state,paused?0:dt,visit?.guest,look);readout();dirty=false;}
     catch{problem();return;}
   }
   // The scene sees the committed state. Suspend steering and the clock
@@ -210,9 +243,19 @@ for(const button of all('dir')){
     if(event.button!==0||button.disabled)return;
     event.preventDefault();
     button.setPointerCapture(event.pointerId);
-    tapRemaining=0;pointers.set(event.pointerId,key);resume();
+    tapRemaining=0;pointers.set(event.pointerId,{key,elapsed:0});resume();
   };
-  const release=event=>{pointers.delete(event.pointerId);pad();};
+  const release=event=>{
+    const press=pointers.get(event.pointerId);
+    if(!press)return;
+    pointers.delete(event.pointerId);
+    // A quick tap can finish before the next frame, especially when resuming.
+    // Only complete a deliberate press. Cancel and lost capture stop immediately.
+    if(event.type==='pointerup'&&press.elapsed<.1&&!paused){
+      tapDirection=press.key;tapRemaining=.1-press.elapsed;
+    }
+    pad();
+  };
   button.onlostpointercapture=button.onpointercancel=button.onpointerup=release;
 }
 function input(event){
@@ -220,6 +263,11 @@ function input(event){
     event.target.closest('dialog,input,textarea,select,[contenteditable=true]')||
     (!root.contains(event.target)&&event.target!==document.body))return;
   if(event.code==='Space'&&event.target.closest('button,a,summary'))return;
+  if(palette&&event.code==='KeyG'&&reapply){
+    event.preventDefault();
+    if(!event.repeat)get('compare').click();
+    return;
+  }
   if(visit&&(event.code==='KeyF'||event.code==='Escape')){
     const options=visit.status().options;
     const allowed=event.code==='KeyF'?['talk','beacon','return','resume']:['cancel','leave'];
