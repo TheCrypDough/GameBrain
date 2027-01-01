@@ -13,7 +13,8 @@ import { scorePass } from '../src/splats/music.mjs';
 import { track,picture,attest,stamp,soundtrack } from '../src/splats/delivery.mjs';
 import { orrery } from '../src/splats/example.mjs';
 import { decode } from '../src/splats/input.mjs';
-import { cameraPlan,firstWalk } from '../src/splats/plan.mjs';
+import { views,unwrap } from '../src/splats/panorama.mjs';
+import { cameraPlan,firstWalk,preview } from '../src/splats/plan.mjs';
 
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const mix={room:'gallery',score:51,feet:75};
@@ -114,6 +115,130 @@ async function visit(t,printer){
   const cookie=login.headers.get('set-cookie').split(';')[0];
   return {p,path,dir,base,store,fields,take,approve,origin,send,cookie,accessKey};
 }
+
+test('a panorama keeps the selected direction, horizon, poles and left and right neighbours',()=>{
+  const pose={east:5,north:-2,up:3,heading:171,pitch:-22};
+  const [front,right,back,left,sky,floor]=views(pose);
+  assert.deepEqual(front.eye,[5,3,2]);
+  assert.deepEqual(right.forward,front.right);
+  assert.deepEqual(left.forward,front.right.map(n=>-n));
+  assert.deepEqual(back.forward,front.forward.map(n=>-n));
+  assert.deepEqual(sky.forward,front.up);
+  assert.deepEqual(floor.up,front.forward);
+  const edge=64;
+  const faces=Array.from({length:6},(_,i)=>{
+    const f=new Uint8Array(edge*edge*4);
+    for(let k=0;k<edge*edge;k++)f.set([10+i,k%edge,Math.floor(k/edge),255],k*4);
+    return f;
+  });
+  const width=360,height=180,data=new Uint8ClampedArray(width*height*4);
+  unwrap(faces,{width,height,data},edge);
+  const px=(x,y,c=0)=>data[4*(x+y*width)+c];
+  assert.ok(data.every((value,i)=>i%4!==0||value>=10&&value<=15));
+  assert.deepEqual([0,90,180,270,359].map(x=>px(x,90)),[12,13,10,11,12]);
+  assert.equal(px(180,0),14);
+  assert.equal(px(180,179),15);
+  assert.ok(px(180,65,2)>px(180,110,2));
+  assert.ok(px(155,90,1)<px(205,90,1));
+  assert.ok(px(0,90,1)>px(359,90,1));
+});
+
+test('only one frame from the current approved scan can become a background',async t=>{
+  let calls=0;
+  const {base,p,store,take,fields,approve,send,cookie}=await visit(t,{ready:true,
+    async backdrop({plan,check}){
+      calls++;
+      check();
+      assert.doesNotMatch(JSON.stringify(Object.keys(plan)),/title|note|credit|name|file|rights/);
+      assert.deepEqual(plan.images,[preview(take.plan).images[12]]);
+      store.captures.review(p,take.id,{id:randomUUID(),previous:fields.review,digest:take.digest,
+        frame:'12',note:'Hold for clearance',decision:'hold'});
+      return Buffer.from('Should never be kept');
+    }});
+  const url=base+'/backdrop';
+  const data={projection:'sphere',confirm:'yes',frame:'12',review:fields.review,digest:fields.digest};
+  assert.equal((await send(url,data,cookie)).status,409);
+  approve();
+  assert.equal((await send(url,data)).status,401);
+  assert.equal((await send(url,data,cookie,'https://elsewhere.invalid')).status,403);
+  for(const patch of [{projection:'constructor'},{frame:'01'},{frame:'-1'},{frame:'48'},{confirm:'no'}])
+    assert.equal((await send(url,{...data,...patch},cookie)).status,400);
+  assert.equal((await send(url,{...data,digest:'unrelated'},cookie)).status,409);
+  assert.equal((await send(url,{...data,review:randomUUID()},cookie)).status,409);
+  assert.equal((await send(url.replace(p,project(store,'game')),data,cookie)).status,404);
+  assert.equal(calls,0);
+  assert.equal((await send(url,data,cookie)).status,409);
+  assert.equal((await send(url,data,cookie)).status,409);
+  assert.equal(calls,1);
+  assert.deepEqual(store.motion.images(p),[]);
+});
+
+test('on a phone preview the sweep, open Film stage, save the scene and reuse its exact scan background',
+  {skip:!chrome,timeout:98000},async t=>{
+    const {p,base,store,approve,origin,accessKey,fields,send,cookie}=await visit(t);
+    approve();
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:320,height:812},hasTouch:true});
+    const errors=[];
+    page.setDefaultTimeout(15000);
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(origin+base);
+    const by=k=>page.locator('[data-'+k+']');
+    const box=by('save-backdrop');
+    await by('backdrop').locator('summary').tap();
+    await by('view-draft').waitFor();
+    const snapshot=()=>by('view').evaluate(el=>el.toDataURL());
+    await by('frame').fill('12');
+    assert.equal(await by('backdrop-at').innerText(),'frame 12');
+    const original=await snapshot();
+    await box.locator('select').selectOption('sphere');
+    await by('view-draft').waitFor();
+    assert.equal(await by('view-draft').evaluate(el=>el.width/el.height),2);
+    assert.ok(original===await snapshot());
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+    await box.locator('[name=confirm]').check();
+    await by('stage-view').tap();
+    await page.waitForURL('**/film-stage?**',{timeout:40000});
+    const editor=page.url();
+    const stage=page.locator('[data-film-stage]:not([inert])');
+    await stage.waitFor();
+    const [picture]=store.motion.images(p);
+    assert.match(picture.credit,/Orrery/);
+    assert.match(picture.label,/v1 · Frame 12/u);
+    const plan=async()=>JSON.parse(await stage.getAttribute('data-film-stage')).plan;
+    const initial=await plan();
+    assert.equal(initial.plate.mode,'sphere');
+    assert.equal(initial.plate.version,picture.id);
+    assert.equal(initial.plate.tilt,-10);
+    assert.equal(initial.shots[0].lens,26);
+    assert.equal(initial.shots[0].move,'fixed');
+    const dimensions=image=>page.evaluate(async href=>{
+      const bitmap=await createImageBitmap(await (await fetch(href)).blob());
+      return [bitmap.width,bitmap.height];
+    },'/studio/library/assets/'+image.assetId+'/versions/'+image.id+'/preview');
+    assert.deepEqual(await dimensions(picture),[3072,1536]);
+    await by('fs-save').tap();
+    await page.waitForURL('**/actors/*/stage/*');
+    await page.reload();
+    await stage.waitFor();
+    assert.deepEqual((await plan()).plate,initial.plate);
+    const data={projection:'sphere',confirm:'yes',frame:'12',review:fields.review,digest:fields.digest};
+    const again=await send(base+'/backdrop',data,cookie);
+    assert.equal(origin+again.headers.get('location'),editor);
+    assert.equal(store.motion.images(p).length,1);
+    const still=await send(base+'/backdrop',{...data,projection:'flat'},cookie);
+    assert.equal(still.status,303);
+    await page.goto(origin+still.headers.get('location'));
+    await stage.waitFor();
+    assert.equal((await plan()).plate.mode,'flat');
+    assert.deepEqual(await dimensions(store.motion.images(p)[0]),[1280,720]);
+    assert.equal(store.motion.images(p).length,2);
+    assert.equal((await page.request.get(editor.replace('26.high','12.high'))).status(),400);
+    assert.deepEqual(errors,[]);
+  });
 
 test('a picture hold during production prevents retention and any stale render attempt',async t=>{
   let interrupt,calls=0;

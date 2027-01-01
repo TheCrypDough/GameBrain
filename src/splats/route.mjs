@@ -8,10 +8,11 @@ import { decodeSpz } from './spz.mjs';
 import { buildPhoto } from './photo-route.mjs';
 import { preview } from './plan.mjs';
 import { cameraMatch } from './scan-kit.mjs';
+import { stageView } from './backdrop.mjs';
 import { playableScan } from './trail-package.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const splatRoute=new RegExp(`^/studio/projects/(${uid})/splats(?:/(points|photo|import|${uid})(?:/(review|edit|path[.]json|progress|listen|render|game|blender))?)?$`);
+export const splatRoute=new RegExp(`^/studio/projects/(${uid})/splats(?:/(points|photo|import|${uid})(?:/(review|edit|path[.]json|progress|listen|render|game|blender|backdrop))?)?$`);
 const loading=new WeakSet();
 const stale=()=>new StudioError('Reopen the same capture and camera pass to continue.',409);
 const formKeys=['id','latest','from','key','stamp','plan'];
@@ -115,6 +116,7 @@ export async function serveSplats([,p,id,op],tools) {
     if(!tools.scanExport)throw new StudioError('Configure Blender on this Studio host to download a scene.',409);
     return tools.scanExport(take,tools,verified);
   }
+  if(request.method==='POST'&&op==='backdrop')return stageView({take,tools,verified});
   if(request.method==='POST'&&op==='game')return playableScan({take,tools,verified});
   if(request.method==='POST'&&op==='review'){
     const fields=await formData(request,8192,['id','previous','digest','decision','frame','note'],['checked']);
@@ -141,7 +143,7 @@ export async function serveSplats([,p,id,op],tools) {
       "; script-src 'self'; style-src-attr 'none'; img-src 'self'; media-src 'self'; connect-src 'self'");
   const notes=id?captures.notes(p,id):[];
   const match=op==='edit'&&notes[0]?.decision==='approve'?cameraMatch(take):undefined;
-  return page(response,render({base,take,match,project,options,source,starter,canImport:!!libraryFiles,canBlend:!!tools.scanExport,
+  return page(response,render({base,take,match,project,options,source,starter,canImport:!!libraryFiles,canStage:!!(tools.filmPrinter?.ready&&tools.filmPrinter.backdrop&&libraryFiles),canBlend:!!tools.scanExport,
     reconstruction:source.pin?store.library.places.reconstruction.find(p,source.key):null,
     photo:source.pin?store.library.photos.get(p,source.key):null,
     canMake:!!(tools.photoWorker&&libraryFiles),images:tools.photoWorker?store.library.photos.choices(p):[],

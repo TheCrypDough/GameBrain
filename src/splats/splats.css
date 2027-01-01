@@ -6,6 +6,13 @@
   --honey:#f8c470;
 }
 .sp-desk .gs-main {position:static}
+.sp-desk .sp-backdrop {min-width:0;padding:.65rem 1rem;border:1px solid var(--line);border-radius:.8rem;background:#151e30}
+.sp-backdrop summary {cursor:pointer;color:var(--sage);line-height:1.5;padding:.65rem 0;font-weight:650}
+.sp-backdrop form {display:grid;gap:.7rem;min-width:0;grid-template-columns:minmax(0,1fr);margin:.55rem 0}
+.sp-backdrop canvas {width:100%;border-radius:.4rem;background:#070d1c}
+.sp-backdrop select {width:100%;margin-top:.4rem;min-height:44px;font-size:1rem}
+.sp-backdrop p {margin:0;overflow-wrap:anywhere}
+.sp-backdrop button {justify-self:start;min-height:44px;white-space:normal}
 .sp-desk .gs-view,.sp-desk .gs-control,.sp-desk .gs-keep,.sp-desk .gs-save {background:#151e30;}
 .sp-desk .gs-view {background:#0d1526;}
 .sp-desk .gs-picture {background:#050919;}

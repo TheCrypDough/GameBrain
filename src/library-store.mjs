@@ -503,6 +503,27 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         return pin;
       });
     },
+    keepScanView(projectId,take,source,frame,file){
+      const panorama=file.filename==='scan-panorama.jpg';
+      if(file.kind!=='image'||file.preview!=='image/jpeg'||(!panorama&&file.filename!=='scan-still.jpg')||
+        file.size>4194304||projectId!==take.p||!Number.isSafeInteger(frame)||frame<0||frame>=take.report.frames)
+        throw new StudioError('Check the scan background.',409);
+      return write(()=>{
+        project(projectId);
+        const title=take.plan.name+' · '+(panorama?'Panorama':'Still');
+        const label='Splat camera · v'+take.version+' · Frame '+frame;
+        const tool='GameBrain · Scan background';
+        const credit=source?(source.credit||'Check the capture credit'):'The Orrery · GameBrain';
+        const rights=source?(source.rights||'Check permission for this capture.'):'Original GameBrain practice scene.';
+        const known=db.prepare(`${pinnedAssets} AND v.tool=? AND v.filename=? AND v.sha256=? AND v.label=?
+          AND a.title=? AND v.credit=? AND v.rights=? LIMIT 1`)
+          .get(projectId,tool,file.filename,file.sha256,label,title,credit,rights);
+        if(known)return {assetId:known.asset_id,versionId:known.version_id};
+        const pin=saveVersion(null,{title,label,tool,credit,rights},file);
+        pinVersion(projectId,pin.versionId);
+        return pin;
+      });
+    },
     saveSplatFilm(projectId,take,source,file){
       if(!db.isTransaction)throw new Error('Keep the recording with the checked mix.');
       const pin=saveVersion(null,{title:take.plan.name+' · Camera film',label:'Splat camera · v'+take.version,

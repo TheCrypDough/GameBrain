@@ -3757,6 +3757,17 @@ For **.spz**, open **Add my own capture** and pin the original file with the sou
 
 The local WebGL renderer projects oriented Gaussian footprints into screen space, limits footprint size and composites by approximate depth, following the [Gaussian splatting paper](https://arxiv.org/abs/2308.04079). For a PLY with complete float `f_rest_` sets (9, 24 or 45 channels), degree-one through degree-three [spherical harmonics](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_gaussian_splatting) change color with camera direction. Compare two angles on glass. It records appearance under the original light. Missing or unusable channels fall back to the constant preview. The layer, camera and exported movie keep the same source axes. Large footprints, fine detail and occlusion can differ from the original. A saved camera pass keeps its renderer. To use directional color on an older pass, edit a copy and review it again. [Color checks](../test/radiance.test.mjs) cover field order, rotated scenes, points filtered by opacity and offline movie delivery. A capture supplies no walkable collision. The workflow draws on [camera walkthrough practice](https://radiancefields.com/how-to-make-a-gaussian-splat-walkthrough-video) and [the reference workflow](https://github.com/michaelrubloff/splat-walkthrough). No outside scan, account, renderer service or plugin is needed. [Tests](../test/splat-camera.test.mjs) exercise the formats, depth, shape, gestures, review, pinning and the offline game.
 
+#### Bring a scanned place to Film stage
+
+In **Splat camera**, open an approved pass. Scrub to a frame and choose **Bring this view to Film stage**.
+
+- **A still** keeps the selected 1280 × 720 view behind your cast. Start with a locked camera.
+- **A 360° panorama** lets the camera turn from one spot. Inspect the draft for gaps, especially behind the lens. The host draws six views around the chosen point and saves one 3072 × 1536 image. No missing view is generated.
+
+Confirm your rights to the background and choose **Pin and open Film stage**. This uses the private Library and the host’s local browser renderer. The JPEG keeps the source credit, terms, camera version and frame number. Repeating the same request reuses a matching pinned image. A hold during rendering stops the save.
+
+The new draft starts with one fixed shot, a lens close to the source and an approximate camera height. For a panorama, check the horizon under **Set & light**. Tilt compensation stops at 45°. Look at the feet and the contact shadow. Check the actor against a known door or step before trusting scale. Both backgrounds are pictures. They cannot hide an actor behind a pillar or reveal new surfaces as the camera moves. Keep the original scan for walking and new viewpoints. Choose **Save scene** separately.
+
 #### Walk out of the shot
 
 Pause at a doorway and choose **Walk from here**. The camera becomes your starting point. The amber line traces the original shot. The teal arrow shows which way you face. Drag to look, use the pad or WASD to walk, Q and E to turn and I and K to tilt. **Back to frame** and Escape leave you on the same film frame with your draft and review note intact. The walk keeps your eye height above the marked floor and stays within 500 m east or north of the centre.
