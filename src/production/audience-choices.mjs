@@ -11,7 +11,7 @@ export const pitchRoles={
   },
   'campaign-analyst':{
     field:'goal',label:'Goal',ask:'What would test the idea?',
-    guidance:'Design a small private test with a different neutral question or observable action. In reason, say what response would lead to a change. Do not invent numbers or results.'
+    guidance:'Test the promise of the invitation. Start the suggestion with What. Ask what someone expects next in their own words. Offer no possible answers or plot outcomes. In reason, name a response that would lead you to revise the invitation. No claims of results.'
   }
 };
 // A model may soft-wrap a sentence in a JSON string. Fold such wraps

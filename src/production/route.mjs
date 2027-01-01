@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { StudioError } from '../studio-fields.mjs';
 import {canConsultSpecialists} from '../specialist-roster.mjs';
 import {pictureRoute} from './picture.mjs';
+import {readerCode,readerFile} from './first-impression.mjs';
 import {creditKeys} from './audience-review.mjs';
 import { keys } from './plan.mjs';
 import { startTogether } from './opening.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const productionRoute=new RegExp(`^/studio/projects/(${id})/production(?:/(edit|start|name|audience)|/(${id})/(${id})(?:/(project|observe|packet|edit|audience|campaign|picture|cast))?)?$`);
+export const productionRoute=new RegExp(`^/studio/projects/(${id})/production(?:/(edit|start|name|audience)|/(${id})/(${id})(?:/(project|observe|packet|edit|audience|invitation|campaign|picture|cast))?)?$`);
 
 function parse(raw){
   try{return JSON.parse(raw)}catch{throw new StudioError('Check the production plan.')}
@@ -44,6 +45,19 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
     return redirect(response,link+'/cast?from='+fields.from+'&take='+fields.take+'#use-cast');
   }
   if(action==='picture')return pictureRoute(owner,plan,piece,tools);
+  if(action==='invitation'){
+    if(request.method!=='POST'||query.size)throw new StudioError('Review the invitation before downloading.',405);
+    const fields=await formData(request,640,['draft','code','include']);
+    check();
+    const item=plans.open(owner,plan).outputs.find(o=>o.id===piece);
+    if(!item||fields.include!=='yes'||!fields.draft)throw new StudioError('Review the exact wording of the invitation.');
+    const {draft}=plans.audience.open(owner,piece,fields.draft);
+    if(draft?.output_id!==piece||fields.code!==readerCode(draft))
+      throw new StudioError('Return to the saved draft and check the invitation.',409);
+    response.setHeader('Content-Type','text/html; charset=utf-8');
+    response.setHeader('Content-Disposition','attachment; filename="first-impression-'+fields.code.slice(0,8)+'.html"');
+    return response.end(readerFile(draft));
+  }
   if(action==='audience'||action==='campaign')
     return audienceRoute(tools,{owner,plan,piece,action,project,base,link});
   const thread=query.get('discussion');

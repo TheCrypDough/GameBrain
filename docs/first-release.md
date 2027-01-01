@@ -7808,6 +7808,14 @@ From a piece in **Production plan**, choose **First audience** before the first 
 
 **Save private draft** keeps an alternate in the production. Select **Saved drafts** to revisit older ones. When a new plan continues this piece, you can open its earlier drafts and save a new one on the current plan. Other pieces keep their own history.
 
+#### Test the invitation
+
+From a saved **First audience** draft, open **Test invitation**. Read the words as a stranger would. If you see production instructions, replace them with the actual line you want someone to read and save a new draft. Check for names, spoilers and anything you want to keep private.
+
+**Download reader test** makes one offline HTML file with those words, a matching code and two questions. The reader can save their answers in a JSON file and give it to you. Neither file sends anything. Downloading a test does not create a link, a campaign or a public listing.
+
+Choose **Read a reply on this device** on the same draft. Compare the answer with your intention, then try one change. Replies stay on this device and close when you leave. Keep the reply file if you want to reopen it. A code helps catch a mix-up between drafts. It does not identify or authenticate a reader.
+
 **Campaign brief** compares your selection with the campaign for the named project. **Use Draft** or **Replace active brief** deliberately transfers the three saved answers. If several pieces use the same project they share its one active campaign. A linked project has a separate campaign. Follow the source link in **Marketing** to reopen a transferred pitch. Where a previous brief exists, restore it from the active draft while it is still current. Stale pages cannot overwrite a newer campaign. Saving and switching do not start a mission, post material or contact anyone.
 
 Open **Audience team** for a saved draft. Pick any of the Audience Researcher, Positioning Strategist and Campaign Analyst. The invitation starts with the format and questions. Include the saved answers only if you want to share those words. Preview the request and choose **Draft mission**, or **Start mission · YOLO** under that project setting. Canvas can change the models. The request belongs to the production project, even for a linked piece.
