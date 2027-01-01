@@ -1,14 +1,16 @@
 import {StudioError} from '../studio-fields.mjs';
 import {readArtwork} from '../motion/artwork.mjs';
+import {captureStill} from './capture.mjs';
 
 const uid='[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';
 const exact=new RegExp('^'+uid+'$','u');
-export const artPath=new RegExp('^/studio/projects/('+uid+')/project-art(?:/(current|image)/('+uid+'))?$','u');
+export const artPath=new RegExp('^/studio/projects/('+uid+')/project-art(?:/(current|image)/('+uid+')|/(frame))?$','u');
 const invalid=()=>{throw new StudioError('Choose project art from this project.');};
 
-export async function serveHomeArt([,p,kind,id],tools){
+export async function serveHomeArt([,p,kind,id,frame],tools){
   const {store,request,response,query,formData,libraryFiles,page,render,redirect,check}=tools;
   const project=store.project(p),home='/studio/projects/'+p,art=store.homeArt;
+  if(frame)return captureStill(p,tools);
   const current=art.current(p);
   function selected(){
     const item=art.current(p);

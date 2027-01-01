@@ -237,6 +237,50 @@ test('on a phone preview the sweep, open Film stage, save the scene and reuse it
     assert.deepEqual(await dimensions(store.motion.images(p)[0]),[1280,720]);
     assert.equal(store.motion.images(p).length,2);
     assert.equal((await page.request.get(editor.replace('26.high','12.high'))).status(),400);
+    // A full size still can leave the phone editor without saving the draft,
+    // changing the home picture or publishing a camera take.
+    await by('fs-name').fill('Never send this name');
+    await by('fs-time').press('ArrowRight');
+    await by('fs-capture').tap();
+    await by('fs-try-art').waitFor();
+    const saved=store.motion.images(p)[0];
+    assert.equal(saved.label,'Frame 2 · 1280 × 720');
+    assert.match(saved.title,/Shot 1/);
+    assert.ok(!JSON.stringify(saved).includes('Never send'));
+    assert.equal(await by('fs-name').inputValue(),'Never send this name');
+    assert.equal(await by('fs-time').inputValue(),'2');
+    assert.equal(store.homeArt.current(p).version,null);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+    const version=await by('fs-try-art').getAttribute('href');
+    assert.ok(version.endsWith('/project-art?image='+saved.id));
+    assert.equal((await page.request.get(origin+await by('fs-open-still').getAttribute('href'))).status(),200);
+    const [same]=await Promise.all([page.waitForResponse(r=>r.url().includes('/project-art/frame?')),by('fs-capture').tap()]);
+    assert.equal((await same.json()).versionId,saved.id);
+    await by('fs-try-art').waitFor();
+    assert.equal(store.motion.images(p).length,3);
+    // Read back the saved PNG and compare all pixels with the full-size Frame PNG path.
+    const digest=await page.evaluate(async href=>{
+      async function hash(picture){
+        const canvas=document.createElement('canvas');
+        canvas.width=picture.width;canvas.height=picture.height;
+        const ctx=canvas.getContext('2d');
+        ctx.drawImage(picture,0,0);
+        const {data}=ctx.getImageData(0,0,canvas.width,canvas.height);
+        return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data))).join(',');
+      }
+      const file=await createImageBitmap(await (await fetch(href)).blob());
+      const kept=await hash(file);
+      const real=HTMLCanvasElement.prototype.toBlob;
+      try{
+        const local=await new Promise(resolve=>{
+          HTMLCanvasElement.prototype.toBlob=function(){resolve(hash(this));};
+          document.querySelector('[data-fs-still]').click();
+        });
+        return {kept,local,width:file.width,height:file.height};
+      }finally{HTMLCanvasElement.prototype.toBlob=real;file.close();}
+    },'/studio/library/assets/'+saved.assetId+'/versions/'+saved.id+'/preview');
+    assert.deepEqual([digest.width,digest.height],[1280,720]);
+    assert.equal(digest.local,digest.kept);
     assert.deepEqual(errors,[]);
   });
 

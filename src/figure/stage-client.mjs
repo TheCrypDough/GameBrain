@@ -2,6 +2,7 @@ import {attention,focusWindow,focusMode,directFocus,needsPair,rack,focusReadout}
 import {stageAdvice} from './canvas-direction-client.mjs';
 import {trialRoom} from './stage-choice.mjs';
 import {foregroundNote} from './stage-roll.mjs';
+import {pinPicture,freezeFrame} from '../floor/capture-client.mjs';
 import {checkCut} from './stage-cut-check.mjs';
 import {finishDesk} from './stage-finish-client.mjs';
 import {rehearseLine} from './stage-rehearsal-client.mjs';
@@ -315,6 +316,11 @@ function availability(){
   el('cut-check').hidden=plan.shots.length<2;
   button('cut-check',!draw||incomplete()||!!cameras.display());
   button('choice',!draw||incomplete()||!!cameras.display());
+  if(el('capture')){
+    const shown=rehearsalView().mode==='cut'&&!cameras.display()&&!compare;
+    el('capture').hidden=!shown;
+    button('capture',!shown||!draw||incomplete());
+  }
   button('split',split);button('reverse',!partner||split);
   button('add',full||remaining<3);button('copy',full||remaining<s.frames);
   button('remove',plan.shots.length===1);
@@ -1014,12 +1020,45 @@ function download(blob,name){
   setTimeout(()=>URL.revokeObjectURL(link.href),60000);
 }
 el('list').onclick=()=>download(new Blob([JSON.stringify(shotList(plan,!!partner),null,2)],{type:'application/json'}),'scene-shots.json');
+// A second GPU draw can round a few colors differently. Hold one exact
+// full-size still so retrying a pin or downloading it reuses the same pixels.
+let lastFrame;
+function fullFrame(){
+  const mouths=lines.mix()?.mouths;
+  const key=JSON.stringify([signature(),frame,mouths]);
+  if(lastFrame?.key!==key)lastFrame={key,picture:freezeFrame(draw(frame,plan,1,false,mouths))};
+  return lastFrame.picture;
+}
+if(el('capture')){
+  const box=el('captured'),text=el('kept'),asset=el('open-still'),art=el('try-art');
+  el('dismiss').onclick=()=>{box.hidden=true;el('capture').focus();};
+  el('capture').onclick=async()=>{
+    if(busy||!draw||incomplete()||cameras.display()||rehearsalView().mode!=='cut'||compare)return;
+    stop();video.pause();
+    const at=frame+1,shot=selected+1;
+    busy='Pinning frame '+at+'…';
+    text.textContent=busy;
+    asset.hidden=art.hidden=el('dismiss').hidden=true;
+    box.hidden=false;
+    availability();
+    try{
+      let picture;
+      try{picture=fullFrame();}finally{paint();}
+      const saved=await pinPicture(base,picture,{source:'film',frame:at,shot});
+      asset.href=saved.asset;
+      art.href=saved.art;
+      text.textContent='Shot '+shot+' · Frame '+at+' pinned privately.';
+      asset.hidden=art.hidden=false;
+    }catch(err){text.textContent=err.message||'Could not pin this picture. Your scene is still here.';}
+    finally{busy='';el('dismiss').hidden=false;paint();}
+  };
+}
 el('still').onclick=()=>{
   stop();availability();
   if(!draw||incomplete())return;
   const name='scene-frame-'+(frame+1)+'.png';
   try{
-    draw(frame,plan,1,false,lines.mix()?.mouths).toBlob(blob=>download(blob,name),'image/png');
+    fullFrame().toBlob(blob=>download(blob,name),'image/png');
   }catch{fail('The full size frame could not be captured.');}
   finally{paint();}
 };

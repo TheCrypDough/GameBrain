@@ -281,7 +281,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       drafts:shots.rehearsals.list(p,id),
       script:reference?store.screenplays.dialogue(p,reference.board):null,
       plays:record&&reference?store.screenplays.stagePlays(p,reference.board,store.storyLab):null,team,models,start,advice,standby,sites,
-      recordable:!!libraryFiles?.retainRecording,
+      canPin:!!libraryFiles?.retainGeneratedSet,recordable:!!libraryFiles?.retainRecording,
       voices:libraryFiles?shots.voices(p):[],
       plates:libraryFiles?store.motion.images(p).map(({id,title,label})=>({id,title,label})):[],
       look:store.looks.current(p),roles:store.actors.page(p),history:shots.history(p,lead.id,undefined,team?.team==='dubbing',team?.team==='scouting'),

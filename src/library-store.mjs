@@ -503,6 +503,21 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         return pin;
       });
     },
+    keepDeviceFrame(projectId,{title,label},file){
+      const tool='GameBrain · Device capture';
+      if(file.kind!=='image'||file.preview!=='image/png'||file.filename!=='studio-frame.png'||file.size>4194304)
+        throw new StudioError('Check the preview picture.',409);
+      return write(()=>{
+        project(projectId);
+        const known=db.prepare(`${pinnedAssets} AND v.tool=? AND v.filename=? AND v.sha256=?
+          AND v.label=? AND a.title=? LIMIT 1`).get(projectId,tool,file.filename,file.sha256,label,title);
+        if(known)return {assetId:known.asset_id,versionId:known.version_id};
+        const pin=saveVersion(null,{title,label,tool,credit:'Private preview from your device',
+          rights:'Check permission for the depicted people, designs, places and source material before sharing.'},file);
+        pinVersion(projectId,pin.versionId);
+        return pin;
+      });
+    },
     keepScanView(projectId,take,source,frame,file){
       const panorama=file.filename==='scan-panorama.jpg';
       if(file.kind!=='image'||file.preview!=='image/jpeg'||(!panorama&&file.filename!=='scan-still.jpg')||
