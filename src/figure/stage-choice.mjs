@@ -1,18 +1,49 @@
-import {firstPlay,readPlay,sides,fixedMotion} from './inside-rules.mjs';
+import {firstPlay,readPlay,playSections,sides,fixedMotion} from './inside-rules.mjs';
 import {storyRange} from './inside-story.mjs';
 import {stageTime,frameAt} from './stage.mjs';
+
+const keyFor=part=>!part?'-1':part.first===part.last?String(part.first):part.first+'-'+part.last;
+// A second cutaway can split a previously selected fragment into another
+// group. Offer that exact run in the menu without listing every permutation.
+export function choiceTiming(plan,clock,fields,was){
+  const single=clock.shots.map(({index,start,end})=>({first:index,last:index,start,end}));
+  const groups=playSections(plan,clock).filter(p=>p.first!==p.last);
+  const options=[...single,...groups];
+  const selected={...fields};
+  for(const side of sides){
+    const key=side+'-shot',value=selected[key];
+    if(!was||value==='story'||value==='-1')continue;
+    const range=was.options.find(part=>keyFor(part)===value);
+    if(!range){selected[key]='missing';continue;}
+    if(was.frames!==clock.frames){
+      if(was.count!==single.length)selected[key]='missing';
+      continue;
+    }
+    const {start,end}=range;
+    let exact=options.find(part=>part.start===start&&part.end===end);
+    if(!exact&&groups.some(part=>part.start<=start&&part.end>=end)){
+      const first=single.findIndex(part=>part.start===start);
+      const last=single.findIndex(part=>part.end===end);
+      if(first>=0&&last>first){
+        exact={first,last,start,end};
+        options.push(exact);
+      }
+    }
+    selected[key]=exact?keyFor(exact):'missing';
+  }
+  return {selected,timing:{frames:clock.frames,count:single.length,options}};
+}
 
 function startingFields(plan,frame,story){
   const cues=story?.cues,range=storyRange(cues,stageTime(plan));
   const defaults=firstPlay(plan);
   const at=cues?cues.handoff-1:frame||defaults.at;
-  const shots=plan.shots.length;
-  const end=frameAt(plan,at).interval.index;
+  const sections=playSections(plan);
+  const end=sections.findIndex(s=>at<s.end);
   const fields={frame:String(at+1),slot:'a',question:defaults.question};
   for(const [i,key] of sides.entries()){
     for(const field of ['label','gesture','reply'])fields[key+'-'+field]=defaults[key][field];
-    const target=end+i+1;
-    fields[key+'-shot']=String(target<shots?target:-1);
+    fields[key+'-shot']=keyFor(sections[end+i+1]);
     if(cues){
       fields[key+'-label']=cues[key];
       fields[key+'-reply']=cues[key+'Reply'];
@@ -22,7 +53,7 @@ function startingFields(plan,frame,story){
   return fields;
 }
 
-function settings(fields,plan,pair,story){
+function settings(fields,plan,pair,story,options){
   const play=firstPlay(plan);
   if(story)play.name=story.cues.title;
   play.question=fields.question;
@@ -30,10 +61,12 @@ function settings(fields,plan,pair,story){
   play.at=Number(fields.frame)-1;
   for(const side of sides){
     const read=key=>fields[side+'-'+key];
-    const shot=Number(read('shot'));
-    const range=read('shot')==='story'?storyRange(story?.cues,stageTime(plan)):{first:shot,last:shot};
-    if(!range)throw Error('The original story ending no longer fits. Choose a new cut or restore the timing.');
-    play[side]={label:read('label'),gesture:read('gesture'),reply:read('reply'),...range};
+    const key=read('shot'),clock=stageTime(plan);
+    const range=key==='story'?storyRange(story?.cues,clock):key==='-1'?{first:-1,last:-1}:
+      options.find(part=>keyFor(part)===key);
+    if(!range)throw Error(key==='story'?'The original story ending no longer fits. Choose a new cut or restore the timing.':
+      'Choose an existing shot or group for this action.');
+    play[side]={label:read('label'),gesture:read('gesture'),reply:read('reply'),first:range.first,last:range.last};
   }
   return readPlay(play,plan,pair);
 }
@@ -87,6 +120,8 @@ export function trialRoom({button,template,canvas,prepare,save,restore,fail,stor
       const pair=figures.length===2,clock=stageTime(plan);
       const initial=startingFields(plan,frame,story);
       const range=storyRange(story?.cues,clock);
+      const {selected,timing}=choiceTiming(plan,clock,draft?.values??initial,draft?.timing);
+      const {options}=timing;
       const controls=[...form.querySelectorAll('[name]')];
       for(const field of form.querySelectorAll('textarea'))field.addEventListener('input',()=>{field.value=field.value.replace(/[\r\n]+/gu,' ');});
       const values=()=>Object.fromEntries(controls.map(c=>[c.name,c.value]));
@@ -99,12 +134,15 @@ export function trialRoom({button,template,canvas,prepare,save,restore,fail,stor
       for(const key of sides){
         const menu=fields[key+'-shot'];
         menu.add(new Option('End here','-1'));
-        for(const shot of clock.shots)menu.add(new Option('Shot '+(shot.index+1),String(shot.index)));
-        const earlier=draft?.values[key+'-shot'];
+        for(const part of options){
+          const label=part.first===part.last?'Shot '+(part.first+1):'Shots '+(part.first+1)+'–'+(part.last+1)+' · with cutaway';
+          menu.add(new Option(label,keyFor(part)));
+        }
+        const earlier=selected[key+'-shot'];
         if(range||earlier==='story')menu.add(new Option(range?'Story ending · shots '+(range.first+1)+'–'+(range.last+1):'Missing story ending','story'));
-        if(Number(earlier)>=clock.shots.length)menu.add(new Option('Missing shot '+(Number(earlier)+1),earlier));
+        if(!Array.from(menu.options).some(o=>o.value===earlier))menu.add(new Option('Missing shot or group',earlier));
       }
-      load(draft?.values??initial);
+      load(selected);
       const keep=unchanged?'Save rehearsal':'Save scene and rehearsal';
       submit.textContent=keep;
       get('scope').textContent=issue||(unchanged?'Keep this choice with the saved scene.':'Keep the film and choice together as a new private version.')+' You can edit both paths before making a game.';
@@ -119,10 +157,10 @@ export function trialRoom({button,template,canvas,prepare,save,restore,fail,stor
       player=playPicture(dialog,{plan,figures,settings:firstPlay(plan),cues:story?.cues},renderer,sound);
       function refresh(changed=false){
         const data=values();
-        if(changed)draft={values:data,signature:view.signature};
+        if(changed)draft={values:data,signature:view.signature,timing};
         let play;
         try{
-          play=settings(data,plan,pair,story);
+          play=settings(data,plan,pair,story,options);
         }catch(error){
           player.pause();
           get('ip-story').hidden=true;
@@ -160,7 +198,7 @@ export function trialRoom({button,template,canvas,prepare,save,restore,fail,stor
         saving=dialog.inert=true;
         alert.textContent='Saving your rehearsal…';
         try{
-          await save(settings(values(),plan,pair,story),view);
+          await save(settings(values(),plan,pair,story,options),view);
         }catch(error){
           saving=dialog.inert=false;
           alert.textContent=error.message;

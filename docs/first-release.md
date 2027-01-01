@@ -599,6 +599,14 @@ Starting from a pitch or comparing the team’s two proposals can also place the
 
 Select a number in the overhead view or choose an object by name. Drag the marker, zoom to separate nearby pieces or use the sliders to position it in centimetres. Turn, lift, scale, change its finish, duplicate it or remove it. Save to keep an editable version. Props travel with the scene into the movie, playable handoff, Blender and Godot. They are visual scenery. Walking characters can pass through them.
 
+#### Cut to an object
+
+In **Dress the set**, choose the object and select **Frame object**. You can also do this after trying a set suggestion from the team. Check the view for anything blocking the camera. Adjust the angle, framing and side. **Find a clearer angle** checks the object against the other stage objects and built-in performers at this frame. Inspect imported models, other scenery and the rest of the action yourself. **Cancel** restores the original monitor without adding an edit.
+
+**Insert cutaway** shows the object from the playhead for the chosen number of frames. The original camera motion and focus resume where they would have been. **Reframe this shot** replaces the camera for the whole shot. Both actions leave the scene duration, dialogue, sound and style in place. Studio offers lengths that leave room for each cut, up to twelve shots with at least three frames each. **Undo** reverses the whole edit. The opening and each reaction count a shot and its cutaways together when Studio suggests the handoff to play. In **Try a choice** you can still choose just one fragment. Recheck your draft after changing the edit.
+
+The camera holds a fixed point in the world. Moving or removing the object later can leave an empty spot. To follow its new position, frame it again. To release the mark, choose the stage or an actor under **Camera → Subject**.
+
 #### Put a performer behind a foreground object
 
 With **Framed still** selected, open **Trace foreground**. Tap around a rail or counter. Drag a corner to refine it. Use **See with cast** to check the current shot, then **Apply foreground**. Switch shapes by number, clear a shape or undo the whole edit. You can use up to six separate outlines of 3–32 points. The keyboard instructions are inside the tool.

@@ -34,6 +34,7 @@ export function canvasDirection({lines,frame,option,take},e){
       ${set?`<div class="fs-try-options">
         <small data-fs-set-preview></small>
         <button type="button" data-fs-set-trial disabled>Try set change</button>
+        <button type="button" data-fs-see-prop hidden>Frame object</button>
       </div>`:''}
     </article>`;
   });
