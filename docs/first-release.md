@@ -3875,6 +3875,14 @@ Pause at a doorway and choose **Walk from here**. The camera becomes your starti
 
 Up to twelve climbs carry into the film, foot cues, camera frames and offline game. The original scan stays intact. A slope belongs to ground level. For two rooms at the same map position, connect separate floors. An unmarked scan stays level. You still decide which surfaces are safe to cross.
 
+#### Trace walls from a scan
+
+Choose a camera stop on the floor you want to explore. In the map controls, choose **Trace walls from scan**. GameBrain examines the local points up to 9 m east, west, north and south of that stop, from 20 cm to just under 1.96 m above the marked floor. The survey follows marked stairs and slopes on the base floor. It looks for straight runs of at least 1.3 m supported at several heights. It uses the aligned sample already open on this device. Check scale first.
+
+Select a numbered suggestion and try **Closer look**. The blue line shows the camera route. Choose a doorway width and slide its position. Check the route again if you see a blocked frame. **Keep this wall** marks it for review. Check another candidate, then use **Apply to floor**. Walk both ways before saving. **Cancel** leaves the route alone. **Undo** rolls back the group.
+
+A doorway makes a gap in the player barrier. The captured image stays intact. A tall cabinet can look like a partition. Glass, curves and missing areas can leave gaps. You can draw your own walls in place of any suggestion.
+
 #### Connect floors in a scan
 
 Choose a capture with both rooms. Check the scale against a known length. Place a stop at a lift, open **Connect floors** and enter the destination elevation in metres relative to ground. Use 3.2 for an upper floor 3.2 m above ground, a negative value for a basement, or 0 to return. Leave 2 m between marked floors. Choose **Add lift ride**. It uses one stop and two seconds from the eight-stop, twenty-second pass. The two marks share a position. Move one and both move. The camera glides between them without footsteps.

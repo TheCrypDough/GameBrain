@@ -66,6 +66,42 @@ function walkControls(edit) {
   </dialog>`;
 }
 
+function floorSurvey(){
+  return `<dialog class="sp-survey" data-survey aria-labelledby="sp-survey-title">
+    <header><div><small data-trace-where></small><h2 id="sp-survey-title">Trace walls</h2></div>
+      <button type="button" data-trace-close>Cancel</button></header>
+    <div class="sp-trace-layout">
+      <div class="sp-trace-plan">
+        <canvas data-trace-map width="760" height="660" role="img" aria-describedby="sp-trace-size"
+          aria-label="Top view of this floor. North is up. Use the wall selector to review each line."></canvas>
+        <div class="sp-trace-key"><span>Camera</span><span>Wall</span><span>Suggestion</span></div>
+      </div>
+      <div class="sp-trace-tools">
+        <div class="sp-trace-options" data-trace-options>
+          <label>Possible wall<select data-trace-pick></select></label>
+          <div class="gs-row"><button type="button" data-trace-back aria-label="Previous wall">←</button>
+            <button type="button" data-trace-next aria-label="Next wall">→</button>
+            <button type="button" data-trace-zoom aria-pressed="false">Closer look</button></div>
+          <p id="sp-trace-size" data-trace-size></p>
+          <label>Doorway<select data-trace-gap>
+            <option value="0">Solid wall</option><option value="0.9">90 cm opening</option>
+            <option value="1.1">1.1 m opening</option><option value="1.6">1.6 m opening</option>
+          </select></label>
+          <label data-trace-slider hidden>Opening position<input data-trace-at type="range" min="0" max="100" value="50"></label>
+          <p data-trace-hit role="status"></p>
+          <button type="button" data-trace-keep aria-pressed="false">Keep this wall</button>
+        </div>
+        <p data-trace-none hidden></p>
+        <details><summary>What am I seeing?</summary>
+          <p data-trace-evidence></p>
+          <p>Bright dots have evidence in at least three height bands. A doorway cuts a gap only in the player wall. Shelves and trees can look like walls. Check the scale, both ends and every entrance. Only walls you keep block play.</p>
+        </details>
+      </div>
+    </div>
+    <footer><span data-trace-count role="status"></span><button type="button" class="gs-primary" data-trace-use disabled>Apply to floor</button></footer>
+  </dialog>`;
+}
+
 function climbControls(edit,plan) {
   if(!edit)return plan.climbs?.length?
     `<p>Violet arrows point uphill. Eye height follows the floor. ${plan.climbs.map((c,i)=>`Climb ${i+1} rises ${c.rise} m${c.steps?' in '+c.steps+' steps':' on a slope'}.`).join(' ')}</p>`:'';
@@ -177,6 +213,7 @@ function controls({edit,base,take}){
       <p data-lift-note role="status"></p>
       <p>A ride adds one stop and two seconds. Later stops move to the destination until the next lift. Draw walls on each floor separately. Stairs and slopes apply at ground level. Use a scan with both spaces.</p>
     </details>`:''}
+    ${edit?'<button type="button" data-trace aria-haspopup="dialog" disabled>Trace walls from scan</button>':''}
     ${wallControls(edit)}
     ${climbControls(edit,take?.plan)}
     <div class="gs-row gs-steps" data-stops></div>
@@ -355,7 +392,7 @@ export function splatContent(view,e) {
     </div>
     ${controls(view)}
     </div>
-    ${edit?'':trailForm(view,e)}
+    ${edit?floorSurvey():trailForm(view,e)}
     ${edit?'':blenderDesk(view,e,hidden)}
     ${edit?'':soundDesk(view,e)}
     <details class="gs-more"><summary>How the picture is made</summary>

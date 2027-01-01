@@ -27,6 +27,51 @@ test('player walls are optional, bounded and leave existing film frames unchange
 });
 
 
+test('a sliced survey separates a doorway, ignores single-height clutter and fits a slanted wall',async()=>{
+  const {wallCandidates,doorway,lengthOf}=await import('../src/splats/survey.mjs');
+  const values=[];
+  const add=(x,y,n)=>values.push(x,y,-n,...Array(13).fill(0));
+  for(let x=-3;x<3;x+=.045){
+    for(let y=.05;y<2.1;y+=.08){
+      if(Math.abs(x)>.55)add(x,y,2);
+      add(2.5,y,-x);
+      add(x*.83,y,-.56*x-2);
+      add(x,y+3.2,-.2);
+    }
+    add(x,.85,0);
+  }
+  const scan={data:Float32Array.from(values)},base={east:0,north:0};
+  const lower=wallCandidates(scan,base).choices.map(c=>c.line);
+  assert.equal(lower.length,4);
+  const split=lower.filter(([,n,,m])=>Math.abs(n-2)<.03&&Math.abs(m-2)<.03);
+  assert.equal(split.length,2);
+  assert.ok(split.every(([x,,end])=>x*end>0&&Math.min(Math.abs(x),Math.abs(end))>.5));
+  assert.ok(lower.some(([x,z,a,b])=>Math.abs((b-z)/(a-x)+.56/.83)<.01));
+  const high={...base,level:3.2};
+  const upper=wallCandidates(scan,high,lower).choices;
+  const landing=[{east:0,north:-10,x:0,y:-5,rise:3.2,width:10,landing:10,steps:0}];
+  const onLanding=wallCandidates(scan,base,[],landing).choices;
+  assert.equal(onLanding.length,1);
+  assert.deepEqual(onLanding[0].line,upper[0].line.slice(0,4));
+  assert.deepEqual(wallCandidates(scan,high,[],landing).choices,upper);
+  assert.equal(upper.length,1);
+  const line=upper[0].line;
+  assert.equal(line[4],3.2);
+  const sides=doorway(line,50,1.1);
+  assert.deepEqual(sides,playerWalls(sides));
+  assert.ok(Math.abs(lengthOf(line)-lengthOf(sides[0])-lengthOf(sides[1])-1.1)<.002);
+  assert.equal(wallCandidates(scan,high,sides).choices.length,0);
+  const scene=cameraPlan({...route(sides),stops:route().stops.map(s=>({...s,level:3.2}))});
+  const view=preview(scene);
+  assert.equal(firstContact(scene,view),null);
+  assert.ok(firstContact({...scene,walls:[line]},view));
+  assert.ok(firstContact({...scene,walls:doorway(line,85,.9)},view));
+  assert.ok(doorway(line,0,.9)&&doorway(line,100,.9));
+  assert.equal(doorway(line,50,2),undefined);
+  assert.equal(doorway([0,0,1,0],50,.9),undefined);
+  assert.equal(wallCandidates(scan,{...base,level:6.4}).choices.length,0);
+});
+
 test('two rooms at the same coordinates have separate walls, goals and silent lift travel',async()=>{
   const {insertLift,removeLift,readLevel,moveShaft}=await import('../src/splats/storeys.mjs');
   const {course,guidance,playerTake}=await import('../src/splats/trail.mjs');

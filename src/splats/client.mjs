@@ -3,6 +3,7 @@ import { listening } from './listen.mjs';
 import { fps } from '../scout/plan.mjs';
 import { aligned,defaults } from './align.mjs';
 import { firstContact } from './foot.mjs';
+import { wallSurvey } from './survey-client.mjs';
 import {changing,insertLift,removeLift,levelOf,levelLabel,moveShaft} from './storeys.mjs';
 import { walker,wallDrawing,climbDrawing } from './walk.mjs';
 import { cameraPlan,firstWalk,preview,playerWalls } from './plan.mjs';
@@ -138,6 +139,14 @@ function work(file) {
   }
   const walls=edit?wallDrawing({by,place:lines=>change({...plan,walls:playerWalls(lines)},index,true,frame),
     redraw:()=>{pause();showMap();}}):null;
+  if(edit)wallSurvey({by,
+    read(){pause();return {plan,model,path,index};},
+    apply(source,lines){
+      if(source!==plan||!lines.length)return;
+      change({...plan,walls:playerWalls([...(plan.walls??[]),...lines])},index,true,frame);
+      status('Added '+lines.length+' wall segments on this floor. Walk the route or undo.');
+    }
+  });
   const climbs=edit?climbDrawing({by,place:items=>change({...plan,climbs:items},index,true,frame),
     redraw:()=>{pause();showMap();}}):null;
   walkerUI=walker({by,edit,lens,draw:pose=>gpu.draw(pose),failed:dropped,
@@ -196,6 +205,7 @@ function work(file) {
     }
     if(edit){
       by('undo').disabled=!undo.length;
+      by('trace').disabled=!!compare?.before;
       by('fit').disabled=keyed;
       by('storeys').hidden=keyed;
       by('climbs').hidden=keyed||!!level;
@@ -269,6 +279,7 @@ function work(file) {
         pause();
         map.use(model,(compare.before?compare.base:plan).stops);
         by('explore').disabled=!ready()||compare.before;
+        by('trace').disabled=compare.before;
         picture(frame);
         status(compare.before?'Original framing. Switch to Blender to walk or save.':'Blender framing. Check the whole move before saving.');
       }});

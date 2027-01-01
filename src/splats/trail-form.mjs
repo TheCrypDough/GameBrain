@@ -12,7 +12,7 @@ export function trailForm({base,project,take,notes,source:{pin},games=[],canBuil
   if(note?.decision!=='approve')return `<details class="gs-more" data-trail>${heading}
     <p>Walk from the opening to the remaining camera marks and match each view. Review the full route and approve the picture above to make a private game.</p></details>`;
   return `<details class="gs-more sp-trail" data-trail>${heading}
-    <p>The first camera starts the walk. Players find ${n} more ${n===1?'view':'views'} on foot and line up each shot. They can step out of the silent film at any frame. At the finish they can compare their own take with yours.</p>
+    <p>The first camera starts the walk. Players find ${n} more ${n===1?'view':'views'} on foot and line up each shot. They can step out of the silent film ${take.plan.stops.some(m=>m.level)?'on either floor between lift rides':'at any frame'}. At the finish they can compare their own take with yours.</p>
     <form method="post" target="_blank" rel="noopener" action="${link}/game">
       <input type="hidden" name="digest" value="${take.digest}">
       <input type="hidden" name="review" value="${note.id}">
