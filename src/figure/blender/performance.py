@@ -259,6 +259,18 @@ def illuminate(scene, folder, data, utility):
         "terrace": ("172450", "ed9176"),
         "key": ("00ff00", "00ff00")
     }.get(plan["set"], ("3c4660", "64687c"))
+    night = data.get("night")
+    if night:
+        sky, horizon = night["zenith"][1:], night["horizon"][1:]
+        for pos in night["lanterns"]:
+            point = bpy.data.lights.new("Lantern", "POINT")
+            point.energy = 36
+            point.color = utility["color"]("ffa053")
+            point.shadow_soft_size = 0.16
+            point.use_shadow = False
+            lantern = bpy.data.objects.new("Lantern", point)
+            scene.collection.objects.link(lantern)
+            lantern.location = vector(pos)
     site = plan.get("site")
     if site:
         sky, horizon = {

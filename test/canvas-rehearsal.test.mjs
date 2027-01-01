@@ -96,7 +96,7 @@ test('private Canvas keeps chat and the selected passage while opening a real ga
   const stage=shot.locator('[data-film-stage]:not([inert])');
   await stage.waitFor();
   const setup=await stage.evaluate(el=>JSON.parse(el.dataset.filmStage));
-  assert.equal(setup.plan.set,'arcade');
+  assert.equal(setup.plan.set,'nightcourt');
   assert.equal(setup.plan.shots[0].move,'in');
   assert.equal(setup.plan.shots.at(-1).size,'close');
   assert.equal(await shot.locator('[data-fs-time]').getAttribute('max'),'144');

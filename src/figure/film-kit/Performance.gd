@@ -106,10 +106,9 @@ func background() -> void:
         palette = [Color("7baccb"), Color("ffe5ac")]
     elif setting == "terrace":
         palette = [Color("172450"), Color("ed9176")]
+    elif scene.has("night"):
+        palette = [Color(scene.night.zenith), Color(scene.night.horizon)]
     sky.sun_angle_max = 0.0
-
-
-
     sky.sky_top_color = palette[0]
     sky.sky_horizon_color = palette[1]
     sky.ground_horizon_color = palette[1]

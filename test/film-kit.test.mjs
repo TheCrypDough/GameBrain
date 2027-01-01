@@ -100,6 +100,7 @@ test('a captured player keeps movement through the cut in signed-in, offline and
   const {plan}=config(page);
   assert.equal(plan.a.avatar.motion,5);
   assert.deepEqual(plan.shots,[{...shot('stage',72),size:'room'}]);
+  plan.set='nightcourt';
   const {take,id}=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:null,plan});
   const url=base+'/actors/'+take+'/stage/'+id+'/inside';
   s.library.unpin(p,performance);
@@ -114,7 +115,10 @@ test('a captured player keeps movement through the cut in signed-in, offline and
   const data=await readFile(file);
   const hidden=[take,id,p,player,performance,'Secret signal','Private sequence','gamebrainStride'];
   for(const item of hidden)assert.ok(!data.includes(Buffer.from(item)));
-  const {film}=await unpack(await send(url+'?godot='+saved),hidden,tmp);
+  const {film,files}=await unpack(await send(url+'?godot='+saved),hidden,tmp);
+  const set=files.get('godot/Stage01.tscn').toString();
+  assert.equal(film.scenes[0].night.lanterns.length,2);
+  assert.equal(set.match(/type="OmniLight3D"/gu)?.length,2);
   const actor=film.scenes[0].cast[0];
   assert.equal(actor.motion,'Take5');
   assert.deepEqual(actor.clips.greet,{action:5,seconds:3});

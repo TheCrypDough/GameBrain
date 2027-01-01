@@ -4,7 +4,7 @@ import {lensPass} from './stage-material.mjs';
 import * as T from '../cast/three.module.js';
 import {shotStyle} from './stage-style.mjs';
 import {stageTime,frameAt,fps} from './stage.mjs';
-import {scenery} from './stage-set.mjs';
+import {scenery,stageLight} from './stage-set.mjs';
 import {lighting} from './recipe.mjs';
 import {mark,performer,frameCamera,screenMarks} from './stage-blocking.mjs';
 import {exterior} from './stage-landscape.mjs';
@@ -81,7 +81,7 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
       picture.location=environment.note;
       picture.opening=environment.opening;
     }
-    const [above,below,ambient,main,power,edge,level]=lighting[plan.light];
+    const [above,below,ambient,main,power,edge,level]=stageLight(plan,lighting);
     fill.color.setHex(above);fill.groundColor.setHex(below);fill.intensity=ambient;
     key.color.setHex(main);key.intensity=power;rim.color.setHex(edge);rim.intensity=level;
     const step=plan.style?.step;

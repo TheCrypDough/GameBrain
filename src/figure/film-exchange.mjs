@@ -8,6 +8,7 @@ import {action} from './action.mjs';
 import {cleanWave} from '../cast/render.mjs';
 import {sampleRate} from './stage-voice.mjs';
 import {lighting,moves,timing} from './recipe.mjs';
+import {nightSet,stageLight} from './stage-set.mjs';
 import {stageTime,fps} from './stage.mjs';
 import {filmedAction} from './film-performance.mjs';
 import {frameCamera,mark,modelPlacement,performer} from './stage-blocking.mjs';
@@ -117,9 +118,10 @@ async function blocking({scene,assets},save,model){
   }
   for(const player of players)player.dispose();
   propSet?.dispose();
-  const [sky,ground,ambient,key,power,rim,edge]=lighting[plan.light];
+  const [sky,ground,ambient,key,power,rim,edge]=stageLight(plan,lighting);
+  const night=nightSet(plan.set);
   const light={sky:color(sky),ground:color(ground),ambient,key:color(key),power,rim:color(rim),edge};
-  return {settings,...(scene.cues&&{cues:scene.cues}),files,width,height,frames,shots,plan,light,step,camera:cameraFrames,cast,
+  return {settings,...(scene.cues&&{cues:scene.cues}),files,width,height,frames,shots,plan,light,...(night&&{night}),step,camera:cameraFrames,cast,
     ...(propSet&&{prop:propSet.info}),...(exterior&&{weather:exterior.weather}),mouths:mouths??{},speaking:speaking??{}};
 }
 

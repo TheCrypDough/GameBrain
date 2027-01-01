@@ -63,7 +63,7 @@ test('each editor accepts only its target and the selected version, never anothe
   assert.equal(setup.plan.shots[0].height,'low');
   assert.equal(setup.back.link,enter(p,film));
   assert.equal(setup.plan.shots.reduce((n,s)=>n+s.frames,0),144);
-  assert.equal(setup.plan.set,'arcade');
+  assert.equal(setup.plan.set,'nightcourt');
   assert.doesNotMatch(JSON.stringify(setup),/hidden|rehearsal|private outline/iu);
   assert.throws(()=>fromPiece(store,p,film.id,'stage'));
   assert.throws(()=>fromPiece(store,other,film.id,'stage'));
