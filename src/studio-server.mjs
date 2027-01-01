@@ -3358,6 +3358,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               draftId:!idea.direction&&configured&&permitted&&(scope||!tour&&missionDispatch)&&
                 !store.latestRevision(projectId)&&store.latestStandaloneBrief(projectId)?.id===idea.brief_id?idea.brief_id:null,
               production:store.production.latest(projectId),
+              pieceSaves:plan=>store.production.work.atStart(projectId,plan),
               directionNote: idea.direction && store.ideaDirectionNote(projectId, idea.plan_id),
               destinations:ideaDestinations(idea,runner,store.missions.consultations),review,
               intro: meeting(idea.intro_mission), plan: meeting(idea.plan_mission), other: meeting(idea.other_mission),

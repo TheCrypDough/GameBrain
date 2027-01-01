@@ -410,7 +410,8 @@ export function ideaRoom(project, idea, options) {
   const together=ideaProduction(idea,options.production);
   const goToTeam=current?'See discussion':options.configured&&options.permitted&&!options.destinations.missing.length?
     'Ask the leads':'Set up the team';
-  const launch=together?sharedPanel(base,together,e,goToTeam):'';
+  const launch=together?sharedPanel(base,together,e,goToTeam,
+    together.saved&&options.pieceSaves?.(together.saved.id)):'';
   const chosen = options.plans.length > 0;
   const discussion = `<section id="idea-discussion"><h2>${!idea.direction ? current ? 'From the leads' : 'Ask the leads' : chosen ? 'Team discussion' : 'Plan the first moment'}</h2>
     ${options.directionNote ? `<aside class="idea-note"><strong>My direction · Private</strong>

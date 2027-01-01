@@ -679,6 +679,11 @@ test('one story on a phone, from a private rule to the writing crew, without a m
   assert.equal(await el('[name=direction][value=game]').isChecked(),true);
   assert.equal(await el('[name=directionNote]').inputValue(),'A different private thought');
   assert.equal(await el('[data-shared-plan] ul li a').count(),3);
+  await ui.getByRole('tab',{name:'Game',exact:true}).tap();
+  assert.match(await el('[data-piece-go]:visible').getAttribute('href'),/\/levels\?piece=/u);
+  await ui.getByRole('tab',{name:'Book',exact:true}).tap();
+  assert.equal(await el('[data-piece-go]:visible').getAttribute('href'),'/studio/projects/'+p+'/manuscript');
+  assert.equal(await el('[name=directionNote]').inputValue(),'A different private thought');
   assert.equal(plans.latest(p).outputs.length,3);
   await el('.is-people summary').tap();
   for(const width of [320,390,768,1280]){
