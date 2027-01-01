@@ -1,7 +1,7 @@
 // Shared by the private Studio form, the local renderer and the stored version.
 // No remote templates, user code, SVG documents or dynamic fonts are accepted.
-export const formats={landscape:[1280,720],portrait:[720,1280],square:[1080,1080]};
-export const titles={landscape:'Widescreen',portrait:'Vertical',square:'Square'};
+export const formats={landscape:[1280,720],portrait:[720,1280],square:[1080,1080],feed:[1080,1350]};
+export const titles={landscape:'Widescreen',portrait:'Vertical',square:'Square',feed:'Feed · 4:5'};
 export const typefaces={screen:'Fraunces · Editorial',poster:'Barlow Condensed · Poster'};
 export const example=Object.freeze({
   brand:'LOW WATER PICTURES',title:'The night signal',hook:'Would you open the door?',

@@ -9,7 +9,7 @@ const id=randomUUID;
 const hash=data=>createHash('sha256').update(data).digest('hex');
 test('a launch film has three numbered beats, explicit screens, editable timing and one isolated number',()=>{
   const plan=normalized();
-  assert.deepEqual(formats,{landscape:[1280,720],portrait:[720,1280],square:[1080,1080]});
+  assert.deepEqual(formats,{landscape:[1280,720],portrait:[720,1280],square:[1080,1080],feed:[1080,1350]});
   assert.deepEqual(timeline(plan).map(s=>[s.number,s.start,s.end]),[[1,0,72],[2,72,168],[3,168,240]]);
   const changed=normalized({counter:'17'});
   assert.deepEqual(revision(plan,changed),{fields:['counter'],shots:[2]});
@@ -244,6 +244,10 @@ test('stop after one checkpoint, restart and resume, then isolate exactly the re
   assert.ok((await decode(path(silence),false)).every(n=>Math.abs(n)<=1));
   assert.deepEqual(await decode(path(silence),true),changed);
   assert.equal((await readdir(storageDirectory)).length,7);
+  await render(m,next,'feed','silent');
+  const [feed]=m.open(p,next.id).films;
+  assert.deepEqual([feed.report.width,feed.report.height,feed.report.frames],[1080,1350,168]);
+  assert.ok(feed.report.shots.every(shot=>!shot.reused));
   const third=approve(m,p,m.save(p,make({...short,counter:'998'},next.id)));
   const hook=one.shots[0];
   s.library.unpin(p,hook.id);
@@ -328,7 +332,8 @@ test('phone launch desk loads real fonts and art, plays sound on demand, checks 
   await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
   const by=s=>page.locator(s);
   await page.goto(origin+root+'/content');
-  await by('a[href="'+base+'"]').first().tap();
+  await by('[data-cs-group] summary').filter({hasText:'Edit and release'}).tap();
+  await by('[data-cs-group] a[href="'+base+'"]').tap();
   await by('[data-mg-stage][data-ready]').waitFor();
   await by('[data-mg-format]').selectOption('portrait');
   await by('summary').filter({hasText:'Logo and artwork'}).tap();
@@ -357,6 +362,10 @@ test('phone launch desk loads real fonts and art, plays sound on demand, checks 
   for(const key of Object.keys(consent))await by('[data-mg-approve] [name='+key+']').check();
   await by('[data-mg-approve] button').tap();
   await by('[data-mg-print]').waitFor();
+  await by('[data-mg-print] [name=format]').selectOption('feed');
+  await by('[data-mg-stage][data-ready][data-shape=feed]').waitFor();
+  assert.equal(await by('[data-mg-screen]').evaluate(c=>[c.width,c.height].join('x')),'1080x1350');
+  assert.ok(await by('[data-mg-proof] canvas').evaluateAll(items=>items.length===3&&items.every(c=>Math.abs(c.width/c.height-.8)<.01)));
   await by('[data-mg-print] [name=format]').selectOption('square');
   await by('[data-mg-print] [name=sound]').selectOption('mix');
   await by('[data-mg-stage][data-ready][data-shape=square]').waitFor();

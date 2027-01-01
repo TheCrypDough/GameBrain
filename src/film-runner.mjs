@@ -16,6 +16,7 @@ import { measureSound, saveEditFrames } from './edit-inspection.mjs';
 import { localSpeechModel, transcribeRender } from './speech-captions.mjs';
 import { timeNarration } from './narration-edit.mjs';
 import { framePromo, renderPromo } from './promo-renderer.mjs';
+import { promoSizes } from './promo.mjs';
 import { renderStage, retimeStage } from './animatic-render.mjs';
 import { renderShotPreview } from './shot-preview.mjs';
 
@@ -116,7 +117,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
     const clips = playableTeaser ? [{ filename: playableTeaser.source.moment ? 'Selected scene.mp4' : 'Opening scene.mp4', version_id: playableTeaser.source.file.sha256,
       start_ms: playableTeaser.startMs, end_ms: playableTeaser.endMs }] : job.input.clips;
     const voice = generatedNarration ?? narration;
-    const [width, height] = formats[format];
+    const [width, height] = (playableTeaser ? promoSizes : formats)[format];
     const scale = `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
     const filter = playableTeaser?.framing ? 'fps=30,' + framePromo(playableTeaser, width, height) : scale + ',fps=30';
     await mkdir(scratchRoot, { recursive: true, mode: 0o700 });

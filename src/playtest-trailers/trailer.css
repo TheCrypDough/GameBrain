@@ -26,6 +26,7 @@
 .pt-black [data-format] { container-type: inline-size; margin: auto; position: relative; aspect-ratio: 16/9; width: 100%; }
 .pt-black [data-format="portrait"] { aspect-ratio: 9/16; max-width: min(15rem,30vh); }
 .pt-black [data-format="square"] { aspect-ratio: 1/1; max-width: min(27rem,52vh); }
+.pt-black [data-format="feed"] { aspect-ratio: 4/5; max-width: min(27rem,42vh); }
 .pt-black video, .pt-graphic { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pt-graphic { background: #091011c9; --tone: #d4fb74; pointer-events: none; color: white; line-height: 1.05; overflow: hidden; }
 [data-color="frost"] .pt-graphic { --tone: #8be2fc; }

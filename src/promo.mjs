@@ -1,10 +1,10 @@
 import { captionText, parseCaptions, verifyCaptions } from './captions.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
-export const promoFormats = { portrait: 'Vertical Short · 9:16', landscape: 'Widescreen trailer · 16:9', square: 'Square · 1:1' };
+export const promoFormats = { portrait: 'Vertical Short · 9:16', landscape: 'Widescreen trailer · 16:9', square: 'Square · 1:1', feed: 'Feed · 4:5' };
 export const promoColors = { citrus: 'D4FB74', coral: 'FF966F', frost: '8BE2FC' };
 export const promoFraming = { fit: 'Keep the whole frame', fill: 'Crop to fill' };
-export const promoSizes = { portrait: [720, 1280], landscape: [1280, 720], square: [1080, 1080] };
+export const promoSizes = { portrait: [720, 1280], landscape: [1280, 720], square: [1080, 1080], feed: [1080, 1350] };
 export const promoCards = { open: 1600, close: 2200 };
 
 function line(value, label, limit) {
