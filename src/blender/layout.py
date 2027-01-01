@@ -164,9 +164,59 @@ def make_set(mode, suffix=""):
     return scene, kit
 
 
+def scan_camera():
+    """Build the same shot with or without an explicitly included photo model."""
+    scene = bpy.context.scene
+    scene.name = "Scan camera"
+    scene.unit_settings.system = "METRIC"
+    scene.render.engine = "BLENDER_EEVEE"
+    scene.render.filepath = "//Shot renders/Frame-"
+    scene.render.resolution_x, scene.render.resolution_y = 1280, 720
+    scene.render.resolution_percentage = 100
+    kit = json.loads(Path("camera.json").read_text(encoding="utf8"))
+    data = bpy.data.cameras.new("Lens")
+    data.clip_start, data.clip_end = 0.01, 100000
+    camera = bpy.data.objects.new("Walkthrough", data)
+    scene.collection.objects.link(camera)
+    camera_track(scene, kit["film"])
+    camera["gamebrain_camera"] = kit["match"]
+    camera["stop_frames"] = [f + 1 for f in kit["stops"]]
+    # The editable position, orientation and lens all have one key per picture.
+    for i, f in enumerate(kit["stops"]):
+        scene.timeline_markers.new(f"Stop {i + 1}", frame=f + 1)
+    cue = bpy.data.texts.new("Foot cues.csv")
+    cue.write("Blender frame,Studio frame,Surface,Foot\n")
+    for c in kit["contacts"]:
+        cue.write(f"{c['frame']+1},{c['frame']},{c['surface']},{'left' if c['left'] else 'right'}\n")
+    if kit.get("scan"):
+        photo(scene, kit["scan"])
+        scene.view_settings.exposure = kit["exposure"]
+    else:
+        # Make the path visible in a bare scene without introducing a renderable prop.
+        guides = group(scene, "Path guide")
+        guides.hide_render = True
+        curve = bpy.data.curves.new("Original move", "CURVE")
+        curve.dimensions = "3D"
+        line = curve.splines.new("POLY")
+        frames = kit["film"]["frames"]
+        line.points.add(len(frames) - 1)
+        for p, frame in zip(line.points, frames):
+            p.co = (*xyz(frame["eye"]), 1.0)
+        guides.objects.link(bpy.data.objects.new("Original move", curve))
+    bpy.data.texts.new("Start here.txt").write(
+        "Blender frame 1 is Studio frame 0. Jump to a Stop marker. "
+        "The Walkthrough camera has position, angle and lens keys on every frame. "
+        "The foot cue sheet is silent.\n" +
+        ("Use Rendered view to see the Gaussian model. See CREDITS.txt for terms."
+         if kit.get("scan") else "Camera only. Leave camera view to see the path guide. Add your own set."))
+    return scene, kit
+
+
 def build(target, mode):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    if mode == ["sequence"]:
+    if mode == ["scan"]:
+        scene, kit = scan_camera()
+    elif mode == ["sequence"]:
         edit = runpy.run_path(str(Path(__file__).with_name("sequence.py")))["edit"]
         scene = edit(make_set)
         kit = {}
@@ -181,7 +231,7 @@ def build(target, mode):
     for area in bpy.context.screen.areas:
         if area.type == "VIEW_3D":
             space = area.spaces.active
-            space.overlay.show_overlays = False
+            space.overlay.show_overlays = mode == ["scan"] and not scan
             space.region_3d.view_perspective = "CAMERA"
             space.shading.color_type = "TEXTURE"
             if scan:

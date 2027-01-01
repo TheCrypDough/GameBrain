@@ -30,7 +30,7 @@ function work(file) {
   let gpu,error,sound,walkerUI;
   const lens=by('view'),range=by('frame'),map=mapView(by('map'));
   const fields=[...root.querySelectorAll('[data-key]')];
-  const note=by('note'),permission=by('checked');
+  const note=by('note'),permission=by('checked'),nativeFrame=by('blender-frame');
   const approve=note?.querySelector('[value=approve]'),hold=note?.querySelector('[value=hold]');
   const ready=()=>!!gpu&&!error;
   const scaleOf=(draft,k)=>Object.hasOwn(draft.scale,k)?draft.scale:
@@ -75,6 +75,7 @@ function work(file) {
     }
     showMap();
     by('time').textContent='Frame '+frame;
+    if(nativeFrame)nativeFrame.textContent='Studio frame '+frame+' → Blender frame '+(frame+1);
     by('clock').textContent=clock(frame)+' / '+clock(path.images.length);
     range.value=frame;
     pinNote();
