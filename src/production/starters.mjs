@@ -14,15 +14,27 @@ const play={
 
 // Extract only named choices. The plan, free text and notes never enter a
 // scene, a drawing, a level, an invitation or a release.
-function setupText(saved,row){
-  const text=setupDirection(saved,row);
+// A selection belongs to one immutable output. Keep textarea offsets in
+// private links, never a sentence, scene title, note or manuscript.
+function selection(saved,part){
+  const range=/^(0|[1-9]\d{0,3})\.([1-9]\d{0,3})$/u.exec(part);
+  const text=saved.vision.replace(/\r\n?/gu,'\n');
+  const slice=range&&Number(range[2])<=text.length&&text.slice(Number(range[1]),Number(range[2]));
+  if(!slice||!slice.trim()||!slice.isWellFormed())throw new StudioError('Select a passage in the saved plan.');
+  return slice;
+}
+
+function setupText(saved,row,part){
+  const text=part===undefined?setupDirection(saved,row):selection(saved,part);
   const defaults={stopmotion:'stop motion',feature:'3D animation',animation:'cartoon'};
   return text+(defaults[row.kind]?'. '+defaults[row.kind]:'');
 }
 
 export function fromPiece(store,target,key,editor,genre){
-  const {saved,selected,link}=store.production.startingPiece(target,key);
-  const brief=setupText(saved,selected);
+  if(typeof key!=='string')throw new StudioError('Choose a piece in this plan.');
+  const split=key.indexOf('.');
+  const {saved,selected,link}=store.production.startingPiece(target,split<0?key:key.slice(0,split));
+  const brief=setupText(saved,selected,split<0?undefined:key.slice(split+1));
   const back={link,version:selected.version,piece:selected.id};
   if(editor==='stage')return {...stageSetup(brief),back};
   if(editor==='cels')return {...drawnSetup(brief),back};
@@ -40,12 +52,13 @@ function celSummary({kind,theme,size,scenery,step}){
   return [actions[kind],palettes[theme][0],size,24/step+' poses/s',...(!scenery?['No backdrop']:[])].join(' · ');
 }
 
-export function pieceChoices(saved,row){
-  const text=setupText(saved,row);
-  const primary=preferredLevel(text);
+export function pieceChoices(saved,row,part){
+  const text=setupText(saved,row,part);
+  const token=part===undefined?row.id:row.id+'.'+part;
+  const primary=preferredLevel(text)??(part===undefined?undefined:preferredLevel(setupText(saved,row)));
   const playable=playKinds.includes(row.kind)&&row.kind!=='interactive';
   const interactive=playKinds.includes(row.kind);
-  const suffix='?piece='+row.id;
+  const suffix='?piece='+token;
   const game=genre=>{
     const preview=levelSetup(genre,text);
     const summary=preview.labels.map(label=>{
@@ -54,7 +67,7 @@ export function pieceChoices(saved,row){
     });
     return {label:play[genre],path:'/levels'+suffix+'&genre='+genre,summary:summary.join(' · ')||'Starter layout · adjust any setting'};
   };
-  const scene={label:'Film stage',path:'/film-stage?startPiece='+row.id,summary:sceneSummary(stageSetup(text))};
+  const scene={label:'Film stage',path:'/film-stage?startPiece='+token,summary:sceneSummary(stageSetup(text))};
   const drawing={label:'Cel Studio',path:'/cels'+suffix,summary:celSummary(drawnSetup(text))};
   const screens=row.kind==='animation'?[drawing,scene]:[scene,drawing];
   const choices=playable?[]:[...screens];

@@ -324,6 +324,100 @@ test('saved pieces let a new creator switch editors and resume the exact save on
   assert.deepEqual(faults,[]);
 });
 
+test('a saved passage translates to editor settings only on its own piece, project and version',async t=>{
+  const {store,p,other,send}=await studio(t);
+  const vision='🔑 The private crossing.\r\nAt midnight two friends run across the rooftop. One shot.';
+  const data=shoot(),plan=store.production.save(p,{...data,vision});
+  const [game,film]=plan.outputs;
+  const child=store.production.separate(p,film.id);
+  const url=enter(p,film)+'/passage';
+  const text=plan.vision.replace(/\r\n?/g,'\n');
+  const part=text.indexOf('At')+'.'+text.length;
+  const res=await send(url,{part});
+  assert.equal(res.status,200);
+  const {choices}=await res.json();
+  assert.equal(choices.length,2);
+  assert.match(choices[0].summary,/Midnight rooftop.*1 shot/);
+  assert.ok(choices[1].url.endsWith('/cels?piece='+film.id+'.'+part));
+  assert.ok(choices[0].url.startsWith('/studio/projects/'+child+'/'));
+  const key=new URL(choices[0].url,'http://studio').searchParams.get('startPiece');
+  const draft=fromPiece(store,child,key,'stage');
+  assert.equal(draft.plan.set,'nightroof');
+  assert.equal(draft.plan.shots.length,1);
+  assert.equal(draft.back.piece,film.id);
+  assert.equal(fromPiece(store,child,key,'cels').theme,'night');
+  assert.throws(()=>fromPiece(store,p,key,'stage'));
+  assert.doesNotMatch(JSON.stringify([choices,draft]),/private crossing|run across|hidden rehearsal/i);
+  assert.equal((await send(url,{part},false)).status,401);
+  assert.equal((await send(url,{part},true,'http://elsewhere.test')).status,403);
+  assert.equal((await send(enter(other,film)+'/passage',{part})).status,404);
+  assert.equal((await send(url.replace(film.id,uuid()),{part})).status,404);
+  for(const bad of ['','1.8','0.1','2.3','5.5','6.4','0.9999','5e0.9','0.10.5','00.2']){
+    assert.equal((await send(url,{part:bad})).status,400,bad);
+    assert.throws(()=>fromPiece(store,child,film.id+'.'+bad,'stage'));
+  }
+  assert.equal(pieceChoices(plan,game,part)[0].label,'Stealth level');
+  store.production.save(p,{id:uuid(),parent:plan.id,vision:'A later version.',outputs:[{...firstOutput('film'),source:film.id}]});
+  assert.equal((await send(url,{part})).status,409);
+  assert.equal(fromPiece(store,child,key,'stage').plan.set,'nightroof');
+  assert.equal(store.actors.page(child).rows.length,0);
+  assert.equal(store.missions.list(p,3).length,0);
+});
+
+test('try a sentence or a highlighted passage across formats on a phone and keep an exact scene',{skip:!chrome},async t=>{
+  const {store,origin,accessKey}=await studio(t);
+  const scene='At midnight two friends run across a rooftop.';
+  const brief='An animated film, illustrated book and playable movie. '+scene+' A stealth game in a museum.';
+  const p=store.exploreIdea({requestId:uuid(),brief});
+  const base=origin+'/studio/projects/'+p;
+  const plan=store.production.save(p,{id:uuid(),parent:null,vision:brief,outputs:['film','book','interactive'].map(k=>firstOutput(k))});
+  const [film,book,play]=plan.outputs;
+  const child=store.production.separate(p,play.id);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:740},hasTouch:true});
+  page.setDefaultTimeout(12000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(base+'/idea');
+  const get=sel=>page.locator(sel);
+  const choose=row=>page.getByRole('tab',{name:row.name,exact:true}).tap();
+  await get('[data-passage] > summary').tap();
+  await get('[data-sentence]').selectOption({index:2});
+  await get('[data-try-go][href*="'+film.id+'."]').waitFor();
+  assert.equal(await get('[data-excerpt]').innerText(),scene);
+  assert.match(await get('[data-try-result]').innerText(),/Midnight rooftop/);
+  await get('[data-try-editor]').selectOption({label:'Cel Studio'});
+  assert.ok((await get('[data-try-go]').getAttribute('href')).includes('/cels?piece='));
+  await choose(book);
+  await choose(play);
+  await get('[data-try-go][href*="'+play.id+'."]').waitFor();
+  assert.equal(await get('[data-try-editor] option').count(),8);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+  await get('[data-selection] summary').tap();
+  const mark=words=>get('[data-vision]').evaluate((e,text)=>{
+    const i=e.value.indexOf(text);
+    e.setSelectionRange(i,i+text.length);
+  },words);
+  await mark('');
+  await get('[data-preview]').tap();
+  assert.equal(await get('[data-try-go]').getAttribute('href'),null);
+  await mark('midnight two friends run across a rooftop');
+  await get('[data-preview]').tap();
+  await get('[data-try-go][href*="'+play.id+'."]').waitFor();
+  const [draft]=await Promise.all([page.waitForEvent('popup'),get('[data-try-go]').tap()]);
+  const stage=draft.locator('[data-film-stage]:not([inert])');
+  await stage.waitFor();
+  assert.ok(draft.url().startsWith(origin+'/studio/projects/'+child+'/film-stage?startPiece='+play.id+'.'));
+  assert.equal(JSON.parse(await stage.getAttribute('data-film-stage')).plan.set,'nightroof');
+  await draft.locator('[data-fs-save]').tap();
+  await draft.waitForURL('**/actors/*/stage/*');
+  const kept=store.production.work.list(p,play.id).rows[0];
+  assert.equal(origin+kept.href,draft.url());
+  assert.equal(store.production.work.list(p,film.id).rows.length,0);
+  assert.equal(store.production.latest(p).vision,brief);
+  assert.equal(store.missions.list(child,3).length,0);
+});
+
 test('only linked versions on the same piece can identify a test and an old result keeps its original work',async t=>{
   const {store,p,send}=await studio(t);
   const {production}=store;

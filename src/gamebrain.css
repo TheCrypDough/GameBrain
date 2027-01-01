@@ -580,6 +580,15 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .is-make .is-question, .is-more a, .is-make .is-actions a { display:inline-flex; min-height:44px; align-items:center; gap:10px; }
 .is-more { display:flex; gap:0 1rem; flex-wrap:wrap; border-top:1px solid var(--rule); font-size:.94rem; }
 .is-make[hidden] { display:none; }
+.idea-shared .is-pass { margin:.3rem 0 .55rem; padding:0; background:none; border:0; }
+.is-pass summary { padding:10px 0; min-height:44px; color:var(--mint); }
+.is-pass select { display:block; width:100%; max-width:100%; min-height:44px; margin-top:5px; font-size:1rem; }
+.is-pass [data-selection] { margin:0; border:0; padding:0; }
+.is-pass [data-selection] summary { font-size:.92rem; }
+.idea-room .is-pass blockquote { margin:.3rem 0 1rem; padding:.2rem 0 .2rem .85rem; font-size:1rem; max-height:9rem; overflow:auto; white-space:pre-wrap; }
+.is-pass [data-try-result] { margin:.5rem 0 .85rem; }
+.is-pass [data-try-pass] small { display:block; margin:.5rem 0 .8rem; }
+.is-pass :is(label,[data-try-pass]) { min-width:0; }
 .idea-room .is-extras { background:none; margin:0 0 16px; padding:0 0 8px; }
 .idea-room .is-extras > summary { color:var(--mint); min-height:44px; }
 @media(max-width:830px){
