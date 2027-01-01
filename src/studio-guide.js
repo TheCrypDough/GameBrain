@@ -144,7 +144,7 @@
   ]);
   if (find('#catch-up')) add('Finish the discussion', [
     ['Keep the useful replies', 'Open each answer to see what the team already covered. Earlier replies stay linked to the original tasks.', '#catch-up'],
-    ['Review the missing voices', 'Check the model beside each assignment. Only the missing specialists get the original question. A comparison lead gets all the answers once they are ready.', '#catch-up form'],
+    ['Review the missing voices', 'Check the model for each missing specialist. In an ordered handoff, they also receive the saved assignment and the preceding reply. A comparison lead gets the full set when ready.', '#catch-up form'],
     ['Choose one next step', 'On Canvas, choose a sentence each from two or three people in Combine replies. In Next step, choose a reader, a short film or a playable scene.', '#catch-up a[href$="/canvas"]']
   ]);
   if (find('[data-rehearse-control]')) add('Test a playable choice', [

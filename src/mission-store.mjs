@@ -8357,16 +8357,21 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           JOIN local_job j ON j.task_id = t.id AND j.id = r.delivery_id AND j.provider = 'ollama'
             AND j.status = 'completed' AND j.answer = r.answer
           WHERE t.mission_id = ? AND t.id = ? AND t.position = ? AND t.agent_id = ?`);
-        const lead = completed.get(claim.mission_id, leadTask, 1, specialistConsultant.id);
+        const continued=input.canvasQuestion?.continued;
+        const chain=continued?catchUp.handoff(claim):null;
+        if(continued&&!chain)return {blockedReason:'Open the latest handoff to check the original order and replies.'};
+        const lead = completed.get(chain?.lead.mission_id??claim.mission_id, leadTask, 1, specialistConsultant.id);
         const jobs = lead?.result && JSON.parse(lead.result).delegation;
-        const job = jobs?.[claim.position - 2];
-        const prior = previousTask && completed.get(claim.mission_id, previousTask, claim.position - 1, specialistConsultant.id);
+        const seat = chain?.index ?? claim.position - 1;
+        const job = jobs?.[seat - 1];
+        const prior = previousTask && completed.get(chain?.previous?.mission_id??claim.mission_id, previousTask,
+          chain?.previous?.position??claim.position-1, specialistConsultant.id);
         const edit = editTask && completed.get(claim.mission_id, editTask, 2, specialistConsultant.id);
         if (editTask && (!edit?.answer || !JSON.parse(edit.result)?.replayEdit)) {
           return { blockedReason: 'The team needs the original proposed edit from this discussion.' };
         }
         const routing=input.canvasQuestion?.routing;
-        if (!job?.assignment || job.id !== input.specialistWork.roleId || (!input.launchLead && !routing && claim.position > 2 && !prior?.answer)) {
+        if (!job?.assignment || job.id !== input.specialistWork.roleId || (!input.launchLead && !routing && seat > 1 && !prior?.answer)) {
           return { blockedReason: 'This specialist needs the original lead assignment and preceding handoff from this discussion.' };
         }
         let read;

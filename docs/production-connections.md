@@ -78,7 +78,7 @@ If another screen changes a participating role’s subscription choice before yo
 
 This check covers the team questions you compose. Automatic assignments and other Plan workflows still follow the project permissions you granted. To review future work before it starts, use mission approval.
 
-[Finish a partially answered Canvas question](first-release.md#finish-an-interrupted-team-question) to reuse the replies that arrived. The missing specialists and any comparison lead appear together with their next model choices. Changed destinations require another look. This uses a new mission and leaves the previous tasks intact.
+[Finish a partially answered Canvas question](first-release.md#finish-an-interrupted-team-question) to reuse the replies that arrived. The missing specialists and any comparison lead appear together with their next model choices. Changed destinations require another look. In an ordered handoff, the next model also receives the saved lead assignment and the previous specialist’s reply where applicable. A comparison lead can receive all the answers. This uses a new mission and leaves the previous tasks intact.
 
 ### Invite a team from an idea
 

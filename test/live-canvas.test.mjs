@@ -2938,6 +2938,88 @@ test('a creator directs an ordered Canvas handoff across departments and each ro
   assert.equal(cross.canvasQuestion.source.body,done.tasks.at(-1).answer);
 });
 
+test('a stopped lead handoff resumes twice with original assignments and exact preceding answers', async t=>{
+  const people=['fashion-and-costume-designer','cloth-and-deformation-specialist','animator'];
+  const jobs=['Choose a hem.','Check clearance.','Test the turn.'];
+  const packets=[];
+  let stop=1;
+  const {store,project,root,base,path,request,build,runner,page,origin}=await fixture(t,studio=>
+    createProductionRunner({openBot:{async listAgents(){return [];}},
+      localText:createLocalTextRunner({jobs:studio.ollamaJobs,backend:{
+        provider:'ollama',model:'lead:fixture',async installedDigest(){return 'a'.repeat(64);},
+        async complete({messages}){
+          const packet=JSON.parse(messages[1].content);
+          packets.push(packet);
+          const i=jobs.indexOf(packet.delegatedTask?.assignment);
+          if(i===stop)throw Error('Studio fixture interruption');
+          const reply=packet.crew?Object.fromEntries(people.map((id,i)=>[id,jobs[i]])):
+            {response:'keep',reason:jobs[i],proposal:['Raise the hem.','Leave two fingers of space.','Slow the left step.'][i],
+              next:['Watch the boot.','Turn at the waist.','Check clearance on the landing.'][i]};
+          return {complete:true,message:{role:'assistant',content:JSON.stringify(reply)}};
+        }
+      }})}));
+  const {missions}=store;
+  const worker=createMissionWorker({missions,runner,interval:0});
+  const scope={workspace:root,mode:'mission',agentIds:[specialistConsultant.id],actions:['plan']};
+  const revisionId=await build(),scopeId=missions.saveScope(project,scope);
+  const submit=await request(path,{askTeam:'yes',scopeId,brief:'Can she turn?',revisionId,source:'web',
+    id:randomUUID(),handoffLead:'technical-art-lead',...Object.fromEntries(people.map(id=>['role-'+id,'yes']))});
+  assert.equal(submit.status,201);
+  const {id}=await submit.json(),url=id=>base+'/missions/'+id;
+  const details=id=>missions.details(project,id);
+  async function run(id){
+    assert.equal((await request(url(id)+'/authorize',{mode:'mission',reviewed:details(id).reviewKey})).status,303);
+    for(let i=0;i<12;i++){
+      if(!await worker.tick())return details(id).tasks;
+      await runner.stop();
+    }
+    assert.fail('handoff did not finish');
+  }
+  const first=await run(id);
+  assert.deepEqual(first.map(t=>t.run_state),['completed','completed','failed','failed']);
+  const view=missions.catchUp.view(project,id);
+  assert.equal(view?.ordered,true);
+  assert.deepEqual(view.choices.map(t=>t.member),people.slice(1));
+  assert.match(await (await request(url(id))).text(),/Continue in order/);
+  assert.match(await (await request(path)).text(),/Check missing replies/);
+  if(chrome){
+    const tab=await page(375);
+    await tab.goto(origin+url(id)+'#catch-up');
+    const panel=tab.locator('#catch-up');
+    assert.equal(await panel.getByRole('button',{name:/Draft for 2 missing/}).count(),1);
+    assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  const resume=async (prior,key)=>{
+    const res=await request(url(prior)+'/catch-up',{key});
+    assert.equal(res.status,303);
+    return res.headers.get('location').split('/').at(-1).split('#')[0];
+  };
+  await build();
+  const second=await resume(id,view.key);
+  assert.equal(await resume(id,view.key),second);
+  assert.equal(missions.catchUp.view(project,id).next,second);
+  assert.equal(details(second).state,'draft');
+  assert.equal(await worker.tick(),false);
+  stop=2;
+  const middle=await run(second);
+  assert.deepEqual(middle.map(t=>t.run_state),['completed','failed']);
+  const third=await resume(second,missions.catchUp.view(project,second).key);
+  stop=99;
+  const final=await run(third);
+  assert.deepEqual(final.map(t=>t.run_state),['completed']);
+  assert.deepEqual(packets.map(p=>p.delegatedTask?.assignment),[undefined,jobs[0],jobs[1],jobs[1],jobs[2],jobs[2]]);
+  assert.equal(packets.at(-1).delegatedTask.previous.text,middle[0].answer);
+  assert.equal(packets[3].delegatedTask.previous.text,first[1].answer);
+  assert.ok(packets.every(p=>p.canvasReference.revisionId===revisionId));
+  const result=missions.catchUp.view(project,third);
+  assert.equal(result.answered,4);
+  assert.equal(result.key,undefined);
+  const html=await (await request(url(third))).text();
+  assert.ok(html.includes(url(id)+'#task-'+first[0].id));
+  assert.ok(html.includes(url(second)+'#task-'+middle[0].id));
+  assert.deepEqual(details(id).tasks.map(t=>t.run_state),first.map(t=>t.run_state));
+});
+
 test('a finished dual handoff opens its crew exercise without moving the revision or exporting the conversation', async t => {
   const packets=[];
   const { store, project, other, root, base, origin, path, request, build, runner, page } = await fixture(t, studio =>
