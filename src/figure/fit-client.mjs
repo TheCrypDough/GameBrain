@@ -1,3 +1,4 @@
+import {stageProfile} from './stage-style.mjs';
 import {castFitting} from './cast-fitting.mjs';
 
 export function tryFitting({root,$,data,project,team,apply,saved,screen}){
@@ -33,6 +34,7 @@ export function tryFitting({root,$,data,project,team,apply,saved,screen}){
   function connect(compare){
     function show(){refresh();compare.tryFit();}
     select.onchange=show;
+    $('treatment').onchange=show;
     for(const input of parts)input.onchange=show;
     $('screen-test').onclick=()=>{
       if(!use.disabled)use.click();
@@ -64,5 +66,11 @@ export function tryFitting({root,$,data,project,team,apply,saved,screen}){
     };
     refresh();
   }
-  return {refresh,trial,connect};
+  function preview(key){
+    const {look}=castFitting(data,key,project);
+    return Object.assign(structuredClone(data),...parts.filter(p=>p.checked).map(p=>look[p.dataset.acPart]));
+  }
+  const projectStyle=project&&{id:project.id,version:project.version,look:project};
+  const finish=(key=select.value)=>$('treatment').checked?stageProfile(key,projectStyle):null;
+  return {refresh,trial,connect,preview,finish};
 }

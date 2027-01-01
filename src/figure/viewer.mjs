@@ -48,7 +48,8 @@ function plinth(){
   return {floor,marks};
 }
 
-export function viewer(canvas){
+export function viewer(canvas,lensPass){
+  let finish;
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,preserveDrawingBuffer:true});
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.19;
@@ -98,7 +99,7 @@ export function viewer(canvas){
     span=top+(data.motion==='jump' ? .45 : data.motion==='run' ? .17 : .09);
     target=span*.463;
   }
-  function draw(data,{time,yaw,pitch,zoom,guides,ink,shift=0,rise=0,sprite=false,portrait=false,jaw,lipWidth=1},size,transparent=false){
+  function draw(data,{time,yaw,pitch,zoom,guides,ink,shift=0,rise=0,sprite=false,portrait=false,style,jaw,lipWidth=1},size,transparent=false){
     const w=size?.w??Math.max(1,Math.round(canvas.clientWidth*Math.min(2,devicePixelRatio)));
     const h=size?.h??Math.max(1,Math.round(canvas.clientHeight*Math.min(2,devicePixelRatio)));
     if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false);
@@ -157,8 +158,19 @@ export function viewer(canvas){
       swapped.push([node,node.material]);
       node.material=black;
     });
-    try{renderer.render(scene,sprite?spriteCamera:camera);}
-    finally{for(const [node,material] of swapped)node.material=material;}
+    try{
+      if(lensPass&&style&&!ink&&!sprite){
+        finish??=lensPass(renderer);
+        scene.background=new T.Color({amber:'#d6a579',graphic:'#cddfe2',frost:'#566990',atelier:'#91a7a5'}[data.light]);
+        finish.render(scene,camera,w,h,1,0,style,false);
+      }else renderer.render(scene,sprite?spriteCamera:camera);
+    }finally{
+      scene.background=null;
+      for(const [node,material] of swapped)node.material=material;
+    }
   }
-  return {build,retime,draw,close(){clear();black.dispose();dispose(floor);key.shadow.dispose();renderer.dispose();}};
+  return {build,retime,draw,close(release=false){
+    clear();finish?.dispose();black.dispose();dispose(floor);key.shadow.dispose();renderer.dispose();
+    if(release)renderer.forceContextLoss();
+  }};
 }

@@ -5,6 +5,7 @@ import {tryFitting} from './fit-client.mjs';
 import {comparePerformances} from './compare-client.mjs';
 import {comparisons} from './study-client.mjs';
 import {directTeam} from './crew-client.mjs';
+import {fittingRoom} from './fitting-room.mjs';
 import {fittingSheet} from './fitting-sheet.mjs';
 import {offerSettings} from '../workspace/guide-settings.mjs';
 import {readFigure,timing,moves,draped,bodies,suits,weaves,lights,faces} from './recipe.mjs';
@@ -38,7 +39,7 @@ const status=text=>{$('status').textContent=text;};
 const issue=error=>{$('error').textContent=error?.message||'';};
 const ask=requestPose({root,data,studio,previous,request,stop,now:()=>index});
 let makeViewer,beforeSpeed,cursor=0;
-const compare=comparePerformances({$,data,baseTake,camera,issue,trial:()=>fitting.trial(),make:canvas=>makeViewer(canvas),
+const compare=comparePerformances({$,data,baseTake,camera,issue,trial:()=>fitting.trial(),treatment:()=>fitting.finish(),make:canvas=>makeViewer(canvas),
   reset(){
     const resume=playing;
     stop();
@@ -115,6 +116,13 @@ const fitting=tryFitting({root,$,data,project:fitLook,team,apply:applySettings,
   }
 });
 fitting.connect(compare);
+const wardrobe=fittingRoom({$,data,offers,make:canvas=>makeViewer(canvas),stop,now:()=>index,style:fitting.preview,effect:fitting.finish,
+  choose(key){
+    const suit=control('suit');
+    suit.value=key;
+    suit.dispatchEvent(new Event('input'));
+  }
+});
 function applySettings(){
   for(const field of root.querySelectorAll('[data-actor]')){
     const key=field.dataset.actor;
@@ -400,13 +408,14 @@ if(more)more.onclick=async()=>{
 
 window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue=true;}});
 window.addEventListener('pageshow',event=>{if(event.persisted&&saving)location.reload();});
-window.addEventListener('pagehide',event=>{stop();if(!event.persisted){compare.close();stage?.close();}});
+window.addEventListener('pagehide',event=>{stop();if(!event.persisted){wardrobe.close();compare.close();stage?.close();}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
 ask.restore?.(seek);
 display();show();
 try{
-  const {viewer}=await import('./viewer.mjs');
-  makeViewer=viewer;stage=viewer(canvas);
+  const [{viewer},{lensPass}]=await Promise.all([import('./viewer.mjs'),import('./stage-material.mjs')]);
+  makeViewer=canvas=>viewer(canvas,lensPass);
+  stage=viewer(canvas);
   stage.build(data);
   show();
   $('fallback').hidden=true;
@@ -415,7 +424,7 @@ try{
     $('fallback').textContent='Preview interrupted. Save the settings before reloading.';});
   canvas.addEventListener('webglcontextrestored',()=>{show();$('fallback').hidden=true;});
 }catch{
-  stage?.close();stage=null;
+  wardrobe.disable();stage?.close();stage=null;
   $('fallback').textContent='The preview needs WebGL 2. You can still edit, save and export the animated GLB.';
   for(const key of ['play','still','fit','compare-take','compare-pace','compare-fit'])$(key).disabled=true;
 }

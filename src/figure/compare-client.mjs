@@ -1,12 +1,13 @@
+import {exposure} from './stage-style.mjs';
 import {timing} from './recipe.mjs';
 
 // The right side is always the editable performance. The other rig shares
 // the camera, never the editable data, pose keys or contribution credits.
-export function comparePerformances({$,data,baseTake,camera,trial,make,reset,adopt,issue}){
+export function comparePerformances({$,data,baseTake,camera,trial,treatment,make,reset,adopt,issue}){
   const opening=$('left-label').textContent;
   const originalLabel=$('reference').getAttribute('aria-label');
   const speed=$('pace');
-  let mode=null,pair,other,duration;
+  let mode=null,pair,other,duration,style;
   speed.value=data.tempo===100?85:100;
   const realTime=()=>mode==='pace'||mode==='take'&&!$('sync').checked&&$('elapsed').checked;
   function frames(main){
@@ -15,6 +16,7 @@ export function comparePerformances({$,data,baseTake,camera,trial,make,reset,ado
   function prepare(retime=false){
     if(!mode)return;
     const pace=mode==='pace';
+    style=mode==='fit'?treatment():null;
     other=mode==='fit'?trial():structuredClone(pace?data:baseTake);
     if(pace){
       other.tempo=speed.valueAsNumber;
@@ -42,12 +44,13 @@ export function comparePerformances({$,data,baseTake,camera,trial,make,reset,ado
   function show(at,main){
     if(!mode)return;
     const elapsed=realTime();
-    const time=elapsed?Math.min(at,duration.frames-1)/24:at/main*duration.seconds;
+    const time=style&&!camera.ink?exposure(at,{delay:0},style.step)/24:
+      elapsed?Math.min(at,duration.frames-1)/24:at/main*duration.seconds;
     const caption=(actor,count)=>actor.tempo+'% · '+(at>=count?'Hold':(at+1)+' / '+count);
     $('left-label').textContent=mode==='fit'?'Fitting':elapsed?caption(other,duration.frames):opening;
     $('right').textContent=elapsed?caption(data,main):'Current';
     $('left').dataset.acLeft=camera.ink?'ink':other.light;
-    pair.draw(other,{...camera,time});
+    pair.draw(other,{...camera,time,style});
   }
   function select(next){
     mode=next;

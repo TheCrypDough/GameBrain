@@ -830,6 +830,68 @@ test('every fitting is a valid independent rig adjustment with the original acti
   assert.equal(castFitting(defaultFigure,'project'),undefined);
 });
 
+test('browse a paused actor from the back and compare film treatments without changing the draft',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:80000},async t=>{
+  const {s,p,cookie,origin,path}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,
+    chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:730},hasTouch:true,reducedMotion:'reduce'});
+  page.setDefaultTimeout(17200);
+  const [name,value]=cookie.split('='),errors=[],writes=[];
+  await page.context().addCookies([{name,value,url:origin}]);
+  page.on('pageerror',error=>errors.push(error.message));
+  page.on('request',req=>{if(req.method()!=='GET')writes.push(req.url());});
+  const el=key=>page.locator('[data-ac-'+key+']');
+  const field=key=>page.locator('[data-actor="'+key+'"]');
+  const ready=count=>el('room-note').filter({hasText:'Frame 2 · '+count+' fittings'}).waitFor();
+  const tile=k=>el('option='+k).locator('canvas');
+  const image=node=>node.evaluate(n=>n.toDataURL());
+  await page.goto(origin+path);
+  await el('fallback').waitFor({state:'hidden'});
+  await el('add').tap();
+  await el('tab=wardrobe').tap();
+  await el('all-clothes').tap();
+  await ready(11);
+  const front=await image(tile('trail'));
+  assert.ok(front.length>6000);
+  assert.equal(await el('room').evaluate(n=>n.scrollWidth<=n.clientWidth),true);
+  await el('turn="160"').tap();
+  await ready(11);
+  assert.ok(front!==await image(tile('trail')));
+  await el('option=trail').tap();
+  assert.equal(await field('suit').inputValue(),'rally');
+  await el('pick').tap();
+  assert.equal(await field('suit').inputValue(),'trail');
+  await el('tab=style').tap();
+  await el('part=clothes').uncheck();
+  await el('all-styles').tap();
+  await ready(13);
+  assert.equal(await el('room').evaluate(n=>n.scrollWidth<=n.clientWidth),true);
+  await el('option=ink').tap();
+  await el('pick').tap();
+  assert.equal(await el('direction').inputValue(),'ink');
+  assert.equal(await field('suit').inputValue(),'trail');
+  assert.equal(await field('body').inputValue(),'story');
+  const film=await image(el('reference'));
+  assert.ok(film.length>5000);
+  await el('treatment').uncheck();
+  assert.ok(film!==await image(el('reference')));
+  await el('all-styles').tap();
+  await el('turn="0"').tap();
+  await page.keyboard.press('Escape');
+  await el('room').waitFor({state:'hidden'});
+  assert.equal(await el('option').count(),0);
+  await el('dress').tap();
+  assert.equal(await field('suit').inputValue(),'trail');
+  assert.equal(await field('body').inputValue(),'line');
+  assert.equal(await el('time').inputValue(),'2');
+  assert.deepEqual(writes,[]);
+  assert.equal(s.actors.page(p).rows.length,0);
+  assert.deepEqual(errors,[]);
+});
+
 test('fit on a phone, compare without changing the take, undo and save only selected choices',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
   const {s,p,cookie,origin,path}=await host(t);

@@ -544,7 +544,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'figure/shot-client.mjs','figure/shot-frame.mjs','figure/shot.mjs',
   ...rigModules.map(name=>'figure/'+name+'.mjs'),
   'figure/crew-client.mjs','figure/pose-focus.mjs','figure/pose-crew-client.mjs','figure/client.mjs',
-  'figure/cast-fitting.mjs','figure/fit-client.mjs','figure/fitting-sheet.mjs','figure/study-client.mjs','figure/pose-client.mjs','figure/compare-client.mjs',
+  'figure/fitting-room.mjs','figure/cast-fitting.mjs','figure/fit-client.mjs','figure/fitting-sheet.mjs','figure/study-client.mjs','figure/pose-client.mjs','figure/compare-client.mjs',
   'workspace/transfer-review-client.mjs','workspace/step-brief-client.mjs','workspace/step-brief.mjs','workspace/pattern-client.mjs','workspace/check-brief.mjs','workspace/check-client.mjs','workspace/collect-client.mjs','workspace/compare-client.mjs','workspace/producer-client.mjs','workspace/rehearsal-client.mjs','workspace/pulse-client.mjs','workspace/paths.mjs','workspace/screen.mjs','workspace/lineup-client.mjs','workspace/lineup-editors-client.mjs','workspace/order-file.mjs','workspace/draft-round.mjs',
   'workspace/staff-list.mjs','workspace/staff-client.mjs','workspace/studio-call-client.mjs',
   'workspace/lead-reviews-client.mjs','workspace/crew-history-client.mjs',
