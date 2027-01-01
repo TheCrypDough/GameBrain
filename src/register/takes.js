@@ -1,3 +1,5 @@
+import {inspect,alignControls,pairLinks} from './inspect.js';
+
 const page=document.querySelector('[data-take-log]');
 const pick=s=>page.querySelector(s);
 const choose=pick('[data-choose-shot]');
@@ -53,6 +55,7 @@ for(const note of page.querySelectorAll('[data-note] form')){
 }
 const player=pick('[data-play]');
 if(player)startPlayer();
+else if(pick('[data-pair-status]')&&location.hash.startsWith('#pair/'))pick('[data-pair-status]').textContent='Comparison unavailable. Check the original files and this project’s pins.';
 
 function startPlayer(){
   const scrub=pick('[data-scrub]'),clock=pick('[data-clock]'),status=pick('[data-monitor-status]');
@@ -63,15 +66,36 @@ function startPlayer(){
   }));
   const active=()=>sides.filter(s=>s.enabled);
   let running=false,tick=0,session=0;
+  // The scrubber spans the overlap. Each mark is relative to its own
+  // trim, independent of the temporary playback alignment.
+  const position=s=>s.offset+Number(scrub.value);
+  const origin=s=>s.start+s.offset;
+  const look=inspect(page);
+  const sync=alignControls(page,sides,cards,{stop,align,position});
+  function align(a,b){
+    stop();
+    const common=Math.min(a,b);
+    for(const [i,s] of sides.entries())s.offset=(i?b:a)-common;
+    const length=Math.min(...active().map(s=>s.end-origin(s)));
+    scrub.max=length-1;
+    seek(common);
+    status.textContent=a!==b?'Matched actions. Each clock shows time into its own trim.':
+      active().length===2?'Aligned at each in point. Stops at the shorter trim. Set B to Solo A to see all of A.':
+      'Time starts at the in point. The out point is excluded.';
+  }
   function read(ms){
     const value=Math.min(+scrub.max,Math.max(0,Math.round(ms)));
     scrub.value=value;
-    clock.textContent=(value/1000).toFixed(3)+' s';
+    const two=active().some(s=>s.offset);
+    clock.toggleAttribute('data-both',two);
+    clock.textContent=two?
+      active().map((s,i)=>(i?'B ':'A ')+(position(s)/1000).toFixed(3)+' s').join(' · '):
+      (value/1000).toFixed(3)+' s';
   }
   function seek(ms){
     read(ms);
     for(const side of active()){
-      if(side.movie.readyState)side.movie.currentTime=(side.start+Number(scrub.value))/1000;
+      if(side.movie.readyState)side.movie.currentTime=(side.start+position(side))/1000;
     }
   }
   function stop(){
@@ -82,13 +106,13 @@ function startPlayer(){
   function loop(){
     if(!running)return;
     const [main,other]=active();
-    const ms=main.movie.currentTime*1000-main.start;
+    const ms=main.movie.currentTime*1000-origin(main);
     if(ms>+scrub.max||active().some(s=>s.movie.ended)){
       stop();seek(+scrub.max);return;
     }
     read(ms);
-    if(other&&!other.movie.seeking&&Math.abs(other.movie.currentTime*1000-other.start-ms)>95)
-      other.movie.currentTime=(other.start+Math.max(0,ms))/1000;
+    if(other&&!other.movie.seeking&&Math.abs(other.movie.currentTime*1000-origin(other)-ms)>95)
+      other.movie.currentTime=(origin(other)+Math.max(0,ms))/1000;
     tick=requestAnimationFrame(loop);
   }
   function setAudio(selection){
@@ -100,7 +124,7 @@ function startPlayer(){
   }
   for(const side of sides){
     const {movie,select,listen}=side;
-    movie.onloadedmetadata=()=>{if(side.enabled)movie.currentTime=(side.start+Number(scrub.value))/1000};
+    movie.onloadedmetadata=()=>{if(side.enabled)movie.currentTime=(side.start+position(side))/1000};
     movie.onerror=()=>{
       if(side.enabled){stop();status.textContent='This browser could not preview this file. Check the original in Library.'}
     };
@@ -126,11 +150,9 @@ function startPlayer(){
       section.querySelector('[data-detail]').textContent=data.code+' · '+card.querySelector('[data-delta]').textContent;
     }
     page.querySelector('.tk-monitors .tk-grid').dataset.sides=active().length;
-    const duration=Math.min(...active().map(s=>s.end-s.start));
-    scrub.max=duration-1;
-    status.textContent=active().length===2?'Aligned at each in point. Stops at the shorter trim. Set B to Solo A to see all of A.':
-      'Time starts at the in point. The out point is excluded.';
-    stop();seek(0);
+    const paired=active().length===2;
+    look.reset(paired);sync(paired);
+    align(0,0);
   }
   function chooseCard(id,ms){
     const [a,b]=sides;
@@ -152,8 +174,8 @@ function startPlayer(){
         note.querySelector('output').textContent='Choose Watch on this take first.';
         return;
       }
-      note.elements.mark.value=Number(scrub.value)/1000;
-      note.querySelector('output').textContent='Marked at '+clock.textContent+'. Save the decision to keep this note.';
+      note.elements.mark.value=position(side)/1000;
+      note.querySelector('output').textContent='Marked at '+note.elements.mark.value+' s. Save the decision to keep this note.';
     };
   }
   player.onclick=async()=>{
@@ -164,7 +186,7 @@ function startPlayer(){
     running=true;player.textContent='Pause';
     try{
       for(const s of active()){
-        if(s.movie.readyState)s.movie.currentTime=(s.start+Number(scrub.value))/1000;
+        if(s.movie.readyState)s.movie.currentTime=(s.start+position(s))/1000;
       }
       await Promise.all(active().map(s=>s.movie.play()));
       if(key===session)loop();
@@ -179,6 +201,7 @@ function startPlayer(){
   window.addEventListener('pagehide',stop);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
   refresh();
+  pairLinks(page,cards,sides,{stop,position,refresh,align,look});
   function showDecision(){
     if(!location.hash.startsWith('#decision-'))return;
     const note=document.getElementById(location.hash.slice(1));
