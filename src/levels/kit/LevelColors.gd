@@ -1,6 +1,6 @@
 extends CanvasLayer
 
-# A display pass over the game world only. The settings in course.json are
+# A display pass over the game world only. The settings in course.json or movement.json are
 # independent of the original studio project. Press G to check legibility.
 const EFFECT := preload("res://LevelColors.gdshader")
 var settings: Dictionary
@@ -36,6 +36,14 @@ func _ready() -> void:
     effect.set_shader_parameter("warmth", settings.warmth * 0.72 / 255.0)
     effect.set_shader_parameter("tint_amount", settings.tint / 100.0)
     effect.set_shader_parameter("steps_amount", settings.bands / 100.0)
+    if settings.has("texture"):
+        var kinds := ["clean", "halftone", "hatch", "rim", "fiber"]
+        effect.set_shader_parameter("finish_enabled", true)
+        effect.set_shader_parameter("surface_kind", maxi(0, kinds.find(settings.texture)))
+        effect.set_shader_parameter("block_px", clampf(settings.get("grid", 1.0), 1.0, 16.0))
+        effect.set_shader_parameter("contour_amount", clampf(settings.get("ink", 0.0), 0.0, 100.0) / 100.0)
+        effect.set_shader_parameter("grain_amount", clampf(settings.get("grain", 0.0), 0.0, 60.0) / 100.0)
+        effect.set_shader_parameter("glow_amount", clampf(settings.get("glow", 0.0), 0.0, 100.0) / 100.0)
     panel.material = effect
 
 func _unhandled_key_input(event: InputEvent) -> void:

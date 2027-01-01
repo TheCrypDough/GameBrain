@@ -107,7 +107,7 @@ for(const [capture,styled] of [[false,false],[false,true],[true,false]])test(sty
   if(styled){
     const adopt=(id,primary,base=null)=>s.looks.save(id,{action:'adopt',source:null,base,
       look:{...startingLook(primary),name:'Private palette',direction:'Private style direction'}});
-    const saved=adopt(p,'anime'),other=adopt(q,'ink');
+    const saved=adopt(p,'ink'),other=adopt(q,'anime');
     look=saved.active;
     style=stageProfile('project',look);
     adopt(p,'realism',saved.base);
@@ -145,9 +145,12 @@ for(const [capture,styled] of [[false,false],[false,true],[true,false]])test(sty
   assert.equal(files.size,names.length);
   const profile=JSON.parse(files.get('godot/movement.json'));
   assert.deepEqual(profile,movementProfile(data,gesture,style));
+  assert.match(profile.lights.rim,/^[0-9a-f]{6}$/u);
   if(styled){
     assert.deepEqual(profile.levelColors.palette,look.look.palette);
     assert.equal(profile.poseStep,2);
+    assert.equal(profile.levelColors.texture,'hatch');
+    for(const k of ['ink','grid','glow','grain'])assert.equal(profile.levelColors[k],look.look.grade[k]);
   }
   if(capture){
     assert.equal(profile.clips.greet.captured,true);
@@ -227,8 +230,12 @@ func play() -> void:
     if ${styled?'true':'false'}:
         var colors = room.get_node("LevelColors")
         assert(colors and colors.panel.material is ShaderMaterial)
+        assert("G   Look" in room.get_node("HUD/Help").text)
         assert(colors.settings.palette == actor.profile.levelColors.palette)
         assert(room.get_node("HUD").layer > colors.layer)
+        assert(colors.panel.material.get_shader_parameter("finish_enabled") == true)
+        assert(colors.panel.material.get_shader_parameter("surface_kind") == 2)
+        assert(is_equal_approx(colors.panel.material.get_shader_parameter("contour_amount"), 1.0))
         actor.phase = 0.012
         actor.show_pose()
         assert(actor.anim.current_animation_position == 0.0)
