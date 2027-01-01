@@ -4197,7 +4197,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (checkAdvice && (!source.previousQuestion || source.roleId === 'independent-evidence-reviewer')) {
           throw new StudioError('Select a shared specialist answer to a Canvas question.');
         }
-        const title = selections ? 'Combine replies' : sequence ? 'Connected crew' : clarification ? 'Clarify the brief' : continuity ? 'Check story continuity' : controlPractice ? 'Debrief the return to play' : suggestCrew ? 'Recommend a crew' : impressions ? 'Plan a fair retest' : comparison?.recheckMissionId ? 'Discuss the unchanged version' : comparison ? 'Plan another revision' : observation ? 'Review the creator’s observations' :
+        const title = selections?.trial ? 'Try a suggestion' : selections ? 'Combine replies' : sequence ? 'Connected crew' : clarification ? 'Clarify the brief' : continuity ? 'Check story continuity' : controlPractice ? 'Debrief the return to play' : suggestCrew ? 'Recommend a crew' : impressions ? 'Plan a fair retest' : comparison?.recheckMissionId ? 'Discuss the unchanged version' : comparison ? 'Plan another revision' : observation ? 'Review the creator’s observations' :
           firstReport ? 'Check the audience report' : repeat ? 'What did the check miss?' :
           cueEdit ? 'Compare sound timing' : viewer ? 'Review a first screening' : moment ? 'Review a film moment' : returnComparisonId ? 'Review the return to play' :
             transition ? 'Plan the return to play' : ideaMeeting && !delegate ? 'Explore the idea with the leads' :

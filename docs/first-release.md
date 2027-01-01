@@ -5605,6 +5605,10 @@ The next specialist is asked to propose one change, name the tradeoff, explain h
 
 #### Check advice
 
+**Try it here** lets you rehearse a single recommendation from a shared Canvas reply. Pick its line in **Check advice**. Compare it with the current preview, which can differ from the version the team discussed. In a game you can return to play without restarting. In a film, pause on a beat and **Hold this moment**. Compare the second before and after it muted and with the player's sound settings. A separate chat time mark stays put.
+
+Write what you expected and what happened, even if the answer is unclear. Notes stay in this tab. **Prepare reply** moves your observations into the composer with the quoted line and addresses its author. You can change the reader and the question. Only sending uses your usual mission or Scoped YOLO settings. The next reader receives the attributed excerpt and your final question, without the rest of the thread or preview. Studio checks the source again before a run. This is a creator report. It neither changes the build nor verifies a result. GameBrain also checks ordinary specialist advice for common claims of work a text-only agent could not have performed. This language check can miss a claim. Check the evidence directly.
+
 Use **Check advice** on a specialist's shared Canvas answer. Select the numbered passage containing the recommendation and the one describing its test. The first two passages are preselected. You can choose the same passage for both if needed. The reviewer gets up to the first 1,600 characters of the reply, the original question and that answer's saved version evidence. Keep your current preview and unsent message open.
 
 Edit the question and choose **Draft check** for approval or **Check · Scoped YOLO** to queue under that mode. A check uses one Plan task. GameBrain copies the selected passages from the saved answer. The Independent Evidence Reviewer explains what the test requires and where it agrees or conflicts with the advice, or flags uncertainty. Its proposed pass condition is an opinion. A review never records a player test or approves a release.

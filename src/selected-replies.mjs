@@ -5,18 +5,22 @@ import {specialistConsultant} from './specialist-roster.mjs';
 import {specialistMessageLimit} from './specialist-conversations.mjs';
 import {StudioError} from './studio-fields.mjs';
 
-const stale=()=>new StudioError('Choose one line each from two or three different replies to the same Canvas question. Reopen the replies if they changed.',409);
+const stale=()=>new StudioError('To try one suggestion, pick a current recommendation. To combine replies, pick a line each from two or three different replies to the same Canvas question. Reopen any changed replies.',409);
 const stamp=row=>createHash('sha256').update(JSON.stringify([
   row.mission_id,row.id,row.author,row.reply_role,row.reply_goal,row.body
 ])).digest('hex');
+
+export function trialKey(row){
+  if(row.kind==='handoff'&&row.canvas_question_mission&&row.reply_role&&row.reply_goal&&
+    !row.message_id&&!row.lead_proposal&&!row.suggested_crew&&row.body?.trim())return stamp(row);
+}
 
 // Only use shared answers already on this page. Place a single invitation
 // next to the most recent response to each question, even if replies interleave.
 export function replyOffers(recent){
   const groups=new Map(),offers=new Map();
   for(const row of recent){
-    if(row.kind!=='handoff'||!row.canvas_question_mission||!row.reply_role||!row.reply_goal||
-        row.message_id||row.lead_proposal||row.suggested_crew||!row.body?.trim())continue;
+    if(!trialKey(row))continue;
     const question=row.catch_root??row.mission_id;
     if(!groups.has(question))groups.set(question,[]);
     groups.get(question).push(row);
@@ -33,7 +37,11 @@ export function replyOffers(recent){
 export function selectionKeys(value){
   let keys;
   try{ keys=JSON.parse(value); }catch{ throw stale(); }
-  if(!Array.isArray(keys)||keys.length<2||keys.length>3||keys.some(item=>
+  // A single rehearsal is explicit. A damaged or incomplete combination
+  // must never silently change the scope to one selected suggestion.
+  const trial=keys&&typeof keys==='object'&&Object.keys(keys).length===1&&Object.hasOwn(keys,'trial');
+  const lines=trial?[keys.trial]:keys;
+  if(!Array.isArray(lines)||(!trial&&lines.length<2)||lines.length>3||lines.some(item=>
     !Array.isArray(item)||item.length!==3||typeof item[0]!=='string'||item[0].length>64||
     !Number.isSafeInteger(item[1])||item[1]<0||typeof item[2]!=='string'||!/^[a-f0-9]{64}$/u.test(item[2])))throw stale();
   return keys;
@@ -55,11 +63,12 @@ export function selectedReplies(db,projectId,keys){
       AND NOT EXISTS (SELECT 1 FROM specialist_message s WHERE s.mission_id=m.id)`);
   const roles=new Set();
   let missionId;
-  const quotes=keys.map(([postId,index,digest])=>{
+  const trial=Object.hasOwn(keys,'trial');
+  const quotes=(trial?[keys.trial]:keys).map(([postId,index,digest])=>{
     const row=query.get(projectId,postId,specialistConsultant.id);
     if(!row?.reply_role||!row.body||stamp(row)!==digest||roles.has(row.reply_role)||
        (missionId&&missionId!==(row.catch_root??row.mission_id)))throw stale();
-    const line=advicePassages(row.body)[index];
+    const line=advicePassages(trial?row.body.slice(0,specialistMessageLimit):row.body)[index];
     if(!line)throw stale();
     missionId=row.catch_root??row.mission_id;
     roles.add(row.reply_role);
@@ -67,7 +76,7 @@ export function selectedReplies(db,projectId,keys){
   });
   const body=quotes.map(({author,line})=>author+' · '+line).join('\n\n');
   if(body.length>specialistMessageLimit)throw new StudioError('Choose shorter lines so they fit together in one question.');
-  return {kind:'direct',author:'Selected replies',body,selection:{missionId,quotes,keys}};
+  return {kind:'direct',author:trial?'Selected suggestion':'Selected replies',body,selection:{missionId,quotes,keys,...(trial&&{trial:true})}};
 }
 
 export function verifySelectedReplies(db,projectId,input,current){

@@ -4331,6 +4331,13 @@ test('Check advice keeps the original handoff and version, holds approval and pr
     assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true);
     const edit = 'Is counting flashes consistent with this recommendation?';
     await question.fill(edit);
+    await dialog.getByText('Try it here').tap();
+    await phone.locator('[data-try-game]').tap();
+    assert.equal(await player.locator('output').textContent(), '1');
+    assert.equal(await phone.locator('#lc-text').inputValue(), draft);
+    await phone.locator('[data-end-trial]').tap();
+    await button.tap();
+    assert.equal(await question.inputValue(), edit);
     const scopeId = store.missions.saveScope(project, { ...scope, mode: 'mission' });
     await dialog.getByText('Check · Scoped YOLO').tap();
     await dialog.getByText(/Reopen the Canvas question/u).waitFor();
@@ -4372,6 +4379,59 @@ test('Check advice keeps the original handoff and version, holds approval and pr
     assert.equal(await phone.locator('.lc').getAttribute('data-revision'), second);
     assert.equal(await player.locator('output').textContent(), '1');
   } finally { await worker.stop(); await runner.stop(); }
+});
+
+test('try a suggestion on video replays the current beat both ways without using the chat mark',
+  {skip:!chrome||!ffmpeg},async t=>{
+  const {project,store,request,path,page,origin,root,reviewMedia,runner}=await fixture(t,studio=>
+    createProductionRunner({openBot:{async listAgents(){return [];}},
+      localText:createLocalTextRunner({jobs:studio.ollamaJobs,backend:{
+        provider:'ollama',model:'rehearsal:fixture',async installedDigest(){return 'e'.repeat(64);},
+        async complete(){return {complete:true,message:{role:'assistant',content:'Show the exit light. Compare in silence.'}};}
+      }})}));
+  const worker=createMissionWorker({missions:store.missions,runner,interval:0});
+  try {
+    await promisify(execFile)(ffmpeg,['-hide_banner','-loglevel','error','-f','lavfi','-i',
+      'testsrc2=size=320x180:rate=24:duration=5','-an','-c:v','libx264','-pix_fmt','yuv420p',join(root,'beat.mp4')]);
+    const revisionId=await reviewMedia.attach('beat.mp4',m=>store.addRevision(project,{...version,destination:'watch'},null,m));
+    const scopeId=store.missions.saveScope(project,{workspace:root,mode:'yolo',agentIds:[specialistConsultant.id],actions:['plan']});
+    await request(path,{scopeId,id:randomUUID(),askTeam:'yes',brief:'How should the exit read?',
+      'role-editor':'yes',revisionId,source:'preview'});
+    for(let i=0;i<4&&await worker.tick();i++)await runner.stop();
+    const phone=await page(375);
+    await phone.goto(origin+path);
+    const video=phone.locator('video'),panel=phone.locator('.lc-try');
+    const seek=async time=>{
+      await video.evaluate((v,time)=>{v.pause();v.currentTime=time;},time);
+      await phone.waitForFunction(()=>!document.querySelector('video').seeking);
+    };
+    await phone.waitForFunction(()=>document.querySelector('video')?.readyState>0);
+    await seek(.5);
+    await phone.locator('[data-mark]').tap();
+    await seek(2.5);
+    await phone.locator('[data-check-advice]').tap();
+    await phone.locator('[data-try-advice]').tap();
+    assert.equal(await panel.locator('output').textContent(),'2.500 s');
+    await seek(3);
+    await panel.locator('[data-hold]').tap();
+    await panel.getByText('Replay muted').tap();
+    await phone.waitForFunction(()=>{const v=document.querySelector('video');return v.muted&&!v.paused&&v.currentTime>=2;});
+    await phone.waitForFunction(()=>{const v=document.querySelector('video');return v.paused&&!v.muted&&v.currentTime>=4&&v.currentTime<4.8;});
+    await panel.getByText('Replay with sound').tap();
+    await phone.waitForFunction(()=>{const v=document.querySelector('video');return !v.muted&&!v.paused&&v.currentTime>=2;});
+    await panel.locator('[name=observed]').fill('I lost the exit.');
+    await panel.getByText('Prepare reply').tap();
+    assert.match(await panel.locator('[role=status]').innerText(),/marked time/);
+    assert.equal(await panel.locator('output').textContent(),'3.000 s');
+    assert.equal(await phone.locator('[data-compose] [name=positionMs]').inputValue(),'500');
+    await phone.locator('[data-mark]').tap();
+    await panel.getByText('Replay muted').tap();
+    await panel.getByText('Prepare reply').tap();
+    await phone.waitForFunction(()=>{const v=document.querySelector('video');return v.paused&&!v.muted;});
+    assert.match(await phone.locator('#lc-text').inputValue(),/lost the exit/);
+    assert.equal(store.missions.list(project).length,1);
+    assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth),375);
+  } finally {await worker.stop();await runner.stop();}
 });
 
 test('time notes reopen the exact preview frame or captured gameplay clip, including at zero',

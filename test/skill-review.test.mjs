@@ -11,7 +11,7 @@ import { provisionalTransfer } from '../src/skill-handoff.mjs';
 import { choiceReview } from '../src/skill-choices.mjs';
 import { draftReview } from '../src/skill-drafts.mjs';
 import { releaseGuard } from '../src/skill-release.mjs';
-import { contributionReview } from '../src/skill-contributions.mjs';
+import { canvasAdviceReview, contributionReview } from '../src/skill-contributions.mjs';
 import { sourceReview } from '../src/skill-sources.mjs';
 import { findSpecialist, specialistConsultant } from '../src/specialist-roster.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -702,6 +702,18 @@ test('a depleted resource has a gameplay rule and a distinct opportunity to lear
   assert.equal(learn.read('{"start":"recovery"}'),undefined);
   for(const unrelated of ['There is a second resource for stamina.', 'It never refills.', 'This is a finite supply.', 'We need server validation.', 'Do not change the inputs.'])
     assert.equal(contributionReview(findSpecialist('gameplay-designer'),q+' '+unrelated)?.format,undefined,unrelated);
+});
+
+test('shared text advice distinguishes proposed checks and quoted lines from unsupported results',()=>{
+  const role=findSpecialist('test-engineer');
+  const guard=canvasAdviceReview(role,'Can the player reach the waterfall?');
+  for(const line of ['I tested it on the workstation.','We’ve verified it.','Tested with the latest build.'])
+    assert.match(guard.check(line),/proposal/);
+  for(const line of ['If I ran this twice, I would compare the paths.','I ran through the tunnel.',
+    'You said I tested it.','Use the line “I tested it on the workstation.”'])
+    assert.equal(guard.check(line),undefined);
+  assert.equal(canvasAdviceReview(role,'Write a monologue for a weary QA lead.'),undefined);
+  assert.equal(canvasAdviceReview(findSpecialist('screenwriter'),'Rewrite this dialogue.'),undefined);
 });
 
 test('role requests preserve drafts, evidence, custom forms and earlier checks',()=>{

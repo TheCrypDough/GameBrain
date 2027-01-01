@@ -2066,7 +2066,7 @@ function discussionContext(base, post) {
   if (post.reply_goal) return `<p class="muted">Re · ${e(post.reply_goal.slice(0, 90))}${post.reply_goal.length > 90 ? '…' : ''}</p>`;
   if (!post.question_source) return '';
   const { selection, author, missionId, postId, canvasReference, repeatFindingId, checkMissionId, comparisonId, recheckMissionId, revisionReview } = JSON.parse(post.question_source);
-  if (selection) return `<details class="lc-excerpts"><summary>Selected from ${selection.quotes.length} replies</summary>
+  if (selection) return `<details class="lc-excerpts"><summary>${selection.trial?'Selected suggestion':'Selected from '+selection.quotes.length+' replies'}</summary>
     ${chosenReplies(base,selection)}</details>`;
   if (revisionReview?.resultId) return `<a class="lc-reference" href="${base}/canvas?try=${e(revisionReview.testId)}&amp;result=${e(revisionReview.resultId)}" target="_blank" rel="noopener">${e(canvasReference.label)} · Saved test result ↗</a>`;
   if (checkMissionId) return `<a class="lc-reference" href="${base}/canvas?check=${e(checkMissionId)}">${e(canvasReference.label)} · Creator observation</a>`;

@@ -1640,7 +1640,8 @@ test('a missing Canvas voice changes clients only on a reviewed retry and compar
   const id=original.split('/').at(-1);
   const end=original+'/catch-up';
   assert.equal(missions.catchUp.view(one,id),undefined);
-  state.reply=' ';
+  const unsupported='I tested it on the workstation. The result is excellent.';
+  state.reply=unsupported;
   await tick();
   state.reply='Rustle the leaves at the edge of the bridge.';
   await tick();
@@ -1681,7 +1682,7 @@ test('a missing Canvas voice changes clients only on a reviewed retry and compar
   assert.ok(questions[3].packet.includes(answer)&&questions[3].packet.includes(kept));
   assert.ok(questions[2].packet.includes(design.fantasy));
   assert.deepEqual(input.leadReview.gameDesign,JSON.parse(missions.details(one,id).tasks.at(-1).input).leadReview.gameDesign);
-  assert.ok(questions.every(q=>!q.packet.includes('underground waterfall')));
+  assert.ok(questions.every(q=>!q.packet.includes('underground waterfall')&&!q.packet.includes(unsupported)));
   assert.ok(questions.every(q=>!q.packet.includes('No complete text reply')));
   assert.ok((await (await send(next)).text()).includes('All 2 answers together'));
 });

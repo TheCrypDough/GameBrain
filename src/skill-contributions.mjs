@@ -54,6 +54,21 @@ function claimsExecution(answer) {
   });
 }
 
+// The shared thread can contain sample lines, including dialogue and quotes
+// from the owner. Check a consultant's own account of completed work.
+export function canvasAdviceReview(role,question){
+  if(['screenwriter','dialogue-specialist','game-writer'].includes(role.id)||
+    /\b(?:in character|first[- ]person (?:narration|dialogue|story)|write (?:a |the )?(?:scene|monologue|line|speech))\b/iu.test(question))return;
+  return {
+    guidance:'You have only the text supplied here. Suggest a check the creator can do. Never claim you performed work, saw a playback, or ran a test.',
+    check(answer){
+      const advice=answer.replace(/“[^”\n]*”|"[^"\n]*"|‘[^’\n]*’/gu,'')
+        .replace(/\b(?:I|we) ran (?:across|toward|through|out of|along|into|past)\b/giu,'');
+      if(claimsExecution(advice))return 'Replace claims of work or measurements with a proposal and a check the creator could try.';
+    }
+  };
+}
+
 export const visibleCueChecks = Object.freeze({
   wording: 'pause as the message appears and compare every character, including punctuation.',
   timing: 'step through the change and note the first frame where the full message is visible.',

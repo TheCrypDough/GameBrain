@@ -1,5 +1,6 @@
 import { roleSearch } from './crew-search.mjs';
 import { teamModels } from './crew-destinations.mjs';
+import { suggestionTrial } from './reply-trial-browser.mjs';
 import { combineReplies } from './selected-replies-browser.mjs';
 
 const root = document.querySelector('.lc');
@@ -391,23 +392,25 @@ function teamComposer(picker) {
   const saved = find('[data-saved-check]');
   const resume = find('[data-resume-check]');
   const picked = find('[data-picked-lines]');
-  const showCombination = combineReplies(root, {
+  const excerpts = {
     limit: Number(picker.dataset.length),
     prepare(mix, id, question, close) {
       if (text.value || text.disabled || text.readOnly || !targets.hidden || compose.getAttribute('aria-busy') === 'true')
         return 'Finish or clear the current question and recipients first. Nothing changed.';
-      if (compose.elements.positionMs?.value) return 'Clear the marked time before combining earlier replies.';
+      if (compose.elements.positionMs?.value) return 'Clear the marked time before using a selected line.';
       const member = members.find(input => input.dataset.member === id);
       if (!member || previous && !previous.chat) return 'Check team permissions and reopen Canvas.';
       if (question.length > Math.min(Number(picker.dataset.length),originalLength)) return 'Shorten your direction on Canvas.';
       close();
-      commit([member], false, {mix, author: 'selected replies'});
+      commit([member], false, {mix, author: mix.trial ? 'one suggestion' : 'selected replies'});
       text.value = question;
       text.dispatchEvent(new Event('input', {bubbles:true}));
-      notice(result, 'Review the lines and edit your question. Change team lets you pick other readers.');
+      notice(result, mix.trial ? 'Check the quoted line and edit your notes before sending. Change team lets you pick other readers.' :
+        'Review the lines and edit your question. Change team lets you pick other readers.');
       text.focus();
     }
-  });
+  };
+  const showCombination = combineReplies(root, excerpts);
 
   const arrange = picker.querySelector('[data-arrange]');
   const order = picker.querySelector('.lc-order');
@@ -542,10 +545,10 @@ function teamComposer(picker) {
     if (mark) mark.hidden = Boolean(reply?.mix);
     const caption = compose.querySelector('[for="lc-text"]');
     caption.dataset.base ??= caption.textContent;
-    caption.textContent = reply?.mix ? 'Direction for the selected replies' : caption.dataset.base;
+    caption.textContent = reply?.mix?.trial ? 'Your observations and next question' : reply?.mix ? 'Direction for the selected replies' : caption.dataset.base;
     picked.hidden = !reply?.mix;
     if (!reply?.mix) picked.open = false;
-    picked.querySelector('summary').textContent = reply?.mix ? 'Review ' + reply.mix.quotes.length + ' selected lines' : '';
+    picked.querySelector('summary').textContent = reply?.mix?.trial ? 'Review the selected line' : reply?.mix ? 'Review ' + reply.mix.quotes.length + ' selected lines' : '';
     picked.querySelector('p').textContent = reply?.mix?.quotes.map(({author,line})=>author+' · '+line).join('\n\n') ?? '';
     targets.hidden = !active;
     models.render([...(handoff ? [handoff.id] : []), ...roles.map(input => input.dataset.member),
@@ -731,6 +734,7 @@ function teamComposer(picker) {
     text.focus();
   });
   return {
+    prepareTrial: excerpts.prepare,
     clear() { commit([]); },
     forReview(people,coordinator) {
       if(selected.length||reply||plan) return false;
@@ -868,9 +872,12 @@ if(reviewDraft){
     prepare(separate);
   }
 }
+let replayTrial;
 const advice = find('.lc-advice');
 const review = find('[data-review-advice]');
 if (advice) {
+  const offerTrial = suggestionTrial(root, {prepare:team.prepareTrial, video, player, notice,
+    replay:(...args)=>replayTrial(...args)});
   // Snapshot the original shared handoff and permission mode at open. The
   // player, its mark and the owner's unsent message have their own state.
   posts.addEventListener('click', event => {
@@ -893,6 +900,7 @@ if (advice) {
       }
       review.elements.testChoice.selectedIndex = Math.min(1, passages.length - 1);
     }
+    offerTrial?.(button, row.querySelector('strong').textContent);
     review.action = button.dataset.checkAdvice;
     review.elements.scopeId.value = button.dataset.scope;
     find('[data-review-send]').textContent = button.dataset.mode === 'yolo' ? 'Check · Scoped YOLO' : 'Draft check';
@@ -1160,7 +1168,7 @@ if (video) {
   }
   // Only undo a mute this exercise applied. An already silent player stays
   // silent and any volume or mute changes the creator makes take precedence.
-  let temporaryMute = false;
+  let temporaryMute = false, stopAt;
   let playback = 0;
   const picture = find('[data-restore-picture]');
   function restorePicture() {
@@ -1171,6 +1179,7 @@ if (video) {
   }
   picture?.addEventListener('click', restorePicture);
   function restoreMix() {
+    stopAt = undefined;
     restorePicture();
     if (temporaryMute) video.muted = false;
     temporaryMute = false;
@@ -1179,7 +1188,10 @@ if (video) {
   video.addEventListener('pause', () => { if (video.paused) restoreMix(); });
   video.addEventListener('ended', restoreMix);
   video.addEventListener('error', restoreMix);
-  async function replayVideo(time, mode, status) {
+  video.addEventListener('timeupdate', () => {
+    if (stopAt !== undefined && !video.seeking && video.currentTime >= stopAt) video.pause();
+  });
+  async function replayVideo(time, mode, status, end) {
     const attempt = ++playback;
     restoreMix();
     if ((mode === 'mix' || mode === 'listen') && (video.muted || !video.volume)) {
@@ -1187,6 +1199,7 @@ if (video) {
     }
     try {
       video.currentTime = time;
+      stopAt = end;
       if (mode === 'listen' && picture) picture.hidden = false;
       if (mode === 'muted' && !video.muted) {
         temporaryMute = true;
@@ -1203,6 +1216,7 @@ if (video) {
       notice(status, 'Press play on the video to continue.');
     }
   }
+  replayTrial = replayVideo;
   for (const button of root.querySelectorAll('[data-render-cue]')) {
     button.addEventListener('click', () => {
       const time = Number(button.dataset.renderCue) / 1000;
@@ -1266,7 +1280,7 @@ if (player) {
     .catch(() => notice(feedback, 'Full screen is unavailable in this browser.')));
 }
 window.addEventListener('beforeunload', event => {
-  const draft = [...root.querySelectorAll('.lc-recheck textarea')]
+  const draft = [...root.querySelectorAll('.lc-recheck textarea, .lc-try textarea')]
     .some(text => !text.readOnly && text.value !== text.defaultValue);
   if (draft || compose.elements.brief.value || capture && (capture.elements.title.value || capture.elements.observed.value ||
       capture.elements.expected.value || capture.elements.image.files.length)) {
