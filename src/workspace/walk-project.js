@@ -35,10 +35,44 @@ function walkProject(catalog,base,tools,people,media){
       !a.closest('[hidden],[inert]')&&!a.hasAttribute('download')):[];
     if(matches.length!==1)return;
     const link=new URL(matches[0].href);
+    if(step.route==='content/takes'&&link.pathname.startsWith(base+'/content/takes/')&&link.searchParams.get('reference'))return link.href;
+    if(step.route==='content/matches'&&link.pathname.startsWith(base+'/content/matches/'))return link.href;
+    if(step.route==='content/storyboards'&&link.pathname.startsWith(base+'/content/storyboards/'))return link.href;
     if(step.route==='titles'&&link.pathname===base+'/titles'&&link.searchParams.get('level'))return link.href;
     if(step.route==='canvas'&&link.pathname===base+'/canvas'&&link.searchParams.get('revision'))return link.href;
     if(step.route==='film-stage'&&link.pathname.endsWith('/inside'))return link.href;
     if(step.route==='content'&&link.pathname.startsWith(base+'/content/cuts/'))return link.href;
+  }
+  // Ask which placement the creator means, even when two shots have
+  // the same title. Keep the choice on this page, outside tab storage.
+  function chooseShot(actions){
+    const links=[...main.querySelectorAll('a[data-shot-set]')].filter(a=>
+      a.origin===location.origin&&a.pathname===base+'/content/references'&&
+      !a.closest('[hidden],[inert]')&&!a.hasAttribute('download'));
+    if(!links.length)return false;
+    const label=node('label','Storyboard shot');
+    const select=node('select');
+    const placeholder=node('option','Choose a shot…');
+    placeholder.value='';
+    select.append(placeholder);
+    const open=node('a','Open Shot references →');
+    for(const [i,a] of links.entries()){
+      const title=a.closest('li')?.querySelector('h3')?.textContent;
+      const option=node('option','Shot '+(i+1)+(title?' · '+title:''));
+      option.value=String(i);
+      option.selected=links.length===1||a.closest('li')?.matches(':target');
+      select.append(option);
+    }
+    select.onchange=()=>{
+      const chosen=links[select.value];
+      if(chosen)open.href=chosen.href;
+      else open.removeAttribute('href');
+      open.hidden=!chosen;
+    };
+    select.onchange();
+    label.append(select);
+    actions.append(label,open);
+    return true;
   }
   const preferred={film:'film',game:'game',content:'launch'}[media];
   const order=path=>(path.steps.some(here)?2:0)+(path.id===preferred?1:0);
@@ -122,9 +156,11 @@ function walkProject(catalog,base,tools,people,media){
     const waiting=new Set([...pending].map(el=>el.closest('[inert]')).filter(Boolean));
     for(const blocker of waiting)ready.observe(blocker,{attributes:true,attributeFilter:['inert']});
     const exact=destination(step);
-    const go=exact||(!present&&!onStage&&!waiting.size?tool(step).href:null);
+    const picking=step.pickShot&&!present&&chooseShot(actions);
+    const source=step.pickShot?tools.get('/content/storyboards'):tool(step);
+    const go=exact||(!picking&&!present&&!onStage&&!waiting.size&&(!step.pickShot||location.pathname!==source.href)?source.href:null);
     if(go){
-      const link=node('a','Open '+(exact&&step.on?'playable scene':tool(step).name)+' →');
+      const link=node('a','Open '+(exact&&step.on?'playable scene':source.name)+' →');
       link.href=go;
       actions.append(link);
     }

@@ -186,7 +186,7 @@ test('walk through a game on a phone and take the exact saved level into its ope
     const open=async()=>{await ui.locator('.gb-coach').tap();await walk.locator('summary').waitFor();};
     const close=()=>guide.locator('[data-close]').tap();
     const next=()=>walk.locator('.gb-walk-nav button').last().tap();
-    assert.equal(await walk.locator('[data-walk]').count(),7);
+    assert.equal(await walk.locator('[data-walk]').count(),8);
     await walk.locator('[data-walk=game]').tap();
     assert.equal(await walk.locator('a').getAttribute('href'),root+'/levels');
     await walk.locator('a').tap();
