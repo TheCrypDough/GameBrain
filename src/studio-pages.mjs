@@ -6343,13 +6343,14 @@ export function terrainPage(project, ready, cameras, tiles, selected, source, re
           <label>Elevation GeoTIFF<input type="file" name="elevation" accept=".tif,.tiff" required></label>
           <p class="muted">Use a georeferenced elevation raster in metres, up to 64 MiB.</p>`}
         <label>Earth Studio camera<select name="cameraVersion">
-          <option value="">Use coordinates below</option>${options(cameraOptions, selected)}
+          <option value="">Use coordinates below</option>${cameras.map(camera=>
+            `<option value="${e(camera.id)}" data-tracking="${assetPath(camera.source_asset)}/versions/${e(encodeURIComponent(camera.source_version))}/download"${camera.id===selected?' selected':''}>${e(camera.title)}</option>`).join('')}
           ${cameraUnavailable ? `<option selected value="${e(selected)}">Saved camera unavailable</option>` : ''}</select></label>
         ${cameraUnavailable ? '<p class="error">Pin the camera scene and its tracking JSON to use this camera.</p>' : ''}
         <div class="row"><label>Origin latitude<input type="number" name="latitude" step="any" min="-89.99" max="89.99" value="${decimal(coordinates?.latitude)}"></label>
           <label>Origin longitude<input type="number" name="longitude" step="any" min="-180" max="180" value="${decimal(coordinates?.longitude)}"></label></div>
         <p class="muted">${generated ? 'Use a camera or coordinates to place the landscape. Leave both blank for a fictional landscape at 0°, 0°.'
-          : 'Leave latitude and longitude blank to use the selected camera’s first-frame ground position.'}</p>
+          : 'Leave latitude and longitude blank to use the selected camera’s ground origin.'}</p>
         <div class="row"><label>West edge (m)<input name="west" type="number" step="any" value="${decimal(grid?.westMeters, -500)}" required></label>
           <label>South edge (m)<input name="south" type="number" step="any" value="${decimal(grid?.southMeters, -500)}" required></label></div>
         <div class="row"><label>Tile width (m)<input name="span" type="number" min="16" max="20000" step="any" value="${decimal(span, 1000)}" required></label>
@@ -6357,6 +6358,27 @@ export function terrainPage(project, ready, cameras, tiles, selected, source, re
         <div class="row"><label>Tile columns<select name="tileColumns">${options(terrainRegionSizes, '1')}</select></label>
           <label>Tile rows<select name="tileRows">${options(terrainRegionSizes, '1')}</select></label></div>
         <p class="muted">A region extends east and north from the west and south edges. One column and one row build a single tile.</p>
+        ${cameras.length?`<details class="flight-placement" data-flight-plan hidden>
+          <summary>Place terrain under the shot</summary>
+          <p>Check the area beneath the camera. The map uses your pinned tracking file. It does not request elevation or show what the lens can see.</p>
+          <div data-flight-controls hidden>
+            <p data-flight-origin></p>
+            <label data-flight-markers>Focus<select data-flight-point></select></label>
+            <canvas width="640" height="390" role="img" aria-label="Terrain grid with the flight in teal and selected landmark in gold, north up" data-flight-map></canvas>
+            <label><span data-flight-clock></span><input data-flight-frame type="range" min="1" max="1" aria-label="Camera frame"></label>
+            <p data-flight-where></p><p data-flight-check></p>
+            <p data-flight-report></p>
+            <div class="row">
+              <button class="quiet" type="button" data-flight-center>Center on frame</button>
+              <button class="quiet" type="button" data-flight-fit>Fit whole flight</button>
+              <button class="quiet" type="button" data-flight-undo hidden>Undo placement</button>
+            </div>
+            <p>Center keeps tile width. Fit adjusts it for the whole flight and your focus. Review the west and south edges above.</p>
+            <p class="error" data-flight-conflict hidden>Clear the manual latitude and longitude before using the camera origin.</p>
+          </div>
+          <p role="status" data-flight-note></p>
+        </details>
+        <script type="module" src="/terrain-framing.mjs"></script>`:''}
         ${generated ? `<div class="row"><label>Landform<select name="landform">${options(terrainLandforms, generator?.landform ?? 'coast')}</select></label>
           <label>Terrain seed<input name="seed" type="number" value="${e(generator?.seed ?? 31415)}" min="0" max="4294967295" step="1" required></label></div>
         <div class="row"><label>Landform scale (m)<input name="scale" type="number" value="${decimal(generator?.scaleMeters, 570)}" min="32" max="40000" step="any" required></label>

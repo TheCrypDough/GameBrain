@@ -1063,7 +1063,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
           return { assetId: previous.asset_id, versionId: previous.id };
         }
         const saved = saveVersion(null, { ...fields, label: 'Blender camera' }, scene);
-        const tracking = saveVersion(null, { ...input, title: input.title + ' tracking', label: 'Global tracking JSON',
+        const tracking = saveVersion(null, { ...input, title: input.title + ' tracking', label: 'Earth Studio tracking JSON',
           tool: 'Google Earth Studio' }, source);
         pinVersion(projectId, saved.versionId);
         pinVersion(projectId, tracking.versionId);

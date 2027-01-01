@@ -3808,7 +3808,18 @@ On a clear saved [Location scout](#location-scout), choose **Sound on** and play
 
 ### Earth-aligned geographic terrain
 
-Content Studio builds a terrain tile from an independent single-band elevation GeoTIFF in metres. Use an authored Earth Studio camera's first-frame ground position as the project origin, or choose latitude and longitude manually. Rasterio samples an elevated surface into the same spherical east/north/up frame as the camera. The selected vertical correction is added to source values before projection. It is recorded with the source datum so a project can reproduce the alignment. Inputs support up to 64 MiB and 25 million samples per GeoTIFF, and a tile can span 16 metres to 20 km. Choose a window with valid elevation coverage. [Rasterio georeferencing](https://rasterio.readthedocs.io/en/stable/topics/georeferencing.html) · [USGS datum reference](https://www.usgs.gov/faqs/what-projection-horizontal-datum-vertical-datum-and-resolution-a-usgs-digital-elevation-model)
+Content Studio builds a terrain tile from an independent single-band elevation GeoTIFF in metres. Use the ground origin from a pinned Earth Studio camera (below the first Global camera position or the Local origin marker), or choose latitude and longitude manually. Rasterio samples an elevated surface into the same spherical east/north/up frame as the camera. The selected vertical correction is added to source values before projection. It is recorded with the source datum so a project can reproduce the alignment. Inputs support up to 64 MiB and 25 million samples per GeoTIFF, and a tile can span 16 metres to 20 km. Choose a window with valid elevation coverage. [Rasterio georeferencing](https://rasterio.readthedocs.io/en/stable/topics/georeferencing.html) · [USGS datum reference](https://www.usgs.gov/faqs/what-projection-horizontal-datum-vertical-datum-and-resolution-a-usgs-digital-elevation-model)
+
+#### Place terrain under the shot
+
+From a pinned camera choose **Build terrain for this camera**. In **Geographic terrain**, select the source, tile width, columns and rows. Open **Place terrain under the shot** to read the exact pinned tracking file from this Studio. The grid shows the area under the flight. It does not predict visible terrain at the horizon, blocked sight lines or elevation coverage.
+
+- Drag **Camera frame** to follow the teal track. Select a named landmark to see it in gold.
+- **Center** moves the west and south edges around the focus and keeps the tile size. Near the 50 km limit the focus can sit off center.
+- **Fit** includes all rendered camera positions and the selected landmark, adjusting width with up to 10% padding. An extra end key never enlarges a region. If the flight is too wide, choose more rows or columns, change the origin or frame a smaller part.
+- Review the covered positions, landmarks and bounds. **Undo placement** restores the last edges and width. Editing the grid by hand starts a new placement. Choose a camera or enter coordinates. Keep manual coordinates empty when using a camera.
+
+The map leaves the origin and tile count unchanged. Only submitting an elevation download contacts that provider. Imported and generated terrain also use this placement. The selected camera and source must still be pinned at build time.
 
 Library retains the editable Blender mesh and the original animated camera when selected, with separate elevation and camera rights. The downloadable kit contains the exact GeoTIFF, a terrain-only GLB and a 16-bit grayscale heightmap, plus `terrain.json` for geospatial placement and provenance. Blender coordinates are east, north, up. GLB coordinates are east, up, south. Heightmap rows run north to south in the recorded square metre grid. Decode a point as `minimumMeters + pixelValue × metersPerCode`. Use the same origin, spacing and heightmap range on adjacent tiles and place their matching edges at the same local coordinate.
 
