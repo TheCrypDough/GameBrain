@@ -23,6 +23,7 @@ import {pitchExercise} from './production/audience-choices.mjs';
 import {improvementExercise} from './production/exercise.mjs';
 import {actingExercise} from './figure/stage-acting-exercise.mjs';
 import {frameExercise} from './bloodshot/framing-review.mjs';
+import {takeExercise} from './register/takes-exercise.mjs';
 import {detailExercise} from './bloodshot/detail-review.mjs';
 import {recutExercise} from './assembly/recut-exercise.mjs';
 import {joinExercise} from './joins/exercise.mjs';
@@ -398,6 +399,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
           ?? improvementExercise(input.improvement?.duty,canvasSource.body,input.improvement?.playback)
           ?? actingExercise(role.id,input.actingTrial)
           ?? finishExercise(role.id,input.finishTrial)
+          ?? takeExercise(role.id,input.takeReview)
           ?? frameExercise(role.id,input.framingTrial)
           ?? detailExercise(role.id,input.playableDetail)
           ?? recutExercise(role.id,input.orderChoices)
@@ -1028,6 +1030,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         ...(part?.kind==='improve'&&{improvement:part.improvement}),
         ...(part?.kind==='acting'&&{actingTrial:part.direction}),
         ...(part?.kind==='finish'&&{finishTrial:part.differences}),
+        ...(part?.kind==='slate'&&{takeReview:part.take}),
         ...(part?.kind==='framing'&&part.framing&&{framingTrial:part.framing}),
         ...(part?.kind==='detail'&&part.playable&&{playableDetail:part.playable}),
         ...(part?.kind==='recut'&&{orderChoices:part.choices}),

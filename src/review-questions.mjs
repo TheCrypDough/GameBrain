@@ -20,6 +20,7 @@ export function reviewPart(draft,goal,roleId){
     return {kind:'script',shared:facts,ask:asks[roleId],...(text&&{scriptText:text}),
       ...(parts.screenplay.alternative&&{scriptAlternative:true,spoken:parts.screenplay.spoken})};
   }
+  if(parts.take&&draft.subject?.startsWith('slate.'))return {kind:'slate',shared,ask:asks[roleId],take:parts.take};
   if(parts.challenge&&/^(?:connection|opinion)\./u.test(draft.subject))return {kind:'connection',shared,ask:asks[roleId],challenge:parts.challenge};
   if(draft.subject?.startsWith('variant.'))return {kind:'variant',shared,ask:asks[roleId]};
   if(draft.subject?.startsWith('pitch.'))return {kind:'pitch',shared,ask:asks[roleId]};

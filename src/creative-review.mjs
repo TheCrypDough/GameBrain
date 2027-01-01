@@ -8,6 +8,7 @@ import {pitchReference} from './production/audience-review.mjs';
 import {observationReference} from './production/improve.mjs';
 import {coverReview,feedbackReview} from './covers/crew.mjs';
 import { frameReview } from './frame-notes/crew.mjs';
+import {takeReview} from './register/takes-review.mjs';
 import { shotReview } from './shot-review/review.mjs';
 import { auditionReview } from './auditions/review.mjs';
 import {finishReview,finishTrial} from './figure/stage-finish-review.mjs';
@@ -61,6 +62,7 @@ const types={
   covers:coverReview,
   feedback:feedbackReview,
   notes:frameReview,
+  slate:takeReview,
   walk:movieReview,
   angles:angleReview,
   viewpoint:newViewReview,

@@ -50,6 +50,36 @@ async function conversation(t,answers=[]){
   return {studio,p,missions,scopeId,packets,systems,validate,draft,finish};
 }
 
+test('take questions pin a private mark and turn independent advice into different replay checks',async t=>{
+  const answers=['wardrobe','variant','reverse'].map(test=>JSON.stringify({test,reason:'This could hide the gesture.'}));
+  const {studio:s,p,packets,draft,finish}=await conversation(t,answers);
+  const source=randomUUID(),board=randomUUID(),shot=randomUUID();
+  const {assetId}=s.library.save(null,{title:'Unsent take',label:'Night'},{
+    id:source,kind:'video',filename:'private.mp4',size:444,preview:'video/mp4',sha256:'7'.repeat(64)});
+  s.library.pin(p,assetId,source);
+  s.storyboards.create(p,{requestId:board,title:'Private dock',intent:'A rescue.',format:'landscape'});
+  s.storyboards.update(p,board,'add',shot,{expected:'1',title:'One',picture:'Boat in fog.'});
+  const row=await s.takes.log(p,{board,version:2,shot},{request:randomUUID(),stage:'test',reference:'',file:source,
+    delta:'Hold the light.',start:'1',end:'2'},()=>{},()=>{});
+  const fix=s.takes.review(p,row.id,{request:randomUUID(),expected:'0',mark:'0.375',decision:'fix',note:'Private fix.'});
+  const subject='slate.'+fix.review_id;
+  const review=studioWorkReview(s,p,subject);
+  const turn=draft({roleIds:review.crew,reviewDraft:review,studioWork:subject,question:review.question});
+  const tasks=await finish(turn);
+  assert.equal(tasks.length,3);
+  for(const [i,role] of review.crew.entries()){
+    assert.equal(packets[i].missionGoal,review.parts.asks[role]);
+    assert.equal(packets[i].sourcePost.text,review.parts.shared);
+    assert.deepEqual(packets[i].project,{media:'film'});
+    assert.match(tasks[i].answer,/^0\.375 s into the take/u);
+    assert.match(tasks[i].answer,[/cuff/u,/variant/u,/shoulder/u][i]);
+  }
+  const text=JSON.stringify(packets);
+  for(const secret of [row.id,source,fix.review_id,board,'Private fix','Hold the light','Unsent take','Boat in fog','Hidden Beacon'])
+    assert.ok(!text.includes(secret),secret);
+  assert.equal(s.storyboards.get(p,board).version,2);
+});
+
 test('specialists get their own review question and the planner sees the complete exchange through a later proposal',async t=>{
   const {studio,p,missions,scopeId,packets,systems,validate,draft:ask,finish}=await conversation(t);
   const roles=['store-copywriter','concept-artist'];
