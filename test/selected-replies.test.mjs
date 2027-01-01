@@ -20,7 +20,7 @@ const answers=[
 ];
 const direction='What changes if we keep the pause but shorten the glow?';
 
-async function start(t,file){
+async function start(t,file,replies=answers){
   const packets=[];
   let runner;
   const host=await studio(t,db=>{
@@ -31,7 +31,7 @@ async function start(t,file){
         const content=format?.properties?.tradeoff ? JSON.stringify({
           change:'Let the runner pause as the arch lights up.',tradeoff:'The shorter glow might hide the step.',
           compare:'Try the same move after watching and after skipping.',
-          observe:'Count the first steps that reach the arch.'}) : answers[packets.length%3];
+          observe:'Count the first steps that reach the arch.'}) : replies[packets.length%3];
         packets.push(packet);
         return {complete:true,message:{role:'assistant',content}};
       }
@@ -147,12 +147,13 @@ test('Canvas selections stay private and cannot mix questions, projects or scene
   const {p,other,seed,send,missions,packets}=await start(t);
   const first=await seed(),second=await seed();
   const selected=lines=>'?lines='+encodeURIComponent(JSON.stringify(lines));
-  for(const desk of ['short','moment']){
-    const open=(keys,owner=p,extra='')=>send('/studio/projects/'+owner+'/story-lab/'+desk+selected(keys)+extra);
+  for(const desk of ['short','moment','levels']){
+    const open=(keys,owner=p,extra='')=>send('/studio/projects/'+owner+
+      (desk==='levels'?'/levels':'/story-lab/'+desk)+selected(keys)+extra);
     const one=await open({trial:first[0]});
     assert.equal(one.status,200);
     const body=await one.text();
-    assert.match(body,/data-canvas-lines/);
+    assert.match(body,desk==='levels'?/data-lv-advice/:/data-canvas-lines/);
     assert.doesNotMatch(body,/Unchosen|Private first direction|How do we show the exit/);
     assert.equal((await open([first[0],second[1]])).status,409);
     assert.equal((await open([first[0],first[0]])).status,409);
@@ -163,6 +164,91 @@ test('Canvas selections stay private and cannot mix questions, projects or scene
   }
   assert.equal(missions.list(p).length,2);
   assert.equal(packets.length,6);
+});
+
+test('try chosen Canvas settings in all six game editors and save only the move that worked',{skip:!chrome,timeout:60000},async t=>{
+  const {chromium}=await import('playwright-core');
+  const sample=['Try a fast platformer with high jumps at night by a winter garden. Private map.',
+    'Try a slow museum patrol at sunset and a forest on the rooftop. Private cast.',
+    'Use an early lunch and a wide angle on the neon greenhouse. Private location.'];
+  const {seed,origin,path,store,p,send,packets,accessKey}=await start(t,undefined,sample);
+  const picks=await seed(),base=path.slice(0,-'canvas'.length)+'levels';
+  const lines=base+'?lines='+encodeURIComponent(JSON.stringify(picks));
+  for(const suffix of ['&genre=unsupported','&from=job','&genre=quest&drawing=1','&genre=quest&genre=voxel'])
+    assert.equal((await send(lines+suffix)).status,400);
+  const wrong=base+'?lines='+encodeURIComponent(JSON.stringify([[picks[0][0],0,'0'.repeat(64)]]));
+  assert.equal((await send(wrong)).status,409);
+  const browser=await chromium.launch({executablePath:chrome});
+  t.after(()=>browser.close());
+  const ctx=await browser.newContext({viewport:{width:360,height:780},hasTouch:true,isMobile:true});
+  await ctx.request.post(origin+'/studio/sign-in',{form:{key:accessKey},headers:{Origin:origin}});
+  const errors=[],posts=[];
+  ctx.on('weberror',event=>errors.push(event.error().message));
+  ctx.on('request',r=>{if(r.method()==='POST')posts.push(r.postData())});
+  const page=await ctx.newPage();
+  await page.goto(origin+path);
+  await page.locator('[data-combine]').last().tap();
+  const box=page.getByRole('dialog',{name:'Combine replies'});
+  for(const group of await box.locator('fieldset').all())await group.getByRole('checkbox').first().check();
+  await box.locator('select').selectOption('level');
+  const [game]=await Promise.all([ctx.waitForEvent('page'),box.locator('[data-rehearse-lines]').tap()]);
+  ctx.setDefaultTimeout(6000);
+  const root=game.locator('[data-lv-game]:not([inert])');
+  const panel=root.locator('[data-lv-advice]');
+  await panel.waitFor();
+  assert.equal(await game.evaluate(()=>window.opener),null);
+  assert.doesNotMatch(decodeURIComponent(game.url()),/platformer|winter|Private/);
+  assert.doesNotMatch(await panel.textContent(),/Private|Unchosen|Animator/);
+  assert.equal(await panel.locator('article').count(),3);
+  for(const line of sample)assert.ok((await panel.innerText()).includes(line.split('. ')[0]));
+  for(const [genre,attr,key,value] of [
+    ['quest','q-field','theme','Snow'],['life','life-key','home','Skyline'],
+    ['voxel','vx-option','biome','Snow'],['stealth','lv-setting','theme','Orchid'],
+    ['shooter','lv-setting','fov','85']
+  ]){
+    const tab=await ctx.newPage();
+    const url=await panel.locator('a[href$="genre='+genre+'"]').getAttribute('href');
+    await tab.goto(origin+url);
+    const draft=tab.locator('[data-lv-game]:not([inert])');
+    const button=draft.locator('[data-lv-try="'+key+'"][data-value="'+value+'"]').first();
+    await button.waitFor();
+    const field=draft.locator('[data-'+attr+'="'+key+'"]'),before=await field.inputValue();
+    assert.notEqual(before,value,genre);
+    await button.tap();
+    assert.equal(await field.inputValue(),value,genre);
+    await button.tap();
+    assert.equal(await field.inputValue(),before,genre);
+    assert.ok(await tab.evaluate(()=>innerWidth>=document.documentElement.scrollWidth),genre);
+    await tab.close();
+  }
+  const rise=root.locator('[data-lv-setting=rise]'),tryRise=panel.locator('[data-lv-try=rise]');
+  await tryRise.tap();
+  assert.equal(await rise.inputValue(),'4.5');
+  assert.match(await tryRise.innerText(),/Undo.*3.5/);
+  await root.locator('[data-lv-start]').tap();
+  await root.locator('[data-lv-back]').tap();
+  await tryRise.tap();
+  assert.equal(await rise.inputValue(),'3.5');
+  assert.ok(await game.evaluate(()=>innerWidth>=document.documentElement.scrollWidth));
+  await tryRise.tap();
+  assert.equal(posts.length,0);
+  await root.locator('[data-lv-save]').tap();
+  const link=game.locator('[data-lv-html]');
+  await link.waitFor();
+  assert.equal(await game.locator('[data-lv-advice]').count(),0);
+  assert.equal(await rise.inputValue(),'4.5');
+  assert.equal(posts.length,1);
+  const html=await (await ctx.request.get(origin+await link.getAttribute('href'))).text();
+  const exported=await game.evaluate(markup=>JSON.parse(new DOMParser().parseFromString(markup,'text/html')
+    .querySelector('[data-lv-game]').dataset.lvGame),html);
+  assert.equal(exported.level.rise,4.5);
+  for(const text of [decodeURIComponent(posts[0]),html]){
+    assert.ok(!/high jumps|winter garden|early lunch|Private map|Private cast|Private location/.test(text));
+    for(const [key,,stamp] of picks)assert.ok(!text.includes(key)&&!text.includes(stamp));
+  }
+  assert.equal(packets.length,3);
+  assert.equal(store.missions.list(p).length,1);
+  assert.deepEqual(errors,[]);
 });
 
 test('rehearse selected answers as a film and play both sides of a decision without sending', {skip:!chrome},async t=>{
@@ -238,6 +324,11 @@ test('rehearse selected answers as a film and play both sides of a decision with
   await page.getByText('Try it here',{exact:true}).tap();
   const trial=page.locator('.lc-try');
   await trial.locator('[name=observed]').fill('A private viewing note.');
+  const [level]=await Promise.all([ctx.waitForEvent('page'),trial.locator('[data-try-level]').tap()]);
+  assert.equal(await level.locator('[data-lv-advice] article p').innerText(),'Unchosen camera note.');
+  assert.doesNotMatch(await level.locator('[data-lv-advice]').innerText(),/Private|viewing note|copy this question/);
+  await level.close();
+  await page.bringToFront();
   const single=await next(trial.locator('[data-try-film]'));
   const selected=single.locator('[data-canvas-lines]');
   assert.equal(await selected.locator('textarea').inputValue(),'Unchosen camera note.');

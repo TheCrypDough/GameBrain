@@ -167,6 +167,8 @@ function delivery(view,path,base,e){
   </section>`;
 }
 
+import {canvasSettings} from './canvas-settings.mjs';
+
 export function levelContent({project,view,portable=false},e){
   if(view.trial&&!portable){
     const play=levelContent({view:{data:view.data,art:view.art,rehearsal:true},portable:true},e);
@@ -214,6 +216,7 @@ export function levelContent({project,view,portable=false},e){
       <span role="alert" data-lv-error></span>
       ${view.hints?`<span data-lv-hints>${view.hints.length?'Suggested starting settings · '+e(view.hints.join(' / ')):'Starter layout · change any setting'}</span>`:''}
     </div>`}
+    ${portable?'':canvasSettings(view.canvas,path,e)}
     ${portable?'':directionPanel(view,base,e)}
     ${colorPanel(view,portable,e,base)}
     ${cueControls(view,base,portable,e)}

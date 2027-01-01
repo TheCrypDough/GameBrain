@@ -1,3 +1,12 @@
+.lv .lv-advice{margin:0 0 16px;padding:0 0 .5rem;border-block:1px solid #40514e;overflow-wrap:anywhere;min-width:0}
+.lv .lv-advice summary{cursor:pointer;padding:.75rem 0;font-weight:600}
+.lv .lv-advice p{margin:0 0 .6rem;line-height:1.45}
+.lv .lv-advice nav{display:flex;flex-wrap:wrap;gap:0 1rem}
+.lv .lv-advice a{display:inline-flex;align-items:center;min-height:44px}
+.lv .lv-advice-lines{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.5rem;margin:.3rem 0 .75rem}
+.lv .lv-advice-lines article{padding:.75rem;border-left:2px solid var(--accent,#8bdaca);background:#ffffff08;min-width:0}
+.lv .lv-advice button{min-height:44px;max-width:100%;margin:0 .15rem .25rem 0;white-space:normal}
+.lv.lv-testing .lv-advice,.lv:has(.vx-play) .lv-advice{display:none}
 .lv .lv-direction {margin:0 0 16px;min-width:0;overflow-wrap:anywhere}
 .lv .lv-direction [hidden] {display:none!important}
 .lv .lv-invited {margin-bottom:12px}

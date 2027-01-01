@@ -303,6 +303,9 @@
     ['Choose the words', 'Select the replies you want to hear together. Include the refusal as well as the offer to hear how the relationship changes.', '[data-q-company]'],
     ['Direct each part', 'Try different voices for the keeper and the ally. Leave room for the player to answer.', '[data-q-company]'],
     ['Keep what works', 'Play the readings in order, then choose which replies to keep. Your other takes are still available.', '[data-q-company]']]);
+  if (find('[data-lv-advice]')) add('Play a suggestion from Canvas', [
+    ['Compare one change', 'Try a setting under a line, then play. Undo that change and play again. If no control matches the words, watch for the effect yourself.', '[data-lv-advice] summary'],
+    ['Keep the result', 'The editor uses the settings you see. Save the level and take the offline game. Your private Canvas lines stay here.', '[data-lv-save]']]);
   if (find('[data-q-map-view]')) add('Build a branching RPG quest', [
     ['Try a refusal', 'Choose a class and decline the offer. You can still gather material, make a tool or recruit an ally, and return to the keeper.', '[data-q-actions]'],
     ['Play a scene on the map', 'Open Story at the decision site and compare a take you approved in Story Lab. Use these paths to try it. Watch the opening, then skip. Can you still see the clue and choose for yourself?', '[data-q-source]'],

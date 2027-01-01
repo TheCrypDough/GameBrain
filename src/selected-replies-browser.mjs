@@ -46,10 +46,12 @@ export function combineReplies(root,{limit,prepare}){
     at('small').hidden=!dest;
     if(!stage.hidden){
       const keys=picks.map(({row,index})=>[row.id,index,row.stamp]);
-      stage.href=root.dataset.project+'/story-lab/'+aim.value+'?lines='+encodeURIComponent(JSON.stringify(keys));
+      stage.href=root.dataset.project+(aim.value==='level'?'/levels':'/story-lab/'+aim.value)+'?lines='+encodeURIComponent(JSON.stringify(keys));
+      stage.textContent=aim.value==='level'?'Open Level Studio ↗':'Rehearse ↗';
     }else stage.removeAttribute('href');
     const [,name,,question]=dest??[null,null,null,'Open just these lines in a fresh tab. Try them yourself or edit a crew brief. No message is sent.'];
-    at('[data-direction]').textContent=question;
+    at('[data-direction]').textContent=aim.value==='level'?
+      'Try one setting at a time in a fresh level. Nothing is sent to the crew.':question;
     status.textContent=length>limit?'Choose shorter lines. '+length+' of '+limit+' characters.':
       picks.length+(picks.length===1?' line':' lines')+' · '+(ready?'Ready to review':'Choose at least two');
     use.textContent=dest?'Draft for '+name:'Rehearse';
@@ -58,6 +60,7 @@ export function combineReplies(root,{limit,prepare}){
   for(const [,,text] of directions)aim.add(new Option(text));
   aim.add(new Option('Try as a short film','short'));
   aim.add(new Option('Try as a playable scene','moment'));
+  aim.add(new Option('Try in Level Studio','level'));
   aim.onchange=blind.onchange=update;
   at('[data-close]').onclick=()=>box.close();
   use.onclick=()=>{
