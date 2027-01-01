@@ -62,7 +62,7 @@ for(const b of all('monitor-mode'))b.onclick=()=>{
 };
 el('monitor-back').onclick=()=>seek(frame-1);
 el('monitor-next').onclick=()=>seek(frame+1);
-let refreshFinish,frame=comparison?.frame??setup.rehearsal?.frame??0,selected=-1,draw,playing=false,raf,dirty=false,busy='',leaving=false,pending;
+let refreshFinish,frame=comparison?.frame??setup.rehearsal?.frame??setup.startingFrame??0,selected=-1,draw,playing=false,raf,dirty=false,busy='',leaving=false,pending;
 const selectedShot=()=>plan.shots[selected];
 const game=el('game');
 const handoff=el('pass'),takeMenu=el('pass-take');

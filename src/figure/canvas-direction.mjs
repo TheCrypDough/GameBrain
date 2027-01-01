@@ -6,7 +6,7 @@ const names={size:sizes,height:heights,lens:lenses,move:moves,focus:focusModes,s
 
 // Only fixed controls enter the preview. Never interpolate a model's words
 // into a selector, a camera value, a saved stage or a provider request.
-export function canvasDirection({lines},e){
+export function canvasDirection({lines,frame},e){
   const pages=lines.map((line,index)=>{
     const choices=stageSuggestions(line);
     function options(scene){
@@ -20,7 +20,7 @@ export function canvasDirection({lines},e){
     </article>`;
   });
   return `<details class="fs-advice" data-fs-advice open>
-    <summary>From Canvas · <span data-fs-for-shot></span></summary>
+    <summary>${frame===undefined?'From Canvas':'Rehearsal from frame '+(frame+1)} · <span data-fs-for-shot></span></summary>
     <div class="fs-try-nav">
       ${lines.length>1?lines.map((_,i)=>`<button type="button" data-fs-line-index="${i}" aria-pressed="${!i}">Line ${i+1}</button>`).join(''):''}
       <button type="button" data-fs-undo-setting>Undo edit</button>

@@ -167,6 +167,99 @@ test('from the pitch review the actual engine and target crew without altering t
   assert.deepEqual(errors,[]);
 });
 
+test('ask the crew from a paused rehearsal, cancel to the same frame and draft just one observation',
+  {skip:!chrome,timeout:45000},async t=>{
+  const routed=[];
+  const host=await setup(t,{runner:{specialistTextConfigured:true,listAgents:async()=>[specialistConsultant,studioLead],
+    validateTask(task,input){if(input?.specialistWork)routed.push(input);}}}),{cookie,s,p,base}=host;
+  s.postBrief(p,{id:randomUUID(),brief:'A fast platformer with high jumps. A six second anime film in a moonlit courtyard. Secret name.'});
+  const page=await (await host.launch()).newPage({viewport:{width:360,height:812},isMobile:true,hasTouch:true});
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:new URL(base).origin}]);
+  page.setDefaultTimeout(7600);
+  const errors=[],posts=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.method()==='POST')posts.push(r.postData());});
+  await page.goto(base+'/canvas');
+  const desk=page.locator('[data-first-desk]'),ask=desk.locator('[data-consult]');
+  const box=page.locator('#lc-text'),dialog=page.locator('.lc-pitch');
+  const picker=page.getByRole('dialog',{name:'Ask the team'}),note=dialog.locator('#lc-pitch-note'),question=dialog.locator('textarea');
+  const review=dialog.locator('.action');
+  await page.locator('[data-rehearse=game]').tap();
+  await box.fill('My other question.');
+  await ask.tap();
+  assert.equal(await dialog.isVisible(),false);
+  assert.equal(await box.inputValue(),'My other question.');
+  await box.fill('');
+  await ask.tap();
+  assert.match(await question.inputValue(),/Jump height 4.5 tiles/);
+  assert.doesNotMatch(await question.inputValue(),/Secret|anime/);
+  await dialog.locator('[data-key=solo]').tap();
+  assert.match(await dialog.locator('h3').innerText(),/Sidescroller/);
+  await note.fill('I missed the first gap.');
+  await dialog.locator('[data-leave-plan]').tap();
+  await ask.focus();
+  await desk.locator('[data-return-brief]').tap();
+  await page.locator('[data-rehearse=film]').tap();
+  const clock=desk.locator('input[type=range]');
+  await clock.fill('93');
+  await ask.tap();
+  assert.equal(await note.inputValue(),'');
+  const initial=await question.inputValue();
+  assert.match(initial,/Frame 93 of 120 at 24 fps. Shot 3 starts on frame 85/);
+  assert.match(initial,/scene 92, shot 8/);
+  assert.doesNotMatch(initial,/Secret|platformer|first gap/);
+  const observation='The left edge cuts through the hand.';
+  await note.fill('a'.repeat(1590));
+  assert.equal(await review.isDisabled(),true);
+  await note.fill(observation);
+  await dialog.locator('[data-key=staging]').tap();
+  assert.equal(await note.inputValue(),observation);
+  assert.notEqual(await question.inputValue(),initial);
+  await dialog.locator('[data-key=coverage]').tap();
+  assert.equal(await question.inputValue(),initial);
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  assert.deepEqual(posts,[]);
+  await review.tap();
+  await page.locator('[data-setup-plan] [data-allow-plan]').tap();
+  await picker.waitFor();
+  assert.equal(await picker.locator('[data-lead]').inputValue(),'cinematics-editorial-lead');
+  await picker.locator('[data-cancel]').tap();
+  assert.equal(await box.inputValue(),'');
+  assert.equal(await clock.inputValue(),'93');
+  await ask.tap();
+  assert.equal(await note.inputValue(),observation);
+  await dialog.locator('[data-key=solo]').tap();
+  await review.tap();
+  await picker.locator('[data-apply]').tap();
+  const draft=await box.inputValue();
+  await box.fill('');
+  assert.ok(await page.locator('[data-test-context]').isVisible());
+  await box.fill(draft);
+  assert.ok(draft.includes(observation)&&draft.includes('Frame 93'));
+  assert.equal(s.missions.list(p).length,0);
+  const sent=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===base+'/canvas');
+  await page.locator('[data-send]').tap();
+  const result=await sent;
+  assert.equal(result.status(),201,await result.text());
+  assert.equal(posts.length,2);
+  assert.equal(new URLSearchParams(posts[1]).get('brief'),draft);
+  assert.doesNotMatch(decodeURIComponent(posts[1]),/Secret|other question|first gap/);
+  const [mission]=s.missions.list(p);
+  assert.equal(mission.state,'draft');
+  assert.deepEqual(s.missions.details(p,mission.id).tasks.map(t=>t.specialist),['Cinematographer']);
+  assert.ok(routed.length);
+  for(const input of routed){
+    assert.equal(input.reviewOnly,true);
+    assert.deepEqual(input.specialistWork.project,{media:'film'});
+    assert.deepEqual(input.specialistGuides,[]);
+    assert.ok(!input.projectDecisions&&!input.specialistWork.gameDesign);
+    assert.equal(input.canvasQuestion.openingTake.frame,92);
+    assert.doesNotMatch(JSON.stringify(input),/Secret name|My other question|Private notes|Private scene/);
+  }
+  assert.deepEqual(errors,[]);
+});
+
 const idea='A book, an animated film and a playable game set in a mountain town that floods every night.';
 test('draft from one pitch, change the crew and review the actual ordered mission on a phone',
   {skip:!chrome,timeout:30000},async t=>{

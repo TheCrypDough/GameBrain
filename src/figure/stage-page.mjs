@@ -113,7 +113,7 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
   const review=team?'/crew/'+team.id:'';
   const voiceCrew=team?.team==='dubbing',scouting=team?.team==='scouting';
   const rehearsal=actingTest&&{subject:actingTest.subject,frame:actingTest.frame,slot:actingTest.slot,auto:actingTest.access?.auto};
-  const config={base,url,reference,story,panel,review,rehearsal,guest:guest?.id,voiceCrew,scouting,cameraSource:blender?.source,id:record?.id??null,lead,partner,plan,printing,film,projectStyle,comparison,sites:sites.map(row=>row.site)};
+  const config={base,url,reference,story,panel,review,rehearsal,startingFrame:advice?.frame,guest:guest?.id,voiceCrew,scouting,cameraSource:blender?.source,id:record?.id??null,lead,partner,plan,printing,film,projectStyle,comparison,sites:sites.map(row=>row.site)};
   const options=index=>Object.entries(index).map(([value,label])=>
     `<option value="${value}">${e(Array.isArray(label)?label[0]:label)}</option>`).join('');
   const slider=(key,label,min,max)=>`<label>${label} <span class="fs-reading" aria-hidden="true" data-fs-read="${key}"></span>

@@ -8,6 +8,11 @@ export function pitchCrew(root,{base,cap,available,begin,notice}){
     <div role="group" aria-label="Start with" data-choices></div>
     <h3></h3>
     <details><summary></summary><ol></ol></details>
+    <div data-observation hidden>
+      <p>Only your question, project type and team discussion go to the crew. Studio keeps the rehearsal settings with the replies.</p>
+      <div class="lc-pitch-heading"><label for="lc-pitch-note">What did you notice? (optional)</label></div>
+      <input type="text" dir="auto" id="lc-pitch-note" autocomplete="off" aria-describedby="lc-pitch-limit">
+    </div>
     <div class="lc-pitch-heading"><label for="lc-pitch-question">Your request</label><span data-count></span></div>
     <textarea id="lc-pitch-question" rows="6" dir="auto" aria-describedby="lc-pitch-limit"></textarea>
     <p role="status" id="lc-pitch-limit"></p>
@@ -18,16 +23,38 @@ export function pitchCrew(root,{base,cap,available,begin,notice}){
   const choices=get('[data-choices]'),input=get('textarea'),review=get('.action'),status=get('[role=status]');
   const current=()=>root.querySelector('[data-empty]:not([hidden]) [data-pitch-draft]');
   const excerpt=button=>button?.closest('[data-empty]').querySelector('.lc-excerpt')?.textContent;
-  const drafts=new Map();
-  let brief,source,choice,loading=false;
+  let pitch,test,draft,loading=false;
+  const note=get('#lc-pitch-note');
+  note.oninput=()=>{draft.note=note.value;check();};
+  const message=()=>draft===test&&note.value.trim()?'I noticed · '+note.value.trim()+'\n\n'+input.value:input.value;
   function check(){
-    const left=cap-input.value.length;
-    get('[data-count]').textContent=input.value.length+' / '+cap;
+    const size=message().length,left=cap-size;
+    get('[data-count]').textContent=size+' / '+cap;
     status.textContent=left<0?'Shorten by '+(-left)+' characters to fit team chat.':'';
     review.disabled=left<0||!input.value.trim();
   }
+  function open(state,teams,valid,title='Draft for a crew'){
+    draft=state;
+    draft.valid=valid;
+    get('[data-observation]').hidden=draft!==test;
+    note.value=draft.note??'';
+    get('h2').textContent=title;
+    get('details').open=false;
+    if(!teams.length)teams.push({key:'solo',label:'Planning',title:'Start with the Project Lead',lead:'Project Lead',members:[],leadId:'project-lead'});
+    choices.hidden=teams.length<2;
+    choices.replaceChildren(...teams.map(team=>{
+      const pick=document.createElement('button');
+      pick.type='button';pick.dataset.key=team.key;pick.textContent=team.label;
+      pick.onclick=()=>select(team);
+      return pick;
+    }));
+    select(teams.find(team=>team.key===draft.choice)??teams[0]);
+    dialog.showModal();
+    dialog.scrollTop=0;
+  }
   function select(team){
-    choice=team.key;
+    const {source,drafts}=draft,choice=team.key;
+    draft.choice=choice;
     for(const option of choices.children)option.setAttribute('aria-pressed',String(option.dataset.key===choice));
     get('h3').textContent=team.title;
     get('summary').textContent=team.lead+(team.members.length?' and '+team.members.length+' specialists':'');
@@ -38,20 +65,17 @@ export function pitchCrew(root,{base,cap,available,begin,notice}){
       return row;
     }));
     get('details').hidden=!team.members.length;
-    input.value=drafts.get(choice)??(team.goal?`${source}\n\n${team.goal}\nFirst check · ${team.check}`:source);
+    input.value=drafts.get(choice)??(draft===test?`${team.goal}\n${source}\nFirst check · ${team.check}`:team.goal?`${source}\n\n${team.goal}\nFirst check · ${team.check}`:source);
     input.scrollTop=0;
     check();
     review.onclick=()=>{
       if(review.disabled)return;
-      const request=input.value.trim(),id=brief,original=source;
+      const request=message().trim(),valid=draft.valid;
       dialog.close();
-      begin(team,request,()=>{
-        const button=current();
-        return button?.dataset.pitchDraft===id&&excerpt(button)===original;
-      });
+      begin(team,request,valid,draft===test?test.key:undefined);
     };
   }
-  input.oninput=()=>{drafts.set(choice,input.value);check();};
+  input.oninput=()=>{draft.drafts.set(draft.choice,input.value);check();};
   get('[data-leave-plan]').onclick=()=>dialog.close();
   root.classList.add('lc-can-start');
   const linked=/^#draft\/([a-f0-9-]{36})\/([a-z0-9-]+)$/u.exec(location.hash);
@@ -73,23 +97,15 @@ export function pitchCrew(root,{base,cap,available,begin,notice}){
       if(current()?.dataset.pitchDraft!==id||excerpt(current())!==original)
         return notice('The brief changed. Choose a crew for the latest one.');
       if(root.querySelector('dialog[open]'))return;
-      if(brief!==id||source!==original){drafts.clear();choice=null;}
+      if(pitch?.id!==id||pitch.source!==original)pitch={id,source:original,drafts:new Map()};
       if(requested){
-        choice=requested;requested=null;
-        if(!teams.some(team=>team.key===choice))return notice('That team changed. Review the current crew suggestions.');
+        pitch.choice=requested;requested=null;
+        if(!teams.some(team=>team.key===pitch.choice))return notice('That team changed. Review the current crew suggestions.');
       }
-      brief=id;source=original;
-      if(!teams.length)teams.push({key:'solo',label:'Planning',title:'Start with the Project Lead',lead:'Project Lead',members:[],leadId:'project-lead'});
-      choices.hidden=teams.length<2;
-      choices.replaceChildren(...teams.map(team=>{
-        const pick=document.createElement('button');
-        pick.type='button';pick.dataset.key=team.key;pick.textContent=team.label;
-        pick.onclick=()=>select(team);
-        return pick;
-      }));
-      select(teams.find(team=>team.key===choice)??teams[0]);
-      dialog.showModal();
-      dialog.scrollTop=0;
+      open(pitch,teams,()=>{
+        const button=current();
+        return button?.dataset.pitchDraft===id&&excerpt(button)===original;
+      });
     }catch{
       notice('Unable to open crew suggestions. Check your connection and try again.');
     }finally{
@@ -102,4 +118,11 @@ export function pitchCrew(root,{base,cap,available,begin,notice}){
     current().focus({preventScroll:true});
     current().click();
   }
+  return ({key,source,teams,title,valid})=>{
+    if(!available())return false;
+    if(loading||!valid()||root.querySelector('dialog[open]'))return;
+    if(test?.key!==key||test.source!==source)test={key,source,drafts:new Map()};
+    open(test,teams,valid,title);
+    return true;
+  };
 }

@@ -5648,6 +5648,10 @@ Before the first revision, post a brief or start with a private pitch. **Play a 
 
 For a mixed pitch like “A fast platformer with high jumps, and a six-second film with two actors in a courtyard”, check **Using part of the brief**. Open it to inspect the passage, highlight different words and choose **Try selection**. Ambiguous or repeated directions can stay together. Choose **Use whole brief** if both should share the setting. **Edit level** or **Edit shot** carries the settings into an unsaved editor. The player’s progress stays in Canvas. Close with **Brief** to return to your conversation. A newer standalone brief retires those rehearsal links.
 
+**Ask about this frame** pauses on the displayed picture. **Ask about this level** captures the starter settings. The game’s current run, media and original pitch stay private. Use **What did you notice?** for something you saw, such as “I lost the second actor’s expression at the cut.” Pick one specialist or compare full crews. Check the request, including frame numbers, before choosing **Review crew**. Cancel the picker to return without putting the request in chat. Review the order and model assignments before sending. Mission approval and Scoped YOLO follow your project choice.
+
+The crew receives your edited text and the project type, with the relevant discussion for a handoff. The private Library guides, project description, design document and decisions stay out. Studio remembers the rehearsal settings locally. To start a regular discussion instead, clear both the text and recipients. Reopen an expired preview before sending a new question.
+
 #### Combine replies
 
 A Gameplay Designer wants the arch to glow. The Editor wants a beat of silence before the first step. You can hand both ideas to the next specialist without sending their whole discussion.
@@ -5659,7 +5663,11 @@ A Gameplay Designer wants the arch to glow. The Editor wants a beat of silence b
 
 The next specialist is asked to propose one change, name the tradeoff, explain how to compare versions and say what to watch for. You decide whether to try it. An answer is a proposal until you have seen the result in a build or a cut.
 
-**Try in Level Studio** opens a new game draft using just the selected lines. Try a single suggestion from **Check advice → Try it here**, or choose two or three in **Combine replies**. The default level follows the first supported genre in the selection, with a platformer as the fallback. You can take the same lines to another of the six game editors.
+**Try in Film stage** puts the selected lines beside a working 3D scene. Choose a line, try a camera move, focus, lens or look on the current shot, then undo to compare. Changing the set or light applies to the whole scene. Try **Moonlit court** or **Midnight rooftop** for night exteriors. Blender and Godot receive the night palette and two editable lights in the courtyard. The stars and moon are part of the browser sky.
+
+If the replies came from a Canvas rehearsal, choose the matching editor to return to the original frame and stand-ins or to the original starter level. Direct replies and combinations keep the link even if the pitch changes. Unrelated advice opens on a fresh starting setup. Neither editor sends the quoted words to a model or puts them in the work.
+
+**Try in Level Studio** opens an editable game draft beside the selected lines. Try a single suggestion from **Check advice → Try it here**, or choose two or three in **Combine replies**. Without a matching rehearsal, the default level follows the first supported genre in the selection, with a platformer as the fallback. You can take the same lines to another of the six game editors.
 
 For example, try a higher jump. Play the first gap, go back to edit and undo that change. Compare the same jump. Each line offers settings independently, so conflicting suggestions can both be tried. These are matches to known phrases. Unmatched lines stay as playtest notes. Save a level to keep the current settings. The private lines, names and link to the discussion stay out of the game.
 

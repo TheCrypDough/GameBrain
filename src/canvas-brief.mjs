@@ -1,6 +1,12 @@
 import {StudioError} from './studio-fields.mjs';
 import {positivePitch} from './workspace/screen.mjs';
 
+export function standaloneBrief(db,projectId){
+  return db.prepare(`SELECT id, body FROM project_brief b WHERE project_id = ?
+    AND NOT EXISTS (SELECT 1 FROM canvas_note n WHERE n.brief_id = b.id)
+    ORDER BY created_at DESC, rowid DESC LIMIT 1`).get(projectId);
+}
+
 const medium=text=>{
   const words=positivePitch(text);
   const film=/\b(?:films?|movies?|cinematics?|commercials?|shorts?|trailers?|videos?)\b/iu.test(words);

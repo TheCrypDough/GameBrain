@@ -1,3 +1,5 @@
+import {workflows} from './workspace/workflows.mjs';
+import {findSpecialist} from './specialist-roster.mjs';
 import {canvasBrief,rehearsalSource} from './canvas-brief.mjs';
 import {StudioError} from './studio-fields.mjs';
 import {stageSetup} from './figure/pitch.mjs';
@@ -9,6 +11,31 @@ import {levelKind} from './levels/kinds.mjs';
 
 const games={scroll:'Platformer',stealth:'Stealth',quest:'RPG quest',shooter:'First person',
   voxel:'Voxel island',life:'Household'};
+
+// Reuse the production teams. A pitch describes the whole project. A
+// rehearsal asks for one change the creator can judge on the current take.
+function rehearsalCrews(genre){
+  const format=genre?games[genre]:'Camera';
+  const rows=genre?[
+    [genre,format,'Suggest one level setting to compare on the next attempt.'],
+    ['input','Controls','Make the next input easier to read. Name a control I can adjust.'],
+    ['debug','Debug','Ask for one missing observation and give me the shortest way to repeat a failure.']
+  ]:[
+    ['coverage','Camera','Choose one camera adjustment for this shot. Name the move, angle, lens or focus.'],
+    ['staging','Look & light','Suggest one change to the look of the shot or the lighting of the whole scene.'],
+    ['acting','Performance','Give the performer one playable gesture and name the frame to watch.']
+  ];
+  rows.push(['takeover','Film to play','Tell me where control should change hands and which clue must survive Skip.']);
+  const teams=rows.map(([key,label,goal])=>{
+    const {lead,title,jobs,test}=workflows.get(key);
+    return {key,label,title,goal,check:test,leadId:lead,lead:findSpecialist(lead).name,
+      members:jobs.map(([id,job])=>({id,job,name:findSpecialist(id).name}))};
+  });
+  const solo=genre?teams[0].members[0]:teams[0].members.find(row=>row.id==='cinematographer');
+  teams.push({key:'solo',label:'One specialist',title:'Ask the '+solo.name,lead:solo.name,leadId:solo.id,members:[],
+    goal:teams[0].goal,check:teams[0].check});
+  return teams;
+}
 
 // No asset, project code or conversation is embedded. This surface accepts
 // a fixed type of starter and builds the same controls the editor will open.
@@ -22,12 +49,12 @@ export async function canvasRehearsal({store,p,query,response,reply,check}){
     const {plan,a,b,labels}=stageSetup(text);
     const figures=[store.filmStage.standIn('a',a).data];
     if(b)figures.push(store.filmStage.standIn('b',b).data);
-    return reply(response,{plan,figures,labels,range});
+    return reply(response,{plan,figures,labels,range,teams:rehearsalCrews()});
   }
   const suggested=preferredLevel(text);
   const genre=choice??(Object.hasOwn(games,suggested)?suggested:'scroll');
   const {data,labels}=levelSetup(genre,text),kind=levelKind(genre);
-  if(type==='game')return reply(response,{genre,games,labels,range,tryIt:kind.tryIt,matched:suggested===genre});
+  if(type==='game')return reply(response,{genre,games,labels,range,teams:rehearsalCrews(genre),tryIt:kind.tryIt,matched:suggested===genre});
   // Use the packaged player's exact script and style hashes. Only this
   // read-only starter may be framed here. No project media or network.
   const {html,policy}=await standalonePage(kind.player,escape=>

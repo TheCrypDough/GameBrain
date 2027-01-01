@@ -14,6 +14,14 @@ const result = find('[data-result]');
 const latest = find('[data-latest]');
 const working = find('[data-working]');
 const compose = find('[data-compose]');
+let firstLook;
+function rehearsalContext(key){
+  firstLook=key;
+  find('[data-test-context]').hidden=!key;
+}
+compose.elements.brief.addEventListener('input',()=>{
+  if(firstLook&&!compose.elements.brief.value&&find('.lc-targets').hidden)rehearsalContext();
+});
 const crewTime = find('[data-crew-time]');
 const capture = find('[data-capture-form]');
 const feedback = find('[data-player-status]');
@@ -21,7 +29,8 @@ const player = find('iframe.web-player');
 const video = find('video.review-video');
 const mark = find('[data-mark]');
 const base = root.dataset.project;
-const firstRehearsalChanged=firstRehearsal(root,base);
+let askAboutTest;
+const firstRehearsalChanged=firstRehearsal(root,base,()=>askAboutTest);
 const replay = find('[data-replay-reply]');
 const savedDirections = find('[data-saved-directions]');
 const comparison = replay?.dataset.comparison;
@@ -440,7 +449,7 @@ function teamComposer(picker) {
     notice(result, 'Models updated. Review your recipients before sending.');
     text.focus();
   });
-  let recommendation;
+  let recommendation,confirmedDraft;
   const triggers = find('[data-lead-cues]');
   const useCues = triggers.querySelector('[data-use-cues]');
   const film = triggers.querySelector('[data-lead-film]');
@@ -556,6 +565,7 @@ function teamComposer(picker) {
     picked.querySelector('summary').textContent = reply?.mix?.trial ? 'Review the selected line' : reply?.mix ? 'Review ' + reply.mix.quotes.length + ' selected lines' : '';
     picked.querySelector('p').textContent = reply?.mix?.quotes.map(({author,line})=>author+' · '+line).join('\n\n') ?? '';
     targets.hidden = !active;
+    if(firstLook&&!active&&!text.value)rehearsalContext();
     models.render([...(handoff ? [handoff.id] : []), ...roles.map(input => input.dataset.member),
       ...(plan ? ['main-studio-agent'] : [])]);
     if (standalone) standalone.hidden = active;
@@ -635,7 +645,8 @@ function teamComposer(picker) {
     notice(result, current.mode === 'yolo' ? 'Scoped YOLO will start both replies when you send.' : 'You can review the draft before agents start.');
     text.focus();
   });
-  function openPicker(crew, source) {
+  function openPicker(crew, source, confirm) {
+    confirmedDraft=confirm;
     recommendation = source && { sourceId:source.sourceId, sourceGoal:source.sourceGoal, split:crew.split };
     // A remote permission change never upgrades a draft on its own. Only
     // accept the mode shown when the creator explicitly confirms the picker.
@@ -664,6 +675,7 @@ function teamComposer(picker) {
   }
   address.addEventListener('click', () => openPicker());
   picker.querySelector('[data-suggest-crew]').addEventListener('click', () => {
+    if(confirmedDraft&&!confirmedDraft())return picker.close();
     scope = offered;
     commit([members.find(input => input.dataset.member === 'project-lead')], false, undefined, undefined, true);
     picker.close();
@@ -684,6 +696,7 @@ function teamComposer(picker) {
   });
   find('[data-cancel]').addEventListener('click', () => picker.close());
   apply.addEventListener('click', () => {
+    if(confirmedDraft&&!confirmedDraft())return picker.close();
     const roles = order.hidden ? checked() : sequence.slice();
     if (scope.scopeId !== offered.scopeId) notice(result, '');
     scope = offered;
@@ -710,6 +723,10 @@ function teamComposer(picker) {
         return;
       }
       return showCombination(JSON.parse(combine.dataset.combine));
+    }
+    if (firstLook && event.target.closest('[data-observe],[data-recommendation],[data-reply]')) {
+      notice(result,'Finish your rehearsal question or clear the text before starting a different reply.');
+      return;
     }
     if (reply?.mix && event.target.closest('[data-reuse-crew],[data-observe],[data-recommendation],[data-reply]')) {
       notice(result, 'Finish your combined question or clear the selected lines first.');
@@ -741,9 +758,9 @@ function teamComposer(picker) {
   return {
     prepareTrial: excerpts.prepare,
     clear() { commit([]); },
-    forReview(people,coordinator,split=false) {
+    forReview(people,coordinator,split=false,confirm) {
       if(selected.length||reply||plan) return false;
-      openPicker(coordinator?{people,lead:coordinator,split}:{people,parallel:true});
+      openPicker(coordinator?{people,lead:coordinator,split}:{people,parallel:true},null,confirm);
       return picker.open;
     },
     reviewModels: models.review,
@@ -1029,18 +1046,28 @@ if(initialPicker&&!initialPicker.dataset.savedOrder&&find('[data-empty]')&&
     }
     return true;
   };
-  pitchCrew(root,{base,cap:Math.min(box.maxLength,Number(initialPicker.dataset.length)),available,notice:report,
-    begin(crew,request,current){
+  askAboutTest=pitchCrew(root,{base,cap:Math.min(box.maxLength,Number(initialPicker.dataset.length)),available,notice:report,
+    begin(crew,request,current,rehearsal){
       const launch=()=>{
         if(!current())return report('The brief changed. Choose a crew for the latest one.');
         if(!available())return;
         const roles=crew.members.map(member=>member.id);
         const people=roles.length?roles:[crew.leadId];
         if(find('.lc-thread').dataset.channel==='review')find('[data-channel=chat]').click();
-        if(!team.forReview(people,roles.length>1?crew.leadId:undefined,['takeover','play'].includes(crew.key)))
+        const copy=()=>{
+          if(!current()){
+            report('The brief changed. Choose a crew for the latest one.');
+            return false;
+          }
+          if(!available())return false;
+          box.value=request;
+          rehearsalContext(rehearsal);
+          box.dispatchEvent(new Event('input',{bubbles:true}));
+          return true;
+        };
+        if(!team.forReview(people,roles.length>1?crew.leadId:undefined,['takeover','play'].includes(crew.key),rehearsal?copy:undefined))
           return report('Choose the crew directly on Canvas. Your message has not changed.');
-        box.value=request;
-        box.dispatchEvent(new Event('input',{bubbles:true}));
+        if(!rehearsal)copy();
       };
       if(!current())return report('The brief changed. Choose a crew for the latest one.');
       if(!available())return;
@@ -1083,6 +1110,13 @@ root.addEventListener('submit', async event => {
   const fields = new FormData(form, event.submitter);
   if (brief && team?.focusReview()) return;
   if (brief) team?.include(fields);
+  if(brief&&firstLook){
+    if(!fields.has('askTeam')){
+      if(draft)draft.readOnly=false;
+      return notice(output,'Choose the team for this rehearsal or clear the text to start another question.');
+    }
+    fields.set('firstLook',firstLook);
+  }
   const controls = Array.from(form.elements).filter(el => !el.disabled);
   form.setAttribute('aria-busy', 'true');
   controls.forEach(el => { el.disabled = true; });
@@ -1215,6 +1249,7 @@ root.addEventListener('submit', async event => {
     } else if (brief) {
       if (mark) clearMark();
       team?.clear();
+      if(firstLook)rehearsalContext();
       if (fields.has('checkInTask')) {
         if (find('[data-saved-check]')) find('[data-saved-check]').hidden = true;
         const ready = data.mode === 'yolo';

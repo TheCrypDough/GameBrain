@@ -6,7 +6,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {studio} from './fixtures/scene-studio.mjs';
-import {replyOffers} from '../src/selected-replies.mjs';
+import {replyOffers,trialKey} from '../src/selected-replies.mjs';
 import {specialistConsultant} from '../src/specialist-roster.mjs';
 import {createMissionWorker} from '../src/mission-worker.mjs';
 import {createLocalTextRunner} from '../src/local-text-runner.mjs';
@@ -57,9 +57,9 @@ async function start(t,file,replies=answers){
     }
     for(const task of missions.details(p,id).tasks)assert.equal(task.run_state,'completed',task.last_error??task.answer);
   }
-  async function seed(){
+  async function seed(fields={}){
     const response=await ask({'role-project-lead':'no','role-animator':'yes','role-gameplay-designer':'yes','role-editor':'yes',
-      brief:'Private first direction. How do we show the exit?'});
+      brief:'Private first direction. How do we show the exit?',...fields});
     assert.equal(response.status,303);
     const id=response.headers.get('location').split('/').at(-1);
     await run(id);
@@ -69,6 +69,59 @@ async function start(t,file,replies=answers){
   }
   return {...host,missions,worker,scopeId,scope,path,ask,seed,run,packets};
 }
+
+test('a reply reopens the original shot or level after a replacement pitch, with no private background in model input',async t=>{
+  const {store,p,other,seed,ask,send,packets,missions,path,run}=await start(t);
+  const brief='A fast stealth game. A six second film with two friends in a courtyard at night. Hidden screenplay.';
+  const id=randomUUID();
+  store.postBrief(p,{id,brief});
+  const token=id+'.0.'+brief.length;
+  const film=token+'/film/92',game=token+'/game/stealth';
+  for(const firstLook of [token+'/film/120',token+'/film/-1',token+'/game/unknown',token+'/film/01',token])
+    assert.equal((await ask({firstLook})).status,400);
+  for(const extra of [{selectedLines:'[]'},{revisionId:randomUUID()},{replyTo:randomUUID()},{standalone:'yes'}])
+    assert.equal((await ask({firstLook:film,...extra})).status,400);
+  assert.equal((await ask({firstLook:film.replace(id,other)})).status,409);
+  const request=randomUUID();
+  const one=await seed({id:request,brief:direction,firstLook:film});
+  const two=await seed({brief:direction,firstLook:game});
+  assert.equal((await ask({id:request,brief:direction,firstLook:game})).status,409);
+  store.postBrief(p,{id:randomUUID(),brief:'A different project pitch.'});
+  assert.equal((await ask({firstLook:film})).status,409);
+  assert.equal(missions.list(p).length,2);
+  assert.equal(packets.length,6);
+  for(const packet of packets){
+    assert.equal(packet.missionGoal,direction);
+    assert.doesNotMatch(JSON.stringify(packet),/Secret ending|Private author|Hidden screenplay|nightcourt|openingTake/);
+  }
+  const open=async (desk,picks,suffix='')=>{
+    const link=path.slice(0,-'canvas'.length)+desk+'?lines='+encodeURIComponent(JSON.stringify(picks))+suffix;
+    const response=await send(link);
+    assert.equal(response.status,200);
+    return response.text();
+  };
+  const html=await open('film-stage',one);
+  const config=JSON.parse(html.match(/data-film-stage="([^"]+)"/u)[1].replaceAll('&quot;','"'));
+  assert.equal(config.startingFrame,92);
+  assert.equal(config.plan.set,'nightcourt');
+  assert.ok(config.partner);
+  assert.doesNotMatch(html,/Hidden screenplay|different project pitch/);
+  const levels=await open('levels',{trial:two[0]});
+  assert.match(levels,/Your rehearsal · Stealth/);
+  assert.doesNotMatch(levels,/Hidden screenplay|different project pitch/);
+  assert.match(await open('levels',two,'&genre=life'),/From Canvas · Household/);
+  // Carry an exact take through another round even when the initial text has retired.
+  for(const route of [{replyTo:one[0][0]},{selectedLines:JSON.stringify(one.slice(0,2))}]){
+    const next=await ask(route);
+    assert.equal(next.status,303);
+    const mission=next.headers.get('location').split('/').at(-1);
+    await run(mission);
+    const row=store.conversation(p).recent.find(r=>r.mission_id===mission&&trialKey(r));
+    const reopened=await open('film-stage',{trial:[row.id,0,trialKey(row)]});
+    assert.match(reopened,/Rehearsal from frame 93/);
+    assert.doesNotMatch(JSON.stringify(packets.at(-1)),/Secret ending|Hidden screenplay|openingTake/);
+  }
+});
 
 test('one question owns the quotes and only selected lines go to the next specialist',async t=>{
   const {missions,scope,store,other,p,ask,seed,run,worker,send,packets}=await start(t);

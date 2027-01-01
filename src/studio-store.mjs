@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {createStoryMovies} from './story-lab/movie.mjs';
 import { DatabaseSync } from 'node:sqlite';
+import {standaloneBrief} from './canvas-brief.mjs';
 import { rehearsalLibrarySchema } from './cast/rehearsal-library.mjs';
 import { directionNote, directionNoteSchema, ideaDirectionNote, pairedIdeaSchema, readIdea } from './idea-paths.mjs';
 import { isDeepStrictEqual } from 'node:util';
@@ -1430,11 +1431,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     revision,
     projectBrief,
     ideaDecisions,
-    latestStandaloneBrief(projectId) {
-      return db.prepare(`SELECT id, body FROM project_brief b WHERE project_id = ?
-        AND NOT EXISTS (SELECT 1 FROM canvas_note n WHERE n.brief_id = b.id)
-        ORDER BY created_at DESC, rowid DESC LIMIT 1`).get(projectId);
-    },
+    latestStandaloneBrief(projectId) { return standaloneBrief(db,projectId); },
     recentBriefs(projectId) {
       return db.prepare('SELECT id, body FROM project_brief WHERE project_id = ? ORDER BY rowid DESC LIMIT 12').all(projectId);
     },
