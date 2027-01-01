@@ -126,7 +126,7 @@ for(const [capture,styled] of [[false,false],[false,true],[true,false]])test(sty
   const dir=await mkdtemp(join(tmpdir(),'gb-movement-'));
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
   const names=['README.md','index.html','godot/project.godot','godot/Player.glb','godot/Range.tscn',
-    'godot/movement.json','godot/Range.gd','godot/Controller.gd',
+    'godot/movement.json','godot/Range.gd','godot/Controller.gd','godot/garden.json','godot/Garden.gd',
     ...styled?['godot/LevelColors.gd','godot/LevelColors.gdshader']:[]];
   const files=new Map();
   try{
@@ -146,6 +146,12 @@ for(const [capture,styled] of [[false,false],[false,true],[true,false]])test(sty
   const profile=JSON.parse(files.get('godot/movement.json'));
   assert.deepEqual(profile,movementProfile(data,gesture,style));
   assert.match(profile.lights.rim,/^[0-9a-f]{6}$/u);
+  const yard=JSON.parse(files.get('godot/garden.json'));
+  const pots=yard.find(g=>g.layer==='near'&&g.shape==='pot'&&!g.glow);
+  assert.deepEqual(pots.items.map(p=>[p[1],p[3]]),profile.course.islands);
+  assert.ok(yard.length<16&&yard.some(g=>g.layer==='outside'&&g.shape==='peak'));
+  assert.ok(yard.every(g=>g.items.every(([color,...values])=>/^[0-9a-f]{6}$/u.test(color)&&
+    values.length===7&&values.every(Number.isFinite))));
   if(styled){
     assert.deepEqual(profile.levelColors.palette,look.look.palette);
     assert.equal(profile.poseStep,2);
@@ -244,7 +250,12 @@ func play() -> void:
         assert(actor.anim.has_animation(clip))
         assert(abs(actor.anim.get_animation(clip).length - actor.clips[clip].seconds) < 0.002)
     assert(room.run)
+    assert(room.garden.planters.visible and room.garden.planters.get_child_count() >= 2)
+    var pots = room.garden.planters.get_child(0).multimesh
+    assert(pots.instance_count == room.course.islands.size())
+    assert(room.beacon.visible and room.beacon.position.y == 0)
     room.change_view(1)
+    assert(not room.garden.planters.visible)
     actor.advance(Vector2.LEFT, true, 0.1, room.slide)
     assert(actor.motion == "run")
     assert(abs(actor.distance - actor.clips.run.speed * 0.1) < 0.00001)
@@ -254,8 +265,9 @@ func play() -> void:
                 break
             actor.advance(Vector2(sign(x - actor.position.x), 0), true, 0.04, room.slide)
             room.update_goal()
-    assert(room.marked == 5 and not room.gem.visible)
+    assert(room.marked == 5 and not room.gem.visible and not room.beacon.visible)
     room.change_view(2)
+    assert(room.garden.planters.visible and room.beacon.visible)
     var hand = actor.find_child("Hand_L", true, false)
     assert(hand != null)
     var start = hand.global_position
