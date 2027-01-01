@@ -109,7 +109,7 @@ import { subscriptionRegistry } from './subscriptions/registry.mjs';
 import { isSubscription, launchClients } from './subscriptions/host.mjs';
 import { studioOptions, openLocalStudio } from './open-local-studio.mjs';
 import { supportsLimits } from './subscriptions/limits.mjs';
-import { checkLeadModels, leadModels, ReviewModelsChanged, leadAssignments } from './subscriptions/lead-models.mjs';
+import { checkLeadModels, leadModels, ReviewModelsChanged, leadAssignments, unavailableNominees } from './subscriptions/lead-models.mjs';
 import { confirmedModel, reviewAssignment, clientAssignments, reviewedTeam, TeamModelsChanged, verifyTeamModels } from './subscriptions/routing.mjs';
 import { providerPage } from './studio-pages.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, joinPage, recutPage, bloodshotPage, roughCutPage, playableDetailPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, specialistOpinionPage, spotlightPage, spotlightRoundPage, steamKitPage, steamReviewPage, studioHome, floorPage, responsibilityPage, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
@@ -9618,7 +9618,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const checkModels = automatic ? undefined : (team, routing) => {
               checkLeadModels(projectId,routing,runner,team,reviewedTeam(fields));
-              return leadAssignments(assignments,scope,routing);
+              return {assignments:leadAssignments(assignments,scope,routing),
+                unavailable:unavailableNominees(team,routing,runner)};
             };
             const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments, roundtable, focus, recipes, requestId, playtest, checkModels,
               roundtableRepair, startupMarker, desktopPreset, androidCheck, filmCut });
