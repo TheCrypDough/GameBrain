@@ -1,5 +1,5 @@
 import {positivePitch} from '../workspace/screen.mjs';
-import {layouts,paints,props,stageLayout,prop,maxDressing} from './stage-dressing.mjs';
+import {layouts,paints,props,stageLayout,prop,maxDressing,responses,cueLengths} from './stage-dressing.mjs';
 
 const rooms={
   meal:/\b(?:dining (?:room|hall|table)|dinner table|banquet hall|kitchen table|supper table)\b/iu,
@@ -75,6 +75,57 @@ export function setCues(brief){
   if(edits.length>maxDressing)return {overflow:true,edits:[]};
   const inferred=!named.length&&/\b(?:missing chair|chair (?:is |was )?missing)\b/u.test(positive);
   return {layout:named[0]??(inferred?'meal':undefined),inferred,edits};
+}
+
+// A suggested motion is a preview of one of the eleven authored moves.
+// No model-supplied code, coordinates or free text reach the stage plan.
+const mention=Object.keys(responses).map(kind=>[kind,new RegExp('\\b'+kinds[kind]+'\\b','u')]);
+export function movementIdea(text){
+  if(typeof text!=='string')return;
+  const line=positivePitch(text.toLowerCase().replace(/[–-]/gu,' ').replace(/[ \t]+/gu,' '));
+  if(!/\b(?:motion|animate[sd]?|movement|moving|moves?|lift\w*|sway\w*|rock(?:s|ing|ed)?|bend\w*|tilt\w*|dim\w*|flicker\w*|spin\w*|turn(?:s|ing|ed)?|winds? back|rewind\w*|tick\w*|slid\w*|swing\w*|dip\w*|knock\w*|open(?:s|ing|ed)?(?! arch)|rise\w*|shak\w*|runs? back\w*|reveal\w*)\b/u.test(line))return;
+  const subject=line.replace(/\b(?:brass |door )handle\b/gu,'door').replace(/\blampshade\b/gu,'lamp')
+    .replace(/\bminute hand\b/gu,'clock');
+  const targets=mention.filter(([,rule])=>rule.test(subject)).map(([kind])=>kind);
+  if(!targets.length)return;
+  const selected=new Set([...line.matchAll(/\b(?:after|on|for) (?:the )?(either|left|right) (?:choice|action|path|decision)\b/gu)].map(row=>row[1]));
+  if(/\b(?:control (?:begins|starts|returns)|take(?:s)? control|at (?:the )?handoff|through (?:the )?skip|even (?:if|when) skipped|across (?:the )?skip|after skipping|on skip)\b/u.test(line))selected.add('control');
+  if(!selected.size&&/\b(?:when (?:the )?door is tried|on (?:each )?try|on (?:each )?attempt)\b/u.test(line))selected.add('detail');
+  const marks=[...line.matchAll(/\b(?:(after|before) )?frame (\d{1,6})\b(?!\.\d)/gu)];
+  const at=marks.length===1&&marks[0][1]!=='before'?Number(marks[0][2])-(marks[0][1]==='after'?0:1):undefined;
+  const count=Number(line.match(/\bfor (\d+) frames\b/u)?.[1]);
+  const span=Object.hasOwn(cueLengths,count)?count:24;
+  return {targets,event:selected.size===1?[...selected][0]:'film',at,span};
+}
+
+export function motionParts(idea,items){
+  return idea.targets.flatMap(kind=>{
+    const found=items.flatMap((item,index)=>item.kind===kind?[{kind,index,label:
+      (index+1)+' · '+paints[item.paint]+' '+props[kind]+(item.x===0?'':item.x<0?' · left':' · right')}]:[]);
+    return found.length?found:[{kind,index:-1,label:'Add '+props[kind]}];
+  });
+}
+
+// Clicking the trial button is the only mutation. Selecting a line,
+// object or trigger can preview the exact change without editing a scene.
+export function motionDraft(items,{kind,index},event,at,span,frames){
+  const add=index===-1;
+  if(add){
+    const placement=stageDirection({edits:[{kind,add:true,n:1}]},items);
+    if(placement.warning)return placement;
+    items=placement.items;
+    index=items.length-1;
+  }
+  const item=items[index];
+  if(event==='film'&&(!Number.isInteger(at)||at<0||at>=frames))
+    return {warning:'The suggested frame is outside this scene. Choose a new start.'};
+  if(event==='detail'&&!['left','right'].includes(item.role))
+    return {warning:'Give this object a left or right choice first.'};
+  const next={...item,response:event};
+  if(event==='film')next.cue={at,span};
+  else delete next.cue;
+  const active=!add&&item.response===event&&item.cue?.at===next.cue?.at&&item.cue?.span===next.cue?.span;
+  return {items:items.with(index,next),index,active,add,replaces:!active&&item.response};
 }
 
 const eyeline=new RegExp(

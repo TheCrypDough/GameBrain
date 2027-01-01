@@ -5,6 +5,7 @@ import {canvasBrief,rehearsalSource} from './canvas-brief.mjs';
 import {StudioError} from './studio-fields.mjs';
 import {stageSetup} from './figure/pitch.mjs';
 import {setRequest} from './figure/art-direction.mjs';
+import {props,responses} from './figure/stage-dressing.mjs';
 import {standalonePage} from './figure/portable.mjs';
 import {preferredLevel} from './workspace/opening-crew.mjs';
 import {levelContent} from './levels/page.mjs';
@@ -28,7 +29,14 @@ function rehearsalCrews(genre,plan){
     ['designsheet','Set design',setRequest(plan)],
     ['acting','Performance','Give the performer one playable gesture and name the frame to watch.']
   ];
-  rows.push(['takeover','Film to play','Tell me where control should change hands and which clue must survive Skip.']);
+  const details=[...new Set((plan?.dressing??[]).map(item=>item.kind).filter(kind=>Object.hasOwn(responses,kind)))].slice(0,3);
+  let handoff='Tell me where control should change hands and which clue must survive Skip.';
+  if(details.length){
+    const options=details.map(kind=>props[kind]+' · '+responses[kind].label);
+    handoff+=' If a moving clue helps, pick one of these. '+options.join(' ')+
+      ' Name the object and the move together. Say when control begins, after the left or right choice, or on frame N.';
+  }
+  rows.push(['takeover','Film to play',handoff]);
   const teams=rows.map(([key,label,goal])=>{
     const {lead,title,jobs,test}=workflows.get(key);
     return {key,label,title,goal,check:test,leadId:lead,lead:findSpecialist(lead).name,

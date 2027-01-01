@@ -605,6 +605,12 @@ Pause the monitor on the frame where something should move. In **Dress the set**
 
 To retime the move, pause on a new frame and choose **Start here**. The cue stays on its scene frame when a shot changes. A shorter edit can hide some or all of it. Extend the cut or move the cue earlier. Pick **Still** to clear it. Each object has one trigger. Film cues follow the picture, including on export to Blender and Godot. To make something happen even when a player skips the opening, use **When control begins** instead.
 
+#### Try a crew suggestion as movement
+
+In a Canvas rehearsal, ask the team about a choice. Select a reply such as “Turn the clock back on frame 7 for 12 frames” and try the line in Film stage. Check **Set piece** to see which clock it would change. If there are two, select the one you want. The preview describes the exact available move, which may differ from the suggestion.
+
+**Try motion** changes the selected object. **Add and animate** places a missing one. Choose **Play cue** to see a timed move or **Play the choice** to check a response. Use **Frame object** for a cutaway or **Undo edit** to compare. Only selected controls enter the scene. Save when ready.
+
 #### Give the player a destination
 
 In **Dress the set**, place a room and choose **Suggest two choices**. An entry hall offers the door and the arch. **Try a choice on this set** lets you watch the opening or skip it, walk to an object, then confirm. Edit the suggested question, actions, reactions and outcomes before saving. Existing story cues and your edits take precedence. A choice is a story event. The action can lead into shots of your own. Select the door and use **Move a detail** to animate the handle.

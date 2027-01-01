@@ -79,6 +79,36 @@ test('stage objects have a strict public shape and named editable meshes in ever
   assert.equal(readDressing(Array(maxDressing).fill(item)).length,maxDressing);
 });
 
+test('crew suggestions only offer known moves, ask which object and preserve the other props',async()=>{
+  const {movementIdea,motionDraft,motionParts}=await import('../src/figure/set-direction.mjs');
+  for(const text of ['Never turn the clock.','Do not turn the handle on the door.','Remove the bench.','Look through the open arch at the clock.','Run private.js']){
+    assert.equal(movementIdea(text),undefined,text);
+  }
+  const response=movementIdea('Turn the door handle 10 degrees on each knock, even when skipped.');
+  assert.equal(response.event,'control');
+  assert.deepEqual(response.targets,['door']);
+  assert.equal(movementIdea('Film Director — Frame 36, panelled door, brass handle dips twice.').at,35);
+  assert.equal(movementIdea('After frame 36, brass handle dips twice when door is tried.').event,'detail');
+  assert.equal(movementIdea('After frame 36, let the minute hand turn.').at,36);
+  assert.equal(movementIdea('Hold the lampshade movement across the cut.').targets[0],'lamp');
+  const idea=movementIdea('On frame 13, turn the clock back for 12 frames.');
+  assert.deepEqual(idea,{event:'film',targets:['clock'],at:12,span:12});
+  const props=[prop('clock',-80),prop('clock',120)];
+  const found=motionParts(idea,props);
+  assert.equal(found.length,2);
+  const tryIt=(at,event=idea.event)=>motionDraft(props,found[1],event,at,idea.span,48);
+  const draft=tryIt(idea.at);
+  assert.deepEqual(draft.items[1].cue,{at:12,span:12});
+  assert.equal(props[1].cue,undefined);
+  assert.equal(draft.items[0],props[0]);
+  assert.ok(tryIt(48).warning);
+  assert.ok(tryIt(0,'detail').warning);
+  assert.equal(movementIdea('Let the bench lift after the right choice.').event,'right');
+  const add=motionDraft(props,motionParts(response,props)[0],'control',0,24,48);
+  assert.equal(add.items[2].response,'control');
+  assert.deepEqual(readDressing(add.items),add.items);
+});
+
 test('a timed prop follows the frame across scrubbing, shortened edits and interactive control',async()=>{
   const T=await import('three');
   const {dressingRig}=await import('../src/figure/stage-furniture.mjs');
