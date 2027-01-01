@@ -199,6 +199,32 @@ details.lc-crew { padding-block: 0 4px; }
 }
 .lc-wait h2 { font-size: 1.5rem; margin-bottom: 15px; }
 .lc-wait a { margin: 18px 6px 0 0; }
+.lc-wait:has(.lc-opening){padding:0}
+.lc-midnight{display:block;width:100%;height:clamp(106px,12vw,194px)}
+.lc-opening-copy{padding:clamp(16px,2.4vw,32px)}
+.lc-opening-copy h2{font-size:clamp(1.36rem,2.1vw,1.9rem);margin-bottom:.35rem;letter-spacing:-.025em}
+.lc-opening-copy p{margin:0;line-height:1.5}
+.lc-formats{display:flex;gap:2px;flex-wrap:wrap;margin:12px 0 14px;border-bottom:1px solid var(--rule)}
+.lc-formats button{background:none;color:var(--muted);padding:6px clamp(6px,1vw,14px);
+  border:0;border-radius:0;min-height:44px;font-size:.91rem;cursor:pointer}
+.lc-formats button:hover{color:var(--ink,#fff)}
+.lc-formats button[aria-pressed=true]{box-shadow:inset 0 -3px var(--mint);color:var(--mint)}
+.lc-opening-copy [data-example] p{color:inherit;font-size:1.08rem;line-height:1.48;max-width:58ch;text-wrap:pretty}
+.lc-opening-copy small{display:block;color:var(--muted);font-size:.91rem;margin-top:8px;line-height:1.48}
+.lc-opening-copy .lc-start-links{gap:6px 12px}
+.lc-opening-copy button{min-height:44px}
+.lc-opening-copy a{color:var(--muted);text-underline-offset:3px}
+.lc [data-compose]:has(.lc-targets:not([hidden])) [data-post-preview]{display:none}
+.lc-send:has([data-post-preview]:not([hidden])){column-gap:8px}
+.lc-send [data-post-preview]{min-height:44px}
+.lc-layout:has([data-empty]:not([hidden]) .lc-opening) .lc-thread>ol:has(.lc-empty:only-child){min-height:0}
+.lc-layout:has([data-empty]:not([hidden]) .lc-opening) [data-compose]:has(.lc-targets[hidden]) textarea{min-height:7.6rem}
+@media(max-width:540px){
+  .lc-formats{gap:0;justify-content:space-between}
+  .lc-formats button{font-size:.86rem;padding-inline:3px}
+  .lc-opening-copy .lc-start-links{column-gap:6px}
+  .lc-opening-copy .lc-start-links button{padding-inline:9px;font-size:.93rem}
+}
 .lc-wait .lc-guide-label { margin: 0 0 8px; font-size: .84rem; color: var(--mint); }
 .lc-wait .lc-excerpt { color: inherit; font-size: 1.1rem; line-height: 1.5; max-height: 8em; overflow: auto;
   white-space: pre-wrap; margin: 0 0 25px; padding: 0 0 0 15px; border-left: 2px solid var(--mint); }

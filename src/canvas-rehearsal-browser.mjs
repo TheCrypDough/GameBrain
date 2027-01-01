@@ -1,3 +1,70 @@
+// The opening examples belong to the page. They never become a post by
+// choosing a format, switching teams or refreshing the feed.
+export function openingDraft(root,form,report){
+  const prompt=root.querySelector('[data-empty]');
+  const preview=form.querySelector('[data-post-preview]');
+  if(!prompt||!preview)return;
+  const box=form.elements.brief,targets=form.querySelector('.lc-targets');
+  const opening=()=>prompt.querySelector('[data-opening]');
+  const original=box.placeholder;
+  let format;
+  function show(next){
+    const section=opening();
+    const active=!prompt.hidden&&section;
+    if(active){
+      format=next||format||section.dataset.opening;
+      for(const tab of section.querySelectorAll('[data-format]'))
+        tab.setAttribute('aria-pressed',String(tab.dataset.format===format));
+      for(const sample of section.querySelectorAll('[data-example]'))sample.hidden=sample.dataset.example!==format;
+    }
+    preview.hidden=!active||format==='story';
+    preview.dataset.postPreview=format==='game'?'game':'film';
+    preview.textContent=format==='game'?'Post & play':'Post & stage';
+    box.placeholder=active?'Write a first line or edit the example…':original;
+  }
+  function focus(){
+    box.focus({preventScroll:true});
+    form.scrollIntoView({block:'center',inline:'nearest'});
+  }
+  prompt.addEventListener('click',event=>{
+    const tab=event.target.closest('[data-format]');
+    if(tab)return show(tab.dataset.format);
+    const edit=event.target.closest('[data-use-example]');
+    if(!edit&&!event.target.closest('[data-write]'))return;
+    if(box.disabled||box.readOnly)return;
+    if(edit){
+      if(box.value||!targets.hidden){
+        report('Your draft and recipients are unchanged. Clear both to start with an example.');
+      }else{
+        box.value=opening().querySelector('[data-example]:not([hidden]) p').textContent;
+        box.dispatchEvent(new Event('input',{bubbles:true}));
+        box.setSelectionRange(box.value.length,box.value.length);
+        report('Example copied. Edit it before posting or start over with your own words.');
+      }
+    }
+    focus();
+  });
+  show();
+  return {
+    show,
+    canPost(fields){
+      return !preview.hidden&&!prompt.hidden&&!!opening()&&targets.hidden&&
+        [...fields.keys()].every(key=>key==='id'||key==='brief');
+    },
+    rehearse(id,type){
+      // A second window can upload a revision or post a different brief
+      // while the save is in flight. Never open somebody else's rehearsal.
+      if(prompt.hidden||document.hidden||!targets.hidden||box.value||
+          document.activeElement!==document.body&&!form.contains(document.activeElement))return false;
+      const group=prompt.querySelector('[data-first-source]');
+      const action=group?.querySelector('[data-rehearse="'+type+'"]');
+      if(!action||group.dataset.firstSource!==id)return false;
+      action.click();
+      return true;
+    }
+  };
+}
+
 // A rehearsal stays next to chat. Load the 3D renderer only on request
 // and tear it down if the creator switches briefs during an import.
 export function firstRehearsal(root,base,prepare){
