@@ -1043,6 +1043,10 @@
   else if (find('[data-trailer]')) add('Finish the trailer', [
     ['Keep the action clear', 'Check the invitation, treatment of sound and total length. A second shot should leave the key move visible.', '.pt-list'],
     ['Share deliberately', 'The MP4 stays private in Library. Preview it in an announcement and check which captions will appear before you publish.', '#watch']]);
+  if (find('[data-splats] [data-trail]')) add('Make a scan playable', [
+    ['Walk every leg', 'Make a pass at player height, draw any walls and check each turn. A wall crossing or a path beyond the walking area needs an edit. Approve the picture after watching it.', '[data-verdict]'],
+    ['Clue the next angle', 'Under Find the shot, write a clue for each camera mark after the first. Play in a new tab. Face mark aims you toward the spot. Match angle helps with the last turn.', '[data-trail]'],
+    ['Take it offline', 'Review the credit and rights. The portable game includes the display points and your route. Open the HTML in a WebGL 2 browser and try walking from a film frame.', '[data-trail]']]);
   if (find('[data-splats] [data-mix]')) add('Check the sound', [
     ['Compare the mix', 'Listen with picture. Try the dry room, then compare the gallery. Make sure the foot rhythm and echoes fit the camera.', '[data-mix] [data-audition]'],
     ['Keep a mix', 'Listen all the way through. A new setting needs another listen. Check the mix before keeping the recording.', '[data-mix] [data-create], [data-mix] [data-wav]']]);

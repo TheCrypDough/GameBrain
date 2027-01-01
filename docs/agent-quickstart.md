@@ -24,7 +24,7 @@ Choose one route. [What you can try today](studio-direction.md#what-you-can-try-
 
 * **Game** · Open an idea, pick a [genre team](first-release.md#try-a-genre-team) and ask what a player should be able to do in the first minute. Play it and capture one point of friction.
 * **Film or ad** · [Start a film](first-release.md#start-a-film-or-video), choose a shot and test the opening without sound. Ask the Editor and Sound Effects Designer what changes when the cue returns.
-* **A place you can play** · Open **Content Studio → Splat camera** and use The Orrery. Pause a shot, [walk from here](first-release.md#walk-out-of-the-shot), mark the reverse angle and return it to the editor. No personal media or model account needed.
+* **A place you can play** · Open **Content Studio → Splat camera** and use The Orrery. Pause a shot, [walk from here](first-release.md#walk-out-of-the-shot), mark the reverse angle and return it to the editor. Or approve a saved camera pass and [turn it into an offline game](first-release.md#find-the-shot). No personal media or model account needed.
 * **A book or story** · Start with your own prose or use the example below. Keep proposals and approvals separate.
 
 If the project has a configured team, **Live Canvas → Field guide** opens an editable question. Pick the recipients before sending. You can [combine selected replies](first-release.md#combine-replies) for another opinion. Without a provider, use the local examples and the Guide.

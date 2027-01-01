@@ -7,9 +7,10 @@ import { decode,fileLimit } from './input.mjs';
 import { decodeSpz } from './spz.mjs';
 import { buildPhoto } from './photo-route.mjs';
 import { preview } from './plan.mjs';
+import { playableScan } from './trail-package.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const splatRoute=new RegExp(`^/studio/projects/(${uid})/splats(?:/(points|photo|import|${uid})(?:/(review|edit|path[.]json|progress|listen|render))?)?$`);
+export const splatRoute=new RegExp(`^/studio/projects/(${uid})/splats(?:/(points|photo|import|${uid})(?:/(review|edit|path[.]json|progress|listen|render|game))?)?$`);
 const loading=new WeakSet();
 const stale=()=>new StudioError('Reopen the same capture and camera pass to continue.',409);
 const formKeys=['id','latest','from','key','stamp','plan'];
@@ -109,6 +110,7 @@ export async function serveSplats([,p,id,op],tools) {
   }
   if(id==='photo'||id==='import'||id==='points')throw new StudioError('Choose a camera action.',405);
   const take=id&&captures.open(p,id);
+  if(request.method==='POST'&&op==='game')return playableScan({take,tools,verified});
   if(request.method==='POST'&&op==='review'){
     const fields=await formData(request,8192,['id','previous','digest','decision','frame','note'],['checked']);
     if(fields.decision==='approve')await verified(take);

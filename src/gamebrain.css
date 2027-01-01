@@ -1592,6 +1592,10 @@ section#render-copy { margin-top: 24px; border-top: 1px solid var(--rule); paddi
 @media (max-width: 680px) {
   body:has(.world-player) .header-inner { min-height: 56px; gap: 8px; font-size: .85rem; }
   body:has(.world-player) .header-inner nav { gap: 10px; }
+  .world-player > a.action {
+    display: flex; justify-content: center; align-items: center;
+    width: 100%; min-height: 44px; padding-block: 10px; margin: 8px 0 0;
+  }
 }
 .player-capture { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem 1rem; margin-top: .55rem; font-size: .88rem; }
 .player-capture [hidden] { display: none; }

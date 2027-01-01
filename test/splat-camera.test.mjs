@@ -307,6 +307,174 @@ async function cameraDisplay(t,viewport) {
   return {...setup,page,errors,by};
 }
 
+import {course,guidance,playerTake} from '../src/splats/trail.mjs';
+import {pathToFileURL} from 'node:url';
+
+test('camera objectives measure the shortest turn and cannot be claimed through a wall',()=>{
+  const plan=firstWalk([14,7,14],true);
+  const {goals,world}=course(plan);
+  const here={...goals[0],heading:359};
+  const target={...here,heading:2};
+  assert.equal(guidance(world,here,target).turn,3);
+  assert.equal(guidance(world,here,target).ready,true);
+  assert.equal(guidance(world,here,{...target,pitch:here.pitch+10}).ready,false);
+  assert.equal(guidance(world,here,{...target,north:here.north+.5}).ready,false);
+  assert.throws(()=>course({...plan,walls:[[2,-7,2,-4]]}),/player wall/);
+  assert.throws(()=>course({...plan,stops:[{...plan.stops[0],east:502},plan.stops[1]]}),/500 m/);
+  const withWall=course({...plan,walls:[[1,1,1,3]]});
+  assert.equal(guidance(withWall.world,{...here,east:.7,north:2},{...target,east:1.05,north:2}).ready,false);
+});
+
+test('a player can direct another take across north, with an angles-only fallback at a corner',()=>{
+  const plan=firstWalk([14,7,14],true);
+  const stops=[-2,2].map(east=>({...plan.stops[0],east,north:-.4,heading:358}));
+  const base={...plan,stops,motion:0};
+  for(const walls of [[],[[0,0,0,2]]]){
+    const route=course({...base,walls});
+    const [a,b]=route.goals;
+    const shift={...b,north:0,heading:3,pitch:b.pitch-3};
+    const take=playerTake(route,[a,shift]);
+    assert.equal(take.anglesOnly,!!walls.length);
+    assert.equal(take.images.at(-1).heading,3);
+    assert.equal(take.images.at(-1).pitch,shift.pitch);
+    assert.equal(take.images.at(-1).north,walls.length?-.4:0);
+    assert.ok(take.images.every(p=>p.heading>=358||p.heading<=3));
+    assert.deepEqual(take.stops,route.path.stops);
+    assert.throws(()=>playerTake(route,[a,{...b,heading:90}]),/Match each/);
+    assert.equal(route.goals[1].north,-.4);
+  }
+});
+
+test('a portable SPZ game takes one reviewed pin, excludes private words and stops on a later hold',async t=>{
+  const {p,base,send,cookie,store}=await host(t);
+  const data=spzFixture({degree:3});
+  const form=new FormData();
+  for(const [k,v] of Object.entries({title:'Private master',clear:'yes',credit:'Local camera',rights:'Owner study'}))form.set(k,v);
+  form.set('file',new File([data],'never-embed.spz'));
+  const response=await send(base+'/import',form,cookie);
+  const src=response.headers.get('location').split('?source=')[1];
+  const {stamp,pin}=store.captures.source(p,src);
+  const model=await decodeSpz(data);
+  const plan=firstWalk([1,1,1]);
+  const fields={id:randomUUID(),latest:'',from:'',key:src,stamp,permissions:'yes',plan:JSON.stringify(plan)};
+  const take=store.captures.save(p,fields,model);
+  const check={id:randomUUID(),previous:'',decision:'approve',digest:take.digest,checked:'yes',frame:'0',note:'Private approval note'};
+  const url=base+'/'+take.id+'/game';
+  const game={mode:'download',title:'New view',clue1:'</script><img src=x>',clue2:'Move left',digest:take.digest,review:check.id};
+  assert.equal((await send(url,game)).status,401);
+  assert.equal((await send(url,game,cookie,'https://wrong.invalid')).status,403);
+  assert.equal((await send(url,game,cookie)).status,409);
+  store.captures.review(p,take.id,check);
+  assert.equal((await send(url,game,cookie)).status,400);
+  game.permission='yes';
+  for(const [bad,status] of [[{title:''},400],[{clue1:'a'.repeat(97)},400],[{clue8:'extra'},400],
+    [{review:randomUUID()},409],[{mode:'publish'},400],[{digest:'wrong'},409]])
+    assert.equal((await send(url,{...game,...bad},cookie)).status,status);
+  const output=await send(url,game,cookie);
+  assert.equal(output.status,200);
+  assert.equal(output.headers.get('cache-control'),'no-store');
+  const html=await output.text();
+  assert.ok(!html.includes(game.clue1));
+  const get=id=>Buffer.from(html.split('id="file:'+id+'">')[1].split('</script>')[0],'base64');
+  const settings=JSON.parse(get('settings'));
+  assert.equal(settings.degree,3);
+  assert.equal(settings.clues[0],game.clue1);
+  assert.equal(settings.credit,'Local camera');
+  assert.equal(settings.rights,'Owner study');
+  assert.equal(get('points').length,take.report.visible*16*4);
+  assert.equal(get('color').length,take.report.visible*48*4);
+  for(const word of ['Private master',plan.name,'never-embed.spz',check.note,src,p,check.id,take.id,stamp])
+    assert.ok(!JSON.stringify(settings).includes(word)&&!html.includes(word));
+  const other=project(store,'film');
+  assert.equal((await send(url.replace(p,other),game,cookie)).status,404);
+  store.library.unpin(p,src);
+  assert.equal((await send(url,game,cookie)).status,409);
+  store.library.pin(p,pin.asset_id,src);
+  store.captures.review(p,take.id,{...check,decision:'hold',id:randomUUID(),previous:check.id});
+  assert.equal((await send(url,game,cookie)).status,409);
+});
+
+test('a phone follows the clues, captures each view and walks out of the exported film with no network',
+  {skip:!chrome,timeout:65000},async t=>{
+    const {origin,base,p,dir,store,page,errors,by}=await cameraDisplay(t,{width:375,height:812});
+    const capture=store.captures,src=capture.source(p,'orrery');
+    const plan={...firstWalk([14,7,14],true),name:'Only for the owner'};
+    const take=capture.save(p,{id:randomUUID(),latest:'',from:'',key:src.key,stamp:src.stamp,
+      plan:JSON.stringify(plan)},decode(orrery(),'scene.splat'));
+    capture.review(p,take.id,{id:randomUUID(),previous:'',digest:take.digest,note:'Private note',frame:'1',decision:'approve',checked:'yes'});
+    await page.goto(origin+base+'/'+take.id);
+    const form=by('trail');
+    await form.locator('summary').tap();
+    await form.locator('[name=clue1]').fill('Look at the star <now>.');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const [preview]=await Promise.all([page.context().waitForEvent('page'),form.locator('[value=play]').tap()]);
+    await preview.locator('#hint').filter({hasText:/ m/}).waitFor({timeout:12000});
+    assert.equal(await preview.locator('#clue').innerText(),'Look at the star <now>.');
+    assert.equal(await preview.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+    await preview.close();
+    const [file]=await Promise.all([page.waitForEvent('download'),form.locator('[value=download]').tap()]);
+    const output=join(dir,'walk.html');
+    await file.saveAs(output);
+    const out=await page.context().browser().newPage({isMobile:true,hasTouch:true,viewport:{width:320,height:648},offline:true});
+    out.setDefaultTimeout(6000);
+    const at=id=>out.locator('#'+id);
+    out.on('pageerror',e=>errors.push(e.message));
+    out.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,130));});
+    out.on('request',r=>{if(!r.url().startsWith('file:'))errors.push('remote request');});
+    await out.goto(pathToFileURL(output).href);
+    await at('hint').filter({hasText:/ m/}).waitFor();
+    assert.equal(await at('clue').innerText(),'Look at the star <now>.');
+    assert.equal(await at('capture').isDisabled(),true);
+    assert.equal(await out.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+    await at('plan').tap();
+    assert.ok(await at('map').isVisible());
+    for(let i=1;i<=3;i++){
+      await at('aim').tap();
+      await at('hint').filter({hasText:/Straight ahead/}).waitFor();
+      for(let n=0;n<12&&await at('aim').textContent()==='Face mark';n++){
+        await at('step').tap();
+        await out.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      }
+      await at('aim').tap();
+      await at('hint').filter({hasText:'View matched'}).waitFor();
+      assert.deepEqual(await at('screen').evaluate(c=>[c.width,c.height]),[960,540]);
+      await at('capture').tap();
+      assert.match(await at('count').textContent(),i===3?/complete/:new RegExp('Shot '+(i+1)));
+    }
+    await at('compare').tap();
+    await at('frame').filter({hasText:'96 / 287'}).waitFor();
+    assert.equal(await at('mine').getAttribute('aria-pressed'),'true');
+    assert.equal(await at('play').innerText(),'Play');
+    const picture=async()=>at('screen').screenshot();
+    const alternate=await picture();
+    await at('original').tap();
+    assert.notDeepEqual(await picture(),alternate);
+    await at('mine').tap();
+    assert.deepEqual(await picture(),alternate);
+    await at('next').tap();
+    await at('frame').filter({hasText:'192 / 287'}).waitFor();
+    assert.equal(await out.evaluate(()=>document.body.scrollWidth<=innerWidth&&document.body.scrollHeight<=innerHeight),true);
+    await at('view').tap();
+    await at('view').tap();
+    await at('frame').filter({hasText:/\/ 287/}).waitFor();
+    await at('seek').fill('127');
+    await at('frame').filter({hasText:'127 / 287'}).waitFor();
+    await at('walk').tap();
+    await at('stage').focus();
+    assert.equal(await at('timeline').isVisible(),false);
+    assert.equal(await at('capture').innerText(),'Play again');
+    await at('capture').tap();
+    assert.equal(await at('count').textContent(),'Shot 1 of 3');
+    assert.equal(await at('compare').isVisible(),false);
+    await out.keyboard.press('m');
+    assert.equal(await at('map').isVisible(),false);
+    await at('help').tap();
+    assert.match(await at('credit').textContent(),/Orrery/);
+    assert.deepEqual(errors,[]);
+    assert.equal(capture.notes(p,take.id).length,1);
+    await out.close();
+  });
+
 test('touch and keyboard editing, exact notes through scrubbing, pin upload and a scoped crew brief', {skip:!chrome,timeout:76000},async t=>{
   const {origin,base,p,store,page,errors,by}=await cameraDisplay(t,{width:375,height:812});
   const ready=()=>page.waitForFunction(()=>document.querySelector('[data-splats] [data-metrics]')?.textContent.includes('foot cues'));
