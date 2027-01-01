@@ -102,7 +102,7 @@ export function walker({by,edit,lens,draw,finish,failed}) {
       try{close(trip.draft());}catch(error){message(error.message);}
     };
   }
-  return {open,close};
+  return {open,close,active:()=>panel.open};
 }
 
 // The plan and ordinary undo stack own finished walls. A first point is a

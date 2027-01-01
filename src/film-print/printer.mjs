@@ -24,6 +24,7 @@ import {printReel} from '../manuscript/reel-print.mjs';
 import {importTake} from '../manuscript/reel-intake.mjs';
 import {acceptPlan} from '../scout/delivery.mjs';
 import {attest,soundtrack} from '../splats/delivery.mjs';
+import {printBackdrop} from '../splats/backdrop.mjs';
 import {music as scoutScore} from '../scout/music.mjs';
 import {score as streetScore} from '../street/sound.mjs';
 import {streetFilm,streetStamp} from '../street/film.mjs';
@@ -60,7 +61,7 @@ const streetFiles=new Map([
   ...['frame','world','light','mesh','plan','kit'].map(name=>['/'+name+'.mjs',new URL('../street/'+name+'.mjs',import.meta.url)]),
   ...[...files].filter(([key])=>key.startsWith('/vendor/'))
 ]);
-const splatFiles=new Map(['frame','renderer'].map(name=>['/'+name+'.mjs',new URL('../splats/'+name+'.mjs',import.meta.url)]));
+const splatFiles=new Map(['frame','renderer','pass'].map(name=>['/'+name+'.mjs',new URL('../splats/'+name+'.mjs',import.meta.url)]));
 const scoutFiles=new Map([
   ...['frame','unpack','view','festival','field','plan'].map(name=>['/'+name+'.mjs',new URL('../scout/'+name+'.mjs',import.meta.url)]),
   ...[...files].filter(([key])=>key.startsWith('/vendor/'))
@@ -180,6 +181,13 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
       try{
         return await printPlaythrough(job,{progress:current,scratchRoot,browser,executable,probe,pageFor,env:checkBrowserEnvironment()});
       }finally{current=null}
+    },
+    async backdrop(job){
+      if(!ready)throw new StudioError('Enable the local browser renderer on the Studio host.',409);
+      if(current)throw new StudioError('The local renderer is busy. Try again when it finishes.',409);
+      current={key:job.key,done:0,total:1};
+      try{return await printBackdrop(job,{browser,pageFor,env:checkBrowserEnvironment()});}
+      finally{current=null;}
     },
     async sprites(job){
       if(!ready)throw new StudioError('Enable the local browser renderer on the Studio host.',409);

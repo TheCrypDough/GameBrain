@@ -218,6 +218,27 @@ function review({base,project,take,notes,next,movie:viewMovie},e) {
     <p>Private JSON includes positions, timing, credit and terms. The source file, path name and frame notes stay here.</p>
   </section>`;
 }
+function backdropDesk({notes,canStage,take,base,frame,source},e,hidden){
+  const approval=notes[0];
+  if(approval?.decision!=='approve')return '';
+  return `<details class="sp-backdrop" data-backdrop>
+    <summary>Bring this view to Film stage</summary>
+    ${canStage?`<form method="post" action="${base}/${take.id}/backdrop" data-save-backdrop>
+      ${hidden('digest',take.digest)}${hidden('review',approval.id)}${hidden('frame',frame)}
+      <label><span>Use <strong data-backdrop-at>frame ${frame}</strong> as</span>
+        <select name="projection"><option value="flat">A still · 1280 × 720</option><option value="sphere">A 360° panorama · 3072 × 1536</option></select>
+      </label>
+      <canvas aria-label="Background preview" role="img" data-view-draft hidden></canvas>
+      <p data-backdrop-help>The picture stays fixed as the camera moves. Good for a locked shot.</p>
+      ${source.pin?`<p>${e(source.pin.credit||'Check credit')} · ${e(source.pin.rights||'Check rights')}</p>`:''}
+      <label class="gs-confirm"><input type="checkbox" name="confirm" required value="yes">
+        I can use this background privately in this project.</label>
+      <button class="gs-primary" disabled data-stage-view>Pin and open Film stage</button>
+      <p role="status" data-backdrop-status>Saves one JPEG in your Library. Stage an actor in front of it. The scan and camera pass stay here.</p>
+    </form>`:'<p>Enable the private Library and local film renderer on this Studio host to use a scan background.</p>'}
+  </details>`;
+}
+
 function soundDesk({take,notes,base,project,canFilm,movie,source},e){
   const edited=base+'/'+take.id+'/edit';
   const latest=notes[0];
@@ -304,6 +325,7 @@ export function splatContent(view,e) {
         ${edit?returnDesk(view):take.plan.track?'<p>Blender camera · One camera key per frame. Stop fields show rounded guides.</p>':''}
         ${!edit&&view.notes[0]?.decision==='approve'&&!view.movie?'<a href="#film" data-to-mix>Sound check ↓</a>':''}
       </section>
+      ${edit?'':backdropDesk(view,e,hidden)}
       ${photoPanel(view,e)}
       ${view.reconstruction?`<p><a href="/studio/projects/${project.id}/places/${view.reconstruction.place}/reconstruct/${key}">Compare to source photos</a>
         · ${view.reconstruction.training?'Trained splat':'Sparse camera check'} · ${view.reconstruction.options.baseline===null?'Preview scale only. Verify distances before relying on metre values.':'Scale from one supplied camera distance.'}</p>`:''}

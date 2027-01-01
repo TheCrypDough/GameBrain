@@ -252,10 +252,17 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       const asset=shots.model(p,query.get('character')??query.get('piece'));
       if(query.has('piece')){plan.piece=pieceFor(asset.id);panel='model';}
       else{plan.a.avatar=avatarFor(asset.id);panel='cast';}
-    }else if(!take&&query.size===1&&query.has('background')){
+    }else if(!take&&!id&&query.has('background')&&(query.size===1||query.size===2&&query.has('framing'))){
       const image=store.motion.images(p).find(v=>v.id===query.get('background'));
       if(!image)throw new StudioError('Pin the background image in this project first.',409);
       plan.set='photo';plan.plate=plateFor(image.id);panel='set';
+      if(query.has('framing')){
+        const spec=/^(flat|sphere)\.([1-9]\d{1,2})\.(eye|high|low)\.(-?\d{1,2})$/u.exec(query.get('framing'));
+        if(!spec||+spec[2]<14||+spec[2]>200||Math.abs(+spec[4])>45||spec[1]==='flat'&&+spec[4]!==0)
+          throw new StudioError('Choose a valid lens and background.');
+        Object.assign(plan.plate,{mode:spec[1],zoom:100,tilt:+spec[4]});
+        plan.shots=[{...shot('stage',120),size:'room',focus:'deep',lens:+spec[2],height:spec[3]}];
+      }
     }else if(record&&query.size===1&&query.has('recast')){
       panel='cast';
     }else if(query.size&&!(record&&query.size===1&&query.has('trySetting')))throw new StudioError('Open a scene from the original performance.');

@@ -6,6 +6,7 @@ import { firstContact } from './foot.mjs';
 import { walker,wallDrawing,climbDrawing } from './walk.mjs';
 import { cameraPlan,firstWalk,preview,playerWalls } from './plan.mjs';
 import { lighting,receive } from './radiance.mjs';
+import { panorama } from './panorama.mjs';
 import { viewer } from './renderer.mjs';
 import { cameraComparison } from './camera-return.mjs';
 import { mapView } from './map.mjs';
@@ -33,6 +34,8 @@ function work(file) {
   const lens=by('view'),range=by('frame'),map=mapView(by('map'));
   const fields=[...root.querySelectorAll('[data-key]')];
   const reopen=by('camera-reopen');
+  const plate=by('save-backdrop');
+  let refreshPlate=()=>{};
   const note=by('note'),permission=by('checked'),nativeFrame=by('blender-frame');
   const approve=note?.querySelector('[value=approve]'),hold=note?.querySelector('[value=hold]');
   const ready=()=>!!gpu&&!error;
@@ -45,6 +48,7 @@ function work(file) {
     by('explore').disabled=true;
     status(message);
     by('mode').textContent='Map only';
+    if(plate)by('stage-view').disabled=true;
     by('lite').disabled=by('play').disabled=true;
     if(approve)approve.disabled=true;
     if(request!==undefined)cancelAnimationFrame(request);
@@ -57,6 +61,8 @@ function work(file) {
   catch(e){dropped(e.message);}
   lens.addEventListener('webglcontextlost',()=>dropped('The graphics context closed. Save your path and reopen it to check the picture.'));
   function transport(){
+    refreshPlate();
+    if(plate)by('stage-view').disabled=!ready()||start!==null||!!sound?.active();
     if(sound?.active()){
       by('play').textContent='Stop mix';
       by('mode').textContent='Sound check';
@@ -80,6 +86,7 @@ function work(file) {
     }
     showMap();
     by('time').textContent='Frame '+frame;
+    if(plate)by('backdrop-at').textContent='frame '+frame;
     if(nativeFrame)nativeFrame.textContent='Studio frame '+frame+' → Blender frame '+(frame+1);
     by('clock').textContent=clock(frame)+' / '+clock(path.images.length);
     range.value=frame;
@@ -316,6 +323,56 @@ function work(file) {
       seek(+seekButton.dataset.seek);
       lens.scrollIntoView({block:'center'});lens.focus({preventScroll:true});
     };
+  }
+  if(plate){
+    const projection=plate.elements.projection;
+    const send=by('stage-view'),message=by('backdrop-status'),tip=message.textContent;
+    const draft=by('view-draft');
+    let timer,shown;
+    refreshPlate=()=>{
+      clearTimeout(timer);
+      if(!by('backdrop').open||!ready()||start!==null||sound?.active()){draft.hidden=true;return;}
+      const key=frame+'.'+projection.value+'.'+lens.width;
+      if(shown===key){draft.hidden=false;return;}
+      draft.hidden=true;
+      timer=setTimeout(()=>{
+        if(!ready()||start!==null||sound?.active()||walkerUI?.active())return;
+        const pose=path.images[frame],w=lens.width,h=lens.height;
+        try{
+          draft.width=640;
+          if(projection.value==='sphere'){
+            draft.height=320;
+            try{
+              lens.width=lens.height=256;
+              panorama(gpu,lens,pose,draft);
+            }finally{lens.width=w;lens.height=h;gpu.draw(pose);}
+          }else{
+            draft.height=360;
+            draft.getContext('2d').drawImage(lens,0,0,640,360);
+          }
+          draft.hidden=false;shown=key;
+        }catch{draft.hidden=true;}
+      },125);
+    };
+    const before=()=>{
+      by('backdrop-help').textContent=projection.value==='sphere'?
+        'Look around from this point. Gaps in the scan will show. The view can turn but cannot move closer to objects.':
+        'The picture stays fixed as the camera moves. Good for a locked shot.';
+      plate.elements.confirm.checked=false;
+      refreshPlate();
+    };
+    by('backdrop').ontoggle=()=>{if(by('backdrop').open)pause();};
+    projection.onchange=before;
+    before();
+    plate.onsubmit=e=>{
+      if(!ready()||start!==null||sound?.active()){e.preventDefault();return;}
+      plate.elements.frame.value=frame;
+      send.disabled=true;
+      message.textContent='Drawing a private background on the Studio host…';
+    };
+    window.addEventListener('pageshow',e=>{
+      if(e.persisted){before();message.textContent=tip;transport();}
+    });
   }
   if(by('mix'))sound=listening({box:by('mix'),path:location.pathname,show:picture,stop:pause,
     end:path.images.length-1,ready,lens,status,refresh:transport});
