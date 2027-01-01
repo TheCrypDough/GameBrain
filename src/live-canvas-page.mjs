@@ -179,10 +179,20 @@ function canvasDecision({ key, label, work, action, team, title, reason, heading
   </section>`;
 }
 
+function previewChoices(brief,permissions){
+  const game=`<button type="button" class="quiet" data-rehearse="game">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h10c2 0 3 2 4 6l1 6c0 3-2 4-4 2l-3-4H9l-3 4c-2 2-4 1-4-2l1-6c1-4 2-6 4-6ZM6 10h4m-2-2v4m7-1h.5m2-2h.5"/></svg>Play a level</button>`;
+  const film=`<button type="button" class="quiet" data-rehearse="film">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="14" height="13" rx="2"/><path d="m16 11 6-4v11l-6-4Z"/></svg>Stage a shot</button>`;
+  return `<div class="lc-first-buttons" data-first-source="${e(brief.id)}">
+      <span>Private rehearsal</span>${permissions.filmProject?film+game:game+film}
+    </div>`;
+}
+
 function firstSteps(base, brief, permissions) {
   if (!permissions.decisions?.length) return startingPoints(base, brief, permissions);
   const otherStarts = !permissions.idea && (permissions.prototypes || permissions.filmProject);
-  return `${permissions.decisions.map(canvasDecision).join('')}
+  return `${previewChoices(brief,permissions)}${permissions.decisions.map(canvasDecision).join('')}
     <details data-current-brief="${e(brief.id)}"><summary>${permissions.idea ? 'Your idea' : 'Latest brief and other options'}</summary>
       ${otherStarts ? startingPoints(base, brief, permissions) : `<p class="lc-excerpt">${e(brief.body)}</p>`}</details>
     ${otherStarts ? '' : `<div class="lc-start-links">${permissions.idea ? `<a ${open} href="${base}/idea">Idea and team</a>` : ''}
@@ -190,17 +200,18 @@ function firstSteps(base, brief, permissions) {
 }
 
 function startingPoints(base, brief, permissions) {
+  const preview=brief&&!permissions.decisions?.length?previewChoices(brief,permissions):'';
   const launch=brief&&permissions.starter&&!permissions.decisions?.length?
     `<button type="button" class="action" data-pitch-draft="${e(brief.id)}" aria-haspopup="dialog">Draft for a crew</button>`:'';
   if (permissions.idea) {
     const { direction, body } = permissions.idea;
-    return `<p class="lc-guide-label">Your idea</p><p class="lc-excerpt">${e(body)}</p>
+    return `${preview}<p class="lc-guide-label">Your idea</p><p class="lc-excerpt">${e(body)}</p>
       <h2>${direction ? creativeGuides[direction === 'content' ? 'audience' : direction].title : 'Where should we start?'}</h2>
       <div class="lc-start-links">${direction?'':launch}
         <a class="${launch&&!direction?'quiet':'action'}" ${open} href="${base}/idea">${direction ? 'Idea and team' : 'Explore with the leads'}</a>
         <a ${open} href="${base}#revisions">Add a revision</a></div>`;
   }
-  if (brief && !permissions.prototypes && !permissions.filmProject) return `<p class="lc-guide-label">From your latest brief</p>
+  if (brief && !permissions.prototypes && !permissions.filmProject) return `${preview}<p class="lc-guide-label">From your latest brief</p>
     <p class="lc-excerpt">${e(brief.body)}</p><h2>Where should we start?</h2>
     <div class="lc-start-links">${launch}<a ${open} href="${base}/production">Open production plan</a>
       <a ${open} href="${base}#revisions">Add a revision</a></div>`;
@@ -213,7 +224,7 @@ function startingPoints(base, brief, permissions) {
   const direct = type === 'film'
     ? `<a class="quiet" ${open} href="${base}/content/storyboards?brief=${e(brief.id)}">Plan shots</a>`
     : `<a class="quiet" ${open} href="${base}/prototype/${e(brief.id)}">Try a first build</a>`;
-  return `<p class="lc-guide-label">From your latest brief</p>
+  return `${preview}<p class="lc-guide-label">From your latest brief</p>
     <p class="lc-excerpt">${e(brief.body)}</p>
     <h2>${guide.title}</h2><p>${guide.lesson}</p>
     <div class="lc-start-links">
@@ -954,7 +965,33 @@ function preview(base, { selected, screening, view, track, note, feed, trial, ch
     <button hidden type="button" class="quiet" data-move-crew="${e(cameraFrame.crew.join(','))}" data-question="${e(cameraFrame.question)}">${feed.chat?'Draft and choose crew':'Draft a direction note'}</button>
     <script type="module" src="/moves/still.js"></script></div>`;
   if (!selected) return `<div class="lc-wait"><div data-empty tabindex="-1">${feed.firstSteps}</div>
-    <a class="action" data-first hidden href="${base}/canvas">Open first revision</a></div>`;
+    <a class="action" data-first hidden href="${base}/canvas">Open first revision</a></div>
+    <section data-first-desk class="lc-rehearse" aria-label="Private rehearsal" hidden>
+      <header>
+        <button type="button" class="quiet" data-brief-back>← Brief</button>
+        <select hidden aria-label="Starter level" data-pick-level></select>
+        <a class="action" hidden ${open} data-open-editor>Open editor ↗</a>
+      </header>
+      <p role="status"></p>
+      <details data-take-words hidden>
+        <summary>Words used</summary>
+        <blockquote dir="auto"></blockquote>
+        <label>Highlight a passage to try
+          <textarea aria-label="Rehearsal source" rows="4" readonly dir="auto"></textarea>
+        </label>
+        <div>
+          <button type="button" class="quiet" data-use-part>Try selection</button>
+          <button type="button" class="quiet" data-use-all>Use whole brief</button>
+        </div>
+      </details>
+      <div data-first-view></div>
+      <div data-first-play hidden>
+        <button type="button" class="quiet">Play</button>
+        <input type="range" aria-label="Frame of the rehearsal" min="1" value="1">
+        <output></output>
+      </div>
+      <p class="lc-first-tip"></p>
+    </section>`;
   const path = `${base}/revisions/${e(selected.id)}`;
   if (screening) return `<iframe title="Play ${e(selected.label)}" class="web-player" src="${e(screening.src)}"
     sandbox="allow-scripts allow-pointer-lock" allow="fullscreen *; gamepad *; microphone 'none'; camera 'none'" allowfullscreen referrerpolicy="no-referrer"></iframe>`;

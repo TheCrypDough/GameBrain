@@ -13,7 +13,8 @@ import {takePart,takeKey} from './action-id.mjs';
 import {releaseGame} from '../figure/game-release.mjs';
 import {standalone} from '../figure/portable.mjs';
 import {fromPiece} from '../production/starters.mjs';
-import {levelStart} from './pitch.mjs';
+import {canvasBrief} from '../canvas-brief.mjs';
+import {levelSetup,levelStart} from './pitch.mjs';
 import {playSuggestions} from './canvas-settings.mjs';
 import {downloadCourse} from './kit.mjs';
 import {levelModel} from './scenery-route.mjs';
@@ -79,7 +80,9 @@ export async function serveLevel([,p,id,action,before],tools){
   const trial=!!id&&!action&&!before&&request.method==='GET'&&query.size===1&&(query.has('trySetting')||query.has('recast'));
   const fromCanvas=!id&&!action&&!before&&request.method==='GET'&&query.has('lines')&&
     (query.size===1||query.size===2&&genre!==null);
-  if(query.size&&!trial&&!fromCanvas&&(request.method!=='GET'||id||before||
+  const rehearsal=!id&&!action&&!before&&request.method==='GET'&&query.size===2&&
+    query.has('rehearsal')&&query.has('genre');
+  if(query.size&&!trial&&!fromCanvas&&!rehearsal&&(request.method!=='GET'||id||before||
     !movement&&!planned&&(query.size!==1||!pitch&&workflow===null&&drawing===null&&cast===null&&decision===null&&!['stealth','shooter','life','voxel','quest'].includes(genre))))
     throw new StudioError('Start from a supported level, workflow or saved version.');
   if(action==='crew'){
@@ -102,11 +105,12 @@ export async function serveLevel([,p,id,action,before],tools){
     await levelArt(store,p,saved,tools.libraryFiles),await gameSounds(store,p,saved,tools.libraryFiles,check),saved.playHints,saved.color),book,filename:'GameBrain-level.html'});
   if(request.method==='GET'){
     if(before)return reply(response,book.page(p,Number(before)));
-    const start=planned?fromPiece(store,p,query.get('piece'),'levels',genre):
+    const start=rehearsal?levelSetup(genre,canvasBrief(store,p,query.get('rehearsal'))):planned?fromPiece(store,p,query.get('piece'),'levels',genre):
       pitch?levelStart(store.studioIdea(p),project.media):null;
     const canvas=fromCanvas?playSuggestions(store.missions,p,query.get('lines'),genre):null;
     const view=book.view(p,id,workflow,decision===null?(canvas?.genre??start?.genre??genre??'scroll'):'quest');
     if(canvas)view.canvas=canvas;
+    if(rehearsal)view.rehearsalSource=true;
     if(decision!==null)view.proposed=book.stories.preview(p,decision);
     if(view.saved?.scenePin)view.origin=book.stories.context(p,view.saved.scenePin);
     if(start){view.data=start.data;view.hints=start.labels;view.back=start.back;}

@@ -5642,6 +5642,12 @@ Ask two or more specialists an ordinary Canvas question. If one answers and anot
 
 For a changed scope, new question, failed comparison alone, ordered handoff or protected review, open the relevant workflow. A fresh question or **Plan from reply** lets you make a new decision. This recovery path only applies to independent, partially answered Canvas discussions.
 
+#### Rehearse a brief on Live Canvas
+
+Before the first revision, post a brief or start with a private pitch. **Play a level** opens one of the six starters next to chat. A platformer is the default when the genre is unclear. Choose another game to restart with that layout. **Stage a shot** opens a silent 3D camera test with stand-ins. Press Play or drag the frame slider. The preview uses known settings from the words you chose. It does not send a prompt, invent scenery from scratch or save a version.
+
+For a mixed pitch like “A fast platformer with high jumps, and a six-second film with two actors in a courtyard”, check **Using part of the brief**. Open it to inspect the passage, highlight different words and choose **Try selection**. Ambiguous or repeated directions can stay together. Choose **Use whole brief** if both should share the setting. **Edit level** or **Edit shot** carries the settings into an unsaved editor. The player’s progress stays in Canvas. Close with **Brief** to return to your conversation. A newer standalone brief retires those rehearsal links.
+
 #### Combine replies
 
 A Gameplay Designer wants the arch to glow. The Editor wants a beat of silence before the first step. You can hand both ideas to the next specialist without sending their whole discussion.

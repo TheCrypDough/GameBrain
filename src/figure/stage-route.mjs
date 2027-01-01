@@ -17,7 +17,8 @@ import {buildInside,sceneMaterials,playRecord,saveRehearsal,creditedRehearsal} f
 import {stageStory,blockingFor} from './stage-story.mjs';
 import {firstPlay} from './inside-rules.mjs';
 import {fromPiece} from '../production/starters.mjs';
-import {stageStart} from './pitch.mjs';
+import {stageSetup,stageStart} from './pitch.mjs';
+import {canvasBrief} from '../canvas-brief.mjs';
 import {loadStageModel,stageSources,movementFor} from './stage-glb.mjs';
 import {artwork} from '../motion/artwork.mjs';
 import {voiceProviders} from '../voice-runner.mjs';
@@ -177,6 +178,11 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     }else if(!take&&!id&&query.size===1&&query.has('decision')){
       story=stageStory(store.storyLab,p,query.get('decision'));
       plan=blockingFor(story);
+    }else if(!id&&!take&&query.size===1&&query.has('rehearsal')){
+      const {plan:initial,a,b,labels}=stageSetup(canvasBrief(store,p,query.get('rehearsal')));
+      plan=initial;start={labels,canvas:true};
+      lead=shots.standIn('a',a);
+      if(b)standby=shots.standIn('b',b);
     }else if(!id&&query.size===1&&(!take&&query.has('idea')||query.has('startPiece'))){
       const {plan:initial,a,b,...hints}=query.has('startPiece')?fromPiece(store,p,query.get('startPiece'),'stage'):
         stageStart(store.studioIdea(p),project.media,query.get('idea'));

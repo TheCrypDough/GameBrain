@@ -83,7 +83,7 @@ export function playLoop(root,data,leave,{layout,problem,begin,step,hz,actionKey
   }
   function resume(){
     if(!run||ended()||running||screening())return;
-    screen.focus({preventScroll:true});
+    if(window.parent===window||document.hasFocus())screen.focus({preventScroll:true});
     running=true;last=null;display();raf=requestAnimationFrame(advance);
   }
   function start(controlsToWatch=null){

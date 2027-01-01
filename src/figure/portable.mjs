@@ -41,6 +41,10 @@ export function playerScript(game){
 
 // Only known Studio surfaces can provide this template and player.
 export async function standalone(game,content,level=null){
+  return (await standalonePage(game,content,level)).html;
+}
+
+export async function standalonePage(game,content,level=null){
   if(!['timing','challenge','multiplane','landscape','movement','encounter','quest','levels','stealth','shooter','life','voxel'].includes(game))throw new Error('Choose a game.');
   const encounter=game==='encounter';
   const [script,base,css,extra]=await Promise.all([playerScript(game),game==='timing'?source('../rule-lab/style.css'):['multiplane','challenge'].includes(game)?'':source('style.css'),
@@ -60,9 +64,10 @@ export async function standalone(game,content,level=null){
   const policy=`default-src 'none'; script-src ${hash(script)}${movies?" 'self'":''}; style-src ${hash(style)}${movies?" "+controlsStyle()+"; media-src 'self'":''}; base-uri 'none'; form-action 'none'`;
   const entry=movies?`<meta name="gamebrain-level-v1" content="${level}">`:'';
   const body=content(escape);
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+  const html=`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${policy}">${entry}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${game==='timing'?'Motion · GameBrain':game==='challenge'?'Rule lab challenge':game==='multiplane'?'Playable scene':game==='landscape'?'Field trip':game==='quest'?'Branching quest':game==='life'?'Household':game==='shooter'?'Beacon run':game==='stealth'?'Night watch':game==='levels'?'Crossing':encounter?'Encounter':'Movement range'}</title><style>${style}</style></head>
 <body>${body}<script type="module">${script}</script></body></html>`;
+  return {html,policy};
 }
