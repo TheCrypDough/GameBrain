@@ -180,6 +180,10 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       plan=blockingFor(story);
     }else if(!id&&!take&&query.size===1&&query.has('lines')){
       advice=store.missions.canvasLines(p,query.get('lines'));
+      if(advice.option){
+        const pitch=[advice.option.title,...advice.lines].join('\n');
+        advice.take={type:'film',frame:0,...stageSetup(pitch)};
+      }
       if(advice.take?.type==='film'){
         const {plan:initial,a,b,frame}=advice.take;
         plan=initial;

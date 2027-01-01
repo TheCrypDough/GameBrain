@@ -121,7 +121,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
     ${handoff && !post.suggested_crew ? frameAdvice(post.body) : ''}
     ${post.lead_proposal && !post.handoff_hold
       ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true,
-        post.canvas_option, post.comparison_id, post.canvas_reference && JSON.parse(post.canvas_reference)) : ''}
+        post.canvas_option, post.comparison_id, post.canvas_reference && JSON.parse(post.canvas_reference), post.can_rehearse_option) : ''}
     <div class="lc-tools">
       ${suggested ? crewOptions(base,post)+'<details data-option="crew-reply"><summary>Reply or check this advice</summary><div class="lc-tools">' : ''}
       ${chat && post.canvas_crew ? `<button type="button" data-reuse-crew="${e(post.canvas_crew)}">Reuse this crew</button>` : ''}

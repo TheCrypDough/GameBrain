@@ -1,7 +1,8 @@
 import {StudioError} from '../studio-fields.mjs';
 import {preferredLevel} from '../workspace/opening-crew.mjs';
 import {levelKind} from './kinds.mjs';
-import {levelSuggestions} from './pitch.mjs';
+import {optionContext} from '../option-rehearsal.mjs';
+import {levelSuggestions,levelSetup} from './pitch.mjs';
 
 const names={scroll:'Platformer',stealth:'Stealth',shooter:'First person',
   quest:'RPG quest',voxel:'Voxel island',life:'Household'};
@@ -9,15 +10,17 @@ const names={scroll:'Platformer',stealth:'Stealth',shooter:'First person',
 // Read each suggestion on its own. Advice about one setting can disagree
 // across replies. Neither speaker order nor the last match wins the vote.
 export function playSuggestions(missions,p,raw,requested){
-  const {keys,lines,take}=missions.canvasLines(p,raw);
-  const starter=take?.type==='game'?take:null;
-  const detected=lines.map(preferredLevel).find(key=>Object.hasOwn(names,key));
+  const {keys,lines,take,option}=missions.canvasLines(p,raw);
+  let starter=take?.type==='game'?take:null;
+  const cues=option?[option.title,...lines]:lines;
+  const detected=cues.map(preferredLevel).find(key=>Object.hasOwn(names,key));
   const genre=requested??starter?.genre??detected??'scroll';
   if(!Object.hasOwn(names,genre))throw new StudioError('Choose a game in Level Studio.');
+  if(option)starter=levelSetup(genre,cues.join('\n'));
   const kind=levelKind(genre);
   const rows=lines.map(line=>({line,options:Object.entries(levelSuggestions(genre,line)).map(([key,value])=>
     ({key,value,label:kind.options[key][0]}))}));
-  return {genre,keys,rows,tryIt:kind.tryIt,...(starter?.genre===genre&&{starter})};
+  return {genre,keys,rows,tryIt:kind.tryIt,option,...(starter?.genre===genre&&{starter})};
 }
 
 export function canvasSettings(source,path,e){
@@ -25,7 +28,8 @@ export function canvasSettings(source,path,e){
   const {genre,keys,rows,tryIt}=source;
   const query=encodeURIComponent(JSON.stringify(keys));
   return `<details class="lv-advice" data-lv-advice open>
-    <summary>${source.starter?'Your rehearsal':'From Canvas'} · ${names[genre]}</summary>
+    <summary>${source.option?'Team rehearsal':source.starter?'Your rehearsal':'From Canvas'} · ${names[genre]}</summary>
+    ${optionContext(source.option,'levels',e)}
     <p>Try a setting, play, then undo it to compare. The lines stay out of saves and downloads.</p>
     <div class="lv-advice-lines">${rows.map(({line,options})=>`<article>
       <p dir="auto">${e(line)}</p>

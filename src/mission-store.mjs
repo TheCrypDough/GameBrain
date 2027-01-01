@@ -1,6 +1,7 @@
 import { crewReview } from './crew-review/store.mjs';
 import { canvasCatchUp } from './canvas-catch-up.mjs';
 import {openingTake,replyTake} from './canvas-take.mjs';
+import { optionRehearsal } from './option-rehearsal.mjs';
 import { selectedReplies, selectionKeys, verifySelectedReplies } from './selected-replies.mjs';
 import { twoLeads } from './responsibilities/leads.mjs';
 import { responsibilities } from './responsibilities/store.mjs';
@@ -3821,6 +3822,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     // and its position. A rehearsal never needs a new message or a model.
     canvasLines(projectId,raw) {
       if(typeof raw!=='string'||raw.length>800)throw new StudioError('Reopen your selection on Canvas.',409);
+      const option=optionRehearsal(db,projectId,raw);
+      if(option)return option;
       const {selection}=selectedReplies(db,projectId,selectionKeys(raw));
       const take=replyTake(db,projectId,selection.missionId);
       return {keys:selection.keys,lines:selection.quotes.map(quote=>quote.line),...(take&&{take})};

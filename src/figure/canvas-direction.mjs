@@ -1,3 +1,4 @@
+import {optionContext} from '../option-rehearsal.mjs';
 import {stageSuggestions} from './pitch.mjs';
 import {sizes,heights,moves,focusModes,sets,lights} from './stage.mjs';
 import {stageStyles} from './stage-style.mjs';
@@ -6,7 +7,7 @@ const names={size:sizes,height:heights,move:moves,focus:focusModes,style:stageSt
 
 // Only fixed controls enter the preview. Never interpolate a model's words
 // into a selector, a camera value, a saved stage or a provider request.
-export function canvasDirection({lines,frame},e){
+export function canvasDirection({lines,frame,option,take},e){
   const pages=lines.map((line,index)=>{
     const choices=stageSuggestions(line);
     function options(scene){
@@ -28,7 +29,9 @@ export function canvasDirection({lines,frame},e){
     </article>`;
   });
   return `<details class="fs-advice" data-fs-advice open>
-    <summary>${frame===undefined?'From Canvas':'Rehearsal from frame '+(frame+1)} · <span data-fs-for-shot></span></summary>
+    <summary>${option?'Team rehearsal':frame===undefined?'From Canvas':'Rehearsal from frame '+(frame+1)} · <span data-fs-for-shot></span></summary>
+    ${optionContext(option,'film-stage',e)}
+    ${option?`<p>Starting setup · ${e(take.labels.join(' / '))}</p>`:''}
     <div class="fs-try-nav">
       ${lines.length>1?lines.map((_,i)=>`<button type="button" data-fs-line-index="${i}" aria-pressed="${!i}">Line ${i+1}</button>`).join(''):''}
       <button type="button" data-fs-undo-setting>Undo edit</button>
