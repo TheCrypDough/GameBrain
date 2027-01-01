@@ -23,6 +23,8 @@ import {buildActor,sole} from '../src/figure/mesh.mjs';
 import {poseTarget,poseBaseline} from '../src/figure/pose-focus.mjs';
 import {channels,keysAt,poseAt} from '../src/figure/poses.mjs';
 import {action} from '../src/figure/action.mjs';
+import {filmFitting} from '../src/figure/film-fitting.mjs';
+import {readStage} from '../src/figure/stage.mjs';
 import {castFitting,optionsForFit} from '../src/figure/cast-fitting.mjs';
 import {stageStyles} from '../src/figure/stage-style.mjs';
 import {startingLook} from '../src/look/profiles.mjs';
@@ -850,6 +852,82 @@ test('fit on a phone, compare without changing the take, undo and save only sele
   assert.deepEqual(current.data,{...actor,name:'Night shift II',suit:'scarf',weave:'silk',breeze:36,
     face:'steady',fabric:palette[2],trim:palette[3],pants:palette[0]});
   assert.deepEqual(s.actors.open(p,id).data,actor);
+  assert.deepEqual(errors,[]);
+});
+
+test('an editable screen test holds one complete action, preserves the lighting and offers three angles',()=>{
+  for(const key of Object.keys(stageStyles))for(const motion of Object.keys(moves))for(const tempo of [50,113,150]){
+    const data={...defaultFigure,motion,tempo,light:'frost'};
+    const {plan}=filmFitting({data},key);
+    assert.deepEqual(readStage(plan,false),plan);
+    assert.equal(plan.shots[0].frames%timing(data).frames,0);
+    assert.equal(plan.light,'frost');
+    assert.equal(plan.style.source,key);
+    assert.deepEqual(plan.shots.map(row=>row.size),[motion==='still'?'full':'room','medium','close']);
+  }
+  assert.equal(filmFitting({data:defaultFigure},'bad'),undefined);
+});
+
+test('a private fitting carries a pinned look into an editable cut and reuses an unchanged actor',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:65000},async t=>{
+  const {s,p,q,cookie,origin,path,send}=await host(t);
+  const project=(id,primary,base=null)=>s.looks.save(id,{action:'adopt',source:null,base,
+    look:{...startingLook(primary),name:'Private palette',direction:'Stays with the art team'}});
+  const old=project(p,'anime'),elsewhere=project(q,'clay');
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,
+    chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,reducedMotion:'reduce'});
+  page.setDefaultTimeout(14500);
+  const [name,value]=cookie.split('='),errors=[];
+  await page.context().addCookies([{name,value,url:origin}]);
+  page.on('pageerror',error=>errors.push(error.message));
+  const el=key=>page.locator('[data-ac-'+key+']');
+  const scene=page.locator('[data-film-stage]');
+  await page.goto(origin+path);
+  await el('fallback').waitFor({state:'hidden'});
+  await el('tab=style').tap();
+  project(p,'cartoon',old.base);
+  await el('screen-test').tap();
+  await page.locator('[data-fs-fitting]').waitFor();
+  const draft=JSON.parse(await scene.getAttribute('data-film-stage'));
+  assert.ok(draft.lead.id);
+  assert.equal(draft.id,null);
+  assert.equal(draft.lead.data.suit,'scarf');
+  assert.equal(draft.plan.style.look,old.active.id);
+  assert.notEqual(draft.projectStyle.look,draft.plan.style.look);
+  assert.ok(!JSON.stringify(draft).includes('Stays with the art team'));
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.equal(s.filmStage.history(p,draft.lead.id).rows.length,0);
+  await page.locator('[data-fs-save]').tap();
+  await page.waitForURL(url=>url.pathname.includes('/stage/'));
+  const saved=s.filmStage.open(p,draft.lead.id,page.url().split('/').at(-1));
+  assert.deepEqual(saved.plan,draft.plan);
+  const actor=path+'/'+draft.lead.id;
+  assert.equal((await send(actor+'/stage?fitting='+elsewhere.active.id)).status,404);
+  assert.ok((await send(actor+'/stage?fitting=project')).status>=400);
+  await page.goto(origin+actor);
+  await el('fallback').waitFor({state:'hidden'});
+  await el('tab=style').tap();
+  await el('direction').selectOption('anime');
+  assert.equal(await el('screen-test').textContent(),'Film this take →');
+  await el('screen-test').tap();
+  await page.locator('[data-fs-fitting]').waitFor();
+  assert.equal(JSON.parse(await scene.getAttribute('data-film-stage')).lead.id,draft.lead.id);
+  assert.equal(s.actors.page(p).rows.length,1);
+  await page.goto(origin+actor);
+  await el('fallback').waitFor({state:'hidden'});
+  await el('tab=poses').tap();
+  await page.locator('[data-pt-ask] summary').tap();
+  await page.locator('[data-pt-question]').fill('Unsent frame note');
+  await el('tab=style').tap();
+  await el('screen-test').tap();
+  await page.locator('[data-pt-film]').waitFor();
+  assert.equal(await page.locator('[data-pt-question]').inputValue(),'Unsent frame note');
+  const href=await page.locator('[data-pt-film]').getAttribute('href');
+  assert.equal(href,new URL(page.url()).pathname+'/stage?fitting='+s.looks.current(p).id);
+  assert.ok(!JSON.stringify(s.actors.open(p,page.url().split('/').at(-1))).includes('Unsent frame note'));
   assert.deepEqual(errors,[]);
 });
 

@@ -277,6 +277,12 @@ In **Performance Studio → Style**, choose an art direction. **Compare on actor
 
 **Use in draft** applies just those choices. **Undo fitting** restores the previous settings and their crew credits before you make another edit. Save a take or make a copy to keep it. The action, face design, travel choice, speed and hand-set keys carry through. Body proportions and intensity affect the distance traveled. A project look supplies three costume colors from its saved palette and uses its primary style when available. A custom base supplies colors alone. This is a stylized rig for blocking, including when trying a live-action or hyperrealistic direction. Use Film stage for contours, grain and pose cadence.
 
+### Film the fitting
+
+In **Performance Studio → Style** use **Fit, save a new take & film** to keep the checked choices and open a private scene. If the draft already matches, the button saves just that draft or reuses the unchanged take. You can uncheck everything to film an existing actor under a different treatment. If you were writing a pose question, the new take reopens with the unsent question and a link to Film stage.
+
+Play a wide shot that gives the action a complete cycle, a waist-up angle and a close-up. Try the Camera and Look tabs. Each direction starts with its own staging, lenses and movement. Film stage keeps the lighting of the actor you chose. A project look opens at the version you saw in the fitting, even if the project has since changed in another tab. **Save scene** keeps the cut. **Try a choice** lets you rehearse the handoff to the player before settling on the movie.
+
 ### Direct a full-body performance
 
 #### Key the face, gaze and arms

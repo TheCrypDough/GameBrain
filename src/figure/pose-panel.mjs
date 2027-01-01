@@ -20,6 +20,7 @@ export function poseRequest(previous){
     <p>Review the handoffs and message before authorizing. Studio adds only the frame settings shown here from your saved take.</p>
     <button type="button" data-pt-prepare disabled>Prepare crew request →</button>
     <p role="alert" data-pt-error></p>
+    <a hidden data-pt-film target="_blank" rel="noopener">Open Film stage with this fitting ↗</a>
     <a hidden data-pt-saved>Open saved take →</a>
   </details>`;
 }
