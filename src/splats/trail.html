@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!--policy-->
+<title>Find the shot</title>
+</head>
+<body>
+<main>
+  <header>
+    <div class="title">
+      <svg viewBox="0 0 28 28" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M3 10V4h6m10 0h6v6M3 18v6h6m10 0h6v-6"/><circle cx="14" cy="14" r="6"/>
+      </svg>
+      <h1 dir="auto">Find the shot</h1>
+    </div>
+    <nav aria-label="View">
+      <button id="view" type="button">Watch film</button>
+      <button id="plan" type="button" aria-pressed="false">Map</button>
+      <button type="button" id="help" aria-haspopup="dialog">Help</button>
+    </nav>
+  </header>
+  <div class="picture">
+    <div id="stage" tabindex="0" role="group" aria-label="Camera view. Drag to look around.">
+      <canvas id="screen" width="960" height="540"></canvas>
+      <span class="finder" aria-hidden="true"></span>
+    </div>
+    <div class="task">
+      <strong id="count"></strong>
+      <p id="clue" dir="auto"></p>
+      <div id="stops" aria-hidden="true"></div>
+    </div>
+    <canvas id="map" width="460" height="340" hidden aria-label="Floor plan. You are the arrow. The next mark is a gold circle. North is up."></canvas>
+    <div id="pad" aria-hidden="true"><div id="knob"></div></div>
+    <p role="status" id="message">Preparing the picture…</p>
+  </div>
+  <div id="walking">
+    <div class="target">
+      <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+        <circle cx="16" cy="16" r="15" fill="none" stroke="#465958"/>
+        <path id="arrow" fill="currentColor" d="M16 4l8 21-8-4-8 4z"/>
+      </svg>
+      <span id="hint"></span>
+    </div>
+    <div class="actions">
+      <button id="reset" type="button">Reset</button>
+      <button id="step" type="button">Step</button>
+      <button id="aim" type="button">Face mark</button>
+      <button id="compare" type="button" hidden>Compare</button>
+      <button id="capture" class="primary" type="button">Capture</button>
+    </div>
+  </div>
+  <div id="timeline" hidden>
+    <button id="play" type="button">Pause</button>
+    <input type="range" min="0" value="0" id="seek" aria-label="Film frame">
+    <output id="frame" for="seek"></output>
+    <div id="takes" role="group" aria-label="Compare at this frame" hidden>
+      <button id="original" aria-pressed="true" type="button">Director</button>
+      <button id="mine" aria-pressed="false" type="button">My take</button>
+      <button id="next" type="button">Next shot</button>
+    </div>
+    <button id="walk" class="primary" type="button">Walk from here</button>
+  </div>
+  <p id="error" role="alert" hidden></p>
+</main>
+<dialog aria-labelledby="help-title" id="notes">
+  <button id="close" type="button" autofocus>Close</button>
+  <h2 id="help-title">Find the shot</h2>
+  <p>Each camera stop becomes a view to find. Walk to the next mark, line up the angle, then choose <b>Capture</b>. Your position and angle are kept here until you replay the game or close the page. As you approach a mark, the picture fits the director’s height, lens and wide frame.</p>
+  <p><b>Move</b> with the pad, WASD, arrow keys or Step. Drag the picture to look around. Q and E turn. I and K tilt. Face mark helps you turn. Reset returns you to the last view.</p>
+  <p><b>Map</b> shows your direction, the camera path in gold and solid walls in teal. Only drawn walls block movement. The capture may have holes or invented details. Distances use its chosen scale.</p>
+  <p><b>Watch film</b> replays the silent camera pass. Pause at any frame and choose Walk from here. Space captures or toggles playback. F changes view, M toggles the map and R resets the walk.</p>
+  <p><b>Compare</b> appears at the finish. Swap between the director’s film and your own framing at the same instant. Next shot steps through your marks. If the new camera path hits a wall or leaves the walking area, your take uses only your angles.</p>
+  <h3>Source and rights</h3>
+  <p id="credit" dir="auto"></p>
+  <p id="rights" dir="auto"></p>
+  <small>Made with GameBrain · Private offline copy</small>
+</dialog>

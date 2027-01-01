@@ -1,3 +1,4 @@
+import { trailForm } from './trail-form.mjs';
 import { photoForm,photoPanel } from './photo-page.mjs';
 import { axes } from './align.mjs';
 import { surfaces } from './plan.mjs';
@@ -237,6 +238,7 @@ export function splatContent(view,e) {
     </div>
     ${controls(view)}
     </div>
+    ${edit?'':trailForm(view,e)}
     ${edit?'':soundDesk(view,e)}
     <details class="gs-more"><summary>How the picture is made</summary>
       <p>${pin?`${e(pin.title)} · ${e(pin.credit||'No credit supplied')} · ${e(pin.rights||'Check rights before using this file')}`:'The Orrery is an original practice scene. Each brass step rises 20 cm. The star in the middle is 92 cm across.'}</p>

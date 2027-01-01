@@ -308,6 +308,16 @@ async function start(){
 filmControls(root,'Check the camera pass, current review, source file, WebGL and local render tools. Reopen this version to look for the movie.');
 start().catch(e=>{by('mode').textContent='Unavailable';status(e.message);});
 
+const game=by('trail')?.querySelector('form');
+const consent=game?.elements.permission;
+if(consent){
+  const download=game.querySelector('button[value=download]');
+  const update=()=>{download.disabled=!consent.checked;};
+  consent.addEventListener('change',update);
+  window.addEventListener('pageshow',update);
+  update();
+}
+
 const photoForm=by('photo-form');
 if(photoForm){
   const {photo,pin}=photoForm.elements;

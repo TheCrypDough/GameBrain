@@ -1,0 +1,112 @@
+:root {
+  color-scheme: dark;
+  --cream:#f5f2e6; --muted:#c2cdc8; --gold:#ffcc7b; --mint:#83e9d0;
+  font: 16px/1.45 system-ui,sans-serif;
+  color: var(--cream);
+  background: #0a0d10;
+}
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body,h1,h2,p { margin:0 }
+button,input { font:inherit; cursor:pointer; accent-color:var(--gold); touch-action:manipulation }
+button {
+  min-height:44px; min-width:44px; color:inherit; border:1px solid #435050; background:#192124;
+  border-radius:.55rem; padding:.6rem 1rem; font-size:.96rem; font-weight:600; line-height:1.15;
+}
+button:hover:enabled,button[aria-pressed=true] { border-color:var(--mint); color:var(--mint) }
+button:disabled { color:#94a09d; background:#151b1e; border-color:#283333; cursor:default }
+button.primary:enabled { background:var(--gold); border-color:var(--gold); color:#221905 }
+button.primary:enabled:hover { background:#ffe2a5 }
+:focus-visible { outline:3px solid var(--mint); outline-offset:2px }
+main { display:grid; grid-template-rows:auto minmax(15rem,1fr) auto; min-height:100vh; height:100dvh; min-height:100dvh; background:#101619 }
+header,#walking,#timeline { display:flex; gap:.75rem; align-items:center; justify-content:space-between; padding:.85rem clamp(.65rem,3vw,2rem) }
+header { padding-top:max(.6rem,env(safe-area-inset-top)); border-bottom:1px solid #33403e }
+#walking,#timeline { padding-bottom:max(.75rem,env(safe-area-inset-bottom)); border-top:1px solid #33403e }
+.title,.actions,nav,.target { display:flex; align-items:center; gap:.55rem }
+.title,.target { min-width:0 }
+.title svg,.target svg { flex:none; color:var(--gold) }
+h1 { font-size:clamp(1rem,2vw,1.25rem); letter-spacing:-.025em; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+nav button:not([aria-pressed=true]) { background:transparent; border-color:transparent }
+.picture { position:relative; isolation:isolate; overflow:hidden; background:#020305 }
+#stage { position:absolute; inset:0; touch-action:none; user-select:none; cursor:grab }
+#stage:active { cursor:grabbing }
+#stage:focus-visible { outline-offset:-3px }
+#screen { display:block; width:100%; height:100%; object-fit:contain }
+.film #stage { cursor:default }
+.finder { position:absolute; width:1.3rem; height:1.3rem; top:50%; left:50%; transform:translate(-50%,-50%); border:1px solid #fffc; box-shadow:0 0 0 1px #0005; border-radius:50% }
+.finder::after { content:''; position:absolute; inset:42%; border-radius:50%; background:#fff }
+.ready .finder { border:2px solid var(--mint) }
+.film :is(.finder,.task,#pad),.framing .task :is(#stops,#clue) { display:none }
+.framing .task { padding:.3rem .55rem }
+.framing #count { color:var(--mint) }
+.task {
+  position:absolute; top:clamp(.75rem,3vw,2rem); left:clamp(.75rem,3vw,2rem);
+  background:#0a1115dd; color:var(--cream); border-left:3px solid var(--gold);
+  padding:.8rem 1rem; pointer-events:none; max-width:min(23rem,60%);
+}
+#count { display:block; color:var(--gold); font:600 .78rem/1.4 ui-monospace,monospace; letter-spacing:.09em; text-transform:uppercase }
+#clue { margin-top:.18rem; overflow-wrap:anywhere; text-wrap:balance; font-size:clamp(1rem,2.5vw,1.26rem); font-weight:600; line-height:1.26 }
+#stops { display:flex; gap:.32rem; margin-top:.65rem }
+#stops span { width:1.6rem; height:.18rem; background:#586663; border-radius:.3rem }
+#stops .found { background:var(--mint) }
+#map { position:absolute; right:1rem; bottom:1rem; width:min(18rem,36%); border:1px solid #8cacb1; border-radius:.7rem; pointer-events:none }
+#pad {
+  position:absolute; left:max(16px,3vw); bottom:max(16px,3vh); border:1px solid #f4ffff80;
+  display:grid; place-items:center; width:clamp(92px,17vmin,148px); aspect-ratio:1;
+  border-radius:50%; background:radial-gradient(circle,#0a191dcc 5%,#1221224d 64%,#101a21b0 65%);
+  touch-action:none; user-select:none;
+}
+#knob { width:37%; aspect-ratio:1; border:2px solid #f9ffe9bf; border-radius:50%; background:#9de5d992; box-shadow:0 4px 12px #0007 }
+#message { position:absolute; top:70%; left:50%; transform:translate(-50%,-50%); background:#0a1015e6; border-radius:.6rem; padding:.6rem 1rem; text-align:center; max-width:min(27rem,80%); pointer-events:none }
+#message:empty { display:none }
+#arrow { transform-origin:center }
+#hint,#frame { font-variant-numeric:tabular-nums; color:var(--cream); font-weight:600 }
+.ready #hint { color:var(--mint) }
+#takes { display:flex; gap:.4rem; flex:none }
+#takes button { white-space:nowrap }
+#takes button[aria-pressed=true] { background:#173831 }
+#seek { flex:1; min-width:3rem; height:36px }
+#frame { font-family:ui-monospace,monospace; font-size:.91rem }
+#notes { max-width:min(35rem,96vw); max-height:94dvh; padding:1.45rem; background:#121c1f; color:var(--cream); border:1px solid #526564; border-radius:1rem; overflow-wrap:anywhere }
+#notes p { margin:.85rem 0; color:var(--muted) }
+#notes b { color:var(--cream) }
+#notes::backdrop { background:#030706db }
+#close { float:right; margin:0 0 .7rem 1rem }
+#error { position:fixed; top:42%; left:50%; width:min(26rem,94vw); transform:translate(-50%,-50%); background:#261e13; border:1px solid #deb669; padding:1rem; border-radius:.8rem }
+@media (max-width:900px) {
+  #timeline { flex-wrap:wrap; gap:.4rem }
+  #takes { order:1; width:100%; gap:.35rem }
+  #takes button { flex:1 0 auto; padding:.45rem .3rem; font-size:.9rem }
+}
+@media (max-width:740px) {
+  header,#timeline,#walking { flex-wrap:wrap; gap:.4rem }
+  button { padding:.48rem .67rem }
+  .title { flex:1 0 100% }
+  nav,.actions { width:100%; gap:.36rem }
+  nav button,.actions button { flex:auto }
+  .actions button { padding:.4rem; font-size:.9rem }
+  #frame { font-size:.8rem }
+  #walk { flex-basis:100% }
+  #walking { padding-top:.45rem }
+  .task { padding:.6rem .7rem; max-width:calc(100% - 1.5rem) }
+  #message { top:58%; font-size:.88rem; width:max-content }
+  #map { width:min(14rem,48%); bottom:.8rem; right:.8rem }
+}
+@media (max-height:500px) and (orientation:landscape) {
+  main { grid-template-rows:auto minmax(10rem,1fr) auto }
+  header,#walking,#timeline { padding:.22rem max(.45rem,env(safe-area-inset-left)); flex-wrap:nowrap }
+  nav,.actions { width:auto; gap:.2rem; flex-shrink:0 }
+  button,.actions button { padding:.35rem; font-size:.85rem }
+  #walk { flex-basis:auto }
+  .title { flex:1 }
+  .title svg { display:none }
+  #hint { font-size:.84rem }
+  #map { width:28%; right:.5rem; bottom:.5rem }
+  #pad { bottom:.4rem; left:.7rem; width:82px }
+  #timeline { flex-wrap:wrap; gap:.22rem }
+  #takes { gap:.2rem }
+  #takes button { padding:.34rem; font-size:.85rem }
+  .task { top:.4rem; left:.7rem; max-width:66%; padding:.3rem .6rem }
+  #clue { font-size:.9rem }
+  #stops { display:none }
+}

@@ -2111,7 +2111,19 @@ test('rehearse both weathers, change the time allowance and verify an independen
       assert.equal(await page.locator('details[open] li').count(), 5);
       await page.context().setOffline(false);
       await page.goto(origin + play);
-      await page.getByRole('link', { name: 'Test flight balance' }).tap();
+      const flightLink = page.getByRole('link', { name: 'Test flight balance' });
+      // The player fills the first viewport. Wait for the scrolled host to
+      // own this touch target before the first tap, including over a cross-
+      // origin iframe. Both actions need a separate finger-sized target.
+      await flightLink.scrollIntoViewIfNeeded();
+      assert.ok(await flightLink.evaluate(async link => {
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const b = link.getBoundingClientRect();
+        const offline = link.nextElementSibling.getBoundingClientRect();
+        return b.height >= 44 && offline.height >= 44 && offline.top >= b.bottom + 8 &&
+          document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) === link;
+      }));
+      await flightLink.tap();
       await page.getByRole('button', { name: 'Replay' }).waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
       await page.getByLabel('New revision label').fill(fields.label);
