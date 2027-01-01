@@ -131,7 +131,7 @@ The picture and mix in preview.mp4 are the complete selected excerpt. Check righ
 
 Open preview.mp4. Its first frame is zero, corresponding to edit frame ${first}. markers.csv lists both clocks for the ${cues.length} chosen markers. timing.json includes linear levels for every frame. The until value is exclusive. Only markers you chose are included.
 
-## Bloodshot 0.1.1
+## Bloodshot 0.1.1 or 0.1.2
 
 Run the following in this folder.
 

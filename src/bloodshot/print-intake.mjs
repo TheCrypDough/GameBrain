@@ -123,7 +123,7 @@ export function createPrintIntake({store,libraryFiles,scratchRoot,canDirect,prin
     if(!scratchRoot||pin&&!libraryFiles?.retainGeneratedFiles)throw new StudioError('Enable the Library and media folder on your Studio host.',409);
     if(busy)throw new StudioError('Another shot is being checked. Try again in a moment.',409);
     busy=true;
-    let work;
+    let work,saved;
     const abort=new AbortController(),cancel=()=>abort.abort();
     response.once('close',cancel);
     try{
@@ -133,13 +133,14 @@ export function createPrintIntake({store,libraryFiles,scratchRoot,canDirect,prin
       if(!pin)return await convert(action,printer,request,response,work,abort.signal,check,formData);
       const {media,input}=await readUpload(request,multipart(request,upload),work,upload);
       check();
-      const saved=await retain(store,libraryFiles,canDirect,p,media,input,check,abort.signal,titles);
-      return reply(response,{saved});
+      saved=await retain(store,libraryFiles,canDirect,p,media,input,check,abort.signal,titles);
     }finally{
-      busy=false;
       response.off('close',cancel);
       if(!request.complete)request.resume();
+      busy=false;
       if(work)await rm(work,{recursive:true,force:true,maxRetries:4});
     }
+    // A successful pin means the temporary upload has been discarded.
+    return reply(response,{saved});
   };
 }

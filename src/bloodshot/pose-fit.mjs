@@ -1,3 +1,4 @@
+import {bloodshotRelease} from './release.mjs';
 import {createHash} from 'node:crypto';
 import {mkdir,mkdtemp,rm,statfs,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -7,7 +8,7 @@ import {runPreviewCommand} from './preview.mjs';
 import {observations,styles,wave} from './pose-take.mjs';
 
 const invalid=()=>new StudioError('Review one visible performer over two to eight seconds.');
-const failed=()=>new StudioError('Could not fit this move. Check Bloodshot 0.1.1 or try a steadier, full-body view.',409);
+const failed=()=>new StudioError('Could not fit this move. Use Bloodshot 0.1.1 or 0.1.2. Try a steadier, full-body view.',409);
 const MiB=1024*1024;
 async function output(dir,name,max){
   const {handle,info}=await regularFile(join(dir,'result',name));
@@ -66,7 +67,8 @@ export function performanceJob(host,{scratchRoot,libraryFiles}){
       await writeFile(join(dir,'move.json'),JSON.stringify(input),{flag:'wx',mode:0o600,signal});
       const run=(args,ms)=>runPreviewCommand(host,dir,args,signal,ms);
       current();
-      if(await run(['--version'],10000)!=='bloodshot 0.1.1')throw failed();
+      const release=bloodshotRelease(await run(['--version'],10000));
+      if(!release)throw failed();
       const status=JSON.parse(await run(['performance','mocap','move.json','-o','result',...flags],60000));
       current();
       if(status.ok!==true||status.frames!==frames||status.fps!==fps)throw failed();
@@ -78,7 +80,7 @@ export function performanceJob(host,{scratchRoot,libraryFiles}){
         if(digest!==fields.keep)throw new StudioError('The move changed. Preview it again before keeping this take.',409);
         const [saved]=await libraryFiles.retainGeneratedSet([{filename:'performance.glb',bytes:glb}],([file])=>{
           current();
-          return [store.library.keepPerformance(p,{title,frames,fps,style:styles[style],sample},file)];
+          return [store.library.keepPerformance(p,{title,frames,fps,release,style:styles[style],sample},file)];
         });
         return saved;
       }
@@ -89,7 +91,7 @@ export function performanceJob(host,{scratchRoot,libraryFiles}){
          projection.length!==frames||!Number.isFinite(residual.median)||!Number.isFinite(residual.p90)||
          !projection.every(row=>row.length===18&&row.every(v=>v.length===2&&v.every(Number.isFinite))))throw failed();
       current();
-      return {glb:glb.toString('base64'),bvh:bvh.toString('base64'),projection,residual,digest,frames,fps};
+      return {glb:glb.toString('base64'),bvh:bvh.toString('base64'),projection,residual,digest,frames,fps,release};
     }catch(error){
       if(!response.destroyed)throw error instanceof StudioError?error:failed();
     }finally{

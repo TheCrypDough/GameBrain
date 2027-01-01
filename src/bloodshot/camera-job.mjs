@@ -1,3 +1,4 @@
+import {bloodshotRelease} from './release.mjs';
 import {mkdir,mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {StudioError} from '../studio-fields.mjs';
@@ -20,7 +21,7 @@ export function cameraJob(host,{scratchRoot}){
       current();
       await mkdir(scratchRoot,{recursive:true,mode:0o700});
       dir=await mkdtemp(join(scratchRoot,'bloodshot-'));
-      if(await runPreviewCommand(host,dir,['--version'],signal,10000)!=='bloodshot 0.1.1')throw Error();
+      if(!bloodshotRelease(await runPreviewCommand(host,dir,['--version'],signal,10000)))throw Error();
       current();
       const result=JSON.parse(await runPreviewCommand(host,dir,args,signal,15000));
       current();
@@ -28,7 +29,7 @@ export function cameraJob(host,{scratchRoot}){
       catch(error){throw new StudioError(error.message,409);}
     }catch(error){
       if(!response.destroyed)throw error instanceof StudioError?error:
-        new StudioError('Check Bloodshot 0.1.1 on the Studio host and use landmarks at different depths.',409);
+        new StudioError('Check Bloodshot 0.1.1 or 0.1.2 on the Studio host and use landmarks at different depths.',409);
     }finally{
       response.off('close',stop);
       if(dir)await rm(dir,{recursive:true,force:true,maxRetries:3});

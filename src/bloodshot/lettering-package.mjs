@@ -38,7 +38,7 @@ function guide(state){
     'The first frame here is f'+state.start+' on the source clock. The preview runs for '+state.frames+' frames at '+state.fps+' fps.',
     'The captions and Bloodshot timelines start at zero here. Check the join and each gap at playback speed.',
     'GameBrain reads lettering.json and clean.mp4. The source edit stays on its original host.','',
-    'Bloodshot 0.1.1 · Extract a copy in a new folder. Keep the movies beside the JSON files.',
+    'Bloodshot 0.1.1 or 0.1.2 · Extract a copy in a new folder. Keep the movies beside the JSON files.',
     'layers.json contains separate text and background clips. Change the text and keep the size and words inside the box.',
     ...(state.format==='gamebrain-titles/3'?['Protected areas are local guides in lettering.json. Select a line and open Keep a detail visible to inspect its box.']:[]),
     ...(state.cards.some(hasMotion)?['Keep the transform keys on each text clip and its backing together. Subtitle files contain timing and words only.']:[]),

@@ -125,15 +125,15 @@ export function exportPage(p,saved,plan,stamp,e,preview,rooms){
           ${captions?`<label><input type="checkbox" name="captions" value="include"> Include ${tally(captions.cues.length,'caption')} as SRT and WebVTT</label>`:''}
           <p class="bs-warn">Private ZIP with complete originals. Unused footage, embedded sound and file metadata travel too. Check rights before sharing.</p>
           <button class="action" data-bs-get>Download editable cut ↓</button>
-          <small>Project v1 · Bloodshot 0.1.1 · Files verified on download</small>
+          <small>Project v1 · Bloodshot 0.1.1 and 0.1.2 · Files verified on download</small>
         </form>
 
         <details><summary>How to open the cut</summary>
-          <p>Extract the folder. With the <a href="https://github.com/anomalyco/bloodshot/releases/tag/v0.1.1" rel="noopener noreferrer" target="_blank">Linux or Apple Silicon CLI</a> and FFmpeg 8 or newer, open a terminal there and run</p>
+          <p>Extract the folder. With the <a href="https://github.com/anomalyco/bloodshot/releases/tag/v0.1.2" rel="noopener noreferrer" target="_blank">Linux or Apple Silicon CLI</a> and FFmpeg 8 or newer, open a terminal there and run</p>
           <code>bloodshot project validate cut.json</code>
           <code>bloodshot project render cut.json -o review.mp4</code>
           <p>Keep the media folder next to the project. Read me.md lists the shot markers and frames to check. Windows users can use a configured Linux workstation.</p>
-          ${preview?'':'<p>For local previews, set GAMEBRAIN_LOCAL_FFMPEG to 1 and GAMEBRAIN_BLOODSHOT to a trusted 0.1.1 executable. On Windows, also configure GAMEBRAIN_BLOODSHOT_WSL and GAMEBRAIN_BLOODSHOT_WSL_USER.</p>'}
+          ${preview?'':'<p>For local previews, set GAMEBRAIN_LOCAL_FFMPEG to 1 and GAMEBRAIN_BLOODSHOT to a trusted 0.1.2 or 0.1.1 executable. On Windows, also configure GAMEBRAIN_BLOODSHOT_WSL and GAMEBRAIN_BLOODSHOT_WSL_USER.</p>'}
         </details>
       </section>
     </div>

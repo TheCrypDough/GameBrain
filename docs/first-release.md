@@ -2484,7 +2484,7 @@ The folder contains **complete original media**, including unused footage, embed
 
 If the last picture of an MP4 is a fraction of a millisecond short on paper, Studio checks the picture count and rate against the trim. When they agree, a local preview can use a temporary copy with a more precise movie clock. It copies compressed streams without re-encoding and checks their timing before playback. The ZIP still holds the originals. Check `Read me.md` for any timing commands before using an external FFmpeg renderer.
 
-Extract the ZIP. Keep `media/` beside `cut.json`. Use a trusted installation of the [Bloodshot 0.1.1 CLI](https://github.com/anomalyco/bloodshot/releases/tag/v0.1.1) with FFmpeg 8 or newer on the rendering PATH. This release has standalone packages for Linux x86-64 and Apple Silicon. Check [upstream setup](https://github.com/anomalyco/bloodshot/blob/v0.1.1/docs/setup.md) for Arch Linux, system libraries and toolchain differences. The export itself works on Windows. Native Windows rendering and physical Omarchy remain separate checks.
+Extract the ZIP. Keep `media/` beside `cut.json`. Use a trusted installation of the [Bloodshot 0.1.2 CLI](https://github.com/anomalyco/bloodshot/releases/tag/v0.1.2) with FFmpeg 8.1 or newer on the rendering PATH. Studio also accepts 0.1.1. The 0.1.2 release has standalone packages for Linux x86-64 and Apple Silicon. Check [upstream setup](https://github.com/anomalyco/bloodshot/blob/v0.1.2/docs/setup.md) for Arch Linux, system libraries and toolchain differences. The export itself works on Windows. Native Windows rendering and physical Omarchy remain separate checks.
 
 ```sh
 ffmpeg -version
@@ -2729,13 +2729,13 @@ Choose **Save editable project → Prepare project ZIP → Download editable ZIP
 
 To resume, open **Content Studio → Edit and release → Open print ZIP** in a project. Select the original ZIP on your device. The browser checks it locally. It restores the reference frame, artwork and decisions, even without access to the old project or its Bloodshot renderer. Changing the artwork and making a new movie needs the same browser video support as the original render. Adding another ending still needs a pinned video and local FFmpeg. Save again before closing. A new file preserves your earlier version.
 
-For Bloodshot 0.1.1, extract a separate copy. Keep the ZIP intact for GameBrain. External edits stay separate.
+For Bloodshot 0.1.2 or 0.1.1, extract a separate copy. Keep the ZIP intact for GameBrain. External edits stay separate.
 
 - **layers.json** places art.png on surface.json above the clean plate. Inspect the reference frame and adjust the native layers. A foreground outline travels as an animated path that masks the artwork with inverted alpha. GameBrain’s shading is separate. Native layer rendering can require macOS with Metal.
 - Save from the finished movie to include **printed.mp4** and **cut.json**. The latter is a Linux-compatible Bloodshot timeline with the finished look. For each attached ending, **answer.json** or **pass.json** plays a linear edit after the full opening. Use **Read me.txt** in the ZIP for the commands.
 - The playable HTML responds immediately when you act. The linear cuts are for editing or screening.
 
-**Save frame PNG** captures the current picture without the grid or outline handles. Under **Take the track to Bloodshot**, keep the clean MP4 excerpt together with its [surface JSON](https://github.com/anomalyco/bloodshot/blob/v0.1.1/docs/cloth.md). The track starts at excerpt frame zero. Neither file includes your artwork.
+**Save frame PNG** captures the current picture without the grid or outline handles. Under **Take the track to Bloodshot**, keep the clean MP4 excerpt together with its [surface JSON](https://github.com/anomalyco/bloodshot/blob/v0.1.2/docs/cloth.md). The track starts at excerpt frame zero. Neither file includes your artwork.
 
 ##### Follow a detail and make the shot playable
 
@@ -2845,7 +2845,7 @@ The clip stays on this device while you edit. The private ZIP keeps the source b
 
 In **Edit in Bloodshot** on a cut or **Edit this recording in Bloodshot** on a rendered recording, choose the sound you want to hear. Pause near a change, open **Watch a Bloodshot preview**, choose three seconds and select **Center on playhead**. The first frame and the final included frame appear before you start. Use **Render preview** and play the result. Check the voice just before and after the change. **Save preview MP4** saves this range to your device. Changing the range or mix clears the player.
 
-To time a change, turn on **Find sound cues in this preview** before rendering. The local [Bloodshot audio-keys command](https://github.com/anomalyco/bloodshot/blob/v0.1.1/src/project/media/audio_keys.blood) measures the finished preview mix once per picture frame. The graph scales to this excerpt. One frame of sound can contain several events. The suggested jumps are sharp rises, so always check by ear. Silence and sustained tones can have no jumps.
+To time a change, turn on **Find sound cues in this preview** before rendering. The local [Bloodshot audio-keys command](https://github.com/anomalyco/bloodshot/blob/v0.1.2/src/project/media/audio_keys.blood) measures the finished preview mix once per picture frame. The graph scales to this excerpt. One frame of sound can contain several events. The suggested jumps are sharp rises, so always check by ear. Silence and sustained tones can have no jumps.
 
 Open **Balance the mix** under the preview. A is the saved balance. Change the voice, effects, music, camera sound or background tracks present in this excerpt. A combined recording has one control. **Render mix B** goes back to the original tracks and changes their levels by fixed amounts. The [FFmpeg loudness filter](https://ffmpeg.org/ffmpeg-filters.html#loudnorm) measures each encoded preview. Its processed audio is discarded. A quiet effect may have no loudness reading. A true peak approaching 0 dBTP deserves a listen, especially after increasing a level. The reading covers this excerpt only.
 
@@ -2867,15 +2867,15 @@ In Blender 5, open the supplied Python file in the Scripting workspace. Review i
 
 **Unreal** can import GameBrainCurves.csv as a linear Curve Table. Sample SoundLevel or EditFrame at local seconds. Visit the cue rows once for every crossed local frame. **Unity** gets the timing JSON, a C# frame clock and a player component with an optional light and a cue event. Advance through normal playback, seek silently and rewind for a new pass. The included guide explains both setups. Verify the Unity component in your target editor.
 
-The optional host renderer requires a trusted Bloodshot 0.1.1 executable on Linux or macOS, FFmpeg 8.1 or newer on its PATH and local ffprobe. Set `GAMEBRAIN_LOCAL_FFMPEG=1` and `GAMEBRAIN_BLOODSHOT` to the absolute executable path. On Omarchy put these in the service's `studio.env` under the GameBrain config directory, then restart the user service when ready. The Windows host can exchange ZIPs, compare returned timing and [render with Ubuntu under WSL](#use-bloodshot-from-windows-with-ubuntu). A phone can request a preview from a configured private host. Native rendering on physical Omarchy hardware and mobile device checks remain open.
+The optional host renderer requires a trusted Bloodshot 0.1.2 or 0.1.1 executable on Linux or macOS, FFmpeg 8.1 or newer on its PATH and local ffprobe. Set `GAMEBRAIN_LOCAL_FFMPEG=1` and `GAMEBRAIN_BLOODSHOT` to the absolute executable path. On Omarchy put these in the service's `studio.env` under the GameBrain config directory, then restart the user service when ready. The Windows host can exchange ZIPs, compare returned timing and [render with Ubuntu under WSL](#use-bloodshot-from-windows-with-ubuntu). A phone can request a preview from a configured private host. Native rendering on physical Omarchy hardware and mobile device checks remain open.
 
 This is a private audition of a saved version. It runs one preview at a time for up to 30 seconds of footage, with up to 2 GiB of pinned sources, 512 MiB of additional free space and a 96 MiB output limit. Studio regenerates the project from the saved edit, stages verified files, checks the MP4 against the expected frame count, rate and dimensions and removes the temporary workspace. Canceling the in-flight preview stops its process group. Captions remain separate. No mission runs, project changes, publication or approval result from the preview. Use the editable ZIP for longer renders.
 
 ##### Set up Bloodshot on Omarchy or Linux
 
-Already have a trusted Bloodshot 0.1.1 executable? [Check it](#check-a-preview-without-a-project) first. For an editable ZIP alone, skip this setup.
+Already have a trusted Bloodshot 0.1.2 or 0.1.1 executable? [Check it](#check-a-preview-without-a-project) first. For an editable ZIP alone, skip this setup.
 
-On x86-64 Linux, use your regular account, Node 24 or later and a checkout with `npm ci` complete. Studio needs its own FFmpeg with H.264 and AAC, plus ffprobe. The renderer needs the [Linux runtime libraries](https://github.com/anomalyco/bloodshot/blob/v0.1.1/docs/setup.md#linux-headless), including GLU. For the two options below, use GNU tar, gzip and xz. No compiler for the Blood language is needed.
+On x86-64 Linux, use your regular account, Node 24 or later and a checkout with `npm ci` complete. Studio needs its own FFmpeg with H.264 and AAC, plus ffprobe. The renderer needs the [Linux runtime libraries](https://github.com/anomalyco/bloodshot/blob/v0.1.2/docs/setup.md#linux-headless), including GLU. For the two options below, use GNU tar, gzip and xz. No compiler for the Blood language is needed.
 
 **If your Linux installation has a different FFmpeg version**, keep it. With a C compiler, GNU make, NASM, pkg-config, x264 and zlib development files available, run this from the checkout.
 
@@ -2883,9 +2883,11 @@ On x86-64 Linux, use your regular account, Node 24 or later and a checkout with 
 npm run setup:bloodshot -- --build-ffmpeg
 ```
 
-That command verifies the [Bloodshot 0.1.1 release](https://github.com/anomalyco/bloodshot/releases/tag/v0.1.1) and its Linux signature, checks the pinned [FFmpeg source](https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz) and compiles a private FFmpeg 8.1.4 with x264 and networking disabled. Allow 800 MiB of working space for the build and extra room for the test clip. On [Arch with FFmpeg 9](https://archlinux.org/packages/extra/x86_64/ffmpeg/sonames/) this keeps the older shared libraries inside the renderer directory. Leave the system tools on Studio’s PATH.
+That command verifies the [Bloodshot 0.1.2 release](https://github.com/anomalyco/bloodshot/releases/tag/v0.1.2) and its Linux signature, checks the pinned [FFmpeg source](https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz) and compiles a private FFmpeg 8.1.4 with x264 and networking disabled. Allow 800 MiB of working space for the build and extra room for the test clip. On [Arch with FFmpeg 9](https://archlinux.org/packages/extra/x86_64/ffmpeg/sonames/) this keeps the older shared libraries inside the renderer directory. Leave the system tools on Studio’s PATH.
 
-**If compatible FFmpeg 8.1 tools and libraries are already available**, run `npm run setup:bloodshot` to install only the signed Linux release. For offline setup append `--offline=/absolute/folder` after the npm separator `--`. Supply `bloodshot-0.1.1-linux-x64.tar.gz` there and, for a private build, `ffmpeg-8.1.4.tar.xz`. Both modes verify the same release bytes.
+**If compatible FFmpeg 8.1 tools are already available**, run `npm run setup:bloodshot`. The Linux 0.1.2 release includes FFmpeg shared libraries. It still needs an FFmpeg command for rendering and the system GLU runtime. Allow 300 MiB for staging and a test clip. For offline setup add `--offline=/absolute/folder` after the npm separator `--`. Supply `bloodshot-0.1.2-linux-x64.tar.gz` there and, for a private build, `ffmpeg-8.1.4.tar.xz`.
+
+**Keep an earlier installation.** For the [previous Linux release](https://github.com/anomalyco/bloodshot/releases/tag/v0.1.1), specify `--version=0.1.1`. Offline setup then needs the matching 0.1.1 archive. Both options check the exact digest, signature and running version. Each release has its own folder. Setup leaves existing installations and Studio configuration alone. To switch back, point the host to the earlier executable and check it before reopening Studio. A saved performance keeps its original renderer label. Both versions can be used for a film or a game gesture. Check the picture and sound of any new render against the earlier cut.
 
 Setup tests a temporary edit before installing under `$XDG_DATA_HOME/gamebrain/tools/bloodshot`, normally `~/.local/share/gamebrain/tools/bloodshot`. It keeps existing versions, projects and service settings intact. Use the printed tour command or set the two printed variables in your own Studio environment. For an Omarchy service, use the absolute path in `studio.env` and restart the user service when ready. In WSL, install as the same ordinary Linux user you select for the [Windows preview](#use-bloodshot-from-windows-with-ubuntu) and check again from Windows with that account.
 
@@ -2903,11 +2905,11 @@ npm.cmd run check:bloodshot -- --bloodshot=/home/alex/.local/bin/bloodshot --blo
 
 Use a trusted executable. When you supply options the check uses only those Bloodshot options and local FFmpeg and ffprobe on your PATH, just like the tour. Without options it uses your exported Studio variables. It does not read service files. The check makes two half-second shots and switches their order. It verifies the frame numbers, decodes 12 frames across the edit and checks that the bright shot runs first and the sound moved with the dark shot. It removes its temporary media without opening a project, account or server.
 
-If the first step fails on Linux, check the libraries required by your trusted renderer. The Linux x64 Bloodshot 0.1.1 release needs `libavcodec.so.62`, `libavformat.so.62`, `libavutil.so.60`, `libswscale.so.9` and `libGLU.so.1` among others. A newer `ffmpeg` command by itself may leave those libraries missing. Keep any older runtime private to the renderer. Never relink system libraries to a different major version.
+If the first step fails on Linux, check the libraries required by your trusted renderer. The earlier Linux x64 Bloodshot 0.1.1 release needs `libavcodec.so.62`, `libavformat.so.62`, `libavutil.so.60`, `libswscale.so.9` and `libGLU.so.1` among others. A newer `ffmpeg` command by itself may leave those libraries missing. Keep any older runtime private to the renderer. Never relink system libraries to a different major version.
 
 ##### Use Bloodshot from Windows with Ubuntu
 
-Windows Studio can send private previews to an already configured WSL distribution. In that distribution, check the [Linux setup](https://github.com/anomalyco/bloodshot/blob/v0.1.1/docs/setup.md) and use a dedicated trusted executable or wrapper. It must work with a minimal environment and a mounted Windows workspace. The Linux side uses Bash, setsid and a non-root account. The Windows side still needs local FFmpeg and ffprobe.
+Windows Studio can send private previews to an already configured WSL distribution. In that distribution, check the [Linux setup](https://github.com/anomalyco/bloodshot/blob/v0.1.2/docs/setup.md) and use a dedicated trusted executable or wrapper. It must work with a minimal environment and a mounted Windows workspace. The Linux side uses Bash, setsid and a non-root account. The Windows side still needs local FFmpeg and ffprobe.
 
 Set these values in the terminal you use to launch Studio. Replace the example account and absolute Linux path with yours.
 
@@ -3452,6 +3454,7 @@ Search **Light a room** in the workspace, or open a layout in **Walk** or **Film
 To use your own light, [enable Bloodshot previews](#watch-a-bloodshot-preview) with local FFmpeg. Pin a 2:1 Radiance RGBE `.hdr` panorama in the project Library, up to 4096 × 2048 and 64 MiB. Reopen the layout, choose that version and press **Measure sky**. The host runs [Bloodshot daylight](https://github.com/anomalyco/bloodshot/blob/ff7732d4d40683674059ffa9d87e336167136947/skills/bloodshot/references/lighting.md) locally. It separates the sun from the light of the rest of the sky. A grey card sets the starting exposure. Keep the panorama in the Library if you want to measure it again.
 
 - Use **Turn light** to rotate the reading clockwise around the plan. The compass shows the resulting bearing from north. Adjust exposure in quarter stops between −4 and +4. Compare against an ordinary light without moving the camera.
+- Existing rooms keep the exact light you saved. Fresh measurements use the corrected east–west direction in Bloodshot 0.1.2. Studio compensates for the mirror in the older 0.1.1 reader. If you remeasure an older sky, compare the shadows before saving.
 - Choose **Measured sky** and save the plan. Open it again in Story Lab, render the walk or include the light in the editor kit. The plan stores the reading and adjustments. The panorama and its filename stay out of the kit. **Remove sky** changes the draft and supports Undo.
 - In a downloaded walk, choose a geometry view and **Hold still**. Tap the sun, then slide between the two looks. **Release** returns to a single view. Play the film or walk from that position, even offline.
 
@@ -4251,7 +4254,7 @@ For a standalone movie, leave the extra movements off and use **Render MP4** on 
 
 #### Set up motion capture on the host
 
-- For the 3D fit, [enable local Bloodshot 0.1.1 and FFmpeg](#watch-a-bloodshot-preview). Without them the practice trace still opens.
+- For the 3D fit, [enable local Bloodshot and FFmpeg](#watch-a-bloodshot-preview). Without them the practice trace still opens.
 - To trace a video, install Node 24 and tar. Run `npm run setup:motion` once on the Studio host. The installer checks the [MediaPipe Tasks Vision 1.5.0 package](https://registry.npmjs.org/@mediapipe/tasks-vision/1.5.0), the selected worker components and the [Pose Landmarker Lite model](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) against pinned digests. It keeps about 22 MB, including notices, under `GameBrain/tools/pose-vision/1.5.0` in Windows local app data or `gamebrain/tools/pose-vision/1.5.0` under XDG data home. To choose another empty location, set the same absolute `GAMEBRAIN_POSE_TOOLS` for setup and Studio. The installer preserves mismatched existing files.
 - Reopen the page in a browser with worker WebGL 2 and OffscreenCanvas. Studio serves verified files from the host and makes no detector downloads at project open. Only the isolated worker can compile WebAssembly. For testing, set `GAMEBRAIN_TEST_PERFORMANCE_CLIP` to the path of a cleared three-second full-body clip with the existing Chromium and Bloodshot test settings. The [capture checks](../test/performance-capture.test.mjs) use a synthetic wave when the clip is omitted.
 

@@ -8,15 +8,18 @@ import {dirname,isAbsolute,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {checkBloodshot,interruptible} from './check-bloodshot.mjs';
 
-// https://github.com/anomalyco/bloodshot/releases/tag/v0.1.1
-// Signature over the release digest, with the public key distributed at
-// https://anoma.ly/release/bloodshot/cli/stable/install
-const cli={
-  name:'bloodshot-0.1.1-linux-x64.tar.gz',bytes:10185789,
-  base:'https://github.com/anomalyco/bloodshot/releases/download/v0.1.1/',
-  sha:'81e318b5fcd81b150e132d4a982801979933cabb27cb2b17d537fe5045decb1f',
-  signature:'BV5/MoJjodri7PIazMIMkqUOeo2zpM4eFRQthLUtHkk0d+gcssR/essMZPl53yWOFbx11AGZDe5HpQKXkK5zBg=='
-};
+import {currentRelease} from '../src/bloodshot/release.mjs';
+
+// Release digests and raw signatures from the corresponding upstream tag.
+// Verify with the public key from https://anoma.ly/release/bloodshot/cli/stable/install.
+const packages=new Map([
+  ['0.1.1',{bytes:10185789,
+    sha:'81e318b5fcd81b150e132d4a982801979933cabb27cb2b17d537fe5045decb1f',
+    signature:'BV5/MoJjodri7PIazMIMkqUOeo2zpM4eFRQthLUtHkk0d+gcssR/essMZPl53yWOFbx11AGZDe5HpQKXkK5zBg=='}],
+  ['0.1.2',{bytes:72162343,
+    sha:'37a3842021b63577173ffcdda221608a6ac5f36ffa27f74e648754028fe73e2c',
+    signature:'drXB8nKgn+dFYjUJ/+9IqsJc9zfj0yIAOj4kS+M/xBPGdqIsl7FIjjil2JbVBtJxzc63D1LuliaqMcAz9NnFAw=='}]
+]);
 const key='MCowBQYDK2VwAyEADoTMBoPWXhP5a4iUct2A9AMmT5CtHwMiD+sE/iui2Wg=';
 // Matched the FFmpeg release signature from FCF986EA15E6E293A5644F10B4322F04D67658D8.
 const source={
@@ -25,18 +28,20 @@ const source={
 };
 
 export function setupOptions(args){
-  let build=false,offline;
+  let build=false,offline,release;
   for(const arg of args){
     if(arg==='--build-ffmpeg'&&!build)build=true;
     else if(arg.startsWith('--offline=')&&!offline&&isAbsolute(arg.slice(10))&&!/[\0\r\n]/u.test(arg))
       offline=arg.slice(10);
-    else throw Error('Run npm run setup:bloodshot with optional -- --build-ffmpeg and --offline=/absolute/folder');
+    else if(arg.startsWith('--version=')&&!release&&packages.has(arg.slice(10)))release=arg.slice(10);
+    else throw Error('Run npm run setup:bloodshot with optional -- --version=0.1.2 or --version=0.1.1, --build-ffmpeg and --offline=/absolute/folder');
   }
-  return {build,offline};
+  return {build,offline,release:release??currentRelease};
 }
 
-export function signedRelease(sha){
-  return sha===cli.sha&&verify(null,Buffer.from('anomaly.bloodshot.linux-artifact.v1\n'+sha+'\n'),
+export function signedRelease(sha,release){
+  const cli=release===undefined?[...packages.values()].find(spec=>spec.sha===sha):packages.get(release);
+  return !!cli&&sha===cli.sha&&verify(null,Buffer.from('anomaly.bloodshot.linux-artifact.v1\n'+sha+'\n'),
     {key:Buffer.from(key,'base64'),type:'spki',format:'der'},Buffer.from(cli.signature,'base64'));
 }
 
@@ -69,14 +74,17 @@ async function readBundle(spec,offline,signal){
     await read(response.body);
   }
   const sha=createHash('sha256').update(bytes).digest('hex');
-  if(offset!==bytes.length||sha!==spec.sha||(spec===cli&&!signedRelease(sha)))throw invalid();
+  if(offset!==bytes.length||sha!==spec.sha||(spec!==source&&!signedRelease(sha,spec.release)))throw invalid();
   return bytes;
 }
 
-function extract(cwd,bytes,ffmpeg=false){
+function extract(cwd,bytes,ffmpeg=false,privateBuild=false){
   // Only the verified archives reach tar. Skip inherited TAR_OPTIONS and
   // user shell settings, including for the decompressor.
-  execFileSync('/usr/bin/tar',[ffmpeg?'-xJf':'-xzf','-','--no-same-owner','--no-same-permissions'],
+  // The new CLI bundles its own FFmpeg runtimes. A private build supplies
+  // matching tools and libraries together, so keep only one set in that case.
+  execFileSync('/usr/bin/tar',[ffmpeg?'-xJf':'-xzf','-','--no-same-owner','--no-same-permissions',
+    ...(privateBuild?['--exclude=lib']:[])],
     {cwd,input:bytes,env:{PATH:'/usr/bin:/bin'},timeout:60000,stdio:['pipe','ignore','ignore']});
 }
 
@@ -147,7 +155,7 @@ async function localFFmpeg(stage,root,offline,signal,report){
     'exec "$d/bin/bloodshot" "$@"\n',{flag:'wx',mode:0o700});
 }
 
-async function location(data,build){
+async function location(data,build,release){
   if(!isAbsolute(data)||/[:\x00-\x1f\x7f]/u.test(data))throw Error('Use an absolute, single-line XDG_DATA_HOME without a colon.');
   let current=join(data,'.');
   for(const part of ['','gamebrain','tools','bloodshot']){
@@ -157,7 +165,7 @@ async function location(data,build){
     if(!info.isDirectory()||info.uid!==process.getuid()||(info.mode&0o022)||await realpath(current)!==current)
       throw Error('Use an owner-controlled XDG data directory and GameBrain tools folder without symlinks.');
   }
-  return join(current,'0.1.1-linux-x64'+(build?'-ffmpeg-8.1.4':''));
+  return join(current,release+'-linux-x64'+(build?'-ffmpeg-8.1.4':''));
 }
 
 async function requireEmptyPath(target){
@@ -165,29 +173,32 @@ async function requireEmptyPath(target){
   if(found)throw Error('Kept the existing installation. Use npm run check:bloodshot with your trusted executable.');
 }
 
-export async function installBloodshot({build,offline},signal,report=console.log){
+export async function installBloodshot({build,offline,release=currentRelease},signal,report=console.log){
   if(process.platform!=='linux'||process.arch!=='x64'||process.getuid()===0)
     throw Error('Run setup as a regular user on x86-64 Linux or inside Ubuntu WSL. For an existing renderer use npm run check:bloodshot.');
-  const target=await location(process.env.XDG_DATA_HOME||join(homedir(),'.local','share'),build);
+  if(!packages.has(release))throw Error('Choose a supported Bloodshot version.');
+  const cli={...packages.get(release),release,name:'bloodshot-'+release+'-linux-x64.tar.gz',
+    base:'https://github.com/anomalyco/bloodshot/releases/download/v'+release+'/'};
+  const target=await location(process.env.XDG_DATA_HOME||join(homedir(),'.local','share'),build,release);
   await requireEmptyPath(target);
   const parent=dirname(target);
   const {bsize,bavail}=await statfs(parent);
-  if(bsize*bavail<(build?800:64)*1024*1024)throw Error('Make room in the user data directory for the private install.');
+  if(bsize*bavail<(build?800:release==='0.1.1'?64:300)*1024*1024)throw Error('Make room in the user data directory for the private install.');
   const archive=await readBundle(cli,offline,signal);
   signal.throwIfAborted();
-  report('Verified the Bloodshot 0.1.1 Linux release and its signature.');
+  report('Verified the Bloodshot '+release+' Linux release and its signature.');
   const stage=await mkdtemp(join(parent,'.install-'));
   try{
     const root=join(stage,'release');
     const bin=build?join(root,'bin'):root;
     await mkdir(bin,{recursive:true,mode:0o700});
-    extract(bin,archive);
+    extract(bin,archive,false,build);
     await chmod(join(bin,'bloodshot'),0o700);
     inspectRuntime(join(bin,'bloodshot'),build);
     if(build)await localFFmpeg(stage,root,offline,signal,report);
     signal.throwIfAborted();
     report('Checking the staged renderer with a temporary edit.');
-    await checkBloodshot({host:{executable:join(root,'bloodshot')}},report,tmpdir(),signal);
+    await checkBloodshot({host:{executable:join(root,'bloodshot')},expectedRelease:release},report,tmpdir(),signal);
     await requireEmptyPath(target);
     signal.throwIfAborted();
     await rename(root,target);

@@ -1,3 +1,4 @@
+import {bloodshotRelease} from './release.mjs';
 import {spawn} from 'node:child_process';
 import {fullTreatment} from './full-treatment.mjs';
 import {inspectionRange} from './observation.mjs';
@@ -19,7 +20,7 @@ import {copyClock} from './clock-copy.mjs';
 
 const MiB=1024*1024;
 const invalid=()=>new StudioError('Choose a preview of up to 30 seconds inside the edit.');
-const unavailable=()=>new StudioError('Check Bloodshot 0.1.1, FFmpeg 8 and the source files on the Studio host.',409);
+const unavailable=()=>new StudioError('Check Bloodshot 0.1.1 or 0.1.2, FFmpeg 8 and the source files on the Studio host.',409);
 const checkMovie=()=>new StudioError('The rendered movie did not match this edit. Check the frame rate and source tracks.',409);
 const check=(value,error)=>{if(!value)throw error();};
 
@@ -169,7 +170,7 @@ export function createBloodshotPreview({executable,distro,user,libraryFiles,scra
       const temporary=Math.max(0,...files.filter(f=>f.clock).map(f=>f.version.size));
       if(bytes+temporary+512*MiB>bsize*bavail||bytes>2048*MiB)
         throw new StudioError('Use the editable ZIP for large projects. A local preview needs space for up to 2 GiB of sources and 512 MiB free.',409);
-      check(await execute(host,dir,['--version'],signal,10000)==='bloodshot 0.1.1',unavailable);
+      check(bloodshotRelease(await execute(host,dir,['--version'],signal,10000)),unavailable);
       await mkdir(join(dir,'media'),{mode:0o700});
       for(const {path,version,clock} of files){
         current();

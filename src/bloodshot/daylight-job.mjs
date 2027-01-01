@@ -1,3 +1,4 @@
+import {bloodshotRelease} from './release.mjs';
 import {mkdir,mkdtemp,open,rm,statfs,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {StudioError} from '../studio-fields.mjs';
@@ -5,7 +6,7 @@ import {skyReading} from '../rooms/daylight.mjs';
 import {runPreviewCommand} from './preview.mjs';
 
 const MiB=1024*1024;
-const failed=()=>new StudioError('Could not read this sky. Check the local Bloodshot 0.1.1 installation and try a daylight Radiance HDR panorama.',409);
+const failed=()=>new StudioError('Could not read this sky. Check the local Bloodshot 0.1.1 or 0.1.2 installation and try a daylight Radiance HDR panorama.',409);
 const stale=()=>new StudioError('Choose a Radiance HDR panorama pinned to this project.',409);
 const big=()=>new StudioError('Choose a 2:1 Radiance sky up to 4096 × 2048 and 64 MiB.',409);
 
@@ -49,11 +50,16 @@ export function daylightJob(host,{libraryFiles,scratchRoot}){
       await writeFile(file,libraryFiles.archiveChunks(source),{flag:'wx',mode:0o600,signal});
       await checkHeader(file);
       current();
-      if(await runPreviewCommand(host,dir,['--version'],signal,10000)!=='bloodshot 0.1.1')throw failed();
+      const release=bloodshotRelease(await runPreviewCommand(host,dir,['--version'],signal,10000));
+      if(!release)throw failed();
       current();
       const result=await runPreviewCommand(host,dir,['daylight','sky.hdr'],signal,30000);
       current();
-      return skyReading({...JSON.parse(result),turn:0,stops:0});
+      const reading=skyReading({...JSON.parse(result),turn:0,stops:0});
+      // 0.1.1 mirrored the panorama's horizontal axis. Correct fresh readings
+      // at import only. A saved room already owns its exact light direction.
+      if(release==='0.1.1'&&reading.sun)reading.sun.toward[0]=-reading.sun.toward[0]||0;
+      return reading;
     }catch(error){
       if(!response.destroyed)throw error instanceof StudioError?error:failed();
     }finally{

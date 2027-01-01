@@ -15,15 +15,15 @@ import {observatory} from '../src/rooms/practice.mjs';
 
 const native=!!previewSettings.executable;
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
-const low={sun:{toward:[-.56785023,.42477593,-.70506144],radius_deg:.42199767,beam:[10.775906,8.376412,5.584275]},
+const low={sun:{toward:[.56785023,.42477593,-.70506144],radius_deg:.42199767,beam:[10.775906,8.376412,5.584275]},
   fill:[1.2516994,1.6934757,2.5647569],exposure:.5870359,turn:0,stops:0};
 const soft={sun:null,fill:[1.7303303,2.000311,2.3316507],exposure:1.5972828,turn:0,stops:0};
 
 // Original, synthetic Radiance RGBE fixtures. No panorama is checked in.
-function sky(disk){
+function sky(disk,column=110){
   const w=1024,h=512,data=Buffer.alloc(w*h*4);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-    const pixel=disk&&Math.hypot(x-110,y-184)<=1?0xf7c08090:y<h/2?(disk?0x668ad180:0x8da3be80):0x7775707f;
+    const pixel=disk&&Math.hypot(x-column,y-184)<=1?0xf7c08090:y<h/2?(disk?0x668ad180:0x8da3be80):0x7775707f;
     data.writeUInt32BE(pixel,(y*w+x)*4);
   }
   return Buffer.concat([Buffer.from('#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 512 +X 1024\n'),data]);
@@ -48,6 +48,9 @@ async function host(t,useMeter){
 
 test('one daylight reading turns with north, survives a film pass and separates diffuse and direct light',async()=>{
   const p=skyProfile(low);
+  const previous={...low,sun:{...low.sun,toward:[-.56785023,.42477593,-.70506144]}};
+  assert.ok(Math.abs(p.bearing-38.85)<.01);
+  assert.ok(Math.abs(skyProfile(previous).bearing-321.15)<.01);
   const q=skyProfile({...low,turn:90,stops:-1});
   assert.equal(q.exposure,.5);
   assert.equal(q.intensity,p.intensity);
@@ -60,7 +63,7 @@ test('one daylight reading turns with north, survives a film pass and separates 
     assert.throws(()=>skyReading(row));
   const settings={quality:'full',time:'measured',coast:false};
   assert.throws(()=>exposure(settings,{},'silent',observatory()));
-  for(const daylight of [{...low,stops:-1.25},{...soft,stops:.75}]){
+  for(const daylight of [previous,{...low,stops:-1.25},{...soft,stops:.75}]){
     const plan=layout({...observatory(),daylight:{...daylight,secret:'Private location'}});
     assert.deepEqual(plan.daylight,daylight);
     const style=exposure(settings,{},'silent',plan);
@@ -79,7 +82,7 @@ test('one daylight reading turns with north, survives a film pass and separates 
   }
 });
 
-test('measure two private pinned HDR skies with the real local Bloodshot reader',{skip:!native,timeout:80000},async t=>{
+test('measure east, west and overcast skies with the real local Bloodshot reader',{skip:!native,timeout:80000},async t=>{
   const {path,p,other,send,pin,store,scratchRoot}=await host(t,true);
   const url=path+'/sky';
   const {versionId:version}=await pin('working-sky.HDR',sky(true));
@@ -91,6 +94,9 @@ test('measure two private pinned HDR skies with the real local Bloodshot reader'
   const json=await result.json();
   assert.equal(result.status,200,JSON.stringify(json));
   assert.deepEqual(json.daylight,low);
+  const west=await pin('west.hdr',sky(true,913));
+  const mirrored=await (await send(url,{version:west.versionId})).json();
+  assert.ok(Math.abs(skyProfile(mirrored.daylight).bearing-321.15)<.01);
   assert.doesNotMatch(JSON.stringify(json),/working-sky|West|[0-9a-f-]{36}/u);
   const second=await pin('cloud.hdr',sky(false));
   assert.deepEqual((await (await send(url,{version:second.versionId})).json()).daylight,soft);
