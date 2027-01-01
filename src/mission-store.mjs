@@ -1,4 +1,5 @@
 import { crewReview } from './crew-review/store.mjs';
+import { workflowRetries } from './workspace/retries.mjs';
 import { canvasCatchUp } from './canvas-catch-up.mjs';
 import {openingTake,replyTake} from './canvas-take.mjs';
 import {setChoices} from './figure/art-direction.mjs';
@@ -2938,6 +2939,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   const consultations = createSpecialistConversations(db, write, { project: requireProject, scope, create, insertTask, startReady, library, projectDecisions });
+  const retries=workflowRetries({db,write,scope,workflows});
   const catchUp = canvasCatchUp({db,scope,write,mission,create,insertTask,startReady,consultations});
   const writerRoom = createWriterMissions({db,write,scope,insertScope,mission,create,tasks,insertTask,startReady,
     reviewWork,questionRequest,repairResult,batchIdPattern,consultations,manuscript,storyBible});
@@ -2977,7 +2979,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   return {
     scope,
-    catchUp,
+    catchUp,retries,
     responsibilities:duties,
     twoLeads:pairedLeads,
     crewReview:crewReview(db,write,requireProject),
@@ -8482,6 +8484,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           executionScope: { workspace: claim.workspace, agentIds: JSON.parse(claim.agents), actions: JSON.parse(claim.actions) } },
         mission: { id: claim.mission_id, projectId: claim.project_id, state: claim.mission_state, approvedBy: claim.approved_by,
           goal: claim.goal, tasks: [{ id: claim.id, agentId: claim.agent_id, action: claim.action,
+            ...(input?.reviewOnly&&input?.canvasQuestion&&{attempt:retries.attempt(claim.id)}),
             instructions: claim.instructions, priorAnswer: input?.leadBrief || input?.writerRoom ? undefined : prior[0]?.answer?.slice(0, 1500), input,
             ...(collate && { priorReports: prior.toReversed().map(report =>
               ({ specialist: report.specialist, report: report.answer.slice(0, input.council ? 2000 : input.leadReview?.roundtable ? 400 : 900),

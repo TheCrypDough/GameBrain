@@ -142,6 +142,10 @@
     ['Keep an editable copy', 'A .gbshot includes every loaded picture and the active timing. Choose Save both timings to keep A and B together. Keep it private. Use pictures only brings your drawings onto a different timing without changing the controls.', '[data-art-write], [data-art] > summary'],
     ['Choose the output', 'The project take saves rendered pictures to the Library. For games, the pixel sheet exports a transparent sprite strip and matching atlas. The crew receives settings without pictures.', '[data-rl=take]']
   ]);
+  if(find('#crew-retry form'))add('Resume the crew',[
+    ['Keep the finished replies','Check the list of stopped assignments and the model beside each. Finished work stays where it is.','#crew-retry'],
+    ['Retry the missing fields','Approve to start the listed work. Reopen Studio conversation to see the new answers and who receives each field.','#crew-retry form']
+  ]);
   if (find('#catch-up')) add('Finish the discussion', [
     ['Keep the useful replies', 'Open each answer to see what the team already covered. Earlier replies stay linked to the original tasks.', '#catch-up'],
     ['Review the missing voices', 'Check the model for each missing specialist. In an ordered handoff, they also receive the saved assignment and the preceding reply. A comparison lead gets the full set when ready.', '#catch-up form'],

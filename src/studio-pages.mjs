@@ -57,6 +57,7 @@ import {planesContent} from './multiplane/page.mjs';
 import {playContent as choiceContent} from './multiplane/play-page.mjs';
 import {lookContent,artworkDirection} from './look/page.mjs';
 import {designContent} from './sheets/page.mjs';
+import {retryCrewPanel} from './workspace/retry-panel.mjs';
 import {catchUpPanel} from './catch-up-panel.mjs';
 import {missionCritique} from './workspace/critique-page.mjs';
 import {workspaceContent} from './workspace/page.mjs';
@@ -10827,6 +10828,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         : editBrief ? (mission.goal === mission.directionBuild.direction ? '' :
           `<p><strong>Brief for the source team</strong></p><p class="prose">${e(mission.goal)}</p>`)
         : `<p class="prose">${e(mission.goal)}</p>`}
+      ${retryCrewPanel(projectPath(project.id),mission.id,mission.crewRetry,e)}
       ${catchUpPanel(projectPath(project.id),mission.id,mission.catchUp,e)}
       ${mission.canvasQuestion?.source.comparisonId && !comparison.recheckMissionId ? `<p><a href="${discussionUrl(projectPath(project.id), comparison.comparisonId, comparison.canvasReference.revisionId, mission.id)}">Continue the discussion on Canvas</a></p>` : ''}
       ${mission.directions ?? ''}

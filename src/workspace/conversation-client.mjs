@@ -455,6 +455,10 @@ export function followConversation(root){
     for(const [i,row] of rows.entries())row.draw(data.speakers[i]);
     const now=read('status');
     if(now.textContent!==data.status)now.textContent=data.status;
+    const stopped=data.speakers.some(s=>s.state==='failed'||s.state==='interrupted');
+    const review=read('mission');
+    review.textContent=stopped?'Check stopped tasks ↗':'Review mission ↗';
+    review.hash=stopped?'crew-retry':'';
     read('progress').value=data.completed;
     read('total').textContent=data.completed+' of '+rows.length+' done';
     const maker=data.jobs.find(o=>o.id===data.recommended);
