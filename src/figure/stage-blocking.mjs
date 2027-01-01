@@ -1,3 +1,4 @@
+import {opticsAt} from './stage-optics.mjs';
 import {discard} from './stage-set.mjs';
 import {directions,actingLayer} from './stage-acting.mjs';
 import {exposure} from './stage-style.mjs';
@@ -68,6 +69,12 @@ export function screenMarks(T,camera,actors,piece){
   });
 }
 
+// A 200 mm portrait of two full-height performers can start more than
+// 150 metres away. Match the distance range used by Blender and returns.
+export function stageCamera(T){
+  return new T.PerspectiveCamera(30,1,.04,2600);
+}
+
 export function frameCamera(T,camera,actors,plan,n,w,h){
   const {shot,local}=frameAt(plan,n);
   if(shot.track){
@@ -78,7 +85,7 @@ export function frameCamera(T,camera,actors,plan,n,w,h){
     camera.updateProjectionMatrix();
     return shot.pull?actorFocus(T,camera,actors,shot.pull[local]):{distance,strength};
   }
-  const r=local/(shot.frames-1),t=r*r*(3-2*r);
+  const {t,mm,arm:distanceLens}=opticsAt(shot,local);
   const stage=shot.view==='stage',pair=actors.length===2;
   const main=actors[shot.view==='b'?1:0];
   const height=stage?Math.max(...actors.map(a=>a.top)):main.top;
@@ -101,11 +108,12 @@ export function frameCamera(T,camera,actors,plan,n,w,h){
   if(stage&&pair)span=Math.max(span,(plan.gap/100+(full?1.52:1.12))/aspect);
   else span=Math.max(span,(full?1.34:close ? .61 :1.05)/aspect);
   if(room)span=Math.max(span,(height*1.2+(stage&&pair?plan.gap/100:0))/aspect);
-  // Lens changes perspective while the selected size sets the framing.
+  // With framing held, distance scales with focal length. With distance
+  // held, only the field of view changes. A push or arc can still run.
   camera.aspect=aspect;
-  camera.fov=2*Math.atan(10.125/shot.lens)*180/Math.PI;
+  camera.fov=2*Math.atan(10.125/mm)*180/Math.PI;
   const push=shot.move==='in'?1-t:shot.move==='out'?t:0;
-  const arm=span*shot.lens/20.25*(1+.24*push);
+  const arm=span*distanceLens/20.25*(1+.24*push);
   const arc=shot.move==='left'?-1:shot.move==='right'?1:0;
   const reverse=pair&&!stage&&plan.marks==='inward'?(shot.view==='a'?29:-29):0;
   const yaw=(reverse+shot.yaw+arc*(t-.5)*24)*Math.PI/180;

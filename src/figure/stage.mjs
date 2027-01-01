@@ -1,3 +1,5 @@
+import {readOptics,isLens} from './stage-optics.mjs';
+export {lenses,lensCue,opticsAt} from './stage-optics.mjs';
 import {readPull,retimePull} from './stage-focus.mjs';
 import {readSite,publicSite} from './stage-site.mjs';
 import {readCues} from './stage-cues.mjs';
@@ -73,7 +75,6 @@ export const sizes={full:'Full body',medium:'Waist up',close:'Close-up',room:'Ro
 export const focusModes={deep:'Deep focus',soft:'Soft background',shallow:'Shallow focus'};
 export const moves={fixed:'Locked',in:'Push in',out:'Pull back',left:'Arc left',right:'Arc right'};
 export const heights={eye:'Eye level',low:'Low angle',high:'High angle'};
-export const lenses={28:'28 mm',40:'40 mm',65:'65 mm',85:'85 mm'};
 export const maxShots=12,maxDuration=576,fps=24;
 const valid=(index,v)=>typeof v==='string'&&Object.hasOwn(index,v);
 const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
@@ -150,14 +151,15 @@ export function readStage(plan,pair){
   if(!Array.isArray(plan.shots)||!integer(plan.shots.length,1,maxShots))throw new Error('Use 1 to 12 shots.');
   const shots=plan.shots.map(s=>{
     const tracked=s&&Object.hasOwn(s,'track'),aimed=s&&Object.hasOwn(s,'pull'),colored=s&&Object.hasOwn(s,'look');
-    if(!keys(s,['view','frames','focus','size','move','height','lens','yaw',...(tracked?['track']:[]),...(aimed?['pull']:[]),...(colored?['look']:[])])||!valid(views,s.view)||!valid(focusModes,s.focus)||
+    const optics=readOptics(s);
+    if(!keys(s,['view','frames','focus','size','move','height','lens','yaw',...Object.keys(optics),...(tracked?['track']:[]),...(aimed?['pull']:[]),...(colored?['look']:[])])||!valid(views,s.view)||!valid(focusModes,s.focus)||
       !valid(sizes,s.size)||!valid(moves,s.move)||!valid(heights,s.height)||!integer(s.frames,3,240)||
-      !integer(s.yaw,-32,32)||!Number.isSafeInteger(s.lens)||!Object.hasOwn(lenses,s.lens)){
+      !integer(s.yaw,-32,32)||!isLens(s.lens)){
       throw new Error('Use a camera setting from this stage and 3 to 240 frames per shot.');
     }
     if(s.view==='b'&&!pair)throw new Error('Add a second take or change the camera to A.');
     const {view,frames,focus,size,move,height,lens,yaw}=s;
-    return {view,frames,focus,size,move,height,lens,yaw,...(tracked&&{track:readCameraTrack(s.track,frames)}),
+    return {view,frames,focus,size,move,height,lens,yaw,...optics,...(tracked&&{track:readCameraTrack(s.track,frames)}),
       ...(aimed&&{pull:readPull(s.pull,frames,pair)}),...(colored&&{look:readFinish(s.look)})};
   });
   const {format,set,light,gap}=plan;

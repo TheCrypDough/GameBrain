@@ -9,6 +9,8 @@ import {cameraDesk} from './camera-return.mjs';
 import {soundDesk} from './stage-cue-client.mjs';
 import {tableDesk} from './stage-reading-client.mjs';
 import {voiceDesk} from './stage-voice-client.mjs';
+import {opticsDesk} from './stage-optics-client.mjs';
+import {opticsAt,cutOptics} from './stage-optics.mjs';
 import {detach} from './stage-voice.mjs';
 import {stageModels} from './stage-model-client.mjs';
 import {stageProfile,exposure,finishOnly,finishName,shotStyle,colorScope} from './stage-style.mjs';
@@ -96,7 +98,7 @@ offerSettings(root,()=>{
   return [
     ['Film',clock.width+' × '+clock.height+', '+plan.shots.length+(plan.shots.length===1?' shot, ':' shots, ')+clock.frames+' frames at '+clock.fps+' fps'],
     ['Playhead','Frame '+(frame+1)+', shot '+(cue.index+1)+', '+(frame-cue.start+1)+' of '+shot.frames],
-    ['Framing',shot.track?'Blender · '+shot.track[frame-cue.start][7].toFixed(1)+'° vertical':[views[shot.view],sizes[shot.size],heights[shot.height],shot.lens+' mm'].join(', ')],
+    ['Framing',shot.track?'Blender · '+shot.track[frame-cue.start][7].toFixed(1)+'° vertical':[views[shot.view],sizes[shot.size],heights[shot.height],+opticsAt(shot,frame-cue.start).mm.toFixed(1)+' mm'].join(', ')],
     ['Camera',shot.pull?(attention[focusMode(shot)]??'Part of a focus move')+' · '+focusReadout(draw?.focus,focusMode(shot)):shot.track?'Returned camera · '+shot.track[frame-cue.start][8].toFixed(2)+' m focus':[cameraMoves[shot.move],focusModes[shot.focus],'yaw '+shot.yaw+'°'].join(', ')],
     ['Stage',[sets[plan.set],stageLights[plan.light],partner?'Two actors':'Solo'].join(', ')],
     ['Cut lengths',plan.shots.map(row=>row.frames).join(' / ')+' frames']
@@ -243,7 +245,9 @@ for(const node of all('adjust')){
   node.onchange=node.onblur=()=>{drag=null;};
 }
 
-const reviewDirection=stageAdvice({el,all,pause:()=>{stop();video.pause();availability();}});
+const shotOffset=()=>frame-clock.shots[selected].start;
+const optics=opticsDesk(el,change,shotOffset);
+const reviewDirection=stageAdvice({el,all,change,shotOffset,refresh:availability,pause:()=>{stop();video.pause();availability();}});
 
 function availability(){
   // A fragment can open the crew details while the 3D module is loading.
@@ -418,6 +422,7 @@ function controls(){
   b.value=to+1;b.max=s.frames;b.min=from+2;
   el('pull-reading').hidden=!enabled;
   el('pull-reading').textContent=plan.set==='key'?'Green screen keeps the full image sharp.':!draw?'Preview focus on a device with WebGL 2.':'';
+  optics.refresh(s);
   el('blender-track').hidden=!s.track;
   el('shot="view"').closest('.fs-pair').hidden=!!s.track;
   el('shot="yaw"').closest('label').hidden=!!s.track;
@@ -550,6 +555,7 @@ function paint(force=false){
   const changed=selected!==interval.index;
   selected=interval.index;
   if(force||changed)controls();
+  optics.paint(selectedShot(),local);
   time.max=clock.frames;time.value=frame+1;
   if(board&&force)for(const [i,b] of all('board-jump').entries()){
     b.disabled=board.cues[i].start>=clock.frames;
@@ -819,6 +825,7 @@ function cut(reverse){
   change((n,s)=>{
     const split=frame-clock.shots[selected].start;
     const tail={...s,frames:s.frames-split};
+    cutOptics(s,tail,split,reverse);
     if(reverse)Object.assign(tail,{view:'b',size:'close',lens:65,focus:'shallow',yaw:0,move:'fixed'});
     if(s.track){
       if(reverse)delete tail.track;

@@ -56,6 +56,18 @@ test('suggest the named controls and never turn missing or excluded direction in
   assert.equal(stageSetup('a high-angle shot, orbit left').plan.shots[0].move,'left');
 });
 
+test('lens suggestions and opening zooms share whole millimetres with Film stage',()=>{
+  assert.deepEqual(stageSuggestions('Try 90mm, 93 mm, or 90 mm. Avoid 85 mm.'),[['lens','90'],['lens','93']]);
+  assert.deepEqual(stageSuggestions('12 mm or 300mm or 3.85mm or -40 mm or 085 mm.'),[]);
+  const [a]=stageSetup('One continuous 3 second shot with a dolly zoom from 35 mm to 90 mm.').plan.shots;
+  assert.equal(a.frames,72);
+  assert.deepEqual([a.lens,a.endLens,a.distanceLens,a.move],[35,90,undefined,'fixed']);
+  const [b]=stageSetup('Zoom from 35 to 90 mm.').plan.shots;
+  assert.deepEqual([b.lens,b.endLens,b.distanceLens],[35,90,35]);
+  assert.equal(stageSetup('End on a 93 mm close-up.').plan.shots.at(-1).lens,93);
+  assert.equal(stageSetup('A portrait without a 90mm lens.').plan.shots[0].lens,40);
+});
+
 test('night sets respond to explicit direction and retain existing choices for dusk or indoor scenes',()=>{
   for(const [pitch,set] of [
     ['A moonlit court','nightcourt'],['A plaza at midnight.','nightcourt'],

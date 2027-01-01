@@ -1,6 +1,7 @@
 import {holdFor} from '../workspace/screen.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {openingStarts,positivePitch} from '../workspace/opening-crew.mjs';
+import {isLens} from './stage-optics.mjs';
 import {coverage,readStage,sets,lights,shot} from './stage.mjs';
 import {stageStyles,stageProfile} from './stage-style.mjs';
 import {moves} from './recipe.mjs';
@@ -65,15 +66,21 @@ const directionCues={
     [/\bstudio light\w*\b/iu,'atelier'],[/\bgraphic light\w*\b/iu,'graphic']]
 };
 
+function lensCues(text){
+  const found=new Set();
+  for(const match of text.matchAll(/(?:^|[^\d.\w-])(\d{2,3})[ -]?mm\b/giu)){
+    if(isLens(+match[1])&&String(+match[1])===match[1])found.add(match[1]);
+  }
+  return [...found];
+}
+
 export function stageSuggestions(line){
   const text=positivePitch(line);
   const choices=[];
   for(const [key,cues] of Object.entries(directionCues)){
     for(const [rule,id] of cues)if(rule.test(text))choices.push([key,id]);
   }
-  for(const match of text.matchAll(/\b(28|40|65|85)[ -]?mm\b/giu)){
-    if(!choices.some(([key,id])=>key==='lens'&&id===match[1]))choices.push(['lens',match[1]]);
-  }
+  for(const mm of lensCues(text))choices.push(['lens',mm]);
   const set=setting(text);
   if(set)choices.push(['set',set]);
   return choices;
@@ -107,7 +114,7 @@ export function stageSetup(brief){
     [/\b(?:mariner|pea[- ]?coat|long coat|overcoat|trench[- ]?coat)s?\b/iu,'mariner']]);
   const a={body,motion,suit:garment??(style==='neon'?'orbit':'rally'),face:motion==='still'?'scan':'listen'};
   const b=pair?{body,motion:motion==='greet'?'still':motion==='guard'?'guard':'greet',suit:'tailor',face:'nod'}:null;
-  const single=/\b(?:one|1|single|continuous)[- ](?:shot|take)\b/iu.test(text);
+  const single=/\b(?:one|1|single|continuous|unbroken)(?:[- ](?:continuous|unbroken))?(?:[- ]\d{1,2}[- ]?(?:s|sec|seconds?))?[- ](?:shot|take)\b/iu.test(text);
   const two=/\b(?:two|2) shots\b/iu.test(text);
   const close=match(text,directionCues.size)==='close';
   const moving=['walk','run','jump'].includes(motion);
@@ -119,6 +126,19 @@ export function stageSetup(brief){
   if(move==='fixed')for(const s of plan.shots)s.move=move;
   else if(move)plan.shots[0].move=move;
   if(height)plan.shots[0].height=height;
+  const focal=lensCues(text),dolly=/\bdolly[- ]zoom\b/iu.test(text);
+  const target=plan.shots.at(close||/\b(?:end|finish|final|last shot)\b/iu.test(text)?-1:0);
+  const sweep=text.match(/(?:^|[^\d.\w-])([1-9]\d{1,2})(?:[ -]?mm)?\s*(?:to|→|–)\s*([1-9]\d{1,2})[ -]?mm\b/iu);
+  if(dolly||/\bzoom\b/iu.test(text)&&sweep&&isLens(+sweep[1])&&isLens(+sweep[2])){
+    if(!move)target.move='fixed';
+    if(sweep&&isLens(+sweep[1])&&isLens(+sweep[2])){
+      target.lens=+sweep[1];target.endLens=+sweep[2];
+    }else if(dolly){
+      target.endLens=focal.length===1?+focal[0]:85;
+      target.lens=target.endLens>=50?35:85;
+    }
+    if(!dolly&&target.endLens)target.distanceLens=target.lens;
+  }else if(focal.length===1)target.lens=+focal[0];
   const seconds=Number(text.match(/(?:^|[^\d.])(\d{1,2})[- ]?(?:s|sec|seconds?)\b/iu)?.[1]);
   const count=plan.shots.length;
   if(seconds>0&&seconds<=Math.min(24,count*10)){

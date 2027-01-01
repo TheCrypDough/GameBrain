@@ -6,7 +6,7 @@ import {shotStyle} from './stage-style.mjs';
 import {stageTime,frameAt,fps} from './stage.mjs';
 import {scenery,stageLight} from './stage-set.mjs';
 import {lighting} from './recipe.mjs';
-import {mark,performer,frameCamera,screenMarks} from './stage-blocking.mjs';
+import {mark,performer,stageCamera,frameCamera,screenMarks} from './stage-blocking.mjs';
 import {exterior} from './stage-landscape.mjs';
 
 // Two camera views of the same moment, with one renderer and a single
@@ -53,7 +53,7 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.12;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
-  const scene=new T.Scene(),camera=new T.PerspectiveCamera(30,1,.04,150);
+  const scene=new T.Scene(),camera=stageCamera(T);
   const key=new T.DirectionalLight(),rim=new T.DirectionalLight(),fill=new T.HemisphereLight();
   key.position.set(-4,6.5,3.8);
   key.castShadow=true;

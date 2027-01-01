@@ -17,7 +17,8 @@ import {startingLook} from '../src/look/profiles.mjs';
 import {defaultFigure} from '../src/figure/recipe.mjs';
 import {encodePng} from '../src/png.mjs';
 import * as T from 'three';
-import {frameCamera,screenMarks} from '../src/figure/stage-blocking.mjs';
+import {opticsAt,cutOptics,tryLens} from '../src/figure/stage-optics.mjs';
+import {stageCamera,frameCamera,screenMarks} from '../src/figure/stage-blocking.mjs';
 import {voiceFor} from '../src/figure/stage-voice.mjs';
 import {cutNotes,edges,rollCut,rollLimits} from '../src/figure/stage-roll.mjs';
 import {stageModel} from '../src/figure/stage-glb.mjs';
@@ -67,6 +68,58 @@ test('a roll changes two shots while the performance, dialogue and following cut
   assert.match(notes,/prop mark leaves/);
   assert.match(notes,/voice clip continues/);
   assert.ok(!notes.includes(version));
+});
+
+test('a long lens still shows both performers in a vertical full-stage shot',()=>{
+  const plan=readStage({...coverage(true),gap:300,format:'tall',
+    shots:[{...shot(),size:'room',move:'in',lens:200}]},true);
+  const actors=[-1.5,1.5].map(x=>({top:4.5,face:new T.Vector3(x,4,0)}));
+  const camera=stageCamera(T);
+  assert.ok(frameCamera(T,camera,actors,plan,0,720,1280).distance>150);
+  assert.deepEqual(screenMarks(T,camera,actors).map(m=>m.label),['A','B']);
+});
+
+test('zoom changes the face size, dolly zoom changes perspective, split keeps the same camera samples',()=>{
+  const stage=coverage(),actor={top:1.75,headRadius:.17,face:new T.Vector3(0,1.55,0)};
+  const s={...shot('a',17),lens:35,size:'close'};
+  stage.shots=[s];
+  function sample(plan,frame){
+    const camera=new T.PerspectiveCamera();
+    frameCamera(T,camera,[actor],readStage(plan,false),frame,1440,810);
+    camera.updateMatrixWorld();
+    return {view:[...camera.position.toArray(),...camera.quaternion.toArray(),camera.fov],
+      face:new T.Vector3(.1,actor.face.y-.022,0).project(camera).x,back:new T.Vector3(.1,actor.face.y-.022,-4).project(camera).x};
+  }
+  const start=sample(stage,0);
+  tryLens(s,'zoom',90);
+  const end=sample(stage,16);
+  assert.deepEqual(start.view.slice(0,-1),end.view.slice(0,-1));
+  assert.ok(Math.abs(end.face/start.face-90/35)<1e-6);
+  tryLens(s,'dolly',90);
+  assert.equal(opticsAt(s,8).mm,62.5);
+  const paused=sample(stage,8);
+  tryLens(s,'zoom',90,8);
+  assert.equal(s.distanceLens,62.5);
+  assert.deepEqual(sample(stage,8),paused);
+  tryLens(s,'dolly',90,8);
+  const out=sample(stage,16);
+  assert.ok(Math.abs(out.face-start.face)<1e-6);
+  assert.ok(out.back>start.back*1.4);
+  s.move='right';
+  const tail={...s,frames:10};
+  const original=structuredClone(stage);
+  cutOptics(s,tail,7,false);s.frames=7;stage.shots.push(tail);
+  for(let i=0;i<17;i++){
+    const a=sample(original,i).view,b=sample(stage,i).view;
+    assert.ok(a.every((v,k)=>Math.abs(v-b[k])<1e-9));
+  }
+  assert.deepEqual(shotList(readStage(stage,false),false).shots[1].motionWindow,tail.motionWindow);
+  const b={...tail,distanceLens:85};
+  cutOptics(tail,b,4,true);
+  for(const key of ['motionWindow','distanceLens','endLens'])assert.ok(!(key in b));
+  const malformed=[{lens:13},{endLens:201},{distanceLens:'35'},{lens:30.5},{endLens:null},
+    {motionWindow:[.3,.2]},{motionWindow:[0,NaN]},{motionWindow:[-1,1]},{motionWindow:[0,1,2]}];
+  for(const data of malformed)assert.throws(()=>readStage({...stage,shots:[{...shot(),...data}]},false));
 });
 
 test('Room to move frames outstretched hands, the floor and a high wave on landscape and phone screens',()=>{

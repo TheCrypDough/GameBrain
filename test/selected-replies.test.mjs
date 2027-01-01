@@ -307,7 +307,7 @@ test('try chosen Canvas settings in all six game editors and save only the move 
 test('compare crew directions in Film stage and save the chosen camera without the prose',{skip:!chrome,timeout:60000},async t=>{
   const {chromium}=await import('playwright-core');
   const sample=['Pull back with a high angle in the moonlit courtyard for the sailor. Other note.',
-    'Try a low angle with an 85 mm lens, shallow focus and an anime look. Private detail.',
+    'Try a low angle with an 85 mm or 90 mm lens, shallow focus and an anime look. Private detail.',
     'The child never answers the letter. Extra line.'];
   const {origin,path,seed,accessKey,packets}=await start(t,undefined,sample);
   await seed();
@@ -353,6 +353,31 @@ test('compare crew directions in Film stage and save the chosen camera without t
   await panel.locator('[data-fs-undo-setting]').tap();
   assert.equal(await height.inputValue(),'high');
   await choose('anime');await choose('85');
+  const mode=panel.locator('article:visible [data-fs-lens-trial]');
+  const lens=root.locator('[data-fs-shot="lens"]');
+  await mode.selectOption('distance');
+  await choose('90');
+  assert.equal(await lens.inputValue(),'90');
+  assert.equal(await root.locator('[data-fs-distance]').inputValue(),'distance');
+  await panel.locator('[data-fs-undo-setting]').tap();
+  assert.equal(await lens.inputValue(),'85');
+  await mode.selectOption('dolly');
+  await choose('90');
+  assert.equal(await lens.inputValue(),'85');
+  assert.equal(await root.locator('[data-fs-end-lens]').inputValue(),'90');
+  assert.match(await root.locator('[data-fs-lens-tip]').textContent(),/Dolly zoom/);
+  await root.locator('[data-fs-time]').fill('16');
+  const paused=await root.locator('[data-fs-lens-now]').textContent();
+  assert.ok(!['85 mm','90 mm'].includes(paused));
+  await root.locator('[data-fs-distance]').selectOption('distance');
+  await root.locator('[data-fs-end-lens]').selectOption('');
+  assert.ok((await root.locator('[data-fs-lens-tip]').textContent()).includes(paused));
+  await panel.locator('[data-fs-undo-setting]').tap();
+  await panel.locator('[data-fs-undo-setting]').tap();
+  await mode.selectOption('distance');
+  await choose('90');
+  assert.ok((await root.locator('[data-fs-lens-tip]').textContent()).includes(paused));
+  await panel.locator('[data-fs-undo-setting]').tap();
   await root.locator('[data-fs-jump="1"]').tap();
   assert.equal(await panel.locator('[data-fs-for-shot]').textContent(),'Shot 2');
   assert.equal(await panel.locator('[data-option="anime"]').getAttribute('aria-pressed'),'false');
@@ -367,6 +392,8 @@ test('compare crew directions in Film stage and save the chosen camera without t
   assert.equal(plan.shots[0].height,'high');
   assert.equal(plan.shots[0].look.source,'anime');
   assert.equal(plan.shots[0].lens,85);
+  assert.equal(plan.shots[0].endLens,90);
+  assert.ok(!plan.shots[0].distanceLens);
   assert.ok(!plan.shots[1].look);
   assert.equal(posts.length,1);
   assert.doesNotMatch(posts[0],/sailor|letter|high angle|Private detail/);

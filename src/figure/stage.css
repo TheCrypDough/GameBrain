@@ -336,6 +336,12 @@
 .film-stage [data-fs-department] { display:block; width:100%; max-width:100%; margin-top:6px; font-size:1rem }
 .film-stage .fs-controls { padding:0; margin:12px 0; border:0; min-inline-size:0 }
 .film-stage h2 { font-size:1.04rem; margin-block:12px 6px }
+.film-stage .fs-optics { border-bottom:1px solid var(--edge); padding-bottom:10px; margin-bottom:12px }
+.film-stage .fs-optics [hidden], .film-stage .fs-optics[hidden] { display:none!important }
+.film-stage .fs-optics p { font-size:.88rem; color:var(--quiet); margin:.35em 0; line-height:1.45 }
+.film-stage .fs-optics strong { color:var(--mint); font-variant-numeric:tabular-nums }
+.film-stage .fs-optics summary { cursor:pointer; padding:.6em 0; font-size:.89rem }
+.film-stage .fs-optics input { min-width:0; width:100% }
 .film-stage .fs-rack { margin-block:12px }
 .film-stage .fs-rack [hidden] { display:none!important }
 .film-stage .fs-rack button { min-height:38px; width:100% }

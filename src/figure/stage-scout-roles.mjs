@@ -1,3 +1,4 @@
+import {lensOptions} from './stage-optics.mjs';
 import {attention} from './stage-focus.mjs';
 import {sizes,lights,heights,moves,focusModes} from './stage.mjs';
 import {vantagePoints} from './stage-site.mjs';
@@ -14,7 +15,7 @@ export const scoutShapes={
 const numbers=items=>Object.fromEntries(items.map(n=>[n,String(n)]));
 const choices={
   point:vantagePoints,bearing:numbers(Array.from({length:24},(_,i)=>15*i)),
-  light:lights,height:heights,size:sizes,lens:numbers([28,40,65,85]),focus:{...focusModes,...attention},
+  light:lights,height:heights,size:sizes,lens:lensOptions,focus:{...focusModes,...attention},
   move:moves,yaw:numbers([-24,-12,0,12,24])
 };
 function choose(key,label,hint){

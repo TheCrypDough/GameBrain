@@ -3,6 +3,7 @@ import {StudioError} from '../studio-fields.mjs';
 import {inLineup} from '../workspace/lineup-transaction.mjs';
 import {prepared,standard} from '../workspace/store.mjs';
 import {validSelection,proposals,verifyChoices} from './proposals.mjs';
+import {lensCue} from './stage-optics.mjs';
 import {scoutBrief} from './stage-scout.mjs';
 import {scoutShapes,scoutForms,scoutSetting} from './stage-scout-roles.mjs';
 import {finishDiscussion,finishHistory} from './stage-finish-review.mjs';
@@ -99,7 +100,7 @@ export function cameraBrief(record,index,note){
     cast.map(describe).join(', ')+(cast.length===1?'. Solo, no B.':'. '+marks[plan.marks]+'.'),
     sets[plan.set]+', '+labelFor('light',plan.light)+' light.',
     s.track?'Blender camera, '+s.frames+'f, '+labelFor('focus',focusMode(s))+'. Keep the move. Focus on faces, timing and light.':
-      ['view','size','height','yaw','lens','move','focus','frames'].map(k=>labelFor(k,k==='focus'?focusMode(s):s[k])).join(', ')+'.',
+      ['view','size','height','yaw','lens','move','focus','frames'].map(k=>k==='lens'?lensCue(s):labelFor(k,k==='focus'?focusMode(s):s[k])).join(', ')+'.',
     note
   ].filter(Boolean).join(' ');
 }
