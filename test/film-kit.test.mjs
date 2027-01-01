@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
 import {join,dirname} from 'node:path';
 import {buffer} from 'node:stream/consumers';
 import {execFile} from 'node:child_process';
@@ -10,7 +11,12 @@ import yauzl from 'yauzl';
 import {landKind,originalLand} from '../src/landscape/plan.mjs';
 import {siteFor} from '../src/figure/stage-site.mjs';
 import {stageHost} from './fixtures/stage-host.mjs';
-import {coverage,shot,plateFor,avatarFor,pieceFor} from '../src/figure/stage.mjs';
+import {rubric,sceneExample} from '../src/story-lab/scene.mjs';
+import {insidePage} from '../src/studio-pages.mjs';
+import {serveFilmStage} from '../src/figure/stage-route.mjs';
+import {stageStory,blockingFor} from '../src/figure/stage-story.mjs';
+import {storyRange} from '../src/figure/inside-story.mjs';
+import {stageTime,coverage,shot,plateFor,avatarFor,pieceFor} from '../src/figure/stage.mjs';
 import {firstPlay} from '../src/figure/inside-rules.mjs';
 import {linePin} from '../src/figure/inside-voice.mjs';
 import {voiceFor} from '../src/figure/stage-voice.mjs';
@@ -205,4 +211,99 @@ test('a saved scene and film produce editable, private Godot projects with voice
   bytes[600]^=1;
   await writeFile(path,bytes);
   assert.equal((await send(route+'?godot='+movie)).status,409);
+});
+
+test('a reviewed scene travels as audience captions only after consent, through HTML and an editable Godot download',
+  {timeout:90000},async t=>{
+  const {s,p,base,tmp,launch,send,cookie}=await stageHost(t);
+  const id=randomUUID(),review=randomUUID(),decision=id+'.'+review;
+  const secret='Only the writer can know this detail';
+  const scene={...sceneExample,prose:secret,secret,opening:'The door </script> opens.',reveal:8,handoff:24,reaction:15,payoff:15};
+  const answers=Object.fromEntries(Object.keys(rubric).map(k=>[k,'holds']));
+  s.storyLab.save(p,{id,scene,parent:null,fact:null});
+  s.storyLab.review(p,id,{id:review,prior:null,decision:'approve',answers,note:secret});
+  const {cues}=stageStory(s.storyLab,p,decision);
+  const plan=blockingFor({cues}),settings=firstPlay(plan),range=storyRange(cues,stageTime(plan));
+  settings.at=scene.handoff-1;
+  for(const side of ['left','right'])Object.assign(settings[side],range,{label:scene[side],reply:scene[side+'Reply']});
+  const saved=s.filmStage.saveDirection(p,null,{id:randomUUID(),plan,partner:null,choice:{id:randomUUID(),decision,settings}});
+  const url=base+'/actors/'+saved.take+'/stage/'+saved.id+'/inside';
+  const body={label:'First decision',settings,request:randomUUID()};
+  const pageFor=async id=>Buffer.from(await (await send(base+'/revisions/'+id+'/play/export?format=html')).arrayBuffer());
+  const no=await send(url,body);
+  assert.equal(no.status,201);
+  const plain=(await no.json()).id;
+  assert.ok(!(await pageFor(plain)).includes(scene.reminder));
+  const captions={source:'rehearsal.'+saved.rehearsal,decision};
+  const entry={...body,includeCaptions:true,captions};
+  assert.equal((await send(url,entry)).status,409);
+  const yes={...entry,label:'Decision with captions',request:randomUUID()};
+  for(const edit of [{includeCaptions:false},{captions:{source:plain,decision}},
+    {captions:{...captions,decision:id+'.'+randomUUID()}},{settings:{...settings,at:22}},
+    {settings:{...settings,left:{...settings.left,reply:'Changed.'}}}]){
+    const res=await send(url,{...yes,...edit});
+    assert.ok(res.status>=400&&res.status<500);
+  }
+  const included=await send(url,yes);
+  assert.equal(included.status,201,included.ok?'':await included.text());
+  const revision=(await included.json()).id;
+  assert.equal((await (await send(url,yes)).json()).id,revision);
+  const rehearsalOnly=await serveFilmStage([null,p,saved.take,saved.id,true],{
+    request:{method:'GET'},response:{getHeader:()=>'',setHeader(){}},store:s,insidePage,
+    query:new URLSearchParams({revision}),page:(_,html)=>html});
+  assert.ok(rehearsalOnly.includes(scene.reminder)&&!rehearsalOnly.includes('data-ip-build'));
+  const draft={id:randomUUID(),parent:null,fromRevision:revision,settings,note:'',department:'film'};
+  assert.equal((await send(url+'?rehearsal=save',draft)).status,201);
+  assert.equal(s.filmStage.rehearsals.open(p,saved.id,draft.id).decision,decision);
+  assert.equal((await send(url+'?rehearsal=save',{...draft,id:randomUUID(),fromRevision:plain})).status,409);
+  const bytes=await pageFor(revision);
+  const hidden=[secret,scene.leftValue,scene.rightValue,id,p,review,revision,saved.id,saved.rehearsal,yes.request];
+  for(const item of hidden)assert.ok(!bytes.includes(item),item);
+  const track=unpackFilm(bytes,false).packets[0].scene.cues;
+  assert.equal(track.reminder,scene.reminder);
+  assert.equal(track.opening,scene.opening);
+  const {film}=await unpack(await send(url+'?godot='+revision),hidden,tmp);
+  assert.deepEqual(film.scenes[0].cues,track);
+  await t.test('Godot keeps the cue at reveal and changes each ending on its authored frame',
+    {skip:!godot},()=>engine(tmp,'story-film.gd'));
+  await t.test('the creator can choose captions, then take the saved player offline and skip into the second path',
+    {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async()=>{
+    const app=await launch(),origin=new URL(base).origin;
+    const page=await app.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+    const [name,value]=cookie.split('=');
+    await page.context().addCookies([{name,value,url:origin}]);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.setDefaultTimeout(15000);
+    await page.goto(url+'?rehearsal='+saved.rehearsal);
+    await page.locator('[data-ip-editor][data-ip-mode=ready]').waitFor();
+    await page.locator('[data-ip-prepare]').tap();
+    const include=page.locator('[name=includeCaptions]');
+    assert.ok(!await include.isChecked());
+    await page.locator('.ip-captions summary').tap();
+    assert.ok((await page.locator('.ip-captions').innerText()).includes(scene.rightLater));
+    await include.check();
+    await page.locator('[data-ip-build] [name=label]').fill('For a private screening');
+    await page.locator('[data-ip-build] button').tap();
+    await page.locator('[data-ip-download]').waitFor();
+    const chosen=new URL(page.url()).searchParams.get('revision');
+    assert.ok(chosen&&chosen!==revision);
+    const file=join(tmp,'Act it out.html');
+    await writeFile(file,await pageFor(chosen));
+    await page.context().setOffline(true);
+    await page.goto(pathToFileURL(file).href);
+    const el=k=>page.locator('[data-ip-'+k+']');
+    await el('skip').tap();
+    assert.equal(await el('caption').innerText(),scene.reminder);
+    await el('right').tap();
+    await page.waitForFunction(()=>!document.querySelector('[data-ip-choose]').disabled);
+    await el('choose').tap();
+    await page.locator('[data-ip-mode=done]').waitFor();
+    assert.equal(await el('caption').innerText(),scene.rightLater);
+    assert.deepEqual(errors,[]);
+    await page.close();
+  });
+  s.storyLab.review(p,id,{id:randomUUID(),prior:review,decision:'revise',answers,note:secret});
+  assert.equal((await send(url,{...yes,label:'Withdrawn',request:randomUUID()})).status,409);
+  assert.ok((await pageFor(revision)).equals(bytes));
 });

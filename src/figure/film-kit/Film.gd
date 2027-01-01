@@ -86,7 +86,8 @@ func perform(id: String) -> void:
                 return
             match id:
                 "next": story.advance()
-                "skip", "retry": story.take_control()
+                "skip": story.take_control(true)
+                "retry": story.take_control()
                 "left", "right", "talk": story.go(id)
                 "confirm": story.confirm()
                 "choose", "undo", "ask", "leave": story.say(id)

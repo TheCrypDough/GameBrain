@@ -80,6 +80,11 @@
 .ip-team [hidden]{display:none}
 .ip-team .ip-proposal p{overflow-wrap:anywhere;font-size:1.08rem;line-height:1.36}
 .ip-package{margin:0;padding:12px 14px;border:1px solid var(--edge);background:#131918;border-radius:8px}
+.ip .ip-captions{display:grid;gap:12px;min-width:0;margin:0;padding:10px 12px;border:1px solid var(--edge);border-radius:8px}
+.ip-captions dl{display:grid;gap:5px;overflow-wrap:anywhere}
+.ip-captions dt{color:var(--gold);font-weight:600}
+.ip-captions dd{margin:0 0 8px;white-space:pre-line}
+.ip .ip-captions [role=status]:empty{display:none}
 .ip-package form,.ip-saved{display:grid;gap:12px;padding:14px 0}
 .ip-package summary{color:var(--sea);cursor:pointer;font-size:1.05rem}
 .ip .ip-saved{border-bottom:1px solid var(--edge)}

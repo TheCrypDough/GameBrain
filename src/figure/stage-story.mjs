@@ -34,6 +34,15 @@ export function stageStory(lab,project,key,history=false){
   return {key,id,version,current:lab.currentApproval(take,review),cues};
 }
 
+// Public timing and lines only. The state labels in Story Lab can reveal
+// the author's plans. Two route tokens suffice to select the same payoff.
+export function audienceCues(cues){
+  const {opening,line,clue,reminder,echo,leftLater,rightLater,reveal,handoff,reaction,payoff}=cues;
+  return {opening,line,clue,reminder,echo,leftLater,rightLater,reveal,handoff,reaction,payoff,
+    leftValue:'left',rightValue:'right',left:cues.left,right:cues.right,
+    leftReply:cues.leftReply,rightReply:cues.rightReply};
+}
+
 export function blockingFor({cues}){
   const plan=coverage();
   plan.set='studio';

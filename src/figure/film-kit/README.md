@@ -4,6 +4,8 @@ Extract the ZIP first. In Godot 4, import **godot/project.godot**, wait for the 
 
 ## Try both ways in
 
+If the creator included story captions, compare the clue in the opening with the reminder after **Take control now**. Each choice has its own immediate reply and later payoff. The audience track is in the scene’s optional `cues` in `film.json`. Both endings can be read there.
+
 Watch the opening or press **Take control now**. Use WASD or the arrows, or tap an action to walk there. Confirm at the coloured ring. **1** and **2** walk to the two marks, **Enter** confirms, **T** approaches the other actor when a conversation is available. To open a locked path, make a promise, leave and return. Use **Esc** to pause, **M** for sound, **R** to replay.
 
 Try a different route with **Previous choice**. The earlier decision is open again. The path you just left no longer supplies memories. Replay scene keeps earlier decisions. From the start clears the entire run.

@@ -6,7 +6,9 @@ import {artwork} from '../motion/artwork.mjs';
 import {stageSources,movementFor} from './stage-glb.mjs';
 import {stageAudio} from './stage-audio.mjs';
 import {verifyLines,packLines} from './inside-line-audio.mjs';
-import {actorSettings,plateSettings,pieceSettings,sceneModels} from './stage.mjs';
+import {stageStory,audienceCues} from './stage-story.mjs';
+import {followsStory} from './inside-story.mjs';
+import {actorSettings,plateSettings,pieceSettings,stageTime,sceneModels} from './stage.mjs';
 import {publicStyle,publicShot} from './stage-style.mjs';
 import {publicActing} from './stage-acting.mjs';
 import {publicSite} from './stage-site.mjs';
@@ -92,8 +94,9 @@ export async function stagePacket(store,p,record,files,check){
   return {scene,assets:media.assets()};
 }
 
-async function movie(store,p,record,settings,files,check,lines){
+async function movie(store,p,record,settings,files,check,lines,story){
   const spec=publicPicture(record,settings);
+  if(story)spec.cues=story.cues;
   const media=await mediaFor(store,p,record,spec,files,check,lines);
   return packageMovie(spec,settings.name,media);
 }
@@ -163,7 +166,7 @@ export function playRecord(store,p,record,id){
     throw new StudioError('Open this revision from its saved scene.',404);
   const settings=readPlay(item.settings,record.plan,record.cast.length===2);
   if(item.speaker!==undefined)store.workflowOutputs.speaker(p,item.speaker,settings.talk??null);
-  return {id,label,crew:item.crew,speaker:item.speaker,settings,lines:readLines(settings,item.lines)};
+  return {id,label,crew:item.crew,speaker:item.speaker,settings,lines:readLines(settings,item.lines),decision:item.decision};
 }
 
 function reference(crew){
@@ -208,12 +211,38 @@ export async function saveRehearsal(tools,p,record){
     const speaker=body.speaker===undefined?undefined:store.workflowOutputs.speaker(p,body.speaker,settings.talk??null).id;
     const lines=verifyLines(store,p,parked?{...settings,talk:parked}:settings,body.lines);
     const crew=checkedCredits(store,p,record,settings,body.crew);
-    return {settings,parked,note,department,speaker,lines,crew,incomplete};
+    let decision;
+    if(body.fromRevision!==undefined){
+      if(body.parent!==null)throw new StudioError('Choose a single starting point for this rehearsal.');
+      decision=playRecord(store,p,record,body.fromRevision).decision;
+      if(!decision)throw new StudioError('Open a revision with a story track.',409);
+    }
+    return {settings,parked,note,department,speaker,lines,crew,incomplete,decision};
   });
   return reply(response,{...result,incomplete},201);
 }
 
 let packing=false;
+// A captioned build has its own consent. A source is always a saved
+// rehearsal or an earlier playable revision of this exact performance.
+function confirmCaptions(store,p,record,settings,body){
+  if(body.captions===undefined){
+    if(body.includeCaptions)throw new StudioError('Choose a saved story rehearsal first.');
+    return;
+  }
+  const {source,decision}=body.captions??{};
+  if(body.includeCaptions!==true||typeof source!=='string'||typeof decision!=='string')
+    throw new StudioError('Review both payoffs before including story captions.');
+  const saved=source.startsWith('rehearsal.')?
+    store.filmStage.rehearsals.open(p,record.id,source.slice(10)):
+    playRecord(store,p,record,source);
+  if(saved.decision!==decision)throw new StudioError('Use the review attached to this rehearsal.',409);
+  const {cues}=stageStory(store.storyLab,p,decision);
+  if(!followsStory(cues,stageTime(record.plan),settings))
+    throw new StudioError('The choice or its timing changed. Restore it or leave the story captions out.',409);
+  return {decision,cues:audienceCues(cues)};
+}
+
 export async function buildInside(tools,p,record){
   const {store,libraryFiles,webBuilds,formData,request,response,reply}=tools;
   if(!webBuilds)throw new StudioError('Enable browser builds on this Studio host.',409);
@@ -240,10 +269,11 @@ export async function buildInside(tools,p,record){
   if(body.lines!==undefined&&body.includeLines!==true)
     throw new StudioError('Confirm which conversation recordings to include in this copy.');
   const lines=verifyLines(store,p,settings,body.lines);
+  const story=confirmCaptions(store,p,record,settings,body);
   const prior=store.filmStage.built(p,body.request);
   if(prior){
     const saved=playRecord(store,p,record,prior);
-    if(saved.label!==label||saved.speaker!==speaker||JSON.stringify(saved.lines)!==JSON.stringify(lines)||
+    if(saved.decision!==story?.decision||saved.label!==label||saved.speaker!==speaker||JSON.stringify(saved.lines)!==JSON.stringify(lines)||
         JSON.stringify(saved.settings)!==JSON.stringify(settings)||
         JSON.stringify(reference(saved.crew))!==JSON.stringify(body.crew))
       throw new StudioError('This request already saved a different direction.',409);
@@ -253,19 +283,20 @@ export async function buildInside(tools,p,record){
   const resolve=()=>checkedCredits(store,p,record,settings,body.crew);
   const crew=resolve();
   return packScene(async()=>{
-    const content=await movie(store,p,record,settings,libraryFiles,check,lines);
+    const content=await movie(store,p,record,settings,libraryFiles,check,lines,story);
     check();
     const id=await webBuilds.assemble([{path:'index.html',content}],build=>{
       check();
       // Recheck each pin after media conversion and before the SQLite write.
       scenePins(store,p,record);
+      if(story)confirmCaptions(store,p,record,settings,body);
       verifySpeaker();
       verifyLines(store,p,settings,lines);
       if(crew&&JSON.stringify(crew)!==JSON.stringify(resolve()))
         throw new StudioError('The crew changed. Review these replies again.',409);
       return store.addRevision(p,{label,destination:'browser',
         notes:`Playable scene ${record.number}. Take control after frame ${settings.at+1} and try both paths. Check each reaction and ending.`},
-        null,null,{...build,inside:{scene,take,settings,request:body.request,...(lines&&{lines}),...(speaker&&{speaker}),...(crew&&{crew})},
+        null,null,{...build,inside:{scene,take,settings,request:body.request,...(story&&{decision:story.decision}),...(lines&&{lines}),...(speaker&&{speaker}),...(crew&&{crew})},
           provenance:{source:'interactive-scene',engine:'three',version:1,offlineHtml:true}});
     });
     return reply(response,{id},201);
