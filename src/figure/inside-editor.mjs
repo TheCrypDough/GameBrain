@@ -4,6 +4,7 @@ import {voiceDesk} from './inside-recordings.mjs';
 import {characterLines} from './inside-cast.mjs';
 import {spokenFields,viewpointNotes,showViewpoint} from './inside-talk.mjs';
 import {insideTeam} from './inside-team.mjs';
+import {followsStory} from './inside-story.mjs';
 import {keepWork} from './inside-drafts.mjs';
 import {readPlay,readRehearsal,firstPlay,sides,displayClock,reactions,fixedMotion} from './inside-rules.mjs';
 import {recordings} from './stage-cues.mjs';
@@ -144,6 +145,12 @@ function refresh(){
   checkDirection(next,custom,labels);
   booth.sync(next);
   valid=!!next;
+  if(spec.captions&&el('caption-notice')){
+    const usable=valid&&followsStory(spec.cues,clock,next);
+    el('caption-notice').textContent=usable?'':'Your actions, results or timing changed. Restore them to include captions.';
+    const option=el('build').elements.namedItem('includeCaptions');
+    option.disabled=!usable&&!option.checked;
+  }
   if(!valid){player?.pause();el('story').hidden=true;}
   for(const k of ['play','skip','restart','back','save'])el(k).disabled=!valid||k!=='save'&&!player;
   if(next){
@@ -250,6 +257,14 @@ function packaging(){
     try{lines=booth.lines();}catch(e){message.textContent=e.message;return;}
     const body={label:label.value,settings,include:!!include?.checked,crew:credit('read'),speaker:casting.source(),lines,
       ...(lines&&{includeLines:form.elements.namedItem('includeLines').checked})};
+    if(form.elements.namedItem('includeCaptions')?.checked){
+      if(!spec.captions||!followsStory(spec.cues,clock,settings)){
+        message.textContent='Restore the original choice or uncheck story captions first.';
+        return;
+      }
+      body.captions=spec.captions;
+      body.includeCaptions=true;
+    }
     if(privateEdits()&&!confirm('Your unsaved crew brief or inactive conversation will stay out of this build. Leave without saving a rehearsal?'))return;
     booth.silence();
     const stamp=JSON.stringify(body);

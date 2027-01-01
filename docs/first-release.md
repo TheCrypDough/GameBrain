@@ -618,6 +618,8 @@ Already wrote the scene? In **Story Lab → Author review**, approve a take and 
 
 This private adaptation keeps a link to the exact take and review. Line breaks in titles, actions and immediate reactions become spaces. The stage fits 24 seconds including the ending. Longer scenes keep their full timing in Story Lab. Changing an action, result, handoff or ending range turns off the original captions. A new approval leaves old rehearsals in history. Saving from the choice keeps the link. Saving the film alone leaves the story behind.
 
+For a playable export, open the rehearsal in **Make it playable → Build and download**. Expand **Review the lines and both payoffs**. Select **Include these captions** if you want the clue, the recovery line and both endings to travel with the HTML file and Godot project. Anyone with the file can read both endings. Every new build asks again. The chapter, private world-state names and review history stay in Studio.
+
 Pause on a decision in **Film stage** and choose **Try a choice**. You can do this before the scene has a name, a saved version or a movie file. Play the opening or **Take control** immediately. Walk to a mark with the arrows or WASD, or tap a choice. Confirm, watch the reaction, then try the other path.
 
 Under **Direct the choice**, set the question, character, action labels, movement, consequences and the shot to cut to on each side. **After frame** uses the same counting as the stage, starting at 1. At the beginning Studio suggests the end of shot one. **Use playhead** includes the frame you paused on. Pick **End here** for a reaction with no following shot.

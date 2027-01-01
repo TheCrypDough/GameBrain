@@ -28,6 +28,7 @@ var motion := "still"
 var phase := 0.0
 var guest := "still"
 var guest_time := 0.0
+var skipped := false
 var interactive := false
 var change := 0
 
@@ -37,6 +38,7 @@ func _init(data: Dictionary) -> void:
 
 func open(index: int, skip := false) -> void:
     chapter = index
+    skipped = false
     scene = film.scenes[index]
     settings = scene.settings.duplicate(true)
     var rule = film.compiled[index]
@@ -69,7 +71,8 @@ func watch(start: int, stop: int, section: String) -> void:
     interactive = false
     change += 1
 
-func take_control() -> void:
+func take_control(early := false) -> void:
+    skipped = early
     mode = "move"
     frame = int(settings.at)
     point = Vector2(-partner, 0)
@@ -86,6 +89,23 @@ func take_control() -> void:
     phase = 0.0
     interactive = true
     change += 1
+
+# Captions are a released audience track. No author notes or approval
+# identifiers are needed in the editable player.
+func story_line() -> String:
+    if not scene.has("cues"):
+        return ""
+    var beats: Dictionary = scene.cues
+    if mode == "opening" and frame < beats.reveal:
+        return beats.opening
+    if mode == "opening" or mode == "move":
+        var line: String = beats.reminder if skipped and mode == "move" else beats.line
+        return line + "\n" + beats.clue
+    if mode == "ending" and frame < beats.handoff + beats.reaction:
+        return settings[chosen].reply + "\n" + beats.echo
+    if mode in ["ending", "done"]:
+        return beats[chosen + "Later"]
+    return ""
 
 func next_scene() -> int:
     if mode != "done" or chosen == "":
@@ -224,8 +244,14 @@ func walk(axis: Vector2, dt: float) -> void:
 
 func tick(seconds: float, axis := Vector2.ZERO) -> void:
     if mode in ["opening", "ending"]:
+        var before := frame
         clock += seconds * float(film.fps)
         frame = mini(int(clock), last - 1)
+        if scene.has("cues"):
+            var beats: Dictionary = scene.cues
+            var boundary := int(beats.reveal if mode == "opening" else beats.handoff + beats.reaction)
+            if before < boundary and frame >= boundary:
+                change += 1
         if clock >= last:
             if mode == "opening":
                 take_control()

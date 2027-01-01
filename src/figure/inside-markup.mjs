@@ -156,7 +156,25 @@ export function front(){
   </div>`;
 }
 
-function packagePanel(base,url,scene,pack,e){
+function captionPermission(story,e){
+  if(!story)return '';
+  if(!story.current)return '<p>These story captions belong to an earlier review. Start with a current approval to include them in a new build.</p>';
+  const {cues:s}=story;
+  const lines=[['Opening',s.opening],['Spoken line',s.line],['Clue',s.clue],['After skipping',s.reminder],
+    ['When the clue returns',s.echo],[s.left,s.leftLater],[s.right,s.rightLater]];
+  return `<fieldset class="ip-captions">
+    <legend>Story captions</legend>
+    <details><summary>Review the lines and both payoffs</summary>
+      <dl>${lines.map(([title,value])=>`<dt dir="auto">${e(title)}</dt><dd dir="auto">${e(value)}</dd>`).join('')}</dl>
+    </details>
+    <label class="ip-consent"><input type="checkbox" name="includeCaptions" autocomplete="off">
+      <span>Include these captions in the playable HTML and Godot project. Anyone with a copy can read both endings.</span>
+    </label>
+    <p data-ip-caption-notice role="status"></p>
+  </fieldset>`;
+}
+
+function packagePanel(base,url,scene,pack,story,e){
   if(!pack)return '';
   const {previous,media,recent}=pack;
   const build=previous&&base+'/revisions/'+e(previous.id)+'/play';
@@ -168,6 +186,7 @@ function packagePanel(base,url,scene,pack,e){
       <a href="${base}/canvas?revision=${e(previous.id)}">Play on Canvas →</a></div>
       <a href="${base}/branching-film?source=${e(previous.id)}" data-ip-connect>Connect to another scene →</a>
       <p>These links open the saved copy. Build again to include edits.</p>
+      ${previous.decision?'<p>This HTML and Godot project include story captions. Check the box again to keep captions in your next revision.</p>':''}
       <p>Godot 4 includes the 3D set, actions and selected media. Lighting and effects will look different. Unzip and import godot/project.godot.</p>
       ${privateCredits(base,previous.crew,e)}</section>`:''}
     <form data-ip-build method="post">
@@ -180,6 +199,7 @@ function packagePanel(base,url,scene,pack,e){
         <span data-ip-agree-lines></span>
       </label>
       <p data-ip-line-notice hidden></p>
+      ${captionPermission(story,e)}
       <button class="ip-main">Build private revision</button>
       <p role="status" data-ip-progress></p>
     </form>
@@ -189,11 +209,12 @@ function packagePanel(base,url,scene,pack,e){
   </details>`;
 }
 
-export function insideContent({base,url,record,source,settings,pack,working,story,drafts=[],team,castChoices=[],speaker,lines,tableId},e){
+export function insideContent({base,url,record,source,settings,pack,working,story,fromRevision,drafts=[],team,castChoices=[],speaker,lines,tableId},e){
   const {id,cast,plan}=record;
   const clock=stageTime(plan);
   const draft=working&&{id:working.id,number:working.number,note:working.note,department:working.department,parked:working.parked};
-  const spec={source:url,base,draft,cues:story?.cues,figures:cast.map(r=>r.data),plan,settings,team,castChoices,speaker,lines,tableId};
+  const captions=pack&&story?.current?{source:working?'rehearsal.'+working.id:fromRevision,decision:story.key}:undefined;
+  const spec={source:url,base,draft,fromRevision,cues:story?.cues,captions,figures:cast.map(r=>r.data),plan,settings,team,castChoices,speaker,lines,tableId};
   return `<section class="ip ip-studio" data-ip-editor data-ip="${e(JSON.stringify(spec))}">
     <header class="ip-top">
       <div><a href="${url}/${id}">← Film stage · Scene ${record.number}</a>
@@ -216,7 +237,7 @@ export function insideContent({base,url,record,source,settings,pack,working,stor
     ${story?`<div class="ip-story-link" data-ip-source>
       <a href="${base}/story-lab/${story.id}" target="_blank" rel="noopener">Story Lab · v${story.version} ↗</a>
       ${story.current?'':'<strong>Earlier decision. Review the current take before sharing.</strong>'}
-      <span>Private adaptation. Story captions stay in rehearsal. Builds still include the title, actions and results.</span>
+      <span>Builds include the title, actions and results. You decide whether to include story captions.</span>
     </div>`:''}
     <div class="ip-desk">
       <div class="ip-monitor">
@@ -238,7 +259,7 @@ export function insideContent({base,url,record,source,settings,pack,working,stor
       <div class="ip-fields">
         <aside data-ip-notes class="ip-notes" aria-label="Direction checks" hidden></aside>
         ${invitation(base,team,e,cast.length===2)}
-        ${packagePanel(base,url,id,pack,e)}
+        ${packagePanel(base,url,id,pack,story,e)}
         <label>Title<input data-edit="name" required maxlength="80" value="${e(settings.name)}"></label>
         <fieldset><legend>Hand over control</legend>
           <label>Playable actor<select data-edit="slot">

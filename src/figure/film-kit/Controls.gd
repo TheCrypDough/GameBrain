@@ -145,6 +145,14 @@ func show_state(state, paused: bool, muted: bool) -> void:
         if state.next_scene() >= 0:
             button(choices, "next", "Continue →", ink)
         button(choices, "retry", "Try another choice")
+    var caption: String = state.story_line()
+    if caption != "" and not paused:
+        if state.mode in ["opening", "ending"]:
+            status = caption
+        elif state.mode == "done":
+            status = caption + "\n" + status
+        else:
+            status = status + "\n" + caption
     prompt.text = status
     text_box.scroll_vertical = 0
     fit_text()

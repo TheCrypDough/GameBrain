@@ -11,7 +11,8 @@ export function keepWork(spec,el,{collect,saved,busy,mark}){
   note.addEventListener('input',mark);
   department?.addEventListener('change',mark);
   function saveData(){
-    return JSON.stringify({...collect(),parent,note:note.value,department:department?.value??'film'});
+    return JSON.stringify({...collect(),parent,fromRevision:parent===null?spec.fromRevision:undefined,
+      note:note.value,department:department?.value??'film'});
   }
   button.onclick=async()=>{
     if(active||busy())return;

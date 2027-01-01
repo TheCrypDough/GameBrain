@@ -119,7 +119,7 @@ async function blocking({scene,assets},save,model){
   propSet?.dispose();
   const [sky,ground,ambient,key,power,rim,edge]=lighting[plan.light];
   const light={sky:color(sky),ground:color(ground),ambient,key:color(key),power,rim:color(rim),edge};
-  return {settings,files,width,height,frames,shots,plan,light,step,camera:cameraFrames,cast,
+  return {settings,...(scene.cues&&{cues:scene.cues}),files,width,height,frames,shots,plan,light,step,camera:cameraFrames,cast,
     ...(propSet&&{prop:propSet.info}),...(exterior&&{weather:exterior.weather}),mouths:mouths??{},speaking:speaking??{}};
 }
 

@@ -86,8 +86,9 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     if(query.has('cast'))return reply(response,{rows:store.workflowOutputs.castChoices(p)});
     const team=query.has('crew')?sceneCrew(store,p,record,query.get('crew')):null;
     const working=query.has('rehearsal')?shots.rehearsals.open(p,id,query.get('rehearsal')):null;
-    const story=working?.decision?stageStory(store.storyLab,p,working.decision,true):undefined;
     const previous=query.has('revision')?playRecord(store,p,record,query.get('revision')):null;
+    const decision=working?.decision??previous?.decision;
+    const story=decision?stageStory(store.storyLab,p,decision,true):undefined;
     const base='/studio/projects/'+p,url=base+'/actors/'+take+'/stage';
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self' blob:; img-src blob:; media-src 'self'");
@@ -108,7 +109,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
         check();
       }
     }
-    return page(response,tools.insidePage({base,url,record,source,pack,working,story,drafts:shots.rehearsals.list(p,id),
+    return page(response,tools.insidePage({base,url,record,source,pack,working,story,fromRevision:previous?.decision?previous.id:undefined,drafts:shots.rehearsals.list(p,id),
       team:team??buildTeam(creditedRehearsal(working)??previous),settings,castChoices,speaker,
       lines:team?.lines??working?.lines??previous?.lines,tableId:table?.id}));
   }
