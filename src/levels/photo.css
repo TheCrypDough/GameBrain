@@ -1,0 +1,36 @@
+.lp-photo {
+  color:var(--text,#fbfaf5);background:#171b19;border:1px solid #46554e;border-radius:9px;
+  width:min(96vw,1056px);max-width:100%;max-height:95dvh;padding:clamp(12px,2.2vw,24px);margin:auto;
+  overscroll-behavior:contain;overflow:auto;overflow-wrap:anywhere;
+}
+.lp-photo::backdrop { background:#040805da; }
+.lp-photo header,.lp-actions { display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap; }
+.lp-photo header { margin:0 0 16px; }
+.lp-photo h2 { font-size:clamp(1.24rem,3.5vw,1.75rem);letter-spacing:-.03em;margin:0; }
+.lp-controls { display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,28%);gap:20px;align-items:start; }
+.lp-view { display:grid;place-items:center;background:#090c0b;border-radius:3px;min-height:min(62dvh,520px);padding:6px;position:sticky;top:0; }
+.lp-view canvas { display:block;max-width:100%;max-height:72dvh;cursor:move;touch-action:none; }
+.lp-view canvas:focus-visible {outline:3px solid #f9c763;outline-offset:2px}
+.lp-photo p { font-size:.93rem;line-height:1.46;color:var(--muted);margin:0; }
+.lp-photo .lp-measure { font:600 .9rem/1.35 var(--mono);color:#a0e2d0; }
+.lp-photo .lp-options { display:grid;gap:12px;min-width:0; }
+.lp-photo label,.lp-photo select,.lp-photo input { margin:0;min-width:0;max-width:100%; }
+.lp-photo label { display:block; }
+.lp-photo output { color:#a0e2d0;font:600 .94rem/1.4 var(--mono); }
+.lp-photo :is(button,select,input),.ac.lv [data-photo-open] { min-height:44px;max-width:100%; }
+.lp-photo input[type=range] { width:100%;padding:0;accent-color:var(--accent);display:block; }
+.lp-photo select { display:block;width:100%;margin-top:5px; }
+.lp-photo button:not(.action) { color:#f4f1e8;border:1px solid #5a695e;background:#252e29;padding:6px 12px;border-radius:4px; }
+.lp-photo .lp-actions button { flex:1; }
+.lp-reply p { color:#b7e8d8; }
+.lp-reply a { display:flex;align-items:center;min-height:44px;width:fit-content; }
+@media(max-width:740px){
+  .lp-photo { padding:12px; }
+  .lp-view { position:static;min-height:min(28dvh,240px); }
+  .lp-view canvas { max-height:40dvh; }
+  .lp-controls { grid-template-columns:minmax(0,1fr);gap:12px; }
+  .lp-photo .lp-options { grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end; }
+  .lp-photo .lp-options>:is(p,div) { grid-column:1/-1; }
+  .lp-photo .action { grid-column:1/-1; }
+  .lp-photo header { gap:5px;margin-bottom:10px; }
+}

@@ -387,6 +387,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./landscape/trip.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./landscape/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./levels/style.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./levels/photo.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./range/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./encounter/encounter.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/atlas.css',import.meta.url),'utf8') + '\n' +
@@ -511,7 +512,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'quest/party-roles.mjs','quest/party-setup-client.mjs',
   'quest/party-review.mjs','quest/party-review-client.mjs','quest/party-markers.mjs',
   'voxel/track.mjs','voxel/walk.mjs','voxel/scene.mjs','voxel/map.mjs','voxel/play.mjs','voxel/client.mjs',
-  'life/track.mjs','life/rules.mjs','life/residents.mjs','life/home.mjs','life/scene.mjs','life/play.mjs','life/client.mjs','levels/files.mjs','levels/direction-client.mjs','levels/color-client.mjs',
+  'life/track.mjs','life/rules.mjs','life/residents.mjs','life/home.mjs','life/scene.mjs','life/play.mjs','life/client.mjs','levels/files.mjs','levels/photo-client.mjs','levels/photo.mjs','levels/direction-client.mjs','levels/color-client.mjs',
   'levels/tile-grid.mjs','range/track.mjs','range/physics.mjs','range/art.mjs','range/palette.mjs',
   'range/architecture.mjs','range/guide.mjs','range/play.mjs','range/input.mjs','range/scene.mjs',
   'patrol/crossing.mjs','patrol/play.mjs','patrol/art.mjs','patrol/track.mjs','patrol/physics.mjs',

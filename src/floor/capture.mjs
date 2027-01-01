@@ -13,13 +13,22 @@ function filmFrame(query,width,height){
   return {title:'Film stage · Shot '+shot,label:'Frame '+frame+' · '+width+' × '+height};
 }
 
+const games={platformer:'Platformer',stealth:'Stealth',shooter:'First person',quest:'RPG quest',life:'Household',voxel:'Voxel island'};
+function levelPhoto(query,width,height){
+  const genre=query.get('genre');
+  if(query.size!==4||!Object.hasOwn(games,genre)||![width,height].every(n=>Number.isInteger(n)&&n>=16&&n<=2048)||
+    width*height>1024*1024)throw new StudioError('Choose a picture from Level Studio.');
+  return {title:games[genre]+' · Photo',label:'Level Studio · '+width+' × '+height};
+}
+
 export async function captureStill(p,{request,response,query,libraryFiles,store,check}){
   if(request.method!=='POST'||request.headers['content-type']!=='application/octet-stream')
     throw new StudioError('Keep a still from the project preview.',400);
   if(!libraryFiles?.retainGeneratedSet)throw new StudioError('Connect the Studio Library first.',409);
   const width=Number(query.get('w')),height=Number(query.get('h'));
-  if(query.get('source')!=='film')throw new StudioError('Choose a Studio preview.');
-  const meta=filmFrame(query,width,height);
+  const source=query.get('source');
+  if(!['film','level'].includes(source))throw new StudioError('Choose a Studio preview.');
+  const meta=source==='level'?levelPhoto(query,width,height):filmFrame(query,width,height);
   const length=width*height*4;
   const wrong=()=>{throw new StudioError('Keep one full frame from the preview.');};
   if(Number(request.headers['content-length'])!==length)wrong();

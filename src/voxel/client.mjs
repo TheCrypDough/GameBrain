@@ -83,7 +83,7 @@ box('vox').onclick=()=>{
   const link=document.createElement('a');link.href=url;link.download='GameBrain-island.vox';link.click();
   setTimeout(()=>URL.revokeObjectURL(url),10000);
 };
-connectLevel(root,{soundChange:display,data,team,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,pause:game.pause,
+connectLevel(root,{soundChange:display,data,team,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,pause:game.pause,photograph:game.photograph,
   imported(){undo.length=redo.length=0;team.changed([],true);sync();}
 });
 display();
