@@ -1689,6 +1689,9 @@ test('a saved performance becomes one private playable revision without a film o
   assert.equal(characterScene.scene, null);
   assert.equal(await post(build, draft), url);
   assert.equal((await send(build, { ...draft, requestId: randomUUID() })).status, 409);
+  const reviewCrew = store.missions.revisionCrew.resolve(project, characterScene.revisionId, 'web');
+  assert.deepEqual(reviewCrew.roles, ['dialogue-specialist', 'character-development-specialist', 'playability-specialist']);
+  assert.match(reviewCrew.goal, /other line/u);
   const exportUrl = download(characterScene.revisionId);
   assert.ok((await html(url)).includes(exportUrl));
   assert.ok((await html(setup)).includes('href="' + url + '"'));

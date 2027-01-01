@@ -201,6 +201,8 @@ import { mkdtemp,rm,readFile,writeFile,readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createStudioServer } from '../src/studio-server.mjs';
+import { specialistConsultant } from '../src/specialist-roster.mjs';
+import { studioLead } from '../src/lead-review.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 
 import {createWebBuilds} from '../src/web-build.mjs';
@@ -211,7 +213,8 @@ async function host(t,executable,builds=false) {
   const accessKey=randomUUID();
   const layoutExporter=createLayoutExporter({libraryFiles,executable,scratchRoot:join(dir,'export')});
   const webBuilds=builds?createWebBuilds({storageDirectory:join(dir,'web')}):undefined;
-  const server=createStudioServer({store,libraryFiles,webBuilds,layoutExporter,accessKey,runner:{},missionDispatch:false}).listen(0,'127.0.0.1');
+  const runner={async listAgents(){return [specialistConsultant,studioLead];},validateTask(){}};
+  const server=createStudioServer({store,libraryFiles,webBuilds,layoutExporter,accessKey,runner,missionDispatch:false}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{
     const done=once(server,'close');
@@ -673,6 +676,7 @@ test('a private scan game goes straight from a phone into Canvas, back to the so
     await page.goto(url);
     const form=by('trail');
     await form.locator('summary').tap();
+    store.missions.saveScope(p,{workspace:dir,agentIds:[specialistConsultant.id,studioLead.id],actions:['plan'],mode:'mission'});
     const label='Private walk cut two';
     await form.locator('[name=title]').fill('Keep the sun in sight');
     await form.locator('[name=clue1]').fill('Watch the rings.');
@@ -688,6 +692,24 @@ test('a private scan game goes straight from a phone into Canvas, back to the so
     assert.equal(await player.locator('#clue').textContent(),'Watch the rings.');
     await player.locator('#aim').tap();
     await player.locator('#hint').filter({hasText:/Straight ahead/}).waitFor();
+    const review=page.locator('[data-crew-review]');
+    await review.locator(':scope > summary').tap();
+    assert.match(await review.innerText(),/I to tilt up and K to tilt down/);
+    const question='When I faced the mark the target was still above me. How can I tell where to tilt?';
+    const entry=review.getByLabel(/What did the tilt hint say/);
+    await entry.fill(question);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+    await review.getByRole('button',{name:'Draft team review'}).tap();
+    await review.getByText(/Approve the draft to start/).waitFor();
+    const [draft]=store.missions.list(p);
+    const report=store.missions.details(p,draft.id);
+    assert.equal(report.state,'draft');
+    assert.equal(report.canvasReference.revisionId,revision);
+    const team=store.missions.revisionCrew.resolve(p,revision,'web');
+    assert.deepEqual(team.roles,['blender-camera-and-shots-specialist','controls-designer','playability-specialist']);
+    assert.equal(report.tasks.length,5);
+    assert.ok(report.tasks.every(task=>task.action==='plan'));
+    assert.doesNotMatch(JSON.stringify(report.tasks),/Watch the rings|Private camera direction|Private review note/u);
     const revisionPath=origin+'/studio/projects/'+p+'/revisions/'+revision;
     const exported=await page.request.get(revisionPath+'/play/export?format=html');
     assert.equal(exported.status(),200);
@@ -707,8 +729,8 @@ test('a private scan game goes straight from a phone into Canvas, back to the so
     // approving its picture did not approve the game or enable a download.
     assert.equal(store.catalog().length,0);
     const path=new URL(revisionPath).pathname;
-    const review={decision:'accepted',reviewer:'QA',evidence:'Played the private walk in Canvas.'};
-    assert.equal((await send(path+'/review',review,cookie)).status,303);
+    const accepted={decision:'accepted',reviewer:'QA',evidence:'Played the private walk in Canvas.'};
+    assert.equal((await send(path+'/review',accepted,cookie)).status,303);
     assert.equal((await send(path+'/publish',{},cookie)).status,303);
     const id=store.catalog()[0].id;
     const download='/releases/'+id+'/download?format=html';

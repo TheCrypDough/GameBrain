@@ -861,13 +861,14 @@ function crewReview(base, { crew, crewReply, feed, filmPaths, missionDispatch })
   if (!crew) return '';
   const { chat } = feed;
   const paths = crew.format === 'interactive';
-  const prompt = paths ? 'What did you expect to happen on that path? What happened instead?' :
+  const prompt = crew.playtest ? crew.check : paths ? 'What did you expect to happen on that path? What happened instead?' :
     crew.format === 'film' ? 'What did you notice when the picture or sound changed?' :
       'What did you try, what did you expect and what happened?';
   const canAsk = chat?.compare && (!paths || filmPaths?.length);
   return `<details class="lc-check lc-crew" data-crew-review="${crew.key}">
-    <summary>${crew.original ? 'Review with the original team' : 'Review with a suggested team'}</summary>
-    ${crew.title ? `<p><strong>${e(crew.title)}</strong> · ${e(crew.goal)}</p>` : ''}
+    <summary>${crew.playtest ? 'Playtest with a team · ' + e(crew.title) : crew.original ? 'Review with the original team' : 'Review with a suggested team'}</summary>
+    ${crew.playtest ? `<p><strong>Try it first</strong> · ${e(crew.goal)}${canAsk ? '' : ' ' + e(crew.check)}</p>` :
+      crew.title ? `<p><strong>${e(crew.title)}</strong> · ${e(crew.goal)}</p>` : ''}
     <p>${crew.members.map(e).join(' → ')} → Main Studio Agent</p>
     <p>Describe what you noticed. The team suggests two tests using your report and saved records. They can’t watch or play this version.</p>
     <div data-crew-update>${crewUpdate(base, crewReply)}</div>

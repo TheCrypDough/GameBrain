@@ -1144,6 +1144,10 @@ Choose the plan you want. For example, the team might suggest turning a ferry to
 
 Open the saved version on [Live Canvas](#live-canvas). Under the preview, expand **Review with the original team**. Check the goal and names. For an imported game, film or creator-authored opening without a team plan, Canvas offers **Review with a suggested team**. The specialists use your description, the linked plan when available and any recorded checks on this version. They cannot watch, hear or play it in this discussion.
 
+For a game made in Studio, look for **Playtest with a team**. Try the two passes under the preview, even before connecting a model. In Find the shot, walk to a mark and compare manual tilt with **Match angle**. In a stealth level, repeat the route with a decoy. For a game with a cutscene, try the first move after watching and again after skipping. Describe what you expected and what actually changed.
+
+The saved version determines who gets the question. Check the names before you send it. The Game Systems Lead assigns the specialist work, then the Main Studio Agent proposes two tests. The exercise sends a general prompt about the controls. It leaves the puzzle solution, private map, camera file and clues out. Include any detail you want them to consider in your own words. An existing team discussion and its tests stay with that team.
+
 - **Game** — Describe what you tried and what changed. For a downloaded build, play it on the target device and describe the result on Canvas.
 - **Film** — Pause at the moment you want to discuss. Choose **Use playback time** to attach that position to the question. For example, “I expected the doors to open as soon as the bell rang. How can I tell whether the sound or the picture gave it away?”
 - **Playable film** — Select the path you tried. Waiting and making a choice can reach the same scene. Choose **No input** if you let the timer run out.

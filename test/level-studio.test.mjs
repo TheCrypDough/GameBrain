@@ -289,6 +289,9 @@ test('a phone creator edits a level, plays offline, opens in private Canvas, nee
   assert.throws(()=>s.publish(p,rid),/acceptance/);
   await at('canvas').click();
   const player=page.frameLocator('iframe.web-player');
+  const crew=s.missions.revisionCrew.resolve(p,rid,'web');
+  assert.deepEqual(crew.roles,['sidescroller-specialist','controls-designer','playability-specialist']);
+  assert.equal(await page.locator('[data-crew-review]').getAttribute('data-crew-review'),crew.key);
   assert.ok(await player.locator('[data-lv-tones]').isChecked());
   await player.locator('[data-lv-pause]').click();
   assert.equal(await player.locator('[data-lv-signal]').textContent(),'Paused');
