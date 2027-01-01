@@ -6,7 +6,10 @@ import { choice, required, StudioError } from './studio-fields.mjs';
 import { promoFraming } from './promo.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
-export const teaserFormats = { portrait: 'Portrait · 720 × 1280', landscape: 'Landscape · 1280 × 720' };
+export const teaserFormats = {
+  portrait: 'Portrait · 720 × 1280', landscape: 'Landscape · 1280 × 720',
+  square: 'Square · 1080 × 1080', feed: 'Feed · 4:5 · 1080 × 1350'
+};
 
 export async function readPlayableFilm(build, webBuilds) {
   return (await readFilmDocument(build, webBuilds)).film;

@@ -190,6 +190,9 @@ test('a real edit uses the chosen picture on exact frames, mixes only requested 
     } finally { second.close(); }
     const silent = await print(save({ sound: 'silent', text: '', format: 'square', framing: 'fill' }));
     assert.ok((await pcm(file(silent.versionId))).every(x => x === 0));
+    const feed = await print(save({ sound: 'silent', format: 'feed', framing: 'fit' }));
+    const [post] = (await inspectMedia(file(feed.versionId))).streams;
+    assert.deepEqual([post.width, post.height, post.frameCount, post.frameRate], [1080, 1350, 174, '30/1']);
     await writeFile(file(v), 'bad');
     await assert.rejects(print(save({ text: 'Try again' })), /source|pinned/i);
     await writeFile(path, 'changed');
@@ -265,6 +268,10 @@ test('phone takes a gameplay recording to a private MP4 and a captioned announce
     await by('[data-take=hook]').tap();
     assert.equal(await field('start').inputValue(),'0.3');
     await fits();
+    await field('format').selectOption('feed');
+    const monitor=by('[data-format="feed"]');
+    assert.ok(await monitor.evaluate(el=>Math.abs(el.clientWidth/el.clientHeight-0.8)<0.01));
+    await field('format').selectOption('portrait');
     await field('hook').fill('Follow the <lantern> & rescue 100%');
     await by('[data-mode=open]').tap();
     assert.match(await by('[data-card] strong').innerText(), /<lantern>/);

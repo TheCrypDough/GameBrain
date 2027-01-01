@@ -14,8 +14,12 @@ import { wrap } from './workspace/card-layout.mjs';
 
 export function framePromo(plan, w, h) {
   if (plan.framing === 'fit') {
-    return (`split=2[back][front];[back]scale=${w / 4}:${h / 4}:force_original_aspect_ratio=increase,` +
-      `crop=${w / 4}:${h / 4},boxblur=10:2,eq=brightness=-0.14:saturation=0.75,scale=${w}:${h},setsar=1[wash];` +
+    // The blurred backdrop needs even chroma dimensions. One fifth
+    // keeps 1080 x 1350 at exactly 4:5 instead of asking for 337.5 rows.
+    const scale = w * 5 === h * 4 ? 5 : 4;
+    const backdrop = `${w / scale}:${h / scale}`;
+    return (`split=2[back][front];[back]scale=${backdrop}:force_original_aspect_ratio=increase,` +
+      `crop=${backdrop},boxblur=10:2,eq=brightness=-0.14:saturation=0.75,scale=${w}:${h},setsar=1[wash];` +
       `[front]scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1[shot];` +
       '[wash][shot]overlay=x=(W-w)/2:y=(H-h)/2:shortest=1');
   } else {

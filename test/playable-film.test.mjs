@@ -395,6 +395,7 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     await page.getByLabel('Studio access key').fill(key);
     await Promise.all([page.waitForURL('**/studio'), page.getByRole('button', { name: 'Open Studio' }).click()]);
     await page.goto(origin + base + '/content');
+    await page.locator('[data-cs-group] summary').filter({hasText:'Make it playable'}).click();
     await page.getByRole('link', { name: 'Playable film' }).click();
     await page.getByRole('button', { name: 'Add scene' }).click();
     await page.locator('[data-film-scene="s4"]').waitFor();
@@ -1083,6 +1084,7 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     assert.equal((await send(teaserPath, { ...fields, end: '45' })).status, 400);
     assert.equal((await send(teaserPath, { ...fields, source: 'changed' })).status, 409);
     assert.equal((await send(teaserPath.replace(project, other), fields)).status, 404);
+    assert.equal((await send(teaserPath,{...fields,format:'unavailable'})).status,400);
     const failedPath = await post(teaserPath, fields);
     const failedId = failedPath.split('/').at(-1);
     await post(failedPath + '/authorize', { mode: 'mission', reviewed: store.missions.details(project, failedId).reviewKey });
@@ -1121,6 +1123,12 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     assert.ok(Math.abs(render.durationSeconds - 0.7) < 0.08);
     await page.reload();
     await page.getByRole('link', { name: 'Review rendered teaser' }).click();
+    const feedPath = await post(teaserPath,{...fields,format:'feed',requestId:randomUUID()});
+    const feedMission = store.missions.details(project,feedPath.split('/').at(-1));
+    await post(feedPath+'/authorize',{mode:'mission',reviewed:feedMission.reviewKey});
+    await advance(2);
+    const feed = store.content.playableTeasers(project,correctedId).find(v=>v.format==='feed');
+    assert.deepEqual([feed?.width,feed?.height,feed?.playableTeaser.source.file.sha256],[1080,1350,opening.sha256]);
     const previewPath = base + '/content/renders/' + render.id + '/preview';
     const preview = await send(previewPath);
     const teaserBytes = Buffer.from(await preview.arrayBuffer());

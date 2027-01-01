@@ -79,7 +79,7 @@ async function studio(t) {
   const send = (path, body, headers) => fetch(origin + path, { redirect: 'manual', method: body ? 'POST' : 'GET', body,
     headers: { Origin: origin, Cookie: cookie, Accept: 'application/json', ...headers } });
   async function post(path, fields) {
-    const response = await send(path, new URLSearchParams(fields));
+    const response = await send(path, new URLSearchParams(fields), { Accept: 'text/html' });
     assert.equal(response.status, 303, await response.text());
     return response.headers.get('location');
   }
@@ -203,6 +203,7 @@ test('a Producer writes once for both exports, Marketing pins one privately and 
     const created=await checkEditor(origin, path, cookie, cards);
     await finish(created,false);
     const last=promos()[0];
+    assert.equal(last.format,'portrait');
     assert.equal(last.width,720);
     assert.equal(last.height,1280);
     assert.equal(last.promo.cards.hook,cards.fields.other);
@@ -211,6 +212,10 @@ test('a Producer writes once for both exports, Marketing pins one privately and 
     assert.doesNotMatch(JSON.stringify(last),/Private viewer note|Private evidence note/);
     assert.equal(store.announcements.details(project).published.trailerId,trailerId);
   }
+  await finish(await post(path,{...square,requestId:randomUUID(),framing:'fit',format:'feed'}),false);
+  const [feed]=promos();
+  assert.deepEqual([feed.format,feed.width,feed.height,feed.promo.cards.hook],['feed',1080,1350,fields.hook]);
+  assert.equal(store.announcements.details(project).published.trailerId,trailerId);
 });
 
 async function checkEditor(origin, path, cookie, cards) {
@@ -234,6 +239,9 @@ async function checkEditor(origin, path, cookie, cards) {
     assert.equal(await monitor.locator('strong').textContent(), fields.hook);
     await input('palette').selectOption('coral');
     assert.equal(await monitor.getAttribute('data-color'), 'coral');
+    await input('format').selectOption('feed');
+    assert.equal(await monitor.getAttribute('data-shape'),'feed');
+    assert.ok(await monitor.evaluate(node=>Math.abs(node.clientWidth/node.clientHeight-0.8)<0.01));
     await input('format').selectOption('square');
     await input('framing').selectOption('fill');
     await input('focus').fill('25');
