@@ -8,7 +8,7 @@ const {rows,choices}=config;
 const pins=new Map(config.pins.map(f=>[f.id,f]));
 const picker=find('.sr-picker'),filter=find('[data-ref-filter]'),strip=find('[data-ref-strip]');
 const active=()=>rows[index],camera=()=>choices.find(m=>m.id===field('move').value);
-let index=0,removed,busy=false,changed=false,baseline;
+let index=config.focus??0,removed,busy=false,changed=false,baseline;
 const status=message=>find('[data-ref-status]').textContent=message;
 const blank=role=>({role,version:'',cue:'',start:null,end:null,proxy:false});
 function assignFile(row,version){

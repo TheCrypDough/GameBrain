@@ -35,6 +35,7 @@ import { moveEditor, shelfLinks } from './moves/page.mjs';
 import { referencePage } from './references/page.mjs';
 import {registerPage} from './register/page.mjs';
 import {takePage} from './register/takes-page.mjs';
+import {matchPage} from './register/matches-page.mjs';
 import { shotContent } from './shot-review/page.mjs';
 import {coverFeedbackContent} from './covers/feedback-page.mjs';
 import {specialty} from './workspace/crafts/index.mjs';
@@ -1444,6 +1445,9 @@ export function editRecordingsPage(view) {
   return layout('Edit recordings',editPage(view,e),'studio');
 }
 
+export function matchShotsPage(view){
+  return layout('Match shots',matchPage(view,e),'studio');
+}
 export function takeLogPage(view){
   return layout('Take log','<link rel="stylesheet" href="/register/takes.css">'+takePage(view,e),'studio');
 }
@@ -5613,6 +5617,7 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
   return layout(selected.title, `<div class="hero"><a class="back" href="${base}">← Storyboards</a><h1>${e(selected.title)}</h1>
       <a href="${projectPath(project.id)}/manuscript/find" target="_blank" rel="noopener">Find in this story ↗</a>
       <a href="${projectPath(project.id)}/content/register">Asset register</a>
+      <a href="${projectPath(project.id)}/content/matches/${selected.id}/${selected.version}">Match shots</a>
       ${street?`<p><a href="${projectPath(project.id)}/street/${street.street}#film">Street set · v${street.version}</a> · Camera directions on board v1, filmed shots on v2</p>`:''}
       ${beat?`<p><a href="${projectPath(project.id)}/story-lab/${beat.take}">Story lab · Source take ${beat.version}</a> · First staged on board v1</p>`:''}
       <p>${e(cutFormats[selected.format])} · Version ${selected.version}</p><p class="prose">${e(selected.intent)}</p>

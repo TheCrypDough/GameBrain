@@ -168,6 +168,7 @@ export function takePage(view,e){
       <a href="${root}/content">← ${e(project.title)} · Content Studio</a>
       ${anchor?`<a href="${base}">All takes</a>`:''}
       <a href="${root}/content/register">Asset register</a>
+      <a href="${root}/content/matches${anchor?'/'+anchor.board+'/'+anchor.version:''}">Match shots</a>
       <a href="/studio/library">Library</a>
     </nav>
     ${anchor?detail(view,e):directory(view,e)}

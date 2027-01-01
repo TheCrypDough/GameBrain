@@ -1308,6 +1308,10 @@
   if (find('[data-edit-decision] form')) add('Decide what to keep', [
     ['Check the moment', 'Play A and B from the same source frame. Is this fix useful on other shots? For a one-time change, just go back.', '[data-compare-edits]'],
     ['Write the rule', 'New specialist questions can use the decision. Blind recording reviews stay independent. Include the situation, the choice and why it helps the audience. Leave out private details.', '[data-edit-decision] form']]);
+  if (find('[data-matches]')) add('Match shots', [
+    ['Choose a sequence', 'Open two shots using the same registered item. Check whether each set is a plan or came from a placed take.', '.mc-boards a, #sources'],
+    ['Look for a change', 'Follow one asset through the shots. A reverse angle without that asset does not break the comparison. Check the actual footage before deciding.', '.mc-strip, #sources'],
+    ['Decide what to keep', 'Mark a change as intentional or flag a repair. Try the earlier reference in a private draft. Check the exact cue, file and timing before saving.', '[data-mc-form] summary, #sources']]);
   if (find('[data-take-log]')) add('Compare performances', [
     ['Start with a test', 'Open a storyboard shot. Pin a short MP4 or WebM to the project. Use Whole clip or give its in and out points in seconds. The shot keeps its code if you move it.', '[data-choose-shot], [data-tk-save], .tk-top'],
     ['Listen for one detail', 'Choose A and B and press Play both. The trims start together. Listen to one side at a time. For a longer take, choose Solo A in B.', '[data-scrub], [data-tk-filter], #log'],

@@ -512,11 +512,19 @@ test('a Studio from schema 265 can register an existing pin and recover a versio
   const old=app.references.save(p,draft({rows:[slot('prop',id)]}));
   app.references.review(p,old.id,agree(old));app.close();
   const db=new DatabaseSync(dbFile);
-  try{db.exec('DROP INDEX slot_register; DROP TABLE asset_register; PRAGMA user_version=265;')}finally{db.close()}
+  try{db.exec('DROP INDEX reference_for_shot; DROP INDEX use_on_board; DROP TABLE shot_match_note; DROP INDEX slot_register; DROP TABLE asset_register; PRAGMA user_version=265;')}finally{db.close()}
   app=openStudio(dbFile);
   const record=app.assetRegister.save(p,assetDraft({role:'prop',name:'Key',file:id}));
   const take=app.references.save(p,draft({rows:[fromRegister(record)]}));
   app.references.review(p,take.id,agree(take));
+  const board=app.storyboards.create(p,{requestId:randomUUID(),title:'Door',format:'landscape',intent:'Unlock.'});
+  const one=randomUUID(),two=randomUUID(),note=randomUUID();
+  app.storyboards.update(p,board,'add',one,{expected:'1',title:'Turn',picture:'Turn key.'});
+  app.storyboards.update(p,board,'add',two,{expected:'2',title:'Open',picture:'Push door.'});
+  const make=(shot,cue)=>app.references.save(p,draft({anchor:{board,version:3,shot},rows:[{...fromRegister(record),cue}]}));
+  const earlier=make(one,'Show the key.').id,later=make(two,'Hide the key.').id;
+  app.matches.save(p,board,3,{request:note,prior:'',picks:[earlier,later].join(','),earlier,later,
+    asset:record.code,intent:'change',reason:'Returned to pocket.'});
   app.close();
   await backupStudio(root,backup);await restoreStudioBackup(backup,moved);
   app=openStudio(join(moved,'studio.sqlite'));
@@ -524,6 +532,9 @@ test('a Studio from schema 265 can register an existing pin and recover a versio
     assert.equal(app.references.forExport(p,old.id).check,old.check);
     const restored=app.references.forExport(p,take.id);
     assert.equal(restored.check,take.check);
+    const comparison=app.matches.open(p,board,3).changes[0];
+    assert.equal(comparison.history[0].id,note);
+    assert.equal(comparison.history[0].reason,'Returned to pocket.');
     assert.equal(app.assetRegister.uses(p)[0].entry,record.id);
     assert.equal(app.assetRegister.list(p)[0].code,'PR01');
     await createLibraryFiles({storageDirectory:join(moved,'library')}).verify(restored.items[0].file);
@@ -561,4 +572,157 @@ test('schema 114 takes an existing project pin through review, backup and a relo
     const library=createLibraryFiles({storageDirectory:join(other,'library')});
     await library.verify(opened.items[0].file);
   } finally {app.close()}
+});
+
+function coatPair(ctx){
+  const {store,refs,film,anchor,pin}=ctx;
+  const {board}=anchor,insert=randomUUID(),last=randomUUID();
+  const a=ctx.a||pin('Dry'),b=ctx.b||pin('Wet');
+  const reg=store.assetRegister;
+  const dry=reg.save(film,assetDraft({file:a,name:'Pilot jacket'}));
+  const wet=reg.save(film,assetDraft({mode:'variant',prior:dry.id,name:dry.name,state:'Wet',file:b,cue:'Dark wet hem.'}));
+  store.storyboards.update(film,board,'add',insert,{expected:'2',title:'Insert',picture:'A cloud passes.'});
+  store.storyboards.update(film,board,'add',last,{expected:'3',title:'Reverse',picture:'The pilot turns.'});
+  const first=refs.save(film,draft({anchor:{...anchor,version:4},rows:[fromRegister(dry)]}));
+  const target={...anchor,shot:last,version:4};
+  const second=refs.save(film,draft({title:'Reaction',action:'Hold the reaction.',anchor:target,
+    rows:[slot('voice'),{...fromRegister(wet),start:12,end:23}]}));
+  const fields={picks:[first.id,'',second.id].join(','),request:randomUUID(),asset:dry.code,prior:'',
+    earlier:first.id,later:second.id,intent:'change',reason:'The storm begins over the cutaway.'};
+  return {dry,wet,first,second,target,fields,last};
+}
+
+test('match repeated assets across a cutaway, record specific decisions and restore only one reference into a draft',t=>{
+  const ctx=setup(t),{store,film,game,anchor,refs}=ctx;
+  const {dry,wet,first,second,target,fields}=coatPair(ctx);
+  const desk=store.matches,{board}=anchor;
+  const inspect=picks=>desk.open(film,board,4,picks);
+  const save=body=>desk.save(film,board,4,body);
+  assert.throws(()=>desk.open(game,board,4),e=>e.status===404);
+  const {shots,changes,picks}=inspect();
+  assert.deepEqual(picks,fields.picks.split(','));
+  assert.ok(shots[2].checks.some(text=>text.includes('Choose a file')));
+  assert.equal(changes.length,1);
+  assert.equal(changes[0].reason,'Variant changed');
+  assert.equal(changes[0].from.number,1);
+  assert.equal(changes[0].to.number,3);
+  assert.equal(save(fields),fields.request);
+  assert.equal(save(fields),fields.request);
+  assert.throws(()=>save({...fields,reason:'Changed'}),e=>e.status===409);
+  assert.throws(()=>save({...fields,request:randomUUID()}),e=>e.status===409);
+  assert.throws(()=>save({...fields,earlier:second.id}),e=>e.status===409);
+  assert.throws(()=>inspect([second.id,'',first.id]),e=>e.status===409);
+  const changed={...fields,request:randomUUID(),intent:'fix',reason:'No rain until the dock.',prior:fields.request};
+  save(changed);
+  assert.deepEqual(inspect().changes[0].history.map(h=>h.intent),['fix','change']);
+  const copy=desk.repair(film,target,second,first.id,dry.code);
+  assert.equal(copy.action,'Hold the reaction.');
+  assert.deepEqual(copy.rows[1],{...first.rows[0],start:12,end:23});
+  assert.deepEqual(copy.rows[0],second.rows[0]);
+  assert.equal(copy.restored.old,wet.cue);
+  const update=store.assetRegister.save(film,assetDraft({name:dry.name,file:dry.file,mode:'update',prior:dry.id,cue:'Gold cuff.'}));
+  const alt=refs.save(film,draft({anchor:target,rows:[fromRegister(update)]}));
+  assert.equal(inspect().picks[2],'');
+  assert.equal(inspect([first.id,'',alt.id]).changes[0].reason,'Register version changed');
+  const different=refs.save(film,draft({anchor:target,rows:[{...fromRegister(dry),cue:'Hide torn cuff.'}]}));
+  const current=inspect([first.id,'',different.id]).changes[0];
+  assert.equal(current.reason,'Direction changed');
+  assert.equal(current.history.length,0);
+  assert.equal(inspect(picks).changes[0].history.length,2);
+  const duplicate=refs.save(film,draft({anchor:target,rows:[fromRegister(wet),slot('place',dry.file)]}));
+  assert.equal(inspect([first.id,'',duplicate.id]).changes[0].repair,false);
+  assert.throws(()=>desk.repair(film,target,duplicate,first.id,dry.code),e=>e.status===409);
+  assert.throws(()=>desk.repair(film,first.anchor,first,second.id,dry.code),e=>e.status===409);
+  store.library.unpin(film,dry.file);
+  assert.throws(()=>desk.repair(film,target,second,first.id,dry.code),e=>e.status===409);
+  const after=inspect(picks);
+  assert.equal(after.changes[0].repair,false);
+  assert.ok(after.shots[0].checks.some(text=>text.includes('Pin the original')));
+  assert.equal(after.changes[0].history[0].reason,changed.reason);
+});
+
+test('the match desk defaults only to a recorded selection while its trim stays in use',async t=>{
+  const ctx=setup(t),{store,film,pin,anchor}=ctx;
+  const {first}=coatPair(ctx);
+  const {board,shot}=anchor;
+  const fields={file:pin('Print','video'),request:randomUUID(),reference:first.id,delta:'Shorter',stage:'test',start:'0',end:'1'};
+  const noop=()=>{},log=store.takes;
+  const one=await log.log(film,first.anchor,fields,noop,noop);
+  const r=log.review(film,one.id,{decision:'keep',note:'',mark:'',expected:'0',request:randomUUID()});
+  await log.place(film,one.id,{request:randomUUID(),review:r.review_id,expected:'4'},noop,noop);
+  const read=v=>store.matches.open(film,board,v).shots.find(s=>s.shot.id===shot);
+  assert.equal(read(4).take,null);
+  assert.equal(read(5).set.id,first.id);
+  assert.equal(read(5).take.slate,one.slate);
+  log.review(film,one.id,{decision:'hold',note:'Wait',mark:'',expected:'1',request:randomUUID()});
+  assert.ok(read(5).checks.some(text=>text.includes('newer decision')));
+  store.storyboards.update(film,board,'down',shot,{expected:'5'});
+  assert.equal(read(6).take.slate,one.slate);
+  const edit={title:'Beacon',picture:'A new light.',videoId:fields.file,start:'0',end:'1'};
+  store.storyboards.update(film,board,'save',shot,{...edit,end:'1.1',expected:'6'});
+  store.storyboards.update(film,board,'save',shot,{...edit,expected:'7'});
+  assert.equal(read(8).take,null);
+  assert.equal(read(8).set,null);
+  assert.equal(read(6).take.slate,one.slate);
+  store.library.unpin(film,fields.file);
+  assert.ok(read(6).checks.some(text=>text.includes('footage is no longer pinned')));
+});
+
+test('on a phone, flag a changed jacket and open an editable replacement with its own timing',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+    const ctx=await studio(t),{origin,cookie,base,send,store,refs,film,game}=ctx;
+    const {first,dry,second,wet,target,fields}=coatPair(ctx);
+    const path=base+'/content/matches/'+target.board+'/4';
+    assert.equal((await send(path.replace(film,game))).status,404);
+    assert.equal((await send(path,fields,'https://elsewhere.test')).status,403);
+    assert.equal((await send(path+'?set='+second.id)).status,400);
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:320,height:780},hasTouch:true});
+    page.setDefaultTimeout(8500);
+    const [name,value]=cookie.split('=');
+    await page.context().addCookies([{name,value,url:origin}]);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    const el=s=>page.locator(s);
+    await page.goto(origin+base+'/content/storyboards/'+target.board+'/4');
+    await page.getByRole('link',{name:'Match shots',exact:true}).tap();
+    await el('.mc-change').waitFor();
+    assert.equal(page.url(),origin+path);
+    assert.equal(await el('.mc-asset img').count(),2);
+    await el('#sources select').first().selectOption('');
+    assert.ok(await el('[data-stale]').isVisible());
+    await el('#sources select').first().selectOption(first.id);
+    assert.ok(!await el('[data-stale]').isVisible());
+    await el('[name=intent]').selectOption('fix');
+    await el('[name=reason]').fill('Only wet in the harbor.');
+    await el('[data-mc-form] button').tap();
+    await el('.mc-note').first().waitFor();
+    assert.equal((await el('.mc-change [data-result]').innerText()),'Needs repair');
+    assert.equal(await el('[data-mc-history] a').count(),1);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await el('[data-repair]').tap();
+    await el('[data-match-copy]').waitFor();
+    assert.equal(await el('[name=cue]').inputValue(),dry.cue);
+    assert.equal(await el('[name=action]').inputValue(),'Hold the reaction.');
+    assert.equal(refs.list(film,target).length,1);
+    await el('.sr-save button').tap();
+    await page.waitForURL(origin+base+'/content/references/*#review');
+    const revised=refs.open(film,refs.list(film,target)[0].id);
+    assert.equal(revised.rows[1].entry,dry.id);
+    assert.equal(revised.rows[1].start,12);
+    assert.equal(revised.clearance,null);
+    assert.equal(refs.open(film,second.id).rows[1].entry,wet.id);
+    assert.equal(store.storyboards.get(film,target.board).version,4);
+    await page.getByRole('link',{name:'Match shots',exact:true}).tap();
+    await el('.mc-track').waitFor();
+    assert.equal(await el('#sources select').last().inputValue(),revised.id);
+    assert.equal(await el('.mc-change').count(),0);
+    assert.equal((await send(path.slice(0,-1)+'3?use='+revised.id)).status,409);
+    await el('[data-mc-history] summary').tap();
+    await el('[data-mc-history] a').tap();
+    await el('.mc-note').first().waitFor();
+    assert.match(await el('.mc-note').first().innerText(),/Only wet/u);
+    assert.deepEqual(errors,[]);
 });

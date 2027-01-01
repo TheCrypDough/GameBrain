@@ -103,7 +103,7 @@ export function referencePage(view,e) {
   const spec=motion?.spec??data;
   const title=data.title??shot?.title??motion?.title??'';
   const older=saved&&history[0].id!==saved.id;
-  const config={id:next,parent:older?null:saved?.id??null,anchor,rows:startingRows(view),choices:view.choices,pins:fileChoices(view),register:view.register??[]};
+  const config={id:next,parent:older?null:saved?.id??null,anchor,rows:startingRows(view),focus:starter?.restored?.position,choices:view.choices,pins:fileChoices(view),register:view.register??[]};
   const query=anchor?'board='+anchor.board+'&amp;version='+anchor.version+'&amp;shot='+anchor.shot:'';
   const buttons=(items,copy=false)=>items.map(row=>`<a class="sr-set" href="${base}${copy?'?'+query+'&amp;copy=':'/'}${row.id}">
     ${copy?'Copy ':''}${e(row.title)} <span>v${row.version}${row.cleared?' · Reviewed':''}</span></a>`).join('');
@@ -114,14 +114,18 @@ export function referencePage(view,e) {
     <div class="sr-links"><a href="${root}/content/register">Asset register</a><a href="#sets">Saved sets</a><a href="${root}/content/moves">Camera moves</a>
     <a href="/studio/library" target="_blank" rel="noopener">Library ↗</a></div></div>
     ${anchor?`<div class="sr-origin"><a href="${root}/content/storyboards/${anchor.board}/${anchor.version}#shot-${anchor.shot}">${e(board.title)} v${board.version} · Shot ${placement} · ${e(shot.title)}</a>
-      <a href="${root}/bible/check?medium=film&amp;target=board/${anchor.board}/${anchor.version}/${anchor.shot}">Check continuity</a></div>`:''}
+      <a href="${root}/bible/check?medium=film&amp;target=board/${anchor.board}/${anchor.version}/${anchor.shot}">Check continuity</a>
+      <a href="${root}/content/matches/${anchor.board}/${anchor.version}${saved?'?use='+saved.id:''}">Match shots</a></div>`:''}
     ${saved?`<nav class="sr-history" aria-label="Saved versions">${history.map(row=>`<a href="${base}/${row.id}"${row.id===saved.id?' aria-current="page"':''}>v${row.version}</a>`).join('')}
       <a href="${base}${query?'?'+query:''}">New set</a></nav>`:''}
     ${!saved&&related.length?`<details ${anchor?'open':''}><summary>${anchor?'Sets for this shot':'Recent sets'} · ${related.length}</summary>${buttons(related.slice(0,4))}</details>`:''}
     ${saved?review(view,e):''}
     <details id="ref-work" ${!saved?'open':''}><summary>${older?'Start a separate copy':saved?'Edit a new version':'Build a reference set'}</summary>
     ${older?'<p>This is an older version. Saving starts a separate set.</p>':''}
-    ${starter?'<p>Using a copy. Review the directions, files and timing for this shot.</p>':''}
+    ${starter?.restored?`<p data-match-copy>Unsaved copy. Using <a href="${base}/${starter.restored.from}#review">${e(starter.restored.code)} · v${starter.restored.revision}</a>
+      and its cue from the earlier shot in slot ${starter.restored.position+1}. Check what to keep from the previous cue here.</p>
+      <blockquote dir="auto">${e(starter.restored.old)}</blockquote><p>Check the action and timing. Previous approvals stay with the original sets.</p>`:
+      starter?'<p>Using a copy. Review the directions, files and timing for this shot.</p>':''}
     <noscript>Enable JavaScript to compose and reorder shot references. You can still review saved versions here.</noscript>
     <form action="${base}" method="post" data-ref-editor="${e(JSON.stringify(config))}" hidden>
       <div class="sr-compose">
