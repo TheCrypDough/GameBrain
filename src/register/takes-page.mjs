@@ -1,0 +1,170 @@
+import {randomUUID} from 'node:crypto';
+import {decisions,stages} from './takes.mjs';
+
+const option=(id,label,value,e)=>`<option value="${e(id)}"${id===value?' selected':''}>${e(label)}</option>`;
+const choices=(map,pick,e)=>Object.entries(map).map(([id,name])=>option(id,name,pick,e)).join('');
+const newRequest=()=>`<input type="hidden" name="request" value="${randomUUID()}">`;
+const slot=(base,id,version,shot)=>[base,id,version,shot].join('/');
+const sec=ms=>String(ms/1000);
+const range=r=>sec(r.start_ms)+'–'+sec(r.end_ms)+' s';
+const playing=(video,row)=>video?.id===row.file&&video.start===row.start_ms&&video.end===row.end_ms;
+const preview=(asset,file)=>'/studio/library/assets/'+asset+'/versions/'+file+'/preview';
+const badge=(r,video)=>`<span class="tk-state" data-state="${r.decision}">${r.review?decisions[r.decision]:'Unreviewed'}</span>
+  ${playing(video,r)?'<span class="tk-state">Matches board</span>':''}${r.pinned?'':'<span class="tk-state" data-state="fix">Unpinned</span>'}`;
+
+function directory({base,root,boards,rows},e){
+  const shots=new Map(),counts=new Map();
+  for(const board of boards)for(const s of board.shots)shots.set(board.id+s.id,s.video);
+  for(const r of rows)counts.set(r.board+r.shot,1+(counts.get(r.board+r.shot)||0));
+  const total=rows.length,kept=rows.filter(t=>t.decision==='keep').length;
+  const entries=boards.filter(b=>b.shots.length).map(b=>`<optgroup label="${e(b.title)} · v${b.version}">
+    ${b.shots.map((s,i)=>option(slot(base,b.id,b.version,s.id),(i+1)+' · '+s.title+' ('+(counts.get(b.id+s.id)||0)+')',null,e)).join('')}
+    </optgroup>`).join('');
+  return `<h1>Take log</h1>
+    <p>Keep alternatives together. Watch a pair and choose the performance that tells the story.</p>
+    <div class="tk-top">
+      ${entries?`<form data-choose-shot><label>Storyboard shot<select name="shot">${entries}</select></label>
+        <button class="action">Open shot</button></form>`:
+        `<p>Create a storyboard with one shot. Then log a pinned clip, even a rough camera test.</p>`}
+      <a href="${root}/content/storyboards">${entries?'All storyboards':'Start a storyboard →'}</a>
+    </div>
+    ${total?`<div class="tk-tools">
+      <label>Find a take<input type="search" placeholder="Code, clip, shot or direction" data-tk-search></label>
+      <label>Show<select data-tk-filter><option value="">All takes · ${total}</option><option value="new">Unreviewed</option>
+        ${choices(decisions,'',e)}<option value="board">Matches board</option><option value="pin">Unpinned</option></select></label>
+      <output aria-live="polite" data-total>${kept} kept</output>
+    </div>
+    <section class="tk-index" aria-label="Logged takes">
+      ${rows.map(r=>{
+        const video=shots.get(r.board+r.shot);
+        return `<a href="${slot(base,r.board,r.version,r.shot)}#take-${r.id}" data-tk-find="${e([r.slate,r.title,r.sequence,r.filename,r.label,r.set_title,r.delta,r.note,stages[r.stage]].join(' '))}"
+          data-tk-group="${[r.review?r.decision:'new',playing(video,r)?'board':'',r.pinned?'':'pin'].join(' ')}">
+          <strong>${r.slate}</strong><div><b>${e(r.title)}</b><small>${e(r.sequence)} · v${r.version}</small></div>
+          <div>${e(r.filename)}<small>${e(r.label)} · ${range(r)}</small></div>
+          <div>${badge(r,video)}</div><span aria-hidden="true">→</span></a>`;
+      }).join('')}
+    </section>`:`<div class="tk-example">
+      <h2>One shot. Two performances.</h2>
+      <p><strong>S01-C01-T01</strong> · She sees the light and immediately looks up.</p>
+      <p><strong>S01-C01-T02</strong> · She waits a beat. Her hand loosens before she looks up.</p>
+      <p>Try low-resolution tests first. Check which gesture reads clearly before making a finished take.</p>
+    </div>`}`;
+}
+
+function record({root,path,files,shot,sets,selected,rows,available},e){
+  if(!available||!files.length)return `<p class="tk-top">${available?'Pin an MP4 or WebM to this project to log a take.':'Connect the managed Library on this host to log footage.'}
+    <a href="/studio/library">Open Library →</a></p>`;
+  const original=files.find(f=>f.id===shot.video?.id);
+  return `<details class="tk-record" id="log"${!rows.length||selected?' open':''}>
+    <summary>${rows.length?'Log another take':'Log the first take'}</summary>
+    <form method="post" action="${path}" data-tk-save>
+      ${newRequest()}<div class="tk-grid">
+      <label>Clip and version<select name="file" required>
+        <option value="">Choose pinned footage</option>
+        ${files.map(f=>option(f.id,f.title+' · '+f.label,original?.id,e)).join('')}</select></label>
+      <label>Shot references<select name="reference">${option('','No set attached',selected,e)}
+        ${sets.map(s=>option(s.id,s.title+' · v'+s.version,selected,e)).join('')}</select></label></div>
+      <div class="tk-fields">
+        <label>Take type<select name="stage">${choices(stages,'test',e)}</select></label>
+        <label>In · s<input type="number" name="start" value="${original?sec(shot.video.start):'0'}" min="0" max="3599.9" step=".001" required></label>
+        <label>Out · s<input type="number" name="end" value="${original?sec(shot.video.end):''}" min=".1" max="3600" step=".001" required></label>
+        <button type="button" class="quiet" data-measure="${root}/content/assembly?measure">Whole clip</button>
+      </div><output role="status"></output>
+      <label>What changed in this take?
+        <textarea name="delta" rows="2" maxlength="1400" placeholder="Optional direction or prompt. Hold the reaction for half a second."></textarea></label>
+      <div class="tk-line"><button class="action">Log take</button><small>Private. Your storyboard stays as it is.</small></div>
+    </form></details>`;
+}
+
+function monitors({rows,available,code},video,e){
+  const ready=available?rows.filter(r=>r.pinned):[];
+  if(!ready.length)return '';
+  const first=ready.find(r=>playing(video,r))||ready[0];
+  const pair=[first,ready.find(r=>r!==first)].filter(Boolean);
+  return `<section class="tk-monitors" id="compare" aria-label="Compare takes">
+    <h2 class="tk-visually">Compare performances</h2>
+    <div class="tk-grid" data-sides="${pair.length}">
+      ${pair.map((pick,i)=>`<section class="tk-screen" data-side="${i}">
+        <label><b>${i?'B':'A'}</b><select aria-label="Take ${i?'B':'A'}">
+          ${i?'<option value="">Solo A</option>':''}${ready.map(r=>option(r.id,'T'+String(r.ordinal).padStart(2,'0')+' · '+r.filename+' · '+r.label,pick.id,e)).join('')}</select></label>
+        <video playsinline preload="metadata" muted aria-label="Take ${i?'B':'A'} preview"></video>
+        <div class="tk-line"><button type="button" class="quiet" data-listen aria-pressed="false">Listen to ${i?'B':'A'}</button>
+          <a href="#take-${pick.id}" data-review-link>Review this take ↓</a></div>
+        <p data-detail></p>
+      </section>`).join('')}
+    </div>
+    <div class="tk-transport">
+      <button type="button" class="action" data-play>${pair.length===2?'Play both':'Play take'}</button>
+      <input type="range" min="0" value="0" step="1" aria-label="Time from trim in milliseconds" data-scrub>
+      <output data-clock>0.000 s</output>
+      <button type="button" class="quiet" data-rewind>Restart</button>
+      <div class="tk-line" role="group" aria-label="Fine timing"><button type="button" class="quiet" data-shift="-100">−0.1 s</button>
+        <button type="button" class="quiet" data-shift="100">+0.1 s</button></div>
+    </div>
+    <p class="tk-muted" role="status" data-monitor-status>${code} · Measured from the start of each trim.</p>
+  </section>`;
+}
+
+function takeCard({root,base,available,current},row,video,e){
+  const action=base+'/'+row.id,boardPath=root+'/content/storyboards/'+row.board;
+  const mark=row.mark_ms===null?'':sec(row.mark_ms);
+  return `<article id="take-${row.id}" data-take="${row.id}" data-file="${row.pinned&&available?preview(row.asset_id,row.file):''}"
+      data-in="${row.start_ms}" data-out="${row.end_ms}" data-code="${row.slate}">
+    <header class="tk-line"><h3>${row.slate}</h3>${badge(row,video)}
+      ${available&&row.pinned?'<a href="#compare" data-show>Watch ↑</a>':''}</header>
+    <p><a href="/studio/library/assets/${row.asset_id}#version-${row.file}">${e(row.filename)} · ${e(row.label)}</a>
+      · ${range(row)} · ${stages[row.stage]}${row.pinned?'':' · Pin this version again to watch or place it.'}</p>
+    <a href="${boardPath}/${row.version}#shot-${row.shot}">Board v${row.version} · ${e(row.title)}</a>
+    ${row.reference_id?` · <a href="${root}/content/references/${row.reference_id}#review">${e(row.set_title)} · v${row.set_version} →</a>`:''}
+    <p class="tk-direction" dir="auto" data-delta>${e(row.delta)||'No added direction.'}</p>
+    ${row.review?`<p dir="auto">${mark?(row.pinned&&available?`<button type="button" class="quiet" data-jump="${row.mark_ms}">${mark} s ↑</button> `:mark+' s · '):''}${e(row.note)}</p>`:''}
+    ${row.decision==='keep'&&row.compatible&&row.pinned&&available&&!playing(video,row)?`<form action="${action}/place" method="post">
+      ${newRequest()}<input type="hidden" name="review" value="${row.review_id}">
+      <input type="hidden" name="expected" value="${current.version}">
+      <p>${video?'Replace '+e(video.title+' · '+video.label)+' on the next version.':'Use this trim on the next version.'} Earlier boards stay intact.</p>
+      <button class="action">Place on board v${current.version+1}</button></form>`:''}
+    ${!row.compatible?'<p>The current shot changed or was removed. Keep this as a record or log a take against the revised shot.</p>':''}
+    <details data-note${row.review?'':' open'}>
+      <summary>${row.review?'Change decision':'Review take'}</summary>
+      <form method="post" action="${action}/review">
+        ${newRequest()}<input type="hidden" name="expected" value="${row.review}">
+        <div class="tk-fields">
+          <label>Decision<select name="decision">${choices(decisions,row.decision,e)}</select></label>
+          <label>Time into take · s<input type="number" name="mark" step=".001" min="0" max="${sec(row.end_ms-row.start_ms-1)}" value="${mark}"></label>
+          ${row.pinned&&available?'<button type="button" class="quiet" data-mark>Mark playhead</button>':''}
+        </div>
+        <label>Review note<textarea name="note" rows="2" maxlength="600" placeholder="What should stay or change?">${e(row.note||'')}</textarea></label>
+        <div class="tk-line"><button class="quiet">Save decision</button><small>Choosing a keeper leaves the edit alone.</small></div>
+        <output role="status"></output>
+      </form></details>
+    ${row.history.length>1?`<details><summary>Earlier decisions · ${row.history.length-1}</summary><ol>${row.history.slice(1).map(h=>
+      `<li>${decisions[h.decision]} · ${h.saved.slice(0,10)} ${h.mark_ms!==null?'· '+sec(h.mark_ms)+' s':''}<p dir="auto">${e(h.note)}</p></li>`).join('')}</ol></details>`:''}
+  </article>`;
+}
+
+function detail(view,e){
+  const {base,root,board,shot,current,rows,code}=view;
+  const video=current.shots.find(s=>s.id===shot.id)?.video;
+  return `<div class="tk-line"><strong>${code}</strong>
+    <a href="${root}/content/storyboards/${board.id}/${board.version}#shot-${shot.id}">${e(board.title)} · v${board.version}</a>
+    <a href="${root}/content/references?board=${board.id}&amp;version=${board.version}&amp;shot=${shot.id}">Shot references</a></div>
+    <h1>${e(shot.title)}</h1><p dir="auto">${e(shot.picture)}</p>
+    ${current.version!==board.version?`<p>Logging against v${board.version}. <a href="${root}/content/storyboards/${board.id}/${current.version}#shot-${shot.id}">Check latest board · v${current.version} →</a></p>`:''}
+    ${monitors(view,video,e)}
+    ${record(view,e)}
+    ${rows.length?`<h2>All takes · ${rows.length}</h2><div class="tk-grid tk-cards">${rows.map(row=>takeCard(view,row,video,e)).join('')}</div>`:
+      '<p>Start with a short test. Change one gesture or camera angle for take two. You can play them together here.</p>'}`;
+}
+export function takePage(view,e){
+  const {root,base,anchor,project}=view;
+  return `<div class="tk" data-take-log>
+    <nav class="tk-line" aria-label="Take log">
+      <a href="${root}/content">← ${e(project.title)} · Content Studio</a>
+      ${anchor?`<a href="${base}">All takes</a>`:''}
+      <a href="${root}/content/register">Asset register</a>
+      <a href="/studio/library">Library</a>
+    </nav>
+    ${anchor?detail(view,e):directory(view,e)}
+    <script type="module" src="/register/takes.js"></script>
+  </div>`;
+}

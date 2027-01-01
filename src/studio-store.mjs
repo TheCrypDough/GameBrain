@@ -419,7 +419,8 @@ import {inheritSceneLinks,sceneGameSchema} from './film-pack/transfers.mjs';
 import {sceneSetSchema,sceneSets} from './film-pack/store.mjs';
 import {workflowRetrySchema} from './workspace/retries.mjs';
 import {assetRegister,registerSchema} from './register/store.mjs';
-export const studioSchemaVersion = 266;
+import {takeSchema,takeStore} from './register/takes.mjs';
+export const studioSchemaVersion = 267;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -733,6 +734,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 263) db.exec(titleMoviesSchema);
       if (version <= 264) db.exec(workflowRetrySchema);
       if (version <= 265) db.exec(registerSchema);
+      if (version <= 266) db.exec(takeSchema);
     });
   } catch (error) {
     db.close();
@@ -1438,6 +1440,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     directorTiming:(projectId,board)=>directorTiming(db,projectId,board),
     references,
     assetRegister:assetRegister(db,write,project,references),
+    takes:takeStore(db,write,{storyboards,library,refs:references}),
     marketing,
     project,
     revision,

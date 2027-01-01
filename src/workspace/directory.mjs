@@ -57,6 +57,7 @@ const tools={
     ['content/storyboards','Storyboards','shots animatic board imported director rough cut sequence'],
     ['content/assembly','Assemble clips','start rough cut pinned footage trims combine reorder sequence timeline montage bloodshot edit video','library'],
     ['content','Content Studio','edit film timeline movie footage clips render export captions bloodshot mix balance sound color light preview'],
+    ['content/takes','Take log','compare A B keeper scene shot performance direction reference playback alternatives review trim version'],
     ['content/references','Shot references','camera lens framing visual reference board'],
     ['content/register','Asset register','asset list track organize files pin variant season wardrobe outfits costume face voice character continuity locations props shot prompt code'],
     ['content/details/titles','Titles and captions','open title ZIP MP4 reopen subtitles captions editable timeline typography text lettering titles bloodshot srt vtt'],
