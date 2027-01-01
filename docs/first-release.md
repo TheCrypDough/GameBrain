@@ -5653,6 +5653,16 @@ The next specialist is asked to propose one change, name the tradeoff, explain h
 
 [Selection, routing and privacy checks](../test/selected-replies.test.mjs)
 
+#### Rehearse selected lines
+
+From **Combine replies**, choose **Next step → Try as a short film** or **Try as a playable scene**. To start with one line, use **Check advice → Try it here** and follow either link under the suggestion. A fresh tab opens with the exact selected words. The URL carries identifiers, positions and fingerprints. It needs your Studio sign-in and rejects changed replies.
+
+- **Film** · Try **One line per shot** or highlight just the sound you want to place in shot 2. Write what should happen in the other shots. Name the film, set its intent and preview the timing.
+- **Play** · Try two lines as the opening and clue. Write two actions and what happens after each. Use **Play choices** and **Skip** to find out whether the player can still make an informed choice.
+- **Team** · Highlight a passage or use all selected lines up to 1,100 characters. Prepare a crew brief, edit it and check who will receive it before starting work. No conversation, private observation or identity label is added to the brief.
+
+Use the link under the lines to open the other format in another tab. It starts from the same selection. Each draft has its own save. Saving a scene creates a proposal. Saving a film creates a storyboard. Neither changes the original replies.
+
 #### Check advice
 
 **Try it here** lets you rehearse a single recommendation from a shared Canvas reply. Pick its line in **Check advice**. Compare it with the current preview, which can differ from the version the team discussed. In a game you can return to play without restarting. In a film, pause on a beat and **Hold this moment**. Compare the second before and after it muted and with the player's sound settings. A separate chat time mark stays put.

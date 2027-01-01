@@ -344,6 +344,7 @@ details.lc-crew { padding-block: 0 4px; }
 .lc-try { scroll-margin-top: 16px; }
 .lc-try h2 { margin: 0; font-size: 1.15rem; }
 .lc-try blockquote { background: var(--bg); margin-block: 12px; }
+.lc-try [data-try-scene] a {display:inline-flex;align-items:center;min-height:44px;font-size:.92rem}
 .lc-try textarea { width: 100%; min-width: 0; font-size: 1rem; }
 .lc-try output { font-variant-numeric: tabular-nums; }
 .lc-try [role="status"]:empty { display: none; }
@@ -498,6 +499,7 @@ details.lc-crew { padding-block: 0 4px; }
 .lc-combine footer :is(label,[data-direction],small) { grid-column: 1/-1; min-width: 0; }
 .lc-combine footer select { width: 100%; min-height: 44px; font-size: 1rem; }
 .lc-combine footer .action { min-height: 44px; font-size: .88rem; }
+.lc-combine [data-rehearse-lines]:not([hidden]) {display:inline-flex;align-items:center;justify-content:center}
 .lc-combine footer small { font-size: .8rem; color: var(--muted); }
 .lc-combine footer [data-count-lines] { line-height: 1.32; }
 [data-picked-lines] p { white-space: pre-wrap; }

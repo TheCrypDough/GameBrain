@@ -357,6 +357,9 @@ function suggestionTrial(timed,playing) {
     <h2 id="lc-try-title" tabindex="-1">Try one suggestion</h2>
     <p>${timed?'Replay a second either side of the held time in the open cut.':playing?'Test the version open above. It may differ from the one discussed.':'Compare the suggestion with the work you have open.'}</p>
     <blockquote><small data-try-author></small><span data-try-line></span></blockquote>
+    <div class="row" data-try-scene>
+      <a ${open} data-try-film>Try as a short film ↗</a><a ${open} data-try-choice>Try as a playable scene ↗</a>
+    </div>
     ${timed?`<div class="row">
       <button type="button" class="quiet" data-hold>Hold this moment</button>
       <output data-held></output>

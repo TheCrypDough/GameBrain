@@ -24,6 +24,7 @@ export function combineReplies(root,{limit,prepare}){
       <p data-direction></p>
       <p data-count-lines aria-live="polite"></p>
       <button type="button" class="action" data-use>Prepare question</button>
+      <a class="action" data-rehearse-lines hidden target="_blank" rel="noopener noreferrer">Rehearse ↗</a>
       <small>Review the wording, names and models on Canvas before sending.</small>
     </footer>`;
   root.append(box);
@@ -38,18 +39,30 @@ export function combineReplies(root,{limit,prepare}){
     use.disabled=!ready;
     const full=picks.length===3;
     for(const item of choices) item.input.disabled=full&&!picks.some(pick=>pick.row===item.row);
-    const [,name,,question]=directions[aim.selectedIndex];
+    const dest=directions[aim.selectedIndex];
+    const stage=at('[data-rehearse-lines]');
+    stage.hidden=Boolean(dest)||!ready;
+    use.hidden=!stage.hidden;
+    at('small').hidden=!dest;
+    if(!stage.hidden){
+      const keys=picks.map(({row,index})=>[row.id,index,row.stamp]);
+      stage.href=root.dataset.project+'/story-lab/'+aim.value+'?lines='+encodeURIComponent(JSON.stringify(keys));
+    }else stage.removeAttribute('href');
+    const [,name,,question]=dest??[null,null,null,'Open just these lines in a fresh tab. Try them yourself or edit a crew brief. No message is sent.'];
     at('[data-direction]').textContent=question;
     status.textContent=length>limit?'Choose shorter lines. '+length+' of '+limit+' characters.':
       picks.length+(picks.length===1?' line':' lines')+' · '+(ready?'Ready to review':'Choose at least two');
-    use.textContent='Draft for '+name;
+    use.textContent=dest?'Draft for '+name:'Rehearse';
     labels.forEach(({node,author},i)=>{node.textContent=blind.checked?'Reply '+(i+1):author;});
   }
   for(const [,,text] of directions)aim.add(new Option(text));
+  aim.add(new Option('Try as a short film','short'));
+  aim.add(new Option('Try as a playable scene','moment'));
   aim.onchange=blind.onchange=update;
   at('[data-close]').onclick=()=>box.close();
   use.onclick=()=>{
     const picks=selected();
+    if(!directions[aim.selectedIndex])return;
     const [role,,,question]=directions[aim.selectedIndex];
     const keys=picks.map(({row,index})=>[row.id,index,row.stamp]);
     const quotes=picks.map(({row,line})=>({author:row.author,line}));

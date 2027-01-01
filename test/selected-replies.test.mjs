@@ -143,6 +143,114 @@ test('changed sources stop a quote at selection, approval and dispatch',async t=
   assert.equal(packets.length,3);
 });
 
+test('Canvas selections stay private and cannot mix questions, projects or scene sources',async t=>{
+  const {p,other,seed,send,missions,packets}=await start(t);
+  const first=await seed(),second=await seed();
+  const selected=lines=>'?lines='+encodeURIComponent(JSON.stringify(lines));
+  for(const desk of ['short','moment']){
+    const open=(keys,owner=p,extra='')=>send('/studio/projects/'+owner+'/story-lab/'+desk+selected(keys)+extra);
+    const one=await open({trial:first[0]});
+    assert.equal(one.status,200);
+    const body=await one.text();
+    assert.match(body,/data-canvas-lines/);
+    assert.doesNotMatch(body,/Unchosen|Private first direction|How do we show the exit/);
+    assert.equal((await open([first[0],second[1]])).status,409);
+    assert.equal((await open([first[0],first[0]])).status,409);
+    assert.equal((await open({trial:first[0]},other)).status,409);
+    assert.equal((await open({trial:[first[0][0],0,'1'.repeat(64)]})).status,409);
+    for(const extra of ['&path=other','&view=game','&lines=','&crew='+randomUUID()])
+      assert.equal((await open(first,p,extra)).status,400);
+  }
+  assert.equal(missions.list(p).length,2);
+  assert.equal(packets.length,6);
+});
+
+test('rehearse selected answers as a film and play both sides of a decision without sending', {skip:!chrome},async t=>{
+  const {chromium}=await import('playwright-core');
+  const {origin,path,seed,accessKey,packets}=await start(t);
+  await seed();
+  const browser=await chromium.launch({executablePath:chrome});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:360,height:780},hasTouch:true,isMobile:true});
+  page.setDefaultTimeout(5200);
+  await page.request.post(origin+'/studio/sign-in',{form:{key:accessKey},headers:{Origin:origin}});
+  const ctx=page.context(),errors=[],posts=[];
+  ctx.on('request',r=>{if(r.method()!=='GET'||new URL(r.url()).origin!==origin)posts.push(r.url());});
+  ctx.on('weberror',event=>errors.push(event.error().message));
+  const next=async link=>{
+    const [tab]=await Promise.all([ctx.waitForEvent('page'),link.tap()]);
+    tab.setDefaultTimeout(5200);
+    await tab.locator('[data-canvas-lines]').waitFor();
+    assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.equal(await tab.evaluate(()=>window.opener),null);
+    assert.doesNotMatch(decodeURIComponent(tab.url()),/Unchosen|arch|pause|Private first/);
+    return tab;
+  };
+  await page.goto(origin+path);
+  await page.locator('[data-combine]').last().tap();
+  const box=page.getByRole('dialog',{name:'Combine replies'});
+  for(const group of await box.locator('fieldset').all())await group.getByRole('checkbox').first().check();
+  await box.locator('select').selectOption({label:'Try as a short film'});
+  const text=await box.locator('fieldset label:has(:checked)').allTextContents();
+  assert.equal(text.length,3);
+  const film=await next(box.locator('[data-rehearse-lines]'));
+  const source=film.locator('[data-canvas-lines]');
+  assert.equal(await source.locator('textarea').inputValue(),text.join('\n\n'));
+  await source.locator('[data-pair]').tap();
+  for(const [i,line] of text.entries())assert.equal(await film.locator('[name=picture'+(i+1)+']').inputValue(),line);
+  await source.locator('[data-lines-brief]').tap();
+  assert.equal(await film.locator('[data-crew-script]').inputValue(),text.join('\n\n'));
+  await film.locator('[data-short-form] [name=title]').fill('The Arch');
+  await film.locator('[data-short-form] [name=intent]').fill('A little uneasy.');
+  await film.locator('[data-reel-open]').tap();
+  await film.locator('dialog[open] [data-cut="2"]').tap();
+  assert.equal(await film.locator('dialog[open] [data-shot-line]').textContent(),text[2]);
+  await film.keyboard.press('Escape');
+  await page.bringToFront();
+  await box.locator('fieldset').last().getByRole('checkbox').first().uncheck();
+  await box.locator('select').selectOption({label:'Try as a playable scene'});
+  const scene=await next(box.locator('[data-rehearse-lines]'));
+  const card=scene.locator('[data-canvas-lines]');
+  await card.locator('[data-pair]').tap();
+  assert.equal(await scene.locator('[name=opening]').inputValue(),text[0]);
+  assert.equal(await scene.locator('[name=clue]').inputValue(),text[1]);
+  scene.once('dialog',d=>d.dismiss());
+  await card.locator('[data-place]').tap();
+  assert.equal(await scene.locator('[name=opening]').inputValue(),text[0]);
+  await card.locator('[data-lines-brief]').tap();
+  assert.equal(await scene.locator('[data-crew-brief]').inputValue(),text.slice(0,2).join('\n\n'));
+  const own={left:'Run',leftLater:'The arch goes dark.',right:'Wait',rightLater:'A second runner emerges.'};
+  for(const [key,value] of Object.entries(own))await scene.locator('[data-lines] [name='+key+']').fill(value);
+  for(const side of ['left','right']){
+    await scene.locator('[data-lines] [data-try=play]').tap();
+    const screen=scene.locator('[data-viewer=cards]');
+    await screen.locator('[data-skip]').tap();
+    await screen.locator('[data-choice='+side+']').tap();
+    await screen.locator('[data-next-beat]').tap();
+    assert.equal(await screen.locator('[data-line]').textContent(),own[side+'Later']);
+    await scene.locator('[data-screen] [data-close]').tap();
+  }
+  await page.bringToFront();
+  await box.locator('[data-close]').tap();
+  await page.locator('#lc-text').fill('Do not copy this question.');
+  await page.locator('[data-check-advice]').first().tap();
+  await page.locator('.lc-advice').getByLabel('Recommendation').selectOption('2');
+  await page.getByText('Try it here',{exact:true}).tap();
+  const trial=page.locator('.lc-try');
+  await trial.locator('[name=observed]').fill('A private viewing note.');
+  const single=await next(trial.locator('[data-try-film]'));
+  const selected=single.locator('[data-canvas-lines]');
+  assert.equal(await selected.locator('textarea').inputValue(),'Unchosen camera note.');
+  await selected.locator('select').selectOption('notes2');
+  await selected.locator('[data-place]').tap();
+  assert.equal(await single.locator('[name=notes2]').inputValue(),'Unchosen camera note.');
+  assert.equal(await page.locator('#lc-text').inputValue(),'Do not copy this question.');
+  assert.equal(await trial.locator('[name=observed]').inputValue(),'A private viewing note.');
+  assert.deepEqual(posts,[]);
+  assert.equal(packets.length,3);
+  assert.deepEqual(errors,[]);
+});
+
 test('try one line privately and pass only that suggestion and edited observations to the chosen reader',{skip:!chrome},async t=>{
   const {chromium}=await import('playwright-core');
   const {seed,origin,accessKey,path,missions,packets,p,ask,run}=await start(t);

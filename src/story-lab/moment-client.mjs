@@ -1,3 +1,4 @@
+import {bindCanvasLines} from './canvas-lines-client.mjs';
 import {frameTime} from '../frame-notes/notes.mjs';
 import {mountDesk} from './moment-desk.mjs';
 import {openingDesk} from './first-client.mjs';
@@ -169,4 +170,8 @@ function editReading(form,el,outcomes,sync){
 }
 
 mountDesk(()=>import('../rooms/story-stage.mjs').then(module=>module.stageWalk),
-  (...args)=>scenePanel(...args,editReading),openingDesk);
+  (...args)=>{
+    const crew=scenePanel(...args,editReading);
+    bindCanvasLines(args[0],crew);
+    return crew;
+  },openingDesk);
