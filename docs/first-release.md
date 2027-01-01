@@ -5853,7 +5853,9 @@ Ask two or more specialists an ordinary Canvas question or choose a lead to dire
 
 For example, if Technical Art assigns a coat turn to Fashion, Cloth and Animation, Fashion’s reply survives an interruption at Cloth. The next round asks Cloth about that exact design before handing its answer to Animation. Even if Animation stops too, only Animation needs another turn. Open the linked assignments to see the original direction and input to each step.
 
-For a changed scope, new question, failed comparison alone, field-by-field production workflow or protected review, use the original workflow. A fresh question or **Plan from reply** lets you make a new decision.
+If all specialists finished but the Main Studio Agent’s comparison stopped, choose **Draft one comparison** or **Compare saved answers** in Scoped YOLO. Check the model before proceeding. This sends the original question and completed answers to the comparison lead only. Each attempt has its own receipt.
+
+For a changed scope, new question, field-by-field production workflow or protected review, use the original workflow. A fresh question or **Plan from reply** lets you make a new decision.
 
 #### Rehearse a brief on Live Canvas
 

@@ -1747,6 +1747,76 @@ test('Studio respects a named Producer when the Studio also has a local default'
   assert.ok(!later.some(a=>a.agentId===producer.id || a.roleId===producer.guideRoleId));
 });
 
+test('compare the same finished replies after two lead failures without asking the crew again',async t=>{
+  const {base,one,origin,cookie,store,scopeId,save,send,tick,choose,state,missions,questions}=await studio(t);
+  const note=store.postBrief(one,{id:randomUUID(),brief:'Two people guard a letter.'});
+  const path=base+'/conversation/question/brief/'+note;
+  await choose(base+'/team/editor','codex');
+  await choose(base+'/team/screenwriter','claude');
+  const planner=base+'/team/main-studio-agent';
+  await choose(planner,'antigravity');
+  const fields=modelFields(await (await send(path)).text());
+  const url=await save(path,{scopeId,requestId:randomUUID(),teamPlan:'yes',question:'How do we end the argument?',
+    'role-editor':'yes','role-screenwriter':'yes',...fields});
+  const id=path=>path.split('/').at(-1),details=path=>missions.details(one,id(path));
+  const view=path=>missions.catchUp.view(one,id(path));
+  state.reply='Hold the closeup on the envelope.';
+  await tick();
+  state.reply='End on the unanswered question.';
+  await tick();
+  assert.equal(view(url),undefined);
+  state.reply='Missing comparison';
+  await tick();
+  const old=view(url);
+  assert.equal(old.answered,2);
+  assert.deepEqual(old.choices.map(c=>c.name),['Main Studio Agent']);
+  assert.match(await (await send(url)).text(),/Compare saved answers/);
+  await choose(planner,'claude');
+  assert.equal((await send(url+'/catch-up',{key:old.key})).status,409);
+  const form={key:view(url).key};
+  const retry=await save(url+'/catch-up',form);
+  assert.equal(await save(url+'/catch-up',form),retry);
+  assert.equal(details(retry).tasks.length,1);
+  assert.equal(details(retry).state,'ready');
+  assert.equal((await send(retry)).status,200);
+  assert.equal(questions.length,3);
+  await tick();
+  assert.equal(view(retry).plannerState,'failed');
+  let third;
+  if(process.env.GAMEBRAIN_TEST_CHROMIUM){
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const ui=await browser.newPage({viewport:{width:320,height:780},hasTouch:true});
+    ui.setDefaultTimeout(8000);
+    await ui.context().addCookies([{name:cookie.split('=')[0],value:cookie.split('=')[1],url:origin}]);
+    await ui.goto(origin+retry+'#catch-up');
+    const panel=ui.locator('#catch-up');
+    assert.equal(await panel.getByRole('heading',{name:'Retry the comparison'}).count(),1);
+    assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await Promise.all([ui.waitForURL(u=>u.pathname!==retry),panel.getByRole('button',{name:/Compare saved answers/}).tap()]);
+    third=new URL(ui.url()).pathname;
+  }else third=await save(retry+'/catch-up',{key:view(retry).key});
+  assert.equal(missions.catchUp.view(one,id(retry)).next,id(third));
+  const input=JSON.parse(details(third).tasks[0].input);
+  const tasks=[{assignment:input.leadReview.assignments[0].number,action:'plan',instructions:'Plan an ending.'}];
+  state.reply=json({recommendation:1,rationale:'A silent closeup leaves room for doubt.',options:[
+    {title:'Letter',goal:'Hold on the envelope.',tradeoff:'No reaction.',tasks},
+    {title:'Guard',goal:'Watch the guard.',tradeoff:'The letter is out of frame.',tasks}
+  ]});
+  await tick();
+  const result=details(third);
+  assert.equal(result.complete,true,result.tasks[0].last_error??result.tasks[0].answer);
+  assert.equal(view(third).key,undefined);
+  assert.equal(view(third).plannerState,'completed');
+  assert.equal((await send(third)).status,200);
+  assert.equal((await send(base+'/canvas')).status,200);
+  const draft=await save(third+'/tasks/'+result.tasks[0].id+'/proposal',{option:'0'});
+  assert.deepEqual(details(draft).canvasReplyPlan.team.replies.map(r=>r.postId),details(url).tasks.slice(0,2).map(t=>t.id));
+  assert.deepEqual(questions.map(q=>q.kind),['codex','claude','antigravity','claude','claude']);
+  assert.ok(questions.slice(2).every(q=>q.packet.includes('closeup on the envelope')&&q.packet.includes('unanswered question')));
+});
+
 test('a clipped subscription comparison offers no choices and uses no extra request',async t=>{
   const {base,one,store,scopeId,save,send,tick,choose,state,missions,questions}=await studio(t);
   const note=store.postBrief(one,{id:randomUUID(),brief:'Two passengers argue about the missing ticket.'});
