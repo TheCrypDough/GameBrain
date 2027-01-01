@@ -612,6 +612,16 @@ Give the returning player a different question or result. Leave other lines empt
 
 Ask the story team to work on the consequence if you like. Check the brief first. The event is described as an action and omits the speaker, recordings and dialogue. Only add a detail to your direction note if you want to share it. A change here affects the later question and written results. The original shots, performances and audio stay as recorded.
 
+### Try a choice on Film stage
+
+Pause on a decision in **Film stage** and choose **Try a choice**. You can do this before the scene has a name, a saved version or a movie file. Play the opening or **Take control** immediately. Walk to a mark with the arrows or WASD, or tap a choice. Confirm, watch the reaction, then try the other path.
+
+Under **Direct the choice**, set the question, character, action labels, movement, consequences and the shot to cut to on each side. **After frame** uses the same counting as the stage, starting at 1. At the beginning Studio suggests the end of shot one. **Use playhead** includes the frame you paused on. Pick **End here** for a reaction with no following shot.
+
+**Back to edit** restores the monitor and keeps edits to the choice in this tab. Recheck frame and shot numbers after changing the film. **Save scene and rehearsal** keeps a new private film and its playable rehearsal together. On an unchanged saved scene, **Save rehearsal** keeps only another rehearsal. A team review can preview a choice while keeping its existing save and comparison process. Reopen the saved scene to keep a choice there. For longer ranges, a conversation, a team assignment or an export, continue in **Make it playable**.
+
+[Rehearsal and recovery checks](../test/stage-choice.test.mjs)
+
 ### Save an unfinished playable scene
 
 On a saved Film stage performance, open **Make it playable** and choose **Save rehearsal**. Leave a line empty, try the same label for two actions or keep a question for a future team. Each private save remembers this stage, the current choices and conversation, your note, the selected crew, matching credits and usable recording pins. A conversation switched off stays off. A save sends no request to a model, starts no recording and creates no release.

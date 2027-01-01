@@ -400,6 +400,7 @@
     ['Plan the reaction', 'Play the scene and pause before the reaction. Choose Cut here, then follow the actor who reacts. Both performances keep their timing.', '[data-fs-split]'],
     ['Direct the light', 'Try a set or choose a pinned background. Turn a panorama with the lens, or reframe a still. Match the shadow under the feet to the direction of the light.', '[data-fs-tab="set"]'],
     ['Compare two finishes', 'Open Look and try Anime. Compare colors keeps the same pose on each side. On twos, the actors hold each pose for two frames while the camera keeps moving.', '[data-fs-tab="look"]'],
+    ['Try a choice', 'Pause before the decision. Use Try a choice to pick the actor and handover frame, then direct both paths. Compare watching the opening with taking control right away. Back to edit returns to the same frame.', '[data-fs-choice]'],
     ['Keep an editable cut', 'Save the scene and render its MP4. Start rough cut gives each camera shot its own clip for editing, sound and captions.', '[data-fs-save]']
   ]);
   if (find('[data-film-stage]')) add('Record dialogue and time the mouth', [

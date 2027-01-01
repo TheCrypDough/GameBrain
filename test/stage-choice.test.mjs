@@ -1,0 +1,118 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {stageHost,chrome} from './fixtures/stage-host.mjs';
+import {coverage} from '../src/figure/stage.mjs';
+import {firstPlay} from '../src/figure/inside-rules.mjs';
+
+test('keep a first choice, its exact cut and cast together and roll all three back on conflict',async t=>{
+  const {s,p,other,base,send}=await stageHost(t);
+  const plan=coverage(true),stage=s.filmStage;
+  const settings={...firstPlay(plan),slot:'b'};
+  const body={id:randomUUID(),plan,partner:'stand-in',choice:{id:randomUUID(),settings}};
+  const save=value=>send(base+'/film-stage',value);
+  const count=()=>[s.actors.page(p).rows.length,stage.history(p,null).rows.length,stage.rehearsals.list(p).length];
+  for(const edit of [{at:-1},{right:settings.left},{slot:'c'},{talk:null},{...settings,left:{...settings.left,first:3}}]){
+    const res=await save({...body,choice:{...body.choice,settings:{...settings,...edit}}});
+    assert.equal(res.status,400,await res.text());
+    assert.deepEqual(count(),[0,0,0]);
+  }
+  const response=await save(body);
+  assert.equal(response.status,201);
+  const result=await response.json();
+  assert.deepEqual(await (await save(body)).json(),result);
+  assert.equal(result.rehearsal,body.choice.id);
+  assert.deepEqual(stage.rehearsals.open(p,result.id,result.rehearsal).settings,settings);
+  assert.deepEqual(stage.open(p,result.take,result.id).plan,plan);
+  assert.throws(()=>stage.rehearsals.open(other,result.id,result.rehearsal));
+  assert.equal((await save({...body,id:randomUUID(),preview:{a:{motion:'run',body:'compact',face:'listen',suit:'orbit'}}})).status,409);
+  assert.deepEqual(count(),[2,1,1]);
+  assert.equal(s.missions.list(p,5).length,0);
+});
+
+test('a first-time director plays, skips and revises the two paths without saving until requested',
+  {skip:!chrome,timeout:100000},async t=>{
+  const {s,launch,base,cookie}=await stageHost(t);
+  const origin=new URL(base).origin;
+  const p=s.exploreIdea({requestId:randomUUID(),brief:'A game and an anime film with a playable opening on a roof.'});
+  const project=origin+'/studio/projects/'+p;
+  const app=await launch();
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:origin}]);
+  page.setDefaultTimeout(14000);
+  const errors=[],posts=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  page.on('request',req=>{
+    if(!req.url().startsWith(origin+'/'))errors.push('unexpected external request');
+    if(req.method()!=='GET')posts.push(req.url());
+  });
+  await page.goto(project+'/idea');
+  await page.locator('[data-idea-editor]').tap();
+  const launchChoice=page.locator('[data-fs-choice]');
+  const dialog=page.locator('dialog.fs-choice');
+  const at=key=>dialog.locator('[data-ip-'+key+']');
+  const field=name=>dialog.locator('[name="'+name+'"]');
+  const mode=phase=>page.locator('dialog.fs-choice[data-ip-mode="'+phase+'"]').waitFor();
+  await page.locator('[data-fs-next]').tap();
+  const frame=await page.locator('[data-fs-clock]').innerText();
+  await launchChoice.tap();
+  await mode('ready');
+  await dialog.locator('summary').tap();
+  assert.equal(await field('frame').inputValue(),'2');
+  await field('frame').fill('8');
+  await field('question').fill('Which signal reaches the city?');
+  await field('left-label').fill('Raise the flag');
+  await field('right-label').fill('Raise the flag');
+  const save=dialog.locator('[data-save-choice]');
+  assert.ok(await save.isDisabled());
+  await field('right-label').fill('Close the gate');
+  await field('left-reply').fill('The bridge lights up.');
+  await field('right-reply').fill('The street falls silent.');
+  await dialog.locator('[data-return]').tap();
+  assert.equal(await page.locator('[data-fs-clock]').innerText(),frame);
+  assert.equal(await page.locator('[data-fs-view]').count(),1);
+  await launchChoice.tap();
+  await mode('ready');
+  assert.equal(await field('frame').inputValue(),'8');
+  assert.equal(await field('right-label').inputValue(),'Close the gate');
+  for(const side of ['left','right']){
+    const left=side==='left';
+    await at(left?'play':'skip').tap();
+    await mode('move');
+    assert.equal(await at('clock').innerText(),'Shot 1 · 0s 07f');
+    assert.equal(await at('question').innerText(),'Which signal reaches the city?');
+    assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth));
+    await at(side).tap();
+    await page.waitForFunction(()=>!document.querySelector('[data-ip-choose]').disabled);
+    await at('choose').tap();
+    await mode('done');
+    assert.equal(await at('outcome').innerText(),left?'The bridge lights up.':'The street falls silent.');
+    if(left)await at('restart').tap();
+  }
+  assert.deepEqual(posts,[]);
+  assert.equal(s.filmStage.history(p,null).rows.length,0);
+  await save.tap();
+  await page.locator('[data-ip-editor][data-ip-mode=ready]').waitFor();
+  const [{id,take}]=s.filmStage.history(p,null).rows;
+  const cut=project+'/actors/'+take+'/stage/'+id;
+  assert.equal(posts.length,1);
+  const [first]=s.filmStage.rehearsals.list(p,id);
+  const source=s.filmStage.rehearsals.open(p,id,first.id).settings;
+  assert.equal(source.at,7);
+  assert.equal(source.right.reply,'The street falls silent.');
+  assert.equal(await page.locator('[data-edit=question]').inputValue(),source.question);
+  await page.setViewportSize({width:1280,height:900});
+  await page.goto(cut);
+  await launchChoice.click();
+  await mode('ready');
+  await field('question').fill('Where is the exit?');
+  await save.click();
+  await page.locator('[data-ip-editor][data-ip-mode=ready]').waitFor();
+  assert.equal(await page.locator('[data-edit=question]').inputValue(),'Where is the exit?');
+  assert.equal(posts.at(-1),cut+'/inside?rehearsal=save');
+  assert.equal(s.filmStage.history(p,null).rows.length,1);
+  assert.equal(s.filmStage.rehearsals.list(p,id).length,2);
+  assert.deepEqual(s.filmStage.rehearsals.open(p,id,first.id).settings,source);
+  assert.deepEqual(errors,[]);
+});

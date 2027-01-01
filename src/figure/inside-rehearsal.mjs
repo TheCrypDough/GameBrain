@@ -1,3 +1,4 @@
+import {lineupWriter} from '../workspace/lineup-transaction.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {revisionId} from './branch-rules.mjs';
 
@@ -40,9 +41,9 @@ export function rehearsals(db,write){
       ${join} WHERE t.project_id=? AND (? IS NULL OR d.scene=?)
       ORDER BY d.rowid DESC LIMIT ?`).all(p,scene??null,scene??null,scene?-1:6);
   }
-  function keep(p,scene,id,parent,rehearse){
+  function keep(p,scene,id,parent,rehearse,token){
     if(!revisionId(id)||parent!==null&&!revisionId(parent))missing();
-    return write(()=>{
+    return lineupWriter(db,write,token)(()=>{
       check(p,scene);
       if(parent!==null&&!row.get(scene,parent))missing();
       const content=JSON.stringify(rehearse());

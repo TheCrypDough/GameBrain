@@ -1,4 +1,5 @@
 import {attention,focusWindow,focusMode,directFocus,needsPair,rack,focusReadout} from './stage-focus.mjs';
+import {trialRoom} from './stage-choice.mjs';
 import {checkCut} from './stage-cut-check.mjs';
 import {finishDesk} from './stage-finish-client.mjs';
 import {rehearseLine} from './stage-rehearsal-client.mjs';
@@ -260,6 +261,7 @@ function availability(){
   const split=full||local<3||s.frames-local<3;
   el('cut-check').hidden=plan.shots.length<2;
   button('cut-check',!draw||incomplete()||!!cameras.display());
+  button('choice',!draw||incomplete()||!!cameras.display());
   button('split',split);button('reverse',!partner||split);
   button('add',full||remaining<3);button('copy',full||remaining<s.frames);
   button('remove',plan.shots.length===1);
@@ -1002,17 +1004,55 @@ if(id){
   };
 }
 
+function sceneRequest(){
+  const production=root.querySelector('[data-keep-piece]:checked')?.value;
+  const destination=lead.id&&lead.id!==setup.lead.id?base+'/actors/'+lead.id+'/stage':url;
+  const body={...settings(),production,...(board&&{board:board.key})};
+  return {destination,body};
+}
+
+let choiceRequest;
+const trial=trialRoom({
+  button:el('choice'),template:el('trial'),canvas,fail,
+  prepare(){
+    if(!draw||busy||incomplete()||cameras.display())return;
+    stop();video.pause();availability();
+    const issue=reading.pending()||lines.pending()||el('note')?.value.trim()?'Finish the pending recording, reading or crew note before saving.':
+      setup.guest||setup.review||setup.rehearsal||comparison?'This is a team review. Save the scene from Film stage first.':'';
+    return {plan,frame,figures:partner?[lead.data,partner.data]:[lead.data],draw,sound:lines.mix(),
+      unchanged:!!id&&!dirty,signature:signature(),issue};
+  },
+  restore:()=>paint(true),
+  async save(play,view){
+    if(busy||!draw||incomplete()||view.signature!==signature()||lines.pending()||reading.pending()||cameras.display())
+      throw Error('Check the current film and reopen your choice.');
+    const {destination,body}=sceneRequest();
+    const key=JSON.stringify([destination,body,play,view.unchanged]);
+    if(choiceRequest?.key!==key)choiceRequest={key,scene:crypto.randomUUID(),draft:crypto.randomUUID()};
+    const {scene,draft}=choiceRequest;
+    const choice={id:draft,settings:play};
+    if(view.unchanged){
+      const path=destination+'/'+id+'/inside';
+      const record=await request(path+'?rehearsal=save',{data:JSON.stringify({...choice,parent:null,note:'',department:'film'})});
+      leaving=true;
+      location.assign(path+'?rehearsal='+record.id);
+    }else{
+      const record=await request(destination,{data:JSON.stringify({id:scene,...body,choice})});
+      leaving=true;
+      location.assign(base+'/actors/'+(record.take??lead.id)+'/stage/'+record.id+'/inside?rehearsal='+record.rehearsal);
+    }
+  }
+});
+
 el('save').onclick=()=>saveScene();
 async function saveScene(intent){
-  if(busy)return;
+  if(busy||trial.pending()&&!window.confirm('Save only the film and leave this unsaved choice behind? Cancel and use Resume choice to keep both.'))return;
   stop();video.pause();
   busy='Saving scene…';root.inert=true;error.textContent='';availability();
   try{
-    const production=root.querySelector('[data-keep-piece]:checked')?.value;
-    const destination=lead.id&&lead.id!==setup.lead.id?base+'/actors/'+lead.id+'/stage':url;
-    const body={...settings(),production},key=JSON.stringify([destination,body]);
+    const {destination,body}=sceneRequest(),key=JSON.stringify([destination,body]);
     if(key!==pending?.key)pending={key,id:crypto.randomUUID()};
-    const saved=await request(destination,{data:JSON.stringify({id:pending.id,...body,...(board&&{board:board.key})})});
+    const saved=await request(destination,{data:JSON.stringify({id:pending.id,...body})});
     const target=setup.guest?'/inside?conversation='+setup.guest:setup.review;
     leaving=true;location.assign(intent?finishLink(saved.take??lead.id,saved.id,intent):base+'/actors/'+(saved.take??lead.id)+'/stage/'+saved.id+target);
   }catch(err){fail(err.message);busy='';root.inert=false;availability();}
@@ -1066,7 +1106,7 @@ async function finish(action){
 }
 for(const [k,v] of [['render','print'],['cut','cut'],['pin','pin']])el(k).onclick=()=>finish(v);
 window.addEventListener('beforeunload',event=>{
-  if(reading.pending()||!leaving&&(dirty||busy||cameras.display()||lines.pending()||el('note')?.value.trim())){event.preventDefault();event.returnValue=true;}
+  if(reading.pending()||!leaving&&(dirty||busy||trial.pending()||cameras.display()||lines.pending()||el('note')?.value.trim())){event.preventDefault();event.returnValue=true;}
 });
 window.addEventListener('pageshow',event=>{if(event.persisted&&(busy||leaving))location.reload();});
 window.addEventListener('pagehide',event=>{stop();if(!event.persisted){lines.close();draw?.close();}});

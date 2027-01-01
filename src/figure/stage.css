@@ -1,3 +1,41 @@
+.film-stage .ac-under [data-fs-choice] {min-height:38px; margin-left:auto; padding:5px 10px; color:#a5f5db; font:600 .91rem/1.3 system-ui,sans-serif}
+.fs-choice.ip {width:min(1240px,96vw);max-width:none;max-height:95dvh;padding:14px;margin:auto;background:#101615;
+  border:1px solid var(--edge);border-radius:12px;overscroll-behavior:contain;scrollbar-color:#55776d transparent}
+.fs-choice::backdrop {background:rgba(3,8,8,.88)}
+.fs-choice header,.fs-choice .ip-files {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.fs-choice header {margin-bottom:12px}
+.fs-choice-room {display:grid;grid-template-columns:minmax(0,1.45fr) minmax(360px,1fr);gap:16px;align-items:start}
+.fs-choice-play,.fs-choice form,.fs-choice details,.fs-choice fieldset {min-width:0}
+.fs-choice details {border:0;background:none;padding:0}
+.fs-choice summary {padding-block:9px;font-weight:650;color:var(--sea);cursor:pointer}
+.fs-choice form label {display:grid;min-width:0;gap:4px;font-size:.9rem;color:var(--dim);margin-bottom:10px}
+.fs-choice .ip-actions button {text-wrap:balance}
+.fs-choice form textarea {field-sizing:content;min-height:4rem;resize:vertical}
+.fs-choice form :is(select,input,textarea) {width:100%;color:var(--chalk);font-size:1rem;padding-inline:8px}
+.fs-choice .fs-switch {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fs-choice fieldset {margin:12px 0 4px;border:1px solid var(--edge);border-radius:8px;padding:8px 9px 2px}
+.fs-choice legend {color:var(--sea);font-weight:600}
+.fs-choice [data-alert]:not(:empty) {color:#ffcb96;margin-block:10px}
+.fs-choice .fs-when {font-size:.91rem;color:var(--dim);margin-block:10px;line-height:1.4}
+.fs-choice .ip-files button {flex-grow:1;font-size:.93rem;padding-inline:9px}
+.fs-choice [inert] {opacity:.6}
+@media(min-width:761px) and (min-height:730px) {
+  .fs-choice-play {position:sticky;top:0}
+  .fs-choice .ip-screen canvas {max-height:45dvh}
+}
+@media(max-width:760px){
+  .fs-choice.ip {padding:10px}
+  .fs-choice-room {grid-template-columns:minmax(0,1fr);gap:0}
+  .fs-choice .ip-screen canvas {max-height:36dvh}
+  .fs-choice .ip-front {padding-bottom:9px}
+  .fs-choice header {margin-bottom:8px}
+  .fs-choice .ip-files {gap:6px}
+  .fs-choice .fs-switch:has(fieldset) {grid-template-columns:minmax(0,1fr);gap:0}
+  .fs-choice .ip-bar {gap:5px;margin-top:8px}
+  .fs-choice .ip-bar button {font-size:.92rem}
+  .fs-choice .ip-turn {margin-top:8px;padding-top:8px}
+}
+
 .ac.film-stage .fs-mic { color:inherit; width:min(94vw,620px); max-width:none; margin:auto; max-height:94dvh; background:#141b19; border:1px solid #445852; padding:0; border-radius:12px }
 .ac.film-stage .fs-table { width:min(93vw,670px); overflow-wrap:anywhere }
 .ac.film-stage .fs-table :is(button,p,label,select,textarea) { font-size:.95rem; line-height:1.4 }
