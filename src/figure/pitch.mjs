@@ -5,6 +5,7 @@ import {isLens} from './stage-optics.mjs';
 import {coverage,readStage,sets,lights,shot} from './stage.mjs';
 import {stageStyles,stageProfile} from './stage-style.mjs';
 import {moves} from './recipe.mjs';
+import {setCues,stageDirection} from './set-direction.mjs';
 
 const finishes=[
   [/\b(?:anime|manga)\b/iu,'anime'],
@@ -86,14 +87,16 @@ export function stageSuggestions(line){
   return choices;
 }
 
-export function stageSetup(brief){
+export function stageSetup(brief,context){
   const text=positivePitch(brief);
   const pair=!/\b(?:solo|single actor|alone|monologue)\b/iu.test(text)&&
     /\b(?:(?:two|2) (?:people|actors?|performers?|characters?|figures?|friends?|siblings?|brothers?|sisters?|rivals?|strangers?)|couple|duo|pair|dialogue|duet|conversation|two[- ]shot|each other|face[- ]off|duel)\b/iu.test(text);
   const plan=coverage(pair);
   if(/\b(?:portrait|vertical|9:16)\b/iu.test(text))plan.format='tall';
   const dark=isNight(text);
-  plan.set=setting(text)??(dark?'nightroof':'terrace');
+  const room=stageDirection(setCues(brief),[],context);
+  if(room.items?.length)plan.dressing=room.items;
+  plan.set=setting(text)??(room.layout?'studio':dark?'nightroof':'terrace');
   const night=dark||/\b(?:night\w*|neon|moon\w*|dusk|blue hour|twilight)\b/iu.test(text);
   const style=match(text,finishes);
   const hold=holdFor(text);
@@ -108,7 +111,9 @@ export function stageSetup(brief){
     ['comic','anime','cartoon','ink'].includes(style)?'graphic':plan.set==='studio'?'atelier':'amber';
   if(/\bback to back\b/iu.test(text))plan.marks='away';
   if(/\b(?:side by side|face forward)\b/iu.test(text))plan.marks='forward';
-  const motion=match(text,action)??'greet';
+  const glance=/\b(?:glanc(?:e[sd]?|ing)|look(?:s|ing)? (?:around|over|towards?|at))\b/iu.test(text);
+  const space=/\bnegative space\b/iu.test(text);
+  const motion=match(text,action)??(glance||space||room.layout?'still':'greet');
   const body=['realism','cinema'].includes(style)?'study':style==='anime'?'line':style==='cartoon'?'compact':'story';
   const garment=match(text,[[/\b(?:cloaks?|capes?|mantles?)\b/iu,'mantle'],[/\b(?:scarves|scarfs?)\b/iu,'scarf'],
     [/\b(?:mariner|pea[- ]?coat|long coat|overcoat|trench[- ]?coat)s?\b/iu,'mariner']]);
@@ -120,6 +125,10 @@ export function stageSetup(brief){
   const moving=['walk','run','jump'].includes(motion);
   if(single)plan.shots=[shot(pair&&!close?'stage':'a',96)];
   else if(two)plan.shots=[plan.shots[0],plan.shots[2]];
+  if(space&&!close&&!match(text,directionCues.size)){
+    plan.shots[0].size='room';
+    plan.shots[0].height='high';
+  }
   if(moving)for(const s of plan.shots){s.size='full';s.lens=40;}
   if(close)Object.assign(plan.shots.at(-1),{view:pair&&!single?'b':'a',size:'close',lens:85,focus:'shallow'});
   const move=match(text,directionCues.move),height=match(text,directionCues.height);
@@ -147,5 +156,6 @@ export function stageSetup(brief){
   plan.b.delay=pair&&count>1?plan.shots[0].frames:0;
   return {plan:readStage(plan,pair),a,b,
     labels:[pair?'Two stand-ins':'Solo stand-in',moves[motion][0],sets[plan.set],lights[plan.light],
+      ...(room.warning?[room.warning]:plan.dressing?[(room.layout?room.notes[0]:'Set dressing')+' · '+plan.dressing.length]:[]),
       ...(style&&plan.set!=='key'?[stageStyles[style]]:[]),...(plan.style?[24/plan.style.step+' poses/s']:[])]};
 }

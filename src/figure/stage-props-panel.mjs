@@ -4,6 +4,14 @@ export function dressingPanel(options){
   return `<details class="fs-dressing" data-fs-dressing>
     <summary>Dress the set <span data-dress-count></span></summary>
     <p>Place a room or build one object at a time. The actors and camera stay where they are.</p>
+    <details class="fs-set-note" data-dress-text>
+      <summary>Describe a set</summary>
+      <p id="fs-set-help">Name an arrangement below to replace the set, or add and remove pieces. Use one instruction per sentence.</p>
+      <label>Set direction<textarea data-dress-note rows="4" maxlength="420" dir="auto"
+        aria-describedby="fs-set-help" placeholder="Dining room. Remove one chair. Add a red lamp on the right."></textarea></label>
+      <p role="status" data-dress-reading></p>
+      <button type="button" data-dress-apply disabled>Apply to set</button>
+    </details>
     <label>Arrangement<select data-dress-layout>${options(layouts)}</select></label>
     <button type="button" data-dress-place>Place arrangement</button>
     <div class="fs-prop-pair">

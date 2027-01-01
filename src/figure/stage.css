@@ -154,6 +154,9 @@
 .film-stage .fs-dressing p {font-size:.91rem;line-height:1.42;margin:6px 0 10px;color:var(--quiet)}
 .film-stage .fs-dressing label {display:block;margin:8px 0;min-width:0}
 .ac.film-stage .fs-dressing :is(select,button) {width:100%;min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.film-stage .fs-set-note {padding:0 12px 6px;border:1px solid var(--line);border-radius:10px;margin-block:10px;min-width:0}
+.film-stage .fs-set-note textarea {box-sizing:border-box;display:block;width:100%;min-width:0;resize:vertical;font:inherit;font-size:1rem;line-height:1.45;margin-top:6px;padding:9px;color:inherit;background:#101615;border:1px solid var(--line);border-radius:6px}
+.film-stage .fs-set-note [data-dress-reading] {color:inherit;overflow-wrap:anywhere}
 .film-stage .fs-dressing [type=range] {height:40px;margin:0}
 .film-stage .fs-prop-pair {display:grid;gap:8px;grid-template-columns:minmax(0,1fr) auto;align-items:end;margin:8px 0}
 .film-stage .fs-prop-pair label {margin:0}

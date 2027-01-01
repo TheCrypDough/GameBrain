@@ -1,4 +1,5 @@
 import {props,prop,layouts,maxDressing,stageLayout,distances} from './stage-dressing.mjs';
+import {setCues,stageDirection} from './set-direction.mjs';
 
 const limit=(key,value)=>Math.min(distances[key][2],Math.max(distances[key][1],Math.round(value)));
 const readout=(key,n)=>n+(key==='scale'?'%':key==='yaw'?'°':' cm');
@@ -47,8 +48,30 @@ export function dressingDesk(panel,change,finish){
   const status=find('status'),add=find('add'),copy=find('copy');
   const axes=Array.from(panel.querySelectorAll('[data-dress-value]'));
   let items=[],index=0,drag,gap=0,listKey;
+  const note=find('note'),apply=find('apply'),reading=find('reading');
+  function preview(){
+    const draft=stageDirection(setCues(note.value),items);
+    apply.disabled=!draft.modified||JSON.stringify(draft.items)===JSON.stringify(items);
+    const result=draft.warning||(draft.notes.length?
+      (draft.layout&&items.length?'Replace the set with ':'')+draft.notes.join(' · ')+
+      (draft.modified?' · '+draft.items.length+' of '+maxDressing:''):
+      'No match. Try “Add two ivory chairs on the left.”');
+    const hint=note.value.trim()?result:'Only the changes listed here will apply. Your note stays on this device.';
+    if(reading.textContent!==hint)reading.textContent=hint;
+    return draft;
+  }
+  note.oninput=preview;
+  apply.onclick=()=>{
+    const draft=preview();
+    if(apply.disabled)return;
+    note.value='';
+    replace(draft.items,draft.items.length-1);
+    note.focus();
+    status.textContent='Updated the set. Undo restores the previous arrangement.';
+  };
   function refresh(plan,pair){
     if(plan){items=plan.dressing??[];gap=pair?plan.gap:0;}
+    preview();
     index=Math.max(0,Math.min(index,items.length-1));
     const full=items.length===maxDressing;
     find('tools').hidden=!items.length;

@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {StudioError} from './studio-fields.mjs';
 import {studioLead} from './lead-review.mjs';
+import {setCues} from './figure/set-direction.mjs';
 
 const desks=[
   ['film-stage','Direct a shot'],['levels','Play a level'],
@@ -49,6 +50,7 @@ export function optionRehearsal(db,project,raw){
   if(![mission,task].every(id=>typeof id==='string'&&/^[0-9a-f-]{36}$/u.test(id))||
     ![0,1].includes(index)||typeof digest!=='string'||!/^[0-9a-f]{64}$/u.test(digest))throw failure();
   const row=db.prepare(`SELECT j.result -> '$.leadProposal.options' AS options,
+    t.input ->> '$.leadReview.brief' AS brief,
     t.input ->> '$.leadReview.reviewFocus.goal' AS aim,t.input ->> '$.leadReview.reviewFocus.guard' AS guard
     FROM mission m JOIN mission_task t ON t.mission_id=m.id JOIN mission_run r ON r.task_id=t.id
     JOIN local_job j ON j.id=r.delivery_id AND j.task_id=t.id AND j.provider='ollama'
@@ -63,7 +65,7 @@ export function optionRehearsal(db,project,raw){
   // Keep both the tradeoff and the creator's constraints out of the cue
   // parser. A risk ("losing the blue sky") isn't a direction to stage it.
   return {keys,lines:[goal,...tasks.map(task=>task.instructions)],
-    option:{index,title,tradeoff,aim:row.aim,guard:row.guard,base:'/studio/projects/'+project,mission,task,
+    option:{index,title,tradeoff,room:setCues(row.brief),aim:row.aim,guard:row.guard,base:'/studio/projects/'+project,mission,task,
       other:query(keyFor(mission,task,1-index,options[1-index]))}};
 }
 
