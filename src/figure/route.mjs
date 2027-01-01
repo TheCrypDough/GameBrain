@@ -111,6 +111,10 @@ export async function serveFigure([,p,id,model,before],tools){
     if(before)return reply(response,store.actors.page(p,Number(before)));
     if(model)return download(response,store.actors.open(p,id),check);
     const view=store.actors.view(p,id,design,workflow,fittedFrom);
+    if(!view.audition){
+      const record=store.looks.current(p);
+      if(record)view.fitLook={primary:record.look.primary,palette:record.look.palette,version:record.version};
+    }
     if(view.saved)view.destinations=store.production.cast.destinations(p,view.crew?.auditionPiece);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'; img-src 'self' blob:");

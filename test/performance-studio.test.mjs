@@ -23,6 +23,9 @@ import {buildActor,sole} from '../src/figure/mesh.mjs';
 import {poseTarget,poseBaseline} from '../src/figure/pose-focus.mjs';
 import {channels,keysAt,poseAt} from '../src/figure/poses.mjs';
 import {action} from '../src/figure/action.mjs';
+import {castFitting,optionsForFit} from '../src/figure/cast-fitting.mjs';
+import {stageStyles} from '../src/figure/stage-style.mjs';
+import {startingLook} from '../src/look/profiles.mjs';
 import {defaultFigure,readFigure,moves,timing,bodies} from '../src/figure/recipe.mjs';
 
 const project=(s,media)=>s.createProject({media,title:'Animation',creator:'Crew',description:'A moment in motion'});
@@ -769,6 +772,84 @@ test('two private frame studies travel from crew links into editable takes witho
     assert.deepEqual(saved.credits,[]);
     assert.equal((await field('directions').innerText()).includes('Waiting for replies'),true);
   }
+  assert.deepEqual(errors,[]);
+});
+
+test('every fitting is a valid independent rig adjustment with the original acting keys and timing',()=>{
+  assert.equal(Object.keys(stageStyles).length,13);
+  for(const motion of Object.keys(moves)){
+    const base={...defaultFigure,poses:glance(),motion,tempo:113,travel:true};
+    for(const key of Object.keys(stageStyles)){
+      const {look}=castFitting(base,key);
+      assert.deepEqual(Object.keys(look).sort(),Object.keys(optionsForFit).sort());
+      const fitted=readFigure(Object.assign({},base,...Object.values(look)));
+      for(const k of ['motion','look','poses','travel','tempo','name'])assert.deepEqual(fitted[k],base[k]);
+      assert.equal(timing(fitted).frames,timing(base).frames);
+      if(['still','greet'].includes(motion))assert.equal(fitted.power,base.power);
+    }
+  }
+  const project=startingLook('custom');
+  assert.deepEqual(Object.keys(castFitting(defaultFigure,'project',project).look),['colors']);
+  assert.equal(castFitting(defaultFigure,'project'),undefined);
+});
+
+test('fit on a phone, compare without changing the take, undo and save only selected choices',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
+  const {s,p,cookie,origin,path}=await host(t);
+  const primary='anime',palette=['#152638','#344753','#c63f66','#dfac9e','#eff4d5'];
+  s.looks.save(p,{action:'adopt',source:null,base:null,
+    look:{...startingLook(primary),name:'Private look name',direction:'Private production detail',palette}});
+  const actor={...defaultFigure,poses:glance(),motion:'still',power:86,tempo:94,name:'Night shift'};
+  const id=s.actors.save(p,payload(actor)).id;
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,
+    chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:766},hasTouch:true,reducedMotion:'reduce'});
+  page.setDefaultTimeout(9500);
+  const [name,value]=cookie.split('='),errors=[];
+  await page.context().addCookies([{name,value,url:origin}]);
+  page.on('pageerror',error=>errors.push(error.message));
+  const el=key=>page.locator('[data-ac-'+key+']');
+  const field=key=>page.locator('[data-actor="'+key+'"]');
+  await page.goto(origin+path+'/'+id);
+  await el('fallback').waitFor({state:'hidden'});
+  assert.doesNotMatch(await page.locator('[data-performance]').getAttribute('data-performance'),/Private look name|Private production detail/);
+  await el('tab=style').tap();
+  assert.equal(await el('direction').inputValue(),'project');
+  await el('compare-fit').tap();
+  await el('part=shape').uncheck();
+  await el('part=light').uncheck();
+  assert.equal(await el('left-label').innerText(),'Fitting');
+  assert.ok(await el('reference').evaluate(canvas=>canvas.toDataURL().length>4000));
+  assert.equal(await field('suit').inputValue(),actor.suit);
+  assert.equal(await el('status').innerText(),'Private take · v1');
+  assert.ok(await el('stage').evaluate(n=>n.getBoundingClientRect().top>=0&&n.getBoundingClientRect().bottom<=innerHeight));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await el('dress').tap();
+  assert.equal(await field('suit').inputValue(),'scarf');
+  assert.equal(await field('fabric').inputValue(),palette[2]);
+  assert.equal(await field('body').inputValue(),actor.body);
+  assert.equal(await el('left').isVisible(),false);
+  await el('undress').tap();
+  assert.equal(await field('fabric').inputValue(),actor.fabric);
+  assert.equal(await el('status').innerText(),'Saved version');
+  await page.setViewportSize({width:375,height:812});
+  await el('direction').selectOption('neon');
+  assert.ok(await el('left').isVisible());
+  await el('tab=poses').tap();
+  assert.equal(await el('left').isVisible(),false);
+  await el('tab=style').tap();
+  await el('direction').selectOption('project');
+  await el('dress').tap();
+  await field('name').fill('Night shift II');
+  assert.equal(await el('undress').isVisible(),false);
+  await el('save').tap();
+  await page.waitForURL(url=>url.pathname.startsWith(path+'/')&&!url.pathname.endsWith(id));
+  const current=s.actors.open(p,page.url().split('/').at(-1));
+  assert.deepEqual(current.data,{...actor,name:'Night shift II',suit:'scarf',weave:'silk',breeze:36,
+    face:'steady',fabric:palette[2],trim:palette[3],pants:palette[0]});
+  assert.deepEqual(s.actors.open(p,id).data,actor);
   assert.deepEqual(errors,[]);
 });
 
