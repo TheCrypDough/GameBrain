@@ -548,6 +548,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.result, '$.leadProposal') AS lead_proposal, json_extract(j.result, '$.councilJudgment') AS council_judgment,
         CASE WHEN j.answer=r.answer AND r.state='completed' AND json_extract(t.input,'$.leadReview.focusedDepartment')
           THEN json_extract(j.result, '$.departmentAdvice') END AS focused_advice,
+        CASE WHEN j.answer=r.answer AND r.state='completed' AND json_extract(t.input,'$.leadReview.intentReview')
+          THEN json_extract(j.result, '$.departmentAdvice.held') END AS held_nominee,
         json_extract(j.result, '$.retestQuestion') AS retest_question, json_extract(j.result, '$.retestPlayback') AS retest_playback,
         json_extract(j.result, '$.impressionEdit') AS impression_edit,
         (SELECT json_group_object(d.option_index, d.mission_id) FROM mission_proposal_draft d WHERE d.source_task_id = t.id) AS proposal_missions,
@@ -6862,7 +6864,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (focus !== undefined && (recipes || debrief)) throw new StudioError('Focus a planning review on a single brief.');
         const reviewFocus = readReviewFocus(focus, roundtable);
         const members = reviewTeam(roundtable, reviewFocus);
-        if(checkModels)assignments=checkModels(members,consultations.routing(projectId));
+        const routing=checkModels?.(members,consultations.routing(projectId));
+        if(routing)assignments=routing.assignments;
         const priorWork = debrief && reviewedDebrief(projectId, debrief, scopeId);
         if (priorWork?.existing) return priorWork.existing;
         if (priorWork) briefId = priorWork.briefId;
@@ -6924,6 +6927,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const readsReports = role.id === studioLead.id || role.roleId === projectLeadId;
           const settings = consultations.taskSettings(projectId, role.roleId ?? role.guideRoleId);
           const focusMethod = reviewFocus && role.nominate && focusedDepartment(role.roleId);
+          const unavailableNominees=routing?.unavailable.get(role.roleId);
           const productionLead = role.id === studioLead.id && recipes;
           const checkedBuild = productionLead && (playtest || startupMarker || androidCheck);
           const instructions = productionLead && matrix
@@ -6938,6 +6942,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             : focusMethod?.instructions ?? role.instructions;
           insertTask(draft, index + 1, { specialist: role.name, agentId: role.id, action: 'plan', instructions },
             { workspace: current.workspace, ...settings, ...(decisions.length && { projectDecisions: decisions }),
+              ...(unavailableNominees && { unavailableNominees }),
               ...(productionLead && { roundtableRecipes: recipes, roundtableRequestId: requestId, roundtablePlaytest: playtest, roundtableRepair,
                 roundtableStartup: startupMarker, roundtableDesktopPreset: desktopPreset, roundtableAndroid: androidCheck, roundtableFilmCut: filmCut }),
               ...(priorWork && { productionDebrief: priorWork.snapshot, ...(index === 0 && { debriefRequest: priorWork.request }) }),

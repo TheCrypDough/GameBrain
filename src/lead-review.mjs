@@ -170,7 +170,7 @@ const list = (items, minItems, maxItems) => ({ type: 'array', minItems, maxItems
 
 // A focused meeting has a separate reply format. Older tasks and production
 // reviews keep their original report and nomination contract.
-export function focusedDepartment(roleId) {
+export function focusedDepartment(roleId, unavailable) {
   const qa = roleId === 'qa-playtest-lead';
   const nominee = { type:'string', enum:['', ...departmentNominees(roleId).map(role => role.id)] };
   const questions = [
@@ -209,9 +209,7 @@ export function focusedDepartment(roleId) {
         const report = qa ? `Ask first · ${advice.ask}\nListen for · ${advice.listenFor}`
           : waiting ? `Can wait · ${advice.proposal}\nPossible check · ${advice.check}`
           : `Try · ${advice.proposal}\nCheck · ${advice.check}`;
-        return { status:'completed',
-          answer:report + (role ? `\n\nNominated for this brief: ${role.name}.` : ''),
-          data:{departmentAdvice:{nominee:role?.id??null,...advice}} };
+        return departmentReply(report,role,unavailable,advice);
       } catch {
         throw new Error('The lead did not return a complete suggestion or audience question. Check the review before retrying.');
       }
@@ -223,14 +221,22 @@ export function departmentAdviceFormat(roleId) {
   return object({ report: text(600), nominee: { type: 'string', enum: ['', ...departmentNominees(roleId).map(role => role.id)] } });
 }
 
-export function departmentAdvice(roleId, answer) {
+function departmentReply(report, role, unavailable, advice={}) {
+  if(role && unavailable?.includes(role.id)){
+    return { status:'completed', answer:report+`\n\nSuggested for later · ${role.name}. Keep this role out of both options.`,
+      data:{departmentAdvice:{...advice,nominee:null,held:role.id}} };
+  }
+  return { status:'completed',
+    answer:report+(role?`\n\nNominated for this brief: ${role.name}.`:''),
+    data:{departmentAdvice:{...advice,nominee:role?.id??null}} };
+}
+
+export function departmentAdvice(roleId, answer, unavailable) {
   try {
     const { report, nominee } = JSON.parse(answer);
     if (nominee !== '' && !departmentNominees(roleId).some(role => role.id === nominee)) throw new Error();
     const nomination = nominee ? findSpecialist(nominee) : null;
-    return { status: 'completed', answer: required(report, 'Department advice', 600) +
-      (nomination ? `\n\nNominated for this brief: ${nomination.name}.` : ''),
-      data: { departmentAdvice: { nominee: nomination?.id ?? null } } };
+    return departmentReply(required(report,'Department advice',600),nomination,unavailable);
   } catch {
     throw new Error('The department lead did not return valid advice and an eligible nomination.');
   }

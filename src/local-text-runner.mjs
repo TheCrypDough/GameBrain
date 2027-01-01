@@ -275,7 +275,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const judging = council && council.seat !== 'improvement';
     const simulation = simulationReview(council);
     const nominees = review?.nominate ? departmentNominees(review.roleId) : [];
-    const focusMethod = review?.focusedDepartment && nominees.length ? focusedDepartment(review.roleId) : null;
+    const focusMethod = review?.focusedDepartment && nominees.length ? focusedDepartment(review.roleId,input.unavailableNominees) : null;
     const assignments = role.coordinates ? review?.assignments : council?.assignments;
     const improvement = !simulation && council?.seat==='improvement' && council.scorePairs
       ? councilChoice(assignments,council.scorePairs) : undefined;
@@ -944,7 +944,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     }
     if (comparison) return comparison.proposal(answer);
     if (focusMethod) return focusMethod.read(answer);
-    if (nominees.length) return departmentAdvice(review.roleId, answer);
+    if (nominees.length) return departmentAdvice(review.roleId, answer, input.unavailableNominees);
     if (assignments) return leadProposal(assignments, answer, role.name, review?.maxTasks, review?.distinctAssignments);
     if (narration) return narrationHandoff(answer);
     if (toolResearch) return toolReviewReport(toolResearch, answer);
@@ -1005,6 +1005,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         ...(modelRef ?? { provider: backend.provider, model: backend.model, digest: await backend.installedDigest() }),
         context: part ? { ...context, goal: part.ask } : context,
         leadReview: request.input?.leadReview, consultation: request.input?.consultation, council: request.input?.council,
+        ...(request.input?.unavailableNominees && {unavailableNominees:request.input.unavailableNominees}),
         ...(request.input?.canvasQuestion && !request.input.reviewOnly && work?.canvasSource &&
           Object.keys(work).every(key=>['roleId','project','brief','gameDesign','canvasSource'].includes(key)) &&
           {sharedAdvice:true}),

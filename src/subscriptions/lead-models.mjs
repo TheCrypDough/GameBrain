@@ -1,5 +1,5 @@
 import { leadReviewTeam, roundtableTeam } from '../lead-review.mjs';
-import { canConsultSpecialists, specialistConsultant } from '../specialist-roster.mjs';
+import { canConsultSpecialists, departmentNominees, specialistConsultant } from '../specialist-roster.mjs';
 import { StudioError } from '../studio-fields.mjs';
 import { clientAssignments } from './routing.mjs';
 import { fingerprint } from './host.mjs';
@@ -55,6 +55,20 @@ export function leadAssignments(assignments, scope, routing) {
     }
   }
   return invited.map((entry,index)=>({...entry,number:index+1}));
+}
+
+// Freeze only the unavailable specialist IDs for each invited head.
+// This stays in Studio. A nomination never shares a client or an account.
+export function unavailableNominees(team, routing, runner) {
+  const unavailable=new Map();
+  for(const lead of team.filter(person=>person.nominate)){
+    const held=departmentNominees(lead.roleId).filter(role=>{
+      const model=routing.selected.get(role.id);
+      return !(runner.roleModelAvailable?.(model)??(model||!runner.needsRoleModel));
+    }).map(role=>role.id);
+    if(held.length)unavailable.set(lead.roleId,held);
+  }
+  return unavailable;
 }
 
 export function projectLeadModels({choices,mode}, full, base, escape) {

@@ -10726,6 +10726,20 @@ function clarificationReport(mission,index) {
   </section>`;
 }
 
+function heldNominations(tasks,base) {
+  const held=tasks.filter(task=>task.held_nominee&&findSpecialist(task.held_nominee));
+  if(!held.length)return '';
+  return `<details class="panel held-nominations" data-held-nominations>
+    <summary>Suggested specialists to set up · ${held.length}</summary>
+    <p>These specialists needed an available model when this review was drafted. Their leads’ suggestions are saved. Choose a model and invite them to a new question when you’re ready.</p>
+    <ul>${held.map(task=>{
+      const role=findSpecialist(task.held_nominee);
+      return `<li><a href="${base}/team/${e(role.id)}">${e(role.name)} ↗</a> · Suggested by <a href="#task-${e(task.id)}">${e(task.specialist)}</a></li>`;
+    }).join('')}</ul>
+    <a class="quiet" href="${base}/canvas">Ask the team on Canvas</a>
+  </details>`;
+}
+
 function audienceReview(tasks) {
   const replies=tasks.filter(task=>task.focused_advice).map(task=>({task,...JSON.parse(task.focused_advice)}));
   const question=replies.find(item=>item.ask);
@@ -10797,6 +10811,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         ${reviewFocus.departments?`<details><summary>Review team · ${mission.tasks.length}</summary>
           <ol>${mission.tasks.map(task=>`<li><a href="#task-${e(task.id)}">${e(task.specialist)}</a></li>`).join('')}</ol></details>`:''}
         <details><summary>Shared context</summary><p>${reviewFocus.history==='earlier'?'Includes up to three earlier briefs.':'Earlier briefs excluded.'} Project context, design, recent decisions and any linked version details and browser checks can still inform this review.</p></details></section>${audienceReview(mission.tasks)}</div>`:''}
+      ${heldNominations(mission.tasks,projectPath(project.id))}
       ${mission.meetingRoom?`<a class="action" data-meeting-room href="${projectPath(project.id)}/workspace/${e(mission.meetingRoom)}?room=${e(mission.id)}">Open Studio conversation →</a>`:''}
       ${mission.draftReview?missionCritique(mission.draftReview,projectPath(project.id),e):''}
       <a href="${path}/responsibility">Crew responsibility</a>

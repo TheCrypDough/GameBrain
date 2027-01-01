@@ -388,6 +388,9 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .mission-focus ul {padding:0; list-style:none}
 .mission-focus li {border-top:1px solid var(--rule); padding:12px 0 2px}
 .mission-focus li a {color:var(--accent)}
+.held-nominations {margin:16px 0;overflow-wrap:anywhere}
+.held-nominations summary {color:var(--accent);padding:10px 0;font-weight:650}
+.held-nominations li {margin:14px 0}
 @media(min-width:820px) { .mission-focus section+section {border-left:1px solid var(--rule); padding-left:24px} }
 .station-control label { margin-bottom: 0; }
 .station-control :is(button, select), .browser-asset-bindings :is(input, select, button) { min-height: 44px; font-size: 1rem; }

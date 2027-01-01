@@ -983,6 +983,62 @@ test('Canvas holds a switched client, keeps a focused draft and sends only to th
   assert.deepEqual(errors,[]);
 });
 
+test('an invited department can keep a suggestion for later without offering an unconfigured specialist to the planner',async t=>{
+  const {one,base,store,missions,scopeId,state,choose,send,save,tick,questions}=await studio(t);
+  const seats=['producer-coordinator','creative-director','game-systems-lead','art-assets-lead','project-lead','main-studio-agent'];
+  for(const [i,role] of seats.entries())await choose(base+'/team/'+role,['codex','claude','antigravity'][i%3]);
+  await choose(base+'/team/gdd-specialist','claude');
+  const briefId=store.postBrief(one,{id:randomUUID(),brief:'How can a player read the tide?'});
+  const {choices}=await (await send(base+'/canvas/lead-models')).json();
+  const fields={briefId,expectedScopeId:scopeId,group:'invited',reviewHeads:'art-assets-lead,game-systems-lead',
+    reviewGoal:'Turn the wheel before the water rises.'};
+  for(const role of seats)fields['model-'+role]=choices.find(r=>r.id===role).key;
+  const review=await save(base+'/missions/lead-review',fields),id=review.split('/').at(-1);
+  assert.equal(questions.length,0);
+  // A model assignment after this point can help a future review only.
+  await choose(base+'/team/concept-artist','codex');
+  const test='Ask where the tide will reach.';
+  const tasks=[{assignment:3,action:'plan',instructions:'Write a rule for the wheel.'}];
+  const replies=['Start with the wheel.','Keep the pier visible.',
+    json({proposal:'Move a marker with the tide.',check:test,nominee:'gdd-specialist'}),
+    json({proposal:'Paint a stripe under the wheel.',check:test,nominee:'concept-artist'}),
+    'Use the marker first.',
+    json({recommendation:1,rationale:'Test the simplest motion first.',options:[
+      {title:'Wheel first',goal:'The player spots the wheel.',tradeoff:'More obvious.',tasks},
+      {title:'Tide first',goal:'Notice the tide.',tradeoff:'More pressure.',tasks}]})];
+  for(const [i,reply] of replies.entries()){
+    state.reply=reply;
+    await tick();
+    const task=missions.details(one,id).tasks[i];
+    assert.equal(task.run_state,'completed',task.last_error);
+  }
+  const meeting=missions.details(one,id);
+  const qa=JSON.parse(meeting.tasks[2].focused_advice);
+  const art=JSON.parse(meeting.tasks[3].focused_advice);
+  assert.equal(qa.nominee,'gdd-specialist');
+  assert.equal(art.nominee,null);
+  assert.equal(art.held,'concept-artist');
+  assert.equal(meeting.tasks[3].held_nominee,'concept-artist');
+  assert.match(meeting.tasks[3].answer,/Suggested for later/);
+  const last=meeting.tasks.at(-1);
+  const proposal=JSON.parse(last.lead_proposal);
+  assert.equal(proposal.options[0].tasks[0].roleId,'gdd-specialist');
+  const plan=questions.at(-1).packet;
+  assert.doesNotMatch(plan,/concept-artist/);
+  assert.match(plan,/Paint a stripe/);
+  for(const {packet} of questions)assert.doesNotMatch(packet,/unavailableNominees|modelOptionId|test@example/);
+  const page=await (await send(review)).text();
+  assert.match(page,/data-held-nominations/);
+  assert.ok(page.includes(base+'/team/concept-artist'));
+  const follow=await save(review+'/tasks/'+last.id+'/proposal',{option:'0'});
+  const next=missions.details(one,follow.split('/').at(-1));
+  assert.equal(next.state,'draft');
+  const input=JSON.parse(next.tasks[0].input);
+  assert.equal(input.specialistWork.roleId,'gdd-specialist');
+  assert.equal(input.specialistModel.provider,'claude');
+  assert.equal(questions.length,6);
+});
+
 test('a producer, creative director and studio lead exchange text across three pinned clients and leave the decision to the creator',async t=>{
   const {base,one,choose,tick,questions,scopeId,missions,store,state,workspace,page,send}=await studio(t);
   const routes=['claude','antigravity','codex'];
