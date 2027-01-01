@@ -1030,6 +1030,9 @@
     ['Find the listener', 'The light diamond is you. Move near the operator, then back to the middle. Each actor only hears you within the distance you set.', '[data-walk]'],
     ['Cut a line short', 'Ask for a green light and press Interrupt before the line finishes. The lamp should stay red. Try again, then ring for departure.', '[data-ask-signal="first"]'],
     ['Change the reading', 'Cast two project characters or save this pair. Choose a different recording for each line. Lose audio tests the written backup.', '[data-cast-fields], [data-cast-crew]']]);
+  if (find('[data-fs-cut-check]')) add('Check a camera cut', [
+    ['Read the movement', 'After you have two shots, choose Check a cut. The left picture ends one shot. The right starts the next. Show marks to follow the performers and a prop.', '[data-fs-cut-check]'],
+    ['Land the reaction', 'Try a frame earlier. The two shots trade one frame while the voices stay in place. Choose Use and play to hear the join, or close to keep your current timing.', '[data-fs-cut-check]']]);
   if (find('[data-opening-check]')) add('Test an opening', [
     ['Look once', 'Try the first two seconds muted. Name what moved or changed and predict the next shot. If you only remember the title, try leading with the action.', '[data-opening-check]'],
     ['Compare the sound', 'Replay with sound if the clip has it. Notice whether the picture still makes sense on its own. Write down the detail you missed before asking the trailer team for two alternatives.', '[data-opening-check]']]);

@@ -1,4 +1,5 @@
 import {attention,focusWindow,focusMode,directFocus,needsPair,rack,focusReadout} from './stage-focus.mjs';
+import {checkCut} from './stage-cut-check.mjs';
 import {finishDesk} from './stage-finish-client.mjs';
 import {rehearseLine} from './stage-rehearsal-client.mjs';
 import {lookWall} from './stage-look-wall.mjs';
@@ -257,6 +258,8 @@ function availability(){
   for(const node of all('performer'))node.disabled=!!busy;
   for(const node of all('jump'))node.disabled=!!busy;
   const split=full||local<3||s.frames-local<3;
+  el('cut-check').hidden=plan.shots.length<2;
+  button('cut-check',!draw||incomplete()||!!cameras.display());
   button('split',split);button('reverse',!partner||split);
   button('add',full||remaining<3);button('copy',full||remaining<s.frames);
   button('remove',plan.shots.length===1);
@@ -625,6 +628,25 @@ play.onclick=()=>{
 time.oninput=()=>seek(time.valueAsNumber-1);
 el('back').onclick=()=>seek(frame-1);
 el('next').onclick=()=>seek(frame+1);
+
+const cutBriefs=new Map();
+el('cut-check').onclick=()=>{
+  const original=plan,renderer=draw;
+  const available=()=>renderer&&renderer===draw&&plan===original&&!busy&&!incomplete()&&!cameras.display();
+  if(!available()||plan.shots.length<2)return;
+  stop();
+  video.pause();
+  availability();
+  checkCut({plan,selected,base,draw,available,briefs:cutBriefs,sources:lines.sources,mouths:lines.mix()?.mouths,
+    restore:()=>paint(),
+    commit(trial,at,play){
+      monitor='cut';
+      compare=false;
+      change(next=>{next.plan=trial;next.frame=at;});
+      paint(true);
+      if(play&&frame===at&&draw)hear(Math.max(0,at-12),Math.min(clock.frames,at+12));
+    }});
+};
 
 function apply(next){
   stop();video.pause();

@@ -56,6 +56,18 @@ export function performer(T,scene,data){
   }};
 }
 
+// Screen-space reference points for the private cut comparison. A mark can
+// fall inside the frame even when another object hides it.
+export function screenMarks(T,camera,actors,piece){
+  camera.updateMatrixWorld();
+  const marks=actors.map((a,i)=>[i?'B':'A',a.face.clone()]);
+  if(piece)marks.push(['P',new T.Vector3(piece.x/100,(piece.y+piece.height/2)/100,piece.z/100)]);
+  return marks.flatMap(([label,point])=>{
+    const {x,y,z}=point.project(camera);
+    return Math.abs(x)<=1&&Math.abs(y)<=1&&Math.abs(z)<=1?[{label,x:(x+1)/2,y:(1-y)/2}]:[];
+  });
+}
+
 export function frameCamera(T,camera,actors,plan,n,w,h){
   const {shot,local}=frameAt(plan,n);
   if(shot.track){

@@ -530,6 +530,15 @@ On that same review, open **Stage both endings in 3D**. **Stage A in 3D** create
 
 Back in the first tab, choose **Check for new performances** and select a movie for each path. They need the same frame shape as the opening and at least three shots. **Review both performances** loads the pair for rehearsal. The player sees the opening just once. The first picture and sound of each ending come from the start of its second shot, including any camera edits. The last shot changes the caption to the approved payoff. Try both choices and Skip before saving the playable cut. **Return to written endings** reopens the same decision without the two stage films. All saved versions remain playable.
 
+### Check a cut in Film stage
+
+Choose **Check a cut** under the monitor in any scene with at least two shots. Pick a boundary. **Out** is the last picture from the first camera, **In** is the next picture from the second. The frame numbers start at one, matching the stage readout.
+
+- **Show marks** projects the actors’ aim points and a prop’s placement into both camera views. These are guides. A body can obscure a point or an animated prop can move away from its mark. Look for hands carrying through, characters crossing sides and a reaction under a continuing voice clip. The marks never enter a render.
+- Try **−1** or **+4**. One shot gives the other frames without moving the actors, voices, following cuts or the end of the scene. Blender paths and focus pulls retain their endpoints. **Reset** returns to the original. Only the selected boundary changes when you use it.
+- **Use and play** commits that timing in the editor and plays up to half a second on either side. **Undo** reverses the change. **Close** leaves the scene alone. Save as a new scene when ready.
+- **Ask the crew about this cut** prepares an editable text brief for the editor, cartoon performance or anime team. If you change the timing after typing, **Use current timing** offers to replace the edited words. Opening a draft sends no pictures, recordings or dialogue. You choose whether to run it.
+
 ### Match a scene you already shot
 
 On a fresh storyboard stage, choose **Reuse a cast and set** to start with a recent scene from this project. The new setup uses the same performers, costumes, imported models, set, marks, lighting and look. The new board supplies its own shots, frame shape and timing. Dialogue and effects start empty. Save when you want to keep this setup.

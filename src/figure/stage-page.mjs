@@ -165,7 +165,8 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
         ${boardStrip(base,reference,!!record,e,match,recent,source)}
         ${playerPass(base,plays,e)}
         <div class="ac-save fs-edit">
-          <button data-fs-split>Cut here</button><button data-fs-add>+ Shot</button>
+          <button data-fs-split>Cut here</button><button type="button" data-fs-cut-check aria-haspopup="dialog" hidden>Check a cut</button>
+          <button data-fs-add>+ Shot</button>
           <button data-fs-cast>Cast a partner</button><button data-fs-copy>Duplicate</button><button data-fs-remove>Remove shot</button>
         </div>
         <div class="fs-export" data-fs-export hidden>
