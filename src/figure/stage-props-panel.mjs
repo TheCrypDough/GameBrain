@@ -1,4 +1,4 @@
-import {props,paints,layouts,distances,gameRoles,responseTriggers} from './stage-dressing.mjs';
+import {props,paints,layouts,distances,gameRoles,responseTriggers,cueLengths} from './stage-dressing.mjs';
 
 export function dressingPanel(options){
   return `<details class="fs-dressing" data-fs-dressing>
@@ -46,6 +46,14 @@ export function dressingPanel(options){
       <div data-dress-action hidden>
         <label>Move a detail<select data-dress-response aria-describedby="fs-cue-note">${options(responseTriggers)}</select></label>
         <p id="fs-cue-note" data-dress-cue></p>
+        <div data-dress-timing hidden>
+          <label>Motion length<select data-dress-duration>${options(cueLengths)}</select></label>
+          <div class="fs-prop-pair">
+            <button type="button" data-dress-here>Start here</button>
+            <button type="button" data-dress-replay>Play cue</button>
+          </div>
+          <p role="status" data-dress-when></p>
+        </div>
       </div>
       <p role="alert" data-dress-blocked hidden></p>
       <p data-dress-instruction>Drag a dot or use the sliders. Each square is one metre. A and B mark the performers’ starting places.</p>

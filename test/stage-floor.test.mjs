@@ -133,7 +133,16 @@ test('a phone director can start two playable actions from scenery, watch or ski
   await get('suggest').tap();
   assert.match(await get('path').innerText(),/Left · Panelled door . Right · Open arch/u);
   assert.equal(await get('role').inputValue(),'left');
+  await at('time').fill('15');
+  await get('response').selectOption('film');
+  await get('duration').selectOption('12');
+  assert.match(await get('when').innerText(),/Frames 15–26/);
+  await at('time').fill('28');await get('here').tap();
+  assert.match(await get('when').innerText(),/Frames 28–39/);
+  await get('replay').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-fs-time]').value==='39');
   await get('response').selectOption('detail');
+  assert.ok(await get('timing').isHidden());
   assert.match(await get('cue').innerText(),/handle dips twice/);
   await get('copy').tap();
   assert.equal(await get('response').inputValue(),'none');

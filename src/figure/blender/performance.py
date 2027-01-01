@@ -402,6 +402,34 @@ def relative_images():
             part.filepath = name
 
 
+def set_motion(objects, data):
+    # Local Y up in the set GLB becomes Blender Z up. Each named pivot
+    # is independent of its parent's placement, scale and yaw.
+    channels = {
+        ("rotation", "x"): ("rotation_euler", 0, 1),
+        ("rotation", "z"): ("rotation_euler", 1, -1),
+        ("position", "z"): ("location", 1, -1),
+        ("scale", "y"): ("scale", 2, 1),
+    }
+    by_name = {obj.name: obj for obj in objects}
+    for part in data.get("details", []):
+        if part["event"] != "film":
+            continue
+        obj = by_name[part["name"]]
+        path, component, sign = channels[part["channel"], part["axis"]]
+        if path == "rotation_euler":
+            obj.rotation_mode = "XYZ"
+        cue = part["cue"]
+        start, span = cue["at"], cue["span"]
+        samples = part["samples"]
+        for frame in range(start, min(start + span, data["frames"])):
+            x = (frame - start) * (len(samples) - 1) / (span - 1)
+            i = min(int(x), len(samples) - 2)
+            value = samples[i] + (samples[i + 1] - samples[i]) * (x - i)
+            getattr(obj, path)[component] = sign * value
+            obj.keyframe_insert(data_path=path, index=component, frame=frame + 1)
+
+
 def build(folder, landscape):
     # Use short, relative media names before Blender fills any fixed-size
     # paths. Relativizing an absolute name at save can leave its tail in
@@ -441,7 +469,8 @@ def build(folder, landscape):
     scene.render.filepath = "//frames/shot-"
     files = data["files"]
     if "set" in files:
-        model(folder, files["set"], collection(scene, "Scenery"))
+        scenery = model(folder, files["set"], collection(scene, "Scenery"))
+        set_motion(scenery, data)
     for actor in data["cast"]:
         slot = actor["slot"]
         place(scene, folder, "Actor " + slot.upper(), actor, data["mouths"].get(slot))

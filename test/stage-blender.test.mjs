@@ -231,7 +231,8 @@ test('ordinary Film stage exports a self-contained Blender shoot without requiri
   });
   await t.test('a moonlit court reopens with two editable hanging lanterns and a keyed dolly zoom',{skip:!executable},async()=>{
     const night=s.filmStage.save(p,take,{id:randomUUID(),partner:null,
-      plan:{...coverage(false,'frost'),set:'nightcourt',dressing:[...stageLayout('grove'),prop('chair',152,-146,'red')],
+      plan:{...coverage(false,'frost'),set:'nightcourt',dressing:[...stageLayout('grove'),prop('chair',152,-146,'red'),
+        ...['clock','crate','console','books'].map((kind,i)=>({...prop(kind,120*i,-250),response:'film',cue:{at:3,span:12}}))],
         shots:[{...shot('stage',13),lens:35,endLens:90},
           {...shot('detail',6),size:'full',lens:32,target:[1520,486,-1460,524,972,528]}]}});
     const response=await post(entry.replace(id,night)+'?export=blender',{...field,format:'blend'});
@@ -245,7 +246,7 @@ assert len(lights) == 2 and all(light.data.energy > 0 for light in lights)
 assert sorted(round(obj.location.x, 2) for obj in lights) == [-2.96, 2.96]
 assert all(round(obj.location.z, 2) == 1.63 for obj in lights)
 chair = bpy.context.scene.objects["Prop_13_chair"]
-assert chair.children and len([obj for obj in bpy.context.scene.objects if obj.name.startswith("Prop_")]) == 13
+assert chair.children and len([obj for obj in bpy.context.scene.objects if obj.name.startswith("Prop_")]) == 17
 assert abs(chair.matrix_world.translation.x - 1.52) < 0.001 and abs(chair.matrix_world.translation.y - 1.46) < 0.001
 scene = bpy.context.scene
 samples = []
@@ -257,6 +258,15 @@ assert abs(samples[-1] - samples[0]) > 1
 scene.frame_set(14)
 assert abs(scene.camera.data.lens - 32) < 0.001
 assert abs(scene.camera.location.x - 1.52) < 0.001
+for index, channel, axis, first, last in [(14, "rotation_euler", 1, 0, -1.5707963),
+                                          (15, "rotation_euler", 0, 0, -0.52),
+                                          (16, "scale", 2, 1, 1.42),
+                                          (17, "location", 1, 0, -0.122)]:
+    obj = scene.objects["Cue_%02d" % index]
+    assert obj.animation_data and obj.animation_data.action
+    for frame, expected in [(1, first), (4, first), (15, last), (19, last), (4, first)]:
+        scene.frame_set(frame)
+        assert abs(getattr(obj, channel)[axis] - expected) < 0.001, (index, frame, expected, getattr(obj, channel))
 print("Both lanterns present")`;
     const {stdout}=await execute(executable,[...fresh,'--python-expr',proof,'--',file],options);
     assert.match(stdout,/Both lanterns present/u);

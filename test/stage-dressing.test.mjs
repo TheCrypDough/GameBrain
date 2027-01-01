@@ -79,6 +79,34 @@ test('stage objects have a strict public shape and named editable meshes in ever
   assert.equal(readDressing(Array(maxDressing).fill(item)).length,maxDressing);
 });
 
+test('a timed prop follows the frame across scrubbing, shortened edits and interactive control',async()=>{
+  const T=await import('three');
+  const {dressingRig}=await import('../src/figure/stage-furniture.mjs');
+  const item={...prop('clock'),response:'film',cue:{at:18,span:12}};
+  const stage=readStage({...coverage(false),dressing:[item]},false);
+  assert.deepEqual(stage.dressing,[item]);
+  for(const bad of [null,{at:1,span:1},{at:1,span:'12'},{at:0,span:12,text:'x'},
+    {at:1.5,span:24},{at:576,span:24},{at:-1,span:24}]){
+    assert.throws(()=>readDressing([{...item,cue:bad}]));
+  }
+  assert.throws(()=>readDressing([{...item,response:'control'}]));
+  assert.throws(()=>readDressing([{...prop('clock'),response:'film'}]));
+  assert.throws(()=>readDressing([{...item,kind:'rug'}]));
+  const rig=dressingRig(T);
+  try{
+    rig.arrange(stage.dressing);
+    const hand=rig.group.getObjectByName('Cue_01');
+    const read=(frame,walk)=>{rig.respond(walk,frame);return hand.rotation.z;};
+    assert.equal(read(18),0);
+    const angle=read(24);
+    assert.ok(angle>0&&angle<1.5);
+    assert.equal(read(29),1.5707963);
+    assert.equal(read(50),read(29));
+    assert.equal(read(0),0);
+    assert.equal(read(24,{time:70,chosen:'right',phase:1}),angle);
+  }finally{rig.close();}
+});
+
 test('responses travel with the editable parts, reset exactly and frame a trigger only at its own destination',async()=>{
   const T=await import('three');
   const {responses,motionName,responseCamera}=await import('../src/figure/stage-dressing.mjs');
