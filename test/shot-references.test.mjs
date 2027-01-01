@@ -707,6 +707,13 @@ test('on a phone, flag a changed jacket and open an editable replacement with it
     assert.equal((await el('.mc-change [data-result]').innerText()),'Needs repair');
     assert.equal(await el('[data-mc-history] a').count(),1);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.goto(origin+base);
+    await el('.pj-action a[href*="/content/matches/"]').waitFor();
+    assert.match(await el('.pj-action').innerText(),/Continuity Editor/u);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.getByRole('link',{name:'Resume work'}).tap();
+    await el('.mc-note').first().waitFor();
+    assert.equal(await el('[name=reason]').inputValue(),'Only wet in the harbor.');
     await el('[data-repair]').tap();
     await el('[data-match-copy]').waitFor();
     assert.equal(await el('[name=cue]').inputValue(),dry.cue);
@@ -859,4 +866,60 @@ test('a phone turns one private correction into a directing rule and edits a lat
     await page.waitForURL(url=>url.pathname!==home+'/'+saved.id&&url.hash==='#review');
     assert.equal(await el('#review .sr-rules').count(),0);
     assert.deepEqual(errors,[]);
+});
+
+test('home and floor follow each private shoot step with a usable link and help for the actual task',async t=>{
+  const {projectCoach}=await import('../src/floor/coach.mjs');
+  const ctx=await studio(t),{store,base,film,game,send}=ctx;
+  const {board}=ctx.anchor,{first,second,wet,fields}=coatPair(ctx);
+  const top=()=>store.projectActivity(film).recent;
+  const find=key=>top().find(row=>row.desk===key);
+  assert.equal(find('storyboard_version').path,'/content/storyboards/'+board+'/4');
+  assert.equal(find('asset_register').path,'/content/register/'+wet.id+'#selected');
+  assert.equal(find('asset_register').follow[0],'/content/references#asset-'+wet.id);
+  assert.equal(find('shot_reference').path,'/content/references/'+second.id+'#review');
+  assert.ok(find('shot_reference').follow[0].endsWith('?reference='+second.id+'#log'));
+  store.references.review(film,first.id,agree(first));
+  assert.equal(find('shot_reference').path,'/content/references/'+first.id+'#review');
+  const f={file:ctx.pin('Secret footage','video'),request:randomUUID(),reference:first.id,delta:'Hold left',stage:'test',start:'0',end:'1'};
+  const noop=()=>{};
+  const entry=await store.takes.log(film,first.anchor,f,noop,noop);
+  assert.ok(find('shot_take').path.endsWith('#take-'+entry.id));
+  const review=store.takes.review(film,entry.id,{decision:'fix',note:'A private correction.',mark:'0.375',expected:'0',request:randomUUID()});
+  assert.ok(find('shot_take').path.endsWith('#decision-'+review.review_id));
+  assert.equal(find('shot_take').follow[0],'/canvas?studioWork=slate.'+review.review_id);
+  const id=store.matches.save(film,board,4,fields);
+  const token='match.'+id;
+  const source=store.projectDecisions.fromShot(film,token);
+  assert.equal(find('shot_match_note').path,source.path);
+  assert.equal(find('shot_match_note').follow[0],'/decisions?shot='+token);
+  const deskLink=(await send(base));
+  assert.equal(deskLink.status,200);
+  const html=await deskLink.text();
+  assert.ok(html.includes(source.path.replaceAll('&','&amp;')));
+  assert.ok(html.includes('Consider a directing rule'));
+  assert.ok(html.includes('Work with the Continuity Editor'));
+  const decision=instruction({shot:token,digest:source.digest});
+  store.projectDecisions.record(film,decision);
+  assert.ok(find('directing_rule').path.endsWith('#decision-'+decision.id));
+  const room=store.floor().rooms.find(r=>r.id===film);
+  assert.deepEqual(room.recent,top());
+  for(const secret of ['Pilot jacket','Secret footage',f.delta,fields.reason,decision.title,decision.direction,decision.rationale,'A private correction.',first.title]){
+    assert.ok(!JSON.stringify(room).includes(secret),secret);
+  }
+  assert.deepEqual(store.projectActivity(game).recent,[]);
+  assert.equal(room.recent.length,6);
+  for(const item of room.recent){
+    const coach=projectCoach(item.desk);
+    assert.ok(coach.people.length===2&&coach.people.every(person=>person?.name),item.desk);
+    for(const path of [item.path,item.follow?.[0]].filter(Boolean)){
+      const res=await send(base+path);
+      assert.equal(res.status,200,path);
+      await res.text();
+    }
+  }
+  assert.deepEqual(store.projectActivity(film).recent,room.recent);
+  assert.deepEqual(store.projectActivity(film).tasks,[]);
+  store.library.unpin(film,wet.file);
+  assert.equal(find('asset_register').follow,undefined);
 });

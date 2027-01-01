@@ -1,3 +1,4 @@
+import {shootDesks,shootLink} from './shoot.mjs';
 import { recipe } from '../titles/motion.mjs';
 import { flags } from '../responsibilities/activity.mjs';
 import { createHash } from 'node:crypto';
@@ -86,6 +87,7 @@ const recentDesks = [
       ${key?'d.'+key:'NULL'} AS owner,NULL AS scene FROM ${table} d
       ${parent?`JOIN ${parent} p ON p.id=d.${key}`:''}
       WHERE ${parent?'p':'d'}.${books.has(table)?'project':'project_id'}=$project ORDER BY d.${date} DESC,d.rowid DESC LIMIT 1)`),
+  ...shootDesks,
   `SELECT * FROM (SELECT 'title_movie',o.id,o.number,v.created_at,m.move,m.seconds
     FROM opening_title o JOIN title_movie m ON m.title_id=o.id JOIN library_version v ON v.id=m.version_id
     WHERE o.project_id=$project ORDER BY v.created_at DESC,m.rowid DESC LIMIT 1)`,
@@ -100,6 +102,8 @@ const recentDesks = [
 
 function recentWork(statement,project){
   return statement.all({$project:project}).map(({desk,version,id,saved,owner,scene})=>{
+    const shoot=shootLink(desk,id,version,owner,scene);
+    if(shoot)return {desk,saved,...shoot};
     if(desk==='title_movie'){
       const plan=recipe(owner,scene);
       return {desk,label:'Title motion · Opening '+version,saved,path:'/titles/'+encodeURIComponent(id)+
