@@ -1,3 +1,4 @@
+import { openingCheck, openingScript } from '../opening-check.mjs';
 import { trailerPicker } from '../workspace/trailer-use.mjs';
 import { promoFormats, promoFraming, promoSizes } from '../promo.mjs';
 import { audio, seconds } from './plan.mjs';
@@ -89,6 +90,7 @@ function savedView({ project, take: { plan: t, result, id, digest }, base, canPr
       <h2>${result ? 'Private trailer' : 'Source recording'} <span>${result ? time(total) : e(t.source.revisionLabel)}</span></h2>
       <video controls playsinline preload="metadata" aria-label="${result ? 'Finished trailer' : 'Source recording'}"
         src="${preview(result || t.source)}">${result ? track : ''}</video>
+      ${result ? openingCheck(t.format, t.sound !== 'silent' || Boolean(t.voice)) : ''}
       ${result ? `<div class="pt-mark"><a class="action" href="${media(result)}/download" download>Download MP4</a>
         ${captions ? `<a href="${path}/captions" download="captions.vtt">Captions</a>` : ''}
         <a href="/studio/library/assets/${result.asset_id}#version-${result.version_id}">Library</a></div>
@@ -135,6 +137,7 @@ export function playtestTrailer(view, e) {
     ${edit ? editView(view, e) : savedView(view, e)}
     ${items.length ? `<details class="pt-history"><summary>Saved drafts for this recording · ${items.length}</summary>
       ${items.map(t => `<p><a href="${base}/${t.id}">${e(t.hook)}</a> · ${e(t.format)} · ${t.output ? 'MP4' : 'Plan'} · ${e(t.created.slice(0,16).replace('T',' '))} UTC</p>`).join('')}</details>` : ''}
+    ${take?.result && !edit ? openingScript() : ''}
     <script type="module" src="/playtest-trailers/client.js"></script>
   </div>`;
 }

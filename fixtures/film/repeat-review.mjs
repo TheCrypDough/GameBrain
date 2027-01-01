@@ -14,6 +14,22 @@ export async function startPhoneFilm(frame, opening) {
     const { x, y, width, height } = button.getBoundingClientRect();
     return height >= 44 && document.elementFromPoint(x + width / 2, y + height / 2) === button;
   }));
+  // The child can be stable while the host scrolls a fresh revision into
+  // view. Confirm the same point also reaches the frame in the outer page.
+  if (typeof frame.owner === 'function') {
+    const target = await start.boundingBox();
+    assert.ok(target);
+    const center = { x: target.x + target.width / 2, y: target.y + target.height / 2 };
+    assert.ok(await frame.owner().evaluate(async (host, {x,y}) => {
+      const begin = host.getBoundingClientRect();
+      for (let i = 0; i < 3; i++) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const now = host.getBoundingClientRect();
+        if (begin.x !== now.x || begin.y !== now.y || document.elementFromPoint(x,y) !== host) return false;
+      }
+      return true;
+    }, center), 'The outer page must keep the film under the finger');
+  }
   await start.tap();
   await frame.getByRole('heading', { name: opening, exact: true }).waitFor();
 }

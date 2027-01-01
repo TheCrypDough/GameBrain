@@ -1030,6 +1030,9 @@
     ['Find the listener', 'The light diamond is you. Move near the operator, then back to the middle. Each actor only hears you within the distance you set.', '[data-walk]'],
     ['Cut a line short', 'Ask for a green light and press Interrupt before the line finishes. The lamp should stay red. Try again, then ring for departure.', '[data-ask-signal="first"]'],
     ['Change the reading', 'Cast two project characters or save this pair. Choose a different recording for each line. Lose audio tests the written backup.', '[data-cast-fields], [data-cast-crew]']]);
+  if (find('[data-opening-check]')) add('Test an opening', [
+    ['Look once', 'Try the first two seconds muted. Name what moved or changed and predict the next shot. If you only remember the title, try leading with the action.', '[data-opening-check]'],
+    ['Compare the sound', 'Replay with sound if the clip has it. Notice whether the picture still makes sense on its own. Write down the detail you missed before asking the trailer team for two alternatives.', '[data-opening-check]']]);
   if (find('[data-trailer-edit]')) add('Cut a trailer', [
     ['Find the action', 'Play to the moment just before the decision. Set the start, find the result and set the end. Check both with Play range.', '.pt-monitor'],
     ['Make one promise', 'Write a question the footage can answer. Choose Hook beside Play to see the card. Use an invitation that works today.', '.pt-edit'],
@@ -1761,6 +1764,8 @@
       // If all corners cover controls, the launcher stays in the document
       // after the work. Moving it into the header while scrolling can reflow
       // the whole page between touch-down and click on a small screen.
+      // After the first fallback, keep its space when the guide floats again.
+      launch.setAttribute('data-rested', '');
       launch.dataset.dock = 'off';
     });
   }

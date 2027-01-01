@@ -1,3 +1,4 @@
+import { openingCheck, openingScript } from './opening-check.mjs';
 import { randomUUID } from 'node:crypto';
 import { canRenderCut } from './film-runner.mjs';
 import { marketingChannels } from './marketing-store.mjs';
@@ -83,6 +84,7 @@ export function sceneTeaserPage(data) {
       return `<article class="detail-grid panel feedback" id="teaser-${id}">
         <div><h3>${e(render.title)}</h3><p>${plan.startMs / 1000}–${plan.endMs / 1000} s · ${e(teaserFormats[render.format])}</p>
         <video class="review-video" controls playsinline preload="metadata"${mark.muted ? ' muted' : ''} src="${src}${mark ? '#t=' + mark.ms / 1000 : ''}"></video>
+        ${openingCheck(render.format)}
         ${mark ? `<p>Viewer at ${(mark.ms / 1000).toFixed(3)} s · ${mark.muted ? 'Muted' : 'Sound on'}</p>
           <p>“${e(mark.observation)}”</p>` : ''}
         <div class="row"><a href="${src}" download="scene-teaser.mp4">Download MP4</a>
@@ -93,5 +95,6 @@ export function sceneTeaserPage(data) {
         ${pitch(data, asset, id)}
       </article>`;
     }).join('')}</section>` : ''}
+    ${renders.length ? openingScript() : ''}
     <script type="module" src="/scene-teaser.js"></script></div>`, 'studio');
 }

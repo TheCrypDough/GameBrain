@@ -37,6 +37,11 @@
 .gb-coach[data-dock=off], .gb-tutor .gb-tools button, .gb-tutor .gb-foot button { border: 0; color: var(--muted); padding: 6px; }
 .gb-coach[data-dock=off] svg { display: none; }
 body > .gb-coach[data-dock=off] { display: flex; margin: 0 auto 16px; }
+/* A temporary footer adds a 44px button and a 16px gap. Removing those during
+   a scroll near the page end can move the intended control out from under a tap. */
+@media screen {
+  body:has(> .gb-coach[data-rested]:not([data-dock=off]))::after { content: ""; display: block; height: 60px; }
+}
 .gb-coach:hover, .gb-tutor button:enabled:hover { color: var(--accent); background: #37372f; }
 .gb-tutor {
   color: var(--ink);

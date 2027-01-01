@@ -3016,6 +3016,15 @@ On 2026-12-12 the Ubuntu WSL rehearsal used local Whisper base.en, Qwen 2.5 7B a
 
 On 2026-12-12, a local Qwen 2.5 7B model on Ubuntu WSL edited an 18-second Glasswater trailer. A first pass dropped the closing card despite the written cue. With the four-second opening and two-second ending protected, the Director and Editor produced 10.86- and 8.46-second previews with a continuous score. Windows tests decoded the changed shot order, checked the soundtrack timing and exercised a touch viewport. Run `node --test test/director-cuts.test.mjs` with `GAMEBRAIN_TEST_FFMPEG=1`. Set `GAMEBRAIN_TEST_CHROMIUM` to a Chrome executable for the phone-width checks or `GAMEBRAIN_TEST_EDIT_OLLAMA` to an installed Ollama model for live handoffs. Native Omarchy and physical phones remain unverified.
 
+#### Test the opening before sharing
+
+In **Private exports**, a finished **Playtest trailer**, a **Launch clip**, a saved scene teaser or an opening-scene teaser, choose **Test the opening · 2 s muted**.
+
+1. Let the picture disappear. Name the action and predict the next shot. If you remember the logo but miss the choice, try opening on the decision.
+2. Change the length to one, two, three or five seconds and replay. Try **Play with sound** on a version with audio. A short clip stops at its end. This uses the browser’s playback clock, so use the editor for frame decisions.
+3. Open **Ask the trailer team for two openings**. Describe the shot and what the viewer should understand. Review the text before opening the new draft. The team can compare two lines, the invitation and the crop. Only the brief moves to Workspace. Choose whether to run the team there.
+4. Close to return to the original player at the same position. Your unsent words stay with that export until you leave the page. This exercise has no effect on viewer responses, mission approvals or publication.
+
 #### Create trailers and Shorts
 
 In **Content Studio**, open a cut and select **Create trailers and Shorts** on its latest or an earlier verified render. For a Director or Editor version, open its timeline first. The export uses that exact saved movie, including its original mix and any captions attached at render time. Editing the timeline later leaves this source unchanged.
