@@ -18,6 +18,23 @@ function next(view,s,board){
   return [shot.still?'Still only':shot.standIn?'Stand-in':'Needs footage','Log a take',log,'gap'];
 }
 
+// Start on an empty shot without a keeper. The creator may pick any
+// shot, including one already in the edit. Opening Canvas sends nothing.
+export function invite(view,e){
+  const {board:b,root,shots}=view;
+  if(!shots.length)return '';
+  const focus=shots.find(s=>!s.shot.video&&!s.keeper)||shots.find(s=>!s.shot.video)||shots[0];
+  return `<form class="mc-invite" method="get" action="${root}/canvas">
+    <label>Plan a shot with the crew
+      <select name="studioWork">
+        ${shots.map(s=>`<option value="shoot.${b.id}.${b.version}.${s.number}"${s===focus?' selected':''}>
+          Shot ${s.number} · ${e(s.shot.title)}</option>`).join('')}
+      </select></label>
+    <button class="quiet">Draft a shot plan →</button>
+    <small>Start with framing, continuity, asset reuse and ${view.project.media==='game'?'player control':'sound'}. You choose what to send.</small>
+  </form>`;
+}
+
 export function progress(view,e){
   const {board:b,root,shots,changes}=view;
   if(!shots.length)return '';
@@ -39,7 +56,7 @@ export function progress(view,e){
     <ol>${shots.map(s=>{
       const {number,shot}=s;
       const [state,label,href,kind]=next(view,s,board);
-      return `<li data-progress="${kind}">
+      return `<li id="shoot-${number}" data-progress="${kind}">
         <div><small>Shot ${number}${shot.video?' · '+duration(shot.video.end-shot.video.start):''}</small>
           <a href="${board}#shot-${shot.id}" dir="auto">${e(shot.title)}</a></div>
         <div><small>${state}</small><a href="${href}">${numbered(number,label)}</a></div>

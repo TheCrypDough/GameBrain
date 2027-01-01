@@ -155,6 +155,12 @@ Open **Shoot progress** on a storyboard. Read down the shots in edit order. The 
 
 Check and repair links follow the selected reference sets. Use **Compare selected sets** to refresh them. A clean comparison says nothing about a missing prop in the actual footage. Rehearse the scene or open the rough cut options when every shot has a pinned clip.
 
+### Plan a shot with the crew
+
+In **Shoot progress**, pick any shot and select **Draft a shot plan**. The studio suggests the first gap without a keeper. The Film Director proposes a rehearsal. The Continuity Editor checks a detail. The Asset Librarian looks for a way to reuse work. A Supervising Sound Editor proposes a listening test, or a Gameplay Designer checks how control returns after watching or skipping.
+
+The private draft includes counts, positions, format and nearby clip lengths. You can add framing and action for just the chosen shot. Read the draft before sending. Leave it unchanged and use separate replies to send each role its own assignment. Editing or handing it along shares the full request. Return to the selected shot on that saved board even if a later version has moved it. No helper has seen the footage.
+
 ### Match shots
 
 In a storyboard, open **Match shots**. Try a dry coat in the first shot, a cutaway with no coat, then the wet variant in a reverse angle. The strip follows the coat past the cutaway. Check changes in variants, register versions and direction. Select the reference sets if the studio cannot tell which one you used. A recorded take placement is useful while the same file and trim stay on the board. Otherwise the studio can suggest a single current set made for that shot on that version.
