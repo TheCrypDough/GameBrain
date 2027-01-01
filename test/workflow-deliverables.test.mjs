@@ -63,9 +63,9 @@ const textFor=id=>({
   check:'Ask again after leaving the counter.',handoff:'Give the receiver a different reply for a broken promise.'
 })[id]??'Proposal for '+id+'.';
 
-async function localCrewHost(t,key,live,mode,prepare){
+async function localCrewHost(t,key,live,mode,prepare,database=':memory:'){
   const root=await mkdtemp(join(tmpdir(),'gb-workflow-'));
-  const s=openStudio(':memory:');
+  const s=openStudio(database);
   const p=s.createProject({media:key==='board'?'film':'game',title:'Private title',creator:'Studio',description:'Hidden context'});
   const packets=[];
   const configured=live?createOllamaBackend({model:process.env.GAMEBRAIN_TEST_IDEA_OPENBOT}):fixture(async({messages,format})=>{
@@ -4994,6 +4994,163 @@ test('an ordered mission preserves the saved assignment above lead advice and pa
   assert.equal(packets[2].handoff.previous.text,results[1].answer);
   assert.ok(packets[2].assignment.includes(plan.jobs[1][1]));
 });
+
+async function unfinishedCrew(t,mode='mission',database){
+  let stop=true;
+  const {s,p,scopeId,worker,runner,packets}=await localCrewHost(t,'characters',false,mode,data=>{
+    if(stop&&Object.hasOwn(data,'persona'))throw Error('Fixture only');
+  },database);
+  const {lead,goal,test,jobs}=workflows.get('characters');
+  const plan={key:'characters',lead,goal,test,brief:'A clerk is holding a parcel.',jobs:structuredClone(jobs.slice(0,4))};
+  const original=s.workflows.save(p,{plan,request:randomUUID(),parent:null});
+  const passes=[['npc-writer','persona','dialogue-specialist'],['npc-writer','name','live-ai-character-engineer'],
+    ['dialogue-specialist','return','live-ai-character-engineer']];
+  const saved=s.workflows.save(p,{plan:{key:'sequence',passes},request:randomUUID(),parent:original.id});
+  const subject='workflow.'+saved.id;
+  const draft=studioWorkReview(s,p,subject);
+  const mission=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+    roleIds:draft.crew,handoffLead:lead,studioWork:subject,reviewDraft:draft,question:draft.question},()=>{});
+  const details=()=>s.missions.details(p,mission);
+  if(mode==='mission')s.missions.authorize(p,mission,'mission',details().reviewKey);
+  const drain=async()=>{
+    for(let i=0;i<14;i++){
+      if(!await worker.tick())return details().tasks;
+      await runner.stop();
+    }
+    assert.fail('crew did not stop');
+  };
+  const before=await drain();
+  assert.deepEqual(before.map(r=>r.run_state),['completed','failed','failed','completed','failed']);
+  return {s,p,saved,mission,before,packets,runner,drain,restore:()=>{stop=false;},details};
+}
+
+test('retry an interrupted workflow without repeating a completed branch and keep the same field sources',async t=>{
+  const {s,p,saved,mission,before,packets,drain,restore}=await unfinishedCrew(t);
+  const retry=s.missions.retries;
+  const view=()=>retry.view(p,mission);
+  const offer=view();
+  assert.deepEqual(offer?.choices?.map(c=>c.name),[1,2,4].map(i=>before[i].specialist));
+  const count=packets.length;
+  assert.throws(()=>retry.retry(p,mission,'changed'),{status:409});
+  assert.throws(()=>retry.retry(randomUUID(),mission,offer.key),{status:409});
+  let visited=0;
+  assert.throws(()=>retry.retry(p,mission,offer.key,{},()=>{if(++visited===2)throw Error('No model.');}),/No model/);
+  assert.equal(view().log.length,0);
+  assert.equal(view().key,offer.key);
+  retry.retry(p,mission,offer.key);
+  retry.retry(p,mission,offer.key);
+  assert.equal(view().log.length,3);
+  assert.equal(view().key,undefined);
+  const again=await drain();
+  const last=view();
+  assert.notEqual(last.key,offer.key);
+  assert.ok(last.choices.every(c=>c.number===3));
+  assert.notEqual(again[1].delivery_id,before[1].delivery_id);
+  assert.equal(s.ollamaJobs.status(before[1].delivery_id,Date.now()).status,'failed');
+  retry.retry(p,mission,offer.key);
+  assert.equal(view().log.length,3);
+  restore();
+  retry.retry(p,mission,last.key);
+  const after=await drain();
+  assert.equal(packets.length,count+4);
+  for(const [i,row] of after.entries()){
+    assert.equal(row.id,before[i].id);
+    assert.equal(row.input,before[i].input);
+    assert.equal(row.run_state,'completed',row.last_error??row.answer);
+    if(i===0||i===3)assert.equal(row.delivery_id,before[i].delivery_id);
+  }
+  assert.equal(view().log.length,6);
+  assert.equal(view().key,undefined);
+  assert.equal(s.workflows.details(p,saved.id).threads.length,1);
+  const thread=s.workflows.details(p,saved.id).threads[0];
+  assert.deepEqual(thread.tasks[4].sources.map(f=>f.task),[before[1].id,before[2].id]);
+  assert.deepEqual(packets.at(-1).handoff.read.map(r=>r.proposal),[textFor('name'),textFor('return')]);
+  assert.doesNotMatch(JSON.stringify(packets.at(-1)),/Fixture only|Keep the lost parcel hidden/);
+});
+
+import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
+import {mkdir} from 'node:fs/promises';
+
+test('a connected crew retry survives a version 264 upgrade, backup, relocation and reopen',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-crew-recovery-'));
+  const state=join(root,'state'),database=join(state,'studio.sqlite');
+  await mkdir(state);
+  const fixture=openStudio(database);
+  const known=fixture.createProject({media:'film',title:'Prior project',creator:'Test',description:'Keep this.'});
+  fixture.close();
+  // Recreate the previous schema on this disposable database.
+  const prior=new DatabaseSync(database);
+  try{prior.exec('DROP TABLE workflow_retry; PRAGMA user_version=264;');}
+  finally{prior.close();}
+  const {s,p,saved,mission,before,restore,drain}=await unfinishedCrew(t,'mission',database);
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
+  assert.equal(s.project(known).title,'Prior project');
+  const {key}=s.missions.retries.view(p,mission);
+  s.missions.retries.retry(p,mission,key);
+  restore();
+  const after=await drain();
+  assert.ok(after.every(t=>t.run_state==='completed'));
+  const copy=join(root,'backup'),relocated=join(root,'relocated');
+  const backup=await backupStudio(state,copy);
+  assert.ok(backup.schema>=265);
+  await restoreStudioBackup(copy,relocated);
+  const reopened=openStudio(join(relocated,'studio.sqlite'));
+  try{
+    const rows=reopened.missions.details(p,mission).tasks;
+    assert.deepEqual(rows.map(t=>t.delivery_id),after.map(t=>t.delivery_id));
+    assert.equal(reopened.ollamaJobs.status(before[1].delivery_id,Date.now()).status,'failed');
+    assert.deepEqual(reopened.missions.retries.view(p,mission),s.missions.retries.view(p,mission));
+    const thread=reopened.workflows.details(p,saved.id).threads[0];
+    assert.equal(thread.tasks[4].sources[1].task,before[2].id);
+    reopened.missions.retries.retry(p,mission,key);
+    assert.equal(reopened.missions.claim(Date.now()),null);
+  }finally{reopened.close();}
+});
+
+test('a crew retry respects pauses, workflow decisions and the active planning scope',async t=>{
+  const {s,p,mission,saved}=await unfinishedCrew(t,'yolo');
+  const {retries}=s.missions;
+  const token=retries.view(p,mission).key;
+  const reject=()=>assert.throws(()=>retries.retry(p,mission,token),{status:409});
+  s.missions.setPaused(p,mission,true);
+  reject();
+  s.missions.setPaused(p,mission,false);
+  s.workflows.decide(p,saved.id,{base:null,state:'changes',result:'Hold the dialogue.',revisionId:null});
+  reject();
+  const scope=s.missions.scope(p);
+  s.missions.saveScope(p,{workspace:scope.workspace,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id]});
+  reject();
+  assert.match(retries.view(p,mission).reason,/permissions/);
+});
+
+test('on a phone, return to a connected conversation after approving just the missing assignments',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+    const {s,p,saved,mission,runner,restore,drain}=await unfinishedCrew(t);
+    const room=saved.id+'?room='+mission;
+    const {page,errors}=await visit(t,s,p,room,true,undefined,runner);
+    const url=page.url();
+    const control=page.locator('[data-tk-mission]');
+    await control.filter({hasText:'Check stopped tasks'}).tap();
+    await page.waitForURL('**/missions/'+mission+'#crew-retry');
+    const panel=page.locator('#crew-retry');
+    const token=await panel.locator('[name=key]').inputValue();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.match(await panel.innerText(),/2 completed replies stay in place/);
+    const submit=page.url().split('#')[0]+'/retry-crew';
+    const request=(body,origin=new URL(submit).origin)=>page.request.post(submit,{headers:{origin},form:body,maxRedirects:0});
+    assert.equal((await request({key:token},'https://example.invalid')).status(),403);
+    assert.equal((await request({key:token,hidden:'extra'})).status(),400);
+    assert.equal((await request({key:'invalid'})).status(),409);
+    restore();
+    await panel.getByRole('button',{name:'Approve and retry 3 assignments'}).tap();
+    await panel.getByText('Previous attempts').waitFor();
+    assert.equal((await request({key:token})).status(),303);
+    await drain();
+    await page.locator('[data-meeting-room]').tap();
+    await page.waitForURL(url);
+    await page.locator('[data-tk-total]').filter({hasText:'5 of 5 done'}).waitFor();
+    assert.deepEqual(errors,[]);
+  });
 
 test('a paused connected mission resumes at its own exact fields, including two sources and an independent seat',async t=>{
   const passes=[['npc-writer','persona','dialogue-specialist'],['npc-writer','name','live-ai-character-engineer'],

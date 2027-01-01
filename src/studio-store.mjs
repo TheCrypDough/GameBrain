@@ -417,7 +417,8 @@ import {detailSchema,detailWindowSchema} from './bloodshot/detail-store.mjs';
 import {knowledgeSchema} from './manuscript/knowledge-store.mjs';
 import {inheritSceneLinks,sceneGameSchema} from './film-pack/transfers.mjs';
 import {sceneSetSchema,sceneSets} from './film-pack/store.mjs';
-export const studioSchemaVersion = 264;
+import {workflowRetrySchema} from './workspace/retries.mjs';
+export const studioSchemaVersion = 265;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -729,6 +730,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 261) db.exec(homeArtSchema);
       if (version <= 262) db.exec(titlesSchema);
       if (version <= 263) db.exec(titleMoviesSchema);
+      if (version <= 264) db.exec(workflowRetrySchema);
     });
   } catch (error) {
     db.close();

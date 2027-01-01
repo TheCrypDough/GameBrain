@@ -5728,6 +5728,17 @@ keeps each note with its original assignment. A copy of the lineup includes
 the directions. A portable order or reusable workflow leaves them behind.
 Choose **Direct individual steps** to write fresh ones on the next run.
 
+#### Retry stopped assignments in a connected crew
+
+A connected workflow passes named fields between specialists. For example, the NPC Writer can give Dialogue a **Persona** while the Live AI Character Engineer waits for **Character** and **Return visit**. If the writer stops, a specialist working independently can still finish.
+
+1. In **Studio conversation**, choose **Check stopped tasks**. You can also open the connected mission. Wait for current work to finish. Resume a paused mission separately.
+2. Read **Finish the team’s work**. Check who is missing and which models will be used. The retry keeps each assignment’s approved settings. An unassigned local model uses the displayed host default. A previous request can count against a subscription even when the answer was unusable.
+3. Choose **Approve and retry** to start the listed work. The original task keeps its place in the conversation. A fresh request delivers each missing answer. Completed tasks keep their original replies. An already approved downstream step can use the fields once they arrive.
+4. Reopen the conversation to see the new answers. **Previous attempts** keeps a record of failures and interruptions on the mission. Resubmitting the same approval uses the existing attempt.
+
+This action covers failed and interrupted planning tasks in a connected workflow. It leaves cancellations, uncertain delivery, unresolved evidence and tool jobs alone. Changed permissions, casting or decisions can require review. Choose a new workflow draft to change a pinned model or instructions.
+
 #### My workflows
 
 In the Producer room, select regular steps, choose how each team should work
@@ -5855,7 +5866,7 @@ For example, if Technical Art assigns a coat turn to Fashion, Cloth and Animatio
 
 If all specialists finished but the Main Studio Agent’s comparison stopped, choose **Draft one comparison** or **Compare saved answers** in Scoped YOLO. Check the model before proceeding. This sends the original question and completed answers to the comparison lead only. Each attempt has its own receipt.
 
-For a changed scope, new question, field-by-field production workflow or protected review, use the original workflow. A fresh question or **Plan from reply** lets you make a new decision.
+For tasks with assigned fields, [retry a connected crew](#retry-stopped-assignments-in-a-connected-crew). For a changed scope, new question or protected review, use the original workflow. A fresh question or **Plan from reply** lets you make a new decision.
 
 #### Rehearse a brief on Live Canvas
 
