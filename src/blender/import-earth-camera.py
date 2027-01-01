@@ -24,6 +24,10 @@ scene.unit_settings.length_unit = 'METERS'
 origin = tracking['origin']
 axes = Matrix(tracking['axes'])
 scene['Earth Studio ECEF origin (m)'] = origin
+scene['Earth Studio axes'] = tracking['system']
+if tracking.get('landmark'):
+    scene['Earth Studio origin marker'] = tracking['landmark']
+rotation_basis = Matrix.Identity(3) if tracking['system'] == 'enu' else axes
 for label, direction in zip(('east', 'north', 'up'), tracking['axes']):
     scene[f'Earth Studio {label} axis'] = direction
 
@@ -53,7 +57,7 @@ for frame_number, frame in enumerate(tracking['frames'], start=1):
         Quaternion((1, 0, 0), roll_x) @ Quaternion((0, 1, 0), roll_y) @ Quaternion((0, 0, 1), roll_z)
     ).to_matrix()
     # Earth Studio's camera looks down +Z with +Y down. Blender uses -Z and +Y up.
-    orientation = (axes @ rotation @ camera_basis).to_quaternion()
+    orientation = (rotation_basis @ rotation @ camera_basis).to_quaternion()
     if previous is not None and previous.dot(orientation) < 0:
         orientation.negate()
     camera.rotation_quaternion = orientation

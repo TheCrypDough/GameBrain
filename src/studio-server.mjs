@@ -388,6 +388,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./figure/atlas.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/game.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/stage-review.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./earth-preview.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/branch.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/inside.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/stage.css',import.meta.url),'utf8') + '\n' +
@@ -488,6 +489,7 @@ const filmProgressScript = await readFile(new URL('./film-progress.js', import.m
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-jobs.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
+  'earth-preview.mjs','earth-tracking.mjs',
   'field-guide.mjs', 'field-guide-browser.mjs', 'selected-replies-browser.mjs', 'reply-trial-browser.mjs',
   'film-pack/editor.js','film-pack/choice-editor.mjs','film-pack/choice-player.mjs',
   'film-pack/choice-install.mjs','film-pack/choice-body.mjs','film-pack/play-crossing.mjs',
@@ -7078,7 +7080,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const [, projectId] = earthTarget;
           const project = store.project(projectId);
           back = path;
-          if (method === 'GET') return page(response, earthCamerasPage(project, Boolean(earth && libraryFiles), store.library.earthCameras(projectId)));
+          if (method === 'GET') {
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
+            return page(response, earthCamerasPage(project, Boolean(earth && libraryFiles), store.library.earthCameras(projectId)));
+          }
           if (method === 'POST') {
             if (!earth || !libraryFiles) throw new StudioError('Configure native Blender on the Studio host to import Earth Studio cameras.', 409);
             const saved = await earth(request, (input, scene, source, receipt) => libraryFiles.retainFilePair(scene, source,

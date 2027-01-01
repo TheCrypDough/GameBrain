@@ -1,3 +1,5 @@
+import {badCamera,byteLimit,readTracking} from './earth-tracking.mjs';
+export {earthRadius} from './earth-tracking.mjs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,74 +8,14 @@ import { readMultipartForm } from './multipart-form.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 
 const script = fileURLToPath(new URL('./blender/import-earth-camera.py', import.meta.url));
-const byteLimit = 12 * 1024 * 1024;
-const frameLimit = 24_000;
-const bearing = Math.PI / 180;
-export const earthRadius = 6_371_010;
-const sensorHeight = 24;
-const maxVerticalFov = 2 * Math.atan(sensorHeight / 2) / bearing;
 const keys = new Set(['tracking', 'title', 'credit', 'rights']);
-const invalid = () => new StudioError('Choose Earth Studio 3D Tracking Data JSON with a camera and Global coordinates.');
+const invalid = () => new StudioError(badCamera);
 const tooLarge = () => new StudioError('Earth Studio tracking JSON can be up to 12 MiB.', 413);
 
-function within(value, min, max) {
-  return Number.isFinite(value) && value >= min && value <= max;
-}
-
-function xyz(value, limit) {
-  const coordinates = [value?.x, value?.y, value?.z];
-  if (!coordinates.every(axis => within(axis, -limit, limit))) throw invalid();
-  return coordinates;
-}
-
-function geography(frame) {
-  const { latitude, longitude, altitude } = frame.coordinate ?? {};
-  if (!within(latitude, -90, 90) || !within(longitude, -180, 180) || !within(altitude, -100_000, 70_000_000)) throw invalid();
-  const lat = latitude * bearing;
-  const lon = longitude * bearing;
-  const sinLat = Math.sin(lat);
-  const cosLat = Math.cos(lat);
-  const sinLon = Math.sin(lon);
-  const cosLon = Math.cos(lon);
-  const east = [-sinLon, cosLon, 0];
-  const north = [-sinLat * cosLon, -sinLat * sinLon, cosLat];
-  const up = [cosLat * cosLon, cosLat * sinLon, sinLat];
-  // Public Earth Studio exports use a spherical radius for these paired coordinates.
-  return { ground: up.map(axis => axis * earthRadius), east, north, up, altitude };
-}
-
 export function earthTracking(bytes) {
-  if (bytes.length > byteLimit) throw tooLarge();
-  let data;
-  try { data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
-  catch { throw invalid(); }
-  const { width, height, frameRate, numFrames, cameraFrames, trackPoints = [] } = data ?? {};
-  if (![width, height, frameRate, numFrames].every(Number.isInteger) || !within(width, 4, 16_384) || !within(height, 4, 16_384) ||
-      !within(frameRate, 1, 120) || !within(numFrames, 1, frameLimit) || !Array.isArray(cameraFrames) ||
-      (cameraFrames.length !== numFrames && cameraFrames.length !== numFrames + 1) || !Array.isArray(trackPoints) || trackPoints.length > 1000) {
-    throw invalid();
-  }
-  const frames = cameraFrames.map(frame => {
-    const position = xyz(frame?.position, 80_000_000);
-    const rotation = xyz(frame?.rotation, 3600);
-    const { ground, up, altitude } = geography(frame);
-    const difference = position.map((value, axis) => value - ground[axis] - up[axis] * altitude);
-    if (Math.hypot(...difference) > 5) throw invalid();
-    if (!within(frame.fovVertical, 0.1, maxVerticalFov)) {
-      throw new StudioError('The Earth Studio vertical field of view is outside the Blender camera lens range.');
-    }
-    return { position, rotation, fov: frame.fovVertical };
-  });
-  const { ground: origin, east, north, up } = geography(cameraFrames[0]);
-  const markers = trackPoints.map(point => {
-    const position = xyz(point?.position, 80_000_000);
-    if (typeof point?.name !== 'string' || !point.name.trim() ||
-        point.name.length > 120 || /[\u0000-\u001f\u007f]/u.test(point.name)) throw invalid();
-    return { name: point.name, position };
-  });
-  const { latitude, longitude } = cameraFrames[0].coordinate;
-  return { width, height, frameRate, numFrames, frames, markers, origin, axes: [east, north, up], sensorHeight,
-    anchor: { latitude, longitude, radius: earthRadius } };
+  if (bytes.byteLength > byteLimit) throw tooLarge();
+  try { return readTracking(bytes); }
+  catch (error) { throw new StudioError(error.message); }
 }
 
 export function createEarthIntake({ scratchRoot, executable }) {
