@@ -1,6 +1,7 @@
 import * as T from '../cast/three.module.js';
 import {buildActor} from './mesh.mjs';
 import {action} from './action.mjs';
+import {lensPass} from './stage-material.mjs';
 import {lighting} from './viewer.mjs';
 import {garden} from './game-garden.mjs';
 import {moves} from './recipe.mjs';
@@ -42,7 +43,7 @@ export function playStage(canvas,figure,visitor,gesture=null){
       actions.set(motion,target);
     }
     let last,from,blend=0;
-    function animate(state,dt){
+    function animate(state,dt,step){
       const active=actions.get(state.motion);
       if(active!==last){
         from?.stop();from=last;
@@ -55,7 +56,10 @@ export function playStage(canvas,figure,visitor,gesture=null){
         from.setEffectiveWeight(1-blend);
         if(blend>=1){from.stop();from=null;}
       }
-      active.time=state.phase*active.getClip().duration;
+      // Pose holds change only the rig. Collision, travel and camera tracking
+      // continue to use the original phase and full input frame rate.
+      const seconds=state.phase*active.getClip().duration;
+      active.time=step>1?Math.floor(seconds*24/step)*step/24:seconds;
       active.setEffectiveWeight(blend);
       mixer.update(0);
       player.position.set(state.x,0,state.z);player.rotation.y=state.yaw;
@@ -63,16 +67,16 @@ export function playStage(canvas,figure,visitor,gesture=null){
     return {animate,close:()=>mixer.stopAllAction()};
   }
   const hero=performer(figure,gesture),npc=visitor&&performer(visitor.figure);
-  let time=0;
-  function draw(state,dt,guest){
+  let time=0,film;
+  function draw(state,dt,guest,look){
     const ratio=Math.min(1.6,devicePixelRatio);
     const w=Math.max(1,Math.round(canvas.clientWidth*ratio));
     const h=Math.max(1,Math.round(canvas.clientHeight*ratio));
     if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false);
     time+=dt;
     update(state,time);
-    hero.animate(state,dt);
-    npc?.animate(guest,dt);
+    hero.animate(state,dt,look?.step);
+    npc?.animate(guest,dt,look?.step);
     const {x,z,view}=state;
     camera.aspect=w/h;
     const k=Math.max(1,1.04/camera.aspect);
@@ -94,10 +98,13 @@ export function playStage(canvas,figure,visitor,gesture=null){
       camera.lookAt(x,1.02,z);
     }
     camera.updateProjectionMatrix();
-    renderer.render(scene,camera);
+    if(look){
+      film??=lensPass(renderer);
+      film.render(scene,camera,w,h,1,0,look,false);
+    }else renderer.render(scene,camera);
   }
   function close(){
-    hero.close();npc?.close();
+    hero.close();npc?.close();film?.dispose();
     const items=new Set();
     scene.traverse(item=>{
       if(item.isSkinnedMesh)items.add(item.skeleton);

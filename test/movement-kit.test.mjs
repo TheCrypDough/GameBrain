@@ -18,6 +18,8 @@ import {wave} from '../src/bloodshot/pose-take.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 import {capturedGesture,retargetGesture} from '../src/figure/retarget.mjs';
 import {previewSettings} from './fixtures/bloodshot.mjs';
+import {stageProfile} from '../src/figure/stage-style.mjs';
+import {startingLook} from '../src/look/profiles.mjs';
 import {movementProfile} from '../src/figure/game-kit.mjs';
 
 const godot=process.env.GAMEBRAIN_TEST_GODOT;
@@ -27,7 +29,8 @@ test('the gesture reader refuses non-solver bytes',async()=>{
   await assert.rejects(retargetGesture(Buffer.from('not an animation')),/pinned actor/u);
 });
 
-for(const capture of [false,true])test(capture?'a pinned performance replaces the wave only on the requested export':
+for(const [capture,styled] of [[false,false],[false,true],[true,false]])test(styled?
+  'the exact earlier look travels with the actor, course and poses without leaking project references':capture?'a pinned performance replaces the wave only on the requested export':
   'a private actor produces a self-contained movement kit with the same stride and no project identifiers',
   {skip:capture&&!previewSettings.executable,timeout:110000},async t=>{
   const s=openStudio(':memory:');
@@ -100,20 +103,38 @@ for(const capture of [false,true])test(capture?'a pinned performance replaces th
     assert.ok(home.includes(pin.headers.get('location')));
     assert.ok(home.includes(practice.slice(origin.length)));
   }
+  let look,style;
+  if(styled){
+    const adopt=(id,primary,base=null)=>s.looks.save(id,{action:'adopt',source:null,base,
+      look:{...startingLook(primary),name:'Private palette',direction:'Private style direction'}});
+    const saved=adopt(p,'anime'),other=adopt(q,'ink');
+    look=saved.active;
+    style=stageProfile('project',look);
+    adopt(p,'realism',saved.base);
+    assert.equal((await fetch(url+'?fitting='+other.active.id,{headers})).status,404);
+    assert.equal((await fetch(url+'?fitting=project',{headers})).status,404);
+    assert.equal((await fetch(url+'?fitting=cartoon&fitting=ink',{headers})).status,400);
+    url+='?fitting='+look.id;
+    const game=await(await fetch(url.replace('/moves.zip',''),{headers})).text();
+    assert.match(game,/Project look · v1/);
+    assert.doesNotMatch(game,/Private style direction/);
+    assert.ok(game.includes('moves.zip?fitting='+look.id));
+  }
   const response=await fetch(url,{headers});
   assert.equal(response.headers.get('content-type'),'application/zip');
   const zip=await yauzl.fromBufferPromise(Buffer.from(await response.arrayBuffer()),{strictFileNames:true});
   const dir=await mkdtemp(join(tmpdir(),'gb-movement-'));
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
   const names=['README.md','index.html','godot/project.godot','godot/Player.glb','godot/Range.tscn',
-    'godot/movement.json','godot/Range.gd','godot/Controller.gd'];
+    'godot/movement.json','godot/Range.gd','godot/Controller.gd',
+    ...styled?['godot/LevelColors.gd','godot/LevelColors.gdshader']:[]];
   const files=new Map();
   try{
     for await(const entry of zip.eachEntry()){
       const name=entry.fileName;
       assert.ok(names.includes(name)&&!files.has(name));
       const bytes=await buffer(await promisify(zip.openReadStream.bind(zip))(entry));
-      for(const secret of [key,p,take.id,take.performance,...capture?[version,'Private gesture']:[],'Private project','Private context','Secret </script>',process.cwd()]){
+      for(const secret of [key,p,take.id,take.performance,...styled?[look.id,'Private palette','Private style direction']:[],...capture?[version,'Private gesture']:[],'Private project','Private context','Secret </script>',process.cwd()]){
         assert.equal(bytes.includes(Buffer.from(secret)),false,name);
       }
       files.set(name,bytes);
@@ -123,7 +144,11 @@ for(const capture of [false,true])test(capture?'a pinned performance replaces th
   }finally{zip.close();}
   assert.equal(files.size,names.length);
   const profile=JSON.parse(files.get('godot/movement.json'));
-  assert.deepEqual(profile,movementProfile(data,gesture));
+  assert.deepEqual(profile,movementProfile(data,gesture,style));
+  if(styled){
+    assert.deepEqual(profile.levelColors.palette,look.look.palette);
+    assert.equal(profile.poseStep,2);
+  }
   if(capture){
     assert.equal(profile.clips.greet.captured,true);
     assert.equal(profile.clips.greet.seconds,3);
@@ -155,6 +180,16 @@ for(const capture of [false,true])test(capture?'a pinned performance replaces th
       const el=k=>tab.locator('[data-game-'+k+']');
       await el('count').filter({hasText:'Gold'}).waitFor();
       assert.ok((await el('screen').boundingBox()).height>200);
+      assert.equal(await el('look').inputValue(),styled?'project':'');
+      if(styled){
+        await el('screen').focus();
+        await tab.keyboard.press('g');
+        assert.equal(await el('look').inputValue(),'');
+        await el('compare').tap();
+        assert.equal(await el('look').inputValue(),'project');
+        await el('look').selectOption('comic');
+        assert.match(await el('rate').textContent(),/12 fps/);
+      }
       if(capture){
         await el('act="greet"').tap();
         await el('state').filter({hasText:'Gesture'}).waitFor();
@@ -189,6 +224,15 @@ func play() -> void:
     root.add_child(room)
     room.set_physics_process(false)
     var actor = room.actor
+    if ${styled?'true':'false'}:
+        var colors = room.get_node("LevelColors")
+        assert(colors and colors.panel.material is ShaderMaterial)
+        assert(colors.settings.palette == actor.profile.levelColors.palette)
+        assert(room.get_node("HUD").layer > colors.layer)
+        actor.phase = 0.012
+        actor.show_pose()
+        assert(actor.anim.current_animation_position == 0.0)
+        actor.reset()
     for clip in actor.clips.keys():
         assert(actor.anim.has_animation(clip))
         assert(abs(actor.anim.get_animation(clip).length - actor.clips[clip].seconds) < 0.002)

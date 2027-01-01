@@ -3,6 +3,7 @@ import {auditionRoute} from './audition.mjs';
 import {workflows} from '../workspace/workflows.mjs';
 import {poseBaseline,poseBrief,poseTarget,canDirect} from './pose-focus.mjs';
 import {StudioError} from '../studio-fields.mjs';
+import {stageProfile,stageStyles,publicStyle} from './stage-style.mjs';
 import {downloadActorKit} from './game-kit.mjs';
 import {defaultFigure} from './recipe.mjs';
 import {capturedGesture} from './retarget.mjs';
@@ -18,12 +19,12 @@ async function exclusive(create){
   try{return await create();}finally{exporting=false;}
 }
 
-async function download(response,take,check,format,gesture){
+async function download(response,take,check,format,gesture,style){
   const {data}=take,game=!!format;
   return exclusive(async()=>{
     const bytes=await renderGlb({figure:data,game,gesture});
     check();
-    if(format==='moves.zip')return await downloadActorKit(response,take,bytes,check,gesture);
+    if(format==='moves.zip')return await downloadActorKit(response,take,bytes,check,gesture,style);
     response.setHeader('Content-Type','model/gltf-binary');
     response.setHeader('Content-Disposition','attachment; filename="gamebrain-'+(game?'moves':data.motion)+'.glb"');
     response.setHeader('Content-Length',bytes.length);
@@ -52,10 +53,17 @@ async function filmGesture(store,p,take,{model,gesture},libraryFiles,current,pla
 export async function serveGame([,p,id,model],{request,response,store,query,page,render,check,libraryFiles,redirect,formData}){
   const film=model==='film';
   if(request.method!==(film?'POST':'GET'))throw new StudioError('Open this action from Play your gesture.',405);
-  if(query.size&&(film||query.size!==1||!query.has('performance')))throw new StudioError('Choose a saved actor.');
+  const fitting=query.get('fitting');
+  if(query.size&&(film||query.size!==Number(query.has('performance'))+Number(fitting!==null)||
+    fitting!==null&&(!fitting||model==='moves.glb')))throw new StudioError('Choose a saved actor.');
   const project=store.project(p),practice=id==='practice';
   const take=practice?{id,name:'Practice actor',created_at:'2000-01-01T00:00:00Z',data:{...defaultFigure,body:'study',motion:'still'}}:
     store.actors.open(p,id);
+  // A version in this private link can be older than the current project
+  // palette. Only display settings are allowed in a portable player.
+  const named=fitting!==null&&Object.hasOwn(stageStyles,fitting);
+  const versioned=fitting&&!named?store.looks.open(p,fitting):null;
+  const style=fitting?publicStyle(stageProfile(named?fitting:'project',versioned)):null;
   const selection=film?await formData(request,256,['performance'],['moves']):null;
   if(selection?.moves!==undefined&&selection.moves!=='six')throw new StudioError('Choose the gesture or all six moves.');
   const version=film?selection.performance:query.get('performance');
@@ -69,11 +77,13 @@ export async function serveGame([,p,id,model],{request,response,store,query,page
     const pin=await filmGesture(store,p,take,capture,libraryFiles,current,selection.moves==='six');
     return redirect(response,'/studio/projects/'+p+'/film-stage?gesture='+pin.versionId);
   }
-  if(model)return download(response,take,current,model,capture?.gesture);
+  if(model)return download(response,take,current,model,capture?.gesture,style);
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
     "; script-src 'self'; connect-src 'self'");
   const options=libraryFiles?store.library.performances(p):[];
-  return page(response,render({project,take,practice,gesture:capture?.gesture,canFilm:!!libraryFiles?.retainGeneratedSet,
+  const palette=versioned??store.looks.current(p);
+  const look=palette&&{key:palette.id,version:palette.version,style:publicStyle(stageProfile('project',palette))};
+  return page(response,render({project,take,practice,look,style,gesture:capture?.gesture,canFilm:!!libraryFiles?.retainGeneratedSet,
     selected:capture?.model,options,actors:version?store.actors.page(p).rows:[]}));
 }
 

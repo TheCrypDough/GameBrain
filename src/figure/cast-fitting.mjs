@@ -65,7 +65,10 @@ export function fitPanel(project,base,e){
     </div>
     <span class="ac-hint" data-ac-fitting role="status"></span>
     <div class="ac-screening">
-      <button type="button" data-ac-screen-test>Film this fitting →</button>
+      <div class="ac-links">
+        <button type="button" data-ac-screen-test>Film this fitting →</button>
+        <button type="button" data-ac-play-test>Play this fitting →</button>
+      </div>
       <p class="ac-hint" data-ac-screen-note></p>
     </div>
     <p class="ac-note" data-ac-watch></p>

@@ -41,7 +41,11 @@ func show_pose() -> void:
     if anim.assigned_animation != motion:
         anim.play(motion)
         anim.pause()
-    anim.seek(phase * float(clips[motion].seconds), true)
+    var time := phase * float(clips[motion].seconds)
+    var hold := int(profile.get("poseStep", 1))
+    if hold > 1:
+        time = floor(time * 24.0 / hold) * hold / 24.0
+    anim.seek(time, true)
 
 func travel(delta_xz: Vector2, slide: Callable) -> float:
     var before := Vector2(position.x, position.z)

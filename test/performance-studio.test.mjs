@@ -965,6 +965,52 @@ test('an editable screen test holds one complete action, preserves the lighting 
   assert.equal(filmFitting({data:defaultFigure},'bad'),undefined);
 });
 
+test('play a fitting, change the look on the course and film that actor under the new treatment',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:54000},async t=>{
+  const {s,p,cookie,origin,path}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,
+    chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:320,height:760},hasTouch:true,reducedMotion:'reduce'});
+  page.setDefaultTimeout(15000);
+  const [name,value]=cookie.split('='),errors=[];
+  await page.context().addCookies([{name,value,url:origin}]);
+  page.on('pageerror',e=>errors.push(e.message));
+  const field=k=>page.locator('[data-ac-'+k+']');
+  const game=k=>page.locator('[data-game-'+k+']');
+  await page.goto(origin+path);
+  await field('fallback').waitFor({state:'hidden'});
+  await field('tab=style').tap();
+  await field('direction').selectOption('comic');
+  await field('play-test').tap();
+  await game('count').filter({hasText:'Paused'}).waitFor();
+  const actor=page.url().split('/').at(-2);
+  assert.equal(s.actors.open(p,actor).data.suit,'wing');
+  assert.equal(await game('look').inputValue(),'comic');
+  await game('dir=right').tap();
+  await game('metres').filter({hasText:/[1-9].* m/u}).waitFor();
+  await game('pause').tap();
+  await game('count').filter({hasText:'Paused'}).waitFor();
+  const dist=await game('metres').innerText();
+  await game('look').selectOption('neon');
+  assert.equal(await game('kit').getAttribute('href'),path+'/'+actor+'/game/moves.zip?fitting=neon');
+  assert.equal(await game('model').getAttribute('href'),path+'/'+actor+'/game/moves.glb');
+  await game('compare').tap();
+  assert.equal(await game('kit').getAttribute('href'),path+'/'+actor+'/game/moves.zip');
+  await game('compare').tap();
+  assert.equal(await game('metres').innerText(),dist);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await game('stage').tap();
+  await page.locator('[data-fs-fitting]').waitFor();
+  const scene=JSON.parse(await page.locator('[data-film-stage]').getAttribute('data-film-stage'));
+  assert.equal(scene.lead.id,actor);
+  assert.equal(scene.plan.style.source,'neon');
+  assert.equal(scene.lead.data.suit,'wing');
+  assert.equal(s.actors.page(p).rows.length,1);
+  assert.deepEqual(errors,[]);
+});
+
 test('a private fitting carries a pinned look into an editable cut and reuses an unchanged actor',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:65000},async t=>{
   const {s,p,q,cookie,origin,path,send}=await host(t);

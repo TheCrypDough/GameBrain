@@ -12,11 +12,11 @@ export function requestPose({root,data,studio,previous,request,stop,now}){
   // Transfer an unsent question only to the newly saved take in this
   // tab. Never put the draft in a URL, request payload or actor settings.
   const keyFor=id=>'gb-pose-question:'+studio+'/'+id;
-  function carry(id,fitting){
+  function carry(id,fitting,where){
     if(!goal.value.trim())return;
     const key=keyFor(id);
     try{
-      const body=JSON.stringify({text:goal.value,crew:crew.value,frame:now(),fitting,until:Date.now()+120000});
+      const body=JSON.stringify({text:goal.value,crew:crew.value,frame:now(),fitting,where,until:Date.now()+120000});
       sessionStorage.setItem(key,body);
       if(sessionStorage.getItem(key)!==body)throw new Error();
       leaving=true;
@@ -43,7 +43,9 @@ export function requestPose({root,data,studio,previous,request,stop,now}){
     goal.value=item.text;
     if(typeof item.fitting==='string'&&/^[a-z0-9-]{1,36}$/u.test(item.fitting)){
       const film=get('film');
-      film.href=studio+'/'+previous+'/stage?fitting='+encodeURIComponent(item.fitting);
+      const play=item.where==='game';
+      if(play)film.textContent='Play this fitting ↗';
+      film.href=studio+'/'+previous+(play?'/game':'/stage')+'?fitting='+encodeURIComponent(item.fitting);
       film.hidden=false;
     }
     if(item.crew==='facekey')crew.value=item.crew;
